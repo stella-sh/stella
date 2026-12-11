@@ -1750,12 +1750,12 @@
       "pillLead": "No AI connected yet",
       "use": "Use",
       "notNow": "Not now",
+      "more": "More",
       "onComputer": "Use Stella on your computer",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "On this computer",
-        "plan": "A plan you already pay for",
-        "free": "Free options"
+        "plan": "A plan you already pay for"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Local model"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini with your Google account",
-          "body": "Google's free plan: Gemini 4 Hydrogen, with a weekly limit Google sets and can change.",
-          "download": "Stella downloads Google's Antigravity CLI from Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Free models with a free key, about 50 requests a day."
-        },
-        "google": {
-          "title": "Google AI Studio key",
-          "body": "Gemini 4 Hydrogen on Google's free tier, rate-limited. Google may use what you send to improve its products."
-        },
         "local": {
           "title": "Local model",
           "body": "Ollama or LM Studio on this computer.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} is connected",
       "title": "Have {ai} set up Stella for you?",
       "body": "{ai} takes a quick look at the apps and folders on this computer and suggests how to set Stella up around what you do.",
       "bodyHistory": "{ai} takes a quick look at your AI chats, projects and apps on this computer and suggests how to set Stella up around what you do.",
       "start": "Set up with {ai}",
-      "looking": "Looking around this computer…",
-      "found": "Found {list}",
-      "foundChats": "your AI chats",
-      "foundProjects": "your projects",
-      "asking": "{ai} is putting your setup together…",
       "failed": "{ai} couldn't finish the setup.",
       "tryAgain": "Try again",
       "doneTitle": "{ai} set up Stella for you",
-      "nothing": "Nothing to suggest yet. Stella learns as you go.",
-      "knows": "Stella now knows",
-      "showAll": "Show all {count}",
       "forget": "Forget: {line}",
-      "undo": "Undo",
-      "apps": "Apps for you",
-      "build": "Build",
-      "open": "Open",
-      "building": "Asked Stella",
-      "opened": "Opened",
-      "stella": "For Stella",
-      "tryThis": "Try this",
       "tryLook": "Try {look}",
-      "voice": "How Stella talks",
-      "voiceDefault": "Match my energy",
-      "done": "Done"
+      "lookingTitle": "{ai} is taking a look",
+      "lookingChat": "Keep chatting. What {ai} finds will show up here when it's ready.",
+      "stepOf": "{n} of {total}",
+      "steps": {
+        "knows": "Here's what I'll remember about you",
+        "look": "A look picked for you",
+        "voice": "Want me to talk like this?",
+        "app": "An App made for what you do"
+      },
+      "keep": "Looks right",
+      "forgetAll": "Forget this",
+      "skip": "Skip",
+      "voiceUse": "Talk like this",
+      "buildApp": "Build it",
+      "openApp": "Open it",
+      "allSet": "{ai} set Stella up for you. You're all set."
     }
   },
   "cloudBrowser": {

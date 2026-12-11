@@ -1750,12 +1750,12 @@
       "pillLead": "अभी कोई AI कनेक्ट नहीं है",
       "use": "इस्तेमाल करें",
       "notNow": "अभी नहीं",
+      "more": "और",
       "onComputer": "अपने कंप्यूटर पर Stella इस्तेमाल करें",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "इस कंप्यूटर पर",
-        "plan": "ऐसा प्लान जिसका आप पहले से भुगतान करते हैं",
-        "free": "मुफ़्त विकल्प"
+        "plan": "ऐसा प्लान जिसका आप पहले से भुगतान करते हैं"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "लोकल मॉडल"
       },
       "free": {
-        "gemini": {
-          "title": "अपने Google खाते के साथ Gemini",
-          "body": "Google का मुफ़्त प्लान: Gemini 4 Hydrogen, एक साप्ताहिक सीमा के साथ जिसे Google तय करता है और बदल सकता है।",
-          "download": "Stella, Google से Google का Antigravity CLI डाउनलोड करती है।"
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "मुफ़्त कुंजी के साथ मुफ़्त मॉडल, प्रति दिन लगभग 50 अनुरोध।"
-        },
-        "google": {
-          "title": "Google AI Studio कुंजी",
-          "body": "Google के मुफ़्त टियर पर Gemini 4 Hydrogen, रेट-लिमिट के साथ। आप जो भेजते हैं, Google उसका इस्तेमाल अपने उत्पादों को बेहतर बनाने के लिए कर सकता है।"
-        },
         "local": {
           "title": "लोकल मॉडल",
           "body": "इस कंप्यूटर पर Ollama या LM Studio।",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} कनेक्ट हो गया",
       "title": "क्या {ai} आपके लिए Stella सेट अप करे?",
       "body": "{ai} इस कंप्यूटर पर ऐप्स और फ़ोल्डरों पर एक नज़र डालता है और सुझाव देता है कि Stella को आपके काम के हिसाब से कैसे सेट करें।",
       "bodyHistory": "{ai} इस कंप्यूटर पर आपकी AI चैट, प्रोजेक्ट और ऐप्स पर एक नज़र डालता है और सुझाव देता है कि Stella को आपके काम के हिसाब से कैसे सेट करें।",
       "start": "{ai} से सेट अप करें",
-      "looking": "इस कंप्यूटर पर नज़र डाल रहे हैं…",
-      "found": "मिला: {list}",
-      "foundChats": "आपकी AI चैट",
-      "foundProjects": "आपके प्रोजेक्ट",
-      "asking": "{ai} आपका सेटअप तैयार कर रहा है…",
       "failed": "{ai} सेटअप पूरा नहीं कर सका।",
       "tryAgain": "फिर से कोशिश करें",
       "doneTitle": "{ai} ने आपके लिए Stella सेट अप किया",
-      "nothing": "अभी सुझाने को कुछ नहीं। Stella साथ-साथ सीखती है।",
-      "knows": "Stella अब जानती है",
-      "showAll": "सभी {count} दिखाएँ",
       "forget": "भूलें: {line}",
-      "undo": "पहले जैसा करें",
-      "apps": "आपके लिए ऐप्स",
-      "build": "बनाएँ",
-      "open": "खोलें",
-      "building": "Stella से कहा",
-      "opened": "खुल गया",
-      "stella": "Stella के लिए",
-      "tryThis": "आज़माएँ",
       "tryLook": "{look} आज़माएँ",
-      "voice": "Stella कैसे बात करे",
-      "voiceDefault": "मेरे जैसा",
-      "done": "हो गया"
+      "lookingTitle": "{ai} एक नज़र डाल रहा है",
+      "lookingChat": "बातचीत जारी रखें। {ai} को जो मिलेगा, तैयार होते ही यहाँ दिखेगा।",
+      "stepOf": "{total} में से {n}",
+      "steps": {
+        "knows": "मैं आपके बारे में यह याद रखूँगी",
+        "look": "आपके लिए चुना गया लुक",
+        "voice": "क्या मैं आपसे ऐसे बात करूँ?",
+        "app": "आपके काम के लिए एक ऐप"
+      },
+      "keep": "सही है",
+      "forgetAll": "इसे भूल जाओ",
+      "skip": "छोड़ें",
+      "voiceUse": "ऐसे बात करो",
+      "buildApp": "बनाएँ",
+      "openApp": "खोलें",
+      "allSet": "{ai} ने आपके लिए Stella सेट कर दी। सब तैयार है।"
     }
   },
   "cloudBrowser": {

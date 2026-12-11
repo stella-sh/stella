@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { uiState } from "@/platform/ui-state";
 import { useOneTimeTip } from "@/features/tips/one-time-tip";
@@ -8,6 +8,7 @@ import type { ConnectPlanOptionId } from "@/features/chat/connect-plan/connect-p
 import { ConnectPlanChoices } from "@/features/connect-plan/ConnectPlanChoices";
 import { useLookState } from "../../looks/store";
 import { SelfModDemo } from "./SelfModDemo";
+import { usePersonalSetupThread } from "@/features/personal-setup/personal-setup";
 
 const PLANS: readonly ConnectPlanOptionId[] = ["claude", "chatgpt", "gemini"];
 
@@ -24,11 +25,19 @@ export function SelfModTipDialog() {
   const plans = useConnectedPlans();
   const { tryOn, keptAt } = useLookState();
   const [due, setDue] = useState(() => Boolean(uiState.getItem(DUE_KEY)));
+  // A look tried from the setup's steps is one step of several: the tip waits for a look the person tries on their own.
+  const setupStepping = usePersonalSetupThread()?.phase === "result";
+  const fromSetup = useRef(false);
   useEffect(() => {
-    if (!tryOn || due) return;
+    if (!tryOn) {
+      fromSetup.current = false;
+      return;
+    }
+    if (setupStepping) fromSetup.current = true;
+    if (due || fromSetup.current) return;
     uiState.setItem(DUE_KEY, "1");
     setDue(true);
-  }, [due, tryOn]);
+  }, [due, setupStepping, tryOn]);
   const tip = useOneTimeTip({ id: "self-mod-tip", seenKey: "stella.selfModTip.seen", wanted: due && !tryOn && keptAt === null, settleMs: AFTER_LOOK_MS });
   if (!tip.open) return null;
   // One click away from a plan that isn't connected yet; with every plan connected, the note stands alone.

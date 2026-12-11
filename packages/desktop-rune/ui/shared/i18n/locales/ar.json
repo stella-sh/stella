@@ -1802,12 +1802,12 @@
       "pillLead": "لم يُربط ذكاء اصطناعي بعد",
       "use": "استخدام",
       "notNow": "ليس الآن",
+      "more": "المزيد",
       "onComputer": "استخدم Stella على كمبيوترك",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "على هذا الكمبيوتر",
-        "plan": "خطة تدفع لها بالفعل",
-        "free": "خيارات مجانية"
+        "plan": "خطة تدفع لها بالفعل"
       },
       "here": {
         "claude": "Claude Code",
@@ -1816,19 +1816,6 @@
         "local": "نموذج محلي"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini بحسابك في Google",
-          "body": "خطة Google المجانية: Gemini 4 Hydrogen، بحد أسبوعي تحدّده Google ويمكنها تغييره.",
-          "download": "تُنزّل Stella أداة Antigravity CLI الخاصة بـ Google من Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "نماذج مجانية بمفتاح مجاني، نحو 50 طلبًا في اليوم."
-        },
-        "google": {
-          "title": "مفتاح Google AI Studio",
-          "body": "Gemini 4 Hydrogen ضمن الفئة المجانية من Google، بحدّ لمعدل الطلبات. قد تستخدم Google ما ترسله لتحسين منتجاتها."
-        },
         "local": {
           "title": "نموذج محلي",
           "body": "Ollama أو LM Studio على هذا الكمبيوتر.",
@@ -1844,34 +1831,32 @@
       }
     },
     "personalSetup": {
+      "connected": "تم الاتصال بـ {ai}",
       "title": "هل تريد أن يُعدّ {ai} ‏Stella لك؟",
       "body": "يلقي {ai} نظرة سريعة على التطبيقات والمجلدات في هذا الكمبيوتر ويقترح كيف تضبط Stella على ما تفعله.",
       "bodyHistory": "يلقي {ai} نظرة سريعة على محادثاتك مع الذكاء الاصطناعي ومشاريعك وتطبيقاتك في هذا الكمبيوتر ويقترح كيف تضبط Stella على ما تفعله.",
       "start": "الإعداد باستخدام {ai}",
-      "looking": "أتفقّد هذا الكمبيوتر…",
-      "found": "وجدت {list}",
-      "foundChats": "محادثاتك مع الذكاء الاصطناعي",
-      "foundProjects": "مشاريعك",
-      "asking": "يجهّز {ai} إعدادك…",
       "failed": "تعذّر على {ai} إكمال الإعداد.",
       "tryAgain": "حاول مرة أخرى",
       "doneTitle": "أعدّ {ai} ‏Stella لك",
-      "nothing": "لا شيء لاقتراحه بعد. تتعلّم Stella مع الوقت.",
-      "knows": "أصبحت Stella تعرف",
-      "showAll": "عرض الكل ({count})",
       "forget": "انسَ: {line}",
-      "undo": "تراجع",
-      "apps": "تطبيقات لك",
-      "build": "أنشئ",
-      "open": "افتح",
-      "building": "طُلب من Stella",
-      "opened": "فُتح",
-      "stella": "لـ Stella",
-      "tryThis": "جرّب هذا",
       "tryLook": "جرّب {look}",
-      "voice": "طريقة كلام Stella",
-      "voiceDefault": "مثلي",
-      "done": "تم"
+      "lookingTitle": "{ai} يلقي نظرة",
+      "lookingChat": "تابع الدردشة. ما يجده {ai} سيظهر هنا عندما يكون جاهزًا.",
+      "stepOf": "{n} من {total}",
+      "steps": {
+        "knows": "هذا ما سأتذكره عنك",
+        "look": "مظهر مختار لك",
+        "voice": "هل تريدني أن أتحدث هكذا؟",
+        "app": "تطبيق لما تقوم به"
+      },
+      "keep": "صحيح",
+      "forgetAll": "انسَ هذا",
+      "skip": "تخطٍّ",
+      "voiceUse": "تحدث هكذا",
+      "buildApp": "أنشئه",
+      "openApp": "افتحه",
+      "allSet": "أعدّ {ai} Stella لك. كل شيء جاهز."
     }
   },
   "cloudBrowser": {

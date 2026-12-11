@@ -1737,12 +1737,12 @@
       "pillLead": "AI がまだ接続されていません",
       "use": "使う",
       "notNow": "今はしない",
+      "more": "その他",
       "onComputer": "コンピュータで Stella を使う",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "このコンピュータ",
-        "plan": "契約済みのプラン",
-        "free": "無料オプション"
+        "plan": "契約済みのプラン"
       },
       "here": {
         "claude": "Claude Code",
@@ -1751,19 +1751,6 @@
         "local": "ローカルモデル"
       },
       "free": {
-        "gemini": {
-          "title": "Google アカウントの Gemini",
-          "body": "Google の無料プラン：Gemini 4 Hydrogen を利用できます。Google が設定する週間上限があり、変更される場合があります。",
-          "download": "Stella が Google の Antigravity CLI を Google からダウンロードします。"
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "無料キーで無料モデルを利用できます（1 日あたり約 50 リクエスト）。"
-        },
-        "google": {
-          "title": "Google AI Studio キー",
-          "body": "Google の無料枠で Gemini 4 Hydrogen を利用できます（レート制限あり）。送信内容は Google の製品改善に使用される場合があります。"
-        },
         "local": {
           "title": "ローカルモデル",
           "body": "このコンピュータ上の Ollama または LM Studio。",
@@ -1779,34 +1766,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} に接続しました",
       "title": "{ai}にStellaをセットアップしてもらいますか？",
       "body": "{ai}がこのコンピューターのアプリとフォルダーをざっと見て、あなたのやっていることに合わせたStellaの設定を提案します。",
       "bodyHistory": "{ai}がこのコンピューターのAIとのチャット、プロジェクト、アプリをざっと見て、あなたのやっていることに合わせたStellaの設定を提案します。",
       "start": "{ai}でセットアップ",
-      "looking": "このコンピューターを見ています…",
-      "found": "見つかったもの: {list}",
-      "foundChats": "AIとのチャット",
-      "foundProjects": "プロジェクト",
-      "asking": "{ai}がセットアップをまとめています…",
       "failed": "{ai}はセットアップを完了できませんでした。",
       "tryAgain": "もう一度試す",
       "doneTitle": "{ai}がStellaをセットアップしました",
-      "nothing": "まだ提案はありません。Stellaは使いながら覚えていきます。",
-      "knows": "Stellaが覚えたこと",
-      "showAll": "すべて表示（{count}）",
       "forget": "忘れる: {line}",
-      "undo": "元に戻す",
-      "apps": "あなた向けのアプリ",
-      "build": "作る",
-      "open": "開く",
-      "building": "Stellaに依頼済み",
-      "opened": "開きました",
-      "stella": "Stella向け",
-      "tryThis": "試す",
       "tryLook": "{look}を試す",
-      "voice": "Stellaの話し方",
-      "voiceDefault": "私に合わせる",
-      "done": "完了"
+      "lookingTitle": "{ai} が確認しています",
+      "lookingChat": "このままチャットを続けてください。{ai} が見つけたものは、準備ができたらここに表示されます。",
+      "stepOf": "{n} / {total}",
+      "steps": {
+        "knows": "あなたについて覚えておくこと",
+        "look": "あなたに合わせたルック",
+        "voice": "こんな話し方にしますか？",
+        "app": "あなたの仕事に合うアプリ"
+      },
+      "keep": "合っています",
+      "forgetAll": "忘れる",
+      "skip": "スキップ",
+      "voiceUse": "この話し方にする",
+      "buildApp": "作る",
+      "openApp": "開く",
+      "allSet": "{ai} が Stella をセットアップしました。準備完了です。"
     }
   },
   "cloudBrowser": {

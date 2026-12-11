@@ -1750,12 +1750,12 @@
       "pillLead": "Nog geen AI gekoppeld",
       "use": "Gebruiken",
       "notNow": "Niet nu",
+      "more": "Meer",
       "onComputer": "Gebruik Stella op je computer",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Op deze computer",
-        "plan": "Een abonnement waar je al voor betaalt",
-        "free": "Gratis opties"
+        "plan": "Een abonnement waar je al voor betaalt"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Lokaal model"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini met je Google-account",
-          "body": "Het gratis abonnement van Google: Gemini 4 Hydrogen, met een weeklimiet die Google bepaalt en kan aanpassen.",
-          "download": "Stella downloadt Googles Antigravity CLI van Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Gratis modellen met een gratis sleutel, ongeveer 50 verzoeken per dag."
-        },
-        "google": {
-          "title": "Google AI Studio-sleutel",
-          "body": "Gemini 4 Hydrogen op het gratis niveau van Google, met gebruikslimiet. Google kan wat je verstuurt gebruiken om zijn producten te verbeteren."
-        },
         "local": {
           "title": "Lokaal model",
           "body": "Ollama of LM Studio op deze computer.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} is verbonden",
       "title": "Zal {ai} Stella voor je instellen?",
       "body": "{ai} kijkt even naar de apps en mappen op deze computer en stelt voor hoe je Stella afstemt op wat je doet.",
       "bodyHistory": "{ai} kijkt even naar je AI-chats, projecten en apps op deze computer en stelt voor hoe je Stella afstemt op wat je doet.",
       "start": "Instellen met {ai}",
-      "looking": "Even rondkijken op deze computer…",
-      "found": "Gevonden: {list}",
-      "foundChats": "je AI-chats",
-      "foundProjects": "je projecten",
-      "asking": "{ai} stelt je instellingen samen…",
       "failed": "{ai} kon het instellen niet afronden.",
       "tryAgain": "Opnieuw proberen",
       "doneTitle": "{ai} heeft Stella voor je ingesteld",
-      "nothing": "Nog niets voor te stellen. Stella leert gaandeweg.",
-      "knows": "Stella weet nu",
-      "showAll": "Alle {count} tonen",
       "forget": "Vergeten: {line}",
-      "undo": "Ongedaan maken",
-      "apps": "Apps voor jou",
-      "build": "Bouwen",
-      "open": "Openen",
-      "building": "Aan Stella gevraagd",
-      "opened": "Geopend",
-      "stella": "Voor Stella",
-      "tryThis": "Probeer dit",
       "tryLook": "{look} proberen",
-      "voice": "Hoe Stella praat",
-      "voiceDefault": "Net als ik",
-      "done": "Klaar"
+      "lookingTitle": "{ai} kijkt even rond",
+      "lookingChat": "Praat gerust verder. Wat {ai} vindt, verschijnt hier zodra het klaar is.",
+      "stepOf": "{n} van {total}",
+      "steps": {
+        "knows": "Dit onthoud ik over je",
+        "look": "Een look die bij je past",
+        "voice": "Zal ik zo met je praten?",
+        "app": "Een App voor wat jij doet"
+      },
+      "keep": "Klopt",
+      "forgetAll": "Vergeet dit",
+      "skip": "Overslaan",
+      "voiceUse": "Zo praten",
+      "buildApp": "Bouwen",
+      "openApp": "Openen",
+      "allSet": "{ai} heeft Stella voor je ingesteld. Alles staat klaar."
     }
   },
   "cloudBrowser": {

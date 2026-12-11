@@ -1776,12 +1776,12 @@
       "pillLead": "Nie połączono jeszcze AI",
       "use": "Użyj",
       "notNow": "Nie teraz",
+      "more": "Więcej",
       "onComputer": "Używaj Stelli na swoim komputerze",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Na tym komputerze",
-        "plan": "Plan, za który już płacisz",
-        "free": "Darmowe opcje"
+        "plan": "Plan, za który już płacisz"
       },
       "here": {
         "claude": "Claude Code",
@@ -1790,19 +1790,6 @@
         "local": "Model lokalny"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini z Twoim kontem Google",
-          "body": "Darmowy plan Google: Gemini 4 Hydrogen z tygodniowym limitem, który Google ustala i może zmienić.",
-          "download": "Stella pobiera Google Antigravity CLI od Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Darmowe modele z darmowym kluczem, około 50 zapytań dziennie."
-        },
-        "google": {
-          "title": "Klucz Google AI Studio",
-          "body": "Gemini 4 Hydrogen w darmowym planie Google, z limitem zapytań. Google może wykorzystywać to, co wysyłasz, do ulepszania swoich produktów."
-        },
         "local": {
           "title": "Model lokalny",
           "body": "Ollama lub LM Studio na tym komputerze.",
@@ -1818,34 +1805,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} jest połączony",
       "title": "Czy {ai} ma skonfigurować Stellę za Ciebie?",
       "body": "{ai} rzuca okiem na aplikacje i foldery na tym komputerze i proponuje, jak dopasować Stellę do tego, czym się zajmujesz.",
       "bodyHistory": "{ai} rzuca okiem na Twoje czaty z AI, projekty i aplikacje na tym komputerze i proponuje, jak dopasować Stellę do tego, czym się zajmujesz.",
       "start": "Skonfiguruj z {ai}",
-      "looking": "Rozglądam się po tym komputerze…",
-      "found": "Znaleziono: {list}",
-      "foundChats": "Twoje czaty z AI",
-      "foundProjects": "Twoje projekty",
-      "asking": "{ai} przygotowuje Twoją konfigurację…",
       "failed": "{ai} nie udało się dokończyć konfiguracji.",
       "tryAgain": "Spróbuj ponownie",
       "doneTitle": "{ai} skonfigurował Stellę za Ciebie",
-      "nothing": "Na razie brak propozycji. Stella uczy się z czasem.",
-      "knows": "Stella wie teraz",
-      "showAll": "Pokaż wszystkie ({count})",
       "forget": "Zapomnij: {line}",
-      "undo": "Cofnij",
-      "apps": "Aplikacje dla Ciebie",
-      "build": "Zbuduj",
-      "open": "Otwórz",
-      "building": "Poproszono Stellę",
-      "opened": "Otwarto",
-      "stella": "Dla Stelli",
-      "tryThis": "Wypróbuj",
       "tryLook": "Wypróbuj {look}",
-      "voice": "Jak mówi Stella",
-      "voiceDefault": "Jak ja",
-      "done": "Gotowe"
+      "lookingTitle": "{ai} się rozgląda",
+      "lookingChat": "Pisz dalej. To, co znajdzie {ai}, pojawi się tutaj, gdy będzie gotowe.",
+      "stepOf": "{n} z {total}",
+      "steps": {
+        "knows": "Oto, co o Tobie zapamiętam",
+        "look": "Wygląd wybrany dla Ciebie",
+        "voice": "Mam tak do Ciebie mówić?",
+        "app": "Aplikacja do tego, czym się zajmujesz"
+      },
+      "keep": "Zgadza się",
+      "forgetAll": "Zapomnij",
+      "skip": "Pomiń",
+      "voiceUse": "Mów tak",
+      "buildApp": "Zbuduj",
+      "openApp": "Otwórz",
+      "allSet": "{ai} skonfigurował Stellę dla Ciebie. Wszystko gotowe."
     }
   },
   "cloudBrowser": {

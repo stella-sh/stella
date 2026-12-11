@@ -21,6 +21,8 @@ import { ChatTimeDivider } from "./ChatTimeDivider";
 import { InlineWorkingIndicator, type InlineIndicatorPhase, type InlineWorkingIndicatorMountProps } from "./InlineWorkingIndicator";
 import { ASSISTANT_RUN_GAP, AssistantMessageRow, UserMessageRow, rowViewPayloads } from "./MessageRow";
 import { UserAskRecordCard } from "./UserAskRecordCard";
+import { PersonalSetupMessage } from "./PersonalSetupMessage";
+import { personalSetupTimelineParts, usePersonalSetupThread } from "@/features/personal-setup/personal-setup";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
 import { viewLiveKey } from "@stella/views/paths";
@@ -125,10 +127,10 @@ const gapAfterRow = (current: EventRowViewModel, next: EventRowViewModel | undef
 const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number => {
   const nextRow = next.type === "message" ? next.row : undefined;
   if (current.type === "message") {
-    if (next.type === "ask-record") return current.row.kind === "assistant" ? ASSISTANT_RUN_GAP : ROW_GAP;
+    if (next.type === "ask-record" || next.type === "personal-setup") return current.row.kind === "assistant" ? ASSISTANT_RUN_GAP : ROW_GAP;
     return gapAfterRow(current.row, nextRow);
   }
-  if (next.type === "ask-record") return ASSISTANT_RUN_GAP;
+  if (next.type === "ask-record" || next.type === "personal-setup") return ASSISTANT_RUN_GAP;
   return nextRow?.kind === "assistant" && !hasReplyPreview(nextRow) ? ASSISTANT_RUN_GAP : ROW_GAP;
 };
 
@@ -256,6 +258,7 @@ const sameItem = (a: TimelineListItem, b: TimelineListItem) => {
   if (a.id !== b.id || a.type !== b.type || a.gapAfter !== b.gapAfter || a.timeHeaderMs !== b.timeHeaderMs) return false;
   if (a.type === "message" && b.type === "message") return eventRowEqual(a.row, b.row);
   if (a.type === "ask-record" && b.type === "ask-record") return a.record === b.record;
+  if (a.type === "personal-setup" && b.type === "personal-setup") return a.part === b.part;
   return true;
 };
 
@@ -288,6 +291,8 @@ const TimelineRow = memo(
       >
         {item.type === "ask-record" ? (
           <UserAskRecordCard record={item.record} />
+        ) : item.type === "personal-setup" ? (
+          <PersonalSetupMessage part={item.part} />
         ) : item.type === "working-indicator" ? (
           indicator ? <WorkingIndicatorRow indicator={indicator} onVacated={onVacated} /> : null
         ) : (
@@ -375,6 +380,8 @@ export const ChatTimeline = memo(function ChatTimeline({
   }, [hasRows]);
   const [replyHandoffController] = useState(createReplyHandoffController);
   const askRecords = useConversationUserAskRecords(conversationId);
+  const setupThread = usePersonalSetupThread();
+  const setupParts = useMemo(() => personalSetupTimelineParts(setupThread, conversationId), [setupThread, conversationId]);
   const [indicatorVacated, setIndicatorVacated] = useState(false);
   const [tailFilled, setTailFilled] = useState(false);
   const tailPulledUp = Boolean(indicator && indicatorVacated && extraTail);
@@ -385,6 +392,7 @@ export const ChatTimeline = memo(function ChatTimeline({
       includeWorkingIndicator: Boolean(indicator) && !newerPending,
       askRecords,
       olderHidden: Boolean(hasOlderEvents) || pending,
+      setupParts,
     });
     const messageEntries: Array<{ id: string; timestampMs?: number }> = [];
     for (let i = 0; i < items.length; i += 1) {
@@ -409,7 +417,8 @@ export const ChatTimeline = memo(function ChatTimeline({
         prev.gapAfter === gapAfter &&
         prev.timeHeaderMs === timeHeaderMs &&
         (item.type !== "message" || (prev.type === "message" && prev.row === item.row)) &&
-        (item.type !== "ask-record" || (prev.type === "ask-record" && prev.record === item.record))
+        (item.type !== "ask-record" || (prev.type === "ask-record" && prev.record === item.record)) &&
+        (item.type !== "personal-setup" || (prev.type === "personal-setup" && prev.part === item.part))
       ) {
         nextById.set(item.id, prev);
         return prev;
@@ -420,7 +429,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     });
     prevListItemsRef.current = nextById;
     return out;
-  }, [askRecords, hasOlderEvents, indicator, newerPending, pending, rows, tailPulledUp]);
+  }, [askRecords, hasOlderEvents, indicator, newerPending, pending, rows, setupParts, tailPulledUp]);
   const lastMessageId = rows.length > 0 ? rows[rows.length - 1]!.id : null;
   const latestMediaRowId = useMemo(() => {
     for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -482,6 +491,17 @@ export const ChatTimeline = memo(function ChatTimeline({
   }, [conversationId, jumpingToLatest, listItems, newerRevealing, scrollFlags, seenAt]);
   const listRef = list?.ref;
   const followEnd = list?.followEnd;
+  // The setup's result is the answer to the person's own "Set up" press: when it lands, the chat brings it into view
+  // (unless they are scrolling right then), as it would a reply.
+  const setupResultShown = setupParts.some((part) => part.part === "result");
+  const setupResultSeen = useRef(setupResultShown);
+  useEffect(() => {
+    if (!setupResultShown || setupResultSeen.current) return;
+    setupResultSeen.current = true;
+    if (scrollFlags?.get().isUserScrolling) return;
+    const timer = setTimeout(() => followEnd?.(), 120);
+    return () => clearTimeout(timer);
+  }, [followEnd, scrollFlags, setupResultShown]);
   const engineAtBottom = list?.atBottom;
   useEffect(() => {
     if (!unseenId || replying || !scrollFlags || !engineAtBottom) return;

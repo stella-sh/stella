@@ -1776,12 +1776,12 @@
       "pillLead": "Zatím není připojená žádná AI",
       "use": "Použít",
       "notNow": "Teď ne",
+      "more": "Více",
       "onComputer": "Používat Stellu na vašem počítači",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Na tomto počítači",
-        "plan": "Tarif, který už platíte",
-        "free": "Bezplatné možnosti"
+        "plan": "Tarif, který už platíte"
       },
       "here": {
         "claude": "Claude Code",
@@ -1790,19 +1790,6 @@
         "local": "Místní model"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini s vaším účtem Google",
-          "body": "Bezplatný tarif Google: Gemini 4 Hydrogen s týdenním limitem, který Google stanovuje a může změnit.",
-          "download": "Stella stáhne Antigravity CLI přímo od Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Bezplatné modely s bezplatným klíčem, zhruba 50 požadavků denně."
-        },
-        "google": {
-          "title": "Klíč Google AI Studio",
-          "body": "Gemini 4 Hydrogen v bezplatné úrovni Google s limitem požadavků. Google může to, co odešlete, použít ke zlepšování svých produktů."
-        },
         "local": {
           "title": "Místní model",
           "body": "Ollama nebo LM Studio na tomto počítači.",
@@ -1818,34 +1805,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} je připojený",
       "title": "Má {ai} nastavit Stellu za vás?",
       "body": "{ai} se rychle podívá na aplikace a složky v tomto počítači a navrhne, jak Stellu přizpůsobit tomu, co děláte.",
       "bodyHistory": "{ai} se rychle podívá na vaše chaty s AI, projekty a aplikace v tomto počítači a navrhne, jak Stellu přizpůsobit tomu, co děláte.",
       "start": "Nastavit s {ai}",
-      "looking": "Rozhlížím se v tomto počítači…",
-      "found": "Nalezeno: {list}",
-      "foundChats": "vaše chaty s AI",
-      "foundProjects": "vaše projekty",
-      "asking": "{ai} připravuje vaše nastavení…",
       "failed": "{ai} nastavení nedokončil.",
       "tryAgain": "Zkusit znovu",
       "doneTitle": "{ai} nastavil Stellu za vás",
-      "nothing": "Zatím nic k navržení. Stella se učí průběžně.",
-      "knows": "Stella teď ví",
-      "showAll": "Zobrazit vše ({count})",
       "forget": "Zapomenout: {line}",
-      "undo": "Zpět",
-      "apps": "Aplikace pro vás",
-      "build": "Vytvořit",
-      "open": "Otevřít",
-      "building": "Požádáno Stellu",
-      "opened": "Otevřeno",
-      "stella": "Pro Stellu",
-      "tryThis": "Vyzkoušet",
       "tryLook": "Vyzkoušet {look}",
-      "voice": "Jak Stella mluví",
-      "voiceDefault": "Jako já",
-      "done": "Hotovo"
+      "lookingTitle": "{ai} se rozhlíží",
+      "lookingChat": "Klidně pište dál. Co {ai} najde, se tu objeví, až bude hotovo.",
+      "stepOf": "{n} z {total}",
+      "steps": {
+        "knows": "Tohle si o vás zapamatuji",
+        "look": "Vzhled vybraný pro vás",
+        "voice": "Mám s vámi mluvit takhle?",
+        "app": "Aplikace pro to, co děláte"
+      },
+      "keep": "Sedí to",
+      "forgetAll": "Zapomenout",
+      "skip": "Přeskočit",
+      "voiceUse": "Mluvit takhle",
+      "buildApp": "Vytvořit",
+      "openApp": "Otevřít",
+      "allSet": "{ai} pro vás nastavil Stellu. Vše je připraveno."
     }
   },
   "cloudBrowser": {

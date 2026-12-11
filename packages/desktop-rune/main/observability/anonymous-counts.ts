@@ -28,6 +28,8 @@ import {
   isPlanStartedPlan,
   isSignInFrom,
   isStarterTap,
+  isPersonalSetupStep,
+  isPersonalSetupCountEngine,
   isNextStepAction,
   NEXT_STEP_CAP,
   anonymousCountOnceKey,
@@ -902,6 +904,13 @@ export class AnonymousCounts {
       case "starter_tap":
         return isStarterTap(request.starter) && this.onFirstDay()
           ? this.wanted(`starter_tap:${request.starter}`, { kind: "first-day-once", event: { type: "starter_tap", starter: request.starter } })
+          : [];
+      case "personal_setup":
+        return isPersonalSetupStep(request.step) && isPersonalSetupCountEngine(request.ai)
+          ? this.wanted(`personal_setup:${request.step}`, {
+              kind: "once",
+              event: { type: "personal_setup", step: request.step, ai: request.ai },
+            })
           : [];
       case "next_step":
         return isNextStepAction(request.action) && this.onFirstDay()

@@ -1,7 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { showToast, type ToastOptions } from "@/kit";
 import type { ConnectPlanNoticeState } from "@/features/chat/connect-plan/connect-plan-types";
-import type { PersonalSetupEngine } from "@stella/contracts/personal-setup";
 import {
   createComposerNoticeStore,
   selectComposerNotice,
@@ -24,8 +23,6 @@ export type ComposerNotice = ComposerNoticeBase & {
   secondaryAction?: ComposerNoticeAction;
   claudeSignIn?: { email?: string; place?: "cloud"; continues?: boolean; dismissKey?: string };
   connectPlan?: ConnectPlanNoticeState;
-  /** "Have {AI} set up Stella for you", right after that AI was connected. */
-  personalSetup?: { engine: PersonalSetupEngine };
   onClose?: () => void;
 };
 

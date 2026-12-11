@@ -1750,12 +1750,12 @@
       "pillLead": "Tekoälyä ei ole vielä yhdistetty",
       "use": "Käytä",
       "notNow": "Ei nyt",
+      "more": "Lisää",
       "onComputer": "Käytä Stellaa tietokoneellasi",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Tällä tietokoneella",
-        "plan": "Tilaus, josta jo maksat",
-        "free": "Ilmaiset vaihtoehdot"
+        "plan": "Tilaus, josta jo maksat"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Paikallinen malli"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini Google-tililläsi",
-          "body": "Googlen ilmainen tilaus: Gemini 4 Hydrogen. Google asettaa sille viikkorajan ja voi muuttaa sitä.",
-          "download": "Stella lataa Googlen Antigravity CLI:n Googlelta."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Ilmaisia malleja ilmaisella avaimella, noin 50 pyyntöä päivässä."
-        },
-        "google": {
-          "title": "Google AI Studio -avain",
-          "body": "Gemini 4 Hydrogen Googlen ilmaisella tasolla, pyyntörajoituksin. Google voi käyttää lähettämääsi sisältöä tuotteidensa parantamiseen."
-        },
         "local": {
           "title": "Paikallinen malli",
           "body": "Ollama tai LM Studio tällä tietokoneella.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} on yhdistetty",
       "title": "Haluatko, että {ai} määrittää Stellan puolestasi?",
       "body": "{ai} vilkaisee tämän tietokoneen sovelluksia ja kansioita ja ehdottaa, miten Stella sopisi siihen, mitä teet.",
       "bodyHistory": "{ai} vilkaisee tämän tietokoneen tekoälykeskusteluja, projekteja ja sovelluksia ja ehdottaa, miten Stella sopisi siihen, mitä teet.",
       "start": "Määritä: {ai}",
-      "looking": "Katselen tätä tietokonetta…",
-      "found": "Löytyi {list}",
-      "foundChats": "tekoälykeskustelusi",
-      "foundProjects": "projektisi",
-      "asking": "{ai} kokoaa asetuksiasi…",
       "failed": "{ai} ei saanut määritystä valmiiksi.",
       "tryAgain": "Yritä uudelleen",
       "doneTitle": "{ai} määritti Stellan puolestasi",
-      "nothing": "Ei vielä ehdotuksia. Stella oppii matkan varrella.",
-      "knows": "Stella tietää nyt",
-      "showAll": "Näytä kaikki {count}",
       "forget": "Unohda: {line}",
-      "undo": "Kumoa",
-      "apps": "Sovelluksia sinulle",
-      "build": "Rakenna",
-      "open": "Avaa",
-      "building": "Pyydetty Stellalta",
-      "opened": "Avattu",
-      "stella": "Stellalle",
-      "tryThis": "Kokeile",
       "tryLook": "Kokeile: {look}",
-      "voice": "Miten Stella puhuu",
-      "voiceDefault": "Kuten minä",
-      "done": "Valmis"
+      "lookingTitle": "{ai} katselee ympärilleen",
+      "lookingChat": "Jatka vain juttelua. Mitä {ai} löytää, näkyy tässä, kun se on valmis.",
+      "stepOf": "{n}/{total}",
+      "steps": {
+        "knows": "Tämän muistan sinusta",
+        "look": "Sinulle valittu ulkoasu",
+        "voice": "Puhunko sinulle näin?",
+        "app": "Sovellus siihen, mitä teet"
+      },
+      "keep": "Pitää paikkansa",
+      "forgetAll": "Unohda tämä",
+      "skip": "Ohita",
+      "voiceUse": "Puhu näin",
+      "buildApp": "Rakenna",
+      "openApp": "Avaa",
+      "allSet": "{ai} määritti Stellan puolestasi. Kaikki on valmista."
     }
   },
   "cloudBrowser": {

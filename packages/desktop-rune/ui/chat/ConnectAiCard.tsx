@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ComposerNotice as ComposerNoticeRecord } from "@/features/chat/composer-notice-store";
 import { useConnectAi } from "@/features/own-ai/use-connect-ai";
 import { AntigravitySignInPrompt } from "@/global/antigravity/AntigravitySignInPrompt";
@@ -108,6 +108,8 @@ export function ConnectAiCard({ notice, compact, onDismiss }: { notice: Composer
   const { t, plan } = c;
   const fine = { ...FINE, color: tokens.c.textWeak } as const;
   const busy = plan.flow !== null || plan.options.some((option) => option.pending);
+  // An API key, a local model or another computer's AI: there for who wants them, out of the way of the main choices.
+  const [more, setMore] = useState(Boolean(c.keyLane));
 
   return (
     <ChooserFrame compact={compact} label={plan.title} dismiss={{ label: t("common.close"), onPress: c.close }}>
@@ -182,55 +184,6 @@ export function ConnectAiCard({ notice, compact, onDismiss }: { notice: Composer
         </row>
       ) : null}
 
-      <Lane title={t(`${K}.lanes.free`)}>
-        {c.geminiFree && !c.detected.some((lane) => lane.id === "gemini") ? (
-          <LaneRow
-            id="connect-ai-free-gemini"
-            brand="antigravity"
-            title={t(`${K}.free.gemini.title`)}
-            detail={c.geminiFree.downloads ? `${t(`${K}.free.gemini.body`)} ${t(`${K}.free.gemini.download`)}` : t(`${K}.free.gemini.body`)}
-            busy={c.geminiFree.busy}
-            disabled={busy}
-            onPress={c.geminiFree.start}
-          />
-        ) : null}
-        <LaneRow
-          id="connect-ai-free-openrouter"
-          brand="openrouter"
-          title={t(`${K}.free.openrouter.title`)}
-          detail={t(`${K}.free.openrouter.body`)}
-          disabled={busy}
-          onPress={() => c.openKey("openrouter-free")}
-        />
-        <LaneRow
-          id="connect-ai-free-google"
-          brand="google"
-          title={t(`${K}.free.google.title`)}
-          detail={t(`${K}.free.google.body`)}
-          disabled={busy}
-          onPress={() => c.openKey("google-free")}
-        />
-        {c.local && !c.detected.some((lane) => lane.id === "local") ? (
-          <LaneRow
-            id="connect-ai-free-local"
-            brand="local"
-            title={t(`${K}.free.local.title`)}
-            detail={t(`${K}.free.local.body`)}
-            disabled={busy}
-            onPress={c.local.tryAgain}
-          />
-        ) : null}
-        {c.local?.hint ? (
-          <row w="full" align="center" gap={8} wrap minW={0}>
-            <text {...fine} shrink minW={0}>
-              {t(`${K}.free.local.none`)}
-            </text>
-            <Button id="connect-ai-get-ollama" size="sm" variant="ghost" onPress={c.local.getOllama}>
-              {t(`${K}.free.local.get`)}
-            </Button>
-          </row>
-        ) : null}
-      </Lane>
 
       {c.keyLane ? (
         <col w="full" gap={6}>
@@ -278,17 +231,49 @@ export function ConnectAiCard({ notice, compact, onDismiss }: { notice: Composer
         </text>
       ) : null}
 
-      <row w="full" align="center" justify="between" wrap gap={6} minW={0}>
-        <row align="center" gap={6} wrap minW={0}>
-          <Button id="connect-ai-api-key" variant="ghost" size="sm" leading={<Icon icon={Icons.stella.KeyRound} size={14} />} onPress={() => c.openKey("any")}>
-            {t(`${K}.key.open`)}
-          </Button>
-          {c.onComputer ? (
-            <Button id="connect-ai-on-computer" variant="ghost" size="sm" onPress={c.onComputer}>
-              {t(`${K}.onComputer`)}
-            </Button>
+      {more ? (
+        <col w="full" gap={6} id="connect-ai-more-options">
+          {c.local && !c.detected.some((lane) => lane.id === "local") ? (
+            <LaneRow
+              id="connect-ai-local"
+              brand="local"
+              title={t(`${K}.free.local.title`)}
+              detail={t(`${K}.free.local.body`)}
+              disabled={busy}
+              onPress={c.local.tryAgain}
+            />
           ) : null}
-        </row>
+          {c.local?.hint ? (
+            <row w="full" align="center" gap={8} wrap minW={0}>
+              <text {...fine} shrink minW={0}>
+                {t(`${K}.free.local.none`)}
+              </text>
+              <Button id="connect-ai-get-ollama" size="sm" variant="ghost" onPress={c.local.getOllama}>
+                {t(`${K}.free.local.get`)}
+              </Button>
+            </row>
+          ) : null}
+          <row align="center" gap={6} wrap minW={0}>
+            <Button id="connect-ai-api-key" variant="ghost" size="sm" leading={<Icon icon={Icons.stella.KeyRound} size={14} />} onPress={() => c.openKey("any")}>
+              {t(`${K}.key.open`)}
+            </Button>
+            {c.onComputer ? (
+              <Button id="connect-ai-on-computer" variant="ghost" size="sm" onPress={c.onComputer}>
+                {t(`${K}.onComputer`)}
+              </Button>
+            ) : null}
+          </row>
+        </col>
+      ) : null}
+
+      <row w="full" align="center" justify="between" gap={6} minW={0}>
+        {more ? (
+          <box />
+        ) : (
+          <Button id="connect-ai-more" variant="ghost" size="sm" onPress={() => setMore(true)}>
+            {t(`${K}.more`)}
+          </Button>
+        )}
         <Button id="connect-ai-not-now" variant="ghost" size="sm" onPress={c.close}>
           {t(`${K}.notNow`)}
         </Button>

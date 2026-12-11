@@ -1737,12 +1737,12 @@
       "pillLead": "아직 연결된 AI 없음",
       "use": "사용",
       "notNow": "나중에",
+      "more": "더 보기",
       "onComputer": "컴퓨터에서 Stella 사용",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "이 컴퓨터에서",
-        "plan": "이미 구독 중인 요금제",
-        "free": "무료 옵션"
+        "plan": "이미 구독 중인 요금제"
       },
       "here": {
         "claude": "Claude Code",
@@ -1751,19 +1751,6 @@
         "local": "로컬 모델"
       },
       "free": {
-        "gemini": {
-          "title": "Google 계정으로 Gemini 사용",
-          "body": "Google의 무료 요금제: Gemini 4 Hydrogen. Google이 정하는 주간 한도가 있으며 변경될 수 있어요.",
-          "download": "Stella가 Google의 Antigravity CLI를 Google에서 다운로드해요."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "무료 키로 무료 모델 사용, 하루 약 50회 요청 가능해요."
-        },
-        "google": {
-          "title": "Google AI Studio 키",
-          "body": "Google 무료 등급의 Gemini 4 Hydrogen, 요청 속도 제한이 있어요. Google이 제품 개선을 위해 전송한 내용을 사용할 수 있어요."
-        },
         "local": {
           "title": "로컬 모델",
           "body": "이 컴퓨터의 Ollama 또는 LM Studio.",
@@ -1779,34 +1766,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai}이(가) 연결되었어요",
       "title": "{ai}가 Stella를 설정하도록 할까요?",
       "body": "{ai}가 이 컴퓨터의 앱과 폴더를 빠르게 살펴보고 하시는 일에 맞게 Stella를 설정하는 방법을 제안합니다.",
       "bodyHistory": "{ai}가 이 컴퓨터의 AI 대화, 프로젝트, 앱을 빠르게 살펴보고 하시는 일에 맞게 Stella를 설정하는 방법을 제안합니다.",
       "start": "{ai}로 설정",
-      "looking": "이 컴퓨터를 살펴보는 중…",
-      "found": "찾은 것: {list}",
-      "foundChats": "AI 대화",
-      "foundProjects": "프로젝트",
-      "asking": "{ai}가 설정을 준비하는 중…",
       "failed": "{ai}가 설정을 마치지 못했어요.",
       "tryAgain": "다시 시도",
       "doneTitle": "{ai}가 Stella를 설정했어요",
-      "nothing": "아직 제안할 것이 없어요. Stella는 쓰면서 배워요.",
-      "knows": "Stella가 이제 아는 것",
-      "showAll": "모두 보기 ({count})",
       "forget": "잊기: {line}",
-      "undo": "되돌리기",
-      "apps": "맞춤 앱",
-      "build": "만들기",
-      "open": "열기",
-      "building": "Stella에게 요청함",
-      "opened": "열림",
-      "stella": "Stella용",
-      "tryThis": "해 보기",
       "tryLook": "{look} 해 보기",
-      "voice": "Stella의 말투",
-      "voiceDefault": "나처럼",
-      "done": "완료"
+      "lookingTitle": "{ai}이(가) 살펴보는 중",
+      "lookingChat": "계속 대화하세요. {ai}이(가) 찾은 내용은 준비되면 여기에 표시돼요.",
+      "stepOf": "{n}/{total}",
+      "steps": {
+        "knows": "당신에 대해 기억할 내용이에요",
+        "look": "당신을 위해 고른 룩",
+        "voice": "이렇게 말해 드릴까요?",
+        "app": "하시는 일에 맞춘 앱"
+      },
+      "keep": "맞아요",
+      "forgetAll": "잊기",
+      "skip": "건너뛰기",
+      "voiceUse": "이렇게 말하기",
+      "buildApp": "만들기",
+      "openApp": "열기",
+      "allSet": "{ai}이(가) Stella를 설정했어요. 모두 준비됐어요."
     }
   },
   "cloudBrowser": {

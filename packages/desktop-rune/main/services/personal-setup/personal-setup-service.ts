@@ -36,7 +36,8 @@ type OneShotRunner = {
     systemPrompt?: string;
     userText: string;
     maxOutputTokens?: number;
-    reasoningEffort?: "low";
+    model?: string;
+    reasoningEffort?: "none" | "low";
     requestId?: string;
   }): Promise<{ text: string }>;
   cancelOneShotCompletion?(request: { requestId: string }): Promise<unknown>;
@@ -47,6 +48,18 @@ const WHO_HEADING = "## Who the user is";
 const PREFS_HEADING = "## How the user wants things done";
 const AREAS_HEADING = "## Areas";
 const MODEL_TIMEOUT_MS = 120_000;
+/**
+ * Gemini's most capable model takes 17-18 s over this digest at low thinking; its fast model with the least thinking
+ * answers inside the 6-12 s the card is built for, and the setup is suggestions, not deep work. Claude and ChatGPT keep
+ * the person's own model at low effort.
+ */
+const GEMINI_SETUP_MODEL = "antigravity/gemini-4-hydrogen";
+const setupModel = (
+  engine: PersonalSetupEngine,
+): { model?: string; reasoningEffort: "none" | "low" } =>
+  engine === "gemini"
+    ? { model: GEMINI_SETUP_MODEL, reasoningEffort: "none" }
+    : { reasoningEffort: "low" };
 
 type Written = {
   /** main.md as it was before (null: there was none) and as the setup wrote it. */
@@ -151,8 +164,38 @@ export class PersonalSetupService {
     return this.digest.found;
   }
 
+  private inflight: Promise<PersonalSetupResult> | null = null;
+  private last: PersonalSetupResult | null = null;
+
+  /**
+   * The pass runs here, not in the window: the person keeps chatting while it works, and a window that reloads meanwhile
+   * picks the answer up with resume().
+   */
+  run(input: {
+    engine: PersonalSetupEngine;
+    language: string;
+    lookIds: string[];
+  }): Promise<PersonalSetupResult> {
+    if (this.inflight) return this.inflight;
+    const pass = this.suggest(input).then((result) => {
+      this.last = result;
+      return result;
+    });
+    this.inflight = pass;
+    void pass.then(
+      () => (this.inflight = null),
+      () => (this.inflight = null),
+    );
+    return pass;
+  }
+
+  /** The pass still running, or the one that finished since Stella started; null when there is neither. */
+  resume(): Promise<PersonalSetupResult> | PersonalSetupResult | null {
+    return this.inflight ?? this.last;
+  }
+
   /** Asks the person's AI, saves what it says about them to memory while memory is still empty, and returns it all. */
-  async suggest(input: {
+  private async suggest(input: {
     engine: PersonalSetupEngine;
     language: string;
     lookIds: string[];
@@ -181,7 +224,7 @@ export class PersonalSetupService {
           systemPrompt,
           userText: `What's on this computer:\n\n${digest.text || "(Nothing found: a new computer.)"}`,
           maxOutputTokens: 3_000,
-          reasoningEffort: "low",
+          ...setupModel(input.engine),
           requestId,
         }),
         new Promise<never>((_, reject) => {

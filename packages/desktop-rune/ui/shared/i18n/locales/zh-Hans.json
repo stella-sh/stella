@@ -1737,12 +1737,12 @@
       "pillLead": "尚未连接 AI",
       "use": "使用",
       "notNow": "暂不",
+      "more": "更多",
       "onComputer": "在你的电脑上使用 Stella",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "在这台电脑上",
-        "plan": "你已付费的套餐",
-        "free": "免费选项"
+        "plan": "你已付费的套餐"
       },
       "here": {
         "claude": "Claude Code",
@@ -1751,19 +1751,6 @@
         "local": "本地模型"
       },
       "free": {
-        "gemini": {
-          "title": "使用 Google 账户的 Gemini",
-          "body": "Google 的免费套餐：Gemini 4 Hydrogen，受 Google 设定并可能调整的每周限额限制。",
-          "download": "Stella 会从 Google 下载 Google 的 Antigravity CLI。"
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "使用免费密钥访问免费模型，每天约 50 次请求。"
-        },
-        "google": {
-          "title": "Google AI Studio 密钥",
-          "body": "Google 免费层级上的 Gemini 4 Hydrogen，有速率限制。Google 可能会使用你发送的内容来改进其产品。"
-        },
         "local": {
           "title": "本地模型",
           "body": "这台电脑上的 Ollama 或 LM Studio。",
@@ -1779,34 +1766,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} 已连接",
       "title": "让 {ai} 为你设置 Stella？",
       "body": "{ai} 会快速看一下这台电脑上的应用和文件夹，并建议如何根据你做的事来设置 Stella。",
       "bodyHistory": "{ai} 会快速看一下这台电脑上你的 AI 聊天、项目和应用，并建议如何根据你做的事来设置 Stella。",
       "start": "用 {ai} 设置",
-      "looking": "正在查看这台电脑…",
-      "found": "找到了 {list}",
-      "foundChats": "你的 AI 聊天",
-      "foundProjects": "你的项目",
-      "asking": "{ai} 正在整理你的设置…",
       "failed": "{ai} 未能完成设置。",
       "tryAgain": "重试",
       "doneTitle": "{ai} 已为你设置好 Stella",
-      "nothing": "暂时没有建议。Stella 会边用边学。",
-      "knows": "Stella 现在知道",
-      "showAll": "显示全部 {count} 条",
       "forget": "忘记：{line}",
-      "undo": "撤销",
-      "apps": "为你推荐的应用",
-      "build": "制作",
-      "open": "打开",
-      "building": "已交给 Stella",
-      "opened": "已打开",
-      "stella": "给 Stella",
-      "tryThis": "试试",
       "tryLook": "试试 {look}",
-      "voice": "Stella 的说话方式",
-      "voiceDefault": "跟我一样",
-      "done": "完成"
+      "lookingTitle": "{ai} 正在看一看",
+      "lookingChat": "继续聊吧。{ai} 找到的内容准备好后会显示在这里。",
+      "stepOf": "第 {n} 项，共 {total} 项",
+      "steps": {
+        "knows": "我会记住关于你的这些",
+        "look": "为你挑选的外观",
+        "voice": "要我这样跟你说话吗？",
+        "app": "适合你所做之事的 App"
+      },
+      "keep": "没错",
+      "forgetAll": "忘掉这些",
+      "skip": "跳过",
+      "voiceUse": "就这样说话",
+      "buildApp": "创建",
+      "openApp": "打开",
+      "allSet": "{ai} 已为你设置好 Stella，一切就绪。"
     }
   },
   "cloudBrowser": {

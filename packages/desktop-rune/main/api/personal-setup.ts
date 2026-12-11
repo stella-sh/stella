@@ -22,7 +22,7 @@ export const createPersonalSetupApi = (options: {
         lookIds: string[];
       }) => {
         if (!ENGINES.has(payload?.engine)) throw new Error("Unknown AI.");
-        return service.suggest({
+        return service.run({
           engine: payload.engine,
           language:
             typeof payload.language === "string"
@@ -35,6 +35,7 @@ export const createPersonalSetupApi = (options: {
             : [],
         });
       },
+      resume: async () => (await service.resume()) ?? null,
       cancel: () => service.cancel(),
       removeLine: (payload: { line: string }) => service.removeLine(payload),
       undo: () => service.undo(),

@@ -1737,12 +1737,12 @@
       "pillLead": "Chưa kết nối AI nào",
       "use": "Dùng",
       "notNow": "Để sau",
+      "more": "Thêm",
       "onComputer": "Dùng Stella trên máy tính của bạn",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Trên máy tính này",
-        "plan": "Gói bạn đang trả phí",
-        "free": "Tùy chọn miễn phí"
+        "plan": "Gói bạn đang trả phí"
       },
       "here": {
         "claude": "Claude Code",
@@ -1751,19 +1751,6 @@
         "local": "Mô hình cục bộ"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini bằng tài khoản Google của bạn",
-          "body": "Gói miễn phí của Google: Gemini 4 Hydrogen, có giới hạn hằng tuần do Google đặt ra và có thể thay đổi.",
-          "download": "Stella tải Antigravity CLI của Google từ Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Các mô hình miễn phí kèm khóa miễn phí, khoảng 50 yêu cầu mỗi ngày."
-        },
-        "google": {
-          "title": "Khóa Google AI Studio",
-          "body": "Gemini 4 Hydrogen ở bậc miễn phí của Google, có giới hạn tần suất. Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm của họ."
-        },
         "local": {
           "title": "Mô hình cục bộ",
           "body": "Ollama hoặc LM Studio trên máy tính này.",
@@ -1779,34 +1766,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} đã kết nối",
       "title": "Để {ai} thiết lập Stella cho bạn?",
       "body": "{ai} xem nhanh các ứng dụng và thư mục trên máy tính này rồi gợi ý cách điều chỉnh Stella theo việc bạn làm.",
       "bodyHistory": "{ai} xem nhanh các cuộc trò chuyện AI, dự án và ứng dụng của bạn trên máy tính này rồi gợi ý cách điều chỉnh Stella theo việc bạn làm.",
       "start": "Thiết lập với {ai}",
-      "looking": "Đang xem qua máy tính này…",
-      "found": "Đã tìm thấy {list}",
-      "foundChats": "các cuộc trò chuyện AI của bạn",
-      "foundProjects": "các dự án của bạn",
-      "asking": "{ai} đang chuẩn bị thiết lập cho bạn…",
       "failed": "{ai} không thể hoàn tất thiết lập.",
       "tryAgain": "Thử lại",
       "doneTitle": "{ai} đã thiết lập Stella cho bạn",
-      "nothing": "Chưa có gì để gợi ý. Stella sẽ học dần.",
-      "knows": "Giờ Stella đã biết",
-      "showAll": "Hiện tất cả {count}",
       "forget": "Quên: {line}",
-      "undo": "Hoàn tác",
-      "apps": "Ứng dụng cho bạn",
-      "build": "Tạo",
-      "open": "Mở",
-      "building": "Đã nhờ Stella",
-      "opened": "Đã mở",
-      "stella": "Cho Stella",
-      "tryThis": "Thử ngay",
       "tryLook": "Thử {look}",
-      "voice": "Cách Stella nói chuyện",
-      "voiceDefault": "Giống tôi",
-      "done": "Xong"
+      "lookingTitle": "{ai} đang xem qua",
+      "lookingChat": "Cứ tiếp tục trò chuyện. Những gì {ai} tìm thấy sẽ hiện ở đây khi xong.",
+      "stepOf": "{n}/{total}",
+      "steps": {
+        "knows": "Đây là những gì tôi sẽ nhớ về bạn",
+        "look": "Giao diện chọn riêng cho bạn",
+        "voice": "Bạn muốn tôi nói chuyện thế này không?",
+        "app": "Một App cho việc bạn làm"
+      },
+      "keep": "Đúng rồi",
+      "forgetAll": "Quên điều này",
+      "skip": "Bỏ qua",
+      "voiceUse": "Nói thế này",
+      "buildApp": "Tạo",
+      "openApp": "Mở",
+      "allSet": "{ai} đã thiết lập Stella cho bạn. Mọi thứ đã sẵn sàng."
     }
   },
   "cloudBrowser": {

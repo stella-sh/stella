@@ -1,6 +1,6 @@
 // The short digest the setup pass sends to the person's own AI: what's on this computer, gathered in a moment
 // without opening documents. Read: AI notes and recent chat titles (Claude Code, Codex, Antigravity, Cursor), installed
-// apps, project folders and their README headings, and the names in Desktop, Documents and Downloads. Never read:
+// apps the person has opened, project folders and their README headings, and the names in Desktop, Documents and Downloads. Never read:
 // Pictures, Music, mail, messages, browser data, keychains, or the inside of any document. Secrets are masked and
 // names that look private (taxes, bank, passwords, IDs, medical) are left out.
 import { existsSync } from "node:fs";
@@ -61,6 +61,10 @@ const SKIP_HOME = new Set([
 const USER_FOLDERS = ["Desktop", "Documents", "Downloads"];
 const NOISE_APPS =
   /^(uninstall|readme|help|license|release notes|website|manual|documentation|about|settings|system|sound|network|display|bluetooth|printers?|users?|terminal|xterm|files|file manager|software|update|htop|vim|nano|less|qt\d? .*|.*\b(?:daemon|helper|service|agent|setup|installer|crash.?reporter)\b.*)$/iu;
+
+/** What every desktop opens files with: says nothing about the person. */
+const PLAIN_TOOLS =
+  /^(?:(?:document|image|pdf|photo|picture)s? viewer|media player|video player|music player|text editor|calculator|archive manager|screenshot|camera|clock|calendar|contacts|maps|weather|characters|fonts|logs|disks?|disk usage.*|remote viewer|stella)$/iu;
 
 type Section = { title: string; lines: string[] };
 
@@ -365,7 +369,52 @@ async function cursorSection(
   }
 }
 
-const desktopEntryName = (text: string): string | null => {
+/** Letters and digits only, lowercased: "OBS Studio", "obs-studio" and "com.obsproject.Studio" compare by this. */
+const appKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/gu, "");
+/** Launcher words that name how an app starts, not the app. */
+const LAUNCHER_KEYS = new Set([
+  "env",
+  "sh",
+  "bash",
+  "flatpak",
+  "snap",
+  "run",
+  "bin",
+  "usr",
+  "opt",
+  "app",
+  "apps",
+  "java",
+  "python",
+  "python3",
+  "electron",
+  "wine",
+  "gtklaunch",
+  "uwsmapp",
+  "uwsm",
+  "setsid",
+  "exec",
+]);
+/** An app counts as used once it has opened in the last year: what someone does now, not what they tried once. */
+const USED_WITHIN_MS = 365 * 86_400_000;
+
+type AppCandidate = { name: string; keys: string[] };
+
+const candidateKeys = (values: (string | undefined)[]) => [
+  ...new Set(
+    values
+      .map((value) => appKey(value ?? ""))
+      .filter((key) => key.length >= 3 && !LAUNCHER_KEYS.has(key)),
+  ),
+];
+
+/** A data folder (or file) named for the app: exact, or the app's name followed by more ("kdenlive" -> "kdenliverc"). */
+const keyMatches = (key: string, trace: string) =>
+  trace === key ||
+  (key.length >= 5 && trace.startsWith(key)) ||
+  (trace.length >= 5 && key.startsWith(trace));
+
+const desktopEntry = (file: string, text: string): AppCandidate | null => {
   if (/^NoDisplay\s*=\s*true/mu.test(text) || /^Hidden\s*=\s*true/mu.test(text))
     return null;
   if (/^Type\s*=\s*(?!Application)/mu.test(text)) return null;
@@ -377,21 +426,166 @@ const desktopEntryName = (text: string): string | null => {
     )
   )
     return null;
-  return text.match(/^Name\s*=\s*(.+)$/mu)?.[1]?.trim() ?? null;
+  const name = text.match(/^Name\s*=\s*(.+)$/mu)?.[1]?.trim();
+  if (!name) return null;
+  const execLine = text.match(/^Exec\s*=\s*(.+)$/mu)?.[1] ?? "";
+  // A web app opens a site in the browser: the browser's own folder says nothing about the site, so it counts only by name.
+  const webApp = /https?:\/\//u.test(execLine) || /webapp/iu.test(execLine);
+  const exec = (webApp ? "" : execLine)
+    .split(/\s+/u)
+    .filter(
+      (part) =>
+        part &&
+        !part.startsWith("-") &&
+        !part.startsWith("%") &&
+        !part.includes("="),
+    );
+  const program = exec
+    .map((part) => path.basename(part.replace(/^"|"$/gu, "")))
+    .find((part) => !LAUNCHER_KEYS.has(appKey(part)));
+  return {
+    name,
+    keys: candidateKeys([
+      name,
+      program,
+      text.match(/^StartupWMClass\s*=\s*(.+)$/mu)?.[1],
+      path.basename(file, ".desktop"),
+    ]),
+  };
 };
 
+/** The names of what has a data folder in these places, each with when it last changed. */
+async function traces(dirs: string[]): Promise<Map<string, number>> {
+  const found = new Map<string, number>();
+  await Promise.all(
+    dirs.map(async (dir) => {
+      for (const entry of (await entries(dir)).slice(0, 600)) {
+        const key = appKey(
+          entry.name.replace(/\.(?:plist|conf|ini|json|rc)$/u, ""),
+        );
+        if (key.length < 3) continue;
+        const at = await stat(path.join(dir, entry.name)).then(
+          (info) => info.mtimeMs,
+          () => 0,
+        );
+        if (at > (found.get(key) ?? 0)) found.set(key, at);
+      }
+    }),
+  );
+  return found;
+}
+
+/** The candidates that left a data folder somewhere in the last year: the apps this person has opened. */
+const usedOnly = (
+  candidates: AppCandidate[],
+  found: Map<string, number>,
+  now = Date.now(),
+): string[] => {
+  const recent = [...found]
+    .filter(([, at]) => now - at <= USED_WITHIN_MS)
+    .map(([trace]) => trace);
+  return candidates
+    .filter((app) =>
+      app.keys.some((key) => recent.some((trace) => keyMatches(key, trace))),
+    )
+    .map((app) => app.name);
+};
+
+/** Apps the desktop's own "recently used" list says opened files: GTK and most Linux desktops keep it. */
+async function recentlyUsedApps(home: string): Promise<string[]> {
+  const xbel = await readText(
+    path.join(home, ".local", "share", "recently-used.xbel"),
+    400_000,
+  );
+  if (!xbel) return [];
+  return [
+    ...new Set(
+      [...xbel.matchAll(/<bookmark:application name="([^"]+)"/gu)].map(
+        (match) => match[1]!,
+      ),
+    ),
+  ];
+}
+
+/** Spotlight's record of when each app last opened (Macs): the apps opened in the last year. */
+async function macAppsUsed(dirs: string[]): Promise<Set<string> | null> {
+  const { execFile } = await import("node:child_process");
+  return new Promise((resolve) => {
+    execFile(
+      "/usr/bin/mdfind",
+      [
+        ...dirs.flatMap((dir) => ["-onlyin", dir]),
+        'kMDItemContentType == "com.apple.application-bundle" && kMDItemLastUsedDate >= $time.today(-365)',
+      ],
+      { timeout: 3_000, maxBuffer: 1_000_000 },
+      (error, stdout) => {
+        if (error) return resolve(null);
+        resolve(
+          new Set(
+            stdout
+              .split("\n")
+              .filter(Boolean)
+              .map((file) => path.basename(file, ".app")),
+          ),
+        );
+      },
+    );
+  });
+}
+
+/** The program a Windows shortcut opens ("Code.exe"), read from the .lnk's stored path. */
+async function shortcutProgram(file: string): Promise<string | undefined> {
+  try {
+    const handle = await open(file, "r");
+    try {
+      const buffer = Buffer.alloc(8_192);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      const bytes = buffer.subarray(0, bytesRead);
+      const text = `${bytes.toString("latin1")}\n${bytes.toString("utf16le")}`;
+      return text.match(/([A-Za-z0-9 ._()-]{2,60})\.exe/iu)?.[1];
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The apps this person has actually opened, not everything that came with the computer: an app counts once it has a
+ * data folder of its own touched in the last year (on Macs, once Spotlight saw it open in the last year).
+ */
 async function installedApps(home: string): Promise<string[]> {
-  const names = new Set<string>();
+  let names: string[] = [];
   if (process.platform === "darwin") {
-    for (const dir of [
+    const dirs = [
       "/Applications",
       path.join(home, "Applications"),
       "/Applications/Setapp",
-    ]) {
+    ];
+    const candidates: AppCandidate[] = [];
+    for (const dir of dirs)
       for (const entry of await entries(dir))
-        if (entry.name.endsWith(".app")) names.add(entry.name.slice(0, -4));
-    }
+        if (entry.name.endsWith(".app")) {
+          const name = entry.name.slice(0, -4);
+          candidates.push({ name, keys: candidateKeys([name]) });
+        }
+    const opened = await macAppsUsed(dirs);
+    names = opened
+      ? candidates.filter((app) => opened.has(app.name)).map((app) => app.name)
+      : usedOnly(
+          candidates,
+          await traces([
+            path.join(home, "Library", "Application Support"),
+            path.join(home, "Library", "Containers"),
+            path.join(home, "Library", "Preferences"),
+          ]),
+        );
   } else if (process.platform === "win32") {
+    const roaming =
+      process.env.APPDATA ?? path.join(home, "AppData", "Roaming");
+    const local =
+      process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
     const roots = [
       path.join(
         process.env.ProgramData ?? "C:\\ProgramData",
@@ -400,23 +594,35 @@ async function installedApps(home: string): Promise<string[]> {
         "Start Menu",
         "Programs",
       ),
-      path.join(
-        process.env.APPDATA ?? path.join(home, "AppData", "Roaming"),
-        "Microsoft",
-        "Windows",
-        "Start Menu",
-        "Programs",
-      ),
+      path.join(roaming, "Microsoft", "Windows", "Start Menu", "Programs"),
     ];
+    const candidates: AppCandidate[] = [];
     const walk = async (dir: string, depth: number) => {
       for (const entry of await entries(dir)) {
-        if (entry.isDirectory() && depth < 2)
-          await walk(path.join(dir, entry.name), depth + 1);
-        else if (entry.name.toLowerCase().endsWith(".lnk"))
-          names.add(entry.name.slice(0, -4));
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory() && depth < 2) await walk(file, depth + 1);
+        else if (
+          entry.name.toLowerCase().endsWith(".lnk") &&
+          candidates.length < 400
+        ) {
+          const name = entry.name.slice(0, -4);
+          candidates.push({
+            name,
+            keys: candidateKeys([name, await shortcutProgram(file)]),
+          });
+        }
       }
     };
     for (const root of roots) await walk(root, 0);
+    names = usedOnly(
+      candidates,
+      await traces([
+        roaming,
+        local,
+        path.join(local, "Programs"),
+        path.join(home, "Documents"),
+      ]),
+    );
   } else {
     const dirs = [
       "/usr/share/applications",
@@ -434,23 +640,52 @@ async function installedApps(home: string): Promise<string[]> {
       ),
       "/var/lib/snapd/desktop/applications",
     ];
+    const candidates: AppCandidate[] = [];
     for (const dir of dirs) {
       for (const entry of (await entries(dir))
         .filter((item) => item.name.endsWith(".desktop"))
         .slice(0, 400)) {
-        const name = desktopEntryName(
+        const app = desktopEntry(
+          entry.name,
           (await readText(path.join(dir, entry.name), 6_000)) ?? "",
         );
-        if (name) names.add(name);
+        if (app) candidates.push(app);
       }
     }
+    const found = await traces([
+      home,
+      path.join(home, ".config"),
+      path.join(home, ".local", "share"),
+      path.join(home, ".local", "state"),
+      path.join(home, ".var", "app"),
+      path.join(home, "snap"),
+      path.join(home, ".mozilla"),
+      path.join(home, ".config", "mozilla"),
+    ]);
+    const now = Date.now();
+    for (const app of await recentlyUsedApps(home)) found.set(appKey(app), now);
+    names = usedOnly(candidates, found, now);
   }
-  return [...names]
-    .filter((name) => !NOISE_APPS.test(name) && visibleName(name))
-    .sort((a, b) => a.localeCompare(b))
-    .slice(0, 150);
+  const unique = [...new Set(names)];
+  return (
+    unique
+      // "LibreOffice Calc" and its six siblings read as "LibreOffice".
+      .filter(
+        (name) =>
+          !unique.some(
+            (other) => other !== name && name.startsWith(`${other} `),
+          ),
+      )
+      .filter(
+        (name) =>
+          !NOISE_APPS.test(name) &&
+          !PLAIN_TOOLS.test(name) &&
+          visibleName(name),
+      )
+      .sort((a, b) => a.localeCompare(b))
+      .slice(0, 150)
+  );
 }
-
 async function projectsSection(
   home: string,
 ): Promise<{ section: Section | null; count: number }> {
@@ -579,7 +814,12 @@ export async function collectPersonalSetupDigest(
     ),
     ...(projects.section ? [projects.section] : []),
     ...(apps.length
-      ? [{ title: "Installed apps", lines: [apps.join(", ")] }]
+      ? [
+          {
+            title: "Apps this person has opened in the last year",
+            lines: [apps.join(", ")],
+          },
+        ]
       : []),
     ...(folders ? [folders] : []),
     {

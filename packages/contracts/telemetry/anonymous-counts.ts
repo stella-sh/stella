@@ -67,6 +67,15 @@ export const SETUP_STEPS = ["signin", "extras", "chat"] as const;
 export const STARTER_TAPS = ["computer", "downloads", "look", "guide", "app", "meet", "setup"] as const;
 export type StarterTap = (typeof STARTER_TAPS)[number];
 
+/**
+ * The "Have {AI} set up Stella for you" card after an AI is connected: offered, set-up pressed, suggestions shown,
+ * the AI's pass failed, everything taken back with Undo. Each step counts once per install, with the AI that ran it.
+ */
+export const PERSONAL_SETUP_STEPS = ["shown", "started", "done", "failed", "undone"] as const;
+export type PersonalSetupStep = (typeof PERSONAL_SETUP_STEPS)[number];
+export const PERSONAL_SETUP_ENGINES = ["claude", "chatgpt", "gemini"] as const;
+export type PersonalSetupCountEngine = (typeof PERSONAL_SETUP_ENGINES)[number];
+
 export const NEXT_STEP_ACTIONS = ["shown", "tapped"] as const;
 export type NextStepAction = (typeof NEXT_STEP_ACTIONS)[number];
 
@@ -368,6 +377,7 @@ export type AnonymousCountEvent =
   | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen }
   | { type: "starter_tap"; starter: StarterTap }
   | { type: "next_step"; action: NextStepAction; n: number }
+  | { type: "personal_setup"; step: PersonalSetupStep; ai: PersonalSetupCountEngine }
   | HardwareEvent;
 
 export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type"]> = new Set([
@@ -381,6 +391,7 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "signin_started",
   "starter_tap",
   "next_step",
+  "personal_setup",
   "hardware",
 ]);
 
@@ -406,7 +417,8 @@ export type AnonymousCountRequest =
   | { type: "signin_started"; from: SignInFrom }
   | { type: "billing_seen"; account: string; plan: PlanStartedPlan | null }
   | { type: "starter_tap"; starter: StarterTap }
-  | { type: "next_step"; action: NextStepAction };
+  | { type: "next_step"; action: NextStepAction }
+  | { type: "personal_setup"; step: PersonalSetupStep; ai: PersonalSetupCountEngine };
 
 export const isBillingAccountHash = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
@@ -472,6 +484,9 @@ export const isSetupStep = (value: unknown): value is SetupStep =>
   isOneOf(value, SETUP_STEPS);
 
 export const isStarterTap = (value: unknown): value is StarterTap => isOneOf(value, STARTER_TAPS);
+export const isPersonalSetupStep = (value: unknown): value is PersonalSetupStep => isOneOf(value, PERSONAL_SETUP_STEPS);
+export const isPersonalSetupCountEngine = (value: unknown): value is PersonalSetupCountEngine =>
+  isOneOf(value, PERSONAL_SETUP_ENGINES);
 
 export const isNextStepAction = (value: unknown): value is NextStepAction => isOneOf(value, NEXT_STEP_ACTIONS);
 
@@ -615,6 +630,12 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
       );
     case "starter_tap":
       return hasOnlyKeys(value, ["type", "starter"]) && isStarterTap(value.starter);
+    case "personal_setup":
+      return (
+        hasOnlyKeys(value, ["type", "step", "ai"]) &&
+        isPersonalSetupStep(value.step) &&
+        isPersonalSetupCountEngine(value.ai)
+      );
     case "next_step":
       return (
         hasOnlyKeys(value, ["type", "action", "n"]) &&
@@ -723,6 +744,8 @@ export const anonymousCountOnceKey = (event: AnonymousCountEvent): string | null
       return `signin_started:${event.from}`;
     case "starter_tap":
       return `starter_tap:${event.starter}`;
+    case "personal_setup":
+      return `personal_setup:${event.step}`;
     case "next_step":
       return `next_step:${event.action}:${event.n}`;
     case "day1_message":
@@ -769,6 +792,8 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return `${event.plan}:${event.seen}`;
     case "starter_tap":
       return event.starter;
+    case "personal_setup":
+      return event.step;
     case "next_step":
       return `${event.action}:${event.n}`;
     case "hardware":
@@ -791,6 +816,7 @@ export const anonymousCountAttempt = (event: AnonymousCountEvent): number | null
 export const anonymousCountEngineDetail = (event: AnonymousCountEvent): string => {
   if (event.type === "turn_error" && event.googleTier) return `${event.engine}:${event.googleTier}`;
   if (event.type === "plan_connected") return event.googleTier ?? "";
+  if (event.type === "personal_setup") return event.ai;
   if (event.type === "day1_message" || event.type === "turn_error" || event.type === "turn_error_cause")
     return event.engine;
   if (event.type === "active_day" && event.appEngine)

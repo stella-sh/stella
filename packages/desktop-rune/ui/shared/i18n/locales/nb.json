@@ -1750,12 +1750,12 @@
       "pillLead": "Ingen AI koblet til ennå",
       "use": "Bruk",
       "notNow": "Ikke nå",
+      "more": "Mer",
       "onComputer": "Bruk Stella på datamaskinen din",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "På denne datamaskinen",
-        "plan": "Et abonnement du allerede betaler for",
-        "free": "Gratis alternativer"
+        "plan": "Et abonnement du allerede betaler for"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Lokal modell"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini med Google-kontoen din",
-          "body": "Googles gratisabonnement: Gemini 4 Hydrogen, med en ukentlig grense Google setter og kan endre.",
-          "download": "Stella laster ned Googles Antigravity CLI fra Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Gratis modeller med en gratis nøkkel, omtrent 50 forespørsler om dagen."
-        },
-        "google": {
-          "title": "Google AI Studio-nøkkel",
-          "body": "Gemini 4 Hydrogen på Googles gratisnivå, med bruksgrense. Google kan bruke det du sender til å forbedre produktene sine."
-        },
         "local": {
           "title": "Lokal modell",
           "body": "Ollama eller LM Studio på denne datamaskinen.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} er koblet til",
       "title": "Vil du at {ai} skal sette opp Stella for deg?",
       "body": "{ai} tar en rask titt på appene og mappene på denne datamaskinen og foreslår hvordan Stella kan passe til det du gjør.",
       "bodyHistory": "{ai} tar en rask titt på AI-chattene, prosjektene og appene dine på denne datamaskinen og foreslår hvordan Stella kan passe til det du gjør.",
       "start": "Sett opp med {ai}",
-      "looking": "Ser meg rundt på denne datamaskinen…",
-      "found": "Fant {list}",
-      "foundChats": "AI-chattene dine",
-      "foundProjects": "prosjektene dine",
-      "asking": "{ai} setter sammen oppsettet ditt…",
       "failed": "{ai} klarte ikke å fullføre oppsettet.",
       "tryAgain": "Prøv igjen",
       "doneTitle": "{ai} har satt opp Stella for deg",
-      "nothing": "Ingenting å foreslå ennå. Stella lærer underveis.",
-      "knows": "Stella vet nå",
-      "showAll": "Vis alle {count}",
       "forget": "Glem: {line}",
-      "undo": "Angre",
-      "apps": "Apper for deg",
-      "build": "Bygg",
-      "open": "Åpne",
-      "building": "Spurte Stella",
-      "opened": "Åpnet",
-      "stella": "For Stella",
-      "tryThis": "Prøv dette",
       "tryLook": "Prøv {look}",
-      "voice": "Hvordan Stella snakker",
-      "voiceDefault": "Som meg",
-      "done": "Ferdig"
+      "lookingTitle": "{ai} ser seg rundt",
+      "lookingChat": "Bare fortsett å chatte. Det {ai} finner, dukker opp her når det er klart.",
+      "stepOf": "{n} av {total}",
+      "steps": {
+        "knows": "Dette husker jeg om deg",
+        "look": "Et utseende valgt for deg",
+        "voice": "Vil du at jeg skal snakke slik?",
+        "app": "En app for det du driver med"
+      },
+      "keep": "Stemmer",
+      "forgetAll": "Glem dette",
+      "skip": "Hopp over",
+      "voiceUse": "Snakk slik",
+      "buildApp": "Bygg den",
+      "openApp": "Åpne den",
+      "allSet": "{ai} har satt opp Stella for deg. Alt er klart."
     }
   },
   "cloudBrowser": {

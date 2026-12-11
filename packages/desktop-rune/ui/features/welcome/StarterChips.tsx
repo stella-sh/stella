@@ -11,7 +11,7 @@ import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
 import { sendStarter } from "./send-starter";
-import { runPersonalSetupItem, takePersonalSetupItem, usePersonalSetupDeck } from "@/features/personal-setup/personal-setup";
+import { runPersonalSetupItem, takePersonalSetupItem, usePersonalSetupDeck, usePersonalSetupThread } from "@/features/personal-setup/personal-setup";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
@@ -51,12 +51,15 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
   const deck = usePersonalSetupDeck();
+  // While the setup walks through its steps in the chat, that is the one thing to choose from; its own chips follow.
+  const setupStepping = usePersonalSetupThread()?.phase === "result";
+  const hidden = Boolean(notice) || setupStepping;
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
-    if (notice) onHeight?.(0);
-  }, [notice, onHeight]);
+    if (hidden) onHeight?.(0);
+  }, [hidden, onHeight]);
   useEffect(() => () => onHeight?.(0), [onHeight]);
-  if (notice) return null;
+  if (hidden) return null;
 
   const lookLabel = t("app.chat.starters.look.label");
   // Beside a catalog App this install came with, the first starters are ways to make that App the person's own.

@@ -1750,12 +1750,12 @@
       "pillLead": "Noch keine KI verbunden",
       "use": "Nutzen",
       "notNow": "Jetzt nicht",
+      "more": "Mehr",
       "onComputer": "Stella auf deinem Computer nutzen",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Auf diesem Computer",
-        "plan": "Ein Abo, für das du schon zahlst",
-        "free": "Kostenlose Optionen"
+        "plan": "Ein Abo, für das du schon zahlst"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Lokales Modell"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini mit deinem Google-Konto",
-          "body": "Googles kostenloser Plan: Gemini 4 Hydrogen, mit einem Wochenlimit, das Google festlegt und ändern kann.",
-          "download": "Stella lädt Googles Antigravity CLI von Google herunter."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Kostenlose Modelle mit einem kostenlosen Schlüssel, etwa 50 Anfragen pro Tag."
-        },
-        "google": {
-          "title": "Google AI Studio-Schlüssel",
-          "body": "Gemini 4 Hydrogen im kostenlosen Tarif von Google, mit Anfragelimit. Google kann verwenden, was du sendest, um seine Produkte zu verbessern."
-        },
         "local": {
           "title": "Lokales Modell",
           "body": "Ollama oder LM Studio auf diesem Computer.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} ist verbunden",
       "title": "Soll {ai} Stella für dich einrichten?",
       "body": "{ai} wirft einen kurzen Blick auf die Apps und Ordner auf diesem Computer und schlägt vor, wie du Stella auf das ausrichtest, was du machst.",
       "bodyHistory": "{ai} wirft einen kurzen Blick auf deine KI-Chats, Projekte und Apps auf diesem Computer und schlägt vor, wie du Stella auf das ausrichtest, was du machst.",
       "start": "Mit {ai} einrichten",
-      "looking": "Schaue mich auf diesem Computer um…",
-      "found": "Gefunden: {list}",
-      "foundChats": "deine KI-Chats",
-      "foundProjects": "deine Projekte",
-      "asking": "{ai} stellt deine Einrichtung zusammen…",
       "failed": "{ai} konnte die Einrichtung nicht abschließen.",
       "tryAgain": "Erneut versuchen",
       "doneTitle": "{ai} hat Stella für dich eingerichtet",
-      "nothing": "Noch keine Vorschläge. Stella lernt mit der Zeit dazu.",
-      "knows": "Stella weiß jetzt",
-      "showAll": "Alle {count} anzeigen",
       "forget": "Vergessen: {line}",
-      "undo": "Rückgängig",
-      "apps": "Apps für dich",
-      "build": "Bauen",
-      "open": "Öffnen",
-      "building": "Stella beauftragt",
-      "opened": "Geöffnet",
-      "stella": "Für Stella",
-      "tryThis": "Ausprobieren",
       "tryLook": "{look} ausprobieren",
-      "voice": "Wie Stella spricht",
-      "voiceDefault": "Passt sich mir an",
-      "done": "Fertig"
+      "lookingTitle": "{ai} sieht sich um",
+      "lookingChat": "Schreib ruhig weiter. Was {ai} findet, erscheint hier, sobald es fertig ist.",
+      "stepOf": "{n} von {total}",
+      "steps": {
+        "knows": "Das merke ich mir über dich",
+        "look": "Ein Look, passend zu dir",
+        "voice": "Soll ich so mit dir reden?",
+        "app": "Eine App für das, was du machst"
+      },
+      "keep": "Passt so",
+      "forgetAll": "Vergiss das",
+      "skip": "Überspringen",
+      "voiceUse": "So reden",
+      "buildApp": "Bauen",
+      "openApp": "Öffnen",
+      "allSet": "{ai} hat Stella für dich eingerichtet. Alles bereit."
     }
   },
   "cloudBrowser": {

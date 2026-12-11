@@ -17,6 +17,11 @@ export type ChatTimelineItem =
       type: "ask-record";
       record: UserAskRecord;
     }
+  | {
+      id: string;
+      type: "personal-setup";
+      part: "offer" | "result";
+    }
 ;
 
 const askRecordSignature = (record: UserAskRecord): string =>
@@ -27,6 +32,8 @@ export const buildChatTimelineItems = (args: {
   includeWorkingIndicator: boolean;
   askRecords?: readonly UserAskRecord[];
   olderHidden?: boolean;
+  /** Stella's setup messages after an AI is connected, each at the time it joined the chat. */
+  setupParts?: readonly { id: string; part: "offer" | "result"; at: number }[];
 }): ChatTimelineItem[] => {
   const shown = args.rows.filter(eventRowRendersContent);
   const shownRecords = new Set<string>();
@@ -41,14 +48,25 @@ export const buildChatTimelineItems = (args: {
     .filter((record) => !shownRecords.has(record.toolCallId ?? record.id) && !shownRecords.has(askRecordSignature(record)))
     .sort((left, right) => left.createdAt - right.createdAt);
 
+  const inline: Array<{ at: number; item: ChatTimelineItem }> = [
+    ...records.map((record) => ({
+      at: record.createdAt,
+      item: { id: `chat-timeline:ask-record:${record.id}`, type: "ask-record", record } as ChatTimelineItem,
+    })),
+    ...(args.setupParts ?? []).map((part) => ({
+      at: part.at,
+      item: { id: part.id, type: "personal-setup", part: part.part } as ChatTimelineItem,
+    })),
+  ].sort((left, right) => left.at - right.at);
+
   const items: ChatTimelineItem[] = [];
   let next = 0;
   const placeRecordsBefore = (at: number) => {
-    while (next < records.length && records[next]!.createdAt < at) {
-      const record = records[next]!;
+    while (next < inline.length && inline[next]!.at < at) {
+      const entry = inline[next]!;
       next += 1;
       if (items.length === 0 && args.olderHidden) continue;
-      items.push({ id: `chat-timeline:ask-record:${record.id}`, type: "ask-record", record });
+      items.push(entry.item);
     }
   };
   for (const row of shown) {

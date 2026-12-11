@@ -1763,12 +1763,12 @@
       "pillLead": "Niciun AI conectat încă",
       "use": "Folosește",
       "notNow": "Nu acum",
+      "more": "Mai mult",
       "onComputer": "Folosește Stella pe computerul tău",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Pe acest computer",
-        "plan": "Un abonament pe care îl plătești deja",
-        "free": "Opțiuni gratuite"
+        "plan": "Un abonament pe care îl plătești deja"
       },
       "here": {
         "claude": "Claude Code",
@@ -1777,19 +1777,6 @@
         "local": "Model local"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini cu contul tău Google",
-          "body": "Planul gratuit de la Google: Gemini 4 Hydrogen, cu o limită săptămânală pe care Google o stabilește și o poate schimba.",
-          "download": "Stella descarcă Google Antigravity CLI direct de la Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Modele gratuite cu o cheie gratuită, aproximativ 50 de solicitări pe zi."
-        },
-        "google": {
-          "title": "Cheie Google AI Studio",
-          "body": "Gemini 4 Hydrogen pe nivelul gratuit de la Google, cu limită de solicitări. Google poate folosi ceea ce trimiți pentru a-și îmbunătăți produsele."
-        },
         "local": {
           "title": "Model local",
           "body": "Ollama sau LM Studio pe acest computer.",
@@ -1805,34 +1792,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} este conectat",
       "title": "Vrei ca {ai} să configureze Stella pentru tine?",
       "body": "{ai} aruncă o privire rapidă la aplicațiile și folderele de pe acest computer și sugerează cum să potrivești Stella cu ce faci.",
       "bodyHistory": "{ai} aruncă o privire rapidă la chaturile tale cu AI, proiectele și aplicațiile de pe acest computer și sugerează cum să potrivești Stella cu ce faci.",
       "start": "Configurează cu {ai}",
-      "looking": "Mă uit prin acest computer…",
-      "found": "Am găsit {list}",
-      "foundChats": "chaturile tale cu AI",
-      "foundProjects": "proiectele tale",
-      "asking": "{ai} îți pregătește configurarea…",
       "failed": "{ai} nu a putut termina configurarea.",
       "tryAgain": "Încearcă din nou",
       "doneTitle": "{ai} a configurat Stella pentru tine",
-      "nothing": "Nimic de sugerat încă. Stella învață pe parcurs.",
-      "knows": "Stella știe acum",
-      "showAll": "Arată toate ({count})",
       "forget": "Uită: {line}",
-      "undo": "Anulează",
-      "apps": "Aplicații pentru tine",
-      "build": "Creează",
-      "open": "Deschide",
-      "building": "Cerut Stellei",
-      "opened": "Deschisă",
-      "stella": "Pentru Stella",
-      "tryThis": "Încearcă",
       "tryLook": "Încearcă {look}",
-      "voice": "Cum vorbește Stella",
-      "voiceDefault": "Ca mine",
-      "done": "Gata"
+      "lookingTitle": "{ai} aruncă o privire",
+      "lookingChat": "Continuă să scrii. Ce găsește {ai} apare aici când e gata.",
+      "stepOf": "{n} din {total}",
+      "steps": {
+        "knows": "Iată ce o să rețin despre tine",
+        "look": "Un aspect ales pentru tine",
+        "voice": "Vrei să-ți vorbesc așa?",
+        "app": "O aplicație pentru ce faci tu"
+      },
+      "keep": "E corect",
+      "forgetAll": "Uită asta",
+      "skip": "Sari peste",
+      "voiceUse": "Vorbește așa",
+      "buildApp": "Creeaz-o",
+      "openApp": "Deschide-o",
+      "allSet": "{ai} a configurat Stella pentru tine. Totul e gata."
     }
   },
   "cloudBrowser": {

@@ -1737,12 +1737,12 @@
       "pillLead": "Belum ada AI terhubung",
       "use": "Gunakan",
       "notNow": "Nanti saja",
+      "more": "Lainnya",
       "onComputer": "Gunakan Stella di komputermu",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Di komputer ini",
-        "plan": "Paket yang sudah kamu bayar",
-        "free": "Opsi gratis"
+        "plan": "Paket yang sudah kamu bayar"
       },
       "here": {
         "claude": "Claude Code",
@@ -1751,19 +1751,6 @@
         "local": "Model lokal"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini dengan akun Google-mu",
-          "body": "Paket gratis Google: Gemini 4 Hydrogen, dengan batas mingguan yang ditetapkan dan dapat diubah oleh Google.",
-          "download": "Stella mengunduh Antigravity CLI milik Google dari Google."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Model gratis dengan kunci gratis, sekitar 50 permintaan per hari."
-        },
-        "google": {
-          "title": "Kunci Google AI Studio",
-          "body": "Gemini 4 Hydrogen pada layanan gratis Google, dengan batas permintaan. Google dapat menggunakan apa yang kamu kirim untuk meningkatkan produknya."
-        },
         "local": {
           "title": "Model lokal",
           "body": "Ollama atau LM Studio di komputer ini.",
@@ -1779,34 +1766,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} sudah terhubung",
       "title": "Biarkan {ai} menyiapkan Stella untukmu?",
       "body": "{ai} melihat sekilas aplikasi dan folder di komputer ini lalu menyarankan cara menyesuaikan Stella dengan apa yang kamu kerjakan.",
       "bodyHistory": "{ai} melihat sekilas obrolan AI, proyek, dan aplikasimu di komputer ini lalu menyarankan cara menyesuaikan Stella dengan apa yang kamu kerjakan.",
       "start": "Siapkan dengan {ai}",
-      "looking": "Melihat-lihat komputer ini…",
-      "found": "Ditemukan {list}",
-      "foundChats": "obrolan AI-mu",
-      "foundProjects": "proyekmu",
-      "asking": "{ai} sedang menyusun penyiapanmu…",
       "failed": "{ai} tidak bisa menyelesaikan penyiapan.",
       "tryAgain": "Coba lagi",
       "doneTitle": "{ai} sudah menyiapkan Stella untukmu",
-      "nothing": "Belum ada saran. Stella belajar seiring waktu.",
-      "knows": "Stella sekarang tahu",
-      "showAll": "Tampilkan semua {count}",
       "forget": "Lupakan: {line}",
-      "undo": "Urungkan",
-      "apps": "Aplikasi untukmu",
-      "build": "Buat",
-      "open": "Buka",
-      "building": "Sudah diminta ke Stella",
-      "opened": "Dibuka",
-      "stella": "Untuk Stella",
-      "tryThis": "Coba ini",
       "tryLook": "Coba {look}",
-      "voice": "Cara Stella bicara",
-      "voiceDefault": "Seperti saya",
-      "done": "Selesai"
+      "lookingTitle": "{ai} sedang melihat-lihat",
+      "lookingChat": "Lanjutkan saja mengobrol. Temuan {ai} akan muncul di sini saat siap.",
+      "stepOf": "{n} dari {total}",
+      "steps": {
+        "knows": "Ini yang akan saya ingat tentang Anda",
+        "look": "Tampilan yang dipilih untuk Anda",
+        "voice": "Mau saya bicara seperti ini?",
+        "app": "App untuk pekerjaan Anda"
+      },
+      "keep": "Sudah benar",
+      "forgetAll": "Lupakan ini",
+      "skip": "Lewati",
+      "voiceUse": "Bicara seperti ini",
+      "buildApp": "Buat",
+      "openApp": "Buka",
+      "allSet": "{ai} sudah menyiapkan Stella untuk Anda. Semua siap."
     }
   },
   "cloudBrowser": {

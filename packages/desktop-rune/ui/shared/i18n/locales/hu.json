@@ -1750,12 +1750,12 @@
       "pillLead": "Még nincs csatlakoztatott AI",
       "use": "Használat",
       "notNow": "Most nem",
+      "more": "Továbbiak",
       "onComputer": "A Stella használata a számítógépeden",
       "geminiPlan": "Gemini",
       "lanes": {
         "here": "Ezen a számítógépen",
-        "plan": "Csomag, amiért már fizetsz",
-        "free": "Ingyenes lehetőségek"
+        "plan": "Csomag, amiért már fizetsz"
       },
       "here": {
         "claude": "Claude Code",
@@ -1764,19 +1764,6 @@
         "local": "Helyi modell"
       },
       "free": {
-        "gemini": {
-          "title": "Gemini a Google-fiókoddal",
-          "body": "A Google ingyenes csomagja: Gemini 4 Hydrogen, olyan heti korláttal, amelyet a Google szab meg és megváltoztathat.",
-          "download": "A Stella letölti a Google Antigravity CLI-t a Google-tól."
-        },
-        "openrouter": {
-          "title": "OpenRouter",
-          "body": "Ingyenes modellek ingyenes kulccsal, napi körülbelül 50 kéréssel."
-        },
-        "google": {
-          "title": "Google AI Studio-kulcs",
-          "body": "Gemini 4 Hydrogen a Google ingyenes szintjén, kérési korláttal. A Google felhasználhatja, amit küldesz, a termékei fejlesztéséhez."
-        },
         "local": {
           "title": "Helyi modell",
           "body": "Ollama vagy LM Studio ezen a számítógépen.",
@@ -1792,34 +1779,32 @@
       }
     },
     "personalSetup": {
+      "connected": "{ai} csatlakozott",
       "title": "Beállítsa {ai} helyetted a Stellát?",
       "body": "{ai} gyorsan átnézi a számítógép alkalmazásait és mappáit, és javasolja, hogyan igazítsd a Stellát ahhoz, amivel foglalkozol.",
       "bodyHistory": "{ai} gyorsan átnézi az AI-csevegéseidet, projektjeidet és alkalmazásaidat ezen a számítógépen, és javasolja, hogyan igazítsd a Stellát ahhoz, amivel foglalkozol.",
       "start": "Beállítás ezzel: {ai}",
-      "looking": "Körülnézek a számítógépen…",
-      "found": "Találtam: {list}",
-      "foundChats": "az AI-csevegéseid",
-      "foundProjects": "a projektjeid",
-      "asking": "{ai} összeállítja a beállításaidat…",
       "failed": "{ai} nem tudta befejezni a beállítást.",
       "tryAgain": "Próbáld újra",
       "doneTitle": "{ai} beállította neked a Stellát",
-      "nothing": "Még nincs javaslat. A Stella menet közben tanul.",
-      "knows": "A Stella már tudja",
-      "showAll": "Mind a(z) {count} megjelenítése",
       "forget": "Elfelejtés: {line}",
-      "undo": "Visszavonás",
-      "apps": "Alkalmazások neked",
-      "build": "Elkészítés",
-      "open": "Megnyitás",
-      "building": "Stella megkérve",
-      "opened": "Megnyitva",
-      "stella": "A Stellának",
-      "tryThis": "Kipróbálom",
       "tryLook": "{look} kipróbálása",
-      "voice": "Hogyan beszél a Stella",
-      "voiceDefault": "Mint én",
-      "done": "Kész"
+      "lookingTitle": "{ai} körülnéz",
+      "lookingChat": "Csevegj nyugodtan tovább. Amit {ai} talál, itt jelenik meg, amint kész.",
+      "stepOf": "{n}/{total}",
+      "steps": {
+        "knows": "Ezt jegyzem meg rólad",
+        "look": "Neked választott megjelenés",
+        "voice": "Így beszéljek veled?",
+        "app": "Egy app ahhoz, amivel foglalkozol"
+      },
+      "keep": "Így van",
+      "forgetAll": "Felejtsd el",
+      "skip": "Kihagyás",
+      "voiceUse": "Beszélj így",
+      "buildApp": "Elkészítés",
+      "openApp": "Megnyitás",
+      "allSet": "{ai} beállította neked a Stellát. Minden kész."
     }
   },
   "cloudBrowser": {

@@ -1,25 +1,22 @@
 // "Have Claude / ChatGPT / Gemini set up Stella for you" in the interface: when to offer it (right after an AI is
-// connected, while Stella's memory is still empty, on a computer, not beside a catalog App), the card's notice, and the
-// suggestions that wait as starter chips above an empty chat until used.
+// connected, while Stella's memory is still empty, on a computer, not beside a catalog App), its place in the chat, and
+// the suggestions that wait as starter chips above an empty chat until used.
 import { useEffect, useSyncExternalStore } from "react";
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import type {
   PersonalSetupDeckItem,
   PersonalSetupEngine,
-  PersonalSetupFound,
   PersonalSetupResult,
   PersonalSetupStatus,
 } from "@stella/contracts/personal-setup";
-import { PERSONAL_SETUP_ENGINE_LABEL } from "@stella/contracts/personal-setup";
 import {
-  dismissComposerNotice,
-  presentComposerNotice,
-} from "@/features/chat/composer-notice-store";
+  PERSONAL_SETUP_ENGINE_LABEL,
+  personalSetupDeck,
+} from "@stella/contracts/personal-setup";
+import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { platformCapabilities } from "@/platform/capabilities";
 import { uiState } from "@/platform/ui-state";
-import { translateNow } from "@/shared/i18n/active-translator";
 
-export const PERSONAL_SETUP_NOTICE_ID = "personal-setup";
 const OFFERED_KEY = "stella.personalSetup.offered";
 const DECK_KEY = "stella.personalSetup.deck";
 
@@ -65,16 +62,9 @@ const present = (
   conversationId: string | null,
 ): void => {
   uiState.setItem(OFFERED_KEY, "1");
-  updatePersonalSetupCard(INITIAL_CARD);
+  recordAnonymousCount({ type: "personal_setup", step: "shown", ai: engine });
   status = status ? { ...status, eligible: false } : status;
-  const ai = PERSONAL_SETUP_ENGINE_LABEL[engine];
-  presentComposerNotice({
-    id: PERSONAL_SETUP_NOTICE_ID,
-    conversationId,
-    kind: "setup",
-    title: translateNow("chat.personalSetup.title", { ai }),
-    personalSetup: { engine },
-  });
+  writeThread({ conversationId, engine, offerAt: Date.now(), phase: "offer" });
 };
 
 let afterReply: {
@@ -135,9 +125,6 @@ export function usePersonalSetupAfterReply({
     return () => clearTimeout(timer);
   }, [answered, waiting]);
 }
-
-export const dismissPersonalSetup = (): void =>
-  dismissComposerNotice(PERSONAL_SETUP_NOTICE_ID);
 
 // The deck: Apps and the change to Stella the person didn't use yet, shown as starter chips over an empty chat.
 const deckListeners = new Set<() => void>();
@@ -205,42 +192,204 @@ export const runPersonalSetupItem = (
   send(item.prompt);
 };
 
-// The card's own state, outside the card: a card that is drawn again (another chat, a reload of the chat column) picks
-// up where it was, and a setup still running finishes into it.
-export type PersonalSetupPhase =
-  | { kind: "invite" }
-  | { kind: "looking" }
-  | { kind: "asking"; found: PersonalSetupFound }
-  | { kind: "done"; result: PersonalSetupResult; saved: string[] }
-  | { kind: "failed" };
+// The setup's place in the chat: the offer (a Stella message right after the connect, or after the reply to the
+// message that was waiting), then, once the person's AI has looked in the background, the result as a new message
+// that walks through one thing at a time. Kept in uiState so a reload or another chat picks it up where it was.
+export type PersonalSetupStepKind = "knows" | "look" | "voice" | "app";
 
-export type PersonalSetupCardState = {
-  phase: PersonalSetupPhase;
-  used: readonly string[];
-  voice: "default" | "tailored";
+export type PersonalSetupThread = {
+  conversationId: string | null;
+  engine: PersonalSetupEngine;
+  /** When the offer joined the chat: it sits among the messages by this time. */
+  offerAt: number;
+  phase: "offer" | "looking" | "failed" | "result" | "finished";
+  resultAt?: number;
+  result?: PersonalSetupResult;
+  /** What is still in memory of what the setup saved (the person can drop lines). */
+  saved?: string[];
+  /** Which step of the result is showing. */
+  step?: number;
 };
 
-const INITIAL_CARD: PersonalSetupCardState = {
-  phase: { kind: "invite" },
-  used: [],
-  voice: "default",
-};
-let card: PersonalSetupCardState = INITIAL_CARD;
-const cardListeners = new Set<() => void>();
+const THREAD_KEY = "stella.personalSetup.thread";
+const threadListeners = new Set<() => void>();
+let threadCache: {
+  raw: string | null;
+  thread: PersonalSetupThread | null;
+} | null = null;
 
-export const updatePersonalSetupCard = (
-  patch: Partial<PersonalSetupCardState>,
+const readThread = (): PersonalSetupThread | null => {
+  const raw = uiState.getItem(THREAD_KEY);
+  if (threadCache && threadCache.raw === raw) return threadCache.thread;
+  let thread: PersonalSetupThread | null = null;
+  try {
+    const parsed = raw ? (JSON.parse(raw) as PersonalSetupThread) : null;
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      typeof parsed.offerAt === "number" &&
+      typeof parsed.engine === "string"
+    )
+      thread = parsed;
+  } catch {
+    thread = null;
+  }
+  threadCache = { raw, thread };
+  return thread;
+};
+
+const writeThread = (thread: PersonalSetupThread | null): void => {
+  if (thread) uiState.setItem(THREAD_KEY, JSON.stringify(thread));
+  else uiState.removeItem(THREAD_KEY);
+  for (const listener of [...threadListeners]) listener();
+};
+
+export const updatePersonalSetupThread = (
+  patch: Partial<PersonalSetupThread>,
 ): void => {
-  card = { ...card, ...patch };
-  for (const listener of [...cardListeners]) listener();
+  const thread = readThread();
+  if (thread) writeThread({ ...thread, ...patch });
 };
 
-export const usePersonalSetupCard = (): PersonalSetupCardState =>
+/** The offer is turned down: it leaves the chat. */
+export const declinePersonalSetup = (): void => writeThread(null);
+
+export const usePersonalSetupThread = (): PersonalSetupThread | null =>
   useSyncExternalStore(
     (listener) => {
-      cardListeners.add(listener);
-      return () => cardListeners.delete(listener);
+      threadListeners.add(listener);
+      return () => threadListeners.delete(listener);
     },
-    () => card,
-    () => card,
+    readThread,
+    readThread,
   );
+
+/** The steps of a result, in order, leaving out what the AI had nothing for. */
+export const personalSetupSteps = (
+  thread: PersonalSetupThread,
+): PersonalSetupStepKind[] => {
+  const result = thread.result;
+  if (!result) return [];
+  return [
+    ...(result.saved.length ? (["knows"] as const) : []),
+    ...(result.look ? (["look"] as const) : []),
+    ...(result.voice ? (["voice"] as const) : []),
+    ...(result.apps.length ? (["app"] as const) : []),
+  ];
+};
+
+/** The setup's messages in a chat's timeline, each with the time it sits at among the messages. */
+export const personalSetupTimelineParts = (
+  thread: PersonalSetupThread | null,
+  conversationId: string | null | undefined,
+): { id: string; part: "offer" | "result"; at: number }[] => {
+  if (
+    !thread ||
+    (thread.conversationId !== null &&
+      conversationId != null &&
+      thread.conversationId !== conversationId)
+  )
+    return [];
+  if (thread.phase === "result" || thread.phase === "finished")
+    return [
+      {
+        id: "chat-timeline:personal-setup:result",
+        part: "result",
+        at: thread.resultAt ?? thread.offerAt,
+      },
+    ];
+  return [
+    {
+      id: "chat-timeline:personal-setup:offer",
+      part: "offer",
+      at: thread.offerAt,
+    },
+  ];
+};
+
+let running = false;
+
+const finishPass = (
+  thread: PersonalSetupThread,
+  result: PersonalSetupResult,
+): void => {
+  setPersonalSetupDeck(personalSetupDeck(result));
+  recordAnonymousCount({
+    type: "personal_setup",
+    step: "done",
+    ai: thread.engine,
+  });
+  const next: PersonalSetupThread = {
+    ...thread,
+    phase: "result",
+    result,
+    saved: result.saved,
+    resultAt: Date.now(),
+    step: 0,
+  };
+  writeThread(
+    personalSetupSteps(next).length ? next : { ...next, phase: "finished" },
+  );
+};
+
+/**
+ * "Set up with {AI}": the look and the AI's answer run in Stella's main process while the person keeps chatting; the
+ * answer joins the chat as a new message when it lands.
+ */
+export const startPersonalSetup = async (input: {
+  language: string;
+  lookIds: string[];
+}): Promise<void> => {
+  const api = window.desktop?.personalSetup;
+  const thread = readThread();
+  if (!api || !thread || running) return;
+  running = true;
+  recordAnonymousCount({
+    type: "personal_setup",
+    step: "started",
+    ai: thread.engine,
+  });
+  writeThread({ ...thread, phase: "looking" });
+  const started = performance.now();
+  try {
+    const found = await api.look();
+    const result = await api.suggest({
+      engine: thread.engine,
+      language: input.language,
+      lookIds: input.lookIds,
+    });
+    console.info(
+      `[personal-setup] ${thread.engine}: look ${found.ms} ms, ${PERSONAL_SETUP_ENGINE_LABEL[thread.engine]} ${result.modelMs} ms, total ${Math.round(performance.now() - started)} ms`,
+    );
+    finishPass(readThread() ?? thread, result);
+  } catch (error) {
+    console.warn("[personal-setup] failed", error);
+    recordAnonymousCount({
+      type: "personal_setup",
+      step: "failed",
+      ai: thread.engine,
+    });
+    updatePersonalSetupThread({ phase: "failed" });
+  } finally {
+    running = false;
+  }
+};
+
+/** A window that opens while a pass is "looking" picks up its answer from Stella's main process, or offers a retry. */
+export const resumePersonalSetup = async (): Promise<void> => {
+  const api = window.desktop?.personalSetup;
+  const thread = readThread();
+  if (!api || !thread || thread.phase !== "looking" || running) return;
+  running = true;
+  try {
+    const result = await api.resume();
+    const now = readThread();
+    if (!now || now.phase !== "looking") return;
+    if (result) finishPass(now, result);
+    else updatePersonalSetupThread({ phase: "failed" });
+  } catch {
+    updatePersonalSetupThread({ phase: "failed" });
+  } finally {
+    running = false;
+  }
+};
