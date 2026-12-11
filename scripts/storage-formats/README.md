@@ -13,19 +13,32 @@ read it out of an older commit with `git show`. Trees from before it (#103.1 and
 
 ## 2. Probation (`packages/node-shared/storage-formats/probation.ts`)
 
-While `refs/stella/known-good` (install checkout's common git dir) names a tree that reads an older version of a
-format this build writes:
+While a version this checkout may be put back to by itself reads an older version of a format this build writes:
+`refs/stella/known-good` (the launcher's rollback target) or `refs/stella/runtime-started` (app-source's take-back
+target, the last version whose runtime was proven to start; proveRunningVersion → takeBackMove), both in the install
+checkout's common git dir, and the cap is what both read:
 
 - pi-durable documents whose newer versions only add what older readers ignore (`PI_RELABEL_COMPAT` in
   packages/agent/src/storage/pi-way-back.ts; today `pi.live` 4 -> 3) are stored labelled with the older version
   (packages/agent/src/storage/format-guard.ts `guardStorage`). The cap is fixed per store open; the raise comes at the
-  next open after known-good moves, with a snapshot first.
-- The signed-out move to memory layout 2 waits (memory-layout-local.ts `layoutMoveHeld`); memory-sync watches the ref
-  and runs it once known-good reads layout 2. Signed in, the computer meets a layout-2 cloud like an older client.
+  next open after the refs move, with a snapshot first. (The table is `RELABEL_COMPAT` in formats.ts.)
+- The signed-out move to memory layout 2 waits (memory-layout-local.ts `layoutMoveHeld`); memory-sync watches the refs
+  and runs it once both read layout 2. Memory already on layout 2 keeps a rules.md compatibility copy meanwhile
+  (`generateRulesCompat`), folded back into main.md and removed once nothing that may come back reads layout 1. Signed in, the computer meets a layout-2 cloud like an older client.
 - No ref (dev checkout, fresh install before its first good start) = no rollback target = nothing held.
 
-Logs: runtime `[storage-formats] probation: known-good=<sha12> reader=manifest|legacy|assumed held=…`,
-`[storage-formats] writing pi.live@3 while the rollback target can't read newer`; main `memory_layout.held`.
+Logs: runtime `[storage-formats] probation: known-good=<sha12> [runtime-started=<sha12>] reader=manifest|legacy|assumed held=…`,
+`[storage-formats] writing pi.live@3 while the rollback target can't read newer`; main `memory_layout.held`,
+`memory_layout.rules_compat_folded`.
+
+Moves someone asks for (an Undo, an older draft, any app-source move to an older tree) aren't predictable, so they're
+judged when made (storage-formats/step-back.ts, app-source-service.ts `stepDataBackFor` in `moveHead`): the target
+tree's reader (manifest, or its Pi pin) against the data on disk. Lossless steps are taken before HEAD moves (pi.live
+revisions relabelled to the version it reads; a rules.md compatibility copy for a layout-1 reader); anything else
+refuses the move (`data-newer`: "Your chats are stored in a newer format than that version of Stella reads, so it
+wasn't applied."). A runtime still open on a store when HEAD moved steps it back again as it closes
+(format-guard.ts `stepBackOnClose`). Logs: main `app-source.data-stepped-back` / `app-source.data-step-back-refused`;
+runtime `[storage-formats] <file>: stepped back … on close for <sha12>`.
 
 What probation can't hold: a change older readers can't take relabelled (a new Pi SQLite schema, a document field
 old code reads differently). Ship those in two releases: first one that reads the new format (a way back, as
