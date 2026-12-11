@@ -264,7 +264,10 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     let run = ctx.paths.run_dir();
     let _ = std::fs::create_dir_all(&run);
     let me = std::process::id();
-    let status_file = run.join(format!("start-{me}-{gen}.json"));
+    // Named for this launcher instance (pid and start time), not only its pid: spawnGen counts from 1 in every
+    // launcher, and pids repeat (after a reboot, in a pid namespace), so a record an earlier launcher left that
+    // couldn't be deleted (held by an antivirus) would otherwise match this spawn's path, spawnGen and pid.
+    let status_file = run.join(format!("start-{}-{gen}.json", ctx.instance));
     let _ = std::fs::remove_file(&status_file);
     let channel_name = platform::channel_name(&run, me, gen);
     let env = environment(ctx, launch, gen, &status_file, &channel_name);

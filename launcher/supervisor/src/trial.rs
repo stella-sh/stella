@@ -33,6 +33,7 @@ pub fn confirm(ctx: &mut Ctx) {
     let Some(fd) = ctx.trial.take() else { return };
     let paths = ctx.paths.clone();
     let version = crate::config::get().version as i64;
+    let self_test = ctx.opts.self_test;
     let promote = move || {
         let moved = crate::platform::promote_self(&paths);
         let mut t = read(&paths);
@@ -42,6 +43,8 @@ pub fn confirm(ctx: &mut Ctx) {
             t.refused = 0;
         }
         write(&paths, t);
+        // Off while on trial; the installed launcher checks for its own updates from now on.
+        crate::updater::start_checks(&paths, self_test);
     };
     if !crate::platform::trial_send_ready(&fd) {
         log!("update: the launcher that started this one is gone");

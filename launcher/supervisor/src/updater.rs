@@ -263,12 +263,22 @@ fn check(paths: &crate::paths::Paths, base: &str) -> Check {
 /// The update checks, every 6 hours (an hour after a failure), from launch on. Off in a self-test, on
 /// trial, for an unnumbered build, and in a test root unless STELLA_LAUNCHER_UPDATE_URL names one.
 pub fn start(ctx: &Ctx) {
+    if ctx.trial.is_some() {
+        return;
+    }
+    start_checks(&ctx.paths, ctx.opts.self_test);
+}
+
+/// The checks themselves: from launch, or (trial::confirm) once a launcher that was on trial has become the
+/// installed launcher, so one that took over in a running session keeps updating (as the C launcher's
+/// trial_promote did) instead of waiting for the next launch.
+pub fn start_checks(paths: &crate::paths::Paths, self_test: bool) {
     let (base, custom) = base_url();
-    if crate::config::get().version == 0 || ctx.opts.self_test || (ctx.paths.isolated && !custom) || ctx.trial.is_some() || ON.swap(true, Ordering::SeqCst) {
+    if crate::config::get().version == 0 || self_test || (paths.isolated && !custom) || ON.swap(true, Ordering::SeqCst) {
         return;
     }
     STATE.lock().unwrap_or_else(|e| e.into_inner()).first = Check::Pending;
-    let paths = ctx.paths.clone();
+    let paths = paths.clone();
     std::thread::spawn(move || {
         let interval = util::env_seconds(&["STELLA_LAUNCHER_UPDATE_INTERVAL_SECONDS"], 6.0 * 3600.0).max(5.0);
         let mut due = util::monotonic() + util::env_seconds(&["STELLA_LAUNCHER_UPDATE_DELAY_SECONDS"], 0.0);
