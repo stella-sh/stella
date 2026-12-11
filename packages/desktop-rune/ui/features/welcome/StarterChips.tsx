@@ -11,6 +11,7 @@ import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
 import { sendStarter } from "./send-starter";
+import { runPersonalSetupItem, takePersonalSetupItem, usePersonalSetupDeck } from "@/features/personal-setup/personal-setup";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
@@ -20,6 +21,14 @@ const DIRECT_STARTERS: readonly { id: Extract<StarterTap, "downloads" | "compute
 ];
 
 export const STARTER_CHIPS_AVAILABLE = platformCapabilities.localFiles;
+
+/** The person's own suggestions fill the two places of the generic starters: their first App, then the change to Stella (or a second App). */
+const setupChips = <T extends { kind: "app" | "change" }>(deck: readonly T[]): T[] => {
+  const app = deck.find((item) => item.kind === "app");
+  const change = deck.find((item) => item.kind === "change");
+  const rest = deck.filter((item) => item !== app && item !== change);
+  return [app, change, ...rest].filter((item): item is T => item !== undefined).slice(0, 2);
+};
 
 const NARROW_W = 600;
 const CHIPS_MB = 10;
@@ -41,6 +50,7 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const look = useStarterLook();
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
+  const deck = usePersonalSetupDeck();
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
     if (notice) onHeight?.(0);
@@ -51,9 +61,20 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const lookLabel = t("app.chat.starters.look.label");
   // Beside a catalog App this install came with, the first starters are ways to make that App the person's own.
   const appStarters = catalogApp(catalog?.id)?.starters ?? [];
-  const starters: { id: string; icon: IconData; label: string; prompt: string; tap: StarterTap }[] = appStarters.length
+  // After "Have {AI} set up Stella", the person's own suggestions they haven't used yet take the place of the generic ones.
+  const starters: { id: string; icon: IconData; label: string; prompt: string; tap: StarterTap; catalogId?: string; deckId?: string }[] = appStarters.length
     ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt, tap: "app" }))
-    : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
+    : deck.length
+      ? setupChips(deck).map((item) => ({
+          id: `setup-${item.id}`,
+          icon: item.kind === "change" ? Icons.stella.Sparkles : Icons.stella.AppWindowMac,
+          label: item.title,
+          prompt: item.prompt,
+          tap: "setup" as const,
+          deckId: item.id,
+          ...(item.catalogId ? { catalogId: item.catalogId } : {}),
+        }))
+      : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
     <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={CHIPS_MB} onSize={(r) => {
@@ -84,7 +105,14 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
-              onPress={() => sendStarter(starter.prompt, starter.tap)}
+              onPress={() => {
+                if (!starter.deckId) {
+                  sendStarter(starter.prompt, starter.tap);
+                  return;
+                }
+                takePersonalSetupItem(starter.deckId);
+                runPersonalSetupItem(starter, (text) => sendStarter(text, starter.tap));
+              }}
             >
               <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
               <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>

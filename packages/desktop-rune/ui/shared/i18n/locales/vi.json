@@ -1777,6 +1777,36 @@
         "label": "Khóa API",
         "get": "Lấy khóa"
       }
+    },
+    "personalSetup": {
+      "title": "Để {ai} thiết lập Stella cho bạn?",
+      "body": "{ai} xem nhanh các ứng dụng và thư mục trên máy tính này rồi gợi ý cách điều chỉnh Stella theo việc bạn làm.",
+      "bodyHistory": "{ai} xem nhanh các cuộc trò chuyện AI, dự án và ứng dụng của bạn trên máy tính này rồi gợi ý cách điều chỉnh Stella theo việc bạn làm.",
+      "start": "Thiết lập với {ai}",
+      "looking": "Đang xem qua máy tính này…",
+      "found": "Đã tìm thấy {list}",
+      "foundChats": "các cuộc trò chuyện AI của bạn",
+      "foundProjects": "các dự án của bạn",
+      "asking": "{ai} đang chuẩn bị thiết lập cho bạn…",
+      "failed": "{ai} không thể hoàn tất thiết lập.",
+      "tryAgain": "Thử lại",
+      "doneTitle": "{ai} đã thiết lập Stella cho bạn",
+      "nothing": "Chưa có gì để gợi ý. Stella sẽ học dần.",
+      "knows": "Giờ Stella đã biết",
+      "showAll": "Hiện tất cả {count}",
+      "forget": "Quên: {line}",
+      "undo": "Hoàn tác",
+      "apps": "Ứng dụng cho bạn",
+      "build": "Tạo",
+      "open": "Mở",
+      "building": "Đã nhờ Stella",
+      "opened": "Đã mở",
+      "stella": "Cho Stella",
+      "tryThis": "Thử ngay",
+      "tryLook": "Thử {look}",
+      "voice": "Cách Stella nói chuyện",
+      "voiceDefault": "Giống tôi",
+      "done": "Xong"
     }
   },
   "cloudBrowser": {

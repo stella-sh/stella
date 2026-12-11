@@ -1790,6 +1790,36 @@
         "label": "API-avain",
         "get": "Hanki avain"
       }
+    },
+    "personalSetup": {
+      "title": "Haluatko, että {ai} määrittää Stellan puolestasi?",
+      "body": "{ai} vilkaisee tämän tietokoneen sovelluksia ja kansioita ja ehdottaa, miten Stella sopisi siihen, mitä teet.",
+      "bodyHistory": "{ai} vilkaisee tämän tietokoneen tekoälykeskusteluja, projekteja ja sovelluksia ja ehdottaa, miten Stella sopisi siihen, mitä teet.",
+      "start": "Määritä: {ai}",
+      "looking": "Katselen tätä tietokonetta…",
+      "found": "Löytyi {list}",
+      "foundChats": "tekoälykeskustelusi",
+      "foundProjects": "projektisi",
+      "asking": "{ai} kokoaa asetuksiasi…",
+      "failed": "{ai} ei saanut määritystä valmiiksi.",
+      "tryAgain": "Yritä uudelleen",
+      "doneTitle": "{ai} määritti Stellan puolestasi",
+      "nothing": "Ei vielä ehdotuksia. Stella oppii matkan varrella.",
+      "knows": "Stella tietää nyt",
+      "showAll": "Näytä kaikki {count}",
+      "forget": "Unohda: {line}",
+      "undo": "Kumoa",
+      "apps": "Sovelluksia sinulle",
+      "build": "Rakenna",
+      "open": "Avaa",
+      "building": "Pyydetty Stellalta",
+      "opened": "Avattu",
+      "stella": "Stellalle",
+      "tryThis": "Kokeile",
+      "tryLook": "Kokeile: {look}",
+      "voice": "Miten Stella puhuu",
+      "voiceDefault": "Kuten minä",
+      "done": "Valmis"
     }
   },
   "cloudBrowser": {

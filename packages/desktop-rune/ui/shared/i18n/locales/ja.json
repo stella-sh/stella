@@ -1777,6 +1777,36 @@
         "label": "API キー",
         "get": "キーを取得"
       }
+    },
+    "personalSetup": {
+      "title": "{ai}にStellaをセットアップしてもらいますか？",
+      "body": "{ai}がこのコンピューターのアプリとフォルダーをざっと見て、あなたのやっていることに合わせたStellaの設定を提案します。",
+      "bodyHistory": "{ai}がこのコンピューターのAIとのチャット、プロジェクト、アプリをざっと見て、あなたのやっていることに合わせたStellaの設定を提案します。",
+      "start": "{ai}でセットアップ",
+      "looking": "このコンピューターを見ています…",
+      "found": "見つかったもの: {list}",
+      "foundChats": "AIとのチャット",
+      "foundProjects": "プロジェクト",
+      "asking": "{ai}がセットアップをまとめています…",
+      "failed": "{ai}はセットアップを完了できませんでした。",
+      "tryAgain": "もう一度試す",
+      "doneTitle": "{ai}がStellaをセットアップしました",
+      "nothing": "まだ提案はありません。Stellaは使いながら覚えていきます。",
+      "knows": "Stellaが覚えたこと",
+      "showAll": "すべて表示（{count}）",
+      "forget": "忘れる: {line}",
+      "undo": "元に戻す",
+      "apps": "あなた向けのアプリ",
+      "build": "作る",
+      "open": "開く",
+      "building": "Stellaに依頼済み",
+      "opened": "開きました",
+      "stella": "Stella向け",
+      "tryThis": "試す",
+      "tryLook": "{look}を試す",
+      "voice": "Stellaの話し方",
+      "voiceDefault": "私に合わせる",
+      "done": "完了"
     }
   },
   "cloudBrowser": {

@@ -1790,6 +1790,36 @@
         "label": "API-sleutel",
         "get": "Sleutel aanvragen"
       }
+    },
+    "personalSetup": {
+      "title": "Zal {ai} Stella voor je instellen?",
+      "body": "{ai} kijkt even naar de apps en mappen op deze computer en stelt voor hoe je Stella afstemt op wat je doet.",
+      "bodyHistory": "{ai} kijkt even naar je AI-chats, projecten en apps op deze computer en stelt voor hoe je Stella afstemt op wat je doet.",
+      "start": "Instellen met {ai}",
+      "looking": "Even rondkijken op deze computer…",
+      "found": "Gevonden: {list}",
+      "foundChats": "je AI-chats",
+      "foundProjects": "je projecten",
+      "asking": "{ai} stelt je instellingen samen…",
+      "failed": "{ai} kon het instellen niet afronden.",
+      "tryAgain": "Opnieuw proberen",
+      "doneTitle": "{ai} heeft Stella voor je ingesteld",
+      "nothing": "Nog niets voor te stellen. Stella leert gaandeweg.",
+      "knows": "Stella weet nu",
+      "showAll": "Alle {count} tonen",
+      "forget": "Vergeten: {line}",
+      "undo": "Ongedaan maken",
+      "apps": "Apps voor jou",
+      "build": "Bouwen",
+      "open": "Openen",
+      "building": "Aan Stella gevraagd",
+      "opened": "Geopend",
+      "stella": "Voor Stella",
+      "tryThis": "Probeer dit",
+      "tryLook": "{look} proberen",
+      "voice": "Hoe Stella praat",
+      "voiceDefault": "Net als ik",
+      "done": "Klaar"
     }
   },
   "cloudBrowser": {

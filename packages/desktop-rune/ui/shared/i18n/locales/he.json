@@ -1803,6 +1803,36 @@
         "label": "מפתח API",
         "get": "קבלת מפתח"
       }
+    },
+    "personalSetup": {
+      "title": "לתת ל-{ai} להגדיר את Stella בשבילך?",
+      "body": "{ai} מעיף מבט מהיר באפליקציות ובתיקיות במחשב הזה ומציע איך להתאים את Stella למה שאתה עושה.",
+      "bodyHistory": "{ai} מעיף מבט מהיר בשיחות ה-AI, בפרויקטים ובאפליקציות שלך במחשב הזה ומציע איך להתאים את Stella למה שאתה עושה.",
+      "start": "הגדרה עם {ai}",
+      "looking": "מעיף מבט במחשב הזה…",
+      "found": "נמצאו: {list}",
+      "foundChats": "שיחות ה-AI שלך",
+      "foundProjects": "הפרויקטים שלך",
+      "asking": "{ai} מרכיב את ההגדרה שלך…",
+      "failed": "{ai} לא הצליח לסיים את ההגדרה.",
+      "tryAgain": "לנסות שוב",
+      "doneTitle": "{ai} הגדיר את Stella בשבילך",
+      "nothing": "אין עדיין מה להציע. Stella לומדת תוך כדי.",
+      "knows": "Stella יודעת עכשיו",
+      "showAll": "להציג הכול ({count})",
+      "forget": "לשכוח: {line}",
+      "undo": "ביטול",
+      "apps": "אפליקציות בשבילך",
+      "build": "בנייה",
+      "open": "פתיחה",
+      "building": "נשלח ל-Stella",
+      "opened": "נפתח",
+      "stella": "בשביל Stella",
+      "tryThis": "לנסות",
+      "tryLook": "לנסות את {look}",
+      "voice": "איך Stella מדברת",
+      "voiceDefault": "כמוני",
+      "done": "סיום"
     }
   },
   "cloudBrowser": {

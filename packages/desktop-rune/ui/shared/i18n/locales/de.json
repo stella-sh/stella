@@ -1790,6 +1790,36 @@
         "label": "API-Schlüssel",
         "get": "Schlüssel holen"
       }
+    },
+    "personalSetup": {
+      "title": "Soll {ai} Stella für dich einrichten?",
+      "body": "{ai} wirft einen kurzen Blick auf die Apps und Ordner auf diesem Computer und schlägt vor, wie du Stella auf das ausrichtest, was du machst.",
+      "bodyHistory": "{ai} wirft einen kurzen Blick auf deine KI-Chats, Projekte und Apps auf diesem Computer und schlägt vor, wie du Stella auf das ausrichtest, was du machst.",
+      "start": "Mit {ai} einrichten",
+      "looking": "Schaue mich auf diesem Computer um…",
+      "found": "Gefunden: {list}",
+      "foundChats": "deine KI-Chats",
+      "foundProjects": "deine Projekte",
+      "asking": "{ai} stellt deine Einrichtung zusammen…",
+      "failed": "{ai} konnte die Einrichtung nicht abschließen.",
+      "tryAgain": "Erneut versuchen",
+      "doneTitle": "{ai} hat Stella für dich eingerichtet",
+      "nothing": "Noch keine Vorschläge. Stella lernt mit der Zeit dazu.",
+      "knows": "Stella weiß jetzt",
+      "showAll": "Alle {count} anzeigen",
+      "forget": "Vergessen: {line}",
+      "undo": "Rückgängig",
+      "apps": "Apps für dich",
+      "build": "Bauen",
+      "open": "Öffnen",
+      "building": "Stella beauftragt",
+      "opened": "Geöffnet",
+      "stella": "Für Stella",
+      "tryThis": "Ausprobieren",
+      "tryLook": "{look} ausprobieren",
+      "voice": "Wie Stella spricht",
+      "voiceDefault": "Passt sich mir an",
+      "done": "Fertig"
     }
   },
   "cloudBrowser": {

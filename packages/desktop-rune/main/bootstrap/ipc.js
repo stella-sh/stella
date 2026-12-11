@@ -27,6 +27,7 @@ import { createWakeWordApi } from "../api/wake-word.js";
 import { composeDesktopApi } from "../api/index.ts";
 import { installDesktopServices } from "../../host/services/desktop-api.ts";
 import { createOfficePreviewApi } from "../api/office-preview.js";
+import { createPersonalSetupApi } from "../api/personal-setup.js";
 import { createChatEvidenceApi } from "../api/chat-evidence.js";
 import { createCloudConversationFileGrants } from "../services/cloud-conversation-file-grants.js";
 import { createDeviceFileLocator } from "../services/device-file-locator.js";
@@ -839,6 +840,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         memorySync: memorySyncApi,
         nativeIntegration: nativeIntegrationApi,
         officePreview: officePreview.api,
+        personalSetup: createPersonalSetupApi({
+            getStellaDataDir: lifecycle.getStellaDataDir,
+            getRunner: () => lifecycle.getRunner(),
+        }),
         remoteExecutionConsent: remoteExecutionConsentApi,
         schedule: scheduleApi,
         selfHost: selfHostApi,

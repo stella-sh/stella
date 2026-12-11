@@ -1816,6 +1816,36 @@
         "label": "Klíč API",
         "get": "Získat klíč"
       }
+    },
+    "personalSetup": {
+      "title": "Má {ai} nastavit Stellu za vás?",
+      "body": "{ai} se rychle podívá na aplikace a složky v tomto počítači a navrhne, jak Stellu přizpůsobit tomu, co děláte.",
+      "bodyHistory": "{ai} se rychle podívá na vaše chaty s AI, projekty a aplikace v tomto počítači a navrhne, jak Stellu přizpůsobit tomu, co děláte.",
+      "start": "Nastavit s {ai}",
+      "looking": "Rozhlížím se v tomto počítači…",
+      "found": "Nalezeno: {list}",
+      "foundChats": "vaše chaty s AI",
+      "foundProjects": "vaše projekty",
+      "asking": "{ai} připravuje vaše nastavení…",
+      "failed": "{ai} nastavení nedokončil.",
+      "tryAgain": "Zkusit znovu",
+      "doneTitle": "{ai} nastavil Stellu za vás",
+      "nothing": "Zatím nic k navržení. Stella se učí průběžně.",
+      "knows": "Stella teď ví",
+      "showAll": "Zobrazit vše ({count})",
+      "forget": "Zapomenout: {line}",
+      "undo": "Zpět",
+      "apps": "Aplikace pro vás",
+      "build": "Vytvořit",
+      "open": "Otevřít",
+      "building": "Požádáno Stellu",
+      "opened": "Otevřeno",
+      "stella": "Pro Stellu",
+      "tryThis": "Vyzkoušet",
+      "tryLook": "Vyzkoušet {look}",
+      "voice": "Jak Stella mluví",
+      "voiceDefault": "Jako já",
+      "done": "Hotovo"
     }
   },
   "cloudBrowser": {

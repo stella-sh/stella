@@ -1816,6 +1816,36 @@
         "label": "Klucz API",
         "get": "Uzyskaj klucz"
       }
+    },
+    "personalSetup": {
+      "title": "Czy {ai} ma skonfigurować Stellę za Ciebie?",
+      "body": "{ai} rzuca okiem na aplikacje i foldery na tym komputerze i proponuje, jak dopasować Stellę do tego, czym się zajmujesz.",
+      "bodyHistory": "{ai} rzuca okiem na Twoje czaty z AI, projekty i aplikacje na tym komputerze i proponuje, jak dopasować Stellę do tego, czym się zajmujesz.",
+      "start": "Skonfiguruj z {ai}",
+      "looking": "Rozglądam się po tym komputerze…",
+      "found": "Znaleziono: {list}",
+      "foundChats": "Twoje czaty z AI",
+      "foundProjects": "Twoje projekty",
+      "asking": "{ai} przygotowuje Twoją konfigurację…",
+      "failed": "{ai} nie udało się dokończyć konfiguracji.",
+      "tryAgain": "Spróbuj ponownie",
+      "doneTitle": "{ai} skonfigurował Stellę za Ciebie",
+      "nothing": "Na razie brak propozycji. Stella uczy się z czasem.",
+      "knows": "Stella wie teraz",
+      "showAll": "Pokaż wszystkie ({count})",
+      "forget": "Zapomnij: {line}",
+      "undo": "Cofnij",
+      "apps": "Aplikacje dla Ciebie",
+      "build": "Zbuduj",
+      "open": "Otwórz",
+      "building": "Poproszono Stellę",
+      "opened": "Otwarto",
+      "stella": "Dla Stelli",
+      "tryThis": "Wypróbuj",
+      "tryLook": "Wypróbuj {look}",
+      "voice": "Jak mówi Stella",
+      "voiceDefault": "Jak ja",
+      "done": "Gotowe"
     }
   },
   "cloudBrowser": {

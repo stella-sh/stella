@@ -1777,6 +1777,36 @@
         "label": "Kunci API",
         "get": "Dapatkan kunci"
       }
+    },
+    "personalSetup": {
+      "title": "Biarkan {ai} menyiapkan Stella untukmu?",
+      "body": "{ai} melihat sekilas aplikasi dan folder di komputer ini lalu menyarankan cara menyesuaikan Stella dengan apa yang kamu kerjakan.",
+      "bodyHistory": "{ai} melihat sekilas obrolan AI, proyek, dan aplikasimu di komputer ini lalu menyarankan cara menyesuaikan Stella dengan apa yang kamu kerjakan.",
+      "start": "Siapkan dengan {ai}",
+      "looking": "Melihat-lihat komputer ini…",
+      "found": "Ditemukan {list}",
+      "foundChats": "obrolan AI-mu",
+      "foundProjects": "proyekmu",
+      "asking": "{ai} sedang menyusun penyiapanmu…",
+      "failed": "{ai} tidak bisa menyelesaikan penyiapan.",
+      "tryAgain": "Coba lagi",
+      "doneTitle": "{ai} sudah menyiapkan Stella untukmu",
+      "nothing": "Belum ada saran. Stella belajar seiring waktu.",
+      "knows": "Stella sekarang tahu",
+      "showAll": "Tampilkan semua {count}",
+      "forget": "Lupakan: {line}",
+      "undo": "Urungkan",
+      "apps": "Aplikasi untukmu",
+      "build": "Buat",
+      "open": "Buka",
+      "building": "Sudah diminta ke Stella",
+      "opened": "Dibuka",
+      "stella": "Untuk Stella",
+      "tryThis": "Coba ini",
+      "tryLook": "Coba {look}",
+      "voice": "Cara Stella bicara",
+      "voiceDefault": "Seperti saya",
+      "done": "Selesai"
     }
   },
   "cloudBrowser": {

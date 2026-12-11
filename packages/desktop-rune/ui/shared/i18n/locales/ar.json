@@ -1842,6 +1842,36 @@
         "label": "مفتاح API",
         "get": "احصل على مفتاح"
       }
+    },
+    "personalSetup": {
+      "title": "هل تريد أن يُعدّ {ai} ‏Stella لك؟",
+      "body": "يلقي {ai} نظرة سريعة على التطبيقات والمجلدات في هذا الكمبيوتر ويقترح كيف تضبط Stella على ما تفعله.",
+      "bodyHistory": "يلقي {ai} نظرة سريعة على محادثاتك مع الذكاء الاصطناعي ومشاريعك وتطبيقاتك في هذا الكمبيوتر ويقترح كيف تضبط Stella على ما تفعله.",
+      "start": "الإعداد باستخدام {ai}",
+      "looking": "أتفقّد هذا الكمبيوتر…",
+      "found": "وجدت {list}",
+      "foundChats": "محادثاتك مع الذكاء الاصطناعي",
+      "foundProjects": "مشاريعك",
+      "asking": "يجهّز {ai} إعدادك…",
+      "failed": "تعذّر على {ai} إكمال الإعداد.",
+      "tryAgain": "حاول مرة أخرى",
+      "doneTitle": "أعدّ {ai} ‏Stella لك",
+      "nothing": "لا شيء لاقتراحه بعد. تتعلّم Stella مع الوقت.",
+      "knows": "أصبحت Stella تعرف",
+      "showAll": "عرض الكل ({count})",
+      "forget": "انسَ: {line}",
+      "undo": "تراجع",
+      "apps": "تطبيقات لك",
+      "build": "أنشئ",
+      "open": "افتح",
+      "building": "طُلب من Stella",
+      "opened": "فُتح",
+      "stella": "لـ Stella",
+      "tryThis": "جرّب هذا",
+      "tryLook": "جرّب {look}",
+      "voice": "طريقة كلام Stella",
+      "voiceDefault": "مثلي",
+      "done": "تم"
     }
   },
   "cloudBrowser": {

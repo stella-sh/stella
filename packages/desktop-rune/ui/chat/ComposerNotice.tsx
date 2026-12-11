@@ -27,6 +27,7 @@ import { BrandIcon, Button, Icon, Icons, Notice, type IconData, type NoticeActio
 import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
 import { ChooserFrame, ComposerAlignedRow, NOTICE_RADIUS, NoticeRow, NoticeText, noticeSurface } from "./composer-notice-frame";
 import { ConnectAiCard } from "./ConnectAiCard";
+import { PersonalSetupCard } from "./PersonalSetupCard";
 
 const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   "sign-in": Icons.stella.LogIn,
@@ -69,6 +70,7 @@ export const ComposerNotice = memo(function ComposerNotice({ compact = false, co
   if (!notice) {
     return compact ? null : <ComposerQuietLine conversationId={conversationId ?? null} spacious={spacious} hidden={quietHidden} />;
   }
+  if (notice.personalSetup) return <PersonalSetupCard key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
   if (notice.connectPlan?.reason === "own-ai") return <ConnectAiCard key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
   if (notice.connectPlan) return <ConnectPlanNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
   if (notice.claudeSignIn) {

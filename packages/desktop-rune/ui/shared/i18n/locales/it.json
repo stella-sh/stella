@@ -1796,6 +1796,36 @@
         "label": "Chiave API",
         "get": "Ottieni una chiave"
       }
+    },
+    "personalSetup": {
+      "title": "Vuoi che {ai} configuri Stella per te?",
+      "body": "{ai} dà un'occhiata alle app e alle cartelle di questo computer e suggerisce come adattare Stella a quello che fai.",
+      "bodyHistory": "{ai} dà un'occhiata alle tue chat IA, ai progetti e alle app su questo computer e suggerisce come adattare Stella a quello che fai.",
+      "start": "Configura con {ai}",
+      "looking": "Do un'occhiata a questo computer…",
+      "found": "Trovato: {list}",
+      "foundChats": "le tue chat IA",
+      "foundProjects": "i tuoi progetti",
+      "asking": "{ai} sta preparando la tua configurazione…",
+      "failed": "{ai} non è riuscito a completare la configurazione.",
+      "tryAgain": "Riprova",
+      "doneTitle": "{ai} ha configurato Stella per te",
+      "nothing": "Ancora nessun suggerimento. Stella impara man mano.",
+      "knows": "Ora Stella sa",
+      "showAll": "Mostra tutte ({count})",
+      "forget": "Dimentica: {line}",
+      "undo": "Annulla",
+      "apps": "App per te",
+      "build": "Crea",
+      "open": "Apri",
+      "building": "Chiesto a Stella",
+      "opened": "Aperta",
+      "stella": "Per Stella",
+      "tryThis": "Prova",
+      "tryLook": "Prova {look}",
+      "voice": "Come parla Stella",
+      "voiceDefault": "Come me",
+      "done": "Fatto"
     }
   },
   "cloudBrowser": {

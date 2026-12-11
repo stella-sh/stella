@@ -1777,6 +1777,36 @@
         "label": "API 키",
         "get": "키 발급받기"
       }
+    },
+    "personalSetup": {
+      "title": "{ai}가 Stella를 설정하도록 할까요?",
+      "body": "{ai}가 이 컴퓨터의 앱과 폴더를 빠르게 살펴보고 하시는 일에 맞게 Stella를 설정하는 방법을 제안합니다.",
+      "bodyHistory": "{ai}가 이 컴퓨터의 AI 대화, 프로젝트, 앱을 빠르게 살펴보고 하시는 일에 맞게 Stella를 설정하는 방법을 제안합니다.",
+      "start": "{ai}로 설정",
+      "looking": "이 컴퓨터를 살펴보는 중…",
+      "found": "찾은 것: {list}",
+      "foundChats": "AI 대화",
+      "foundProjects": "프로젝트",
+      "asking": "{ai}가 설정을 준비하는 중…",
+      "failed": "{ai}가 설정을 마치지 못했어요.",
+      "tryAgain": "다시 시도",
+      "doneTitle": "{ai}가 Stella를 설정했어요",
+      "nothing": "아직 제안할 것이 없어요. Stella는 쓰면서 배워요.",
+      "knows": "Stella가 이제 아는 것",
+      "showAll": "모두 보기 ({count})",
+      "forget": "잊기: {line}",
+      "undo": "되돌리기",
+      "apps": "맞춤 앱",
+      "build": "만들기",
+      "open": "열기",
+      "building": "Stella에게 요청함",
+      "opened": "열림",
+      "stella": "Stella용",
+      "tryThis": "해 보기",
+      "tryLook": "{look} 해 보기",
+      "voice": "Stella의 말투",
+      "voiceDefault": "나처럼",
+      "done": "완료"
     }
   },
   "cloudBrowser": {

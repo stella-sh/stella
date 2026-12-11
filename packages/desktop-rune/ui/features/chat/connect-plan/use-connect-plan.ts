@@ -32,6 +32,7 @@ import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymo
 import type { ConnectPlanOptionId } from "./connect-plan-types";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { hostedModelsNow } from "@/global/billing/hosted-models";
+import { offerPersonalSetup, prefetchPersonalSetupStatus } from "@/features/personal-setup/personal-setup";
 
 const K = "chat.connectPlan";
 
@@ -150,6 +151,13 @@ export function useConnectPlan({
       if (state.resend) state.resend();
       else if (message) sendKept(message, goAhead);
       const resending = Boolean(state.resend || message);
+      // Right after Claude, ChatGPT or Gemini is connected, the card turns into "Have {AI} set up Stella for you" (or
+      // offers it once the message being sent has its answer).
+      const offered =
+        doneTitleKey === "connected" && chosen.current
+          ? offerPersonalSetup({ engine: chosen.current, conversationId: notice.conversationId ?? null, sending: resending })
+          : false;
+      if (offered) return;
       showToast({
         title:
           doneTitleKey === "plusReady"
@@ -159,8 +167,10 @@ export function useConnectPlan({
         duration: 4000,
       });
     },
-    [onDismiss, state, t, upgradedPlan],
+    [notice.conversationId, onDismiss, state, t, upgradedPlan],
   );
+
+  useEffect(() => prefetchPersonalSetupStatus(), []);
   const done = useCallback(() => finish("connected"), [finish]);
 
   useEffect(() => {

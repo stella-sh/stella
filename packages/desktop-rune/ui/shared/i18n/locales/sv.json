@@ -1790,6 +1790,36 @@
         "label": "API-nyckel",
         "get": "Skaffa en nyckel"
       }
+    },
+    "personalSetup": {
+      "title": "Vill du att {ai} ställer in Stella åt dig?",
+      "body": "{ai} tittar snabbt på apparna och mapparna på den här datorn och föreslår hur Stella kan passa det du gör.",
+      "bodyHistory": "{ai} tittar snabbt på dina AI-chattar, projekt och appar på den här datorn och föreslår hur Stella kan passa det du gör.",
+      "start": "Ställ in med {ai}",
+      "looking": "Tittar runt på den här datorn…",
+      "found": "Hittade {list}",
+      "foundChats": "dina AI-chattar",
+      "foundProjects": "dina projekt",
+      "asking": "{ai} sätter ihop din inställning…",
+      "failed": "{ai} kunde inte slutföra inställningen.",
+      "tryAgain": "Försök igen",
+      "doneTitle": "{ai} har ställt in Stella åt dig",
+      "nothing": "Inget att föreslå än. Stella lär sig efter hand.",
+      "knows": "Stella vet nu",
+      "showAll": "Visa alla {count}",
+      "forget": "Glöm: {line}",
+      "undo": "Ångra",
+      "apps": "Appar för dig",
+      "build": "Bygg",
+      "open": "Öppna",
+      "building": "Bad Stella",
+      "opened": "Öppnad",
+      "stella": "För Stella",
+      "tryThis": "Prova",
+      "tryLook": "Prova {look}",
+      "voice": "Hur Stella pratar",
+      "voiceDefault": "Som jag",
+      "done": "Klar"
     }
   },
   "cloudBrowser": {

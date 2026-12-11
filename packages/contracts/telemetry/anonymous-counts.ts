@@ -64,7 +64,7 @@ export type FoundViaChoice = FoundViaAnswer | "skipped";
 
 export const SETUP_STEPS = ["signin", "extras", "chat"] as const;
 
-export const STARTER_TAPS = ["computer", "downloads", "look", "guide", "app", "meet"] as const;
+export const STARTER_TAPS = ["computer", "downloads", "look", "guide", "app", "meet", "setup"] as const;
 export type StarterTap = (typeof STARTER_TAPS)[number];
 
 export const NEXT_STEP_ACTIONS = ["shown", "tapped"] as const;

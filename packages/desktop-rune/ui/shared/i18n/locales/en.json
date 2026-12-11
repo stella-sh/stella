@@ -1790,6 +1790,36 @@
         "label": "API key",
         "get": "Get a key"
       }
+    },
+    "personalSetup": {
+      "title": "Have {ai} set up Stella for you?",
+      "body": "{ai} takes a quick look at the apps and folders on this computer and suggests how to set Stella up around what you do.",
+      "bodyHistory": "{ai} takes a quick look at your AI chats, projects and apps on this computer and suggests how to set Stella up around what you do.",
+      "start": "Set up with {ai}",
+      "looking": "Looking around this computer…",
+      "found": "Found {list}",
+      "foundChats": "your AI chats",
+      "foundProjects": "your projects",
+      "asking": "{ai} is putting your setup together…",
+      "failed": "{ai} couldn't finish the setup.",
+      "tryAgain": "Try again",
+      "doneTitle": "{ai} set up Stella for you",
+      "nothing": "Nothing to suggest yet. Stella learns as you go.",
+      "knows": "Stella now knows",
+      "showAll": "Show all {count}",
+      "forget": "Forget: {line}",
+      "undo": "Undo",
+      "apps": "Apps for you",
+      "build": "Build",
+      "open": "Open",
+      "building": "Asked Stella",
+      "opened": "Opened",
+      "stella": "For Stella",
+      "tryThis": "Try this",
+      "tryLook": "Try {look}",
+      "voice": "How Stella talks",
+      "voiceDefault": "Match my energy",
+      "done": "Done"
     }
   },
   "cloudBrowser": {

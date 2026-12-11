@@ -1790,6 +1790,36 @@
         "label": "API-nøgle",
         "get": "Få en nøgle"
       }
+    },
+    "personalSetup": {
+      "title": "Skal {ai} sætte Stella op for dig?",
+      "body": "{ai} kigger hurtigt på apps og mapper på denne computer og foreslår, hvordan Stella kan passe til det, du laver.",
+      "bodyHistory": "{ai} kigger hurtigt på dine AI-chats, projekter og apps på denne computer og foreslår, hvordan Stella kan passe til det, du laver.",
+      "start": "Sæt op med {ai}",
+      "looking": "Kigger rundt på denne computer…",
+      "found": "Fandt {list}",
+      "foundChats": "dine AI-chats",
+      "foundProjects": "dine projekter",
+      "asking": "{ai} sætter din opsætning sammen…",
+      "failed": "{ai} kunne ikke gøre opsætningen færdig.",
+      "tryAgain": "Prøv igen",
+      "doneTitle": "{ai} har sat Stella op for dig",
+      "nothing": "Intet at foreslå endnu. Stella lærer undervejs.",
+      "knows": "Stella ved nu",
+      "showAll": "Vis alle {count}",
+      "forget": "Glem: {line}",
+      "undo": "Fortryd",
+      "apps": "Apps til dig",
+      "build": "Byg",
+      "open": "Åbn",
+      "building": "Bedt Stella",
+      "opened": "Åbnet",
+      "stella": "Til Stella",
+      "tryThis": "Prøv det",
+      "tryLook": "Prøv {look}",
+      "voice": "Hvordan Stella taler",
+      "voiceDefault": "Ligesom mig",
+      "done": "Færdig"
     }
   },
   "cloudBrowser": {

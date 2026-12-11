@@ -1790,6 +1790,36 @@
         "label": "API anahtarı",
         "get": "Anahtar al"
       }
+    },
+    "personalSetup": {
+      "title": "{ai} Stella'yı senin için kursun mu?",
+      "body": "{ai} bu bilgisayardaki uygulamalara ve klasörlere hızlıca bakar ve Stella'yı yaptığın işe göre nasıl ayarlayacağını önerir.",
+      "bodyHistory": "{ai} bu bilgisayardaki yapay zekâ sohbetlerine, projelerine ve uygulamalarına hızlıca bakar ve Stella'yı yaptığın işe göre nasıl ayarlayacağını önerir.",
+      "start": "{ai} ile kur",
+      "looking": "Bu bilgisayara göz atılıyor…",
+      "found": "Bulundu: {list}",
+      "foundChats": "yapay zekâ sohbetlerin",
+      "foundProjects": "projelerin",
+      "asking": "{ai} kurulumunu hazırlıyor…",
+      "failed": "{ai} kurulumu tamamlayamadı.",
+      "tryAgain": "Tekrar dene",
+      "doneTitle": "{ai} Stella'yı senin için kurdu",
+      "nothing": "Henüz önerilecek bir şey yok. Stella zamanla öğrenir.",
+      "knows": "Stella artık biliyor",
+      "showAll": "Tümünü göster ({count})",
+      "forget": "Unut: {line}",
+      "undo": "Geri al",
+      "apps": "Sana uygun uygulamalar",
+      "build": "Oluştur",
+      "open": "Aç",
+      "building": "Stella'ya iletildi",
+      "opened": "Açıldı",
+      "stella": "Stella için",
+      "tryThis": "Dene",
+      "tryLook": "{look} dene",
+      "voice": "Stella nasıl konuşur",
+      "voiceDefault": "Benim gibi",
+      "done": "Bitti"
     }
   },
   "cloudBrowser": {

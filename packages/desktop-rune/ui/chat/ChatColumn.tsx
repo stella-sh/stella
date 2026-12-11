@@ -25,6 +25,7 @@ import { useT } from "@/shared/i18n";
 import { SessionPausedBanner } from "@/global/local-mode/SessionPausedBanner";
 import { WaitingMessages } from "@/global/local-mode/WaitingMessages";
 import { STARTER_CHIPS_AVAILABLE, StarterChips } from "@/features/welcome/StarterChips";
+import { usePersonalSetupAfterReply } from "@/features/personal-setup/personal-setup";
 import { useLookState } from "../looks/store";
 import { TryOnRow } from "../looks/TryOnPill";
 import { Icon, Icons, withStroke } from "../kit";
@@ -392,6 +393,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
+  usePersonalSetupAfterReply({ messages: liveMessages, replying: replying || Boolean(conversation.streaming.pendingUserMessageId) });
   const opensWithWelcome =
     !conversation.history.hasOlderMessages &&
     Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));

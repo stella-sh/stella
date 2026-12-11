@@ -1777,6 +1777,36 @@
         "label": "API 密钥",
         "get": "获取密钥"
       }
+    },
+    "personalSetup": {
+      "title": "让 {ai} 为你设置 Stella？",
+      "body": "{ai} 会快速看一下这台电脑上的应用和文件夹，并建议如何根据你做的事来设置 Stella。",
+      "bodyHistory": "{ai} 会快速看一下这台电脑上你的 AI 聊天、项目和应用，并建议如何根据你做的事来设置 Stella。",
+      "start": "用 {ai} 设置",
+      "looking": "正在查看这台电脑…",
+      "found": "找到了 {list}",
+      "foundChats": "你的 AI 聊天",
+      "foundProjects": "你的项目",
+      "asking": "{ai} 正在整理你的设置…",
+      "failed": "{ai} 未能完成设置。",
+      "tryAgain": "重试",
+      "doneTitle": "{ai} 已为你设置好 Stella",
+      "nothing": "暂时没有建议。Stella 会边用边学。",
+      "knows": "Stella 现在知道",
+      "showAll": "显示全部 {count} 条",
+      "forget": "忘记：{line}",
+      "undo": "撤销",
+      "apps": "为你推荐的应用",
+      "build": "制作",
+      "open": "打开",
+      "building": "已交给 Stella",
+      "opened": "已打开",
+      "stella": "给 Stella",
+      "tryThis": "试试",
+      "tryLook": "试试 {look}",
+      "voice": "Stella 的说话方式",
+      "voiceDefault": "跟我一样",
+      "done": "完成"
     }
   },
   "cloudBrowser": {
