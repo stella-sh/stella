@@ -1,5 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { PHONE_MARK_LAYER_OPACITY, StellaCharacter } from "../kit/StellaCharacter";
@@ -20,7 +20,7 @@ import {
 } from "@/features/chat/working-indicator-state";
 import { useT } from "@/shared/i18n";
 import { radius, useTokens, fontSize } from "../theme";
-import { onPhone } from "../shell/phone";
+import { isChatCovered, onPhone, subscribeChatCovered } from "../shell/phone";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
@@ -77,7 +77,9 @@ export function WorkingIndicator({
   const t = useTokens();
   const tr = useT();
   const windowVisible = useDocumentVisible();
-  const animationPaused = !animationActive || !windowVisible;
+  // A phone tab can hide the retained chat without hiding the app. Stop rotating poses too.
+  const covered = useSyncExternalStore(subscribeChatCovered, isChatCovered, isChatCovered);
+  const animationPaused = !animationActive || !windowVisible || covered;
   const [poseEpoch, setPoseEpoch] = useState(0);
   useEffect(() => {
     if (animationPaused) return;
@@ -139,13 +141,13 @@ export function WorkingIndicator({
       minW={0}
     >
       <box w={mark} h={pill ? mark : surface.line} center shrink={false} {...(onPhone() ? { opacity: PHONE_MARK_LAYER_OPACITY } : {})}>
-        <StellaCharacter size={mark} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
+        <StellaCharacter workingIndicator size={mark} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
       </box>
       {dotsOnly ? null : (
         <SwapText
           text={compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status}
           look={pill ? pill.text : { ...surface.text, weight: 500 }}
-          active={animationActive}
+          active={!animationPaused}
           animateInitial={false}
           shimmerGroup={CHAT_ACTIVITY_SHIMMER_GROUP}
           shimmerPriority={100}

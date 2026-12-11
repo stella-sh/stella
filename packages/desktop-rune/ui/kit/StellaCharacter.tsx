@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type Mut
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { MarkDirector } from "./stella-mark/director";
 import type { MarkNode, MarkScene } from "./stella-mark/scene";
-import { steppedLoop, type Pose } from "./stella-mark/tracks";
+import { STATUS_STEP_MS, steppedLoop, type Pose } from "./stella-mark/tracks";
 import type { Loop } from "../../host/rune-jsx/props";
 import { onPhone } from "../shell/phone";
 import { useTokens } from "../theme";
@@ -16,6 +16,8 @@ export type StellaCharacterProps = {
   eyeColor?: string;
   glow?: boolean;
   paused?: boolean;
+  /** The chat and activity pill use display-paced motion even on the phone. */
+  workingIndicator?: boolean;
   followPointer?: boolean;
   handleRef?: MutableRefObject<StellaMarkHandle | null>;
 };
@@ -38,7 +40,7 @@ const resolveVar = (value: string, vars: Record<string, string>) =>
 
 // Sample working motion at the phone's passive display rate. Rune advances the sheets and
 // spins together on its presentation clock; no JS frame callbacks or per-mark timers.
-const PHONE_MARK_FPS = 60;
+const PHONE_WORKING_FPS = 60;
 
 const engineFeatures = typeof process === "undefined" ? [] : (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u);
 
@@ -173,19 +175,20 @@ function useDrawnSwap(scene: MarkScene): ReactNode[] {
   return out;
 }
 
-export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, handleRef }: StellaCharacterProps) {
+export const StellaCharacter = memo(function StellaCharacter({ size, state = "idle", shape = "star", ink = "aurora", eyeColor, glow = false, paused = false, workingIndicator = false, handleRef }: StellaCharacterProps) {
   const t = useTokens();
   const px = size ?? 22;
   const eye = resolveVar(eyeColor ?? "var(--stella-mark-bg, #101014)", t.vars);
   const dpr = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
   const reduced = useInterfacePreferences().reduceMotion === "on";
-  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}`;
+  const maxFps = onPhone() ? (workingIndicator ? PHONE_WORKING_FPS : 1000 / STATUS_STEP_MS) : undefined;
+  const key = `${px}|${ink}|${glow}|${eye}|${dpr}|${reduced}|${maxFps}`;
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const live = useRef<{ key: string; director: MarkDirector } | null>(null);
   const wanted = useRef({ state, shape, paused });
   wanted.current = { state, shape, paused };
   if (!live.current || live.current.key !== key) {
-    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, ...(onPhone() ? { maxFps: PHONE_MARK_FPS } : {}) }, state, shape, paused, reduced) };
+    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, ...(maxFps ? { maxFps } : {}) }, state, shape, paused, reduced) };
   }
   const director = live.current.director;
 
