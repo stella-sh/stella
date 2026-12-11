@@ -161,11 +161,15 @@ async function trashWindows(paths: string[], permanently: boolean): Promise<Tras
   const output = join(dir, "out.jsonl");
   writeFileSync(input, JSON.stringify({ paths, permanently }), "utf8");
   writeFileSync(output, "", "utf8");
+  // Run from a file: the first PowerShell started with this script inline on its command line held the host's thread
+  // for up to 700 ms (measured), one started with -File takes about 15 ms. The BOM makes Windows PowerShell read it as UTF-8.
+  const script = join(dir, "trash.ps1");
+  writeFileSync(script, `\uFEFF${WINDOWS_SCRIPT}`, "utf8");
   // Big folders take a while to size and move; a stuck PowerShell is stopped, and what it didn't get to says so.
   const limitMs = Math.min(30 * 60_000, 120_000 + paths.length * 5_000);
   try {
     await new Promise<void>((resolve) => {
-      const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_SCRIPT], {
+      const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script], {
         env: { ...process.env, STELLA_TRASH_IN: input, STELLA_TRASH_OUT: output },
         stdio: "ignore",
         windowsHide: true,
