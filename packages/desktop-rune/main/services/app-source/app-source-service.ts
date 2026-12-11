@@ -65,6 +65,7 @@ import {
 } from "@stella/node-shared/app-source/git.js";
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
 import { clearStaleGitLocks } from "@stella/node-shared/app-source/git-locks.js";
+import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
@@ -2225,7 +2226,9 @@ export class AppSourceService {
       return Promise.resolve({ ok: false, error: pending.message, ...failureOf(pending) });
     }
     const requestedAt = performance.now();
-    const result = this.queue.then(async (): Promise<AppSourceActionResult> => {
+    // Outside any child scope, whoever asked (an auto-apply can be started from inside an update prepare's): the action
+    // pauses that prepare, which ends its scope and every process started in it, the action's own included.
+    const result = outsideChildScope(() => this.queue.then(async (): Promise<AppSourceActionResult> => {
       if (this.disposed) {
         if (this.replaced) console.error("[app-source] a queued action was dropped: this host generation was replaced");
         const gone = new PlainFailure("in-progress", "Stella changed version meanwhile. This is tried again on the new version.");
@@ -2268,7 +2271,7 @@ export class AppSourceService {
           });
         }
       }
-    });
+    }));
     this.queue = result;
     return result;
   }
@@ -3910,7 +3913,9 @@ export class AppSourceService {
       this.refreshAgain = true;
       return this.refreshing;
     }
-    const refreshing = (async () => {
+    // A refresh can be asked for from inside an update prepare's child scope (its progress); the loop serves every
+    // refresh coalesced into it and wakes the auto-taker, so it runs outside the scope.
+    const refreshing = outsideChildScope(() => (async () => {
       do {
         this.refreshAgain = false;
         try {
@@ -3928,7 +3933,7 @@ export class AppSourceService {
           });
         }
       } while (this.refreshAgain && !this.disposed);
-    })().finally(() => {
+    })()).finally(() => {
       this.refreshing = null;
     });
     this.refreshing = refreshing;

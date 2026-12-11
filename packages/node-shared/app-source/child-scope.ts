@@ -29,6 +29,21 @@ export const newChildScope = (): ChildScope => ({ pids: new Set(), ended: false 
 /** Runs `work` with every child it starts (through these helpers) counted in `scope`. */
 export const runInChildScope = <T>(scope: ChildScope, work: () => Promise<T>): Promise<T> => storage().run(scope, work);
 
+/**
+ * Runs `fn` outside any child scope. The scope follows everything its work sets going, timers and promise chains
+ * included, so a callback the work makes into the rest of the app (an update prepare's progress refreshing
+ * app-source, which wakes the auto-taker, which starts an apply) would otherwise carry the prepare's scope into that
+ * apply: its processes would be counted as the prepare's, and once the prepare is stopped (the apply pausing it) each
+ * one would be ended as it starts. Whatever `fn` starts, now or later, belongs to no scope.
+ */
+export const outsideChildScope = <T>(fn: () => T): T => storage().exit(fn);
+
+/** `fn` as a callback that always runs outside any child scope, wherever it is called from. */
+export const unscoped =
+  <A extends unknown[], R>(fn: (...args: A) => R) =>
+  (...args: A): R =>
+    storage().exit(() => fn(...args));
+
 type Exits = { once(event: "exit", listener: () => void): unknown } | Promise<unknown>;
 
 const isAlive = (pid: number) => {

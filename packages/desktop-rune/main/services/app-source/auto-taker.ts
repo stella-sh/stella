@@ -1,5 +1,6 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
+import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js";
 
 export type AutoCandidate = { key: string; run: (signal: AbortSignal) => Promise<void> };
 
@@ -59,7 +60,16 @@ export class AutoTaker {
     this.consider();
   }
 
+  /**
+   * Starts the first due candidate, else re-arms the timer for the next one. Always outside any child scope: a wake can
+   * come from inside an update prepare's (its progress refresh), and the apply started here, its timer and its retries
+   * must not inherit it (the apply pauses that prepare, which ends its scope and every process started in it).
+   */
   consider() {
+    outsideChildScope(() => this.considerNow());
+  }
+
+  private considerNow() {
     if (this.signal.aborted || this.taking) return;
     const now = steadyNow();
     let next = Infinity;
