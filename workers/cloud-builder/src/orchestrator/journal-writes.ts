@@ -59,6 +59,11 @@ type EraseAgentThreadsScan = {
   erased: number;
 };
 const SAFEGUARD_REMOVED_TURNS = 64;
+/** Imported history (a chat copied in, a fresh journal filled from this computer) keeps the day each message was said. */
+const importedAt = (message: AgentMessage, now: number): number => {
+  const said = (message as { timestamp?: unknown }).timestamp;
+  return typeof said === "number" && Number.isSafeInteger(said) && said > 0 && said <= now ? said : now;
+};
 
 export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
   protected async handleJournalAppend(request: Request): Promise<Response> {
@@ -269,6 +274,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         message: AgentMessage;
         payloadJson: string;
         spillKey?: string;
+        createdAt: number;
       }> = [];
       for (let ordinal = 0; ordinal < parsedRecords.length; ordinal += 1) {
         const record = parsedRecords[ordinal]!;
@@ -287,6 +293,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
           message: sized.message,
           payloadJson: sized.payloadJson,
           ...(sized.spillKey ? { spillKey: sized.spillKey } : {}),
+          createdAt: source === "import" ? importedAt(record.message, now) : now,
         });
       }
 
@@ -351,7 +358,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
                 message: entry.message,
                 payloadJson: entry.payloadJson,
                 ...(entry.spillKey ? { spillKey: entry.spillKey } : {}),
-                createdAt: now,
+                createdAt: entry.createdAt,
               });
               if (firstSeq === null) firstSeq = appended.seq;
               lastSeq = appended.seq;
