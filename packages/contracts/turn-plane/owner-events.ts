@@ -119,6 +119,18 @@ export type ThreadIdleEvent = OwnerEventBase & {
   at: number;
 };
 
+/**
+ * The user sent a chat message that their computer answers (a local turn). The cloud admits no turn for it,
+ * so this is the account's only sign of it.
+ */
+export type ChatMessageEvent = OwnerEventBase & {
+  kind: "chat.message";
+  conversationId: string;
+  turnId: string;
+  source: "desktop";
+  createdAt: number;
+};
+
 export type OwnerEvent =
   | ConversationCreatedEvent
   | ConversationIndexEvent
@@ -127,7 +139,8 @@ export type OwnerEvent =
   | TurnEventEvent
   | ThreadSpawnedEvent
   | ThreadIdleEvent
-  | ThreadCompletedEvent;
+  | ThreadCompletedEvent
+  | ChatMessageEvent;
 
 export const ownerReadsTurnEvent = (
   event: Pick<TurnEventEvent, "terminal" | "eventKind">,

@@ -14,6 +14,7 @@ import type { OwnerContext } from "./registry.js";
 const KIND_ORDER: Record<OwnerEvent["kind"], number> = {
   "conversation.created": 0,
   "turn.started": 1,
+  "chat.message": 1,
   "thread.spawned": 2,
   "conversation.index": 3,
   "turn.event": 4,
@@ -43,6 +44,9 @@ export const applyOwnerEventsToStore = (
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
         noteUserTurn(ctx, event);
         noteRepeatedAskTurn(ctx, event);
+        break;
+      case "chat.message":
+        noteRepeatedAskTurn(ctx, { turnKind: "chat", lane: "chat", source: event.source, createdAt: event.createdAt });
         break;
       case "turn.event":
         applyAgentThreadEvent(db, event, effects, ctx.jobs);

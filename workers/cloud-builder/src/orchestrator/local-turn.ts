@@ -437,6 +437,18 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
     });
     this.journal.setTurnSpan(lease.turnId, promptRow.seq);
     if (promptRow.inserted) this.publish(promptRow.record);
+    if (promptRow.inserted && !options?.hidden) {
+      await this.deferOwnerEvents([
+        {
+          ...this.ownerEventBase(lease, `${lease.turnId}:message`),
+          kind: "chat.message",
+          conversationId: this.conversationId(),
+          turnId: lease.turnId,
+          source: "desktop",
+          createdAt: now,
+        },
+      ]);
+    }
     await this.publishStagedWakeCards(lease.turnId);
     const startedRow = this.journal.appendTurn({
       turnId: lease.turnId,
