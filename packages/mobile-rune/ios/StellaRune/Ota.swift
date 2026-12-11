@@ -58,6 +58,12 @@ final class Ota {
     /// isn't itself, from the next launch (none: the baked one).
     var good: Entry?
     var goodBefore: Entry?
+    /// The newest rollback taken (its manifest's jsVersion): no bundle at or below it runs again, so a
+    /// later failure never brings back a kept bundle the rollback pulled.
+    var rollback: Int?
+    /// The bundle that took the whole UI down once after its trial (`ui-error`): a second time sets it
+    /// aside for good, the first only runs the baked bundle for the rest of that launch.
+    var strike: String?
     var lastCheck: Double
   }
 
@@ -147,17 +153,19 @@ final class Ota {
     if let n = s.next {
       s.next = nil
       s.current = n.bundleId == nil ? nil : n
+      if n.bundleId == nil { s.rollback = max(s.rollback ?? 0, n.jsVersion) }
       dirty = true
     }
-    if let c = s.current, let id = c.bundleId, s.bad.contains(id) || c.jsVersion <= base.jsVersion {
+    let rolledBack = s.rollback ?? 0
+    if let c = s.current, let id = c.bundleId, s.bad.contains(id) || c.jsVersion <= base.jsVersion || c.jsVersion <= rolledBack {
       s.current = nil
       dirty = true
     }
-    if let g = s.goodBefore, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion {
+    if let g = s.goodBefore, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion || g.jsVersion <= rolledBack {
       s.goodBefore = nil
       dirty = true
     }
-    if let g = s.good, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion {
+    if let g = s.good, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion || g.jsVersion <= rolledBack {
       s.good = s.goodBefore
       s.goodBefore = nil
       dirty = true
@@ -281,7 +289,8 @@ final class Ota {
     watchdog?.cancel()
     update {
       if $0.inFlight == id { $0.inFlight = nil }
-      if $0.good?.bundleId != id {
+      // A bundle a rollback pulled (still running this launch) never becomes one to fall back to.
+      if $0.good?.bundleId != id, r.jsVersion > ($0.rollback ?? 0) {
         $0.goodBefore = $0.good
         $0.good = r
       }
@@ -299,12 +308,26 @@ final class Ota {
       AppLog.shared.write("warn", "ota: bundle \(id.prefix(12)) reported a failure after its trial passed (\(why.prefix(200))); it keeps running")
       return
     }
+    if trialOver {
+      // After its trial only a UI-wide render error gets here. Once may be this phone's data or a
+      // passing fault rather than the bundle: the rest of this launch runs the baked bundle and the
+      // next one runs it again; a second time sets it aside.
+      var again = false
+      update { if $0.strike == id { again = true } else { $0.strike = id } }
+      if !again {
+        AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) took the UI down after its trial passed (\(why.prefix(300))); starting the baked bundle for this launch, and setting it aside if it happens again")
+        running = nil
+        fallBack?(why)
+        return
+      }
+    }
     trialOver = true
     watchdog?.cancel()
     settleItem?.cancel()
     var lastGood: Entry?
     update {
       if !$0.bad.contains(id) { $0.bad.append(id) }
+      if $0.strike == id { $0.strike = nil }
       $0.inFlight = nil
       if $0.good?.bundleId == id { $0.good = $0.goodBefore; $0.goodBefore = nil }
       if $0.goodBefore?.bundleId == id { $0.goodBefore = nil }
@@ -362,6 +385,10 @@ final class Ota {
       update {
         $0.next = Entry(bundleId: nil, jsVersion: manifest.jsVersion, files: [], commit: manifest.commit, pointer: pointer)
         $0.floor = manifest.jsVersion
+        // The bundles kept to fall back to are what a rollback pulls: none of them runs again.
+        $0.rollback = max($0.rollback ?? 0, manifest.jsVersion)
+        $0.good = nil
+        $0.goodBefore = nil
       }
       return
     }
