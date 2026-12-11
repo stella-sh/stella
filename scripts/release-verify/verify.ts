@@ -45,7 +45,7 @@
 // Linux only (this host, omarchy by default). Everything runs on copies in --work (default /var/tmp/stella-rv/<id>):
 // installs are jailed (bwrap: /home and /run/user hidden), so the user's own Stella, ~/.stella, session and keyring
 // are out of reach; the aged install is a reflink copy, deleted afterwards.
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { copyAgedData, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
@@ -826,7 +826,11 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     // supervisor clears it when it starts. (An edit or a stray the C launcher refuses to start over until accepted,
     // which makes an install customized: those come under the supervisor, below.)
     const untidy = makeUntidy(inst.app, "lock");
-    run.pass("untidy: dead lock", `0-byte ${untidy.lock}, before the launcher publish`);
+    // Left by a git that died a while ago, as on an aged install: the supervisor leaves a lock under a minute old alone
+    // (a git could still be holding it), and with C 302 the handover is seconds after this.
+    const lockAt = new Date(Date.now() - 10 * 60_000);
+    utimesSync(path.join(inst.app, untidy.lock!), lockAt, lockAt);
+    run.pass("untidy: dead lock", `0-byte ${untidy.lock} from 10 minutes ago, before the launcher publish`);
     // The launcher publish: C → Rust supervisor, live, by --trial.
     const pub = await launcherPublish(run, inst, launcher, "handover", hold);
     const cleared = inst.logSince(pub.from).split("\n").find((l) => /git: removed \.git\/packed-refs\.lock/.test(l));
