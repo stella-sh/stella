@@ -41,10 +41,11 @@ export const repeatedAsksBrief = (input: RepeatedAsksBriefInput): string => {
     input.reading ??
     `Read their messages since then in one \`code\` cell (FROM = N + 1, or on a first pass the newest seq minus ${REPEATED_ASKS_FIRST_READ}):
 \`\`\`js
+const day = (at) => new Date(at).toLocaleDateString("en-CA", { timeZone: ${JSON.stringify(input.timeZone ?? "UTC")} }).slice(5);
 const newest = (await history.read(-1, -1, { thread: "stella" })).records[0]?.seq ?? 0;
 for (let from = FROM; from <= newest; ) {
   const page = await history.read(from, newest, { thread: "stella", kinds: ["user"], maxChars: 300 });
-  for (const r of page.records) console.log(r.seq, r.at.slice(5, 10), r.text.replace(/\\s+/g, " "));
+  for (const r of page.records) console.log(r.seq, day(r.at), r.text.replace(/\\s+/g, " "));
   if (!page.nextSeq) break;
   from = page.nextSeq;
 }
