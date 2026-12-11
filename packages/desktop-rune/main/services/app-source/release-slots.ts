@@ -57,6 +57,7 @@ const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STALE_MS = 60_000;
 const LOCK_POLL_MS = 50;
+const PARTIAL_KEEP_MS = 7 * 24 * 60 * 60_000;
 
 export const isReleaseCommit = (value: unknown): value is string => typeof value === "string" && COMMIT.test(value);
 
@@ -406,6 +407,13 @@ export const pruneUnusedReleaseSlots = async (options: {
     );
   for (const name of names) {
     const full = path.join(releases, name);
+    // A download kept to be resumed (release-bundle-fetcher.ts): gone once nothing has added to it for a week.
+    if (/^\.partial-[0-9a-f]{64}\.tar\.gz$/.test(name)) {
+      const stat = await fs.stat(full).catch(() => null);
+      if (stat && Date.now() - stat.mtimeMs > PARTIAL_KEEP_MS) await remove(name, full);
+      else kept.push(name);
+      continue;
+    }
     const staging = /^\.(?:staging|trash|download)-.*?-(\d+)(?:\..*)?$/.exec(name);
     if (staging) {
       if (!pidAlive(Number(staging[1])) || Number(staging[1]) === process.pid && name.startsWith(".trash-")) {

@@ -21,6 +21,7 @@ import {
   isTrustedReleaseUrl,
   setAsideRoot,
   setFilesAside,
+  setUntrackedAside,
   sha256OfFile,
   sweepDeadGitLocks,
   type SyncLog,
@@ -532,7 +533,9 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
     const staging = path.join(releases, `.staging-${commit}-${process.pid}`);
     try {
       try {
-        resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes: entry.bytes, allowLocal, signal, log })).resumed;
+        // Named by what it must hash to, so a later try (this run's or the next check's) resumes it with a Range request.
+        const partialFile = path.join(releases, `.partial-${sha256}.tar.gz`);
+        resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes: entry.bytes, allowLocal, partialFile, signal, log })).resumed;
       } catch (error) {
         if (error instanceof DownloadError) {
           throw new PrebuiltReleaseError(error.why === "digest" || error.why === "size" ? "digest" : error.why === "untrusted-url" ? "untrusted-url" : error.why === "disk" ? "disk" : "download", error.message);
@@ -621,8 +624,14 @@ export type MirrorResult = {
   replacedPackages: number;
   setAside: { dir: string; files: string[] } | null;
   locksCleared: string[];
-  /** HEAD, the index and the upstream ref now name commit (false: the files are there, git catches up in the sync). */
+  /** HEAD, the index and the upstream ref now name commit, and nothing uncommitted is left (the launcher can sign it). */
   gitAligned: boolean;
+  /** The commit HEAD named before (what restore() goes back to). */
+  from: string | null;
+  /** Puts the checkout back as it was before the mirror (HEAD, files, packages, the person's edits); true when whole. */
+  restore?: () => Promise<boolean>;
+  /** Drops what restore() would need (the replaced packages' old copies); call once the mirror is kept. */
+  finish?: () => Promise<void>;
 };
 
 const walkFiles = async (root: string, relative = "", out: string[] = []): Promise<string[]> => {
@@ -673,10 +682,12 @@ const gitLines = async (cwd: string, args: string[]) => {
 /**
  * Makes <installRoot>/app hold exactly the verified release in slotDir, with its prebuilt boot bundles, runtime
  * bytecode and early packages, without bun install or a build: .git stays, a node_modules package already installed at
- * the release's name and version stays (another version is replaced whole),
- * the person's edits to files the release changes (and strays in its way) are kept under .git/stella-set-aside/,
- * dead lock files are cleared, and git is pointed at commit when its history is here (or comes from historyJsonUrl).
- * A customized install is never mirrored over.
+ * the release's name and version stays (another version is replaced whole), the person's edits to files the release
+ * changes are kept under .git/stella-set-aside/, as is every untracked file (a folder that is a repository of its own
+ * stays where it is, excluded), dead lock files are cleared, and HEAD, the index and the upstream ref are moved to
+ * commit, so the launcher that starts app can sign it. Only an install that is plain by proof is mirrored, and only
+ * when its git works and commit's history is here (or comes from historyJsonUrl): nothing is written otherwise. The
+ * result's restore() puts the checkout back as it was when the caller can't keep it (the launcher wouldn't sign it).
  */
 export const mirrorPrebuiltSlotToAppCheckout = async (options: {
   installRoot: string;
@@ -687,22 +698,57 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
   historyJsonUrl?: string | null;
   historySha256?: string | null;
   allowLocalBaseUrl?: boolean;
+  /** Runs once commit's history is here and before anything is written (the launcher signs commit); throwing stops it. */
+  beforeWrite?: () => Promise<void> | void;
   signal?: AbortSignal;
   log?: SyncLog;
 }): Promise<MirrorResult> => {
   const { installRoot, slotDir, sourceAppDir, commit, upstreamBranch, log } = options;
-  const result: MirrorResult = { status: "skipped", written: 0, unchanged: 0, removed: 0, keptPackages: 0, replacedPackages: 0, setAside: null, locksCleared: [], gitAligned: false };
+  const result: MirrorResult = { status: "skipped", written: 0, unchanged: 0, removed: 0, keptPackages: 0, replacedPackages: 0, setAside: null, locksCleared: [], gitAligned: false, from: null };
   const mark = await readMark(slotDir);
   if (!mark || mark.commit !== commit || (await slotProblem(slotDir))) return { ...result, reason: "the slot isn't a verified release" };
   const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
   if (customization.customized) return { ...result, reason: `the install carries its own changes (${customization.reason})` };
+  if (!customization.provablyPlain) return { ...result, reason: `whether the install carries its own changes can't be told yet (${customization.reason})` };
   const hasGit = await fs.stat(path.join(sourceAppDir, ".git")).then(() => true, () => false);
-  if (hasGit) result.locksCleared = (await sweepDeadGitLocks(sourceAppDir, log)).removed;
+  if (!hasGit) return { ...result, reason: "the checkout has no .git" };
+  result.locksCleared = (await sweepDeadGitLocks(sourceAppDir, log)).removed;
 
-  // What git says the person changed (null: git can't say, so every file the release changes is kept first).
-  const status = hasGit ? await gitLines(sourceAppDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]) : null;
-  const changed = status ? new Set(status.map((token) => token.slice(3))) : null;
-  const tracked = hasGit ? await gitLines(sourceAppDir, ["ls-files", "-z"]) : null;
+  // Everything git has to do afterwards must be possible before a file is written: a readable status and HEAD, and the
+  // release's history here.
+  const status = await gitLines(sourceAppDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"]);
+  const tracked = await gitLines(sourceAppDir, ["ls-files", "-z"]);
+  const from = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutMs: 30_000 }).catch(() => null))?.stdout.trim() ?? "";
+  if (status === null || tracked === null || !isReleaseCommit(from)) return { ...result, reason: "the checkout's git can't be read" };
+  result.from = from;
+  try {
+    await ensureCommitPresent({
+      installRoot,
+      sourceAppDir,
+      targetCommit: commit,
+      upstreamBranch,
+      historyJsonUrl: options.historyJsonUrl,
+      historySha256: options.historySha256,
+      allowLocalBaseUrl: options.allowLocalBaseUrl,
+      signal: options.signal,
+      log,
+    });
+  } catch (error) {
+    return { ...result, reason: `the release's history isn't here: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  try {
+    await options.beforeWrite?.();
+  } catch (error) {
+    return { ...result, reason: error instanceof Error ? error.message : String(error) };
+  }
+  const upstreamRefs = upstreamRefsFor(upstreamBranch);
+  const upstreamBefore = new Map<string, string>();
+  for (const ref of upstreamRefs) {
+    const sha = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { timeoutMs: 30_000 }).catch(() => null))?.stdout.trim() ?? "";
+    if (isReleaseCommit(sha)) upstreamBefore.set(ref, sha);
+  }
+  const changed = new Set(status.map((token) => token.slice(3)));
+  const trackedBefore = new Set(tracked);
 
   // The checkout is never a release slot: the slot's markers stay out of it (with the prebuilt marker there it would
   // read as an immutable slot and stop rebuilding its boot bundles after a draft), and an older mirror's is removed.
@@ -737,86 +783,134 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
       continue;
     }
     if (await fs.lstat(target).then(() => true, () => false)) {
-      if (changed === null || changed.has(file)) toKeep.push(file);
+      if (changed.has(file)) toKeep.push(file);
     }
     toWrite.push(file);
   }
-  const removed = (tracked ?? []).filter((file) => !inSlot.has(file));
-  const removedKept = removed.filter((file) => changed?.has(file));
+  const removed = tracked.filter((file) => !inSlot.has(file));
+  const removedKept = removed.filter((file) => changed.has(file));
+  let asideDir: string | null = null;
+  const asideTarget = async () => (asideDir ??= await setAsideRoot(sourceAppDir));
+  // What restore() needs: the person's edits (copied), folders moved out of a file's way, the replaced packages' old
+  // copies, files the mirror made that the old version doesn't have, and strays moved aside.
+  const editsKept: string[] = [];
+  const movedFolders: string[] = [];
+  const oldPackages: Array<{ target: string; old: string | null }> = [];
+  const made: string[] = [];
+  let straysMoved: string[] = [];
   if (toKeep.length + removedKept.length > 0) {
-    const dir = await setAsideRoot(sourceAppDir);
-    const kept = await setFilesAside(sourceAppDir, dir, [...toKeep, ...removedKept], "copy");
-    result.setAside = { dir, files: kept };
-    log?.("app-source.mirror-set-aside", { files: kept.length, shown: kept.slice(0, 5).join(", "), to: dir });
+    const kept = await setFilesAside(sourceAppDir, await asideTarget(), [...toKeep, ...removedKept], "copy");
+    editsKept.push(...kept);
+    result.setAside = { dir: asideDir!, files: kept };
+    log?.("app-source.mirror-set-aside", { files: kept.length, shown: kept.slice(0, 5).join(", "), to: asideDir });
   }
-  for (const root of replacedPackages) {
-    const target = path.join(sourceAppDir, root);
-    const temp = `${target}.stella-mirror-${process.pid}.tmp`;
-    const old = `${target}.stella-mirror-${process.pid}.old`;
-    await fs.rm(temp, { recursive: true, force: true });
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.cp(path.join(slotDir, root), temp, { recursive: true, verbatimSymlinks: true });
-    const had = await fs.rename(target, old).then(() => true, () => false);
-    try {
-      await fs.rename(temp, target);
-    } catch (error) {
-      if (had) await fs.rename(old, target).catch(() => undefined);
-      await fs.rm(temp, { recursive: true, force: true }).catch(() => undefined);
-      throw error;
-    }
-    if (had) await fs.rm(old, { recursive: true, force: true }).catch(() => undefined);
-  }
-  result.replacedPackages = replacedPackages.size;
-  for (const file of toWrite) {
-    const from = path.join(slotDir, file);
-    const target = path.join(sourceAppDir, file);
-    const temp = `${target}.stella-mirror-${process.pid}.tmp`;
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    const stat = await fs.lstat(from);
-    if (stat.isSymbolicLink()) await fs.symlink(await fs.readlink(from), temp);
-    else await fs.copyFile(from, temp);
-    // A folder where the release has a file (or the other way round) goes aside whole first.
-    const there = await fs.lstat(target).catch(() => null);
-    if (there?.isDirectory()) {
-      const dir = result.setAside?.dir ?? (await setAsideRoot(sourceAppDir));
-      await setFilesAside(sourceAppDir, dir, [file], "move");
-    }
-    await fs.rename(temp, target);
-    result.written += 1;
-  }
-  for (const file of removed) {
-    if (await fs.rm(path.join(sourceAppDir, file), { force: true }).then(() => true, () => false)) result.removed += 1;
-  }
-  result.keptPackages = keptPackages.size;
-  if (junctions) await makeReleaseLinks(slotDir, sourceAppDir);
-
-  if (hasGit && status !== null) {
-    try {
-      const present = await ensureCommitPresent({
-        installRoot,
-        sourceAppDir,
-        targetCommit: commit,
-        upstreamBranch,
-        historyJsonUrl: options.historyJsonUrl,
-        historySha256: options.historySha256,
-        allowLocalBaseUrl: options.allowLocalBaseUrl,
-        signal: options.signal,
-        log,
+  const restore = async (): Promise<boolean> => {
+    let whole = true;
+    const step = async (what: () => Promise<unknown>) => {
+      try {
+        await what();
+      } catch {
+        whole = false;
+      }
+    };
+    for (const { target, old } of oldPackages.reverse()) {
+      await step(async () => {
+        await fs.rm(target, { recursive: true, force: true });
+        if (old) await fs.rename(old, target);
       });
-      const steps: string[][] = [
-        ...upstreamRefsFor(upstreamBranch).map((upstreamRef) => ["update-ref", "-m", "stella: the release this install runs", upstreamRef, commit]),
-        ["reset", "-q", "--mixed", commit],
-      ];
-      let ok = true;
-      for (const step of steps) ok = ok && (await gitRaw(sourceAppDir, step, { timeoutMs: 120_000 })).code === 0;
-      if (ok) await gitRaw(sourceAppDir, ["update-index", "-q", "--refresh"], { timeoutMs: 120_000 });
-      result.gitAligned = ok;
-      log?.("app-source.mirror-git", { aligned: ok, history: present });
-    } catch (error) {
-      log?.("app-source.mirror-git", { aligned: false, message: error instanceof Error ? error.message : String(error) });
     }
+    const reset = await gitRaw(sourceAppDir, ["reset", "-q", "--hard", from], { timeoutMs: 120_000 }).catch(() => null);
+    if (reset?.code !== 0) whole = false;
+    for (const [ref, sha] of upstreamBefore) await step(() => gitRaw(sourceAppDir, ["update-ref", ref, sha], { timeoutMs: 30_000 }));
+    for (const file of made) if (!trackedBefore.has(file)) await step(() => fs.rm(path.join(sourceAppDir, file), { force: true }));
+    if (asideDir) {
+      const dir = asideDir;
+      for (const file of movedFolders) await step(() => fs.rename(path.join(dir, file), path.join(sourceAppDir, file)));
+      for (const file of straysMoved) await step(async () => {
+        await fs.mkdir(path.dirname(path.join(sourceAppDir, file)), { recursive: true });
+        await fs.rename(path.join(dir, file), path.join(sourceAppDir, file));
+      });
+      for (const file of editsKept) await step(() => fs.copyFile(path.join(dir, file), path.join(sourceAppDir, file)));
+    }
+    if (junctions) await step(() => makeReleaseLinks(sourceAppDir, sourceAppDir));
+    log?.("app-source.mirror-restored", { to: from.slice(0, 12), whole });
+    return whole;
+  };
+  const finish = async () => {
+    for (const { old } of oldPackages) if (old) await fs.rm(old, { recursive: true, force: true }).catch(() => undefined);
+  };
+  try {
+    for (const root of replacedPackages) {
+      const target = path.join(sourceAppDir, root);
+      const temp = `${target}.stella-mirror-${process.pid}.tmp`;
+      const old = `${target}.stella-mirror-${process.pid}.old`;
+      await fs.rm(temp, { recursive: true, force: true });
+      await fs.rm(old, { recursive: true, force: true });
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.cp(path.join(slotDir, root), temp, { recursive: true, verbatimSymlinks: true });
+      const had = await fs.rename(target, old).then(() => true, () => false);
+      try {
+        await fs.rename(temp, target);
+      } catch (error) {
+        if (had) await fs.rename(old, target).catch(() => undefined);
+        await fs.rm(temp, { recursive: true, force: true }).catch(() => undefined);
+        throw error;
+      }
+      oldPackages.push({ target, old: had ? old : null });
+    }
+    result.replacedPackages = replacedPackages.size;
+    for (const file of toWrite) {
+      const from = path.join(slotDir, file);
+      const target = path.join(sourceAppDir, file);
+      const temp = `${target}.stella-mirror-${process.pid}.tmp`;
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const stat = await fs.lstat(from);
+      if (stat.isSymbolicLink()) await fs.symlink(await fs.readlink(from), temp);
+      else await fs.copyFile(from, temp);
+      // A folder where the release has a file (or the other way round) goes aside whole first.
+      const there = await fs.lstat(target).catch(() => null);
+      if (there?.isDirectory()) {
+        movedFolders.push(...(await setFilesAside(sourceAppDir, await asideTarget(), [file], "move")));
+      }
+      await fs.rename(temp, target);
+      made.push(file);
+      result.written += 1;
+    }
+    for (const file of removed) {
+      if (await fs.rm(path.join(sourceAppDir, file), { force: true }).then(() => true, () => false)) result.removed += 1;
+    }
+    result.keptPackages = keptPackages.size;
+    if (junctions) await makeReleaseLinks(slotDir, sourceAppDir);
+
+    const steps: string[][] = [
+      ...upstreamRefs.map((upstreamRef) => ["update-ref", "-m", "stella: the release this install runs", upstreamRef, commit]),
+      ["reset", "-q", "--mixed", commit],
+    ];
+    let ok = true;
+    for (const step of steps) ok = ok && (await gitRaw(sourceAppDir, step, { timeoutMs: 120_000 })).code === 0;
+    if (ok) await gitRaw(sourceAppDir, ["update-index", "-q", "--refresh"], { timeoutMs: 120_000 });
+    // The launcher signs only a checkout with nothing uncommitted (source_keeper.c sk_sign_head): strays go aside too,
+    // a repository of someone's own stays (excluded).
+    if (ok) {
+      const strays = await setUntrackedAside(sourceAppDir, asideTarget, log);
+      straysMoved = strays?.files ?? [];
+      if (straysMoved.length > 0) log?.("app-source.mirror-strays-set-aside", { files: straysMoved.length, shown: straysMoved.slice(0, 5).join(", "), to: asideDir });
+      const left = await gitLines(sourceAppDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
+      ok = strays !== null && left !== null && left.length === 0;
+      if (!ok) log?.("app-source.mirror-not-clean", { left: (left ?? ["(git status failed)"]).slice(0, 5).join(", ") });
+    }
+    if (ok && asideDir && !result.setAside) result.setAside = { dir: asideDir, files: straysMoved };
+    else if (ok && result.setAside) result.setAside.files.push(...straysMoved);
+    result.gitAligned = ok;
+    log?.("app-source.mirror-git", { aligned: ok });
+  } catch (error) {
+    log?.("app-source.mirror-failed", { message: error instanceof Error ? error.message : String(error) });
+    await restore();
+    return { ...result, status: "skipped", reason: `the release couldn't be put in place: ${error instanceof Error ? error.message : String(error)}` };
   }
   result.status = "mirrored";
+  result.restore = restore;
+  result.finish = finish;
   log?.("app-source.mirrored", { commit: commit.slice(0, 12), written: result.written, removed: result.removed, unchanged: result.unchanged });
   return result;
 };
