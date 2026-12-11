@@ -91,6 +91,61 @@ export type HtmlViewFrameProps = {
   inline?: { textColor: string; h: number; sleep: 0 | 1 | 2; onContent: (h: number) => void; onFramed: () => void };
 };
 
+/**
+ * Inline pages on the phone draw at most this many frames a second. A page's animation frames come at the display's
+ * rate (60, or 120 on ProMotion), so one animated widget in a reply (a clock, a live chart) kept the phone painting
+ * and uploading the page every frame for as long as the chat was open. At 30 its motion still reads as smooth.
+ */
+const INLINE_PAGE_FPS = 30;
+
+/**
+ * Paces the page's `requestAnimationFrame` to `fps`: the page's callbacks run together in a real animation frame at
+ * most every 1000/fps ms, and a frame that comes sooner runs nothing (so the page changes nothing and nothing is
+ * painted or uploaded for it). A page whose frames already come slower than that runs exactly as before. CSS
+ * animations and transitions keep the renderer's own rate. Put first in the document, before the page's scripts.
+ */
+const framePacing = (fps: number): string =>
+  `<script data-stella-frame-pacing>(function () {
+  var raf = window.requestAnimationFrame, caf = window.cancelAnimationFrame;
+  if (typeof raf !== "function" || window.__stellaFramePacing) return;
+  window.__stellaFramePacing = ${fps};
+  var step = 1000 / ${fps}, queue = [], nextId = 0, pending = 0, last = -1e9;
+  var now = function () { return window.performance && performance.now ? performance.now() : Date.now(); };
+  function run(t) {
+    pending = 0;
+    if (!queue.length) return;
+    // Within a few ms of the step counts as on time, so a 60 Hz display runs every other frame, not every third.
+    if (now() - last < step - 4) { pending = raf.call(window, run); return; }
+    last = now();
+    var q = queue;
+    queue = [];
+    for (var i = 0; i < q.length; i++) {
+      try { q[i].f(t); } catch (e) { setTimeout(function () { throw e; }, 0); }
+    }
+  }
+  window.requestAnimationFrame = function (f) {
+    var id = ++nextId;
+    queue.push({ id: id, f: f });
+    if (!pending) pending = raf.call(window, run);
+    return id;
+  };
+  window.cancelAnimationFrame = function (id) {
+    for (var i = 0; i < queue.length; i++) if (queue[i].id === id) { queue.splice(i, 1); break; }
+    if (!queue.length && pending) { caf.call(window, pending); pending = 0; }
+  };
+})();</script>`;
+
+/** Puts `script` first in the document (in its head, made if it has none), as the view bridge goes in. */
+const withFirstScript = (html: string, script: string): string => {
+  const head = /<head\b[^>]*>/iu.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + script + html.slice(head.index + head[0].length);
+  const root = /<html\b[^>]*>/iu.exec(html);
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${script}</head>` + html.slice(root.index + root[0].length);
+  const doctype = /<!doctype[^>]*>/iu.exec(html);
+  if (doctype) return html.slice(0, doctype.index + doctype[0].length) + script + html.slice(doctype.index + doctype[0].length);
+  return script + html;
+};
+
 /** The bubble's look under an inline page's own CSS (which wins: it comes after). */
 const inlineBase = (textColor: string): string =>
   `<style data-stella-inline>html,body{margin:0;padding:0;background:transparent;color:${textColor};font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.45}</style>`;
@@ -135,7 +190,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     nonce.current = null;
     const doc = inlineText === null ? snapshot.html : withInlineBase(snapshot.html, inlineText);
     const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
-    return injectHtmlViewBridge(page, {
+    const bridged = injectHtmlViewBridge(page, {
       storage,
       data: s.data ?? null,
       theme: th,
@@ -144,6 +199,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       ...(title ? { title } : {}),
       ...(still ? { live: false } : {}),
     });
+    // An inline page on the phone animates at INLINE_PAGE_FPS (a page opened on its own keeps the display's rate).
+    return platform && inlineText !== null ? withFirstScript(bridged, framePacing(INLINE_PAGE_FPS)) : bridged;
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
   }, [snapshot.html, theme.dark, native, still, kind, title, layoutWidth, platform, inlineText]);
 
