@@ -3848,6 +3848,8 @@
       "signedOutLogin": "로그아웃된 Claude Code 로그인",
       "statusPlanUsageOff": "ChatGPT 요금제 사용이 활성화되지 않음",
       "statusReauth": "계속 사용하려면 다시 로그인하세요",
+      "statusReauthCloud": "클라우드에서 사용하려면 다시 로그인하세요",
+      "statusReauthComputer": "이 컴퓨터에서 사용하려면 다시 로그인하세요",
       "useAccount": "이 계정 사용",
       "inUse": "사용 중",
       "use": "사용",

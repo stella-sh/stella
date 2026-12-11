@@ -3848,6 +3848,8 @@
       "signedOutLogin": "已退出的 Claude Code 登录",
       "statusPlanUsageOff": "未启用 ChatGPT 套餐使用",
       "statusReauth": "重新登录以继续使用",
+      "statusReauthCloud": "重新登录以在云端使用",
+      "statusReauthComputer": "重新登录以在这台电脑上使用",
       "useAccount": "使用此账号",
       "inUse": "使用中",
       "use": "使用",

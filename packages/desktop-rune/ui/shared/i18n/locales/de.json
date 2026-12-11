@@ -3867,6 +3867,8 @@
       "signedOutLogin": "Abgemeldete Claude Code-Anmeldung",
       "statusPlanUsageOff": "Nutzung des ChatGPT-Abos ist nicht aktiviert",
       "statusReauth": "Melde dich erneut an, um es weiter zu verwenden",
+      "statusReauthCloud": "Melde dich erneut an, um es in der Cloud zu verwenden",
+      "statusReauthComputer": "Melde dich erneut an, um es auf diesem Computer zu verwenden",
       "useAccount": "Dieses Konto verwenden",
       "inUse": "In Verwendung",
       "use": "Verwenden",

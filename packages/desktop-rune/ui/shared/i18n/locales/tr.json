@@ -3867,6 +3867,8 @@
       "signedOutLogin": "Oturumu kapatılmış Claude Code girişi",
       "statusPlanUsageOff": "ChatGPT planı kullanımı etkin değil",
       "statusReauth": "Kullanmaya devam etmek için yeniden oturum aç",
+      "statusReauthCloud": "Bulutta kullanmak için yeniden oturum aç",
+      "statusReauthComputer": "Bu bilgisayarda kullanmak için yeniden oturum aç",
       "useAccount": "Bu hesabı kullan",
       "inUse": "Kullanımda",
       "use": "Kullan",

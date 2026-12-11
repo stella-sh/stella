@@ -3881,6 +3881,8 @@
       "signedOutLogin": "Connexion Claude Code déconnectée",
       "statusPlanUsageOff": "L'utilisation du forfait ChatGPT n'est pas activée",
       "statusReauth": "Reconnectez-vous pour continuer à l'utiliser",
+      "statusReauthCloud": "Reconnectez-vous pour l'utiliser dans le cloud",
+      "statusReauthComputer": "Reconnectez-vous pour l'utiliser sur cet ordinateur",
       "useAccount": "Utiliser ce compte",
       "inUse": "Utilisé",
       "use": "Utiliser",

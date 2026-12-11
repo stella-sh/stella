@@ -3867,6 +3867,8 @@
       "signedOutLogin": "Uitgelogde Claude Code-aanmelding",
       "statusPlanUsageOff": "Gebruik van ChatGPT-abonnement is niet ingeschakeld",
       "statusReauth": "Log opnieuw in om het te blijven gebruiken",
+      "statusReauthCloud": "Log opnieuw in om het in de cloud te gebruiken",
+      "statusReauthComputer": "Log opnieuw in om het op deze computer te gebruiken",
       "useAccount": "Dit account gebruiken",
       "inUse": "In gebruik",
       "use": "Gebruiken",

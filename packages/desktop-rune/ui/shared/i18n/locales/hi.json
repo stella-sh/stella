@@ -3867,6 +3867,8 @@
       "signedOutLogin": "साइन आउट किया गया Claude Code लॉगिन",
       "statusPlanUsageOff": "ChatGPT प्लान का उपयोग चालू नहीं है",
       "statusReauth": "इसका उपयोग जारी रखने के लिए फिर से साइन इन करें",
+      "statusReauthCloud": "क्लाउड में इसका उपयोग करने के लिए फिर से साइन इन करें",
+      "statusReauthComputer": "इस कंप्यूटर पर इसका उपयोग करने के लिए फिर से साइन इन करें",
       "useAccount": "यह खाता इस्तेमाल करें",
       "inUse": "उपयोग में",
       "use": "उपयोग करें",

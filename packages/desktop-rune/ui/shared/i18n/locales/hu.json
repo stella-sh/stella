@@ -3867,6 +3867,8 @@
       "signedOutLogin": "Kijelentkezett Claude Code-bejelentkezés",
       "statusPlanUsageOff": "A ChatGPT-előfizetés használata nincs engedélyezve",
       "statusReauth": "Jelentkezz be újra a további használathoz",
+      "statusReauthCloud": "Jelentkezz be újra, hogy a felhőben használhasd",
+      "statusReauthComputer": "Jelentkezz be újra, hogy ezen a számítógépen használhasd",
       "useAccount": "Ennek a fióknak a használata",
       "inUse": "Használatban",
       "use": "Használat",

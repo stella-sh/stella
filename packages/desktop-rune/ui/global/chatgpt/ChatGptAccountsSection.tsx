@@ -118,9 +118,6 @@ export function ChatGptAccountsSection({
   useEngineDisabled?: boolean;
 }) {
   const t = useT();
-  const useEngineButton = onUseEngine ? (
-    <Button size="sm" disabled={useEngineDisabled} onPress={onUseEngine}>{t("settings.engineAccounts.use")}</Button>
-  ) : null;
   const chatgpt = useChatGptProfiles();
   const connect = useEngineConnect();
   const { computers } = useOtherComputers();
@@ -210,10 +207,23 @@ export function ChatGptAccountsSection({
   const disabled = busy || refreshing || !chatgpt.loaded || connect.flow !== null;
   const adding = chatgpt.signingIn || connect.flow !== null;
 
-  const statusOf = (account: ChatGptAccount): string | undefined => {
-    const states = [account.local?.status, account.cloud?.status];
-    if (states.includes("reauth_required")) return t(`${K}.statusReauth`);
-    if (account.local?.planUsage === false || account.cloud?.planUsage === false) {
+  // A place that needs signing in again is named only when the other place still works, so a usable
+  // login never reads as signed out.
+  const statusOf = (
+    { local, cloud }: ChatGptAccount,
+    place: { signedInHere: boolean; signedInCloud: boolean; usableHere: boolean; usableInCloud: boolean },
+  ): string | undefined => {
+    const reauthHere = local?.status === "reauth_required";
+    const reauthCloud = cloud?.status === "reauth_required";
+    if (reauthCloud && place.usableHere) return t(`${K}.statusReauthCloud`);
+    if (reauthHere && place.usableInCloud) return t(`${K}.statusReauthComputer`);
+    if (!place.usableHere && !place.usableInCloud && (reauthHere || reauthCloud)) {
+      return t(`${K}.statusReauth`);
+    }
+    if (
+      (place.signedInHere && local?.planUsage === false) ||
+      (place.signedInCloud && cloud?.planUsage === false)
+    ) {
       return t(`${K}.statusPlanUsageOff`);
     }
     return undefined;
@@ -342,10 +352,12 @@ export function ChatGptAccountsSection({
 
     const usableHere = signedInHere && local?.planUsage !== false;
     const usableInCloud = signedInCloud && cloud?.planUsage !== false;
+    const usable = usableHere || usableInCloud;
+    // Only the places it can be used count: a stale sign-in elsewhere doesn't make it inactive.
     const active =
-      (!local || local.active) && (!cloud || cloud.active) && (usableHere || usableInCloud);
+      usable && (!usableHere || Boolean(local?.active)) && (!usableInCloud || Boolean(cloud?.active));
     const pick =
-      !active && (usableHere || usableInCloud)
+      !active && usable
         ? () =>
             void run(async () => {
               if (cloud && usableInCloud && !cloud.active) {
@@ -362,8 +374,13 @@ export function ChatGptAccountsSection({
           : signedInCloud
             ? t(`${K}.whereCloud`)
             : t(`${K}.whereNone`);
-    return { account, menu, active, pick, where, status: statusOf(account) };
+    const status = statusOf(account, { signedInHere, signedInCloud, usableHere, usableInCloud });
+    return { account, menu, usable, active, pick, where, status };
   });
+
+  const useEngineButton = onUseEngine ? (
+    <Button size="sm" disabled={useEngineDisabled || !views.some((view) => view.usable)} onPress={onUseEngine}>{t(`${K}.use`)}</Button>
+  ) : null;
 
   const primary = views.find((view) => view.active) ?? views.find((view) => view.pick) ?? views[0];
   const connected = Boolean(primary && (primary.account.local || primary.account.cloud));

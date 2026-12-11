@@ -3943,6 +3943,8 @@
       "signedOutLogin": "تسجيل دخول Claude Code منتهٍ",
       "statusPlanUsageOff": "استخدام خطة ChatGPT غير مفعّل",
       "statusReauth": "سجّل الدخول مرة أخرى لمواصلة استخدامه",
+      "statusReauthCloud": "سجّل الدخول مرة أخرى لاستخدامه في السحابة",
+      "statusReauthComputer": "سجّل الدخول مرة أخرى لاستخدامه على هذا الكمبيوتر",
       "useAccount": "استخدام هذا الحساب",
       "inUse": "قيد الاستخدام",
       "use": "استخدام",
