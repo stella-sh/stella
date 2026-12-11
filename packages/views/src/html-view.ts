@@ -106,7 +106,9 @@ export const htmlViewFontFaces = (monaSansUrl: string): string =>
 /**
  * The document with the bridge as its first script (so `window.stella` and the saved values are
  * there when the page's own scripts run), after `before` (such as {@link htmlViewFontFaces}).
- * Insert-only: the page's text is otherwise as written.
+ * Insert-only: the page's text is otherwise as written. The engine's native check (htmlpage `check::scan`) leaves
+ * exactly this `<script data-stella-view-bridge>` block out, so the view's data and saved values never decide whether
+ * the page opens natively: keep the tag as written and every `<` in the JSON escaped.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
   const tag = `${before}<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
