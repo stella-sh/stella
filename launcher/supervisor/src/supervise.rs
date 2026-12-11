@@ -361,6 +361,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     let mut channel_phase = String::new();
     let mut status_phase = String::new();
     let mut pending: Option<String> = None;
+    let mut teardown_forced = false;
     let mut announced: Option<(i32, bool)> = None;
     let mut exit_grace: Option<f64> = None;
     let mut quit_sent = false;
@@ -610,6 +611,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             if now >= t {
                 exit_grace = None;
                 log!("supervisor: Stella's teardown is still running 10s after it announced its exit; ending it");
+                teardown_forced = true;
                 child.term_main();
             }
         }
@@ -680,8 +682,19 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         out.termination = if sig != 0 { crate::setup::signal_name(sig) } else { crate::setup::exit_name(code as i64) };
         respawn_possible = true;
     }
-    if respawn_possible {
+    // A clean relaunch (exit 75 that ended by itself) leaves what Stella kept running: the runtime worker the
+    // next start reattaches to without interrupting a reply in flight. It stays contained (the next start's
+    // members on Linux/macOS through its session; Stella's job on Windows, still armed) and is swept with
+    // the next start's tree if that one fails.
+    if out.kind == Kind::Relaunch && !teardown_forced && !quit_sent {
+        log!("supervisor: relaunching; what Stella kept running (its runtime) stays for the next start");
+        child.keep_for_next();
+    } else if respawn_possible {
         child.end_tree("before anything starts again");
+    } else if sig != 0 || teardown_forced {
+        // Stella didn't end by itself (it died from a signal, or its teardown had to be ended): what it
+        // leaves running (a hung host) is ended too, except git.
+        child.end_tree("Stella didn't quit by itself");
     } else {
         child.release();
     }

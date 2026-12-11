@@ -305,19 +305,20 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             };
         }
     };
-    if ctx.paths.app().join(".git").exists() {
-        if let Some(git) = ctx.git.clone() {
-            match signing::load(&ctx.paths) {
-                Ok(signer) => {
-                    let k = signing::Keeper::new(&ctx.paths.app(), &ctx.paths.root, &git, signer);
-                    if s.active_path == "app" {
-                        k.settle_interrupted_move();
-                    }
-                    ctx.tree_key = k.tree_public_key();
-                    ctx.keeper = Some(k);
+    // The keeper is there from the first start on, even before <root>/app has a checkout: on a fresh slot
+    // install the source syncer makes app/.git behind the open window and then asks to sign (op sign /
+    // sign-commit), and Stella's env carries the keys (STELLA_LAUNCHER_PUBKEY / _TREE_KEY) from spawn 1.
+    if let Some(git) = ctx.git.clone() {
+        match signing::load(&ctx.paths) {
+            Ok(signer) => {
+                let k = signing::Keeper::new(&ctx.paths.app(), &ctx.paths.root, &git, signer);
+                if s.active_path == "app" && ctx.paths.app().join(".git").exists() {
+                    k.settle_interrupted_move();
                 }
-                Err(e) => log!("signing: {e}"),
+                ctx.tree_key = k.tree_public_key();
+                ctx.keeper = Some(k);
             }
+            Err(e) => log!("signing: {e}"),
         }
     }
     #[cfg(unix)]
@@ -479,6 +480,7 @@ fn main() {
     if trial.is_some() {
         log!("launcher: started on trial (version {}); holding the lock handed over", config::get().version);
     }
+    platform::adopt_earlier();
     platform::become_subreaper();
     platform::listen_reopen(&paths);
     platform::install_signal_handlers();

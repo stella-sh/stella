@@ -134,7 +134,7 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
         cmd.stdin(Stdio::null()).stdout(Stdio::from(out_w.try_clone()?)).stderr(Stdio::from(out_w));
         unsafe {
             cmd.pre_exec(move || {
-                if libc::setpgid(0, 0) != 0 {
+                if libc::setsid() < 0 {
                     return Err(io::Error::last_os_error());
                 }
                 if libc::dup2(child_fd, 3) < 0 {
@@ -184,6 +184,9 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
             Err(e) => log!("channel: could not listen on {}: {e}; the host has only fd 3", path.display()),
         }
     }
+    if let Some(p) = super::process_table().get(&pid) {
+        session_remember(pid, p.start);
+    }
     let mut known = HashSet::new();
     known.insert(pid);
     Ok((Child { pid, status: None, known, listener_stop: stop, socket_path, output: Some(out_r) }, ours))
@@ -227,6 +230,8 @@ impl Child {
                 set.insert(*pid);
             }
         }
+        set.extend(session_leftovers(&table));
+        set.extend(kept_alive(&table));
         // descendants of anything in the set
         loop {
             let before = set.len();
@@ -344,6 +349,23 @@ impl Child {
     }
     /// A normal quit with no respawn: nothing is signalled; background work (git) finishes on its own.
     pub fn release(&mut self) {}
+    /// A clean relaunch: what the run leaves (the runtime worker, in a session of its own) is remembered by
+    /// pid and start time, so the next start's members include it wherever it was reparented.
+    pub fn keep_for_next(&mut self) {
+        let table = super::process_table();
+        let members = self.members();
+        let mut k = KEPT.lock().unwrap();
+        for m in members {
+            if m.pid == self.pid {
+                continue;
+            }
+            if let Some(p) = table.get(&m.pid) {
+                if !k.iter().any(|&(pid, _)| pid == m.pid) {
+                    k.push((m.pid, p.start));
+                }
+            }
+        }
+    }
     pub fn close_channel(&mut self) {
         self.listener_stop.store(true, Ordering::Relaxed);
         if let Some(p) = self.socket_path.take() {
@@ -368,6 +390,9 @@ pub fn shutdown_conn(c: &Conn) {
 pub struct ProcInfo {
     pub ppid: u32,
     pub pgid: u32,
+    /// Session id and start time (Linux: clock ticks after boot; macOS: microseconds since the epoch).
+    pub sid: u32,
+    pub start: u64,
     pub name: String,
     pub stopped: bool,
     pub zombie: bool,
@@ -498,6 +523,11 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
         cmd.arg("--show");
     }
     cmd.args(crate::cli::trial_args(&ctx.opts));
+    for (name, value) in [(EARLIER_SESSIONS_ENV, sessions_env()), (EARLIER_PROCESSES_ENV, kept_env())] {
+        if !value.is_empty() {
+            cmd.env(name, value);
+        }
+    }
     cmd.env_remove("STELLA_LAUNCHER_LOCK_FD").env("STELLA_LAUNCHER_LOCK_FD", "3").env("STELLA_LAUNCHER_TRIAL_FD", "4");
     super::trial_env(&mut cmd, &ctx.paths);
     crate::quiet::pass_to(&mut cmd);
@@ -565,4 +595,112 @@ pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String
             let _ = s.write_all(format!("link {l}\n").as_bytes());
         }
     }
+}
+// ---- Sessions: each engine leads its own session (setsid), so what outlives it is found by session id ----
+
+/// The sessions of the engines this launcher started and, on trial, of the launcher that started it
+/// (STELLA_LAUNCHER_EARLIER_SESSIONS, "sid:start,..."): a runtime one start leaves for the next to reuse (kept
+/// across a relaunch) stays in an earlier engine's session, so the next start's members include it and
+/// end_tree sweeps it. A session counts only once its leader is gone; a member must have started after the
+/// engine that led it, so a reused session id is never mistaken for Stella's.
+static SESSIONS: std::sync::Mutex<Vec<(u32, u64)>> = std::sync::Mutex::new(Vec::new());
+pub const EARLIER_SESSIONS_ENV: &str = "STELLA_LAUNCHER_EARLIER_SESSIONS";
+
+fn session_remember(sid: u32, start: u64) {
+    let own = unsafe { libc::getsid(0) } as u32;
+    if sid <= 1 || start == 0 || sid == own || sid == std::process::id() {
+        return;
+    }
+    let mut s = SESSIONS.lock().unwrap();
+    if s.contains(&(sid, start)) {
+        return;
+    }
+    if s.len() >= 8 {
+        s.remove(0);
+    }
+    s.push((sid, start));
+}
+
+/// At startup: the sessions a launcher that started this one on trial handed over (the variable is cleared so
+/// nothing Stella starts inherits it).
+pub fn adopt_earlier() {
+    let kept = std::env::var(EARLIER_PROCESSES_ENV).unwrap_or_default();
+    std::env::remove_var(EARLIER_PROCESSES_ENV);
+    {
+        let mut k = KEPT.lock().unwrap();
+        for item in kept.split(',') {
+            if let Some((pid, start)) = item.trim().split_once(':') {
+                if let (Ok(pid), Ok(start)) = (pid.parse::<u32>(), start.parse::<u64>()) {
+                    if pid > 1 && pid != std::process::id() {
+                        k.push((pid, start));
+                    }
+                }
+            }
+        }
+        if !k.is_empty() {
+            log!("launcher: following {} process(es) an earlier Stella start kept running (its runtime)", k.len());
+        }
+    }
+    let value = std::env::var(EARLIER_SESSIONS_ENV).unwrap_or_default();
+    std::env::remove_var(EARLIER_SESSIONS_ENV);
+    let mut n = 0;
+    for item in value.split(',') {
+        if let Some((sid, start)) = item.trim().split_once(':') {
+            if let (Ok(sid), Ok(start)) = (sid.parse::<u32>(), start.parse::<u64>()) {
+                session_remember(sid, start);
+                n += 1;
+            }
+        }
+    }
+    if n > 0 {
+        log!("launcher: following {n} session(s) of earlier Stella starts the launcher that started this one handed over");
+    }
+}
+
+/// Processes a clean relaunch kept (pid, start): the runtime worker Bun detaches into a session of its own, so
+/// neither the engine's session nor (on macOS, or once the launcher that adopted it is gone) its parent
+/// finds it. Handed to a launcher on trial as STELLA_LAUNCHER_EARLIER_PROCESSES ("pid:start,...").
+static KEPT: std::sync::Mutex<Vec<(u32, u64)>> = std::sync::Mutex::new(Vec::new());
+pub const EARLIER_PROCESSES_ENV: &str = "STELLA_LAUNCHER_EARLIER_PROCESSES";
+
+fn kept_alive(table: &ProcTable) -> Vec<u32> {
+    let mut k = KEPT.lock().unwrap();
+    k.retain(|&(pid, start)| table.get(&pid).map(|p| !p.zombie && p.start == start).unwrap_or(false));
+    k.iter().map(|&(pid, _)| pid).collect()
+}
+
+pub fn kept_env() -> String {
+    let table = super::process_table();
+    kept_alive(&table).iter().filter_map(|pid| table.get(pid).map(|p| format!("{pid}:{}", p.start))).collect::<Vec<_>>().join(",")
+}
+
+/// "sid:start,..." for a launcher this one starts on trial.
+pub fn sessions_env() -> String {
+    SESSIONS.lock().unwrap().iter().map(|(s, t)| format!("{s}:{t}")).collect::<Vec<_>>().join(",")
+}
+
+/// The live processes left in remembered sessions whose leader (an engine) is gone. Sessions with neither a
+/// leader nor members are forgotten.
+fn session_leftovers(table: &ProcTable) -> Vec<u32> {
+    let me = std::process::id();
+    let mut s = SESSIONS.lock().unwrap();
+    let mut out = vec![];
+    let mut keep = vec![];
+    for &(sid, start) in s.iter() {
+        let live = table.get(&sid).map(|p| !p.zombie && p.sid == sid).unwrap_or(false);
+        let mut members = 0;
+        if !live {
+            for (pid, p) in table {
+                if *pid != sid && *pid != me && p.sid == sid && !p.zombie && p.start >= start {
+                    out.push(*pid);
+                    members += 1;
+                }
+            }
+        }
+        if live || members > 0 {
+            keep.push((sid, start));
+        }
+    }
+    *s = keep;
+    out
 }

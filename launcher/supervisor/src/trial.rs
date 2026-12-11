@@ -72,7 +72,8 @@ pub fn probe_version(bin: &std::path::Path) -> i64 {
     cmd.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     crate::platform::hide_window(&mut cmd);
     let Ok(mut child) = cmd.spawn() else { return -1 };
-    let deadline = util::monotonic() + 30.0;
+    // A wedged or corrupt candidate can never hold the updater (or a handover) for more than 15 s.
+    let deadline = util::monotonic() + 15.0;
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break Some(s),

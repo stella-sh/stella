@@ -694,18 +694,95 @@ fn create_job(kill_on_close: bool) -> io::Result<Handle> {
     if !job.valid() {
         return Err(io::Error::last_os_error());
     }
-    set_kill_on_close(job.0, kill_on_close);
+    if !arm_job(job.0, kill_on_close) {
+        return Err(io::Error::last_os_error());
+    }
     Ok(job)
 }
 
-fn set_kill_on_close(job: HANDLE, on: bool) -> bool {
-    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    if on {
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+/// Every job of Stella's lets processes break away (BREAKAWAY_OK): Bun spawns its detached children (the
+/// runtime worker, an app opened for the person) with CREATE_BREAKAWAY_FROM_JOB, which fails with
+/// ERROR_ACCESS_DENIED in a job that doesn't allow it. kill: the job ends what is in it when it closes.
+fn arm_job(job: HANDLE, kill: bool) -> bool {
+    if job.is_null() {
+        return false;
     }
+    let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK | if kill { JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE } else { 0 };
     unsafe { SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits as *const _ as *const c_void, std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32) != 0 }
 }
 
+// Stella's job: every process Stella starts runs in it for this launcher's whole life (across relaunches, so a
+// runtime worker the next start reuses stays in it). While an engine runs it kills what is in it when it
+// closes: a launcher that is killed or crashes takes the whole tree along. Once Stella has ended (a quit, or
+// after end_tree) it doesn't, so what Stella let go (git finishing) lives on. A launcher on trial also holds
+// the job of the launcher that started it (STELLA_LAUNCHER_TRIAL_JOB, inherited), where the previous run's
+// runtime is, and arms it and sweeps it with its own.
+static STELLA_JOB: Mutex<isize> = Mutex::new(0);
+static EARLIER_JOB: Mutex<isize> = Mutex::new(0);
+/// An engine of this launcher's runs (or a relaunch keeps its runtime): Stella's jobs kill on close.
+static ENGINE_RUNNING: AtomicBool = AtomicBool::new(false);
+pub const TRIAL_JOB_ENV: &str = "STELLA_LAUNCHER_TRIAL_JOB";
+
+fn stella_job() -> Option<HANDLE> {
+    let mut j = STELLA_JOB.lock().unwrap();
+    if *j == 0 {
+        match create_job(false) {
+            Ok(mut h) => *j = std::mem::replace(&mut h.0, std::ptr::null_mut()) as isize,
+            Err(e) => {
+                log!("supervisor: could not make a job for Stella ({e}); its processes are followed one by one");
+                return None;
+            }
+        }
+    }
+    Some(*j as HANDLE)
+}
+
+/// Arms Stella's job (never while on trial, so the launcher that started this one can adopt a working Stella
+/// if this one dies, TLA+ M9) and the earlier launcher's (whose own handle keeps it open meanwhile).
+fn arm_stella_jobs() {
+    let running = ENGINE_RUNNING.load(Ordering::SeqCst);
+    let own = *STELLA_JOB.lock().unwrap();
+    if own != 0 {
+        arm_job(own as HANDLE, running && !ON_TRIAL.load(Ordering::SeqCst));
+    }
+    let earlier = *EARLIER_JOB.lock().unwrap();
+    if earlier != 0 {
+        arm_job(earlier as HANDLE, running);
+    }
+}
+
+fn engine_running(on: bool) {
+    ENGINE_RUNNING.store(on, Ordering::SeqCst);
+    arm_stella_jobs();
+}
+
+/// At startup: the job handed over by the launcher that started this one on trial, kept so that what its
+/// last run left (a runtime this start reuses) ends with this launcher too.
+pub fn adopt_earlier() {
+    let value = std::env::var(TRIAL_JOB_ENV).unwrap_or_default();
+    std::env::remove_var(TRIAL_JOB_ENV);
+    if value.is_empty() {
+        return;
+    }
+    let job = value.trim().parse::<usize>().unwrap_or(0) as HANDLE;
+    let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
+    if job.is_null() || unsafe { QueryInformationJobObject(job, JobObjectBasicAccountingInformation, &mut info as *mut _ as *mut c_void, std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32, std::ptr::null_mut()) } == 0 {
+        log!("launcher: the job handed over isn't one; not using it");
+        return;
+    }
+    unsafe { SetHandleInformation(job, HANDLE_FLAG_INHERIT, 0) };
+    *EARLIER_JOB.lock().unwrap() = job as isize;
+    log!("launcher: holding the job of the launcher that started this one ({} process(es) in it)", info.ActiveProcesses);
+}
+
+/// What an earlier launcher's run left in its job (swept with this launcher's own in end_tree).
+fn end_earlier_job(why: &str) {
+    let earlier = *EARLIER_JOB.lock().unwrap();
+    if earlier != 0 && !job_members(earlier as HANDLE).is_empty() {
+        end_job(earlier as HANDLE, 0, why);
+    }
+}
 /// The pids in a job, now.
 fn job_pids(job: HANDLE) -> Vec<u32> {
     let mut cap = 256usize;
@@ -1096,7 +1173,8 @@ pub struct Child {
     pub pid: u32,
     pub output: Option<File>,
     process: Handle,
-    job: Option<Handle>,
+    /// Stella's job (not owned: it lives as long as the launcher).
+    job: Option<isize>,
     status: Option<Exit>,
     frozen: Vec<Handle>,
     channel: Option<Arc<PipeShared>>,
@@ -1106,14 +1184,16 @@ pub struct Child {
 /// output on a pipe and the named pipe STELLA_LAUNCHER_PIPE served for the life of the spawn: the first
 /// instance is returned (the host's first connection), reconnections go to `accepted`.
 pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Conn)> {
-    let job = create_job(!ON_TRIAL.load(Ordering::SeqCst))?;
+    let job = stella_job();
     let shared = Arc::new(PipeShared {
         name: wide(&spec.channel_name),
         stop: new_event(),
         first_connected: new_event(),
         job: {
             let mut dup: HANDLE = std::ptr::null_mut();
-            unsafe { DuplicateHandle(GetCurrentProcess(), job.0, GetCurrentProcess(), &mut dup, 0, 0, DUPLICATE_SAME_ACCESS) };
+            if let Some(j) = job {
+                unsafe { DuplicateHandle(GetCurrentProcess(), j, GetCurrentProcess(), &mut dup, 0, 0, DUPLICATE_SAME_ACCESS) };
+            }
             Handle(dup)
         },
         main_pid: AtomicU32::new(0),
@@ -1138,14 +1218,16 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
     let proc_ = create_process(&spec.program, &spec.args, Some(&spec.cwd), Some(&spec.env), &[], Some([nul.0, out_w.0, out_w.0]), CREATE_SUSPENDED, show)?;
     drop(out_w);
     drop(nul);
-    let contained = unsafe { AssignProcessToJobObject(job.0, proc_.process.0) } != 0;
-    if !contained {
+    let contained = job.map(|j| unsafe { AssignProcessToJobObject(j, proc_.process.0) } != 0).unwrap_or(false);
+    if contained {
+        engine_running(true);
+    } else {
         log!("containment: could not put pid {} in its job (error {}); only it is tracked", proc_.pid, last_error());
     }
     unsafe { ResumeThread(proc_.thread.0) };
     let pid = proc_.pid;
     shared.main_pid.store(pid, Ordering::Relaxed);
-    *CURRENT_JOB.lock().unwrap() = job.0 as isize;
+    *CURRENT_JOB.lock().unwrap() = job.map(|j| j as isize).unwrap_or(0);
 
     // Reconnections: once the host has connected, a new instance always waits for the next connection.
     let listener = shared.clone();
@@ -1174,12 +1256,12 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
 
     let first = Conn { inst: Arc::new(PipeInst { h: first, shared: shared.clone(), connected: AtomicBool::new(false), connecting: Mutex::new(()) }) };
     let output = Some(unsafe { File::from_raw_handle(std::mem::replace(&mut { out_r }.0, std::ptr::null_mut())) });
-    Ok((Child { pid, output, process: proc_.process, job: contained.then_some(job), status: None, frozen: vec![], channel: Some(shared) }, first))
+    Ok((Child { pid, output, process: proc_.process, job: job.filter(|_| contained).map(|j| j as isize), status: None, frozen: vec![], channel: Some(shared) }, first))
 }
 
 impl Child {
     fn job_handle(&self) -> Option<HANDLE> {
-        self.job.as_ref().map(|j| j.0)
+        self.job.map(|j| j as HANDLE)
     }
     pub fn try_wait(&mut self) -> Option<Exit> {
         if self.status.is_none() && unsafe { WaitForSingleObject(self.process.0, 0) } == WAIT_OBJECT_0 {
@@ -1276,14 +1358,18 @@ impl Child {
                 }
             }
         }
+        end_earlier_job(why);
+        engine_running(false);
     }
     /// A normal quit with no respawn: the job stops killing on close, so background work (git fetch)
     /// finishes on its own.
     pub fn release(&mut self) {
         self.thaw();
-        if let Some(j) = self.job_handle() {
-            set_kill_on_close(j, false);
-        }
+        engine_running(false);
+    }
+    /// A clean relaunch: what the run leaves (its runtime) stays in Stella's job, still armed.
+    pub fn keep_for_next(&mut self) {
+        self.thaw();
     }
     pub fn close_channel(&mut self) {
         if let Some(s) = self.channel.take() {
@@ -1373,10 +1459,7 @@ pub fn trial_wait_parent(t: TrialHandle) {
         unsafe { WaitForSingleObject(parent.0, INFINITE) };
     }
     ON_TRIAL.store(false, Ordering::SeqCst);
-    let j = CURRENT_JOB.lock().unwrap();
-    if *j != 0 {
-        set_kill_on_close(*j as HANDLE, true);
-    }
+    arm_stella_jobs();
 }
 
 /// This launcher (Stella.exe.update, on trial) becomes Stella.exe once the launcher that started it exited.
@@ -1502,13 +1585,25 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     let cwd = candidate.parent().map(Path::to_path_buf);
     // A quiet relaunch stays quiet across the handover (the candidate reads STELLA_LAUNCHER_QUIET).
     let quiet = launch_quiet();
-    let env: Option<Vec<(String, String)>> = quiet.as_ref().map(|q| {
-        let mut e: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !k.eq_ignore_ascii_case("STELLA_LAUNCHER_QUIET")).collect();
-        e.push((crate::quiet::LAUNCHER_ENV.into(), q.clone()));
+    // Stella's job goes along (inherited, STELLA_LAUNCHER_TRIAL_JOB): what the run that just ended left (a
+    // runtime the candidate's start reuses) stays in a live, armed job whichever launcher ends up installed.
+    let job_for_child = stella_job().and_then(|own| {
+        let mut dup: HANDLE = std::ptr::null_mut();
+        (unsafe { DuplicateHandle(GetCurrentProcess(), own, GetCurrentProcess(), &mut dup, 0, 1, DUPLICATE_SAME_ACCESS) } != 0).then(|| Handle(dup))
+    });
+    let env: Option<Vec<(String, String)>> = (quiet.is_some() || job_for_child.is_some()).then(|| {
+        let mut e: Vec<(String, String)> = std::env::vars().filter(|(k, _)| !k.eq_ignore_ascii_case(crate::quiet::LAUNCHER_ENV) && !k.eq_ignore_ascii_case(TRIAL_JOB_ENV)).collect();
+        if let Some(q) = &quiet {
+            e.push((crate::quiet::LAUNCHER_ENV.into(), q.clone()));
+        }
+        if let Some(j) = &job_for_child {
+            e.push((TRIAL_JOB_ENV.into(), (j.0 as usize).to_string()));
+        }
         e
     });
     let show = quiet.as_ref().map(|_| windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE as u16);
-    let p = match create_process(candidate, &args, cwd.as_deref(), env.as_deref(), &[lock_dup.0, wr.0], None, CREATE_SUSPENDED, show) {
+    let inherit: Vec<HANDLE> = [Some(lock_dup.0), Some(wr.0), job_for_child.as_ref().map(|j| j.0)].into_iter().flatten().collect();
+    let p = match create_process(candidate, &args, cwd.as_deref(), env.as_deref(), &inherit, None, CREATE_SUSPENDED, show) {
         Ok(p) => p,
         Err(e) => {
             ctx.links.extend(links);
@@ -1517,6 +1612,7 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     };
     drop(lock_dup);
     drop(wr);
+    drop(job_for_child);
     if unsafe { AssignProcessToJobObject(job.0, p.process.0) } == 0 {
         log!("update: could not put the candidate in a job (error {})", last_error());
     }

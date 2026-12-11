@@ -53,8 +53,16 @@ supervisor="$here/../supervisor"
 if command -v rustup >/dev/null 2>&1 && ! rustup target list --installed | grep -qx "$target"; then
   rustup target add "$target"
 fi
-(cd "$supervisor" && cargo build --release --locked --target "$target")
-target_dir="${CARGO_TARGET_DIR:-$supervisor/target}"
-cp "$target_dir/$target/release/stella-launcher.exe" build/Stella.exe
+# The binary's path comes from cargo itself, wherever its target directory is (CARGO_TARGET_DIR, a shared cache).
+exe="$(cargo build --release --locked --manifest-path "$supervisor/Cargo.toml" --target "$target" --message-format=json-render-diagnostics |
+  python3 -I -c 'import json, sys
+exe = ""
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("reason") == "compiler-artifact" and m.get("target", {}).get("name") == "stella-launcher" and m.get("executable"):
+        exe = m["executable"]
+print(exe)')"
+[ -n "$exe" ] && [ -f "$exe" ] || { echo "cargo built no stella-launcher.exe" >&2; exit 1; }
+cp -f "$exe" build/Stella.exe
 if command -v "$triple-strip" >/dev/null 2>&1; then "$triple-strip" build/Stella.exe; fi
 echo "Built $(pwd)/build/Stella.exe (version $version)"

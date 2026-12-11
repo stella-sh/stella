@@ -152,7 +152,9 @@ pub fn process_table() -> ProcTable {
         if name.is_empty() {
             name = c_name(&info.pbi_comm);
         }
-        t.insert(pid as u32, ProcInfo { ppid: info.pbi_ppid, pgid: info.pbi_pgid, name, stopped: info.pbi_status == libc::SSTOP, zombie: info.pbi_status == libc::SZOMB });
+        let sid = unsafe { libc::getsid(pid) };
+        let start = info.pbi_start_tvsec as u64 * 1_000_000 + info.pbi_start_tvusec as u64;
+        t.insert(pid as u32, ProcInfo { ppid: info.pbi_ppid, pgid: info.pbi_pgid, sid: if sid > 0 { sid as u32 } else { 0 }, start, name, stopped: info.pbi_status == libc::SSTOP, zombie: info.pbi_status == libc::SZOMB });
     }
     t
 }
@@ -198,8 +200,9 @@ pub fn spawn_disclaimed(spec: &super::SpawnSpec, channel_fd: c_int, output_fd: c
         let mut all: libc::sigset_t = std::mem::zeroed();
         libc::sigfillset(&mut all);
         libc::posix_spawnattr_setsigdefault(&mut attr, &all);
-        libc::posix_spawnattr_setpgroup(&mut attr, 0);
-        let flags = libc::POSIX_SPAWN_CLOEXEC_DEFAULT | libc::POSIX_SPAWN_SETSIGMASK | libc::POSIX_SPAWN_SETSIGDEF | libc::POSIX_SPAWN_SETPGROUP;
+        // The engine leads its own session (POSIX_SPAWN_SETSID): what outlives it is found by session id.
+        const POSIX_SPAWN_SETSID: c_int = 0x0400;
+        let flags = libc::POSIX_SPAWN_CLOEXEC_DEFAULT as c_int | libc::POSIX_SPAWN_SETSIGMASK as c_int | libc::POSIX_SPAWN_SETSIGDEF as c_int | POSIX_SPAWN_SETSID;
         libc::posix_spawnattr_setflags(&mut attr, flags as libc::c_short);
         let disclaim = libc::dlsym(libc::RTLD_DEFAULT, c"responsibility_spawnattrs_setdisclaim".as_ptr());
         if disclaim.is_null() {

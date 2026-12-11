@@ -44,7 +44,7 @@ pub fn process_table() -> ProcTable {
             continue;
         }
         let state = rest[0].chars().next().unwrap_or('?');
-        t.insert(pid, ProcInfo { ppid: rest[1].parse().unwrap_or(0), pgid: rest[2].parse().unwrap_or(0), name, stopped: matches!(state, 'T' | 't'), zombie: matches!(state, 'Z' | 'X') });
+        t.insert(pid, ProcInfo { ppid: rest[1].parse().unwrap_or(0), pgid: rest[2].parse().unwrap_or(0), sid: rest[3].parse().unwrap_or(0), start: rest.get(19).and_then(|s| s.parse().ok()).unwrap_or(0), name, stopped: matches!(state, 'T' | 't'), zombie: matches!(state, 'Z' | 'X') });
     }
     t
 }
