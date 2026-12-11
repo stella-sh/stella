@@ -1,12 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 /**
  * A finished release (scripts/build-app-bundle.mjs) runs from an immutable slot, `<install root>/releases/<commit>`:
  * its boot bundles, runtime bytecode, packages and helpers are built in, so nothing in it is built, installed or
  * hydrated on the user's machine. The slot carries this marker at its root; the launcher also says so with
- * `STELLA_PREBUILT_RELEASE=1`. A slot has no `.git`: the editable source (what `modify-stella` drafts branch from)
- * is a separate checkout, `STELLA_SOURCE_DIR` or `<install root>/app`.
+ * `STELLA_PREBUILT_RELEASE=1` for the folder it started. A slot has no `.git`: the editable source (what
+ * `modify-stella` drafts branch from) is a separate checkout, `STELLA_SOURCE_DIR` or `<install root>/app`.
  */
 export const PREBUILT_RELEASE_MARKER = ".stella-prebuilt-release.json";
 export const PREBUILT_RELEASE_ENV = "STELLA_PREBUILT_RELEASE";
@@ -33,9 +33,25 @@ export const readPrebuiltRelease = (appDir: string): PrebuiltReleaseMarker | nul
 
 const verdicts = new Map<string, boolean>();
 
+const realOrResolved = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+/** The folder the launcher started (STELLA_RUNE_ROOT is its packages/desktop-rune), or null. */
+const launchedAppDir = (): string | null => {
+  const rune = process.env.STELLA_RUNE_ROOT?.trim();
+  return rune ? realOrResolved(path.resolve(rune, "..", "..")) : null;
+};
+
 /**
- * Whether `appDir` is a finished release's slot. The environment flag counts only for a folder without `.git`: it is
- * inherited by everything Stella starts, and a draft copy or a source checkout always has one.
+ * Whether `appDir` is a finished release's slot: it carries the marker, or it is the very folder the launcher started
+ * with the environment flag and has no `.git`. The flag is inherited by everything Stella starts, so it never speaks
+ * for another folder: a draft copy, a source checkout, or a scratch copy of a version being checked before it goes in
+ * (which has no `.git` either) is never a release slot.
  */
 export const isPrebuiltReleaseDir = (appDir: string): boolean => {
   const dir = path.resolve(appDir);
@@ -43,7 +59,7 @@ export const isPrebuiltReleaseDir = (appDir: string): boolean => {
   if (verdict === undefined) {
     verdict =
       existsSync(path.join(dir, PREBUILT_RELEASE_MARKER)) ||
-      (process.env[PREBUILT_RELEASE_ENV] === "1" && !existsSync(path.join(dir, ".git")));
+      (process.env[PREBUILT_RELEASE_ENV] === "1" && launchedAppDir() === realOrResolved(dir) && !existsSync(path.join(dir, ".git")));
     verdicts.set(dir, verdict);
   }
   return verdict;

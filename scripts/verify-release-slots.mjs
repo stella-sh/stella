@@ -410,8 +410,8 @@ try {
     check("3.3 dead 0-byte locks cleared", synced.locksCleared.includes("index.lock") && synced.locksCleared.includes("packed-refs.lock") && !exists(path.join(app, ".git", "index.lock")), synced.locksCleared.join(","));
     check("3.4 refs/heads/draft/my-ui kept exactly", git(app, "rev-parse", "refs/heads/draft/my-ui") === draft && synced.refsChanged.length === 0);
     const aside = synced.setAside?.dir ?? "";
-    check("3.5 the person's edit and the colliding stray are set aside", aside.includes(`${path.sep}stella-set-aside${path.sep}`) && fs.readFileSync(path.join(aside, "README.md"), "utf8") === "my own README notes\n" && fs.readFileSync(path.join(aside, "src", "new.txt"), "utf8").startsWith("my own file"));
-    check("3.6 the checkout is exactly v2 (only the unrelated stray left)", gitTry(app, "status", "--porcelain").stdout.trim() === "?? notes.txt" && fs.readFileSync(path.join(app, "src", "new.txt"), "utf8") === "added in v2\n");
+    check("3.5 the person's edit and every stray are set aside", aside.includes(`${path.sep}stella-set-aside${path.sep}`) && fs.readFileSync(path.join(aside, "README.md"), "utf8") === "my own README notes\n" && fs.readFileSync(path.join(aside, "src", "new.txt"), "utf8").startsWith("my own file") && fs.readFileSync(path.join(aside, "notes.txt"), "utf8") === "a stray nobody else touches\n");
+    check("3.6 the checkout is exactly v2 with nothing uncommitted (so the launcher signs it)", gitTry(app, "status", "--porcelain").stdout.trim() === "" && fs.readFileSync(path.join(app, "src", "new.txt"), "utf8") === "added in v2\n");
     check("3.7 stella-upstream/rune names the release", git(app, "rev-parse", `refs/remotes/stella-upstream/${BRANCH}`) === v2);
     check("3.8 node_modules warmed at low priority because bun.lock changed", synced.deps === "warmed" && exists(bunMarker) && fs.readFileSync(bunMarker, "utf8").startsWith("install --frozen-lockfile"));
     const second = await syncLocalSourceToRelease({ installRoot: plain.installRoot, sourceAppDir: app, targetCommit: v2, upstreamBranch: BRANCH, allowLocalBaseUrl: true, installDepsInBackground: true, bunPath: fakeBun, log: quiet });
