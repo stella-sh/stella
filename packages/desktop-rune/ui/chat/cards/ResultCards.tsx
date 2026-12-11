@@ -5,6 +5,7 @@ import { useI18n } from "@/shared/i18n";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 import { Button, Icon, Icons, type IconData } from "../../kit";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
+import { useChatSurfaceLook } from "../chat-text";
 import { openChatWebLink } from "../Markdown";
 
 /** Below this card width products turn from a row of tiles into a list, and rows tighten. */
@@ -51,6 +52,16 @@ function useRatingText() {
   return useCallback((rating: ResultRating | undefined) => (rating ? `★ ${rating.value}${rating.count ? ` (${rating.count.toLocaleString(locale)})` : ""}` : undefined), [locale]);
 }
 
+/** A sideways row that scrolls out to the bubble's edges rather than stopping at its padding. */
+function Strip({ children }: { children: ReactNode }) {
+  const bleed = useChatSurfaceLook().assistant.px;
+  return (
+    <row gap={12} scrollX mx={-bleed} px={bleed} pb={2}>
+      {children}
+    </row>
+  );
+}
+
 function Header({ title, meta }: { title?: string; meta?: string }) {
   const t = useTokens();
   if (!title && !meta) return null;
@@ -80,7 +91,8 @@ function Photo({ src, w, h, label, rounding = radius.xl }: { src?: string; w: nu
   );
 }
 
-function Pressable({ url, label, children, ...box }: { url?: string; label: string; children: ReactNode } & Record<string, unknown>) {
+/** A row or tile that opens its page; `inset` lets its hover fill reach a little past its content. */
+function Pressable({ url, label, children, inset = 0, ...box }: { url?: string; label: string; children: ReactNode; inset?: number } & Record<string, unknown>) {
   const t = useTokens();
   const l = cardLook(t);
   return (
@@ -92,6 +104,7 @@ function Pressable({ url, label, children, ...box }: { url?: string; label: stri
       hoverFill={url ? l.rowHover : undefined}
       motion={{ dur: 0.12, bounce: 0 }}
       onPress={url ? () => open(url) : undefined}
+      {...(inset ? { mx: -inset, px: inset, my: -inset / 2, py: inset / 2 } : {})}
       {...box}
     >
       {children}
@@ -129,7 +142,7 @@ function useProductMessage() {
         : t("app.chat.resultCards.send.buyItem", { name: item.name }));
 }
 
-function ProductTile({ item, width }: { item: ProductResult; width: number }) {
+function ProductTile({ item, width, badgeLine }: { item: ProductResult; width: number; badgeLine: boolean }) {
   const t = useTokens();
   const { t: tr } = useI18n();
   const ratingText = useRatingText();
@@ -139,12 +152,16 @@ function ProductTile({ item, width }: { item: ProductResult; width: number }) {
       <Pressable url={item.url} label={item.name} gap={8} radius={radius.xl}>
         <Photo src={item.image} w={width} h={width} label={item.name} />
         <col gap={2} minW={0} px={2}>
-          {item.badge ? (
-            <text size={fontSize.xs} weight={500} color={t.c.textWeak} nowrap truncate>
-              {item.badge}
-            </text>
+          {badgeLine ? (
+            <box h={15} minW={0}>
+              {item.badge ? (
+                <text size={fontSize.xs} weight={500} lineHeight={15} color={t.c.textWeak} nowrap truncate>
+                  {item.badge}
+                </text>
+              ) : null}
+            </box>
           ) : null}
-          <text {...BODY} weight={500} color={t.c.textStrong} maxLines={2} minH={36}>
+          <text {...BODY} weight={500} color={t.c.textStrong} maxLines={2} minH={Math.ceil(BODY.lineHeight * 2)}>
             {item.name}
           </text>
           <Price price={item.price} oldPrice={item.oldPrice} />
@@ -170,7 +187,7 @@ function ProductRow({ item, first }: { item: ProductResult; first: boolean }) {
   const message = useProductMessage();
   return (
     <row align="center" gap={10} pt={first ? 0 : 10} borderSides={first ? undefined : [1, 0, 0, 0]} border={first ? undefined : l.rule}>
-      <Pressable url={item.url} label={item.name} grow={1} minW={0} radius={radius.lg}>
+      <Pressable url={item.url} label={item.name} grow={1} minW={0} radius={radius.lg} inset={6}>
         <row align="center" gap={10} minW={0}>
           <Photo src={item.image} w={56} h={56} label={item.name} rounding={radius.lg} />
           <col grow={1} minW={0} gap={1}>
@@ -203,11 +220,11 @@ function Products({ card, width }: { card: ProductsCard; width: number }) {
           ))}
         </col>
       ) : (
-        <row gap={12} scrollX maxW="full" pb={2}>
+        <Strip>
           {card.items.map((item, i) => (
-            <ProductTile key={`${i}:${item.name}`} item={item} width={PRODUCT_TILE_W} />
+            <ProductTile key={`${i}:${item.name}`} item={item} width={PRODUCT_TILE_W} badgeLine={card.items.some((other) => other.badge)} />
           ))}
-        </row>
+        </Strip>
       )}
     </col>
   );
@@ -232,7 +249,7 @@ function FlightRow({ card, option, first, narrow }: { card: FlightsCard; option:
   const timeSize = narrow ? fontSize.lg : fontSize.xl;
   return (
     <row align="center" gap={12} pt={first ? 2 : 10} pb={2} borderSides={first ? undefined : [1, 0, 0, 0]} border={first ? undefined : l.rule}>
-      <Pressable url={option.url} label={`${flight} ${option.depart} – ${option.arrive}`} grow={1} minW={0} radius={radius.lg}>
+      <Pressable url={option.url} label={`${flight} ${option.depart} – ${option.arrive}`} grow={1} minW={0} radius={radius.lg} inset={8}>
         <row align="center" gap={12} minW={0}>
           <col grow={1} minW={0} gap={2}>
             <row align="center" gap={6} minW={0}>
@@ -301,7 +318,7 @@ function HotelTile({ card, item, width }: { card: HotelsCard; item: HotelResult;
             {dot([item.price ? tr("app.chat.resultCards.perNight", { price: item.price }) : undefined, ratingText(item.rating)])}
           </text>
           {item.summary || item.area ? (
-            <text {...META} color={t.c.textWeak} maxLines={2} minH={32}>
+            <text {...META} color={t.c.textWeak} maxLines={2} minH={META.lineHeight * 2}>
               {dot([item.area, item.summary])}
             </text>
           ) : null}
@@ -329,11 +346,11 @@ function Hotels({ card, width }: { card: HotelsCard; width: number }) {
   return (
     <col gap={10} minW={0}>
       <Header title={card.place} meta={dot([dates, card.nights ? tPlural("app.chat.resultCards.nights", card.nights) : undefined])} />
-      <row gap={12} scrollX maxW="full" pb={2}>
+      <Strip>
         {card.items.map((item, i) => (
           <HotelTile key={`${i}:${item.name}`} card={card} item={item} width={card.items.length === 1 ? Math.min(width || HOTEL_TILE_W, 360) : tileW} />
         ))}
-      </row>
+      </Strip>
     </col>
   );
 }
@@ -523,7 +540,7 @@ function Booking({ card, width }: { card: BookingCard; width: number }) {
   const narrow = width > 0 && width < NARROW_W;
   const pass = card.type === "flight" && Boolean(card.from && card.to);
   return (
-    <col w="full" maxW={460} gap={14} pt={14} pb={card.url ? 12 : 16} px={16} radius={radius["2xl"]} fill={l.ticket}>
+    <col w={460} maxW="full" gap={14} pt={14} pb={card.url ? 12 : 16} px={16} radius={radius["2xl"]} fill={l.ticket}>
       {pass ? <BoardingPass card={card} narrow={narrow} /> : <Confirmation card={card} />}
       {card.url ? (
         <row justify="end">

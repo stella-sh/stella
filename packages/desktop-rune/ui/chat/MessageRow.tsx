@@ -762,7 +762,9 @@ export const AssistantMessageRow = memo(
     // something small (a couple of buttons, one figure) with at most a short line beside it.
     const [smallOnly, setSmallOnly] = useState(false);
     const small = smallOnly && prose.trim().length <= SMALL_REPLY_TEXT;
-    const wide = (blocks && ((hasInlineViews(bodyText) && !small) || hasResultCards(bodyText))) || (hasBody && tableWidth.hasTable);
+    // Result lists use the column's width; a booking alone is a ticket of its own width.
+    const resultList = useMemo(() => blocks && hasResultCards(bodyText) && splitInlineViews(bodyText).some((segment) => segment.kind === "results" && segment.card !== null && segment.card.kind !== "booking"), [blocks, bodyText]);
+    const wide = (blocks && ((hasInlineViews(bodyText) && !small) || resultList)) || (hasBody && tableWidth.hasTable);
     const copyText = blocks ? inlineViewsAsText(text, () => "") : text;
     const inlineImages =
       row.inlineImagePayloads?.length
