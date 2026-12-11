@@ -230,9 +230,12 @@ const PACKAGE_HOMES = [
 // only docs, type declarations and source maps.
 const PACKAGE_SKIP = /(?:^|\/)README[^/]*\.md$|\.d\.[cm]?ts$|\.map$/;
 // Helpers the app runs as programs, fetched for this platform (packages/desktop/scripts/prepare-install.mjs).
+const BROWSER_PLATFORMS = ["darwin-arm64", "darwin-x64", "win-x64", "linux-x64"];
 const PREPARE_STEPS = [
   ["native helpers", "packages/desktop/scripts/download-native-helpers.mjs"],
-  ["stella-browser", "packages/desktop/scripts/ensure-stella-browser.mjs"],
+  // stella-browser is published only for the platforms build-stella-browser.yml builds; elsewhere (the arm64 pair) an
+  // install has never had it, so the bundle goes without it, as those installs do.
+  ["stella-browser", "packages/desktop/scripts/ensure-stella-browser.mjs", ...(BROWSER_PLATFORMS.includes(platform) ? [] : ["--best-effort"])],
   ["office previews", "packages/stella-office/scripts/ensure-native.js", "--best-effort"],
 ];
 const PREPARED_DIRS = ["packages/native/out", "packages/stella-browser/out", "packages/stella-office/bin"];
@@ -351,7 +354,7 @@ try {
     }
   }
   const browserBinary = `packages/stella-browser/out/${platform}/stella-browser${platform.startsWith("win-") ? ".exe" : ""}`;
-  if (!prepared.includes(browserBinary) && !tracked.has(browserBinary)) abort(`stella-browser was not fetched (${browserBinary}).`);
+  if (BROWSER_PLATFORMS.includes(platform) && !prepared.includes(browserBinary) && !tracked.has(browserBinary)) abort(`stella-browser was not fetched (${browserBinary}).`);
 
   // The packages it loads by name, each into its home's node_modules with the packages it depends on.
   const staging = path.join(work, "packages");
