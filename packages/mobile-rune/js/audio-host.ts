@@ -157,7 +157,10 @@ export function installAudioHost() {
   // A soft reload (another server) starts a new run: what the old one left playing stops.
   phonePost({ cmd: "playback", op: "reset" });
   setAudioHost({ mount, update, unmount });
-  if (__native.env.platform === "android" || __native.env.appVideo === true) {
+  // Only binaries whose app plays `<video>` (appVideo): the Android 1.1.7 binary this tree is for
+  // has no Videos.kt, so its `<video>` stays the engine's, which answers that it has no player
+  // (MediaTabContent's NO_VIDEO_PLAYER: "Video unavailable" at once).
+  if (__native.env.appVideo === true) {
     phonePost({ cmd: "video", op: "reset" });
     setVideoHost({ mount: (n, p) => mount(n, p, "video"), update: (n, p) => update(n, p, "video"), unmount });
   }
