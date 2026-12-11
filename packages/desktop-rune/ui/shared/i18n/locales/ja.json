@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} はフォルダではありません",
         "wholeDisk": "ディスク全体をビューのフォルダにすることはできません：その中のフォルダを選んでください",
         "bytesLimit": "ビューから渡せるデータは {megabytes} MB までです",
-        "holdsDataRemove": "「{path}」には Stella 自身のデータが含まれており、ビューからは削除できません"
+        "holdsDataRemove": "「{path}」には Stella 自身のデータが含まれており、ビューからは削除できません",
+        "removeManyPaths": "remove() にはパスかパスのリストを渡します",
+        "removeManyLimit": "remove() に一度に渡せるパスは {max} 個までです"
       },
       "trash": {
         "otherDisk": "{name} はゴミ箱とは別のディスクにあるため、削除されませんでした",
         "failed": "{name} をゴミ箱に入れられませんでした（{error}）",
         "recycleBinFailed": "{name} をごみ箱に移動できませんでした",
         "recycleBinFailedDetail": "{name} をごみ箱に移動できませんでした: {error}",
-        "none": "このシステムには Stella が使えるゴミ箱がありません"
+        "none": "このシステムには Stella が使えるゴミ箱がありません",
+        "noRecycleBin": "{name} はごみ箱のないドライブ（USB メモリ、メモリーカード、ネットワークドライブ）にあるため、削除しませんでした",
+        "tooBigForRecycleBin": "{name} はごみ箱に入らないほど大きいため、削除しませんでした",
+        "deleteFailed": "{name} を削除できませんでした（{error}）"
       },
       "files": {
         "limit": "ビューから渡せるファイルは {megabytes} MB までです",

@@ -286,6 +286,12 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     htmlpage: {
       /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
+      /** Answers the page's `pageRequest` `rid` (a load on one of its `protocols`); a status outside 2xx fails the load. */
+      respond: (target: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array }) => {
+        const b = r.body instanceof Uint8Array ? blob(r.body) : undefined;
+        const p = request("htmlpage.respond", { target, req: rid, status: r.status, body: typeof r.body === "string" ? r.body : undefined, blob: b });
+        return b ? p.finally(() => freeBlob(b)) : p;
+      },
     },
     webview: {
       post: (target: string, data: unknown, origin?: string) => request("webview.post", { target, data, origin }),

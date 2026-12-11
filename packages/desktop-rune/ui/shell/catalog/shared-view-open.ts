@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { backendClient } from "@/platform/backend/backend-client";
 import { whenChatScopeSettled } from "../chat-scope-settled";
+import { noteTakenSharedView } from "@/views/view-drive-access";
 
 const OPEN_RETRY_MS = 200;
 const OPEN_TRIES = 50;
@@ -33,6 +34,7 @@ export const useSharedViewOffer = (): SharedViewOffer | null =>
 
 /** Keeps the View or App in the person's Apps or Views and opens it in the panel. */
 const openTaken = async (taken: Taken): Promise<void> => {
+  noteTakenSharedView(taken.filePath);
   void backendClient
     .call("viewIndex.record", {
       conversationId: SHARED_VIEWS_CONVERSATION,

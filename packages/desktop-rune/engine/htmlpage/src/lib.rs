@@ -9,6 +9,7 @@ pub mod check;
 pub mod host;
 pub mod net;
 pub mod page;
+pub mod policy;
 #[cfg(feature = "js")]
 pub mod js;
 

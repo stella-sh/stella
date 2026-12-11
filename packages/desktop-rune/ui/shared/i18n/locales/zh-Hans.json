@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} 不是文件夹",
         "wholeDisk": "整个磁盘不能作为视图的文件夹：请选择其中的一个文件夹",
         "bytesLimit": "视图传来的字节数据最大为 {megabytes} MB",
-        "holdsDataRemove": "“{path}”包含 Stella 自己的数据，视图无法移除"
+        "holdsDataRemove": "“{path}”包含 Stella 自己的数据，视图无法移除",
+        "removeManyPaths": "remove() 接受一个路径或一组路径",
+        "removeManyLimit": "remove() 一次最多接受 {max} 个路径"
       },
       "trash": {
         "otherDisk": "{name} 与废纸篓不在同一个磁盘上，因此未被移除",
         "failed": "无法将 {name} 移到废纸篓（{error}）",
         "recycleBinFailed": "无法将 {name} 移到回收站",
         "recycleBinFailedDetail": "无法将 {name} 移到回收站：{error}",
-        "none": "此系统没有 Stella 可用的废纸篓"
+        "none": "此系统没有 Stella 可用的废纸篓",
+        "noRecycleBin": "{name} 所在的驱动器没有回收站（U 盘、存储卡或网络驱动器），因此没有移除",
+        "tooBigForRecycleBin": "{name} 太大，回收站放不下，因此没有移除",
+        "deleteFailed": "无法删除 {name}（{error}）"
       },
       "files": {
         "limit": "视图传来的文件最大为 {megabytes} MB",

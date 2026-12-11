@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, fstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, sep } from "node:path";
 import { inflateRawSync } from "node:zlib";
 
 const TOKEN = process.env.STELLA_HELPER_TOKEN ?? "";
@@ -510,7 +510,19 @@ type Journal = { gameDir: string; backup: string; at: number; added: { path: str
 const journalPath = (gameDir: string) => join(DATA, `undo-${createHash("sha1").update(gameDir).digest("hex").slice(0, 16)}.json`);
 const journalFor = (gameDir: string): Journal | null => readJson(journalPath(gameDir));
 
-async function download(v: MVersion, dir: string): Promise<{ path: string; sha512: string }> {
+/** A name in `dir` nothing has yet: `name`, else "name (2).ext" and on. */
+function freeIn(dir: string, name: string): string {
+  if (!existsSync(join(dir, name))) return join(dir, name);
+  const ext = extname(name);
+  const stem = ext ? name.slice(0, -ext.length) : name;
+  for (let n = 2; ; n++) if (!existsSync(join(dir, `${stem} (${n})${ext}`))) return join(dir, `${stem} (${n})${ext}`);
+}
+
+/**
+ * Downloads a Modrinth file into `dir`. A file already there under that name is never written over: the same file
+ * stays as it is (`existed`, so Undo leaves it), and a different one is moved out first (`moveOut`, which Undo puts back).
+ */
+async function download(v: MVersion, dir: string, moveOut: (path: string) => void): Promise<{ path: string; sha512: string; existed: boolean }> {
   const file = v.files.find((x) => x.primary) ?? v.files[0];
   if (!file) throw new Error(`Modrinth lists no file for ${v.version_number}.`);
   const res = await fetch(file.url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(120000) });
@@ -520,9 +532,13 @@ async function download(v: MVersion, dir: string): Promise<{ path: string; sha51
   if (got !== file.hashes.sha512) throw new Error(`${file.filename} didn’t match the checksum Modrinth gives, so it wasn’t installed.`);
   if (!/^[\w.+\-]+\.jar$/.test(file.filename)) throw new Error("Modrinth gave an odd file name.");
   const dest = join(dir, file.filename);
+  if (existsSync(dest)) {
+    if (sha(dest, "sha512") === got) return { path: dest, sha512: got, existed: true };
+    moveOut(dest);
+  }
   writeFileSync(dest + ".part", bytes);
   renameSync(dest + ".part", dest);
-  return { path: dest, sha512: got };
+  return { path: dest, sha512: got, existed: false };
 }
 
 async function installFabric(inst: Instance, mc: string, j: Journal) {
@@ -563,8 +579,8 @@ async function fix(id: string, ids: string[]) {
   const j: Journal = { gameDir: inst.gameDir, backup, at: Date.now(), added: [], moved: [], versionDirs: [] };
   const moveOut = (from: string) => {
     if (!existsSync(from)) return;
-    const to = join(backup, "moved-out", basename(from));
-    mkdirSync(dirname(to), { recursive: true });
+    mkdirSync(join(backup, "moved-out"), { recursive: true });
+    const to = freeIn(join(backup, "moved-out"), basename(from));
     renameSync(from, to);
     j.moved.push({ from, to });
   };
@@ -575,15 +591,19 @@ async function fix(id: string, ids: string[]) {
       if (a.kind === "fabric") {
         current = await installFabric(inst, a.mc, j);
         const want = await target("fabric", a.mc);
-        if (want?.sodium) { j.added.push(await download(want.sodium, modsDir)); }
-        if (want?.iris) { j.added.push(await download(want.iris, modsDir)); }
+        for (const v of [want?.sodium, want?.iris]) {
+          if (!v) continue;
+          const got = await download(v, modsDir, moveOut);
+          if (!got.existed) j.added.push({ path: got.path, sha512: got.sha512 });
+        }
         done.push(`Fabric ${current.loaderVersion}`);
       } else if (a.kind === "move-out") { moveOut(join(modsDir, a.file)); done.push(`moved ${a.file} out`); }
       else if (a.kind === "download") {
         const file = a.version.files.find((x) => x.primary) ?? a.version.files[0];
         for (const r of a.replaces ?? []) if (r !== file?.filename) moveOut(join(modsDir, r));
         if (file && existsSync(join(modsDir, file.filename))) { done.push(`${file.filename} was already there`); continue; }
-        j.added.push(await download(a.version, modsDir));
+        const got = await download(a.version, modsDir, moveOut);
+        if (!got.existed) j.added.push({ path: got.path, sha512: got.sha512 });
         done.push(file?.filename ?? a.version.version_number);
       } else if (a.kind === "pack-move") {
         const from = join(inst.gameDir, a.from, a.name), to = join(inst.gameDir, "shaderpacks", a.name);
@@ -596,10 +616,11 @@ async function fix(id: string, ids: string[]) {
         const outer = join(inst.gameDir, "shaderpacks", a.name);
         const inner = withZip(outer, (fd, entries) => { const e = entries.find((x) => x.name === a.inner); return e ? zipRead(fd, e, 1024 * 1024 * 1024) : null; });
         if (!inner) throw new Error(`Couldn’t read ${a.inner} inside ${a.name}.`);
-        const dest = join(inst.gameDir, "shaderpacks", basename(a.inner));
-        writeFileSync(dest, inner);
-        j.added.push({ path: dest, sha512: createHash("sha512").update(inner).digest("hex") });
+        // The outer zip goes first (the inner one can have its very name), then the pack takes a name nothing has.
         moveOut(outer);
+        const dest = freeIn(join(inst.gameDir, "shaderpacks"), basename(a.inner));
+        writeFileSync(dest, inner, { flag: "wx" });
+        j.added.push({ path: dest, sha512: createHash("sha512").update(inner).digest("hex") });
         done.push(`took ${basename(a.inner)} out of ${a.name}`);
       }
     }

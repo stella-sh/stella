@@ -85,8 +85,15 @@ fn key_of(html: &str, base: Option<&str>, dark: bool) -> u64 {
     h.digest()
 }
 
+/// The fonts Stella serves its pages (`ui/theme/fonts`: the Mona Sans HTML Views name), the only files an HTML View reads.
+fn serve_fonts() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| stella_htmlpage::policy::serve_fonts_from(&[std::path::Path::new(&crate::rune_root()).join("ui").join("theme").join("fonts")]));
+}
+
 fn open(n: u32, slot: &mut Slot) {
     let Some((html, base, dark)) = slot.doc.take() else { return };
+    serve_fonts();
     let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();

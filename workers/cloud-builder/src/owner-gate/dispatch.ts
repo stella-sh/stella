@@ -1465,6 +1465,20 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     }
   }
 
+  protected async armSoonDrainBackstop(at: number): Promise<void> {
+    if (this.cachedAlarmAt === undefined) {
+      this.cachedAlarmAt = await this.ctx.storage.getAlarm();
+    }
+    const existing = this.cachedAlarmAt;
+    if (existing !== null && existing <= at) return;
+    try {
+      await this.ctx.storage.setAlarm(at);
+      this.cachedAlarmAt = at;
+    } catch {
+      this.cachedAlarmAt = undefined;
+    }
+  }
+
   protected async scheduleAlarm(
     now: number,
     options: {

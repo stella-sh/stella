@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} bukan folder",
         "wholeDisk": "Seluruh disk tidak dapat menjadi folder tampilan: pilih salah satu folder di dalamnya",
         "bytesLimit": "Byte dari tampilan dapat berukuran hingga {megabytes} MB",
-        "holdsDataRemove": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dihapus oleh tampilan"
+        "holdsDataRemove": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dihapus oleh tampilan",
+        "removeManyPaths": "remove() menerima satu path atau daftar path",
+        "removeManyLimit": "remove() menerima paling banyak {max} path sekaligus"
       },
       "trash": {
         "otherDisk": "{name} berada di disk yang berbeda dengan Tong Sampah, jadi tidak dihapus",
         "failed": "{name} tidak dapat dipindahkan ke Tong Sampah ({error})",
         "recycleBinFailed": "{name} tidak dapat dipindahkan ke Keranjang Sampah",
         "recycleBinFailedDetail": "{name} tidak dapat dipindahkan ke Keranjang Sampah: {error}",
-        "none": "Sistem ini tidak memiliki tempat sampah yang dapat digunakan Stella"
+        "none": "Sistem ini tidak memiliki tempat sampah yang dapat digunakan Stella",
+        "noRecycleBin": "{name} ada di drive tanpa Recycle Bin (flashdisk USB, kartu memori, atau drive jaringan), jadi tidak dihapus",
+        "tooBigForRecycleBin": "{name} terlalu besar untuk Recycle Bin, jadi tidak dihapus",
+        "deleteFailed": "{name} tidak bisa dihapus ({error})"
       },
       "files": {
         "limit": "File dari tampilan dapat berukuran hingga {megabytes} MB",

@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} 不是資料夾",
         "wholeDisk": "整個磁碟不能作為檢視的資料夾：請選擇其中的一個資料夾",
         "bytesLimit": "檢視傳來的位元組資料上限為 {megabytes} MB",
-        "holdsDataRemove": "「{path}」包含 Stella 自己的資料，檢視無法移除"
+        "holdsDataRemove": "「{path}」包含 Stella 自己的資料，檢視無法移除",
+        "removeManyPaths": "remove() 接受一個路徑或一組路徑",
+        "removeManyLimit": "remove() 一次最多接受 {max} 個路徑"
       },
       "trash": {
         "otherDisk": "{name} 與垃圾桶不在同一個磁碟上，因此未被移除",
         "failed": "無法將 {name} 丟到垃圾桶（{error}）",
         "recycleBinFailed": "無法將 {name} 移到資源回收筒",
         "recycleBinFailedDetail": "無法將 {name} 移到資源回收筒：{error}",
-        "none": "此系統沒有 Stella 可用的垃圾桶"
+        "none": "此系統沒有 Stella 可用的垃圾桶",
+        "noRecycleBin": "{name} 所在的磁碟機沒有資源回收筒（USB 隨身碟、記憶卡或網路磁碟機），因此沒有移除",
+        "tooBigForRecycleBin": "{name} 太大，資源回收筒放不下，因此沒有移除",
+        "deleteFailed": "無法刪除 {name}（{error}）"
       },
       "files": {
         "limit": "檢視傳來的檔案上限為 {megabytes} MB",

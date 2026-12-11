@@ -6,7 +6,7 @@ import { useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
 
 const NOOP = () => undefined;
 const STILL = { still: true } as const;
@@ -108,16 +108,17 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   const tree = snapshot?.tree ?? null;
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const page = snapshot?.html && !tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const openDrive = useOwnViewDriveOpener(job.filePath);
   return (
     <window id={windowId} kind="background" isolated title="Stella view picture" w={VIEW_SHOT_WIDTH} h={VIEW_SHOT_HEIGHT} position={OFF_SCREEN} bg={tk.c.background} dark={tk.dark}>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
         {page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
-            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} openDrive={openOwnViewDriveLink} />
+            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} drive={ownViewDrive(job.filePath)} />
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
-            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
+            <ViewRoot tree={tree} dispatch={NOOP} scope={windowId} front={false} mode={STILL} openDrive={openDrive} />
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>

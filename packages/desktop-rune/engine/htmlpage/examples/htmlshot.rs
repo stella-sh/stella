@@ -24,7 +24,7 @@ fn main() {
     let t_scan = t0.elapsed();
     let path = std::fs::canonicalize(inp).unwrap();
     let base = url::Url::from_file_path(&path).unwrap().to_string();
-    let net = Arc::new(Net::new(Arc::new(|| {}), None, true));
+    let net = Arc::new(Net::new(Arc::new(|| {}), None, true, Arc::new(stella_htmlpage::policy::Policy::for_page(Some(&base)))));
     let pending = net.pending.clone();
     let shell = Arc::new(Shell { redraw: Arc::new(|| {}), cursor: Mutex::new(None), clipboard: None });
     let mut page = Page::new(PageConfig { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false, net, shell });

@@ -217,37 +217,16 @@ fn resolve_url(d: &BaseDocument, url: &str) -> Result<url::Url, JsError> {
     d.base_url().join(url).map_err(|e| JsError::type_error(format!("invalid URL {url}: {e}")))
 }
 
-/// Loads a URL a script asked for, on the net pool; the result arrives on the returned channel.
-fn load(url: url::Url) -> Receiver<Result<Vec<u8>, String>> {
+/// Loads a URL a script asked for (`dest`: a `<script src>`, or `fetch`/XHR), under the page's policy, on the net
+/// pool; the result arrives on the returned channel.
+fn load(url: url::Url, dest: crate::policy::Dest) -> Receiver<Result<Vec<u8>, String>> {
     let (tx, rx) = channel();
-    let (remote, custom) = host::ctx().map(|c| (c.embed.remote, c.embed.custom.clone())).unwrap_or((false, None));
-    let s = url.to_string();
-    match url.scheme() {
-        "data" => {
-            let _ = tx.send(crate::net::data_url(&s));
-        }
-        "file" => match url.to_file_path() {
-            Ok(p) => crate::net::spawn(Box::new(move || {
-                let _ = tx.send(std::fs::read(&p).map_err(|e| e.to_string()));
-            })),
-            Err(()) => {
-                let _ = tx.send(Err("not a file path".into()));
-            }
-        },
-        "http" | "https" if remote => crate::net::spawn(Box::new(move || {
-            let _ = tx.send(crate::net::get(&s));
-        })),
-        "http" | "https" => {
-            let _ = tx.send(Err("this page may not reach the network".into()));
-        }
-        _ => match custom {
-            Some(f) => f(s, Box::new(move |r| {
-                let _ = tx.send(r);
-            })),
-            None => {
-                let _ = tx.send(Err(format!("unsupported scheme {}", url.scheme())));
-            }
-        },
+    let done = Box::new(move |r| {
+        let _ = tx.send(r);
+    });
+    match host::ctx() {
+        Some(c) => crate::net::load(&c.policy, c.embed.remote, c.embed.custom.as_ref(), url, dest, done),
+        None => done(Err("the page is closed".into())),
     }
     rx
 }
@@ -470,7 +449,7 @@ fn module() -> Module {
         if method != "GET" && method != "HEAD" {
             return Err(JsError::type_error(format!("fetch: {method} is not supported by native pages")));
         }
-        let rx = load(url.clone());
+        let rx = load(url.clone(), crate::policy::Dest::Connect);
         let u = url.to_string();
         crate::net::spawn(Box::new(move || {
             let res = rx.recv_timeout(Duration::from_secs(20)).unwrap_or_else(|_| Err("timed out".into()));
@@ -1017,7 +996,11 @@ fn canvas_natives(m: Module) -> Module {
         if (w as u64) * (h as u64) > 1 << 28 {
             return Err(JsError::type_error("getImageData: too large"));
         }
-        Ok(Value::U8Array(crate::canvas::read(nid(a, 0)?, x, y, w, h)))
+        let id = nid(a, 0)?;
+        if !crate::canvas::readable(id) {
+            return Err(JsError::type_error("SecurityError: the canvas has been tainted by cross-origin data"));
+        }
+        Ok(Value::U8Array(crate::canvas::read(id, x, y, w, h)))
     })
     .sync("canvasWrite", |_, a| {
         let id = nid(a, 0)?;
@@ -1032,7 +1015,13 @@ fn canvas_natives(m: Module) -> Module {
         let m = crate::canvas::measure(doc()?, &a.string(0)?, a.f64(1)? as f32, a.f64(2)? as f32, &a.string(3)?);
         Ok(Value::F64Array(m.to_vec()))
     })
-    .sync("canvasPng", |_, a| Ok(Value::U8Array(crate::canvas::png(nid(a, 0)?))))
+    .sync("canvasPng", |_, a| {
+        let id = nid(a, 0)?;
+        if !crate::canvas::readable(id) {
+            return Err(JsError::type_error("SecurityError: the canvas has been tainted by cross-origin data"));
+        }
+        Ok(Value::U8Array(crate::canvas::png(id)))
+    })
     .sync("pendingLoads", |_, _| Ok(Value::Number(host::ctx().map_or(0.0, |c| c.pending.load(std::sync::atomic::Ordering::Acquire) as f64))))
 }
 
@@ -1130,7 +1119,7 @@ fn script_of(d: &BaseDocument, id: NodeId) -> Option<(Script, bool)> {
     Some(match e.attr(LocalName::from("src")) {
         Some(src) => {
             let url = d.base_url().join(src).ok()?;
-            (Script { id, url: url.to_string(), src: Src::Load(url.clone(), load(url)) }, deferred)
+            (Script { id, url: url.to_string(), src: Src::Load(url.clone(), load(url, crate::policy::Dest::Script)) }, deferred)
         }
         None => (Script { id, url: format!("{}#script{id}", d.url()), src: Src::Inline(n.text_content()) }, false),
     })

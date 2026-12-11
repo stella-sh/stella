@@ -226,6 +226,7 @@ export function browserFolderCapabilities(store: BrowserFileStore): ViewCapabili
           return await entryOf((await handleAt(grant, to))!.handle, folderPath(to));
         }
         case "remove":
+        case "removeMany":
           // A browser deletes for good (it has no Trash), and `remove` promises the Trash: views move files instead here.
           throw new Error("Removing isn't available in a browser, where nothing can go to the Trash: open this in the Stella app, or move it to another folder");
       }

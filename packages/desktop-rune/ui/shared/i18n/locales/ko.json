@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path}은(는) 폴더가 아닙니다",
         "wholeDisk": "디스크 전체는 뷰의 폴더가 될 수 없습니다. 디스크 안의 폴더를 선택하세요",
         "bytesLimit": "뷰에서 보낼 수 있는 데이터는 최대 {megabytes} MB입니다",
-        "holdsDataRemove": "“{path}”에는 Stella 자체 데이터가 들어 있어 뷰가 제거할 수 없습니다"
+        "holdsDataRemove": "“{path}”에는 Stella 자체 데이터가 들어 있어 뷰가 제거할 수 없습니다",
+        "removeManyPaths": "remove()에는 경로 하나 또는 경로 목록을 넘깁니다",
+        "removeManyLimit": "remove()는 한 번에 최대 {max}개의 경로를 받습니다"
       },
       "trash": {
         "otherDisk": "{name}은(는) 휴지통과 다른 디스크에 있어 제거되지 않았습니다",
         "failed": "{name}을(를) 휴지통으로 이동할 수 없었습니다({error})",
         "recycleBinFailed": "{name}을(를) 휴지통으로 이동할 수 없었습니다",
         "recycleBinFailedDetail": "{name}을(를) 휴지통으로 이동할 수 없었습니다: {error}",
-        "none": "이 시스템에는 Stella가 사용할 수 있는 휴지통이 없습니다"
+        "none": "이 시스템에는 Stella가 사용할 수 있는 휴지통이 없습니다",
+        "noRecycleBin": "{name}은(는) 휴지통이 없는 드라이브(USB 메모리, 메모리 카드, 네트워크 드라이브)에 있어 제거하지 않았습니다",
+        "tooBigForRecycleBin": "{name}은(는) 휴지통에 넣기에 너무 커서 제거하지 않았습니다",
+        "deleteFailed": "{name}을(를) 삭제할 수 없습니다({error})"
       },
       "files": {
         "limit": "뷰에서 보낼 수 있는 파일은 최대 {megabytes} MB입니다",

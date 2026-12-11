@@ -1,44 +1,88 @@
 import { AGENT_LOG_SEGMENT_DELETE_JOB } from "./domains/agent-logs.js";
 import type { OwnerContext } from "./registry.js";
 
-/**
- * Removes every trace of the agent threads whose ids start with `threadPrefix` from this owner: first the records they
- * left in each conversation's history (`/erase-agent-threads` on the conversation, which also clears its cloud pi store
- * and has every client load the conversation again), then their own rows: thread, turns, commands, reports, events,
- * logs (with their archived segments) and synced Claude Code sessions (with their chunks). Each step can run again; a
- * conversation that can't be cleaned yet (a turn is running there) throws, and the caller retries the whole purge.
- */
-export const purgeAgentThreadTraces = async (ctx: OwnerContext, threadPrefix: string): Promise<{ threads: number; conversations: number }> => {
+/** The agent threads under `threadPrefix` that left anything with this owner. */
+export const agentThreadsWithPrefix = (ctx: OwnerContext, threadPrefix: string): string[] => {
   const named = `substr(thread_id, 1, ${threadPrefix.length}) = ?`;
-  const rows = ctx.db.all<{ thread_id: string; conversation_id: string | null }>(
-    `SELECT thread_id, conversation_id FROM agent_threads WHERE ${named}
-     UNION SELECT thread_id, conversation_id FROM agent_log_holders WHERE ${named}
-     UNION SELECT thread_id, conversation_id FROM agent_report_outbox WHERE ${named}
-     UNION SELECT thread_id, conversation_id FROM agent_events WHERE ${named}
-     UNION SELECT thread_id, conversation_id FROM claude_sessions WHERE ${named}`,
+  const rows = ctx.db.all<{ thread_id: string }>(
+    `SELECT thread_id FROM agent_threads WHERE ${named}
+     UNION SELECT thread_id FROM agent_log_holders WHERE ${named}
+     UNION SELECT thread_id FROM agent_report_outbox WHERE ${named}
+     UNION SELECT thread_id FROM agent_events WHERE ${named}
+     UNION SELECT thread_id FROM claude_sessions WHERE ${named}`,
     threadPrefix,
     threadPrefix,
     threadPrefix,
     threadPrefix,
     threadPrefix,
   );
-  const threads = [...new Set(rows.map((row) => row.thread_id))].filter((id) => id.length > threadPrefix.length);
-  const conversations = [...new Set(rows.map((row) => row.conversation_id).filter((id): id is string => Boolean(id)))];
+  return rows.map((row) => row.thread_id).filter((id) => id.length > threadPrefix.length);
+};
+
+/** Requests to conversations one purge run makes before it stops and lets its job continue. */
+const ERASE_REQUESTS_PER_RUN = 12;
+
+/**
+ * Removes every trace of the agent threads `threadIds` (all under `threadPrefix`) from this owner: first the records
+ * they left in each conversation's history (`/erase-agent-threads` on the conversation, which also clears its cloud pi
+ * store and has every client load the conversation again), then their own rows: thread, turns, commands, reports,
+ * events, logs (with their archived segments) and synced Claude Code sessions (with their chunks). A conversation's
+ * history is cleaned a few segments per request and keeps its progress, so a run that stops after
+ * `ERASE_REQUESTS_PER_RUN` requests answers `done: false` and the next run goes on from there. Each step can run
+ * again; a conversation that can't be cleaned yet (a turn is running there) throws, and the caller retries later.
+ */
+export const purgeAgentThreadTraces = async (
+  ctx: OwnerContext,
+  threadPrefix: string,
+  threadIds: readonly string[],
+  cleanedConversations: readonly string[] = [],
+): Promise<{ done: boolean; cleanedConversations: string[]; threads: number; conversations: number }> => {
+  const threads = [...new Set(threadIds)].filter(
+    (id) => id.startsWith(threadPrefix) && id.length > threadPrefix.length,
+  );
+  if (threads.length === 0) return { done: true, cleanedConversations: [], threads: 0, conversations: 0 };
+  const conversationIds = new Set<string>();
+  const named = "thread_id IN (SELECT value FROM json_each(?))";
+  const list = JSON.stringify(threads);
+  for (const row of ctx.db.all<{ conversation_id: string | null }>(
+    `SELECT conversation_id FROM agent_threads WHERE ${named}
+     UNION SELECT conversation_id FROM agent_log_holders WHERE ${named}
+     UNION SELECT conversation_id FROM agent_report_outbox WHERE ${named}
+     UNION SELECT conversation_id FROM agent_events WHERE ${named}
+     UNION SELECT conversation_id FROM claude_sessions WHERE ${named}`,
+    list,
+    list,
+    list,
+    list,
+    list,
+  )) {
+    if (row.conversation_id) conversationIds.add(row.conversation_id);
+  }  const conversations = [...conversationIds].sort();
+  const cleaned = new Set(cleanedConversations);
+  let requests = 0;
   for (const conversationId of conversations) {
-    const response = await ctx.env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
-      "https://orchestrator-session/erase-agent-threads",
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ownerId: ctx.ownerId, threadPrefix }),
-      },
-    );
-    const verdict = (await response.json().catch(() => null)) as { done?: unknown } | null;
-    if (!response.ok || verdict?.done !== true) {
-      throw new Error(`Conversation ${conversationId} still holds those agents' history.`);
+    if (cleaned.has(conversationId)) continue;
+    for (;;) {
+      if (requests >= ERASE_REQUESTS_PER_RUN) {
+        return { done: false, cleanedConversations: [...cleaned], threads: threads.length, conversations: conversations.length };
+      }
+      requests += 1;
+      const response = await ctx.env.ORCHESTRATOR_SESSIONS.getByName(conversationId).fetch(
+        "https://orchestrator-session/erase-agent-threads",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ownerId: ctx.ownerId, threadPrefix, threadIds: threads }),
+        },
+      );
+      const verdict = (await response.json().catch(() => null)) as { done?: unknown } | null;
+      if (!response.ok || (verdict?.done !== true && verdict?.done !== false)) {
+        throw new Error(`Conversation ${conversationId} still holds those agents' history.`);
+      }
+      if (verdict.done === true) break;
     }
-  }
-  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+    cleaned.add(conversationId);
+  }  const bucket = ctx.env.CONVERSATION_ARCHIVE;
   for (const threadId of threads) {
     for (const { turn_id } of ctx.db.all<{ turn_id: string }>("SELECT turn_id FROM agent_turns WHERE thread_id = ?", threadId)) {
       ctx.jobs.cancel(`dispatch:${turn_id}`);
@@ -94,5 +138,5 @@ export const purgeAgentThreadTraces = async (ctx: OwnerContext, threadPrefix: st
     ctx.db.run("DELETE FROM claude_sessions WHERE thread_id = ?", threadId);
     ctx.db.run("DELETE FROM agent_threads WHERE thread_id = ?", threadId);
   }
-  return { threads: threads.length, conversations: conversations.length };
+  return { done: true, cleanedConversations: [...cleaned], threads: threads.length, conversations: conversations.length };
 };

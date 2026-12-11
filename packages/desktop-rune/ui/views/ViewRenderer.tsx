@@ -546,8 +546,11 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   }
 });
 
+/** A picture's source: a Drive picture (`stella://drive/…`) only where the view may reach Drive (`openDrive`), else nothing. */
 function useImageSrc(src: string): string {
-  const path = driveImagePath(src);
+  const { driveLinks } = useContext(RenderCtx);
+  const named = driveImagePath(src);
+  const path = driveLinks ? named : null;
   const [resolved, setResolved] = useState<{ path: string; url: string | null } | null>(() => (path ? { path, url: driveUrls.peek(path) } : null));
   useEffect(() => {
     if (!path) return;
@@ -559,6 +562,7 @@ function useImageSrc(src: string): string {
       live = false;
     };
   }, [path]);
+  if (named && !path) return "";
   if (!path) return src;
   return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? resolved?.url ?? "");
 }

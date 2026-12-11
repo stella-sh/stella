@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} bir klasör değil",
         "wholeDisk": "Bir diskin tamamı bir görünümün klasörü olamaz: diskteki bir klasörü seçin",
         "bytesLimit": "Bir görünümden gelen baytlar en fazla {megabytes} MB olabilir",
-        "holdsDataRemove": "“{path}” Stella'nın kendi verilerini içeriyor; görünümler bunları kaldıramaz"
+        "holdsDataRemove": "“{path}” Stella'nın kendi verilerini içeriyor; görünümler bunları kaldıramaz",
+        "removeManyPaths": "remove() bir yol veya yol listesi alır",
+        "removeManyLimit": "remove() tek seferde en fazla {max} yol alır"
       },
       "trash": {
         "otherDisk": "{name}, Çöp Sepeti'nden farklı bir diskte olduğu için kaldırılmadı",
         "failed": "{name} Çöp Sepeti'ne taşınamadı ({error})",
         "recycleBinFailed": "{name} Geri Dönüşüm Kutusu'na taşınamadı",
         "recycleBinFailedDetail": "{name} Geri Dönüşüm Kutusu'na taşınamadı: {error}",
-        "none": "Bu sistemde Stella'nın kullanabileceği bir çöp kutusu yok"
+        "none": "Bu sistemde Stella'nın kullanabileceği bir çöp kutusu yok",
+        "noRecycleBin": "{name}, Geri Dönüşüm Kutusu olmayan bir sürücüde (USB bellek, hafıza kartı veya ağ sürücüsü) olduğu için kaldırılmadı",
+        "tooBigForRecycleBin": "{name}, Geri Dönüşüm Kutusu için çok büyük olduğundan kaldırılmadı",
+        "deleteFailed": "{name} silinemedi ({error})"
       },
       "files": {
         "limit": "Bir görünümden gelen dosyalar en fazla {megabytes} MB olabilir",

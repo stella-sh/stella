@@ -2117,14 +2117,19 @@
         "pickedNotFolder": "{path} n’est pas un dossier",
         "wholeDisk": "Un disque entier ne peut pas servir de dossier à une vue : choisissez un dossier sur ce disque",
         "bytesLimit": "Les données envoyées par une vue sont limitées à {megabytes} Mo",
-        "holdsDataRemove": "« {path} » contient des données propres à Stella, que les vues ne peuvent pas supprimer"
+        "holdsDataRemove": "« {path} » contient des données propres à Stella, que les vues ne peuvent pas supprimer",
+        "removeManyPaths": "remove() prend un chemin ou une liste de chemins",
+        "removeManyLimit": "remove() prend au plus {max} chemins à la fois"
       },
       "trash": {
         "otherDisk": "{name} se trouve sur un autre disque que la Corbeille et n’a donc pas été supprimé",
         "failed": "Impossible de placer {name} dans la Corbeille ({error})",
         "recycleBinFailed": "Impossible de placer {name} dans la Corbeille",
         "recycleBinFailedDetail": "Impossible de placer {name} dans la Corbeille : {error}",
-        "none": "Ce système n’a pas de Corbeille utilisable par Stella"
+        "none": "Ce système n’a pas de Corbeille utilisable par Stella",
+        "noRecycleBin": "{name} se trouve sur un lecteur sans Corbeille (clé USB, carte mémoire ou lecteur réseau) : il n'a donc pas été supprimé",
+        "tooBigForRecycleBin": "{name} est trop volumineux pour la Corbeille : il n'a donc pas été supprimé",
+        "deleteFailed": "Impossible de supprimer {name} ({error})"
       },
       "files": {
         "limit": "Les fichiers provenant d’une vue sont limités à {megabytes} Mo",

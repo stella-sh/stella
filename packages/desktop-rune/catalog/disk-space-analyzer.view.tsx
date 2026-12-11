@@ -266,6 +266,8 @@ export default function DiskSpaceAnalyzer() {
   const [confirm, setConfirm] = useState<RowItem | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  /** Why the item asked about can't go to the Recycle Bin or Trash: then removing it deletes it for good, and the person decides. */
+  const [noBinWhy, setNoBinWhy] = useState("");
   const [note, setNote] = useState("");
   const [hereFiles, setHereFiles] = useState<{ dir: number; files: FolderEntry[]; restCount: number; restBytes: number; loading: boolean; gen: number }>({ dir: -1, files: [], restCount: 0, restBytes: 0, loading: false, gen: 0 });
   const [gen, setGen] = useState(0); // a new scan or a removal
@@ -513,7 +515,7 @@ export default function DiskSpaceAnalyzer() {
     rerender();
   };
 
-  const doRemove = async () => {
+  const doRemove = async (permanently = false) => {
     const s = scanRef.current;
     const item = confirm;
     if (!s || !item) return;
@@ -521,7 +523,14 @@ export default function DiskSpaceAnalyzer() {
     setRemoving(true);
     setRemoveError("");
     try {
-      await s.folder.remove(item.path);
+      const [outcome] = await s.folder.remove([item.path], { permanently });
+      if (outcome && !outcome.ok) {
+        if (outcome.noTrash && !permanently) {
+          setNoBinWhy(outcome.error);
+          return;
+        }
+        throw new Error(outcome.error);
+      }
       if (item.cat === -1) {
         const d = item.dir;
         const p = t.parent[d];
@@ -536,7 +545,8 @@ export default function DiskSpaceAnalyzer() {
         addUp(t, item.dir, -item.size, -1, 0, null, item.cat);
         s.top = s.top.filter((f) => f.path !== item.path);
       }
-      setNote(`Moved “${item.name}” (${fmtBytes(item.size, win)}) to the ${bin}.`);
+      setNote(permanently ? `Deleted “${item.name}” (${fmtBytes(item.size, win)}) for good.` : `Moved “${item.name}” (${fmtBytes(item.size, win)}) to the ${bin}.`);
+      setNoBinWhy("");
       setConfirm(null);
       setGen((g) => g + 1);
     } catch (e) {
@@ -566,7 +576,7 @@ export default function DiskSpaceAnalyzer() {
             {[
               ["wifi-off", "Works offline, no account"],
               ["gauge", "Fast on folders with hundreds of thousands of files"],
-              ["undo-2", "Nothing is deleted for good: removed items can be put back"],
+              ["undo-2", "Removed items can be put back; if one can't be, it asks before deleting it"],
             ].map(([icon, text]) => (
               <Row key={icon} gap={10} align="center">
                 <Icon name={icon} size={16} color="muted" />
@@ -961,7 +971,7 @@ export default function DiskSpaceAnalyzer() {
           {tabBlock}
         </Column>
       )}
-      <Modal open={!!confirm} onClose={() => !removing && (setConfirm(null), setRemoveError(""))} title={`Move to the ${bin}?`} size="sm">
+      <Modal open={!!confirm} onClose={() => !removing && (setConfirm(null), setRemoveError(""), setNoBinWhy(""))} title={noBinWhy ? "Delete it for good?" : `Move to the ${bin}?`} size="sm">
         {confirm ? (
           <Column gap={16}>
             <Column gap={4}>
@@ -973,19 +983,25 @@ export default function DiskSpaceAnalyzer() {
                 {confirm.cat === -1 ? ` · ${plural(t.files[confirm.dir], "file", "files")} inside` : ""} · {fullPath(confirm.path)}
               </Text>
             </Column>
-            <Text size="sm">You can put it back from the {bin} until you empty it.</Text>
+            <Text size="sm">{noBinWhy ? `${noBinWhy}. Deleting it can't be undone.` : `You can put it back from the ${bin} until you empty it.`}</Text>
             {removeError ? (
               <Text color="danger" size="sm">
                 {removeError}
               </Text>
             ) : null}
             <Row gap={8} justify="end">
-              <Button variant="ghost" onPress={() => (setConfirm(null), setRemoveError(""))} disabled={removing}>
-                Cancel
+              <Button variant="ghost" onPress={() => (setConfirm(null), setRemoveError(""), setNoBinWhy(""))} disabled={removing}>
+                {noBinWhy ? "Leave it" : "Cancel"}
               </Button>
-              <Button variant="danger" icon="trash-2" onPress={doRemove} disabled={removing}>
-                {removing ? "Moving…" : `Move to ${bin}`}
-              </Button>
+              {noBinWhy ? (
+                <Button variant="danger" icon="trash-2" onPress={() => doRemove(true)} disabled={removing}>
+                  {removing ? "Deleting…" : "Delete for good"}
+                </Button>
+              ) : (
+                <Button variant="danger" icon="trash-2" onPress={() => doRemove()} disabled={removing}>
+                  {removing ? "Moving…" : `Move to ${bin}`}
+                </Button>
+              )}
             </Row>
           </Column>
         ) : null}

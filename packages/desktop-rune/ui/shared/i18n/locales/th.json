@@ -2094,14 +2094,19 @@
         "pickedNotFolder": "{path} ไม่ใช่โฟลเดอร์",
         "wholeDisk": "ใช้ทั้งดิสก์เป็นโฟลเดอร์ของมุมมองไม่ได้: เลือกโฟลเดอร์ในดิสก์นั้น",
         "bytesLimit": "ข้อมูลจากมุมมองมีขนาดได้ไม่เกิน {megabytes} MB",
-        "holdsDataRemove": "“{path}” มีข้อมูลของ Stella เองอยู่ ซึ่งมุมมองลบไม่ได้"
+        "holdsDataRemove": "“{path}” มีข้อมูลของ Stella เองอยู่ ซึ่งมุมมองลบไม่ได้",
+        "removeManyPaths": "remove() รับพาธเดียวหรือรายการพาธ",
+        "removeManyLimit": "remove() รับได้ครั้งละไม่เกิน {max} พาธ"
       },
       "trash": {
         "otherDisk": "{name} อยู่คนละดิสก์กับถังขยะ จึงไม่ได้ถูกลบ",
         "failed": "ย้าย {name} ไปที่ถังขยะไม่ได้ ({error})",
         "recycleBinFailed": "ย้าย {name} ไปที่ถังรีไซเคิลไม่ได้",
         "recycleBinFailedDetail": "ย้าย {name} ไปที่ถังรีไซเคิลไม่ได้: {error}",
-        "none": "ระบบนี้ไม่มีถังขยะที่ Stella ใช้ได้"
+        "none": "ระบบนี้ไม่มีถังขยะที่ Stella ใช้ได้",
+        "noRecycleBin": "{name} อยู่บนไดรฟ์ที่ไม่มีถังรีไซเคิล (USB แฟลชไดรฟ์ การ์ดหน่วยความจำ หรือไดรฟ์เครือข่าย) จึงไม่ได้ลบออก",
+        "tooBigForRecycleBin": "{name} ใหญ่เกินกว่าที่ถังรีไซเคิลจะรับได้ จึงไม่ได้ลบออก",
+        "deleteFailed": "ลบ {name} ไม่ได้ ({error})"
       },
       "files": {
         "limit": "ไฟล์จากมุมมองมีขนาดได้ไม่เกิน {megabytes} MB",

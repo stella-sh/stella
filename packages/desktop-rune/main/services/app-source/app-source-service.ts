@@ -182,8 +182,11 @@ type AppSourceServiceOptions = {
     read(): Promise<{ occupied: false } | { occupied: true; why: "fullscreen" | "presentation" | "game" | "call" | "screen-share"; detail: string }>;
     dispose(): void;
   };
-  /** Why a restart now couldn't bring Stella's window back exactly where it is (another desktop, full screen, Linux), or null. */
-  restartWouldMoveWindow?: () => Promise<string | null>;
+  /**
+   * Why a restart now couldn't bring Stella's window back exactly as it is, or null: `focus` when the restarted window would
+   * only take the focus (Linux maps a window focused), `moves` when it would come back elsewhere (another desktop, full screen).
+   */
+  restartWouldMoveWindow?: () => Promise<{ why: "focus" | "moves"; detail: string } | null>;
   isUserAway?: () => boolean;
   stellaFocused?: () => boolean;
   recordingOpen?: () => boolean;
@@ -325,6 +328,8 @@ const AUTO_UPDATE_POLL_MS = 5_000;
  */
 const AWAY_IDLE_MS = 5 * 60_000;
 const AWAY_OWN_QUIET_MS = 15 * 60_000;
+/** How long a restart that would bring Stella's window back elsewhere (another desktop, full screen) waits before it goes in at a moment nobody is at the computer. */
+const WINDOW_HOLD_CEILING_MS = 24 * 60 * 60_000;
 const WAIT_LOG_REPEAT_MS = 15 * 60_000;
 const AUTO_SHOWN_AFTER_FAILURES = 3;
 const RELAUNCH_STATE_HOLD_MS = 60_000;
@@ -767,6 +772,8 @@ export class AppSourceService {
   private pollSettling = false;
   private resultUnusable: string | null = null;
   private readonly waits = new Map<string, { on: string; since: number; loggedAt: number }>();
+  /** Since when an automatic restart has waited because it couldn't bring Stella's window back as it is (restartHeld). */
+  private windowHeldSince: number | null = null;
   private versionReady: string | null = null;
   private versionConflicts: AppSourceConflicts | null = null;
   private offeredVersion: string | null = null;
@@ -5527,7 +5534,26 @@ export class AppSourceService {
       return { moment: null, waitingOn: occupied.why === "call" || occupied.why === "screen-share" ? "call" : "full-screen", detail: occupied.detail };
     }
     const moved = await this.options.restartWouldMoveWindow?.().catch(() => null);
-    return moved ? { moment: null, waitingOn: "window", detail: moved } : null;
+    if (!moved) {
+      this.windowHeldSince = null;
+      return null;
+    }
+    const now = Date.now();
+    this.windowHeldSince ??= now;
+    const heldMs = now - this.windowHeldSince;
+    // Nobody at the computer (no input anywhere for a while, and no call: checked above): a window that would only take
+    // the focus takes it from no one, so the restart goes in; one that would come back elsewhere waits a day first.
+    if ((moved.why === "focus" || heldMs >= WINDOW_HOLD_CEILING_MS) && (await this.awayFromComputer())) {
+      this.options.log("app-source.restart-window-hold-yields", { why: moved.why, heldMs });
+      return null;
+    }
+    return { moment: null, waitingOn: "window", detail: moved.detail };
+  }
+
+  /** No keyboard or mouse input anywhere on this computer for {@link AWAY_IDLE_MS}; false where the system can't say. */
+  private async awayFromComputer(): Promise<boolean> {
+    const system = (await this.options.systemIdle?.read().catch(() => null)) ?? null;
+    return system !== null && system.ms >= AWAY_IDLE_MS;
   }
 
   private async judgeMoment(restart: boolean): Promise<MomentJudgement> {

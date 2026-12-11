@@ -2136,14 +2136,19 @@
         "pickedNotFolder": "{path} není složka",
         "wholeDisk": "Celý disk nemůže být složkou zobrazení: vyberte složku na něm",
         "bytesLimit": "Bajty ze zobrazení mohou mít nejvýše {megabytes} MB",
-        "holdsDataRemove": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou odstranit"
+        "holdsDataRemove": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou odstranit",
+        "removeManyPaths": "remove() přijímá cestu nebo seznam cest",
+        "removeManyLimit": "remove() přijímá najednou nejvýše {max} cest"
       },
       "trash": {
         "otherDisk": "{name} je na jiném disku než Koš, takže položka nebyla odstraněna",
         "failed": "{name} se nepodařilo přesunout do Koše ({error})",
         "recycleBinFailed": "{name} se nepodařilo přesunout do Koše",
         "recycleBinFailedDetail": "{name} se nepodařilo přesunout do Koše: {error}",
-        "none": "Tento systém nemá Koš, který by Stella mohla použít"
+        "none": "Tento systém nemá Koš, který by Stella mohla použít",
+        "noRecycleBin": "{name} je na jednotce bez Koše (USB disk, paměťová karta nebo síťová jednotka), takže nebyl odstraněn",
+        "tooBigForRecycleBin": "{name} je pro Koš příliš velký, takže nebyl odstraněn",
+        "deleteFailed": "{name} se nepodařilo smazat ({error})"
       },
       "files": {
         "limit": "Soubory ze zobrazení mohou mít nejvýše {megabytes} MB",

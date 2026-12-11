@@ -13,7 +13,7 @@ import { VIEW_FILE_RE, viewIdentityFromPath } from "@stella/views/paths";
 import { publicFetch } from "./public-fetch";
 import { HELPER_TOKEN_HEADER, helperFileFor, type ViewHelpers } from "./view-helpers";
 import { watchDir } from "./dir-watch";
-import { moveToTrash } from "./os-trash";
+import { trashPaths } from "./os-trash";
 import { t } from "../../main/services/i18n-service.js";
 
 /** How long a helper keeps running after the last call from another device (a model stays loaded between generations). */
@@ -98,18 +98,19 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
   };
 
   /** Apps the user deleted for good (from Recently deleted, on any device): their helpers go to the system Trash. */
-  const letGo = (purged: readonly string[], apps: Map<string, { view: string; helper: string }>): boolean => {
+  const letGo = async (purged: readonly string[], apps: Map<string, { view: string; helper: string }>): Promise<boolean> => {
     let gone = false;
     for (const id of purged) {
       const app = apps.get(id);
       if (!app) continue;
       helpers.forget(app.view);
-      try {
-        moveToTrash(app.helper);
+      // A helper on a drive with no Trash stays where it is: nothing here deletes for good without the person asking.
+      const [outcome] = await trashPaths([app.helper]);
+      if (outcome?.ok) {
         gone = true;
         console.info(`[views] the helper of an App deleted for good (${id}) went to the Trash`);
-      } catch (error) {
-        console.error(`[views] couldn't move the helper of an App deleted for good (${id}) to the Trash:`, error instanceof Error ? error.message : error);
+      } else {
+        console.error(`[views] couldn't move the helper of an App deleted for good (${id}) to the Trash:`, outcome?.error);
       }
     }
     return gone;
@@ -140,7 +141,7 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
         scheduleRecheck();
       }
       const purged = Array.isArray(answer?.purged) ? answer.purged.filter((id): id is string => typeof id === "string") : [];
-      if (purged.length > 0 && letGo(purged, apps)) scheduleClaim();
+      if (purged.length > 0 && (await letGo(purged, apps))) scheduleClaim();
     } catch (error) {
       if (!warned) console.error("[views] couldn't tell your account which Apps' helpers run here:", error instanceof Error ? error.message : error);
       warned = true;

@@ -2108,14 +2108,19 @@
         "pickedNotFolder": "{path} ei ole kansio",
         "wholeDisk": "Kokonainen levy ei voi olla näkymän kansio: valitse levyltä kansio",
         "bytesLimit": "Näkymästä tulevien tavujen koko voi olla enintään {megabytes} MB",
-        "holdsDataRemove": "”{path}” sisältää Stellan omaa dataa, jota näkymät eivät voi poistaa"
+        "holdsDataRemove": "”{path}” sisältää Stellan omaa dataa, jota näkymät eivät voi poistaa",
+        "removeManyPaths": "remove() ottaa polun tai polkujen luettelon",
+        "removeManyLimit": "remove() ottaa enintään {max} polkua kerrallaan"
       },
       "trash": {
         "otherDisk": "{name} on eri levyllä kuin roskakori, joten sitä ei poistettu",
         "failed": "Kohdetta {name} ei voitu siirtää roskakoriin ({error})",
         "recycleBinFailed": "Kohdetta {name} ei voitu siirtää roskakoriin",
         "recycleBinFailedDetail": "Kohdetta {name} ei voitu siirtää roskakoriin: {error}",
-        "none": "Tässä järjestelmässä ei ole roskakoria, jota Stella voisi käyttää"
+        "none": "Tässä järjestelmässä ei ole roskakoria, jota Stella voisi käyttää",
+        "noRecycleBin": "{name} on asemalla, jolla ei ole roskakoria (USB-tikku, muistikortti tai verkkoasema), joten sitä ei poistettu",
+        "tooBigForRecycleBin": "{name} on liian suuri roskakoriin, joten sitä ei poistettu",
+        "deleteFailed": "Kohdetta {name} ei voitu poistaa ({error})"
       },
       "files": {
         "limit": "Näkymästä tulevien tiedostojen koko voi olla enintään {megabytes} MB",

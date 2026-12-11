@@ -2115,14 +2115,19 @@
         "pickedNotFolder": "{path} não é uma pasta",
         "wholeDisk": "Um disco inteiro não pode ser a pasta de uma visualização: escolha uma pasta dentro dele",
         "bytesLimit": "Os dados enviados por uma visualização podem ter até {megabytes} MB",
-        "holdsDataRemove": "“{path}” contém dados da própria Stella, que as visualizações não podem remover"
+        "holdsDataRemove": "“{path}” contém dados da própria Stella, que as visualizações não podem remover",
+        "removeManyPaths": "remove() recebe um caminho ou uma lista de caminhos",
+        "removeManyLimit": "remove() recebe até {max} caminhos por vez"
       },
       "trash": {
         "otherDisk": "{name} está em um disco diferente do Lixo, então não foi removido",
         "failed": "Não foi possível mover {name} para o Lixo ({error})",
         "recycleBinFailed": "Não foi possível mover {name} para a Lixeira",
         "recycleBinFailedDetail": "Não foi possível mover {name} para a Lixeira: {error}",
-        "none": "Este sistema não tem um Lixo que a Stella possa usar"
+        "none": "Este sistema não tem um Lixo que a Stella possa usar",
+        "noRecycleBin": "{name} está numa unidade sem Lixeira (pen drive USB, cartão de memória ou unidade de rede), então não foi removido",
+        "tooBigForRecycleBin": "{name} é grande demais para a Lixeira, então não foi removido",
+        "deleteFailed": "Não foi possível excluir {name} ({error})"
       },
       "files": {
         "limit": "Os arquivos de uma visualização podem ter até {megabytes} MB",

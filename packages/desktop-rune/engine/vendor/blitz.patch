@@ -1,6 +1,6 @@
 diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
---- a/blitz-dom/assets/default.css	2026-12-08 20:09:34.480339711 -0700
-+++ b/blitz-dom/assets/default.css	2026-12-08 20:09:34.478337767 -0700
+--- a/blitz-dom/assets/default.css	2026-12-11 00:57:28.539464724 -0700
++++ b/blitz-dom/assets/default.css	2026-12-11 00:57:28.544616294 -0700
 @@ -71,6 +71,15 @@
      margin: 3px 3px 3px 4px;
  }
@@ -51,8 +51,8 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  
  input:focus,
 diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
---- a/blitz-dom/src/document.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/document.rs	2026-12-09 20:26:14
+--- a/blitz-dom/src/document.rs	2026-12-11 00:57:28.539527723 -0700
++++ b/blitz-dom/src/document.rs	2026-12-11 00:57:28.544685294 -0700
 @@ -340,11 +340,21 @@
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
@@ -94,6 +94,35 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              scroll_animation: ScrollAnimationState::None,
              pending_events: EventQueue::default(),
              resize_observers: HashMap::new(),
+@@ -695,8 +710,8 @@
+ 
+     /// Wrapper around [`crate::net::stamped_request`]. Use the free function
+     /// when `&self` would conflict with a held `&mut` borrow on a field.
+-    pub(crate) fn build_request(&self, url: url::Url) -> Request {
+-        crate::net::stamped_request(url, self.abort_signal.as_ref())
++    pub(crate) fn build_request(&self, url: url::Url, dest: &'static str) -> Request {
++        crate::net::stamped_request(url, self.abort_signal.as_ref(), dest)
+     }
+ 
+     /// Fetch the image at `url` for `node_id`, unless it is already being fetched,
+@@ -718,7 +733,7 @@
+             .insert(url.as_str().to_string(), vec![waiting]);
+         self.net_provider.fetch(
+             self.id(),
+-            self.build_request(url),
++            self.build_request(url, "image"),
+             ResourceHandler::boxed(
+                 self.tx.clone(),
+                 self.id(),
+@@ -1386,7 +1401,7 @@
+                     {
+                         self.net_provider.fetch(
+                             self.id(),
+-                            self.build_request(resolved_href.clone()),
++                            self.build_request(resolved_href.clone(), "style"),
+                             ResourceHandler::boxed(
+                                 self.tx.clone(),
+                                 self.id,
 @@ -2728,14 +2743,31 @@
          let mut current = Some(node_id);
          while let Some(id) = current {
@@ -129,8 +158,8 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
          // Non-atomic inline elements have no layout box of their own: return
          // the union of their per-line-box fragment rects.
 diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
---- a/blitz-dom/src/events/driver.rs	2026-12-08 20:09:34.481280818 -0700
-+++ b/blitz-dom/src/events/driver.rs	2026-12-08 20:09:34.478416967 -0700
+--- a/blitz-dom/src/events/driver.rs	2026-12-11 00:57:28.539666602 -0700
++++ b/blitz-dom/src/events/driver.rs	2026-12-11 00:57:28.544791993 -0700
 @@ -227,6 +227,11 @@
          // Events queued on the document since a driver last ran come before the new event
          self.flush_pending_events();
@@ -144,8 +173,8 @@ diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
  
          // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
 diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
---- a/blitz-dom/src/events/keyboard.rs	2026-12-08 20:09:34.481399048 -0700
-+++ b/blitz-dom/src/events/keyboard.rs	2026-12-08 20:09:34.478416967 -0700
+--- a/blitz-dom/src/events/keyboard.rs	2026-12-11 00:57:28.539666602 -0700
++++ b/blitz-dom/src/events/keyboard.rs	2026-12-11 00:57:28.544791993 -0700
 @@ -58,6 +58,12 @@
              return;
          }
@@ -160,8 +189,8 @@ diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
          let Some(element_data) = node.element_data_mut() else {
              return;
 diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
---- a/blitz-dom/src/events/pointer.rs	2026-12-08 20:09:34.481488107 -0700
-+++ b/blitz-dom/src/events/pointer.rs	2026-12-08 20:09:34.478416967 -0700
+--- a/blitz-dom/src/events/pointer.rs	2026-12-11 00:57:28.539666602 -0700
++++ b/blitz-dom/src/events/pointer.rs	2026-12-11 00:57:28.544791993 -0700
 @@ -12,7 +12,7 @@
      navigation::NavigationOptions,
  };
@@ -276,9 +305,21 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
                  // Activating the first <summary> of a <details> element toggles
                  // the details' `open` attribute (expand/collapse).
                  local_name!("summary") => {
+diff -ruN a/blitz-dom/src/iframe.rs b/blitz-dom/src/iframe.rs
+--- a/blitz-dom/src/iframe.rs	2026-12-11 00:57:28.539666602 -0700
++++ b/blitz-dom/src/iframe.rs	2026-12-11 00:57:28.544791993 -0700
+@@ -137,7 +137,7 @@
+         let signal = self.new_iframe_generation(node_id, Some(handler.request_id()));
+         self.net_provider.fetch(
+             self.id(),
+-            stamped_request(url, Some(&signal)),
++            stamped_request(url, Some(&signal), "iframe"),
+             Box::new(handler),
+         );
+     }
 diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
---- a/blitz-dom/src/layout/construct.rs	2026-12-08 20:09:34.481659927 -0700
-+++ b/blitz-dom/src/layout/construct.rs	2026-12-08 20:09:34.478516327 -0700
+--- a/blitz-dom/src/layout/construct.rs	2026-12-11 00:57:28.539916911 -0700
++++ b/blitz-dom/src/layout/construct.rs	2026-12-11 00:57:28.545029472 -0700
 @@ -438,6 +438,12 @@
      if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
          // Handle text inputs
@@ -313,8 +354,8 @@ diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.r
  
  fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {
 diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
---- a/blitz-dom/src/layout/damage.rs	2026-12-08 20:09:34.481840376 -0700
-+++ b/blitz-dom/src/layout/damage.rs	2026-12-08 20:09:34.478516327 -0700
+--- a/blitz-dom/src/layout/damage.rs	2026-12-11 00:57:28.539916911 -0700
++++ b/blitz-dom/src/layout/damage.rs	2026-12-11 00:57:28.545029472 -0700
 @@ -515,6 +515,9 @@
                  } else {
                      node.insert_damage(ALL_DAMAGE);
@@ -336,9 +377,17 @@ diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
                  node.insert_damage(ONLY_RELAYOUT);
              }
          }
+@@ -621,6 +628,7 @@
+                             crate::net::stamped_request(
+                                 (**new_url).clone(),
+                                 self.abort_signal.as_ref(),
++                                "image",
+                             ),
+                             ResourceHandler::boxed(
+                                 self.tx.clone(),
 diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
---- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 20:09:34.481979006 -0700
-+++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 20:09:34.478516327 -0700
+--- a/blitz-dom/src/layout/inline/build.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/layout/inline/build.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -21,6 +21,51 @@
      stylo_to_parley,
  };
@@ -493,8 +542,8 @@ diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/b
                          }
                      }
 diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
---- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 20:09:34.482093826 -0700
-+++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 20:09:34.478516327 -0700
+--- a/blitz-dom/src/layout/inline/layout.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -520,6 +520,10 @@
          let inline_box_count = inline_layout.layout.inline_boxes().len();
          for index in 0..inline_box_count {
@@ -538,8 +587,8 @@ diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/
                      ibox_order += 1;
                      if inputs.run_mode == RunMode::PerformLayout {
 diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
---- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 20:09:34.482324645 -0700
-+++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 20:09:34.478516327 -0700
+--- a/blitz-dom/src/layout/inline/mod.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -1,4 +1,4 @@
 -mod build;
 +pub(crate) mod build;
@@ -547,8 +596,8 @@ diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod
  
  pub(crate) use build::build_inline_layout_into;
 diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
---- a/blitz-dom/src/layout/mod.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/layout/mod.rs	2026-12-09 20:26:14
+--- a/blitz-dom/src/layout/mod.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/layout/mod.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -30,6 +30,7 @@
  pub(crate) mod list;
  pub(crate) mod paint_tree;
@@ -557,11 +606,10 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
  pub(crate) mod table;
  pub(crate) mod text_transform;
  #[cfg(feature = "writing-mode")]
-@@ -284,6 +285,25 @@
-         });
+@@ -285,6 +286,25 @@
          let font_size = font_styles.map(|s| s.0);
          let resolved_line_height = font_styles.map(|s| s.1);
-+
+ 
 +        let scale = self.doc.viewport.scale();
 +        let node = &mut self.doc.nodes[dom_node_id(node_id)];
 +        let select_size = match node.element_data().map(|e| &e.special_data) {
@@ -580,9 +628,10 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
 +            }
 +            _ => None,
 +        };
- 
++
          match &mut node.data {
              NodeData::Text(data) => {
+                 // With the new "inline context" architecture all text nodes should be wrapped in an "inline layout context"
 @@ -320,6 +340,16 @@
                  // })
              }
@@ -600,18 +649,17 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                  // TODO: deduplicate with single-line text input
                  if *element_data.name.local == *"textarea" {
                      let rows = element_data
-@@ -366,7 +396,11 @@
+@@ -366,6 +396,10 @@
                                  &mut doc.font_ctx.lock().unwrap(),
                                  &mut doc.layout_ctx,
                              );
 +                            if let Some(p) = input.placeholder.as_mut() {
 +                            p.set_width(Some(content_width * scale));
 +                            p.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
-                         }
 +                        }
+                         }
                      }
                      return output;
-                 }
 @@ -400,21 +434,33 @@
                                  },
                              );
@@ -669,8 +717,8 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
      }
  
 diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
---- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00
-+++ b/blitz-dom/src/layout/sticky.rs	2026-12-09 20:44:01
+--- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00.000000000 -0700
++++ b/blitz-dom/src/layout/sticky.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -0,0 +1,254 @@
 +//! `position: sticky` (CSS Positioned Layout 3, "Sticky positioning").
 +//!
@@ -927,8 +975,8 @@ diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 +    }
 +}
 diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_mode.rs
---- a/blitz-dom/src/layout/writing_mode.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/layout/writing_mode.rs	2026-12-09 20:26:14
+--- a/blitz-dom/src/layout/writing_mode.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/layout/writing_mode.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -545,8 +545,9 @@
          let mut current = Some(node_id);
          while let Some(id) = current {
@@ -966,8 +1014,8 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
      }
  }
 diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
---- a/blitz-dom/src/lib.rs	2026-12-08 20:09:34.482547554 -0700
-+++ b/blitz-dom/src/lib.rs	2026-12-08 20:09:34.478796406 -0700
+--- a/blitz-dom/src/lib.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/lib.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -58,6 +58,7 @@
  mod resolved_style;
  /// Scrolling of nodes and the viewport, and scroll animations.
@@ -987,8 +1035,8 @@ diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
  pub use crate::layout::replaced::IntrinsicSizes;
  pub use crate::layout::text_transform::{full_size_kana, full_width};
 diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
---- a/blitz-dom/src/mutator.rs	2026-12-08 20:09:34.482656404 -0700
-+++ b/blitz-dom/src/mutator.rs	2026-12-08 20:09:34.478796406 -0700
+--- a/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/mutator.rs	2026-12-11 00:57:28.545079132 -0700
 @@ -1316,6 +1316,7 @@
                  SpecialElementData::TableRoot(_) => {}
                  SpecialElementData::TextInput(_) => {}
@@ -997,9 +1045,52 @@ diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
                  #[cfg(feature = "file-input")]
                  SpecialElementData::FileInput(_) => {}
                  SpecialElementData::None => {}
+@@ -1397,7 +1398,7 @@
+ 
+         self.doc.net_provider.fetch(
+             self.doc.id(),
+-            self.doc.build_request(url),
++            self.doc.build_request(url, "style"),
+             Box::new(handler),
+         );
+     }
+diff -ruN a/blitz-dom/src/net.rs b/blitz-dom/src/net.rs
+--- a/blitz-dom/src/net.rs	2026-12-11 00:57:28.539986611 -0700
++++ b/blitz-dom/src/net.rs	2026-12-11 00:57:28.545079132 -0700
+@@ -28,8 +28,11 @@
+ 
+ use crate::{document::DocumentEvent, util::ImageType};
+ 
+-pub(crate) fn stamped_request(url: Url, signal: Option<&AbortSignal>) -> Request {
++/// A GET for `url`, saying what it's for in `Sec-Fetch-Dest` (`image`, `style`, `font`, `iframe`) so the
++/// embedder's net provider can hold each kind of load to its own origins.
++pub(crate) fn stamped_request(url: Url, signal: Option<&AbortSignal>, dest: &'static str) -> Request {
+     let mut req = Request::get(url);
++    req.headers.insert("sec-fetch-dest", blitz_traits::net::http::HeaderValue::from_static(dest));
+     if let Some(sig) = signal {
+         req = req.signal(sig.clone());
+     }
+@@ -236,7 +239,7 @@
+         let import = ServoArc::new(lock.wrap(import));
+         self.net_provider.fetch(
+             self.doc_id,
+-            stamped_request(url.as_ref().clone(), self.abort_signal.as_ref()),
++            stamped_request(url.as_ref().clone(), self.abort_signal.as_ref(), "style"),
+             ResourceHandler::boxed(
+                 self.tx.clone(),
+                 self.doc_id,
+@@ -451,7 +454,7 @@
+             if let Some((url, format)) = preferred_font_source(source_list) {
+                 network_provider.fetch(
+                     doc_id,
+-                    stamped_request(url, abort_signal),
++                    stamped_request(url, abort_signal, "font"),
+                     ResourceHandler::boxed(
+                         tx.clone(),
+                         doc_id,
 diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
---- a/blitz-dom/src/node/element.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/node/element.rs	2026-12-09 20:26:14
+--- a/blitz-dom/src/node/element.rs	2026-12-11 00:57:28.540223269 -0700
++++ b/blitz-dom/src/node/element.rs	2026-12-11 00:57:28.545305120 -0700
 @@ -149,6 +149,9 @@
      pub final_layout: Layout,
      pub scroll_offset: crate::Point<f64>,
@@ -1083,8 +1174,8 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
 +    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
 +}
 diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
---- a/blitz-dom/src/node/mod.rs	2026-12-08 20:09:34.483176502 -0700
-+++ b/blitz-dom/src/node/mod.rs	2026-12-08 20:09:34.478670766 -0700
+--- a/blitz-dom/src/node/mod.rs	2026-12-11 00:57:28.540223269 -0700
++++ b/blitz-dom/src/node/mod.rs	2026-12-11 00:57:28.545305120 -0700
 @@ -19,6 +19,7 @@
  };
  pub(crate) use element::parse_classes;
@@ -1094,23 +1185,23 @@ diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
      ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
      SpecialElementType, Status,
 diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
---- a/blitz-dom/src/node/node.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/node/node.rs	2026-12-09 20:26:14
-@@ -293,6 +293,14 @@
-     #[inline]
-     pub fn final_layout_mut(&mut self) -> &mut Layout {
+--- a/blitz-dom/src/node/node.rs	2026-12-11 00:57:28.540223269 -0700
++++ b/blitz-dom/src/node/node.rs	2026-12-11 00:57:28.545305120 -0700
+@@ -295,6 +295,14 @@
          &mut self.layout_data_mut().final_layout
-+    }
-+
+     }
+ 
 +    /// How far `position: sticky` holds this box from where layout put it (already in
 +    /// `final_layout().location`, not in `unrounded_layout()`).
 +    #[inline]
 +    pub fn sticky_offset(&self) -> taffy::Point<f32> {
 +        self.try_layout_data()
 +            .map_or(taffy::Point::ZERO, |data| data.sticky_offset)
-     }
- 
++    }
++
      #[inline]
+     pub fn scroll_offset(&self) -> &crate::Point<f64> {
+         &self.layout_data().scroll_offset
 @@ -491,7 +499,7 @@
          }
      }
@@ -1131,9 +1222,202 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
                              continue;
                          }
                          let x0 = inline_box.x;
+diff -ruN a/blitz-dom/src/node/serialize.rs b/blitz-dom/src/node/serialize.rs
+--- a/blitz-dom/src/node/serialize.rs	2026-12-11 00:57:28.540223269 -0700
++++ b/blitz-dom/src/node/serialize.rs	2026-12-11 00:57:28.545305120 -0700
+@@ -217,6 +217,15 @@
+                 }
+             }
+             NodeData::Element(data) => {
++                // usvg never sees the page's stylesheets, so the cascade's outcome for the SVG paint
++                // properties goes into the element's `style`, where usvg reads it.
++                #[cfg(feature = "svg")]
++                let computed_paint = opts
++                    .resolve_current_color
++                    .then(|| self.svg_computed_paint(nesting))
++                    .flatten();
++                #[cfg(not(feature = "svg"))]
++                let computed_paint: Option<String> = None;
+                 if matches!(style, OutputStyle::Pretty) {
+                     for _ in 0..nesting {
+                         writer.push_str(INDENT);
+@@ -270,23 +279,39 @@
+                     } else {
+                         encode_quoted_attribute_to_string(&attr.value, writer);
+                     }
+-                    if opts.skip_root_background
+-                        && nesting == 0
+-                        && attr.name.ns == ns!()
+-                        && attr.name.local == local_name!("style")
+-                    {
+-                        if !attr.value.trim().is_empty() {
+-                            writer.push(';');
++                    if attr.name.ns == ns!() && attr.name.local == local_name!("style") {
++                        let mut wrote = !attr.value.trim().is_empty();
++                        if let Some(paint) = &computed_paint {
++                            if wrote {
++                                writer.push(';');
++                            }
++                            encode_quoted_attribute_to_string(paint, writer);
++                            wrote = true;
++                        }
++                        if opts.skip_root_background && nesting == 0 {
++                            if wrote {
++                                writer.push(';');
++                            }
++                            writer.push_str("background-color:initial!important");
+                         }
+-                        writer.push_str("background-color:initial!important");
+                     }
+                     writer.push('"');
+                 }
+-                if opts.skip_root_background
+-                    && nesting == 0
+-                    && data.attr(local_name!("style")).is_none()
+-                {
+-                    writer.push_str(" style=\"background-color:initial!important\"");
++                if data.attr(local_name!("style")).is_none() {
++                    let root_background = opts.skip_root_background && nesting == 0;
++                    if computed_paint.is_some() || root_background {
++                        writer.push_str(" style=\"");
++                        if let Some(paint) = &computed_paint {
++                            encode_quoted_attribute_to_string(paint, writer);
++                            if root_background {
++                                writer.push(';');
++                            }
++                        }
++                        if root_background {
++                            writer.push_str("background-color:initial!important");
++                        }
++                        writer.push('"');
++                    }
+                 }
+                 if !has_children {
+                     writer.push_str(" /");
+@@ -318,6 +343,120 @@
+     }
+ }
+ 
++/// The SVG paint properties Servo's Stylo computes, by name, for [`Node::svg_computed_paint`].
++#[cfg(feature = "svg")]
++const SVG_PAINT_LONGHANDS: [(&str, style::properties::LonghandId); 10] = {
++    use style::properties::LonghandId as L;
++    [
++        ("fill-opacity", L::FillOpacity),
++        ("fill-rule", L::FillRule),
++        ("stroke-width", L::StrokeWidth),
++        ("stroke-linecap", L::StrokeLinecap),
++        ("stroke-linejoin", L::StrokeLinejoin),
++        ("stroke-miterlimit", L::StrokeMiterlimit),
++        ("stroke-dasharray", L::StrokeDasharray),
++        ("stroke-dashoffset", L::StrokeDashoffset),
++        ("stroke-opacity", L::StrokeOpacity),
++        ("visibility", L::Visibility),
++    ]
++};
++
++/// `fill` or `stroke` as usvg reads it: `none` or an sRGB colour (`currentColor` resolved).
++/// Paint servers (`url(#gradient)`) and context paints stay with the element's own attributes.
++#[cfg(feature = "svg")]
++fn svg_paint_css(
++    paint: &style::values::computed::SVGPaint,
++    current_color: &style::color::AbsoluteColor,
++) -> Option<String> {
++    use style::values::generics::svg::SVGPaintKind;
++    match &paint.kind {
++        SVGPaintKind::None => Some("none".to_owned()),
++        SVGPaintKind::Color(color) => {
++            let srgb = color
++                .resolve_to_absolute(current_color)
++                .to_color_space(style::color::ColorSpace::Srgb);
++            let [r, g, b, a] = *srgb.raw_components();
++            let channel = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
++            Some(format!(
++                "rgba({},{},{},{})",
++                channel(r),
++                channel(g),
++                channel(b),
++                a.clamp(0.0, 1.0)
++            ))
++        }
++        _ => None,
++    }
++}
++
++#[cfg(feature = "svg")]
++impl Node {
++    /// The SVG paint properties of this element as the cascade left them (the page's CSS, the
++    /// `style` attribute and the presentation attributes together), written as CSS for usvg,
++    /// which reads only the SVG's own markup. Without it a tick drawn by `.box svg path {
++    /// stroke: #fff }` comes out with no stroke at all. The root gets every value (they are
++    /// what it inherits from the page); below it only a value that differs from the parent's is
++    /// written, so content a `<use>` clones still inherits from the `<use>`.
++    fn svg_computed_paint(&self, nesting: usize) -> Option<String> {
++        use style::properties::PropertyDeclarationId;
++        let data = self.element_data()?;
++        if data.name.ns != ns!(svg) {
++            return None;
++        }
++        let styles = self.primary_styles()?;
++        let parent = (nesting > 0)
++            .then(|| self.parent.and_then(|id| self.tree()[id].primary_styles()))
++            .flatten();
++        let mut css = String::new();
++        let mut push = |name: &str, value: Option<String>, parent_value: Option<String>| {
++            let Some(value) = value else { return };
++            if parent_value.as_deref() == Some(value.as_str()) {
++                return;
++            }
++            if !css.is_empty() {
++                css.push(';');
++            }
++            css.push_str(name);
++            css.push(':');
++            css.push_str(&value);
++        };
++
++        let current_color = styles.clone_color();
++        let parent_color = parent.as_ref().map(|p| p.clone_color());
++        let paint = |s: &style::properties::ComputedValues,
++                     current: &style::color::AbsoluteColor,
++                     stroke: bool| {
++            let svg = s.get_inherited_svg();
++            let value = if stroke { svg.slow_clone_stroke() } else { svg.slow_clone_fill() };
++            svg_paint_css(&value, current)
++        };
++        for (name, stroke) in [("fill", false), ("stroke", true)] {
++            let own = paint(&styles, &current_color, stroke);
++            let inherited = parent
++                .as_ref()
++                .zip(parent_color.as_ref())
++                .and_then(|(p, c)| paint(p, c, stroke));
++            push(name, own, inherited);
++        }
++        for (name, id) in SVG_PAINT_LONGHANDS {
++            let property = PropertyDeclarationId::Longhand(id);
++            let own = styles.computed_value_to_string(property);
++            let inherited = parent.as_ref().map(|p| p.computed_value_to_string(property));
++            push(name, Some(own), inherited);
++        }
++        // Not inherited: the root's opacity is painted with its CSS box, a child's only by usvg.
++        if nesting > 0 {
++            let opacity = styles.computed_value_to_string(PropertyDeclarationId::Longhand(
++                style::properties::LonghandId::Opacity,
++            ));
++            push("opacity", Some(opacity), Some("1".to_owned()));
++            if styles.clone_display().is_none() {
++                push("display", Some("none".to_owned()), None);
++            }
++        }
++        (!css.is_empty()).then_some(css)
++    }
++}
+ #[cfg(all(test, feature = "svg"))]
+ mod tests {
+     use markup5ever::{LocalName, Namespace, Prefix, QualName, local_name, ns};
 diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
---- a/blitz-dom/src/node/text.rs	2026-12-08 20:09:34.483555461 -0700
-+++ b/blitz-dom/src/node/text.rs	2026-12-08 20:09:34.478670766 -0700
+--- a/blitz-dom/src/node/text.rs	2026-12-11 00:57:28.540223269 -0700
++++ b/blitz-dom/src/node/text.rs	2026-12-11 00:57:28.545305120 -0700
 @@ -104,6 +104,8 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
@@ -1186,8 +1470,8 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
          &mut self,
          font_ctx: &mut FontContext,
 diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
---- a/blitz-dom/src/resolve.rs	2006-07-23 18:21:28
-+++ b/blitz-dom/src/resolve.rs	2026-12-09 20:26:14
+--- a/blitz-dom/src/resolve.rs	2026-12-11 00:57:28.540314301 -0700
++++ b/blitz-dom/src/resolve.rs	2026-12-11 00:57:28.545314289 -0700
 @@ -79,6 +79,9 @@
          self.resolve_stylist(current_time_for_animations);
          timer.record_time("style");
@@ -1218,7 +1502,7 @@ diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
  
 diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 --- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
-+++ b/blitz-dom/src/select.rs	2026-12-08 20:09:34.478796406 -0700
++++ b/blitz-dom/src/select.rs	2026-12-11 00:57:28.545314289 -0700
 @@ -0,0 +1,510 @@
 +//! `<select>` (single choice, no `size`): the closed control shows the selected option's label,
 +//! laid out here and drawn by blitz-paint next to a chevron when `appearance` isn't `none`.
@@ -1731,112 +2015,9 @@ diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 +    }
 +}
 \ No newline at end of file
-diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
---- a/blitz-paint/src/render.rs	2026-12-08 20:09:34.484020180 -0700
-+++ b/blitz-paint/src/render.rs	2026-12-08 20:09:34.479143155 -0700
-@@ -262,6 +262,9 @@
-             viewport_clip_rect,
-         );
- 
-+        // An open `<select>` list sits above the page
-+        self.draw_select_popup(scene);
-+
-         // Render debug overlay
-         if self.dom.devtools().highlight_hover {
-             if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
-@@ -634,7 +637,13 @@
-             None,
-         );
- 
--        let paints_own_box = !node.is_inline_with_only_block_children();
-+        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
-+        // `::-webkit-slider-*` parts a page would style instead aren't supported).
-+        let native_range = node.element_data().is_some_and(|e| {
-+            e.name.local == local_name!("input")
-+                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
-+        });
-+        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
- 
-         cx.draw_outline(scene);
-         if paints_own_box {
-@@ -738,6 +747,7 @@
-                                 cx.draw_custom_widget(scene);
-                                 cx.draw_sub_document(scene);
-                                 cx.draw_input(scene);
-+                                cx.draw_select(scene);
-                                 cx.draw_text_input_text(scene, content_position);
-                                 cx.draw_inline_layout(scene, content_position);
-                                 cx.draw_marker(scene, content_position);
-@@ -852,8 +862,10 @@
-     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
- }
- 
--/// Ensure that the `resized_image` field has a correctly sized image
--fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
-+/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
-+/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
-+/// bottom).
-+fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
-     peniko::ImageBrush {
-         image: ImageData {
-             data: image.data.clone(),
-@@ -863,8 +875,8 @@
-             alpha_type: peniko::ImageAlphaType::Alpha,
-         },
-         sampler: ImageSampler {
--            x_extend: peniko::Extend::Repeat,
--            y_extend: peniko::Extend::Repeat,
-+            x_extend: extend,
-+            y_extend: extend,
-             quality,
-             alpha: 1.0,
-         },
-@@ -1049,6 +1061,7 @@
-                 self.context.dom,
-                 transform,
-                 self.node.id,
-+                self.scale,
-             );
- 
-             // Render text selection highlight (if any) using cached selection ranges
-@@ -1134,6 +1147,25 @@
-                 };
-             }
- 
-+            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
-+            // `::placeholder` isn't styled here).
-+            if input_data.editor.raw_text().is_empty()
-+                && let Some(layout) = input_data.placeholder.as_ref().and_then(|p| p.try_layout())
-+            {
-+                let color = self.style.get_inherited_text().color.as_srgb_color();
-+                let color = color.multiply_alpha(0.54);
-+                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-+                crate::text::stroke_text(
-+                    scene,
-+                    layout.lines(),
-+                    self.context.dom,
-+                    transform,
-+                    TextPaintOptions { scale: self.scale, brush_override: Some(color) },
-+                    self.node.id,
-+                    &mut draw_text_context,
-+                );
-+            }
-+
-             // Render text
-             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-             crate::text::stroke_text(
-@@ -1448,7 +1480,7 @@
-                 x_offset.px(),
-                 y_offset.px(),
-                 |scene| {
--                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
-+                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
-                 },
-             );
-         }
 diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
---- a/blitz-paint/src/render/background.rs	2026-12-08 20:01:56.000000000 -0700
-+++ b/blitz-paint/src/render/background.rs	2026-12-08 20:09:34.479143155 -0700
+--- a/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.542900654 -0700
++++ b/blitz-paint/src/render/background.rs	2026-12-11 00:57:28.546339755 -0700
 @@ -587,7 +587,7 @@
                  scene.fill(
                      peniko::Fill::NonZero,
@@ -1847,8 +2028,8 @@ diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/backgr
                      &tile_rect,
                      AntiAliasing::Enabled,
 diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
---- a/blitz-paint/src/render/form_controls.rs	2026-12-08 20:09:34.483916620 -0700
-+++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 20:09:34.479143155 -0700
+--- a/blitz-paint/src/render/form_controls.rs	2026-12-11 00:57:28.542900654 -0700
++++ b/blitz-paint/src/render/form_controls.rs	2026-12-11 00:57:28.546339755 -0700
 @@ -11,6 +11,10 @@
          if self.element.name.local != local_name!("input") {
              return;
@@ -2004,9 +2185,112 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
 +    }
 +}
 \ No newline at end of file
+diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
+--- a/blitz-paint/src/render.rs	2026-12-11 00:57:28.542900654 -0700
++++ b/blitz-paint/src/render.rs	2026-12-11 00:57:28.546208735 -0700
+@@ -262,6 +262,9 @@
+             viewport_clip_rect,
+         );
+ 
++        // An open `<select>` list sits above the page
++        self.draw_select_popup(scene);
++
+         // Render debug overlay
+         if self.dom.devtools().highlight_hover {
+             if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
+@@ -634,7 +637,13 @@
+             None,
+         );
+ 
+-        let paints_own_box = !node.is_inline_with_only_block_children();
++        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
++        // `::-webkit-slider-*` parts a page would style instead aren't supported).
++        let native_range = node.element_data().is_some_and(|e| {
++            e.name.local == local_name!("input")
++                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
++        });
++        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
+ 
+         cx.draw_outline(scene);
+         if paints_own_box {
+@@ -738,6 +747,7 @@
+                                 cx.draw_custom_widget(scene);
+                                 cx.draw_sub_document(scene);
+                                 cx.draw_input(scene);
++                                cx.draw_select(scene);
+                                 cx.draw_text_input_text(scene, content_position);
+                                 cx.draw_inline_layout(scene, content_position);
+                                 cx.draw_marker(scene, content_position);
+@@ -852,8 +862,10 @@
+     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
+ }
+ 
+-/// Ensure that the `resized_image` field has a correctly sized image
+-fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
++/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
++/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
++/// bottom).
++fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
+     peniko::ImageBrush {
+         image: ImageData {
+             data: image.data.clone(),
+@@ -863,8 +875,8 @@
+             alpha_type: peniko::ImageAlphaType::Alpha,
+         },
+         sampler: ImageSampler {
+-            x_extend: peniko::Extend::Repeat,
+-            y_extend: peniko::Extend::Repeat,
++            x_extend: extend,
++            y_extend: extend,
+             quality,
+             alpha: 1.0,
+         },
+@@ -1049,6 +1061,7 @@
+                 self.context.dom,
+                 transform,
+                 self.node.id,
++                self.scale,
+             );
+ 
+             // Render text selection highlight (if any) using cached selection ranges
+@@ -1134,6 +1147,25 @@
+                 };
+             }
+ 
++            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
++            // `::placeholder` isn't styled here).
++            if input_data.editor.raw_text().is_empty()
++                && let Some(layout) = input_data.placeholder.as_ref().and_then(|p| p.try_layout())
++            {
++                let color = self.style.get_inherited_text().color.as_srgb_color();
++                let color = color.multiply_alpha(0.54);
++                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
++                crate::text::stroke_text(
++                    scene,
++                    layout.lines(),
++                    self.context.dom,
++                    transform,
++                    TextPaintOptions { scale: self.scale, brush_override: Some(color) },
++                    self.node.id,
++                    &mut draw_text_context,
++                );
++            }
++
+             // Render text
+             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+             crate::text::stroke_text(
+@@ -1448,7 +1480,7 @@
+                 x_offset.px(),
+                 y_offset.px(),
+                 |scene| {
+-                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
++                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
+                 },
+             );
+         }
 diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
---- a/blitz-paint/src/text.rs	2026-12-08 20:09:34.484435088 -0700
-+++ b/blitz-paint/src/text.rs	2026-12-08 20:09:34.479143155 -0700
+--- a/blitz-paint/src/text.rs	2026-12-11 00:57:28.542900654 -0700
++++ b/blitz-paint/src/text.rs	2026-12-11 00:57:28.546339755 -0700
 @@ -5,6 +5,8 @@
  use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
  use peniko::Fill;

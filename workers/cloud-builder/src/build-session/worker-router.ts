@@ -117,7 +117,6 @@ import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sess
 import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
-import { driveDirectPutKey } from "../owner-store/domains/drive.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
 
@@ -1404,11 +1403,26 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       { status: 400, headers: { "cache-control": "no-store" } },
     );
   }
-  const declaredLen = Number(c.req.header("content-length") ?? meta.sizeBytes);
-  if (!Number.isFinite(declaredLen) || declaredLen < 0 || declaredLen > DRIVE_DIRECT_PUT_MAX_BYTES) {
+  // The size is fixed before anything is stored: a body without Content-Length, over the limit, or other than the
+  // size the client declared is refused, and the stream into storage ends in an error if it carries more or less.
+  const lengthHeader = c.req.header("content-length");
+  const declaredLen = lengthHeader === undefined || lengthHeader.trim() === "" ? Number.NaN : Number(lengthHeader);
+  if (!Number.isSafeInteger(declaredLen) || declaredLen < 0) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "A direct upload needs its Content-Length.", retryable: false } },
+      { status: 411, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (declaredLen > DRIVE_DIRECT_PUT_MAX_BYTES) {
     return Response.json(
       { ok: false, error: { code: "BAD_REQUEST", message: "Direct upload exceeds 32 MB limit.", retryable: false } },
       { status: 413, headers: { "cache-control": "no-store" } },
+    );
+  }
+  if (typeof meta.sizeBytes === "number" && meta.sizeBytes !== declaredLen) {
+    return Response.json(
+      { ok: false, error: { code: "CONFLICT", message: "Upload size mismatch.", retryable: false } },
+      { status: 409, headers: { "cache-control": "no-store" } },
     );
   }
   const bucket = c.env.DRIVE;
@@ -1418,30 +1432,49 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
       { status: 503, headers: { "cache-control": "no-store" } },
     );
   }
-  const bytes = new Uint8Array(await c.req.raw.arrayBuffer());
-  if (bytes.byteLength > DRIVE_DIRECT_PUT_MAX_BYTES || (typeof meta.sizeBytes === "number" && bytes.byteLength !== meta.sizeBytes)) {
+  const gate = ownerGateStub(c.env.OWNER_GATES, verified.caller.ownerId);
+  // The key is filed as a cleanup debt before any byte is stored, so nothing written here outlives a failed commit.
+  const prepared = (await gate.drivePrepareDirectPut({
+    direct: { path: meta.path, sizeBytes: declaredLen },
+    caller: verified.caller,
+  })) as RpcResponse;
+  if (!prepared.ok) {
+    return Response.json(prepared, {
+      status: rpcErrorStatus(prepared.error.code),
+      headers: { "cache-control": "no-store" },
+    });
+  }
+  const target = prepared.value as { path: string; uploadId: string; r2Key: string; debtId: string };
+  const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
+  const dropObject = () => c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
+  try {
+    const body = c.req.raw.body;
+    if (declaredLen === 0 || !body) {
+      if (declaredLen !== 0) throw new Error("The upload has no body.");
+      await bucket.put(target.r2Key, new Uint8Array(0), { httpMetadata: { contentType } });
+    } else {
+      await bucket.put(target.r2Key, body.pipeThrough(new FixedLengthStream(declaredLen)), { httpMetadata: { contentType } });
+    }
+  } catch (error) {
+    dropObject();
+    log("info", "drive_direct_put_body_failed", {
+      ownerId: verified.caller.ownerId,
+      declaredBytes: declaredLen,
+      message: error instanceof Error ? error.message : String(error),
+    });
     return Response.json(
-      { ok: false, error: { code: "CONFLICT", message: "Upload size mismatch.", retryable: false } },
+      { ok: false, error: { code: "CONFLICT", message: "The upload didn't arrive whole. Try it again.", retryable: true } },
       { status: 409, headers: { "cache-control": "no-store" } },
     );
   }
-  let target: { path: string; uploadId: string; r2Key: string };
-  try {
-    target = await driveDirectPutKey(verified.caller.ownerId, meta.path);
-  } catch (error) {
-    return Response.json(
-      { ok: false, error: { code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Invalid path.", retryable: false } },
-      { status: 400, headers: { "cache-control": "no-store" } },
-    );
-  }
-  const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
-  await bucket.put(target.r2Key, bytes, { httpMetadata: { contentType } });
-  const response = (await ownerGateStub(c.env.OWNER_GATES, verified.caller.ownerId).driveCommitDirectPut({
+  // A commit that throws leaves the object to its cleanup debt, which deletes it only if no file took it.
+  const response = (await gate.driveCommitDirectPut({
     direct: {
       path: target.path,
       uploadId: target.uploadId,
       r2Key: target.r2Key,
-      sizeBytes: bytes.byteLength,
+      debtId: target.debtId,
+      sizeBytes: declaredLen,
       contentType,
       ...(meta.source ? { source: meta.source } : {}),
       ...(meta.ifAbsent ? { ifAbsent: true } : {}),
@@ -1449,9 +1482,7 @@ app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
     },
     caller: verified.caller,
   })) as RpcResponse;
-  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) {
-    c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
-  }
+  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) dropObject();
   return Response.json(response, {
     status: response.ok ? 200 : rpcErrorStatus(response.error.code),
     headers: { "cache-control": "no-store" },
