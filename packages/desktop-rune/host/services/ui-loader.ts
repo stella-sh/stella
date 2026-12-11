@@ -435,6 +435,10 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       const found = booting ? await bootBundle : release ? await validUiCache(release).catch(() => null) : null;
       stillCurrent(at);
       const boot = found && found.key === uiCacheKey({ ...options, modules: bootModules }) ? found.file : null;
+      // A release slot can't build its interface again: say why its boot file wasn't taken.
+      if (found && !boot && (release || isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../..")))) {
+        console.error(`[ui] the boot file's key differs from this host's: ${found.key} vs ${uiCacheKey({ ...options, modules: bootModules })}`);
+      }
       if (release && !boot) throw new Error(`the release's interface build in ${release} doesn't fit this host (${found ? "another build key" : "missing"})`);
       // A release's boot file replaces the whole interface: what it replaces stays until its render commits, so a
       // render that throws takes it back (revert).

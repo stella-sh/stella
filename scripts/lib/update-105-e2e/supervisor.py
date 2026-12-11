@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Stand-in for the #105 Rust supervisor, for the e2e proof only (scripts/verify-update-105-e2e.mjs).
+
+Starts <root>/<slots.json activePath> as a launcher does: STELLA_LAUNCHER=1 with a socket on fd 3, a per-spawn status
+file and spawn generation, the tree-signing key. The first start goes through session.ts (isolated home, headless
+sway, private bus); every start after an exit 75 re-runs that same jailed engine command with the app folder slots.json
+names now. Answers the app's sign requests (git notes, as the launchers do). Writes a JSON-lines timeline.
+
+  python3 -I e2e-105-supervisor.py <repo> <root> <run name> <timeline.jsonl> <env json file>
+"""
+import base64, json, os, signal, socket, subprocess, sys, time
+
+repo, root, name, timeline_path, env_file = sys.argv[1:6]
+extra_env = json.load(open(env_file))
+key = os.path.join(root, "launcher-signing.pem")
+run_dir = os.path.join(root, "run")
+os.makedirs(run_dir, exist_ok=True)
+app_dir = os.path.join(root, "app")
+t0 = time.monotonic()
+timeline = open(timeline_path, "a", buffering=1)
+
+
+def note(event, **data):
+    line = {"t": round((time.monotonic() - t0) * 1000, 1), "at": time.time(), "event": event, **data}
+    timeline.write(json.dumps(line) + "\n")
+    print(f"[supervisor] {json.dumps(line)}", flush=True)
+
+
+def slots():
+    with open(os.path.join(root, "slots.json")) as f:
+        return json.load(f)
+
+
+if not os.path.exists(key):
+    subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout", "-out", key], check=True)
+pubkey = base64.b64encode(subprocess.run(["openssl", "ec", "-in", key, "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout).decode()
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", app_dir, "-c", "user.name=Stella", "-c", "user.email=stella@localhost", *args], capture_output=True, text=True)
+
+
+def sign(commit):
+    tree = git("rev-parse", f"{commit}^{{tree}}").stdout.strip()
+    if not tree:
+        return False
+    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=f"stella-tree-v1\n{tree}\n".encode(), capture_output=True, check=True).stdout
+    return git("notes", "--ref", "stella-signed", "add", "-f", "-m", base64.b64encode(sig).decode(), commit).returncode == 0
+
+
+head = git("rev-parse", "HEAD").stdout.strip()
+note("signed-app-head", head=head[:12], ok=sign(head))
+
+gen = 0
+captured = None  # (argv, env, cwd) of the first jailed engine
+
+
+def spawn_env(state):
+    global gen
+    gen += 1
+    status = os.path.join(run_dir, f"status-{gen}.json")
+    env = {
+        **extra_env,
+        "STELLA_LAUNCHER": "1",
+        "STELLA_LAUNCHER_STARTUP_INFO": "1",
+        "STELLA_LAUNCHER_STATUS_FILE": status,
+        "STELLA_LAUNCHER_SPAWN_GEN": str(gen),
+        "STELLA_LAUNCHER_PUBKEY": pubkey,
+    }
+    return env, status
+
+
+def serve(sock, proc):
+    """Reads the channel until it closes; answers sign requests. Returns the exit code the app announced."""
+    code = None
+    buf = b""
+    sock.settimeout(None)
+    while True:
+        try:
+            chunk = sock.recv(65536)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            note("channel-closed")
+            return code
+        buf += chunk
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            try:
+                msg = json.loads(line)
+            except Exception:
+                continue
+            op = msg.get("op")
+            if op == "sign":
+                ok = sign(msg.get("commit", ""))
+                note("sign", commit=str(msg.get("commit", ""))[:12], ok=ok)
+                sock.sendall((json.dumps({"op": "sign-result", "id": msg.get("id"), "ok": ok, **({} if ok else {"error": "could not sign"})}) + "\n").encode())
+            elif op == "startup":
+                note("phase", phase=msg.get("phase"), gen=gen)
+            elif op == "ready":
+                note("phase", phase="ready", gen=gen)
+            elif op == "exiting":
+                code = msg.get("code")
+                note("exiting", code=code, gen=gen)
+            elif op in ("hold", "prepared"):
+                note(op)
+            elif op in ("failed", "startup-failed"):
+                note(op, reason=str(msg.get("reason") or msg.get("error"))[:300])
+
+
+def first_start(state):
+    env, status = spawn_env(state)
+    parent, child = socket.socketpair()
+    target = os.path.join(root, state["activePath"])
+    note("spawn", gen=gen, path=state["activePath"], active=state["active"][:12], via="session.ts")
+
+    def to_fd3():
+        os.dup2(child.fileno(), 3)
+
+    start = subprocess.Popen(
+        ["bun", "packages/desktop-rune/scripts/session.ts", "start", "--name", name, "--installed", "--app", target],
+        cwd=repo, env={**os.environ, **env}, preexec_fn=to_fd3, pass_fds=(child.fileno(),))
+    child.close()
+    if start.wait() != 0:
+        note("session-start-failed", code=start.returncode)
+        sys.exit(1)
+    info = json.loads(subprocess.run(["bun", "packages/desktop-rune/scripts/session.ts", "info", "--name", name], cwd=repo, capture_output=True, text=True).stdout or "{}")
+    pid = (info.get("pids") or {}).get("engine")
+    global captured
+    with open(f"/proc/{pid}/cmdline", "rb") as f:
+        argv = [a.decode() for a in f.read().split(b"\0") if a]
+    with open(f"/proc/{pid}/environ", "rb") as f:
+        penv = dict(e.decode().split("=", 1) for e in f.read().split(b"\0") if b"=" in e)
+    captured = (argv, penv, os.readlink(f"/proc/{pid}/cwd"), target)
+    json.dump({"pid": pid, "argv": argv}, open(os.path.join(run_dir, "engine-cmd.json"), "w"))
+    note("engine", pid=pid)
+    return parent, pid
+
+
+def respawn(state):
+    argv, penv, cwd, first_target = captured
+    env, status = spawn_env(state)
+    target = os.path.join(root, state["activePath"])
+    penv = {k: v.replace(first_target, target) for k, v in penv.items()}
+    if state["activePath"] == "app":
+        penv.pop("STELLA_PREBUILT_RELEASE", None)
+    else:
+        penv["STELLA_PREBUILT_RELEASE"] = "1"
+    penv.update(env)
+    penv["STELLA_RUNE_T0"] = str(int(time.time() * 1000))
+    argv = [a.replace(first_target, target) for a in argv]
+    parent, child = socket.socketpair()
+    log = open(os.path.join(run_dir, f"engine-{gen}.log"), "ab")
+
+    def to_fd3():
+        os.dup2(child.fileno(), 3)
+        os.setsid()
+
+    note("spawn", gen=gen, path=state["activePath"], active=state["active"][:12], via="respawn")
+    proc = subprocess.Popen(argv, cwd=cwd, env=penv, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=to_fd3, pass_fds=(child.fileno(),))
+    child.close()
+    with open(os.path.join(run_dir, "supervisor-children.txt"), "a") as f:
+        f.write(f"{proc.pid}\n")
+    note("engine", pid=proc.pid)
+    return parent, proc
+
+
+def gone(pid, timeout=10.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.005)
+    return False
+
+
+state = slots()
+sock, pid = first_start(state)
+proc = None
+restarts = 0
+while True:
+    code = serve(sock, proc)
+    if proc is not None:
+        rc = proc.wait()
+        note("exited", gen=gen, code=rc)
+        code = rc if code is None else code
+    else:
+        note("exited", gen=gen, code=code, waited=gone(pid))
+    if code != 75 or restarts >= 6:
+        note("supervisor-done", code=code)
+        break
+    restarts += 1
+    state = slots()
+    sock, proc = respawn(state)

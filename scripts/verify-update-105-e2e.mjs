@@ -2,7 +2,8 @@
 // End-to-end proof of the #105 plain update path on a real Rune desktop (omarchy, headless sway):
 // three finished releases (v1, v2a = v1 + an interface-only text change, v2b = v2a + a main and runtime change)
 // built with build-app-bundle.mjs, signed with a test release key, served locally, and an install root whose
-// slots.json starts releases/<v1> with a dirty, locked <root>/app checkout beside it.
+// slots.json starts releases/<v1> with a dirty, locked <root>/app checkout beside it. The bundles are built
+// --unpinned (no stella-engine in the signed statement): the session runs its pinned engine, the same for all three.
 //
 //   bun scripts/verify-update-105-e2e.mjs build      # trees + bundles + signed manifests (slow: three real builds)
 //   bun scripts/verify-update-105-e2e.mjs serve      # local bundle server (Range), prints its URL; keeps running
@@ -75,7 +76,7 @@ async function build() {
     const out = path.join(WORK, "out");
     const startedAt = Date.now();
     if (!fs.existsSync(path.join(out, commit, "app-bundle.json"))) {
-      const built = spawnSync("bun", [path.join(tree, "scripts", "build-app-bundle.mjs"), "--tree", tree, "--out", out, "--backend", BACKEND, "--commit", commit], { cwd: tree, stdio: "inherit" });
+      const built = spawnSync("bun", [path.join(tree, "scripts", "build-app-bundle.mjs"), "--tree", tree, "--out", out, "--backend", BACKEND, "--commit", commit, "--unpinned"], { cwd: tree, stdio: "inherit" });
       if (built.status !== 0) throw new Error(`build of ${name} failed (${built.status})`);
     }
     const built = readJson(path.join(out, commit, "app-bundle.json"));
