@@ -216,6 +216,19 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-11",
+    release: 103.1,
+    title: "Stella starts reliably on Windows",
+    summary: "On some Windows computers, Stella could be closed during her first start after an update and go back to an older version, where messages in an existing chat failed. That's fixed.",
+    tags: ["Fixes"],
+    highlights: [
+      {
+        title: "Starts reliably on Windows",
+        text: "Stella is no longer closed during a slow first start after an update on some Windows computers. If your computer went back to an older version and messages in a chat started failing, it moves to this version and the chat answers again.",
+      },
+    ],
+  },
+  {
     date: "2026-12-10",
     release: 103,
     at: "2026-12-10T21:12:27.968Z",
