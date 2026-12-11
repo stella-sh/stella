@@ -41,7 +41,7 @@
 // The stand-in desktop (Linux): its own session bus, see privateDesktop below
 //   bun scripts/session.ts desktop [state]                       bound global shortcuts, notifications, tray items and menus, keyring items
 //   bun scripts/session.ts desktop shortcut <Ctrl+Shift+Y|id>      press a bound global shortcut (portal Activated, then Deactivated)
-//   bun scripts/session.ts desktop file-dialog <path>...           answer the next open/save dialog with these paths (none queued: it cancels; macOS and Windows too)
+//   bun scripts/session.ts desktop file-dialog <path>...           answer the next open/save dialog with these paths (none queued: it cancels)
 //   bun scripts/session.ts desktop notification <id> [--action <key>]   click a notification (default action unless named)
 //   bun scripts/session.ts desktop tray [--click <menu label>]    activate the tray icon, or pick an item from its menu
 //
@@ -886,21 +886,6 @@ const privateDesktop = async (env: Record<string, string>, show: boolean, sound 
 
 async function desktopCommand(action: string | undefined) {
   const run = readRun();
-  if (process.platform !== "linux" && action === "file-dialog") {
-    // macOS and Windows: the copy's host answers its next dialog from this queue (host/bridge.ts).
-    const paths = rest.filter((a, i) => i > 0 && !a.startsWith("--") && rest[i - 1] !== "--name").map((p) => path.resolve(p));
-    if (!paths.length) fail("usage: session.ts desktop file-dialog <path>... (answers the next open or save dialog)");
-    const queueFile = path.join(run.runDir, "file-dialog.json");
-    let queue: string[][] = [];
-    try {
-      const had = JSON.parse(readFileSync(queueFile, "utf8")) as unknown;
-      if (Array.isArray(had)) queue = had as string[][];
-    } catch {}
-    queue.push(paths);
-    writeFileSync(queueFile, JSON.stringify(queue));
-    console.log(JSON.stringify({ queued: paths, waiting: queue.length }, null, 1));
-    return;
-  }
   const sock = path.join(run.runDir, "desktop", "control.sock");
   if (!existsSync(sock)) fail("This run has no stand-in desktop (Linux only; not with --real-desktop).");
   const query = (() => {
@@ -1226,8 +1211,6 @@ async function startRun() {
     STELLA_V2_DEV_USER_DATA_DIR: userDataDir,
     STELLA_RUNE_USER_DATA_DIR: userDataDir,
     STELLA_RUNTIME_IPC_DIR: RUN_DIR,
-    // macOS and Windows have no stand-in portal: open and save dialogs answer from a queue (`desktop file-dialog`).
-    ...(process.platform !== "linux" ? { STELLA_VERIFY_FILE_DIALOG: path.join(RUN_DIR, "file-dialog.json") } : {}),
     // The browser bridge's sockets (agent-<thread id>.sock) need a short folder: under the run's own
     // runtime folder (xdg/stella-browser/i-<hash>) they pass the 103-byte socket-path limit, and every
     // agent browser call (draft previews included) failed with "Socket path ... is too long".

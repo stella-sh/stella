@@ -56,12 +56,7 @@ export const CATALOG_APPS: readonly CatalogApp[] = [
       { label: "Fix a whole folder", prompt: "Change Subtitle Sync Fixer so it fixes a whole folder of subtitles at once." },
       { label: "Also save as .vtt", prompt: "Change Subtitle Sync Fixer so it can also save subtitles as .vtt." },
     ] },
-  { id: "instagram-unfollowers", title: "Instagram Unfollowers", view: "instagram-unfollowers.view.tsx", helper: "instagram-unfollowers.helper.ts",
-    starters: [
-      { label: "Remind me monthly", prompt: "Remind me on the 1st of every month to download my Instagram data and open it in Instagram Unfollowers, so I see who unfollowed me." },
-      { label: "Check my Close Friends", prompt: "Change Instagram Unfollowers so it also shows which of my Close Friends don’t follow me back." },
-    ] },
-/*NEXT*/];
+];
 
 /** The guide-id namespace the catalog's downloads use; reserved for it (never a /how guide). */
 export const CATALOG_GUIDE_PREFIX = "apps/";
