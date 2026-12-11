@@ -1,7 +1,7 @@
 // What a stella.sh download carries into Stella's first launch, and how a Windows download keeps it.
 //
 // A download names what it was for on its address (`from=<guide>`, `app=<id>`, `share=<slug>` with its link's `ref`,
-// `ask=<request>`); the browser records that address on the file and the launcher hands it to the app
+// `ask=<request>`, the Messages `invite=<code>`); the browser records that address on the file and the launcher hands it to the app
 // (install-source.ts, catalog-launch.ts). Windows drops that record (the file's Mark of the Web, its `Zone.Identifier`
 // stream) the first time the downloaded launcher runs, so a Windows download is served under a name that carries it
 // instead: `Stella-<token>.exe`, where the token is a hash of what it carries and stella.sh keeps the carry under it.
@@ -9,11 +9,11 @@
 // Renaming doesn't touch the launcher's Authenticode signature, and the name stays short and plain (no user text).
 
 import { catalogApp } from "./catalog-apps.js";
-import { cleanAskText, INSTALL_GUIDE_PATTERN } from "./install-source.js";
+import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN } from "./install-source.js";
 import { isSharedViewSlug, SHARED_VIEW_PARAM, SHARED_VIEW_REF_PATTERN } from "./view-share.js";
 
 /**
- * The carry of a download's query, checked and in one order (`from`, `app`, `share`, `ref`, `ask`), or null when it
+ * The carry of a download's query, checked and in one order (`from`, `app`, `share`, `ref`, `ask`, `invite`), or null when it
  * carries nothing. The site's download route and its after-download panel both use it, so they name the same file.
  */
 export const installCarryQuery = (query: URLSearchParams): string | null => {
@@ -30,6 +30,8 @@ export const installCarryQuery = (query: URLSearchParams): string | null => {
   }
   const ask = cleanAskText(query.get("ask"));
   if (ask) carry.set("ask", ask);
+  const invite = cleanInviteCode(query.get("invite"));
+  if (invite) carry.set("invite", invite);
   const text = carry.toString();
   return text ? text : null;
 };
