@@ -106,10 +106,18 @@ export const prepareAttachmentImage = async (
   const bucket = env.DRIVE;
   if (!bucket) return null;
   const key = await attachmentImageKey(args.ownerId, args.driveKey);
+  // The shared prepare may belong to another Durable Object that has since gone (workerd then rejects the wait);
+  // sharing is only a saving, so on any failure this call prepares the image itself.
   const pending = inFlightPrepare.get(key);
-  if (pending) return await pending;
+  if (pending) {
+    const shared = await pending.then(
+      (prepared) => ({ prepared }),
+      () => null,
+    );
+    if (shared) return shared.prepared;
+  }
   const work = prepareAttachmentImageUncached(env, bucket, key, args).finally(() => {
-    inFlightPrepare.delete(key);
+    if (inFlightPrepare.get(key) === work) inFlightPrepare.delete(key);
   });
   inFlightPrepare.set(key, work);
   return await work;
