@@ -929,7 +929,8 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const r2From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
     await bootAndTurn(run, inst, `${r2.name} after the restart`, "Reply with exactly the word ok and nothing else. (rv-t6)", { from: r2From });
     run.kept(await inst.shows("rv-t5"), `${r2.name}: chat kept`, "the conversation is open with its earlier turns");
-    const local2 = appLogSince(inst, at2, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
+    // The aged data's own drafts are prepared as ever (lane=draft:…): only work on the release counts.
+    const local2 = appLogSince(inst, at2, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 40).filter((l) => !/lane=draft:/.test(l)).slice(-4);
     run.check(!local2.length, `${r2.name}: nothing built here`, "0 bun install, 0 scratch builds (the finished bundle only)", local2.join(" | "));
     const kg2 = await waitFor(() => inst!.slots()?.knownGood === r2.commit, 3 * 60_000);
     run.check(kg2, `${r2.name}: known-good`, `slots.json knownGood = ${r2.commit.slice(0, 12)} (releases/)`, `knownGood ${inst.slots()?.knownGood?.slice(0, 12)}`);
@@ -951,7 +952,8 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     run.check(await inst.shows(`rv ${c.release}.3`), `${r3.name}: the window shows it`, `"Music (rv ${c.release}.3)" (a catalog label) on screen without a restart`);
     await bootAndTurn(run, inst, `${r3.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from });
     run.kept(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
-    const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
+    // The aged data's own drafts are prepared as ever (lane=draft:…): only work on the release counts.
+    const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 40).filter((l) => !/lane=draft:/.test(l)).slice(-4);
     run.check(!local3.length, `${r3.name}: nothing built here`, "0 bun install, 0 scratch builds", local3.join(" | "));
     // The checkout follows the running release in the background (once known-good has left it).
     const synced = await waitFor(() => inst!.head() === r3.commit, 6 * 60_000, 5000);
