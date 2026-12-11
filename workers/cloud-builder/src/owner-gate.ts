@@ -684,10 +684,24 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return response;
   }
 
+  async drivePrepareDirectPut(input: {
+    direct: unknown;
+    caller: OwnerCaller;
+  }): Promise<RpcResponse> {
+    return await this.driveDirectPutStep("drive.prepareDirectPut", input);
+  }
+
   async driveCommitDirectPut(input: {
     direct: unknown;
     caller: OwnerCaller;
   }): Promise<RpcResponse> {
+    return await this.driveDirectPutStep("drive.commitDirectPut", input);
+  }
+
+  private async driveDirectPutStep(
+    name: "drive.prepareDirectPut" | "drive.commitDirectPut",
+    input: { direct: unknown; caller: OwnerCaller },
+  ): Promise<RpcResponse> {
     const store = this.ownerStore();
     const { db } = store.context(input.caller);
     if (callerSessionRevoked(db, input.caller)) {
@@ -702,11 +716,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       };
     }
     noteCallerIdentity(db, input.caller);
-    const response = await store.internalCall(
-      "drive.commitDirectPut",
-      input.direct,
-    );
-    await this.flushScheduledJobs("drive.commitDirectPut", Date.now());
+    const response = await store.internalCall(name, input.direct);
+    await this.flushScheduledJobs(name, Date.now());
     return response;
   }
 

@@ -67,6 +67,9 @@ import {
 } from "./schema.js";
 import { withTimeout, log } from "./support.js";
 
+/** How long an in-turn drain of due owner jobs has before its backstop alarm runs them instead. */
+const SOON_DRAIN_BACKSTOP_MS = 10_000;
+
 export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected schemaReady = false;
   protected readonly steerAcks = new Map<
@@ -702,7 +705,10 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     const deadlinesDirty = store.consumeDeadlinesDirty();
     if (wantedSoon) {
       // Drain immediately in-turn; runDueJobsNow's finally block calls scheduleAlarm(Date.now())
-      // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff.
+      // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff. A durable
+      // backstop alarm goes first: if this object dies mid-drain (deploy, reset, eviction), nothing
+      // else would come back for the due rows until some unrelated write.
+      await this.armSoonDrainBackstop(now + SOON_DRAIN_BACKSTOP_MS);
       this.ctx.waitUntil(this.runDueJobsNow(name));
       return;
     }
@@ -720,6 +726,8 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   abstract purgeOwnerData(input: {
     mode: OwnerPurgeMode;
   }): Promise<{ pending: string[] }>;
+  /** Makes sure an alarm fires no later than `at` (it only ever moves an alarm earlier). */
+  protected abstract armSoonDrainBackstop(at: number): Promise<void>;
   protected abstract scheduleAlarm(
     now: number,
     options?: {

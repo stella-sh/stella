@@ -59,7 +59,7 @@ import {
   memoryLayoutDone,
 } from "./memory-layout.js";
 import { MEMORY_MERGE_THREAD_PREFIX } from "@stella/contracts/memory-merge-traces";
-import { purgeAgentThreadTraces } from "../memory-merge-traces.js";
+import { agentThreadsWithPrefix, purgeAgentThreadTraces } from "../memory-merge-traces.js";
 import type {
   InternalDef,
   OwnerContext,
@@ -86,6 +86,8 @@ const WIPE_JOB = "home.memoryWipe";
 const INTENT_SWEEP_JOB = "home.intentSweep";
 const INTENT_SWEEP_JOB_ID = "home.intentSweep";
 const wipeJobId = (operationId: string) => `${WIPE_JOB}:${operationId}`;
+/** Clears what memory-merge agents left in conversations after a wipe; one at a time, under its kind as its id. */
+const MERGE_TRACES_JOB = "home.memoryMergeTraces";
 
 export const HOME_MIGRATION = {
   id: "home.1-init",
@@ -536,17 +538,10 @@ const runMemoryWipe = async (ctx: OwnerContext, rawPayload: unknown): Promise<vo
   let deleted = 0;
   let failure: string | null = null;
   try {
-    await purgeAgentThreadTraces(ctx, MEMORY_MERGE_THREAD_PREFIX);
+    await eraseLegacyMemory(ctx);
+    deleted = await wipeWorldMemory(await ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId));
   } catch {
-    failure = "MEMORY_WIPE_MERGE_TRACES_PENDING";
-  }
-  if (!failure) {
-    try {
-      await eraseLegacyMemory(ctx);
-      deleted = await wipeWorldMemory(await ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId));
-    } catch {
-      failure = "MEMORY_WIPE_STORAGE_FAILURE";
-    }
+    failure = "MEMORY_WIPE_STORAGE_FAILURE";
   }
   const now = Date.now();
   const current = currentWipe(ctx.db, payload.operationId);
@@ -564,10 +559,38 @@ const runMemoryWipe = async (ctx: OwnerContext, rawPayload: unknown): Promise<vo
     ctx.jobs.schedule(WIPE_JOB, now + delay, payload, { id: wipeJobId(payload.operationId) });
     return;
   }
+  // The memory itself is gone. What memory-merge agents left in conversations comes off next, as its own job that
+  // can take as long as a long history needs; it covers the merge threads that ran up to this wipe, not later ones.
+  const threadIds = agentThreadsWithPrefix(ctx, MEMORY_MERGE_THREAD_PREFIX);
+  if (threadIds.length > 0) {
+    ctx.jobs.schedule(MERGE_TRACES_JOB, now, { threadIds, cleanedConversations: [] }, { id: MERGE_TRACES_JOB });
+  }
   const revision = finishWipe({ ...ctx, now }, current, deleted);
   await announce(ctx, current.owner_generation, revision);
 };
 
+const parseMergeTracesPayload = object({
+  threadIds: array(string({ min: 1, max: 256 }), { max: 50_000 }),
+  cleanedConversations: array(string({ min: 1, max: 256 }), { max: 50_000 }),
+});
+
+const runMergeTracesPurge = async (ctx: OwnerContext, rawPayload: unknown): Promise<void> => {
+  const payload = parseMergeTracesPayload(rawPayload);
+  const result = await purgeAgentThreadTraces(
+    ctx,
+    MEMORY_MERGE_THREAD_PREFIX,
+    payload.threadIds,
+    payload.cleanedConversations,
+  );
+  if (!result.done) {
+    ctx.jobs.schedule(
+      MERGE_TRACES_JOB,
+      Date.now(),
+      { threadIds: payload.threadIds, cleanedConversations: result.cleanedConversations },
+      { id: MERGE_TRACES_JOB },
+    );
+  }
+};
 export const applyMemoryPolicyChange = async (
   ctx: OwnerContext,
   change: MemoryPolicyChange,
@@ -1570,6 +1593,7 @@ export const homeDomain = {
   },
   jobs: {
     [WIPE_JOB]: { run: runMemoryWipe, maxAttempts: 50 },
+    [MERGE_TRACES_JOB]: { run: runMergeTracesPurge, maxAttempts: 50 },
     [INTENT_SWEEP_JOB]: { run: (ctx) => runIntentSweep(ctx), maxAttempts: 50 },
     [MEMORY_UPKEEP_JOB]: { run: async (ctx) => await runMemoryUpkeepCheck(ctx, await upkeepMemoryFiles(ctx)), maxAttempts: 3 },
   },
@@ -1578,6 +1602,7 @@ export const homeDomain = {
     const wipe = readWipe(ctx.db);
     if (wipe) ctx.jobs.cancel(wipeJobId(wipe.operation_id));
     ctx.jobs.cancel(INTENT_SWEEP_JOB_ID);
+    ctx.jobs.cancel(MERGE_TRACES_JOB);
     for (const table of HOME_TABLES) ctx.db.run(`DELETE FROM ${table}`);
     for (const table of [...LEGACY_MEMORY_TABLES, LEGACY_IMPORT_TABLE]) ctx.db.run(`DROP TABLE IF EXISTS ${table}`);
     return { pending: false };
