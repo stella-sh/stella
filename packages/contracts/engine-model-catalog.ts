@@ -58,9 +58,14 @@ export const CHATGPT_ENGINE_MODELS: readonly EngineModelOption[] = [
     description: "Balanced default for everyday coding",
   },
   {
+    id: "gpt-6.3-astra",
+    name: "GPT-6.3 Astra",
+    description: "Most capable for hard, long tasks",
+  },
+  {
     id: "gpt-6.2-astra",
     name: "GPT-6.2 Astra",
-    description: "Most capable for hard, long tasks",
+    description: "Previous Astra",
   },
   {
     id: "gpt-6-luna",
