@@ -164,8 +164,9 @@ try {
         sourceManifestFile: manifestFile ? path.resolve(manifestFile) : null,
         sourceSha: manifest.sourceSha ?? null,
         platform: platformKey,
+        // Only what was installed, no time: a finished app bundle carries this file, and one that differs between
+        // two releases' bundles made every interface-only update a restart.
         asset,
-        installedAt: new Date().toISOString(),
       },
       null,
       2,
