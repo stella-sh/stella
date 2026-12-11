@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createReadStream, promises as fs } from "node:fs";
 import { constants, setPriority } from "node:os";
 import path from "node:path";
+import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { gitRaw, isDraftName } from "@stella/node-shared/app-source/git.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { installSetArgs } from "../../../../desktop/scripts/lib/install-set.mjs";
@@ -168,6 +169,7 @@ const indexPack = async (sourceAppDir: string, pack: string, signal?: AbortSigna
     windowsHide: true,
     ...(signal ? { signal } : {}),
   });
+  noteChild(child.pid, child);
   if (child.pid) {
     try {
       setPriority(child.pid, constants.priority.PRIORITY_LOW);
@@ -358,6 +360,7 @@ const quarantine = async (options: SourceSyncOptions, allStrays: boolean): Promi
 
 const runBun = async (bun: string, args: string[], cwd: string, signal?: AbortSignal): Promise<number> => {
   const child = spawn(bun, args, { cwd, stdio: "ignore", windowsHide: true, ...(signal ? { signal } : {}) });
+  noteChild(child.pid, child);
   if (child.pid) {
     try {
       setPriority(child.pid, constants.priority.PRIORITY_LOW);

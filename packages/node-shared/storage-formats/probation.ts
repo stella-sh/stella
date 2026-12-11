@@ -23,12 +23,21 @@ import {
  *   (proveRunningVersion → takeBackMove goes there when the version now checked out can't start its runtime).
  * What both read is the cap. It ends by itself the moment both refs reach versions that read everything.
  *
- * No ref (a dev checkout, a test copy without one, an install before its first good start) means no rollback target,
- * so nothing is held. A move someone asks for (Undo, an older draft) is judged when it is made: app-source steps the
+ * An install the supervisor starts from release slots (#105) names its versions in `<install root>/slots.json` instead:
+ * `knownGood` (the supervisor's rollback target) and, while the install runs its own changes, `baseRelease` (the clean
+ * release it falls back to). Their readers come straight off disk (`<install root>/<path>/…/manifest.json`, or the Pi
+ * pin of a tree from before manifests): no git process, and it works from a slot, which has no .git. In custom mode or
+ * a git checkout the refs above count too; the cap is what all of them read.
+ *
+ * No ref and no slots.json (a dev checkout, a test copy without one, an install before its first good start) means
+ * no rollback target, so nothing is held. A move someone asks for (Undo, an older draft) is judged when it is made: app-source steps the
  * data back to what the target reads, or refuses the move (storage-formats/step-back.ts).
  */
 
 export const KNOWN_GOOD_REF = "refs/stella/known-good";
+/** Target names for the versions slots.json names (not git refs: shown and compared like them). */
+export const SLOTS_KNOWN_GOOD = "slots.json:knownGood";
+export const SLOTS_BASE_RELEASE = "slots.json:baseRelease";
 export const RUNTIME_STARTED_REF = "refs/stella/runtime-started";
 const TARGET_REFS = [KNOWN_GOOD_REF, RUNTIME_STARTED_REF] as const;
 const POLL_MS = 15_000;
@@ -214,17 +223,121 @@ export const checkoutHead = async (appDir?: string): Promise<string | null> => {
   return result.code === 0 && HEX.test(head) ? head : null;
 };
 
+const SLOTS_FILE = "slots.json";
+const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
+const SLOT_PATH = /^(?:app|releases\/[0-9a-f]{40}(?:[0-9a-f]{24})?)$/u;
+
+/**
+ * The install root around `dir` when it is started from slots.json: STELLA_APP_ROOT, else `<root>` of a
+ * `<root>/releases/<commit>` slot, else `<root>` of a `<root>/app` checkout with `<root>/slots.json` beside it.
+ */
+export const installRootOf = async (dir: string): Promise<string | null> => {
+  const resolved = path.resolve(dir);
+  const fromEnv = process.env.STELLA_APP_ROOT?.trim();
+  const candidates = [
+    fromEnv ? path.resolve(fromEnv) : null,
+    path.basename(path.dirname(resolved)) === "releases" ? path.dirname(path.dirname(resolved)) : null,
+    path.basename(resolved) === "app" ? path.dirname(resolved) : null,
+  ];
+  for (const root of candidates) {
+    if (root && (await stat(path.join(root, SLOTS_FILE)).then((entry) => entry.isFile(), () => false))) return root;
+  }
+  return null;
+};
+
+type SlotsTargets = { knownGood: string | null; knownGoodPath: string | null; baseRelease: string | null; baseReleasePath: string | null };
+
+/** The rollback targets slots.json names, or null when it is absent or unreadable (then only git refs count). */
+const readSlotsTargets = async (installRoot: string): Promise<SlotsTargets | null> => {
+  try {
+    const value = JSON.parse(await readFile(path.join(installRoot, SLOTS_FILE), "utf8")) as Record<string, unknown>;
+    if (!value || value.format !== 1) return null;
+    const pair = (commit: unknown, where: unknown): [string | null, string | null] =>
+      typeof commit === "string" && COMMIT.test(commit) && typeof where === "string" && SLOT_PATH.test(where) ? [commit, where] : [null, null];
+    const [knownGood, knownGoodPath] = pair(value.knownGood, value.knownGoodPath);
+    const [baseRelease, baseReleasePath] = value.mode === "custom" ? pair(value.baseRelease, value.baseReleasePath) : [null, null];
+    return { knownGood, knownGoodPath, baseRelease, baseReleasePath };
+  } catch {
+    return null;
+  }
+};
+
+const diskReaders = new Map<string, Promise<TreeReader>>();
+
+/**
+ * What the tree unpacked at `treeDir` reads, straight off disk (no git): its manifest, or for a tree before manifests,
+ * inferred from its Pi pin. A release slot never changes, so a slot's answer is kept; "app" is read each time.
+ */
+export const readerOfDir = (treeDir: string, keep = true): Promise<TreeReader> => {
+  const key = path.resolve(treeDir);
+  const cached = keep ? diskReaders.get(key) : undefined;
+  if (cached) return cached;
+  const found = (async (): Promise<TreeReader> => {
+    const read = (file: string) => readFile(path.join(key, ...file.split("/")), "utf8").catch(() => null);
+    const manifest = await read(STORAGE_FORMATS_MANIFEST_PATH);
+    if (manifest !== null) {
+      try {
+        const parsed = JSON.parse(manifest) as unknown;
+        if (isStorageFormatsManifest(parsed)) return { reader: parsed, source: "manifest" };
+      } catch {}
+    }
+    const agentPackage = await read("packages/agent/package.json");
+    if (agentPackage === null) {
+      return { reader: legacyStorageFormats({ piDurable: undefined, liveWayBack: false, schemaWayBack: false }), source: "assumed" };
+    }
+    let piDurable: string | undefined;
+    try {
+      piDurable = (JSON.parse(agentPackage) as { dependencies?: Record<string, string> }).dependencies?.["@earendil-works/pi-durable"];
+    } catch {}
+    const text = (await read("packages/agent/src/storage/pi-way-back.ts")) ?? "";
+    return {
+      reader: legacyStorageFormats({ piDurable, liveWayBack: /\bpiLiveWayBack\b/u.test(text), schemaWayBack: /\bpiWayBackStatements\b/u.test(text) }),
+      source: "legacy",
+    };
+  })();
+  if (keep) {
+    diskReaders.set(key, found);
+    found.catch(() => diskReaders.delete(key));
+  }
+  return found;
+};
+
+/**
+ * What the version slots.json names at `where` reads. A release slot is read off disk. "app" is read through git at
+ * that commit when the checkout has it (its working tree may already have moved on), else off disk.
+ */
+const readerOfSlot = async (installRoot: string, commit: string, where: string): Promise<TreeReader> => {
+  const treeDir = path.join(installRoot, ...where.split("/"));
+  if (where !== "app") return readerOfDir(treeDir);
+  const viaGit = (await commonGitDir(treeDir)) ? await readerOf(treeDir, commit).catch(() => null) : null;
+  return viaGit && viaGit.source !== "assumed" ? viaGit : readerOfDir(treeDir, false);
+};
+
 /** The probation state now. Never throws: anything unreadable on the way reads as no rollback target. */
 export const readProbation = async (appDir?: string): Promise<ProbationState> => {
   const dir = appDirOf(appDir);
   if (!dir) return NONE;
   try {
-    const common = await commonGitDir(dir);
-    if (!common) return NONE;
     const targets: ProbationState["targets"] = [];
     const readers: StorageFormatsManifest[] = [];
-    for (const ref of TARGET_REFS) {
-      const commit = await readRef(common, ref);
+    let slotsKnownGood: string | null = null;
+    const root = await installRootOf(dir);
+    const slots = root ? await readSlotsTargets(root) : null;
+    if (root && slots) {
+      for (const [name, commit, where] of [
+        [SLOTS_KNOWN_GOOD, slots.knownGood, slots.knownGoodPath],
+        [SLOTS_BASE_RELEASE, slots.baseRelease, slots.baseReleasePath],
+      ] as const) {
+        if (!commit || !where) continue;
+        const found = await readerOfSlot(root, commit, where);
+        targets.push({ ref: name, commit, source: found.source });
+        readers.push(found.reader);
+        if (name === SLOTS_KNOWN_GOOD) slotsKnownGood = commit;
+      }
+    }
+    const common = await commonGitDir(dir);
+    for (const ref of common ? TARGET_REFS : []) {
+      const commit = await readRef(common!, ref);
       if (!commit) continue;
       const found = await readerOf(dir, commit);
       targets.push({ ref, commit, source: found.source });
@@ -232,7 +345,8 @@ export const readProbation = async (appDir?: string): Promise<ProbationState> =>
     }
     if (targets.length === 0) return NONE;
     const source = SURENESS[Math.max(...targets.map((target) => SURENESS.indexOf(target.source)))]!;
-    return { knownGood: targets.find((target) => target.ref === KNOWN_GOOD_REF)?.commit ?? null, targets, reader: narrowestReader(readers), source };
+    const knownGood = slotsKnownGood ?? targets.find((target) => target.ref === KNOWN_GOOD_REF)?.commit ?? null;
+    return { knownGood, targets, reader: narrowestReader(readers), source };
   } catch {
     return NONE;
   }
@@ -243,7 +357,7 @@ export const describeProbation = (state: ProbationState): string => {
   const held = heldFormats(state);
   const targets = state.targets
     .filter((target, index) => index === 0 || target.commit !== state.targets[0]!.commit)
-    .map((target) => `${target.ref.slice("refs/stella/".length)}=${target.commit.slice(0, 12)}`)
+    .map((target) => `${target.ref.startsWith("refs/stella/") ? target.ref.slice("refs/stella/".length) : target.ref}=${target.commit.slice(0, 12)}`)
     .join(" ");
   return `${targets} reader=${state.source} ${held.length ? `held=${held.join(",")}` : "held=none"}`;
 };
@@ -283,6 +397,17 @@ export const watchProbation = (
   };
   void (async () => {
     await check();
+    // slots.json is replaced by rename, so its folder is watched: probation lifts the moment the supervisor promotes.
+    const root = await installRootOf(dir);
+    if (!stopped && root) {
+      try {
+        const watcher = watch(root, { persistent: false }, (_event, name) => {
+          if (!name || name === SLOTS_FILE) void check();
+        });
+        watcher.on("error", () => {});
+        watchers.push(watcher);
+      } catch {}
+    }
     const common = await commonGitDir(dir);
     if (stopped || !common) return;
     for (const target of [path.join(common, "refs", "stella"), common]) {

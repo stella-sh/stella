@@ -3,7 +3,7 @@ import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
@@ -492,6 +492,11 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     hostSwapHooks.uiBridge = {
       async apply(paths) {
         const ok = await swapForUpdate(paths);
+        return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
+      },
+      async applyRelease(slotDir) {
+        ui.useRelease(join(slotDir, "packages", "desktop-rune", ".cache", "ui"));
+        const ok = await applySwap(`release ${basename(slotDir).slice(0, 12)}`, now());
         return ok ? { mode: "swap", swaps: swapN } : { mode: "failed", error: store.get().error ?? "swap failed", reloaded: false };
       },
       async quietFor() { return now() - lastInput; },

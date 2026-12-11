@@ -11,7 +11,11 @@ import {
 export type MainCatalog = Record<string, unknown>;
 export type MainTranslateParams = Record<string, string | number>;
 
+/** The app folder an in-place swap to another release slot brought the interface from (its words come from there). */
+let swappedAppDir: string | null = null;
+
 const catalogDirCandidates = (): string[] => [
+  ...(swappedAppDir ? [path.join(swappedAppDir, "packages", "desktop-rune", "ui", "shared", "i18n", "locales")] : []),
   path.resolve(import.meta.dirname, "..", "..", "ui", "shared", "i18n", "locales"),
 ];
 
@@ -176,7 +180,8 @@ export const onMainLocaleChanged = (
  * the interface's folder), and main's notifications, menus and tray should say what the swapped window says. Locale
  * listeners run so what main already built in words is rebuilt.
  */
-export const reloadMainCatalogs = (): void => {
+export const reloadMainCatalogs = (fromAppDir?: string): void => {
+  if (fromAppDir) swappedAppDir = fromAppDir;
   catalogCache.clear();
   for (const listener of localeListeners) {
     try {

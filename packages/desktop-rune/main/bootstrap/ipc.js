@@ -72,6 +72,8 @@ import { createAppSourceApi } from "../api/app-source.js";
 import { createBackendLiveApi } from "../api/backend-live.js";
 import { createSelfHostApi } from "../api/self-host.js";
 import { AppSourceService } from "../services/app-source/app-source-service.js";
+import { resolveInstallLayout } from "../services/app-source/release-updater.js";
+import { resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release";
 import { noteRelaunchWindow, UpdateTransition } from "../services/app-source/update-transition.js";
 import { t } from "../services/i18n-service.js";
 import { buildAndUploadWebRenderer } from "../services/app-source/web-renderer.js";
@@ -538,8 +540,13 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         state.updateTransition = updateTransition;
         state.processRuntime.registerCleanup("before-quit", "update-hold", () => updateTransition.finishHold());
         const systemIdle = createSystemIdle((event, data) => getMainLogger()?.process(event, data));
+        // Stella may run from an immutable release slot (#105): app-source works in the editable checkout behind it.
+        const runningAppDir = state.stellaAppDir ?? config.stellaAppDir;
+        const installLayout = resolveInstallLayout(runningAppDir, resolveSourceAppDir(runningAppDir));
         const appSourceService = new AppSourceService({
-            stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+            stellaAppDir: installLayout.sourceAppDir,
+            installLayout,
+            applyRelease: (slotDir) => state.rendererSource?.applyRelease(slotDir),
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
@@ -676,7 +683,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         if (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")) {
             const updateOutcomes = new UpdateOutcomes({
                 stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
-                stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+                stellaAppDir: installLayout.sourceAppDir,
                 updateWait: () => appSourceService.updateWait(),
                 settled: () => appSourceService.updateSettled(),
                 allowed: () => services.anonymousCounts?.allowed() ?? false,

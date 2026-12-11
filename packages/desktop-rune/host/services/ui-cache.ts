@@ -44,8 +44,8 @@ export function uiCacheKey(spec: UiCacheSpec): string {
   return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec) });
 }
 
-export async function validUiCache(): Promise<{ file: string; key: string } | null> {
-  const build = await currentBuild(UI_CACHE_DIR);
+export async function validUiCache(dir: string = UI_CACHE_DIR): Promise<{ file: string; key: string } | null> {
+  const build = await currentBuild(dir);
   if (!build || !(await stampOf(build.file)) || !(await stampOf(`${build.file}.jsc`))) return null;
   return { file: build.file, key: build.key };
 }

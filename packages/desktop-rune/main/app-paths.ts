@@ -1,5 +1,5 @@
 import path from "node:path";
-import { resolveSourceAppDir } from "../../node-shared/shared/prebuilt-release.js";
+import { resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release";
 
 /** The app folder Stella runs from: a release slot (`<root>/releases/<commit>`) or a source checkout. Its assets, boot bundles and helpers load from here. */
 export const RUNNING_APP_DIR = path.resolve(import.meta.dirname, "..", "..", "..");

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { BUILTIN_MERGE_CONFIG, git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   isKernelSourcePath,
@@ -123,16 +125,41 @@ async function hasRequiresRestartMarker(
   return { ok: true, found: false };
 }
 
+/** hasRequiresRestartMarker for two unpacked trees: a line with the marker in `to`'s copy that `from`'s doesn't have. */
+async function addsRequiresRestartMarkerInTrees(
+  fromDir: string,
+  toDir: string,
+  paths: string[],
+): Promise<{ ok: true; found: boolean } | { ok: false; reason: string }> {
+  const lines = async (dir: string, file: string) =>
+    (await readFile(path.join(dir, ...file.split("/")), "utf8").catch(() => ""))
+      .split("\n")
+      .filter((line) => line.includes(REQUIRES_RESTART_MARKER));
+  for (const file of paths) {
+    const [before, after] = await Promise.all([lines(fromDir, file), lines(toDir, file)]);
+    const had = new Set(before);
+    if (after.some((line) => !had.has(line))) return { ok: true, found: true };
+  }
+  return { ok: true, found: false };
+}
+
 export async function classifyChangeSet(
   cwd: string,
   from: string,
   to: string,
   paths: string[],
   signal?: AbortSignal,
-  options?: { canonical?: boolean },
+  options?: {
+    canonical?: boolean;
+    /**
+     * Two unpacked trees to read instead of git (release slots, which have no .git): `from`'s host-loaded files are
+     * walked in trees.from, and the restart marker is looked for in the files themselves.
+     */
+    trees?: { from: string; to: string };
+  },
 ): Promise<ChangeSetClassification> {
   const cacheablePair = Boolean(options?.canonical) && FULL_SHA_RE.test(from) && FULL_SHA_RE.test(to);
-  const cacheKey = cacheablePair ? `${cwd}\0${from}\0${to}` : "";
+  const cacheKey = cacheablePair ? `${options?.trees ? `${options.trees.from}\0${options.trees.to}` : cwd}\0${from}\0${to}` : "";
   if (cacheKey) {
     const cached = changeSetCache.get(cacheKey);
     if (cached) return cached;
@@ -165,13 +192,15 @@ export async function classifyChangeSet(
   // its old copy while the window runs the new one.
   let hostLoaded: Set<string>;
   try {
-    hostLoaded = await hostLoadedPathsAt(cwd, from);
+    hostLoaded = await hostLoadedPathsAt(options?.trees?.from ?? cwd, from);
   } catch (error) {
     return restart(`Could not list the files the host loads: ${error instanceof Error ? error.message : String(error)}`, true);
   }
   const shared = paths.find((file) => hostLoaded.has(normalizeRepoPath(file)));
   if (shared) return remember(restart(`${shared} is also loaded by the host`));
-  const marker = await hasRequiresRestartMarker(cwd, from, to, paths, signal);
+  const marker = options?.trees
+    ? await addsRequiresRestartMarkerInTrees(options.trees.from, options.trees.to, paths)
+    : await hasRequiresRestartMarker(cwd, from, to, paths, signal);
   if (!marker.ok) return restart(`Could not inspect diff for restart markers: ${marker.reason}`, true);
   if (marker.found) return remember(restart("requires-restart-marker"));
   return remember(swap);

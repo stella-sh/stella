@@ -148,6 +148,8 @@ export const launcherVault = {
   turn: false,
   turnProbe: null as (() => Promise<boolean>) | null,
   turnTimer: null as ReturnType<typeof setTimeout> | null,
+  /** Set when startup failed for good (reportLauncherStartupFailed): the status file then says phase "failed". */
+  startupError: null as string | null,
   exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
@@ -1366,6 +1368,12 @@ export type KernelUiSwapBridge = {
   >;
   quietFor(): Promise<number | null>;
   setWatcherPaused?(paused: boolean): void;
+  /** Swaps in the interface build of the finished release unpacked at `slotDir` (an in-place update between slots). */
+  applyRelease?(slotDir: string): Promise<
+    | { mode: "swap"; swaps: number }
+    | { mode: "reload"; reason?: string }
+    | { mode: "failed"; error: string; reloaded: boolean }
+  >;
 };
 
 export const hostSwapHooks = {

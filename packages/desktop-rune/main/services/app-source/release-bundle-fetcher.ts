@@ -8,7 +8,9 @@ import {
   type AppBundleReleaseStatement,
   type AppReleasePublicKey,
 } from "@stella/contracts/app-release";
+import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
+import { PREBUILT_RELEASE_MARKER } from "@stella/node-shared/shared/prebuilt-release";
 import { classifyInstallCustomization } from "./customization-classifier.js";
 import { raiseReleaseFloor, readReleaseState, type ReleaseState } from "./release-signature.js";
 import { isReleaseCommit, releasesDirOf, releaseSlotDir, releaseSlotPath, type ReleaseSlotPath } from "./release-slots.js";
@@ -239,6 +241,8 @@ const tarBinary = () =>
 const runQuiet = (file: string, args: string[], cwd?: string, signal?: AbortSignal) =>
   new Promise<{ code: number; stderr: string }>((resolve) => {
     const child = spawn(file, args, { cwd, stdio: ["ignore", "ignore", "pipe"], windowsHide: true, env: { ...process.env, COPYFILE_DISABLE: "1" }, ...(signal ? { signal } : {}) });
+    // tar, ditto, unzip, bsdtar: ended with the prepare that started them when it runs out of time (child-scope.ts).
+    noteChild(child.pid, child);
     let stderr = "";
     child.stderr?.on("data", (chunk) => {
       stderr = (stderr + String(chunk)).slice(-2000);
@@ -246,6 +250,40 @@ const runQuiet = (file: string, args: string[], cwd?: string, signal?: AbortSign
     child.once("error", (error) => resolve({ code: -1, stderr: error.message }));
     child.once("close", (code) => resolve({ code: code ?? -1, stderr }));
   });
+
+/**
+ * A Windows build can't carry the workspace links between its packages (Windows' tar makes no symlinks without
+ * Developer Mode), so build-app-bundle.mjs names them in the release marker's `links` ({ path, target }, both
+ * relative and POSIX; target relative to the link's folder) and they are made here as directory junctions, which need
+ * no privilege. Elsewhere the archive carries them as symlinks and this does nothing. A link that would leave the
+ * release is refused.
+ */
+export const makeReleaseLinks = async (slotDir: string, into: string = slotDir, platform: string = process.platform): Promise<number> => {
+  if (platform !== "win32") return 0;
+  let links: unknown;
+  try {
+    links = (JSON.parse(await fs.readFile(path.join(slotDir, PREBUILT_RELEASE_MARKER), "utf8")) as { links?: unknown }).links;
+  } catch {
+    return 0;
+  }
+  if (!Array.isArray(links)) return 0;
+  const root = path.resolve(into);
+  const inside = (file: string) => file === root || file.startsWith(`${root}${path.sep}`);
+  let made = 0;
+  for (const entry of links as Array<{ path?: unknown; target?: unknown }>) {
+    if (typeof entry?.path !== "string" || typeof entry.target !== "string") continue;
+    const fullLink = path.resolve(root, ...entry.path.split("/"));
+    const target = path.resolve(path.dirname(fullLink), ...entry.target.split("/"));
+    if (!inside(fullLink) || !inside(target) || fullLink === root) throw new PrebuiltReleaseError("incomplete", `the link ${entry.path} leaves the release`);
+    const there = await fs.lstat(fullLink).catch(() => null);
+    if (there?.isSymbolicLink()) await fs.rm(fullLink, { force: true });
+    else if (there) continue;
+    await fs.mkdir(path.dirname(fullLink), { recursive: true });
+    await fs.symlink(target, fullLink, "junction");
+    made += 1;
+  }
+  return made;
+};
 
 /** What a slot must hold to start: the Rune host and its prebuilt boot bundles. */
 export const slotProblem = async (slotDir: string): Promise<string | null> => {
@@ -279,6 +317,8 @@ const escapingLink = async (slotDir: string, relative = ""): Promise<string | nu
   }
   return null;
 };
+
+export const readSlotMark = (slotDir: string): Promise<SlotMark | null> => readMark(slotDir);
 
 const readMark = async (slotDir: string): Promise<SlotMark | null> => {
   try {
@@ -429,6 +469,22 @@ const resolveUrl = (raw: string | undefined, file: string | undefined, manifestU
   return new URL(file, manifestUrl).href;
 };
 
+export type DiscoveredRelease = { commit: string; tree: string; generation: number; keyId: string; platform: BundlePlatform };
+
+/**
+ * The release a channel offers now (the moving tip manifest, or one commit's), signature and ratchet checked, without
+ * downloading anything else: what an update check needs. Nothing here reads the install's git.
+ */
+export const discoverPrebuiltRelease = async (options: FetchPrebuiltOptions): Promise<DiscoveredRelease> => {
+  const platform = options.platform ?? currentBundlePlatform();
+  if (!platform) throw new PrebuiltReleaseError("no-platform", `no Stella build for ${process.platform}-${process.arch}`);
+  const manifestUrl = bundleManifestUrl({ baseUrl: options.baseUrl, namespace: options.namespace, branch: options.branch, commit: options.commit });
+  const manifest = await fetchManifest(manifestUrl, options.allowLocalBaseUrl === true, options.signal);
+  if (!manifest.platforms?.[platform]) throw new PrebuiltReleaseError("no-platform", `${manifest.commit!.slice(0, 12)} has no ${platform} build`);
+  const verified = await verifyManifest(manifest, options, platform);
+  return { commit: manifest.commit!, tree: verified.statement.tree, generation: verified.statement.source.issuedAt, keyId: verified.keyId, platform };
+};
+
 /** Downloads, verifies and unpacks a signed prebuilt release into <installRoot>/releases/<commit> (see the top of the file). */
 export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions): Promise<StagedPrebuiltRelease> => {
   const { installRoot, namespace, branch, signal, log } = options;
@@ -480,6 +536,8 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
       await fs.mkdir(staging, { recursive: true });
       const unpacked = await runQuiet(tarBinary(), ["-xzf", archive, "-C", staging], undefined, signal);
       if (unpacked.code !== 0) throw new PrebuiltReleaseError("unpack", `tar exited ${unpacked.code}: ${unpacked.stderr.trim().slice(-300)}`);
+      const linked = await makeReleaseLinks(staging);
+      if (linked > 0) log?.("app-source.prebuilt-links", { commit: commit.slice(0, 12), links: linked });
       const problem = (await slotProblem(staging)) ?? (await escapingLink(staging));
       if (problem) throw new PrebuiltReleaseError("incomplete", `the ${platform} build of ${commit.slice(0, 12)}: ${problem}`);
       const mark: SlotMark = { commit, platform, sha256, bytes: entry.bytes, tree: statement.tree, generation, at: Date.now() };
@@ -637,7 +695,17 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
   const changed = status ? new Set(status.map((token) => token.slice(3))) : null;
   const tracked = hasGit ? await gitLines(sourceAppDir, ["ls-files", "-z"]) : null;
 
-  const files = (await walkFiles(slotDir)).filter((file) => file !== SLOT_MARK);
+  // The checkout is never a release slot: the slot's markers stay out of it (with the prebuilt marker there it would
+  // read as an immutable slot and stop rebuilding its boot bundles after a draft), and an older mirror's is removed.
+  await fs.rm(path.join(sourceAppDir, PREBUILT_RELEASE_MARKER), { force: true }).catch(() => undefined);
+  const junctions = process.platform === "win32";
+  const files: string[] = [];
+  for (const file of await walkFiles(slotDir)) {
+    if (file === SLOT_MARK || file === PREBUILT_RELEASE_MARKER) continue;
+    // Windows: the slot's workspace links are junctions to its own folders; the checkout gets its own (below).
+    if (junctions && (await fs.lstat(path.join(slotDir, file)).then((stat) => stat.isSymbolicLink(), () => false))) continue;
+    files.push(file);
+  }
   const inSlot = new Set(files);
   const keptPackages = new Set<string>();
   const toWrite: string[] = [];
@@ -711,6 +779,7 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
     if (await fs.rm(path.join(sourceAppDir, file), { force: true }).then(() => true, () => false)) result.removed += 1;
   }
   result.keptPackages = keptPackages.size;
+  if (junctions) await makeReleaseLinks(slotDir, sourceAppDir);
 
   if (hasGit && status !== null) {
     try {
