@@ -170,6 +170,16 @@ def respawn(state):
     penv.update(env)
     penv["STELLA_RUNE_T0"] = str(int(time.time() * 1000))
     argv = [a.replace(first_target, target) for a in argv]
+    # The jail's writable overlay layers (home-jail/<n>/upper|work) can still be held by the run before (a runtime kept
+    # across the restart lives in its jail): each generation gets its own.
+    fresh = []
+    for a in argv:
+        parent, leaf = os.path.split(a)
+        if "/home-jail/" in a and leaf in ("upper", "work"):
+            a = os.path.join(f"{parent}-g{gen}", leaf)
+            os.makedirs(a, exist_ok=True)
+        fresh.append(a)
+    argv = fresh
     log = open(os.path.join(run_dir, f"engine-{gen}.log"), "ab")
 
     note("spawn", gen=gen, path=state["activePath"], active=state["active"][:12], via="respawn")

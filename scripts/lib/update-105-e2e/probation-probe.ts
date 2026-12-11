@@ -1,6 +1,7 @@
 // Proof (c): storage probation read from inside a release slot (no .git), off slots.json, with no git process.
 //   bun scripts/lib/update-105-e2e/probation-probe.ts <root> <slot commit> <promote-to commit>
-// Loads probation.ts from <root>/releases/<slot commit> itself, counts child processes, prints the state, then
+// Runs probation.ts (this checkout's, the slot's own copy compiled into its host bytecode can't load alone: no
+// node_modules) with STELLA_APP_DIR on <root>/releases/<slot commit>, counts child processes, prints the state, then
 // promotes knownGood (as the supervisor does, through release-slots.ts's writer) and reports how long the watch took
 // to see probation lift.
 import childProcess from "node:child_process";
@@ -20,7 +21,7 @@ for (const name of ["spawn", "execFile", "exec", "spawnSync", "execFileSync", "e
 }
 process.env.STELLA_APP_DIR = slot;
 process.env.STELLA_APP_ROOT = root;
-const probation = await import(path.join(slot, "packages/node-shared/storage-formats/probation.ts"));
+const probation = await import(path.join(process.cwd(), "packages/node-shared/storage-formats/probation.ts"));
 const slots = await import(path.join(process.cwd(), "packages/desktop-rune/main/services/app-source/release-slots.ts"));
 console.log(`slot ${slot}: .git ${existsSync(path.join(slot, ".git")) ? "present" : "absent"}`);
 const before = await probation.readProbation();
