@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Repacks the PortableGit the Windows launcher pins (kGitAssets in
-// launcher/windows/stella-launcher.cpp) as a .tar.zst on dl.stella.sh, which the launcher
+// Repacks the PortableGit the Windows launcher pins (GIT_ASSETS under cfg(windows) in
+// launcher/supervisor/src/git_runtime.rs) as a .tar.zst on dl.stella.sh, which the launcher
 // unpacks with Windows' own tar.exe before falling back to the official self-extractor.
 //
 // Why: files written by tar.exe are scanned by Defender when first read rather than as they
@@ -63,10 +63,10 @@ const DROPPED = [
 ];
 const dropped = (relative) => DROPPED.some((entry) => relative === entry || relative.startsWith(`${entry}/`));
 
-const source = fs.readFileSync(path.join(root, "launcher", "windows", "stella-launcher.cpp"), "utf8");
-const block = source.match(/static const Asset kGitAssets\[\] = \{([\s\S]*?)\n\};/)?.[1] ?? fail("No kGitAssets in the Windows launcher.");
-const pins = [...block.matchAll(/\{"(x64|arm64)",\s*"(https:[^"]+)",\s*"([0-9a-f]{64})"/g)].map(([, arch, url, sha256]) => ({ arch, url, sha256 }));
-if (pins.length === 0) fail("Could not read kGitAssets.");
+const source = fs.readFileSync(path.join(root, "launcher", "supervisor", "src", "git_runtime.rs"), "utf8");
+const block = source.match(/#\[cfg\(windows\)\]\npub const GIT_ASSETS: &\[Asset\] = &\[([\s\S]*?)\n\];/)?.[1] ?? fail("No Windows GIT_ASSETS in launcher/supervisor/src/git_runtime.rs.");
+const pins = [...block.matchAll(/key: "(x64|arm64)", url: "(https:[^"]+)", sha256: "([0-9a-f]{64})"/g)].map(([, arch, url, sha256]) => ({ arch, url, sha256 }));
+if (pins.length === 0) fail("Could not read GIT_ASSETS.");
 const wantedArch = option("arch", "all");
 const targets = pins.filter((pin) => wantedArch === "all" || pin.arch === wantedArch);
 if (targets.length === 0) fail(`No PortableGit pinned for ${wantedArch}.`);
@@ -180,5 +180,5 @@ for (const pin of targets) {
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
-log("kGitArchives entries for launcher/windows/stella-launcher.cpp:");
-for (const entry of entries) console.log(`    {"${entry.arch}", "${entry.url}",\n     "${entry.sha256}", nullptr},`);
+log("GIT_ARCHIVES entries for launcher/supervisor/src/git_runtime.rs:");
+for (const entry of entries) console.log(`    Asset { key: "${entry.arch}", url: "${entry.url}", sha256: "${entry.sha256}" },`);

@@ -1,16 +1,13 @@
 #!/bin/bash
+# Builds the Linux launcher (launcher/supervisor, the one Rust supervisor all three OSes share) into
+# build/stella-launcher. Release builds run it inside packages/desktop-rune/engine/linux-build (Ubuntu 22.04,
+# the glibc floor); a host build works the same way for local checks.
 set -euo pipefail
 cd "$(dirname "$0")"
 mkdir -p build
-defaults=()
-if [ -n "${STELLA_BACKEND_URL:-}" ]; then defaults+=("-DDEFAULT_BACKEND_URL=\"$STELLA_BACKEND_URL\""); fi
-if [ -n "${STELLA_RELEASES_URL:-}" ]; then defaults+=("-DRELEASES_URL=\"${STELLA_RELEASES_URL%/}\""); fi
-if [ -n "${STELLA_LINUX_UPDATE_PUBLIC_KEY:-}" ]; then
-  if ! [[ "$STELLA_LINUX_UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
-    echo "STELLA_LINUX_UPDATE_PUBLIC_KEY must be the base64 of a raw 32-byte Ed25519 key" >&2
-    exit 1
-  fi
-  defaults+=("-DUPDATE_PUBLIC_KEY=\"$STELLA_LINUX_UPDATE_PUBLIC_KEY\"")
+if [ -n "${STELLA_LINUX_UPDATE_PUBLIC_KEY:-}" ] && ! [[ "$STELLA_LINUX_UPDATE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]{43}=$ ]]; then
+  echo "STELLA_LINUX_UPDATE_PUBLIC_KEY must be the base64 of a raw 32-byte Ed25519 key" >&2
+  exit 1
 fi
 if [ -n "${STELLA_LAUNCHER_RELEASE_PUBLIC_KEY:-}" ]; then
   if [ "${#STELLA_LAUNCHER_RELEASE_PUBLIC_KEY}" -ne 2648 ] || ! [[ "$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY" =~ ^[A-Za-z0-9+/]+==$ ]]; then
@@ -22,7 +19,6 @@ if [ -n "${STELLA_LAUNCHER_RELEASE_PUBLIC_KEY:-}" ]; then
     echo "STELLA_LAUNCHER_RELEASE_PUBLIC_KEY's Ed25519 half must be STELLA_LINUX_UPDATE_PUBLIC_KEY" >&2
     exit 1
   fi
-  defaults+=("-DRELEASE_PUBLIC_KEY=\"$STELLA_LAUNCHER_RELEASE_PUBLIC_KEY\"")
 fi
 if [ -n "${STELLA_APP_RELEASE_PUBLIC_KEY:-}" ]; then
   app_key_id="${STELLA_APP_RELEASE_PUBLIC_KEY%%:*}" app_key="${STELLA_APP_RELEASE_PUBLIC_KEY#*:}"
@@ -31,14 +27,18 @@ if [ -n "${STELLA_APP_RELEASE_PUBLIC_KEY:-}" ]; then
     echo "STELLA_APP_RELEASE_PUBLIC_KEY must be <keyId>:<base64 of a 1984-byte ed25519+mldsa65 public key>" >&2
     exit 1
   fi
-  defaults+=("-DAPP_RELEASE_PUBLIC_KEY=\"$STELLA_APP_RELEASE_PUBLIC_KEY\"")
 fi
-cc -O2 -g0 -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
-  -DLAUNCHER_FONTS="\"$(cd ../common/fonts && pwd)\"" \
-  -DLAUNCHER_VERSION="${STELLA_LAUNCHER_VERSION:-0}" \
-  -DLAUNCHER_PUBLISHED="${STELLA_LAUNCHER_PUBLISHED:-0}" \
-  ${defaults[@]+"${defaults[@]}"} \
-  -o build/stella-launcher stella-launcher.c ../common/launcher_ui.c ../common/source_keeper.c \
-  ../common/app_release.c ../common/pq/stella_pq.c ../common/pq/monocypher/monocypher.c ../common/pq/monocypher/monocypher-ed25519.c \
-  $(pkg-config --cflags --libs gtk+-3.0 pangocairo pangoft2 fontconfig libcrypto) $(pkg-config --cflags libsecret-1) -ldl -lm -pthread
+# build.rs bakes STELLA_LAUNCHER_VERSION, STELLA_LAUNCHER_PUBLISHED, STELLA_BACKEND_URL, STELLA_RELEASES_URL and the
+# keys above in. The binary's path comes from cargo itself, wherever its target directory is.
+exe="$(cargo build --release --locked --manifest-path ../supervisor/Cargo.toml --message-format=json-render-diagnostics |
+  python3 -I -c 'import json, sys
+exe = ""
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("reason") == "compiler-artifact" and m.get("target", {}).get("name") == "stella-launcher" and m.get("executable"):
+        exe = m["executable"]
+print(exe)')"
+[ -n "$exe" ] && [ -x "$exe" ] || { echo "cargo built no stella-launcher" >&2; exit 1; }
+cp -f "$exe" build/stella-launcher.tmp
+mv -f build/stella-launcher.tmp build/stella-launcher
 echo "Built $(pwd)/build/stella-launcher"

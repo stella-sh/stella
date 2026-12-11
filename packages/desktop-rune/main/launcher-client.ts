@@ -38,9 +38,15 @@ type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket |
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
+/** Windows: the launcher's named pipe, dialled again for the life of the run. */
 const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
+/** STELLA_LAUNCHER_SPAWN_GEN as the supervisor gave it to this spawn (a positive integer; the Rust supervisor reads it back as a number). */
+const spawnGen = (): number | undefined => {
+  const gen = Number(process.env.STELLA_LAUNCHER_SPAWN_GEN);
+  return Number.isSafeInteger(gen) && gen > 0 ? gen : undefined;
+};
 const statusFile = (): string | null => process.env.STELLA_LAUNCHER_STATUS_FILE?.trim() || null;
-/** macOS and Linux: where the launcher listens for the host again after the fd-3 channel is lost. */
+/** macOS and Linux: where the launcher (C or the Rust supervisor) listens for the host again after the fd-3 channel is lost. */
 const launcherSocket = (): string | null =>
   process.platform === "win32" ? null : process.env.STELLA_LAUNCHER_SOCKET?.trim() || null;
 
@@ -82,7 +88,7 @@ const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
  *     "phase": "host-connected" | "window-painted" | "ready" | "failed",   // furthest startup phase, never goes back
  *     "channel": string,      // "connecting" | "connected" | "closed" | "<errno code>: <message>"
  *     "turn": boolean,        // a reply was running at the last look (checked every 5 s until the window painted)
- *     "spawnGen"?: string,    // STELLA_LAUNCHER_SPAWN_GEN as the supervisor gave it to this spawn: a record from another
+ *     "spawnGen"?: number,    // STELLA_LAUNCHER_SPAWN_GEN as the supervisor gave it to this spawn: a record from another
  *                             // spawn (an orphan host, a file that couldn't be deleted) is never taken for this one
  *     "error"?: string,       // with phase "failed": startup failed for good after the window painted (a dead runtime),
  *                             // so the supervisor recovers instead of waiting on a painted window
@@ -91,8 +97,6 @@ const reportStartupPhase = (phase: "host-connected" | "window-painted") => {
  * host-connected = one more ready timeout; nothing = not started (restart the same version once, then go back).
  * Fields may be added; existing ones keep their meaning.
  */
-const spawnGen = (): string | undefined => process.env.STELLA_LAUNCHER_SPAWN_GEN?.trim() || undefined;
-
 const writeStatus = () => {
   const file = statusFile();
   if (!file || (!launcherVault.phase && !launcherVault.startupError)) return;
