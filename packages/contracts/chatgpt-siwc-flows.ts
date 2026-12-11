@@ -2,6 +2,7 @@ import { serverNow } from "./server-clock.js";
 import {
   CHATGPT_SIWC,
   ChatGptError,
+  chatGptCodeExchangeErrorFrom,
   chatGptErrorFrom,
   chatGptTokenSet,
   hasChatGptPlanUsage,
@@ -120,7 +121,11 @@ const postForm = async (
     body: new URLSearchParams(body).toString(),
   });
   const json = await readJson(response);
-  if (!response.ok) throw chatGptErrorFrom(json, response.status);
+  if (!response.ok) {
+    throw body.grant_type === "authorization_code"
+      ? chatGptCodeExchangeErrorFrom(json, response.status)
+      : chatGptErrorFrom(json, response.status);
+  }
   if (!json || typeof json !== "object") {
     throw new ChatGptError("invalid_token_response", "ChatGPT returned an unexpected response. Try again.", true);
   }

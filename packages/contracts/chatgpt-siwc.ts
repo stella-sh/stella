@@ -146,6 +146,18 @@ export const CHATGPT_UNUSABLE_REFRESH_CODES: ReadonlySet<string> = new Set([
   "refresh_token_reused",
 ]);
 
+/**
+ * ChatGPT refused a sign-in's authorization code at the token exchange (a bare `invalid_grant`). ChatGPT registered
+ * Stella before refusing, so nothing that was signed in has ended: it's what ChatGPT does for an account whose plan
+ * can't be shared, and signing in to that same registration again shows ChatGPT's own reason. A refused refresh
+ * token on a connected account keeps `chatGptErrorFrom`'s "sign-in has ended".
+ */
+export const CHATGPT_CODE_REFUSED_CODE = "authorization_code_refused";
+
+/** Same words as the phones' `chatgptNotAccepted` string, so clients that show the server's text read alike. */
+export const CHATGPT_CODE_REFUSED_MESSAGE =
+  "ChatGPT didn't finish connecting. Start again. If ChatGPT then says a required permission is unavailable, this account's ChatGPT plan can't be used in Stella.";
+
 const ERROR_MESSAGES: Record<string, string> = {
   subscription_sharing_user_not_eligible:
     "ChatGPT plan usage isn't available for this ChatGPT account or workspace.",
@@ -219,6 +231,14 @@ export const chatGptErrorFrom = (body: unknown, status?: number): ChatGptError =
     return new ChatGptError(code, message ?? "Too many ChatGPT requests. Wait a moment and try again.", true, status);
   }
   return new ChatGptError(code, message ?? "ChatGPT couldn't complete this request.", false, status);
+};
+
+/** The token endpoint's refusal of an authorization code (a sign-in being finished, not a saved one renewed). */
+export const chatGptCodeExchangeErrorFrom = (body: unknown, status?: number): ChatGptError => {
+  const code = chatGptErrorCode(body);
+  return code && CHATGPT_UNUSABLE_REFRESH_CODES.has(code)
+    ? new ChatGptError(CHATGPT_CODE_REFUSED_CODE, CHATGPT_CODE_REFUSED_MESSAGE, false, status)
+    : chatGptErrorFrom(body, status);
 };
 
 export type ChatGptCallback = {

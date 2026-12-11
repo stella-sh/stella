@@ -17,6 +17,7 @@ import {
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { cloudSandboxAccess } from "./billing.js";
 import {
+  CHATGPT_CODE_REFUSED_CODE,
   CHATGPT_SIWC,
   CHATGPT_UNUSABLE_REFRESH_CODES,
   ChatGptError,
@@ -40,6 +41,7 @@ import {
   revokeChatGptRefreshToken,
 } from "@stella/contracts/chatgpt-siwc-flows";
 import {
+  CHATGPT_CODE_REFUSED_REASON,
   ENGINE_PROVIDERS,
   type ChatGptSharedRegistration,
   type ClaudeLoginPlace,
@@ -211,6 +213,24 @@ export const ENGINE_CLI_LOGINS_MIGRATION = {
     `INSERT OR IGNORE INTO engine_chatgpt_registrations (client_id, email, name, updated_at)
        SELECT identity, email, name, updated_at FROM engine_accounts
        WHERE provider = 'chatgpt' AND identity IS NOT NULL`,
+  ],
+};
+
+/**
+ * Connects used to save a "Sign in again" ChatGPT account before exchanging the code, and kept it when ChatGPT
+ * refused the code. Such a row never connected: no plan_usage (every finished connect sets it), email or name.
+ * Keep its registration (startConnect `clientId` signs in to it) and drop the row.
+ */
+export const ENGINE_CHATGPT_CONNECT_PLACEHOLDERS_MIGRATION = {
+  id: "engines.15-chatgpt-connect-placeholders",
+  statements: [
+    `INSERT OR IGNORE INTO engine_chatgpt_registrations (client_id, email, name, updated_at)
+       SELECT identity, NULL, NULL, updated_at FROM engine_accounts
+       WHERE provider = 'chatgpt' AND status = 'reauth_required' AND plan_usage IS NULL
+         AND email IS NULL AND name IS NULL AND identity IS NOT NULL`,
+    `DELETE FROM engine_accounts
+       WHERE provider = 'chatgpt' AND status = 'reauth_required' AND plan_usage IS NULL
+         AND email IS NULL AND name IS NULL`,
   ],
 };
 
@@ -767,13 +787,12 @@ const text = (value: unknown, max = 320): string | undefined =>
 const writeAccount = (
   ctx: OwnerContext,
   provider: EngineProvider,
-  stored: { payload: string; status?: "reauth_required"; planUsage?: boolean },
+  stored: { payload: string; planUsage?: boolean },
   identity: AccountIdentity,
 ): string => {
   const now = Date.now();
-  const status = stored.status ?? null;
   const planUsage = stored.planUsage === undefined ? null : stored.planUsage ? 1 : 0;
-  const makeActive = status === null && planUsage !== 0;
+  const makeActive = planUsage !== 0;
   const existing = identity.identity
     ? ctx.db.one<{ account_id: string }>(
         "SELECT account_id FROM engine_accounts WHERE provider = ? AND identity = ?",
@@ -783,11 +802,10 @@ const writeAccount = (
     : null;
   if (existing) {
     ctx.db.run(
-      `UPDATE engine_accounts SET payload = ?, status = ?, plan_usage = ?,
+      `UPDATE engine_accounts SET payload = ?, status = NULL, plan_usage = ?,
          email = COALESCE(?, email), plan = COALESCE(?, plan), name = COALESCE(?, name),
          updated_at = ? WHERE account_id = ?`,
       stored.payload,
-      status,
       planUsage,
       identity.email ?? null,
       identity.plan ?? null,
@@ -813,7 +831,7 @@ const writeAccount = (
     identity.identity ?? null,
     identity.email ?? null,
     identity.plan ?? null,
-    status,
+    null,
     identity.name ?? null,
     planUsage,
     now,
@@ -1430,10 +1448,15 @@ const shareChatGptRegistration = (
   return null;
 };
 
+/**
+ * Registrations someone signed in with. One ChatGPT issued but never signed in on (it refused the code) has no
+ * identity to offer as "Continue as"; it stays known only so startConnect `clientId` can sign in to it again.
+ */
 const readRegistrations = (db: OwnerDbReader): ChatGptSharedRegistration[] =>
   db
     .all<{ client_id: string; email: string | null; name: string | null; updated_at: number }>(
-      "SELECT client_id, email, name, updated_at FROM engine_chatgpt_registrations ORDER BY updated_at DESC",
+      `SELECT client_id, email, name, updated_at FROM engine_chatgpt_registrations
+       WHERE email IS NOT NULL OR name IS NOT NULL ORDER BY updated_at DESC`,
     )
     .map((row) => ({
       clientId: row.client_id,
@@ -1562,7 +1585,13 @@ const startConnect = async (
     redirectUri,
     ctx.now + CONNECT_TTL_MS,
   );
-  return { connectId, authorizeUrl, redirectUri };
+  return {
+    connectId,
+    authorizeUrl,
+    redirectUri,
+    ...(saved?.accountId ? { accountId: saved.accountId } : {}),
+    ...(saved ? { clientId: saved.clientId } : {}),
+  };
 };
 
 const reauthPayload = (clientId: string, subject?: string): StoredEnginePayload => ({
@@ -1599,7 +1628,7 @@ const finishConnect = async (
   }
   ctx.db.run("DELETE FROM engine_connects WHERE connect_id = ?", args.connectId);
 
-  let accountId =
+  const savedAccountId =
     connect.account_id ??
     ctx.db.one<{ account_id: string }>(
       "SELECT account_id FROM engine_accounts WHERE provider = 'chatgpt' AND identity = ?",
@@ -1607,22 +1636,21 @@ const finishConnect = async (
     )?.account_id ??
     null;
   let expectedSubject: string | undefined;
-  if (accountId) {
-    const row = chatGptAccount(ctx.db, accountId);
+  if (savedAccountId) {
+    const row = chatGptAccount(ctx.db, savedAccountId);
     if (!row) throw new RpcError("NOT_FOUND", "That ChatGPT account isn't saved anymore.");
     expectedSubject = await decryptPayload(ctx, "chatgpt", row.payload)
       .then((payload) => payload.subject)
       .catch(() => undefined);
   } else {
-    accountId = writeAccount(
-      ctx,
-      "chatgpt",
-      {
-        payload: await encryptPayload(ctx, "chatgpt", reauthPayload(callback.clientId)),
-        status: "reauth_required",
-      },
-      { identity: callback.clientId },
-    );
+    if (accountsOf(ctx.db, "chatgpt").length >= MAX_ACCOUNTS_PER_PROVIDER) {
+      throw badRequest(
+        `You can connect up to ${MAX_ACCOUNTS_PER_PROVIDER} accounts per provider. Remove one first.`,
+      );
+    }
+    // A new registration: remember it before the exchange, so starting again (startConnect `clientId`) signs in to
+    // it rather than registering Stella again. No account is saved until ChatGPT hands over the sign-in.
+    shareRegistration(ctx, { clientId: callback.clientId });
   }
 
   let registration: ChatGptRegistration;
@@ -1635,6 +1663,9 @@ const finishConnect = async (
       ...(expectedSubject ? { expectedSubject } : {}),
     });
   } catch (error) {
+    if (error instanceof ChatGptError && error.code === CHATGPT_CODE_REFUSED_CODE) {
+      throw new RpcError("BAD_REQUEST", error.message, { reason: CHATGPT_CODE_REFUSED_REASON });
+    }
     throw chatGptRpcError(error);
   }
   const payload: StoredEnginePayload = {
@@ -1648,7 +1679,7 @@ const finishConnect = async (
       ? { earliestRefreshAt: registration.tokens.earliestRefreshAt }
       : {}),
   };
-  writeAccount(
+  const accountId = writeAccount(
     ctx,
     "chatgpt",
     {
@@ -2076,6 +2107,7 @@ export const enginesDomain = {
     ENGINE_CHATGPT_GPT_6_2_MIGRATION,
     CLAUDE_CLOUD_LOGIN_FILES_MIGRATION,
     ENGINE_CLAUDE_PROFILE_MIGRATION,
+    ENGINE_CHATGPT_CONNECT_PLACEHOLDERS_MIGRATION,
   ],
   views: {
     "engines.get": {
