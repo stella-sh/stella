@@ -4,7 +4,7 @@ set -euo pipefail
 what="${1:-}"
 profile="${2:-dist}"
 triple="${3:-}"
-case "$what" in launcher | engine) ;; *) echo "usage: [ENGINE_FEATURES=hermes] $0 engine [dist|release] [<target triple>] | launcher" >&2; exit 64 ;; esac
+case "$what" in engine) ;; *) echo "usage: [ENGINE_FEATURES=hermes] $0 engine [dist|release] [<target triple>]" >&2; exit 64 ;; esac
 case "$profile" in dist | release) ;; *) echo "bad profile: '$profile' (dist or release)" >&2; exit 64 ;; esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -61,16 +61,6 @@ check_floor() {
   fi
   echo "[linux-build] $binary needs glibc $newest (floor $GLIBC_FLOOR)"
 }
-
-if [ "$what" = launcher ]; then
-  envs=()
-  for name in STELLA_BACKEND_URL STELLA_RELEASES_URL STELLA_LINUX_UPDATE_PUBLIC_KEY STELLA_LAUNCHER_RELEASE_PUBLIC_KEY STELLA_APP_RELEASE_PUBLIC_KEY STELLA_LAUNCHER_VERSION STELLA_LAUNCHER_PUBLISHED; do
-    [ -n "${!name:-}" ] && envs+=(-e "$name")
-  done
-  run ${envs[@]+"${envs[@]}"} "$image" launcher/linux/build.sh
-  check_floor "$repo/launcher/linux/build/stella-launcher"
-  exit 0
-fi
 
 cache="${STELLA_COMPAT_CACHE:-$HOME/.cache/stella-linux-compat/$arch}"
 engine="$repo/packages/desktop-rune/engine"
