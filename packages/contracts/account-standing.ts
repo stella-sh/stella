@@ -116,9 +116,12 @@ export const stellaUsageText = (status: BillingStatus, now: number): string => {
     for (const [label, used, limit, resetsAt] of windows) {
       if (!(limit > 0)) continue;
       const share = used / limit;
-      lines.push(
-        `${label}: ${percent(share)} used, ${percent(1 - share)} left, resets ${new Date(resetsAt).toISOString()} (in ${resetIn(resetsAt, now)})`,
-      );
+      // The 5-hour window reports a past (or 0) reset while idle: it starts with the next use.
+      const reset =
+        resetsAt > now
+          ? `resets ${new Date(resetsAt).toISOString()} (in ${resetIn(resetsAt, now)})`
+          : "not started (starts with the next use)";
+      lines.push(`${label}: ${percent(share)} used, ${percent(1 - share)} left, ${reset}`);
     }
   }
   lines.push(`Credit balance: ${usd(status.credits.balanceUsd)} (spent once a window runs out)`);

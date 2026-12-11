@@ -97,6 +97,13 @@ export const isUnsupportedEngineCall = (error: unknown): boolean => {
   );
 };
 
+/**
+ * `engines.finishConnect`'s error `reason` when ChatGPT refused the pasted sign-in's code. The server keeps the
+ * registration ChatGPT issued (the pasted address's `client_id`) and saves no account; start again with
+ * `engines.startConnect({ clientId })` so ChatGPT shows, on that registration, whether the plan can be used.
+ */
+export const CHATGPT_CODE_REFUSED_REASON = "chatgpt_code_refused";
+
 export type ClaudeLocalLogin = { email: string; plan?: string; isDefault?: boolean };
 
 export type EngineCalls = {
@@ -112,7 +119,11 @@ export type EngineCalls = {
       clientId?: string;
       enablePlanUsage?: boolean;
     };
-    result: { connectId: string; authorizeUrl: string; redirectUri: string };
+    /**
+     * `accountId`/`clientId`: the saved account and the ChatGPT registration this attempt signs in to, when it
+     * signs in to one (absent for a new registration).
+     */
+    result: { connectId: string; authorizeUrl: string; redirectUri: string; accountId?: string; clientId?: string };
   };
   "engines.finishConnect": {
     args: { connectId: string; pastedInput: string };

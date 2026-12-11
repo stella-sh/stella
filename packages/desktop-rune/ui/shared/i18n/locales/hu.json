@@ -180,6 +180,7 @@
       },
       "inlineView": {
         "unfinished": "Ez a widget nem készült el.",
+        "didNotLoad": "Ez a widget nem töltődött be.",
         "unavailable": "A widgetek itt nem érhetők el.",
         "untitled": "Widget"
       },

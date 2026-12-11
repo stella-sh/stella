@@ -180,6 +180,7 @@
       },
       "inlineView": {
         "unfinished": "Αυτό το widget δεν ολοκληρώθηκε.",
+        "didNotLoad": "Αυτό το widget δεν φορτώθηκε.",
         "unavailable": "Τα widget δεν είναι διαθέσιμα εδώ.",
         "untitled": "Widget"
       },

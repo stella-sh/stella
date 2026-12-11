@@ -601,7 +601,8 @@ export const ChatTimeline = memo(function ChatTimeline({
   const shownIdsRef = useRef(shownIds);
   useLayoutEffect(() => {
     shownIdsRef.current = shownIds;
-  }, [shownIds]);
+    rowVisibility.rows(shownIds);
+  }, [shownIds, rowVisibility]);
   const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {

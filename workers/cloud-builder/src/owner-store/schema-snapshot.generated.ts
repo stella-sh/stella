@@ -152,6 +152,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["engines.11-chatgpt-gpt-6.2","488175ee20fddc95"],
     ["engines.13-claude-cloud-login-files","4ed67eb4f2a25c29"],
     ["engines.14-claude-profile","7144e81661426cd6"],
+    ["engines.15-chatgpt-connect-placeholders","a8ec7bb48bc153c3"],
     ["providers.1-init","6f7f4f807b7ce85e"],
     ["projects.1-init","0a1706a991a5e24e"],
     ["projects.2-user-repos","6fb975ff77d9df5c"],

@@ -1,16 +1,16 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ViewChild } from "@stella/views/protocol";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { fitReplyView, isCompactView } from "@stella/views/layout";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
-import { assistantBubbleSurface, fontSize, look, mix, radius, SurfaceScope, useTokens } from "../theme";
-import { useChatRowVisible } from "../chat/row-visibility";
+import { assistantBubbleSurface, fontSize, look, SurfaceScope, useTokens } from "../theme";
+import { ChatRowLastContext, useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
 import { viewStopped } from "./ViewProblemNote";
 import { useViewFront } from "./view-front";
+import { rememberedHeight, rememberedTree, rememberHeight, rememberTree } from "./inline-view-memory";
 import { viewDriveOpener } from "./view-drive-links";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 
@@ -18,16 +18,10 @@ const INLINE_MAX_H = 480;
 const UNCAPPED_H = 100_000;
 const PENDING_H = 96;
 const STALLED_MS = 15_000;
+/** How long a started block may go without drawing before it says so (with Try again) instead of holding blank space. */
+const UNDRAWN_MS = 10_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
-const LAST_TREES_MAX = 64;
 const SEALED = { sealed: true } as const;
-
-const lastTrees = new Map<string, ViewChild>();
-function rememberTree(filePath: string, tree: ViewChild): void {
-  lastTrees.delete(filePath);
-  lastTrees.set(filePath, tree);
-  if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
-}
 
 export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped, onCompact }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number, problem: { phase: string; message: string }) => void; onCompact?: (index: number, compact: boolean) => void }) {
   const t = useT();
@@ -64,18 +58,21 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   const bodyText = useMemo<ViewBodyText>(() => ({ ...surface.text, features: BUBBLE_FEATURES, color: bubbleText }), [surface.text, bubbleText]);
 
   const inViewport = useChatRowVisible();
-  const shown = useRetainedSurfaceActive() && !useSurfaceCovered() && inViewport;
-  const [activated, setActivated] = useState(() => shown || views.snapshot(filePath) !== null);
+  const surfaceShown = useRetainedSurfaceActive() && !useSurfaceCovered();
+  const shown = surfaceShown && inViewport;
+  // The newest reply starts at once: it is where the person is looking, and its row counts as on screen only after the list reports it.
+  const newest = useContext(ChatRowLastContext) && surfaceShown;
+  const [activated, setActivated] = useState(() => shown || newest || views.snapshot(filePath) !== null);
   useEffect(() => {
-    if (shown && !activated) setActivated(true);
-  }, [shown, activated]);
+    if ((shown || newest) && !activated) setActivated(true);
+  }, [shown, newest, activated]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const hold = useRef<ViewRelease | null>(null);
   useEffect(() => {
     if (!activated) return;
     const release = views.subscribe(filePath, themeRef.current, (next) => {
-      if (next.tree) rememberTree(filePath, next.tree);
+      if (next.tree) rememberTree(filePath, next.tree, themeRef.current.dark);
       setSnapshot(next);
     }, { shown: shownRef.current });
     if (!shownRef.current) release.setShown?.(false);
@@ -115,11 +112,26 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     [views, filePath],
   );
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
+  const waiting = activated && !snapshot?.tree && !snapshot?.problem;
+  const [undrawn, setUndrawn] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setUndrawn(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setUndrawn(true), UNDRAWN_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, filePath, tries]);
+  const retry = useCallback(() => {
+    setTries((n) => n + 1);
+    restart();
+  }, [restart]);
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
+  const onDrawn = useCallback((r: { h: number }) => rememberHeight(filePath, r.h), [filePath]);
 
   const problem = snapshot?.problem ?? null;
-  const tree = snapshot?.tree ?? (problem ? null : (lastTrees.get(filePath) ?? null));
+  // Until its run draws (the chat just opened, the row was let go), the tree it last drew stands in, still (inline-view-memory.ts).
+  const tree = snapshot?.tree ?? (problem ? null : rememberedTree(filePath, tk.dark));
   const dropped = problem && !tree ? problem : null;
   useEffect(() => {
     if (dropped) onDropped?.(dropped);
@@ -132,11 +144,12 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
-    return <InlineViewPending />;
+    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} />;
+    return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
   return (
-    <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
+    <col id={scope} w="full" py={4} gap={6} onHover={onHover} onSize={onDrawn} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
         <ViewRoot tree={balancedTree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
@@ -145,18 +158,9 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   );
 }
 
-export function InlineViewPending() {
-  const t = useT();
-  const tk = useTokens();
-  const bar = mix(tk.c.chatAssistantBubbleText, 7, tk.c.chatAssistantBubbleFillTop);
-  const pulse = { kind: "opacity" as const, period: 1.6, low: 0.55, high: 1 };
-  return (
-    <col w="full" h={PENDING_H} py={6} gap={10} justify="center" loop={pulse} role="status" title={t("shell.display.viewKit.loading")}>
-      <box w="38%" h={10} radius={radius.xs} fill={bar} />
-      <box w="full" h={28} radius={radius.md} fill={bar} />
-      <box w="62%" h={10} radius={radius.xs} fill={bar} />
-    </col>
-  );
+/** Holds an inline view's place while it streams in or starts: empty space at its size, nothing drawn. */
+function InlineViewHold({ h }: { h: number }) {
+  return <box w="full" h={h} inert />;
 }
 
 export function InlineViewStreaming({ source }: { source: string }) {
@@ -167,7 +171,7 @@ export function InlineViewStreaming({ source }: { source: string }) {
     const timer = setTimeout(() => setStalled(true), STALLED_MS);
     return () => clearTimeout(timer);
   }, [source.length]);
-  return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewPending />;
+  return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewHold h={PENDING_H} />;
 }
 
 function InlineViewNote({ text, onRetry, scope }: { text: string; onRetry?: () => void; scope?: string }) {

@@ -1,7 +1,14 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 
 export type RowVisibilityStore = {
+  /** The list reported its rows from `first` to `last` on screen (indices into `rowIds`, the list's rows in order). */
   update(first: number, last: number, rowIds: readonly string[]): void;
+  /**
+   * The rows changed with no new report (Rune sends a range only when it changes, and can take a change without sending
+   * it): the last range is read again against them, moved with its first row. A reply arriving at the end of a chat that
+   * sits at the end lands in it, since the range also covers the rows after the messages.
+   */
+  rows(rowIds: readonly string[]): void;
   subscribe(listener: () => void): () => void;
   isVisible(rowId: string): boolean;
 };
@@ -10,14 +17,23 @@ const OVERSCAN_ROWS = 1;
 
 export function createRowVisibilityStore(): RowVisibilityStore {
   let visible: Set<string> | null = null;
+  let range: { first: number; last: number; anchor: string | undefined } | null = null;
   const listeners = new Set<() => void>();
+  const show = (first: number, last: number, rowIds: readonly string[]) => {
+    range = { first, last, anchor: rowIds[first] };
+    const next = new Set<string>();
+    for (let index = Math.max(0, first - OVERSCAN_ROWS); index <= last + OVERSCAN_ROWS && index < rowIds.length; index += 1) next.add(rowIds[index]!);
+    if (visible && visible.size === next.size && [...next].every((id) => visible!.has(id))) return;
+    visible = next;
+    for (const listener of listeners) listener();
+  };
   return {
-    update(first: number, last: number, rowIds: readonly string[]) {
-      const next = new Set<string>();
-      for (let index = Math.max(0, first - OVERSCAN_ROWS); index <= last + OVERSCAN_ROWS && index < rowIds.length; index += 1) next.add(rowIds[index]!);
-      if (visible && visible.size === next.size && [...next].every((id) => visible!.has(id))) return;
-      visible = next;
-      for (const listener of listeners) listener();
+    update: show,
+    rows(rowIds: readonly string[]) {
+      if (!range) return;
+      const at = range.anchor === undefined ? -1 : rowIds.indexOf(range.anchor);
+      const shift = at >= 0 ? at - range.first : 0;
+      show(range.first + shift, range.last + shift, rowIds);
     },
     subscribe(listener: () => void) {
       listeners.add(listener);
