@@ -128,6 +128,41 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))
 }
 
+/// A version that runs the checkout (activePath "app") may have moved it itself since slots.json was written: an app
+/// from before #105 updates by moving app's HEAD (it doesn't know slots.json), and a launcher that handed over to this
+/// one recorded the HEAD of that moment. What starts is the checkout's HEAD, so slots.json names that commit: otherwise
+/// known-good (and refs/stella/known-good) would be stamped with the version before the update, and the recovery
+/// ladder would go "back" to the very version that failed.
+fn follow_checkout_head(ctx: &Ctx, s: Slots) -> Slots {
+    if s.active_path != "app" {
+        return s;
+    }
+    let app = ctx.paths.app();
+    let Some(head) = ctx.git.as_deref().and_then(|g| slots::git_head(g, &app)).or_else(|| slots::read_head_plain(&app)) else { return s };
+    if head == s.active {
+        return s;
+    }
+    let from = s.active.clone();
+    match slots::update(&ctx.paths, |cur| {
+        let Some(mut x) = cur else { return Ok(None) };
+        if x.active_path != "app" || x.active != from {
+            return Ok(Some(x));
+        }
+        x.active = head.clone();
+        Ok(Some(x))
+    }) {
+        Ok(Some(next)) => {
+            log!("slots: the checkout moved from {} to {} since slots.json was written; slots.json follows it", short(&from), short(&head));
+            next
+        }
+        Ok(None) => s,
+        Err(e) => {
+            log!("slots: the checkout is at {} but slots.json couldn't follow it: {e}", short(&head));
+            Slots { active: head, ..s }
+        }
+    }
+}
+
 fn prepare_launch(ctx: &mut Ctx, s: &Slots) -> Result<Launch, String> {
     let dir = ctx.paths.at(&s.active_path);
     if !slots::slot_ok(&dir) {
@@ -333,6 +368,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             slots::Read::Ok(x) => x,
             _ => s,
         };
+        s = follow_checkout_head(ctx, s);
         let launch = match prepare_launch(ctx, &s) {
             Ok(l) => l,
             Err(e) => {
