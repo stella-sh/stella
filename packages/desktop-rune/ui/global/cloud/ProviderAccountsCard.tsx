@@ -70,7 +70,8 @@ export function ProviderAccountsCard() {
     isAuthenticated && chatEngine !== engine
       ? {
           onUseEngine: () => void chooseEngine(engine),
-          useEngineDisabled: switching || !usableProviders.has(engine),
+          // ChatGPT can also run on this computer's own sign-in, which its section knows about.
+          useEngineDisabled: switching || (engine === "anthropic" && !usableProviders.has(engine)),
         }
       : {};
 

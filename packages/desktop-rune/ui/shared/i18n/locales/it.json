@@ -3871,6 +3871,8 @@
       "signedOutLogin": "Accesso a Claude Code disconnesso",
       "statusPlanUsageOff": "L'uso del piano ChatGPT non è attivo",
       "statusReauth": "Accedi di nuovo per continuare a usarlo",
+      "statusReauthCloud": "Accedi di nuovo per usarlo nel cloud",
+      "statusReauthComputer": "Accedi di nuovo per usarlo su questo computer",
       "useAccount": "Usa questo account",
       "inUse": "In uso",
       "use": "Usa",

@@ -3842,6 +3842,8 @@
       "signedOutLogin": "Phiên đăng nhập Claude Code đã đăng xuất",
       "statusPlanUsageOff": "Chưa bật sử dụng gói ChatGPT",
       "statusReauth": "Đăng nhập lại để tiếp tục sử dụng",
+      "statusReauthCloud": "Đăng nhập lại để sử dụng trên đám mây",
+      "statusReauthComputer": "Đăng nhập lại để sử dụng trên máy tính này",
       "useAccount": "Dùng tài khoản này",
       "inUse": "Đang dùng",
       "use": "Dùng",

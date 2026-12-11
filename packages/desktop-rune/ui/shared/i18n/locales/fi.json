@@ -3861,6 +3861,8 @@
       "signedOutLogin": "Uloskirjautunut Claude Code -kirjautuminen",
       "statusPlanUsageOff": "ChatGPT-tilauksen käyttöä ei ole otettu käyttöön",
       "statusReauth": "Kirjaudu uudelleen, jotta voit jatkaa käyttöä",
+      "statusReauthCloud": "Kirjaudu uudelleen käyttääksesi sitä pilvessä",
+      "statusReauthComputer": "Kirjaudu uudelleen käyttääksesi sitä tällä tietokoneella",
       "useAccount": "Käytä tätä tiliä",
       "inUse": "Käytössä",
       "use": "Käytä",

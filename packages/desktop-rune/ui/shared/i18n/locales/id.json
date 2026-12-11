@@ -3842,6 +3842,8 @@
       "signedOutLogin": "Login Claude Code yang sudah keluar",
       "statusPlanUsageOff": "Penggunaan paket ChatGPT belum diaktifkan",
       "statusReauth": "Masuk lagi untuk terus menggunakannya",
+      "statusReauthCloud": "Masuk lagi untuk menggunakannya di cloud",
+      "statusReauthComputer": "Masuk lagi untuk menggunakannya di komputer ini",
       "useAccount": "Gunakan akun ini",
       "inUse": "Digunakan",
       "use": "Gunakan",

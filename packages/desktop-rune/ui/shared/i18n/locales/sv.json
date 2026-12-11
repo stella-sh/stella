@@ -3861,6 +3861,8 @@
       "signedOutLogin": "Utloggad Claude Code-inloggning",
       "statusPlanUsageOff": "Användning av ChatGPT-abonnemang är inte aktiverad",
       "statusReauth": "Logga in igen för att fortsätta använda det",
+      "statusReauthCloud": "Logga in igen för att använda det i molnet",
+      "statusReauthComputer": "Logga in igen för att använda det på den här datorn",
       "useAccount": "Använd det här kontot",
       "inUse": "Används",
       "use": "Använd",
