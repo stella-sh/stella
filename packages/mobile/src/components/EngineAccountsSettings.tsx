@@ -227,13 +227,31 @@ export function EngineAccountsSections() {
   );
 }
 
-/** The server's answer when ChatGPT refuses the sign-in's code (chatgpt-siwc.ts chatGptErrorFrom). */
-const SIGN_IN_ENDED = /sign-in has ended/iu;
+/**
+ * Whether ChatGPT refused the sign-in's code: servers from e7bfc1001e on answer with reason
+ * `chatgpt_code_refused` (contracts engines.ts CHATGPT_CODE_REFUSED_REASON); older ones say the
+ * sign-in has ended (chatgpt-siwc.ts chatGptErrorFrom).
+ */
+const CODE_REFUSED_REASON = "chatgpt_code_refused";
+const codeRefused = (error: unknown, message: string): boolean =>
+  (error as { reason?: unknown } | null | undefined)?.reason === CODE_REFUSED_REASON ||
+  /sign-in has ended/iu.test(message);
 
-/** The ChatGPT account the pasted callback's registration (its `client_id`) was saved as, if any. */
-const chatGptAccountFor = async (pasted: string): Promise<string | null> => {
+/**
+ * What Start again signs in to after a pasted sign-in failed: the registration ChatGPT issued (the
+ * address's `client_id`). Servers before e7bfc1001e saved it as a "Sign in again" account (signed
+ * in to by `accountId`); later ones keep only the registration (`clientId`).
+ */
+const chatGptRetryFor = async (
+  pasted: string,
+  error: unknown,
+): Promise<{ accountId: string } | { clientId: string } | null> => {
   const clientId = /[?&]client_id=([A-Za-z0-9_-]+)/u.exec(pasted)?.[1];
   if (!clientId) return null;
+  // A server that names the refusal saves no account for it.
+  if ((error as { reason?: unknown } | null | undefined)?.reason === CODE_REFUSED_REASON) {
+    return { clientId };
+  }
   const settings = await new Promise<EngineSettings | null>((resolve) => {
     let done = false;
     let stop: (() => void) | undefined;
@@ -252,10 +270,10 @@ const chatGptAccountFor = async (pasted: string): Promise<string | null> => {
     }
     if (done) stop?.();
   });
-  return (
-    settings?.connections.find((row) => row.provider === "chatgpt" && row.clientId === clientId)
-      ?.accountId ?? null
-  );
+  const accountId = settings?.connections.find(
+    (row) => row.provider === "chatgpt" && row.clientId === clientId,
+  )?.accountId;
+  return accountId ? { accountId } : { clientId };
 };
 
 export type EngineConnectOptions = {
@@ -340,17 +358,24 @@ export function useEngineConnect(
     ).catch(() => {});
   };
 
-  const startConnect = (options: EngineConnectOptions = {}) =>
+  /** `fallback`: what to start instead when the server refuses `options` (a registration it doesn't know). */
+  const startConnect = (options: EngineConnectOptions = {}, fallback?: EngineConnectOptions) =>
     void run(async () => {
       lastOptions.current = options;
       setPasted("");
       setManualEntry(false);
       if (provider === "chatgpt") {
-        const started = await getBackendClient().call("engines.startConnect", {
-          provider: "chatgpt",
-          ...(options.accountId ? { accountId: options.accountId } : {}),
-          ...(options.clientId ? { clientId: options.clientId } : {}),
-          ...(options.enablePlanUsage ? { enablePlanUsage: true } : {}),
+        const startChatGpt = (picked: EngineConnectOptions) =>
+          getBackendClient().call("engines.startConnect", {
+            provider: "chatgpt",
+            ...(picked.accountId ? { accountId: picked.accountId } : {}),
+            ...(picked.clientId ? { clientId: picked.clientId } : {}),
+            ...(picked.enablePlanUsage ? { enablePlanUsage: true } : {}),
+          });
+        const started = await startChatGpt(options).catch((error: unknown) => {
+          if (!fallback) throw error;
+          lastOptions.current = fallback;
+          return startChatGpt(fallback);
         });
         authorizeUrl.current = started.authorizeUrl;
         setConnectId(started.connectId);
@@ -397,18 +422,22 @@ export function useEngineConnect(
         // whose plan can't be shared), starting again must sign in to that registration: ChatGPT
         // then says plainly whether the plan can be used, instead of a new registration failing
         // the same way.
-        const registered = await chatGptAccountFor(input);
+        const registered = await chatGptRetryFor(input, error);
         resetAttempt();
         const message = errorMessage(error, t("mobile.engineAccounts.errorBody"));
         Alert.alert(
           t("mobile.engineAccounts.errorTitle"),
-          SIGN_IN_ENDED.test(message) ? t("mobile.engineAccounts.chatgptNotAccepted") : message,
+          codeRefused(error, message) ? t("mobile.engineAccounts.chatgptNotAccepted") : message,
           [
             { text: t("mobile.common.cancel"), style: "cancel" },
             {
               text: t("mobile.engineAccounts.startAgain"),
+              // A server before e7bfc1001e that doesn't know the registration (its "Sign in
+              // again" account is gone) refuses it: start a new one instead.
               onPress: () =>
-                startConnect(registered ? { accountId: registered } : lastOptions.current),
+                registered && "clientId" in registered
+                  ? startConnect(registered, lastOptions.current)
+                  : startConnect(registered ?? lastOptions.current),
             },
           ],
         );
