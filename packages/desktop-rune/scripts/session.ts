@@ -171,15 +171,23 @@ const fail = (message: string): never => {
 
 /** Deletes the run folder. On Windows, WebView2's processes keep files in it open for a moment
  * after the engine quits (EPERM, EBUSY), so it tries again for a few seconds before giving up. */
-const removeRunDir = () => {
+// Returns "deleted", or, with `tolerateHeld`, the folder left behind when a file in it stays open: an app the copy
+// opened for the person (a document from its Downloads) outlives the copy on purpose, and on Windows a file it holds
+// can't be deleted until it closes.
+const removeRunDir = (tolerateHeld = false): string => {
   for (let tries = 0; ; tries++) {
     try {
       forceRemove(RUN_DIR);
-      return;
+      return "deleted";
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (tries >= 25 || !(code === "EPERM" || code === "EBUSY" || code === "ENOTEMPTY")) throw error;
-      Bun.sleepSync(200);
+      const held = code === "EPERM" || code === "EBUSY" || code === "ENOTEMPTY";
+      if (held && tries < 25) {
+        Bun.sleepSync(200);
+        continue;
+      }
+      if (!held || !tolerateHeld) throw error;
+      return `left: ${RUN_DIR} (a file in it is still open, most likely in an app the copy opened that outlived it; delete the folder once that app is closed)`;
     }
   }
 };
@@ -1864,13 +1872,14 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   if (gen) for (const file of [GEN_FILE, STOP_FILE]) rmSync(file, { force: true });
   const claudeLoginRemoved = removeBorrowedClaudeLogin(path.join(RUN_DIR, "provider-homes", "claude"));
   let logs: string | undefined;
+  let runDir = RUN_DIR;
   if (keepData) {
     writeFileSync(path.join(RUN_DIR, "last-run.json"), JSON.stringify({ ...stopped, keptData: true }, null, 1));
   } else {
     logs = run.evidenceDir ? saveRunLogs(run.evidenceDir) : undefined;
-    removeRunDir();
+    runDir = removeRunDir(true);
   }
-  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(relaunched.length ? { relaunched: relaunched.map((p) => p.pid) } : {}), ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), runDir: keepData ? RUN_DIR : "deleted", ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
+  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(relaunched.length ? { relaunched: relaunched.map((p) => p.pid) } : {}), ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), runDir, ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
   return stopped;
 }
 
