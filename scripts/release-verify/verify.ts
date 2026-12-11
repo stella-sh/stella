@@ -726,7 +726,9 @@ function cant105(c: Candidate) {
   return null;
 }
 
+/** A log line's ISO time; 0 for an undated line (Date.parse alone reads "[install-deps] lock 82126…" as a year). */
 function timeOf(line: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(line)) return 0;
   const t = Date.parse(line.slice(0, 24));
   return Number.isFinite(t) ? t : 0;
 }
