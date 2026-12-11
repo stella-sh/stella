@@ -89,7 +89,7 @@ export class PrebuiltReleaseError extends Error {
   }
 }
 
-type ManifestEngine = { version?: string; url?: string; sha256?: string; member?: string | null };
+type ManifestEngine = { version?: string; url?: string; sha256?: string; member?: string | null; app?: string | null };
 type ManifestEntry = { file?: string; url?: string; sha256?: string; bytes?: number; engine?: ManifestEngine; tree?: string };
 type BundleManifest = {
   format?: number;
@@ -312,24 +312,54 @@ const extractMember = async (archive: string, into: string, member: string, sign
   return false;
 };
 
+/** The whole zip unpacked into `into`: ditto on macOS (keeps the bundle's modes and signature), else the first tool there. */
+const extractAll = async (archive: string, into: string, signal?: AbortSignal) => {
+  const tools: string[][] = [
+    ...(process.platform === "darwin" ? [["/usr/bin/ditto", "-x", "-k", archive, into]] : []),
+    ...(process.platform === "win32" ? [[tarBinary(), "-xf", archive, "-C", into]] : []),
+    ["unzip", "-q", "-o", archive, "-d", into],
+    ["bsdtar", "-xf", archive, "-C", into],
+    ["python3", "-I", "-m", "zipfile", "-e", archive, into],
+  ];
+  for (const [cmd, ...args] of tools) {
+    if (signal?.aborted) return false;
+    await fs.mkdir(into, { recursive: true });
+    if ((await runQuiet(cmd!, args, undefined, signal)).code === 0) return true;
+    await fs.rm(into, { recursive: true, force: true }).catch(() => undefined);
+  }
+  return false;
+};
+
+/** A macOS engine bundle name the launchers take (Install.swift): one plain "<name>.app" component. */
+const ENGINE_APP = /^[A-Za-z0-9._+-]{1,64}\.app$/;
+
+/** Where an engine's binary is: inside its app bundle on macOS ("<app>/Contents/MacOS/stella-engine"), else beside the record. */
+export const engineBinIn = (dir: string, app: string | null) =>
+  app ? path.join(dir, app, "Contents", "MacOS", "stella-engine") : path.join(dir, engineBinName());
+
 /**
  * Puts the stella-engine build a release pins where the launchers look for it (runtimes/stella-engine-<version>/,
- * with their "<archive sha256>\n<binary sha256>\n" .sha256 record), unless it is already there and recorded.
+ * with their "<archive sha256>\n<binary sha256>\n" .sha256 record), unless it is already there and recorded. The
+ * archive is the binary itself, a zip holding it at `member`, or (macOS) a zip of the app bundle `app`, whose
+ * binary is <app>/Contents/MacOS/stella-engine (launcher/macos Install.swift installEngineAsset).
  */
 export const stageReleaseEngine = async (options: {
   runtimesDir: string;
   version: string;
   sha256: string;
   member: string | null;
+  app?: string | null;
   url: string;
   allowLocal?: boolean;
   signal?: AbortSignal;
   log?: SyncLog;
 }): Promise<StagedEngine> => {
   const { runtimesDir, version, member, url, signal } = options;
+  const app = options.app ?? null;
   if (!/^[A-Za-z0-9._+-]{1,64}$/.test(version) || version === "." || version === "..") throw new PrebuiltReleaseError("engine", `bad engine version ${version}`);
+  if (app !== null && (!ENGINE_APP.test(app) || app.includes("..") || app.includes("/"))) throw new PrebuiltReleaseError("engine", `bad engine app name ${app}`);
   const dir = path.join(runtimesDir, `stella-engine-${version}`);
-  const bin = path.join(dir, engineBinName());
+  const bin = engineBinIn(dir, app);
   const mark = path.join(dir, ".sha256");
   if (await engineRecorded(bin, mark, options.sha256)) return { version, bin, staged: false };
   await fs.mkdir(runtimesDir, { recursive: true });
@@ -340,6 +370,32 @@ export const stageReleaseEngine = async (options: {
     await downloadVerified({ url, file: download, sha256: options.sha256, allowLocal: options.allowLocal, signal, log: options.log }).catch((error) => {
       throw new PrebuiltReleaseError("engine", `stella-engine ${version}: ${error instanceof Error ? error.message : String(error)}`);
     });
+    if (app) {
+      if (!(await extractAll(download, staging, signal))) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive could not be unpacked`);
+      const stagedBin = engineBinIn(staging, app);
+      const stat = await fs.lstat(stagedBin).catch(() => null);
+      if (!stat?.isFile()) throw new PrebuiltReleaseError("engine", `stella-engine ${version}'s archive has no ${app}/Contents/MacOS/stella-engine`);
+      await fs.chmod(stagedBin, 0o755);
+      await fs.mkdir(dir, { recursive: true });
+      const target = path.join(dir, app);
+      const old = `${target}.${unique}.old`;
+      await fs.rename(target, old).catch(() => undefined);
+      try {
+        await fs.rename(path.join(staging, app), target);
+      } catch (error) {
+        await fs.rename(old, target).catch(() => undefined);
+        throw new PrebuiltReleaseError("engine", `could not put stella-engine ${version} in place: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      await fs.rm(old, { recursive: true, force: true }).catch(() => undefined);
+      const record = `${mark}.${unique}.tmp`;
+      await fs.writeFile(record, `${options.sha256.toLowerCase()}\n${await sha256OfFile(bin)}\n`);
+      await fs.rename(record, mark).catch(async (error) => {
+        await fs.rm(record, { force: true }).catch(() => undefined);
+        throw new PrebuiltReleaseError("engine", `could not record stella-engine ${version}: ${error instanceof Error ? error.message : String(error)}`);
+      });
+      options.log?.("app-source.engine-staged", { version, app });
+      return { version, bin, staged: true };
+    }
     let built = download;
     if (member) {
       await fs.mkdir(staging, { recursive: true });
@@ -453,7 +509,11 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
   if (pinned && options.stageEngine !== false) {
     const url = entry.engine?.url;
     if (!url) throw new PrebuiltReleaseError("engine", `the ${platform} entry pins stella-engine ${pinned.version} with nowhere to get it`);
-    engine = await stageReleaseEngine({ runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, url, allowLocal, signal, log });
+    // The bundle names its macOS app outside the signed statement (only the archive's bytes are signed), so it is
+    // taken only from the entry that names the signed version and archive.
+    const sameEntry = entry.engine?.version === pinned.version && entry.engine?.sha256?.toLowerCase() === pinned.sha256.toLowerCase();
+    const app = sameEntry && typeof entry.engine?.app === "string" ? entry.engine.app : null;
+    engine = await stageReleaseEngine({ runtimesDir: options.runtimesDir ?? path.join(installRoot, "runtimes"), ...pinned, app, url, allowLocal, signal, log });
   }
 
   log?.("app-source.prebuilt-staged", { commit: commit.slice(0, 12), platform, reused, resumed, keyId: verified.keyId, generation, engine: engine?.version ?? null });
@@ -490,6 +550,8 @@ export type MirrorResult = {
   removed: number;
   /** node_modules packages the checkout already had, left as they are. */
   keptPackages: number;
+  /** node_modules packages the release carries at another version (or the checkout lacked), replaced whole. */
+  replacedPackages: number;
   setAside: { dir: string; files: string[] } | null;
   locksCleared: string[];
   /** HEAD, the index and the upstream ref now name commit (false: the files are there, git catches up in the sync). */
@@ -526,6 +588,16 @@ const packageRootOf = (file: string): string | null => {
   return length <= parts.length - 1 ? parts.slice(0, length).join("/") : null;
 };
 
+/** "<name>@<version>" from a package folder's package.json, or null when it has no readable one. */
+const packageIdOf = async (folder: string): Promise<string | null> => {
+  try {
+    const parsed = JSON.parse(await fs.readFile(path.join(folder, "package.json"), "utf8")) as { name?: unknown; version?: unknown };
+    return typeof parsed.name === "string" && typeof parsed.version === "string" ? `${parsed.name}@${parsed.version}` : null;
+  } catch {
+    return null;
+  }
+};
+
 const gitLines = async (cwd: string, args: string[]) => {
   const result = await gitRaw(cwd, ["--no-optional-locks", ...args], { timeoutMs: 60_000 }).catch(() => null);
   return result && result.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
@@ -533,7 +605,8 @@ const gitLines = async (cwd: string, args: string[]) => {
 
 /**
  * Makes <installRoot>/app hold exactly the verified release in slotDir, with its prebuilt boot bundles, runtime
- * bytecode and early packages, without bun install or a build: .git stays, packages node_modules already has stay,
+ * bytecode and early packages, without bun install or a build: .git stays, a node_modules package already installed at
+ * the release's name and version stays (another version is replaced whole),
  * the person's edits to files the release changes (and strays in its way) are kept under .git/stella-set-aside/,
  * dead lock files are cleared, and git is pointed at commit when its history is here (or comes from historyJsonUrl).
  * A customized install is never mirrored over.
@@ -551,7 +624,7 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
   log?: SyncLog;
 }): Promise<MirrorResult> => {
   const { installRoot, slotDir, sourceAppDir, commit, upstreamBranch, log } = options;
-  const result: MirrorResult = { status: "skipped", written: 0, unchanged: 0, removed: 0, keptPackages: 0, setAside: null, locksCleared: [], gitAligned: false };
+  const result: MirrorResult = { status: "skipped", written: 0, unchanged: 0, removed: 0, keptPackages: 0, replacedPackages: 0, setAside: null, locksCleared: [], gitAligned: false };
   const mark = await readMark(slotDir);
   if (!mark || mark.commit !== commit || (await slotProblem(slotDir))) return { ...result, reason: "the slot isn't a verified release" };
   const customization = await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch });
@@ -569,14 +642,17 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
   const keptPackages = new Set<string>();
   const toWrite: string[] = [];
   const toKeep: string[] = [];
+  // A package the release carries (node_modules/<pkg>) stays as the checkout has it only when it is the same
+  // package at the same version; otherwise (an upgrade, a broken or missing one) it is replaced whole.
+  const replacedPackages = new Set<string>();
   for (const file of files) {
     const root = packageRootOf(file);
     if (root) {
-      if (keptPackages.has(root)) continue;
-      if (await fs.stat(path.join(sourceAppDir, root, "package.json")).then(() => true, () => false)) {
-        keptPackages.add(root);
-        continue;
-      }
+      if (keptPackages.has(root) || replacedPackages.has(root)) continue;
+      const [mine, theirs] = await Promise.all([packageIdOf(path.join(sourceAppDir, root)), packageIdOf(path.join(slotDir, root))]);
+      if (mine && theirs && mine === theirs) keptPackages.add(root);
+      else replacedPackages.add(root);
+      continue;
     }
     const target = path.join(sourceAppDir, file);
     if (await sameFile(path.join(slotDir, file), target)) {
@@ -596,6 +672,24 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
     result.setAside = { dir, files: kept };
     log?.("app-source.mirror-set-aside", { files: kept.length, shown: kept.slice(0, 5).join(", "), to: dir });
   }
+  for (const root of replacedPackages) {
+    const target = path.join(sourceAppDir, root);
+    const temp = `${target}.stella-mirror-${process.pid}.tmp`;
+    const old = `${target}.stella-mirror-${process.pid}.old`;
+    await fs.rm(temp, { recursive: true, force: true });
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.cp(path.join(slotDir, root), temp, { recursive: true, verbatimSymlinks: true });
+    const had = await fs.rename(target, old).then(() => true, () => false);
+    try {
+      await fs.rename(temp, target);
+    } catch (error) {
+      if (had) await fs.rename(old, target).catch(() => undefined);
+      await fs.rm(temp, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    if (had) await fs.rm(old, { recursive: true, force: true }).catch(() => undefined);
+  }
+  result.replacedPackages = replacedPackages.size;
   for (const file of toWrite) {
     const from = path.join(slotDir, file);
     const target = path.join(sourceAppDir, file);

@@ -120,10 +120,17 @@ try {
   const nsDir = path.join(serveRoot, "app-bundles", NS);
   const engineBin = path.join(root, "engine-v2.bin");
   fs.writeFileSync(engineBin, `#!/bin/sh\necho stella-engine verify-2\n${randomBytes(2048).toString("hex")}\n`);
+  // The macOS engine as launcher.json publishes it: a zip of Stella.app, no member, "app": "Stella.app".
+  const macEngineZip = path.join(root, "stella-engine-darwin.zip");
+  const macBin = path.join(root, "mac-src", "Stella.app", "Contents", "MacOS", "stella-engine");
+  write(macBin, `#!/bin/sh\necho stella-engine verify-mac ${randomBytes(512).toString("hex")}\n`);
+  write(path.join(root, "mac-src", "Stella.app", "Contents", "Info.plist"), "<plist/>\n");
+  execFileSync("python3", ["-I", "-m", "zipfile", "-c", macEngineZip, "Stella.app"], { cwd: path.join(root, "mac-src") });
   const generations = { [v0]: 1_800_000_000_000, [v1]: 1_800_000_100_000, [v2]: 1_800_000_200_000 };
   let port = 0;
   const base = () => `http://127.0.0.1:${port}/app-bundles`;
   const publish = (commit, { sign = signer, engine = false, file = "app-bundle.json" } = {}) => {
+    const macApp = engine === "app";
     const dir = path.join(nsDir, commit);
     const stage = path.join(root, "stage", commit);
     fs.mkdirSync(stage, { recursive: true });
@@ -135,6 +142,8 @@ try {
     write(path.join(stage, "packages/desktop/dist/runtime-bytecode/current.json"), JSON.stringify({ commit }));
     write(path.join(stage, "packages/desktop-rune/node_modules/react/package.json"), `{"name":"react","version":"19.0.0-${commit.slice(0, 6)}"}\n`);
     write(path.join(stage, "packages/desktop-rune/node_modules/react/index.js"), "module.exports = {};\n");
+    write(path.join(stage, "packages/desktop-rune/node_modules/undici/package.json"), '{"name":"undici","version":"7.0.0"}\n');
+    write(path.join(stage, "packages/desktop-rune/node_modules/undici/index.js"), "module.exports = 7;\n");
     write(path.join(stage, `packages/desktop-rune/.cache/ui/ui-${commit.slice(0, 8)}/chunk.js`), `// ${randomBytes(300_000).toString("base64")}\n`);
     fs.mkdirSync(dir, { recursive: true });
     const archive = path.join(dir, `app-${PLATFORM}.tar.gz`);
@@ -143,14 +152,16 @@ try {
     fs.writeFileSync(pack, execFileSync("git", ["-C", publisher, "pack-objects", "--revs", "--stdout", "-q"], { input: `${commit}\n` }));
     const history = { file: "history.pack", url: `${base()}/${NS}/${commit}/history.pack`, sha256: sha256(pack), bytes: fs.statSync(pack).size };
     fs.writeFileSync(path.join(dir, "history.json"), JSON.stringify(history));
-    const engineEntry = engine ? { version: "verify-2", sha256: sha256(engineBin), member: null } : null;
-    if (engine) fs.copyFileSync(engineBin, path.join(dir, "stella-engine-verify-2"));
+    const engineFile = macApp ? macEngineZip : engineBin;
+    const engineVersion = macApp ? "verify-mac" : "verify-2";
+    const engineEntry = engine ? { version: engineVersion, sha256: sha256(engineFile), member: null } : null;
+    if (engine) fs.copyFileSync(engineFile, path.join(dir, `stella-engine-${engineVersion}`));
     const entry = {
       file: path.basename(archive),
       url: `${base()}/${NS}/${commit}/${path.basename(archive)}`,
       sha256: sha256(archive),
       bytes: fs.statSync(archive).size,
-      ...(engine ? { engine: { ...engineEntry, url: `${base()}/${NS}/${commit}/stella-engine-verify-2` } } : {}),
+      ...(engine ? { engine: { ...engineEntry, url: `${base()}/${NS}/${commit}/stella-engine-${engineVersion}`, ...(macApp ? { app: "Stella.app" } : {}) } } : {}),
     };
     const tree = git(publisher, "rev-parse", `${commit}^{tree}`);
     const release = sign
@@ -435,7 +446,10 @@ try {
     check("4.0 no supervisor -> the bridge applies", !fetcher.supervisorStartsSlots());
     const bridge = makeInstall("b-bridge", v0);
     write(path.join(bridge.app, "packages", "desktop-rune", "host", "main.tsx"), "export const version = 'mine';\n");
-    write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "react", "package.json"), '{"name":"react","version":"installed"}\n');
+    write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "react", "package.json"), `{"name":"react","version":"19.0.0-${v2.slice(0, 6)}"}\n`);
+    write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "react", "installed-here.txt"), "kept\n");
+    write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "undici", "package.json"), '{"name":"undici","version":"6.0.0"}\n');
+    write(path.join(bridge.app, "packages", "desktop-rune", "node_modules", "undici", "old-only.js"), "module.exports = 6;\n");
     write(path.join(bridge.app, "notes.txt"), "stray\n");
     fs.writeFileSync(path.join(bridge.app, ".git", "index.lock"), "");
     ago(path.join(bridge.app, ".git", "index.lock"), 30);
@@ -454,11 +468,33 @@ try {
     });
     check("4.1 app mirrored to v2 and git aligned", mirrored.status === "mirrored" && mirrored.gitAligned && git(bridge.app, "rev-parse", "HEAD") === v2, `${mirrored.status} ${mirrored.reason ?? ""}`);
     check("4.2 prebuilt boot bundles + runtime bytecode are in app (no build)", JSON.parse(fs.readFileSync(path.join(bridge.app, "packages/desktop-rune/.cache/ui/current.json"), "utf8")).file.includes(v2.slice(0, 8)) && JSON.parse(fs.readFileSync(path.join(bridge.app, "packages/desktop/dist/runtime-bytecode/current.json"), "utf8")).commit === v2);
-    check("4.3 installed node_modules packages kept, no bun install", fs.readFileSync(path.join(bridge.app, "packages/desktop-rune/node_modules/react/package.json"), "utf8").includes("installed") && exists(path.join(bridge.app, "node_modules")) === bunBefore && mirrored.keptPackages === 1);
+    const mods = path.join(bridge.app, "packages/desktop-rune/node_modules");
+    check("4.3 a package installed at the release's version is kept as installed, no bun install", exists(path.join(mods, "react/installed-here.txt")) && exists(path.join(bridge.app, "node_modules")) === bunBefore && mirrored.keptPackages === 1);
+    check("4.3b a package the release upgrades is replaced whole", JSON.parse(fs.readFileSync(path.join(mods, "undici/package.json"), "utf8")).version === "7.0.0" && !exists(path.join(mods, "undici/old-only.js")) && exists(path.join(mods, "undici/index.js")) && mirrored.replacedPackages === 1);
     const aside = mirrored.setAside?.dir ?? "";
     check("4.4 the dirty edit is set aside, the file is v2's", aside !== "" && fs.readFileSync(path.join(aside, "packages/desktop-rune/host/main.tsx"), "utf8").includes("mine") && fs.readFileSync(path.join(bridge.app, "packages/desktop-rune/host/main.tsx"), "utf8").includes("version = 2"));
     check("4.5 files v2 deleted are gone, the dead lock cleared, the checkout clean", !exists(path.join(bridge.app, "src/old.txt")) && mirrored.locksCleared.includes("index.lock") && gitTry(bridge.app, "status", "--porcelain").stdout.trim() === "?? notes.txt");
     check("4.6 the slot's own mark isn't copied into app", !exists(path.join(bridge.app, fetcher.SLOT_MARK)));
+  }
+
+  // ==== 5. a macOS-style engine (a zip of Stella.app, launcher.json's "app") staged through the plain path
+  {
+    publish(v2, { engine: "app" });
+    const macRoot = path.join(root, "installs", "m-mac-engine");
+    fs.mkdirSync(macRoot, { recursive: true });
+    const staged = await fetcher.fetchAndStagePrebuiltRelease({
+      installRoot: macRoot, namespace: NS, branch: BRANCH, baseUrl: base(), allowLocalBaseUrl: true, keys,
+      releaseStateFile: path.join(macRoot, "app-release-state"), commit: v2,
+    });
+    const dir = path.join(macRoot, "runtimes", "stella-engine-verify-mac");
+    const bin = path.join(dir, "Stella.app", "Contents", "MacOS", "stella-engine");
+    const mark = exists(path.join(dir, ".sha256")) ? fs.readFileSync(path.join(dir, ".sha256"), "utf8").split("\n") : [];
+    check("5.1 the Stella.app engine is unpacked where Install.swift looks, not the zip renamed", staged.engine?.bin === bin && fs.readFileSync(bin, "utf8").startsWith("#!/bin/sh") && !exists(path.join(dir, "stella-engine")) && exists(path.join(dir, "Stella.app", "Contents", "Info.plist")));
+    check("5.2 executable, with the launchers' record (<archive sha256>, <binary sha256>)", (fs.statSync(bin).mode & 0o111) !== 0 && mark[0] === sha256(macEngineZip) && mark[1] === sha256(bin));
+    const again = await fetcher.stageReleaseEngine({ runtimesDir: path.join(macRoot, "runtimes"), version: "verify-mac", sha256: sha256(macEngineZip), member: null, app: "Stella.app", url: "https://dl.stella.sh/never-fetched" });
+    check("5.3 a recorded app engine is reused", again.staged === false && again.bin === bin);
+    await expectRefusal("5.4 an app name that isn't one plain .app is refused", "engine", () =>
+      fetcher.stageReleaseEngine({ runtimesDir: path.join(macRoot, "runtimes"), version: "verify-x", sha256: sha256(macEngineZip), member: null, app: "../Evil.app", url: `${base()}/x`, allowLocal: true }));
   }
 } catch (error) {
   check("harness ran to the end", false, error instanceof Error ? `${error.message}\n${error.stack}` : String(error));
