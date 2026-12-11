@@ -207,6 +207,25 @@ const appendToPrefs = (main: string, lines: readonly string[]): string => {
   return assembleMain(pre, sections);
 };
 
+const hasStandingRules = (sections: readonly MainSection[]): boolean =>
+  sections.some((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading));
+
+/** Adds legacy rule lines to main.md's `## Standing rules` section, created before the preferences when missing (the
+ *  compatibility copy carries that section first). */
+const appendToRules = (main: string, lines: readonly string[]): string => {
+  if (!lines.length) return main;
+  const { pre, sections } = parseMainMemory(main);
+  let rules = sections.find((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading));
+  if (!rules) {
+    rules = { heading: STANDING_RULES_HEADING, kind: "general", lines: [] };
+    const prefsAt = sections.findIndex((section) => section.kind === "general" && PREFS_HEADING_RE.test(section.heading));
+    const firstOther = sections.findIndex((section) => section.kind !== "general");
+    sections.splice(prefsAt >= 0 ? prefsAt : firstOther < 0 ? sections.length : firstOther, 0, rules);
+  }
+  rules.lines = [...trimBlank(rules.lines), ...lines];
+  return assembleMain(pre, sections);
+};
+
 export type RulesFold = { main: string; rules: string; added: string[]; removed: string[]; changed: boolean };
 
 /** An older Stella edited the generated rules.md: carry its added lines into main.md's general part (a line already
@@ -233,6 +252,9 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
     removedNow.push(line);
   }
   const present = new Set(lines.map((line) => line.trim()).filter(Boolean));
+  // An old rules.md coming back (not the copy) into a main.md without a standing rules section: its new lines start
+  // that section rather than joining the preferences.
+  const intoRules = !isRulesCompatCopy(input.rules) && !hasStandingRules(parseMainMemory(input.main).sections);
   const addedNow: string[] = [];
   const tail: string[] = [];
   let anchor: string | undefined;
@@ -245,14 +267,17 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
       anchor = line.trim();
       return;
     }
-    const at = anchor === undefined ? undefined : prefsLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
+    const at = anchor === undefined || intoRules ? undefined : prefsLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
     if (at !== undefined && !/^#\s/u.test(lines[at]!.trim())) lines.splice(at + 1, 0, line);
     else tail.push(line);
     present.add(line.trim());
     addedNow.push(line);
     anchor = line.trim();
   });
-  const main = keepMemoryLayoutMarker(input.main, appendToPrefs(`${lines.join("\n")}\n`, tail));
+  const main = keepMemoryLayoutMarker(
+    input.main,
+    (intoRules ? appendToRules : appendToPrefs)(`${lines.join("\n")}\n`, tail),
+  );
   const changed = addedNow.length > 0 || removedNow.length > 0;
   return { main: changed ? main : input.main, rules: generateRulesCompat(changed ? main : input.main), added: addedNow, removed: removedNow, changed };
 };
@@ -280,7 +305,17 @@ export const keepRulesOnLegacyMainWrite = (input: {
       const trimmed = line.trim();
       return trimmed && !/^#{1,6}\s/u.test(trimmed) && !MARKER_RE.test(trimmed) && !incoming.has(trimmed) && rules.has(trimmed);
     });
-  return { main: keepMemoryLayoutMarker(input.before, appendToPrefs(input.incoming, kept)), kept };
+  // Lines from before's standing rules section go back into one (created ahead of the preferences when the older
+  // client's main.md has none), so the copy keeps leading with them; any others rejoin the preferences.
+  const beforeRules = new Set(
+    parseMainMemory(input.before)
+      .sections.filter((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading))
+      .flatMap((section) => section.lines.map((line) => line.trim()))
+      .filter(Boolean),
+  );
+  const toRules = kept.filter((line) => beforeRules.has(line.trim()));
+  const toPrefs = kept.filter((line) => !beforeRules.has(line.trim()));
+  return { main: keepMemoryLayoutMarker(input.before, appendToRules(appendToPrefs(input.incoming, toPrefs), toRules)), kept };
 };
 
 /** A memory the first layout-2 migration moved: the legacy rules.md's lines were appended to the end of main.md's
