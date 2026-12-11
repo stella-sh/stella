@@ -179,7 +179,14 @@ export const ViewNodeView = memo(function ViewNodeView({ node }: { node: ViewChi
         <Box p={p} style={[{ position: "relative" }, boxStyle(p, colors, paint, inRow)]}>
           {(node.c ?? []).map((child, i) =>
             i === 0 ? (
-              <ViewNodeView key={childKey(child, i)} node={child} />
+              // A hidden first child is the stack's sizer: it keeps its space, unseen and untouchable.
+              typeof child === "object" && child.p?.hidden ? (
+                <View key={childKey(child, i)} style={{ opacity: 0 }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <ViewNodeView node={{ ...child, p: { ...child.p, hidden: undefined } }} />
+                </View>
+              ) : (
+                <ViewNodeView key={childKey(child, i)} node={child} />
+              )
             ) : (
               <View key={childKey(child, i)} style={StyleSheet.absoluteFill} pointerEvents="box-none">
                 <ViewNodeView node={child} />
