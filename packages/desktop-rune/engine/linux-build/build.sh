@@ -63,28 +63,15 @@ check_floor() {
 }
 
 if [ "$what" = launcher ]; then
-  # launcher/supervisor (Rust): its dependencies are all public crates, so the container fetches them itself into
-  # the cache, and its own toolchain (the engine's pinned channel) compiles against Ubuntu 22.04's glibc and GTK.
-  cache="${STELLA_COMPAT_CACHE:-$HOME/.cache/stella-linux-compat/$arch}"
-  mkdir -p "$cache/cargo" "$cache/rustup" "$cache/launcher-target"
-  channel="$(sed -n 's/^channel *= *"\(.*\)"/\1/p' "$repo/packages/desktop-rune/engine/rust-toolchain.toml")"
-  envs=(-e CARGO_HOME="$cache/cargo" -e RUSTUP_HOME="$cache/rustup" -e CARGO_TARGET_DIR="$cache/launcher-target"
-    -e RUSTUP_TOOLCHAIN="$channel")
-  for name in STELLA_BACKEND_URL STELLA_RELEASES_URL STELLA_LINUX_UPDATE_PUBLIC_KEY STELLA_LAUNCHER_RELEASE_PUBLIC_KEY STELLA_APP_RELEASE_PUBLIC_KEY STELLA_UPDATE_SIGNER STELLA_LAUNCHER_VERSION STELLA_LAUNCHER_PUBLISHED; do
+  envs=()
+  for name in STELLA_BACKEND_URL STELLA_RELEASES_URL STELLA_LINUX_UPDATE_PUBLIC_KEY STELLA_LAUNCHER_RELEASE_PUBLIC_KEY STELLA_APP_RELEASE_PUBLIC_KEY STELLA_LAUNCHER_VERSION STELLA_LAUNCHER_PUBLISHED; do
     [ -n "${!name:-}" ] && envs+=(-e "$name")
   done
-  run "${envs[@]}" -v "$cache:$cache$mount_opt" "$image" bash -euo pipefail -c '
-    export PATH="$CARGO_HOME/bin:$PATH"
-    if ! command -v rustup >/dev/null; then
-      curl --proto "=https" --tlsv1.2 -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
-    fi
-    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
-    rustc --version
-    launcher/linux/build.sh
-  '
+  run ${envs[@]+"${envs[@]}"} "$image" launcher/linux/build.sh
   check_floor "$repo/launcher/linux/build/stella-launcher"
   exit 0
 fi
+
 cache="${STELLA_COMPAT_CACHE:-$HOME/.cache/stella-linux-compat/$arch}"
 engine="$repo/packages/desktop-rune/engine"
 target="${ENGINE_TARGET_DIR:-$cache/target}"
