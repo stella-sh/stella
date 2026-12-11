@@ -14,6 +14,8 @@
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { closeSync, openSync } from "node:fs";
 import { hostFreeEnv, must, sh } from "./rig.ts";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
@@ -199,17 +201,40 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   const archive = path.join(dir, entry.file);
   if (!existsSync(archive)) copyFileSync(path.join(out, opts.commit, entry.file), archive);
   const tree = must("git", ["--git-dir", opts.git, "rev-parse", `${opts.commit}^{tree}`]).trim();
+  const history = historyPack(opts.git, opts.commit, dir, `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}`);
   // Absolute, as published manifests carry it: the channel's copy (app-bundle-rune.json) sits one folder up.
   const platform = { file: entry.file, url: `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}/${entry.file}`, sha256: sha256(archive), bytes: statSync(archive).size, complete: true, ...(entry.engine ? { engine: entry.engine } : {}), ...(entry.files ? { files: entry.files } : {}) };
   const signed = sh("bun", [path.join(REPO, "scripts/app-release.ts"), "sign", "stella-app-bundle", "--key-file", opts.keys.appKeyFile, "--namespace", RV_NAMESPACE], {
     cwd: REPO,
-    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { "linux-x64": { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: null }),
+    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { "linux-x64": { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: { sha256: history.sha256 } }),
   });
   if (signed.code !== 0) throw new Error(`signing the bundle manifest of ${opts.commit.slice(0, 12)} failed: ${signed.stderr || signed.stdout}`);
-  const manifest = { format: 1, complete: true, commit: opts.commit, platforms: { "linux-x64": platform }, release: JSON.parse(signed.stdout) };
+  const manifest = { format: 1, complete: true, commit: opts.commit, history, platforms: { "linux-x64": platform }, release: JSON.parse(signed.stdout) };
   writeFileSync(path.join(dir, "app-bundle.json"), JSON.stringify(manifest, null, 2));
   opts.log(`bundle ${opts.commit.slice(0, 12)}: ${(platform.bytes / 1e6).toFixed(1)} MB complete, signed (generation ${opts.generation})${Date.now() - t0 > 2000 ? `, built in ${((Date.now() - t0) / 1000).toFixed(0)}s` : ""}`);
   return { manifestRel: `app-bundles/${RV_NAMESPACE}/${opts.commit}/app-bundle.json`, manifest };
+}
+
+/** `commit`'s whole history as one pack beside its bundle (history-<sha256>.pack and history.json), as
+ *  publish-app-bundle.mjs publishes it: a fresh slot install's source syncer builds the checkout from it. */
+function historyPack(git: string, commit: string, dir: string, url: string) {
+  const json = path.join(dir, "history.json");
+  if (existsSync(json)) return JSON.parse(readFileSync(json, "utf8")) as { file: string; url: string; sha256: string; bytes: number };
+  const staged = path.join(dir, "history.pack.tmp");
+  const fd = openSync(staged, "w");
+  try {
+    const packed = spawnSync("git", ["--git-dir", git, "pack-objects", "--revs", "--stdout", "-q"], { input: `${commit}\n`, stdio: ["pipe", fd, "pipe"], maxBuffer: 1 << 26 });
+    if (packed.status !== 0) throw new Error(`git pack-objects for ${commit.slice(0, 12)} exited ${packed.status}: ${String(packed.stderr ?? "").slice(-400)}`);
+  } finally {
+    closeSync(fd);
+  }
+  const digest = sha256(staged);
+  const file = `history-${digest.slice(0, 16)}.pack`;
+  copyFileSync(staged, path.join(dir, file));
+  rmSync(staged, { force: true });
+  const entry = { file, url: `${url}/${file}`, sha256: digest, bytes: statSync(path.join(dir, file)).size };
+  writeFileSync(json, `${JSON.stringify(entry, null, 2)}\n`);
+  return entry;
 }
 
 /** The channel's manifest URL: what the stand-in's bootstrap offers a #105 fresh install (as prod's offers its channel).

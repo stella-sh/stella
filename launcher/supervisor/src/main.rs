@@ -133,6 +133,31 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
 /// one recorded the HEAD of that moment. What starts is the checkout's HEAD, so slots.json names that commit: otherwise
 /// known-good (and refs/stella/known-good) would be stamped with the version before the update, and the recovery
 /// ladder would go "back" to the very version that failed.
+/// Lock files a killed git left in the checkout's .git (a 0-byte packed-refs.lock after a crash or power loss): git
+/// refuses every ref update while one is there, and code from before #105 never clears them, so such an install
+/// would never take another update by git. At a launcher start nothing of this install is running yet, so an empty
+/// lock older than a minute (git writes into a lock it holds at once) or any lock older than half an hour is dead.
+fn clear_dead_git_locks(app: &std::path::Path) {
+    let git = app.join(".git");
+    if !git.is_dir() {
+        return;
+    }
+    for name in ["packed-refs.lock", "HEAD.lock", "index.lock", "config.lock", "shallow.lock"] {
+        let lock = git.join(name);
+        let Ok(meta) = std::fs::symlink_metadata(&lock) else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        let age = meta.modified().ok().and_then(|m| m.elapsed().ok()).map(|d| d.as_secs()).unwrap_or(0);
+        if (meta.len() == 0 && age >= 60) || age >= 30 * 60 {
+            match std::fs::remove_file(&lock) {
+                Ok(()) => log!("git: removed .git/{name} ({} bytes, {age}s old) that a git which is gone left behind", meta.len()),
+                Err(e) => log!("git: .git/{name} is left from a git that is gone, but couldn't be removed: {e}"),
+            }
+        }
+    }
+}
+
 fn follow_checkout_head(ctx: &Ctx, s: Slots) -> Slots {
     if s.active_path != "app" {
         return s;
@@ -349,6 +374,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             };
         }
     };
+    clear_dead_git_locks(&ctx.paths.app());
     // The keeper is there from the first start on, even before <root>/app has a checkout: on a fresh slot
     // install the source syncer makes app/.git behind the open window and then asks to sign (op sign /
     // sign-commit), and Stella's env carries the keys (STELLA_LAUNCHER_PUBKEY / _TREE_KEY) from spawn 1.

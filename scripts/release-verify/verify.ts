@@ -791,10 +791,6 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     copyAgedData(agedData, inst.data, log);
     const stores = storesIn(inst.data);
     run.pass("aged install: data", `${stores.length} agent store(s), no schedules or watches copied (${SCHEDULE_STATE.join(", ")})`);
-    // What a killed git leaves; the C launcher starts over it. (An edit or a stray it would refuse until accepted,
-    // which makes the install customized: those come under the supervisor, below.)
-    const untidy = makeUntidy(inst.app, "lock");
-    run.pass("aged install: untidy", `0-byte ${untidy.lock}`);
     let from = inst.logSize();
     inst.start(hold);
     await bootAndTurn(run, inst, `#${kg!.n} on aged data`, "Reply with exactly the word ok and nothing else. (rv-t1)", { from });
@@ -805,8 +801,16 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     await bootAndTurn(run, inst, `#${c.release} under C`, "Reply with exactly the word ok and nothing else. (rv-t2)", { from: t105.readyFrom });
     run.kept(await inst.shows("rv-t1"), `#${c.release} under C: chat kept`, "the aged conversation is open with its turn");
     await inst.stop();
+    // What a killed git leaves: a 0-byte packed-refs.lock. Code from before #105 never clears it and git refuses every
+    // ref update while it's there, so on the C launcher the install would take no update by git again; the
+    // supervisor clears it when it starts. (An edit or a stray the C launcher refuses to start over until accepted,
+    // which makes an install customized: those come under the supervisor, below.)
+    const untidy = makeUntidy(inst.app, "lock");
+    run.pass("untidy: dead lock", `0-byte ${untidy.lock}, before the launcher publish`);
     // The launcher publish: C → Rust supervisor, live, by --trial.
     const pub = await launcherPublish(run, inst, launcher, "handover", hold);
+    const cleared = inst.logSince(pub.from).split("\n").find((l) => /git: removed \.git\/packed-refs\.lock/.test(l));
+    run.check(cleared && !existsSync(path.join(inst.app, untidy.lock)), "handover: dead lock cleared", cleared?.slice(25, 200) ?? "", `${untidy.lock} ${existsSync(path.join(inst.app, untidy.lock)) ? "still there" : "gone, but not by the supervisor"}`);
     const sl = inst.slots();
     run.check(sl && sl.mode === "slot" && sl.activePath === "app" && sl.active === c.commit && sl.knownGood === kg!.commit, "handover: slots.json", `migrated from the checkout: ${JSON.stringify(sl)}`, `slots.json ${JSON.stringify(sl)}`);
     await bootAndTurn(run, inst, `#${c.release} under the supervisor`, "Reply with exactly the word ok and nothing else. (rv-t3)", { from: pub.from });
