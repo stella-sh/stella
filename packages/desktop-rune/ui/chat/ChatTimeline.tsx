@@ -100,6 +100,9 @@ const CARD_RUN_GAP = 8;
 const EXTRA_TAIL_GAP = 14;
 const CONTENT_MAX_W = 800;
 const SESSION_TOP_FADE = 24;
+/** The main chat runs under the top bar, whose controls are bare icons: the transcript is clear of the bar's controls (y 14–42) before it fades back in, so text never sits
+ * behind the bare icons; the fade grows in with the first few px of scroll. */
+const UNDER_BAR_TOP_FADE = { size: SHELL_TOPBAR_HEIGHT + 20, stops: [[0, 0], [0.52, 0], [0.8, 0.6], [1, 1]] as [number, number][] };
 const SESSION_END_FADE_STOPS: [number, number][] = [
   [0.4, 0.86],
   [0.72, 0.62],
@@ -630,7 +633,7 @@ export const ChatTimeline = memo(function ChatTimeline({
   const scrollFade = useMemo(
     () =>
       underGlass
-        ? undefined
+        ? { top: UNDER_BAR_TOP_FADE }
         : { top: { size: SESSION_TOP_FADE, linear: true as const }, ...(padding.pb > 0 ? { bottom: { size: padding.pb, stops: SESSION_END_FADE_STOPS } } : {}) },
     [padding.pb, underGlass],
   );

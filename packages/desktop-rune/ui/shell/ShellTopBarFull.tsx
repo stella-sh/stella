@@ -12,42 +12,41 @@ import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
-import { TopBarCapsule } from "./topbar/capsule";
-import { TopBarStellaOptions } from "./topbar/TopBarStellaOptions";
 import { layer } from "../theme";
 
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-// Both pills share one rhythm: every item is 28px tall with a 16px glyph; icon circles carry 6px of inset and the worded
-// items (AI, Account, Sign in) 6px of side padding, so items sit flush and glyphs land ~12px apart; 6px pill ends put
-// every outer glyph or word 12px from the pill's edge.
-const PILL_PAD = 6;
-
-/** The start edge (as originally): notifications and schedule in one pill, now with the Stella mark (pet / voice / read-aloud switches, moved from the dock), then the update offer. */
+// The bar's own controls are plain icon buttons (28px, 16px glyphs, 4px apart) with no chrome of their own: the Stella
+// bubble in the centre is the one glass object, AI is the one worded control (it carries the model), and Account is the
+// account's initial. Window controls sit on the platform's side.
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
-    <row gap={8} align="center" h="full">
-      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      <TopBarCapsule variant="start" px={PILL_PAD}>
-        <NotificationBell align="start" />
-        <TopBarScheduleControl align="start" />
-        <TopBarStellaOptions />
-      </TopBarCapsule>
+    <row gap={4} align="center" h="full">
+      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" bare /> : null}
+      <NotificationBell align="start" />
+      <TopBarScheduleControl align="start" />
       <ShellTopBarUpdatePill />
     </row>
   );
 });
 
-/** The end edge (as originally): AI and Account in one pill (signed out: AI, Sign in, settings), then (off macOS) the window menu. */
-const TopBarRightControls = memo(function TopBarRightControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
-  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
+/** Signed in: the account's initial. Signed out: Sign in, then settings. */
+function AccountControls({ onSignIn }: { onSignIn?: () => void }) {
+  const { hasConnectedAccount, isLoading } = useAuthSessionState();
+  if (!hasConnectedAccount && isLoading) return null;
   return (
-    <row gap={8} align="center" h="full">
-      <TopBarCapsule variant="end" px={PILL_PAD}>
-        <GlobalModelsControl placement="topbar" look="word" />
-        <ShellTopBarAccount pill onSignIn={onSignIn} />
-        {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
-      </TopBarCapsule>
-      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
+    <>
+      <ShellTopBarAccount avatar onSignIn={onSignIn} />
+      {!hasConnectedAccount ? <SettingsMenuButton /> : null}
+    </>
+  );
+}
+
+const TopBarRightControls = memo(function TopBarRightControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
+  return (
+    <row gap={4} align="center" h="full">
+      <GlobalModelsControl placement="topbar" look="word" />
+      <AccountControls onSignIn={onSignIn} />
+      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" bare /> : null}
     </row>
   );
 });

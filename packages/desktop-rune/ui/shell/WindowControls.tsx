@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
-import { DropdownMenu, Icons, MenuItem, withStroke, type IconData } from "../kit";
+import { DropdownMenu, IconButton, Icons, MenuItem, withStroke, type IconData } from "../kit";
 import { TOPBAR_CIRCLE, TopBarCircle } from "./topbar/capsule";
 
 const MAXIMIZE_STATE_SYNC_DELAY_MS = 50;
@@ -11,7 +11,8 @@ const WINDOW_MENU_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><line x1="3.5" y1="9.5" x2="20.5" y2="9.5"/></g>`,
 };
 
-export function WindowControls({ align = "start" }: { align?: "start" | "end"; useWindowsIcons?: boolean }) {
+/** `bare`: a plain top-bar icon button instead of the glass circle. */
+export function WindowControls({ align = "start", bare = false }: { align?: "start" | "end"; useWindowsIcons?: boolean; bare?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -39,11 +40,25 @@ export function WindowControls({ align = "start" }: { align?: "start" | "end"; u
       onOpenChange={handleOpenChange}
       side="bottom"
       align={align}
-      sideOffset={-TOPBAR_CIRCLE}
+      sideOffset={bare ? 6 : -TOPBAR_CIRCLE}
       replace
       minW={164}
       returnFocus={false}
-      trigger={(trigger) => (
+      trigger={(trigger) => bare ? (
+        <IconButton
+          id={trigger.id}
+          slot="topbar.button"
+          about={{ id: trigger.id }}
+          icon={WINDOW_MENU_ICON}
+          label={t("shell.windowControls.label")}
+          title={t("shell.windowControls.title")}
+          titleSide="bottom"
+          noWindowDrag
+          active={open}
+          expanded={open}
+          onPress={trigger.toggle}
+        />
+      ) : (
         <TopBarCircle
           id={trigger.id}
           icon={WINDOW_MENU_ICON}
