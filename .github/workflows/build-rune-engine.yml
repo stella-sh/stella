@@ -145,6 +145,15 @@ jobs:
             packages/desktop-rune
             packages/desktop/build
 
+      # A tree dispatch checks out an older commit; the cache action is always this workflow's own.
+      - name: Engine cache action
+        if: ${{ !matrix.stored }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github/actions
+          path: .ci
+
       - name: Stored build
         if: matrix.stored
         uses: actions/download-artifact@v4
@@ -203,19 +212,20 @@ jobs:
           rustup target add ${{ matrix.target }}
           rustc --version
 
-      # Restored before the Hermes step, so its build (~/.cache/stella-hermes, keyed by the pin) is reused too.
-      # Publish Rune Engine restores the same caches (same shared-key and key). Only master saves them: the
-      # repository's 10 GB of caches would otherwise go to branch copies and evict master's.
-      - uses: Swatinem/rust-cache@v2
+      # Restored before the Hermes step, so its build is reused (keyed by the Hermes pin), and before the build, so every
+      # crate whose inputs are unchanged since any earlier build of master comes from mbx's store instead of the compiler.
+      # Only master pushes and gate dispatches (master's workflow) save; the repository's 10 GB of caches would otherwise
+      # go to branch copies and evict master's.
+      - name: Caches
+        id: caches
         if: ${{ !matrix.stored }}
+        uses: ./.ci/.github/actions/engine-caches
         with:
-          workspaces: packages/desktop-rune/engine
-          # rust-cache ignores `key` when `shared-key` is set, so the target and profile go in shared-key
-          # (v0-rust-<target>-<profile>-engine-<os>-<env hash>-<lockfile hash>, the key the "engine" job had before).
-          shared-key: ${{ matrix.target }}-${{ env.PROFILE }}${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}-engine
-          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
-          cache-on-failure: true
-          save-if: ${{ github.ref == 'refs/heads/master' }}
+          target: ${{ matrix.target }}
+          platform: ${{ matrix.platform }}
+          profile: ${{ env.PROFILE }}
+          features: ${{ env.ENGINE_FEATURES }}
+          save: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Hermes
         if: runner.os != 'Linux' && !matrix.stored
@@ -238,7 +248,7 @@ jobs:
           start=$(date +%s)
           if [ "$RUNNER_OS" = Linux ]; then
             # On Ubuntu 22.04's glibc and libraries, so the engine starts on 22.04, Debian 12 and newer.
-            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
+            ENGINE_TARGET_DIR="$PWD/target" LINUX_BUILD_MBX="${{ steps.caches.outputs.linux-mbx }}" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
           else
             if [ "$RUNNER_OS" = Windows ]; then
               # msvc-dev-cmd's environment makes rustc run link.exe from PATH, where Git's /usr/bin/link comes first.
@@ -248,7 +258,7 @@ jobs:
               export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
               echo "linker: $msvc_link"
             fi
-            cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
+            mbx build --locked --profile "$PROFILE" --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
           fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
@@ -334,22 +344,43 @@ jobs:
         if: always()
         run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key" "${RUNNER_TEMP//\\//}/hermes_deploy_key"
 
-  linux-launch:
-    name: launch (linux-x64, headless sway + lavapipe)
+# Each engine job that saves its compiled-crate store adds an entry (~1 GB); only the newest per platform and branch
+  # is ever restored. Dropping the older ones (and the engine's old rust-cache entries, no longer read) keeps the
+  # repository under GitHub's 10 GB of caches, past which GitHub evicts the entries every build restores.
+  cache-trim:
+    name: trim engine caches
     needs: [plan, engine]
     if: ${{ !cancelled() && needs.plan.outputs.engines != '[]' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | [.id, .ref, .key, .created_at] | @tsv' > caches.tsv
+          # mbx keys are <os>-<arch>-mbx-engine-<platform>-<profile>-<features>-<toolchain>-<commit>[...]: keep the newest per branch and series.
+          awk -F'\t' '$3 ~ /-mbx-engine-/ { series = $3; sub(/-[0-9a-f]{40}.*$/, "", series); print $4 "\t" $1 "\t" $2 " " series }' caches.tsv \
+            | sort -r | awk -F'\t' 'seen[$3]++ { print $2 }' > stale.txt
+          awk -F'\t' '$3 ~ /^v0-rust-.*-engine-/ { print $1 }' caches.tsv >> stale.txt
+          echo "$(wc -l < caches.tsv) cache entries, $(wc -l < stale.txt) stale engine entries"
+          while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id" >/dev/null || echo "could not delete $id"; done < stale.txt
+  # The launch checks start with the run and wait for their own platform's engine (the "Wait for engine" step), not
+  # for all six: the slowest engine (often a hosted macOS one) no longer holds them back.
+  linux-launch:
+    name: launch (linux-x64, headless sway + lavapipe)
+    needs: [plan]
+    if: ${{ contains(needs.plan.outputs.engines, '"linux-x64"') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: stella-engine-linux-x64
-          path: ${{ runner.temp }}/engine
 
       - name: Runtime dependencies
         run: |
@@ -372,6 +403,31 @@ jobs:
           echo "BUN=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$RUNNER_TEMP/bun-linux-x64/bun" install --frozen-lockfile \
             --filter ./ --filter @stella/desktop --filter @stella/desktop-rune --filter @stella/runtime
+
+      - name: Wait for engine (linux-x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: linux-x64
+        run: |
+          set -euo pipefail
+          # The engine job uploads stella-engine-<platform> when its build is done; the run lists it while it goes on.
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          have() { [ "$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count)" != 0 ]; }
+          for _ in $(seq 480); do
+            have && exit 0
+            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status")
+            if [ "$state" = completed ]; then
+              have && exit 0
+              echo "engine ($PLATFORM) finished without stella-engine-$PLATFORM"; exit 1
+            fi
+            sleep 10
+          done
+          echo "no stella-engine-$PLATFORM after 80 min"; exit 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: stella-engine-linux-x64
+          path: ${{ runner.temp }}/engine
 
       - name: Launch and screenshot
         env:
@@ -482,10 +538,10 @@ jobs:
 
   windows-launch:
     name: launch (win-x64, WebView2)
-    needs: [plan, engine]
-    if: ${{ !cancelled() && needs.plan.outputs.engines != '[]' }}
+    needs: [plan]
+    if: ${{ contains(needs.plan.outputs.engines, '"win-x64"') }}
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 105
     defaults:
       run:
         shell: bash
@@ -494,11 +550,6 @@ jobs:
         with:
           ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: stella-engine-win-x64
-          path: ${{ runner.temp }}/engine
 
       - name: Bun
         run: |
@@ -515,6 +566,31 @@ jobs:
         shell: pwsh
         working-directory: packages/native
         run: ./build.ps1
+
+      - name: Wait for engine (win-x64)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: win-x64
+        run: |
+          set -euo pipefail
+          # The engine job uploads stella-engine-<platform> when its build is done; the run lists it while it goes on.
+          api="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          have() { [ "$(gh api "$api/artifacts?name=stella-engine-$PLATFORM" --jq .total_count)" != 0 ]; }
+          for _ in $(seq 480); do
+            have && exit 0
+            state=$(gh api "$api/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq ".jobs[] | select(.name == \"engine ($PLATFORM)\") | .status")
+            if [ "$state" = completed ]; then
+              have && exit 0
+              echo "engine ($PLATFORM) finished without stella-engine-$PLATFORM"; exit 1
+            fi
+            sleep 10
+          done
+          echo "no stella-engine-$PLATFORM after 80 min"; exit 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: stella-engine-win-x64
+          path: ${{ runner.temp }}/engine
 
       - name: Services session (window, audio, WebView2 media page)
         timeout-minutes: 20
