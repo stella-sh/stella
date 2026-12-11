@@ -1518,7 +1518,8 @@ export function stellaAgents(host: StellaAgentsHost) {
             const verdict = quietEndVerdict({
               quiet: said !== undefined && !said.sent && !coming && !reporter.input.fromUser,
               owesStarter: owes,
-              nudged: reporter.input.nudge === true || isIdleStopNudge(message),
+              // The messages agent has no send_message: what it says goes out with `messages`, so its quiet end is final.
+              nudged: reporter.input.nudge === true || isIdleStopNudge(message) || agent.toolset === "messages",
               backstop: reporter.input.backstop === true,
               finished,
               wakers: wakersAtEnd,
@@ -4344,10 +4345,11 @@ export function stellaAgents(host: StellaAgentsHost) {
       const owedHelpers =
         (standing?.elsewhereWaitingOnYou.length ?? 0) > 0 ||
         (await harness.commit((tx) => helpersWaitingOnStarter(tx, agent.id), context)).length > 0;
+      const replyOnly = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.toolset === "messages";
       const verdict = quietEndVerdict({
         quiet: !turn.sent,
         owesStarter: owes,
-        nudged,
+        nudged: nudged || replyOnly,
         backstop,
         finished: !tookStarter && !owes && (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId]?.finished === true,
         wakers,
