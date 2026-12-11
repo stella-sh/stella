@@ -4549,7 +4549,8 @@
         "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána.",
         "unsigned": "A Stella ezen verzióját nem a Stella írta alá, ezért nem lett telepítve.",
         "older": "A Stella ezen verziója régebbi egy itt már telepített verziónál, ezért nem lett telepítve.",
-        "unchecked": "A Stella nem tudta ellenőrizni ennek a verziónak az aláírását, ezért nem lett telepítve."
+        "unchecked": "A Stella nem tudta ellenőrizni ennek a verziónak az aláírását, ezért nem lett telepítve.",
+        "dataNewer": "A csevegéseid újabb formátumban vannak tárolva, mint amit a Stella ezen verziója olvasni tud, ezért nem lett alkalmazva."
       },
       "files": {
         "one": "{count} fájl",

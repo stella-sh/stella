@@ -4562,7 +4562,8 @@
         "unexpected": "Algo deu errado ao aplicá-la neste computador. Tente de novo ou peça à Stella para verificar.",
         "unsigned": "Esta versão do Stella não está assinada pelo Stella, por isso não foi instalada.",
         "older": "Esta versão do Stella é mais antiga do que uma já instalada aqui, por isso não foi instalada.",
-        "unchecked": "O Stella não conseguiu verificar a assinatura desta versão, por isso não foi instalada."
+        "unchecked": "O Stella não conseguiu verificar a assinatura desta versão, por isso não foi instalada.",
+        "dataNewer": "Suas conversas estão salvas em um formato mais novo do que essa versão do Stella consegue ler, então ela não foi aplicada."
       },
       "files": {
         "many": "{count} arquivos",

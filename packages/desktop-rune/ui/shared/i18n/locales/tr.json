@@ -4549,7 +4549,8 @@
         "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste.",
         "unsigned": "Stella'nın bu sürümü Stella tarafından imzalanmamış, bu yüzden yüklenmedi.",
         "older": "Stella'nın bu sürümü burada zaten yüklü olan bir sürümden daha eski olduğu için yüklenmedi.",
-        "unchecked": "Stella bu sürümün imzasını denetleyemediği için sürüm yüklenmedi."
+        "unchecked": "Stella bu sürümün imzasını denetleyemediği için sürüm yüklenmedi.",
+        "dataNewer": "Sohbetleriniz, Stella'nın o sürümünün okuyabildiğinden daha yeni bir biçimde saklanıyor, bu yüzden uygulanmadı."
       },
       "files": {
         "one": "{count} dosya",

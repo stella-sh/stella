@@ -4593,7 +4593,8 @@
         "unexpected": "Coś poszło nie tak podczas stosowania jej na tym komputerze. Spróbuj ponownie lub poproś Stellę, żeby to sprawdziła.",
         "unsigned": "Ta wersja Stelli nie jest podpisana przez Stellę, więc nie została zainstalowana.",
         "older": "Ta wersja Stelli jest starsza niż wersja już tu zainstalowana, więc nie została zainstalowana.",
-        "unchecked": "Stella nie mogła sprawdzić podpisu tej wersji, więc nie została zainstalowana."
+        "unchecked": "Stella nie mogła sprawdzić podpisu tej wersji, więc nie została zainstalowana.",
+        "dataNewer": "Twoje czaty są zapisane w nowszym formacie, niż ta wersja Stelli potrafi odczytać, więc nie została zastosowana."
       },
       "files": {
         "few": "{count} pliki",

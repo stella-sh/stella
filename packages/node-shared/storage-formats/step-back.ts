@@ -1,0 +1,194 @@
+import { Database } from "bun:sqlite";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { MAIN_MEMORY_RELATIVE_PATH, RULES_MEMORY_RELATIVE_PATH } from "../memory/memory-layout.js";
+import {
+  foldLegacyRules,
+  generateRulesCompat,
+  isRulesCompatCopy,
+  MEMORY_LAYOUT_BACKUP_DIR,
+  memoryLayoutOf,
+} from "../memory/memory-layout-2.js";
+import { MEMORY_LAYOUT_FORMAT, PI_SQLITE_FORMAT, readsUpTo, RELABEL_COMPAT, type StorageFormatsManifest } from "./formats.js";
+
+/**
+ * Stepping data back for an older reader: what a move of the checkout to an older tree (an Undo, an older draft, a
+ * take-back) runs before HEAD moves, so the version it lands on opens the data on disk. Only lossless steps are taken:
+ *
+ * - A Pi document kind whose newer versions only add what older readers ignore (RELABEL_COMPAT, today pi.live 4→3):
+ *   its revisions are relabelled with the version the target reads. A newer build reads the older label as it is.
+ * - Memory layout 2 for a target that reads layout 1: rules.md, which layout-1 versions read for the standing rules,
+ *   is written as main.md's compatibility copy (generateRulesCompat). main.md stays the source; once no version that
+ *   may be returned to needs it, a newer build folds what an older one changed in rules.md back into main.md
+ *   (foldRulesCompat) and removes it.
+ *
+ * Anything else the target can't read (a Pi schema newer than it reads, a document kind with no lossless step) can't
+ * be stepped back: the move is refused instead (app-source). The conversation stores are `<data>/agent/*.sqlite`.
+ */
+
+export type StoreFormats = { schema: number | undefined; documents: Record<string, number> };
+
+const plainKind = (kind: string): string => {
+  if (!kind.startsWith('"')) return kind;
+  try {
+    return String(JSON.parse(kind));
+  } catch {
+    return kind;
+  }
+};
+
+/** The store's Pi schema and, per document kind, the newest version a live document of that kind is stored at. */
+export const readStoreFormats = (file: string): StoreFormats | undefined => {
+  let database: Database;
+  try {
+    database = new Database(file, { readonly: true, create: false });
+  } catch {
+    return undefined;
+  }
+  try {
+    const hasTable = (name: string) =>
+      database.query<{ name: string }, [string]>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;
+    if (!hasTable("durable_schema")) return { schema: undefined, documents: {} };
+    const schema = database.query<{ version: number }, []>("SELECT version FROM durable_schema WHERE singleton = 1").get()?.version;
+    const documents: Record<string, number> = {};
+    if (hasTable("documents") && hasTable("document_revisions")) {
+      const rows = database
+        .query<{ kind: string; version: number | null }, []>(
+          `SELECT d.kind AS kind, max((SELECT r.version FROM document_revisions r WHERE r.document_id = d.id ORDER BY r.seq DESC LIMIT 1)) AS version
+           FROM documents d WHERE d.retired_at IS NULL GROUP BY d.kind`,
+        )
+        .all();
+      for (const row of rows) {
+        if (typeof row.version !== "number") continue;
+        const kind = plainKind(row.kind);
+        documents[kind] = Math.max(documents[kind] ?? 0, row.version);
+      }
+    }
+    return { schema, documents };
+  } catch {
+    return undefined;
+  } finally {
+    database.close();
+  }
+};
+
+export type StoreStepBack = { file: string; relabel: { kind: string; from: number; to: number }[]; refused: string[] };
+
+/** What `reader` can't read in one store, and the relabels that make it readable (or why it can't be). */
+export const planStoreStepBack = (file: string, reader: StorageFormatsManifest): StoreStepBack => {
+  const out: StoreStepBack = { file, relabel: [], refused: [] };
+  const formats = readStoreFormats(file);
+  if (!formats) return out;
+  const schemaReads = readsUpTo(reader, "stores", PI_SQLITE_FORMAT);
+  if (formats.schema !== undefined && schemaReads !== undefined && formats.schema > schemaReads) {
+    out.refused.push(`${PI_SQLITE_FORMAT}@${formats.schema}>${schemaReads}`);
+  }
+  for (const [kind, version] of Object.entries(formats.documents)) {
+    const reads = readsUpTo(reader, "documents", kind);
+    if (reads === undefined || version <= reads) continue;
+    const compat = RELABEL_COMPAT[kind];
+    if (compat && reads >= compat.oldest) out.relabel.push({ kind, from: version, to: reads });
+    else out.refused.push(`${kind}@${version}>${reads}`);
+  }
+  return out;
+};
+
+/** Relabels every revision (live or not: an old reader may load any) of the planned kinds in one transaction; a writer holding the store just waits its turn. */
+export const applyStoreStepBack = (plan: StoreStepBack): number => {
+  if (plan.relabel.length === 0) return 0;
+  const database = new Database(plan.file, { readwrite: true, create: false });
+  try {
+    database.exec("PRAGMA busy_timeout = 10000");
+    let changed = 0;
+    database.transaction(() => {
+      for (const step of plan.relabel) {
+        changed += database
+          .query(
+            "UPDATE document_revisions SET version = ?1 WHERE version > ?1 AND document_id IN (SELECT id FROM documents WHERE kind = ?2 OR kind = ?3)",
+          )
+          .run(step.to, step.kind, JSON.stringify(step.kind)).changes;
+      }
+    }).immediate();
+    return changed;
+  } finally {
+    database.close();
+  }
+};
+
+/** The conversation stores in a data dir. */
+export const conversationStores = async (dataDir: string): Promise<string[]> => {
+  const dir = path.join(dataDir, "agent");
+  const names = await readdir(dir).catch(() => [] as string[]);
+  return names.filter((name) => name.endsWith(".sqlite")).map((name) => path.join(dir, name));
+};
+
+const RULES_COMPAT_LAST = "rules-compat-generated.md";
+
+export type MemoryStepBack = "none" | "compat";
+
+/** Whether the memory needs its layout-1 copy for `reader`. */
+export const planMemoryStepBack = async (dataDir: string, reader: StorageFormatsManifest): Promise<MemoryStepBack> => {
+  const reads = readsUpTo(reader, "stores", MEMORY_LAYOUT_FORMAT);
+  if (reads === undefined || reads >= 2) return "none";
+  const main = await readFile(path.join(dataDir, ...MAIN_MEMORY_RELATIVE_PATH.split("/")), "utf8").catch(() => null);
+  return memoryLayoutOf(main) === 2 ? "compat" : "none";
+};
+
+/** Writes rules.md as main.md's compatibility copy for a layout-1 reader (an older one's edits to it folded in first). */
+export const writeRulesCompat = async (dataDir: string): Promise<"written" | "kept"> => {
+  const mainFile = path.join(dataDir, ...MAIN_MEMORY_RELATIVE_PATH.split("/"));
+  const rulesFile = path.join(dataDir, ...RULES_MEMORY_RELATIVE_PATH.split("/"));
+  const lastFile = path.join(dataDir, ...MEMORY_LAYOUT_BACKUP_DIR.split("/"), RULES_COMPAT_LAST);
+  const main = await readFile(mainFile, "utf8");
+  const rules = await readFile(rulesFile, "utf8").catch(() => null);
+  const fold = foldLegacyRules({ main, rules, lastGenerated: await readFile(lastFile, "utf8").catch(() => null) });
+  if (fold.changed) await writeFile(mainFile, fold.main);
+  await mkdir(path.dirname(lastFile), { recursive: true });
+  await writeFile(lastFile, fold.rules);
+  if (rules === fold.rules) return "kept";
+  await writeFile(rulesFile, fold.rules);
+  return "written";
+};
+
+/**
+ * A newer build that no version it may return to needs rules.md for: what an older version changed in the
+ * compatibility copy goes into main.md, and the copy goes. Returns what was folded, or null when there was no copy.
+ */
+export const foldRulesCompat = async (dataDir: string): Promise<{ added: number; removed: number } | null> => {
+  const mainFile = path.join(dataDir, ...MAIN_MEMORY_RELATIVE_PATH.split("/"));
+  const rulesFile = path.join(dataDir, ...RULES_MEMORY_RELATIVE_PATH.split("/"));
+  const lastFile = path.join(dataDir, ...MEMORY_LAYOUT_BACKUP_DIR.split("/"), RULES_COMPAT_LAST);
+  const main = await readFile(mainFile, "utf8").catch(() => null);
+  const rules = await readFile(rulesFile, "utf8").catch(() => null);
+  if (main === null || rules === null || memoryLayoutOf(main) !== 2 || !isRulesCompatCopy(rules)) return null;
+  const fold = foldLegacyRules({ main, rules, lastGenerated: await readFile(lastFile, "utf8").catch(() => null) });
+  if (fold.changed) await writeFile(mainFile, fold.main);
+  await rm(rulesFile, { force: true });
+  await rm(lastFile, { force: true });
+  return { added: fold.added.length, removed: fold.removed.length };
+};
+
+export type StepBackPlan = { stores: StoreStepBack[]; memory: MemoryStepBack; refused: string[] };
+
+/** What a move to a tree reading `reader` needs done to the data first; `refused` non-empty = it can't be. */
+export const planStepBack = async (dataDir: string, reader: StorageFormatsManifest): Promise<StepBackPlan> => {
+  const stores = (await conversationStores(dataDir)).map((file) => planStoreStepBack(file, reader));
+  const refused = [...new Set(stores.flatMap((store) => store.refused.map((why) => `${why} (${path.basename(store.file)})`)))];
+  return { stores: stores.filter((store) => store.relabel.length > 0), memory: await planMemoryStepBack(dataDir, reader), refused };
+};
+
+/** Takes the steps of a plan with nothing refused; returns what changed. */
+export const applyStepBack = async (dataDir: string, plan: StepBackPlan): Promise<{ stores: number; revisions: number; memory: "written" | "kept" | "none" }> => {
+  let revisions = 0;
+  for (const store of plan.stores) revisions += applyStoreStepBack(store);
+  const memory = plan.memory === "compat" ? await writeRulesCompat(dataDir) : "none";
+  return { stores: plan.stores.length, revisions, memory };
+};
+
+export const describeStepBack = (plan: StepBackPlan): string =>
+  [
+    ...[...new Set(plan.stores.flatMap((store) => store.relabel.map((step) => `${step.kind}@${step.from}→${step.to}`)))].map(
+      (step) => `${step} in ${plan.stores.filter((store) => store.relabel.some((s) => `${s.kind}@${s.from}→${s.to}` === step)).length} store(s)`,
+    ),
+    ...(plan.memory === "compat" ? ["memory: rules.md for layout 1"] : []),
+  ].join(", ") || "nothing";

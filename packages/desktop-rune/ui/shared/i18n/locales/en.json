@@ -4549,7 +4549,8 @@
         "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it.",
         "unsigned": "This version of Stella isn't signed by Stella, so it wasn't installed.",
         "older": "This version of Stella is older than one already installed here, so it wasn't installed.",
-        "unchecked": "Stella couldn't check this version's signature, so it wasn't installed."
+        "unchecked": "Stella couldn't check this version's signature, so it wasn't installed.",
+        "dataNewer": "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied."
       },
       "files": {
         "one": "{count} file",

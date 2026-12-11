@@ -701,7 +701,7 @@ export class MemorySyncService {
 
   private async migrateLayoutNow(): Promise<void> {
     try {
-      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir, { compat: true });
       if (outcome.status === "busy") return;
       if (outcome.status === "held") {
         if (!this.layoutHeldLogged) this.log("memory_layout.held", { why: outcome.detail });
@@ -710,6 +710,7 @@ export class MemorySyncService {
         return;
       }
       this.layoutCurrent = !("moved" in outcome) || outcome.moved.length === 0;
+      if (outcome.status === "folded") this.log("memory_layout.rules_compat_folded", { added: outcome.added, removed: outcome.removed });
       if (outcome.status === "migrated" || outcome.status === "recovered") {
         this.log(`memory_layout.${outcome.status}`, {
           writes: outcome.writes,

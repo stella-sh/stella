@@ -4527,7 +4527,8 @@
         "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya.",
         "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang.",
         "older": "Versi Stella ini lebih lama daripada versi yang sudah terpasang di sini, jadi tidak dipasang.",
-        "unchecked": "Stella tidak dapat memeriksa tanda tangan versi ini, jadi tidak dipasang."
+        "unchecked": "Stella tidak dapat memeriksa tanda tangan versi ini, jadi tidak dipasang.",
+        "dataNewer": "Obrolan Anda disimpan dalam format yang lebih baru daripada yang bisa dibaca versi Stella itu, jadi tidak diterapkan."
       },
       "files": {
         "other": "{count} file"

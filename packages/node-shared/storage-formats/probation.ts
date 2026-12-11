@@ -14,29 +14,40 @@ import {
 } from "./formats.js";
 
 /**
- * Storage probation: while the launcher's rollback target (`refs/stella/known-good` in the install checkout) is a
- * version that can't read a format this build would write, this build writes the older format (or leaves a one-way
- * move for later), so a rollback never lands on data that version can't open. It ends by itself the moment the ref
- * reaches a version that reads everything (the launcher moves it ~60 s after a start it calls good; app-source's
- * take-back moves it too).
+ * Storage probation: while a version this checkout may be put back to without asking can't read a format this build
+ * would write, this build writes the older format (or leaves a one-way move for later), so going back never lands on
+ * data that version can't open. Two refs in the install checkout name those versions:
+ * - `refs/stella/known-good`: the launcher's rollback target (it moves it ~60 s after a start it calls good;
+ *   app-source's take-back moves it too).
+ * - `refs/stella/runtime-started`: app-source's take-back target, the last version whose runtime was proven to start
+ *   (proveRunningVersion → takeBackMove goes there when the version now checked out can't start its runtime).
+ * What both read is the cap. It ends by itself the moment both refs reach versions that read everything.
  *
  * No ref (a dev checkout, a test copy without one, an install before its first good start) means no rollback target,
- * so nothing is held.
+ * so nothing is held. A move someone asks for (Undo, an older draft) is judged when it is made: app-source steps the
+ * data back to what the target reads, or refuses the move (storage-formats/step-back.ts).
  */
 
 export const KNOWN_GOOD_REF = "refs/stella/known-good";
+export const RUNTIME_STARTED_REF = "refs/stella/runtime-started";
+const TARGET_REFS = [KNOWN_GOOD_REF, RUNTIME_STARTED_REF] as const;
 const POLL_MS = 15_000;
 
+export type ReaderSource = "manifest" | "legacy" | "assumed";
+
 export type ProbationState = {
-  /** The rollback target's commit, or null when there is none. */
+  /** The launcher's rollback target's commit, or null when there is none. */
   knownGood: string | null;
-  /** What the rollback target reads; null when there is no target. */
+  /** Every version this checkout may go back to by itself (known-good, runtime-started), each with how its reader was learned. */
+  targets: { ref: string; commit: string; source: ReaderSource }[];
+  /** What all of them read (the narrowest version of each format); null when there is no target. */
   reader: StorageFormatsManifest | null;
-  /** How `reader` was learned: its own manifest, inferred from its Pi pin, or assumed (its tree couldn't be read). */
-  source: "manifest" | "legacy" | "assumed" | null;
+  /** How `reader` was learned: its own manifest, inferred from its Pi pin, or assumed (its tree couldn't be read); the
+   * least sure of the targets'. */
+  source: ReaderSource | null;
 };
 
-const NONE: ProbationState = { knownGood: null, reader: null, source: null };
+const NONE: ProbationState = { knownGood: null, targets: [], reader: null, source: null };
 
 type Group = "stores" | "documents" | "tasks";
 
@@ -109,8 +120,8 @@ const commonGitDir = (appDir: string): Promise<string | null> => {
 const HEX = /^[0-9a-f]{40,64}$/u;
 
 /** The ref's commit, read from the loose ref file or packed-refs (no git process: this runs on every poll). */
-const readKnownGood = async (common: string): Promise<string | null> => {
-  const loose = await readFile(path.join(common, ...KNOWN_GOOD_REF.split("/")), "utf8").catch(() => null);
+const readRef = async (common: string, name: string): Promise<string | null> => {
+  const loose = await readFile(path.join(common, ...name.split("/")), "utf8").catch(() => null);
   if (loose !== null) {
     const value = loose.trim();
     return HEX.test(value) ? value : null;
@@ -118,15 +129,41 @@ const readKnownGood = async (common: string): Promise<string | null> => {
   const packed = await readFile(path.join(common, "packed-refs"), "utf8").catch(() => "");
   for (const line of packed.split("\n")) {
     const [sha, ref] = line.trim().split(" ");
-    if (ref === KNOWN_GOOD_REF && sha && HEX.test(sha)) return sha;
+    if (ref === name && sha && HEX.test(sha)) return sha;
   }
   return null;
 };
 
-const readers = new Map<string, Promise<Pick<ProbationState, "reader" | "source">>>();
+const SURENESS: ReaderSource[] = ["manifest", "legacy", "assumed"];
+
+/** What every one of `readers` reads: for each format, the lowest version any of them reads up to. */
+export const narrowestReader = (readers: StorageFormatsManifest[]): StorageFormatsManifest | null => {
+  if (readers.length === 0) return null;
+  const out: StorageFormatsManifest = { format: 1, stores: {}, documents: {}, tasks: {} };
+  for (const reader of readers) {
+    for (const group of ["stores", "documents", "tasks"] as const) {
+      for (const [id, entry] of Object.entries(reader[group])) {
+        const current = out[group][id];
+        if (!current) {
+          (out[group] as Record<string, unknown>)[id] = entry;
+          continue;
+        }
+        if ((readsUpTo(reader, group, id) ?? Infinity) < (readsUpTo(out, group, id) ?? Infinity)) {
+          (out[group] as Record<string, unknown>)[id] = entry;
+        }
+      }
+    }
+  }
+  return out;
+};
+
+/** What a tree reads, and how that was learned. */
+export type TreeReader = { reader: StorageFormatsManifest; source: ReaderSource };
+
+const readers = new Map<string, Promise<TreeReader>>();
 
 /** What the tree at `commit` reads: its manifest, or for a tree before manifests, inferred from its Pi pin. */
-export const readerOf = (cwd: string, commit: string): Promise<Pick<ProbationState, "reader" | "source">> => {
+export const readerOf = (cwd: string, commit: string): Promise<TreeReader> => {
   let found = readers.get(commit);
   if (!found) {
     found = (async () => {
@@ -168,6 +205,15 @@ export const readerOf = (cwd: string, commit: string): Promise<Pick<ProbationSta
 
 const appDirOf = (appDir?: string): string | undefined => appDir?.trim() || process.env.STELLA_APP_DIR?.trim() || undefined;
 
+/** The checkout's HEAD commit, or null outside a git checkout. */
+export const checkoutHead = async (appDir?: string): Promise<string | null> => {
+  const dir = appDirOf(appDir);
+  if (!dir) return null;
+  const result = await git(dir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+  const head = result.stdout.trim();
+  return result.code === 0 && HEX.test(head) ? head : null;
+};
+
 /** The probation state now. Never throws: anything unreadable on the way reads as no rollback target. */
 export const readProbation = async (appDir?: string): Promise<ProbationState> => {
   const dir = appDirOf(appDir);
@@ -175,22 +221,38 @@ export const readProbation = async (appDir?: string): Promise<ProbationState> =>
   try {
     const common = await commonGitDir(dir);
     if (!common) return NONE;
-    const knownGood = await readKnownGood(common);
-    if (!knownGood) return NONE;
-    return { knownGood, ...(await readerOf(dir, knownGood)) };
+    const targets: ProbationState["targets"] = [];
+    const readers: StorageFormatsManifest[] = [];
+    for (const ref of TARGET_REFS) {
+      const commit = await readRef(common, ref);
+      if (!commit) continue;
+      const found = await readerOf(dir, commit);
+      targets.push({ ref, commit, source: found.source });
+      readers.push(found.reader);
+    }
+    if (targets.length === 0) return NONE;
+    const source = SURENESS[Math.max(...targets.map((target) => SURENESS.indexOf(target.source)))]!;
+    return { knownGood: targets.find((target) => target.ref === KNOWN_GOOD_REF)?.commit ?? null, targets, reader: narrowestReader(readers), source };
   } catch {
     return NONE;
   }
 };
 
 export const describeProbation = (state: ProbationState): string => {
-  if (!state.knownGood) return "no rollback target";
+  if (state.targets.length === 0) return "no rollback target";
   const held = heldFormats(state);
-  return `known-good=${state.knownGood.slice(0, 12)} reader=${state.source} ${held.length ? `held=${held.join(",")}` : "held=none"}`;
+  const targets = state.targets
+    .filter((target, index) => index === 0 || target.commit !== state.targets[0]!.commit)
+    .map((target) => `${target.ref.slice("refs/stella/".length)}=${target.commit.slice(0, 12)}`)
+    .join(" ");
+  return `${targets} reader=${state.source} ${held.length ? `held=${held.join(",")}` : "held=none"}`;
 };
 
+/** The targets as one key: it changes whenever any of them moves. */
+const targetsKey = (state: ProbationState) => state.targets.map((target) => `${target.ref}=${target.commit}`).join(" ");
+
 /**
- * Calls `onChange` whenever the rollback target moves (fs watch on its ref and packed-refs, plus a poll, since
+ * Calls `onChange` whenever a rollback target moves (fs watch on its ref and packed-refs, plus a poll, since
  * watches miss renames on some file systems). Returns a stop function.
  */
 export const watchProbation = (
@@ -209,9 +271,10 @@ export const watchProbation = (
     try {
       const state = await readProbation(dir);
       if (stopped) return;
-      if (state.knownGood !== last) {
+      const key = targetsKey(state);
+      if (key !== last) {
         const first = last === undefined;
-        last = state.knownGood;
+        last = key;
         if (!first) onChange(state);
       }
     } finally {
@@ -226,7 +289,7 @@ export const watchProbation = (
       try {
         if (!(await stat(target)).isDirectory()) continue;
         const watcher = watch(target, { persistent: false }, (_event, name) => {
-          if (!name || name === "known-good" || name === "packed-refs") void check();
+          if (!name || name === "known-good" || name === "runtime-started" || name === "packed-refs") void check();
         });
         watcher.on("error", () => {});
         watchers.push(watcher);

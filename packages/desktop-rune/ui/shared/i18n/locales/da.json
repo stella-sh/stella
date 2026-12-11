@@ -4549,7 +4549,8 @@
         "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det.",
         "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret.",
         "older": "Denne version af Stella er ældre end en, der allerede er installeret her, så den blev ikke installeret.",
-        "unchecked": "Stella kunne ikke kontrollere denne versions signatur, så den blev ikke installeret."
+        "unchecked": "Stella kunne ikke kontrollere denne versions signatur, så den blev ikke installeret.",
+        "dataNewer": "Dine chats er gemt i et nyere format, end den version af Stella kan læse, så den blev ikke anvendt."
       },
       "files": {
         "one": "{count} fil",

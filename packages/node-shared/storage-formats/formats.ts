@@ -30,6 +30,15 @@ export type StorageFormatsManifest = {
 export const PI_SQLITE_FORMAT = "pi.sqlite";
 /** The layout of ~/.stella/memories (`<!-- stella-memory-layout: 2 -->` in main.md). */
 export const MEMORY_LAYOUT_FORMAT = "memory.layout";
+
+/**
+ * Pi document kinds whose newer versions only add what older readers ignore, down to the oldest version their
+ * content still reads as: such a document can be written (probation) or relabelled (a step back for an older
+ * reader) with the older version losslessly. pi.live 4 adds the retry state to 3 (pi-way-back.ts PI_LIVE_RETRY_FROM).
+ */
+export const RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = {
+  "pi.live": { oldest: 3 },
+};
 /** A history search index (`PRAGMA user_version`); rebuilt from the conversation when it doesn't match. */
 export const HISTORY_INDEX_FORMAT = "history.index";
 /** ~/.stella/stella.sqlite (`PRAGMA user_version`); older builds read a newer one as it is. */

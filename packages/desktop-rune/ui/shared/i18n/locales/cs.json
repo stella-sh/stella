@@ -4593,7 +4593,8 @@
         "unexpected": "Při použití na tomto počítači se něco pokazilo. Zkus to znovu nebo požádej Stellu, ať se na to podívá.",
         "unsigned": "Tato verze Stelly není podepsaná Stellou, a proto nebyla nainstalována.",
         "older": "Tato verze Stelly je starší než verze, která už je zde nainstalovaná, proto nebyla nainstalována.",
-        "unchecked": "Stella nemohla ověřit podpis této verze, proto nebyla nainstalována."
+        "unchecked": "Stella nemohla ověřit podpis této verze, proto nebyla nainstalována.",
+        "dataNewer": "Vaše chaty jsou uložené v novějším formátu, než jaký tato verze Stelly umí číst, proto nebyla použita."
       },
       "files": {
         "few": "{count} soubory",

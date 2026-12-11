@@ -4549,7 +4549,8 @@
         "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken.",
         "unsigned": "Deze versie van Stella is niet door Stella ondertekend en is daarom niet geïnstalleerd.",
         "older": "Deze versie van Stella is ouder dan een versie die hier al is geïnstalleerd, dus is ze niet geïnstalleerd.",
-        "unchecked": "Stella kon de handtekening van deze versie niet controleren, dus is ze niet geïnstalleerd."
+        "unchecked": "Stella kon de handtekening van deze versie niet controleren, dus is ze niet geïnstalleerd.",
+        "dataNewer": "Je chats zijn opgeslagen in een nieuwer formaat dan die versie van Stella kan lezen, dus is deze niet toegepast."
       },
       "files": {
         "one": "{count} bestand",

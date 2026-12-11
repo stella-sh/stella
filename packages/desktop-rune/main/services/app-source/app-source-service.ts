@@ -158,6 +158,8 @@ import {
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { t } from "../i18n-service.js";
+import { readerOf } from "@stella/node-shared/storage-formats/probation";
+import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
@@ -541,6 +543,7 @@ const updateFailureCause = (reason: AppSourceFailure | undefined): UpdateFailure
     case "unsigned":
     case "older":
     case "unchecked":
+    case "data-newer":
       return "refused";
     case "would-not-start":
       return "would_not_start";
@@ -3304,6 +3307,29 @@ export class AppSourceService {
     };
   }
 
+  /**
+   * Before HEAD moves to `to` (an Undo, an older draft, any move): the data on disk must be what `to` reads, since it
+   * opens it the moment it runs. What can be stepped back losslessly is (pi.live relabelled to the version `to` reads,
+   * memory given the rules.md layout-1 versions read; storage-formats/step-back.ts); anything else refuses the move.
+   * A runtime still open on a store steps it back again as it closes (format-guard.ts stepBackOnClose).
+   */
+  private async stepDataBackFor(cwd: string, to: string) {
+    const dataDir = this.options.stellaDataDir;
+    if (!dataDir || !this.options.installed) return;
+    const { reader, source } = await readerOf(cwd, to);
+    const plan = await planStepBack(dataDir, reader);
+    if (plan.refused.length > 0) {
+      this.options.log("app-source.data-step-back-refused", { to: to.slice(0, 12), source, unreadable: plan.refused.slice(0, 8) });
+      throw new PlainFailure(
+        "data-newer",
+        "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.",
+      );
+    }
+    if (plan.stores.length === 0 && plan.memory === "none") return;
+    const done = await applyStepBack(dataDir, plan);
+    this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
+  }
+
   private async moveHead(
     cwd: string,
     from: string,
@@ -3318,6 +3344,7 @@ export class AppSourceService {
     await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
     await this.setStraysAside(cwd);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
+    await this.stepDataBackFor(cwd, to);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
       from,

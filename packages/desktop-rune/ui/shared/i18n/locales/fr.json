@@ -4566,7 +4566,8 @@
         "unexpected": "Un problème est survenu en l'appliquant sur cet ordinateur. Réessaie, ou demande à Stella de s'en occuper.",
         "unsigned": "Cette version de Stella n'est pas signée par Stella, elle n'a donc pas été installée.",
         "older": "Cette version de Stella est plus ancienne qu'une version déjà installée ici, elle n'a donc pas été installée.",
-        "unchecked": "Stella n'a pas pu vérifier la signature de cette version, elle n'a donc pas été installée."
+        "unchecked": "Stella n'a pas pu vérifier la signature de cette version, elle n'a donc pas été installée.",
+        "dataNewer": "Vos discussions sont enregistrées dans un format plus récent que celui que cette version de Stella sait lire, elle n'a donc pas été appliquée."
       },
       "files": {
         "many": "{count} fichiers",

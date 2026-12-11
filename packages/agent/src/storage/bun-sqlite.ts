@@ -48,7 +48,8 @@ import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-work
 import { CURRENT_SQLITE_SCHEMA_VERSION, SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
 import { stepBackPiSchema } from "./pi-snapshot.ts";
-import { documentCaps, guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise } from "./format-guard.ts";
+import { documentCaps, guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise, stepBackOnClose } from "./format-guard.ts";
+import { checkoutHead } from "@stella/node-shared/storage-formats/probation";
 import { takeWriterLock } from "./writer-lock.ts";
 
 const WAL_AUTO_CHECKPOINT_PAGES = 1_000;
@@ -1280,8 +1281,9 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
     await restoreReadableStore(path).catch((error) => console.warn(`[storage-formats] ${path}: restore check failed: ${String(error)}`));
     const caps = documentCaps(await probationForOpen());
     await snapshotBeforeRaise(path, caps).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
+    const openedAt = await checkoutHead().catch(() => null);
     try {
-      return guardStorage(await BunSqliteThreadStorage.open(path, release), caps);
+      return stepBackOnClose(guardStorage(await BunSqliteThreadStorage.open(path, release), caps), path, openedAt);
     } catch {
       const database = await openInThread(path);
       const close = database.close.bind(database);
@@ -1291,7 +1293,7 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
       if (row?.user_version !== CURRENT_SQLITE_SCHEMA_VERSION) {
         await database.exec(`PRAGMA user_version = ${CURRENT_SQLITE_SCHEMA_VERSION}`);
       }
-      return guardStorage(storage, caps);
+      return stepBackOnClose(guardStorage(storage, caps), path, openedAt);
     }
   } catch (error) {
     release();

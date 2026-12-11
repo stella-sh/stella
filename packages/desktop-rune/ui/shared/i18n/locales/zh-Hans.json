@@ -4527,7 +4527,8 @@
         "unexpected": "在这台电脑上应用时出了问题。请重试，或让 Stella 查看一下。",
         "unsigned": "此版本的 Stella 没有 Stella 的签名，因此未安装。",
         "older": "此版本的 Stella 比这里已安装的版本更旧，因此没有安装。",
-        "unchecked": "Stella 无法检查此版本的签名，因此没有安装。"
+        "unchecked": "Stella 无法检查此版本的签名，因此没有安装。",
+        "dataNewer": "你的聊天以比该版本 Stella 能读取的更新格式保存，因此未应用。"
       },
       "files": {
         "other": "{count} 个文件"

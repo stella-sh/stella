@@ -5,10 +5,13 @@ import path from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { CommitResult, DocumentId, DocumentPoint, Storage, StorageWrite, StoredDocument } from "@earendil-works/pi-durable";
 import { thisBuildStorageFormats } from "@stella/node-shared/storage-formats/formats";
+import { applyStoreStepBack, planStoreStepBack, readStoreFormats, type StoreFormats } from "@stella/node-shared/storage-formats/step-back";
 import {
   allowedVersion,
   describeProbation,
   heldFormats,
+  checkoutHead,
+  readerOf,
   readProbation,
   type ProbationState,
 } from "@stella/node-shared/storage-formats/probation";
@@ -36,7 +39,7 @@ const KEEP_SNAPSHOTS = 2;
 /** Without copy-on-write, a full copy only up to this size (and only with room to spare). */
 const MAX_PLAIN_COPY_BYTES = 1024 * 1024 * 1024;
 
-export type StoreFormats = { schema: number | undefined; documents: Record<string, number> };
+export { readStoreFormats, type StoreFormats } from "@stella/node-shared/storage-formats/step-back";
 
 type SnapshotMeta = {
   kind: "snapshot" | "aside";
@@ -67,41 +70,6 @@ const plainKind = (kind: string): string => {
     return String(JSON.parse(kind));
   } catch {
     return kind;
-  }
-};
-
-/** The store's Pi schema and, per document kind, the newest version a live document of that kind is stored at. */
-export const readStoreFormats = (file: string): StoreFormats | undefined => {
-  let database: Database;
-  try {
-    database = new Database(file, { readonly: true, create: false });
-  } catch {
-    return undefined;
-  }
-  try {
-    const hasTable = (name: string) =>
-      database.query<{ name: string }, [string]>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== null;
-    if (!hasTable("durable_schema")) return { schema: undefined, documents: {} };
-    const schema = database.query<{ version: number }, []>("SELECT version FROM durable_schema WHERE singleton = 1").get()?.version;
-    const documents: Record<string, number> = {};
-    if (hasTable("documents") && hasTable("document_revisions")) {
-      const rows = database
-        .query<{ kind: string; version: number | null }, []>(
-          `SELECT d.kind AS kind, max((SELECT r.version FROM document_revisions r WHERE r.document_id = d.id ORDER BY r.seq DESC LIMIT 1)) AS version
-           FROM documents d WHERE d.retired_at IS NULL GROUP BY d.kind`,
-        )
-        .all();
-      for (const row of rows) {
-        if (typeof row.version !== "number") continue;
-        const kind = plainKind(row.kind);
-        documents[kind] = Math.max(documents[kind] ?? 0, row.version);
-      }
-    }
-    return { schema, documents };
-  } catch {
-    return undefined;
-  } finally {
-    database.close();
   }
 };
 
@@ -519,6 +487,39 @@ export function guardStorage(inner: Storage, caps: Map<string, number>): Storage
   }) as Storage & { tighten(next: Map<string, number>): void };
 }
 
+/**
+ * Step back on close: when the checkout's HEAD moved while this store was open (an Undo, an older draft, a take-back)
+ * to a tree that can't read what this build stored, the store is stepped back to what that tree reads as it closes
+ * (storage-formats/step-back.ts; app-source already stepped it back before the move, this covers writes made since).
+ */
+export function stepBackOnClose<S extends Storage>(storage: S, file: string, openedAt: string | null): S {
+  if (file === ":memory:" || !openedAt) return storage;
+  return new Proxy(storage, {
+    get(target, property, receiver) {
+      if (property !== "close") return Reflect.get(target, property, receiver);
+      const close = Reflect.get(target, property, receiver) as (...args: unknown[]) => Promise<void>;
+      return async (...args: unknown[]) => {
+        await close.apply(target, args);
+        await stepBackForCheckout(file, openedAt).catch((error) => log(`${file}: step back on close failed: ${String(error)}`));
+      };
+    },
+  }) as S;
+}
+
+async function stepBackForCheckout(file: string, openedAt: string) {
+  const head = await checkoutHead();
+  if (!head || head === openedAt) return;
+  const appDir = process.env.STELLA_APP_DIR?.trim();
+  if (!appDir) return;
+  const { reader } = await readerOf(appDir, head);
+  const plan = planStoreStepBack(file, reader);
+  if (plan.relabel.length > 0) {
+    const revisions = applyStoreStepBack(plan);
+    log(`${file}: stepped back ${plan.relabel.map((step) => `${step.kind}@${step.from}→${step.to}`).join(",")} (${revisions} revisions) on close for ${head.slice(0, 12)}, checked out since it opened`);
+  }
+  if (plan.refused.length > 0) log(`${file}: ${head.slice(0, 12)} can't read ${plan.refused.join(",")} and it can't be stepped back`);
+}
+
 let reportedState: string | undefined;
 
 /** Reads probation once per open; logs it when it changes. */
@@ -527,7 +528,7 @@ export async function probationForOpen(): Promise<ProbationState> {
   const line = describeProbation(state);
   if (line !== reportedState) {
     reportedState = line;
-    log(`probation: ${line}${heldFormats(state).length ? "" : state.knownGood ? " (not on probation)" : ""}`);
+    log(`probation: ${line}${heldFormats(state).length ? "" : state.targets.length ? " (not on probation)" : ""}`);
   }
   return state;
 }

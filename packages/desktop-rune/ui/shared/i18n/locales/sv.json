@@ -4549,7 +4549,8 @@
         "unexpected": "Något gick fel när den skulle tillämpas på den här datorn. Försök igen, eller be Stella titta på det.",
         "unsigned": "Den här versionen av Stella är inte signerad av Stella, så den installerades inte.",
         "older": "Den här versionen av Stella är äldre än en som redan är installerad här, så den installerades inte.",
-        "unchecked": "Stella kunde inte kontrollera signaturen för den här versionen, så den installerades inte."
+        "unchecked": "Stella kunde inte kontrollera signaturen för den här versionen, så den installerades inte.",
+        "dataNewer": "Dina chattar är sparade i ett nyare format än den versionen av Stella kan läsa, så den tillämpades inte."
       },
       "files": {
         "one": "{count} fil",

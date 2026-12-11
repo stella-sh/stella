@@ -4549,7 +4549,8 @@
         "unexpected": "Jokin meni pieleen, kun muutosta otettiin käyttöön tällä tietokoneella. Yritä uudelleen tai pyydä Stellaa selvittämään asia.",
         "unsigned": "Tätä Stellan versiota ei ole allekirjoittanut Stella, joten sitä ei asennettu.",
         "older": "Tämä Stellan versio on vanhempi kuin täällä jo asennettu versio, joten sitä ei asennettu.",
-        "unchecked": "Stella ei voinut tarkistaa tämän version allekirjoitusta, joten sitä ei asennettu."
+        "unchecked": "Stella ei voinut tarkistaa tämän version allekirjoitusta, joten sitä ei asennettu.",
+        "dataNewer": "Keskustelusi on tallennettu uudempaan muotoon kuin tuo Stellan versio osaa lukea, joten sitä ei otettu käyttöön."
       },
       "files": {
         "one": "{count} tiedosto",

@@ -52,8 +52,9 @@ export function piLiveWayBack(supportedLiveVersion: number): { pending: string; 
  * them labelled with an older version (`oldest` up to the current one) and that older build reads it as its own. While
  * the launcher's rollback target reads only an older version, writes of these kinds are labelled with it (storage
  * probation, format-guard.ts). A kind whose newer version changes or drops something old readers read does not
- * belong here: it needs a release that reads it before one that writes it.
+ * belong here: it needs a release that reads it before one that writes it. Kept in node-shared (RELABEL_COMPAT) so
+ * app-source's step-back for an older target (storage-formats/step-back.ts) uses the same table.
  */
-export const PI_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = {
-  "pi.live": { oldest: PI_LIVE_RETRY_FROM - 1 },
-};
+export const PI_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = RELABEL_COMPAT;
+if (PI_RELABEL_COMPAT["pi.live"]?.oldest !== PI_LIVE_RETRY_FROM - 1) throw new Error("RELABEL_COMPAT's pi.live is out of step with PI_LIVE_RETRY_FROM");import { RELABEL_COMPAT } from "@stella/node-shared/storage-formats/formats";
+

@@ -4571,7 +4571,8 @@
         "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice.",
         "unsigned": "Această versiune Stella nu este semnată de Stella, așa că nu a fost instalată.",
         "older": "Această versiune Stella este mai veche decât una deja instalată aici, așa că nu a fost instalată.",
-        "unchecked": "Stella nu a putut verifica semnătura acestei versiuni, așa că nu a fost instalată."
+        "unchecked": "Stella nu a putut verifica semnătura acestei versiuni, așa că nu a fost instalată.",
+        "dataNewer": "Conversațiile tale sunt salvate într-un format mai nou decât poate citi acea versiune Stella, așa că nu a fost aplicată."
       },
       "files": {
         "few": "{count} fișiere",

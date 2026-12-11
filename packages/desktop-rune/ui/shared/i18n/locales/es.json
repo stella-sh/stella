@@ -4562,7 +4562,8 @@
         "unexpected": "Algo salió mal al aplicarlo en este ordenador. Vuelve a intentarlo o pídele a Stella que lo revise.",
         "unsigned": "Esta versión de Stella no está firmada por Stella, así que no se instaló.",
         "older": "Esta versión de Stella es anterior a una que ya está instalada aquí, así que no se instaló.",
-        "unchecked": "Stella no pudo comprobar la firma de esta versión, así que no se instaló."
+        "unchecked": "Stella no pudo comprobar la firma de esta versión, así que no se instaló.",
+        "dataNewer": "Tus chats están guardados en un formato más nuevo del que esa versión de Stella puede leer, así que no se aplicó."
       },
       "files": {
         "many": "{count} archivos",

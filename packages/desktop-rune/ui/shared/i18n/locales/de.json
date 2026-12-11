@@ -4549,7 +4549,8 @@
         "unexpected": "Beim Übernehmen auf diesem Computer ist etwas schiefgelaufen. Versuch es noch einmal oder bitte Stella, sich das anzusehen.",
         "unsigned": "Diese Version von Stella ist nicht von Stella signiert und wurde daher nicht installiert.",
         "older": "Diese Version von Stella ist älter als eine, die hier bereits installiert ist, deshalb wurde sie nicht installiert.",
-        "unchecked": "Stella konnte die Signatur dieser Version nicht prüfen, deshalb wurde sie nicht installiert."
+        "unchecked": "Stella konnte die Signatur dieser Version nicht prüfen, deshalb wurde sie nicht installiert.",
+        "dataNewer": "Deine Chats sind in einem neueren Format gespeichert, als diese Stella-Version lesen kann, deshalb wurde sie nicht übernommen."
       },
       "files": {
         "one": "{count} Datei",

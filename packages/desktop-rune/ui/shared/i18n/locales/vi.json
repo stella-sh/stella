@@ -4527,7 +4527,8 @@
         "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra.",
         "unsigned": "Phiên bản Stella này không được Stella ký, nên đã không được cài đặt.",
         "older": "Phiên bản Stella này cũ hơn một phiên bản đã được cài đặt ở đây, nên nó không được cài đặt.",
-        "unchecked": "Stella không thể kiểm tra chữ ký của phiên bản này, nên nó không được cài đặt."
+        "unchecked": "Stella không thể kiểm tra chữ ký của phiên bản này, nên nó không được cài đặt.",
+        "dataNewer": "Các cuộc trò chuyện của bạn được lưu ở định dạng mới hơn mức phiên bản Stella đó đọc được, nên nó không được áp dụng."
       },
       "files": {
         "other": "{count} tệp"

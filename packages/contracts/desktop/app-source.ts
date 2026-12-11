@@ -118,6 +118,7 @@ export type AppSourceFailure =
   | "unsigned"
   | "older"
   | "unchecked"
+  | "data-newer"
   | "would-not-start"
   | "taken-back"
   | "take-back-incomplete"

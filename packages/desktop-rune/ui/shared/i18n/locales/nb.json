@@ -4549,7 +4549,8 @@
         "unexpected": "Noe gikk galt da den skulle tas i bruk på denne datamaskinen. Prøv igjen, eller be Stella se på det.",
         "unsigned": "Denne versjonen av Stella er ikke signert av Stella, så den ble ikke installert.",
         "older": "Denne versjonen av Stella er eldre enn en som allerede er installert her, så den ble ikke installert.",
-        "unchecked": "Stella kunne ikke kontrollere signaturen til denne versjonen, så den ble ikke installert."
+        "unchecked": "Stella kunne ikke kontrollere signaturen til denne versjonen, så den ble ikke installert.",
+        "dataNewer": "Chattene dine er lagret i et nyere format enn den versjonen av Stella kan lese, så den ble ikke tatt i bruk."
       },
       "files": {
         "one": "{count} fil",
