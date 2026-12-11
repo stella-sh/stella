@@ -328,6 +328,7 @@ export type AgentThreadCalls = {
       attemptGeneration: number;
       parentThreadId?: string;
       scheduled?: true;
+      noReport?: true;
     };
     result: { threadId: string };
   };

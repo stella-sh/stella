@@ -7,6 +7,7 @@ import type {
   MediaOperation,
   XApiOperation,
 } from "@stella/contracts/native-api-tools";
+import { MESSAGES_TOOL_CALLS } from "@stella/runtime/kernel/tools/defs/messages-tool-def.js";
 import { sha256Hex } from "./hash.js";
 import { MEDIA_DOCS_URL } from "./owner-store/domains/media.js";
 import type { OwnerCrewScope } from "./owner-store/registry.js";
@@ -169,7 +170,21 @@ const serveX = async (
   return reply(payload, status);
 };
 
-// Body: { turnId, api: "media" | "x", operation }. Answers with the same status and JSON body
+const MESSAGES_CALLS: ReadonlySet<string> = new Set(MESSAGES_TOOL_CALLS);
+
+const serveMessages = async (
+  env: NativeApiEnv,
+  turn: ScopedTurn,
+  operation: Record<string, unknown>,
+): Promise<Response> => {
+  if (turn.crew) return reply({ error: "Messages belongs to the user's own Stella, not a team." }, 403);
+  if (operation.op !== "call" || typeof operation.name !== "string" || !MESSAGES_CALLS.has(operation.name))
+    return reply({ error: "Unknown Messages operation." }, 400);
+  const response = await internal(env, turn, operation.name, isRecord(operation.args) ? operation.args : {});
+  return response.ok ? reply(response.value) : rpcFailure(response, false);
+};
+
+// Body: { turnId, api: "media" | "x" | "messages", operation }. Answers with the same status and JSON body
 // as the public /api/media/v1/* and /api/x/* routes, so the runtime parses both alike.
 export const serveNativeApiRequest = async (
   env: NativeApiEnv,
@@ -178,12 +193,13 @@ export const serveNativeApiRequest = async (
 ): Promise<Response> => {
   if (!isRecord(body.operation))
     return reply({ error: "Missing operation." }, 400);
-  if (body.api !== "media" && body.api !== "x")
+  if (body.api !== "media" && body.api !== "x" && body.api !== "messages")
     return reply({ error: "Unknown API." }, 400);
   const scoped: ScopedTurn = {
     ...turn,
     crew: await crewScopeForConversation(env, turn.conversationId),
   };
   if (body.api === "media") return await serveMedia(env, scoped, body.operation);
+  if (body.api === "messages") return await serveMessages(env, scoped, body.operation);
   return await serveX(env, scoped, body.operation);
 };

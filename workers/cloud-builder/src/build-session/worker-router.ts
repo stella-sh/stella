@@ -120,6 +120,8 @@ import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-ses
 import { driveDirectPutKey } from "../owner-store/domains/drive.js";
 import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
+// Static: social-core must initialise before social-files sets its send hooks, which a lazy chunk would reorder.
+import { publicInviteResponse } from "../social/invite-public.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
 
@@ -1026,6 +1028,14 @@ app.get(EMOTES_PATH, async (c) => {
 app.get("/.well-known/stella", async (c) => {
   const { discoveryRoute } = await import("../selfhost/discovery.js");
   return await discoveryRoute(c.env as unknown as Cloudflare.Env);
+});
+app.get("/api/social/invite/:code", async (c) => {
+  return await publicInviteResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("code"), (promise) => c.executionCtx.waitUntil(promise));
+});
+
+app.on(["GET", "HEAD"], "/api/social/picture/:id", async (c) => {
+  const { pictureResponse } = await import("../social/pictures.js");
+  return await pictureResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("id"), (promise) => c.executionCtx.waitUntil(promise));
 });
 app.all("/api/r2/:rest{.*}", async (c) => {
   const { handleR2ProxyRoute } = await import("../r2-proxy.js");

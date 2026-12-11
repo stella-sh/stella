@@ -72,8 +72,8 @@ const sign = async (secret: string, payload: string): Promise<string> => {
   return base64url(await crypto.subtle.sign("HMAC", key, encoder.encode(payload)));
 };
 
-const payloadOf = (alias: string, key: string, method: string, expires: number, disposition: string): string =>
-  [alias, key, method, String(expires), disposition].join("\n");
+const payloadOf = (alias: string, key: string, method: string, expires: number, disposition: string, length: string): string =>
+  [alias, key, method, String(expires), disposition, ...(length ? [`length:${length}`] : [])].join("\n");
 
 export const r2ProxySigner = (env: unknown, bucketName: string | undefined): R2ProxySigner | null => {
   const origin = read(env, "CLOUD_BUILDER_PUBLIC_URL").replace(/\/+$/u, "");
@@ -95,15 +95,17 @@ const encodeKey = (key: string): string => key.split("/").map((segment) => encod
 
 export const presignR2ProxyUrl = async (
   signer: R2ProxySigner,
-  args: { method: "GET" | "PUT"; key: string; expiresInSeconds: number; now?: number; contentDisposition?: string },
+  args: { method: "GET" | "PUT"; key: string; expiresInSeconds: number; now?: number; contentDisposition?: string; contentLength?: number },
 ): Promise<string> => {
   const expires = Math.floor((args.now ?? Date.now()) / 1000) + args.expiresInSeconds;
   const disposition = args.contentDisposition ?? "";
+  const length = args.contentLength !== undefined ? String(args.contentLength) : "";
   const url = new URL(`${signer.origin}${R2_PROXY_PATH_PREFIX}${signer.alias}/${encodeKey(args.key)}`);
   url.searchParams.set("m", args.method);
   url.searchParams.set("e", String(expires));
   if (disposition) url.searchParams.set("d", disposition);
-  url.searchParams.set("s", await sign(signer.keys[0]!, payloadOf(signer.alias, args.key, args.method, expires, disposition)));
+  if (length) url.searchParams.set("l", length);
+  url.searchParams.set("s", await sign(signer.keys[0]!, payloadOf(signer.alias, args.key, args.method, expires, disposition, length)));
   return url.toString();
 };
 
@@ -310,13 +312,14 @@ export const handleR2ProxyRoute = async (request: Request, env: unknown): Promis
   const method = url.searchParams.get("m") ?? "";
   const expires = Number(url.searchParams.get("e"));
   const disposition = url.searchParams.get("d") ?? "";
+  const signedLength = url.searchParams.get("l") ?? "";
   const signature = url.searchParams.get("s") ?? "";
   const verb = request.method === "HEAD" ? "GET" : request.method;
   if (verb !== method || (method !== "GET" && method !== "PUT")) return problem(405, "Method not allowed.");
   if (!Number.isSafeInteger(expires) || expires * 1000 < Date.now()) return problem(403, "This link expired.");
   const signer = r2ProxySigner(env, alias);
   if (!signer) return problem(503, "File storage is unavailable.");
-  const payload = payloadOf(alias, key, method, expires, disposition);
+  const payload = payloadOf(alias, key, method, expires, disposition, signedLength);
   let valid = false;
   for (const secret of signer.keys) {
     if (constantTimeEqual(await sign(secret, payload), signature)) {
@@ -330,6 +333,7 @@ export const handleR2ProxyRoute = async (request: Request, env: unknown): Promis
     const length = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(length) || length < 0) return problem(411, "Content-Length is required.");
     if (length > R2_PROXY_MAX_PUT_BYTES) return problem(413, "File too large for this server's storage link.");
+    if (signedLength && length !== Number(signedLength)) return problem(413, "The file's size doesn't match this upload link.");
     const contentType = request.headers.get("content-type") ?? undefined;
     const stored = await signer.binding.put(key, request.body ?? new Uint8Array(0), {
       ...(contentType ? { httpMetadata: { contentType } } : {}),

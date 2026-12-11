@@ -11,6 +11,7 @@ import {
   type DeviceDestination,
 } from "./turn-plane/placement.js";
 import { readEmoteAccess, renderEmoteAccess, type EmoteAccess } from "./emotes.js";
+import { readMessagesAwareness, renderMessagesAwareness, type MessagesAwareness } from "./messages-awareness.js";
 import { ALWAYS_ON_ORCHESTRATOR_GUIDANCE } from "./always-on.js";
 import { machineLoadOf, machineLoadText, type MachineLoad } from "./machine-load.js";
 
@@ -92,6 +93,7 @@ export type ExecutionContextSnapshot = {
   media?: MediaAccess;
   email?: EmailAccess;
   emotes?: EmoteAccess;
+  messages?: MessagesAwareness;
   /** The account's Always-on Stella is on and a top-tier plan is connected. */
   alwaysOn?: true;
   placement?: string;
@@ -110,6 +112,7 @@ export const createExecutionContextSnapshot = (args: {
   media?: MediaAccess | undefined;
   email?: EmailAccess | undefined;
   emotes?: EmoteAccess | undefined;
+  messages?: MessagesAwareness | undefined;
   alwaysOn?: boolean | undefined;
 }): ExecutionContextSnapshot => ({
   destination:
@@ -164,6 +167,10 @@ export const createExecutionContextSnapshot = (args: {
   ...((): { emotes?: EmoteAccess } => {
     const emotes = args.emotes && readEmoteAccess(args.emotes);
     return emotes ? { emotes } : {};
+  })(),
+  ...((): { messages?: MessagesAwareness } => {
+    const messages = args.messages && readMessagesAwareness(args.messages);
+    return messages ? { messages } : {};
   })(),
   ...(args.alwaysOn === true ? { alwaysOn: true as const } : {}),
 });
@@ -272,6 +279,7 @@ export const readExecutionContextSnapshot = (
     media: readMediaAccess(snapshot.media),
     email: readEmailAccess(snapshot.email),
     emotes: readEmoteAccess(snapshot.emotes),
+    messages: readMessagesAwareness(snapshot.messages),
     alwaysOn: snapshot.alwaysOn === true,
   });
 };
@@ -280,6 +288,8 @@ export const renderAlwaysOn = (snapshot: ExecutionContextSnapshot): string | und
   snapshot.alwaysOn ? ALWAYS_ON_ORCHESTRATOR_GUIDANCE : undefined;
 
 export const renderEmotesAccess = (snapshot: ExecutionContextSnapshot): string | undefined => renderEmoteAccess(snapshot.emotes);
+
+export const renderMessagesUnread = (snapshot: ExecutionContextSnapshot): string | undefined => renderMessagesAwareness(snapshot.messages);
 
 const remoteExecutionNote = (device: ExecutionContextDevice, reader: "orchestrator" | "agent"): string => {
   switch (device.remoteExecution) {

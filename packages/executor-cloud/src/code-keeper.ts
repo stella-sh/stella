@@ -157,7 +157,7 @@ const delegatingConnect: ReplConnectClient = {
 const nativeApi =
   (api: NativeApiRequest["api"]) =>
   async (operation: NativeApiRequest["operation"]): Promise<NativeApiHttpResult> => {
-    const turn = live(api === "media" ? "Media generation" : "X");
+    const turn = live(api === "media" ? "Media generation" : api === "x" ? "X" : "Messages");
     const response = await postThrough(turn)(NATIVE_API_PATH, { turnId: turn.turnId, api, operation });
     const text = await response.text();
     let body: unknown = null;
@@ -194,6 +194,7 @@ const createHost = (): ToolHost => {
     viewConversationId: conversationId!,
     requestMedia: nativeApi("media"),
     requestXApi: nativeApi("x"),
+    requestMessages: nativeApi("messages"),
     mediaOutputDir: path.join(WORLD_ROOT, "drive", "media"),
     mediaFileRoots: { drive: path.join(WORLD_ROOT, "drive") },
     publishView: async (view) => {

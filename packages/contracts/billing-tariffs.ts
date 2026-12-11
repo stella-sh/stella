@@ -1,6 +1,6 @@
 import type { CostEndedBy, CostPlatform } from "./billing-cost-ending.js";
 
-export const TARIFF_VERSION = "2026-11-16.1";
+export const TARIFF_VERSION = "2026-12-10.1";
 
 export const MICRO_CENTS_PER_USD = 100_000_000;
 
@@ -134,6 +134,23 @@ export const SEARCH_TARIFF = {
   openRouterEstimateUsd: 0.02,
   openRouterMaxUsd: 0.03,
 } as const;
+
+// Google's Gemini API standard tier for Nano Banana 3 (checked 2026-12-10 on ai.google.dev/pricing): every output
+// image is 1,120 tokens at 1K or less ($0.0336), thinking counts as text output.
+export const NANO_BANANA_3 = {
+  model: "gemini-nano-banana-3",
+  inputUsdPerMillion: 1.5,
+  textOutputUsdPerMillion: 7.5,
+  imageOutputUsdPerMillion: 30,
+} as const;
+
+export const nanoBanana3CostMicroCents = (tokens: { input: number; text: number; image: number }): number =>
+  usdToMicroCents(
+    (Math.max(0, tokens.input) * NANO_BANANA_3.inputUsdPerMillion +
+      Math.max(0, tokens.text) * NANO_BANANA_3.textOutputUsdPerMillion +
+      Math.max(0, tokens.image) * NANO_BANANA_3.imageOutputUsdPerMillion) /
+      1_000_000,
+  );
 
 // OpenAI GPT-Live realtime voice, billed per second of open session.
 export const REALTIME_VOICE_TARIFF = {

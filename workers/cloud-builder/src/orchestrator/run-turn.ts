@@ -1,4 +1,6 @@
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
+import { messagesAwarenessOf } from "@stella/contracts/messages-awareness";
+import type { SocialInbox } from "@stella/contracts/backend/social";
 import { modelUnavailableNotice } from "@stella/contracts/gateway/model-unavailable";
 import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
@@ -982,7 +984,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     const { turn, turnCancellation, executionSignal, assertExactTurnActive } =
       args;
     const slackTurn = isSlackConversationId(turn.conversationId);
-    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence, alwaysOn] = await Promise.all([
+    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence, alwaysOn, messages] = await Promise.all([
       args.homeWork,
       args.canonicalPromptsWork,
       args.destinationsWork,
@@ -1018,6 +1020,12 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             .ownerInternal({ name: "alwaysOn.active", args: {}, ownerGeneration: turn.ownerGeneration })
             .then((response) => unwrapRpc(response) === true)
             .catch(() => false),
+      slackTurn
+        ? undefined
+        : this.ownerGate(turn.ownerId)
+            .ownerInternal({ name: "social.inbox", args: {}, ownerGeneration: turn.ownerGeneration })
+            .then((response) => messagesAwarenessOf(unwrapRpc(response) as SocialInbox | null))
+            .catch(() => undefined),
     ]);
     await assertExactTurnActive();
     const slack = isSlackConversationId(turn.conversationId);
@@ -1041,6 +1049,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       emailAccounts,
       emotes,
       alwaysOn,
+      messages,
     );
     const brain = slack ? null : ((await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null);
     const placement =

@@ -13,6 +13,7 @@ const CLOUD_GENERAL_TOOLS = [
   "ask_user",
   "request_secure_input",
   "use_secure_value",
+  "messages",
   "code",
 ] as const;
 

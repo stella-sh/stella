@@ -1,4 +1,5 @@
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
+import { isTaskStartPrompt } from "@stella/contracts/turn-plane/turn-start";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
@@ -336,6 +337,7 @@ export type PiAgentInfo = {
   description: string;
   attempt: number;
   origin?: AgentOrigin;
+  noReport?: true;
   files?: PiDeliveredFile[];
   running?: boolean;
 };
@@ -1361,6 +1363,10 @@ export class PiConversationRuntime {
         const filesKey = deliveredFilesKey(report.threadId);
         const files = await this.#options.storage.get<PiDeliveredFile[]>(filesKey);
         const info = await this.#agentInfo(report.threadId, context);
+        if (info.noReport) {
+          if (files) await this.#options.storage.delete(filesKey);
+          return;
+        }
         this.#options.noteLedgerReport(
           report,
           this.#binding?.turnId ?? this.#state?.lastTurnId ?? `pi:${authority.conversationId}`,
@@ -1537,12 +1543,13 @@ export class PiConversationRuntime {
       description: agent?.description ?? threadId,
       attempt: Math.max(1, calls),
       ...(agent?.origin ? { origin: agent.origin } : {}),
+      ...(agent?.noReport ? { noReport: true as const } : {}),
       running: live?.run !== undefined,
     };
   }
 
   #cardTurnId(threadId: string, info: PiAgentInfo): string | undefined {
-    if (info.origin) return undefined;
+    if (info.origin || info.noReport) return undefined;
     return this.#binding?.turnId ?? this.#state?.lastTurnId;
   }
 
@@ -2503,7 +2510,7 @@ export class PiConversationRuntime {
   }
 
   async scheduledAgent(
-    request: { threadId: string; description?: string; model?: string },
+    request: { threadId: string; description?: string; model?: string; noReport?: true },
     prompt: string,
     turnId: string,
     context: Context,
@@ -2524,6 +2531,7 @@ export class PiConversationRuntime {
         prompt,
         threadId: request.threadId,
         scheduled: true,
+        ...(request.noReport ? { noReport: true as const } : {}),
         ...(request.model ? { requestedModel: request.model } : {}),
       },
       context,
@@ -2898,6 +2906,7 @@ export class PiConversationRuntime {
           ran.set(record.turnId, own);
         }
         const message = record.payload as JournalMessage["message"] | null;
+        if (isTaskStartPrompt(message)) continue;
         if (own || !message || typeof message !== "object" || message.role !== record.role) continue;
         messages.push({ seq: record.seq, turnId: record.turnId, role: record.role, hidden: record.hidden === true, message });
       }

@@ -34,6 +34,7 @@ export const RESIDENT_SECTION_KEYS: ReadonlySet<string> = new Set([
   "media-access",
   "email",
   "emotes",
+  "unread-messages",
   "always-on",
   "response-language",
   "conversation-board",

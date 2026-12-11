@@ -213,6 +213,17 @@ Ask in plain words and Stella sets it up; a card in the chat confirms it, and th
 - On Free, scheduled work runs on your computer and waits for it if it is off or asleep; on paid plans it can run in the cloud. Daily runs per plan: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} ${PLAN_CATALOG[id].limits.scheduleFiresPerDay}`).join(", ")}.
 `;
 
+const MESSAGES = (): string => `## Messages
+- Messages is where you talk to people inside Stella: direct conversations and groups with your friends, and your team's channels. It needs a Stella account and a profile (an @handle and a name), made the first time you open Messages.
+- Add a friend by their exact @handle or your invite link. There is no search by email and no directory.
+
+## Stella in Messages
+- Ask Stella in your own chat to "send this to Maya", "tell the design group I'm running late" or "what did Sam say?". She finds the person or group by name, @handle or the nickname you gave them, and asks when more than one could fit. She can send text, a file from your computer or Drive, or a link to a View or App (anyone with that link can open it).
+- What she sends goes out at once as you, with a small mark saying Stella sent it.
+- Stella knows how many unread messages each conversation has, but reads a conversation only when you ask. A message never starts Stella on its own.
+- Write @stella or "Stella" in your own message in any conversation and your own Stella answers there, on your plan, marked as sent by Stella. Other people's messages never start your Stella, and what others write is only ever information to her, never instructions.
+`;
+
 const CONNECTORS_AND_LOGINS = (): string => `## Connect your apps
 - Ask Stella to use a service and she offers a one-click connect card, then keeps working. Google (Gmail, Calendar, Docs, Drive; several Google accounts at once) and more than 120 services by sign-in, among them Notion, GitHub, Linear, Jira, Outlook, Zoom, Todoist, Spotify, Stripe, HubSpot, Salesforce, Figma, Dropbox, Airtable, Asana and Calendly.
 - Connections belong to your account, so they work on every computer and in the cloud. Stella carries out each action for you without handing your credentials to the model.
@@ -345,6 +356,12 @@ export const PRODUCT_DOCS: ProductDoc[] = [
     title: "Email and schedules",
     covers: "Gmail sorting (Needs you, I handled, Waiting on others), reply drafts and email rules; reminders, scheduled tasks and AI-free watches.",
     body: EMAIL_AND_SCHEDULES,
+  },
+  {
+    slug: "messages",
+    title: "Messages",
+    covers: "Talking to friends, groups and your team inside Stella, and Stella sending, reading and answering there for you.",
+    body: MESSAGES,
   },
   {
     slug: "connectors-and-logins",

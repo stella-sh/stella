@@ -18,8 +18,11 @@
     { "binding": "SHORT_LINKS", "dataset": "stella_short_links_dev" },
     { "binding": "SITE_EVENTS", "dataset": "stella_site_events_dev" }
   ],
+  "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-dev" }],
   // What a Windows download carries, under the token its file is named for (src/lib/download-carry.ts).
   "kv_namespaces": [{ "binding": "DOWNLOAD_CARRY", "id": "12597f98709a4dbe8dc3b712d017a8c1" }],
+  // Lookups of a download's carry per network and minute (src/app/(site)/download/source/[token]/route.ts).
+  "ratelimits": [{ "name": "DOWNLOAD_SOURCE_LIMIT", "namespace_id": "42101", "simple": { "limit": 20, "period": 60 } }],
   "vars": {
     "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev https://auth-dev.stella.sh"
   },
@@ -41,7 +44,9 @@
         { "binding": "SHORT_LINKS", "dataset": "stella_short_links" },
         { "binding": "SITE_EVENTS", "dataset": "stella_site_events" }
       ],
+      "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-prod" }],
       "kv_namespaces": [{ "binding": "DOWNLOAD_CARRY", "id": "0a0200651ffb4c93a9670012aa955579" }],
+      "ratelimits": [{ "name": "DOWNLOAD_SOURCE_LIMIT", "namespace_id": "42102", "simple": { "limit": 20, "period": 60 } }],
       "vars": {
         "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-prod.fromyou.workers.dev https://auth.stella.sh"
       }

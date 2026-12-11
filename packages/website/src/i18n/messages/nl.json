@@ -3430,5 +3430,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} nodigt je uit om vrienden te worden op Stella",
+      "group": "{name} nodigt je uit voor {group} op Stella",
+      "groupUntitled": "{name} nodigt je uit voor een groep op Stella",
+      "team": "{name} nodigt je uit voor {team} op Stella",
+      "description": "Open hem in Stella. Gratis voor Windows, Mac, Linux, iPhone en Android."
+    },
+    "members": {
+      "one": "{count} lid",
+      "other": "{count} leden"
+    },
+    "friendBody": "<b>{name}</b> nodigt je uit om vrienden te worden.",
+    "groupBody": "<b>{name}</b> nodigt je uit voor deze groep.",
+    "teamBody": "<b>{name}</b> nodigt je uit voor dit team.",
+    "untitledGroup": "Een groep",
+    "open": "Openen in Stella",
+    "browser": "Verder in je browser",
+    "noApp": "Heb je Stella nog niet? <link>Downloaden</link>",
+    "noAppPhone": "Heb je Stella nog niet? <link>App downloaden</link>",
+    "missing": {
+      "title": "Download Stella om deze uitnodiging te openen",
+      "desktop": "Na de installatie staat de uitnodiging voor je klaar.",
+      "phone": "Open deze link opnieuw na de installatie.",
+      "terminal": "Of installeer via een terminal",
+      "otherSystems": "Andere systemen",
+      "copyLink": "Link kopiëren"
+    },
+    "invalid": {
+      "title": "Deze uitnodiging werkt niet",
+      "body": "Vraag degene die hem stuurde om een nieuwe link.",
+      "home": "Naar Stella"
+    },
+    "busy": {
+      "title": "Probeer het zo opnieuw",
+      "body": "Deze uitnodiging kan nu niet worden geladen.",
+      "retry": "Opnieuw proberen"
+    }
   }
 }

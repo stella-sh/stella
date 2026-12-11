@@ -6358,6 +6358,757 @@
       "others": "Người khác"
     }
   },
+  "messages": {
+    "profile": {
+      "title": "Hồ sơ của bạn",
+      "save": "Lưu",
+      "setup": {
+        "title": "Thiết lập hồ sơ của bạn",
+        "body": "Bạn bè và thành viên đội nhóm sẽ thấy tên, @tên người dùng và ảnh của bạn trong Tin nhắn.",
+        "continue": "Tiếp tục",
+        "findable": "Mọi người chỉ tìm được bạn bằng đúng @tên người dùng hoặc liên kết mời của bạn."
+      },
+      "signIn": {
+        "title": "Đăng nhập để dùng Tin nhắn",
+        "body": "Tin nhắn dùng tài khoản Stella của bạn để liên lạc với bạn bè và thành viên đội nhóm.",
+        "action": "Đăng nhập"
+      },
+      "name": {
+        "label": "Tên",
+        "placeholder": "Tên của bạn"
+      },
+      "handle": {
+        "label": "Tên người dùng",
+        "placeholder": "tennguoidung",
+        "invalid": "{min}–{max} ký tự: chữ cái, số hoặc dấu gạch dưới",
+        "taken": "@{handle} đã có người dùng",
+        "try": "Thử"
+      },
+      "status": {
+        "label": "Trạng thái",
+        "placeholder": "Bạn đang làm gì?",
+        "clear": "Xóa trạng thái"
+      },
+      "picture": {
+        "add": "Thêm ảnh",
+        "change": "Đổi ảnh",
+        "remove": "Xóa",
+        "filter": "Hình ảnh",
+        "failed": "Không đặt được ảnh của bạn"
+      },
+      "sections": {
+        "privacy": "Quyền riêng tư",
+        "invite": "Liên kết mời của bạn",
+        "blocked": "Đã chặn"
+      },
+      "showActive": {
+        "label": "Hiển thị khi tôi đang hoạt động",
+        "desc": "Bạn bè và thành viên đội nhóm sẽ thấy một dấu chấm khi bạn đang ở đây."
+      },
+      "requests": {
+        "label": "Ai có thể gửi lời mời kết bạn cho bạn",
+        "everyone": "Mọi người",
+        "shared": "Người trong các nhóm và đội nhóm của bạn",
+        "nobody": "Không ai cả"
+      },
+      "privacyNote": "Tin nhắn không gửi xác nhận đã đọc.",
+      "invite": {
+        "hint": "Bất kỳ ai có liên kết này đều có thể kết bạn với bạn.",
+        "rotate": "Liên kết mới",
+        "reset": "Liên kết cũ của bạn không còn dùng được",
+        "title": "Lời mời",
+        "failedTitle": "Lời mời này không dùng được",
+        "friendBody": "{name} mời bạn kết bạn.",
+        "friends": "Bạn và {name} là bạn bè.",
+        "requested": "Đang chờ {name} chấp nhận.",
+        "blocked": "Bạn đã chặn {name}. Hãy bỏ chặn trước.",
+        "yours": "Đây là liên kết mời của chính bạn.",
+        "teamBody": "Bạn được mời tham gia đội nhóm này.",
+        "teamJoined": "Bạn đã ở trong đội nhóm này rồi.",
+        "join": "Tham gia đội nhóm",
+        "done": "Xong",
+        "teamFrom": "{name} mời bạn tham gia đội nhóm này.",
+        "groupBody": "Bạn được mời tham gia nhóm này.",
+        "groupFrom": "{name} mời bạn tham gia nhóm này.",
+        "groupJoined": "Bạn đã ở trong nhóm này.",
+        "joinGroup": "Tham gia nhóm",
+        "notNow": "Để sau",
+        "groupUntitled": "Nhóm"
+      },
+      "blocked": {
+        "none": "Bạn chưa chặn ai.",
+        "hint": "Người bị chặn sẽ không được thông báo. Tin nhắn và lời mời của họ sẽ không đến được bạn."
+      },
+      "relation": {
+        "self": "Bạn",
+        "friend": "Bạn bè",
+        "outgoing": "Đã gửi lời mời",
+        "incoming": "Muốn kết bạn",
+        "blocked": "Đã chặn"
+      },
+      "card": {
+        "message": "Nhắn tin",
+        "addFriend": "Thêm bạn",
+        "requested": "Đã gửi",
+        "cancelRequest": "Hủy lời mời",
+        "unblock": "Bỏ chặn",
+        "editProfile": "Chỉnh sửa hồ sơ",
+        "more": "Thêm",
+        "setNickname": "Đặt biệt danh",
+        "changeNickname": "Đổi biệt danh",
+        "nicknameLabel": "Biệt danh",
+        "nicknameHint": "Chỉ bạn thấy biệt danh này. Stella cũng biết.",
+        "remove": "Hủy kết bạn",
+        "removeTitle": "Hủy kết bạn với {name}?",
+        "removeBody": "Các tin nhắn trước đây vẫn được giữ lại.",
+        "block": "Chặn",
+        "report": "Báo cáo…"
+      },
+      "errors": {
+        "offline": "Không kết nối được với Stella. Hãy kiểm tra kết nối rồi thử lại.",
+        "generic": "Không thành công. Hãy thử lại.",
+        "handleTaken": "Tên người dùng đó đã có người dùng.",
+        "needsAccount": "Tin nhắn cần tài khoản Stella. Hãy đăng nhập trước.",
+        "suspended": "Hiện tài khoản của bạn có thể đọc Tin nhắn nhưng không thể gửi hay thay đổi gì.",
+        "limited": "Tài khoản của bạn không thể thêm người mới cho đến khi việc xem xét hoàn tất.",
+        "noProfile": "Hãy thiết lập hồ sơ trước.",
+        "rateLimited": "Thử quá nhiều lần. Hãy đợi một chút rồi thử lại.",
+        "unavailable": "Tin nhắn hiện không khả dụng.",
+        "picturesUnavailable": "Ảnh chưa khả dụng.",
+        "inviteGone": "Liên kết mời này đã hết hạn hoặc đã bị tắt.",
+        "notTakingRequests": "Họ hiện không nhận lời mời kết bạn.",
+        "cantMessage": "Bạn có thể nhắn tin cho bạn bè và người trong các đội nhóm của bạn.",
+        "youBlocked": "Bạn đã chặn người này. Hãy bỏ chặn trước.",
+        "ownInvite": "Đây là liên kết mời của chính bạn."
+      }
+    },
+    "search": {
+      "title": "Tìm kiếm",
+      "withPerson": "Với {name}",
+      "clear": "Xóa tìm kiếm",
+      "placeholderIn": "Tìm trong {place}",
+      "placeholderEverywhere": "Tìm trong tất cả tin nhắn",
+      "scope": {
+        "label": "Tìm ở đâu",
+        "here": "Ở đây",
+        "hereTitle": "Chỉ trong {name}",
+        "team": "Đội nhóm",
+        "teamTitle": "Mọi kênh bạn thấy được trong {team}",
+        "everywhere": "Mọi nơi",
+        "everywhereTitle": "Tất cả cuộc trò chuyện, nhóm và đội nhóm của bạn"
+      },
+      "fromAnyone": "Từ bất kỳ ai",
+      "fromAnyoneItem": "Bất kỳ ai",
+      "fromPerson": "Từ {name}",
+      "idleTitleIn": "Tìm trong {place}",
+      "idleTitleEverywhere": "Tìm trong tất cả tin nhắn",
+      "idleBody": "Nhập một hai từ. Nhấn vào kết quả để chuyển đến đó.",
+      "noneTitle": "Không tìm thấy tin nhắn",
+      "noneBodyIn": "Không có gì trong {place} khớp với “{query}”.",
+      "noneBodyEverywhere": "Không có gì bạn thấy được khớp với “{query}”.",
+      "failed": "Không tìm được. Hãy kiểm tra kết nối rồi thử lại.",
+      "retry": "Thử lại",
+      "end": "Hết rồi",
+      "today": "Hôm nay {time}",
+      "attachments": {
+        "one": "{count} tệp đính kèm",
+        "other": "{count} tệp đính kèm"
+      },
+      "pins": {
+        "title": "Tin nhắn đã ghim",
+        "emptyTitle": "Chưa ghim gì",
+        "emptyBody": "Ghim một tin nhắn từ menu của nó, tin nhắn sẽ ở đây cho mọi người trong cuộc trò chuyện này.",
+        "failed": "Không tải được tin nhắn đã ghim. Hãy kiểm tra kết nối rồi thử lại.",
+        "unpinFailed": "Không bỏ ghim được tin nhắn đó. Hãy thử lại."
+      },
+      "switcher": {
+        "label": "Chuyển đến cuộc trò chuyện",
+        "placeholder": "Đi đâu? Một người, nhóm, kênh hoặc đội nhóm",
+        "recent": "Gần đây",
+        "none": "Không có tên nào khớp",
+        "emptyInbox": "Chưa có cuộc trò chuyện nào",
+        "searchFor": "Tìm “{query}” trong tin nhắn",
+        "hintMove": "Di chuyển",
+        "hintOpen": "Mở",
+        "hintPeople": "Mọi người",
+        "hintChannels": "Kênh",
+        "hintClose": "Đóng"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Chủ sở hữu",
+        "admin": "Quản trị viên"
+      },
+      "add": "Thêm",
+      "addPeople": "Thêm người",
+      "back": "Quay lại",
+      "done": "Xong",
+      "save": "Lưu",
+      "optional": "Không bắt buộc",
+      "loading": "Đang tải…",
+      "copied": "Đã sao chép",
+      "copyLink": "Sao chép liên kết",
+      "noMatches": "Không có ai khớp",
+      "searchPeople": "Tìm người",
+      "searchFriends": "Tìm bạn bè",
+      "searchMembers": "Tìm thành viên",
+      "youHandle": "@{handle} · bạn",
+      "message": "Nhắn tin cho {name}",
+      "report": "Báo cáo {name}…",
+      "memberActions": "Thao tác với {name}",
+      "selected": {
+        "one": "Đã chọn {count}",
+        "other": "Đã chọn {count}"
+      },
+      "makeAdmin": "Đặt làm quản trị viên",
+      "removeAdmin": "Gỡ quyền quản trị viên",
+      "removeFromTeam": "Xóa khỏi đội nhóm",
+      "removeFromGroup": "Xóa khỏi nhóm",
+      "banFromTeam": "Cấm khỏi đội nhóm",
+      "banned": "Đã bị cấm",
+      "unban": "Bỏ cấm",
+      "kick": {
+        "title": "Xóa {name}?",
+        "body": "{name} sẽ rời {team} và các kênh trong đó. Họ có thể quay lại bằng liên kết mời.",
+        "confirm": "Xóa"
+      },
+      "ban": {
+        "title": "Cấm {name}?",
+        "body": "{name} sẽ rời {team} và không thể tham gia lại, kể cả bằng liên kết mời, cho đến khi một quản trị viên bỏ cấm.",
+        "confirm": "Cấm"
+      },
+      "groupRemove": {
+        "title": "Xóa {name}?",
+        "body": "{name} sẽ rời {group}. Họ vẫn giữ các tin nhắn trước đó.",
+        "confirm": "Xóa"
+      },
+      "removeMessage": {
+        "title": "Gỡ tin nhắn này?",
+        "body": "Tin nhắn sẽ bị gỡ với mọi người ở đây. Người viết sẽ không được thông báo.",
+        "confirm": "Gỡ"
+      },
+      "create": {
+        "title": "Tạo đội nhóm",
+        "body": "Tổ chức của bạn ở một nơi: các kênh mọi người có thể tham gia và #general cho tất cả.",
+        "name": "Tên đội nhóm",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Tạo đội nhóm",
+        "haveLink": "Bạn có liên kết mời?"
+      },
+      "join": {
+        "title": "Tham gia đội nhóm",
+        "body": "Dán liên kết mời mà ai đó đã gửi cho bạn.",
+        "link": "Liên kết mời",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Tạo đội nhóm mới",
+        "continue": "Tiếp tục"
+      },
+      "invite": {
+        "title": "Mời mọi người vào {team}",
+        "link": "Liên kết mời",
+        "making": "Đang tạo liên kết…",
+        "editLink": "Cài đặt liên kết",
+        "newLink": "Liên kết mời mới",
+        "addFriends": "Thêm bạn bè trực tiếp",
+        "noFriends": "Tất cả bạn bè của bạn đã ở trong đội nhóm này.",
+        "add": "Thêm",
+        "added": "Đã thêm",
+        "notAdmin": "Chỉ chủ sở hữu và quản trị viên của đội nhóm mới có thể mời người. Hãy xin liên kết từ một trong số họ."
+      },
+      "invites": {
+        "active": "Liên kết đang hoạt động",
+        "none": "Không có liên kết mời nào đang hoạt động",
+        "expireAfter": "Hết hạn sau",
+        "maxUsesLabel": "Số lượt dùng tối đa",
+        "noLimit": "Không giới hạn",
+        "maxUses": "{count} lượt",
+        "neverExpires": "Không bao giờ hết hạn",
+        "expires": "Hết hạn: {when}",
+        "uses": "Đã dùng {count} lượt",
+        "usesOf": "Đã dùng {count}/{max} lượt",
+        "expiry": {
+          "1h": "1 giờ",
+          "1d": "1 ngày",
+          "7d": "7 ngày",
+          "30d": "30 ngày",
+          "never": "Không bao giờ"
+        },
+        "revoke": "Thu hồi liên kết",
+        "revokeTitle": "Thu hồi liên kết này?",
+        "revokeBody": "Liên kết sẽ ngừng hoạt động ngay. Những người đã tham gia vẫn ở lại đội nhóm."
+      },
+      "browse": {
+        "title": "Duyệt kênh",
+        "search": "Tìm kênh",
+        "none": "Chưa có kênh nào",
+        "everyone": "Mọi người",
+        "joined": "Đã tham gia",
+        "join": "Tham gia",
+        "leave": "Rời đi",
+        "lastActive": "Tin nhắn gần nhất: {when}",
+        "quiet": "Chưa có tin nhắn nào"
+      },
+      "channel": {
+        "createTitle": "Tạo kênh",
+        "createShort": "Kênh mới",
+        "create": "Tạo kênh",
+        "editTitle": "Chỉnh sửa #{name}",
+        "edit": "Chỉnh sửa kênh",
+        "name": "Tên",
+        "namePlaceholder": "duyet-thiet-ke",
+        "showsAs": "Hiển thị là #{name}",
+        "nameRule": "Dùng chữ cái, chữ số, dấu gạch ngang và dấu gạch dưới.",
+        "topic": "Chủ đề",
+        "topicPlaceholder": "Kênh này dùng để làm gì",
+        "private": "Kênh riêng tư",
+        "privateBody": "Chỉ những người được thêm mới thấy kênh. Không thể thay đổi sau này.",
+        "privateTag": "Riêng tư",
+        "isPrivate": "Riêng tư: chỉ những người được thêm mới thấy.",
+        "delete": "Xóa kênh",
+        "deleteTitle": "Xóa #{name}?",
+        "deleteBody": "Tin nhắn trong kênh sẽ bị xóa với mọi người. Không thể hoàn tác.",
+        "deleteConfirm": "Xóa kênh"
+      },
+      "members": {
+        "title": "Thành viên của {name}",
+        "addTitle": "Thêm người vào {name}",
+        "everyone": "Mọi người trong đội nhóm · {count}",
+        "allInChannel": "Mọi người trong đội nhóm đều đã ở đây."
+      },
+      "group": {
+        "newTitle": "Nhóm mới",
+        "name": "Tên nhóm",
+        "namePlaceholder": "Leo núi cuối tuần",
+        "create": "Tạo nhóm",
+        "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước.",
+        "open": "Mở nhóm",
+        "linkOff": "Tắt",
+        "linkHint": "Ai có liên kết cũng có thể tham gia nhóm này.",
+        "linkMake": "Tạo liên kết"
+      },
+      "leaveChannel": {
+        "title": "Rời #{name}?",
+        "body": "Bạn có thể tham gia lại từ Duyệt kênh.",
+        "privateBody": "Kênh này riêng tư: ai đó trong kênh phải thêm lại bạn.",
+        "confirm": "Rời kênh"
+      },
+      "leaveGroup": {
+        "title": "Rời {name}?",
+        "body": "Bạn sẽ không nhận được tin nhắn của nhóm và không thể gửi tin vào nhóm nữa. Phải có người thêm lại bạn.",
+        "confirm": "Rời nhóm"
+      },
+      "leave": {
+        "row": "Rời đội nhóm",
+        "title": "Rời {team}?",
+        "body": "Bạn sẽ rời mọi kênh. Bạn cần lời mời mới để quay lại.",
+        "ownerBody": "Bạn sẽ rời mọi kênh và một quản trị viên, hoặc thành viên lâu năm nhất, sẽ trở thành chủ sở hữu.",
+        "confirm": "Rời đội nhóm"
+      },
+      "delete": {
+        "row": "Xóa đội nhóm",
+        "title": "Xóa {team}?",
+        "body": "Mọi kênh và tin nhắn sẽ bị xóa với mọi người, và các liên kết mời sẽ ngừng hoạt động. Không thể hoàn tác.",
+        "confirm": "Xóa đội nhóm"
+      },
+      "notify": {
+        "all": "Tất cả tin nhắn",
+        "mentions": "Chỉ @nhắc đến",
+        "none": "Không thông báo"
+      },
+      "menu": {
+        "label": "Tùy chọn của {team}",
+        "invite": "Mời mọi người",
+        "settings": "Cài đặt đội nhóm",
+        "report": "Báo cáo đội nhóm…"
+      },
+      "settings": {
+        "title": "Cài đặt {team}",
+        "name": "Tên đội nhóm",
+        "notifications": "Thông báo",
+        "tabs": {
+          "general": "Chung",
+          "channels": "Kênh",
+          "members": "Thành viên",
+          "invites": "Lời mời"
+        },
+        "channelCount": {
+          "one": "{count}/{max} kênh",
+          "other": "{count}/{max} kênh"
+        }
+      },
+      "picture": {
+        "add": "Thêm ảnh",
+        "change": "Đổi ảnh",
+        "remove": "Gỡ ảnh",
+        "filter": "Hình ảnh",
+        "failed": "Không đặt được ảnh"
+      },
+      "cantAdd": "Hiện không thể thêm {name}"
+    },
+    "title": "Tin nhắn",
+    "someone": "Ai đó",
+    "photo": "Ảnh",
+    "edited": "đã chỉnh sửa",
+    "deleted": "Tin nhắn này đã bị xóa",
+    "pinned": "Đã ghim",
+    "viaStella": "Do Stella gửi",
+    "newMessages": "Mới",
+    "replyingTo": "Đang trả lời {name}",
+    "cancelReply": "Hủy trả lời",
+    "members": {
+      "one": "{count} thành viên",
+      "other": "{count} thành viên"
+    },
+    "presence": {
+      "online": "Đang hoạt động",
+      "idle": "Vắng mặt"
+    },
+    "list": {
+      "you": "Bạn",
+      "callLive": "{count} người đang gọi",
+      "browseChannels": "Duyệt kênh",
+      "addFriend": "Thêm bạn",
+      "newConversation": "Cuộc trò chuyện mới",
+      "direct": "Tin nhắn trực tiếp",
+      "teams": "Đội nhóm",
+      "friendsBadge": {
+        "one": "{count} lời mời kết bạn",
+        "other": "{count} lời mời kết bạn"
+      },
+      "setUp": "Thiết lập Tin nhắn",
+      "jump": "Chuyển đến một cuộc trò chuyện",
+      "groupTag": "nhóm",
+      "teamTag": "đội nhóm"
+    },
+    "requests": {
+      "accept": "Chấp nhận",
+      "decline": "Từ chối"
+    },
+    "sidebar": {
+      "collapse": "Thu gọn thanh bên",
+      "expand": "Mở rộng thanh bên"
+    },
+    "actions": {
+      "more": "Thêm",
+      "react": "Bày tỏ cảm xúc",
+      "reply": "Trả lời",
+      "pin": "Ghim",
+      "unpin": "Bỏ ghim",
+      "copy": "Sao chép văn bản",
+      "edit": "Chỉnh sửa",
+      "delete": "Xóa",
+      "report": "Báo cáo tin nhắn…",
+      "block": "Chặn {name}",
+      "remove": "Gỡ tin nhắn"
+    },
+    "header": {
+      "call": "Bắt đầu cuộc gọi",
+      "pins": "Tin nhắn đã ghim",
+      "search": "Tìm trong cuộc trò chuyện",
+      "members": "Thành viên",
+      "more": "Thêm"
+    },
+    "system": {
+      "created": "{name} đã tạo nhóm này",
+      "added": "{name} đã thêm {people}",
+      "joined": "{name} đã tham gia",
+      "left": "{name} đã rời đi",
+      "removed": "{name} đã xóa {person}",
+      "renamed": "{name} đã đổi tên thành {title}",
+      "pinned": "{name} đã ghim một tin nhắn",
+      "callStarted": "{name} đã bắt đầu cuộc gọi",
+      "callEnded": "Cuộc gọi đã kết thúc",
+      "youCreated": "Bạn đã tạo nhóm này",
+      "youAdded": "Bạn đã thêm {people}",
+      "addedYou": "{name} đã thêm bạn",
+      "addedYouAnd": "{name} đã thêm bạn và {people}",
+      "youJoined": "Bạn đã tham gia",
+      "youLeft": "Bạn đã rời đi",
+      "youRemoved": "Bạn đã xóa {person}",
+      "removedYou": "{name} đã xóa bạn",
+      "youRenamed": "Bạn đã đổi tên thành {title}",
+      "youPinned": "Bạn đã ghim một tin nhắn",
+      "youCallStarted": "Bạn đã bắt đầu cuộc gọi",
+      "createdChannel": "{name} đã tạo kênh này",
+      "youCreatedChannel": "Bạn đã tạo kênh này"
+    },
+    "activity": {
+      "typingOne": "{name} đang nhập",
+      "typingMany": "{names} đang nhập",
+      "stellaWorking": "Stella của {name} đang soạn câu trả lời",
+      "stellaNeedsComputer": "Stella cần máy tính của bạn đang bật để trả lời ở đây",
+      "stellaFailed": "Stella không thể trả lời ở đây",
+      "stellaTimedOut": "Stella không kịp trả lời ở đây"
+    },
+    "composer": {
+      "person": "Nhắn tin cho {name}",
+      "group": "Nhắn tin trong {name}",
+      "channel": "Nhắn tin trong #{name}",
+      "readOnly": "Bạn không thể gửi tin nhắn ở đây"
+    },
+    "empty": {
+      "title": "Chưa mở cuộc trò chuyện nào",
+      "body": "Chọn một người ở bên trái hoặc thêm bạn để bắt đầu.",
+      "firstTitle": "Chưa có cuộc trò chuyện nào",
+      "firstBody": "Thêm bạn bằng @tên người dùng của họ hoặc chia sẻ liên kết mời của bạn."
+    },
+    "addFriend": {
+      "byHandle": "@tên người dùng của họ",
+      "send": "Gửi lời mời",
+      "notFound": "Không ai có tên người dùng đó",
+      "yourLink": "Liên kết mời của bạn",
+      "linkHint": "Bất kỳ ai có liên kết này đều có thể gửi lời mời kết bạn cho bạn.",
+      "copy": "Sao chép liên kết",
+      "copied": "Đã sao chép"
+    },
+    "failed": "Không thành công. Hãy thử lại.",
+    "sendFailed": "Không gửi được. Tin nhắn đã quay lại ô soạn thảo.",
+    "uploadFailed": "Không tải tệp lên được. Hãy thử lại.",
+    "editing": "Đang chỉnh sửa",
+    "cancelEdit": "Hủy chỉnh sửa",
+    "jumpLatest": "Đến tin mới nhất",
+    "jumpNew": {
+      "one": "{count} tin nhắn mới",
+      "other": "{count} tin nhắn mới"
+    },
+    "start": {
+      "dm": "Đây là khởi đầu cuộc trò chuyện của bạn với {name}",
+      "group": "Đây là khởi đầu của {name}",
+      "channel": "Chào mừng đến với #{name}"
+    },
+    "new": {
+      "message": "Tin nhắn mới",
+      "group": "Nhóm mới",
+      "team": "Đội nhóm mới"
+    },
+    "newConversation": {
+      "title": "Tin nhắn mới",
+      "search": "Tìm bạn bè",
+      "none": "Không có bạn nào khớp",
+      "noFriends": "Hãy thêm bạn trước, rồi nhắn tin cho họ tại đây."
+    },
+    "dialogs": {
+      "cancel": "Hủy",
+      "deleteTitle": "Xóa tin nhắn này?",
+      "deleteBody": "Tin nhắn sẽ bị xóa với mọi người trong cuộc trò chuyện.",
+      "blockTitle": "Chặn {name}?",
+      "blockBody": "Họ sẽ không thể nhắn tin, thêm bạn hay biết khi nào bạn hoạt động. Bạn sẽ không thấy tin nhắn của họ. Họ sẽ không được thông báo.",
+      "blockConfirm": "Chặn",
+      "reportTitle": "Báo cáo",
+      "reportMessage": "Báo cáo tin nhắn",
+      "reportBody": "Đội an toàn của Stella xem xét các báo cáo. Người bị báo cáo sẽ không biết ai đã báo cáo họ.",
+      "reportNote": "Điều gì khác chúng tôi nên biết (không bắt buộc)",
+      "reportSend": "Gửi báo cáo",
+      "reported": "Cảm ơn bạn. Báo cáo đã được gửi.",
+      "alsoBlock": "Chặn luôn {name}",
+      "leaveTitle": "Rời {title}?",
+      "leaveBody": "Bạn sẽ không nhận tin nhắn từ đó nữa. Sau này ai đó có thể thêm lại bạn.",
+      "leaveConfirm": "Rời đi",
+      "openFileTitle": "Mở “{name}”?",
+      "openFileBody": "Tệp {ext} có thể chạy chương trình trên máy tính này. Chỉ mở nếu bạn tin {name} và đang chờ tệp này.",
+      "openFileConfirm": "Vẫn mở",
+      "reportPerson": "Báo cáo {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Quấy rối hoặc bắt nạt",
+      "sexual": "Nội dung tình dục",
+      "violence": "Bạo lực hoặc đe dọa",
+      "self_harm": "Tự gây hại",
+      "illegal": "Điều gì đó bất hợp pháp",
+      "other": "Lý do khác"
+    },
+    "emoji": {
+      "title": "Biểu tượng cảm xúc",
+      "search": "Tìm biểu tượng cảm xúc",
+      "noResults": "Không tìm thấy biểu tượng cảm xúc",
+      "skinTone": "Màu da",
+      "sections": {
+        "recent": "Dùng gần đây",
+        "smileys": "Mặt cười & cảm xúc",
+        "people": "Con người & cơ thể",
+        "nature": "Động vật & thiên nhiên",
+        "food": "Đồ ăn & thức uống",
+        "travel": "Du lịch & địa điểm",
+        "activities": "Hoạt động",
+        "objects": "Đồ vật",
+        "symbols": "Biểu tượng",
+        "flags": "Cờ"
+      },
+      "tones": {
+        "default": "Mặc định",
+        "light": "Sáng",
+        "mediumLight": "Sáng vừa",
+        "medium": "Trung bình",
+        "mediumDark": "Tối vừa",
+        "dark": "Tối"
+      }
+    },
+    "notify": {
+      "title": "Thông báo",
+      "all": "Tất cả tin nhắn",
+      "mentions": "Chỉ khi được @nhắc đến",
+      "none": "Không gì cả",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} trong {group}",
+      "channelTitle": "{name} trong {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
+    },
+    "more": {
+      "profile": "Xem hồ sơ",
+      "report": "Báo cáo {name}",
+      "groupSettings": "Thành viên và cài đặt",
+      "leaveGroup": "Rời nhóm",
+      "leaveChannel": "Rời kênh"
+    },
+    "friends": {
+      "title": "Bạn bè",
+      "waiting": "Đang chờ bạn",
+      "sent": "Đã gửi",
+      "cancel": "Hủy",
+      "handleOrLink": "@tên người dùng hoặc liên kết mời",
+      "openLink": "Mở lời mời",
+      "already": "Bạn bè",
+      "sentShort": "Đã gửi lời mời"
+    },
+    "problem": {
+      "signedOutTitle": "Bạn đã đăng xuất",
+      "signedOutBody": "Đăng nhập lại để xem tin nhắn của bạn.",
+      "signIn": "Đăng nhập",
+      "failedTitle": "Không tải được tin nhắn",
+      "failedBody": "Hãy kiểm tra kết nối rồi mở lại Tin nhắn."
+    },
+    "emotes": {
+      "make": "Tạo emote",
+      "makeFrom": "Tạo “{prompt}” thành emote",
+      "describe": "Mô tả emote…",
+      "hint": "Nhập điều bạn muốn rồi nhấn Enter",
+      "making": "Đang tạo…",
+      "ready": "Nhấn Enter để giữ",
+      "readyTap": "Chạm Giữ để lưu",
+      "failed": "Không tạo được emote đó",
+      "name": "Tên emote",
+      "again": "Lần nữa",
+      "keep": "Giữ",
+      "back": "Quay lại emoji",
+      "addToMine": "Thêm {name} vào của bạn",
+      "addToTeam": "Thêm {name} vào đội nhóm này",
+      "removeFromTeam": "Gỡ {name} khỏi đội nhóm này",
+      "report": "Báo cáo {name}",
+      "added": "{name} giờ là của bạn",
+      "addedToTeam": "Đã thêm {name} vào đội nhóm này"
+    },
+    "fileTooBig": "{name} lớn hơn 100 MB nên không gửi được.",
+    "editFailed": "Không lưu được chỉnh sửa. Văn bản của bạn đã được đưa lại vào ô.",
+    "outbox": {
+      "notSent": "Chưa gửi",
+      "tooBig": "Chưa gửi: có tệp lớn hơn 100 MB",
+      "retry": "Thử lại",
+      "delete": "Xóa",
+      "cancel": "Hủy",
+      "uploading": "Đang tải lên {percent}%",
+      "sending": "Đang gửi…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Nhóm",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Ảnh",
+      "attachments": "{count} tệp đính kèm",
+      "attachment": "Đã gửi một tệp đính kèm",
+      "newMessage": "Tin nhắn mới",
+      "someone": "Ai đó",
+      "friendRequest": "{name} (@{handle}) đã gửi cho bạn lời mời kết bạn",
+      "friendAccepted": "{name} (@{handle}) đã chấp nhận lời mời kết bạn của bạn",
+      "friendsTitle": "Bạn bè"
+    }
+  },
+  "calls": {
+    "call": "Cuộc gọi",
+    "start": "Bắt đầu cuộc gọi",
+    "join": "Tham gia",
+    "joinVoice": "Tham gia thoại",
+    "joinHere": "Tham gia tại đây",
+    "joinFromComputer": "Tham gia từ máy tính",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Đang trong cuộc gọi",
+    "inCallTitle": "Bạn đang trong cuộc gọi này",
+    "goingOn": "Cuộc gọi đang diễn ra",
+    "voiceGoingOn": "Trò chuyện thoại đang diễn ra",
+    "elsewhere": "Bạn đang trong cuộc gọi này trên thiết bị khác",
+    "twoNames": "{a} và {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} và {count} người khác",
+      "other": "{a}, {b} và {count} người khác"
+    },
+    "you": "Bạn",
+    "connecting": "Đang kết nối…",
+    "reconnecting": "Đang kết nối lại…",
+    "ringing": "Đang đổ chuông…",
+    "waiting": "Đang chờ người khác",
+    "ended": "Cuộc gọi đã kết thúc",
+    "errorTitle": "Sự cố cuộc gọi",
+    "openConversation": "Mở {title}",
+    "resize": "Đổi kích thước cuộc gọi",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Tắt micrô",
+    "unmute": "Bật micrô",
+    "deafen": "Tắt âm thanh",
+    "undeafen": "Bật âm thanh",
+    "cameraOn": "Bật camera",
+    "cameraOff": "Tắt camera",
+    "chooseCamera": "Chọn camera",
+    "shareScreen": "Chia sẻ màn hình",
+    "stopSharing": "Dừng chia sẻ",
+    "leave": "Rời cuộc gọi",
+    "settings": {
+      "title": "Cài đặt cuộc gọi",
+      "input": "Micrô",
+      "output": "Loa",
+      "camera": "Camera",
+      "volume": "Âm lượng cuộc gọi",
+      "voiceProcessing": "Giảm tiếng vọng và tiếng ồn",
+      "systemDefault": "Mặc định hệ thống",
+      "unnamedDevice": "Thiết bị chưa đặt tên"
+    },
+    "person": {
+      "menu": "Âm lượng của {name}",
+      "volume": "Âm lượng của {name}",
+      "muteForMe": "Tắt tiếng cho riêng tôi",
+      "unmuteForMe": "Bật tiếng cho riêng tôi"
+    },
+    "incoming": {
+      "title": "Cuộc gọi đến",
+      "group": "{name} đang gọi cho nhóm",
+      "notify": "đang gọi cho bạn",
+      "notifyGroup": "{name} đang gọi cho nhóm",
+      "accept": "Chấp nhận",
+      "decline": "Từ chối"
+    },
+    "timeline": {
+      "call": "Cuộc gọi · {duration}",
+      "missed": "Cuộc gọi nhỡ",
+      "noAnswer": "Không trả lời"
+    },
+    "picker": {
+      "title": "Chia sẻ màn hình",
+      "screens": "Màn hình",
+      "windows": "Cửa sổ",
+      "shareAudio": "Chia sẻ âm thanh",
+      "share": "Chia sẻ",
+      "cancel": "Hủy"
+    },
+    "errors": {
+      "lost": "Mất kết nối cuộc gọi.",
+      "elsewhere": "Bạn đang tham gia cuộc gọi này trên thiết bị khác.",
+      "camera": "Camera của bạn không khởi động được.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
+    }
+  },
   "chatgptLogin": {
     "needsDesktop": "Đăng nhập ChatGPT trên máy tính này cần ứng dụng Stella trên máy tính."
   },

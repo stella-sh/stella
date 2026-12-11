@@ -1,5 +1,5 @@
 import { Surface, useLook } from "../looks/seams";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type SetStateAction } from "react";
 import { ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { SafeguardChatCard } from "@/chat/cards/LimitCards";
 import { ComposerNotice } from "@/chat/ComposerNotice";
@@ -44,6 +44,16 @@ import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
+import { useMessagesNavValue } from "../features/messages/messages-nav";
+import { lastStellaLine, NO_STELLA_LINE, stellaRow } from "../features/messages/stella-row";
+import { MessagesMain, MessagesOverlays, MessagesSidebar, useSidePanelOverlays } from "../features/messages/MessagesSurface";
+import { MessagesComposer } from "../features/messages/MessagesComposer";
+import { messagesOutbox } from "../features/messages/outbox";
+import type { ChatContext } from "@/shared/types/desktop";
+import { useNeedsProfile } from "../features/messages/profile";
+import { SIDE_PANEL_W, useMessagesPanelKind } from "../features/messages/search/panel-store";
+import { useSocialAvailable } from "../features/messages/social-source";
+import { CallBar } from "../features/calls/CallBar";
 
 export type { ChatColumnProps };
 
@@ -307,6 +317,15 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     ],
   );
   const composerArea = useComposerAreaReport();
+  const messagesAvailable = useSocialAvailable();
+  const messagesOpen = useMessagesNavValue((nav) => nav.open);
+  const messagesConversationId = useMessagesNavValue((nav) => nav.conversationId);
+  const peopleShown = messagesAvailable && messagesOpen && !useLook()?.layout?.places;
+  const needsProfile = useNeedsProfile();
+  const peopleConversationId = peopleShown && !needsProfile ? messagesConversationId : null;
+  const messagesPanelKind = useMessagesPanelKind();
+  const sidePanelOverlays = useSidePanelOverlays();
+  const sidePanelInset = peopleConversationId && messagesPanelKind && !sidePanelOverlays ? SIDE_PANEL_W : 0;
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
@@ -346,7 +365,12 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const onStartersHeight = useCallback((h: number) => setStartersH((prev) => (Math.abs(prev - h) < 0.5 ? prev : h)), []);
   const composerDropTextRef = useRef<((text: string) => void) | null>(null);
   const onDropText = useCallback((text: string) => composerDropTextRef.current?.(text), []);
-  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: composer.setChatContext, onDropText });
+  // A drop goes to the composer on screen: the open person's conversation while one is shown, else Stella's.
+  const dropSetChatContext = useMemo(
+    () => (peopleConversationId ? (next: SetStateAction<ChatContext | null>) => messagesOutbox.setContext(peopleConversationId, next) : composer.setChatContext),
+    [peopleConversationId, composer.setChatContext],
+  );
+  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: dropSetChatContext, onDropText, disabled: peopleShown && !peopleConversationId });
 
   const replyComposerRef = useRef(composer);
   replyComposerRef.current = composer;
@@ -392,6 +416,17 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
+  const stellaLine = useMemo(() => (messagesAvailable ? lastStellaLine(messages) : NO_STELLA_LINE), [messages, messagesAvailable]);
+  const seenReply = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!messagesAvailable) return;
+    if (seenReply.current === undefined || !peopleShown) seenReply.current = stellaLine.replyId;
+    let unread = 0;
+    if (stellaLine.replyId && stellaLine.replyId !== seenReply.current) {
+      for (let i = messages.length - 1; i >= 0 && messages[i]!._id !== seenReply.current; i -= 1) if (messages[i]!.type === "assistant_message") unread += 1;
+    }
+    stellaRow.set({ text: stellaLine.text, mine: stellaLine.mine, working: replying, unread });
+  }, [messages, messagesAvailable, peopleShown, replying, stellaLine]);
   const opensWithWelcome =
     !conversation.history.hasOlderMessages &&
     Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
@@ -420,13 +455,14 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
+      {ownPlaces || !messagesAvailable ? null : <MessagesSidebar />}
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={onTimelineLayout}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll || peopleShown} inert={Boolean(focus) || peopleShown}>
               <WelcomeLayoutContext.Provider value={onWelcomeLayout}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -454,16 +490,22 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
               </WelcomeLayoutContext.Provider>
             </box>
             <ConversationFocusOverlay conversationId={conversationId} bottomClearance={composerStackH + COMPOSER_BOTTOM} />
+            {peopleShown ? (
+              <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}>
+                <MessagesMain bottomInset={endClearance} />
+              </box>
+            ) : null}
           </box>
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
-          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
+          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} pr={sidePanelInset} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
-              <ComposerStackPeek replyPeek={chatReplyPeek} />
-              <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />
+              {peopleShown ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
+              {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} onStartersHeight={onStartersHeight} />}
+              <CallBar onScreen={peopleConversationId} />
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
-              {renderComposer(null)}
+              {peopleShown ? (peopleConversationId ? <MessagesComposer key={peopleConversationId} conversationId={peopleConversationId} isDragOver={isDragOver} dropTextRef={composerDropTextRef} /> : null) : renderComposer(null)}
             </col>
             {composerDock ? (
               <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
@@ -473,7 +515,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           </col>
           <ScrollToBottomSlot
             flags={flags}
-            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus)}
+            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus) || peopleShown}
             bottom={composerStackH + COMPOSER_BOTTOM}
             measure={startMeasure}
             onPress={jumpToBottom}
@@ -482,6 +524,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
       {ownPlaces ? <LookPlaces /> : null}
+      <MessagesOverlays />
     </row>
   );
 });

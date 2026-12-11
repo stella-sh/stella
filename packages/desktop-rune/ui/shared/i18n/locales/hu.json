@@ -6444,6 +6444,757 @@
       "others": "Mások"
     }
   },
+  "messages": {
+    "profile": {
+      "title": "A profilod",
+      "save": "Mentés",
+      "setup": {
+        "title": "Állítsd be a profilodat",
+        "body": "A barátaid és a csapattársaid látják a nevedet, a @felhasználónevedet és a képedet az Üzenetekben.",
+        "continue": "Tovább",
+        "findable": "Csak a pontos @felhasználóneved vagy a meghívólinked alapján lehet rád találni."
+      },
+      "signIn": {
+        "title": "Jelentkezz be az Üzenetek használatához",
+        "body": "Az Üzenetek a Stella-fiókodon keresztül ér el barátokat és csapattársakat.",
+        "action": "Bejelentkezés"
+      },
+      "name": {
+        "label": "Név",
+        "placeholder": "A neved"
+      },
+      "handle": {
+        "label": "Felhasználónév",
+        "placeholder": "felhasználónév",
+        "invalid": "{min}–{max} betű, szám vagy aláhúzásjel",
+        "taken": "A(z) @{handle} már foglalt",
+        "try": "Próbáld ezt"
+      },
+      "status": {
+        "label": "Állapot",
+        "placeholder": "Mit csinálsz éppen?",
+        "clear": "Állapot törlése"
+      },
+      "picture": {
+        "add": "Kép hozzáadása",
+        "change": "Kép cseréje",
+        "remove": "Eltávolítás",
+        "filter": "Képek",
+        "failed": "Nem sikerült beállítani a képedet"
+      },
+      "sections": {
+        "privacy": "Adatvédelem",
+        "invite": "A meghívólinked",
+        "blocked": "Letiltottak"
+      },
+      "showActive": {
+        "label": "Látsszon, amikor aktív vagyok",
+        "desc": "A barátaid és a csapattársaid egy pöttyöt látnak, amikor itt vagy."
+      },
+      "requests": {
+        "label": "Ki küldhet neked barátkérelmet",
+        "everyone": "Bárki",
+        "shared": "A csoportjaid és csapataid tagjai",
+        "nobody": "Senki"
+      },
+      "privacyNote": "Az Üzenetek nem küld olvasási visszaigazolást.",
+      "invite": {
+        "hint": "Bárki, akinél ez a link van, felvehet a barátai közé.",
+        "rotate": "Új link",
+        "reset": "A régi linked már nem működik",
+        "title": "Meghívó",
+        "failedTitle": "Ez a meghívó nem működik",
+        "friendBody": "{name} meghívott, hogy legyetek barátok.",
+        "friends": "{name} és te barátok vagytok.",
+        "requested": "Várakozás, hogy {name} elfogadja.",
+        "blocked": "Letiltottad őt: {name}. Előbb oldd fel a tiltást.",
+        "yours": "Ez a saját meghívólinked.",
+        "teamBody": "Meghívtak, hogy csatlakozz ehhez a csapathoz.",
+        "teamJoined": "Már tagja vagy ennek a csapatnak.",
+        "join": "Csatlakozás a csapathoz",
+        "done": "Kész",
+        "teamFrom": "{name} meghívott ebbe a csapatba.",
+        "groupBody": "Meghívást kaptál ebbe a csoportba.",
+        "groupFrom": "{name} meghívott ebbe a csoportba.",
+        "groupJoined": "Már tagja vagy ennek a csoportnak.",
+        "joinGroup": "Csatlakozás a csoporthoz",
+        "notNow": "Most nem",
+        "groupUntitled": "Csoport"
+      },
+      "blocked": {
+        "none": "Senkit sem tiltottál le.",
+        "hint": "A letiltott személyek nem kapnak erről értesítést. Az üzeneteik és a kérelmeik nem jutnak el hozzád."
+      },
+      "relation": {
+        "self": "Te",
+        "friend": "Barát",
+        "outgoing": "Kérelem elküldve",
+        "incoming": "Barátnak jelölt",
+        "blocked": "Letiltva"
+      },
+      "card": {
+        "message": "Üzenet küldése",
+        "addFriend": "Barát hozzáadása",
+        "requested": "Elküldve",
+        "cancelRequest": "Kérelem visszavonása",
+        "unblock": "Tiltás feloldása",
+        "editProfile": "Profil szerkesztése",
+        "more": "Továbbiak",
+        "setNickname": "Becenév megadása",
+        "changeNickname": "Becenév módosítása",
+        "nicknameLabel": "Becenév",
+        "nicknameHint": "Csak te látod. A Stella is ismeri.",
+        "remove": "Barát eltávolítása",
+        "removeTitle": "Eltávolítod a barátaid közül: {name}?",
+        "removeBody": "A korábbi üzeneteitek megmaradnak.",
+        "block": "Letiltás",
+        "report": "Jelentés…"
+      },
+      "errors": {
+        "offline": "Nem sikerült elérni a Stellát. Ellenőrizd a kapcsolatot, és próbáld újra.",
+        "generic": "Nem sikerült. Próbáld újra.",
+        "handleTaken": "Ez a felhasználónév már foglalt.",
+        "needsAccount": "Az Üzenetekhez Stella-fiók kell. Előbb jelentkezz be.",
+        "suspended": "A fiókod olvashatja az Üzeneteket, de most nem küldhet és nem módosíthat semmit.",
+        "limited": "A fiókod nem vehet fel új embereket, amíg le nem zárul egy ellenőrzés.",
+        "noProfile": "Előbb állítsd be a profilodat.",
+        "rateLimited": "Túl sok próbálkozás. Várj egy kicsit, és próbáld újra.",
+        "unavailable": "Az Üzenetek most nem érhető el.",
+        "picturesUnavailable": "A képek még nem érhetők el.",
+        "inviteGone": "Ez a meghívólink lejárt, vagy kikapcsolták.",
+        "notTakingRequests": "Ő most nem fogad barátkérelmeket.",
+        "cantMessage": "Barátoknak és a csapataid tagjainak írhatsz.",
+        "youBlocked": "Letiltottad ezt a személyt. Előbb oldd fel a tiltást.",
+        "ownInvite": "Ez a saját meghívólinked."
+      }
+    },
+    "search": {
+      "title": "Keresés",
+      "withPerson": "Vele: {name}",
+      "clear": "Keresés törlése",
+      "placeholderIn": "Keresés itt: {place}",
+      "placeholderEverywhere": "Keresés az összes üzenetben",
+      "scope": {
+        "label": "Hol keressen",
+        "here": "Itt",
+        "hereTitle": "Csak itt: {name}",
+        "team": "Csapat",
+        "teamTitle": "A(z) {team} csapat összes látható csatornája",
+        "everywhere": "Mindenhol",
+        "everywhereTitle": "Az összes beszélgetésed, csoportod és csapatod"
+      },
+      "fromAnyone": "Bárkitől",
+      "fromAnyoneItem": "Bárki",
+      "fromPerson": "Feladó: {name}",
+      "idleTitleIn": "Keresés itt: {place}",
+      "idleTitleEverywhere": "Keresés az összes üzenetben",
+      "idleBody": "Írj be egy-két szót. Egy találatra kattintva odaugrasz.",
+      "noneTitle": "Nincs találat",
+      "noneBodyIn": "Itt: {place} semmi sem felel meg ennek: „{query}”.",
+      "noneBodyEverywhere": "Semmi, amit láthatsz, nem felel meg ennek: „{query}”.",
+      "failed": "A keresés nem sikerült. Ellenőrizd a kapcsolatot, és próbáld újra.",
+      "retry": "Újra",
+      "end": "Ennyi volt",
+      "today": "Ma {time}",
+      "attachments": {
+        "one": "{count} melléklet",
+        "other": "{count} melléklet"
+      },
+      "pins": {
+        "title": "Kitűzött üzenetek",
+        "emptyTitle": "Még nincs kitűzött üzenet",
+        "emptyBody": "Tűzz ki egy üzenetet a menüjéből, és itt marad a beszélgetés minden tagjának.",
+        "failed": "A kitűzött üzenetek nem töltődtek be. Ellenőrizd a kapcsolatot, és próbáld újra.",
+        "unpinFailed": "Az üzenet kitűzését nem sikerült megszüntetni. Próbáld újra."
+      },
+      "switcher": {
+        "label": "Ugrás egy beszélgetésre",
+        "placeholder": "Hová? Személy, csoport, csatorna vagy csapat",
+        "recent": "Legutóbbiak",
+        "none": "Nincs ilyen nevű találat",
+        "emptyInbox": "Még nincsenek beszélgetések",
+        "searchFor": "„{query}” keresése az üzenetekben",
+        "hintMove": "Mozgás",
+        "hintOpen": "Megnyitás",
+        "hintPeople": "Személyek",
+        "hintChannels": "Csatornák",
+        "hintClose": "Bezárás"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Tulajdonos",
+        "admin": "Admin"
+      },
+      "add": "Hozzáadás",
+      "addPeople": "Személyek hozzáadása",
+      "back": "Vissza",
+      "done": "Kész",
+      "save": "Mentés",
+      "optional": "Nem kötelező",
+      "loading": "Betöltés…",
+      "copied": "Másolva",
+      "copyLink": "Hivatkozás másolása",
+      "noMatches": "Nincs találat",
+      "searchPeople": "Személyek keresése",
+      "searchFriends": "Barátok keresése",
+      "searchMembers": "Tagok keresése",
+      "youHandle": "@{handle} · te",
+      "message": "Üzenet neki: {name}",
+      "report": "{name} jelentése…",
+      "memberActions": "Műveletek: {name}",
+      "selected": {
+        "one": "{count} kiválasztva",
+        "other": "{count} kiválasztva"
+      },
+      "makeAdmin": "Kinevezés adminná",
+      "removeAdmin": "Adminjog elvétele",
+      "removeFromTeam": "Eltávolítás a csapatból",
+      "removeFromGroup": "Eltávolítás a csoportból",
+      "banFromTeam": "Kitiltás a csapatból",
+      "banned": "Kitiltva",
+      "unban": "Kitiltás feloldása",
+      "kick": {
+        "title": "Eltávolítod: {name}?",
+        "body": "{name} kikerül a(z) {team} csapatból és a csatornáiból. Meghívólinkkel visszatérhet.",
+        "confirm": "Eltávolítás"
+      },
+      "ban": {
+        "title": "Kitiltod: {name}?",
+        "body": "{name} kikerül a(z) {team} csapatból, és meghívólinkkel sem csatlakozhat újra, amíg egy admin fel nem oldja a kitiltást.",
+        "confirm": "Kitiltás"
+      },
+      "groupRemove": {
+        "title": "Eltávolítod: {name}?",
+        "body": "{name} kikerül a(z) {group} csoportból. A korábbi üzenetek megmaradnak neki.",
+        "confirm": "Eltávolítás"
+      },
+      "removeMessage": {
+        "title": "Eltávolítod ezt az üzenetet?",
+        "body": "Itt mindenkinél eltűnik. Aki írta, nem kap róla értesítést.",
+        "confirm": "Eltávolítás"
+      },
+      "create": {
+        "title": "Csapat létrehozása",
+        "body": "A szervezeted egy helyen: csatornák, amelyekhez bárki csatlakozhat, és a #general mindenkinek.",
+        "name": "Csapat neve",
+        "namePlaceholder": "Acme Stúdió",
+        "submit": "Csapat létrehozása",
+        "haveLink": "Van meghívólinked?"
+      },
+      "join": {
+        "title": "Csatlakozás egy csapathoz",
+        "body": "Illeszd be a meghívólinket, amit kaptál.",
+        "link": "Meghívólink",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Inkább csapat létrehozása",
+        "continue": "Tovább"
+      },
+      "invite": {
+        "title": "Személyek meghívása ide: {team}",
+        "link": "Meghívólink",
+        "making": "Link készítése…",
+        "editLink": "Link beállításai",
+        "newLink": "Új meghívólink",
+        "addFriends": "Barátok közvetlen hozzáadása",
+        "noFriends": "Már minden barátod tagja ennek a csapatnak.",
+        "add": "Hozzáadás",
+        "added": "Hozzáadva",
+        "notAdmin": "Csak a csapat tulajdonosa és adminjai hívhatnak meg másokat. Kérj linket valamelyiküktől."
+      },
+      "invites": {
+        "active": "Aktív linkek",
+        "none": "Nincs aktív meghívólink",
+        "expireAfter": "Érvényesség",
+        "maxUsesLabel": "Felhasználások max. száma",
+        "noLimit": "Nincs korlát",
+        "maxUses": "{count} alkalom",
+        "neverExpires": "Nem jár le",
+        "expires": "Lejár: {when}",
+        "uses": "{count} alkalommal használva",
+        "usesOf": "{count}/{max} alkalommal használva",
+        "expiry": {
+          "1h": "1 óra",
+          "1d": "1 nap",
+          "7d": "7 nap",
+          "30d": "30 nap",
+          "never": "Nem jár le"
+        },
+        "revoke": "Link visszavonása",
+        "revokeTitle": "Visszavonod ezt a linket?",
+        "revokeBody": "Azonnal megszűnik működni. Akik már csatlakoztak, a csapatban maradnak."
+      },
+      "browse": {
+        "title": "Csatornák böngészése",
+        "search": "Csatornák keresése",
+        "none": "Még nincsenek csatornák",
+        "everyone": "Mindenki",
+        "joined": "Csatlakoztál",
+        "join": "Csatlakozás",
+        "leave": "Kilépés",
+        "lastActive": "Utolsó üzenet: {when}",
+        "quiet": "Még nincsenek üzenetek"
+      },
+      "channel": {
+        "createTitle": "Csatorna létrehozása",
+        "createShort": "Új csatorna",
+        "create": "Csatorna létrehozása",
+        "editTitle": "#{name} szerkesztése",
+        "edit": "Csatorna szerkesztése",
+        "name": "Név",
+        "namePlaceholder": "dizajn-atnezes",
+        "showsAs": "Így jelenik meg: #{name}",
+        "nameRule": "Használj betűket, számokat, kötőjeleket és aláhúzásjeleket.",
+        "topic": "Téma",
+        "topicPlaceholder": "Mire való",
+        "private": "Privát csatorna",
+        "privateBody": "Csak azok látják, akiket hozzáadtak. Ez később nem módosítható.",
+        "privateTag": "Privát",
+        "isPrivate": "Privát: csak azok látják, akiket hozzáadtak.",
+        "delete": "Csatorna törlése",
+        "deleteTitle": "Törlöd: #{name}?",
+        "deleteBody": "Az üzenetei mindenkinél törlődnek. Ez nem vonható vissza.",
+        "deleteConfirm": "Csatorna törlése"
+      },
+      "members": {
+        "title": "Tagok: {name}",
+        "addTitle": "Személyek hozzáadása ide: {name}",
+        "everyone": "A csapat összes tagja · {count}",
+        "allInChannel": "A csapatból már mindenki itt van."
+      },
+      "group": {
+        "newTitle": "Új csoport",
+        "name": "Csoport neve",
+        "namePlaceholder": "Hétvégi mászás",
+        "create": "Csoport létrehozása",
+        "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz.",
+        "open": "Csoport megnyitása",
+        "linkOff": "Kikapcsolás",
+        "linkHint": "Bárki, akinél megvan a link, csatlakozhat ehhez a csoporthoz.",
+        "linkMake": "Link létrehozása"
+      },
+      "leaveChannel": {
+        "title": "Kilépsz innen: #{name}?",
+        "body": "A Csatornák böngészése menüpontból újra csatlakozhatsz.",
+        "privateBody": "Ez privát csatorna: valakinek a tagjai közül újra hozzá kell adnia téged.",
+        "confirm": "Kilépés a csatornából"
+      },
+      "leaveGroup": {
+        "title": "Kilépsz innen: {name}?",
+        "body": "Nem kapod meg többé az üzeneteit, és nem is írhatsz bele. Valakinek újra hozzá kell adnia téged.",
+        "confirm": "Kilépés a csoportból"
+      },
+      "leave": {
+        "row": "Kilépés a csapatból",
+        "title": "Kilépsz innen: {team}?",
+        "body": "Minden csatornából kilépsz. A visszatéréshez új meghívó kell.",
+        "ownerBody": "Minden csatornából kilépsz, és egy admin, vagy a legrégebbi tag lesz a tulajdonos.",
+        "confirm": "Kilépés a csapatból"
+      },
+      "delete": {
+        "row": "Csapat törlése",
+        "title": "Törlöd: {team}?",
+        "body": "Minden csatorna és üzenet mindenkinél törlődik, a meghívólinkek pedig megszűnnek működni. Ez nem vonható vissza.",
+        "confirm": "Csapat törlése"
+      },
+      "notify": {
+        "all": "Minden üzenet",
+        "mentions": "Csak @említések",
+        "none": "Semmi"
+      },
+      "menu": {
+        "label": "{team} – lehetőségek",
+        "invite": "Személyek meghívása",
+        "settings": "Csapat beállításai",
+        "report": "Csapat jelentése…"
+      },
+      "settings": {
+        "title": "{team} – beállítások",
+        "name": "Csapat neve",
+        "notifications": "Értesítések",
+        "tabs": {
+          "general": "Általános",
+          "channels": "Csatornák",
+          "members": "Tagok",
+          "invites": "Meghívók"
+        },
+        "channelCount": {
+          "one": "{count}/{max} csatorna",
+          "other": "{count}/{max} csatorna"
+        }
+      },
+      "picture": {
+        "add": "Kép hozzáadása",
+        "change": "Kép cseréje",
+        "remove": "Kép eltávolítása",
+        "filter": "Képek",
+        "failed": "Nem sikerült beállítani a képet"
+      },
+      "cantAdd": "{name} most nem adható hozzá"
+    },
+    "title": "Üzenetek",
+    "someone": "Valaki",
+    "photo": "Fotó",
+    "edited": "szerkesztve",
+    "deleted": "Ezt az üzenetet törölték",
+    "pinned": "Kitűzve",
+    "viaStella": "Stella küldte",
+    "newMessages": "Új",
+    "replyingTo": "Válasz neki: {name}",
+    "cancelReply": "Válasz megszakítása",
+    "members": {
+      "one": "{count} tag",
+      "other": "{count} tag"
+    },
+    "presence": {
+      "online": "Most aktív",
+      "idle": "Távol"
+    },
+    "list": {
+      "you": "Te",
+      "callLive": "{count} hívásban",
+      "browseChannels": "Csatornák böngészése",
+      "addFriend": "Barát hozzáadása",
+      "newConversation": "Új beszélgetés",
+      "direct": "Közvetlen üzenetek",
+      "teams": "Csapatok",
+      "friendsBadge": {
+        "one": "{count} barátkérelem",
+        "other": "{count} barátkérelem"
+      },
+      "setUp": "Üzenetek beállítása",
+      "jump": "Ugrás egy beszélgetésre",
+      "groupTag": "csoport",
+      "teamTag": "csapat"
+    },
+    "requests": {
+      "accept": "Elfogadás",
+      "decline": "Elutasítás"
+    },
+    "sidebar": {
+      "collapse": "Oldalsáv összecsukása",
+      "expand": "Oldalsáv kibontása"
+    },
+    "actions": {
+      "more": "Továbbiak",
+      "react": "Reagálás",
+      "reply": "Válasz",
+      "pin": "Kitűzés",
+      "unpin": "Kitűzés megszüntetése",
+      "copy": "Szöveg másolása",
+      "edit": "Szerkesztés",
+      "delete": "Törlés",
+      "report": "Üzenet jelentése…",
+      "block": "{name} letiltása",
+      "remove": "Üzenet eltávolítása"
+    },
+    "header": {
+      "call": "Hívás indítása",
+      "pins": "Kitűzött üzenetek",
+      "search": "Keresés a beszélgetésben",
+      "members": "Tagok",
+      "more": "Továbbiak"
+    },
+    "system": {
+      "created": "{name} létrehozta ezt a csoportot",
+      "added": "{name} hozzáadta: {people}",
+      "joined": "{name} csatlakozott",
+      "left": "{name} kilépett",
+      "removed": "{name} eltávolította: {person}",
+      "renamed": "{name} átnevezte erre: {title}",
+      "pinned": "{name} kitűzött egy üzenetet",
+      "callStarted": "{name} hívást indított",
+      "callEnded": "A hívás véget ért",
+      "youCreated": "Létrehoztad ezt a csoportot",
+      "youAdded": "Hozzáadtad: {people}",
+      "addedYou": "{name} hozzáadott",
+      "addedYouAnd": "{name} hozzáadott téged és őket: {people}",
+      "youJoined": "Csatlakoztál",
+      "youLeft": "Kiléptél",
+      "youRemoved": "Eltávolítottad: {person}",
+      "removedYou": "{name} eltávolított",
+      "youRenamed": "Átnevezted erre: {title}",
+      "youPinned": "Kitűztél egy üzenetet",
+      "youCallStarted": "Hívást indítottál",
+      "createdChannel": "{name} létrehozta ezt a csatornát",
+      "youCreatedChannel": "Létrehoztad ezt a csatornát"
+    },
+    "activity": {
+      "typingOne": "{name} éppen ír",
+      "typingMany": "{names} éppen írnak",
+      "stellaWorking": "{name} Stellája válaszon dolgozik",
+      "stellaNeedsComputer": "Ahhoz, hogy a Stella itt válaszoljon, a számítógépednek bekapcsolva kell lennie",
+      "stellaFailed": "A Stella nem tudott itt válaszolni",
+      "stellaTimedOut": "A Stella nem tudott itt időben válaszolni"
+    },
+    "composer": {
+      "person": "Üzenet neki: {name}",
+      "group": "Üzenet ide: {name}",
+      "channel": "Üzenet ide: #{name}",
+      "readOnly": "Ide nem küldhetsz üzenetet"
+    },
+    "empty": {
+      "title": "Nincs megnyitott beszélgetés",
+      "body": "Válassz valakit a bal oldalon, vagy adj hozzá egy barátot a kezdéshez.",
+      "firstTitle": "Még nincsenek beszélgetések",
+      "firstBody": "Adj hozzá egy barátot a @felhasználóneve alapján, vagy oszd meg a meghívólinkedet."
+    },
+    "addFriend": {
+      "byHandle": "A @felhasználóneve",
+      "send": "Kérelem küldése",
+      "notFound": "Senkinek nincs ilyen felhasználóneve",
+      "yourLink": "A meghívólinked",
+      "linkHint": "Bárki, akinél ez a link van, barátkérelmet küldhet neked.",
+      "copy": "Hivatkozás másolása",
+      "copied": "Másolva"
+    },
+    "failed": "Nem sikerült. Próbáld újra.",
+    "sendFailed": "Nem sikerült elküldeni. Az üzeneted újra a szövegmezőben van.",
+    "uploadFailed": "Nem sikerült feltölteni a fájlt. Próbáld újra.",
+    "editing": "Szerkesztés",
+    "cancelEdit": "Szerkesztés megszakítása",
+    "jumpLatest": "Ugrás a legújabbakra",
+    "jumpNew": {
+      "one": "{count} új üzenet",
+      "other": "{count} új üzenet"
+    },
+    "start": {
+      "dm": "Itt kezdődik a beszélgetésed vele: {name}",
+      "group": "Itt kezdődik: {name}",
+      "channel": "Üdv a(z) #{name} csatornán"
+    },
+    "new": {
+      "message": "Új üzenet",
+      "group": "Új csoport",
+      "team": "Új csapat"
+    },
+    "newConversation": {
+      "title": "Új üzenet",
+      "search": "Barátok keresése",
+      "none": "Nincs ilyen barát",
+      "noFriends": "Először adj hozzá egy barátot, aztán itt írhatsz neki."
+    },
+    "dialogs": {
+      "cancel": "Mégse",
+      "deleteTitle": "Törlöd ezt az üzenetet?",
+      "deleteBody": "A beszélgetés minden tagjánál eltűnik.",
+      "blockTitle": "Letiltod: {name}?",
+      "blockBody": "Nem tud majd üzenni neked, hozzáadni téged, és nem látja, mikor vagy aktív. Te nem látod az üzeneteit. Nem kap értesítést erről.",
+      "blockConfirm": "Letiltás",
+      "reportTitle": "Jelentés",
+      "reportMessage": "Üzenet jelentése",
+      "reportBody": "A jelentéseket a Stella biztonsági csapata vizsgálja. A személy nem tudja meg, ki jelentette.",
+      "reportNote": "Bármi más, amit tudnunk kellene (nem kötelező)",
+      "reportSend": "Jelentés küldése",
+      "reported": "Köszönjük. A jelentésedet elküldtük.",
+      "alsoBlock": "{name} letiltása is",
+      "leaveTitle": "Kilépsz innen: {title}?",
+      "leaveBody": "Nem kapsz többé innen üzeneteket. Később valaki újra hozzáadhat.",
+      "leaveConfirm": "Kilépés",
+      "openFileTitle": "Megnyitod: „{name}”?",
+      "openFileBody": "A(z) {ext} fájlok programokat futtathatnak ezen a számítógépen. Csak akkor nyisd meg, ha megbízol benne: {name}, és számítottál erre a fájlra.",
+      "openFileConfirm": "Megnyitás mégis",
+      "reportPerson": "{name} jelentése"
+    },
+    "reasons": {
+      "spam": "Kéretlen tartalom",
+      "harassment": "Zaklatás vagy megfélemlítés",
+      "sexual": "Szexuális tartalom",
+      "violence": "Erőszak vagy fenyegetés",
+      "self_harm": "Önsértés",
+      "illegal": "Valami illegális",
+      "other": "Valami más"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji keresése",
+      "noResults": "Nincs találat",
+      "skinTone": "Bőrszín",
+      "sections": {
+        "recent": "Legutóbb használt",
+        "smileys": "Hangulatjelek és érzelmek",
+        "people": "Emberek és test",
+        "nature": "Állatok és természet",
+        "food": "Étel és ital",
+        "travel": "Utazás és helyek",
+        "activities": "Tevékenységek",
+        "objects": "Tárgyak",
+        "symbols": "Szimbólumok",
+        "flags": "Zászlók"
+      },
+      "tones": {
+        "default": "Alapértelmezett",
+        "light": "Világos",
+        "mediumLight": "Közepesen világos",
+        "medium": "Közepes",
+        "mediumDark": "Közepesen sötét",
+        "dark": "Sötét"
+      }
+    },
+    "notify": {
+      "title": "Értesítések",
+      "all": "Minden üzenet",
+      "mentions": "Csak @említések",
+      "none": "Semmi",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} · {group}",
+      "channelTitle": "{name} · {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
+    },
+    "more": {
+      "profile": "Profil megtekintése",
+      "report": "{name} jelentése",
+      "groupSettings": "Tagok és beállítások",
+      "leaveGroup": "Kilépés a csoportból",
+      "leaveChannel": "Kilépés a csatornából"
+    },
+    "friends": {
+      "title": "Barátok",
+      "waiting": "Rád várnak",
+      "sent": "Elküldve",
+      "cancel": "Visszavonás",
+      "handleOrLink": "@felhasználónév vagy meghívólink",
+      "openLink": "Meghívó megnyitása",
+      "already": "Barátok",
+      "sentShort": "Kérelem elküldve"
+    },
+    "problem": {
+      "signedOutTitle": "Ki vagy jelentkezve",
+      "signedOutBody": "Jelentkezz be újra az üzeneteid megtekintéséhez.",
+      "signIn": "Bejelentkezés",
+      "failedTitle": "Az üzenetek nem töltődtek be",
+      "failedBody": "Ellenőrizd a kapcsolatot, majd nyisd meg újra az Üzeneteket."
+    },
+    "emotes": {
+      "make": "Emote készítése",
+      "makeFrom": "„{prompt}” elkészítése emote-ként",
+      "describe": "Írj le egy emote-ot…",
+      "hint": "Írd be, mit szeretnél, és nyomj Entert",
+      "making": "Készül…",
+      "ready": "Enterrel megtartod",
+      "readyTap": "Koppints a Megtartás gombra a mentéshez",
+      "failed": "Nem sikerült elkészíteni az emote-ot",
+      "name": "Az emote neve",
+      "again": "Újra",
+      "keep": "Megtartás",
+      "back": "Vissza az emojikhoz",
+      "addToMine": "{name} hozzáadása a sajátjaidhoz",
+      "addToTeam": "{name} hozzáadása ehhez a csapathoz",
+      "removeFromTeam": "{name} eltávolítása ebből a csapatból",
+      "report": "{name} jelentése",
+      "added": "{name} mostantól a tiéd",
+      "addedToTeam": "{name} hozzáadva ehhez a csapathoz"
+    },
+    "fileTooBig": "A(z) {name} nagyobb 100 MB-nál, ezért nem küldhető el.",
+    "editFailed": "A szerkesztést nem sikerült menteni. A szöveged visszakerült a mezőbe.",
+    "outbox": {
+      "notSent": "Nincs elküldve",
+      "tooBig": "Nincs elküldve: egy fájl nagyobb 100 MB-nál",
+      "retry": "Újra",
+      "delete": "Törlés",
+      "cancel": "Mégse",
+      "uploading": "Feltöltés {percent}%",
+      "sending": "Küldés…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Csoport",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotó",
+      "attachments": "{count} melléklet",
+      "attachment": "Mellékletet küldött",
+      "newMessage": "Új üzenet",
+      "someone": "Valaki",
+      "friendRequest": "{name} (@{handle}) barátnak jelölt",
+      "friendAccepted": "{name} (@{handle}) elfogadta a barátkérelmedet",
+      "friendsTitle": "Barátok"
+    }
+  },
+  "calls": {
+    "call": "Hívás",
+    "start": "Hívás indítása",
+    "join": "Csatlakozás",
+    "joinVoice": "Csatlakozás a hangcsevegéshez",
+    "joinHere": "Csatlakozás itt",
+    "joinFromComputer": "Csatlakozás a számítógépről",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Hívásban",
+    "inCallTitle": "Benne vagy ebben a hívásban",
+    "goingOn": "Hívás folyamatban",
+    "voiceGoingOn": "Hangcsevegés folyamatban",
+    "elsewhere": "Egy másik eszközön vagy ebben a hívásban",
+    "twoNames": "{a} és {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} és még {count} fő",
+      "other": "{a}, {b} és még {count} fő"
+    },
+    "you": "Te",
+    "connecting": "Csatlakozás…",
+    "reconnecting": "Újracsatlakozás…",
+    "ringing": "Kicseng…",
+    "waiting": "Várakozás a többiekre",
+    "ended": "A hívás véget ért",
+    "errorTitle": "Probléma a hívással",
+    "openConversation": "{title} megnyitása",
+    "resize": "Hívás átméretezése",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Némítás",
+    "unmute": "Némítás feloldása",
+    "deafen": "Hang kikapcsolása",
+    "undeafen": "Hang bekapcsolása",
+    "cameraOn": "Kamera bekapcsolása",
+    "cameraOff": "Kamera kikapcsolása",
+    "chooseCamera": "Kamera kiválasztása",
+    "shareScreen": "Képernyő megosztása",
+    "stopSharing": "Megosztás leállítása",
+    "leave": "Kilépés a hívásból",
+    "settings": {
+      "title": "Hívásbeállítások",
+      "input": "Mikrofon",
+      "output": "Hangszórók",
+      "camera": "Kamera",
+      "volume": "Hívás hangereje",
+      "voiceProcessing": "Visszhang- és zajcsökkentés",
+      "systemDefault": "Rendszer alapértelmezett",
+      "unnamedDevice": "Névtelen eszköz"
+    },
+    "person": {
+      "menu": "Hangerő: {name}",
+      "volume": "Hangerő: {name}",
+      "muteForMe": "Némítás nálam",
+      "unmuteForMe": "Némítás feloldása nálam"
+    },
+    "incoming": {
+      "title": "Bejövő hívás",
+      "group": "{name} hívja a csoportot",
+      "notify": "hív téged",
+      "notifyGroup": "{name} hívja a csoportot",
+      "accept": "Fogadás",
+      "decline": "Elutasítás"
+    },
+    "timeline": {
+      "call": "Hívás · {duration}",
+      "missed": "Nem fogadott hívás",
+      "noAnswer": "Nincs válasz"
+    },
+    "picker": {
+      "title": "Képernyő megosztása",
+      "screens": "Képernyők",
+      "windows": "Ablakok",
+      "shareAudio": "Hang megosztása",
+      "share": "Megosztás",
+      "cancel": "Mégse"
+    },
+    "errors": {
+      "lost": "Megszakadt a hívás kapcsolata.",
+      "elsewhere": "Egy másik eszközön vagy ebben a hívásban.",
+      "camera": "A kamerád nem indult el.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
+    }
+  },
   "chatgptLogin": {
     "needsDesktop": "A ChatGPT-bejelentkezéshez ezen a számítógépen a Stella asztali alkalmazás szükséges."
   },
