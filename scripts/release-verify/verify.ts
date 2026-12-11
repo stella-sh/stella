@@ -284,7 +284,18 @@ async function takeCandidate(run: LegRun, inst: Install, s: Served, c: Candidate
   const from = inst.logSize();
   inst.start(env);
   const t0 = Date.now();
-  const moved = await waitFor(() => inst.head() === c.commit, 10 * 60_000);
+  // A release since #104 holds an automatic restart on Linux while its window is open (a restarted window can't come
+  // back exactly where it was: app-source.update-waiting waitingOn=window); the person's Update button still restarts
+  // at once, so the rig presses it then, as they would.
+  let tapped = "";
+  let moved = false;
+  for (const end = Date.now() + 10 * 60_000; Date.now() < end; await sleep(3000)) {
+    if ((moved = inst.head() === c.commit)) break;
+    if (tapped || !appLogLines(inst, /app-source\.update-waiting .*waitingOn=window/, 20).some((l) => timeOf(l) >= t0)) continue;
+    const b = (await inst.els().catch(() => [])).find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
+    if (b) { tapped = b.label!; await inst.post("/control/input", { events: [{ type: "tap", key: b.key }] }).catch(() => undefined); }
+  }
+  if (tapped) run.note(`${label}: held for the open window`, `the release held its automatic restart while the window was open (Linux); tapped "${tapped}" as the person would`);
   if (!moved) run.fail(`${label}: takes the candidate`, `HEAD stayed ${inst.head().slice(0, 12)} for 10 min; launcher: ${inst.logSince(from).split("\n").filter((l) => /update|release|recovery|refus/i.test(l)).slice(-4).join(" | ") || "nothing on updates"}; app: ${appLogLines(inst, /app-source\.(prepared|update-wait|auto-update|apply|refus|data-)/, 4).map((l) => l.slice(0, 200)).join(" | ") || "nothing on updates"}`);
   run.pass(`${label}: takes the candidate`, `HEAD = ${c.commit.slice(0, 12)} ${((Date.now() - t0) / 1000).toFixed(0)}s after the launch`);
   // A restart-class update moves HEAD and then asks the launcher for a relaunch (exit 75); an in-place one swaps without
