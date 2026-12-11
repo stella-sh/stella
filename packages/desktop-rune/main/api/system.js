@@ -47,6 +47,8 @@ import {
   preferencesLocalModelsChanged,
   preferencesModelsUpdated,
   preferencesReadAloudChanged,
+  userAskCardRecord,
+  userAskCardResult,
   userAskClosed,
   userAskOpened,
   userAskSecureValuesSyncChanged,
@@ -1636,6 +1638,16 @@ export const createSystemApi = (options) => {
             onOpened: subscribe(userAskOpened),
             onUpdated: subscribe(userAskUpdated),
             onClosed: subscribe(userAskClosed),
+            onCardResult: subscribe(userAskCardResult),
+            onCardRecord: subscribe(userAskCardRecord),
+            /** @type {() => readonly { conversationId: string; record: import("@stella/contracts/action-cards").ActionCardRecord }[]} */
+            cardRecords: () => {
+                return options.listActionCardRecords?.() ?? [];
+            },
+            /** @type {() => readonly { cardId: string; result: import("@stella/contracts/action-cards").ActionCardResult }[]} */
+            cardResults: () => {
+                return options.listActionCardResults?.() ?? [];
+            },
             onSecureValuesSyncChanged: subscribe(userAskSecureValuesSyncChanged),
             /** @type {() => readonly UserAsk[] | Promise<readonly UserAsk[]>} */
             list: () => {

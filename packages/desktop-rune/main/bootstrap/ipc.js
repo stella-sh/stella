@@ -353,6 +353,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         ensurePrivilegedActionApproval: (action, message, detail, event) => services.securityPolicyService.ensureApproval(action, message, detail, event),
         hardResetLocalState: resetFlows.hardResetLocalState,
         listUserAsks: () => services.userAskService.listOpenAsks(),
+        listActionCardResults: () => services.userAskService.listCardResults(),
+        listActionCardRecords: () => services.userAskService.listCardRecords(),
         answerUserAsk: (payload) => services.userAskService.answer(payload),
         cancelUserAsk: (payload) => services.userAskService.cancel(payload),
         listStoredSecureValues: () => services.userAskService.listStoredSecureValues(),

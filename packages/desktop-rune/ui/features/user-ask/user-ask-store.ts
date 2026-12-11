@@ -7,6 +7,8 @@ import type {
   UserAskAnswerFieldValue,
 } from "@stella/contracts/user-ask";
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
+import { actionCardResultOf, isActionCardRecord } from "@stella/contracts/action-cards";
+import { noteActionCardResults } from "./card-results-store";
 import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer, userAskShowsOn } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
@@ -51,6 +53,19 @@ const sameAskList = (a: readonly UserAsk[], b: readonly UserAsk[]): boolean => {
 };
 
 const userAskBridge = () => getDesktopApi()?.userAsk;
+
+const noteCardRecordEvent = (value: unknown) => {
+  const entry = value as { conversationId?: unknown; record?: unknown } | null;
+  if (typeof entry?.conversationId !== "string" || !isActionCardRecord(entry.record)) return;
+  const record = entry.record;
+  recordUserAskAnswer(entry.conversationId, { id: record.id, toolCallId: record.cardId, createdAt: record.createdAt, defaulted: false, answers: [], card: record });
+};
+
+const noteCardResultEvent = (value: unknown) => {
+  const entry = value as { cardId?: unknown; result?: unknown } | null;
+  const result = actionCardResultOf(entry?.result);
+  if (typeof entry?.cardId === "string" && result) noteActionCardResults([[entry.cardId, result]]);
+};
 
 const emit = () => {
   for (const listener of listeners) listener();
@@ -253,7 +268,19 @@ const attachBridge = () => {
     bridge.onOpened?.((...args: unknown[]) => upsertAsk(firstAsk(args))),
     bridge.onUpdated?.((...args: unknown[]) => upsertAsk(firstAsk(args))),
     bridge.onClosed?.((...args: unknown[]) => dropAsk(firstAskId(args))),
+    bridge.onCardResult?.((...args: unknown[]) => noteCardResultEvent(args[0])),
+    bridge.onCardRecord?.((...args: unknown[]) => noteCardRecordEvent(args[0])),
   ].filter((off): off is () => void => typeof off === "function");
+  void Promise.resolve(bridge.cardRecords?.())
+    .then((list) => {
+      for (const entry of list ?? []) noteCardRecordEvent(entry);
+    })
+    .catch(() => undefined);
+  void Promise.resolve(bridge.cardResults?.())
+    .then((list) => {
+      for (const entry of list ?? []) noteCardResultEvent(entry);
+    })
+    .catch(() => undefined);
   if (offs.length === 0) return;
   detachBridge = () => {
     for (const off of offs) off();

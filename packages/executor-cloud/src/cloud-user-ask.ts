@@ -324,6 +324,7 @@ export const createCloudUserAskHost = (args: {
   const askUser = async (
     askRequest: AskUserRequest,
   ): Promise<UserAskResolution> => {
+    if (askRequest.cardResult || askRequest.cardRecord) return { outcome: "canceled", askId: "", at: Date.now(), note: "" };
     const blocking = askRequest.blocking === true;
     const timeoutMs = blocking ? null : clampUserAskTimeoutMs(askRequest.timeoutMs);
     const detail: UserAskDetail = {

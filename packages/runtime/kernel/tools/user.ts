@@ -50,6 +50,10 @@ export type AskUserRequest = {
   questions: readonly UserAskQuestion[];
   /** Drawn as this card (contracts action-cards). */
   card?: import("@stella/contracts/action-cards").ActionCard;
+  /** Not an ask: what happened after the card with this id was approved, for its record in the chat. */
+  cardResult?: { cardId: string; result: import("@stella/contracts/action-cards").ActionCardResult };
+  /** Not an ask: an answered card's record, kept by the host for the chat it was answered in. */
+  cardRecord?: ActionCardRecord;
   timeoutMs?: number;
   blocking: boolean;
   /** Shown only on this computer and never pushed (contracts userAskComputerBound). */
@@ -220,13 +224,17 @@ export const handleAskUser = async (
     orchestrator: context?.agentType === AGENT_IDS.ORCHESTRATOR,
   });
   if (!prepared.ok) return { error: prepared.error };
-  if ("cardResult" in prepared) return actionCardResultReply(prepared.cardResult.cardId, prepared.cardResult.result);
-  const { questions, blocking, timeoutMs } = prepared;
   const fields = contextFields(context, args);
+  if ("cardResult" in prepared) {
+    // The card's record lives in the chat the user answered in, which a task's own events don't reach: the host keeps it.
+    await config.askUser({ questions: [], blocking: false, cardResult: prepared.cardResult, ...fields }, signal).catch(() => undefined);
+    return actionCardResultReply(prepared.cardResult.cardId, prepared.cardResult.result);
+  }
+  const { questions, blocking, timeoutMs } = prepared;
   let card = prepared.card;
   if (card) {
     const allowed = matchApproval(card, { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) });
-    if (allowed) return actionCardAllowedReply(card, allowed, fields.toolCallId);
+    if (allowed) return await keepCardRecord(config, actionCardAllowedReply(card, allowed, fields.toolCallId), fields, signal);
     if (card.type === "takeover" && typeof args.card === "object" && args.card) {
       const image = await takeoverImage((args.card as Record<string, unknown>).screenshot, context);
       if (image) card = { ...card, image };
@@ -243,11 +251,25 @@ export const handleAskUser = async (
       ...(card ? { card } : {}),
       ...fields,
     }, signal);
-    if (card) return actionCardReply(card, resolution, { ...fields, stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) });
+    if (card) return await keepCardRecord(config, actionCardReply(card, resolution, { ...fields, stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) }), fields, signal);
     return userAskResolutionResult(resolution, questions);
   } catch (error) {
     return { error: (error as Error).message || "The ask failed." };
   }
+};
+
+/** A card is asked from a task, whose own events stay in its thread: the host keeps the record for the chat the user answered in. */
+const keepCardRecord = async (
+  config: UserToolsConfig,
+  reply: ToolResult,
+  fields: { conversationId?: string; agentId?: string; toolCallId?: string },
+  signal: AbortSignal | undefined,
+): Promise<ToolResult> => {
+  const record = (reply.details as { cardRecord?: ActionCardRecord } | undefined)?.cardRecord;
+  if (record && config.askUser) {
+    await config.askUser({ questions: [], blocking: false, cardRecord: record, ...fields }, signal).catch(() => undefined);
+  }
+  return reply;
 };
 
 const taskIdOf = (context: ToolContext | undefined): string | undefined => context?.agentId || context?.rootRunId || undefined;
