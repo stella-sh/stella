@@ -32,7 +32,6 @@ import {
   releaseSlotDir,
   releaseSlotPath,
   updateReleaseSlots,
-  type ReleaseSlotsState,
 } from "./release-slots.js";
 import { syncLocalSourceToRelease, type SourceSyncResult } from "./source-syncer.js";
 import { classifyChangeSet, LOCALE_CATALOG_PREFIX, type ChangeSetClassification } from "./update-plan.js";
@@ -467,21 +466,17 @@ export class ReleaseUpdater {
     if (!swap) await this.stepDataBackTo(staged.slotDir, to);
 
     if (slotsMode) {
-      const before = await readReleaseSlots(root);
-      const previous: ReleaseSlotsState | null = before.kind === "ok" ? before.state : null;
       await activateReleaseSlot({ installRoot: root, commit: to });
       await staged.raiseFloor();
       if (swap) {
         const outcome = (await this.options.applyRelease(staged.slotDir)) ?? { mode: "reload" as const, reason: "The interface host is not running." };
         if (outcome.mode === "failed") {
-          // The window kept the version it had: the next start is that version again.
-          if (previous && from && previous.active === from) {
-            await activateReleaseSlot({ installRoot: root, commit: from }).catch((error: unknown) =>
-              this.options.log("app-source.plain-revert-failed", { message: errorText(error) }),
-            );
-          }
+          // The window took its interface back; the release is still whole, only this window couldn't take it in
+          // place. It starts on the next launch (a release that can't start goes back on its own: probation).
           this.options.log("app-source.plain-swap-refused", { to: to.slice(0, 12), error: outcome.error });
-          throw new PlainUpdateRefused("renderer", "The new interface stopped showing, so Stella kept the one it had.");
+          await this.stepDataBackTo(staged.slotDir, to);
+          await this.restartInto(to, paths.length, startedAt, options.auto);
+          return { mode: "restart", to, from, files: paths.length, reason: "the window couldn't take this release in place" };
         }
         if (outcome.mode !== "reload") {
           this.swappedTo(staged, paths);

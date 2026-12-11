@@ -294,6 +294,29 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     }
   };
 
+  /**
+   * Another release's boot file requires its externals (react, zod…) from its own tree; the running renderer is this
+   * host's. Each of that tree's copies is pointed at this host's module first, so one React renders both.
+   */
+  const shareExternalsWith = (file: string) => {
+    if (inEngineVm()) return; // bare specifiers resolve to the shared packages there
+    const theirs = createRequire(file);
+    const Module = hostRequire("node:module") as new (id: string) => NodeJS.Module;
+    for (const spec of options.external) {
+      let mine: string;
+      let other: string;
+      try {
+        mine = hostRequire.resolve(spec);
+        other = theirs.resolve(spec);
+      } catch {
+        continue;
+      }
+      if (mine === other) continue;
+      const own = hostRequire.cache[mine] ?? Object.assign(new Module(mine), { filename: mine, loaded: true, exports: hostRequire(spec) });
+      theirs.cache[other] = own;
+    }
+  };
+
   const first = options.firstGeneration ?? 0;
   let generation = first;
   let loads = 0;
@@ -452,6 +475,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           registry = null;
         }
       };
+      if (release && boot) shareExternalsWith(boot);
       if (boot && bootModules) {
         try {
           stageRelease();
