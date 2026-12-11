@@ -17,6 +17,7 @@ import {
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
 import type { TakenSharedView } from "./shared-view-take.js";
+import type { RecoveredDownload } from "./download-carry.js";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -258,7 +259,7 @@ type InstallSourceOptions = {
   /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
   catalogApp?: () => CatalogLaunchState | null;
   /** Windows: what the download carried, recovered from its name (download-carry.ts); settles before the source is looked for. */
-  recoveredDownload?: () => Promise<string[]>;
+  recoveredDownload?: () => Promise<RecoveredDownload>;
   /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
   takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
 };
@@ -306,14 +307,17 @@ export class InstallSource {
       if (guide) await this.save({ ...saved, guide });
       return guide;
     }
-    if (!this.options.isNewInstall()) {
-      await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
+    const recovered = (await this.options.recoveredDownload?.().catch(() => null)) ?? { urls: [], pending: false };
+    // A later boot looks again only for a Windows download whose carry couldn't be asked for at first boot.
+    if (!this.options.isNewInstall() && recovered.urls.length === 0) {
+      if (!recovered.pending) await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
       return null;
     }
-    const recovered = (await this.options.recoveredDownload?.().catch(() => [])) ?? [];
-    const found = await findInstallSource(this.options.downloadsFolder(), recovered).catch(
+    const found = await findInstallSource(this.options.downloadsFolder(), recovered.urls).catch(
       (): FoundSource => ({ guideId: null, ask: null, invite: null, share: null }),
     );
+    // Nothing found yet while the Windows download's carry is still to be asked for: not looked at, so the next boot tries.
+    if (recovered.pending && !found.ask && !found.guideId && !found.invite && !found.share) return null;
     const invite: PendingInvite | null = found.invite ? { code: found.invite, source: "install", atMs: Date.now() } : null;
     if (invite) {
       this.options.onInviteFound?.(invite.code);

@@ -86,13 +86,14 @@ export const createBootstrapServices = (options) => {
     // name brings it back (download-carry.ts). The catalog App takes it first, then the install source looks.
     const recoveredDownload = recoverWindowsDownloadCarry({
         isNewInstall: isNewInstallAtBoot,
+        stellaDataDirPath: config.stellaDataDirPath,
         downloadsFolder,
         log: (message) => console.log(`[install-source] ${message}`),
     })
-        .catch(() => [])
-        .then((urls) => {
-        catalogLaunch.adoptDownload(urls);
-        return urls;
+        .catch(() => ({ urls: [], pending: false }))
+        .then((recovered) => {
+        catalogLaunch.adoptDownload(recovered.urls);
+        return recovered;
     });
     const sharedViewTake = new SharedViewTake({
         stellaDataDirPath: config.stellaDataDirPath,
