@@ -155,8 +155,8 @@
   },
   "landing": {
     "opening": {
-      "title": "Anna <b>Stellan</b> hoitaa.",
-      "sub": "Henkilökohtainen tekoälyavustaja, joka osaa käyttää tietokonettasi.",
+      "title": "Paras tapa käyttää <b>tekoälyä.</b>",
+      "sub": "Claude, ChatGPT ja Gemini yhdessä Stellassa.",
       "seePricing": "Katso hinnat"
     },
     "showcase": {

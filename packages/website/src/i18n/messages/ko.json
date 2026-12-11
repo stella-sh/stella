@@ -155,8 +155,8 @@
   },
   "landing": {
     "opening": {
-      "title": "<b>Stella</b>에게 맡기세요.",
-      "sub": "내 컴퓨터를 직접 사용할 수 있는 개인 AI 비서.",
+      "title": "<b>AI</b>를 쓰는 가장 좋은 방법.",
+      "sub": "Claude, ChatGPT, Gemini를 Stella 한곳에서.",
       "seePricing": "요금 보기"
     },
     "showcase": {

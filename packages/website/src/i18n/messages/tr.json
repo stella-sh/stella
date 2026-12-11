@@ -155,8 +155,8 @@
   },
   "landing": {
     "opening": {
-      "title": "<b>Stella</b>’ya bırak.",
-      "sub": "Bilgisayarını kullanabilen kişisel yapay zekâ asistanın.",
+      "title": "<b>Yapay zekâyı</b> kullanmanın en iyi yolu.",
+      "sub": "Claude, ChatGPT ve Gemini, hepsi Stella’da.",
       "seePricing": "Fiyatları gör"
     },
     "showcase": {

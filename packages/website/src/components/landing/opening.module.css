@@ -1,49 +1,142 @@
 .hero {
   position: relative;
   isolation: isolate;
+  min-height: 100svh;
+  padding: clamp(78px, 9svh, 130px) var(--l-margin) clamp(42px, 7.5svh, 96px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-height: 100svh;
-  padding: clamp(95px, 11.95svh, 162px) var(--l-margin) clamp(46px, 6svh, 96px);
-  background: #fff;
+  justify-content: center;
+  background: white;
   color: #0b1425;
 }
 
-.coast {
+.sky {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  mask-image: linear-gradient(#0000, #000a 22%, #000 72%);
 }
 
-.coast picture {
+.sky::after {
+  content: "";
   position: absolute;
   inset: 0;
-  mask-image: linear-gradient(180deg, transparent, #000 63%);
+  background: radial-gradient(ellipse 55% 38% at 50% 74%, #ffffffa8 25%, transparent);
 }
 
-.coast img {
+.sky img {
   width: 100%;
   height: 100%;
 }
 
-.swifts {
-  position: absolute;
-  width: 11%;
-  top: 31%;
-  left: 8%;
-  color: #385678;
-  animation: glide 11s ease-in-out alternate infinite;
+.orbit {
+  flex: none;
+  position: relative;
+  width: min(85svh, 84vw, 1000px);
+  margin-bottom: 1.6svh;
+  aspect-ratio: 800 / 460;
+  direction: ltr;
+  container-type: inline-size;
+  user-select: none;
+  pointer-events: none;
 }
 
-@keyframes glide {
-  from {
-    transform: translate(-15%, 12%) rotate(-8deg);
+.rings,
+.satellites,
+.satellites > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rings {
+  filter: drop-shadow(0 2px 6px #3c8cfa54);
+}
+
+.satellites > div {
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+
+.planet {
+  width: 12.4%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background:
+    radial-gradient(80% 53% at 40% 10%, white, #fff0), radial-gradient(65% 56% at 55% 108%, #b8dcffb0, #fff0),
+    radial-gradient(50% 54% at 100% 72%, #eed7fb88, #fff0), #fdfdff;
+  box-shadow:
+    inset 0 0 0 0.18cqw #fff,
+    inset 0.3cqw 0.2cqw 1cqw #fff,
+    inset 0 -0.6cqw 1cqw #4472b323,
+    0 0.1cqw 0.4cqw #1c559726,
+    0 1cqw 2.6cqw -0.37cqw #3250a938;
+}
+
+.planet img {
+  width: 57%;
+  height: auto;
+}
+
+.star {
+  position: absolute;
+  width: 29.5%;
+  aspect-ratio: 1;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  background: url(/landing/stella-orbit.webp) center / contain no-repeat;
+  filter: drop-shadow(0 2cqw 2.5cqw #2458b044);
+  animation: drift 6s ease-in-out infinite;
+}
+
+.face {
+  position: absolute;
+  inset: 39.8% 31.4% 42%;
+  display: flex;
+  justify-content: space-between;
+  transition: translate 240ms cubic-bezier(0.18, 0.83, 0.3, 1);
+}
+
+.face > span {
+  width: 36.5%;
+  background: white;
+  border-radius: 32% / 24%;
+  animation: blink 5.4s ease infinite;
+  box-shadow:
+    0 0.5cqw 0.7cqw #203bab3d,
+    inset 0 -0.3cqw 0.55cqw #9cd4ff51;
+}
+
+@keyframes drift {
+  0%,
+  100% {
+    transform: rotate(-7deg) translateY(1.5%);
   }
-  to {
-    transform: translate(35%, -14%) rotate(6deg);
+  50% {
+    transform: rotate(5deg) translateY(-2.5%);
+  }
+}
+
+@keyframes blink {
+  0%,
+  42%,
+  46%,
+  93%,
+  97%,
+  100% {
+    transform: scaleY(1);
+  }
+  44%,
+  95% {
+    transform: scaleY(0.09);
   }
 }
 
@@ -56,7 +149,7 @@
 
 .hero .title {
   margin: 0;
-  font-size: clamp(56px, min(9.4vw, 13.05svh), 166px);
+  font-size: clamp(56px, min(6.8vw, 10.5svh), 135px);
   font-weight: 740;
   line-height: 1;
   letter-spacing: -0.041em;
@@ -75,7 +168,7 @@
   top: 94%;
   left: 0;
   width: 100%;
-  height: 0.17em;
+  height: 0.13em;
   fill: #2777ec;
   animation: stroke 680ms cubic-bezier(0.3, 0, 0.1, 1) 170ms backwards;
 }
@@ -92,7 +185,7 @@
 .hero .sub {
   margin: clamp(21px, 3svh, 38px) auto 0;
   max-width: 52ch;
-  font-size: clamp(19px, 1.63vw, 26px);
+  font-size: clamp(19px, 1.78vw, 26px);
   font-weight: 510;
   line-height: 1.28;
   letter-spacing: -0.026em;
@@ -132,208 +225,101 @@
   font-size: 14px;
 }
 
-.stage {
-  position: relative;
-  container-type: inline-size;
-  width: min(78vw, max(670px, 89svh), 960px);
-  margin-block: clamp(36px, 5.4svh, 72px) auto;
-  direction: ltr;
-  pointer-events: none;
+.orbit[data-paused] * {
+  animation-play-state: paused;
 }
 
-.window {
-  --hero-app-w: 600;
-  --hero-app-h: 394;
-  width: 73%;
-  position: relative;
-  container-type: inline-size;
-  animation: lift 750ms cubic-bezier(0.17, 1, 0.32, 1) backwards;
-}
-
-.window > [data-theme] {
-  box-shadow:
-    0 1px 3px #07172825,
-    0 18px 45px -10px #0423503d,
-    0 44px 100px -10px #02245940;
-  border-radius: 3.2cqw;
-}
-
-.mascot {
-  position: absolute;
-  width: 20%;
-  aspect-ratio: 1;
-  left: -6%;
-  bottom: 98%;
-  transform: rotate(-9deg);
-  transform-origin: 50% 90%;
-  animation: bob 5s 1s infinite;
-  pointer-events: none;
-}
-
-.mark,
-.mark > svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.guide {
-  pointer-events: auto;
-  display: block;
-  position: absolute;
-  width: 31%;
-  top: 6%;
-  right: 0;
-  transform: rotate(8deg);
-  transform-origin: 15% 85%;
-  animation: unfold 930ms cubic-bezier(0.18, 0.87, 0.2, 1.08) 1.05s backwards;
-  transition: transform 440ms cubic-bezier(0.17, 0.84, 0.26, 1.2);
-  border-radius: 1.5% 3% 3% 1.5%;
-  box-shadow:
-    0 1px #fff8 inset,
-    -1px 2px 0 #cfb78e,
-    -3px 5px 0 #fffbec,
-    -4px 6px 0 #c7a87e,
-    -5px 7px 7px #37221b36,
-    0 15px 30px #0217324a,
-    4px 45px 48px #021f445c;
-}
-
-.guide img {
-  width: 100%;
-  height: auto;
-  border-radius: inherit;
-}
-
-.guide::after {
-  content: "";
+.lights {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #21171e32, #fff5 1%, #a17b4314 2.5%, #210f0138 3%, #fff3 3.6%, transparent 6%);
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 0 0.6cqw #fff);
 }
 
-.stage:is(:hover, :focus-visible) .guide {
-  transform: translate(2%, -6%) rotate(2deg) scale(1.04);
+.lights path {
+  animation: twinkle 4s ease-in-out infinite;
 }
 
-.expand {
-  position: absolute;
-  bottom: 5%;
-  right: 6%;
-  width: 14%;
-  padding: 3%;
-  border-radius: 50%;
-  color: #102642;
-  background: #fff;
-  box-shadow: 0 3px 8px #0002;
-}
-
-@keyframes lift {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.47);
   }
-}
-
-@keyframes unfold {
-  from {
-    opacity: 0;
-    transform: translate(-41%, 2%) rotate(-9deg) scale(0.7);
-  }
-  45% {
+  47% {
     opacity: 1;
+    transform: scale(1.04);
   }
-}
-
-@keyframes bob {
-  8%,
-  25% {
-    transform: rotate(-9deg);
-  }
-  11% {
-    transform: rotate(-9deg) scale(1.06, 0.93);
-  }
-  16% {
-    transform: translateY(-13%) rotate(5deg);
-  }
-  21% {
-    transform: rotate(-4deg) scale(1.03, 0.97);
-  }
-}
-
-@media (min-width: 701px) and (max-height: 810px) {
-  .hero {
-    padding-top: 85px;
-    padding-bottom: 32px;
-  }
-  .cta {
-    margin-top: 18px;
-  }
-  .hero .cta :global(.button) {
-    padding-block: 14px;
-  }
-  .hero .free {
-    margin-top: 10px;
-  }
-  .stage {
-    margin-top: 31px;
+  58% {
+    opacity: 0.9;
+    transform: scale(0.83);
   }
 }
 
 :global(html:not([lang="en"])) .title {
-  font-size: min(7.7vw, 12.5svh, 152px);
-}
-:global(html:not([lang="en"])) .swifts {
-  display: none;
-}
-:global(html:is([lang="ar"], [lang="hi"], [lang="th"])) .title {
-  letter-spacing: normal;
-  line-height: 1.22;
+  font-size: clamp(42px, min(5.1vw, 8.6svh), 126px);
+  line-height: 1.06;
 }
 
-@media (max-width: 900px) {
-  .stage {
-    width: min(93%, 705px);
+:global(html:is([lang="ar"], [lang="hi"], [lang="th"])) .title {
+  letter-spacing: normal;
+  line-height: 1.24;
+}
+
+:global(html:not([lang="en"])) .orbit {
+  width: min(78svh, 84vw, 950px);
+}
+
+@media (max-height: 800px) and (min-width: 701px) {
+  .hero {
+    padding-block: 68px 39px;
   }
-  .coast picture {
-    inset: auto 0 0;
-    height: 90%;
+  .hero .cta :global(.button) {
+    padding-block: 15px;
   }
-  .coast img {
-    object-fit: cover;
-    object-position: 67% 50%;
+  .hero .sub {
+    margin-top: 18px;
   }
-  .swifts {
-    display: none;
-  }
-  .mascot {
-    left: 0;
-    width: 17%;
+  .cta {
+    margin-top: 20px;
   }
 }
 
 @media (max-width: 700px) {
+  .orbit {
+    width: min(105vw, 69svh);
+    margin-bottom: 3svh;
+  }
   .hero {
-    padding-top: clamp(86px, 11.5svh, 112px);
-    padding-bottom: 60px;
-    min-height: 100svh;
+    padding-block: 82px 116px;
   }
   .hero .title {
-    font-size: min(16.7vw, 90px);
-    line-height: 0.99;
+    font-size: min(14vw, 78px);
   }
   :global(html:not([lang="en"])) .title {
-    font-size: min(12.6vw, 80px);
+    font-size: min(10.3vw, 60px);
+  }
+  :global(html:not([lang="en"])) .orbit {
+    width: min(103vw, 61svh);
+  }
+  .sky::after {
+    background: radial-gradient(ellipse 77% 30% at 50% 69%, #ffffffe0 4%, #ffffff4d 67%, transparent);
+  }
+  .hero .cta :global(.button--quiet) {
+    background: #ffffffcf;
+  }
+  .hero .cta :global(.download-pair) {
+    align-items: stretch;
   }
   .hero .sub {
-    font-size: 18px;
-    max-width: 32ch;
+    font-size: clamp(17px, 4.55vw, 21px);
+    max-width: 37ch;
     margin-top: 22px;
   }
   .hero .free {
     font-size: 13px;
-    max-width: 38ch;
+    max-width: 37ch;
     margin-top: 12px;
   }
   .hero .cta :global(.button) {
@@ -342,51 +328,27 @@
     padding: 15px 6px;
   }
   .cta {
-    margin-top: 18px;
+    margin-top: 21px;
   }
-  .stage {
-    margin-top: 29px;
-    width: min(100%, 450px);
+  .hero .cta :global(.download-menu__options) {
+    inset-inline-start: 50%;
+    translate: -50% 0;
+    text-align: start;
   }
-  .window {
-    width: 100%;
+  :global(html[dir="rtl"]) .hero .cta :global(.download-menu__options) {
+    translate: 50% 0;
   }
-  .window > [data-theme] {
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .guide {
-    width: 38%;
-    margin: 2% auto 0 4%;
-    position: relative;
-    transform: rotate(-7deg);
-    transform-origin: center;
-  }
-  .mascot {
-    width: 16%;
-    top: 0.35rem;
-    bottom: auto;
-    left: -2%;
-  }
-  .expand {
-    width: 20%;
-    padding: 4%;
-  }
-  .coast picture {
-    height: 72%;
-  }
-  .coast img {
-    object-position: 81% 50%;
+  .sky {
+    mask-image: linear-gradient(#0000, #000b 19%, #000 65%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .window,
-  .mascot,
-  .guide,
-  .swifts,
+  .lights path,
+  .face,
+  .face > span,
+  .star,
   .name svg {
     animation: none;
-    transition: none;
   }
 }
