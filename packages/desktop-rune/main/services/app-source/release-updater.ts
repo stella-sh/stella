@@ -97,7 +97,7 @@ export type ReleaseUpdaterOptions = {
   applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
   reloadCatalogs: (fromAppDir?: string) => void;
   beforeRelaunch?: () => Promise<RelaunchHoldLike>;
-  relaunch: (options?: { unattended?: boolean }) => void;
+  relaunch: () => void;
   holdStateForRelaunch: () => void;
   onChange: () => void;
   /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
@@ -475,7 +475,7 @@ export class ReleaseUpdater {
           // place. It starts on the next launch (a release that can't start goes back on its own: probation).
           this.options.log("app-source.plain-swap-refused", { to: to.slice(0, 12), error: outcome.error });
           await this.stepDataBackTo(staged.slotDir, to);
-          await this.restartInto(to, paths.length, startedAt, options.auto);
+          await this.restartInto(to, paths.length, startedAt);
           return { mode: "restart", to, from, files: paths.length, reason: "the window couldn't take this release in place" };
         }
         if (outcome.mode !== "reload") {
@@ -485,7 +485,7 @@ export class ReleaseUpdater {
         }
         this.options.log("app-source.plain-swap-reload", { to: to.slice(0, 12), reason: outcome.reason ?? null });
       }
-      await this.restartInto(to, paths.length, startedAt, options.auto);
+      await this.restartInto(to, paths.length, startedAt);
       return { mode: "restart", to, from, files: paths.length, ...(swap ? { reason: "the window can't take this release in place" } : {}) };
     }
 
@@ -515,7 +515,7 @@ export class ReleaseUpdater {
         return { mode: "ui-swap", to, from, files: paths.length };
       }
     }
-    await this.restartInto(to, paths.length, startedAt, options.auto);
+    await this.restartInto(to, paths.length, startedAt);
     return { mode: "restart", to, from, files: paths.length };
   }
 
@@ -528,13 +528,13 @@ export class ReleaseUpdater {
     void this.prune();
   }
 
-  private async restartInto(to: string, files: number, startedAt: number, unattended: boolean) {
+  private async restartInto(to: string, files: number, startedAt: number) {
     const holding = (await this.options.beforeRelaunch?.().catch(() => null)) ?? null;
     await holding?.commit().catch((error: unknown) => this.options.log("app-source.hold-commit-failed", { message: errorText(error) }));
     this.options.log("app-source.applied", { files, mode: "restart", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
     this.options.holdStateForRelaunch();
-    // An automatic update restarts without the user asking: the launcher brings Stella back quietly (no focus taken).
-    this.options.relaunch({ unattended });
+    // Comes back as the window is now (ipc.js relaunchKeepingWindow): an automatic restart never takes the focus.
+    this.options.relaunch();
   }
 
   /** slots.json's mode now, or null without one. */
