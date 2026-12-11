@@ -101,6 +101,8 @@ export type ReleaseUpdaterOptions = {
   relaunch: () => void;
   holdStateForRelaunch: () => void;
   onChange: () => void;
+  /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
+  afterSourceSync?: (sourceAppDir: string) => Promise<void> | void;
 };
 
 export class PlainUpdateRefused extends Error {
@@ -314,6 +316,11 @@ export class ReleaseUpdater {
         log: (event, data) => this.options.log(event, data ?? {}),
       });
       this.options.log("app-source.source-sync", { to: commit.slice(0, 12), status: result.status, reason: result.reason ?? null, deps: result.deps });
+      if (result.status === "synced" || result.status === "already") {
+        await Promise.resolve(this.options.afterSourceSync?.(this.options.layout.sourceAppDir)).catch((error: unknown) =>
+          this.options.log("app-source.source-sync-sign-failed", { message: errorText(error) }),
+        );
+      }
       return result;
     });
   }

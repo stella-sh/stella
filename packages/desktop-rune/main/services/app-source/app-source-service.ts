@@ -803,6 +803,7 @@ export class AppSourceService {
             relaunch: () => options.relaunch(),
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
+            ...(options.afterApply ? { afterSourceSync: options.afterApply } : {}),
           })
         : null;
     this.releases = new ReleaseChannel({
