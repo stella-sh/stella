@@ -252,6 +252,52 @@ export type UpdateFailureCause = (typeof UPDATE_FAILURE_CAUSES)[number];
 
 export const UPDATE_OUTCOME_MAX_MINUTES = 30 * 24 * 60;
 
+/** Where an update's background preparation last failed on this install (update-prepare.ts), sent with a waiting update. */
+export const UPDATE_PREPARE_HOWS = ["local", "bundle"] as const;
+export const UPDATE_PREPARE_STEPS = [
+  "plan",
+  "merge",
+  "classify",
+  "stage_deps",
+  "check",
+  "build",
+  "boot_bundles",
+  "install",
+  "bun",
+  "bundle_fetch",
+  "bundle_verify",
+  "bundle_unpack",
+  "record",
+  "other",
+] as const;
+export type UpdatePrepareStep = (typeof UPDATE_PREPARE_STEPS)[number];
+export const UPDATE_PREPARE_ERRORS = [
+  "timeout",
+  "interrupted",
+  "git_lock",
+  "path_too_long",
+  "disk_full",
+  "permission",
+  "network",
+  "build",
+  "install",
+  "start_check",
+  "merge",
+  "signature",
+  "absent",
+  "other",
+] as const;
+export type UpdatePrepareError = (typeof UPDATE_PREPARE_ERRORS)[number];
+export const UPDATE_PREPARE_MAX_FAILURES = 99;
+
+export interface UpdatePrepareFailure {
+  how: (typeof UPDATE_PREPARE_HOWS)[number];
+  step: UpdatePrepareStep;
+  error: UpdatePrepareError;
+  /** Failed runs from the running version so far (capped). */
+  failures: number;
+}
+
 export const UPDATE_START_PHASES = [...SETUP_STARTUP_PHASES, "ready"] as const;
 
 export interface UpdateStart {
@@ -262,7 +308,15 @@ export interface UpdateStart {
 
 export type UpdateOutcomeEvent =
   | { type: "update_outcome"; from: string; to: string; outcome: "applied"; minutes: number }
-  | { type: "update_outcome"; from: string; to: string; outcome: "waiting"; cause: UpdateWaitCause; minutes: number }
+  | {
+      type: "update_outcome";
+      from: string;
+      to: string;
+      outcome: "waiting";
+      cause: UpdateWaitCause;
+      minutes: number;
+      prepare?: UpdatePrepareFailure;
+    }
   | {
       type: "update_outcome";
       from: string;
@@ -474,12 +528,24 @@ export const isUpdateStart = (value: unknown): value is UpdateStart =>
   (value.phase === "not-started") === (value.termination === "none") &&
   (value.phase === "not-started") === (value.engine === "none");
 
+export const isUpdatePrepareFailure = (value: unknown): value is UpdatePrepareFailure =>
+  isRecord(value) &&
+  hasOnlyKeys(value, ["how", "step", "error", "failures"]) &&
+  isOneOf(value.how, UPDATE_PREPARE_HOWS) &&
+  isOneOf(value.step, UPDATE_PREPARE_STEPS) &&
+  isOneOf(value.error, UPDATE_PREPARE_ERRORS) &&
+  typeof value.failures === "number" &&
+  Number.isInteger(value.failures) &&
+  value.failures >= 0 &&
+  value.failures <= UPDATE_PREPARE_MAX_FAILURES;
+
 export const isUpdateOutcomeEvent = (value: unknown): value is UpdateOutcomeEvent =>
   isRecord(value) &&
   value.type === "update_outcome" &&
-  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes", "start"]) &&
+  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes", "start", "prepare"]) &&
   (value.start === undefined ||
     (value.outcome === "failed" && value.cause === "would_not_start" && isUpdateStart(value.start))) &&
+  (value.prepare === undefined || (value.outcome === "waiting" && isUpdatePrepareFailure(value.prepare))) &&
   isPublishedSource(value.from) &&
   isPublishedSource(value.to) &&
   value.from !== value.to &&
@@ -752,7 +818,9 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
         ? `applied:${event.from}>${event.to}`
         : event.outcome === "failed" && event.start
           ? `failed:${event.cause}:${event.start.termination}:${event.start.phase}:${event.start.engine}:${event.from}>${event.to}`
-          : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
+          : event.outcome === "waiting" && event.prepare
+            ? `waiting:${event.cause}:${event.prepare.how}/${event.prepare.step}/${event.prepare.error}/${event.prepare.failures}:${event.from}>${event.to}`
+            : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
   }
 };
 

@@ -183,6 +183,12 @@ const withOlderValues = (batch: AnonymousCountsBatch): AnonymousCountsBatch | nu
       const { start: _start, ...plain } = event;
       return { ...item, event: plain };
     }
+    // A worker from before the prepare failure field refuses the event with it: the wait is still worth counting.
+    if (event.type === "update_outcome" && event.outcome === "waiting" && event.prepare) {
+      changed = true;
+      const { prepare: _prepare, ...plain } = event;
+      return { ...item, event: plain };
+    }
     if (!engine && !kind) return item;
     changed = true;
     return { ...item, event: { ...event, ...(engine ? { engine } : {}), ...(kind ? { kind } : {}) } as AnonymousCountEvent };
@@ -1120,7 +1126,10 @@ export class AnonymousCounts {
     if (result.outcome === "sent") {
       const first = result;
       const refused = batch.events.filter(
-        (item) => first.rejected.has(item.eventId) && item.event.type === "update_outcome" && "start" in item.event,
+        (item) =>
+          first.rejected.has(item.eventId) &&
+          item.event.type === "update_outcome" &&
+          ("start" in item.event || "prepare" in item.event),
       );
       const plain = refused.length > 0 ? withOlderValues({ ...batch, events: refused }) : null;
       if (plain) {

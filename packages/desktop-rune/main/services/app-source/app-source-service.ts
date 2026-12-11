@@ -2,7 +2,7 @@ import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock
 import { friendlyDeviceName } from "@stella/contracts/device-files";
 import type { AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
 import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
-import type { UpdateFailureCause, UpdateWaitCause } from "@stella/contracts/telemetry/anonymous-counts";
+import type { UpdateFailureCause, UpdatePrepareFailure, UpdateWaitCause } from "@stella/contracts/telemetry/anonymous-counts";
 import {
   LEGACY_UPSTREAM_BRANCH,
   RUNE_UPSTREAM_BRANCH,
@@ -69,6 +69,8 @@ import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
 import { isInstalledProduct } from "../../app-identity.js";
+import { preparePolicy } from "./prepare-ledger.js";
+import { DEFAULT_APP_BUNDLES_URL, type VerifiedRelease } from "./prepare-bundle.js";
 import {
   pinnedReleaseKeys,
   raiseReleaseFloor,
@@ -650,9 +652,9 @@ export class AppSourceService {
   private syncedFor: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
-  private readonly releaseKeys = pinnedReleaseKeys(
-    !isInstalledProduct() || process.env.STELLA_LAUNCHER_PUBLISHED?.trim() === "0",
-  );
+  /** A checkout, a test copy or an unpublished launcher: test-only overrides (keys, budgets, bundle host) apply. */
+  private readonly testOverrides = !isInstalledProduct() || process.env.STELLA_LAUNCHER_PUBLISHED?.trim() === "0";
+  private readonly releaseKeys = pinnedReleaseKeys(this.testOverrides);
   private readonly releaseJudge = new ReleaseJudge(this.releaseKeys.keys);
   private upstreamRemoteUrl: string | null = null;
   private readonly releaseLogged = new Set<string>();
@@ -775,6 +777,9 @@ export class AppSourceService {
       onPrepared: () => void this.refresh(),
       onProgress: () => void this.refresh(),
       model: () => options.modelResolve ?? null,
+      policy: preparePolicy(this.testOverrides),
+      releaseKeys: () => this.releaseKeys.keys,
+      bundleBase: (this.testOverrides && process.env.STELLA_APP_BUNDLES_URL?.trim()) || DEFAULT_APP_BUNDLES_URL,
     });
     this.releases = new ReleaseChannel({
       onPublished: (version, versions) =>
@@ -4000,7 +4005,7 @@ export class AppSourceService {
     const jobs: PrepareJob[] = [];
     const identityEnv = () => this.identityEnv(cwd);
     const preparedFor = async (
-      job: Omit<PrepareJob, "head" | "identityEnv">,
+      job: Omit<PrepareJob, "head" | "identityEnv" | "clean">,
       keys: string[],
     ) => {
       const gate = await this.releaseGate(cwd, head, job.tip, "prepare");
@@ -4019,8 +4024,9 @@ export class AppSourceService {
       }
       // Skipping one only spares it preparing; it is still listed (under skipped) only when it could go in.
       if (keys.some((key) => skippedNow.has(key))) return true;
-      jobs.push({ ...job, head, identityEnv });
-      return await this.preparer.isReady(head, job.tip, job.resolve);
+      const clean = gate.ok && job.lane === "version" ? await this.cleanRelease(cwd, head, job, gate) : undefined;
+      jobs.push({ ...job, head, identityEnv, ...(clean ? { clean } : {}) });
+      return await this.preparer.isReady(head, job.tip, job.resolve, job.lane);
     };
     const shown: FoundDraft[] = [];
     for (const draft of drafts) {
@@ -4030,6 +4036,7 @@ export class AppSourceService {
           ref: `${DRAFT_REF_PREFIX}${draft.name}`,
           subject: draft.subject,
           trustIdenticalTree: false,
+          lane: `draft:${draft.name}`,
         },
         [`draft:${draft.sha}`, `version:${draft.sha}`],
       );
@@ -4058,6 +4065,7 @@ export class AppSourceService {
           subject: `${UPSTREAM_MERGE_SUBJECT} ${version.slice(0, 12)}`,
           trustIdenticalTree: true,
           resolve,
+          lane: "version",
         },
         [`version:${version}`],
       );
@@ -4089,6 +4097,7 @@ export class AppSourceService {
               ref: forkRef,
               subject: `${REMOTE_MERGE_SUBJECT} ${forkOffer.tip.slice(0, 12)}`,
               trustIdenticalTree: false,
+              lane: "fork",
             },
             [],
           )
@@ -5081,7 +5090,7 @@ export class AppSourceService {
     await this.noteArrived({ kind: "version", version, from: null, at: Date.now() }, to, relaunched);
   }
 
-  updateWait(): { version: string; cause: UpdateWaitCause } | null {
+  updateWait(): { version: string; cause: UpdateWaitCause; prepare?: UpdatePrepareFailure } | null {
     const version = this.offeredVersion;
     if (!version || !this.options.installed || this.disposed) return null;
     const intent = this.intent;
@@ -5102,7 +5111,8 @@ export class AppSourceService {
       }
       return "other";
     })();
-    return { version, cause };
+    const prepare = this.knownHead ? this.preparer.lastFailure(this.knownHead) : undefined;
+    return { version, cause, ...(prepare ? { prepare } : {}) };
   }
 
   updateSettled(): boolean {
@@ -6596,6 +6606,27 @@ export class AppSourceService {
       }
     }
     return { ok: true, raise };
+  }
+
+  /**
+   * The verified release a version job moves to when this install is clean, for preparing it from that release's
+   * signed app bundle (update-prepare.ts): HEAD is published upstream history (no personal commits on it), the move is a
+   * fast-forward to exactly the followed upstream tip, and that tip's own source note verified (a signed release, not
+   * a before-ratchet or unsigned one). Anything else, a fork's or another computer's merge, a draft or a version with
+   * personal commits under it, is prepared locally as before. Drafts are branches beside HEAD, not part of it, so they
+   * don't make the install personal here: the version they would be rebased onto is the same either way.
+   */
+  private async cleanRelease(
+    cwd: string,
+    head: string,
+    job: Pick<PrepareJob, "tip" | "ref">,
+    gate: ReleaseGate,
+  ): Promise<VerifiedRelease | undefined> {
+    const raise = gate.ok ? gate.raise : null;
+    if (!raise || raise.version !== job.tip || job.ref !== UPSTREAM_REF || head === job.tip) return undefined;
+    const upstream = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
+    if (upstream !== job.tip || !(await this.isAncestorOf(cwd, head, job.tip))) return undefined;
+    return { namespace: raise.namespace, branch: raise.branch, issuedAt: raise.issuedAt, keyId: raise.keyId };
   }
 
   private refuseRelease(to: string, gate: Extract<ReleaseGate, { ok: false }>, context: string): never {

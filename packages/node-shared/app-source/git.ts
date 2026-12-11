@@ -6,6 +6,7 @@ import { constants, setPriority } from "node:os";
 import { waitForAppHydration } from "../integrations/app-hydration.js";
 import { cancellable, nullAfter } from "../shared/effect-timers.js";
 import { nonInteractiveGitEnv } from "./git-env.js";
+import { noteChild } from "./child-scope.js";
 
 export { nonInteractiveGitEnv };
 
@@ -69,6 +70,7 @@ export const run = (
         resolve({ code, stdout: String(stdout), stderr: String(stderr) });
       },
     );
+    noteChild(child.pid, child);
     if (options.input !== undefined) {
       // git can exit before it reads all of its input (a failure, the
       // timeout, the abort signal). Writing to it then fails with EPIPE, and

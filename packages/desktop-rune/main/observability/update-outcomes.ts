@@ -7,6 +7,7 @@ import {
   type UpdateFailureCause,
   type UpdateStart,
   type UpdateOutcomeEvent,
+  type UpdatePrepareFailure,
   type UpdateWaitCause,
 } from "@stella/contracts/telemetry/anonymous-counts";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
@@ -32,7 +33,7 @@ type TrackerState = {
   quietReturnedFrom?: string;
 };
 
-export type UpdateWait = { version: string; cause: UpdateWaitCause } | null;
+export type UpdateWait = { version: string; cause: UpdateWaitCause; prepare?: UpdatePrepareFailure } | null;
 
 type UpdateOutcomesOptions = {
   stellaDataDirPath: string;
@@ -161,6 +162,7 @@ export class UpdateOutcomes {
             outcome: "waiting",
             cause: wait.cause,
             minutes: minutesSince(state.behindSince, now),
+            ...(wait.prepare ? { prepare: wait.prepare } : {}),
           });
           entry.waiting = true;
           changed = true;
@@ -223,6 +225,9 @@ export class UpdateOutcomes {
       outcome: event.outcome,
       ...("cause" in event ? { cause: event.cause } : {}),
       ...("start" in event && event.start ? { start: `${event.start.termination}/${event.start.phase}/${event.start.engine}` } : {}),
+      ...("prepare" in event && event.prepare
+        ? { prepare: `${event.prepare.how}/${event.prepare.step}/${event.prepare.error}/${event.prepare.failures}` }
+        : {}),
       from: event.from,
       to: event.to,
       minutes: event.minutes,
