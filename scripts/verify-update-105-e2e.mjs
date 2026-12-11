@@ -25,7 +25,10 @@ const BRANCH = "rune";
 const PLATFORM = `${{ darwin: "darwin", linux: "linux", win32: "win" }[process.platform]}-${process.arch}`;
 const PORT = Number(process.env.F_PORT ?? 18_105);
 const BASE = `http://127.0.0.1:${PORT}/app-bundles`;
-const BACKEND = process.env.VITE_STELLA_BACKEND_URL?.trim() || "https://stella-v2-cloud-builder-prod.fromyou.workers.dev";
+// The interface boot file is keyed to its VITE_ settings and a release slot can't build it again, so the bundles are
+// built for what a test session runs with: the dev backend and the rest from packages/desktop-rune/.env.
+const BACKEND = process.env.STELLA_BACKEND_URL?.trim() || "https://stella-v2-cloud-builder-dev.fromyou.workers.dev";
+const BUILD_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VITE_")));
 const GENERATION = { v1: 1_900_000_000_000, v2a: 1_900_000_100_000, v2b: 1_900_000_200_000 };
 const src = path.join(WORK, "src");
 const serveRoot = path.join(WORK, "serve");
@@ -76,7 +79,7 @@ async function build() {
     const out = path.join(WORK, "out");
     const startedAt = Date.now();
     if (!fs.existsSync(path.join(out, commit, "app-bundle.json"))) {
-      const built = spawnSync("bun", [path.join(tree, "scripts", "build-app-bundle.mjs"), "--tree", tree, "--out", out, "--backend", BACKEND, "--commit", commit, "--unpinned"], { cwd: tree, stdio: "inherit" });
+      const built = spawnSync("bun", [path.join(tree, "scripts", "build-app-bundle.mjs"), "--tree", tree, "--out", out, "--backend", BACKEND, "--commit", commit, "--unpinned"], { cwd: tree, stdio: "inherit", env: BUILD_ENV });
       if (built.status !== 0) throw new Error(`build of ${name} failed (${built.status})`);
     }
     const built = readJson(path.join(out, commit, "app-bundle.json"));
