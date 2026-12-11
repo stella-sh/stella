@@ -20,7 +20,7 @@ import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/de
 import { launchEnv } from "../../../host/services/ui-env.ts";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { endChildScope, newChildScope, noteChild, runInChildScope } from "@stella/node-shared/app-source/child-scope.js";
+import { endChildScope, newChildScope, noteChild, runInChildScope, type ChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import type { AppReleasePublicKey } from "@stella/contracts/app-release";
 import {
   classifyPrepareError,
@@ -587,6 +587,9 @@ export class UpdatePreparer {
     head: string;
     lane: string;
     startedAt: number;
+    scope: ChildScope;
+    /** Set when the run is being stopped for a reason that isn't its own (not wanted, paused, disposed). */
+    stopping: boolean;
   } | null = null;
   private paused = 0;
   private disposed = false;
@@ -702,13 +705,25 @@ export class UpdatePreparer {
       );
     }
     if (removals.length > 0) await Promise.all(removals);
-    if (this.running && !keys.has(this.running.key)) this.running.abort.abort();
+    if (this.running && !keys.has(this.running.key)) this.stopRunning("update prepare no longer wanted");
     this.next();
+  }
+
+  /**
+   * Stops the running job for a reason that isn't its own: every process it started is ended with its whole tree
+   * before the signal reaches the rest (an abort alone ends only direct children, and a hung build's own children
+   * would live on), and the run is recorded as stopped, not failed.
+   */
+  private stopRunning(why: string) {
+    const running = this.running;
+    if (!running || running.stopping) return;
+    running.stopping = true;
+    void endChildScope(running.scope, why).finally(() => running.abort.abort());
   }
 
   pause() {
     this.paused += 1;
-    if (this.running?.level !== "model") this.running?.abort.abort();
+    if (this.running?.level !== "model") this.stopRunning("update prepare paused for an apply");
   }
 
   resume() {
@@ -725,7 +740,7 @@ export class UpdatePreparer {
     // Stopped, not failed: written now, before this generation's ledger stops writing for good.
     if (running) this.ledger.stopped(running.head, running.lane, Date.now() - running.startedAt);
     this.ledger.close();
-    running?.abort.abort();
+    this.stopRunning("update preparer replaced");
   }
 
   progressFor(head: string, tip: string): AppSourcePreparing | null {
@@ -816,9 +831,11 @@ export class UpdatePreparer {
     const how = this.howFor(job);
     const budgetMs = this.ledger.policy.runMs[how];
     const startedAt = Date.now();
-    const running = { key, abort, level: job.resolve ?? "none", head: job.head, lane: job.lane, startedAt };
+    const scope = newChildScope();
+    const running = { key, abort, level: job.resolve ?? "none", head: job.head, lane: job.lane, startedAt, scope, stopping: false };
     this.running = running;
-    const fenced = () => this.disposed || abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
+    const fenced = () =>
+      this.disposed || abort.signal.aborted || running.stopping || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
     let step: PrepareStep = "plan";
     const track = (next: PrepareStep) => {
       step = next;
@@ -826,7 +843,6 @@ export class UpdatePreparer {
     };
     this.ledger.begin(job.head, job.lane, job.tip, how, tag);
     this.log("app-source.prepare-started", { tip: job.tip.slice(0, 12), lane: job.lane, how, budgetMs, job: tag });
-    const scope = newChildScope();
     const heartbeat = setInterval(() => {
       if (!this.disposed) this.ledger.heartbeat(job.head, job.lane);
     }, HEARTBEAT_MS);
@@ -843,6 +859,7 @@ export class UpdatePreparer {
       cut = () => resolve("cut");
     });
     const deadline = setTimeout(() => {
+      if (running.stopping) return;
       timedOut = true;
       void (async () => {
         // Trees first (once a root is reaped its children can't be found by parent), then the signal for the rest.
@@ -906,8 +923,9 @@ export class UpdatePreparer {
         this.onPrepared();
       } catch (error) {
         if (this.disposed) return;
-        if (abort.signal.aborted && !timedOut) {
+        if ((abort.signal.aborted || running.stopping) && !timedOut) {
           this.ledger.stopped(job.head, job.lane, Date.now() - startedAt);
+          this.log("app-source.prepare-stopped", { tip: job.tip.slice(0, 12), lane: job.lane, how, step, ms: Date.now() - startedAt });
           return;
         }
         const failedStep = error instanceof PrepareStepError ? error.step : step;
