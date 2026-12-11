@@ -42,8 +42,12 @@ export function pidsWithEnv(key: string, value: string): number[] {
  *  shell), they are that Stella's (STELLA_LAUNCHER_PUBLISHED=1, its backend, its data dir) and would shape the
  *  launchers and bundles built here. Where its tools are (the node/bun/git shims there need them) stays. */
 const TOOL_PATHS = /^STELLA_(NODE_BIN|NODE_SHIM_DIR|BUN_PATH|GIT_BIN|REAL_GIT_BIN)$/;
-export const hostFreeEnv = (): Record<string, string> =>
-  Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && (TOOL_PATHS.test(e[0]) || !/^(STELLA_|VITE_)/.test(e[0]))));
+export const hostFreeEnv = (): Record<string, string> => {
+  const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && (TOOL_PATHS.test(e[0]) || !/^(STELLA_|VITE_)/.test(e[0]))));
+  // Stella's shell shims (node as its Electron, git through its wrapper) belong to the Stella around this process.
+  if (env.PATH) env.PATH = env.PATH.split(":").filter((dir) => !/[/\\]\.stella[/\\]shell-shims\/?$/.test(dir)).join(":");
+  return env;
+};
 
 export const alive = (pid: number) => {
   try {
