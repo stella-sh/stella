@@ -129,6 +129,9 @@ jobs:
           key: ${{ matrix.target }}-${{ env.PROFILE }}${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}
           cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
           cache-on-failure: true
+          # Only master saves: each save from this branch was ~2 GB of the repository's 10 GB of caches, and evicted the
+          # compiled-crate stores master's engine builds restore.
+          save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Build
         run: |
