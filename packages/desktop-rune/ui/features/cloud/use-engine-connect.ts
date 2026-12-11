@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { backendClient } from "@/platform/backend/backend-client";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { translateNow } from "@/shared/i18n";
+import { chatGptAccountForCallback, chatGptCodeRefused } from "./chatgpt-connect-retry";
 
 export type EngineConnectFlow =
   | { kind: "browser"; provider: "chatgpt" }
@@ -26,6 +28,9 @@ export function useEngineConnect() {
   const [error, setError] = useState<string | null>(null);
   const settleRef = useRef<((outcome: boolean | Error) => void) | null>(null);
   const flowRef = useRef<EngineConnectFlow | null>(null);
+  // After ChatGPT refused a pasted sign-in's code: the account its registration was saved as, which
+  // "Open ChatGPT again" signs in to (the refused attempt is spent).
+  const registeredRef = useRef<string | null>(null);
   flowRef.current = flow;
 
   const settle = useCallback((outcome: boolean | Error) => {
@@ -80,6 +85,7 @@ export function useEngineConnect() {
   const start = useCallback(
     async (options: EngineConnectOptions = {}): Promise<boolean> => {
       if (flowRef.current) cancel();
+      registeredRef.current = null;
       setError(null);
       const connectInMain = window.desktop?.system?.connectChatGptCloud;
       if (connectInMain) {
@@ -116,8 +122,26 @@ export function useEngineConnect() {
 
   const openAuthorizePage = useCallback(() => {
     const current = flowRef.current;
-    if (current?.kind === "paste") openExternalUrl(current.authorizeUrl);
-  }, []);
+    if (current?.kind !== "paste") return;
+    const registered = registeredRef.current;
+    if (!registered) {
+      openExternalUrl(current.authorizeUrl);
+      return;
+    }
+    // Hand the waiting caller over to the new attempt on the registration ChatGPT issued.
+    const settleCaller = settleRef.current;
+    settleRef.current = null;
+    registeredRef.current = null;
+    flowRef.current = null;
+    void start({ accountId: registered }).then(
+      (outcome) => settleCaller?.(outcome),
+      (caught: unknown) => {
+        flowRef.current = null;
+        setFlow(null);
+        settleCaller?.(caught instanceof Error ? caught : new Error(String(caught)));
+      },
+    );
+  }, [start]);
 
   const finish = useCallback(
     async (pasted: string) => {
@@ -132,8 +156,15 @@ export function useEngineConnect() {
         });
         if (flowRef.current === current) settle(true);
       } catch (caught) {
+        const message = messageOf(caught);
+        if (chatGptCodeRefused(message)) {
+          registeredRef.current = await chatGptAccountForCallback(pasted);
+          setBusy(false);
+          setError(translateNow("mobile.engineAccounts.chatgptNotAccepted"));
+          return;
+        }
         setBusy(false);
-        setError(messageOf(caught) ?? "That didn't connect. Try again.");
+        setError(message ?? "That didn't connect. Try again.");
       }
     },
     [settle],
