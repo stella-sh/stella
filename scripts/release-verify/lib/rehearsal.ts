@@ -168,7 +168,7 @@ export function localReleaseLine(opts: {
   const out: LocalRelease[] = [];
   const publish = (name: string, n: string) => {
     const ref = must("git", ["-C", src, "rev-parse", "HEAD"]).trim();
-    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", `file://${git}`, "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, env: hostFreeEnv(), timeoutMs: 20 * 60_000, env: { ...process.env, STELLA_APP_RELEASE_SIGNING_KEY: "" } });
+    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", `file://${git}`, "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, env: { ...hostFreeEnv(), STELLA_APP_RELEASE_SIGNING_KEY: "" }, timeoutMs: 20 * 60_000 });
     if (r.code !== 0) throw new Error(`publish-app-source.mjs for ${name} failed: ${(r.stderr || r.stdout).slice(-1200)}`);
     const commit = must("git", ["--git-dir", git, "rev-parse", "refs/heads/rune"]).trim();
     out.push({ name, n, commit, source: ref });

@@ -46,6 +46,14 @@ bundle always keeps the pin check (`publish-app-bundle.mjs` refuses `--unpinned`
 
 ## How the installs are real
 
+- Signed-out Starter turns don't use up prod's trial cap (50 new signed-out trials per IP per day, every new device
+  key counts): the first install that answers is kept as the gate identity (its machine id, keyring and device key
+  files, in `~/.local/state/stella-release-verify/identity`), and every later install, in this run and later runs, is
+  seeded with it before its first start, so they all use that one existing trial. When it is used up ($0.20 or 30
+  days) its refusal retires it and the next install keeps a new one. `--identity <dir>` picks another folder;
+  `--fresh-identity` gives every install a trial of its own (the old behaviour). Mac and Windows gates do the same by
+  hand: keep one test root's device files (`device.json`, `device-pq.*.json` under its stella-home) with what sealed
+  them (Windows: the same user, DPAPI; Mac: the same scratch keychain file) and copy them into each new test root.
 - The launcher is the published stable one (`dl.stella.sh/launcher/stable`), or `--launcher <file>` for a candidate
   launcher. Each install has its own root, HOME, D-Bus session, unlocked private keyring and private headless Wayland
   display (sway), and runs jailed (`bwrap`: `/home` and `/run/user` hidden), so it can never reach the user's own

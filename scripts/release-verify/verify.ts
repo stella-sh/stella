@@ -42,8 +42,9 @@
 // of the real upstream with the release's own publish-app-source.mjs), --old-launcher build[:<ref>]|stable|<file>
 // (the launcher pre-#105 installs run when --launcher is the supervisor; default: the last C source built with the
 // rehearsal launcher key), --rehearsal-keys <dir>, --trial-capped (a fresh install's Starter refused by prod's per-IP
-// signed-out trial cap is a BLOCKED note, not a fail), --unpinned (local bundle builds of a tree whose engine pin isn't
-// built yet; a published bundle always keeps the pin check), --skip-back <k> (default 5).
+// signed-out trial cap is a BLOCKED note, not a fail), --fresh-identity / --identity <dir> (installs share one kept
+// signed-out identity by default, ~/.local/state/stella-release-verify/identity, so a run starts no new trials),
+// --unpinned (local bundle builds of a tree whose engine pin isn't built yet; a published bundle always keeps the pin check), --skip-back <k> (default 5).
 //
 // Linux only (this host, omarchy by default). Everything runs on copies in --work (default /var/tmp/stella-rv/<id>):
 // installs are jailed (bwrap: /home and /run/user hidden), so the user's own Stella, ~/.stella, session and keyring
@@ -53,7 +54,7 @@ import os from "node:os";
 import path from "node:path";
 import { copyAgedData, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
 import { buildCLauncher, buildSignedBundle, isSupervisor, channelManifestUrl, lastCSource, launcherVersion, localReleaseLine, makeUntidy, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
-import { hostFreeEnv, Install, must, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
+import { gateIdentity, hostFreeEnv, Install, must, readGateIdentity, retireGateIdentity, sh, sleep, startDisplay, stopDisplay, type Display } from "./lib/rig.ts";
 import { startStandIn, type StandIn } from "./lib/standin.ts";
 import { authEnv, bootstrap, makeServed, NOTES, refOf, releaseBack, releases, resolveRelease, routeInstall, serveRune, syncMirror, type Release, type Served } from "./lib/upstream.ts";
 
@@ -73,6 +74,9 @@ if (process.platform !== "linux") {
   console.log("RELEASE-VERIFY ERROR (Linux only: run it on omarchy)");
   process.exit(2);
 }
+
+if (has("fresh-identity")) gateIdentity.off = true;
+if (opt("identity")) gateIdentity.dir = path.resolve(opt("identity"));
 
 const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
 type LegName = (typeof ALL_LEGS)[number];
@@ -236,8 +240,14 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   const onboard = await inst.onboard();
   // --trial-capped: a refusal the app logs after this send ends the wait (it would only wait out the timeout).
   const refusals = () => appLogLines(inst, /sign_in_required/, 100_000).length;
-  const before = has("trial-capped") ? refusals() : 0;
-  const t = await inst.turn(prompt, 150_000, has("trial-capped") ? () => refusals() > before : undefined);
+  const before = refusals();
+  const t = await inst.turn(prompt, 150_000, has("trial-capped") || inst.seeded ? () => refusals() > before : undefined);
+  if (!t.ok && inst.seeded && refusals() > before) {
+    // A seeded install is refused only when the shared trial is used up (an existing trial never meets the per-IP cap):
+    // retire it, so the next install starts (and keeps) a new one.
+    retireGateIdentity(`refused ${label} in ${inst.dir}`);
+    run.note(`${label}: gate identity`, "the shared signed-out trial is used up; retired it, the next install captures a new one");
+  }
   const shot = await inst.shot(path.join(run.dir, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
   if (shot) run.proof.push(path.relative(OUT, shot));
   if (!t.ok && has("trial-capped")) {
@@ -257,6 +267,7 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
     run.fail(`${label}: answers`, `${t.why}${cause.length ? `; app: ${cause.join(" | ").slice(0, 300)}` : ""}; screen: ${(t.tail ?? []).join(" / ").slice(0, 400)}`);
   }
   run.pass(`${label}: answers`, `Starter replied "${t.reply}" in ${t.secs?.toFixed(1)}s${onboard === "tapped Start chatting" ? " (after onboarding)" : ""}`);
+  if (inst.captureIdentity()) log(`gate identity: captured from ${inst.dir} into ${gateIdentity.dir}; later installs share its trial`);
 }
 
 async function waitFor(cond: () => boolean, timeoutMs: number, everyMs = 2000) {
@@ -1176,6 +1187,7 @@ process.on("SIGTERM", () => { void cleanup().then(() => process.exit(2)); });
 
 try {
   log(`release-verify: out ${OUT}, work ${WORK}, legs ${legs.join(",")}`);
+  { const id = readGateIdentity(); log(`gate identity: ${gateIdentity.off ? "off (--fresh-identity: every install starts a trial of its own)" : id ? `${gateIdentity.dir} (captured ${id.capturedAt}); installs share its signed-out trial` : `none yet; the first install that answers is kept in ${gateIdentity.dir}`}`); }
   mkdirSync(BASE, { recursive: true });
   await syncMirror(MIRROR, log);
   standin = await startStandIn({ port: port(), files: path.join(WORK, "files"), log: path.join(OUT, "standin.log") });

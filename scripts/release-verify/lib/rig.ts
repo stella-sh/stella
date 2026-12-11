@@ -3,7 +3,7 @@
 // the app's own quit). Nothing here touches the user's own Stella, ~/.stella or session: every process the rig starts is
 // found again by the install's private HOME in its environment and stopped by that exact PID.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -129,6 +129,51 @@ done
 exec /usr/bin/curl "\${args[@]}"
 `;
 
+/** The gate's signed-out identity (Starter AI's trial), kept across runs so gate installs don't each start a trial.
+ *  Prod admits 50 new signed-out trials per IP per day (cloud-builder billing/anon-trial.ts), and every new device key
+ *  counts, even one joining a machine's existing trial; a gate run starts 20+ installs, so two runs a day used to leave
+ *  every later install (and the person's own fresh installs from that IP) refused with sign_in_required. Instead the
+ *  first install that answers is captured (its machine id, its keyring, which holds "Stella Safe Storage", and the
+ *  device key files sealed with it), and every later install is seeded with it before its first start: they all use
+ *  one existing trial, which counts against nothing. A seeded install refused anyway has a used-up trial ($0.20 or 30
+ *  days), so the identity is retired and the next install captures a new one (one new trial). --fresh-identity, or
+ *  STELLA_RV_IDENTITY=off, gives every install a computer of its own as before. */
+export const gateIdentity = {
+  dir: process.env.STELLA_RV_IDENTITY && process.env.STELLA_RV_IDENTITY !== "off"
+    ? path.resolve(process.env.STELLA_RV_IDENTITY)
+    : path.join(os.homedir(), ".local/state/stella-release-verify/identity"),
+  off: process.env.STELLA_RV_IDENTITY === "off",
+};
+type IdentityManifest = { capturedAt: string; from: string; files: string[] };
+const DEVICE_FILE = /^device(-pq\.[0-9A-Za-z-]+)?\.json$/;
+const SKIP_DIRS = new Set(["node_modules", ".git", "logs", "outputs", "drive", "agent", "agents", "runtimes", "cache", "views"]);
+
+/** Device key files under a stella-home (relative paths), found where the app keeps them rather than assumed. */
+function deviceFiles(data: string, rel = "", depth = 0): string[] {
+  let names: string[] = [];
+  try { names = readdirSync(path.join(data, rel)); } catch { return []; }
+  const out: string[] = [];
+  for (const name of names) {
+    const r = path.join(rel, name);
+    let st;
+    try { st = statSync(path.join(data, r)); } catch { continue; }
+    if (st.isDirectory()) { if (depth < 3 && !SKIP_DIRS.has(name)) out.push(...deviceFiles(data, r, depth + 1)); }
+    else if (DEVICE_FILE.test(name)) out.push(r);
+  }
+  return out;
+}
+
+export function readGateIdentity(): IdentityManifest | null {
+  if (gateIdentity.off) return null;
+  try { return JSON.parse(readFileSync(path.join(gateIdentity.dir, "identity.json"), "utf8")) as IdentityManifest; } catch { return null; }
+}
+
+/** Retires a used-up identity (kept beside it for a look, never reused). */
+export function retireGateIdentity(why: string) {
+  if (!readGateIdentity()) return;
+  const to = `${gateIdentity.dir}.retired-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
+  try { renameSync(gateIdentity.dir, to); writeFileSync(path.join(to, "retired.txt"), `${now()} ${why}\n`); } catch {}
+}
 export class Install {
   readonly dir: string;
   readonly root: string;
@@ -157,9 +202,57 @@ export class Install {
   /** The binary start() runs. */
   get binary() { return this.useInstalled && existsSync(this.installedLauncher) ? this.installedLauncher : this.o.launcher; }
 
+  /** Seeded from the gate identity before its first start (see gateIdentity). */
+  seeded = false;
+
+  /** Gives this install the gate's identity before its first start: machine id, keyring and device key files (an aged
+   *  install's own device files, sealed by a keyring it doesn't have, are replaced). */
+  private seedIdentity() {
+    const id = readGateIdentity();
+    if (!id) return;
+    try {
+      copyFileSync(path.join(gateIdentity.dir, "machine-id"), path.join(this.dir, "machine-id"));
+      const keyrings = path.join(this.home, ".local/share/keyrings");
+      mkdirSync(keyrings, { recursive: true, mode: 0o700 });
+      cpSync(path.join(gateIdentity.dir, "keyrings"), keyrings, { recursive: true });
+      for (const old of deviceFiles(this.data)) rmSync(path.join(this.data, old), { force: true });
+      for (const rel of id.files) {
+        mkdirSync(path.dirname(path.join(this.data, rel)), { recursive: true, mode: 0o700 });
+        copyFileSync(path.join(gateIdentity.dir, "data", rel), path.join(this.data, rel));
+      }
+      this.seeded = true;
+    } catch (error) {
+      console.error(`${this.dir}: couldn't seed the gate identity (${String(error)}); this install starts a trial of its own`);
+    }
+  }
+
+  /** Keeps this install's identity as the gate's, when there is none yet (call after Starter answered it). */
+  captureIdentity() {
+    if (gateIdentity.off || readGateIdentity() || this.seeded) return false;
+    const files = deviceFiles(this.data);
+    const keyrings = path.join(this.home, ".local/share/keyrings");
+    if (!files.some((f) => path.basename(f) === "device.json") || !existsSync(keyrings) || !existsSync(path.join(this.dir, "machine-id"))) return false;
+    const tmp = `${gateIdentity.dir}.tmp-${process.pid}-${Date.now()}`;
+    try {
+      mkdirSync(tmp, { recursive: true, mode: 0o700 });
+      copyFileSync(path.join(this.dir, "machine-id"), path.join(tmp, "machine-id"));
+      cpSync(keyrings, path.join(tmp, "keyrings"), { recursive: true });
+      for (const rel of files) {
+        mkdirSync(path.dirname(path.join(tmp, "data", rel)), { recursive: true, mode: 0o700 });
+        copyFileSync(path.join(this.data, rel), path.join(tmp, "data", rel));
+      }
+      writeFileSync(path.join(tmp, "identity.json"), JSON.stringify({ capturedAt: now(), from: this.dir, files } satisfies IdentityManifest, null, 1));
+      renameSync(tmp, gateIdentity.dir);
+      return true;
+    } catch {
+      rmSync(tmp, { recursive: true, force: true });
+      return false;
+    }
+  }
   /** Starts the launcher the way a person opens Stella: a fresh launcher process on this root. */
   start(extra: Record<string, string> = {}) {
     if (this.launcherAlive()) throw new Error(`${this.dir}: the launcher is still running`);
+    if (this.starts === 0) this.seedIdentity();
     this.starts++;
     const rt = path.join(this.run, `rt-${this.starts}`);
     rmSync(rt, { recursive: true, force: true });
@@ -182,8 +275,8 @@ export class Install {
     // in an aged install's copied state) can reach the user's own home, Stella, session bus or keyring.
     const inner = path.join(this.run, "inner.sh");
     copyFileSync(path.join(HERE, "inner.sh"), inner);
-    // Each install is its own computer: a machine id of its own (Starter AI's signed-out trial is one per machine, so
-    // every install sharing this host's would share one trial, and a used-up one answers "Sign in to keep going").
+    // A machine id of the install's own, not this host's: the gate identity's when seeded (gateIdentity), else a new one
+    // (Starter AI's signed-out trial is one per machine; a used-up one answers "Sign in to keep going").
     const machineId = path.join(this.dir, "machine-id");
     if (!existsSync(machineId)) writeFileSync(machineId, `${require("node:crypto").randomBytes(16).toString("hex")}\n`);
     // D-Bus's copy is often a symlink to /etc/machine-id (bwrap can't mount on a symlink); bind wherever it really lives.
