@@ -310,7 +310,8 @@ export class Install {
     return "no composer";
   }
   /** Sends `prompt` in the open chat and waits for an assistant reply that is exactly "ok". */
-  async turn(prompt: string, timeoutMs = 150_000): Promise<{ ok: boolean; secs?: number; reply?: string; why?: string; tail?: string[] }> {
+  /** `stopIf`: ends the wait early (a refusal the caller can see in the app's logs). */
+  async turn(prompt: string, timeoutMs = 150_000, stopIf?: () => boolean): Promise<{ ok: boolean; secs?: number; reply?: string; why?: string; tail?: string[] }> {
     let e: El[] = [];
     let box: El | undefined;
     for (let i = 0; i < 40 && !box; i++) {
@@ -337,6 +338,7 @@ export class Install {
         const bad = after.find((s) => /couldn.t|could not|went wrong|error|failed|try again|newer version/i.test(s));
         if (bad && Date.now() - t0 > 20_000) return { ok: false, why: `reply: ${bad}`, tail: t.slice(-8) };
       }
+      if (stopIf?.() && Date.now() - t0 > 10_000) return { ok: false, why: "stopped early: the app logged a refusal", tail: t.slice(-8) };
     }
     return { ok: false, why: `no "ok" reply within ${Math.round(timeoutMs / 1000)}s`, tail: this.texts(await this.els()).slice(-10) };
   }

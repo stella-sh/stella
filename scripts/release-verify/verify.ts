@@ -231,7 +231,10 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   }
   if (!(await inst.waitCtl(120_000))) run.fail(`${label}: window`, "the control port never answered (no window)");
   const onboard = await inst.onboard();
-  const t = await inst.turn(prompt);
+  // --trial-capped: a refusal the app logs after this send ends the wait (it would only wait out the timeout).
+  const refusals = () => appLogLines(inst, /sign_in_required/, 100_000).length;
+  const before = has("trial-capped") ? refusals() : 0;
+  const t = await inst.turn(prompt, 150_000, has("trial-capped") ? () => refusals() > before : undefined);
   const shot = await inst.shot(path.join(run.dir, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
   if (shot) run.proof.push(path.relative(OUT, shot));
   if (!t.ok && has("trial-capped")) {
