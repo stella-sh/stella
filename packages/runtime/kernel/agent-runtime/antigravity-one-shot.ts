@@ -65,9 +65,9 @@ export const runAntigravityOneShot = async (args: {
     ? `${args.systemPrompt.trim()}\n\n${NO_TOOLS}`
     : NO_TOOLS;
   const thinkingLevel = (
-    args.reasoningEffort && args.reasoningEffort !== "none"
-      ? args.reasoningEffort
-      : "low"
+    args.reasoningEffort === "none"
+      ? "minimal"
+      : args.reasoningEffort || "low"
   ) as ModelThinkingLevel;
   try {
     const { text } = await runtime.runTurn({

@@ -294,7 +294,8 @@ export const antigravityWireModel = (available: readonly string[], model: string
   const tiers = antigravityModelLevels(available, model);
   if (tiers && tiers.length > 0) {
     const tier = reasoningEffortRunsAt(thinkingTier(level), tiers);
-    const candidate = [`${model}-${tier}`, ...(tier === "low" ? [`${model}-minimal`] : [])].find((id) => available.includes(id));
+    // "minimal" asks for the least thinking a model offers: its -minimal tier when it has one, else its lowest.
+    const candidate = (level === "minimal" ? [`${model}-minimal`, `${model}-low`] : [`${model}-${tier}`, ...(tier === "low" ? [`${model}-minimal`] : [])]).find((id) => available.includes(id));
     if (candidate) return candidate;
   }
   return available.find((id) => id.startsWith(model));
