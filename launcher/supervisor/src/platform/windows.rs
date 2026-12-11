@@ -808,24 +808,131 @@ fn job_pids(job: HANDLE) -> Vec<u32> {
     }
 }
 
-/// pid -> executable name, from one process snapshot.
-fn process_names() -> HashMap<u32, String> {
-    let mut out = HashMap::new();
+/// pid -> executable name and pid -> parent pid, from one process snapshot.
+fn process_snapshot() -> (HashMap<u32, String>, HashMap<u32, u32>) {
+    let mut names = HashMap::new();
+    let mut parents = HashMap::new();
     let snap = Handle(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) });
     if !snap.valid() {
-        return out;
+        return (names, parents);
     }
     let mut e: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
     let mut more = unsafe { Process32FirstW(snap.0, &mut e) } != 0;
     while more {
         let n = e.szExeFile.iter().position(|c| *c == 0).unwrap_or(e.szExeFile.len());
-        out.insert(e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..n]));
+        names.insert(e.th32ProcessID, String::from_utf16_lossy(&e.szExeFile[..n]));
+        parents.insert(e.th32ProcessID, e.th32ParentProcessID);
         more = unsafe { Process32NextW(snap.0, &mut e) } != 0;
     }
-    out
+    (names, parents)
 }
 
+/// pid -> executable name, from one process snapshot.
+fn process_names() -> HashMap<u32, String> {
+    process_snapshot().0
+}
+
+/// A process's full executable path (empty when it can't be read).
+fn process_image(h: HANDLE) -> String {
+    let mut buf = vec![0u16; 32768];
+    let mut n = buf.len() as u32;
+    if unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut n) } == 0 {
+        return String::new();
+    }
+    String::from_utf16_lossy(&buf[..(n as usize).min(buf.len())])
+}
+
+/// When a process started (FILETIME ticks; 0 when it can't be read).
+fn process_start_time(h: HANDLE) -> u64 {
+    let mut times: [FILETIME; 4] = unsafe { std::mem::zeroed() };
+    let [created, exited, kernel, user] = &mut times;
+    if unsafe { GetProcessTimes(h, created, exited, kernel, user) } == 0 {
+        return 0;
+    }
+    ((times[0].dwHighDateTime as u64) << 32) | times[0].dwLowDateTime as u64
+}
+
+/// Whether a process in Stella's job is Stella's own: it runs one of Stella's executables (super::is_stella_image),
+/// and so does each process above it up to the engine (main_pid), or up to one that is gone (or whose id a later
+/// process took). The engine itself always counts. Everything else in the job is left running: an app Stella opened
+/// for the person that didn't leave the job, what a person's agent started, even Stella's own Bun (on the agent's
+/// PATH) running a dev server under the agent's shell.
+fn stella_own(pid: u32, main_pid: u32, parents: &HashMap<u32, u32>) -> bool {
+    if main_pid != 0 && pid == main_pid {
+        return true;
+    }
+    let h = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) });
+    if !h.valid() {
+        return false;
+    }
+    let mut image = process_image(h.0);
+    let mut at = process_start_time(h.0);
+    drop(h);
+    let mut pid = pid;
+    for _ in 0..32 {
+        if !super::is_stella_image(&image) {
+            return false;
+        }
+        let Some(&parent) = parents.get(&pid) else { return true };
+        if (main_pid != 0 && parent == main_pid) || parent == 0 || parent == pid || parent == std::process::id() {
+            return true;
+        }
+        let p = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, parent) });
+        if !p.valid() {
+            return true;
+        }
+        let parent_at = process_start_time(p.0);
+        let parent_image = process_image(p.0);
+        // A later process took the id of a parent that is gone.
+        if parent_at == 0 || at == 0 || parent_at > at {
+            return true;
+        }
+        pid = parent;
+        image = parent_image;
+        at = parent_at;
+    }
+    true
+}
+
+/// Which of a job's members the supervisor may act on, decided once per process for one sweep (a fresh parent
+/// snapshot for processes it hasn't seen): git (never terminated, only waited for) and Stella's own programs
+/// (stella_own). The others are logged once, when `place` is set, and left alone.
+struct OwnSweep {
+    main_pid: u32,
+    place: Option<&'static str>,
+    decided: HashMap<u32, bool>,
+    logged: HashSet<u32>,
+    left: usize,
+}
+impl OwnSweep {
+    fn new(main_pid: u32, place: Option<&'static str>) -> OwnSweep {
+        OwnSweep { main_pid, place, decided: HashMap::new(), logged: HashSet::new(), left: 0 }
+    }
+    fn filter(&mut self, members: Vec<Member>) -> Vec<Member> {
+        if members.iter().any(|m| !m.is_git() && !self.decided.contains_key(&m.pid)) {
+            let (_, parents) = process_snapshot();
+            for m in &members {
+                if !m.is_git() && !self.decided.contains_key(&m.pid) {
+                    let own = stella_own(m.pid, self.main_pid, &parents);
+                    self.decided.insert(m.pid, own);
+                }
+            }
+        }
+        let mut out = vec![];
+        for m in members {
+            if m.is_git() || self.decided.get(&m.pid).copied().unwrap_or(false) {
+                out.push(m);
+            } else if let Some(place) = self.place {
+                if !self.logged.contains(&m.pid) {
+                    self.left += 1;
+                }
+                super::note_left(&mut self.logged, &m, place);
+            }
+        }
+        out
+    }
+}
 fn job_members(job: HANDLE) -> Vec<Member> {
     let pids = job_pids(job);
     if pids.is_empty() {
@@ -870,11 +977,16 @@ fn nt_process_fns() -> Option<(NtProcessFn, NtProcessFn)> {
     f.map(|(s, r)| unsafe { (std::mem::transmute::<usize, NtProcessFn>(s), std::mem::transmute::<usize, NtProcessFn>(r)) })
 }
 
-/// Ends what is left in a job: WM_CLOSE, 3 s, then TerminateProcess for every non-git process until none is
-/// left; git is never terminated (a killed git leaves index.lock behind) and gets up to 5 s more.
+/// Ends what of Stella's own is left in a job: WM_CLOSE, 3 s, then TerminateProcess for every non-git one until
+/// none is left; git is never terminated (a killed git leaves index.lock behind) and gets up to 5 s more. The rest
+/// of the job (an app Stella opened for the person, what a person's agent started: OwnSweep) is never touched.
 fn end_job(job: HANDLE, main_pid: u32, why: &str) {
-    let members = job_members(job);
+    let mut own = OwnSweep::new(main_pid, Some("job"));
+    let members = own.filter(job_members(job));
     if members.is_empty() {
+        if own.left > 0 {
+            log!("supervisor: left {} process(es) that aren't Stella's own running", own.left);
+        }
         return;
     }
     for m in &members {
@@ -885,17 +997,16 @@ fn end_job(job: HANDLE, main_pid: u32, why: &str) {
             post_close(m.pid);
         }
     }
-    let _ = main_pid;
     let deadline = crate::util::monotonic() + 3.0;
     while crate::util::monotonic() < deadline {
-        if job_members(job).iter().all(|m| m.is_git()) {
+        if own.filter(job_members(job)).iter().all(|m| m.is_git()) {
             break;
         }
         crate::util::sleep_ms(50);
     }
     let mut rounds = 0;
     loop {
-        let left: Vec<Member> = job_members(job).into_iter().filter(|m| !m.is_git()).collect();
+        let left: Vec<Member> = own.filter(job_members(job)).into_iter().filter(|m| !m.is_git()).collect();
         if left.is_empty() {
             break;
         }
@@ -923,6 +1034,9 @@ fn end_job(job: HANDLE, main_pid: u32, why: &str) {
             break;
         }
         crate::util::sleep_ms(100);
+    }
+    if own.left > 0 {
+        log!("supervisor: left {} process(es) that aren't Stella's own running", own.left);
     }
 }
 
@@ -1292,15 +1406,17 @@ impl Child {
     pub fn owns_pid(&mut self, pid: u32) -> bool {
         pid == self.pid || self.job_handle().map(|j| job_pids(j).contains(&pid)).unwrap_or(false)
     }
-    /// NtSuspendProcess every process in the job (again for any started meanwhile): nothing in it can paint,
-    /// write its status or answer while the supervisor decides.
+    /// NtSuspendProcess the engine and each of Stella's own processes in the job (again for any started
+    /// meanwhile): nothing of Stella's can paint, write its status or answer while the supervisor decides. What
+    /// else is in the job (an app Stella opened for the person, OwnSweep) keeps running.
     pub fn freeze(&mut self) -> bool {
         let Some((suspend, _)) = nt_process_fns() else { return false };
         let mut done: HashSet<u32> = HashSet::new();
+        let mut own = OwnSweep::new(self.pid, None);
         let mut all = true;
         for _ in 0..4 {
             let pids: Vec<u32> = match self.job_handle() {
-                Some(j) => job_pids(j),
+                Some(j) => own.filter(job_members(j)).into_iter().map(|m| m.pid).collect(),
                 None => vec![self.pid],
             };
             let fresh: Vec<u32> = pids.into_iter().filter(|p| !done.contains(p)).collect();

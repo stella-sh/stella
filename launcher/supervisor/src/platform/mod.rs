@@ -55,7 +55,82 @@ impl Member {
     /// git and its helpers (git-remote-http, git.exe, git-sleep in tests) only ever get asked to end, so a
     /// repository lock is never left behind at 0 bytes.
     pub fn is_git(&self) -> bool {
-        self.name.to_ascii_lowercase().starts_with("git")
+        is_git_name(&self.name)
+    }
+}
+
+pub(crate) fn is_git_name(name: &str) -> bool {
+    name.to_ascii_lowercase().starts_with("git")
+}
+// ---- Stella's own programs: the only ones a sweep after an abnormal end ever signals ----
+// Registered before each spawn (supervise.rs): the install root (runtimes/, app/, releases/, bin/, servers/: the
+// engine, Bun, the runtime, CLIs Stella ships, every release slot) and the slot it runs (--source <dir>), plus the
+// exact engine and Bun this start uses (--engine-bin, a Bun from elsewhere). Anything else in an engine's session
+// (Unix) or Stella's job (Windows), such as an app Stella opened for the person or a program a person's agent
+// started, is theirs and is left running.
+struct OwnPrograms {
+    roots: Vec<String>,
+    exes: Vec<String>,
+}
+static OWN_PROGRAMS: std::sync::Mutex<OwnPrograms> = std::sync::Mutex::new(OwnPrograms { roots: Vec::new(), exes: Vec::new() });
+
+/// A path as the OS reports a running image: canonical (symlinks resolved; plain, not \\?\, on Windows) and as
+/// given, without trailing separators. The filesystem root and a bare drive are never a Stella root.
+fn own_forms(p: &std::path::Path, out: &mut Vec<String>) {
+    let mut forms = vec![p.to_path_buf()];
+    if let Ok(c) = std::fs::canonicalize(p) {
+        forms.insert(0, plain_path(c));
+    }
+    for f in forms {
+        let s = f.to_string_lossy().to_string();
+        let s = s.trim_end_matches(['/', '\\']).to_string();
+        let bare_drive = s.len() == 2 && s.as_bytes()[1] == b':';
+        if s.is_empty() || bare_drive || out.contains(&s) {
+            continue;
+        }
+        out.push(s);
+    }
+}
+
+/// Before each spawn: the directories whose executables are Stella's and the exact executables it runs.
+pub fn set_own_programs(roots: &[&std::path::Path], exes: &[&std::path::Path]) {
+    let mut own = OwnPrograms { roots: vec![], exes: vec![] };
+    for r in roots {
+        own_forms(r, &mut own.roots);
+    }
+    for e in exes {
+        own_forms(e, &mut own.exes);
+    }
+    *OWN_PROGRAMS.lock().unwrap() = own;
+}
+
+/// Whether image (a running process's executable path) is one of Stella's: under a registered root, or one of
+/// its exact executables. Case-insensitive with either separator on Windows.
+pub(crate) fn is_stella_image(image: &str) -> bool {
+    if image.is_empty() {
+        return false;
+    }
+    let own = OWN_PROGRAMS.lock().unwrap();
+    #[cfg(windows)]
+    {
+        let image = image.to_lowercase();
+        let within = |dir: &String| {
+            let dir = dir.to_lowercase();
+            image.len() > dir.len() && image.starts_with(&dir) && image[dir.len()..].starts_with(['\\', '/'])
+        };
+        own.roots.iter().any(within) || own.exes.iter().any(|e| e.to_lowercase() == image)
+    }
+    #[cfg(not(windows))]
+    {
+        let within = |dir: &String| image.len() > dir.len() && image.starts_with(dir.as_str()) && image[dir.len()..].starts_with('/');
+        own.roots.iter().any(within) || own.exes.iter().any(|e| e == image)
+    }
+}
+
+/// Logs once per sweep that a process isn't Stella's own and is left as it is.
+pub(crate) fn note_left(logged: &mut std::collections::HashSet<u32>, m: &Member, place: &str) {
+    if logged.insert(m.pid) {
+        crate::log!("supervisor: pid {} ({}) in stella-engine's {place} isn't one of Stella's own programs; leaving it", m.pid, m.name);
     }
 }
 /// The OS's region setting as an ISO country code, where it has one apart from the locale (setup counts).

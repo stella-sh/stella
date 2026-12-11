@@ -49,6 +49,13 @@ pub fn process_table() -> ProcTable {
     t
 }
 
+/// Whether pid runs one of Stella's own executables (super::is_stella_image), as /proc/<pid>/exe names it; a
+/// binary replaced or deleted while it runs reads "<path> (deleted)" and still counts.
+pub fn is_own_exe(pid: u32) -> bool {
+    let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else { return false };
+    let exe = exe.to_string_lossy();
+    super::is_stella_image(exe.strip_suffix(" (deleted)").unwrap_or(&exe))
+}
 /// The pid of a channel connection's other end.
 pub fn peer_pid(c: &super::Conn) -> Option<u32> {
     use std::os::unix::io::AsRawFd;

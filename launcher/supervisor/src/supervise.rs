@@ -294,6 +294,10 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     let start_version = crate::setup::start_version(&launch.commit, &launch.engine_version);
     crate::setup::step("start");
     let (acc_tx, acc_rx) = channel::<Conn>();
+    // Only Stella's own programs are ever ended after this start: what runs from the install (its runtimes, app,
+    // release slots, bin, servers) or this slot, or is this start's engine, Bun or the launcher itself.
+    let launcher = platform::own_exe();
+    platform::set_own_programs(&[&ctx.paths.root, &launch.dir], &[&launch.engine, &launch.bun, &launcher]);
     let spawned = platform::spawn(&spec, acc_tx);
     let (mut child, first) = match spawned {
         Ok(x) => x,

@@ -253,11 +253,32 @@ impl Child {
     pub fn owns_pid(&mut self, pid: u32) -> bool {
         pid == self.pid || self.members().iter().any(|m| m.pid == pid)
     }
-    /// SIGSTOP the whole tree and wait (up to 1 s) until it is stopped: nothing in it can paint, write its
-    /// status or answer while the supervisor decides.
-    pub fn freeze(&mut self) -> bool {
+    /// Whether the supervisor may signal m: the engine itself, git (only ever asked to end), or one of Stella's
+    /// own programs (is_own_exe). Anything else in the tree (an app Stella opened for the person in the engine's
+    /// session, a program a person's agent started) is never stopped, asked to end or killed.
+    fn ours(main: u32, m: &Member) -> bool {
+        m.pid == main || m.is_git() || super::is_own_exe(m.pid)
+    }
+    /// The tree's members the supervisor may signal; the others are logged once per sweep (logged).
+    fn own_members(&mut self, logged: Option<&mut HashSet<u32>>) -> Vec<Member> {
+        let main = self.pid;
         let members = self.members();
-        unsafe { libc::kill(-(self.pid as i32), libc::SIGSTOP) };
+        let (own, others): (Vec<Member>, Vec<Member>) = members.into_iter().partition(|m| Self::ours(main, m));
+        if let Some(logged) = logged {
+            for m in &others {
+                super::note_left(logged, m, "session");
+            }
+        }
+        own
+    }
+    /// SIGSTOP the engine and each of Stella's own processes in its tree, and wait (up to 1 s) until they are
+    /// stopped: nothing of Stella's can paint, write its status or answer while the supervisor decides. Each is
+    /// stopped by pid, never the engine's whole group, which can hold an app Stella opened for the person.
+    pub fn freeze(&mut self) -> bool {
+        let members = self.own_members(None);
+        if self.status.is_none() {
+            unsafe { libc::kill(self.pid as i32, libc::SIGSTOP) };
+        }
         for m in &members {
             unsafe { libc::kill(m.pid as i32, libc::SIGSTOP) };
         }
@@ -274,12 +295,13 @@ impl Child {
         }
     }
     pub fn thaw(&mut self) {
-        unsafe { libc::kill(-(self.pid as i32), libc::SIGCONT) };
-        for m in self.members() {
+        if self.status.is_none() {
+            unsafe { libc::kill(self.pid as i32, libc::SIGCONT) };
+        }
+        for m in self.own_members(None) {
             unsafe { libc::kill(m.pid as i32, libc::SIGCONT) };
         }
-    }
-    pub fn signal_main(&self, sig: i32) {
+    }    pub fn signal_main(&self, sig: i32) {
         if self.status.is_none() {
             unsafe { libc::kill(self.pid as i32, sig) };
         }
@@ -290,11 +312,14 @@ impl Child {
     pub fn term_main(&self) {
         self.signal_main(libc::SIGTERM);
     }
-    /// Before any respawn, or when the supervisor ends the run: SIGTERM everything, 3 s, then SIGKILL every
-    /// remaining non-git process and wait until none is left. git only ever gets SIGTERM (up to 5 s, then
-    /// left running) so it removes its own lock files.
+    /// Before any respawn, or when the supervisor ends the run: SIGTERM each of Stella's own processes in the
+    /// tree, 3 s, then SIGKILL every remaining non-git one and wait until none is left. git only ever gets SIGTERM
+    /// (up to 5 s, then left running) so it removes its own lock files. Whatever else is in the tree isn't
+    /// Stella's (an app it opened for the person, what a person's agent started): it is logged and left running,
+    /// and neither signalled nor waited for.
     pub fn end_tree(&mut self, why: &str) {
-        let members = self.members();
+        let mut logged: HashSet<u32> = HashSet::new();
+        let members = self.own_members(Some(&mut logged));
         if members.is_empty() {
             return;
         }
@@ -308,7 +333,7 @@ impl Child {
         let deadline = crate::util::monotonic() + 3.0;
         while crate::util::monotonic() < deadline {
             self.reap_orphans();
-            if self.members().iter().all(|m| m.is_git()) {
+            if self.own_members(Some(&mut logged)).iter().all(|m| m.is_git()) {
                 break;
             }
             crate::util::sleep_ms(50);
@@ -316,7 +341,7 @@ impl Child {
         let mut rounds = 0;
         loop {
             self.reap_orphans();
-            let left: Vec<Member> = self.members().into_iter().filter(|m| !m.is_git()).collect();
+            let left: Vec<Member> = self.own_members(Some(&mut logged)).into_iter().filter(|m| !m.is_git()).collect();
             if left.is_empty() {
                 break;
             }
@@ -336,7 +361,7 @@ impl Child {
         let git_deadline = crate::util::monotonic() + 5.0;
         loop {
             self.reap_orphans();
-            let git: Vec<Member> = self.members().into_iter().filter(|m| m.is_git()).collect();
+            let git: Vec<Member> = self.own_members(Some(&mut logged)).into_iter().filter(|m| m.is_git()).collect();
             if git.is_empty() {
                 break;
             }
@@ -356,7 +381,9 @@ impl Child {
         let members = self.members();
         let mut k = KEPT.lock().unwrap();
         for m in members {
-            if m.pid == self.pid {
+            // Only git and Stella's own programs are followed into the next start: a session whose only member left
+            // is an app Stella opened for the person is forgotten instead of kept forever.
+            if m.pid == self.pid || !(m.is_git() || super::is_own_exe(m.pid)) {
                 continue;
             }
             if let Some(p) = table.get(&m.pid) {
@@ -766,8 +793,9 @@ pub fn sessions_env() -> String {
     SESSIONS.lock().unwrap().iter().map(|(s, t)| format!("{s}:{t}")).collect::<Vec<_>>().join(",")
 }
 
-/// The live processes left in remembered sessions whose leader (an engine) is gone. Sessions with neither a
-/// leader nor members are forgotten.
+/// The live processes left in remembered sessions whose leader (an engine) is gone: git and Stella's own
+/// programs only. Sessions with neither a leader nor such members are forgotten (an app Stella opened for the
+/// person, left in an older engine's session, doesn't keep it remembered).
 fn session_leftovers(table: &ProcTable) -> Vec<u32> {
     let me = std::process::id();
     let mut s = SESSIONS.lock().unwrap();
@@ -778,7 +806,7 @@ fn session_leftovers(table: &ProcTable) -> Vec<u32> {
         let mut members = 0;
         if !live {
             for (pid, p) in table {
-                if *pid != sid && *pid != me && p.sid == sid && !p.zombie && p.start >= start {
+                if *pid != sid && *pid != me && p.sid == sid && !p.zombie && p.start >= start && (super::is_git_name(&p.name) || super::is_own_exe(*pid)) {
                     out.push(*pid);
                     members += 1;
                 }
