@@ -2457,7 +2457,15 @@
         "discard": "Odrzuć"
       },
       "tagline": "Mów i rysuj, aby pokazać Stelli, o co ci chodzi.",
-      "cantRecordHere": "To okno nie może nagrywać ekranu."
+      "cantRecordHere": "To okno nie może nagrywać ekranu.",
+      "intro": {
+        "title": "Pokaż Stelli, o co ci chodzi",
+        "body": "Mów podczas nagrywania i wskazuj lub rysuj na czymkolwiek. Gdy skończysz, Stella obejrzy nagranie i zajmie się resztą.",
+        "shortcut": "Zaczynaj i kończ w dowolnej chwili, z dowolnego miejsca, skrótem {shortcut}.",
+        "permission": "Za chwilę macOS poprosi o pozwolenie na nagrywanie ekranu przez Stellę.",
+        "notNow": "Nie teraz",
+        "start": "Zacznij nagrywać"
+      }
     }
   },
   "global": {

@@ -2423,7 +2423,15 @@
         "discard": "Discard"
       },
       "tagline": "Talk and draw to show Stella what you mean.",
-      "cantRecordHere": "This window can't record the screen."
+      "cantRecordHere": "This window can't record the screen.",
+      "intro": {
+        "title": "Show Stella what you mean",
+        "body": "Talk while you record, and point or draw on anything. When you stop, Stella sees what you showed her and takes it from there.",
+        "shortcut": "Start or stop from anywhere with {shortcut}.",
+        "permission": "Next, macOS will ask to let Stella record your screen.",
+        "notNow": "Not now",
+        "start": "Start recording"
+      }
     }
   },
   "global": {

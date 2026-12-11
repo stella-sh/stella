@@ -2431,7 +2431,15 @@
         "discard": "Descartar"
       },
       "tagline": "Habla y dibuja para mostrarle a Stella lo que quieres decir.",
-      "cantRecordHere": "Esta ventana no puede grabar la pantalla."
+      "cantRecordHere": "Esta ventana no puede grabar la pantalla.",
+      "intro": {
+        "title": "Muéstrale a Stella lo que quieres decir",
+        "body": "Habla mientras grabas y señala o dibuja sobre lo que quieras. Cuando termines, Stella verá lo que le mostraste y se encargará a partir de ahí.",
+        "shortcut": "Empieza o detén la grabación desde cualquier sitio con {shortcut}.",
+        "permission": "Después, macOS te pedirá permiso para que Stella grabe tu pantalla.",
+        "notNow": "Ahora no",
+        "start": "Empezar a grabar"
+      }
     }
   },
   "global": {

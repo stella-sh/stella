@@ -2440,7 +2440,15 @@
         "discard": "Renunță"
       },
       "tagline": "Vorbește și desenează ca să-i arăți Stellei ce vrei să spui.",
-      "cantRecordHere": "Această fereastră nu poate înregistra ecranul."
+      "cantRecordHere": "Această fereastră nu poate înregistra ecranul.",
+      "intro": {
+        "title": "Arată-i Stellei ce vrei să spui",
+        "body": "Vorbește în timp ce înregistrezi și arată sau desenează pe orice. Când te oprești, Stella vede ce i-ai arătat și preia de acolo.",
+        "shortcut": "Pornește sau oprește oricând, de oriunde, cu {shortcut}.",
+        "permission": "Apoi, macOS îți va cere permisiunea ca Stella să-ți înregistreze ecranul.",
+        "notNow": "Nu acum",
+        "start": "Începe înregistrarea"
+      }
     }
   },
   "global": {

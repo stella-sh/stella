@@ -2431,7 +2431,15 @@
         "discard": "Descartar"
       },
       "tagline": "Fale e desenhe para mostrar à Stella o que quer dizer.",
-      "cantRecordHere": "Esta janela não pode gravar a tela."
+      "cantRecordHere": "Esta janela não pode gravar a tela.",
+      "intro": {
+        "title": "Mostre à Stella o que quer dizer",
+        "body": "Fale enquanto grava e aponte ou desenhe sobre o que quiser. Quando parar, a Stella vê o que lhe mostrou e trata do resto.",
+        "shortcut": "Comece ou pare a qualquer momento, em qualquer lado, com {shortcut}.",
+        "permission": "A seguir, o macOS vai pedir autorização para a Stella gravar o seu ecrã.",
+        "notNow": "Agora não",
+        "start": "Começar a gravar"
+      }
     }
   },
   "global": {

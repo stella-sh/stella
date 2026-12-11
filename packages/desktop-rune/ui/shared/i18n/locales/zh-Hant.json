@@ -2406,7 +2406,15 @@
         "discard": "放棄"
       },
       "tagline": "邊說邊畫，讓 Stella 明白你的意思。",
-      "cantRecordHere": "此視窗無法錄製螢幕。"
+      "cantRecordHere": "此視窗無法錄製螢幕。",
+      "intro": {
+        "title": "讓 Stella 看懂你的意思",
+        "body": "邊錄邊說，隨手指出或畫出任何地方。停止後，Stella 會看到你展示的內容，並接著處理。",
+        "shortcut": "隨時隨地按 {shortcut} 開始或停止。",
+        "permission": "接下來，macOS 會請你允許 Stella 錄製螢幕。",
+        "notNow": "暫不",
+        "start": "開始錄製"
+      }
     }
   },
   "global": {

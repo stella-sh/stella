@@ -2423,7 +2423,15 @@
         "discard": "Verwerfen"
       },
       "tagline": "Sprich und zeichne, um Stella zu zeigen, was du meinst.",
-      "cantRecordHere": "Dieses Fenster kann den Bildschirm nicht aufnehmen."
+      "cantRecordHere": "Dieses Fenster kann den Bildschirm nicht aufnehmen.",
+      "intro": {
+        "title": "Zeig Stella, was du meinst",
+        "body": "Sprich während der Aufnahme und zeig oder zeichne auf alles. Wenn du stoppst, sieht Stella, was du ihr gezeigt hast, und macht dort weiter.",
+        "shortcut": "Mit {shortcut} startest und stoppst du jederzeit, egal wo du bist.",
+        "permission": "Gleich fragt macOS, ob Stella deinen Bildschirm aufnehmen darf.",
+        "notNow": "Jetzt nicht",
+        "start": "Aufnahme starten"
+      }
     }
   },
   "global": {

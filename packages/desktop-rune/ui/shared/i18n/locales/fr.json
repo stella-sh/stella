@@ -2435,7 +2435,15 @@
         "discard": "Supprimer"
       },
       "tagline": "Parlez et dessinez pour montrer à Stella ce que vous voulez dire.",
-      "cantRecordHere": "Cette fenêtre ne peut pas enregistrer l’écran."
+      "cantRecordHere": "Cette fenêtre ne peut pas enregistrer l’écran.",
+      "intro": {
+        "title": "Montrez à Stella ce que vous voulez dire",
+        "body": "Parlez pendant l’enregistrement, et pointez ou dessinez sur ce que vous voulez. Quand vous arrêtez, Stella voit ce que vous lui avez montré et prend le relais.",
+        "shortcut": "Démarrez ou arrêtez à tout moment, où que vous soyez, avec {shortcut}.",
+        "permission": "macOS va ensuite vous demander d’autoriser Stella à enregistrer votre écran.",
+        "notNow": "Pas maintenant",
+        "start": "Commencer l’enregistrement"
+      }
     }
   },
   "global": {

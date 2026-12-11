@@ -1,5 +1,6 @@
 import type {
   ShowStellaBuildResult,
+  ShowStellaIntro,
   ShowStellaOverlayInfo,
   ShowStellaRecorded,
   ShowStellaRecorderResult,
@@ -15,6 +16,7 @@ import {
 import { fromWindow, notifyFromWindow, subscribe, type Caller } from "./define.js";
 import {
   showStellaInk,
+  showStellaIntro,
   showStellaOverlayState,
   showStellaRecorded,
   showStellaSend,
@@ -48,6 +50,11 @@ export const createShowStellaApi = (options: ShowStellaApiOptions) => {
       showStella: {
         status: (): ShowStellaStatus => controller.status(),
         toggle: async () => ({ ok: await controller.toggle() }),
+        intro: (): ShowStellaIntro => controller.intro(),
+        answerIntro: async (payload: { start: boolean }) => ({
+          ok: await controller.answerIntro(Boolean(payload?.start)),
+        }),
+        onIntro: subscribe(showStellaIntro),
         readAudio: async (payload: { captureId: string }): Promise<ArrayBuffer | null> =>
           controller.readAudio(payload.captureId),
         build: async (payload: {
