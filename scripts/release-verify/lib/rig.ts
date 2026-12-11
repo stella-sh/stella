@@ -430,13 +430,22 @@ export class Install {
       if (!box) await sleep(1500);
     }
     if (!box) return { ok: false, why: "no composer", tail: this.texts(e).slice(-10) };
-    await this.post("/control/input", { events: [{ type: "tap", key: box.key }, { type: "type", text: prompt, every: 0 }] });
+    const typed = await this.post("/control/input", { events: [{ type: "tap", key: box.key }, { type: "type", text: prompt, every: 0 }] });
     await sleep(1500 + prompt.length * 15);
     e = await this.els();
     const send = e.find((x) => x.role === "button" && x.label === "Send");
     if (!send) return { ok: false, why: "no Send button", tail: this.texts(e).slice(-10) };
     const t0 = Date.now();
-    await this.post("/control/input", { events: [{ type: "tap", key: send.key }] });
+    const sent = await this.post("/control/input", { events: [{ type: "tap", key: send.key }] });
+    const failed = async (r: { ok: false; why: string; tail?: string[] }) => {
+      // What the window held when the turn failed: its elements, the keys the turn pressed and what the presses said.
+      const stamp = Date.now();
+      try { writeFileSync(path.join(this.run, `turn-fail-${stamp}.json`), JSON.stringify({ why: r.why, box: box!.key, send: send.key, typed, sent, elements: await this.els() }, null, 1)); } catch {}
+      await this.shot(path.join(this.run, `turn-fail-${stamp}.png`));
+      const hold = Number(process.env.RV_HOLD_ON_FAIL_MS ?? 0);
+      if (hold > 0) { console.log(`${this.dir}: turn failed, holding ${hold} ms (ctl ${this.ctl})`); await sleep(hold); }
+      return r;
+    };
     while (Date.now() - t0 < timeoutMs) {
       await sleep(2000);
       const t = this.texts(await this.els());
@@ -446,11 +455,11 @@ export class Install {
         const ok = after.find((s) => /^ok\.?$/i.test(s));
         if (ok) return { ok: true, secs: (Date.now() - t0) / 1000, reply: ok };
         const bad = after.find((s) => /couldn.t|could not|went wrong|error|failed|try again|newer version/i.test(s));
-        if (bad && Date.now() - t0 > 20_000) return { ok: false, why: `reply: ${bad}`, tail: t.slice(-8) };
+        if (bad && Date.now() - t0 > 20_000) return await failed({ ok: false, why: `reply: ${bad}`, tail: t.slice(-8) });
       }
       if (stopIf?.() && Date.now() - t0 > 10_000) return { ok: false, why: "stopped early: the app logged a refusal", tail: t.slice(-8) };
     }
-    return { ok: false, why: `no "ok" reply within ${Math.round(timeoutMs / 1000)}s`, tail: this.texts(await this.els()).slice(-10) };
+    return await failed({ ok: false, why: `no "ok" reply within ${Math.round(timeoutMs / 1000)}s`, tail: this.texts(await this.els()).slice(-10) });
   }
   /** Whether the open chat shows `marker` (a prompt sent earlier), i.e. that chat is the one on screen. */
   async shows(marker: string) { return this.texts(await this.els()).some((t) => t.includes(marker)); }
