@@ -115,6 +115,7 @@ import {
   installs,
   interfaceOnly,
   LOCALE_CATALOG_PREFIX,
+  LAUNCHER_MANIFEST,
   restartsRuntime,
   type UpdatePlan,
 } from "./update-plan.js";
@@ -2298,8 +2299,12 @@ export class AppSourceService {
     const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
     const restart = cls.mode === "restart";
     const install = cls.hasDeps;
-    // The runtime worker survives the restart only when nothing it runs changes.
-    const keepRuntime = !install && !restartsRuntime(paths);
+    // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
+    // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
+    // the old app first held the relaunch on a 4 s work-interrupt timeout. Only a new launcher manifest (another bun)
+    // stops it with the old app.
+    const runtimeRestarts = install || restartsRuntime(paths);
+    const keepRuntime = !paths.includes(LAUNCHER_MANIFEST);
 
     const preparedMatches = Boolean(
       prepared &&
@@ -2386,8 +2391,8 @@ export class AppSourceService {
         );
       }
     }
-    // A kept runtime goes on answering across the restart; one that restarts waits for the reply.
-    if (restart && !keepRuntime && (await this.waitForReply())) this.mark("reply");
+    // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
+    if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
       const passed = recheck ? await this.momentPassed(recheck, restart) : null;
       if (passed) {
@@ -2440,6 +2445,7 @@ export class AppSourceService {
           mode: "restart",
           reason: cls.reason,
           bootBundles: Boolean(bootBundles),
+          runtimeRestarts,
           keepRuntime,
         });
         await this.recordApplied(cwd, from, to, meta?.applied, "relaunch");
@@ -2447,7 +2453,7 @@ export class AppSourceService {
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
         // The restarted runtime worker loads its bytecode instead of transforming its sources; it is stamped by the
         // files on disk, so it is built here, after the move and the install.
-        const runtimeBuilt = keepRuntime ? null : this.buildRuntimeBytecodeFor(cwd, to);
+        const runtimeBuilt = runtimeRestarts ? this.buildRuntimeBytecodeFor(cwd, to) : null;
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
           : false;
@@ -3205,7 +3211,7 @@ export class AppSourceService {
       reload();
     } else {
       const paths = (await git(cwd, ["diff", "--name-only", checks.from, checks.to])).split("\n").filter(Boolean);
-      this.options.relaunch({ keepRuntime: !restartsRuntime(paths) });
+      this.options.relaunch({ keepRuntime: !paths.includes(LAUNCHER_MANIFEST) });
     }
     return true;
   }
