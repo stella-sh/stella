@@ -110,8 +110,14 @@ const write = (env, request, event, detail, page, guide, share = "", ref = "") =
   }
 };
 
+// A download is either a redirect to the launcher (302) or, for a Windows download that carries something, the launcher's
+// own bytes served as an attachment named Stella-<token>.exe (download/[platform]/route.ts). Each request is exactly one.
+const isInstallerResponse = (response) =>
+  response.status === 302 ||
+  (response.status === 200 && /^\s*attachment\b/i.test(response.headers.get("Content-Disposition") ?? ""));
+
 export const recordDownload = (request, env, response, parsedUrl) => {
-  if (request.method !== "GET" || response.status !== 302) return;
+  if (request.method !== "GET" || !isInstallerResponse(response)) return;
   const url = parsedUrl ?? new URL(request.url);
   const match = DOWNLOAD.exec(url.pathname);
   if (!match) return;
