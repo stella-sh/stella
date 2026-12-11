@@ -16,9 +16,9 @@ type CachedUpstream = {
   cacheUntil: number;
 };
 
+// Values only, never a shared in-flight promise: another request can't await it once its own request has ended.
 type UpstreamCacheState = {
   memo: CachedUpstream | null;
-  inflight: Promise<AppSourceRemote> | null;
 };
 
 const stateByArtifacts = new WeakMap<Artifacts, UpstreamCacheState>();
@@ -26,7 +26,7 @@ const stateByArtifacts = new WeakMap<Artifacts, UpstreamCacheState>();
 const stateFor = (artifacts: Artifacts): UpstreamCacheState => {
   let state = stateByArtifacts.get(artifacts);
   if (!state) {
-    state = { memo: null, inflight: null };
+    state = { memo: null };
     stateByArtifacts.set(artifacts, state);
   }
   return state;
@@ -109,10 +109,7 @@ export type ReadUpstreamOptions = {
 
 export const evictUpstreamRemote = async (artifacts: Artifacts, host: string): Promise<void> => {
   const state = stateByArtifacts.get(artifacts);
-  if (state) {
-    state.memo = null;
-    state.inflight = null;
-  }
+  if (state) state.memo = null;
   const cache = await edgeCache();
   await cache?.delete(cacheKey(host || "default")).catch(() => {});
 };
@@ -128,58 +125,49 @@ export const readUpstreamRemote = async (
   const now = Date.now();
   if (!forceRefresh) {
     if (entryFresh(state.memo, now)) return state.memo.value;
-    if (state.inflight) return state.inflight;
   } else {
     state.memo = null;
-    state.inflight = null;
   }
 
   const key = cacheKey(host || "default");
-  const pending = (async (): Promise<AppSourceRemote> => {
-    const cache = await edgeCache();
-    if (!forceRefresh) {
-      const cached = await readEdge(cache, key, Date.now());
-      if (entryFresh(cached)) {
-        state.memo = cached;
-        return cached.value;
-      }
+  const cache = await edgeCache();
+  if (!forceRefresh) {
+    const cached = await readEdge(cache, key, Date.now());
+    if (entryFresh(cached)) {
+      state.memo = cached;
+      return cached.value;
     }
-    const minted = await mint(artifacts);
-    const storedAt = Date.now();
-    const ttlMs = Math.max(0, Math.min(MAX_CACHE_TTL_MS, minted.expiresAt - MIN_REMAINING_MS - storedAt));
-    if (ttlMs > 0) {
-      state.memo = { value: minted, cacheUntil: storedAt + ttlMs };
-    } else {
-      state.memo = null;
+  }
+  const minted = await mint(artifacts);
+  const storedAt = Date.now();
+  const ttlMs = Math.max(0, Math.min(MAX_CACHE_TTL_MS, minted.expiresAt - MIN_REMAINING_MS - storedAt));
+  if (ttlMs > 0) {
+    state.memo = { value: minted, cacheUntil: storedAt + ttlMs };
+  } else {
+    state.memo = null;
+  }
+  if (cache) {
+    const maxAge = Math.floor(ttlMs / 1000);
+    if (maxAge > 0) {
+      const write = cache
+        .put(
+          key,
+          new Response(JSON.stringify(minted), {
+            headers: {
+              "content-type": "application/json",
+              "cache-control": `max-age=${maxAge}`,
+              [CACHED_AT_HEADER]: String(storedAt),
+            },
+          }),
+        )
+        .catch(() => {});
+      if (waitUntil) waitUntil(write);
+      else await write;
+    } else if (forceRefresh) {
+      await cache.delete(key).catch(() => {});
     }
-    if (cache) {
-      const maxAge = Math.floor(ttlMs / 1000);
-      if (maxAge > 0) {
-        const write = cache
-          .put(
-            key,
-            new Response(JSON.stringify(minted), {
-              headers: {
-                "content-type": "application/json",
-                "cache-control": `max-age=${maxAge}`,
-                [CACHED_AT_HEADER]: String(storedAt),
-              },
-            }),
-          )
-          .catch(() => {});
-        if (waitUntil) waitUntil(write);
-        else await write;
-      } else if (forceRefresh) {
-        await cache.delete(key).catch(() => {});
-      }
-    }
-    return minted;
-  })().finally(() => {
-    if (state.inflight === pending) state.inflight = null;
-  });
-
-  state.inflight = pending;
-  return pending;
+  }
+  return minted;
 };
 
 const bundleOffer = (manifest: string | undefined) => {
