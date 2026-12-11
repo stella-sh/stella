@@ -131,12 +131,19 @@ export class InFlightGate {
 export const inFlightGate = new InFlightGate();
 
 export type LauncherMessageHandler = (message: Record<string, unknown>) => void;
+export type LauncherStartupPhase = "host-connected" | "window-painted" | "ready";
 
 export const launcherVault = {
   present: null as boolean | null,
   channel: null as net.Socket | FdSocket | null,
   buffered: "",
   readySent: false,
+  phase: null as LauncherStartupPhase | null,
+  channelState: "connecting",
+  channelConnects: 0,
+  reconnectAttempt: 0,
+  reconnectTimer: null as ReturnType<typeof setTimeout> | null,
+  exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
   relaunchRequested: false,
