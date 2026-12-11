@@ -262,7 +262,10 @@ const readCliHelpText = (executable: string): Promise<string> =>
       command.command,
       command.args,
       { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
-      (error, stdout) => resolve(error ? "" : String(stdout ?? "")),
+      (error, stdout) => {
+        if (error) console.warn(`[claude-code] \`claude --help\` failed; asking again next time: ${error.message}`);
+        resolve(error ? "" : String(stdout ?? ""));
+      },
     );
   });
 
@@ -304,8 +307,12 @@ const claudeCliFlags = async (given?: SelectedCli | null): Promise<ParsedCliFlag
     }
     return parsed;
   });
-  parsedFlagsCache = { identity: selected.identity, value };
-  return await value;
+  const entry = { identity: selected.identity, value };
+  parsedFlagsCache = entry;
+  const parsed = await value;
+  // A probe that failed (timed out on a busy first start, say) isn't the CLI's answer: ask again next time.
+  if (parsed.options.size === 0 && parsedFlagsCache === entry) parsedFlagsCache = null;
+  return parsed;
 };
 
 export const claudeCliVersion = async (given?: SelectedCli | null): Promise<string> =>

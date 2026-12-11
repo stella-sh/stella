@@ -2052,6 +2052,11 @@ const writeSessionSettings = (session: ClaudeCodeSession) => {
   fs.chmodSync(settingsPath, 0o600);
   session.settingsPath = settingsPath;
 };
+/** Windows caps a whole command line at 32,767 characters; past this a prompt leaves too little room for the rest. */
+const WINDOWS_INLINE_PROMPT_MAX_CHARS = 16_000;
+const windowsInlinePromptTooLong = (prompt: string): boolean =>
+  process.platform === "win32" && prompt.length > WINDOWS_INLINE_PROMPT_MAX_CHARS;
+
 const writeSessionSystemPrompt = (session: ClaudeCodeSession, prompt: string): string => {
   const hash = crypto.createHash("sha256").update(prompt).digest("hex").slice(0, 16);
   const promptPath = path.join(ensureArtifactDir(session), `claude-code-system-prompt-${hash}.md`);
@@ -3558,8 +3563,11 @@ class ClaudeCodeSessionRuntime {
       "--system-prompt-snapshot",
       selected,
     );
+    // A prompt too long for Windows' command line goes in a file even when `--help` couldn't say the CLI takes
+    // one (a probe that failed or timed out): inline it can only fail with ENAMETOOLONG, on every turn.
     const systemPromptFile =
-      effectiveSystemPrompt.trim() && (await claudeCliTakesSystemPromptFile(selected))
+      effectiveSystemPrompt.trim() &&
+      (windowsInlinePromptTooLong(effectiveSystemPrompt.trim()) || (await claudeCliTakesSystemPromptFile(selected)))
         ? writeSessionSystemPrompt(session, effectiveSystemPrompt.trim())
         : undefined;
     const resumeAt =
