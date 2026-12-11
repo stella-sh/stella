@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-11",
     release: 104,
+    at: "2026-12-11T11:18:11.277Z",
     title: "Files in one place, and Stella says what she's doing",
     summary: "Files opens with search and what you opened last on any device, and while Stella works she says what she's doing.",
     tags: ["New", "Improvements", "Fixes"],

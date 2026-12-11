@@ -100,7 +100,10 @@ export function WorkingIndicator({
   const lastPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
   const poseSeed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
   const reasoning = !toolName?.trim() && Boolean(isReasoning);
-  const labelledThinking = reasoning && Boolean(thinkingText || compacting || waiting);
+  // A status the engine reports while the model hasn't answered yet (Claude Code retrying an unreachable API,
+  // repairing its install, a harness retry) says more than the time-based thinking label, so it wins.
+  const reasoningStatus = reasoning ? status?.trim() || "" : "";
+  const labelledThinking = reasoning && Boolean(reasoningStatus || thinkingText || compacting || waiting);
   const characterState = useMemo(() => {
     const basePose = getWorkingIndicatorCharacterState({ toolName, isReasoning, seed: poseSeed, avoid: lastPoseRef.current });
     return basePose === "thinking" && labelledThinking ? pickWorkingIndicatorToolPose(poseSeed, lastPoseRef.current) : basePose;
@@ -113,10 +116,10 @@ export function WorkingIndicator({
     return {
       reasoning,
       step: toolName ? (toolCallId ?? toolName) : undefined,
-      status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? getWorkingIndicatorStillText(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
+      status: waiting ? waiting : reasoning ? reasoningStatus || thinkingText : longTool && toolName ? getWorkingIndicatorStillText(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
       characterState,
     };
-  }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState, tr]);
+  }, [reasoning, reasoningStatus, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState, tr]);
   // A call that started and ended within one update was never live here (or only while its arguments were still
   // coming, under its tool's name): when it shows up as the latest finished step, it still gets its turn, by its name.
   const seenStepsRef = useRef(new Set<string>(lastStepId ? [lastStepId] : []));

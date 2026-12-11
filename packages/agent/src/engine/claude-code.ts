@@ -356,6 +356,7 @@ const CLI_FAILURE_MARKS: Readonly<Record<string, string>> = {
   CLAUDE_CODE_EMPTY_RESULT: "empty-result",
   CLAUDE_CODE_COMPACTION_LOOP: "compaction-loop",
   CLAUDE_CODE_IDLE_TIMEOUT: "idle-timeout",
+  CLAUDE_CODE_UNREACHABLE: "unreachable",
   CLAUDE_CODE_SESSION_LOST: "session-lost",
 };
 

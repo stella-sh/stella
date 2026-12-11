@@ -43,6 +43,7 @@ mod pump;
 mod scroll_indicator;
 mod services;
 mod sleep_block;
+mod stacking;
 mod style;
 mod surface;
 mod swap_view;
@@ -702,6 +703,7 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
             match windows::quiet_relaunch() {
                 Some("minimized" | "hidden") => {}
                 _ if windows::MAIN_OPEN_ASKED.swap(true, std::sync::atomic::Ordering::AcqRel) => {}
+                Some(_) => app.show_behind(windows::quiet_above()),
                 _ if windows::opens_inactive() => app.show(),
                 _ => app.open(),
             }
@@ -793,6 +795,8 @@ fn main() {
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
     }
+    // SAFETY: no other thread has started yet.
+    unsafe { windows::take_quiet_launch() };
     trim::init();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
@@ -931,6 +935,8 @@ fn main() {
         options
     };
     let app = windows::decorate_main(app, &p).window_options(options);
+    // An unattended relaunch never activates the app at launch (macOS activates a launching app otherwise).
+    let app = if windows::quiet_relaunch().is_some() { app.open_inactive() } else { app };
     #[cfg(target_os = "linux")]
     let app = if windows::quiet_relaunch() == Some("hidden") { app } else { app.prepare_hidden_window() };
     #[cfg(target_os = "linux")]

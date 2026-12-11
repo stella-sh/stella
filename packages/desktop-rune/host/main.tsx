@@ -1,5 +1,6 @@
 import "./services/stdio";
 import "./services/bun-guard";
+import "./services/system-network";
 import { randomBytes } from "node:crypto";
 import { closeSync, constants as fsConstants, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";

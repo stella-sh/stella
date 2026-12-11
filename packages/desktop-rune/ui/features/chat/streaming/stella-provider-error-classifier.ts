@@ -444,6 +444,9 @@ export const classifyStellaProviderError = (
   if (normalized.includes(LOCAL_MODEL_MISSING_MARK)) {
     return { kind: 'local-model-missing', message }
   }
+  if (engineFailureMarkOf(normalized)?.engine === 'claude-code' && engineFailureMarkOf(normalized)?.reason === 'unreachable') {
+    return { kind: 'network', message }
+  }
   if (includesAny(normalized, claudeUsageLimitMatchers)) {
     return { kind: 'claude-code-usage-limit', message }
   }
