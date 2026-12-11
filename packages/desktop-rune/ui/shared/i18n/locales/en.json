@@ -181,6 +181,7 @@
       },
       "inlineView": {
         "unfinished": "This widget didn't finish.",
+        "didNotLoad": "This widget didn't load.",
         "unavailable": "Widgets aren't available here.",
         "untitled": "Widget"
       },

@@ -175,6 +175,7 @@
       },
       "inlineView": {
         "unfinished": "此小组件未完成。",
+        "didNotLoad": "此小组件未能加载。",
         "unavailable": "此处无法使用小组件。",
         "untitled": "小组件"
       },

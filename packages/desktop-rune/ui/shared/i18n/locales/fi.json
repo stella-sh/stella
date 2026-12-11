@@ -181,6 +181,7 @@
       },
       "inlineView": {
         "unfinished": "Tämä widget ei valmistunut.",
+        "didNotLoad": "Tämä widget ei latautunut.",
         "unavailable": "Widgetit eivät ole käytettävissä täällä.",
         "untitled": "Widget"
       },

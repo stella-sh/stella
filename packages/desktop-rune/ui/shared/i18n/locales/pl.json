@@ -193,6 +193,7 @@
       },
       "inlineView": {
         "unfinished": "Ten widżet nie został ukończony.",
+        "didNotLoad": "Ten widżet się nie załadował.",
         "unavailable": "Widżety nie są tu dostępne.",
         "untitled": "Widżet"
       },

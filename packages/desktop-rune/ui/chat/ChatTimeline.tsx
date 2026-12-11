@@ -746,7 +746,8 @@ export const ChatTimeline = memo(function ChatTimeline({
   const shownIdsRef = useRef(shownIds);
   useLayoutEffect(() => {
     shownIdsRef.current = shownIds;
-  }, [shownIds]);
+    rowVisibility.rows(shownIds);
+  }, [shownIds, rowVisibility]);
   const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   // The rows in view by element key, for a phone noting its place (`rowsInView`): the list's
   // children by index, as `onVisibleRows` counts them.

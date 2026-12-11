@@ -175,6 +175,7 @@
       },
       "inlineView": {
         "unfinished": "Widget ini tidak selesai.",
+        "didNotLoad": "Widget ini tidak dimuat.",
         "unavailable": "Widget tidak tersedia di sini.",
         "untitled": "Widget"
       },

@@ -205,6 +205,7 @@
       },
       "inlineView": {
         "unfinished": "لم تكتمل هذه الأداة.",
+        "didNotLoad": "لم يتم تحميل هذه الأداة.",
         "unavailable": "الأدوات غير متاحة هنا.",
         "untitled": "أداة"
       },

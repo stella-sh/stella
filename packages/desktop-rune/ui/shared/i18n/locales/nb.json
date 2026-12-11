@@ -181,6 +181,7 @@
       },
       "inlineView": {
         "unfinished": "Denne widgeten ble ikke ferdig.",
+        "didNotLoad": "Denne widgeten ble ikke lastet inn.",
         "unavailable": "Widgeter er ikke tilgjengelige her.",
         "untitled": "Widget"
       },

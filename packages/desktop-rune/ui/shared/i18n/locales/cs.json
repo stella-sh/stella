@@ -193,6 +193,7 @@
       },
       "inlineView": {
         "unfinished": "Tento widget se nedokončil.",
+        "didNotLoad": "Tento widget se nenačetl.",
         "unavailable": "Widgety tady nejsou k dispozici.",
         "untitled": "Widget"
       },

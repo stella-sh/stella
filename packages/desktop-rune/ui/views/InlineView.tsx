@@ -6,13 +6,13 @@
 // While the block is still streaming in or its run starts, empty space holds its place (at the size it last drew,
 // inline-view-memory.ts, with what it last drew when that is known); a block that never drew is left out of the reply
 // (never shown broken), and the rest of the reply stays as it is.
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { fitReplyView, isCompactView } from "@stella/views/layout";
 import type { ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, radius, SurfaceScope, useTokens } from "../theme";
-import { useChatRowNear, useChatRowVisible } from "../chat/row-visibility";
+import { ChatRowLastContext, useChatRowNear, useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
@@ -27,6 +27,8 @@ import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 const INLINE_MAX_H = 480;
 /** The space a block that never drew yet takes: about a compact widget's, so the bubble barely moves when it lands. */
 const PENDING_H = 96;
+/** How long a started block may go without drawing before it says so (with Try again) instead of holding blank space. */
+const UNDRAWN_MS = 10_000;
 /** An open fence that stops growing for this long isn't streaming any more: the reply ended inside it. */
 const STALLED_MS = 15_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
@@ -82,11 +84,14 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   // An inline view that mounts already offscreen defers starting its VM until it enters view once.
   const inViewport = useChatRowVisible();
   const near = useChatRowNear();
-  const shown = useRetainedSurfaceActive() && !useSurfaceCovered() && inViewport;
-  const [activated, setActivated] = useState(() => shown || views.snapshot(filePath) !== null);
+  const surfaceShown = useRetainedSurfaceActive() && !useSurfaceCovered();
+  const shown = surfaceShown && inViewport;
+  // The newest reply starts at once: it is where the person is looking, and its row counts as on screen only after the list reports it.
+  const newest = useContext(ChatRowLastContext) && surfaceShown;
+  const [activated, setActivated] = useState(() => shown || newest || views.snapshot(filePath) !== null);
   useEffect(() => {
-    if (shown && !activated) setActivated(true);
-  }, [shown, activated]);
+    if ((shown || newest) && !activated) setActivated(true);
+  }, [shown, newest, activated]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   const hold = useRef<ViewRelease | null>(null);
@@ -127,6 +132,19 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => (live ? views.dispatch(filePath, handler, value, opts) : undefined), [views, filePath, live]);
   const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
+  const waiting = activated && !snapshot?.tree && !snapshot?.html && !snapshot?.problem;
+  const [undrawn, setUndrawn] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setUndrawn(false);
+    if (!waiting) return;
+    const timer = setTimeout(() => setUndrawn(true), UNDRAWN_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, filePath, tries]);
+  const retry = useCallback(() => {
+    setTries((n) => n + 1);
+    restart();
+  }, [restart]);
   const subscribeCanvas = useCallback((canvasId: number, listener: (commands: unknown) => boolean) => views.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined), [views, filePath]);
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
@@ -162,6 +180,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken.
     if (problem) return null;
+    if (undrawn) return <InlineViewNote text={t("app.chat.inlineView.didNotLoad")} onRetry={retry} scope={scope} />;
     return <InlineViewHold h={rememberedHeight(filePath) ?? PENDING_H} />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};

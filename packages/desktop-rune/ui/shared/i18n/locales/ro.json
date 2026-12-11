@@ -187,6 +187,7 @@
       },
       "inlineView": {
         "unfinished": "Acest widget nu s-a terminat.",
+        "didNotLoad": "Acest widget nu s-a încărcat.",
         "unavailable": "Widgeturile nu sunt disponibile aici.",
         "untitled": "Widget"
       },

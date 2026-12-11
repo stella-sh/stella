@@ -181,6 +181,7 @@
       },
       "inlineView": {
         "unfinished": "यह विजेट पूरा नहीं हुआ।",
+        "didNotLoad": "यह विजेट लोड नहीं हुआ।",
         "unavailable": "विजेट यहाँ उपलब्ध नहीं हैं।",
         "untitled": "विजेट"
       },
