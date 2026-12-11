@@ -98,6 +98,7 @@ export const protectedFrom = (table: Map<number, Proc>) => {
 
 /** macOS: a process's environment as the kernel keeps it (KERN_PROCARGS2: argc, the executable's path, argv, then
  * the environment), readable for the user's own processes. Undefined when it can't be read. */
+let macArgs: Buffer | undefined;
 let macSysctl: ((mib: number, count: number, out: number, size: number, newp: null, newSize: number) => number) | undefined;
 const macEnviron = (pid: number): string[] | undefined => {
   if (!macSysctl) {
@@ -111,7 +112,8 @@ const macEnviron = (pid: number): string[] | undefined => {
   const CTL_KERN = 1;
   const KERN_PROCARGS2 = 49;
   const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
-  const buffer = Buffer.alloc(1 << 20); // ARG_MAX on macOS
+  macArgs ??= Buffer.allocUnsafe(1 << 20); // ARG_MAX on macOS, one buffer for every read
+  const buffer = macArgs;
   const size = new BigUint64Array([BigInt(buffer.length)]);
   if (macSysctl!(ptr(mib), 3, ptr(buffer), ptr(size), null, 0) !== 0) return undefined;
   const length = Number(size[0]);
