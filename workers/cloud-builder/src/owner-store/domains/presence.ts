@@ -85,12 +85,16 @@ const SURFACE_OF_SOURCE: Readonly<Record<string, UserPresence["surface"]>> = {
   placement: "desktop",
 };
 
-export const noteUserTurn = (
-  ctx: Pick<OwnerContext, "db" | "jobs">,
-  event: { turnKind: string; lane: string; source?: string; hidden?: boolean; createdAt: number },
-): void => {
-  if (event.turnKind !== "chat" || event.lane !== "chat" || event.hidden) return;
-  const surface = event.source ? SURFACE_OF_SOURCE[event.source] : undefined;
+type TurnStart = { turnKind: string; lane: string; source?: string; hidden?: boolean; createdAt: number };
+
+/** Where a turn the user started by sending a chat message came from; undefined for any other turn. */
+export const userTurnSurface = (event: TurnStart): UserPresence["surface"] | undefined =>
+  event.turnKind === "chat" && event.lane === "chat" && !event.hidden && event.source
+    ? SURFACE_OF_SOURCE[event.source]
+    : undefined;
+
+export const noteUserTurn = (ctx: Pick<OwnerContext, "db" | "jobs">, event: TurnStart): void => {
+  const surface = userTurnSurface(event);
   if (!surface) return;
   const current = readPresence(ctx.db);
   if (current && current.activeAt >= event.createdAt) return;

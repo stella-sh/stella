@@ -8,6 +8,7 @@ import { noteAlwaysOnActivity } from "./domains/always-on.js";
 import { noteMemoryActivity } from "./domains/memory-upkeep.js";
 import { followScheduledRuns } from "./domains/schedules.js";
 import { noteUserTurn } from "./domains/presence.js";
+import { noteRepeatedAskTurn } from "./domains/repeated-asks.js";
 import type { OwnerContext } from "./registry.js";
 
 const KIND_ORDER: Record<OwnerEvent["kind"], number> = {
@@ -41,6 +42,7 @@ export const applyOwnerEventsToStore = (
         applyConversationEvent(ctx, event);
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
         noteUserTurn(ctx, event);
+        noteRepeatedAskTurn(ctx, event);
         break;
       case "turn.event":
         applyAgentThreadEvent(db, event, effects, ctx.jobs);

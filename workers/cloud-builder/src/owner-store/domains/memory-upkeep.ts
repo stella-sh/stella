@@ -217,13 +217,14 @@ export const memoryChangedBytes = (baseline: Baseline, files: readonly MemoryFil
   return changed;
 };
 
-type Place = { kind: "device"; deviceId: string } | { kind: "cloud" };
+export type UpkeepPlace = { kind: "device"; deviceId: string } | { kind: "cloud" };
 
-const placeUpkeep = async (
+/** Where a routine upkeep task runs: the chat's computer when it can, else the cloud on the user's own plan. */
+export const placeUpkeep = async (
   ctx: OwnerContext,
   snapshot: Awaited<ReturnType<OwnerContext["host"]["snapshot"]>>,
   conversationId: string,
-): Promise<Place | { skipped: string }> => {
+): Promise<UpkeepPlace | { skipped: string }> => {
   const target = await ctx.host
     .agentReportTarget({ conversationId, ownerGeneration: snapshot.ownerGeneration })
     .catch(() => null);
@@ -239,7 +240,7 @@ const placeUpkeep = async (
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
 };
 
-const cloudUpkeepModel = async (ctx: OwnerContext, execution: CloudExecutionSelection): Promise<string | undefined> => {
+export const cloudUpkeepModel = async (ctx: OwnerContext, execution: CloudExecutionSelection): Promise<string | undefined> => {
   if (execution.engine === "anthropic") return `claude-code/${UPKEEP_MODELS["claude-code"]}:${UPKEEP_REASONING}`;
   if (execution.engine !== "chatgpt") return undefined;
   const wanted = UPKEEP_MODELS.chatgpt ?? execution.model;
