@@ -1,12 +1,12 @@
 name: Build Rune Engine
 
+# No push builds on the phone line (rune/mobile-p2p and the branches cut from it). Desktop engines ship only from
+# master; this line's desktop engine keeps older pins on purpose and no longer builds with this file's features
+# (`hermes`), so every push here failed. What gates this line is master's Build Rune Engine, dispatched by
+# scripts/engine-pin-gate.mjs on master with targets=phone (iOS simulator and Android builds with their links): the
+# gate only counts runs of master's workflow, and the automatic phone catch-up (scripts/rune-catch-up.mjs) lands only
+# when those are green.
 on:
-  push:
-    branches: ["master", "rune/**"]
-    paths:
-      - "packages/desktop-rune/**"
-      - "launcher/**"
-      - ".github/workflows/build-rune-engine.yml"
   workflow_dispatch:
     inputs:
       profile:
