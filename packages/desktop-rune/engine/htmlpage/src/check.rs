@@ -62,10 +62,15 @@ fn script_re() -> &'static Regex {
 }
 
 /// Scans a page's HTML; `js` says whether this build can run page scripts.
+///
+/// Only the page's own code is judged: the block Stella puts in ahead of it (`<script data-stella-view-bridge>`,
+/// which carries `window.stella` plus the view's data and saved values) is left out of the rules, so a word in the
+/// data (a base64 picture that happens to spell "gojs", a note that mentions WebGL) can't send the page to the WebView.
 pub fn scan(html: &str, js: bool) -> Verdict {
     let mut v = Verdict { scripts: script_re().is_match(html), ..Default::default() };
+    let code = without_view_bridge(html);
     for rule in rules() {
-        if rule.re.is_match(html) {
+        if rule.re.is_match(&code) {
             v.reasons.push(rule.why.to_owned());
         }
     }
@@ -74,3 +79,20 @@ pub fn scan(html: &str, js: bool) -> Verdict {
     }
     v
 }
+
+const BRIDGE_OPEN: &str = "<script data-stella-view-bridge>";
+
+/// The HTML without Stella's bridge block (the first `<script data-stella-view-bridge>` up to its `</script>`). Stella
+/// writes the tag in lowercase and its JSON escapes `<`, so the block's first `</script>` is its own end. A page that
+/// writes the marker itself only hides its own script from the check; that script still has to run natively.
+fn without_view_bridge(html: &str) -> std::borrow::Cow<'_, str> {
+    let Some(start) = html.find(BRIDGE_OPEN) else { return html.into() };
+    let body = start + BRIDGE_OPEN.len();
+    let Some(close) = html[body..].find("</script>") else { return html.into() };
+    let end = body + close + "</script>".len();
+    let mut out = String::with_capacity(html.len() - (end - start));
+    out.push_str(&html[..start]);
+    out.push_str(&html[end..]);
+    out.into()
+}
+
