@@ -259,32 +259,27 @@ const fnv1a = (text) => {
   return (hash >>> 0).toString(36);
 };
 
+// Only the completed ID can outlive a request. A shared in-flight fetch can
+// strand an entire isolate if the first visitor leaves before it resolves.
 let resolvedBuildId = null;
-let buildIdPromise = null;
 
 const getBuildId = async (env) => {
   if (resolvedBuildId) return resolvedBuildId;
   if (!env?.ASSETS) return null;
-  if (!buildIdPromise) {
-    buildIdPromise = env.ASSETS.fetch("http://assets.local/BUILD_ID")
-      .then(async (res) => {
-        if (!res.ok) {
-          await res.body?.cancel();
-          return null;
-        }
-        const id = (await res.text()).trim();
-        if (VALID_BUILD_ID.test(id)) {
-          resolvedBuildId = id;
-          return id;
-        }
-        return null;
-      })
-      .catch(() => null)
-      .finally(() => {
-        buildIdPromise = null;
-      });
+  try {
+    const response = await env.ASSETS.fetch("http://assets.local/BUILD_ID");
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const id = (await response.text()).trim();
+    if (!VALID_BUILD_ID.test(id)) return null;
+    resolvedBuildId = id;
+    return id;
+  } catch {
+    // Serve uncached; the next request can try again.
+    return null;
   }
-  return buildIdPromise;
 };
 
 const isExcludedEdgePath = (pathname) => {
