@@ -91,6 +91,7 @@ final class App {
       "platform": "ios",
       // `<video>` plays in Playback.swift (with Picture in Picture), not the engine's player.
       "appVideo": true,
+      "musicOverlap": true,
       "osVersion": UIDevice.current.systemVersion,
       "model": UIDevice.current.model,
       "deviceName": UIDevice.current.name,

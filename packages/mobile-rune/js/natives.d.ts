@@ -26,6 +26,8 @@ declare const __native: {
     userAgent?: string;
     /** iOS: the app plays `<video>` itself (ios/StellaRune/Playback.swift, with Picture in Picture), as Android always does; absent on binaries before it. */
     appVideo?: boolean;
+    /** The phone player can overlap Music's two decks; older binaries play one clip at a time. */
+    musicOverlap?: boolean;
     args: string[];
     env: Record<string, string>;
   };

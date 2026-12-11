@@ -26,7 +26,8 @@ import UIKit
 /// carries it on in Picture in Picture; the PiP window's restore asks the JS to open it again
 /// (`phone.media {kind: "pip"|"restore"}`).
 ///
-/// One clip plays at a time. The JS hears `phone.media` events: `state` (the player's state, when
+/// One clip plays at a time except Music's two decks during a handoff. The JS hears
+/// `phone.media` events: `state` (the player's state, when
 /// it changes and every half second while it plays), `ended`, `next`, `previous`, and `play` /
 /// `pause` when something outside the app (the lock screen, a call) changed it. Main thread.
 final class Playback: NSObject, AVPictureInPictureControllerDelegate {
@@ -41,6 +42,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     let output: AVPlayerItemVideoOutput?
     let owner: UInt64
     var video: Bool { output != nil }
+    var musicDeck = false
     var looping = false
     var now: [String: Any]?
     var observers: [NSKeyValueObservation] = []
@@ -173,7 +175,9 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     case "play": items[n].map(play)
     case "pause":
       guard let item = items[n] else { return }
-      pause(item)
+      // After an interruption the shared controls mirror the pause back for both
+      // decks. That is not a request to cancel iOS's eventual automatic resume.
+      if !item.musicDeck || !interrupted.contains(ObjectIdentifier(item)) { pause(item) }
       report(item)
     case "seek":
       guard let item = items[n] else { return }
@@ -185,6 +189,8 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       if m["on"] as? Bool == false { pip?.stopPictureInPicture() } else { pip?.startPictureInPicture() }
     case "release":
       guard let item = items[n], !item.released else { return }
+      // Music owns the handoff: a retired deck must not linger or be adopted by a replay.
+      if item.musicDeck { stop(item); return }
       item.released = true
       item.releaseGen += 1
       let gen = item.releaseGen
@@ -199,8 +205,9 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
   private func load(_ n: Int, _ m: [String: Any], video: Bool) {
     guard let src = m["src"] as? String, let url = Self.url(src) else { return }
     if let old = items[n] { stop(old) }
+    let musicDeck = !video && m["musicDeck"] as? Bool == true
     // The same clip's element came back (a remount): it keeps its player, and keeps playing.
-    if let kept = items.values.first(where: { $0.released && $0.src == src && $0.video == video }) {
+    if !musicDeck, let kept = items.values.first(where: { $0.released && $0.src == src && $0.video == video }) {
       items.removeValue(forKey: kept.n)
       if kept.video && kept.n != n {
         sme_video_clear(UInt32(kept.n), kept.owner)
@@ -231,6 +238,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     let player = AVPlayer(playerItem: playerItem)
     player.automaticallyWaitsToMinimizeStalling = true
     let item = Item(n: n, target: nil, src: src, player: player, output: output)
+    item.musicDeck = musicDeck
     items[n] = item
     if video { sme_video_claim(UInt32(n), item.owner) }
     apply(item, m)
@@ -302,6 +310,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       item.tokens.append(nc.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: playerItem, queue: .main) { [weak self, weak item] _ in
         guard let self, let item else { return }
         if item.looping {
+          guard item.wants else { return }
           item.player.seek(to: .zero)
           item.player.play()
           return
@@ -341,11 +350,14 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     // A recording or a live call owns the session: a clip never plays over it.
     if Mic.shared.isRecording || Mic.shared.isHeldForVoice {
       item.wants = false
-      report(item)
+      if item.musicDeck { event("pause", item) } else { report(item) }
       return
     }
     if Mic.shared.isSpeaking { _ = Speech.shared.handle(["cmd": "tts.stop"]) }
     for other in items.values where other !== item && !other.player.isMuted && (other.wants || other.advancing) {
+      // The incoming deck takes the controls, not the outgoing deck's sound. Only the
+      // current pair may overlap; a video, voice tile or other audio still stops both.
+      if item.musicDeck, other.musicDeck, item === current || other === current { continue }
       pause(other)
       event("pause", other)
     }
@@ -353,7 +365,8 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     item.wants = true
     item.acquired = true
     item.error = nil
-    currentRef = item
+    // The newer deck owns the controls even when resuming the pair in reverse order.
+    if !item.musicDeck || current?.musicDeck != true || item.owner > (current?.owner ?? 0) { currentRef = item }
     if item.video {
       pipAttach(item)
       pullFor(1)
@@ -372,7 +385,7 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
         item.player.seek(to: .zero)
       }
       item.player.play()
-      self.nowPlaying(item)
+      if item === self.current { self.nowPlaying(item) }
       self.report(item)
     }
   }
@@ -407,6 +420,18 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     item.player.pause()
   }
 
+  /// A system pause is for the whole song, not just the deck holding the controls.
+  private func remotePause(_ item: Item) {
+    if item.musicDeck {
+      for other in items.values where other !== item && other.musicDeck {
+        pause(other)
+        report(other)
+      }
+    }
+    pause(item)
+    event("pause", item)
+  }
+
   private func seek(_ item: Item, to time: Double) {
     item.player.seek(to: CMTime(seconds: max(0, time), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self, weak item] _ in
       DispatchQueue.main.async {
@@ -435,9 +460,14 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     item.player.replaceCurrentItem(with: nil)
     if items[item.n] === item { items.removeValue(forKey: item.n) }
     if item === current {
-      currentRef = nil
-      MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-      artworkKey = nil
+      // A cancelled handoff may leave the old deck playing.
+      currentRef = item.musicDeck ? items.values.first { $0.musicDeck && $0.wants } : nil
+      if let current {
+        nowPlaying(current)
+      } else {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        artworkKey = nil
+      }
       refreshCommands()
     }
     if !holdsSession { Mic.shared.mediaDone() }
@@ -536,23 +566,21 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
     c.playCommand.addTarget { [weak self] _ in
       guard let self, let item = self.current else { return .noActionableNowPlayingItem }
       self.play(item)
-      self.event("play", item)
+      if item.wants { self.event("play", item) }
       return .success
     }
     c.pauseCommand.addTarget { [weak self] _ in
       guard let self, let item = self.current else { return .noActionableNowPlayingItem }
-      self.pause(item)
-      self.event("pause", item)
+      self.remotePause(item)
       return .success
     }
     c.togglePlayPauseCommand.addTarget { [weak self] _ in
       guard let self, let item = self.current else { return .noActionableNowPlayingItem }
       if item.wants || item.advancing {
-        self.pause(item)
-        self.event("pause", item)
+        self.remotePause(item)
       } else {
         self.play(item)
-        self.event("play", item)
+        if item.wants { self.event("play", item) }
       }
       return .success
     }
@@ -729,13 +757,15 @@ final class Playback: NSObject, AVPictureInPictureControllerDelegate {
       }
       interrupted = Set(playing.map { ObjectIdentifier($0) })
     case .ended:
-      let resume = items.values.filter { interrupted.contains(ObjectIdentifier($0)) && !$0.released }
+      // Music's shared transport restarts both decks in order. Resume only its active
+      // deck here, never let dictionary iteration hand the lock screen to the old one.
+      let resume = items.values.filter { interrupted.contains(ObjectIdentifier($0)) && !$0.released && (!$0.musicDeck || $0 === current) }
       interrupted.removeAll()
       let options = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
       guard options.contains(.shouldResume) else { return }
       for item in resume {
         play(item)
-        event("play", item)
+        if item.wants { event("play", item) }
       }
     @unknown default:
       break

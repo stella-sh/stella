@@ -33,6 +33,7 @@
   },
   "files": [
     "../desktop-rune/host/build-env.d.ts",
+    "../desktop-rune/web/views/assets.d.ts",
     "../desktop-rune/ui/shared/types/desktop.d.ts",
     "js/natives.d.ts",
     "../desktop-rune/ui/rune.d.ts"

@@ -27,6 +27,8 @@ type Clip = {
   /** Which of the app's players has it: `playback` (sound) or `video` (Android's pictures). */
   cmd: "playback" | "video";
   target: string | null;
+  /** Only the Music player's own audio elements may overlap. */
+  musicDeck: boolean;
   src: string;
   sent: string;
   time: number;
@@ -67,11 +69,12 @@ function mount(n: number, p: any, cmd: Clip["cmd"] = "playback") {
   const src = typeof p.src === "string" && p.src ? p.src : null;
   if (!src) return;
   const s = settings(p);
-  const clip: Clip = { n, cmd, target: null, src, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
+  const musicDeck = __native.env.musicOverlap === true && cmd === "playback" && /^music-player-\d+$/.test(s.target ?? "");
+  const clip: Clip = { n, cmd, musicDeck, target: null, src, sent: JSON.stringify(s), time: 0, at: performance.now(), advancing: false, playing: Boolean(p.autoplay), duration: null, buffered: [], error: null, muted: s.muted, commanded: performance.now() };
   clips.set(n, clip);
   index(clip, s.target);
   if (clip.playing) arbitrate(clip, s.target);
-  phonePost({ cmd, op: "load", n, src, autoplay: Boolean(p.autoplay), ...s });
+  phonePost({ cmd, op: "load", n, src, musicDeck, autoplay: Boolean(p.autoplay), ...s });
 }
 
 function update(n: number, p: any, cmd: Clip["cmd"] = "playback") {
@@ -108,13 +111,15 @@ function snapshot(c: Clip): State {
 
 /**
  * `starting` plays now: every other audible clip pauses, and the rest of the phone hears of it
- * (phone-media.ts). A muted one takes nothing from anyone.
+ * (phone-media.ts). A muted one takes nothing from anyone. During a Music handoff the
+ * outgoing deck keeps playing until the UI retires it; the two still yield to anything else.
  */
 function arbitrate(starting: Clip | null, target: string | null) {
   if (starting?.muted) return;
   const now = performance.now();
   for (const other of clips.values()) {
     if (other === starting || other.muted || !other.playing) continue;
+    if (starting?.musicDeck && other.musicDeck && target !== other.target) continue;
     other.time = snapshot(other).time;
     other.at = now;
     other.playing = false;
@@ -181,6 +186,7 @@ export function installAudioHost() {
     if (e.error !== undefined) clip.error = e.error ?? null;
   });
   const media = stella.engine.media;
+  Object.assign(media, { musicOverlap: __native.env.musicOverlap === true });
   const play = media.play.bind(media);
   const pause = media.pause.bind(media);
   const seek = media.seek.bind(media);

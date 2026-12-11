@@ -167,6 +167,7 @@ object App : Engine.Callbacks {
       "caches" to appContext.cacheDir.path,
       "tmp" to File(appContext.cacheDir, "tmp").also { it.mkdirs() }.path,
       "platform" to "android",
+      "musicOverlap" to true,
       "osVersion" to Build.VERSION.RELEASE,
       "model" to Build.MODEL,
       "scale" to dm.density.toDouble(),
