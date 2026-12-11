@@ -5620,7 +5620,7 @@
     "change": {
       "open": "Modifier…",
       "placeholder": "Que faut-il changer ?",
-      "send": "Envoyer"
+      "send": "Demander une modification"
     },
     "takeover": {
       "takeOver": "Prendre la main",

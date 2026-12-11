@@ -5535,7 +5535,7 @@
     "change": {
       "open": "変更…",
       "placeholder": "何を変えますか？",
-      "send": "送信"
+      "send": "変更を依頼"
     },
     "takeover": {
       "takeOver": "操作を代わる",
