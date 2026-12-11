@@ -8,10 +8,11 @@ import { useRetainedSurfaceActive } from "../../../kit";
 import { useTokens, fixed } from "../../../theme";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { useTheme } from "@/context/theme-context";
 
-/** Local HTML documents open in the engine's own renderer unless STELLA_NATIVE_HTML=0. */
-const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
+/** Local HTML documents open in the engine's own renderer when it confines pages, unless STELLA_NATIVE_HTML=0. */
+const nativeHtmlPages = () => nativeHtmlAllowed();
 
 export type CanvasFrameSource = { src: string } | { html: string };
 
