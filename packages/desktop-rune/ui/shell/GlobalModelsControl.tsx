@@ -99,8 +99,11 @@ const CLOUD_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
 };
 const BADGE_SIZE = 9;
+/** At or below this window width the AI button drops its word and shows only the device icon. */
+export const MODELS_ICON_ONLY_MAX_W = 760;
 
-export function GlobalModelsControl({ visible = true }: { visible?: boolean; placement?: "footer" | "topbar" }) {
+/** `size="sm"`: the default top bar's slimmer AI button, matching the 28px icon buttons beside it. */
+export function GlobalModelsControl({ visible = true, size = "md" }: { visible?: boolean; placement?: "footer" | "topbar"; size?: "sm" | "md" }) {
   const t = useTokens();
   const tr = useT();
   const engineLabel = tr("shell.models.aiLabel");
@@ -108,7 +111,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   const modelPinned = useComposerModelPinned();
   const focus = useEngineOverlayFocus();
   const ready = useLazyReady(open && visible, AgentModelPicker);
-  const narrow = useViewport((w) => w <= 760);
+  const narrow = useViewport((w) => w <= MODELS_ICON_ONLY_MAX_W);
   const panelW = useViewport((w) => Math.min(380, w * 0.92), open);
   const panelH = useViewport((_, h) => Math.min(475, h * 0.8), open);
   const conversationId = useUiState().state.conversationId;
@@ -279,6 +282,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
             slot="topbar.button"
             about={{ id: "work-models-button" }}
             variant="ghost"
+            size={size}
             icon={deviceIcon}
             label={tr("shell.models.buttonLabel", { ai: engineLabel, model: modelLabel, device: deviceLabel })}
             title={tr("shell.models.buttonTitle", { model: modelLabel, device: deviceLabel })}

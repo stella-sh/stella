@@ -1,13 +1,9 @@
-import { Surface } from "../looks/seams";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icons, MenuItem, withStroke, type IconData } from "../kit";
-import { useTokens } from "../theme";
-import { chromeGlass, GlassSheen } from "./glass";
-import { GroupIcon } from "./topbar/chrome";
+import { TOPBAR_CIRCLE, TopBarCircle } from "./topbar/capsule";
 
 const MAXIMIZE_STATE_SYNC_DELAY_MS = 50;
-const BUTTON_SIZE = 32;
 
 const WINDOW_MENU_ICON: IconData = {
   name: "shell/window-menu",
@@ -17,8 +13,6 @@ const WINDOW_MENU_ICON: IconData = {
 
 export function WindowControls({ align = "start" }: { align?: "start" | "end"; useWindowsIcons?: boolean }) {
   const t = useT();
-  const tk = useTokens();
-  const m = chromeGlass(tk).controls;
   const [open, setOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -45,40 +39,20 @@ export function WindowControls({ align = "start" }: { align?: "start" | "end"; u
       onOpenChange={handleOpenChange}
       side="bottom"
       align={align}
-      sideOffset={-BUTTON_SIZE}
+      sideOffset={-TOPBAR_CIRCLE}
       replace
       minW={164}
       returnFocus={false}
       trigger={(trigger) => (
-        <Surface slot="topbar.capsule" as="box" variant="window"
+        <TopBarCircle
           id={trigger.id}
-          role="button"
+          icon={WINDOW_MENU_ICON}
           label={t("shell.windowControls.label")}
           title={t("shell.windowControls.title")}
-          titleSide="bottom"
-          focusable
-          noWindowDrag
-          w={BUTTON_SIZE}
-          h={BUTTON_SIZE}
-          center
-          shrink={false}
-          radius={BUTTON_SIZE / 2}
-          fx={m.fx}
-          fill={m.fill}
-          border={m.border}
-          shadows={m.shadows}
-          hoverGroup
-          focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: BUTTON_SIZE / 2 }}
+          active={open}
+          expanded={open}
           onPress={trigger.toggle}
-        >
-          <GlassSheen radius={BUTTON_SIZE / 2} />
-          <GroupIcon
-            icon={WINDOW_MENU_ICON}
-            size={15}
-            color={open ? tk.c.textStrong : tk.c.textBase}
-            hoverColor={tk.c.textStrong}
-          />
-        </Surface>
+        />
       )}
     >
       <MenuItem

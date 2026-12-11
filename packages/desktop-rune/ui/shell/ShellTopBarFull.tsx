@@ -1,66 +1,53 @@
-import { Surface, useLook } from "../looks/seams";
-import { memo, type ReactNode } from "react";
+import { useLook } from "../looks/seams";
+import { memo } from "react";
 import { getPlatform } from "@/platform/desktop/platform";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { SHELL_TOPBAR_HEIGHT } from "./metrics";
 import { ShellTopBarUpdatePill } from "./ShellTopBarUpdatePill";
-import { GlobalModelsControl } from "./GlobalModelsControl";
+import { GlobalModelsControl, MODELS_ICON_ONLY_MAX_W } from "./GlobalModelsControl";
+import { useViewport } from "../kit/viewport";
 import { ShellTopBarAccount } from "./sidebar/ShellTopBarAccount";
 import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
-import { chromeGlass, GlassSheen } from "./glass";
-import { layer, useTokens } from "../theme";
-import type { BoxProps } from "../../host/rune-jsx/props";
+import { TOPBAR_CAPSULE_PAD, TopBarCapsule } from "./topbar/capsule";
+import { layer } from "../theme";
 
-const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-const CAPSULE_PAD = 3;
-// The end pill's two ghost Buttons sit ~30px apart glyph to glyph (14px padding each side + 2px gap); the start pill's
-// 28px icon circles carry only 6px each, so its gap makes up the rest and the Bell–Clock spacing matches.
-const START_CAPSULE_GAP = 14;
+// Icon circles (28px, glyph inset 6px) sit 14px apart so glyphs land ~26px apart; the worded AI button carries 12px
+// of its own padding, so it sits 8px from the bell to keep the same rhythm (icon-only, it is another circle).
+const ICON_GAP = 14;
+const AI_GAP = 8;
 
-function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
-  const m = chromeGlass(useTokens()).controls;
-  return (
-    <Surface slot="topbar.capsule" as="row" variant={variant} h={CAPSULE_H} radius={CAPSULE_H / 2} align="center" windowDrag {...props} fx={m.fx} fill={m.fill} border={m.border} shadows={m.shadows}>
-      <GlassSheen radius={CAPSULE_H / 2} />
-      {children}
-    </Surface>
-  );
-}
-
-const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
+/** The start edge: the account as one round glass button (signed out: settings + Sign in), then the update offer. */
+const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
+  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
+  const signedOut = !hasConnectedAccount && !sessionIsLoading;
   return (
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      <Capsule variant="start" px={CAPSULE_PAD} gap={START_CAPSULE_GAP}>
-        <NotificationBell align="start" />
-        <TopBarScheduleControl align="start" />
-      </Capsule>
+      {signedOut ? <SettingsMenuButton round /> : null}
+      <ShellTopBarAccount compact onSignIn={onSignIn} />
       <ShellTopBarUpdatePill />
     </row>
   );
 });
 
-const TopBarRightControls = memo(function TopBarRightControls({
-  isMac,
-  onSignIn,
-}: {
-  isMac: boolean;
-  onSignIn?: () => void;
-}) {
-  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
+/** The end edge: schedule, notifications and AI in one capsule, then (off macOS) the window menu. */
+const TopBarRightControls = memo(function TopBarRightControls({ isMac }: { isMac: boolean }) {
+  const aiIconOnly = useViewport((w) => w <= MODELS_ICON_ONLY_MAX_W);
   return (
     <row gap={8} align="center" h="full">
-      <Capsule variant="end" px={CAPSULE_PAD} gap={2}>
-        <GlobalModelsControl placement="topbar" />
-        <ShellTopBarAccount onSignIn={onSignIn} />
-        {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
-      </Capsule>
+      <TopBarCapsule variant="end" px={TOPBAR_CAPSULE_PAD} gap={aiIconOnly ? ICON_GAP : AI_GAP}>
+        <row gap={ICON_GAP} align="center" windowDrag>
+          <TopBarScheduleControl align="end" />
+          <NotificationBell align="end" />
+        </row>
+        <GlobalModelsControl placement="topbar" size="sm" />
+      </TopBarCapsule>
       {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
     </row>
   );
@@ -81,9 +68,9 @@ const ArrangedTopBar = memo(function ArrangedTopBar({
   return (
     <row id="shell-topbar-full" raise={layer.chrome} {...frame}>
       {arrange({
-        start: <TopBarLeftControls isMac={isMac} />,
+        start: <TopBarLeftControls isMac={isMac} onSignIn={onSignIn} />,
         center: <ShellTopBarStellaBubble />,
-        end: <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />,
+        end: <TopBarRightControls isMac={isMac} />,
         controls: {
           notifications: <NotificationBell align="start" />,
           schedule: <TopBarScheduleControl align="start" />,
@@ -121,13 +108,13 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       {/* The sides split the room equally but never below their controls: in a narrow window the
           Stella bubble moves off-centre instead of a side running over it. */}
       <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} windowDrag>
-        <TopBarLeftControls isMac={isMac} />
+        <TopBarLeftControls isMac={isMac} onSignIn={onSignIn} />
       </row>
       <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
         <ShellTopBarStellaBubble />
       </row>
       <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
-        <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />
+        <TopBarRightControls isMac={isMac} />
       </row>
     </row>
   );
