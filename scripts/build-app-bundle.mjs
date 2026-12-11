@@ -541,6 +541,10 @@ try {
   }
   const checkStarted = performance.now();
   const checkEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("STELLA_") && !key.startsWith("VITE_")));
+  // The runtime spawns its worker with `bun` from PATH, as an installed Stella does with the launcher's Bun on PATH:
+  // put this Bun (the pinned one running the build) first, since a CI runner has none on PATH.
+  const pathKey = Object.keys(checkEnv).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+  checkEnv[pathKey] = [path.dirname(process.execPath), checkEnv[pathKey]].filter(Boolean).join(path.delimiter);
   const checked = spawnSync(process.execPath, [path.join(fresh, "packages", "runtime", "headless", "start-check.ts"), "--no-aot", "--timeout", "180"], {
     cwd: fresh,
     encoding: "utf8",
