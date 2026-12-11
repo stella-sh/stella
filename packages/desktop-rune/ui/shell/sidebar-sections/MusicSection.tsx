@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { MUSIC_GENRES, type MusicGenre } from "@/features/music/genres";
 import { MusicField, type MusicClock } from "@/features/music/MusicField";
 import { music, syncMusicLibrary, useMusic, type MusicProblem, type MusicSong } from "@/features/music/music-store";
@@ -8,15 +8,13 @@ import { useT } from "@/shared/i18n";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useReducedMotion } from "@/shared/lib/interface-preferences";
-import { useMediaSession } from "@/shell/media-session";
+import { MusicAudio, playerId } from "@/features/music/MusicAudio";
+import { GenreCover } from "@/features/music/GenreCover";
 import type { SurfacePointer } from "../../../host/rune-jsx/props";
-import { Button, Icon, IconButton, Icons, TextField, useRetainedSurfaceActive, useSurfaceCovered, type IconData } from "../../kit";
-import { derive, mixOklch, useTokens, fontSize, radius } from "../../theme";
+import { Button, ButtonSpinner, Icon, IconButton, Icons, TextField, useRetainedSurfaceActive, useSurfaceCovered, type IconData } from "../../kit";
+import { derive, mix, mixOklch, useTokens, fontSize, radius } from "../../theme";
 
 const TNUM = "'tnum' 1";
-const FIELD_H = 200;
-/** The phone's field is shorter, so the steering field sits whole above the tab bar on a phone's first screen instead of cut through by it. */
-const PHONE_FIELD_H = 140;
 const POLL_MS = 250;
 const SIDEBAR_MIN_W = 700;
 const SIDEBAR_W = 264;
@@ -28,6 +26,12 @@ const SKIP_ICON: IconData = {
   body: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5.6v12.8c0 .8.9 1.3 1.6.9l9-6.4a1.1 1.1 0 0 0 0-1.8l-9-6.4C6.9 4.3 6 4.8 6 5.6ZM19 5v14"></path></g>',
 };
 
+const PREVIOUS_ICON: IconData = {
+  name: "stella/SkipBack",
+  view: 24,
+  body: '<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5.6v12.8c0 .8-.9 1.3-1.6.9l-9-6.4a1.1 1.1 0 0 1 0-1.8l9-6.4C17.1 4.3 18 4.8 18 5.6ZM5 5v14"></path></g>',
+};
+
 const useMusicLook = () =>
   derive(useTokens(), "music:section", (k) => ({
     strong: k.c.textStrong,
@@ -35,6 +39,7 @@ const useMusicLook = () =>
     weak: k.c.textWeak,
     field: mixOklch(k.c.textStrong, 78, "transparent"),
     ground: k.c.background,
+    paper: mix(k.c.textStrong, k.dark ? 17 : 10, k.c.background),
     track: mixOklch(k.c.textBase, 14, "transparent"),
     chipOn: mixOklch(k.c.foreground, 9, "transparent"),
     chipHover: mixOklch(k.c.foreground, 5, "transparent"),
@@ -56,17 +61,12 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   const shown = retained && active && !covered && documentVisible;
   const reducedMotion = useReducedMotion();
   const clock = useRef<MusicClock>({ time: 0, at: 0, playing: false });
-  const [time, setTime] = useState(0);
-  const [width, setWidth] = useState(0);
-  const [playerDuration, setPlayerDuration] = useState(0);
+  const [position, setPosition] = useState({ deck: 0, time: 0, duration: 0 });
+  const [{ w: width, h: height }, setSize] = useState({ w: 0, h: 0 });
   const { hasConnectedAccount } = useAuthSessionState();
   const current = state.current;
-  const audioId = current ? `music-player-${current.id}` : null;
-
-  // Each time Music comes on screen, and on a sign-in while it shows: songs made elsewhere join the library.
-  useEffect(() => {
-    if (active && hasConnectedAccount) syncMusicLibrary();
-  }, [active, hasConnectedAccount]);
+  const deck = state.deck;
+  const audioId = current ? playerId(deck) : null;
 
   useEffect(() => {
     if (active && hasConnectedAccount) syncMusicLibrary();
@@ -75,8 +75,6 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   useEffect(() => {
     if (!audioId || !current) return;
     clock.current = { time: 0, at: performance.now(), playing: false };
-    setTime(0);
-    setPlayerDuration(0);
     let stopped = false;
     let endedOnce = false;
     const tick = async () => {
@@ -84,12 +82,12 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
         const s = await stella.engine.media.state(audioId);
         if (stopped) return;
         clock.current = { time: s.time, at: performance.now(), playing: s.playing };
-        setTime(s.time);
-        if (s.duration && s.duration > 0) setPlayerDuration(s.duration);
-        music.progress(s.time, s.duration && s.duration > 0 ? s.duration : (current.duration ?? 0), s.playing);
+        const duration = s.duration && s.duration > 0 ? s.duration : (current.duration ?? 0);
+        setPosition((prev) => prev.deck === deck && prev.time === s.time && prev.duration === duration ? prev : { deck, time: s.time, duration });
+        music.progress(deck, s.time, duration, s.playing);
         if (!endedOnce && s.error) {
           endedOnce = true;
-          music.playbackFailed();
+          music.playbackFailed(deck);
         }
       } catch {
         // The player is still loading.
@@ -101,34 +99,20 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
       stopped = true;
       clearInterval(timer);
     };
-  }, [audioId, current]);
+  }, [audioId, current, deck]);
 
-  useEffect(() => {
-    if (!audioId) return;
-    const media = stella.engine.media;
-    void (state.playing ? media.play(audioId) : media.pause(audioId)).catch(() => undefined);
-  }, [audioId, state.playing]);
-
-  const ended = useCallback(() => music.ended(), []);
-  const next = useCallback(() => music.skip(), []);
-  const paused = useCallback(() => music.followPlayer(false), []);
-  const resumed = useCallback(() => music.followPlayer(true), []);
-  useMediaSession(audioId, { onEnded: ended, onNext: next, onPause: paused, onPlay: resumed });
-  const nowPlaying = current
-    ? { title: current.steer ? `${t(`music.genres.${current.genre}`)} · ${current.steer}` : t(`music.genres.${current.genre}`), artist: "Stella Music", album: t(`music.genres.${current.genre}`) }
-    : undefined;
-
-  const duration = current?.duration ?? playerDuration;
+  const time = position.deck === deck ? position.time : 0;
+  const duration = position.deck === deck ? position.duration : current?.duration ?? 0;
 
   const seek = useCallback(
     (seconds: number) => {
       if (!audioId) return;
       const to = Math.max(0, duration > 0 ? Math.min(duration - 1, seconds) : seconds);
       clock.current = { time: to, at: performance.now(), playing: clock.current.playing };
-      setTime(to);
+      setPosition({ deck, time: to, duration });
       void stella.engine.media.seek(audioId, to).catch(() => undefined);
     },
-    [audioId, duration],
+    [audioId, deck, duration],
   );
 
   const toggle = useCallback(() => {
@@ -136,34 +120,29 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
     music.toggle();
   }, [duration, seek, state.playing, time]);
 
-  const loaded = current?.src !== undefined;
-  const canSkip = current !== null && (state.station !== null || nextInLibrary(state.library, current.id) !== null);
   const sidebar = !onOpenLibrary && width >= SIDEBAR_MIN_W;
-  const stationOn = state.genre !== null && state.station === state.genre && state.problem === null;
-
-  const player = (
-    <col w="full" maxW={680} selfAlign="center" px={28} pt={16} pb={40} gap={24}>
-      <col w="full" gap={18}>
-        <MusicField
-          envelope={current ? current.envelope ?? null : undefined}
-          clock={clock}
-          live={shown && !reducedMotion}
-          playing={state.playing}
-          color={look.field}
-          ground={look.ground}
-          height={onOpenLibrary ? PHONE_FIELD_H : FIELD_H}
-        />
-        <row w="full" align="start" gap={16}>
-          <NowPlaying song={current} genre={state.genre} making={state.next?.state === "making"} waiting={state.advanceWhenReady} problem={state.problem} />
-          {state.genre && !stationOn ? <StartButton genre={state.genre} /> : null}
-        </row>
-        {/* Drawn before a song too (empty), so nothing below moves when one arrives. */}
-        <Timeline time={current ? time : 0} duration={current ? duration : 0} onSeek={seek} />
-        <Transport loaded={loaded} playing={state.playing} canSkip={canSkip} onToggle={toggle} />
-        {state.problem ? <ProblemRow problem={state.problem} /> : null}
-      </col>
-      <GenrePicker selected={state.genre} />
-      {/* Only while Music shows: on the phone the field is a native view, which would stay on screen over other pages. */}
+  const panel = width - (sidebar ? SIDEBAR_W : 0);
+  const compact = !!onOpenLibrary || panel < 460;
+  // Keep the entire genre grid in view above the transport in the standard
+  // desktop window. Use the same measurements before and after the first tap.
+  const short = !onOpenLibrary && height > 0 && height < 660;
+  const fieldHeight = short ? Math.max(119, Math.min(190, height - 408)) : compact ? 130 : 190;
+  const gutter = compact ? 18 : 28;
+  const waiting = state.advanceWhenReady && state.next?.state === "making";
+  const showBar = !!(current || waiting || state.problem || state.opening);
+  const content = (
+    <col w="full" maxW={680} selfAlign="center" px={gutter} pt={compact || short ? 0 : 12} pb={short ? 14 : 24} gap={compact || short ? 16 : 24}>
+      <MusicField
+        envelope={current ? current.envelope ?? null : undefined}
+        clock={clock}
+        live={shown && !reducedMotion}
+        playing={state.playing}
+        color={look.field}
+        ground={look.ground}
+        height={fieldHeight}
+      />
+      <GenrePicker short={short} selected={state.station} width={Math.min(680, panel) - 2 * gutter} />
+      {/* The phone mounts a native field; don't leave it floating over other pages. */}
       {active ? <SteerField steer={state.steer} /> : null}
       {onOpenLibrary ? (
         <LibraryEntry count={state.library.length} onPress={onOpenLibrary} />
@@ -179,7 +158,7 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
   );
 
   return (
-    <row id="music-section" grow={1} minH={0} w="full" onSize={(size) => setWidth(size.w)}>
+    <row id="music-section" grow={1} minH={0} w="full" onSize={setSize}>
       {sidebar ? (
         <col id="music-library" w={SIDEBAR_W} shrink={false} h="full" borderSides={[0, 1, 0, 0]} border={look.rule}>
           <text size={fontSize.base} weight={600} color={look.weak} px={20} pt={20} pb={8}>
@@ -190,53 +169,60 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
           </col>
         </col>
       ) : null}
-      <col grow={1} minW={0} minH={0} h="full" scrollY>
-        {player}
+      <col grow={1} minW={0} minH={0} h="full">
+        <col id="music-browse" grow={1} minH={0} w="full" scrollY>
+          {content}
+        </col>
+        {showBar ? (
+          <col id="music-player" shrink={false} w="full" borderSides={[1, 0, 0, 0]} border={look.rule}>
+            <col w="full" maxW={680} selfAlign="center" px={gutter} pt={12} pb={compact || short ? 12 : 18} gap={12}>
+              {state.problem ? <ProblemRow problem={state.problem} /> : null}
+              {current || waiting || state.opening ? (
+                <NowPlaying song={current} genre={state.genre} waiting={waiting} opening={!!state.opening} />
+              ) : null}
+              {current ? (
+                <Timeline key={deck} time={time} duration={duration} onSeek={seek}>
+                  <Transport playing={state.playing} waiting={waiting} canGoBack={!!state.back.length && !state.incoming && !state.opening}
+                    canSkip={music.canSkip() && !state.opening && !state.incoming} onToggle={toggle} />
+                </Timeline>
+              ) : null}
+            </col>
+          </col>
+        ) : null}
       </col>
-      {current?.src ? <audio key={current.id} id={audioId!} src={current.src} autoplay={state.playing} nowPlaying={nowPlaying} w={0} h={0} /> : null}
+      <MusicAudio state={state} phone={!!onOpenLibrary} />
     </row>
   );
 }
 
-const nextInLibrary = (library: MusicSong[], id: string): MusicSong | null => {
-  const index = library.findIndex((song) => song.id === id);
-  return index >= 0 ? (library[index + 1] ?? null) : null;
-};
-
 const genreLabel = (t: ReturnType<typeof useT>, genre: MusicGenre) => t(`music.genres.${genre}`);
 
-const NowPlaying = memo(function NowPlaying({ song, genre, making, waiting, problem }: { song: MusicSong | null; genre: MusicGenre | null; making: boolean; waiting: boolean; problem: MusicProblem | null }) {
+const NowPlaying = memo(function NowPlaying({ song, genre, waiting, opening }: {
+  song: MusicSong | null; genre: MusicGenre | null; waiting: boolean; opening: boolean;
+}) {
   const t = useT();
   const look = useMusicLook();
   const title = song ? genreLabel(t, song.genre) : genre ? genreLabel(t, genre) : t("music.title");
-  const line = problem
-    ? null
-    : !song
-      ? making
-        ? waiting
-          ? t("music.makingNext")
-          : t("music.makingFirst")
-        : genre
-          ? null
-          : t("music.pickGenre")
-      : waiting && making
-        ? t("music.makingNext")
-        : song.steer || null;
+  const status = opening ? t("common.loading") : waiting ? t(song ? "music.makingNext" : "music.makingFirst") : null;
+  const line = status ?? song?.steer;
   return (
-    <col grow={1} minW={0} minH={56} gap={4}>
+    <row w="full" align="center" gap={12}>
       <text id="music-now-title" size={fontSize["3xl"]} weight={650} lineHeight={32} tracking={-0.3} color={look.strong} truncate>
         {title}
       </text>
       {line ? (
-        <text id="music-now-line" size={fontSize.md} lineHeight={20} color={look.weak} truncate role="status">
-          {line}
-        </text>
+        <row grow={1} minW={0} gap={8} align="center" justify={status ? "end" : "start"}>
+          {status && !song ? <ButtonSpinner size={15} color={look.base} /> : null}
+          <text id="music-now-line" size={fontSize.md} lineHeight={20} color={status ? look.base : look.weak} truncate role="status">
+            {line}
+          </text>
+        </row>
       ) : null}
-    </col>
+    </row>
   );
 });
 
-const Timeline = memo(function Timeline({ time, duration, onSeek }: { time: number; duration: number; onSeek: (seconds: number) => void }) {
+const Timeline = memo(function Timeline({ time, duration, onSeek, children }: { children: ReactNode; time: number; duration: number; onSeek: (seconds: number) => void }) {
   const t = useT();
   const look = useMusicLook();
   const trackW = useRef(0);
@@ -289,7 +275,7 @@ const Timeline = memo(function Timeline({ time, duration, onSeek }: { time: numb
           <box absolute={{ left: 0, top: 0, bottom: 0 }} w={`${progress * 100}%`} radius={radius.xs} fill={look.strong} instant />
           {seekable ? (
             <box
-              absolute={{ left: 0, top: lifted ? -4 : -4 }}
+              absolute={{ left: 0, top: lifted ? -4 : -5 }}
               x={progress * trackW.current - 6}
               w={12}
               h={12}
@@ -327,24 +313,24 @@ const Timeline = memo(function Timeline({ time, duration, onSeek }: { time: numb
           />
         ) : null}
       </box>
-      <row w="full" justify="between">
-        <text size={fontSize.sm} features={TNUM} color={look.weak}>{clockTime(shownTime)}</text>
-        <text size={fontSize.sm} features={TNUM} color={look.weak}>{seekable ? clockTime(duration) : ""}</text>
+      <row w="full" justify="between" align="center">
+        <text grow={1} size={fontSize.sm} features={TNUM} color={look.weak}>{clockTime(shownTime)}</text>
+        {children}
+        <text grow={1} textAlign="end" size={fontSize.sm} features={TNUM} color={look.weak}>{seekable ? clockTime(duration) : ""}</text>
       </row>
     </col>
   );
 });
 
-const Transport = memo(function Transport({ loaded, playing, canSkip, onToggle }: { loaded: boolean; playing: boolean; canSkip: boolean; onToggle: () => void }) {
+const Transport = memo(function Transport({ playing, waiting, canSkip, canGoBack, onToggle }: {
+  playing: boolean; waiting: boolean; canSkip: boolean; canGoBack: boolean; onToggle: () => void;
+}) {
   const t = useT();
-  const skip = useCallback(() => music.skip(), []);
-  const pause = playing && loaded;
   return (
-    <row w="full" justify="center" align="center" gap={18}>
-      {/* Balances the skip button, so play sits in the middle. */}
-      <box w={32} h={32} />
-      <IconButton id="music-play" variant="primary" size="xl" diameter={56} icon={pause ? Icons.stella.Pause : Icons.stella.Play} label={pause ? t("music.pause") : t("music.play")} disabled={!loaded} onPress={onToggle} />
-      <IconButton id="music-skip" variant="subtle" size="lg" icon={SKIP_ICON} label={t("music.skip")} disabled={!canSkip} onPress={skip} />
+    <row justify="center" align="center" gap={12}>
+      <IconButton id="music-previous" variant="ghost" size="xl" icon={PREVIOUS_ICON} label={t("music.previous")} disabled={!canGoBack} onPress={music.previous} />
+      <IconButton id="music-play" variant="primary" size="xl" diameter={52} icon={playing ? Icons.stella.Pause : Icons.stella.Play} label={playing ? t("music.pause") : t("music.play")} onPress={onToggle} />
+      <IconButton id="music-skip" variant="ghost" size="xl" icon={SKIP_ICON} label={waiting ? t("music.makingNext") : t("music.skip")} busy={waiting} disabled={!waiting && !canSkip} onPress={music.skip} />
     </row>
   );
 });
@@ -376,24 +362,39 @@ function ProblemRow({ problem }: { problem: MusicProblem }) {
   );
 }
 
-const GenrePicker = memo(function GenrePicker({ selected }: { selected: MusicGenre | null }) {
+const GenrePicker = memo(function GenrePicker({ selected, width, short }: { selected: MusicGenre | null; width: number; short: boolean }) {
   const t = useT();
   const look = useMusicLook();
+  const columns = width >= 560 ? 4 : width >= 342 ? 3 : 2;
+  const small = width / columns < 135;
+  const [hovered, setHovered] = useState<MusicGenre | null>(null);
   return (
-    <col w="full" gap={12}>
-      <text size={fontSize.base} weight={600} color={look.weak}>
-        {t("music.genresHeading")}
+    <col id="music-genres" w="full" gap={short ? 4 : 6} focusGroup>
+      <text size={fontSize.xl} lineHeight={24} weight={650} tracking={-0.2} color={look.strong}>
+        {t("music.pickGenre")}
       </text>
-      <row id="music-genres" w="full" wrap gap={6} rowGap={6} focusGroup>
-        {MUSIC_GENRES.map((genre) => {
-          const on = genre === selected;
-          return (
-            <Button key={genre} id={`music-genre-${genre}`} variant={on ? "secondary" : "ghost"} selected={on} onPress={() => music.choose(genre)}>
-              {genreLabel(t, genre)}
-            </Button>
-          );
-        })}
-      </row>
+      {Array.from({ length: MUSIC_GENRES.length / columns }, (_, row) => (
+        <row key={row} w="full" gap={4}>
+          {MUSIC_GENRES.slice(row * columns, (row + 1) * columns).map((genre) => {
+            const on = selected === genre;
+            return (
+              <row key={genre} id={`music-genre-${genre}`} role="button" label={genreLabel(t, genre)} selected={on} focusable
+                grow={1} minW={0} h={small || short ? 44 : 50} radius={radius.md} px={small ? 5 : 8} gap={small ? 6 : 10} align="center"
+                fill={on ? look.chipOn : undefined} hover={on ? undefined : look.chipHover} press={look.chipOn} pressScale={0.97}
+                onHover={(inside) => setHovered(inside ? genre : null)}
+                onPress={() => {
+                  void stella.engine.blur?.().catch(() => undefined);
+                  music.choose(genre);
+                }}>
+                <GenreCover genre={genre} size={small ? 28 : short ? 32 : 34} ink={look.strong} paper={look.paper} preview={hovered === genre} />
+                <text size={small ? fontSize.base : fontSize.md} weight={on ? 650 : 550} color={look.strong} truncate>
+                  {genreLabel(t, genre)}
+                </text>
+              </row>
+            );
+          })}
+        </row>
+      ))}
     </col>
   );
 });
@@ -408,27 +409,8 @@ const SteerField = memo(function SteerField({ steer }: { steer: string }) {
   }, []);
   return (
     <col id="music-steer" w="full">
-      <TextField id="music-steer-input" value={value} label={t("music.steerLabel")} placeholder={t("music.steerPlaceholder")} onValueChange={edit} onSubmit={(text) => music.steer(text)} />
+      <TextField id="music-steer-input" value={value} label={t("music.steerLabel")} placeholder={t("music.steerPlaceholder")} onValueChange={edit} maxLength={300} onSubmit={(text) => music.steer(text)} />
     </col>
-  );
-});
-
-const StartButton = memo(function StartButton({ genre }: { genre: MusicGenre }) {
-  const t = useT();
-  return (
-    <row shrink={false}>
-      <Button
-        id="music-start"
-        variant="primary"
-        size="lg"
-        onPress={() => {
-          void stella.engine.blur?.().catch(() => undefined);
-          music.start();
-        }}
-      >
-        {t("music.start", { genre: genreLabel(t, genre) })}
-      </Button>
-    </row>
   );
 });
 
