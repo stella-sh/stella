@@ -83,7 +83,9 @@ function useInviteHost(available: boolean, profile: "loading" | "none" | "ready"
     });
   }, []);
   useEffect(() => {
-    if (profile !== "ready") shown.current = null;
+    // Answered (pending cleared) or no profile yet: forget what was shown, so the same link opened again shows its page again.
+    if (profile !== "ready" || !invite) shown.current = null;
+    if (!invite) nudged.current = null;
     if (!invite || !available) return;
     if (profile === "none" && nudged.current !== invite) {
       nudged.current = invite;
