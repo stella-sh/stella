@@ -32,6 +32,7 @@ import {
   consumePendingShare,
   subscribePendingShare,
 } from "../../../src/lib/pending-share";
+import { subscribeNextStep } from "../../../src/lib/next-step";
 import {
   clearPendingComposerDraft,
   peekPendingComposerDraft,
@@ -345,6 +346,10 @@ function ChatSurface(props: {
     applyShare();
     return subscribePendingShare(applyShare);
   }, [addAttachments, setDraft]);
+
+  // A reply's next step (its ```next block's button) is sent as the person's own message.
+  const sendNextStepPrompt = thread.sendPrompt;
+  useEffect(() => subscribeNextStep((text) => void sendNextStepPrompt?.(text)), [sendNextStepPrompt]);
 
   const [handoffDraft] = useState(peekPendingComposerDraft);
   const sendRef = useRef(thread.send);
