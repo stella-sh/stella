@@ -11,7 +11,7 @@ import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { Button, DropdownMenu, IconButton, Icons, MenuItem, MenuSeparator } from "../../kit";
 
-const ACCOUNT_ICON = Icons.stella.Settings;
+const ACCOUNT_ICON = Icons.stella.User;
 import { useTokens } from "../../theme";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
@@ -47,7 +47,7 @@ const PILL_BUTTON = { size: "sm", padX: 6, iconSize: 16 } as const;
 
 /**
  * `align`: which edge of the button its menu lines up with ("start" when the button sits at the bar's start edge).
- * `iconOnly`: the default bar's account control: a plain settings glyph like the icons beside it (signed out: a compact Sign in).
+ * `iconOnly`: the default bar's account control: a plain person glyph like the icons beside it (signed out: a compact Sign in).
  */
 export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }: { onSignIn?: () => void; align?: "start" | "end"; iconOnly?: boolean }) => {
   const sizing = iconOnly ? PILL_BUTTON : {};

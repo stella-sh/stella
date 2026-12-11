@@ -10,26 +10,32 @@ import { GlobalModelsControl } from "./GlobalModelsControl";
 import { ShellTopBarAccount } from "./sidebar/ShellTopBarAccount";
 import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
+import { TopBarCapsule } from "./topbar/capsule";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
 import { layer } from "../theme";
 
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-// The bar's own controls are plain icon buttons (28px, 16px glyphs, 4px apart) with no chrome of their own: the Stella
-// bubble in the centre is the one glass object, AI is the one worded control (it carries the model), and Account is the
-// settings gear. Window controls sit on the platform's side.
+// One liquid-glass pill per side; inside, every control is a plain 28px icon button with a 16px line glyph (AI adds its
+// word), the window menu included, sitting flush with 6px pill ends, so glyphs land 12px apart and 12px from each pill's edge on both sides. The
+// Stella bubble in the centre carries Stella's own switches.
+const PILL_PAD = 6;
+
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
+  const win = isMac && HAS_WINDOW_CONTROLS;
   return (
-    <row gap={4} align="center" h="full">
-      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" bare /> : null}
-      <NotificationBell align="start" />
-      <TopBarScheduleControl align="start" />
-      <ShellTopBarUpdatePill />
+    <row gap={8} align="center" h="full">
+      <TopBarCapsule variant="start" px={PILL_PAD}>
+        {win ? <WindowControls align="start" bare /> : null}
+        <NotificationBell align="start" />
+        <TopBarScheduleControl align="start" />
+        <ShellTopBarUpdatePill />
+      </TopBarCapsule>
     </row>
   );
 });
 
-/** Signed in: the account's initial. Signed out: Sign in, then settings. */
+/** Signed in: the person glyph. Signed out: Sign in, then settings. */
 function AccountControls({ onSignIn }: { onSignIn?: () => void }) {
   const { hasConnectedAccount, isLoading } = useAuthSessionState();
   if (!hasConnectedAccount && isLoading) return null;
@@ -42,11 +48,14 @@ function AccountControls({ onSignIn }: { onSignIn?: () => void }) {
 }
 
 const TopBarRightControls = memo(function TopBarRightControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
+  const win = !isMac && HAS_WINDOW_CONTROLS;
   return (
-    <row gap={4} align="center" h="full">
-      <GlobalModelsControl placement="topbar" look="word" />
-      <AccountControls onSignIn={onSignIn} />
-      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" bare /> : null}
+    <row gap={8} align="center" h="full">
+      <TopBarCapsule variant="end" px={PILL_PAD}>
+        <GlobalModelsControl placement="topbar" look="word" />
+        <AccountControls onSignIn={onSignIn} />
+        {win ? <WindowControls align="end" bare /> : null}
+      </TopBarCapsule>
     </row>
   );
 });
