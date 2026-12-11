@@ -20,7 +20,7 @@ import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/de
 import { launchEnv } from "../../../host/services/ui-env.ts";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { endChildScope, newChildScope, noteChild, runInChildScope, type ChildScope } from "@stella/node-shared/app-source/child-scope.js";
+import { endChildScope, newChildScope, noteChild, runInChildScope, unscoped, type ChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import type { AppReleasePublicKey } from "@stella/contracts/app-release";
 import {
   classifyPrepareError,
@@ -620,8 +620,10 @@ export class UpdatePreparer {
     this.work = options.work;
     this.legacyScratch = options.legacyScratch ?? null;
     this.log = options.log;
-    this.onPrepared = options.onPrepared;
-    this.onProgress = options.onProgress ?? (() => undefined);
+    // Both call back into app-source (a refresh, which can wake the auto-taker and start an apply) from inside a job's
+    // child scope: they run outside it, so nothing they set going belongs to the job or ends with it.
+    this.onPrepared = unscoped(options.onPrepared);
+    this.onProgress = unscoped(options.onProgress ?? (() => undefined));
     this.model = options.model ?? (() => null);
     this.ledger = new PrepareLedger(options.ledger ?? `${options.root}-ledger.json`, options.policy ?? DEFAULT_PREPARE_POLICY, options.log);
     this.releaseKeys = options.releaseKeys ?? (() => []);
