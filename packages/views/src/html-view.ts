@@ -243,7 +243,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     });
   }
 
-  if (!native || framed) {
+  // Presses: the engine's own page reports real input itself (and the frame ignores these from it); a WebView (desktop,
+  // phones) or the web's iframe hears of them only from here, as messages carrying the nonce only this script knows.
+  {
     toHost({ type: "stella:view-hello", nonce: nonce });
     var pressed = function (event) {
       if (!event.isTrusted) return;
