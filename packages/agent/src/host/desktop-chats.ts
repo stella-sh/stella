@@ -150,6 +150,7 @@ import { BunSqliteDatabase, openBunSqliteStorage } from "../storage/bun-sqlite.t
 import { scrubAgentThreads, scrubFound } from "../storage/agent-thread-scrub.ts";
 import { takeWriterLock } from "../storage/writer-lock.ts";
 import { historyIndexes } from "../storage/history-index.ts";
+import { storeCopies } from "../storage/format-guard.ts";
 import type { StellaPlacement } from "../stella/placement.ts";
 import { desktopAgentsHost, desktopEnvironments } from "./desktop-agents.ts";
 import { desktopExecution, type DesktopBrain, type DesktopDevices, type DesktopExecution } from "./desktop-execution.ts";
@@ -4657,6 +4658,26 @@ export function desktopChats(options: DesktopChatsOptions) {
           reopened.watchers += watchers;
           const stream = await attach(conversationId, reopened);
           options.emit({ conversationId, events: eventsForClients([stream.snapshot]) });
+        }
+      }
+      // Snapshots and set-aside copies of these stores (format-guard.ts) may hold the same threads: scrub them too.
+      for (const name of names) {
+        for (const copy of await storeCopies(path.join(directory, name))) {
+          try {
+            const raw = new Database(copy);
+            try {
+              raw.exec("PRAGMA busy_timeout = 5000");
+              raw.exec("PRAGMA secure_delete = ON");
+              const scrub = await scrubAgentThreads(new BunSqliteDatabase(raw), isTarget);
+              for (const threadId of scrub.threads) threads.add(threadId);
+              if (scrubFound(scrub)) raw.exec("VACUUM");
+              raw.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+            } finally {
+              raw.close();
+            }
+          } catch (error) {
+            options.report(error);
+          }
         }
       }
       const index = await threadIndex();

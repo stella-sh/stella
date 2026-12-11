@@ -49,6 +49,7 @@ import {
   migrateLocalMemoryLayout,
 } from "./memory-layout-local.js";
 import { memoryMergePrompt, readMergedFile, type MemoryMerge } from "./memory-merge-prompt.js";
+import { watchProbation } from "@stella/node-shared/storage-formats/probation.js";
 import {
   planMemorySync,
   type MemorySyncAction,
@@ -672,6 +673,18 @@ export class MemorySyncService {
   }
 
   private layoutCurrent = false;
+  private layoutHeldLogged = false;
+  private stopProbationWatch: (() => void) | null = null;
+
+  /** A layout move held by storage probation runs once the rollback target moves on (it watches the ref). */
+  private watchLayoutProbation(): void {
+    if (this.stopProbationWatch || this.disposed) return;
+    this.stopProbationWatch = watchProbation(() => {
+      if (this.disposed || this.layoutCurrent) return;
+      this.layoutHeldLogged = false;
+      void this.migrateSignedOutLayout();
+    });
+  }
 
   async migrateSignedOutLayout(): Promise<void> {
     if (this.layoutCurrent || !this.options.signedOut?.() || this.options.memoryEnabled?.() === false) return;
@@ -690,6 +703,12 @@ export class MemorySyncService {
     try {
       const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
       if (outcome.status === "busy") return;
+      if (outcome.status === "held") {
+        if (!this.layoutHeldLogged) this.log("memory_layout.held", { why: outcome.detail });
+        this.layoutHeldLogged = true;
+        this.watchLayoutProbation();
+        return;
+      }
       this.layoutCurrent = !("moved" in outcome) || outcome.moved.length === 0;
       if (outcome.status === "migrated" || outcome.status === "recovered") {
         this.log(`memory_layout.${outcome.status}`, {
@@ -790,6 +809,8 @@ export class MemorySyncService {
 
   dispose(): void {
     this.disposed = true;
+    this.stopProbationWatch?.();
+    this.stopProbationWatch = null;
     for (const call of this.calls.values()) call.abort.abort();
     this.stop();
     this.client?.value.dispose();
@@ -1016,6 +1037,10 @@ export class MemorySyncService {
       state.files[MAIN_MEMORY_RELATIVE_PATH]?.local !== local.get(MAIN_MEMORY_RELATIVE_PATH)
     ) {
       const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      if (outcome.status === "held" && !this.layoutHeldLogged) {
+        this.layoutHeldLogged = true;
+        this.log("memory_layout.held", { why: outcome.detail });
+      }
       if (outcome.status === "migrated" || outcome.status === "recovered") {
         this.log(`memory_layout.${outcome.status}`, {
           writes: outcome.writes,

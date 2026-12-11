@@ -47,3 +47,13 @@ export function piLiveWayBack(supportedLiveVersion: number): { pending: string; 
     statements: [`UPDATE document_revisions SET version = ${supportedLiveVersion} WHERE version = ${PI_LIVE_RETRY_FROM} AND document_id IN (${PI_LIVE_DOCUMENTS})`],
   };
 }
+/**
+ * Document kinds whose newer versions only add what older readers ignore, so a store written by this build can carry
+ * them labelled with an older version (`oldest` up to the current one) and that older build reads it as its own. While
+ * the launcher's rollback target reads only an older version, writes of these kinds are labelled with it (storage
+ * probation, format-guard.ts). A kind whose newer version changes or drops something old readers read does not
+ * belong here: it needs a release that reads it before one that writes it.
+ */
+export const PI_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = {
+  "pi.live": { oldest: PI_LIVE_RETRY_FROM - 1 },
+};

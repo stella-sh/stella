@@ -47,7 +47,8 @@ import {
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
 import { CURRENT_SQLITE_SCHEMA_VERSION, SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
-import { snapshotBeforePiUpgrade, stepBackPiSchema } from "./pi-snapshot.ts";
+import { stepBackPiSchema } from "./pi-snapshot.ts";
+import { documentCaps, guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise } from "./format-guard.ts";
 import { takeWriterLock } from "./writer-lock.ts";
 
 const WAL_AUTO_CHECKPOINT_PAGES = 1_000;
@@ -1275,10 +1276,12 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
   await mkdir(dirname(path), { recursive: true });
   const release = await takeWriterLock(path);
   try {
-    await snapshotBeforePiUpgrade(path);
     if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from a newer pi-durable's storage`);
+    await restoreReadableStore(path).catch((error) => console.warn(`[storage-formats] ${path}: restore check failed: ${String(error)}`));
+    const caps = documentCaps(await probationForOpen());
+    await snapshotBeforeRaise(path, caps).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
     try {
-      return await BunSqliteThreadStorage.open(path, release);
+      return guardStorage(await BunSqliteThreadStorage.open(path, release), caps);
     } catch {
       const database = await openInThread(path);
       const close = database.close.bind(database);
@@ -1288,7 +1291,7 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
       if (row?.user_version !== CURRENT_SQLITE_SCHEMA_VERSION) {
         await database.exec(`PRAGMA user_version = ${CURRENT_SQLITE_SCHEMA_VERSION}`);
       }
-      return storage;
+      return guardStorage(storage, caps);
     }
   } catch (error) {
     release();
