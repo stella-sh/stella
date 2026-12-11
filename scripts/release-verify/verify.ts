@@ -653,14 +653,21 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
     log,
     next: [
       // a fixed release after one that was pulled (the aged install comes back to the line on it)
-      { name: `${c.release}.1`, n: String(major + 1), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (rv ${c.release}.1)"`) },
+      { name: `${c.release}.1`, n: String(major + 1), edit: (tree) => {
+        editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (rv ${c.release}.1)"`)(tree);
+        // a label the window draws as text (the composer's placeholder isn't in its element tree)
+        editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"music": "Music"`, `"music": "Music (rv ${c.release}.1)"`)(tree);
+      } },
       // main and runtime: a restart (an install still starting its checkout moves onto the release's slot here)
       { name: `${c.release}.2`, n: String(major + 2), edit: (tree) => {
         appendFile("packages/desktop-rune/main/app-paths.ts", `\nexport const RV_REHEARSAL_MAIN_MARK = "${c.release}.2";\n`)(tree);
         appendFile("packages/runtime/kernel/shared/runtime-bytecode.ts", `\nexport const RV_REHEARSAL_RUNTIME_MARK = "${c.release}.2";\n`)(tree);
       } },
       // interface only: swapped into the open window, slot to slot
-      { name: `${c.release}.3`, n: String(major + 3), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.3)"`) },
+      { name: `${c.release}.3`, n: String(major + 3), edit: (tree) => {
+        editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.3)"`)(tree);
+        editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"music": "Music (rv ${c.release}.1)"`, `"music": "Music (rv ${c.release}.3)"`)(tree);
+      } },
     ],
   });
   let generation = Date.now();
@@ -939,7 +946,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const relaunched3 = /asked to be started again/.test(inst.logSince(from));
     run.check(/ui-swap/.test(applied3.join(" ")) && !relaunched3 && inst.slots()?.activePath === `releases/${r3.commit}`, `${r3.name}: swapped in`, `${p3.secs.toFixed(0)}s after the start${p3.tapped ? ` (tapped ${p3.tapped})` : ""}: ${applied3.map((x) => x.slice(25, 220)).join(" | ")}; no restart; slots.json releases/${r3.commit.slice(0, 12)}`, `applied: ${applied3.join(" | ") || "none"}; restart: ${relaunched3}; slots.json ${JSON.stringify(inst.slots())}`);
     await sleep(3000);
-    run.check(await inst.shows(`rv ${c.release}.3`), `${r3.name}: the window shows it`, `"Do anything (rv ${c.release}.3)" on screen without a restart`);
+    run.check(await inst.shows(`rv ${c.release}.3`), `${r3.name}: the window shows it`, `"Music (rv ${c.release}.3)" (a catalog label) on screen without a restart`);
     await bootAndTurn(run, inst, `${r3.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from });
     run.kept(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
     const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
