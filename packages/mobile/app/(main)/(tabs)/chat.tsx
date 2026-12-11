@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { Text } from "../../../src/components/Text";
-import { useIsFocused } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { authClient } from "../../../src/lib/auth-client";
 import {
   followDesktopDeviceIdSuccession,
@@ -94,6 +94,16 @@ export default function ChatScreen() {
 
 function SignedInChatScreen() {
   const authority = useCloudConversationAuthority();
+  // The chat needs an account. Signed out (a new install after onboarding, or after signing out),
+  // sign-in comes first instead of a chat that waits forever; a prompt typed during onboarding
+  // stays held and is sent once signed in.
+  const session = authClient.useSession();
+  const signedOut = !session.isPending && !session.data?.user;
+  const router = useRouter();
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (signedOut && focused) router.replace("/login");
+  }, [signedOut, focused, router]);
   return (
     <View style={[mainContentStyles.content, chatContentStyle]}>
       {authority.status !== "ready" ? (
