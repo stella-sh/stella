@@ -276,10 +276,13 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
             if !slots::slot_ok(&dest) {
                 util::remove_tree(&dest);
             }
-            if install::stage_release(ctx, p).is_ok() {
-                write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
-                log!("recovery: rung 5: starting a fresh copy of the published release {}", short(&p.commit));
-                return Ok(());
+            match install::stage_release(ctx, p) {
+                Ok(_) => {
+                    write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
+                    log!("recovery: rung 5: starting a fresh copy of the published release {}", short(&p.commit));
+                    return Ok(());
+                }
+                Err(e) => log!("recovery: rung 5: a fresh copy of {} couldn't be staged: {e}", short(&p.commit)),
             }
         }
     }

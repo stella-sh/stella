@@ -17,9 +17,10 @@ import { durableWrite } from "./release-signature.js";
  * knownGood is the last version seen to start; a version that doesn't start is left for it. Paths are
  * relative to installRoot and are only ever "app" or "releases/<commit>".
  *
- * Writers: under <installRoot>/slots.json.lock (a directory made with mkdir; one older than 60 s was left by
- * a writer that died and is moved aside), read, change, then write durably (exclusive temp file, fsync,
- * rename, directory fsync). Readers never lock: the rename makes every read see a whole file.
+ * Writers: under <installRoot>/slots.json.lock (a directory made with mkdir, holding an "owner" file with the
+ * writer's pid; one whose owner is gone, or older than 60 s, was left by a writer that died and is moved aside),
+ * read, change, then write durably (exclusive temp file, fsync, rename, directory fsync); the temp files a writer
+ * that died left are removed by the next one. Readers never lock: the rename makes every read see a whole file.
  */
 
 export const SLOTS_FILE = "slots.json";
@@ -138,30 +139,75 @@ const writeSlots = async (installRoot: string, state: ReleaseSlotsState) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const pidAlive = (pid: number) => {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return errorCode(error) === "EPERM";
+  }
+};
+
+
+/** The file in the lock directory that names its writer ("<pid>\n"), so a writer that died is seen at once. */
+const LOCK_OWNER = "owner";
+
+/** The pid that holds the lock at dir, or null when it names none (a writer from before owners, or one cut short). */
+const lockOwnerOf = async (dir: string): Promise<number | null> => {
+  const text = await fs.readFile(path.join(dir, LOCK_OWNER), "utf8").catch(() => null);
+  const pid = text === null ? Number.NaN : Number(text.trim());
+  return Number.isSafeInteger(pid) && pid > 0 ? pid : null;
+};
+
+/**
+ * Temp files of slots.json writes that a writer which died left beside it (this file's "slots.json.<pid>.<hex>.tmp"
+ * and the supervisor's ".slots.json.tmp-<pid>-<ms>"). Called under the lock, so no live writer is between its write
+ * and its rename; a temp of a pid that is still alive is left anyway.
+ */
+const sweepDeadTemps = async (installRoot: string) => {
+  const names = await fs.readdir(installRoot).catch(() => [] as string[]);
+  for (const name of names) {
+    const found = /^slots\.json\.(\d+)\.[0-9a-f]+\.tmp$/.exec(name) ?? /^\.slots\.json\.tmp-(\d+)-\d+$/.exec(name);
+    if (found && Number(found[1]) !== process.pid && !pidAlive(Number(found[1]))) await fs.rm(path.join(installRoot, name), { force: true }).catch(() => undefined);
+  }
+};
+
 const takeSlotsLock = async (installRoot: string): Promise<() => Promise<void>> => {
   const dir = `${slotsFileOf(installRoot)}.lock`;
+  const owner = path.join(dir, LOCK_OWNER);
   const deadline = performance.now() + LOCK_WAIT_MS;
   for (;;) {
     try {
       await fs.mkdir(dir);
+      await fs.writeFile(owner, `${process.pid}\n`).catch(() => undefined);
+      await sweepDeadTemps(installRoot);
       return async () => {
+        await fs.rm(owner, { force: true }).catch(() => undefined);
         await fs.rmdir(dir).catch(() => undefined);
       };
     } catch (error) {
       if (errorCode(error) !== "EEXIST") throw error;
     }
     const stat = await fs.stat(dir).catch(() => null);
-    if (stat && Date.now() - stat.mtimeMs > LOCK_STALE_MS) {
+    const holder = stat ? await lockOwnerOf(dir) : null;
+    // A writer that died holds it no longer: its lock goes at once when it named itself, else after 60 s.
+    const dead = holder !== null && holder !== process.pid && !pidAlive(holder);
+    if (stat && (dead || Date.now() - stat.mtimeMs > LOCK_STALE_MS)) {
       // Moved aside before removing, so two waiters can't both break it and then both take it.
       const aside = `${dir}.stale-${process.pid}-${Date.now()}`;
-      if (await fs.rename(dir, aside).then(() => true, () => false)) await fs.rmdir(aside).catch(() => undefined);
+      if (await fs.rename(dir, aside).then(() => true, () => false)) {
+        // Between the look and the move another waiter may have broken it and taken it anew: that lock goes back.
+        const moved = await lockOwnerOf(aside);
+        if (dead && moved !== holder && moved !== null && pidAlive(moved) && (await fs.rename(aside, dir).then(() => true, () => false))) continue;
+        await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
+      }
       continue;
     }
     if (performance.now() >= deadline) throw new ReleaseSlotsError(`${dir} is held by another writer`);
     await sleep(LOCK_POLL_MS);
   }
 };
-
 // One writer at a time inside this process too (mkdir alone would make a second caller here wait on itself).
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -318,19 +364,10 @@ export const exitCustomModeToSlot = async (options: { installRoot: string; commi
   );
 };
 
-const pidAlive = (pid: number) => {
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return errorCode(error) === "EPERM";
-  }
-};
-
 const realOrResolved = async (file: string) => fs.realpath(file).catch(() => path.resolve(file));
 
-export type PruneResult = { removed: string[]; kept: string[]; skipped?: string };
+/** failed: what could not be removed (still on disk: a file in it is held or protected); the next prune tries again. */
+export type PruneResult = { removed: string[]; kept: string[]; failed: Array<{ name: string; error: string }>; skipped?: string };
 
 /**
  * Removes release slots nothing can start any more: every releases/<commit> other than the active, last-known-good
@@ -345,7 +382,7 @@ export const pruneUnusedReleaseSlots = async (options: {
 }): Promise<PruneResult> => {
   const { installRoot, runningAppDir } = options;
   const read = await readReleaseSlots(installRoot);
-  if (read.kind !== "ok") return { removed: [], kept: [], skipped: read.kind === "absent" ? "no slots.json" : `slots.json: ${read.detail}` };
+  if (read.kind !== "ok") return { removed: [], kept: [], failed: [], skipped: read.kind === "absent" ? "no slots.json" : `slots.json: ${read.detail}` };
   const state = read.state;
   const releases = releasesDirOf(installRoot);
   const protectedPaths = new Set<string>(
@@ -356,13 +393,22 @@ export const pruneUnusedReleaseSlots = async (options: {
   const names = await fs.readdir(releases).catch(() => [] as string[]);
   const removed: string[] = [];
   const kept: string[] = [];
+  const failed: PruneResult["failed"] = [];
+  const remove = (name: string, full: string) =>
+    fs.rm(full, { recursive: true, force: true }).then(
+      () => {
+        removed.push(name);
+      },
+      (error: unknown) => {
+        failed.push({ name, error: errorCode(error) ?? (error instanceof Error ? error.message : String(error)) });
+      },
+    );
   for (const name of names) {
     const full = path.join(releases, name);
     const staging = /^\.(?:staging|trash|download)-.*?-(\d+)(?:\..*)?$/.exec(name);
     if (staging) {
       if (!pidAlive(Number(staging[1])) || Number(staging[1]) === process.pid && name.startsWith(".trash-")) {
-        await fs.rm(full, { recursive: true, force: true }).catch(() => undefined);
-        removed.push(name);
+        await remove(name, full);
       } else {
         kept.push(name);
       }
@@ -385,8 +431,8 @@ export const pruneUnusedReleaseSlots = async (options: {
       kept.push(name);
       continue;
     }
-    await fs.rm(trash, { recursive: true, force: true }).catch(() => undefined);
-    removed.push(name);
+    // A slot that can't be removed whole stays aside as .trash-<commit>-<pid>, never taken for a release again.
+    await remove(name, trash);
   }
-  return { removed, kept };
+  return { removed, kept, failed };
 };

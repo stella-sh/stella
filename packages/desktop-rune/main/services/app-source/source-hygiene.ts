@@ -153,7 +153,7 @@ export const sha256OfFile = async (file: string): Promise<string> => {
 
 export class DownloadError extends Error {
   constructor(
-    readonly why: "untrusted-url" | "http" | "size" | "digest" | "aborted",
+    readonly why: "untrusted-url" | "http" | "size" | "digest" | "aborted" | "disk",
     message: string,
   ) {
     super(message);
@@ -213,7 +213,16 @@ export const downloadVerified = async (options: {
       }
       const appending = have > 0 && response.status === 206;
       if (appending) resumed = true;
-      const handle = await fs.open(partial, appending ? "a" : "w");
+      // A full (or read-only) disk is not a bad connection: trying again only fills it again.
+      const diskError = (error: unknown) => {
+        const code = (error as NodeJS.ErrnoException | null)?.code;
+        return code === "ENOSPC" || code === "EDQUOT" || code === "EROFS"
+          ? new DownloadError("disk", `${code === "EROFS" ? "the disk is read-only" : "there is no space left on the disk"} (${code}) for ${url}`)
+          : null;
+      };
+      const handle = await fs.open(partial, appending ? "a" : "w").catch((error: unknown) => {
+        throw diskError(error) ?? error;
+      });
       let written = appending ? have : 0;
       try {
         for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
@@ -223,6 +232,8 @@ export const downloadVerified = async (options: {
         }
       } catch (error) {
         if (error instanceof DownloadError) throw error;
+        const disk = diskError(error);
+        if (disk) throw disk;
         lastProblem = error instanceof Error ? error.message : String(error);
         log?.("app-source.download-interrupted", { url, at: written, attempt });
         continue;

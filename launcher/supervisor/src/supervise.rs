@@ -232,7 +232,12 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
 }
 
 fn promote_known_good(ctx: &Ctx, launch: &Launch) {
-    let r = crate::slots::update(&ctx.paths, |cur| {
+    // Already the known-good version (or no longer the active one): nothing to write, so no writers' lock to wait on.
+    let settled = match crate::slots::read(&ctx.paths) {
+        crate::slots::Read::Ok(s) => s.active != launch.commit || (s.known_good.as_deref() == Some(&s.active) && s.known_good_path.as_deref() == Some(&s.active_path)),
+        _ => false,
+    };
+    let r = if settled { Ok(None) } else { crate::slots::update(&ctx.paths, |cur| {
         let Some(mut s) = cur else { return Ok(None) };
         if s.active != launch.commit {
             return Ok(None);
@@ -243,7 +248,7 @@ fn promote_known_good(ctx: &Ctx, launch: &Launch) {
         s.known_good = Some(s.active.clone());
         s.known_good_path = Some(s.active_path.clone());
         Ok(Some(s))
-    });
+    }) };
     match r {
         Ok(_) => log!("supervisor: {}s stable with ready; knownGood = {} ({})", ctx.opts.stable_seconds as i64, short(&launch.commit), launch.rel),
         Err(e) => log!("supervisor: could not mark known-good: {e}"),
