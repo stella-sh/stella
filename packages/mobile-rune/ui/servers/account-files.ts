@@ -1,6 +1,6 @@
 // What the Files tab lists and shows from this phone itself: generated pictures (and their
-// prompts), media jobs' saved results, pages, chat artifacts, saved outputs, Drive thumbnails and
-// chat cards' pictures. They are kept on the phone, not in the account, so they go whenever the
+// prompts), media jobs' saved results, pages, chat artifacts, saved outputs, Drive thumbnails,
+// chat cards' pictures and the responses the app's HTTP cache kept (js/http-cache.ts). They are kept on the phone, not in the account, so they go whenever the
 // account does: on leaving a server, on sign-out, and when another account signs in.
 //
 // Work for the account can still be under way when it goes (a media job's file downloading, a
@@ -11,6 +11,7 @@
 // account's token, and once it is answered the folders are swept of anything one committed before.
 import { forgetMediaOutputs } from "../../js/media-outputs";
 import { forgetChatEvidence, sweepChatEvidence } from "../../js/chat-evidence";
+import { forgetHttpCache } from "../../js/http-cache";
 import { retireDeviceFiles, deviceFilesToken } from "../../../desktop-rune/ui/features/workspace-display/device-files-generation";
 import { forgetGeneratedMediaItems } from "../../../desktop-rune/ui/shell/display/payload-to-tab-spec";
 import { forgetCanvasHtmlItems } from "../../../desktop-rune/ui/shell/display/canvas-tab/canvas-items";
@@ -31,6 +32,7 @@ export const forgetAccountFiles = (): void => {
   forgetFileThumbnails();
   forgetViewerPictures();
   forgetChatEvidence();
+  forgetHttpCache();
   void phoneRequest("media.retire", { token: leaving }).then(
     () => {
       sweepFileThumbnails();
