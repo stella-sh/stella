@@ -3893,8 +3893,11 @@ export class AppSourceService {
     this.versionReady = null;
     this.versionConflicts = null;
     this.autoVersion = null;
+    // While the channel offers a finished release on the plain path, that is what Update takes (applyUpstream): building
+    // the same release here by git, packages and a build would only spend the computer's time on every release.
+    const plainOffered = this.plainUpdater && (await this.onPlainPath()) ? this.plainUpdater.offered() : null;
     const version =
-      upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
+      !plainOffered && upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
     let preparing: AppSourcePreparing | null = null;
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
