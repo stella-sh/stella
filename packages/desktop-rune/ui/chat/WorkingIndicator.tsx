@@ -2,7 +2,7 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { StellaCharacter } from "../kit/StellaCharacter";
+import { PHONE_MARK_LAYER_OPACITY, StellaCharacter } from "../kit/StellaCharacter";
 import {
   getWorkingIndicatorCharacterState,
   getWorkingIndicatorDisplayStatus,
@@ -138,7 +138,7 @@ export function WorkingIndicator({
       maxW="full"
       minW={0}
     >
-      <box w={mark} h={pill ? mark : surface.line} center shrink={false}>
+      <box w={mark} h={pill ? mark : surface.line} center shrink={false} {...(onPhone() ? { opacity: PHONE_MARK_LAYER_OPACITY } : {})}>
         <StellaCharacter size={mark} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
       </box>
       {dotsOnly ? null : (

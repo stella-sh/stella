@@ -43,6 +43,16 @@ const resolveVar = (value: string, vars: Record<string, string>) =>
  */
 const PHONE_MARK_FPS = 1000 / STATUS_STEP_MS;
 
+/**
+ * The phone's working marks (top pill, chat indicator) sit in a box with this opacity: just under
+ * 1, it draws the mark as a layer of its own and looks the same. The 1.2.0 binary's Rune redraws
+ * small damaged regions (a stepping mark) through subtargets that keep the image atlas pages
+ * there were when they last bound, so a sprite sheet placed on a page added later drew blank
+ * there and the mark blinked; a layer binds the pages it draws. Rune aa2af4ebd fixes the
+ * subtargets: remove this once 1.2.0 is no longer served.
+ */
+export const PHONE_MARK_LAYER_OPACITY = 0.999;
+
 const spins = new Map<string, Loop | null>();
 /** A spinner's turn in steps of `stepMs`, all on the same beat. */
 function steppedSpin(period: number, stepMs: number): Loop | null {
