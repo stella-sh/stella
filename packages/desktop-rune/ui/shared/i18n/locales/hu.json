@@ -28,7 +28,7 @@
       "helperTooBig": "Ez az alkalmazás egyszerre legfeljebb {mb} MB-ot küldhet a számítógépének.",
       "tabApps": "Appok",
       "addToApps": "Hozzáadás az appokhoz",
-      "hideView": "Elrejtés",
+      "deleteView": "Törlés",
       "allAppsAndViews": "Összes app és nézet",
       "addedToApps": "Hozzáadva az appokhoz",
       "movedToViews": "Áthelyezve a nézetekhez",
@@ -5027,7 +5027,13 @@
         "retention": "{days} napig megmarad, utána végleg törlődik",
         "loadFailed": "Nem sikerült betölteni a Nemrég törölteket",
         "emptyStateTitle": "Nincs itt semmi",
-        "emptyStateBody": "A Stella Drive-ból törölt fájlok itt várnak, mielőtt végleg eltűnnek."
+        "emptyStateBody": "A Stella Drive-ból törölt fájlok itt várnak, mielőtt végleg eltűnnek.",
+        "viewsHeading": "Appok és nézetek",
+        "viewsKept": "Addig maradnak, amíg nem törlöd őket",
+        "viewDeleteConfirmBody": "Véglegesen eltűnik az appjaid és nézeteid közül, és nem állítható vissza.",
+        "emptyConfirmBodyAll": "Minden, ami itt van, véglegesen törlődik, és nem állítható vissza.",
+        "kindApp": "App",
+        "kindView": "Nézet"
       },
       "viewer": {
         "delete": "Törlés",

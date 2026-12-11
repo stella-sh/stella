@@ -28,7 +28,7 @@
       "helperTooBig": "האפליקציה הזו יכולה לשלוח למחשב שלה עד {mb} MB בכל פעם.",
       "tabApps": "אפליקציות",
       "addToApps": "הוספה לאפליקציות",
-      "hideView": "הסתרה",
+      "deleteView": "מחיקה",
       "allAppsAndViews": "כל האפליקציות והתצוגות",
       "addedToApps": "נוסף לאפליקציות",
       "movedToViews": "הועבר לתצוגות",
@@ -5066,7 +5066,13 @@
         "retention": "נשמרים {days} ימים ואז נמחקים לתמיד",
         "loadFailed": "לא ניתן היה לטעון את „נמחקו לאחרונה”",
         "emptyStateTitle": "אין כאן כלום",
-        "emptyStateBody": "קבצים שאתם מוחקים מ-Stella Drive ממתינים כאן לפני שהם נמחקים לתמיד."
+        "emptyStateBody": "קבצים שאתם מוחקים מ-Stella Drive ממתינים כאן לפני שהם נמחקים לתמיד.",
+        "viewsHeading": "אפליקציות ותצוגות",
+        "viewsKept": "נשמרות עד שתמחקו אותן",
+        "viewDeleteConfirmBody": "הפריט יוסר מהאפליקציות והתצוגות שלך לצמיתות ולא ניתן יהיה לשחזר אותו.",
+        "emptyConfirmBodyAll": "כל מה שכאן יימחק לצמיתות ולא ניתן יהיה לשחזר אותו.",
+        "kindApp": "אפליקציה",
+        "kindView": "תצוגה"
       },
       "viewer": {
         "delete": "מחיקה",

@@ -1,8 +1,10 @@
+import type { RemovedViewResult } from "@stella/contracts/backend/view-index";
+
 export const VIEW_TOOL_NAME = "view";
 
 export const VIEW_TOOL_DESCRIPTION =
   "Save and show a Stella View: a live mini-app or document written as one complete HTML document (HTML, CSS and inline JS, with a 2D <canvas> for charts), which Stella draws natively on desktop and in the WebView on phones and the web. It is how Stella shows anything visual: reports, plans, comparisons, dashboards, trackers, tools, games, explainers and apps the user keeps. A view is kept for the user on every device (an app in Apps, anything else in Views) and can be shared as a link; the page gets window.stella for saved values that sync, the view's data, the theme and calls into Stella. Stella's own views show live as a card under her reply; a task's view stays out of the chat until Stella shows it, by calling view with just its slug. Something that needs a real browser (a website, an npm or web library) is a web project instead.\n\n" +
-  "It checks the page and returns whether it was saved, with a picture of its first screen as the user sees it (the side panel, 480 px wide, their theme), on a create or an edit: look at it and fix what's off with edits; never build your own preview or read Stella's source to see a view. When Stella's engine can't draw the page itself, the result says it opens in the slower WebView and why: change what it names. A page with problems isn't saved: the call fails with each one (in code, `await tools.view(...)` throws), and an open view keeps its last good version. To change part of a view, call it with its slug and edits instead of source: each oldString must match the current source exactly, once (or set replaceAll), and the edits apply in order, all or none, then the result is checked as a whole. They apply to the view's newest source wherever it was made (this computer, another device or the cloud). To see that source first (a view you didn't just write, or one made elsewhere), call view with its slug and read: true, which changes nothing. To rewrite it, call it again with the same slug and the whole new document. Either way open copies reload to it with their saved values. To change only its data, call it with slug and data and no source (from Stella, a task, a scheduled task or a watch): every open copy on every device gets the new stella.data live, with its code and saved values unchanged. Views made earlier as TSX still open and take edits to their TSX source; rebuild one as HTML only when the user asks.\n\n" +
+  "It checks the page and returns whether it was saved, with a picture of its first screen as the user sees it (the side panel, 480 px wide, their theme), on a create or an edit: look at it and fix what's off with edits; never build your own preview or read Stella's source to see a view. When Stella's engine can't draw the page itself, the result says it opens in the slower WebView and why: change what it names. A page with problems isn't saved: the call fails with each one (in code, `await tools.view(...)` throws), and an open view keeps its last good version. To change part of a view, call it with its slug and edits instead of source: each oldString must match the current source exactly, once (or set replaceAll), and the edits apply in order, all or none, then the result is checked as a whole. They apply to the view's newest source wherever it was made (this computer, another device or the cloud). To see that source first (a view you didn't just write, or one made elsewhere), call view with its slug and read: true, which changes nothing. To rewrite it, call it again with the same slug and the whole new document. Either way open copies reload to it with their saved values. To change only its data, call it with slug and data and no source (from Stella, a task, a scheduled task or a watch): every open copy on every device gets the new stella.data live, with its code and saved values unchanged. Views made earlier as TSX still open and take edits to their TSX source; rebuild one as HTML only when the user asks. When the user asks to remove, delete or get rid of a view or App, call view with its slug and remove: true: it leaves Apps and Views on every device for the user's Recently deleted (with its data, saved values and helper), where they can restore it or delete it for good; only the user deletes one for good.\n\n" +
   "How to write the page (window.stella, what the engine draws, design) is in the `stella-views` skill: read ~/.stella/skills/stella-views/SKILL.md before you write a view, unless you already read it in this conversation.";
 
 export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
@@ -20,6 +22,11 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     source: {
       type: "string",
       description: "The whole page: one complete HTML document starting with <!doctype html> (a view made earlier as TSX keeps a TSX source). Left out with edits, they change the current one; left out with data, only the view's data changes; left out with no data, Stella shows a view this chat already has (one a task made) in her reply.",
+    },
+    remove: {
+      type: "boolean",
+      description:
+        "With slug alone: moves that view or App (this chat's, or the user's only one with that slug) out of Apps and Views on every device into the user's Recently deleted, where they can restore it or delete it for good. Use it when the user asks to remove or delete one; it doesn't touch files, folders or media the App worked with.",
     },
     read: {
       type: "boolean",
@@ -61,4 +68,24 @@ export const VIEW_TOOL_PARAMETERS: Record<string, unknown> = {
     },
   },
   required: ["slug"],
+};
+
+/** The tool's answer to a removal, shared by every place the view tool runs. */
+export const removedViewText = (removed: RemovedViewResult): string => {
+  const list = removed.kind === "app" ? "Apps" : "Views";
+  const label = `${removed.kind === "app" ? "App" : "View"} "${removed.title}"`;
+  if (!removed.removed) return `${label} was already in the user's Recently deleted; nothing changed.`;
+  return (
+    `${label} is out of the user's ${list} on every device and in their Recently deleted, where they can restore it or delete it for good (only they can).` +
+    ` Its data, saved values${removed.helperDeviceId ? " and helper" : ""} go with it; the chat that made it keeps its card, and files, folders and media it worked with weren't touched.`
+  );
+};
+
+/** Why a removal failed, in the tool's words. */
+export const removeViewError = (slug: string, error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/removeView|not allowed|unknown (call|method)|isn't a call/iu.test(message) && !/slug/u.test(message)) {
+    return `"${slug}" wasn't removed: the user's Stella account doesn't take removals yet (${message}).`;
+  }
+  return `"${slug}" wasn't removed: ${message}`;
 };

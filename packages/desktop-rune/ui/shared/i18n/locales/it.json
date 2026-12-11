@@ -28,7 +28,7 @@
       "helperTooBig": "Questa app può inviare al massimo {mb} MB alla volta al suo computer.",
       "tabApps": "App",
       "addToApps": "Aggiungi alle App",
-      "hideView": "Nascondi",
+      "deleteView": "Elimina",
       "allAppsAndViews": "Tutte le app e le viste",
       "addedToApps": "Aggiunta alle App",
       "movedToViews": "Spostata in Viste",
@@ -5046,7 +5046,13 @@
         "retention": "Conservati per {days} giorni, poi eliminati per sempre",
         "loadFailed": "Impossibile caricare Eliminati di recente",
         "emptyStateTitle": "Qui non c'è niente",
-        "emptyStateBody": "I file che elimini da Stella Drive restano qui prima di sparire."
+        "emptyStateBody": "I file che elimini da Stella Drive restano qui prima di sparire.",
+        "viewsHeading": "App e viste",
+        "viewsKept": "Restano finché non le elimini",
+        "viewDeleteConfirmBody": "Viene rimossa definitivamente dalle tue app e viste e non può essere ripristinata.",
+        "emptyConfirmBodyAll": "Tutto ciò che si trova qui viene eliminato definitivamente e non può essere ripristinato.",
+        "kindApp": "App",
+        "kindView": "Vista"
       },
       "viewer": {
         "delete": "Elimina",

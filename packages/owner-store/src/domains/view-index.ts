@@ -6,7 +6,11 @@ import {
   viewSourceIcon,
   type IndexedView,
   type IndexedViewSource,
+  type RemovedView,
+  type RemovedViewResult,
   type ViewIndexClaimHelpersArgs,
+  type ViewIndexClaimHelpersResult,
+  type ViewIndexRemoveViewArgs,
   type ViewIndexRecordArgs,
   type ViewIndexSetDataArgs,
   type ViewIndexSetDataResult,
@@ -68,6 +72,21 @@ export const VIEW_INDEX_HELPERS_MIGRATION = {
   ],
 };
 
+/**
+ * Recently deleted for Views and Apps: a removed view keeps its row (removed_at set) until the user restores it or deletes
+ * it for good; a view deleted for good leaves its id here, so the computer that ran its helper can let the helper go.
+ */
+export const VIEW_INDEX_TRASH_MIGRATION = {
+  id: "viewIndex.5-trash",
+  statements: [
+    "CREATE INDEX view_index_removed ON view_index (removed_at DESC) WHERE removed_at IS NOT NULL",
+    `CREATE TABLE view_purged (
+       id TEXT PRIMARY KEY,
+       purged_at INTEGER NOT NULL
+     )`,
+  ],
+};
+
 const RECORD_RATE = { count: 240, windowMs: 60_000 };
 const CLAIM_RATE = { count: 60, windowMs: 60_000 };
 const DEVICE_ID_PATTERN = /^[A-Za-z0-9._~-]{1,256}$/u;
@@ -91,6 +110,8 @@ type ListRow = {
 
 type SourceRow = ListRow & { source: string; data_json: string | null };
 
+type TrashRow = ListRow & { removed_at: number };
+
 const encoder = new TextEncoder();
 
 const toView = (row: ListRow): IndexedView => ({
@@ -111,6 +132,14 @@ const toView = (row: ListRow): IndexedView => ({
 const META = `v.id, v.kind, v.conversation_id, v.slug, v.file_path, v.title, v.icon, v.version, v.created_at, v.updated_at, c.title AS conversation_title, h.device_id AS helper_device_id`;
 const VISIBLE = `FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
   WHERE v.removed_at IS NULL AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`;
+
+const REMOVED = `FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
+  WHERE v.removed_at IS NOT NULL AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`;
+
+const listRemovedViews = (db: OwnerDbReader): RemovedView[] =>
+  db
+    .all<TrashRow>(`SELECT ${META}, v.removed_at ${REMOVED} ORDER BY v.removed_at DESC LIMIT ?`, VIEW_INDEX_LIMITS.maxListed)
+    .map((row) => ({ ...toView(row), removedAt: row.removed_at }));
 
 const listViews = (db: OwnerDbReader): IndexedView[] =>
   db.all<ListRow>(`SELECT ${META} ${VISIBLE} ORDER BY v.updated_at DESC LIMIT ?`, VIEW_INDEX_LIMITS.maxListed).map(toView);
@@ -219,6 +248,7 @@ const recordVersion = async <C extends OwnerCoreContext>(ctx: C, args: ViewIndex
       args.kind ?? null,
     );
   }
+  if (!existing) ctx.db.run("DELETE FROM view_purged WHERE id = ?", id);
   const version = (existing?.version ?? 0) + 1;
   await viewChanged(ctx, id, hooks);
   return { recorded: true, version };
@@ -294,11 +324,62 @@ export const setViewKind = (db: OwnerDb, id: string, kind: ViewKind): { kind: Vi
 export const deleteConversationViewIndex = (db: OwnerDb, conversationId: string): void => {
   db.run("DELETE FROM view_index WHERE conversation_id = ?", conversationId);
   db.run("DELETE FROM view_helpers WHERE substr(id, 1, length(?) + 1) = ? || '/'", conversationId, conversationId);
+  db.run("DELETE FROM view_purged WHERE substr(id, 1, length(?) + 1) = ? || '/'", conversationId, conversationId);
+};
+
+/**
+ * Moves a view or App to Recently deleted by its slug: the one in `conversationId` when it has one, otherwise the only one
+ * by that slug across the account (more than one is refused, naming them). Out of Apps and Views on every device, kept
+ * (source, data, saved values, helper) until the user restores it or deletes it for good.
+ */
+export const removeViewBySlug = (db: OwnerDb, now: number, args: ViewIndexRemoveViewArgs): RemovedViewResult => {
+  const own = db.one<TrashRow>(`SELECT ${META}, v.removed_at FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
+     WHERE v.id = ? AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`, viewIndexId(args.conversationId, args.slug));
+  let row: (ListRow & { removed_at: number | null }) | null = own && own.removed_at === null ? own : null;
+  if (!row) {
+    const matches = db.all<ListRow>(`SELECT ${META} ${VISIBLE} AND v.slug = ? ORDER BY v.updated_at DESC LIMIT 6`, args.slug);
+    if (matches.length > 1) {
+      const named = matches.map((m) => `"${m.title}" (${indexedViewKind(m) === "app" ? "App" : "View"}${m.conversation_title?.trim() ? `, chat "${m.conversation_title.trim()}"` : ""})`);
+      throw new RpcError("CONFLICT", `More than one view has the slug "${args.slug}": ${named.join(", ")}. Remove it from the chat it was made in.`);
+    }
+    row = matches[0] ? { ...matches[0], removed_at: null } : null;
+  }
+  if (!row) {
+    if (own) return { id: own.id, removed: false, title: own.title, kind: indexedViewKind(own), helperDeviceId: own.helper_device_id ?? null, removedAt: own.removed_at };
+    throw new RpcError("NOT_FOUND", `There's no view or App with the slug "${args.slug}" in the user's Apps or Views.`);
+  }
+  db.run("UPDATE view_index SET removed_at = ? WHERE id = ? AND removed_at IS NULL", now, row.id);
+  return { id: row.id, removed: true, title: row.title, kind: indexedViewKind(row), helperDeviceId: row.helper_device_id ?? null, removedAt: now };
+};
+
+/** Brings views back from Recently deleted, in the list they were in. */
+export const restoreViews = (db: OwnerDb, ids: readonly string[]): { restored: string[] } => {
+  const restored: string[] = [];
+  for (const id of ids) {
+    if (!db.one<{ id: string }>("SELECT id FROM view_index WHERE id = ? AND removed_at IS NOT NULL", id)) continue;
+    db.run("UPDATE view_index SET removed_at = NULL WHERE id = ?", id);
+    restored.push(id);
+  }
+  return { restored };
+};
+
+/** Deletes views in Recently deleted for good (all of them with `all`); only ever the user's own choice. */
+export const deleteViewsForever = (db: OwnerDb, now: number, which: { ids?: readonly string[]; all?: boolean }): { deleted: string[] } => {
+  const ids = which.all
+    ? db.all<{ id: string }>("SELECT id FROM view_index WHERE removed_at IS NOT NULL").map((row) => row.id)
+    : (which.ids ?? []).filter((id) => db.one<{ id: string }>("SELECT id FROM view_index WHERE id = ? AND removed_at IS NOT NULL", id));
+  for (const id of ids) {
+    db.run("DELETE FROM view_index WHERE id = ? AND removed_at IS NOT NULL", id);
+    db.run("DELETE FROM view_helpers WHERE id = ?", id);
+    db.run("INSERT INTO view_purged (id, purged_at) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET purged_at = excluded.purged_at", id, now);
+  }
+  return { deleted: ids };
 };
 
 /** Makes `args.ids` the Apps whose helpers `args.deviceId` runs; returns the ids whose computer changed. */
-export const claimViewHelpers = (db: OwnerDb, now: number, args: ViewIndexClaimHelpersArgs): { changed: string[] } => {
-  const wanted = new Set(args.ids);
+export const claimViewHelpers = (db: OwnerDb, now: number, args: ViewIndexClaimHelpersArgs): ViewIndexClaimHelpersResult => {
+  const purged = args.ids.filter((id) => db.one<{ id: string }>("SELECT id FROM view_purged WHERE id = ?", id));
+  const wanted = new Set(args.ids.filter((id) => !purged.includes(id)));
   const changed: string[] = [];
   for (const { id } of db.all<{ id: string }>("SELECT id FROM view_helpers WHERE device_id = ?", args.deviceId)) {
     if (wanted.has(id)) continue;
@@ -315,11 +396,21 @@ export const claimViewHelpers = (db: OwnerDb, now: number, args: ViewIndexClaimH
     );
     changed.push(id);
   }
-  return { changed };
+  return { changed, ...(purged.length > 0 ? { purged } : {}) };
 };
 
 const idArg = string({ min: 3, max: 300, pattern: VIEW_INDEX_ID_PATTERN });
 const setKindArgs = object({ id: idArg, kind: literal("view", "app") });
+const removeViewArgs = object({
+  conversationId: string({ min: 1, max: 160, pattern: CONVERSATION_PATTERN }),
+  slug: string({ min: 1, max: 128, pattern: SLUG_PATTERN }),
+});
+const restoreArgs = object({ ids: array(idArg, { max: VIEW_INDEX_LIMITS.maxListed }) });
+const deleteForeverArgs = object({
+  ids: optional(array(idArg, { max: VIEW_INDEX_LIMITS.maxListed })),
+  all: optional(literal(true)),
+});
+const REMOVE_RATE = { count: 120, windowMs: 60_000 };
 const claimHelpersArgs = object({
   deviceId: string({ min: 1, max: 256, pattern: DEVICE_ID_PATTERN }),
   ids: array(idArg, { max: VIEW_INDEX_LIMITS.maxHelperApps }),
@@ -351,9 +442,13 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
     enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.record", RECORD_RATE, "Too many view versions. Please wait a moment.");
     return await recordViewVersion(ctx, args);
   };
-  const claimHelpers = (ctx: C, args: ViewIndexClaimHelpersArgs): { changed: string[] } => {
+  const claimHelpers = (ctx: C, args: ViewIndexClaimHelpersArgs): ViewIndexClaimHelpersResult => {
     enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.claimHelpers", CLAIM_RATE, "Too many App helper updates. Please wait a moment.");
     return claimViewHelpers(ctx.db, ctx.now, args);
+  };
+  const removeView = (ctx: C, args: ViewIndexRemoveViewArgs): RemovedViewResult => {
+    enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.removeView", REMOVE_RATE, "Too many views removed at once. Please wait a moment.");
+    return removeViewBySlug(ctx.db, ctx.now, args);
   };
   const remove = (ctx: C, args: { id: string }): { removed: true } => {
     ctx.db.run("UPDATE view_index SET removed_at = ? WHERE id = ? AND removed_at IS NULL", ctx.now, args.id);
@@ -361,7 +456,7 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
   };
   const domain = {
     name: "viewIndex",
-    migrations: [VIEW_INDEX_MIGRATION, VIEW_INDEX_KIND_MIGRATION, VIEW_INDEX_DATA_AT_MIGRATION, VIEW_INDEX_HELPERS_MIGRATION],
+    migrations: [VIEW_INDEX_MIGRATION, VIEW_INDEX_KIND_MIGRATION, VIEW_INDEX_DATA_AT_MIGRATION, VIEW_INDEX_HELPERS_MIGRATION, VIEW_INDEX_TRASH_MIGRATION],
     calls: {
       "viewIndex.record": {
         scope: "owner",
@@ -373,6 +468,26 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
         scope: "owner",
         parse: object({ id: idArg }),
         handler: remove,
+      },
+      "viewIndex.removeView": {
+        scope: "owner",
+        parse: removeViewArgs as (value: unknown) => ViewIndexRemoveViewArgs,
+        handler: removeView,
+      },
+      "viewIndex.restore": {
+        scope: "owner",
+        maxBodyBytes: 256 * 1024,
+        parse: restoreArgs,
+        handler: (ctx: C, args: { ids: string[] }) => restoreViews(ctx.db, args.ids),
+      },
+      "viewIndex.deleteForever": {
+        scope: "owner",
+        maxBodyBytes: 256 * 1024,
+        parse: deleteForeverArgs as (value: unknown) => { ids?: string[]; all?: true },
+        handler: (ctx: C, args: { ids?: string[]; all?: true }) => {
+          if (!args.all && !args.ids?.length) throw new RpcError("BAD_REQUEST", "Name the views to delete, or all.");
+          return deleteViewsForever(ctx.db, ctx.now, args);
+        },
       },
       "viewIndex.setKind": {
         scope: "owner",
@@ -401,6 +516,10 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
         parse: object({ id: idArg }),
         read: (ctx, args) => readIndexedView(ctx.db, args.id),
       },
+      "viewIndex.trash": {
+        parse: empty(),
+        read: (ctx) => listRemovedViews(ctx.db),
+      },
       "viewIndex.data": {
         parse: object({ id: idArg }),
         read: (ctx, args) => readViewData(ctx.db, args.id),
@@ -410,6 +529,7 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
       "viewIndex.record": (ctx: C, args: unknown) => recordViewVersion(ctx, recordArgs(args) as ViewIndexRecordArgs),
       "viewIndex.get": (ctx: C, args: unknown) => readIndexedView(ctx.db, object({ id: idArg })(args).id),
       "viewIndex.setData": (ctx: C, args: unknown) => setDataLimited(ctx, setDataArgs(args) as ViewIndexSetDataArgs),
+      "viewIndex.removeView": (ctx: C, args: unknown) => removeView(ctx, removeViewArgs(args) as ViewIndexRemoveViewArgs),
       "viewIndex.setKind": (ctx: C, args: unknown) => {
         const parsed = setKindArgs(args);
         return setViewKind(ctx.db, parsed.id, parsed.kind);
@@ -418,6 +538,7 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
     purge: (ctx: C) => {
       ctx.db.run("DELETE FROM view_index");
       ctx.db.run("DELETE FROM view_helpers");
+      ctx.db.run("DELETE FROM view_purged");
       return { pending: false };
     },
   } satisfies CoreDomain<C>;

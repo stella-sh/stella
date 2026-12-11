@@ -28,7 +28,7 @@
       "helperTooBig": "Deze app kan maximaal {mb} MB tegelijk naar zijn computer sturen.",
       "tabApps": "Apps",
       "addToApps": "Toevoegen aan Apps",
-      "hideView": "Verbergen",
+      "deleteView": "Verwijderen",
       "allAppsAndViews": "Alle apps en weergaven",
       "addedToApps": "Toegevoegd aan Apps",
       "movedToViews": "Verplaatst naar Weergaven",
@@ -5027,7 +5027,13 @@
         "retention": "{days} dagen bewaard, daarna definitief verwijderd",
         "loadFailed": "Kon Onlangs verwijderd niet laden",
         "emptyStateTitle": "Hier is niets",
-        "emptyStateBody": "Bestanden die je uit Stella Drive verwijdert, blijven hier staan voordat ze verdwijnen."
+        "emptyStateBody": "Bestanden die je uit Stella Drive verwijdert, blijven hier staan voordat ze verdwijnen.",
+        "viewsHeading": "Apps en weergaven",
+        "viewsKept": "Blijven tot je ze verwijdert",
+        "viewDeleteConfirmBody": "Hij wordt definitief uit je apps en weergaven verwijderd en kan niet worden hersteld.",
+        "emptyConfirmBodyAll": "Alles hier wordt definitief verwijderd en kan niet worden hersteld.",
+        "kindApp": "App",
+        "kindView": "Weergave"
       },
       "viewer": {
         "delete": "Verwijderen",

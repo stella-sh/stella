@@ -1,4 +1,4 @@
-import type { IndexedViewSource } from "@stella/contracts/backend/view-index";
+import type { IndexedViewSource, RemovedViewResult } from "@stella/contracts/backend/view-index";
 
 export const CLOUD_VIEW_PATH = "/api/cloud/view";
 
@@ -28,6 +28,14 @@ export type CloudViewLookupRequest = {
 };
 
 export type CloudViewLookupResponse = { ok: true; view: IndexedViewSource | null } | { ok: false; error: string };
+
+export type CloudViewRemoveRequest = {
+  turnId: string;
+  remove: true;
+  slug: string;
+};
+
+export type CloudViewRemoveResponse = { ok: true; removed: RemovedViewResult } | { ok: false; error: string };
 
 export type CloudViewResponse = { ok: true; posted: boolean } | { ok: false; error: string };
 

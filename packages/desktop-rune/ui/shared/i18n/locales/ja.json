@@ -28,7 +28,7 @@
       "helperTooBig": "このアプリが一度にコンピュータへ送れるのは最大 {mb} MB です。",
       "tabApps": "アプリ",
       "addToApps": "アプリに追加",
-      "hideView": "非表示",
+      "deleteView": "削除",
       "allAppsAndViews": "すべてのアプリとビュー",
       "addedToApps": "アプリに追加しました",
       "movedToViews": "ビューに移動しました",
@@ -4988,7 +4988,13 @@
         "retention": "{days}日間保管後、完全に削除されます",
         "loadFailed": "「最近削除した項目」を読み込めませんでした",
         "emptyStateTitle": "何もありません",
-        "emptyStateBody": "Stella Drive から削除したファイルは、完全に削除されるまでここに保管されます。"
+        "emptyStateBody": "Stella Drive から削除したファイルは、完全に削除されるまでここに保管されます。",
+        "viewsHeading": "アプリとビュー",
+        "viewsKept": "削除するまで保管されます",
+        "viewDeleteConfirmBody": "アプリとビューから完全に削除され、復元できません。",
+        "emptyConfirmBodyAll": "ここにあるものはすべて完全に削除され、復元できません。",
+        "kindApp": "アプリ",
+        "kindView": "ビュー"
       },
       "viewer": {
         "delete": "削除",

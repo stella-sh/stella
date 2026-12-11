@@ -28,7 +28,7 @@
       "helperTooBig": "Den här appen kan skicka högst {mb} MB åt gången till sin dator.",
       "tabApps": "Appar",
       "addToApps": "Lägg till i Appar",
-      "hideView": "Dölj",
+      "deleteView": "Radera",
       "allAppsAndViews": "Alla appar och vyer",
       "addedToApps": "Tillagd i Appar",
       "movedToViews": "Flyttad till Vyer",
@@ -5027,7 +5027,13 @@
         "retention": "Sparas i {days} dagar och raderas sedan för gott",
         "loadFailed": "Det gick inte att läsa in Nyligen raderade",
         "emptyStateTitle": "Inget här",
-        "emptyStateBody": "Filer som du raderar från Stella Drive väntar här innan de försvinner."
+        "emptyStateBody": "Filer som du raderar från Stella Drive väntar här innan de försvinner.",
+        "viewsHeading": "Appar och vyer",
+        "viewsKept": "Sparas tills du raderar dem",
+        "viewDeleteConfirmBody": "Den tas bort från dina appar och vyer för gott och kan inte återställas.",
+        "emptyConfirmBodyAll": "Allt här raderas för gott och kan inte återställas.",
+        "kindApp": "App",
+        "kindView": "Vy"
       },
       "viewer": {
         "delete": "Radera",

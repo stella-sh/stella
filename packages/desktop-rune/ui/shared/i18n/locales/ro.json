@@ -28,7 +28,7 @@
       "helperTooBig": "Această aplicație poate trimite cel mult {mb} MB odată către computerul ei.",
       "tabApps": "Aplicații",
       "addToApps": "Adaugă la Aplicații",
-      "hideView": "Ascunde",
+      "deleteView": "Șterge",
       "allAppsAndViews": "Toate aplicațiile și vizualizările",
       "addedToApps": "Adăugat la Aplicații",
       "movedToViews": "Mutat la Vizualizări",
@@ -5066,7 +5066,13 @@
         "retention": "Păstrate {days} de zile, apoi șterse definitiv",
         "loadFailed": "Nu s-a putut încărca Șterse recent",
         "emptyStateTitle": "Nimic aici",
-        "emptyStateBody": "Fișierele pe care le ștergi din Stella Drive așteaptă aici înainte să dispară."
+        "emptyStateBody": "Fișierele pe care le ștergi din Stella Drive așteaptă aici înainte să dispară.",
+        "viewsHeading": "Aplicații și vizualizări",
+        "viewsKept": "Rămân până le ștergi",
+        "viewDeleteConfirmBody": "Este eliminat definitiv din aplicațiile și vizualizările tale și nu poate fi restaurat.",
+        "emptyConfirmBodyAll": "Tot ce este aici se șterge definitiv și nu poate fi restaurat.",
+        "kindApp": "Aplicație",
+        "kindView": "Vizualizare"
       },
       "viewer": {
         "delete": "Șterge",

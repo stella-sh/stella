@@ -13,10 +13,12 @@ import { VIEW_FILE_RE, viewIdentityFromPath } from "@stella/views/paths";
 import { publicFetch } from "./public-fetch";
 import { HELPER_TOKEN_HEADER, helperFileFor, type ViewHelpers } from "./view-helpers";
 import { watchDir } from "./dir-watch";
+import { moveToTrash } from "./os-trash";
 import { t } from "../../main/services/i18n-service.js";
 
 /** How long a helper keeps running after the last call from another device (a model stays loaded between generations). */
 const REMOTE_HOLD_MS = 10 * 60_000;
+const RECHECK_MS = 6 * 60 * 60_000;
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 /** Headers the hop sets itself, or that would let a caller speak for the helper's token. */
 const DROPPED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", HELPER_TOKEN_HEADER.toLowerCase()]);
@@ -83,16 +85,34 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
   };
 
   /** The Apps (their Apps ids) whose helpers run here: saved here with a helper that still matches its record. */
-  const helperApps = (): string[] => {
-    const ids = new Set<string>();
+  const helperApps = (): Map<string, { view: string; helper: string }> => {
+    const ids = new Map<string, { view: string; helper: string }>();
     for (const record of trustedViewHelpers(dataDir())) {
       const named = viewIdentityFromPath(record.view);
       if (!named || !existsSync(record.view)) continue;
       const helperFile = helperFileFor(record.view);
       if (!helperFile || !verifyViewHelper(dataDir(), record.view, helperFile).ok) continue;
-      ids.add(viewIndexId(named.conversationId, named.slug));
+      ids.set(viewIndexId(named.conversationId, named.slug), { view: record.view, helper: helperFile });
     }
-    return [...ids];
+    return ids;
+  };
+
+  /** Apps the user deleted for good (from Recently deleted, on any device): their helpers go to the system Trash. */
+  const letGo = (purged: readonly string[], apps: Map<string, { view: string; helper: string }>): boolean => {
+    let gone = false;
+    for (const id of purged) {
+      const app = apps.get(id);
+      if (!app) continue;
+      helpers.forget(app.view);
+      try {
+        moveToTrash(app.helper);
+        gone = true;
+        console.info(`[views] the helper of an App deleted for good (${id}) went to the Trash`);
+      } catch (error) {
+        console.error(`[views] couldn't move the helper of an App deleted for good (${id}) to the Trash:`, error instanceof Error ? error.message : error);
+      }
+    }
+    return gone;
   };
 
   type Claimer = { call(name: string, args: unknown): Promise<unknown> };
@@ -109,17 +129,34 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
       scheduleClaim(5_000);
       return;
     }
-    const ids = helperApps().sort();
+    const apps = helperApps();
+    const ids = [...apps.keys()].sort();
     const key = `${deviceId}\0${ids.join("\0")}`;
     if (key === lastClaim) return;
     try {
-      await current.backend.call("viewIndex.claimHelpers", { deviceId, ids });
-      if (claimer === current) lastClaim = key;
+      const answer = (await current.backend.call("viewIndex.claimHelpers", { deviceId, ids })) as { purged?: unknown } | null;
+      if (claimer === current) {
+        lastClaim = key;
+        scheduleRecheck();
+      }
+      const purged = Array.isArray(answer?.purged) ? answer.purged.filter((id): id is string => typeof id === "string") : [];
+      if (purged.length > 0 && letGo(purged, apps)) scheduleClaim();
     } catch (error) {
       if (!warned) console.error("[views] couldn't tell your account which Apps' helpers run here:", error instanceof Error ? error.message : error);
       warned = true;
       if (claimer === current) scheduleClaim(60_000);
     }
+  };
+  /** Now and then the claim is sent again even when nothing here changed, so an App deleted for good elsewhere lets its helper go. */
+  let recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleRecheck = () => {
+    if (recheckTimer) clearTimeout(recheckTimer);
+    recheckTimer = setTimeout(() => {
+      recheckTimer = null;
+      lastClaim = "";
+      scheduleClaim(0);
+    }, RECHECK_MS);
+    recheckTimer.unref?.();
   };
   const scheduleClaim = (delayMs = 1_000) => {
     if (claimTimer) clearTimeout(claimTimer);
@@ -137,6 +174,8 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
       claimer = backend ? { backend, deviceId } : null;
       lastClaim = "";
       if (!backend) {
+        if (recheckTimer) clearTimeout(recheckTimer);
+        recheckTimer = null;
         unwatch?.();
         unwatch = null;
         return;
@@ -147,6 +186,8 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
     dispose() {
       if (claimTimer) clearTimeout(claimTimer);
       claimTimer = null;
+      if (recheckTimer) clearTimeout(recheckTimer);
+      recheckTimer = null;
       unwatch?.();
       unwatch = null;
       claimer = null;

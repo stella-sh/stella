@@ -28,7 +28,7 @@
       "helperTooBig": "แอปนี้ส่งข้อมูลไปยังคอมพิวเตอร์ได้สูงสุดครั้งละ {mb} MB",
       "tabApps": "แอป",
       "addToApps": "เพิ่มไปยังแอป",
-      "hideView": "ซ่อน",
+      "deleteView": "ลบ",
       "allAppsAndViews": "แอปและมุมมองทั้งหมด",
       "addedToApps": "เพิ่มไปยังแอปแล้ว",
       "movedToViews": "ย้ายไปยังมุมมองแล้ว",
@@ -4988,7 +4988,13 @@
         "retention": "เก็บไว้ {days} วัน แล้วลบถาวร",
         "loadFailed": "โหลดรายการที่ลบล่าสุดไม่สำเร็จ",
         "emptyStateTitle": "ไม่มีอะไรที่นี่",
-        "emptyStateBody": "ไฟล์ที่คุณลบจาก Stella Drive จะพักอยู่ที่นี่ก่อนถูกลบถาวร"
+        "emptyStateBody": "ไฟล์ที่คุณลบจาก Stella Drive จะพักอยู่ที่นี่ก่อนถูกลบถาวร",
+        "viewsHeading": "แอปและมุมมอง",
+        "viewsKept": "เก็บไว้จนกว่าคุณจะลบ",
+        "viewDeleteConfirmBody": "รายการนี้จะถูกนำออกจากแอปและมุมมองของคุณอย่างถาวรและกู้คืนไม่ได้",
+        "emptyConfirmBodyAll": "ทุกอย่างที่นี่จะถูกลบอย่างถาวรและกู้คืนไม่ได้",
+        "kindApp": "แอป",
+        "kindView": "มุมมอง"
       },
       "viewer": {
         "delete": "ลบ",

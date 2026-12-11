@@ -28,7 +28,7 @@
       "helperTooBig": "Ta aplikacja może wysłać do swojego komputera najwyżej {mb} MB naraz.",
       "tabApps": "Aplikacje",
       "addToApps": "Dodaj do aplikacji",
-      "hideView": "Ukryj",
+      "deleteView": "Usuń",
       "allAppsAndViews": "Wszystkie aplikacje i widoki",
       "addedToApps": "Dodano do aplikacji",
       "movedToViews": "Przeniesiono do widoków",
@@ -5105,7 +5105,13 @@
         "retention": "Przechowywane {days} dni, potem usuwane na zawsze",
         "loadFailed": "Nie udało się wczytać Ostatnio usuniętych",
         "emptyStateTitle": "Nic tu nie ma",
-        "emptyStateBody": "Pliki usunięte ze Stella Drive czekają tutaj, zanim znikną na zawsze."
+        "emptyStateBody": "Pliki usunięte ze Stella Drive czekają tutaj, zanim znikną na zawsze.",
+        "viewsHeading": "Aplikacje i widoki",
+        "viewsKept": "Zostają, dopóki ich nie usuniesz",
+        "viewDeleteConfirmBody": "Zostanie na zawsze usunięty z Twoich aplikacji i widoków i nie da się go przywrócić.",
+        "emptyConfirmBodyAll": "Wszystko tutaj zostanie usunięte na zawsze i nie da się tego przywrócić.",
+        "kindApp": "Aplikacja",
+        "kindView": "Widok"
       },
       "viewer": {
         "delete": "Usuń",

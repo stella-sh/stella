@@ -28,7 +28,7 @@
       "helperTooBig": "يمكن لهذا التطبيق إرسال {mb} ميغابايت كحد أقصى إلى الكمبيوتر في المرة الواحدة.",
       "tabApps": "التطبيقات",
       "addToApps": "إضافة إلى التطبيقات",
-      "hideView": "إخفاء",
+      "deleteView": "حذف",
       "allAppsAndViews": "كل التطبيقات والعروض",
       "addedToApps": "تمت الإضافة إلى التطبيقات",
       "movedToViews": "تم النقل إلى العروض",
@@ -5183,7 +5183,13 @@
         "retention": "يُحتفظ بها {days} يومًا ثم تُحذف نهائيًا",
         "loadFailed": "تعذّر تحميل المحذوفة مؤخرًا",
         "emptyStateTitle": "لا شيء هنا",
-        "emptyStateBody": "الملفات التي تحذفها من Stella Drive تنتظر هنا قبل أن تُحذف نهائيًا."
+        "emptyStateBody": "الملفات التي تحذفها من Stella Drive تنتظر هنا قبل أن تُحذف نهائيًا.",
+        "viewsHeading": "التطبيقات والعروض",
+        "viewsKept": "تبقى حتى تحذفها",
+        "viewDeleteConfirmBody": "سيُزال من تطبيقاتك وعروضك نهائيًا ولا يمكن استعادته.",
+        "emptyConfirmBodyAll": "كل ما هنا سيُحذف نهائيًا ولا يمكن استعادته.",
+        "kindApp": "تطبيق",
+        "kindView": "عرض"
       },
       "viewer": {
         "delete": "حذف",

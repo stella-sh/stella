@@ -28,7 +28,7 @@
       "helperTooBig": "Este app pode enviar no máximo {mb} MB ao computador de cada vez.",
       "tabApps": "Apps",
       "addToApps": "Adicionar aos Apps",
-      "hideView": "Ocultar",
+      "deleteView": "Apagar",
       "allAppsAndViews": "Todos os apps e visualizações",
       "addedToApps": "Adicionado aos Apps",
       "movedToViews": "Movido para Vistas",
@@ -5048,7 +5048,13 @@
         "retention": "Mantidos por {days} dias, depois apagados de vez",
         "loadFailed": "Não foi possível carregar Apagados recentemente",
         "emptyStateTitle": "Nada por aqui",
-        "emptyStateBody": "Os arquivos que você apaga do Stella Drive ficam aqui antes de sumir de vez."
+        "emptyStateBody": "Os arquivos que você apaga do Stella Drive ficam aqui antes de sumir de vez.",
+        "viewsHeading": "Apps e visualizações",
+        "viewsKept": "Ficam aqui até você apagá-los",
+        "viewDeleteConfirmBody": "Ele é removido dos seus apps e visualizações para sempre e não pode ser restaurado.",
+        "emptyConfirmBodyAll": "Tudo aqui é apagado para sempre e não pode ser restaurado.",
+        "kindApp": "App",
+        "kindView": "Visualização"
       },
       "viewer": {
         "delete": "Apagar",

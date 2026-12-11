@@ -28,7 +28,7 @@
       "helperTooBig": "Ứng dụng này chỉ gửi được tối đa {mb} MB tới máy tính của nó mỗi lần.",
       "tabApps": "Ứng dụng",
       "addToApps": "Thêm vào Ứng dụng",
-      "hideView": "Ẩn",
+      "deleteView": "Xóa",
       "allAppsAndViews": "Tất cả ứng dụng và chế độ xem",
       "addedToApps": "Đã thêm vào Ứng dụng",
       "movedToViews": "Đã chuyển sang Chế độ xem",
@@ -4988,7 +4988,13 @@
         "retention": "Giữ {days} ngày, sau đó xóa vĩnh viễn",
         "loadFailed": "Không tải được Đã xóa gần đây",
         "emptyStateTitle": "Không có gì ở đây",
-        "emptyStateBody": "Các tệp bạn xóa khỏi Stella Drive sẽ nằm ở đây một thời gian trước khi bị xóa hẳn."
+        "emptyStateBody": "Các tệp bạn xóa khỏi Stella Drive sẽ nằm ở đây một thời gian trước khi bị xóa hẳn.",
+        "viewsHeading": "Ứng dụng và chế độ xem",
+        "viewsKept": "Được giữ đến khi bạn xóa",
+        "viewDeleteConfirmBody": "Mục này sẽ bị xóa vĩnh viễn khỏi ứng dụng và chế độ xem của bạn và không thể khôi phục.",
+        "emptyConfirmBodyAll": "Mọi thứ ở đây sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+        "kindApp": "Ứng dụng",
+        "kindView": "Chế độ xem"
       },
       "viewer": {
         "delete": "Xóa",

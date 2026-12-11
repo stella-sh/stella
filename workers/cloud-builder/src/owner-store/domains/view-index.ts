@@ -1,6 +1,8 @@
 import {
   viewIndexId,
+  type RemovedViewResult,
   type ViewIndexClaimHelpersArgs,
+  type ViewIndexRemoveViewArgs,
   type ViewIndexRecordArgs,
   type ViewIndexSetDataArgs,
   type ViewKind,
@@ -21,6 +23,7 @@ export {
   VIEW_INDEX_HELPERS_MIGRATION,
   VIEW_INDEX_KIND_MIGRATION,
   VIEW_INDEX_MIGRATION,
+  VIEW_INDEX_TRASH_MIGRATION,
   type RecordedVersion,
 } from "@stella/owner-store/domains/view-index";
 
@@ -33,7 +36,7 @@ const scopedContext = (ctx: OwnerContext, keys: readonly string[]): OwnerContext
 
 export const recordViewVersion: typeof viewIndex.recordViewVersion = async (ctx, args) => {
   const id = viewIndexId(args.conversationId, args.slug);
-  const recorded = await viewIndex.recordViewVersion(scopedContext(ctx, ["list", `view:${id}`]), args);
+  const recorded = await viewIndex.recordViewVersion(scopedContext(ctx, ["list", "trash", `view:${id}`]), args);
   noteAppMade(ctx, id);
   return recorded;
 };
@@ -50,6 +53,30 @@ const baseRemove = baseDomain.calls["viewIndex.remove"];
 const baseSetKind = baseDomain.calls["viewIndex.setKind"];
 const baseSetData = baseDomain.calls["viewIndex.setData"];
 const baseClaimHelpers = baseDomain.calls["viewIndex.claimHelpers"];
+const baseRemoveView = baseDomain.calls["viewIndex.removeView"];
+const baseRestore = baseDomain.calls["viewIndex.restore"];
+const baseDeleteForever = baseDomain.calls["viewIndex.deleteForever"];
+const baseTrashView = baseDomain.views["viewIndex.trash"];
+const baseInternalRemoveView = baseDomain.internal["viewIndex.removeView"];
+
+/** Every write that moves views in or out of Recently deleted: the lists, the views themselves and their helper claims. */
+const trashScopes = (ids: readonly string[]) => [
+  { table: "view_index", keys: ["list", "trash", ...ids.map((id) => `view:${id}`)] },
+  { table: "view_helpers", keys: ["list", ...ids.map((id) => `view:${id}`)] },
+];
+
+/** The view a removal by slug will take (this chat's, else the account's only one by that slug), for its write scope. */
+const removalTarget = (ctx: OwnerContext, args: ViewIndexRemoveViewArgs): string[] => {
+  const own = viewIndexId(args.conversationId, args.slug);
+  const others = ctx.db.all<{ id: string }>("SELECT id FROM view_index WHERE slug = ? AND removed_at IS NULL LIMIT 6", args.slug).map((row) => row.id);
+  return [...new Set([own, ...others])];
+};
+
+const removeViewHere = (ctx: OwnerContext, args: ViewIndexRemoveViewArgs, run: () => RemovedViewResult): RemovedViewResult => {
+  const result = withWriteScope(ctx.db, trashScopes(removalTarget(ctx, args)), run);
+  if (result.removed) noteAppLeft(ctx, result.id);
+  return result;
+};
 const baseListView = baseDomain.views["viewIndex.list"];
 const baseGetView = baseDomain.views["viewIndex.get"];
 const baseDataView = baseDomain.views["viewIndex.data"];
@@ -72,7 +99,7 @@ export const viewIndexDomain = {
       ...baseRecord,
       handler: async (ctx: OwnerContext, args: ViewIndexRecordArgs) => {
         const id = viewIndexId(args.conversationId, args.slug);
-        const recorded = await baseRecord.handler(scopedContext(ctx, ["list", `view:${id}`]), args);
+        const recorded = await baseRecord.handler(scopedContext(ctx, ["list", "trash", `view:${id}`]), args);
         noteAppMade(ctx, id);
         return recorded;
       },
@@ -81,16 +108,33 @@ export const viewIndexDomain = {
       ...baseRemove,
       handler: (ctx: OwnerContext, args: { id: string }) => {
         noteAppLeft(ctx, args.id);
-        return withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
+        return withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", "trash", `view:${args.id}`] }], () =>
           baseRemove.handler(ctx, args),
         );
+      },
+    },
+    "viewIndex.removeView": {
+      ...baseRemoveView,
+      handler: (ctx: OwnerContext, args: ViewIndexRemoveViewArgs) => removeViewHere(ctx, args, () => baseRemoveView.handler(ctx, args)),
+    },
+    "viewIndex.restore": {
+      ...baseRestore,
+      handler: (ctx: OwnerContext, args: { ids: string[] }) => withWriteScope(ctx.db, trashScopes(args.ids), () => baseRestore.handler(ctx, args)),
+    },
+    "viewIndex.deleteForever": {
+      ...baseDeleteForever,
+      handler: (ctx: OwnerContext, args: { ids?: string[]; all?: true }) => {
+        const ids = args.all
+          ? ctx.db.all<{ id: string }>("SELECT id FROM view_index WHERE removed_at IS NOT NULL").map((row) => row.id)
+          : (args.ids ?? []);
+        return withWriteScope(ctx.db, trashScopes(ids), () => baseDeleteForever.handler(ctx, args));
       },
     },
     "viewIndex.setKind": {
       ...baseSetKind,
       handler: (ctx: OwnerContext, args: { id: string; kind: ViewKind }) => {
         if (args.kind === "view") noteAppLeft(ctx, args.id);
-        const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${args.id}`] }], () =>
+        const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", "trash", `view:${args.id}`] }], () =>
           baseSetKind.handler(ctx, args),
         );
         if (args.kind === "app") noteAppMade(ctx, args.id, true);
@@ -115,9 +159,14 @@ export const viewIndexDomain = {
     ...baseDomain.internal,
     "viewIndex.record": async (ctx, args) => {
       const id = idFromRecordArgs(args);
-      const recorded = await baseInternalRecord(id ? scopedContext(ctx, ["list", `view:${id}`]) : ctx, args);
+      const recorded = await baseInternalRecord(id ? scopedContext(ctx, ["list", "trash", `view:${id}`]) : ctx, args);
       if (id) noteAppMade(ctx, id);
       return recorded;
+    },
+    "viewIndex.removeView": (ctx, args) => {
+      const a = args as Partial<ViewIndexRemoveViewArgs> | null;
+      if (typeof a?.conversationId !== "string" || typeof a?.slug !== "string") return baseInternalRemoveView(ctx, args);
+      return removeViewHere(ctx, a as ViewIndexRemoveViewArgs, () => baseInternalRemoveView(ctx, args) as RemovedViewResult);
     },
     "viewIndex.setData": (ctx, args) => {
       const id = idFromRecordArgs(args);
@@ -128,7 +177,7 @@ export const viewIndexDomain = {
       if (!id) return baseInternalSetKind(ctx, args);
       const kind = (args as { kind?: unknown }).kind;
       if (kind === "view") noteAppLeft(ctx, id);
-      const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", `view:${id}`] }], () =>
+      const changed = withWriteScope(ctx.db, [{ table: "view_index", keys: ["list", "trash", `view:${id}`] }], () =>
         baseInternalSetKind(ctx, args),
       );
       if (kind === "app") noteAppMade(ctx, id, true);
@@ -153,6 +202,16 @@ export const viewIndexDomain = {
       scopes: (args) => [
         { table: "view_index", key: `view:${args.id}` },
         { table: "view_helpers", key: `view:${args.id}` },
+        { table: "conversations", key: "meta" },
+      ],
+    },
+    "viewIndex.trash": {
+      ...baseTrashView,
+      key: "id",
+      tables: ["view_index", "view_helpers", "conversations"],
+      scopes: () => [
+        { table: "view_index", key: "trash" },
+        { table: "view_helpers", key: "list" },
         { table: "conversations", key: "meta" },
       ],
     },

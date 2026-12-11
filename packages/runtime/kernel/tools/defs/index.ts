@@ -12,7 +12,7 @@ import { editTool } from "./edit.js";
 import { createExecCommandTool } from "./exec-command.js";
 import { grepTool } from "./grep.js";
 import { createHtmlTool } from "./html.js";
-import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, createViewTool, hostRendersViews } from "./view.js";
+import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, cloudSessionViewRemover, createViewTool, hostRendersViews } from "./view.js";
 import { createImageGenTool } from "./image-gen.js";
 import { createMediaJobTools, createXTools, type NativeApiToolOptions } from "./native-api.js";
 import { createMapTool } from "./map.js";
@@ -145,6 +145,9 @@ export const buildBuiltinTools = (
     const lookup =
       options.lookupView ??
       (ownerAuth ? cloudSessionViewLookup(ownerAuth) : undefined);
+    const remove =
+      options.removeView ??
+      (ownerAuth ? cloudSessionViewRemover(ownerAuth) : undefined);
     tools.push(
       createViewTool({
         stellaDataDir: options.stellaDataDir,
@@ -152,6 +155,7 @@ export const buildBuiltinTools = (
         ...(publish ? { publish } : {}),
         ...(setData ? { setData } : {}),
         ...(lookup ? { lookup } : {}),
+        ...(remove ? { remove } : {}),
         ...(options.viewConversationId ? { conversationId: options.viewConversationId } : {}),
         ...(options.shootView ? { shoot: options.shootView } : {}),
         ...(ownerAuth

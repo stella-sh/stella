@@ -28,7 +28,7 @@
       "helperTooBig": "Tämä sovellus voi lähettää tietokoneelleen enintään {mb} Mt kerrallaan.",
       "tabApps": "Sovellukset",
       "addToApps": "Lisää sovelluksiin",
-      "hideView": "Piilota",
+      "deleteView": "Poista",
       "allAppsAndViews": "Kaikki sovellukset ja näkymät",
       "addedToApps": "Lisätty sovelluksiin",
       "movedToViews": "Siirretty näkymiin",
@@ -5027,7 +5027,13 @@
         "retention": "Säilytetään {days} päivää, sitten poistetaan pysyvästi",
         "loadFailed": "Äskettäin poistettuja ei voitu ladata",
         "emptyStateTitle": "Täällä ei ole mitään",
-        "emptyStateBody": "Stella Drivesta poistamasi tiedostot odottavat täällä ennen lopullista poistoa."
+        "emptyStateBody": "Stella Drivesta poistamasi tiedostot odottavat täällä ennen lopullista poistoa.",
+        "viewsHeading": "Sovellukset ja näkymät",
+        "viewsKept": "Säilyvät, kunnes poistat ne",
+        "viewDeleteConfirmBody": "Se poistetaan sovelluksistasi ja näkymistäsi pysyvästi, eikä sitä voi palauttaa.",
+        "emptyConfirmBodyAll": "Kaikki täällä oleva poistetaan pysyvästi, eikä sitä voi palauttaa.",
+        "kindApp": "Sovellus",
+        "kindView": "Näkymä"
       },
       "viewer": {
         "delete": "Poista",

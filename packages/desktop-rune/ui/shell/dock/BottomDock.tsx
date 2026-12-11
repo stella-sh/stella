@@ -22,7 +22,7 @@ import { contextMenu } from "@/platform/context-menu";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
 import { preloadEmailSection } from "../topbar/nav-surface-preloads";
-import { hideIndexedView, setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { deleteIndexedView, setViewKind, useIndexedViews, useRemovedViewIds, viewKindOf } from "../../apps/view-kind";
 import { useViewIcon } from "../../views/ViewRenderer";
 import { Button, EmptyState, Icons, PopoverHeader, TextField, showToast, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
@@ -237,6 +237,7 @@ const opensAnywhere = (payload: DisplayTabPayload): boolean =>
 function FilesPopoverBody({ listMaxH, onClose }: { listMaxH: number; onClose: () => void }) {
   const t = useTokens();
   const views = useIndexedViews().value ?? NO_VIEWS;
+  const removedViews = useRemovedViewIds();
   const statusOf = useViewStatusOf();
   const l = dockLook(t);
   const entries = splitWorkFiles(useWorkFileEntries()).everyday;
@@ -278,13 +279,14 @@ function FilesPopoverBody({ listMaxH, onClose }: { listMaxH: number; onClose: ()
       const key = recentlyOpenedKeyOf(item.payload) ?? item.key;
       if (seen.has(key)) continue;
       seen.add(key);
+      if (item.view && removedViews.has(item.view)) continue;
       const view = item.view ? viewsById.get(item.view) : undefined;
       const here = !item.device || item.device === thisDevice;
       if (!view && !here && !opensAnywhere(item.payload)) continue;
       out.push({ item, view });
     }
     return out;
-  }, [recents, thisDevice, viewsById]);
+  }, [recents, thisDevice, viewsById, removedViews]);
 
   const fileRows = useMemo(() => {
     const out: FilesRow[] = [];
@@ -834,7 +836,7 @@ const dockViewMenu = (view: IndexedView) =>
   contextMenu(() => [
     [
       { label: translateNow("app.apps.removeView"), run: () => void setViewKind(view, "view") },
-      { label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) },
+      { label: translateNow("app.apps.deleteView"), run: () => deleteIndexedView(view) },
     ],
     allAppsAndViews(),
   ]);

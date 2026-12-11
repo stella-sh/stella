@@ -28,7 +28,7 @@
       "helperTooBig": "Aplikasi ini dapat mengirim paling banyak {mb} MB ke komputernya sekaligus.",
       "tabApps": "Aplikasi",
       "addToApps": "Tambahkan ke Aplikasi",
-      "hideView": "Sembunyikan",
+      "deleteView": "Hapus",
       "allAppsAndViews": "Semua aplikasi dan tampilan",
       "addedToApps": "Ditambahkan ke Aplikasi",
       "movedToViews": "Dipindahkan ke Tampilan",
@@ -4988,7 +4988,13 @@
         "retention": "Disimpan {days} hari, lalu dihapus permanen",
         "loadFailed": "Tidak dapat memuat Baru dihapus",
         "emptyStateTitle": "Tidak ada apa-apa di sini",
-        "emptyStateBody": "File yang dihapus dari Stella Drive menunggu di sini sebelum hilang."
+        "emptyStateBody": "File yang dihapus dari Stella Drive menunggu di sini sebelum hilang.",
+        "viewsHeading": "Aplikasi dan tampilan",
+        "viewsKept": "Disimpan sampai Anda menghapusnya",
+        "viewDeleteConfirmBody": "Item ini dihapus dari aplikasi dan tampilan Anda selamanya dan tidak dapat dipulihkan.",
+        "emptyConfirmBodyAll": "Semua yang ada di sini dihapus selamanya dan tidak dapat dipulihkan.",
+        "kindApp": "Aplikasi",
+        "kindView": "Tampilan"
       },
       "viewer": {
         "delete": "Hapus",

@@ -28,7 +28,7 @@
       "helperTooBig": "This App can send at most {mb} MB to its computer at once.",
       "tabApps": "Apps",
       "addToApps": "Add to Apps",
-      "hideView": "Hide",
+      "deleteView": "Delete",
       "allAppsAndViews": "All Apps and Views",
       "addedToApps": "Added to Apps",
       "movedToViews": "Moved to Views",
@@ -5027,7 +5027,13 @@
         "retention": "Kept {days} days, then deleted for good",
         "loadFailed": "Couldn't load Recently deleted",
         "emptyStateTitle": "Nothing here",
-        "emptyStateBody": "Files you delete from Stella Drive wait here before they go."
+        "emptyStateBody": "Files you delete from Stella Drive wait here before they go.",
+        "viewsHeading": "Apps and Views",
+        "viewsKept": "Kept until you delete them",
+        "viewDeleteConfirmBody": "It's removed from your Apps and Views for good and can't be restored.",
+        "emptyConfirmBodyAll": "Everything here is deleted for good and can't be restored.",
+        "kindApp": "App",
+        "kindView": "View"
       },
       "viewer": {
         "delete": "Delete",

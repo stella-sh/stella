@@ -28,7 +28,7 @@
       "helperTooBig": "此 App 一次最多可傳送 {mb} MB 到其電腦。",
       "tabApps": "應用程式",
       "addToApps": "加入應用程式",
-      "hideView": "隱藏",
+      "deleteView": "刪除",
       "allAppsAndViews": "所有應用程式和檢視",
       "addedToApps": "已加入應用程式",
       "movedToViews": "已移至檢視",
@@ -4988,7 +4988,13 @@
         "retention": "保留 {days} 天後永久刪除",
         "loadFailed": "無法載入「最近刪除」",
         "emptyStateTitle": "這裡什麼都沒有",
-        "emptyStateBody": "從 Stella Drive 刪除的檔案會先在這裡保留一段時間，之後才會被清除。"
+        "emptyStateBody": "從 Stella Drive 刪除的檔案會先在這裡保留一段時間，之後才會被清除。",
+        "viewsHeading": "應用程式和檢視",
+        "viewsKept": "保留到你刪除為止",
+        "viewDeleteConfirmBody": "它會從你的應用程式和檢視中永久刪除，且無法還原。",
+        "emptyConfirmBodyAll": "這裡的所有內容都會被永久刪除，且無法還原。",
+        "kindApp": "應用程式",
+        "kindView": "檢視"
       },
       "viewer": {
         "delete": "刪除",

@@ -1,5 +1,8 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import { DRIVE_TRASH_RETENTION_DAYS, type DriveTrashEntry } from "@stella/contracts/backend/drive";
+import type { RemovedView } from "@stella/contracts/backend/view-index";
+import { deleteIndexedViewsForever, restoreIndexedViews } from "@/apps/view-kind";
+import { iconNamed } from "@/views/ViewRenderer";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { kindForPath } from "@/features/workspace-display/path-to-viewer";
@@ -11,6 +14,7 @@ import { derive, look, mixOklch, useTokens, type Tokens, fontSize } from "../../
 import { PreviewProblem } from "./preview-states";
 
 const TRASH_ARGS = { limit: 500 };
+const VIEW_TRASH_ARGS = {};
 const ROW_NAME = look(fontSize.base, 500, { em: -0.005 });
 const ROW_META = look(fontSize.sm, 400);
 
@@ -104,6 +108,53 @@ const TrashRow = memo(function TrashRow({ entry, now, last }: { entry: DriveTras
   );
 });
 
+/** A view or App in Recently deleted: kept until the user restores it or deletes it for good. */
+const ViewTrashRow = memo(function ViewTrashRow({ view, now, last }: { view: RemovedView; now: number; last: boolean }) {
+  const tk = useTokens();
+  const t = useT();
+  const tPlural = useTPlural();
+  const l = trashLook(tk);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const key = view.id.replace(/[^\w-]/gu, "_").slice(-60);
+  const restore = useCallback(() => {
+    setBusy(true);
+    void restoreIndexedViews([view.id]).finally(() => setBusy(false));
+  }, [view.id]);
+  const forget = useCallback(async () => {
+    setBusy(true);
+    try {
+      await deleteIndexedViewsForever([view.id]);
+    } finally {
+      setBusy(false);
+    }
+  }, [view.id]);
+  const icon = (view.icon ? iconNamed(view.icon) : null) ?? Icons.stella.AppWindowMac;
+  const meta = [view.kind === "app" ? t("shell.display.driveTrash.kindApp") : t("shell.display.driveTrash.kindView"), deletedAgo(now - view.removedAt, t, tPlural)].join(" · ");
+  return (
+    <row id={`view-trash-row-${key}`} role="listitem" align="center" gap={12} py={11} border={last ? undefined : l.rule} borderSides={[0, 0, 1, 0]} hoverGroup>
+      <row shrink={false}>
+        <Icon icon={icon} size={18} strokeWidth={1.7} color={tk.c.textMuted} />
+      </row>
+      <col grow={1} minW={0} gap={2}>
+        <text {...ROW_NAME} color={tk.c.textStrong} nowrap truncate title={view.conversationTitle ?? undefined}>
+          {view.title}
+        </text>
+        <text {...ROW_META} color={tk.c.textWeak} nowrap truncate>
+          {meta}
+        </text>
+      </col>
+      <row shrink={false} gap={4} align="center">
+        <Button id={`view-trash-restore-${key}`} size="sm" disabled={busy} onPress={restore}>
+          {t("shell.display.driveTrash.restore")}
+        </Button>
+        <IconButton id={`view-trash-forget-${key}`} icon={Icons.stella.Trash2} label={t("shell.display.driveTrash.deleteForeverFor", { name: view.title })} title={t("shell.display.driveTrash.deleteForever")} size="sm" disabled={busy} onPress={() => setConfirming(true)} />
+      </row>
+      <ConfirmDialog id={`view-trash-confirm-${key}`} open={confirming} onOpenChange={setConfirming} title={t("shell.display.driveTrash.deleteConfirmTitle", { name: view.title })} body={t("shell.display.driveTrash.viewDeleteConfirmBody")} confirmLabel={t("shell.display.driveTrash.deleteForever")} onConfirm={forget} />
+    </row>
+  );
+});
+
 export const DriveTrashTabContent = () => {
   const tk = useTokens();
   const t = useT();
@@ -112,6 +163,7 @@ export const DriveTrashTabContent = () => {
   const localOwner = useLocalOwnerMode();
   const view = useBackendView("drive.trash", isCloudConversationReady || localOwner ? TRASH_ARGS : "skip");
   const listing = view.value;
+  const removedViews = useBackendView("viewIndex.trash", isCloudConversationReady || localOwner ? VIEW_TRASH_ARGS : "skip").value ?? [];
   const [now, setNow] = useState(() => Date.now());
   const [confirmEmpty, setConfirmEmpty] = useState(false);
   const [emptying, setEmptying] = useState(false);
@@ -119,14 +171,15 @@ export const DriveTrashTabContent = () => {
     const tick = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(tick);
   }, []);
+  const hasViews = removedViews.length > 0;
   const emptyAll = useCallback(async () => {
     setEmptying(true);
     try {
-      await deleteFromDriveForever("all");
+      await Promise.all([deleteFromDriveForever("all"), hasViews ? deleteIndexedViewsForever("all") : Promise.resolve(true)]);
     } finally {
       setEmptying(false);
     }
-  }, []);
+  }, [hasViews]);
 
   const entries = listing?.entries ?? [];
   const header = (
@@ -138,15 +191,17 @@ export const DriveTrashTabContent = () => {
         <text {...look(fontSize.sm, 400, { lh: 1.4 })} pt={2} color={tk.c.textWeak}>
           {listing && listing.files > 0
             ? tPlural("shell.display.driveTrash.summary", listing.files, { size: formatSize(listing.sizeBytes), days: DRIVE_TRASH_RETENTION_DAYS })
-            : t("shell.display.driveTrash.retention", { days: DRIVE_TRASH_RETENTION_DAYS })}
+            : hasViews
+              ? null
+              : t("shell.display.driveTrash.retention", { days: DRIVE_TRASH_RETENTION_DAYS })}
         </text>
       </col>
-      {entries.length > 0 ? (
+      {entries.length > 0 || hasViews ? (
         <Button id="drive-trash-empty" size="sm" variant="ghost" disabled={emptying} onPress={() => setConfirmEmpty(true)}>
           {emptying ? t("shell.display.driveTrash.emptying") : t("shell.display.driveTrash.empty")}
         </Button>
       ) : null}
-      <ConfirmDialog id="drive-trash-empty-confirm" open={confirmEmpty} onOpenChange={setConfirmEmpty} title={t("shell.display.driveTrash.emptyConfirmTitle")} body={t("shell.display.driveTrash.emptyConfirmBody")} confirmLabel={t("shell.display.driveTrash.emptyConfirm")} onConfirm={emptyAll} />
+      <ConfirmDialog id="drive-trash-empty-confirm" open={confirmEmpty} onOpenChange={setConfirmEmpty} title={t("shell.display.driveTrash.emptyConfirmTitle")} body={t(hasViews ? "shell.display.driveTrash.emptyConfirmBodyAll" : "shell.display.driveTrash.emptyConfirmBody")} confirmLabel={t("shell.display.driveTrash.emptyConfirm")} onConfirm={emptyAll} />
     </row>
   );
 
@@ -158,7 +213,7 @@ export const DriveTrashTabContent = () => {
         {t("common.loading")}
       </text>
     ) : entries.length === 0 ? (
-      <EmptyState id="drive-trash-empty-state" motif="trash" size="compact" title={t("shell.display.driveTrash.emptyStateTitle")} body={t("shell.display.driveTrash.emptyStateBody")} />
+      hasViews ? null : <EmptyState id="drive-trash-empty-state" motif="trash" size="compact" title={t("shell.display.driveTrash.emptyStateTitle")} body={t("shell.display.driveTrash.emptyStateBody")} />
     ) : (
       <col role="list" shrink={false}>
         {entries.map((entry, index) => (
@@ -167,10 +222,29 @@ export const DriveTrashTabContent = () => {
       </col>
     );
 
+  const viewsSection = hasViews ? (
+    <col id="view-trash-section" shrink={false} gap={4}>
+      <row align="end" justify="between" gap={12}>
+        <text role="heading" {...look(fontSize.base, 600, { em: -0.005 })} color={tk.c.textStrong}>
+          {t("shell.display.driveTrash.viewsHeading")}
+        </text>
+        <text {...look(fontSize.sm, 400)} color={tk.c.textWeak} nowrap truncate>
+          {t("shell.display.driveTrash.viewsKept")}
+        </text>
+      </row>
+      <col role="list" shrink={false}>
+        {removedViews.map((removed, index) => (
+          <ViewTrashRow key={removed.id} view={removed} now={now} last={index === removedViews.length - 1} />
+        ))}
+      </col>
+    </col>
+  ) : null;
+
   return (
     <col id="drive-trash-tab" h="full" gap={16} pt={22} px={18} pb={28} scrollY>
       {header}
       {body}
+      {viewsSection}
     </col>
   );
 };

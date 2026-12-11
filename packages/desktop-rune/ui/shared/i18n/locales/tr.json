@@ -28,7 +28,7 @@
       "helperTooBig": "Bu uygulama bilgisayarına tek seferde en fazla {mb} MB gönderebilir.",
       "tabApps": "Uygulamalar",
       "addToApps": "Uygulamalara ekle",
-      "hideView": "Gizle",
+      "deleteView": "Sil",
       "allAppsAndViews": "Tüm uygulamalar ve görünümler",
       "addedToApps": "Uygulamalara eklendi",
       "movedToViews": "Görünümlere taşındı",
@@ -5027,7 +5027,13 @@
         "retention": "{days} gün saklanır, sonra kalıcı olarak silinir",
         "loadFailed": "Son silinenler yüklenemedi",
         "emptyStateTitle": "Burada bir şey yok",
-        "emptyStateBody": "Stella Drive'dan sildiğin dosyalar kalıcı olarak silinmeden önce burada bekler."
+        "emptyStateBody": "Stella Drive'dan sildiğin dosyalar kalıcı olarak silinmeden önce burada bekler.",
+        "viewsHeading": "Uygulamalar ve görünümler",
+        "viewsKept": "Siz silene kadar burada kalır",
+        "viewDeleteConfirmBody": "Uygulamalarınızdan ve görünümlerinizden kalıcı olarak kaldırılır ve geri yüklenemez.",
+        "emptyConfirmBodyAll": "Buradaki her şey kalıcı olarak silinir ve geri yüklenemez.",
+        "kindApp": "Uygulama",
+        "kindView": "Görünüm"
       },
       "viewer": {
         "delete": "Sil",

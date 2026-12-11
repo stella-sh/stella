@@ -28,7 +28,7 @@
       "helperTooBig": "Diese App kann höchstens {mb} MB auf einmal an ihren Computer senden.",
       "tabApps": "Apps",
       "addToApps": "Zu Apps hinzufügen",
-      "hideView": "Ausblenden",
+      "deleteView": "Löschen",
       "allAppsAndViews": "Alle Apps und Ansichten",
       "addedToApps": "Zu Apps hinzugefügt",
       "movedToViews": "Zu Ansichten verschoben",
@@ -5027,7 +5027,13 @@
         "retention": "Wird {days} Tage aufbewahrt, dann endgültig gelöscht",
         "loadFailed": "„Zuletzt gelöscht“ konnte nicht geladen werden",
         "emptyStateTitle": "Hier ist nichts",
-        "emptyStateBody": "Dateien, die du aus Stella Drive löschst, bleiben hier, bevor sie endgültig verschwinden."
+        "emptyStateBody": "Dateien, die du aus Stella Drive löschst, bleiben hier, bevor sie endgültig verschwinden.",
+        "viewsHeading": "Apps und Ansichten",
+        "viewsKept": "Bleiben, bis du sie löschst",
+        "viewDeleteConfirmBody": "Sie wird dauerhaft aus deinen Apps und Ansichten entfernt und lässt sich nicht wiederherstellen.",
+        "emptyConfirmBodyAll": "Alles hier wird dauerhaft gelöscht und lässt sich nicht wiederherstellen.",
+        "kindApp": "App",
+        "kindView": "Ansicht"
       },
       "viewer": {
         "delete": "Löschen",

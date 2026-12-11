@@ -46,6 +46,8 @@ import {
   type CloudViewDataResponse,
   type CloudViewLookupRequest,
   type CloudViewLookupResponse,
+  type CloudViewRemoveRequest,
+  type CloudViewRemoveResponse,
   type CloudViewRequest,
   type CloudViewResponse,
   type CloudViewShotRequest,
@@ -238,6 +240,15 @@ const createHost = (): ToolHost => {
       if (!body) throw new Error(`the chat didn't answer (${response.status})`);
       if (!body.ok) throw new Error(body.error);
       return body.view;
+    },
+    removeView: async (_conversationId, slug) => {
+      const turn = live("view");
+      const request: CloudViewRemoveRequest = { turnId: turn.turnId, remove: true, slug };
+      const response = await postThrough(turn)(CLOUD_VIEW_PATH, request);
+      const body = (await response.json().catch(() => null)) as CloudViewRemoveResponse | null;
+      if (!body) throw new Error(`the chat didn't answer (${response.status})`);
+      if (!body.ok) throw new Error(body.error);
+      return body.removed;
     },
     agentHistoryQuery: async (args) => {
       const turn = live("history");

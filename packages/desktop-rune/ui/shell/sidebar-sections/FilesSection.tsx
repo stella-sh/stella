@@ -729,6 +729,7 @@ export function WorkList({ section = "files", idleContent = null, embedded = fal
 }
 
 const TRASH_PEEK_ARGS = { limit: 1 };
+const VIEW_TRASH_ARGS = {};
 
 const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const t = useT();
@@ -737,7 +738,9 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const { isCloudConversationReady } = useCloudConversationSession();
   const localOwner = useLocalOwnerMode();
   const trash = useBackendValue("drive.trash", isCloudConversationReady || localOwner ? TRASH_PEEK_ARGS : "skip");
-  if (!trash || trash.files === 0) return null;
+  const removedViews = useBackendValue("viewIndex.trash", isCloudConversationReady || localOwner ? VIEW_TRASH_ARGS : "skip");
+  const count = (trash?.files ?? 0) + (removedViews?.length ?? 0);
+  if (count === 0) return null;
   return (
     <row id="files-recently-deleted" role="button" label={t("shell.files.recentlyDeleted")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={10} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void openDriveTrashTab()}>
       <Icon icon={Icons.stella.Trash2} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
@@ -745,7 +748,7 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
         {t("shell.files.recentlyDeleted")}
       </text>
       <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
-        {trash.files}
+        {count}
       </text>
     </row>
   );

@@ -28,7 +28,7 @@
       "helperTooBig": "Denne appen kan sende maks {mb} MB til datamaskinen sin om gangen.",
       "tabApps": "Apper",
       "addToApps": "Legg til i Apper",
-      "hideView": "Skjul",
+      "deleteView": "Slett",
       "allAppsAndViews": "Alle apper og visninger",
       "addedToApps": "Lagt til i Apper",
       "movedToViews": "Flyttet til Visninger",
@@ -5027,7 +5027,13 @@
         "retention": "Beholdes i {days} dager og slettes deretter for godt",
         "loadFailed": "Kunne ikke laste inn Nylig slettet",
         "emptyStateTitle": "Ingenting her",
-        "emptyStateBody": "Filer du sletter fra Stella Drive, venter her før de forsvinner."
+        "emptyStateBody": "Filer du sletter fra Stella Drive, venter her før de forsvinner.",
+        "viewsHeading": "Apper og visninger",
+        "viewsKept": "Beholdes til du sletter dem",
+        "viewDeleteConfirmBody": "Den fjernes permanent fra appene og visningene dine og kan ikke gjenopprettes.",
+        "emptyConfirmBodyAll": "Alt her slettes permanent og kan ikke gjenopprettes.",
+        "kindApp": "App",
+        "kindView": "Visning"
       },
       "viewer": {
         "delete": "Slett",
