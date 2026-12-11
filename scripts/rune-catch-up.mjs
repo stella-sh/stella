@@ -15,6 +15,10 @@
 //   node scripts/rune-catch-up.mjs watch                quick (for a Stella watch): starts `tick` detached when none runs
 //                                                       and none waits for help; prints JSON, with `finding` when the
 //                                                       last tick exited 1 or 3 (clear: `watch --clear` once handled)
+//   node scripts/rune-catch-up.mjs hold --hours H [--until-landed b1,b2]   the watch starts no tick (so nothing is
+//                                                       pushed or dispatched) for at most H hours, ending early once
+//                                                       every named stella branch is on master (a release's engine
+//                                                       fixes that need CI's macOS runners first); `hold --clear` ends it
 //   node scripts/rune-catch-up.mjs tick [--max N]       one scheduled step: whichever of the above is due (merges at
 //                                                       most 25 first-parent upstream commits a step: measured on
 //                                                       Dec 10, 10 gave 3 conflicted files, 25 gave 6, 50 gave 32, a
@@ -333,6 +337,38 @@ function tick() {
   finish(gate({ dispatch: true }) === 1 ? 1 : 2, "candidate pinned; CI is building it");
 }
 
+// A hold (DIR/hold.json { until, landed: [branch], why }): the watch starts no tick until `until` or until every
+// branch in `landed` is on master (its tip's subject is among master's recent commits, since landing rebases; or the
+// branch is gone from origin). It ends by itself, so a forgotten hold can't stop the catch-up for long.
+const HOLD = join(DIR, "hold.json");
+function holdState() {
+  if (!existsSync(HOLD)) return null;
+  const h = JSON.parse(readFileSync(HOLD, "utf8"));
+  if (Date.now() >= h.until) return { done: "expired" };
+  const branches = h.landed ?? [];
+  if (!branches.length) return { held: h };
+  run("git", ["fetch", "--quiet", "origin", "+refs/heads/master:refs/remotes/origin/master"], { ok: true, quiet: true });
+  const subjects = new Set(run("git", ["log", "-500", "--format=%s", "origin/master"], { ok: true, quiet: true }).out.split("\n"));
+  const waiting = branches.filter((b) => {
+    const tip = run("git", ["ls-remote", "origin", `refs/heads/${b}`], { ok: true, quiet: true }).out.split(/\s/)[0];
+    if (!tip) return false;
+    run("git", ["fetch", "--quiet", "origin", tip], { ok: true, quiet: true });
+    const subject = run("git", ["log", "-1", "--format=%s", tip], { ok: true, quiet: true }).out;
+    return !subject || !subjects.has(subject);
+  });
+  return waiting.length ? { held: h, waiting } : { done: "landed" };
+}
+
+function hold() {
+  mkdirSync(DIR, { recursive: true });
+  if (flag("--clear")) { rmSync(HOLD, { force: true }); return say(JSON.stringify({ status: "hold cleared" })); }
+  const hours = Number(opt("--hours"));
+  if (!(hours > 0 && hours <= 24)) finish(1, "hold needs --hours H (0 < H <= 24)");
+  const landed = (opt("--until-landed") ?? "").split(",").map((b) => b.trim()).filter(Boolean);
+  writeFileSync(HOLD, JSON.stringify({ until: Date.now() + hours * 3600_000, landed, why: opt("--why") ?? "", at: Date.now() }));
+  say(JSON.stringify({ status: "held", until: new Date(Date.now() + hours * 3600_000).toISOString(), landed }));
+}
+
 // The watch's state: DIR/tick.json { pid, startedAt, code?, endedAt? } and the last tick's output in DIR/tick.log.
 function watchStep() {
   mkdirSync(DIR, { recursive: true });
@@ -354,6 +390,9 @@ function watchStep() {
     st.code = 1;
     writeFileSync(file, JSON.stringify(st));
   }
+  const h = holdState();
+  if (h?.held) return say(JSON.stringify({ status: "held", until: new Date(h.held.until).toISOString(), waiting: h.waiting ?? [], why: h.held.why }));
+  if (h?.done) rmSync(HOLD, { force: true });
   const tail = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").slice(-40).join("\n") : "");
   if (st && (st.code === 1 || st.code === 3)) {
     return say(JSON.stringify({ status: "needs-help", code: st.code, finding: `Rune catch-up tick exited ${st.code} (${st.code === 3 ? "needs an agent: conflicts, lock drift or a shader regen" : "failed or red"}):\n${tail()}` }));
@@ -375,7 +414,8 @@ try {
     case "gate": process.exit(gate({ dispatch: !flag("--no-dispatch") })); break;
     case "land": land(); break;
     case "tick": tick(); break;
-    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick)`);
+    case "hold": hold(); break;
+    default: finish(1, `unknown command ${cmd} (status | merge | pin | gate | land | tick | watch | hold)`);
   }
 } catch (e) {
   console.error(String(e.message ?? e));
