@@ -121,7 +121,7 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", pill = false }: { 
               about={{ id: trigger.id }}
               variant="ghost"
               {...sizing}
-              icon={pill ? Icons.stella.User : Icons.stella.Settings}
+              icon={Icons.stella.Settings}
               label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
               title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
               maxW={maxW}

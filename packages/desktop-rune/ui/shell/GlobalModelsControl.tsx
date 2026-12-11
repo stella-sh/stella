@@ -108,7 +108,7 @@ export const MODELS_ICON_ONLY_MAX_W = 760;
 const MODELS_WORD_LOGO_ONLY_MAX_W = 600;
 
 /**
- * `look="word"`: the default top bar's AI button: the word followed by the current model's provider logo (Stella's mark
+ * `look="word"`: the default top bar's AI button: the current model's provider logo followed by the word (Stella's mark
  * on Stella's own models), 28px tall like the icons beside it; at or below MODELS_WORD_LOGO_ONLY_MAX_W only the logo. The
  * place Stella works stays in the tooltip. `look="device"` (Looks' own bars): device icon, word, logo as a badge.
  */
@@ -307,8 +307,7 @@ export function GlobalModelsControl({ visible = true, look: lookStyle = "device"
             variant="ghost"
             size="sm"
             padX={MODELS_WORD_PAD_X}
-            leading={narrow ? logo : undefined}
-            trailing={narrow ? undefined : logo}
+            leading={logo}
             label={buttonLabel}
             title={buttonTitle}
             expanded={open}

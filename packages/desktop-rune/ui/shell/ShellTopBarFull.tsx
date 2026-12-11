@@ -18,37 +18,34 @@ import { layer } from "../theme";
 
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 // Both pills share one rhythm: every item is 28px tall with a 16px glyph; icon circles carry 6px of inset and the worded
-// items (Account, Sign in, AI) 6px of side padding, so items sit flush and glyphs land ~12px apart; 6px pill ends put
+// items (AI, Account, Sign in) 6px of side padding, so items sit flush and glyphs land ~12px apart; 6px pill ends put
 // every outer glyph or word 12px from the pill's edge.
 const PILL_PAD = 6;
 
-/** The start edge: one pill with the account (signed out: Sign in + settings) and the Stella mark, then the update offer. */
-const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
-  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
-  const signedOut = !hasConnectedAccount && !sessionIsLoading;
+/** The start edge (as originally): notifications and schedule in one pill, now with the Stella mark (pet / voice / read-aloud switches, moved from the dock), then the update offer. */
+const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      {hasConnectedAccount || signedOut ? (
-        <TopBarCapsule variant="start" px={PILL_PAD}>
-          <ShellTopBarAccount align="start" pill onSignIn={onSignIn} />
-          {signedOut ? <SettingsMenuButton align="start" /> : null}
-          <TopBarStellaOptions />
-        </TopBarCapsule>
-      ) : null}
+      <TopBarCapsule variant="start" px={PILL_PAD}>
+        <NotificationBell align="start" />
+        <TopBarScheduleControl align="start" />
+        <TopBarStellaOptions />
+      </TopBarCapsule>
       <ShellTopBarUpdatePill />
     </row>
   );
 });
 
-/** The end edge: schedule, notifications and AI in one capsule, then (off macOS) the window menu. */
-const TopBarRightControls = memo(function TopBarRightControls({ isMac }: { isMac: boolean }) {
+/** The end edge (as originally): AI and Account in one pill (signed out: AI, Sign in, settings), then (off macOS) the window menu. */
+const TopBarRightControls = memo(function TopBarRightControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
+  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
   return (
     <row gap={8} align="center" h="full">
       <TopBarCapsule variant="end" px={PILL_PAD}>
-        <TopBarScheduleControl align="end" />
-        <NotificationBell align="end" />
         <GlobalModelsControl placement="topbar" look="word" />
+        <ShellTopBarAccount pill onSignIn={onSignIn} />
+        {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
       </TopBarCapsule>
       {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
     </row>
@@ -70,9 +67,9 @@ const ArrangedTopBar = memo(function ArrangedTopBar({
   return (
     <row id="shell-topbar-full" raise={layer.chrome} {...frame}>
       {arrange({
-        start: <TopBarLeftControls isMac={isMac} onSignIn={onSignIn} />,
+        start: <TopBarLeftControls isMac={isMac} />,
         center: <ShellTopBarStellaBubble />,
-        end: <TopBarRightControls isMac={isMac} />,
+        end: <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />,
         controls: {
           notifications: <NotificationBell align="start" />,
           schedule: <TopBarScheduleControl align="start" />,
@@ -110,13 +107,13 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       {/* The sides split the room equally but never below their controls: in a narrow window the
           Stella bubble moves off-centre instead of a side running over it. */}
       <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} windowDrag>
-        <TopBarLeftControls isMac={isMac} onSignIn={onSignIn} />
+        <TopBarLeftControls isMac={isMac} />
       </row>
       <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
         <ShellTopBarStellaBubble />
       </row>
       <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
-        <TopBarRightControls isMac={isMac} />
+        <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />
       </row>
     </row>
   );

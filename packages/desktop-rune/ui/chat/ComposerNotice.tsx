@@ -346,7 +346,7 @@ const onPhone = (): boolean => {
 function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden: boolean }) {
   const t = useT();
   const [desktopApp] = useState(() => !onPhone());
-  const actions: NoticeAction[] = [{ id: "signed-out-web-sign-in", label: t("chat.heldSend.signIn"), onPress: openSignInDialog }];
+  const actions: NoticeAction[] = [{ id: "signed-out-web-sign-in", label: t("chat.heldSend.signIn"), variant: "ghost", onPress: openSignInDialog }];
   if (desktopApp) actions.push({ id: "signed-out-web-desktop-app", label: t("chat.signedOutWeb.desktopApp"), variant: "ghost", onPress: () => openExternalUrl(desktopDownloadUrl()) });
   return (
     <QuietRow spacious={spacious} hidden={hidden}>
@@ -358,6 +358,7 @@ function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden:
 }
 
 /** A one-line note above the composer: its own small solid surface, centred in the composer's column. */
+/** A one-line pill above the composer. Its actions are ghost buttons (fill only on hover), 2px inside the 32px pill like the top bar's items: a filled button here filled the pill edge to edge and read as selected. */
 function QuietRow({ spacious, hidden, children }: { spacious: boolean; hidden: boolean; children: ReactNode }) {
   const surface = noticeSurface(useTokens());
   return (
@@ -374,7 +375,7 @@ function ConnectPlanPill({ conversationId, spacious, hidden }: { conversationId:
   if (!pill) return null;
   return (
     <QuietRow spacious={spacious} hidden={hidden}>
-      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
+      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, variant: "ghost", onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
         {pill.lead}
       </Notice>
     </QuietRow>
