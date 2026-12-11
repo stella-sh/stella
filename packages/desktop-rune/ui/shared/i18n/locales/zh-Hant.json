@@ -2565,6 +2565,7 @@
         "ask": "讓{list}",
         "claude": "Claude Opus 規劃行程",
         "gemini": "Gemini Neon 找飯店",
+        "geminiHydrogen": "Gemini Hydrogen 找飯店",
         "chatgpt": "Sol 做預算",
         "mentionTask": "把我的筆記做成投影片"
       }

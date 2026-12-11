@@ -6,6 +6,7 @@ import {
   type DeviceEngine,
 } from "@stella/contracts/execution-context";
 import { useUiState } from "@/context/ui-state";
+import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 import {
   useAccountProviders,
@@ -164,6 +165,13 @@ export function useModelDestination(): {
     };
   }, [antigravityModelsOf, fableUsesCreditsOn, brainLabel, computer, computerLabel, engines, labelOf, providers, signInsOf, t, target]);
   return { destination, computers };
+}
+
+/** The Gemini models where the chat runs can use (its Google sign-in's list, as its plan allows); undefined while unknown. */
+export function useDestinationAntigravityModels(): readonly string[] | undefined {
+  const { destination } = useModelDestination();
+  const here = useAntigravity().status;
+  return destination.kind === "here" ? here?.models : destination.antigravityModels;
 }
 
 export const planOfModel = (modelId: string): DeviceEngine | undefined =>

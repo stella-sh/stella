@@ -2660,6 +2660,7 @@
         "ask": "اجعل {list}",
         "claude": "Claude Opus يخطط للرحلة",
         "gemini": "Gemini Neon يجد الفنادق",
+        "geminiHydrogen": "Gemini Hydrogen يجد الفنادق",
         "chatgpt": "Sol يعدّ الميزانية",
         "mentionTask": "حوّل ملاحظاتي إلى شرائح"
       }

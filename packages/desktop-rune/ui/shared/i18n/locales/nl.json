@@ -2584,6 +2584,7 @@
         "ask": "Laat {list}",
         "claude": "Claude Opus de reis plannen",
         "gemini": "Gemini Neon hotels zoeken",
+        "geminiHydrogen": "Gemini Hydrogen hotels zoeken",
         "chatgpt": "Sol het budget opstellen",
         "mentionTask": "maak dia's van mijn aantekeningen"
       }

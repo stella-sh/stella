@@ -2584,6 +2584,7 @@
         "ask": "{list}",
         "claude": "Claude Opus यात्रा की योजना बनाए",
         "gemini": "Gemini Neon होटल ढूंढे",
+        "geminiHydrogen": "Gemini Hydrogen होटल ढूंढे",
         "chatgpt": "Sol बजट तैयार करे",
         "mentionTask": "मेरे नोट्स से स्लाइड बनाओ"
       }

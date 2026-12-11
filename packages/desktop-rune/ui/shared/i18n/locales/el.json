@@ -2584,6 +2584,7 @@
         "ask": "Βάλε {list}",
         "claude": "το Claude Opus να σχεδιάσει το ταξίδι",
         "gemini": "το Gemini Neon να βρει ξενοδοχεία",
+        "geminiHydrogen": "το Gemini Hydrogen να βρει ξενοδοχεία",
         "chatgpt": "το Sol να φτιάξει τον προϋπολογισμό",
         "mentionTask": "κάνε τις σημειώσεις μου διαφάνειες"
       }

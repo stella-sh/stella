@@ -19,7 +19,7 @@ import {
   normalizeModelOverrides,
 } from "@/global/settings/lib/model-defaults";
 import { getActiveEngineModelId } from "@/global/settings/lib/engine-model-routing";
-import { useModelDestination } from "@/features/execution-placement/use-model-destination";
+import { useDestinationAntigravityModels, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import { getDeviceIdOrNull } from "@/platform/desktop/device";
 import { useUiState } from "@/context/ui-state";
 import { useT } from "@/shared/i18n";
@@ -221,7 +221,8 @@ export function GlobalModelsControl({ visible = true, look: lookStyle = "device"
     [preferences],
   ) as Record<string, string | undefined>;
   const committedEngine = preferences?.agentRuntimeEngine ?? "default";
-  const currentId = getActiveEngineModelId(preferences) ?? currentModelReference(overrides.orchestrator ?? overrides.general ?? "");
+  const antigravityModels = useDestinationAntigravityModels();
+  const currentId = getActiveEngineModelId(preferences) ?? currentModelReference(overrides.orchestrator ?? overrides.general ?? "", antigravityModels);
   const defaultModelId = useMemo(
     () => buildResolvedModelDefaultsMap(modelDefaults).orchestrator ?? buildModelDefaultsMap(modelDefaults).orchestrator ?? "",
     [modelDefaults],

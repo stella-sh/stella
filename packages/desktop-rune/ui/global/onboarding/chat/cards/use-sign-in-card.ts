@@ -12,6 +12,7 @@ import { useClaudeLocalAccounts } from "@/features/claude/use-claude-local-accou
 import { useClaudeLogin } from "@/features/claude/use-claude-login";
 import { useClaudeInstallThenSignIn } from "@/features/claude/use-claude-cli-install";
 import { useEngineConnect } from "@/features/cloud/use-engine-connect";
+import type { AntigravityStatus } from "@stella/contracts/antigravity";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { connectedPlans } from "@/features/chat/connect-plan/connected-plans";
 import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/global/chatgpt/ChatGptBrand";
@@ -227,7 +228,7 @@ export function useSignInCard({
   const lensOn: SignInOptionId | null = inUse && connected[inUse] ? inUse : null;
 
   const applyOption = useCallback(
-    async (id: SignInOptionId): Promise<boolean> => {
+    async (id: SignInOptionId, geminiStatus?: AntigravityStatus): Promise<boolean> => {
       let applied = false;
       if (id === "apikey") {
         const provider =
@@ -239,7 +240,7 @@ export function useSignInCard({
             (await routeAssistantToModel(DEFAULT_MODEL_BY_PROVIDER[provider]!)),
         );
       } else if (id === "gemini") {
-        applied = await routeAssistantToModel(geminiAssistantModel(antigravity.status));
+        applied = await routeAssistantToModel(geminiAssistantModel(geminiStatus ?? antigravity.status));
       } else if (id === "stella") {
         applied = await routeAssistantToModel(null);
       } else {
@@ -327,8 +328,10 @@ export function useSignInCard({
 
   const startGemini = useCallback(async () => {
     setGeminiStarted(true);
-    if (await antigravity.start()) {
-      if (!(await applyOption("gemini"))) setError(t(`${K}.error`));
+    // The status the sign-in returns already follows the new account's plan (free and AI Plus: Hydrogen only).
+    const signedIn = await antigravity.start();
+    if (signedIn) {
+      if (!(await applyOption("gemini", signedIn))) setError(t(`${K}.error`));
     }
   }, [antigravity, applyOption, t]);
 

@@ -2565,6 +2565,7 @@
         "ask": "Nhờ {list}",
         "claude": "Claude Opus lên kế hoạch chuyến đi",
         "gemini": "Gemini Neon tìm khách sạn",
+        "geminiHydrogen": "Gemini Hydrogen tìm khách sạn",
         "chatgpt": "Sol lập ngân sách",
         "mentionTask": "biến ghi chú của tôi thành slide"
       }

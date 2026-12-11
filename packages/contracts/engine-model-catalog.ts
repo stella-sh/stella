@@ -177,6 +177,38 @@ export const antigravityModelOptions = (reported?: readonly string[]): EngineMod
   }));
 };
 
+/** The model every Antigravity plan includes; Google's free plan and Google AI Plus include only this one. */
+export const ANTIGRAVITY_BASELINE_MODEL = "gemini-4-hydrogen";
+
+/** The Google plan Antigravity reports for a sign-in (`_meta.antigravity.tier` of a session): its id and name. */
+export type AntigravityPlan = { tier?: string; name?: string };
+
+/**
+ * Whether the plan includes only Gemini 4 Hydrogen: Antigravity's free tier (`free-tier`) and Google AI Plus
+ * (antigravity.google/docs/plans: "Free and Google AI Plus users … Access to Gemini 4 Hydrogen"). Pro, Ultra,
+ * Workspace, Enterprise and a plan not reported (or not recognised) keep every model the account lists.
+ */
+export const antigravityPlanIsBaseline = (plan: AntigravityPlan | null | undefined): boolean => {
+  const id = (plan?.tier ?? "").trim().toLowerCase();
+  const name = (plan?.name ?? "").trim().toLowerCase();
+  if (id === "free-tier" || id === "free" || /^g1-(?:[a-z0-9]+-)*plus(?:-|$)/u.test(id)) return true;
+  return !id && (/\bfree\b/u.test(name) || /^google ai plus$/u.test(name));
+};
+
+/**
+ * The models a sign-in can run: what Antigravity listed, narrowed to Gemini 4 Hydrogen on a plan that includes only
+ * it (Antigravity lists every model to those plans and refuses the others). Ids keep their thinking tiers.
+ */
+export const antigravityPlanModels = (reported: readonly string[], plan: AntigravityPlan | null | undefined): string[] => {
+  if (!antigravityPlanIsBaseline(plan)) return [...reported];
+  const kept = reported.filter((id) => antigravityModelBase(id) === ANTIGRAVITY_BASELINE_MODEL);
+  return kept.length > 0 ? kept : [ANTIGRAVITY_BASELINE_MODEL];
+};
+
+/** The line shown once when a picked model isn't in the account's plan and Gemini 4 Hydrogen runs instead. */
+export const antigravityPlanFallbackNotice = (picked: string): string =>
+  `Your Google plan includes only ${antigravityModelName(ANTIGRAVITY_BASELINE_MODEL)}, so Stella uses it instead of ${antigravityModelName(antigravityModelBase(picked))}.`;
+
 export const antigravityModelRemoved = (model: string): boolean =>
   Object.hasOwn(ANTIGRAVITY_REPLACED_MODELS, antigravityModelBase(model));
 
@@ -193,9 +225,10 @@ export const antigravityModelInUse = (model: string, reported?: readonly string[
 
 const ANTIGRAVITY_REF = "antigravity/";
 
-export const currentModelReference = (reference: string): string =>
+/** The model a reference runs on: a retired Gemini model's successor, or the first the account has when it lacks it. */
+export const currentModelReference = (reference: string, antigravityModels?: readonly string[]): string =>
   reference.startsWith(ANTIGRAVITY_REF)
-    ? `${ANTIGRAVITY_REF}${antigravityModelInUse(reference.slice(ANTIGRAVITY_REF.length))}`
+    ? `${ANTIGRAVITY_REF}${antigravityModelInUse(reference.slice(ANTIGRAVITY_REF.length), antigravityModels)}`
     : reference;
 
 export type EngineModelCatalog = {

@@ -2584,6 +2584,7 @@
         "ask": "{list}",
         "claude": "Claude Opus geziyi planlasın",
         "gemini": "Gemini Neon otel bulsun",
+        "geminiHydrogen": "Gemini Hydrogen otel bulsun",
         "chatgpt": "Sol bütçeyi çıkarsın",
         "mentionTask": "notlarımı slayta dönüştür"
       }

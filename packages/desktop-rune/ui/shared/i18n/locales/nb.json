@@ -2584,6 +2584,7 @@
         "ask": "La {list}",
         "claude": "Claude Opus planlegge turen",
         "gemini": "Gemini Neon finne hoteller",
+        "geminiHydrogen": "Gemini Hydrogen finne hoteller",
         "chatgpt": "Sol sette opp budsjettet",
         "mentionTask": "gjør notatene mine om til lysbilder"
       }

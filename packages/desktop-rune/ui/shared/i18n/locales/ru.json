@@ -2622,6 +2622,7 @@
         "ask": "Пусть {list}",
         "claude": "Claude Opus спланирует поездку",
         "gemini": "Gemini Neon найдёт отели",
+        "geminiHydrogen": "Gemini Hydrogen найдёт отели",
         "chatgpt": "Sol составит бюджет",
         "mentionTask": "сделай слайды из моих заметок"
       }

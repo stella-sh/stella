@@ -2584,6 +2584,7 @@
         "ask": "{list}",
         "claude": "Claude Opus tervezze meg az utat",
         "gemini": "Gemini Neon keressen szállodákat",
+        "geminiHydrogen": "Gemini Hydrogen keressen szállodákat",
         "chatgpt": "Sol készítse el a költségvetést",
         "mentionTask": "csinálj diákat a jegyzeteimből"
       }

@@ -2603,6 +2603,7 @@
         "ask": "{list}",
         "claude": "Claude Opus יתכנן את הטיול",
         "gemini": "Gemini Neon ימצא מלונות",
+        "geminiHydrogen": "Gemini Hydrogen ימצא מלונות",
         "chatgpt": "Sol יכין את התקציב",
         "mentionTask": "תהפוך את הסיכומים שלי למצגת"
       }

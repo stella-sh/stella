@@ -2565,6 +2565,7 @@
         "ask": "{list}をお願い",
         "claude": "Claude Opusは旅行の計画",
         "gemini": "Gemini Neonはホテル探し",
+        "geminiHydrogen": "Gemini Hydrogenはホテル探し",
         "chatgpt": "Solは予算づくり",
         "mentionTask": "メモをスライドにして"
       }

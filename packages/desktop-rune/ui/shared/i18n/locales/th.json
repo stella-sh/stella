@@ -2565,6 +2565,7 @@
         "ask": "ให้ {list}",
         "claude": "Claude Opus วางแผนทริป",
         "gemini": "Gemini Neon หาโรงแรม",
+        "geminiHydrogen": "Gemini Hydrogen หาโรงแรม",
         "chatgpt": "Sol ทำงบประมาณ",
         "mentionTask": "เปลี่ยนโน้ตของฉันเป็นสไลด์"
       }

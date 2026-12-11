@@ -2622,6 +2622,7 @@
         "ask": "Ať {list}",
         "claude": "Claude Opus naplánuje cestu",
         "gemini": "Gemini Neon najde hotely",
+        "geminiHydrogen": "Gemini Hydrogen najde hotely",
         "chatgpt": "Sol sestaví rozpočet",
         "mentionTask": "udělej z mých poznámek slajdy"
       }

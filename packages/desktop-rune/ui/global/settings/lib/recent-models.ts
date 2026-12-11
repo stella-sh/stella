@@ -17,7 +17,7 @@ export const readRecentModels = (): string[] => {
             (entry): entry is string =>
               typeof entry === "string" && entry.trim().length > 0,
           )
-          .map(currentModelReference),
+          .map((id) => currentModelReference(id)),
       ),
     ];
   } catch {

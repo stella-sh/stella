@@ -1,4 +1,6 @@
 import { memo, useMemo, useState } from "react";
+import { ANTIGRAVITY_BASELINE_MODEL, ANTIGRAVITY_MODEL_IDS, antigravityModelBase, antigravityModelInUse } from "@stella/contracts/engine-model-catalog";
+import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import {
   COMPOSER_ENGINE_MENTION_OPTIONS,
   filterComposerModelMentionOptions,
@@ -36,8 +38,13 @@ const EMPTY: Frame = { text: "", menu: false, active: 0, sent: null, sentAt: 0 }
 function useAskText(plans: ConnectedPlans) {
   const t = useT();
   const locale = useLocale();
+  // A Google plan with only Gemini 4 Hydrogen (free, AI Plus) is shown asking for Hydrogen.
+  const geminiModels = useAntigravity().status?.models;
+  const hydrogenOnly = antigravityModelBase(antigravityModelInUse(ANTIGRAVITY_MODEL_IDS[0]!, geminiModels)) === ANTIGRAVITY_BASELINE_MODEL;
   return useMemo(() => {
-    const clauses = ASK_ORDER.filter((plan) => plans[plan]).map((plan) => t(`global.multiPlanTip.demo.${plan}`));
+    const clauses = ASK_ORDER.filter((plan) => plans[plan]).map((plan) =>
+      plan === "gemini" && hydrogenOnly ? t("global.multiPlanTip.demo.geminiHydrogen") : t(`global.multiPlanTip.demo.${plan}`),
+    );
     let list: string;
     try {
       list = new Intl.ListFormat(locale, { type: "conjunction" }).format(clauses);
@@ -45,7 +52,7 @@ function useAskText(plans: ConnectedPlans) {
       list = clauses.join(", ");
     }
     return t("global.multiPlanTip.demo.ask", { list });
-  }, [locale, plans, t]);
+  }, [hydrogenOnly, locale, plans, t]);
 }
 
 function useMentionChoice(plans: ConnectedPlans) {

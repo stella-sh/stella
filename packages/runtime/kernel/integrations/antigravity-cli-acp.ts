@@ -8,7 +8,18 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { JSONRPCMessage } from "@stella/mcp-server";
-import { antigravityModelBase, antigravityModelInUse, antigravityModelLevels, antigravityModelName, antigravityModelRemoved, antigravityModelsOf } from "@stella/contracts/engine-model-catalog";
+import {
+  antigravityModelBase,
+  antigravityModelInUse,
+  antigravityModelLevels,
+  antigravityModelName,
+  antigravityModelRemoved,
+  antigravityModelsOf,
+  antigravityPlanFallbackNotice,
+  antigravityPlanIsBaseline,
+  antigravityPlanModels,
+  type AntigravityPlan,
+} from "@stella/contracts/engine-model-catalog";
 import { parseReasoningEffortLevel, reasoningEffortRunsAt, type ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import type { ImageContent, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import {
@@ -33,6 +44,8 @@ import {
   isAntigravityAuthRequired,
   isAntigravityUsageLimit,
   isAntigravityModelQuota,
+  antigravityPlanOf,
+  knownAntigravityPlan,
   noteAntigravityModels,
   noteAntigravityTier,
   noteAntigravitySignIn,
@@ -243,7 +256,10 @@ type Proc = {
   opened: Set<string>;
   /** Compactions seen from the CLI's context use; one during a send means the instructions it carried may be gone. */
   compactions: number;
+  /** The models this sign-in can run here: what the CLI lists, as the account's plan allows. */
   models: string[];
+  /** The Google plan the CLI last reported for this process's sign-in. */
+  plan?: AntigravityPlan;
   currentModel?: string;
   cwd: string;
   mcp: { host: ClaudeCodeToolMcpHost; catalogKey: string; socketPath: string; token: string; server: net.Server };
@@ -1039,10 +1055,13 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
 
   const noteModels = (proc: Proc, result: any) => {
     noteAntigravityTier(config.home(), result);
+    proc.plan = antigravityPlanOf(result) ?? proc.plan ?? knownAntigravityPlan(config.home());
     const available = result?.models?.availableModels;
     if (Array.isArray(available)) {
-      proc.models = available.map((model: any) => String(model?.modelId ?? "")).filter(Boolean);
-      noteAntigravityModels(config.home(), proc.models);
+      const listed = available.map((model: any) => String(model?.modelId ?? "")).filter(Boolean);
+      noteAntigravityModels(config.home(), listed);
+      // The CLI lists every model to Google's free plan and AI Plus but runs only Gemini 4 Hydrogen there.
+      proc.models = listed.length > 0 ? antigravityPlanModels(listed, proc.plan) : listed;
     }
     if (typeof result?.models?.currentModelId === "string") proc.currentModel = result.models.currentModelId;
   };
@@ -1151,12 +1170,17 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     let sessionId = originalSessionId;
     request.onSessionId(sessionId);
     const fitted = resolveModel(proc.models, request.model, request.thinkingLevel);
-    if (fitted.replaced && request.ref.role === "orchestrator" && claimAntigravityRemovalNotice(config.home(), request.model)) {
+    // A model the plan doesn't include runs as Hydrogen; said once per model and plan, so a later downgrade says it again.
+    const outsidePlan = Boolean(fitted.replaced) && !antigravityModelRemoved(request.model) && antigravityPlanIsBaseline(proc.plan);
+    const noticeKey = outsidePlan ? `${antigravityModelBase(request.model)}@${proc.plan?.tier ?? proc.plan?.name ?? "plan"}` : request.model;
+    if (fitted.replaced && request.ref.role === "orchestrator" && claimAntigravityRemovalNotice(config.home(), noticeKey)) {
       const [gone, runs] = [antigravityModelName(antigravityModelBase(request.model)), antigravityModelName(fitted.replaced)];
       request.onModelFallback(
         antigravityModelRemoved(request.model)
           ? `Google is retiring ${gone}, so Stella now uses ${runs} instead.`
-          : `Your Google account doesn't have ${gone}, so Stella uses ${runs} instead.`,
+          : outsidePlan
+            ? antigravityPlanFallbackNotice(request.model)
+            : `Your Google account doesn't have ${gone}, so Stella uses ${runs} instead.`,
       );
     }
     const live = proc;

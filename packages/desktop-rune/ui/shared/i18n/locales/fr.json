@@ -2598,6 +2598,7 @@
         "ask": "Demande à {list}",
         "claude": "Claude Opus de planifier le voyage",
         "gemini": "Gemini Neon de trouver des hôtels",
+        "geminiHydrogen": "Gemini Hydrogen de trouver des hôtels",
         "chatgpt": "Sol d'établir le budget",
         "mentionTask": "transforme mes notes en diapositives"
       }

@@ -914,8 +914,8 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             : engineGovernsActiveTab && activeEngineModelId
                 ? activeEngineModelId
                 : activeAssistant
-                    ? currentModelReference(overrides.orchestrator ?? overrides.general ?? "")
-                    : currentModelReference(overrides[activeAgent] ?? "");
+                    ? currentModelReference(overrides.orchestrator ?? overrides.general ?? "", destination.kind === "here" ? antigravityHere?.models : destination.antigravityModels)
+                    : currentModelReference(overrides[activeAgent] ?? "", destination.kind === "here" ? antigravityHere?.models : destination.antigravityModels);
     const defaultLabel = activeProviderSetting
         ? "Stella"
         : !ready

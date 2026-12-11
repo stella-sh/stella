@@ -13,9 +13,14 @@ const loginIdOf = (request: { loginId?: unknown } | null | undefined): string =>
 };
 
 export const antigravityStatusForApp = async (dataDir: string): Promise<AntigravityStatus> => {
-  const [{ antigravityInstalled, antigravitySignedIn }, { antigravityHomeFor, knownAntigravityModels }] = await Promise.all([loadSignIn(), loadStatus()]);
+  const [{ antigravityInstalled, antigravitySignedIn }, { antigravityHomeFor, knownAntigravityModels, settleAntigravityPlan }] = await Promise.all([loadSignIn(), loadStatus()]);
   const home = antigravityHomeFor(dataDir);
   const signedIn = await antigravitySignedIn(home);
+  // A new sign-in's plan decides which models it can run (Free and AI Plus: Hydrogen only), so learn it first.
+  if (signedIn) {
+    const { antigravityCliExecutable } = await import("../../kernel/integrations/antigravity-cli-install.js");
+    await settleAntigravityPlan(home, antigravityCliExecutable);
+  }
   const models = signedIn ? knownAntigravityModels(home) : [];
   return { installed: antigravityInstalled(), signedIn, ...(models.length > 0 ? { models } : {}) };
 };

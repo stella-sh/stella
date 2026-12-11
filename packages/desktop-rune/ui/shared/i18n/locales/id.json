@@ -2565,6 +2565,7 @@
         "ask": "Minta {list}",
         "claude": "Claude Opus merencanakan perjalanan",
         "gemini": "Gemini Neon mencari hotel",
+        "geminiHydrogen": "Gemini Hydrogen mencari hotel",
         "chatgpt": "Sol menyusun anggaran",
         "mentionTask": "ubah catatanku jadi slide"
       }

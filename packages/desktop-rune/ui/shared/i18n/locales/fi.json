@@ -2584,6 +2584,7 @@
         "ask": "Anna {list}",
         "claude": "Claude Opuksen suunnitella matka",
         "gemini": "Gemini Neonin etsiä hotellit",
+        "geminiHydrogen": "Gemini Hydrogenin etsiä hotellit",
         "chatgpt": "Solin laatia budjetti",
         "mentionTask": "tee muistiinpanoistani diat"
       }
