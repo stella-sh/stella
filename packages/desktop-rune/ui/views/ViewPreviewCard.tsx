@@ -287,11 +287,11 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} {...(phonePage ? { border: tk.c.panelSurfaceBorder, onLayout: onTileLayout } : {})}>
         {phonePage ? (
           <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} />
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} openDrive={openOwnViewDriveLink} />
           </col>
         ) : page && onScreen && nativeHtmlViews() ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still />
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still openDrive={openOwnViewDriveLink} />
           </col>
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>

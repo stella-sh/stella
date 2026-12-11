@@ -8,8 +8,14 @@
  * Transport: every Stella WebView (desktop wry, iOS, Android) and the engine's native page define
  * `window.__stellaBridge = { post(data), receive(data) }`; the web app shows the page in an iframe
  * whose parent is the app. Messages are `{ type: "stella:view-…" }` objects both ways.
+ *
+ * Drive files: a `stella://drive/<path>` link the person presses (or `stella.openDrive(path)` from a
+ * press) is the `drive.open` call, and an `<img src="stella://drive/<path>">` (in the document or
+ * added later) asks the host for a link it can load (`stella:view-drive-src`). The frame answers
+ * both only on the owner's own surfaces; elsewhere links do nothing and pictures stay unloaded.
  */
 
+import { viewDrivePicturePath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -35,6 +41,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
+  | { type: "stella:view-drive-src"; id: number; src: string }
   | { type: "stella:view-ready"; height?: number }
   /** The document's height (CSS px) changed after it loaded, for a host that sizes the page's box to it. */
   | { type: "stella:view-size"; height: number };
@@ -47,12 +54,16 @@ export type HtmlViewHostMessage =
   | { type: "stella:view-storage"; key: string; value: unknown }
   | { type: "stella:view-data"; data: unknown }
   | { type: "stella:view-theme"; theme: HtmlViewInit["theme"] }
-  | { type: "stella:view-insets"; insets: HtmlViewInsets };
+  | { type: "stella:view-insets"; insets: HtmlViewInsets }
+  | { type: "stella:view-drive-src"; id: number; url: string | null };
+
+/** The page's call that opens a Drive file in Stella's file preview; the frame answers it, never the session. */
+export const HTML_VIEW_DRIVE_OPEN = "drive.open";
 
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready" || type === "stella:view-size";
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready" || type === "stella:view-size";
 };
 
 /** Why an HTML view can't be saved, or none. */
@@ -66,6 +77,18 @@ export function htmlViewProblems(source: string): string[] {
   if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
+  // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
+  // link must name a Drive file, a picture a Drive image.
+  const stellaLinks = new Set<string>();
+  for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
+    const value = match[3]!;
+    if (value.includes("{")) continue;
+    const problem = match[1]!.toLowerCase() === "href"
+      ? viewHrefProblem(value)
+      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+    if (problem) stellaLinks.add(problem);
+  }
+  problems.push(...[...stellaLinks].slice(0, 5));
   return problems;
 }
 
@@ -182,6 +205,51 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
+  // Drive files (stella://drive/<path>): pictures get a link the host gives (only on the owner's own
+  // surfaces; elsewhere they stay unloaded), and pressed links open in Stella's file preview.
+  var DRIVE = /^\s*stella:\/\/drive\//i;
+  var driveUrls = {};
+  var driveAsked = {};
+  var drivePending = {};
+  var driveNext = 1;
+  function showDriveImage(img, src) {
+    var url = driveUrls[src];
+    if (!url || img.getAttribute("src") !== src) return;
+    img.setAttribute("src", url);
+  }
+  function driveImage(img) {
+    var src = img && img.getAttribute ? img.getAttribute("src") : null;
+    if (!src || !DRIVE.test(src)) return;
+    if (Object.prototype.hasOwnProperty.call(driveUrls, src)) return showDriveImage(img, src);
+    var id = drivePending[src];
+    if (id) { driveAsked[id].imgs.push(img); return; }
+    id = driveNext++;
+    drivePending[src] = id;
+    driveAsked[id] = { src: src, imgs: [img] };
+    try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+  }
+  function driveImagesIn(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (node.tagName && String(node.tagName).toLowerCase() === "img") driveImage(node);
+    if (node.querySelectorAll) {
+      var found = node.querySelectorAll("img[src]");
+      for (var i = 0; i < found.length; i++) driveImage(found[i]);
+    }
+  }
+  function watchDriveImages() {
+    driveImagesIn(document.documentElement);
+    if (typeof MutationObserver !== "function") return;
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        if (r.type === "attributes") driveImage(r.target);
+        else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
+      }
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  }
+  watchDriveImages();
+  document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
+
   function receive(m) {
     if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
     switch (m.type) {
@@ -224,6 +292,16 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
           applyInsets();
         }
         return true;
+      case "stella:view-drive-src": {
+        var asked = driveAsked[m.id];
+        if (!asked) return true;
+        delete driveAsked[m.id];
+        delete drivePending[asked.src];
+        if (typeof m.url !== "string" || !/^(https?|blob|data|file):/i.test(m.url)) return true;
+        driveUrls[asked.src] = m.url;
+        for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
+        return true;
+      }
     }
     return true;
   }
@@ -507,7 +585,18 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
     record: record,
     transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
+    openDrive: function (path) { return call("drive.open", [String(path === undefined || path === null ? "" : path)]).then(function () {}); },
   };
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented) return;
+    var el = event.target;
+    if (el && el.nodeType !== 1) el = el.parentNode;
+    var link = el && el.closest ? el.closest("a[href]") : null;
+    var href = link ? link.getAttribute("href") : null;
+    if (!href || !DRIVE.test(href)) return;
+    event.preventDefault();
+    stella.openDrive(href).catch(function () {});
+  });
   hidden(stella, "__bridge", true);
   window.stella = stella;
 

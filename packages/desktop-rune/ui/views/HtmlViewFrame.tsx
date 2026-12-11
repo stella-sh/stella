@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
-import { injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { HTML_VIEW_DRIVE_OPEN, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { viewDriveHrefPath } from "@stella/views/links";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { onPhone } from "../shell/phone";
+import { htmlViewDrive } from "./html-view-drive";
+import type { OpenViewDrive } from "./ViewRenderer";
 
 type Theme = HtmlViewInit["theme"];
 
@@ -92,6 +95,11 @@ export type HtmlViewFrameProps = {
    * `h` tall, reporting its document height to `onContent` and each frame painted at a new size to `onFramed`.
    */
   inline?: { textColor: string; h: number; sleep: 0 | 1 | 2; onContent: (h: number) => void; onFramed: () => void };
+  /**
+   * Opens a `stella://drive/<path>` file of this account's Drive, given only on the owner's own surfaces (as `ViewRoot`'s):
+   * the page's Drive links open and its Drive pictures load. Without it (a shared page) they do neither.
+   */
+  openDrive?: OpenViewDrive;
 };
 
 /** The bubble's look under an inline page's own CSS (which wins: it comes after). */
@@ -113,7 +121,7 @@ const withInlineBase = (html: string, textColor: string): string => {
  * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
  * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
   // A page on the phone hears its own platform, so it can lay out for touch.
@@ -132,6 +140,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
   const known = useRef<{ storage: Record<string, unknown>; data: unknown; theme: Theme; insets: HtmlViewInsets | undefined } | null>(null);
   const nonce = useRef<string | null>(null);
+  const openDriveRef = useRef(openDrive);
+  openDriveRef.current = openDrive;
+  const drive = useMemo(() => htmlViewDrive(() => openDriveRef.current), []);
 
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
@@ -215,13 +226,26 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
         if (fromWebview && typeof m.height === "number" && m.height > 0) setWebH(Math.ceil(m.height));
         return;
       }
+      if (m.type === "stella:view-drive-src") {
+        // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
+        const pictureId = m.id;
+        if (typeof pictureId !== "number") return;
+        void drive.pictureUrl(m.src).then(
+          (url) => post({ type: "stella:view-drive-src", id: pictureId, url }),
+          () => post({ type: "stella:view-drive-src", id: pictureId, url: null }),
+        );
+        return;
+      }
       if (still || !views) return;
       if (m.type === "stella:view-hello") {
         if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
         return;
       }
       if (m.type === "stella:view-press") {
-        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) views.press?.(filePath);
+        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) {
+          drive.pressed();
+          views.press?.(filePath);
+        }
         return;
       }
       if (m.type !== "stella:view-call") return;
@@ -232,6 +256,15 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
         if (method === "storage.set" && typeof args[0] === "string") page.storage[args[0]] = args[1];
         else if (method === "storage.remove" && typeof args[0] === "string") delete page.storage[args[0]];
         else if (method === "storage.clear") page.storage = {};
+      }
+      if (method === HTML_VIEW_DRIVE_OPEN) {
+        try {
+          drive.open(args[0]);
+          post({ type: "stella:view-reply", id: callId, ok: true, v: null });
+        } catch (e) {
+          post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) });
+        }
+        return;
       }
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
@@ -244,7 +277,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still],
+    [views, filePath, post, still, drive],
   );
 
   if (native) {
@@ -262,7 +295,16 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
             onPaintedRef.current?.({ native: false, reason: e.reason });
             setRefused(e.reason);
           } else if (e.state === "navigate") {
-            if (!still && /^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+            if (still) return;
+            if (/^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+            else if (viewDriveHrefPath(e.url)) {
+              // A Drive link the bridge didn't take (`location.href = …`): the same rule, one file per press.
+              try {
+                drive.open(e.url);
+              } catch {
+                // Not after a press, or not on the owner's own surface: the link does nothing.
+              }
+            }
           } else if (e.state === "painted") {
             console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
@@ -276,7 +318,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
         }}
         onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
         onPagePress={() => {
-          if (!still) views?.press?.(filePath);
+          if (still) return;
+          drive.pressed();
+          views?.press?.(filePath);
         }}
       />
     );
@@ -309,7 +353,10 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
         // The phone's WebView says whether the user's own tap or typing in the page made this
         // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
         // the engine's pagePress is on the desktop. The page can't set it.
-        if (m.activated && !still) views?.press?.(filePath);
+        if (m.activated && !still) {
+          drive.pressed();
+          views?.press?.(filePath);
+        }
         onPage(m.data, true);
       }}
     />
