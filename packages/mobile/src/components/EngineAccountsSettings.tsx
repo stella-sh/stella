@@ -227,6 +227,37 @@ export function EngineAccountsSections() {
   );
 }
 
+/** The server's answer when ChatGPT refuses the sign-in's code (chatgpt-siwc.ts chatGptErrorFrom). */
+const SIGN_IN_ENDED = /sign-in has ended/iu;
+
+/** The ChatGPT account the pasted callback's registration (its `client_id`) was saved as, if any. */
+const chatGptAccountFor = async (pasted: string): Promise<string | null> => {
+  const clientId = /[?&]client_id=([A-Za-z0-9_-]+)/u.exec(pasted)?.[1];
+  if (!clientId) return null;
+  const settings = await new Promise<EngineSettings | null>((resolve) => {
+    let done = false;
+    let stop: (() => void) | undefined;
+    const finish = (value: EngineSettings | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      queueMicrotask(() => stop?.());
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), 4000);
+    try {
+      stop = getBackendClient().watch("engines.get", {}, (value) => finish(value), () => finish(null));
+    } catch {
+      finish(null);
+    }
+    if (done) stop?.();
+  });
+  return (
+    settings?.connections.find((row) => row.provider === "chatgpt" && row.clientId === clientId)
+      ?.accountId ?? null
+  );
+};
+
 export type EngineConnectOptions = {
   accountId?: string;
   enablePlanUsage?: boolean;
@@ -342,23 +373,50 @@ export function useEngineConnect(
       await openAuthorizePage(started.authorizeUrl);
     });
 
-  const finishChatGpt = (attempt: string, input: string) =>
-    void run(async () => {
-      const result = await getBackendClient().call("engines.finishConnect", {
-        connectId: attempt,
-        pastedInput: input,
-      });
-      resetAttempt();
-      onConnectedRef.current?.();
-      if (result.planUsage) {
-        await announceChatGptPlanUse(t);
-      } else {
+  const finishChatGpt = (attempt: string, input: string) => {
+    void (async () => {
+      setBusy(true);
+      try {
+        const result = await getBackendClient().call("engines.finishConnect", {
+          connectId: attempt,
+          pastedInput: input,
+        });
+        resetAttempt();
+        onConnectedRef.current?.();
+        if (result.planUsage) {
+          await announceChatGptPlanUse(t);
+        } else {
+          Alert.alert(
+            t("mobile.engineAccounts.statusPlanUsageOff"),
+            t("mobile.engineAccounts.planUsageOffBody"),
+          );
+        }
+      } catch (error) {
+        // The attempt is spent either way (the server drops it once it reads the address). When
+        // ChatGPT issued a registration but then refused the code (what it does for an account
+        // whose plan can't be shared), starting again must sign in to that registration: ChatGPT
+        // then says plainly whether the plan can be used, instead of a new registration failing
+        // the same way.
+        const registered = await chatGptAccountFor(input);
+        resetAttempt();
+        const message = errorMessage(error, t("mobile.engineAccounts.errorBody"));
         Alert.alert(
-          t("mobile.engineAccounts.statusPlanUsageOff"),
-          t("mobile.engineAccounts.planUsageOffBody"),
+          t("mobile.engineAccounts.errorTitle"),
+          SIGN_IN_ENDED.test(message) ? t("mobile.engineAccounts.chatgptNotAccepted") : message,
+          [
+            { text: t("mobile.common.cancel"), style: "cancel" },
+            {
+              text: t("mobile.engineAccounts.startAgain"),
+              onPress: () =>
+                startConnect(registered ? { accountId: registered } : lastOptions.current),
+            },
+          ],
         );
+      } finally {
+        setBusy(false);
       }
-    });
+    })();
+  };
 
   const finishClaude = (attempt: string, code: string) => {
     void (async () => {
@@ -953,7 +1011,11 @@ function ProviderSection({
             embedded === true && styles.embeddedPasteCard,
           ]}
         >
-          {!chatgpt ? (
+          {chatgpt ? (
+            <Text style={settingsStyles.rowSub}>
+              {t("mobile.engineAccounts.pasteHintChatgpt")}
+            </Text>
+          ) : (
             <Text style={settingsStyles.rowSub}>
               {claudeTargetName
                 ? t("settings.engineAccounts.claudeLogin.whereDevice", {
@@ -961,7 +1023,7 @@ function ProviderSection({
                   })
                 : t("settings.engineAccounts.claudeLogin.whereCloud")}
             </Text>
-          ) : null}
+          )}
           {showField ? (
             <LineField
               value={pasted}
