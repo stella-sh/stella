@@ -6948,13 +6948,14 @@ private:
             if (!stellaImage(image)) return false;
             auto parent = parents.find(pid);
             if (parent == parents.end() || parent->second == pid_) return true;
-            HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, parent->second);
+            HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, parent->second);
             if (!p) return true;
             ULONGLONG parentAt = processStartTime(p);
             wstring parentImage = processImage(p);
+            bool exited = WaitForSingleObject(p, 0) != WAIT_TIMEOUT;
             CloseHandle(p);
-            // A later process took the id of a parent that is gone.
-            if (!parentAt || !at || parentAt > at) return true;
+            // A parent that has exited (its image can't be read any more), or whose id a later process took, is gone.
+            if (exited || parentImage.empty() || !parentAt || !at || parentAt > at) return true;
             pid = parent->second;
             image = parentImage;
             at = parentAt;
@@ -6983,6 +6984,9 @@ private:
                 CloseHandle(snapshot);
             }
             int git = 0, left = 0;
+            // Every process is classified before any is ended: ending a parent first (the host Bun above a
+            // runtime-aot worker) would make its child look like a stranger's.
+            vector<std::pair<HANDLE, wstring>> ending;
             for (DWORD pid : jobPids()) {
                 HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
                 if (!h) continue;
@@ -6995,14 +6999,20 @@ private:
                     LOG("supervisor: pid %lu (%s) in Stella's job isn't one of Stella's own programs; leaving it", pid,
                         utf8(image).c_str());
                 } else {
-                    LOG("supervisor: pid %lu (%s) Stella left running in its job outlived the engine; ending it", pid,
-                        utf8(image).c_str());
-                    TerminateProcess(h, 1);
-                    WaitForSingleObject(h, 5000);
+                    ending.push_back({h, image});
+                    continue;
                 }
                 CloseHandle(h);
             }
-            if (git) LOG("supervisor: leaving %d git process(es) Stella left running in its job to finish", git);
+            for (auto &[h, image] : ending) {
+                LOG("supervisor: pid %lu (%s) Stella left running in its job outlived the engine; ending it",
+                    GetProcessId(h), utf8(image).c_str());
+                TerminateProcess(h, 1);
+            }
+            for (auto &[h, image] : ending) {
+                WaitForSingleObject(h, 5000);
+                CloseHandle(h);
+            }            if (git) LOG("supervisor: leaving %d git process(es) Stella left running in its job to finish", git);
             if (left) LOG("supervisor: left %d process(es) that aren't Stella's own running", left);
         }
         armStellaJobs(false);
