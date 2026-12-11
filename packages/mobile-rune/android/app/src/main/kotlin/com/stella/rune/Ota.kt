@@ -137,8 +137,14 @@ object Ota {
       }
       val c = entry(s, "current")
       if (c != null && (c.bundleId == null || isBad(s, c.bundleId) || c.jsVersion <= b.jsVersion)) s.remove("current")
+      val gb = entry(s, "goodBefore")
+      if (s.has("goodBefore") && (gb?.bundleId == null || isBad(s, gb.bundleId) || gb.jsVersion <= b.jsVersion)) s.remove("goodBefore")
       val g = entry(s, "good")
-      if (s.has("good") && (g?.bundleId == null || isBad(s, g.bundleId) || g.jsVersion <= b.jsVersion)) s.remove("good")
+      if (s.has("good") && (g?.bundleId == null || isBad(s, g.bundleId) || g.jsVersion <= b.jsVersion)) {
+        s.remove("good")
+        s.optJSONObject("goodBefore")?.let { s.put("good", it) }
+        s.remove("goodBefore")
+      }
       entry(s, "current")?.let { e ->
         if (e.bundleId != null && !admitted(e, b)) {
           // An older build kept no pointer for a classically signed bundle, or the record was changed: take it again from its signed pointer.
@@ -297,8 +303,12 @@ object Ota {
     watchdog?.let { main.removeCallbacks(it) }
     update {
       if (it.optString("inFlight") == id) it.remove("inFlight")
-      // The newest bundle that passed here: what one that later fails falls back to from the next launch.
-      it.put("good", toJson(r))
+      // The newest bundle that passed here and the one before it: one that fails later (even after its
+      // own trial, `ui-error`) falls back to the newest of them that isn't itself, from the next launch.
+      if (entry(it, "good")?.bundleId != id) {
+        it.optJSONObject("good")?.let { g -> it.put("goodBefore", g) }
+        it.put("good", toJson(r))
+      }
     }
     AppLog.write("info", "ota: bundle ${id.take(12)} is up and running")
     main.postDelayed({ check(true) }, 2000)
@@ -321,7 +331,12 @@ object Ota {
     update { s ->
       addBad(s, id)
       s.remove("inFlight")
-      if (entry(s, "good")?.bundleId == id) s.remove("good")
+      if (entry(s, "good")?.bundleId == id) {
+        s.remove("good")
+        s.optJSONObject("goodBefore")?.let { s.put("good", it) }
+        s.remove("goodBefore")
+      }
+      if (entry(s, "goodBefore")?.bundleId == id) s.remove("goodBefore")
       if (entry(s, "next")?.bundleId == id) s.remove("next")
       if (entry(s, "current")?.bundleId == id) {
         // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
@@ -621,7 +636,7 @@ object Ota {
 
   /** Bundle folders nothing names any more, and staging a stopped run left (only when none is under way). */
   private fun collectGarbage(s: JSONObject) {
-    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, entry(s, "good")?.bundleId, running?.bundleId)
+    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, entry(s, "good")?.bundleId, entry(s, "goodBefore")?.bundleId, running?.bundleId)
     bundlesDir.listFiles()?.forEach { if (it.name !in keep) it.deleteRecursively() }
     root.listFiles()?.forEach { if (it.name.startsWith("staging-")) it.deleteRecursively() }
   }

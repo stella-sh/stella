@@ -53,9 +53,11 @@ final class Ota {
     var bad: [String]
     /// The OTA bundle on screen and not yet proven: still set at the next launch means that run died.
     var inFlight: String?
-    /// The newest OTA bundle that passed its trial here: what a bundle that later fails falls back to
-    /// from the next launch (nil: the baked one).
+    /// The newest OTA bundle that passed its trial here, and the one that passed before it: a bundle
+    /// that fails later (even after its own trial, `ui-error`) falls back to the newest of them that
+    /// isn't itself, from the next launch (none: the baked one).
     var good: Entry?
+    var goodBefore: Entry?
     var lastCheck: Double
   }
 
@@ -151,8 +153,13 @@ final class Ota {
       s.current = nil
       dirty = true
     }
+    if let g = s.goodBefore, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion {
+      s.goodBefore = nil
+      dirty = true
+    }
     if let g = s.good, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion {
-      s.good = nil
+      s.good = s.goodBefore
+      s.goodBefore = nil
       dirty = true
     }
     if let c = s.current, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
@@ -274,7 +281,10 @@ final class Ota {
     watchdog?.cancel()
     update {
       if $0.inFlight == id { $0.inFlight = nil }
-      $0.good = r
+      if $0.good?.bundleId != id {
+        $0.goodBefore = $0.good
+        $0.good = r
+      }
     }
     AppLog.shared.write("info", "ota: bundle \(id.prefix(12)) is up and running")
     queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.check(force: true) }
@@ -296,7 +306,8 @@ final class Ota {
     update {
       if !$0.bad.contains(id) { $0.bad.append(id) }
       $0.inFlight = nil
-      if $0.good?.bundleId == id { $0.good = nil }
+      if $0.good?.bundleId == id { $0.good = $0.goodBefore; $0.goodBefore = nil }
+      if $0.goodBefore?.bundleId == id { $0.goodBefore = nil }
       if $0.next?.bundleId == id { $0.next = nil }
       if $0.current?.bundleId == id {
         // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
@@ -575,7 +586,7 @@ final class Ota {
 
   /// Must be called while holding `lock` so `running` and `s` are captured atomically.
   private func keepSet(_ s: State) -> Set<String> {
-    Set([s.current?.bundleId, s.next?.bundleId, s.good?.bundleId, running?.bundleId].compactMap { $0 })
+    Set([s.current?.bundleId, s.next?.bundleId, s.good?.bundleId, s.goodBefore?.bundleId, running?.bundleId].compactMap { $0 })
   }
 
   /// Bundle folders nothing names any more, and staging left by a run that stopped midway (called
