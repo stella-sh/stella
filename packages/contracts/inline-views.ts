@@ -30,13 +30,21 @@ export type ReplySegment =
       source: string;
       /** False while the fence is still open (the reply is streaming it in). */
       closed: boolean;
-    };
+    }
+  | { kind: "next"; text: string; closed: boolean };
+
+export const NEXT_STEP_FENCE = "next";
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)(.*)$/u;
 const QUICK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*view(?=\s|$)/iu;
+const BLOCK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*(?:view|next)(?=\s|$)/iu;
 
 /** Whether `text` has an inline view at all (cheap, before splitting). */
 export const hasInlineViews = (text: string): boolean => /view/iu.test(text) && QUICK_RE.test(text);
+
+export const hasInlineBlocks = (text: string): boolean => /view|next/iu.test(text) && BLOCK_RE.test(text);
+
+const oneLine = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/gu, " ").trim();
 
 const titleFrom = (info: string): string => {
   const quoted = /title\s*=\s*"([^"]*)"|title\s*=\s*'([^']*)'/u.exec(info);
@@ -46,12 +54,12 @@ const titleFrom = (info: string): string => {
 
 /** The reply as prose and inline views, in order. Text with no inline view is one markdown segment. */
 export function splitInlineViews(text: string): ReplySegment[] {
-  if (!hasInlineViews(text)) return [{ kind: "markdown", text }];
+  if (!hasInlineBlocks(text)) return [{ kind: "markdown", text }];
   const out: ReplySegment[] = [];
   let prose: string[] = [];
   let index = 0;
   /** An open fence: a view being collected, or any other code block being passed through. */
-  let open: { char: string; len: number; view: { title: string; body: string[] } | null } | null = null;
+  let open: { char: string; len: number; view: { title: string; body: string[] } | null; next?: string[] } | null = null;
   const flushProse = () => {
     const joined = prose.join("\n");
     if (joined.trim()) out.push({ kind: "markdown", text: joined });
@@ -61,6 +69,14 @@ export function splitInlineViews(text: string): ReplySegment[] {
     if (open) {
       const close = FENCE_RE.exec(line);
       const closes = close !== null && close[1]![0] === open.char && close[1]!.length >= open.len && close[2] === "" && close[3]!.trim() === "";
+      if (open.next) {
+        if (closes) {
+          const step = oneLine(open.next);
+          if (step) out.push({ kind: "next", text: step, closed: true });
+          open = null;
+        } else open.next.push(line);
+        continue;
+      }
       if (open.view) {
         if (closes) {
           out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: true });
@@ -83,6 +99,11 @@ export function splitInlineViews(text: string): ReplySegment[] {
       prose.push(line);
       continue;
     }
+    if (fence[2]!.toLowerCase() === NEXT_STEP_FENCE) {
+      flushProse();
+      open = { char: marker[0]!, len: marker.length, view: null, next: [] };
+      continue;
+    }
     if (fence[2]!.toLowerCase() === "view") {
       flushProse();
       open = { char: marker[0]!, len: marker.length, view: { title: titleFrom(fence[3]!), body: [] } };
@@ -94,13 +115,16 @@ export function splitInlineViews(text: string): ReplySegment[] {
   if (open?.view) {
     flushProse();
     out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: false });
+  } else if (open?.next) {
+    flushProse();
+    out.push({ kind: "next", text: oneLine(open.next), closed: false });
   } else flushProse();
   return out;
 }
 
 /** The reply's prose without its inline views (what copying, replying to or reading a reply aloud takes). */
 export const stripInlineViews = (text: string): string =>
-  hasInlineViews(text)
+  hasInlineBlocks(text)
     ? splitInlineViews(text)
         .flatMap((segment) => (segment.kind === "markdown" ? [segment.text.trim()] : []))
         .join("\n\n")
@@ -116,9 +140,10 @@ export const inlineViewTitles = (text: string): string[] =>
  * `label("")`, and a label of "" drops the line).
  */
 export const inlineViewsAsText = (text: string, label: (title: string) => string = (title) => (title ? `[${title}]` : "")): string =>
-  hasInlineViews(text)
+  hasInlineBlocks(text)
     ? splitInlineViews(text)
         .flatMap((segment) => {
+          if (segment.kind === "next") return [];
           const line = segment.kind === "markdown" ? segment.text.trim() : label(segment.title).trim();
           return line ? [line] : [];
         })

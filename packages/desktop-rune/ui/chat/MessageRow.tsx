@@ -47,7 +47,7 @@ import { AttachmentTileRow, PastedTextTile, type AttachmentTileItem } from "./At
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { ChatTextColor, useChatSurfaceLook } from "./chat-text";
 import { ReplyBody } from "./ReplyBody";
-import { hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
+import { hasInlineBlocks, hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import type { HostElement } from "../../host/reconciler";
@@ -888,10 +888,11 @@ export const AssistantMessageRow = memo(
     // A reply that is only blocks that couldn't draw shows no bubble.
     const [blankText, setBlankText] = useState<string | null>(null);
     const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
-    const widgets = hasBody && hasInlineViews(bodyText);
+    const blocks = hasBody && hasInlineBlocks(bodyText);
+    const widgets = blocks && hasInlineViews(bodyText);
     // What copying, replying to or reading the reply aloud takes: its prose, without its widgets' source.
-    const prose = widgets ? stripInlineViews(bodyText) : bodyText;
-    const copyText = widgets ? stripInlineViews(text) : text;
+    const prose = blocks ? stripInlineViews(bodyText) : bodyText;
+    const copyText = blocks ? stripInlineViews(text) : text;
     // Drawn things and tables use the chat column's full width; plain text keeps hugging, and so does a reply that is only
     // something small (a couple of buttons, one figure) with at most a short line beside it.
     const [smallOnly, setSmallOnly] = useState(false);

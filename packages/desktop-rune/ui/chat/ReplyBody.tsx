@@ -1,8 +1,10 @@
 // A reply's text in its bubble: Markdown, with any inline ```view blocks (inline-views.ts) drawn
 // live between its paragraphs.
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { InlineView, InlineViewStreaming } from "../views/InlineView";
 import { Markdown } from "./Markdown";
+import { NextStepButton } from "./NextStepButton";
+import { ChatRowLastContext } from "./row-visibility";
 import { splitInlineViews } from "./inline-views";
 
 /** Space between a reply's prose and the widgets inside it. */
@@ -27,6 +29,7 @@ type ReplyBodyProps = {
 
 export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onSmallOnly }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
+  const last = useContext(ChatRowLastContext);
   // Blocks that never drew are left out; a reply that is only such blocks has nothing to show.
   const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>({ text, views: new Set() });
   const drop = useCallback(
@@ -54,10 +57,14 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
   let prose = 0;
   return (
     <col w="full" gap={SEGMENT_GAP}>
-      {segments.map((segment) => {
+      {segments.map((segment, index) => {
         if (segment.kind === "markdown") {
           const part = prose++;
           return <Markdown key={`md:${part}`} text={segment.text} cacheKey={`${cacheKey}:part${part}`} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
+        }
+        if (segment.kind === "next") {
+          // A ```next block (the first answers of a welcome chat): a button on the latest reply that sends it.
+          return segment.closed && last ? <NextStepButton key={`next:${index}`} text={segment.text} /> : null;
         }
         return segment.closed ? (
           <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} onDropped={drop} onCompact={noteCompact} />
