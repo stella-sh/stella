@@ -94,6 +94,9 @@ const INERT_TIMER = (() => {
 const GENERATION_FRAME = /\?swap=(\d+)/;
 const STACK_FRAME = /^\s+at |@/;
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
+const BUNDLE_FRAME = /\?swapbundle=([\w-]+)/;
+// A boot bundle's tag stays mapped after its generation retires, so a stale callback from it still finds it retired.
+const bundleOwners = new Map<string, number>();
 const fileLines = new Map<string, (line: number) => number | undefined>();
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
 type HostBundleTransparent = { file: string; transparent: Record<string, Array<[number, number]>> };
@@ -164,6 +167,11 @@ function generationOfStack(stack: string): Generation | null {
     const line = stack.slice(at, end < 0 ? undefined : end);
     const owner = GENERATION_FRAME.exec(line);
     if (owner) return lookupGeneration(Number(owner[1]));
+    const bundle = bundleOwners.size > 0 ? BUNDLE_FRAME.exec(line) : null;
+    if (bundle) {
+      const id = bundleOwners.get(bundle[1]!);
+      return id === undefined ? null : lookupGeneration(id);
+    }
     const inFile = fileLines.size > 0 ? FILE_FRAME.exec(line) : null;
     if (inFile) {
       const id = fileLines.get(inFile[1]!)?.(Number(inFile[2]));
@@ -222,6 +230,13 @@ function resolveOwnersBatch() {
   for (const entry of batch) resolveOwner(entry);
   if (pendingOwners.length > 0) unrefTimer(nativeSetTimeout(resolveOwnersBatch, 0));
   else resolvingOwners = false;
+}
+
+/** Associates a pre-built UI boot bundle (`?swapbundle=<build folder>`) with the generation evaluating it. */
+export function mapBootBundle(tag: string, id: number) {
+  // The same bundle evaluated again: what its earlier evaluation registered keeps the generation it had.
+  if (bundleOwners.has(tag)) resolveOwnersNow();
+  bundleOwners.set(tag, id);
 }
 
 /** Resolves every registration whose owner is still pending, before what its call site maps to changes. */

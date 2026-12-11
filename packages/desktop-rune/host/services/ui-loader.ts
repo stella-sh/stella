@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Subprocess } from "bun";
 import type { ReactNode } from "react";
 import type { UiBuildReply, UiBuildRequest } from "./ui-build-child";
-import { evaluateInScope, type UiScope } from "./ui-scope";
+import { evaluateInScope, mapBootBundle, type UiScope } from "./ui-scope";
 import { treeRoots, uiCacheKey, validUiCache } from "./ui-cache";
 import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
@@ -501,6 +501,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (boot && !bootModules) {
         stageRelease();
         id = ++generation;
+        mapBootBundle(path.basename(path.dirname(boot)), id);
         try {
           loaded = evaluateInScope(id, () => loadBootBundle(boot));
           bootFrom = "boot file";
