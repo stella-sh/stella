@@ -22,7 +22,7 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
-import { openReceivedFile, showReceivedFileInFolder } from "./received-files";
+import { openReceivedAttachment, showReceivedFileInFolder } from "./received-files";
 import { revealLabel } from "@/shared/lib/reveal-in-folder";
 import { linkHref } from "../../chat/text-links";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
@@ -273,7 +273,7 @@ function imageTileSize(attachment: { width?: number; height?: number }): { w: nu
   return { w, h };
 }
 
-export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
+export function ImageAttachment({ conversationId, attachment, from }: { conversationId: string; attachment: SocialMessage["attachments"][number]; from: string }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
   const remote = useTileSource(conversationId, local ? null : attachment.id);
@@ -281,7 +281,7 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   const { w, h } = imageTileSize(attachment);
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
-      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
+      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => openReceivedAttachment(conversationId, attachment, from)} /> : null}
       <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius["3xl"]} />
     </box>
   );
@@ -290,18 +290,13 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
 /** Attachments shown as file chips (pictures draw inline and open in the viewer instead). */
 const fileAttachments = (m: SocialMessage) => m.attachments.filter((a) => !a.contentType.startsWith("image/"));
 
-const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
 /** What a reply bar names when the message has no words: its one picture, its file, or how many. */
 const replyAttachments = (m: SocialMessage) =>
   m.attachments.length > 0 ? { count: m.attachments.length, image: m.attachments[0]!.contentType.startsWith("image/"), name: m.attachments[0]!.name } : undefined;
 
-/** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
-function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
-  const { stem, ext } = fileNameParts(attachment.name);
-  if (!runsCode(ext)) return void openAttachment(conversationId, attachment);
-  messageDialogs.open({ kind: "openFile", name: stem + ext, ext, from, open: () => void openAttachment(conversationId, attachment) });
-}
+/** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it (received-files.ts). */
+const openFile = openReceivedAttachment;
 
 const fileIcon = (ext: string, contentType: string) =>
   runsCode(ext)
@@ -523,7 +518,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           {images.length + files.length > 0 ? (
             <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
               {images.map((a) => (
-                <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
+                <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} from={nameInText(author, t("messages.someone"))} />
               ))}
               {files.map((a) => (
                 <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} from={nameInText(author, t("messages.someone"))} />
@@ -979,6 +974,15 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   useEffect(() => {
     if (shown && atEndRef.current) markRead();
   }, [latestSeq, shown, markRead]);
+  // A window away from the live end (a jump, or a gap the live window jumped over) is read from where it shows: the end
+  // counts as reached again only when the person scrolls there, not because the view was at the end before. Joining the
+  // live end again keeps the view where it is too: it follows new messages once the person reaches the end.
+  const [following, setFollowing] = useState(true);
+  useEffect(() => {
+    if (!detached) return;
+    atEndRef.current = false;
+    setFollowing(false);
+  }, [detached]);
 
   // social.focus is what keeps a Team channel delivering live messages here, so it runs while the conversation is open,
   // whether or not the window has focus; only read marking waits for the person to actually be looking.
@@ -1029,7 +1033,10 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       const atEnd = fromEnd < 24;
       if (atEnd !== atEndRef.current) {
         atEndRef.current = atEnd;
-        if (atEnd) markRead();
+        if (atEnd) {
+          setFollowing(true);
+          markRead();
+        }
       }
       setAway(fromEnd > viewport * 0.75);
       const w = winRef.current;
@@ -1042,6 +1049,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
 
   const toLatest = useCallback(() => {
     const w = winRef.current;
+    setFollowing(true);
     if (w?.detached) {
       w.toLatest();
       setTimeout(() => void rune().scroll.to(scrollId, "end", { animate: false }), 30);
@@ -1116,7 +1124,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
-      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { top: TOP_FADE, bottom: { size: bottomInset, stops: END_FADE_STOPS } } : { top: TOP_FADE }}>
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached && following} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { top: TOP_FADE, bottom: { size: bottomInset, stops: END_FADE_STOPS } } : { top: TOP_FADE }}>
         <col w="full" grow={1} />
         <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
           {win.hasOlder ? (

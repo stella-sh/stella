@@ -629,6 +629,25 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const loading = useRef(false);
   const live = useSteady(thread?.messages, (m) => m.seq);
   const threadPeople = useSteadyPeople(thread?.people);
+  // The live window jumped past what the list showed (more than a window's worth arrived between two snapshots: a
+  // sleep, a dropped connection, a burst): what was shown stays as the gap's window and the messages between page in
+  // below it until it joins the live window, never a silent hole. Read marking and following the end wait until the
+  // person has scrolled to the end.
+  const [gapState, setGap] = useState<{ conversationId: string; messages: SocialMessage[]; people: Record<string, SocialPerson>; hasOlder: boolean } | null>(null);
+  const gap = gapState?.conversationId === conversationId ? gapState : null;
+  const [holdReadFor, setHoldReadFor] = useState<string | null>(null);
+  const holdRead = holdReadFor === conversationId;
+  const shownRef = useRef<{ conversationId: string; tail: number | undefined; messages: SocialMessage[]; people: Record<string, SocialPerson> }>({ conversationId, tail: undefined, messages: [], people: {} });
+  if (shownRef.current.conversationId !== conversationId) shownRef.current = { conversationId, tail: undefined, messages: [], people: {} };
+  {
+    const shownTail = shownRef.current.tail;
+    const heldTail = Math.max(shownTail ?? Number.NEGATIVE_INFINITY, older?.messages[older.messages.length - 1]?.seq ?? Number.NEGATIVE_INFINITY);
+    const liveFirst = live[0]?.seq;
+    if (!gap && !windowed && shownTail !== undefined && liveFirst !== undefined && liveFirst > heldTail + 1 && thread?.hasOlder) {
+      setGap({ conversationId, messages: shownRef.current.messages, people: shownRef.current.people, hasOlder: older ? older.hasOlder : true });
+      setHoldReadFor(conversationId);
+    }
+  }
   const entries = useOutboxEntries(conversationId);
   // Your emotes, then this Team's: offered as reactions in every message's menu.
   const sendable = useSendableEmotes(conversation?.communityId ?? null);
@@ -665,13 +684,64 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const messages = useMemo(() => {
     const swap = (list: SocialMessage[]) => (fresh ? list.map((m) => fresh.get(m.seq) ?? m) : list);
     if (windowed) return swap(windowed.messages);
+    if (gap) return swap(gap.messages);
     const now = outboxed.messages;
     if (!older) return now;
     const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
     return [...swap(older.messages.filter((m) => m.seq < first)), ...now];
-  }, [live, older, windowed, outboxed, fresh]);
-  const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, windowed, threadPeople]);
-  const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
+  }, [live, older, windowed, gap, outboxed, fresh]);
+  const people = useMemo(() => ({ ...(older?.people ?? {}), ...(gap?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, gap, windowed, threadPeople]);
+  // What this render shows, for the next snapshot to be compared with; a jump's window isn't the live list, so after
+  // one the comparison starts over.
+  if (windowed) shownRef.current = { conversationId, tail: undefined, messages: [], people: {} };
+  else {
+    const server = messages.filter((m) => !m.id.startsWith(OUTBOX_ID));
+    shownRef.current = { conversationId, tail: server[server.length - 1]?.seq, messages: server, people };
+  }
+
+  const liveFirstRef = useRef<number | undefined>(undefined);
+  liveFirstRef.current = live[0]?.seq;
+  const gapRef = useRef(gap);
+  gapRef.current = gap;
+  const newerLoading = useRef(false);
+  const loadNewer = useCallback(() => {
+    const from = gapRef.current;
+    if (!from || newerLoading.current) return;
+    const last = from.messages[from.messages.length - 1]?.seq;
+    if (last === undefined) return;
+    newerLoading.current = true;
+    void socialCall("social.history", { conversationId, afterSeq: last, limit: PAGE })
+      .then((r) => {
+        if (gapRef.current !== from) return;
+        const seen = new Set(from.messages.map((m) => m.seq));
+        const joined = [...from.messages, ...r.messages.filter((m) => !seen.has(m.seq))].sort((a, b) => a.seq - b.seq);
+        const end = joined[joined.length - 1]?.seq ?? last;
+        const liveFirst = liveFirstRef.current;
+        const people = { ...from.people, ...r.people };
+        if (!r.hasNewer || (liveFirst !== undefined && end >= liveFirst - 1)) {
+          shownRef.current = { conversationId, tail: end, messages: joined, people };
+          setOlder({ messages: joined, people, hasOlder: from.hasOlder });
+          setGap(null);
+        } else setGap({ ...from, messages: joined, people });
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        newerLoading.current = false;
+      });
+  }, [conversationId]);
+  // A gap opened: its first page of newer messages comes at once, so there is something below to read on to.
+  const gapOpen = gap !== null;
+  useEffect(() => {
+    if (gapOpen) loadNewer();
+  }, [gapOpen, loadNewer]);
+  const toLatest = useCallback(() => {
+    setWindowed(null);
+    setGap(null);
+    setHoldReadFor(null);
+    setOlder(null);
+    setTimeout(() => void rune().scroll.to(scrollId, "end", { animate: false }).catch(() => undefined), 60);
+  }, [scrollId]);
+  const hasOlder = windowed ? true : gap ? gap.hasOlder : older ? older.hasOlder : (thread?.hasOlder ?? false);
   const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
 
   const loadOlder = useCallback(() => {
@@ -679,8 +749,15 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     const first = messages[0];
     if (!first) return;
     loading.current = true;
+    const into = gapRef.current;
     void socialCall("social.history", { conversationId, beforeSeq: first.seq, limit: PAGE })
-      .then((r) => setOlder((prev) => ({ messages: [...r.messages, ...(prev?.messages ?? [])].sort((a, b) => a.seq - b.seq), people: { ...(prev?.people ?? {}), ...r.people }, hasOlder: r.hasOlder })))
+      .then((r) => {
+        if (into) {
+          if (gapRef.current === into) setGap({ ...into, messages: [...r.messages, ...into.messages].sort((a, b) => a.seq - b.seq), people: { ...into.people, ...r.people }, hasOlder: r.hasOlder });
+          return;
+        }
+        setOlder((prev) => ({ messages: [...r.messages, ...(prev?.messages ?? [])].sort((a, b) => a.seq - b.seq), people: { ...(prev?.people ?? {}), ...r.people }, hasOlder: r.hasOlder }));
+      })
       .catch(() => undefined)
       .finally(() => {
         loading.current = false;
@@ -725,9 +802,9 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const onScreen = usePeopleOnScreen();
   const lastSeq = live[live.length - 1]?.seq ?? 0;
   useEffect(() => {
-    if (!conversation || windowed || !onScreen) return;
+    if (!conversation || windowed || gap || holdRead || !onScreen) return;
     if (lastSeq > conversation.lastReadSeq || conversation.unread > 0 || conversation.mentioned) void socialCall("social.markRead", { conversationId, seq: lastSeq }).catch(() => undefined);
-  }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed, onScreen]);
+  }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed, gap, holdRead, onScreen]);
 
   // Open here: social.focus keeps a Team channel delivering live to this phone (and its pushes away), so it runs
   // whenever the conversation is open with the app in front, drawer or other tab or not (as the desktop does,
@@ -755,10 +832,12 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
       w="full"
       h="full"
       scrollY
-      stickBottom={!windowed}
+      stickBottom={!windowed && !gap && !holdRead}
       onScroll={(p) => {
         if (p.y < OLDER_AT) loadOlder();
+        if (gap && p.maxY - p.y < p.viewport[1] * 1.5) loadNewer();
         chatAtEnd.current = p.maxY - p.y < 24;
+        if (chatAtEnd.current && holdRead && !gap) setHoldReadFor(null);
         chatFit.view = p.viewport[1];
         chatFit.content = p.viewport[1] + p.maxY;
       }}
@@ -798,9 +877,9 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
           const m = row.message;
           return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} emoteKit={emoteKit} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} outbox={m.id.startsWith(OUTBOX_ID) ? outboxEntryOf(conversationId, m)?.state : undefined} />;
         })}
-        {windowed ? (
+        {windowed || gap ? (
           <row w="full" justify="center" pt={10}>
-            <row id="people-jump-latest" role="button" label={t("messages.phone.jumpLatest")} h={36} px={16} gap={6} align="center" radius={radius.full} fill={l.chip} pressScale={0.96} onPress={() => setWindowed(null)}>
+            <row id="people-jump-latest" role="button" label={t("messages.phone.jumpLatest")} h={36} px={16} gap={6} align="center" radius={radius.full} fill={l.chip} pressScale={0.96} onPress={toLatest}>
               <text {...rt(14, 600, -0.1, 18)} color={l.accent}>
                 {t("messages.phone.jumpLatest")}
               </text>

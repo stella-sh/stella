@@ -8,13 +8,33 @@ const DIRECTION_AND_INVISIBLE = /[\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2069\
 const BLANKS = /[\s\u00A0\u1680\u180E\u2000-\u200A\u2028\u2029\u202F\u205F\u2800\u3000\u115F\u1160\u3164\uFFA0]+/gu;
 const CONTROLS = /[\p{Cc}]/gu;
 
-/** Types that run code or install software when opened on Windows, macOS or Linux. */
+/**
+ * Types that run code, install software, carry macros or render active content when opened on Windows, macOS or Linux:
+ * Outlook's blocked-attachment list, Chromium's dangerous download types, macro-enabled Office files, web pages and
+ * SVGs (a browser runs their scripts from disk), OneNote notebooks and disk images.
+ */
 const RUNS_CODE = new Set([
-  "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "msp", "com", "scr", "pif", "cpl", "bat", "cmd", "ps1", "psm1", "psd1", "ps1xml", "psc1",
-  "vbs", "vbe", "js", "jse", "wsf", "wsh", "wsc", "hta", "lnk", "url", "scf", "inf", "reg", "msc", "jar", "appref-ms", "application", "gadget",
-  "settingcontent-ms", "library-ms", "search-ms", "chm", "iso", "img", "vhd", "vhdx", "xll", "sct", "ws", "xbap", "diagcab", "mshxml",
-  "app", "command", "pkg", "mpkg", "dmg", "workflow", "terminal", "tool", "scpt",
-  "sh", "bash", "run", "bin", "appimage", "desktop", "deb", "rpm", "py", "pyw", "pl", "rb",
+  // Windows programs, installers, scripts and shell items
+  "exe", "msi", "msix", "msixbundle", "appx", "appxbundle", "msp", "mst", "msu", "com", "scr", "pif", "cpl", "bat", "cmd", "ps1", "ps1xml", "ps2",
+  "ps2xml", "psc1", "psc2", "psd1", "psdm1", "psm1", "vb", "vbe", "vbp", "vbs", "js", "jse", "wsf", "wsh", "wsc", "ws", "wsb", "hta", "htc",
+  "lnk", "url", "scf", "inf", "ins", "isp", "reg", "msc", "msh", "msh1", "msh2", "mshxml", "msh1xml", "msh2xml", "jar", "jnlp", "appref-ms",
+  "application", "appcontent-ms", "gadget", "settingcontent-ms", "library-ms", "search-ms", "searchconnector-ms", "chm", "hlp", "cnt", "hpj",
+  "iso", "img", "vhd", "vhdx", "cab", "xll", "sct", "xbap", "diagcab", "diagcfg", "diagpkg", "cer", "crt", "der", "theme", "themepack",
+  "website", "webpnp", "printerexport", "grp", "fxp", "prg", "prf", "ops", "osd", "pcd", "plg", "shb", "shs", "tmp", "xnk", "bgi", "its",
+  "mau", "mav", "maw", "mcf", "mda", "mdb", "mde", "mdt", "mdw", "mdz", "ade", "adp", "accda", "accdb", "accde", "accdr", "accdt",
+  "mad", "maf", "mag", "mam", "maq", "mar", "mas", "mat", "vsmacros", "vsw", "asp", "aspx", "asx", "bas", "csh", "ksh", "nsh", "sys", "drv", "dll", "ocx",
+  "iqy", "slk", "rdp", "pst",
+  // Office files that carry macros or add-ins
+  "docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "xla", "pptm", "potm", "ppam", "ppsm", "sldm", "ppa", "pps", "xlm", "wbk",
+  // Pages a browser or viewer runs scripts in from disk
+  "html", "htm", "xhtml", "xht", "shtml", "mht", "mhtml", "svg", "svgz", "xml", "xsl",
+  // OneNote
+  "one", "onepkg", "onetoc", "onetoc2",
+  // macOS
+  "app", "command", "pkg", "mpkg", "dmg", "workflow", "terminal", "tool", "scpt", "scptd", "applescript", "action", "osax", "prefpane", "kext", "webloc", "inetloc", "fileloc",
+  // Linux and scripting runtimes
+  "sh", "bash", "zsh", "fish", "run", "bin", "appimage", "desktop", "deb", "rpm", "snap", "flatpakref", "py", "pyw", "pyc", "pyo", "pyz", "pyzw",
+  "pl", "rb", "php", "lua", "elf", "ko",
 ]);
 
 export type FileNameParts = { stem: string; ext: string };

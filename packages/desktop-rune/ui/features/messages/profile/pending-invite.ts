@@ -103,7 +103,9 @@ export function usePendingInviteHost(): void {
   const shown = useRef<string | null>(null);
   const nudged = useRef<string | null>(null);
   useEffect(() => {
-    if (profile !== "ready") shown.current = null;
+    // Answered (nothing waiting) or no profile yet: forget what was shown, so the same link opened again shows its card again.
+    if (profile !== "ready" || !invite) shown.current = null;
+    if (!invite) nudged.current = null;
     if (!invite || !available) return;
     if (profile === "none" && nudged.current !== invite.code) {
       nudged.current = invite.code;

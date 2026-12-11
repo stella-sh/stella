@@ -1,11 +1,13 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { SocialAttachment } from "@stella/contracts/backend/social";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { showToast } from "../../kit";
-import { fileNameParts } from "./attachment-name";
+import { fileNameParts, runsCode } from "./attachment-name";
+import { messageDialogs } from "./MessageDialogs";
 import { attachmentUrl } from "./social-source";
 
 /** Where each received file was saved this session, by attachment id. */
@@ -15,11 +17,57 @@ const saving = new Map<string, Promise<string | null>>();
 const UNSAFE_IN_NAME = /[<>:"/\\|?*\u0000-\u001f]/gu;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/iu;
 
-/** The file's own name with its true extension, safe on every system. */
+/** The extensions a picture of each type the server recognised may carry; anything else gets the type's own added. */
+const PICTURE_EXTENSIONS: Record<string, readonly string[]> = {
+  "image/png": [".png"],
+  "image/jpeg": [".jpg", ".jpeg", ".jpe", ".jfif"],
+  "image/gif": [".gif"],
+  "image/webp": [".webp"],
+};
+
+/**
+ * The file's own name with its true extension, safe on every system. A picture always ends in its picture type's
+ * extension, so the system opens it as one: `cat.png.hta` holding a PNG is saved as `cat.png.hta.png`, never as an
+ * HTML application.
+ */
 function diskName(attachment: SocialAttachment): { stem: string; ext: string } {
-  const { stem, ext } = fileNameParts(attachment.name);
+  const parts = fileNameParts(attachment.name);
+  const picture = PICTURE_EXTENSIONS[attachment.contentType.split(";")[0]!.trim().toLowerCase()];
+  const { stem, ext } = picture && !picture.includes(parts.ext) ? { stem: parts.stem + parts.ext, ext: picture[0]! } : parts;
   const safeStem = stem.replace(UNSAFE_IN_NAME, "_").slice(0, 120) || "file";
   return { stem: WINDOWS_RESERVED.test(safeStem) ? `_${safeStem}` : safeStem, ext: ext.replace(UNSAFE_IN_NAME, "_") };
+}
+
+/** The name a received file is saved and opened under: what the open-file question names and judges. */
+export const receivedFileName = (attachment: SocialAttachment): { stem: string; ext: string } => diskName(attachment);
+
+const runFile = (file: string, args: string[], options: { env?: NodeJS.ProcessEnv } = {}) =>
+  new Promise<void>((resolve) => {
+    execFile(file, args, { timeout: 10_000, windowsHide: true, ...(options.env ? { env: options.env } : {}) }, () => resolve());
+  });
+
+const ZONE_IDENTIFIER = "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=about:internet\r\n";
+
+/**
+ * Marks a saved file as come from the internet, as a browser marks its downloads, so the system's own checks apply when
+ * it opens: SmartScreen, Office's Protected View and macro block (Windows' Zone.Identifier stream), Gatekeeper (macOS
+ * quarantine). Linux has no such mark.
+ */
+async function markFromInternet(path: string): Promise<void> {
+  if (process.platform === "win32") {
+    const stream = `${path}:Zone.Identifier`;
+    try {
+      await writeFile(stream, ZONE_IDENTIFIER);
+      if ((await readFile(stream, "utf8")).includes("ZoneId=3")) return;
+    } catch {
+      /* this runtime can't write the stream by name: PowerShell can */
+    }
+    await runFile("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "Set-Content -LiteralPath $env:STELLA_ZONE_FILE -Stream Zone.Identifier -Value \"[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=about:internet\""], {
+      env: { ...process.env, STELLA_ZONE_FILE: path },
+    });
+    return;
+  }
+  if (process.platform === "darwin") await runFile("/usr/bin/xattr", ["-w", "com.apple.quarantine", `0083;${Math.floor(Date.now() / 1000).toString(16)};Stella;`, path]);
 }
 
 const sizeAt = (path: string): number | null => {
@@ -78,6 +126,8 @@ async function saveReceivedFile(conversationId: string, attachment: SocialAttach
   if (!response.ok) return null;
   const part = `${path}.part`;
   await Bun.write(part, response);
+  // Marked before it takes its name: the file never sits in Downloads without the mark.
+  await markFromInternet(part);
   renameSync(part, path);
   saved.set(attachment.id, path);
   return path;
@@ -99,8 +149,18 @@ async function receivedFilePath(conversationId: string, attachment: SocialAttach
   return path;
 }
 
+/**
+ * Opening someone's file, from a file chip or a picture tile alike: a name that can run code or carry macros asks first,
+ * naming what it is and who sent it; anything else opens.
+ */
+export function openReceivedAttachment(conversationId: string, attachment: SocialAttachment, from: string): void {
+  const { stem, ext } = diskName(attachment);
+  if (!runsCode(ext)) return void openReceivedFile(conversationId, attachment);
+  messageDialogs.open({ kind: "openFile", name: stem + ext, ext, from, open: () => void openReceivedFile(conversationId, attachment) });
+}
+
 /** Opens a received file the way the system opens files: saved to Downloads, then handed to its app (shown in its folder if no app takes it). */
-export async function openReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<void> {
+async function openReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<void> {
   const path = await receivedFilePath(conversationId, attachment);
   if (!path) return;
   const system = window.desktop?.system;
