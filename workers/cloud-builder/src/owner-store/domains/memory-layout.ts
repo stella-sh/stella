@@ -8,10 +8,12 @@ import {
 import {
   foldLegacyRules,
   generateRulesCompat,
+  hasCurrentRulesCompatMark,
   keepRulesOnLegacyMainWrite,
   MEMORY_LAYOUT_BACKUP_DIR,
   memoryLayoutOf,
   migrateMemoryLayout,
+  repairStandingRules,
 } from "@stella/node-shared/memory/memory-layout-2.js";
 import type { WorldListingEntry } from "../../world/types.js";
 import { WORLD_STELLA_DIR, worldStellaPath, type MemoryWorld } from "../../world-memory.js";
@@ -61,6 +63,21 @@ const readRow = (db: OwnerDbReader): LayoutRow | null =>
     `SELECT memory_epoch, migrated_at, rules_generated, rules_retired_at, main_sha, rules_sha, checked_at
        FROM memory_layout WHERE id = 1`,
   );
+
+/** The rules.md the migration backed up, for a memory the first compatibility generator left with its legacy rules at
+ *  the end of the preferences. */
+const backedUpRules = async (db: OwnerDbReader, world: MemoryWorld): Promise<string | null> => {
+  const row = db.one<{ manifest_json: string | null }>(`SELECT manifest_json FROM memory_layout WHERE id = 1`);
+  let backup: unknown;
+  try {
+    backup = row?.manifest_json ? (JSON.parse(row.manifest_json) as { backup?: unknown }).backup : undefined;
+  } catch {
+    return null;
+  }
+  if (typeof backup !== "string" || !backup) return null;
+  const bytes = await world.readFile(`${backup}/${RULES_MEMORY_RELATIVE_PATH}`).catch(() => null);
+  return bytes ? decoder.decode(bytes) : null;
+};
 
 /** Layout 2 is in place for this memory epoch. */
 export const memoryLayoutDone = (db: OwnerDbReader, epoch: string): boolean => readRow(db)?.memory_epoch === epoch;
@@ -183,7 +200,8 @@ export const ensureMemoryLayout = async (ctx: OwnerContext, access: MemoryLayout
       current &&
       current.main_sha === mainSha &&
       current.rules_sha === rulesSha &&
-      (current.rules_retired_at !== null || ctx.now - current.checked_at < COMPAT_CHECK_EVERY_MS)
+      (current.rules_retired_at !== null ||
+        (hasCurrentRulesCompatMark(current.rules_generated) && ctx.now - current.checked_at < COMPAT_CHECK_EVERY_MS))
     ) {
       return 2;
     }
@@ -233,7 +251,14 @@ export const ensureMemoryLayout = async (ctx: OwnerContext, access: MemoryLayout
     const lastGenerated = current?.rules_generated ?? null;
     const retired = current?.rules_retired_at ?? null;
     const fold = rules === null ? null : foldLegacyRules({ main, rules, lastGenerated: lastGenerated ?? generateRulesCompat(main) });
-    const nextMain = fold?.changed ? fold.main : main;
+    const folded = fold?.changed ? fold.main : main;
+    // Migrated by the first generator (no mark yet): its legacy rules went to the end of the preferences; move them
+    // into their own section first so the compatibility copy leads with them. Once per memory.
+    const repaired =
+      retired === null && current && !hasCurrentRulesCompatMark(lastGenerated)
+        ? repairStandingRules(folded, await backedUpRules(ctx.db, world))
+        : null;
+    const nextMain = repaired ?? folded;
     const retireNow = retired === null && !(await compatStillNeeded(ctx));
     const keepCompat = retired === null && !retireNow;
     const generated = generateRulesCompat(nextMain);
