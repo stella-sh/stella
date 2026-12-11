@@ -113,7 +113,7 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
         {page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
-            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} />
+            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} openDrive={openOwnViewDriveLink} />
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>
