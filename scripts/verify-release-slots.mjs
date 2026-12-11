@@ -305,6 +305,20 @@ try {
     check("1.7 Undo back to upstream -> not customized, record cleared", !undone.customized && after?.customized === false, `${undone.reason}, state=${after?.reason}`);
   }
 
+  {
+    // Launchers and the app advance stella-upstream/main; a --source install's stella-upstream/<branch> stays at its
+    // clone. Release commits either one reaches are never the person's.
+    const split = makeInstall("c8-upstream-main-ahead", v2);
+    for (const ref of git(split.app, "for-each-ref", "--format=%(refname)", "refs/remotes/stella-upstream/").split("\n").filter(Boolean)) git(split.app, "update-ref", "-d", ref);
+    git(split.app, "update-ref", `refs/remotes/stella-upstream/${BRANCH}`, v1);
+    git(split.app, "update-ref", "refs/remotes/stella-upstream/main", v2);
+    const got = await classify(split);
+    check("1.8 stella-upstream/rune at v1, stella-upstream/main + HEAD at v2 -> not customized, gitHealthy", !got.customized && got.gitHealthy, `${got.reason}, base=${got.baseRelease?.slice(0, 12)}`);
+    git(split.app, "update-ref", "-d", `refs/remotes/stella-upstream/${BRANCH}`);
+    const mainOnly = await classify(split);
+    check("1.8b only stella-upstream/main (a bundle-hydrated install) -> not customized, gitHealthy", !mainOnly.customized && mainOnly.gitHealthy, mainOnly.reason);
+  }
+
   // ==== 2. the signed prebuilt path and slots.json
   const plain = makeInstall("p-plain", v0);
   const stateFile = releaseStateFile(path.join(plain.app, ".git"), { STELLA_LAUNCHER_DATA_DIR: plain.installRoot });

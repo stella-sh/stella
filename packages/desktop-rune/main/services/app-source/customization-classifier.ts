@@ -158,11 +158,34 @@ const probeHistory = async (sourceAppDir: string, branch: string, timeoutMs: num
     if (resolved.code !== 0) return { healthy: false, why: "git-unreadable" };
     const [commonRaw = "", head = ""] = resolved.stdout.split("\n").map((line) => line.trim());
     if (!isCommit(head)) return { healthy: false, why: "git-unreadable" };
-    const upstreamRead = await git(["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`]);
-    const upstream = upstreamRead.stdout.trim();
-    if (upstreamRead.code !== 0 || !isCommit(upstream)) return { healthy: false, why: "no-upstream" };
+    // Launchers and the app keep the followed release in refs/remotes/stella-upstream/main whatever the branch is
+    // called, and the syncer also writes stella-upstream/<branch>: either may lag behind the other. Every commit any
+    // of them reaches is the release's, never the person's; the base is the one HEAD is closest to (main first).
+    const refsRead = await git(["for-each-ref", "--format=%(refname) %(objectname)", UPSTREAM_REF_PREFIX]);
+    if (refsRead.code !== 0) return { healthy: false, why: "git-unreadable" };
+    const upstreams = refsRead.stdout
+      .split("\n")
+      .map((line) => line.trim().split(" "))
+      .filter((parts): parts is [string, string] => parts.length === 2 && isCommit(parts[1]!))
+      .map(([ref, sha]) => ({ ref, sha }))
+      .sort((a, b) => Number(b.ref === `${UPSTREAM_REF_PREFIX}main`) - Number(a.ref === `${UPSTREAM_REF_PREFIX}main`) || Number(b.ref === upstreamRef) - Number(a.ref === upstreamRef));
+    if (upstreams.length === 0) return { healthy: false, why: "no-upstream" };
+    let upstream = upstreams[0]!.sha;
+    if (upstreams.length > 1 && !upstreams.some((u) => u.sha === head)) {
+      let closest = Number.POSITIVE_INFINITY;
+      for (const u of upstreams) {
+        const behind = await git(["rev-list", "--count", `${u.sha}..${head}`]);
+        const count = behind.code === 0 ? Number(behind.stdout.trim()) : Number.NaN;
+        if (Number.isFinite(count) && count < closest) {
+          closest = count;
+          upstream = u.sha;
+        }
+      }
+    } else if (upstreams.some((u) => u.sha === head)) {
+      upstream = head;
+    }
     const commonDir = path.resolve(sourceAppDir, commonRaw);
-    const listed = await git(["log", `--max-count=${MAX_AHEAD}`, "--format=%H%x00%P%x00%ae%x00%s", `${upstream}..${head}`]);
+    const listed = await git(["log", `--max-count=${MAX_AHEAD}`, "--format=%H%x00%P%x00%ae%x00%s", head, "--not", `--glob=${UPSTREAM_REF_PREFIX}*`]);
     if (listed.code !== 0) return { healthy: false, why: "git-unreadable" };
     const rows = listed.stdout.split("\n").filter(Boolean).map((line) => {
       const [sha = "", parents = "", email = "", subject = ""] = line.split("\0");

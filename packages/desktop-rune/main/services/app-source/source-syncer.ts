@@ -30,6 +30,10 @@ import {
 
 const COMMIT = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const UPSTREAM_REF_PREFIX = "refs/remotes/stella-upstream/";
+/** Where a checkout keeps the release it follows: stella-upstream/main (every launcher and the app read it), and
+ * stella-upstream/<branch> too when the branch has another name. */
+export const upstreamRefsFor = (upstreamBranch: string): string[] =>
+  upstreamBranch === "main" ? [`${UPSTREAM_REF_PREFIX}main`] : [`${UPSTREAM_REF_PREFIX}main`, `${UPSTREAM_REF_PREFIX}${upstreamBranch}`];
 /** Refs a sync never moves; it checks they are all still where they were afterwards. */
 export const PRESERVED_REF_PREFIXES = ["refs/heads/draft/", "refs/tags/stella-change/", "refs/remotes/stella-fork/", "refs/stella/"] as const;
 const SYNC_RECORD = "stella-source-sync.json";
@@ -451,11 +455,14 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
     }
     result.setAside = await quarantine(options);
 
-    const upstreamRef = `${UPSTREAM_REF_PREFIX}${upstreamBranch}`;
-    const upstreamNow = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).stdout.trim();
-    const upstreamAhead = COMMIT.test(upstreamNow) && upstreamNow !== targetCommit &&
-      (await gitRaw(sourceAppDir, ["merge-base", "--is-ancestor", targetCommit, upstreamNow])).code === 0;
-    if (!upstreamAhead) await gitOk(sourceAppDir, ["update-ref", "-m", "stella: the release this install runs", upstreamRef, targetCommit]);
+    // The launchers, the app and modify-stella read the followed release from stella-upstream/main whatever the
+    // branch is called; stella-upstream/<branch> is kept beside it.
+    for (const upstreamRef of upstreamRefsFor(upstreamBranch)) {
+      const upstreamNow = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).stdout.trim();
+      const upstreamAhead = COMMIT.test(upstreamNow) && upstreamNow !== targetCommit &&
+        (await gitRaw(sourceAppDir, ["merge-base", "--is-ancestor", targetCommit, upstreamNow])).code === 0;
+      if (!upstreamAhead) await gitOk(sourceAppDir, ["update-ref", "-m", "stella: the release this install runs", upstreamRef, targetCommit]);
+    }
 
     // The checkout's branch follows the release; a draft checked out here stays where it is and the release branch
     // is checked out instead.

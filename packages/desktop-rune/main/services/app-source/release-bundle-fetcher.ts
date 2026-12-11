@@ -14,7 +14,7 @@ import { PREBUILT_RELEASE_MARKER } from "@stella/node-shared/shared/prebuilt-rel
 import { classifyInstallCustomization } from "./customization-classifier.js";
 import { raiseReleaseFloor, readReleaseState, type ReleaseState } from "./release-signature.js";
 import { isReleaseCommit, releasesDirOf, releaseSlotDir, releaseSlotPath, type ReleaseSlotPath } from "./release-slots.js";
-import { ensureCommitPresent } from "./source-syncer.js";
+import { ensureCommitPresent, upstreamRefsFor } from "./source-syncer.js";
 import {
   DownloadError,
   downloadVerified,
@@ -803,9 +803,8 @@ export const mirrorPrebuiltSlotToAppCheckout = async (options: {
         signal: options.signal,
         log,
       });
-      const upstreamRef = `refs/remotes/stella-upstream/${upstreamBranch}`;
       const steps: string[][] = [
-        ["update-ref", "-m", "stella: the release this install runs", upstreamRef, commit],
+        ...upstreamRefsFor(upstreamBranch).map((upstreamRef) => ["update-ref", "-m", "stella: the release this install runs", upstreamRef, commit]),
         ["reset", "-q", "--mixed", commit],
       ];
       let ok = true;
