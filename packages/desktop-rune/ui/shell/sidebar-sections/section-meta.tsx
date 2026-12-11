@@ -24,7 +24,6 @@ export const SIDEBAR_SECTION_META: Record<SidebarSection, SidebarSectionMeta> =
     updates: sectionMeta("shell.sections.updates", Icons.stella.Download),
     email: sectionMeta("app.apps.builtIn.email", Icons.stella.Mail),
     music: sectionMeta("app.apps.builtIn.music", Icons.stella.Music),
-    meetings: sectionMeta("app.apps.builtIn.meetings", Icons.stella.AudioLines),
     takeover: sectionMeta("common.signIn", Icons.stella.Lock),
   };
 
