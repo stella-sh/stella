@@ -17,7 +17,7 @@ import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { openExternalUrl } from "@/platform/desktop/open-external";
-import { chatGptAccountForCallback, chatGptCodeRefused, isChatGptCallback } from "@/features/cloud/chatgpt-connect-retry";
+import { chatGptCodeRefused, chatGptRetryForCallback, isChatGptCallback } from "@/features/cloud/chatgpt-connect-retry";
 import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { phoneAlert, phoneMenu, phoneSheet, usePhoneMenuSource, type PhoneMenuItem } from "../ask";
@@ -133,7 +133,8 @@ function useEngineConnect(provider: EngineProvider) {
 
   const open = (url: string) => void rune().shell.openExternal(url, { inApp: true });
 
-  const start = (options: EngineConnectOptions = {}) => {
+  /** `fallback`: what to start instead when the server refuses `options` (a registration it doesn't know). */
+  const start = (options: EngineConnectOptions = {}, fallback?: EngineConnectOptions) => {
     const previous = attemptRef.current;
     if (previous) abandon(previous);
     drop();
@@ -161,7 +162,8 @@ function useEngineConnect(provider: EngineProvider) {
         setAttempt(next);
         open(next.url);
       } catch (error) {
-        if (live(mine)) fail(error);
+        if (live(mine) && fallback) start(fallback);
+        else if (live(mine)) fail(error);
       } finally {
         if (live(mine)) setBusy(false);
       }
@@ -222,18 +224,20 @@ function useEngineConnect(provider: EngineProvider) {
         if (!live(mine)) return;
         const message = errorText(error, t(`${M}.errorBody`));
         // ChatGPT registered Stella and then refused the code: start again on that registration.
-        const registered = provider === "chatgpt" ? await chatGptAccountForCallback(value) : null;
+        const registered = provider === "chatgpt" ? await chatGptRetryForCallback(value, error) : null;
         if (!live(mine)) return;
         setBusy(false);
         const picked = await phoneSheet({
           title: t(`${M}.errorTitle`),
-          message: provider === "chatgpt" && chatGptCodeRefused(message) ? t(`${M}.chatgptNotAccepted`) : message,
+          message: provider === "chatgpt" && chatGptCodeRefused(message, error) ? t(`${M}.chatgptNotAccepted`) : message,
           actions: [{ id: "again", label: t(`${M}.startAgain`) }],
           cancel: t("mobile.common.cancel"),
           alert: true,
         });
         if (!live(mine) || attemptRef.current !== current) return;
-        if (picked === "again") start(registered ? { accountId: registered } : current.options);
+        // A server before e7bfc1001e that doesn't know the registration (its "Sign in again" account is
+        // gone) refuses it: start a new one instead.
+        if (picked === "again") start(registered ?? current.options, registered && "clientId" in registered ? current.options : undefined);
         else if (provider !== "chatgpt") {
           // A Claude login takes one code: a wrong one ends the attempt.
           abandon(current);
