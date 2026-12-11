@@ -24,6 +24,7 @@ import { GoogleConnectionCard } from "@/global/settings/tabs/GoogleConnectionCar
 import { YourDataCard } from "./YourDataCard";
 import { TrashSettingsCard } from "./TrashSettingsCard";
 import { ThisComputerWorkCard } from "@/global/settings/tabs/ThisComputerWorkCard";
+import { ApprovalRulesCard } from "./ApprovalRulesCard";
 import { UpkeepSettingsCard } from "@/features/upkeep/UpkeepSettingsCard";
 import { AlwaysOnSettingsCard } from "@/features/always-on/AlwaysOnSettingsCard";
 
@@ -93,6 +94,7 @@ export function PrivacyTab() {
       {isCloudConversationReady ? <AlwaysOnSettingsCard /> : null}
       {window.desktop?.upkeep || isCloudConversationReady ? <UpkeepSettingsCard /> : null}
       {platformCapabilities.nativeBridges && session.hasConnectedAccount ? <ThisComputerWorkCard /> : null}
+      {platformCapabilities.nativeSettings ? <ApprovalRulesCard /> : null}
       {window.desktop?.cloudHome ? <CloudSyncCard /> : null}
       {window.desktop?.cloudHome && isCloudConversationReady ? (
         <CloudMemoryReimportSettings key={`memory-reimport:${accountScope}:${identityRevision}`} />

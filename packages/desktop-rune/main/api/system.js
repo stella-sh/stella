@@ -17,6 +17,7 @@ import { resolveBundleFrames } from "../source/bundle-stacks.js";
 import { rendererCacheDir } from "../source/renderer-protocol.js";
 import { exportDesktopDebugLogs, getDesktopDebugPaths } from "../observability/desktop-debug-logging.js";
 import { resolveLogPaths } from "@stella/node-shared/observability/log-paths";
+import { readApprovalRules, removeApprovalRule } from "@stella/node-shared/preferences/approval-rules";
 import { getLocalModelPreferences, getOnboardingCompleted, getPreventComputerSleep, getReadAloudEnabled, setReadAloudEnabled, getTelemetryState, noteTelemetryAccountHeld, setTelemetryEnabled, loadLocalPreferences, normalizeImageGenerationPreferences, normalizeCodexServiceTier, normalizeRealtimeVoicePreferences, setOnboardingCompleted, updateLocalModelPreferences, updateLocalModelPreferencesAt, updateLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
 import { coerceAgentRuntimeEngine } from "@stella/contracts/agent-engine";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
@@ -56,6 +57,7 @@ import {
   voicePreferencesChanged,
 } from "./events.js";
 /** @typedef {import("@stella/contracts/auth-session").AccountHint} AccountHint */
+/** @typedef {import("@stella/contracts/action-cards").ApprovalRule} ApprovalRule */
 /** @typedef {import("@stella/contracts/auth-session").AccountSessionSummary} AccountSessionSummary */
 /** @typedef {import("@stella/contracts/antigravity").AntigravityStatus} AntigravityStatus */
 /** @typedef {import("@stella/contracts/auth-session").AuthSessionSnapshot} AuthSessionSnapshot */
@@ -1672,6 +1674,16 @@ export const createSystemApi = (options) => {
             /** @type {(payload: { id: string; label: string }) => OkErrorResult | Promise<OkErrorResult>} */
             secureValuesRename: (payload) => {
                 return options.renameStoredSecureValue(payload);
+            },
+            /** @type {() => readonly ApprovalRule[]} */
+            approvalRulesList: () => {
+                return readApprovalRules(options.getStellaAppDir()).slice().sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt));
+            },
+            /** @type {(payload: { id: string }) => { ok: boolean }} */
+            approvalRulesRemove: (payload) => {
+                const dir = options.getStellaAppDir();
+                const id = asTrimmedString(payload?.id);
+                return { ok: Boolean(dir && id) && removeApprovalRule(dir, id) };
             },
             /** @type {() => { enabled: boolean }} */
             notificationsGet: () => {

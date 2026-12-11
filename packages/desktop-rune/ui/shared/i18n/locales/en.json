@@ -4394,6 +4394,21 @@
       "description": "Let Stella on your phone or other computers start tasks on this computer.",
       "title": "Work from your other devices"
     },
+    "approvalRules": {
+      "title": "Allowed without asking",
+      "description": "Saved on this computer. Payments always ask.",
+      "empty": "None yet. Choose Always when Stella asks.",
+      "used": {
+        "one": "Used {count} time · last {when}",
+        "other": "Used {count} times · last {when}"
+      },
+      "notUsed": "Not used yet",
+      "remove": "Remove {rule}",
+      "errors": {
+        "load": "Couldn’t load these.",
+        "remove": "Couldn’t remove that."
+      }
+    },
     "modelPlace": {
       "signInThere": "Sign in on that computer, in {settings}.",
       "computersOnly": "Runs only on your computers, not in the cloud.",
