@@ -24,6 +24,25 @@ logs per leg. Default proof folder: `~/.stella/outputs/release-verify/<time>/`. 
 | `fetch` | Two reflink copies of a real install's `.git` (default Rahul's omarchy install), rolled back to N-3's upstream refs, fetch the candidate's staged ref from real Cloudflare Artifacts (read-only bootstrap token): once as installs on the previous code fetch (every ref a negotiation tip, protocol v2), once as the candidate's code fetches (upstream-only negotiation tips, v2, then v1 if Artifacts fails). | Both bring exactly the staged commit. Slow fetches (>90 s; installs give up at 300 s) are noted. This is #103's HTTP 500 class. |
 | `old-reader` | G1's `scripts/storage-formats/old-reader-check.ts` in the candidate's source, against the releases N-1..N-3. | Each of those releases reads every store the candidate writes (under storage probation where needed). |
 
+### #105 and later (with `--launcher` = the Rust supervisor, `launcher/linux/build.sh`; skipped otherwise)
+
+| Leg | What happens | Passes when |
+| --- | --- | --- |
+| `fresh` (on the supervisor) | The candidate's finished bundle (`complete: true`, signed) is what the supervisor installs: it unpacks into `releases/<commit>` and starts there. | `slots.json` starts `releases/<candidate>` (mode `slot`), no hydration and no `bun install`, Starter answers, again after a cold relaunch in the same chat. |
+| `aged-transition` | An aged install (real `.git` + data copies with a 0-byte `.git/packed-refs.lock`, a dirty tracked edit and a stray file added) on the last C launcher and the live release takes the candidate by git; a launcher publish (staging `launcher/stable` signed with `sign-launcher-release.ts`) hands it to the candidate launcher by `--trial`; the candidate is killed twice before known-good and the supervisor goes back to the live release; a fixed release (`<n>.1`) arrives by git under the supervisor; then `<n>.2` (interface only) and `<n>.3` (main + runtime) arrive as finished bundles. | The handover promotes the candidate launcher (`refused: 0`, `slots.json` migrated from `app`); going back reaches the live release (`refs/stella/returned-from`), which opens and answers in the conversation the candidate answered in; `slots.json` follows the checkout the old code moved; `<n>.2` is swapped into the open window (no restart) and `<n>.3` restarts into its slot (exit 75 → ready timed), with no `bun install` and no build; Starter answers in the aged conversation at every step; the checkout ends on `<n>.3` with the lock cleared and the edit and stray set aside. |
+| `custom-fallback` | A fresh #105 install applies a modify-stella draft (mode `custom`) whose host throws before ready. | The supervisor tries it once more (rung 1), then starts the clean `releases/<base>` (rung 2: mode `slot`, `customFallbackFrom`, `refs/stella/returned-from`), the draft branch is kept, and Starter answers in the earlier chat. |
+| `skip-five` | An install five releases back (`--skip-back`) takes the candidate at once, then the candidate launcher. | The old chat opens and Starter answers in it, on the candidate and again on the supervisor (`slots.json` mode `slot`). |
+
+The releases after the candidate are made from its source on a local release line (`lib/rehearsal.ts`: the release's
+own `publish-app-source.mjs` onto a local copy of the real upstream), every bundle signed with a rehearsal app key in
+the `stella-app-rvtest` namespace and served by the stand-in beside a moving channel manifest. Pre-#105 installs run
+the last C source (`launcher/linux/stella-launcher.c` before the supervisor replaced it) built with a rehearsal
+launcher key, so a launcher/stable signed with it is a real launcher publish; nothing goes to prod R2 or Artifacts.
+To rehearse a release before it is staged: `--candidate local --release <n>` publishes this checkout's source
+(`--candidate-source`, default HEAD) as the candidate on that local line. `--unpinned` builds the local bundles of a
+tree whose `launcher.json` engine pin isn't built for its engine source yet (the pinned engine runs); a published
+bundle always keeps the pin check (`publish-app-bundle.mjs` refuses `--unpinned` with `--upload`).
+
 ## How the installs are real
 
 - The launcher is the published stable one (`dl.stella.sh/launcher/stable`), or `--launcher <file>` for a candidate
@@ -48,6 +67,10 @@ logs per leg. Default proof folder: `~/.stella/outputs/release-verify/<time>/`. 
 
 ## Limits (what it does not prove)
 
+- Schedules, watches and restart continuations of the aged data dir are never copied (they would fire in the jail).
+- The published stable C launcher pins the release launcher key, so a rehearsal launcher publish can't hand it over;
+  the handover legs run the same C source built with the rehearsal key (`--old-launcher stable` runs the real binary
+  and skips the handover).
 - Linux only. Windows (`test` laptop) and macOS have their own launchers (C++, Swift): their fresh/jump/rollback still
   need the per-OS gates in `stella-release-recipes-rune-gates.md`. The verifier's legs are the checklist for those.
 - `fetch` reads real Artifacts; the other legs fetch from a local mirror over `file://` (same objects and refs, not the
@@ -68,4 +91,5 @@ a local candidate lives, e.g. a stage made with `publish-app-source.mjs --namesp
 file://… --stage`), `--release <n>` (else its `Stella-Release` trailer), `--unsigned`, `--known-good <n|commit>`
 (rollback target; default the newest published ancestor of the candidate), `--jump-back <k>` / `--jump-from <n>`,
 `--old-reader-back <k>`, `--candidate-source <dir|ref>`, `--build-bundle`, `--aged-git`, `--aged-data`, `--launcher`,
-`--out`, `--work`, `--keep` (keep the scratch installs under /var/tmp/stella-rv).
+`--out`, `--work`, `--keep` (keep the scratch installs under /var/tmp/stella-rv), and for #105: `--candidate local`,
+`--old-launcher build[:<ref>]|stable|<file>`, `--old-launcher-version <n>` (302), `--rehearsal-keys <dir>`, `--unpinned`, `--skip-back <k>`.

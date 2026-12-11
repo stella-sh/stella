@@ -171,7 +171,11 @@ export class Install {
     // in an aged install's copied state) can reach the user's own home, Stella, session bus or keyring.
     const inner = path.join(this.run, "inner.sh");
     copyFileSync(path.join(HERE, "inner.sh"), inner);
-    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--die-with-parent"];
+    // Each install is its own computer: a machine id of its own (Starter AI's signed-out trial is one per machine, so
+    // every install sharing this host's would share one trial, and a used-up one answers "Sign in to keep going").
+    const machineId = path.join(this.dir, "machine-id");
+    if (!existsSync(machineId)) writeFileSync(machineId, `${require("node:crypto").randomBytes(16).toString("hex")}\n`);
+    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--ro-bind", machineId, "/etc/machine-id", ...(existsSync("/var/lib/dbus/machine-id") ? ["--ro-bind", machineId, "/var/lib/dbus/machine-id"] : []), "--die-with-parent"];
     const child = spawn("/usr/bin/bwrap", [...jail, "/usr/bin/dbus-run-session", "--", "bash", inner, this.binary, this.run], { detached: true, stdio: ["ignore", fd, fd], env });
     child.unref();
     writeFileSync(path.join(this.run, "session.pid"), String(child.pid));

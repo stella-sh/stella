@@ -182,7 +182,7 @@ export function localReleaseLine(opts: {
  * launcher.json engine pin isn't built for its engine source yet), its manifest signed with the rehearsal key at
  * `generation`, under <files>/app-bundles/${RV_NAMESPACE}/<commit>/.
  */
-export function buildSignedBundle(opts: { commit: string; git: string; work: string; files: string; keys: Keys; generation: number; unpinned: boolean; log: (s: string) => void; logFile: string }) {
+export function buildSignedBundle(opts: { commit: string; git: string; work: string; files: string; filesUrl: string; keys: Keys; generation: number; unpinned: boolean; log: (s: string) => void; logFile: string }) {
   const out = path.join(opts.work, "bundles");
   const entryFile = path.join(out, opts.commit, "app-linux-x64.json");
   const t0 = Date.now();
@@ -199,10 +199,11 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   const archive = path.join(dir, entry.file);
   if (!existsSync(archive)) copyFileSync(path.join(out, opts.commit, entry.file), archive);
   const tree = must("git", ["--git-dir", opts.git, "rev-parse", `${opts.commit}^{tree}`]).trim();
-  const platform = { file: entry.file, sha256: sha256(archive), bytes: statSync(archive).size, complete: true, ...(entry.engine ? { engine: entry.engine } : {}), ...(entry.files ? { files: entry.files } : {}) };
+  // Absolute, as published manifests carry it: the channel's copy (app-bundle-rune.json) sits one folder up.
+  const platform = { file: entry.file, url: `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}/${entry.file}`, sha256: sha256(archive), bytes: statSync(archive).size, complete: true, ...(entry.engine ? { engine: entry.engine } : {}), ...(entry.files ? { files: entry.files } : {}) };
   const signed = sh("bun", [path.join(REPO, "scripts/app-release.ts"), "sign", "stella-app-bundle", "--key-file", opts.keys.appKeyFile, "--namespace", RV_NAMESPACE], {
     cwd: REPO,
-    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { "linux-x64": { sha256: platform.sha256 } }, history: null }),
+    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { "linux-x64": { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: null }),
   });
   if (signed.code !== 0) throw new Error(`signing the bundle manifest of ${opts.commit.slice(0, 12)} failed: ${signed.stderr || signed.stdout}`);
   const manifest = { format: 1, complete: true, commit: opts.commit, platforms: { "linux-x64": platform }, release: JSON.parse(signed.stdout) };

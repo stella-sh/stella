@@ -196,7 +196,8 @@ async function candidateManifest(c: Candidate, run: LegRun): Promise<string> {
 }
 
 function served(name: string, rune: string, c: Candidate): Served {
-  return makeServed(MIRROR, path.join(WORK, `${name}-upstream.git`), rune, c.signed, c.git === MIRROR ? [] : [c.git]);
+  // The rehearsal's own releases after the candidate (lib/rehearsal.ts) are served from the same repo.
+  return makeServed(MIRROR, path.join(WORK, `${name}-upstream.git`), rune, c.signed, [...(c.git === MIRROR ? [] : [c.git]), ...(line ? [line.git] : [])]);
 }
 
 function newInstall(name: string, launcher: string, extraEnv: Record<string, string> = {}) {
@@ -205,7 +206,7 @@ function newInstall(name: string, launcher: string, extraEnv: Record<string, str
   return inst;
 }
 
-const START_FAIL = [/Cannot find module/, /launcher: failure:/, /recovery: /, /hydrate: failed/];
+const START_FAIL = [/Cannot find module/, /launcher: failure:/, /recovery: /, /hydrate: failed/, /setup install failed/];
 
 async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: string, opts: { from?: number; hydrate?: boolean; firstRun?: boolean } = {}) {
   const from = opts.from ?? 0;
@@ -589,18 +590,18 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
     next: [
       // a fixed release after one that was pulled (the aged install comes back to the line on it)
       { name: `${c.release}.1`, n: String(major + 1), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (rv ${c.release}.1)"`) },
-      // interface only: swapped into the open window
-      { name: `${c.release}.2`, n: String(major + 2), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.2)"`) },
-      // main and runtime: a restart into the release's slot
-      { name: `${c.release}.3`, n: String(major + 3), edit: (tree) => {
-        appendFile("packages/desktop-rune/main/app-paths.ts", `\nexport const RV_REHEARSAL_MAIN_MARK = "${c.release}.3";\n`)(tree);
-        appendFile("packages/runtime/kernel/shared/runtime-bytecode.ts", `\nexport const RV_REHEARSAL_RUNTIME_MARK = "${c.release}.3";\n`)(tree);
+      // main and runtime: a restart (an install still starting its checkout moves onto the release's slot here)
+      { name: `${c.release}.2`, n: String(major + 2), edit: (tree) => {
+        appendFile("packages/desktop-rune/main/app-paths.ts", `\nexport const RV_REHEARSAL_MAIN_MARK = "${c.release}.2";\n`)(tree);
+        appendFile("packages/runtime/kernel/shared/runtime-bytecode.ts", `\nexport const RV_REHEARSAL_RUNTIME_MARK = "${c.release}.2";\n`)(tree);
       } },
+      // interface only: swapped into the open window, slot to slot
+      { name: `${c.release}.3`, n: String(major + 3), edit: editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.3)"`) },
     ],
   });
   let generation = Date.now();
   for (const r of made.releases) {
-    buildSignedBundle({ commit: r.commit, git: made.git, work: path.join(WORK, "line"), files: standin!.files, keys: k, generation: generation++, unpinned: has("unpinned"), log, logFile: path.join(run.dir, `bundle-${r.name}.log`) });
+    buildSignedBundle({ commit: r.commit, git: made.git, work: path.join(WORK, "line"), files: standin!.files, filesUrl: `${standin!.url}/rv/files`, keys: k, generation: generation++, unpinned: has("unpinned"), log, logFile: path.join(run.dir, `bundle-${r.name}.log`) });
   }
   run.pass("release line", `${made.releases.map((r) => `${r.name} ${r.commit.slice(0, 12)}`).join(", ")}: finished bundles signed with the rehearsal key${has("unpinned") ? " (--unpinned: launcher.json's engine pin isn't built for this engine source; the pinned engine runs)" : ""} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
   line = { ...made, byName: Object.fromEntries(made.releases.map((r) => [r.name, r])) };
@@ -753,7 +754,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const agedData = path.resolve(opt("aged-data", path.join(os.homedir(), ".stella")));
     if (!existsSync(agedGit) || !existsSync(agedData)) run.fail("aged install", `missing ${agedGit} or ${agedData}`);
     const old = await oldLauncher(run);
-    run.note("route", `aged install on C ${launcherVersion(old)} + #${kg!.n} → #${c.release} (git, under C) → launcher publish ${launcherVersion(launcher)} (--trial) → #${c.release} fails before known-good → back to #${kg!.n} → ${r1.name} (git, under the supervisor) → ${r2.name} (finished bundle, swapped in) → ${r3.name} (finished bundle, restart) → the checkout follows`);
+    run.note("route", `aged install on C ${launcherVersion(old)} + #${kg!.n} → #${c.release} (git, under C) → launcher publish ${launcherVersion(launcher)} (--trial) → #${c.release} fails before known-good → back to #${kg!.n} → ${r1.name} (git, under the supervisor) → ${r2.name} (finished bundle, restart into its slot) → ${r3.name} (finished bundle, swapped in) → the checkout follows`);
     inst = newRehearsalInstall("aged-transition", old);
     const hold = { STELLA_LAUNCHER_STABLE_SECONDS: "900" };
     const s = served("aged-transition", kg!.commit, c);
@@ -806,40 +807,45 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const kg1 = await waitFor(() => inst!.slots()?.knownGood === r1.commit, 3 * 60_000);
     run.check(kg1 && inst.knownGood() === r1.commit, `${r1.name}: known-good`, `slots.json knownGood and refs/stella/known-good = ${r1.commit.slice(0, 12)}`, `slots.json knownGood ${inst.slots()?.knownGood?.slice(0, 12)}, refs/stella/known-good ${inst.knownGood().slice(0, 12)}`);
     await inst.stop();
-    // A plain update, interface only: the finished bundle is swapped into the open window.
+    // A plain update that needs a restart: the finished bundle unpacks into its slot, exit 75, the supervisor starts
+    // the slot (the install leaves the checkout it ran from for good).
     serveRune(s, r2.commit);
     publishChannel(standin!.files, r2.commit);
+    await inst.stop();
     from = inst.logSize();
     const at2 = Date.now();
     inst.start();
-    const r2Ready = await inst.waitLog(/supervisor: ready/, 5 * 60_000, from, START_FAIL);
-    if (!r2Ready.ok) run.fail(`${r2.name}: start`, r2Ready.why ?? "");
     const p2 = await waitPlain(run, inst, r2.commit, r2.name);
-    const applied2 = appLogSince(inst, at2, /app-source\.plain-applied/, 2);
-    const relaunched2 = /asked to be started again/.test(inst.logSince(from));
-    run.check(/ui-swap/.test(applied2.join(" ")) && !relaunched2 && inst.slots()?.activePath === `releases/${r2.commit}`, `${r2.name}: swapped in`, `${p2.secs.toFixed(0)}s after the start${p2.tapped ? ` (tapped ${p2.tapped})` : ""}: ${applied2.map((x) => x.slice(25, 220)).join(" | ")}; no restart; slots.json releases/${r2.commit.slice(0, 12)}`, `applied: ${applied2.join(" | ") || "none"}; restart: ${relaunched2}; slots.json ${JSON.stringify(inst.slots())}`);
-    await sleep(3000);
-    run.check(await inst.shows(`rv ${c.release}.2`), `${r2.name}: the window shows it`, `"Do anything (rv ${c.release}.2)" on screen without a restart`);
-    await bootAndTurn(run, inst, `${r2.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t6)", { from });
+    await inst.waitLog(/asked to be started again/, 3 * 60_000, from);
+    const rl = inst.logSince(from).split("\n");
+    const exit75 = rl.find((x) => /asked to be started again/.test(x));
+    const readyAfter = exit75 ? rl.slice(rl.indexOf(exit75)).find((x) => /supervisor: ready/.test(x)) : undefined;
+    const applied2 = appLogSince(inst, at2, /app-source\.plain-appl/, 3);
+    run.check(exit75 && readyAfter && inst.slots()?.activePath === `releases/${r2.commit}`, `${r2.name}: restart into its slot`, `${p2.secs.toFixed(0)}s after the start${p2.tapped ? ` (tapped ${p2.tapped})` : ""}; exit 75 → ready in ${exit75 && readyAfter ? timeOf(readyAfter) - timeOf(exit75) : "?"} ms; slots.json releases/${r2.commit.slice(0, 12)}; ${applied2.map((x) => x.slice(25, 220)).join(" | ")}`, `exit 75: ${Boolean(exit75)}, ready after: ${Boolean(readyAfter)}, slots.json ${JSON.stringify(inst.slots())}; ${applied2.join(" | ")}`);
+    const r2From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
+    await bootAndTurn(run, inst, `${r2.name} after the restart`, "Reply with exactly the word ok and nothing else. (rv-t6)", { from: r2From });
+    run.check(await inst.shows("rv-t5"), `${r2.name}: chat kept`, "the conversation is open with its earlier turns");
     const local2 = appLogSince(inst, at2, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
     run.check(!local2.length, `${r2.name}: nothing built here`, "0 bun install, 0 scratch builds (the finished bundle only)", local2.join(" | "));
     const kg2 = await waitFor(() => inst!.slots()?.knownGood === r2.commit, 3 * 60_000);
     run.check(kg2, `${r2.name}: known-good`, `slots.json knownGood = ${r2.commit.slice(0, 12)} (releases/)`, `knownGood ${inst.slots()?.knownGood?.slice(0, 12)}`);
-    // A plain update that needs a restart: exit 75, the supervisor starts the new slot.
+    // A plain update, interface only, slot to slot: swapped into the open window, no restart. The running Stella looks
+    // at the channel at its start and every 15 minutes; a start makes it look now.
     serveRune(s, r3.commit);
     publishChannel(standin!.files, r3.commit);
     await inst.stop();
     from = inst.logSize();
     const at3 = Date.now();
     inst.start();
+    const r3Ready = await inst.waitLog(/supervisor: ready/, 5 * 60_000, from, START_FAIL);
+    if (!r3Ready.ok) run.fail(`${r3.name}: start`, r3Ready.why ?? "");
     const p3 = await waitPlain(run, inst, r3.commit, r3.name);
-    const rl = inst.logSince(from).split("\n");
-    const exit75 = rl.find((x) => /asked to be started again/.test(x));
-    const readyAfter = exit75 ? rl.slice(rl.indexOf(exit75)).find((x) => /supervisor: ready/.test(x)) : undefined;
-    const applied3 = appLogSince(inst, at3, /app-source\.plain-applied/, 2);
-    run.check(exit75 && readyAfter && inst.slots()?.activePath === `releases/${r3.commit}`, `${r3.name}: restart into its slot`, `${p3.secs.toFixed(0)}s after the start${p3.tapped ? ` (tapped ${p3.tapped})` : ""}; exit 75 → ready in ${exit75 && readyAfter ? timeOf(readyAfter) - timeOf(exit75) : "?"} ms; ${applied3.map((x) => x.slice(25, 200)).join(" | ")}`, `exit 75: ${Boolean(exit75)}, ready after: ${Boolean(readyAfter)}, slots.json ${JSON.stringify(inst.slots())}`);
-    const r3From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
-    await bootAndTurn(run, inst, `${r3.name} after the restart`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from: r3From });
+    const applied3 = appLogSince(inst, at3, /app-source\.plain-appl/, 3);
+    const relaunched3 = /asked to be started again/.test(inst.logSince(from));
+    run.check(/ui-swap/.test(applied3.join(" ")) && !relaunched3 && inst.slots()?.activePath === `releases/${r3.commit}`, `${r3.name}: swapped in`, `${p3.secs.toFixed(0)}s after the start${p3.tapped ? ` (tapped ${p3.tapped})` : ""}: ${applied3.map((x) => x.slice(25, 220)).join(" | ")}; no restart; slots.json releases/${r3.commit.slice(0, 12)}`, `applied: ${applied3.join(" | ") || "none"}; restart: ${relaunched3}; slots.json ${JSON.stringify(inst.slots())}`);
+    await sleep(3000);
+    run.check(await inst.shows(`rv ${c.release}.3`), `${r3.name}: the window shows it`, `"Do anything (rv ${c.release}.3)" on screen without a restart`);
+    await bootAndTurn(run, inst, `${r3.name} swapped in`, "Reply with exactly the word ok and nothing else. (rv-t7)", { from });
     run.check(await inst.shows("rv-t6"), `${r3.name}: chat kept`, "the conversation is open with its earlier turns");
     const local3 = appLogSince(inst, at3, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 4);
     run.check(!local3.length, `${r3.name}: nothing built here`, "0 bun install, 0 scratch builds", local3.join(" | "));
