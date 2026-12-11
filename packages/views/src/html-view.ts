@@ -447,7 +447,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     var o = r && typeof r === "object" ? r : {};
     var body = typeof o.body === "string" ? o.body : typeof o.text === "string" ? o.text : "";
     return {
-      ok: !!o.ok,
+      ok: o.status >= 200 && o.status < 300,
       status: o.status || 0,
       statusText: o.statusText || "",
       headers: o.headers || {},
