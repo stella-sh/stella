@@ -1,4 +1,3 @@
-import { HERO_APP_UI } from "@/components/hero-app/app-ui.generated";
 import type { Locale } from "@/i18n/config";
 import { Backdrop } from "./backdrop";
 import { Finale, OpenSourceAct } from "./closing";
@@ -22,7 +21,7 @@ export function Landing({ locale }: { locale: Locale }) {
       <Backdrop />
       <LandingHeader />
       <main>
-        <Opening appUi={HERO_APP_UI[locale] ?? HERO_APP_UI.en!} locale={locale} />
+        <Opening />
         <Showcase />
         <ComputerAct />
         <ParallelAct />

@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "oma",
-        "avustajasi."
-      ],
-      "sub": "Paras tapa käyttää ChatGPT-, Claude- tai Gemini-tilaustasi. Millä tahansa laitteella.",
+      "title": "Paras tapa käyttää <b>tekoälyä.</b>",
+      "sub": "Claude, ChatGPT ja Gemini yhdessä Stellassa.",
       "seePricing": "Katso hinnat"
     },
     "showcase": {

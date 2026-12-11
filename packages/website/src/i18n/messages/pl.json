@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, Twoja",
-        "osobista",
-        "asystentka."
-      ],
-      "sub": "Najlepszy sposób, by korzystać z planu ChatGPT, Claude lub Gemini. Na każdym urządzeniu.",
+      "title": "Najlepszy sposób na korzystanie z <b>AI.</b>",
+      "sub": "Claude, ChatGPT i Gemini w jednym miejscu – w Stelli.",
       "seePricing": "Zobacz cennik"
     },
     "showcase": {

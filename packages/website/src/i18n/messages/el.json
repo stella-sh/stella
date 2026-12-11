@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, ο",
-        "προσωπικός σας",
-        "βοηθός."
-      ],
-      "sub": "Ο καλύτερος τρόπος να χρησιμοποιήσετε το πρόγραμμα ChatGPT, Claude ή Gemini σας. Σε κάθε συσκευή.",
+      "title": "Ο καλύτερος τρόπος να χρησιμοποιείς το <b>AI.</b>",
+      "sub": "Claude, ChatGPT και Gemini, όλα στη Stella.",
       "seePricing": "Δείτε τις τιμές"
     },
     "showcase": {
