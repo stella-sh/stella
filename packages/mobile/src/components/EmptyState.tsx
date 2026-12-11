@@ -29,7 +29,6 @@ import type { Colors } from "../theme/colors";
 import { fonts } from "../theme/fonts";
 import { fadeHex } from "../theme/oklch";
 import { useColors, useTheme } from "../theme/theme-context";
-import { GlassSurface } from "./glass";
 import { Icon } from "./Icon";
 import { StellaMarkHero } from "./stella-mark/StellaMarkHero";
 
@@ -94,7 +93,9 @@ export function EmptyState({
         importantForAccessibility="no-hide-descendants"
       >
         <Halo clock={clock} />
-        {motif === "files" ? <FilesMotif clock={clock} colors={colors} /> : null}
+        {motif === "files" ? (
+          <FilesMotif clock={clock} colors={colors} />
+        ) : null}
         {motif === "schedule" ? (
           <ScheduleMotif clock={clock} colors={colors} />
         ) : null}
@@ -138,21 +139,15 @@ export function EmptyState({
               pressed && styles.actionPressed,
             ]}
           >
-            <GlassSurface
-              legible
-              ringed
-              interactive
-              radius={20}
-              style={styles.action}
-            >
-              <Icon name="chat" size={14} color={colors.accent} />
+            <View style={styles.action}>
+              <Icon name="chat" size={14} color={colors.accentForeground} />
               <Text
                 style={styles.actionLabel}
                 maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
               >
                 {action.label}
               </Text>
-            </GlassSurface>
+            </View>
           </Pressable>
         ) : (
           <View style={styles.actionSpace} />
@@ -177,8 +172,16 @@ function Halo({ clock }: { clock: SharedValue<number> }) {
       <Svg width={ART} height={ART}>
         <Defs>
           <RadialGradient id={`${uid}-halo`} cx="50%" cy="50%" r="50%">
-            <Stop offset={0} stopColor={BRAND[2]} stopOpacity={isDark ? 0.34 : 0.22} />
-            <Stop offset={0.55} stopColor={BRAND[3]} stopOpacity={isDark ? 0.12 : 0.08} />
+            <Stop
+              offset={0}
+              stopColor={BRAND[2]}
+              stopOpacity={isDark ? 0.34 : 0.22}
+            />
+            <Stop
+              offset={0.55}
+              stopColor={BRAND[3]}
+              stopOpacity={isDark ? 0.12 : 0.08}
+            />
             <Stop offset={1} stopColor={BRAND[3]} stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -207,7 +210,12 @@ function FilesMotif({
   return (
     <>
       {PAGES.map((page) => (
-        <FilePage key={page.variant} page={page} clock={clock} colors={colors} />
+        <FilePage
+          key={page.variant}
+          page={page}
+          clock={clock}
+          colors={colors}
+        />
       ))}
     </>
   );
@@ -256,28 +264,98 @@ function FilePage({
         />
         {page.variant === "image" ? (
           <>
-            <Rect x={8} y={8} width={PAGE_W - 16} height={30} rx={6} fill={`url(#${uid}-fill)`} opacity={0.9} />
-            <Circle cx={PAGE_W - 18} cy={17} r={3.2} fill="#ffffff" opacity={0.85} />
-            <Path d={`M8 34 L22 22 L32 31 L38 26 L${PAGE_W - 8} 36 L${PAGE_W - 8} 38 L8 38 Z`} fill="#ffffff" opacity={0.35} />
+            <Rect
+              x={8}
+              y={8}
+              width={PAGE_W - 16}
+              height={30}
+              rx={6}
+              fill={`url(#${uid}-fill)`}
+              opacity={0.9}
+            />
+            <Circle
+              cx={PAGE_W - 18}
+              cy={17}
+              r={3.2}
+              fill="#ffffff"
+              opacity={0.85}
+            />
+            <Path
+              d={`M8 34 L22 22 L32 31 L38 26 L${PAGE_W - 8} 36 L${PAGE_W - 8} 38 L8 38 Z`}
+              fill="#ffffff"
+              opacity={0.35}
+            />
             <Rect x={8} y={47} width={34} height={4} rx={2} fill={line} />
             <Rect x={8} y={56} width={24} height={4} rx={2} fill={line} />
           </>
         ) : null}
         {page.variant === "lines" ? (
           <>
-            <Rect x={8} y={10} width={24} height={5} rx={2.5} fill={`url(#${uid}-fill)`} opacity={0.85} />
-            <Rect x={8} y={23} width={PAGE_W - 16} height={4} rx={2} fill={line} />
-            <Rect x={8} y={32} width={PAGE_W - 22} height={4} rx={2} fill={line} />
-            <Rect x={8} y={41} width={PAGE_W - 18} height={4} rx={2} fill={line} />
+            <Rect
+              x={8}
+              y={10}
+              width={24}
+              height={5}
+              rx={2.5}
+              fill={`url(#${uid}-fill)`}
+              opacity={0.85}
+            />
+            <Rect
+              x={8}
+              y={23}
+              width={PAGE_W - 16}
+              height={4}
+              rx={2}
+              fill={line}
+            />
+            <Rect
+              x={8}
+              y={32}
+              width={PAGE_W - 22}
+              height={4}
+              rx={2}
+              fill={line}
+            />
+            <Rect
+              x={8}
+              y={41}
+              width={PAGE_W - 18}
+              height={4}
+              rx={2}
+              fill={line}
+            />
             <Rect x={8} y={50} width={22} height={4} rx={2} fill={line} />
           </>
         ) : null}
         {page.variant === "media" ? (
           <>
-            <Circle cx={PAGE_W / 2} cy={28} r={13} fill={`url(#${uid}-fill)`} opacity={0.9} />
-            <Path d={`M${PAGE_W / 2 - 3.5} 22.5 L${PAGE_W / 2 + 5.5} 28 L${PAGE_W / 2 - 3.5} 33.5 Z`} fill="#ffffff" />
-            <Rect x={8} y={50} width={PAGE_W - 16} height={4} rx={2} fill={line} />
-            <Rect x={14} y={59} width={PAGE_W - 28} height={4} rx={2} fill={line} />
+            <Circle
+              cx={PAGE_W / 2}
+              cy={28}
+              r={13}
+              fill={`url(#${uid}-fill)`}
+              opacity={0.9}
+            />
+            <Path
+              d={`M${PAGE_W / 2 - 3.5} 22.5 L${PAGE_W / 2 + 5.5} 28 L${PAGE_W / 2 - 3.5} 33.5 Z`}
+              fill="#ffffff"
+            />
+            <Rect
+              x={8}
+              y={50}
+              width={PAGE_W - 16}
+              height={4}
+              rx={2}
+              fill={line}
+            />
+            <Rect
+              x={14}
+              y={59}
+              width={PAGE_W - 28}
+              height={4}
+              rx={2}
+              fill={line}
+            />
           </>
         ) : null}
       </Svg>
@@ -354,9 +432,20 @@ function ScheduleMotif({
             strokeWidth={3}
             strokeLinecap="round"
           />
-          <Circle cx={CENTER} cy={CENTER - DIAL_R} r={13} fill={`url(#${uid}-glow)`} />
+          <Circle
+            cx={CENTER}
+            cy={CENTER - DIAL_R}
+            r={13}
+            fill={`url(#${uid}-glow)`}
+          />
           <Circle cx={CENTER} cy={CENTER - DIAL_R} r={5} fill={BRAND[4]} />
-          <Circle cx={CENTER} cy={CENTER - DIAL_R} r={2} fill="#ffffff" opacity={0.9} />
+          <Circle
+            cx={CENTER}
+            cy={CENTER - DIAL_R}
+            r={2}
+            fill="#ffffff"
+            opacity={0.9}
+          />
         </Svg>
       </Animated.View>
     </>
@@ -422,7 +511,14 @@ function MailMotif({
 const TILE = 32;
 const TILE_R = 70;
 const TILES = Array.from({ length: 6 }, (_, index) => index);
-const GLYPHS = ["circle", "square", "triangle", "circle", "square", "triangle"] as const;
+const GLYPHS = [
+  "circle",
+  "square",
+  "triangle",
+  "circle",
+  "square",
+  "triangle",
+] as const;
 
 function AppsMotif({
   clock,
@@ -484,12 +580,25 @@ function AppTile({
           stroke={colors.border}
           strokeWidth={1}
         />
-        {glyph === "circle" ? <Circle cx={c} cy={c} r={6} fill={color} /> : null}
+        {glyph === "circle" ? (
+          <Circle cx={c} cy={c} r={6} fill={color} />
+        ) : null}
         {glyph === "square" ? (
-          <Rect x={c - 5.5} y={c - 5.5} width={11} height={11} rx={3} fill={color} />
+          <Rect
+            x={c - 5.5}
+            y={c - 5.5}
+            width={11}
+            height={11}
+            rx={3}
+            fill={color}
+          />
         ) : null}
         {glyph === "triangle" ? (
-          <Path d={`M${c} ${c - 6.5} L${c + 6.5} ${c + 5} L${c - 6.5} ${c + 5} Z`} fill={color} strokeLinejoin="round" />
+          <Path
+            d={`M${c} ${c - 6.5} L${c + 6.5} ${c + 5} L${c - 6.5} ${c + 5} Z`}
+            fill={color}
+            strokeLinejoin="round"
+          />
         ) : null}
       </Svg>
     </Animated.View>
@@ -566,6 +675,8 @@ const makeStyles = (colors: Colors) =>
     },
     action: {
       alignItems: "center",
+      backgroundColor: colors.accent,
+      borderRadius: 20,
       flexDirection: "row",
       gap: 7,
       height: 40,
@@ -575,7 +686,7 @@ const makeStyles = (colors: Colors) =>
       height: 40,
     },
     actionLabel: {
-      color: colors.text,
+      color: colors.accentForeground,
       fontFamily: fonts.sans.semiBold,
       fontSize: 15,
       letterSpacing: -0.25,

@@ -10,7 +10,11 @@ import {
   View,
 } from "react-native";
 import { useIsFocused, useRouter } from "expo-router";
-import { indexedViewKind, type IndexedView, type ViewKind } from "@stella/contracts/backend/view-index";
+import {
+  indexedViewKind,
+  type IndexedView,
+  type ViewKind,
+} from "@stella/contracts/backend/view-index";
 import { useT } from "../i18n";
 import { getBackendClient, useBackendView } from "../lib/backend";
 import { notifyError, notifySuccess } from "../lib/haptics";
@@ -48,11 +52,18 @@ export function AppsPage() {
   const session = authClient.useSession();
   const page = useAppsPage();
   const signedIn = Boolean(session.data?.user);
-  const viewIndex = useBackendView("viewIndex.list", signedIn ? {} : "skip", { rememberFor: session.data?.user?.id ?? null, persist: true });
+  const viewIndex = useBackendView("viewIndex.list", signedIn ? {} : "skip", {
+    rememberFor: session.data?.user?.id ?? null,
+    persist: true,
+  });
   // A backend without Stella Views answers viewIndex.list with an error: that account has no views.
   const indexFailed = Boolean(viewIndex.error);
-  const allViews = useMemo(() => viewIndex.value ?? (indexFailed ? [] : undefined), [viewIndex.value, indexFailed]);
-  const { shelf, setShelf, kindOf, move, anyViews, views, hasViews } = useViewShelves(allViews, setAccountViewKind);
+  const allViews = useMemo(
+    () => viewIndex.value ?? (indexFailed ? [] : undefined),
+    [viewIndex.value, indexFailed],
+  );
+  const { shelf, setShelf, kindOf, move, anyViews, views, hasViews } =
+    useViewShelves(allViews, setAccountViewKind);
 
   if (!page && !anyViews) {
     return session.isPending || signedIn ? (
@@ -68,7 +79,8 @@ export function AppsPage() {
   const error = page?.error ?? null;
   const opening = page?.opening ?? null;
   const open = page?.open;
-  const empty = !anyViews && allViews !== undefined && allApps?.length === 0 && !error;
+  const empty =
+    !anyViews && allViews !== undefined && allApps?.length === 0 && !error;
   const email =
     emailOn && !wide ? (
       <EmailEntry onPress={() => router.push(MAIN_TAB_HREFS.email)} />
@@ -114,11 +126,26 @@ export function AppsPage() {
         </View>
       ) : null}
       {views?.map((view) => (
-        <ViewRow key={view.id} view={view} isApp={kindOf(view) === "app"} onMove={move} />
+        <ViewRow
+          key={view.id}
+          view={view}
+          isApp={kindOf(view) === "app"}
+          onMove={move}
+        />
       ))}
-      {!hasViews && (apps?.length ?? 0) === 0 && allViews !== undefined && anyViews ? (
-        <Text style={[styles.detail, local.shelfEmpty]} maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}>
-          {t(shelf === "apps" ? "app.apps.emptyBodyWithViews" : "app.apps.viewsEmptyBody")}
+      {!hasViews &&
+      (apps?.length ?? 0) === 0 &&
+      allViews !== undefined &&
+      anyViews ? (
+        <Text
+          style={[styles.detail, local.shelfEmpty]}
+          maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+        >
+          {t(
+            shelf === "apps"
+              ? "app.apps.emptyBodyWithViews"
+              : "app.apps.viewsEmptyBody",
+          )}
         </Text>
       ) : null}
       {hasViews && apps && apps.length > 0 ? <Hairline space={16} /> : null}
@@ -141,7 +168,10 @@ export function AppsPage() {
             key={app.slug}
             accessibilityRole="button"
             accessibilityLabel={app.title}
-            accessibilityState={{ busy: opening === app.slug, disabled: !ready }}
+            accessibilityState={{
+              busy: opening === app.slug,
+              disabled: !ready,
+            }}
             disabled={opening !== null || !ready || !open}
             onPress={() => open?.(app)}
             style={({ pressed }) => [
@@ -188,19 +218,29 @@ export function AppsPage() {
   );
 }
 
-const setAccountViewKind = (view: IndexedView, kind: ViewKind) => getBackendClient().call("viewIndex.setKind", { id: view.id, kind });
+const setAccountViewKind = (view: IndexedView, kind: ViewKind) =>
+  getBackendClient().call("viewIndex.setKind", { id: view.id, kind });
 
 /**
  * A views index split into Apps and Views, with a press-and-hold move between them that shows at
  * once and holds until the index says the same.
  */
-export function useViewShelves(allViews: readonly IndexedView[] | undefined, setKind: (view: IndexedView, kind: ViewKind) => Promise<unknown>) {
+export function useViewShelves(
+  allViews: readonly IndexedView[] | undefined,
+  setKind: (view: IndexedView, kind: ViewKind) => Promise<unknown>,
+) {
   const t = useT();
   // Apps lists the views that are apps (and Cloud Apps); Views keeps the reports and other one-offs.
   const [shelf, setShelf] = useState<Shelf>("apps");
   // A move shows at once; the index's own list takes over when it says the same.
-  const [moving, setMoving] = useState<ReadonlyMap<string, ViewKind>>(new Map());
-  const kindOf = useCallback((view: IndexedView): ViewKind => moving.get(view.id) ?? indexedViewKind(view), [moving]);
+  const [moving, setMoving] = useState<ReadonlyMap<string, ViewKind>>(
+    new Map(),
+  );
+  const kindOf = useCallback(
+    (view: IndexedView): ViewKind =>
+      moving.get(view.id) ?? indexedViewKind(view),
+    [moving],
+  );
   const move = useCallback(
     (view: IndexedView, kind: ViewKind) => {
       setMoving((current) => new Map(current).set(view.id, kind));
@@ -234,11 +274,33 @@ export function useViewShelves(allViews: readonly IndexedView[] | undefined, set
     });
   }, [allViews, moving]);
   const anyViews = (allViews?.length ?? 0) > 0;
-  const views = useMemo(() => allViews?.filter((view) => (kindOf(view) === "app") === (shelf === "apps")), [allViews, kindOf, shelf]);
-  return { shelf, setShelf, kindOf, move, anyViews, views, hasViews: (views?.length ?? 0) > 0 };
+  const views = useMemo(
+    () =>
+      allViews?.filter(
+        (view) => (kindOf(view) === "app") === (shelf === "apps"),
+      ),
+    [allViews, kindOf, shelf],
+  );
+  return {
+    shelf,
+    setShelf,
+    kindOf,
+    move,
+    anyViews,
+    views,
+    hasViews: (views?.length ?? 0) > 0,
+  };
 }
 
-export function ViewRow({ view, isApp, onMove }: { view: IndexedView; isApp: boolean; onMove: (view: IndexedView, kind: ViewKind) => void }) {
+export function ViewRow({
+  view,
+  isApp,
+  onMove,
+}: {
+  view: IndexedView;
+  isApp: boolean;
+  onMove: (view: IndexedView, kind: ViewKind) => void;
+}) {
   const colors = useColors();
   const styles = useAiryList();
   const t = useT();
@@ -247,12 +309,27 @@ export function ViewRow({ view, isApp, onMove }: { view: IndexedView; isApp: boo
   // Press and hold: Add to Apps / Remove from Apps.
   const showMenu = () => {
     if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions({ title: view.title, options: [moveLabel, t("mobile.common.cancel")], cancelButtonIndex: 1 }, (index) => {
-        if (index === 0) move();
-      });
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: view.title,
+          options: [moveLabel, t("mobile.common.cancel")],
+          cancelButtonIndex: 1,
+        },
+        (index) => {
+          if (index === 0) move();
+        },
+      );
       return;
     }
-    Alert.alert(view.title, undefined, [{ text: moveLabel, onPress: move }, { text: t("mobile.common.cancel"), style: "cancel" }], { cancelable: true });
+    Alert.alert(
+      view.title,
+      undefined,
+      [
+        { text: moveLabel, onPress: move },
+        { text: t("mobile.common.cancel"), style: "cancel" },
+      ],
+      { cancelable: true },
+    );
   };
   return (
     <Pressable
@@ -264,14 +341,31 @@ export function ViewRow({ view, isApp, onMove }: { view: IndexedView; isApp: boo
       }}
       onPress={() => openAppView(view)}
       onLongPress={showMenu}
-      style={({ pressed }) => [styles.row, local.row, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.row,
+        local.row,
+        pressed && styles.pressed,
+      ]}
       testID={`mobile-view-${view.slug}`}
     >
       <View style={local.glyph}>
-        {view.icon ? <ViewIcon name={view.icon} size={26} color={colors.text} strokeWidth={1.75} /> : <Icon name="apps" size={26} color={colors.text} />}
+        {view.icon ? (
+          <ViewIcon
+            name={view.icon}
+            size={26}
+            color={colors.text}
+            strokeWidth={1.75}
+          />
+        ) : (
+          <Icon name="apps" size={26} color={colors.text} />
+        )}
       </View>
       <View style={styles.copy}>
-        <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}>
+        <Text
+          style={styles.title}
+          numberOfLines={1}
+          maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+        >
           {view.title}
         </Text>
       </View>
@@ -298,7 +392,7 @@ function EmailEntry({ onPress }: { onPress: () => void }) {
       testID="mobile-apps-email"
     >
       <View style={local.glyph}>
-        <Icon name="mail" size={27} color={colors.text} />
+        <Icon name="mail" size={22} color={colors.text} />
       </View>
       <View style={styles.copy}>
         <View style={local.emailLine}>
@@ -317,6 +411,12 @@ function EmailEntry({ onPress }: { onPress: () => void }) {
           {unseen > 99 ? "99+" : unseen}
         </Text>
       ) : null}
+      <Icon
+        name="chevron-right"
+        size={15}
+        color={colors.textWeaker}
+        weight="semibold"
+      />
     </Pressable>
   );
 }
@@ -331,13 +431,13 @@ const local = StyleSheet.create({
   row: { minHeight: 66 },
   glyph: { alignItems: "center", justifyContent: "center", width: 36 },
   emoji: { fontSize: 30, lineHeight: 38 },
-  email: { marginTop: 10, minHeight: 72 },
+  email: { marginTop: 4, minHeight: 58 },
   emailLine: { alignItems: "center", flexDirection: "row", gap: 10 },
   emailTitle: {
     flexShrink: 1,
-    fontFamily: fonts.sans.bold,
-    fontSize: 28,
-    letterSpacing: -1,
-    lineHeight: 34,
+    fontFamily: fonts.sans.medium,
+    fontSize: 21,
+    letterSpacing: -0.4,
+    lineHeight: 27,
   },
 });

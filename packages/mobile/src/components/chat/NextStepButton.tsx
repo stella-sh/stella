@@ -9,7 +9,13 @@ import { mix } from "../../views/view-style";
 import { Icon } from "../Icon";
 import { Text } from "../Text";
 
-export const NextStepButton = memo(function NextStepButton({ text, colors }: { text: string; colors: Colors }) {
+export const NextStepButton = memo(function NextStepButton({
+  text,
+  colors,
+}: {
+  text: string;
+  colors: Colors;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,7 +28,11 @@ export const NextStepButton = memo(function NextStepButton({ text, colors }: { t
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: mix(colors.accent, pressed ? 20 : 11, colors.background),
+          backgroundColor: mix(
+            colors.accent,
+            pressed ? 20 : 11,
+            colors.background,
+          ),
           borderColor: mix(colors.accent, 34, colors.background),
           transform: [{ scale: pressed ? 0.98 : 1 }],
         },
@@ -48,6 +58,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  text: { flex: 1, minWidth: 0, fontFamily: fonts.sans.medium, fontSize: 15, lineHeight: 20 },
+  text: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: fonts.sans.medium,
+    fontSize: 15,
+    lineHeight: 20,
+  },
   icon: { width: 18, alignItems: "center" },
 });

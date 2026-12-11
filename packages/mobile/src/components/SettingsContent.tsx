@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import Animated, {
   Extrapolation,
+  FadeIn,
   FadeInLeft,
   FadeInRight,
   FadeOut,
@@ -148,6 +149,8 @@ export function SettingsContent({
   const savedLoginsTrust = useSavedValuesTrust();
   const [subpage, setSubpage] = useState<AccountSubpage | null>(null);
   const [moved, setMoved] = useState(false);
+  // The "More" fold: technical rows, collapsed on every opening.
+  const [more, setMore] = useState(false);
   const [isResettingCloudBrowser, setIsResettingCloudBrowser] = useState(false);
   const { resetProfile: resetCloudBrowserProfile } = useCloudBrowserActions();
   const [notificationsMuted, setMutedLocal] = useState(() =>
@@ -178,6 +181,7 @@ export function SettingsContent({
   useEffect(() => {
     if (!active) {
       setMoved(false);
+      setMore(false);
       setSubpage(null);
     }
   }, [active]);
@@ -372,13 +376,13 @@ export function SettingsContent({
         ? t("billing.mobile.sectionTitle")
         : subpage === "ai-plans"
           ? t("settings.tabs.ai")
-        : subpage === "appearance"
-          ? t("mobile.settings.appearanceSection")
-          : subpage === "notifications"
-            ? t("mobile.settings.notificationsSection")
-            : subpage === "saved-logins"
-              ? t("mobile.savedLogins.section")
-              : t("mobile.selfHost.serverSection");
+          : subpage === "appearance"
+            ? t("mobile.settings.appearanceSection")
+            : subpage === "notifications"
+              ? t("mobile.settings.notificationsSection")
+              : subpage === "saved-logins"
+                ? t("mobile.savedLogins.section")
+                : t("mobile.selfHost.serverSection");
 
     return (
       <Animated.View
@@ -574,6 +578,7 @@ export function SettingsContent({
             <View style={styles.navList}>
               <AiryNavRow
                 testID="account-ai-plans-row"
+                showChevron
                 label={t("settings.tabs.ai")}
                 trailing="Claude, ChatGPT"
                 accessibilityLabel={t("settings.tabs.ai")}
@@ -591,6 +596,7 @@ export function SettingsContent({
           <View style={styles.navList}>
             <AiryNavRow
               testID="account-appearance-row"
+              showChevron
               label={t("mobile.settings.appearanceSection")}
               trailing={appearanceValue}
               trailingDot={
@@ -609,17 +615,6 @@ export function SettingsContent({
               onPress={() => openSubpage("appearance")}
             />
 
-            {showNotificationsRow ? (
-              <AiryNavRow
-                testID="account-notifications-row"
-                label={t("mobile.settings.notificationsSection")}
-                accessibilityLabel={t("mobile.settings.notificationsSection")}
-                styles={styles}
-                colors={colors}
-                onPress={() => openSubpage("notifications")}
-              />
-            ) : null}
-
             {features.realtimeVoice && livePlanVoice ? (
               <View style={styles.toggleRow}>
                 <View style={settingsStyles.rowCopy}>
@@ -628,13 +623,6 @@ export function SettingsContent({
                     maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
                   >
                     {t("settings.voiceAgent.title")}
-                  </Text>
-                  <Text
-                    style={settingsStyles.rowSub}
-                    numberOfLines={2}
-                    maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
-                  >
-                    {t("settings.voiceAgent.description")}
                   </Text>
                 </View>
                 <GlassToggle
@@ -647,130 +635,188 @@ export function SettingsContent({
           </View>
         </StartRise>
 
-        {showCloudSection ? (
-          <StartRise i={riseIndex++} animated={inDrawer}>
-            <Hairline space={20} />
-            <SectionLabel>{t("mobile.cloudHome.settingsSection")}</SectionLabel>
-            <View style={styles.navList}>
-              {isSignedIn ? (
-                <AiryNavRow
-                  testID="account-memory-row"
-                  label={t("settings.memory.title")}
-                  accessibilityLabel={t("mobile.cloudHome.openSettingsLabel")}
-                  showChevron
-                  styles={styles}
-                  colors={colors}
-                  onPress={() => {
-                    tapLight();
-                    if (onOpenCloudHome) onOpenCloudHome();
-                    else router.push("/cloud-home");
-                  }}
-                />
-              ) : null}
-
-              {showSavedLogins ? (
-                <AiryNavRow
-                  testID="account-saved-logins-row"
-                  label={t("mobile.savedLogins.section")}
-                  trailing={savedLoginsValue}
-                  attention={savedLoginsAttention}
-                  accessibilityLabel={t("mobile.savedLogins.section")}
-                  styles={styles}
-                  colors={colors}
-                  onPress={() => openSubpage("saved-logins")}
-                />
-              ) : null}
-
-              {selfHostServersAvailable ? (
-                <AiryNavRow
-                  testID="account-server-row"
-                  label={t("mobile.selfHost.serverSection")}
-                  trailing={activeServerName}
-                  accessibilityLabel={`${t("mobile.selfHost.serverSection")}, ${activeServerName}`}
-                  styles={styles}
-                  colors={colors}
-                  onPress={() => openSubpage("server")}
-                />
-              ) : null}
-
-              {isSignedIn ? (
-                <View style={styles.toggleRow}>
-                  <View style={settingsStyles.rowCopy}>
-                    <Text
-                      style={styles.toggleLabel}
-                      numberOfLines={1}
-                      maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
-                    >
-                      {t("cloudBrowser.settings.defaultProfile")}
-                    </Text>
-                    <Text
-                      style={settingsStyles.rowSub}
-                      numberOfLines={2}
-                      maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
-                    >
-                      {t("cloudBrowser.settings.description")}
-                    </Text>
-                  </View>
-                  <Pressable
-                    onPress={confirmResetCloudBrowser}
-                    disabled={isResettingCloudBrowser}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("cloudBrowser.settings.reset")}
-                    style={({ pressed }) => [
-                      (pressed || isResettingCloudBrowser) && styles.dimmed,
-                    ]}
-                  >
-                    <Text style={settingsStyles.rowDanger}>
-                      {isResettingCloudBrowser
-                        ? t("cloudBrowser.settings.resetting")
-                        : t("cloudBrowser.settings.reset")}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
-          </StartRise>
-        ) : null}
-
         <StartRise i={riseIndex++} animated={inDrawer}>
           <Hairline space={20} />
-          <SectionLabel>{t("mobile.settings.aboutSection")}</SectionLabel>
-          <View style={styles.navList}>
-            {showFeedback ? (
-              <AiryNavRow
-                testID="account-feedback-row"
-                label={t("sidebar.feedback")}
-                accessibilityLabel={t("sidebar.feedback")}
-                subtle
-                styles={styles}
-                colors={colors}
-                onPress={() => {
-                  tapLight();
-                  setFeedbackOpen(true);
-                }}
-              />
-            ) : null}
-            <AiryNavRow
-              label={t("mobile.settings.termsOfService")}
-              accessibilityLabel={t("mobile.settings.openTermsLabel")}
-              subtle
-              external
-              styles={styles}
-              colors={colors}
-              onPress={() => void Linking.openURL(`${env.siteUrl}/terms`)}
-            />
-            <AiryNavRow
-              label={t("mobile.settings.privacyPolicy")}
-              accessibilityLabel={t("mobile.settings.openPrivacyLabel")}
-              subtle
-              external
-              styles={styles}
-              colors={colors}
-              onPress={() => void Linking.openURL(`${env.siteUrl}/privacy`)}
-            />
-          </View>
+          <MoreToggle
+            open={more}
+            label={t("settings.nav.more")}
+            styles={styles}
+            colors={colors}
+            onPress={() => {
+              tapLight();
+              setMoved(true);
+              setMore((open) => !open);
+            }}
+          />
         </StartRise>
+
+        {more ? (
+          <Animated.View entering={FadeIn.duration(220)} testID="account-more">
+            {showNotificationsRow ? (
+              <View style={styles.navList}>
+                <AiryNavRow
+                  testID="account-notifications-row"
+                  label={t("mobile.settings.notificationsSection")}
+                  accessibilityLabel={t("mobile.settings.notificationsSection")}
+                  styles={styles}
+                  colors={colors}
+                  onPress={() => openSubpage("notifications")}
+                />
+              </View>
+            ) : null}
+
+            {showCloudSection ? (
+              <StartRise i={riseIndex++} animated={inDrawer}>
+                <Hairline space={20} />
+                <SectionLabel>
+                  {t("mobile.cloudHome.settingsSection")}
+                </SectionLabel>
+                <View style={styles.navList}>
+                  {isSignedIn ? (
+                    <AiryNavRow
+                      testID="account-memory-row"
+                      label={t("settings.memory.title")}
+                      accessibilityLabel={t(
+                        "mobile.cloudHome.openSettingsLabel",
+                      )}
+                      showChevron
+                      styles={styles}
+                      colors={colors}
+                      onPress={() => {
+                        tapLight();
+                        if (onOpenCloudHome) onOpenCloudHome();
+                        else router.push("/cloud-home");
+                      }}
+                    />
+                  ) : null}
+
+                  {showSavedLogins ? (
+                    <AiryNavRow
+                      testID="account-saved-logins-row"
+                      label={t("mobile.savedLogins.section")}
+                      trailing={savedLoginsValue}
+                      attention={savedLoginsAttention}
+                      accessibilityLabel={t("mobile.savedLogins.section")}
+                      styles={styles}
+                      colors={colors}
+                      onPress={() => openSubpage("saved-logins")}
+                    />
+                  ) : null}
+
+                  {selfHostServersAvailable ? (
+                    <AiryNavRow
+                      testID="account-server-row"
+                      label={t("mobile.selfHost.serverSection")}
+                      trailing={activeServerName}
+                      accessibilityLabel={`${t("mobile.selfHost.serverSection")}, ${activeServerName}`}
+                      styles={styles}
+                      colors={colors}
+                      onPress={() => openSubpage("server")}
+                    />
+                  ) : null}
+
+                  {isSignedIn ? (
+                    <View style={styles.toggleRow}>
+                      <View style={settingsStyles.rowCopy}>
+                        <Text
+                          style={styles.toggleLabel}
+                          numberOfLines={1}
+                          maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+                        >
+                          {t("cloudBrowser.settings.defaultProfile")}
+                        </Text>
+                        <Text
+                          style={settingsStyles.rowSub}
+                          numberOfLines={2}
+                          maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+                        >
+                          {t("cloudBrowser.settings.description")}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={confirmResetCloudBrowser}
+                        disabled={isResettingCloudBrowser}
+                        hitSlop={10}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("cloudBrowser.settings.reset")}
+                        style={({ pressed }) => [
+                          (pressed || isResettingCloudBrowser) && styles.dimmed,
+                        ]}
+                      >
+                        <Text style={settingsStyles.rowDanger}>
+                          {isResettingCloudBrowser
+                            ? t("cloudBrowser.settings.resetting")
+                            : t("cloudBrowser.settings.reset")}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              </StartRise>
+            ) : null}
+
+            <StartRise i={riseIndex++} animated={inDrawer}>
+              <Hairline space={20} />
+              <SectionLabel>{t("mobile.settings.aboutSection")}</SectionLabel>
+              <View style={styles.navList}>
+                {showFeedback ? (
+                  <AiryNavRow
+                    testID="account-feedback-row"
+                    label={t("sidebar.feedback")}
+                    accessibilityLabel={t("sidebar.feedback")}
+                    subtle
+                    styles={styles}
+                    colors={colors}
+                    onPress={() => {
+                      tapLight();
+                      setFeedbackOpen(true);
+                    }}
+                  />
+                ) : null}
+                <AiryNavRow
+                  label={t("mobile.settings.termsOfService")}
+                  accessibilityLabel={t("mobile.settings.openTermsLabel")}
+                  subtle
+                  external
+                  styles={styles}
+                  colors={colors}
+                  onPress={() => void Linking.openURL(`${env.siteUrl}/terms`)}
+                />
+                <AiryNavRow
+                  label={t("mobile.settings.privacyPolicy")}
+                  accessibilityLabel={t("mobile.settings.openPrivacyLabel")}
+                  subtle
+                  external
+                  styles={styles}
+                  colors={colors}
+                  onPress={() => void Linking.openURL(`${env.siteUrl}/privacy`)}
+                />
+              </View>
+            </StartRise>
+
+            {isSignedIn && !isSelfHostedLaunch ? (
+              <View style={styles.footerActions}>
+                <Hairline space={20} />
+                <Pressable
+                  onPress={confirmDeleteAccount}
+                  disabled={isDeletingAccount || isSigningOut}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("mobile.settings.deleteAccountLabel")}
+                  style={({ pressed }) => [
+                    styles.footerActionRow,
+                    pressed && styles.dimmed,
+                  ]}
+                >
+                  <Text style={styles.deleteAccountText}>
+                    {isDeletingAccount
+                      ? t("mobile.settings.deletingAccount")
+                      : t("mobile.settings.deleteAccount")}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </Animated.View>
+        ) : null}
 
         {isSignedIn ? (
           <StartRise i={riseIndex++} animated={inDrawer}>
@@ -794,25 +840,6 @@ export function SettingsContent({
                     : t("mobile.settings.signOut")}
                 </Text>
               </Pressable>
-
-              {isSelfHostedLaunch ? null : (
-                <Pressable
-                  onPress={confirmDeleteAccount}
-                  disabled={isDeletingAccount || isSigningOut}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("mobile.settings.deleteAccountLabel")}
-                  style={({ pressed }) => [
-                    styles.footerActionRow,
-                    pressed && styles.dimmed,
-                  ]}
-                >
-                  <Text style={styles.deleteAccountText}>
-                    {isDeletingAccount
-                      ? t("mobile.settings.deletingAccount")
-                      : t("mobile.settings.deleteAccount")}
-                  </Text>
-                </Pressable>
-              )}
             </View>
           </StartRise>
         ) : null}
@@ -823,6 +850,48 @@ export function SettingsContent({
         />
       </SettingsScroll>
     </Animated.View>
+  );
+}
+
+/** The "More" fold's header: a quiet label and a chevron that turns as it opens. */
+function MoreToggle({
+  open,
+  label,
+  styles,
+  colors,
+  onPress,
+}: {
+  open: boolean;
+  label: string;
+  styles: ReturnType<typeof makeStyles>;
+  colors: Colors;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      testID="account-more-toggle"
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: open }}
+      style={({ pressed }) => [styles.navRow, pressed && styles.navPressed]}
+    >
+      <Text
+        style={[styles.navLabel, styles.moreLabel]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+      >
+        {label}
+      </Text>
+      <View style={open ? styles.moreChevronOpen : undefined}>
+        <Icon
+          name="chevron-down"
+          size={15}
+          color={colors.textWeaker}
+          weight="semibold"
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -980,6 +1049,13 @@ const makeStyles = (colors: Colors) =>
       flexDirection: "row",
       gap: 12,
       minHeight: 50,
+    },
+    moreLabel: {
+      color: colors.textMuted,
+      flex: 1,
+    },
+    moreChevronOpen: {
+      transform: [{ rotate: "180deg" }],
     },
     subtleNavRow: {
       alignItems: "center",
