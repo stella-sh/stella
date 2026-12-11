@@ -241,8 +241,8 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   // --trial-capped: a refusal the app logs after this send ends the wait (it would only wait out the timeout).
   const refusals = () => appLogLines(inst, /sign_in_required/, 100_000).length;
   const before = refusals();
-  const t = await inst.turn(prompt, 150_000, has("trial-capped") || inst.seeded ? () => refusals() > before : undefined);
-  if (!t.ok && inst.seeded && refusals() > before) {
+  const t = await inst.turn(prompt, 150_000, () => refusals() > before);
+  if (!t.ok && inst.usesGateIdentity() && refusals() > before) {
     // A seeded install is refused only when the shared trial is used up (an existing trial never meets the per-IP cap):
     // retire it, so the next install starts (and keeps) a new one.
     retireGateIdentity(`refused ${label} in ${inst.dir}`);
@@ -453,6 +453,7 @@ async function legRollback(c: Candidate, launcher: string, list: Release[]) {
     const aged = swapInAgedGit(inst.app, agedGit, kg!.commit, log);
     run.check(!aged.dirty, "aged install: checkout", `${aged.refs} refs, ${aged.commits} commits, own commits kept in history (${aged.ownCommits} beyond #${kg!.n})`, `the aged checkout isn't clean on #${kg!.n}: ${aged.dirty.slice(0, 300)}`);
     copyAgedData(agedData, inst.data, log);
+    inst.seedDeviceFiles();
     const stores = storesIn(inst.data);
     run.pass("aged install: data", `${stores.length} agent store(s): ${stores.map((s2) => `${s2.name.slice(0, 14)}… ${(s2.bytes / 1e6).toFixed(0)} MB`).join(", ")}`);
     let from = inst.logSize();
@@ -865,6 +866,7 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     const aged = swapInAgedGit(inst.app, agedGit, kg!.commit, log);
     run.check(!aged.dirty, "aged install: checkout", `${aged.refs} refs, ${aged.commits} commits, ${aged.ownCommits} own commit(s) beyond #${kg!.n} kept in history`, `not clean on #${kg!.n}: ${aged.dirty.slice(0, 300)}`);
     copyAgedData(agedData, inst.data, log);
+    inst.seedDeviceFiles();
     const stores = storesIn(inst.data);
     run.pass("aged install: data", `${stores.length} agent store(s), no schedules or watches copied (${SCHEDULE_STATE.join(", ")})`);
     let from = inst.logSize();

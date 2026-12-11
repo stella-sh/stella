@@ -208,22 +208,39 @@ export class Install {
   /** Gives this install the gate's identity before its first start: machine id, keyring and device key files (an aged
    *  install's own device files, sealed by a keyring it doesn't have, are replaced). */
   private seedIdentity() {
-    const id = readGateIdentity();
-    if (!id) return;
+    if (!readGateIdentity()) return;
     try {
       copyFileSync(path.join(gateIdentity.dir, "machine-id"), path.join(this.dir, "machine-id"));
       const keyrings = path.join(this.home, ".local/share/keyrings");
       mkdirSync(keyrings, { recursive: true, mode: 0o700 });
       cpSync(path.join(gateIdentity.dir, "keyrings"), keyrings, { recursive: true });
-      for (const old of deviceFiles(this.data)) rmSync(path.join(this.data, old), { force: true });
-      for (const rel of id.files) {
-        mkdirSync(path.dirname(path.join(this.data, rel)), { recursive: true, mode: 0o700 });
-        copyFileSync(path.join(gateIdentity.dir, "data", rel), path.join(this.data, rel));
-      }
       this.seeded = true;
+      this.seedDeviceFiles();
     } catch (error) {
+      this.seeded = false;
       console.error(`${this.dir}: couldn't seed the gate identity (${String(error)}); this install starts a trial of its own`);
     }
+  }
+
+  /** Puts the gate identity's device key files into the data dir again, e.g. after an aged install's data replaced it
+   *  (its own device.json is sealed by a keyring this install doesn't have, so the app would make a new key, a new
+   *  trial). The keyring seeded at the first start still unseals them. */
+  seedDeviceFiles() {
+    const id = readGateIdentity();
+    if (!id || !this.seeded) return;
+    for (const old of deviceFiles(this.data)) rmSync(path.join(this.data, old), { force: true });
+    for (const rel of id.files) {
+      mkdirSync(path.dirname(path.join(this.data, rel)), { recursive: true, mode: 0o700 });
+      copyFileSync(path.join(gateIdentity.dir, "data", rel), path.join(this.data, rel));
+    }
+  }
+
+  /** Whether the app is still on the gate identity's device key (a refusal then means its trial is used up). */
+  usesGateIdentity() {
+    const id = (file: string) => { try { return (JSON.parse(readFileSync(file, "utf8")) as { deviceId?: string }).deviceId ?? ""; } catch { return ""; } };
+    const mine = deviceFiles(this.data).find((f) => path.basename(f) === "device.json");
+    const kept = readGateIdentity()?.files.find((f) => path.basename(f) === "device.json");
+    return Boolean(this.seeded && mine && kept && id(path.join(this.data, mine)) === id(path.join(gateIdentity.dir, "data", kept)) && id(path.join(this.data, mine)));
   }
 
   /** Keeps this install's identity as the gate's, when there is none yet (call after Starter answered it). */
