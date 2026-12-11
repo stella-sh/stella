@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { readAloudPrefStore, setReadAloudEnabled } from "@/features/voice/services/read-aloud/read-aloud-pref";
 import { setRealtimeVoiceVisible, useRealtimeVoiceVisible } from "@/shared/lib/realtime-voice-visibility";
 import { platformCapabilities } from "@/platform/capabilities";
+import { getDesktopApi } from "@/platform/desktop/api";
+import { toggleShowStella, useShowStellaStatus } from "@/features/show-stella/use-show-stella";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, Switch, withStroke, type IconData } from "../../kit";
 import { derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
@@ -26,6 +28,59 @@ function menuLook(t: Tokens) {
   return derive(t, "stella-options-menu", (t) => ({
     hover: mixOklch(t.c.foreground, t.dark ? 7 : 5.5, "transparent"),
   }));
+}
+
+/** An Electron accelerator as the platform writes it (⌃⌥⇧⌘ symbols on macOS). */
+export const formatShortcut = (accelerator: string): string => {
+  const mac = getDesktopApi()?.platform === "darwin";
+  if (!mac) return accelerator.replace(/Control/g, "Ctrl");
+  const symbols: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘", CommandOrControl: "⌘" };
+  const parts = accelerator.split("+");
+  const order = ["Control", "Alt", "Shift", "Command", "CommandOrControl"];
+  const mods = parts.filter((part) => part in symbols).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const keys = parts.filter((part) => !(part in symbols));
+  return `${mods.map((part) => symbols[part]).join("")}${keys.join("")}`;
+};
+
+/** Show Stella: start (or stop) a screen recording with your voice and drawings; its global shortcut on the right. */
+function RecordScreenRow({ shortcut, onStart }: { shortcut?: string; onStart: () => void }) {
+  const tk = useTokens();
+  const t = useT();
+  const l = menuLook(tk);
+  const label = t("app.chat.addMenu.showStella");
+  return (
+    <row
+      id="stella-menu-record-screen"
+      role="menuitem"
+      label={label}
+      focusable
+      w="full"
+      h={36}
+      px={10}
+      gap={10}
+      align="center"
+      justify="between"
+      radius={radius.lg}
+      hover={l.hover}
+      hoverGroup
+      focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }}
+      onPress={onStart}
+    >
+      <row align="center" gap={10} minW={0} shrink>
+        <box w={16} h={16} center shrink={false}>
+          <Icon icon={withStroke(Icons.stella.Record, 1.75)} size={15} color={tk.c.textWeak} hoverColor={tk.c.textStrong} />
+        </box>
+        <text {...ROW_LABEL} color={tk.c.textStrong} nowrap truncate>
+          {label}
+        </text>
+      </row>
+      {shortcut ? (
+        <text {...ROW_LABEL} color={tk.c.textWeak} nowrap shrink={false}>
+          {formatShortcut(shortcut)}
+        </text>
+      ) : null}
+    </row>
+  );
 }
 
 function ToggleRow({
@@ -78,8 +133,15 @@ function ToggleRow({
   );
 }
 
-export function StellaOptionsMenuBody() {
+/** The dock's Stella menu: Record screen (Show Stella), then Stella's own switches. `onClose` closes the menu when a recording starts. */
+export function StellaOptionsMenuBody({ onClose }: { onClose?: () => void }) {
   const t = useT();
+  const tk = useTokens();
+  const recordScreen = useShowStellaStatus();
+  const startRecording = useCallback(() => {
+    onClose?.();
+    void toggleShowStella();
+  }, [onClose]);
   const [petVisible, setPetVisible] = useState(false);
   const [petPending, setPetPending] = useState(false);
   const readAloudEnabled = useSyncExternalStore(
@@ -140,6 +202,12 @@ export function StellaOptionsMenuBody() {
 
   return (
     <col w="full" pad={8} gap={2}>
+      {recordScreen?.available ? (
+        <>
+          <RecordScreenRow shortcut={recordScreen.shortcut} onStart={startRecording} />
+          <box h={1} mx={2} my={4} shrink={false} fill={tk.c.border} />
+        </>
+      ) : null}
       <ToggleRow id="stella-menu-pet" icon={PET_ICON} label={t("shell.stellaMenu.showPet")} checked={petVisible} disabled={!window.desktop?.companion} onToggle={togglePet} />
       <ToggleRow
         id="stella-menu-voice"

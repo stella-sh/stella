@@ -793,10 +793,13 @@ export const LookPlaces = memo(function LookPlaces() {
 
 /* ── The row under the composer ─────────────────────────────────────────── */
 
-/** Files holds search, Recently opened, files and Views; Stella's options live in the top bar. */
-type CoreId = "files";
-const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [{ id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder }];
-const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "more"];
+/** Files holds search, Recently opened, files and Views; Stella holds Record screen (Show Stella) and Stella's own switches. */
+type CoreId = "files" | "stella";
+const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
+  { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
+  { id: "stella", labelKey: "shell.dock.stella", icon: STELLA_MARK_ICON },
+];
+const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "stella", "more"];
 
 /** Room between the composer's glass and the row (the composer's own 4 below its glass comes first). */
 const DOCK_PT = 6;
@@ -1158,7 +1161,7 @@ export const ComposerDock = memo(function ComposerDock() {
             key={item.id}
             id={`dock-btn-${item.id}`}
             label={coreLabels[i]}
-            title={tr("shell.dock.searchTitle", { label: coreLabels[i] })}
+            title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : coreLabels[i]}
             icon={item.icon}
             showLabel={showLabels}
             active={openPermanentCategory === item.id}
@@ -1192,13 +1195,15 @@ export const ComposerDock = memo(function ComposerDock() {
         align={shownMenu === "more" ? "end" : "center"}
         gap={10}
         maxH={room}
-        w={shownMenu === "files" ? filesW : shownMenu === "more" ? 320 : 300}
+        w={shownMenu === "files" ? filesW : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : shownMenu === "more" ? 320 : 300}
         label={tr(popoverLabelKey[shownMenu])}
       >
         {/* Keyed per menu and shown whole: a switch draws the new menu in the frame it lands, with nothing of the old one fading out over it. */}
         <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">
           {shownMenu === "more" ? (
             <AllAppsPopoverBody apps={allApps} views={savedViews} statusOf={statusOf} listMaxH={listMaxFor(room - 44, 340)} onClose={closeMenu} />
+          ) : shownMenu === "stella" ? (
+            <StellaOptionsMenuBody onClose={closeMenu} />
           ) : (
             <col w="full" maxH={room}>
               <FilesPopoverBody listMaxH={listMaxFor(room - 88, 380)} onClose={closeMenu} />

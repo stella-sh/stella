@@ -14,7 +14,6 @@ import { useActivity } from "../workspace/ActivityParts";
 import { ACTIVITY_SCALE, ActivityScaleScope, activityMenuSize } from "../workspace/activity-rows";
 import { Panel } from "./chrome";
 import { stellaBubbleMenu } from "./stella-bubble-menu";
-import { StellaOptionsMenuBody } from "../dock/StellaOptionsMenu";
 
 const BUBBLE_SIZE = 38;
 const MARK_SIZE = 22;
@@ -81,7 +80,6 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
 
 const StellaBubblePopover = memo(function StellaBubblePopover() {
   const t = useT();
-  const tk = useTokens();
   const open = stellaBubbleMenu.use();
   const setOpen = stellaBubbleMenu.set;
   const openMenu = useCallback(() => setOpen(true), [setOpen]);
@@ -109,8 +107,6 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
         <ActivityScaleScope scale={ACTIVITY_SCALE.desktop}>
           <ActivityOverview onNavigate={close} focus="progress" />
         </ActivityScaleScope>
-        <box h={1} w="full" shrink={false} fill={tk.c.border} />
-        <StellaOptionsMenuBody />
       </col>
     </Panel>
   );
