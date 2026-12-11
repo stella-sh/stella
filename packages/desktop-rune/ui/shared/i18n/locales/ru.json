@@ -269,6 +269,51 @@
         },
         "previewFailed": "Не удалось загрузить предпросмотр карты."
       },
+      "resultCards": {
+        "buy": "Купить",
+        "book": "Забронировать",
+        "select": "Выбрать",
+        "manage": "Управлять",
+        "nonstop": "Без пересадок",
+        "stops": {
+          "one": "{count} пересадка",
+          "few": "{count} пересадки",
+          "many": "{count} пересадок",
+          "other": "{count} пересадки"
+        },
+        "nights": {
+          "one": "{count} ночь",
+          "few": "{count} ночи",
+          "many": "{count} ночей",
+          "other": "{count} ночи"
+        },
+        "perNight": "{price}/ночь",
+        "total": "{price} всего",
+        "terminal": "Терминал",
+        "gate": "Выход",
+        "boards": "Посадка",
+        "group": "Группа",
+        "seat": "Место",
+        "passenger": "Пассажир",
+        "confirmation": "Подтверждение",
+        "confirmationCode": "Подтверждение {code}",
+        "dates": "Даты",
+        "route": "Маршрут",
+        "guest": "Гость",
+        "name": "Имя",
+        "address": "Адрес",
+        "totalLabel": "Итого",
+        "qr": "QR-код",
+        "send": {
+          "buy": "Купи {name} в {store} за {price}",
+          "buyFor": "Купи {name} за {price}",
+          "buyItem": "Купи {name}",
+          "flight": "Забронируй рейс {flight} из {from} в {to}, {depart} → {arrive}, за {price}",
+          "flightNoPrice": "Забронируй рейс {flight} из {from} в {to}, {depart} → {arrive}",
+          "hotel": "Забронируй {name} в {place} за {price}/ночь",
+          "hotelNoPrice": "Забронируй {name} в {place}"
+        }
+      },
       "messageActions": {
         "copied": "Скопировано",
         "copy": "Копировать",

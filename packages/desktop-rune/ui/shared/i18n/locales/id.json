@@ -245,6 +245,45 @@
         },
         "previewFailed": "Pratinjau peta tidak dapat dimuat."
       },
+      "resultCards": {
+        "buy": "Beli",
+        "book": "Pesan",
+        "select": "Pilih",
+        "manage": "Kelola",
+        "nonstop": "Langsung",
+        "stops": {
+          "other": "{count} transit"
+        },
+        "nights": {
+          "other": "{count} malam"
+        },
+        "perNight": "{price}/malam",
+        "total": "Total {price}",
+        "terminal": "Terminal",
+        "gate": "Gerbang",
+        "boards": "Boarding",
+        "group": "Grup",
+        "seat": "Kursi",
+        "passenger": "Penumpang",
+        "confirmation": "Konfirmasi",
+        "confirmationCode": "Konfirmasi {code}",
+        "dates": "Tanggal",
+        "route": "Rute",
+        "guest": "Tamu",
+        "name": "Nama",
+        "address": "Alamat",
+        "totalLabel": "Total",
+        "qr": "Kode QR",
+        "send": {
+          "buy": "Beli {name} dari {store} seharga {price}",
+          "buyFor": "Beli {name} seharga {price}",
+          "buyItem": "Beli {name}",
+          "flight": "Pesan penerbangan {flight} dari {from} ke {to}, {depart} → {arrive}, seharga {price}",
+          "flightNoPrice": "Pesan penerbangan {flight} dari {from} ke {to}, {depart} → {arrive}",
+          "hotel": "Pesan {name} di {place} seharga {price}/malam",
+          "hotelNoPrice": "Pesan {name} di {place}"
+        }
+      },
       "messageActions": {
         "copied": "Disalin",
         "copy": "Salin",

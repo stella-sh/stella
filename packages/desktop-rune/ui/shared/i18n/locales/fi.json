@@ -253,6 +253,47 @@
         },
         "previewFailed": "Kartan esikatselua ei voitu ladata."
       },
+      "resultCards": {
+        "buy": "Osta",
+        "book": "Varaa",
+        "select": "Valitse",
+        "manage": "Hallitse",
+        "nonstop": "Suora",
+        "stops": {
+          "one": "{count} välilasku",
+          "other": "{count} välilaskua"
+        },
+        "nights": {
+          "one": "{count} yö",
+          "other": "{count} yötä"
+        },
+        "perNight": "{price}/yö",
+        "total": "{price} yhteensä",
+        "terminal": "Terminaali",
+        "gate": "Portti",
+        "boards": "Boarding",
+        "group": "Ryhmä",
+        "seat": "Paikka",
+        "passenger": "Matkustaja",
+        "confirmation": "Vahvistus",
+        "confirmationCode": "Vahvistus {code}",
+        "dates": "Päivät",
+        "route": "Reitti",
+        "guest": "Vieras",
+        "name": "Nimi",
+        "address": "Osoite",
+        "totalLabel": "Yhteensä",
+        "qr": "QR-koodi",
+        "send": {
+          "buy": "Osta {name} kaupasta {store} hintaan {price}",
+          "buyFor": "Osta {name} hintaan {price}",
+          "buyItem": "Osta {name}",
+          "flight": "Varaa lento {flight} {from}–{to}, {depart} → {arrive}, hintaan {price}",
+          "flightNoPrice": "Varaa lento {flight} {from}–{to}, {depart} → {arrive}",
+          "hotel": "Varaa {name} ({place}) hintaan {price}/yö",
+          "hotelNoPrice": "Varaa {name} ({place})"
+        }
+      },
       "messageActions": {
         "copied": "Kopioitu",
         "copy": "Kopioi",

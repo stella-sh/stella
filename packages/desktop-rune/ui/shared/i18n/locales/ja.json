@@ -245,6 +245,45 @@
         },
         "previewFailed": "地図のプレビューを読み込めませんでした。"
       },
+      "resultCards": {
+        "buy": "購入",
+        "book": "予約",
+        "select": "選択",
+        "manage": "管理",
+        "nonstop": "直行便",
+        "stops": {
+          "other": "経由 {count} 回"
+        },
+        "nights": {
+          "other": "{count} 泊"
+        },
+        "perNight": "{price}/泊",
+        "total": "合計 {price}",
+        "terminal": "ターミナル",
+        "gate": "搭乗口",
+        "boards": "搭乗開始",
+        "group": "グループ",
+        "seat": "座席",
+        "passenger": "搭乗者",
+        "confirmation": "予約番号",
+        "confirmationCode": "予約番号 {code}",
+        "dates": "日程",
+        "route": "区間",
+        "guest": "宿泊者",
+        "name": "氏名",
+        "address": "住所",
+        "totalLabel": "合計",
+        "qr": "QR コード",
+        "send": {
+          "buy": "{store} で {name} を {price} で買って",
+          "buyFor": "{name} を {price} で買って",
+          "buyItem": "{name} を買って",
+          "flight": "{from} 発 {to} 行きの {flight} 便（{depart} → {arrive}、{price}）を予約して",
+          "flightNoPrice": "{from} 発 {to} 行きの {flight} 便（{depart} → {arrive}）を予約して",
+          "hotel": "{place} の {name} を {price}/泊で予約して",
+          "hotelNoPrice": "{place} の {name} を予約して"
+        }
+      },
       "messageActions": {
         "copied": "コピーしました",
         "copy": "コピー",

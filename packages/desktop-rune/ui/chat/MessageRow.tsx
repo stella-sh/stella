@@ -42,7 +42,7 @@ import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { ChatTextColor, useChatSurfaceLook } from "./chat-text";
 import { ReplyBody } from "./ReplyBody";
 import { INLINE_VIEW_REPORT_WINDOW_MS, reportInlineViewFailure, reportsInlineViewFailures } from "./inline-view-reports";
-import { hasInlineBlocks, hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
+import { hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewsAsText, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import type { HostElement } from "../../host/reconciler";
@@ -762,8 +762,8 @@ export const AssistantMessageRow = memo(
     // something small (a couple of buttons, one figure) with at most a short line beside it.
     const [smallOnly, setSmallOnly] = useState(false);
     const small = smallOnly && prose.trim().length <= SMALL_REPLY_TEXT;
-    const wide = (blocks && hasInlineViews(bodyText) && !small) || (hasBody && tableWidth.hasTable);
-    const copyText = blocks ? stripInlineViews(text) : text;
+    const wide = (blocks && ((hasInlineViews(bodyText) && !small) || hasResultCards(bodyText))) || (hasBody && tableWidth.hasTable);
+    const copyText = blocks ? inlineViewsAsText(text, () => "") : text;
     const inlineImages =
       row.inlineImagePayloads?.length
         ? row.inlineImagePayloads.filter(

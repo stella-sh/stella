@@ -253,6 +253,47 @@
         },
         "previewFailed": "Kartforhåndsvisningen kunne ikke lastes inn."
       },
+      "resultCards": {
+        "buy": "Kjøp",
+        "book": "Bestill",
+        "select": "Velg",
+        "manage": "Administrer",
+        "nonstop": "Direkte",
+        "stops": {
+          "one": "{count} mellomlanding",
+          "other": "{count} mellomlandinger"
+        },
+        "nights": {
+          "one": "{count} natt",
+          "other": "{count} netter"
+        },
+        "perNight": "{price}/natt",
+        "total": "{price} totalt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sete",
+        "passenger": "Passasjer",
+        "confirmation": "Bekreftelse",
+        "confirmationCode": "Bekreftelse {code}",
+        "dates": "Datoer",
+        "route": "Rute",
+        "guest": "Gjest",
+        "name": "Navn",
+        "address": "Adresse",
+        "totalLabel": "Totalt",
+        "qr": "QR-kode",
+        "send": {
+          "buy": "Kjøp {name} fra {store} for {price}",
+          "buyFor": "Kjøp {name} for {price}",
+          "buyItem": "Kjøp {name}",
+          "flight": "Bestill {flight}-flyet fra {from} til {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Bestill {flight}-flyet fra {from} til {to}, {depart} → {arrive}",
+          "hotel": "Bestill {name} i {place} for {price}/natt",
+          "hotelNoPrice": "Bestill {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopiert",
         "copy": "Kopier",

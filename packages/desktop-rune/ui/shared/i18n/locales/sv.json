@@ -253,6 +253,47 @@
         },
         "previewFailed": "Kartförhandsvisningen kunde inte läsas in."
       },
+      "resultCards": {
+        "buy": "Köp",
+        "book": "Boka",
+        "select": "Välj",
+        "manage": "Hantera",
+        "nonstop": "Direkt",
+        "stops": {
+          "one": "{count} mellanlandning",
+          "other": "{count} mellanlandningar"
+        },
+        "nights": {
+          "one": "{count} natt",
+          "other": "{count} nätter"
+        },
+        "perNight": "{price}/natt",
+        "total": "{price} totalt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Grupp",
+        "seat": "Plats",
+        "passenger": "Passagerare",
+        "confirmation": "Bekräftelse",
+        "confirmationCode": "Bekräftelse {code}",
+        "dates": "Datum",
+        "route": "Sträcka",
+        "guest": "Gäst",
+        "name": "Namn",
+        "address": "Adress",
+        "totalLabel": "Totalt",
+        "qr": "QR-kod",
+        "send": {
+          "buy": "Köp {name} från {store} för {price}",
+          "buyFor": "Köp {name} för {price}",
+          "buyItem": "Köp {name}",
+          "flight": "Boka {flight}-flyget från {from} till {to}, {depart} → {arrive}, för {price}",
+          "flightNoPrice": "Boka {flight}-flyget från {from} till {to}, {depart} → {arrive}",
+          "hotel": "Boka {name} i {place} för {price}/natt",
+          "hotelNoPrice": "Boka {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopierat",
         "copy": "Kopiera",

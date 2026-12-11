@@ -253,6 +253,47 @@
         },
         "previewFailed": "Δεν ήταν δυνατή η φόρτωση της προεπισκόπησης χάρτη."
       },
+      "resultCards": {
+        "buy": "Αγορά",
+        "book": "Κράτηση",
+        "select": "Επιλογή",
+        "manage": "Διαχείριση",
+        "nonstop": "Απευθείας",
+        "stops": {
+          "one": "{count} στάση",
+          "other": "{count} στάσεις"
+        },
+        "nights": {
+          "one": "{count} νύχτα",
+          "other": "{count} νύχτες"
+        },
+        "perNight": "{price}/νύχτα",
+        "total": "{price} συνολικά",
+        "terminal": "Τερματικός",
+        "gate": "Πύλη",
+        "boards": "Επιβίβαση",
+        "group": "Ομάδα",
+        "seat": "Θέση",
+        "passenger": "Επιβάτης",
+        "confirmation": "Επιβεβαίωση",
+        "confirmationCode": "Επιβεβαίωση {code}",
+        "dates": "Ημερομηνίες",
+        "route": "Διαδρομή",
+        "guest": "Επισκέπτης",
+        "name": "Όνομα",
+        "address": "Διεύθυνση",
+        "totalLabel": "Σύνολο",
+        "qr": "Κωδικός QR",
+        "send": {
+          "buy": "Αγόρασε {name} από {store} για {price}",
+          "buyFor": "Αγόρασε {name} για {price}",
+          "buyItem": "Αγόρασε {name}",
+          "flight": "Κλείσε την πτήση {flight} από {from} προς {to}, {depart} → {arrive}, για {price}",
+          "flightNoPrice": "Κλείσε την πτήση {flight} από {from} προς {to}, {depart} → {arrive}",
+          "hotel": "Κλείσε {name} στο {place} για {price}/νύχτα",
+          "hotelNoPrice": "Κλείσε {name} στο {place}"
+        }
+      },
       "messageActions": {
         "copied": "Αντιγράφηκε",
         "copy": "Αντιγραφή",

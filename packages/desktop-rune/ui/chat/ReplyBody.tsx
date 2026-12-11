@@ -1,5 +1,6 @@
 import { memo, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { InlineView, InlineViewStreaming } from "../views/InlineView";
+import { ResultCards } from "./cards/ResultCards";
 import { Markdown } from "./Markdown";
 import { NextStepButton } from "./NextStepButton";
 import { ChatRowLastContext } from "./row-visibility";
@@ -47,7 +48,10 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
   useEffect(() => {
     onSmallOnly?.(smallOnly);
   }, [smallOnly, onSmallOnly]);
-  const blank = dropped.text === text && dropped.views.size > 0 && segments.every((segment) => segment.kind === "view" && segment.closed && dropped.views.has(segment.index));
+  const unreadable = (segment: (typeof segments)[number]) => segment.kind === "results" && segment.closed && !segment.card;
+  const blank =
+    segments.every((segment) => (segment.kind === "view" && segment.closed && dropped.text === text && dropped.views.has(segment.index)) || unreadable(segment)) &&
+    segments.some((segment) => segment.kind === "view" || unreadable(segment));
   useEffect(() => {
     if (blank) onBlank?.(text);
   }, [blank, onBlank, text]);
@@ -61,6 +65,9 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
         if (segment.kind === "markdown") {
           const part = prose++;
           return <Markdown key={`md:${part}`} text={segment.text} cacheKey={`${cacheKey}:part${part}`} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
+        }
+        if (segment.kind === "results") {
+          return segment.card ? <ResultCards key={`results:${segment.index}`} card={segment.card} /> : null;
         }
         if (segment.kind === "next") {
           return segment.closed && last ? <NextStepButton key={`next:${index}`} text={segment.text} /> : null;

@@ -259,6 +259,47 @@
         },
         "previewFailed": "Impossibile caricare l'anteprima della mappa."
       },
+      "resultCards": {
+        "buy": "Compra",
+        "book": "Prenota",
+        "select": "Scegli",
+        "manage": "Gestisci",
+        "nonstop": "Diretto",
+        "stops": {
+          "one": "{count} scalo",
+          "other": "{count} scali"
+        },
+        "nights": {
+          "one": "{count} notte",
+          "other": "{count} notti"
+        },
+        "perNight": "{price}/notte",
+        "total": "{price} in totale",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Imbarco",
+        "group": "Gruppo",
+        "seat": "Posto",
+        "passenger": "Passeggero",
+        "confirmation": "Conferma",
+        "confirmationCode": "Conferma {code}",
+        "dates": "Date",
+        "route": "Tratta",
+        "guest": "Ospite",
+        "name": "Nome",
+        "address": "Indirizzo",
+        "totalLabel": "Totale",
+        "qr": "Codice QR",
+        "send": {
+          "buy": "Compra {name} su {store} a {price}",
+          "buyFor": "Compra {name} a {price}",
+          "buyItem": "Compra {name}",
+          "flight": "Prenota il volo {flight} da {from} a {to}, {depart} → {arrive}, a {price}",
+          "flightNoPrice": "Prenota il volo {flight} da {from} a {to}, {depart} → {arrive}",
+          "hotel": "Prenota {name} a {place} a {price}/notte",
+          "hotelNoPrice": "Prenota {name} a {place}"
+        }
+      },
       "messageActions": {
         "copied": "Copiato",
         "copy": "Copia",

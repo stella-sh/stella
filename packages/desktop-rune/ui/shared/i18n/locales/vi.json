@@ -245,6 +245,45 @@
         },
         "previewFailed": "Không tải được bản xem trước bản đồ."
       },
+      "resultCards": {
+        "buy": "Mua",
+        "book": "Đặt",
+        "select": "Chọn",
+        "manage": "Quản lý",
+        "nonstop": "Bay thẳng",
+        "stops": {
+          "other": "{count} điểm dừng"
+        },
+        "nights": {
+          "other": "{count} đêm"
+        },
+        "perNight": "{price}/đêm",
+        "total": "Tổng {price}",
+        "terminal": "Nhà ga",
+        "gate": "Cửa",
+        "boards": "Lên máy bay",
+        "group": "Nhóm",
+        "seat": "Ghế",
+        "passenger": "Hành khách",
+        "confirmation": "Xác nhận",
+        "confirmationCode": "Xác nhận {code}",
+        "dates": "Ngày",
+        "route": "Hành trình",
+        "guest": "Khách",
+        "name": "Tên",
+        "address": "Địa chỉ",
+        "totalLabel": "Tổng",
+        "qr": "Mã QR",
+        "send": {
+          "buy": "Mua {name} ở {store} giá {price}",
+          "buyFor": "Mua {name} giá {price}",
+          "buyItem": "Mua {name}",
+          "flight": "Đặt chuyến bay {flight} từ {from} đến {to}, {depart} → {arrive}, giá {price}",
+          "flightNoPrice": "Đặt chuyến bay {flight} từ {from} đến {to}, {depart} → {arrive}",
+          "hotel": "Đặt {name} ở {place} giá {price}/đêm",
+          "hotelNoPrice": "Đặt {name} ở {place}"
+        }
+      },
       "messageActions": {
         "copied": "Đã sao chép",
         "copy": "Sao chép",

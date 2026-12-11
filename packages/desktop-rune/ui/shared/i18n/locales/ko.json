@@ -245,6 +245,45 @@
         },
         "previewFailed": "지도 미리보기를 불러올 수 없습니다."
       },
+      "resultCards": {
+        "buy": "구매",
+        "book": "예약",
+        "select": "선택",
+        "manage": "관리",
+        "nonstop": "직항",
+        "stops": {
+          "other": "경유 {count}회"
+        },
+        "nights": {
+          "other": "{count}박"
+        },
+        "perNight": "{price}/박",
+        "total": "총 {price}",
+        "terminal": "터미널",
+        "gate": "게이트",
+        "boards": "탑승",
+        "group": "그룹",
+        "seat": "좌석",
+        "passenger": "탑승객",
+        "confirmation": "예약 번호",
+        "confirmationCode": "예약 번호 {code}",
+        "dates": "날짜",
+        "route": "구간",
+        "guest": "투숙객",
+        "name": "이름",
+        "address": "주소",
+        "totalLabel": "합계",
+        "qr": "QR 코드",
+        "send": {
+          "buy": "{store}에서 {name}을(를) {price}에 사줘",
+          "buyFor": "{name}을(를) {price}에 사줘",
+          "buyItem": "{name}을(를) 사줘",
+          "flight": "{from}에서 {to}로 가는 {flight} 항공편({depart} → {arrive}, {price})을 예약해줘",
+          "flightNoPrice": "{from}에서 {to}로 가는 {flight} 항공편({depart} → {arrive})을 예약해줘",
+          "hotel": "{place}의 {name}을(를) 1박 {price}에 예약해줘",
+          "hotelNoPrice": "{place}의 {name}을(를) 예약해줘"
+        }
+      },
       "messageActions": {
         "copied": "복사됨",
         "copy": "복사",

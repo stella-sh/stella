@@ -253,6 +253,47 @@
         },
         "previewFailed": "The map preview couldn’t load."
       },
+      "resultCards": {
+        "buy": "Buy",
+        "book": "Book",
+        "select": "Select",
+        "manage": "Manage",
+        "nonstop": "Nonstop",
+        "stops": {
+          "one": "{count} stop",
+          "other": "{count} stops"
+        },
+        "nights": {
+          "one": "{count} night",
+          "other": "{count} nights"
+        },
+        "perNight": "{price}/night",
+        "total": "{price} total",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boards",
+        "group": "Group",
+        "seat": "Seat",
+        "passenger": "Passenger",
+        "confirmation": "Confirmation",
+        "confirmationCode": "Confirmation {code}",
+        "dates": "Dates",
+        "route": "Route",
+        "guest": "Guest",
+        "name": "Name",
+        "address": "Address",
+        "totalLabel": "Total",
+        "qr": "QR code",
+        "send": {
+          "buy": "Buy the {name} from {store} for {price}",
+          "buyFor": "Buy the {name} for {price}",
+          "buyItem": "Buy the {name}",
+          "flight": "Book the {flight} flight from {from} to {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Book the {flight} flight from {from} to {to}, {depart} → {arrive}",
+          "hotel": "Book {name} in {place} at {price}/night",
+          "hotelNoPrice": "Book {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Copied",
         "copy": "Copy",

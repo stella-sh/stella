@@ -261,6 +261,49 @@
         },
         "previewFailed": "התצוגה המקדימה של המפה לא נטענה."
       },
+      "resultCards": {
+        "buy": "קנייה",
+        "book": "הזמנה",
+        "select": "בחירה",
+        "manage": "ניהול",
+        "nonstop": "ישירה",
+        "stops": {
+          "one": "עצירה אחת",
+          "two": "{count} עצירות",
+          "other": "{count} עצירות"
+        },
+        "nights": {
+          "one": "לילה אחד",
+          "two": "{count} לילות",
+          "other": "{count} לילות"
+        },
+        "perNight": "{price}/לילה",
+        "total": "{price} סה״כ",
+        "terminal": "טרמינל",
+        "gate": "שער",
+        "boards": "עלייה למטוס",
+        "group": "קבוצה",
+        "seat": "מושב",
+        "passenger": "נוסע",
+        "confirmation": "אישור",
+        "confirmationCode": "אישור {code}",
+        "dates": "תאריכים",
+        "route": "מסלול",
+        "guest": "אורח",
+        "name": "שם",
+        "address": "כתובת",
+        "totalLabel": "סה״כ",
+        "qr": "קוד QR",
+        "send": {
+          "buy": "קנה את {name} מ-{store} ב-{price}",
+          "buyFor": "קנה את {name} ב-{price}",
+          "buyItem": "קנה את {name}",
+          "flight": "הזמן את טיסת {flight} מ-{from} ל-{to}, {depart} ← {arrive}, ב-{price}",
+          "flightNoPrice": "הזמן את טיסת {flight} מ-{from} ל-{to}, {depart} ← {arrive}",
+          "hotel": "הזמן את {name} ב-{place} ב-{price}/לילה",
+          "hotelNoPrice": "הזמן את {name} ב-{place}"
+        }
+      },
       "messageActions": {
         "copied": "הועתק",
         "copy": "העתק",

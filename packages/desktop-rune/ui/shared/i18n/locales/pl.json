@@ -269,6 +269,51 @@
         },
         "previewFailed": "Nie udało się wczytać podglądu mapy."
       },
+      "resultCards": {
+        "buy": "Kup",
+        "book": "Zarezerwuj",
+        "select": "Wybierz",
+        "manage": "Zarządzaj",
+        "nonstop": "Bez przesiadek",
+        "stops": {
+          "one": "{count} przesiadka",
+          "few": "{count} przesiadki",
+          "many": "{count} przesiadek",
+          "other": "{count} przesiadki"
+        },
+        "nights": {
+          "one": "{count} noc",
+          "few": "{count} noce",
+          "many": "{count} nocy",
+          "other": "{count} nocy"
+        },
+        "perNight": "{price}/noc",
+        "total": "{price} łącznie",
+        "terminal": "Terminal",
+        "gate": "Wyjście",
+        "boards": "Boarding",
+        "group": "Grupa",
+        "seat": "Miejsce",
+        "passenger": "Pasażer",
+        "confirmation": "Potwierdzenie",
+        "confirmationCode": "Potwierdzenie {code}",
+        "dates": "Daty",
+        "route": "Trasa",
+        "guest": "Gość",
+        "name": "Imię i nazwisko",
+        "address": "Adres",
+        "totalLabel": "Razem",
+        "qr": "Kod QR",
+        "send": {
+          "buy": "Kup {name} w {store} za {price}",
+          "buyFor": "Kup {name} za {price}",
+          "buyItem": "Kup {name}",
+          "flight": "Zarezerwuj lot {flight} z {from} do {to}, {depart} → {arrive}, za {price}",
+          "flightNoPrice": "Zarezerwuj lot {flight} z {from} do {to}, {depart} → {arrive}",
+          "hotel": "Zarezerwuj {name} w {place} za {price}/noc",
+          "hotelNoPrice": "Zarezerwuj {name} w {place}"
+        }
+      },
       "messageActions": {
         "copied": "Skopiowano",
         "copy": "Kopiuj",

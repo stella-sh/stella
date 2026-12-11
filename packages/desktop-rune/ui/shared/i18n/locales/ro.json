@@ -261,6 +261,49 @@
         },
         "previewFailed": "Previzualizarea hărții nu s-a putut încărca."
       },
+      "resultCards": {
+        "buy": "Cumpără",
+        "book": "Rezervă",
+        "select": "Alege",
+        "manage": "Gestionează",
+        "nonstop": "Direct",
+        "stops": {
+          "one": "{count} escală",
+          "few": "{count} escale",
+          "other": "{count} de escale"
+        },
+        "nights": {
+          "one": "{count} noapte",
+          "few": "{count} nopți",
+          "other": "{count} de nopți"
+        },
+        "perNight": "{price}/noapte",
+        "total": "{price} în total",
+        "terminal": "Terminal",
+        "gate": "Poarta",
+        "boards": "Îmbarcare",
+        "group": "Grupa",
+        "seat": "Loc",
+        "passenger": "Pasager",
+        "confirmation": "Confirmare",
+        "confirmationCode": "Confirmare {code}",
+        "dates": "Date",
+        "route": "Rută",
+        "guest": "Oaspete",
+        "name": "Nume",
+        "address": "Adresă",
+        "totalLabel": "Total",
+        "qr": "Cod QR",
+        "send": {
+          "buy": "Cumpără {name} de la {store} cu {price}",
+          "buyFor": "Cumpără {name} cu {price}",
+          "buyItem": "Cumpără {name}",
+          "flight": "Rezervă zborul {flight} din {from} spre {to}, {depart} → {arrive}, cu {price}",
+          "flightNoPrice": "Rezervă zborul {flight} din {from} spre {to}, {depart} → {arrive}",
+          "hotel": "Rezervă {name} în {place} cu {price}/noapte",
+          "hotelNoPrice": "Rezervă {name} în {place}"
+        }
+      },
       "messageActions": {
         "copied": "Copiat",
         "copy": "Copiază",

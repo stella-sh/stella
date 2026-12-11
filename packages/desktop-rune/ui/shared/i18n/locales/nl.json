@@ -253,6 +253,47 @@
         },
         "previewFailed": "Het kaartvoorbeeld kon niet laden."
       },
+      "resultCards": {
+        "buy": "Kopen",
+        "book": "Boeken",
+        "select": "Kiezen",
+        "manage": "Beheren",
+        "nonstop": "Direct",
+        "stops": {
+          "one": "{count} tussenstop",
+          "other": "{count} tussenstops"
+        },
+        "nights": {
+          "one": "{count} nacht",
+          "other": "{count} nachten"
+        },
+        "perNight": "{price}/nacht",
+        "total": "{price} totaal",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Groep",
+        "seat": "Stoel",
+        "passenger": "Passagier",
+        "confirmation": "Bevestiging",
+        "confirmationCode": "Bevestiging {code}",
+        "dates": "Data",
+        "route": "Route",
+        "guest": "Gast",
+        "name": "Naam",
+        "address": "Adres",
+        "totalLabel": "Totaal",
+        "qr": "QR-code",
+        "send": {
+          "buy": "Koop {name} bij {store} voor {price}",
+          "buyFor": "Koop {name} voor {price}",
+          "buyItem": "Koop {name}",
+          "flight": "Boek de {flight}-vlucht van {from} naar {to}, {depart} → {arrive}, voor {price}",
+          "flightNoPrice": "Boek de {flight}-vlucht van {from} naar {to}, {depart} → {arrive}",
+          "hotel": "Boek {name} in {place} voor {price}/nacht",
+          "hotelNoPrice": "Boek {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Gekopieerd",
         "copy": "Kopiëren",

@@ -253,6 +253,47 @@
         },
         "previewFailed": "Forhåndsvisningen af kortet kunne ikke indlæses."
       },
+      "resultCards": {
+        "buy": "Køb",
+        "book": "Book",
+        "select": "Vælg",
+        "manage": "Administrer",
+        "nonstop": "Direkte",
+        "stops": {
+          "one": "{count} mellemlanding",
+          "other": "{count} mellemlandinger"
+        },
+        "nights": {
+          "one": "{count} nat",
+          "other": "{count} nætter"
+        },
+        "perNight": "{price}/nat",
+        "total": "{price} i alt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sæde",
+        "passenger": "Passager",
+        "confirmation": "Bekræftelse",
+        "confirmationCode": "Bekræftelse {code}",
+        "dates": "Datoer",
+        "route": "Rute",
+        "guest": "Gæst",
+        "name": "Navn",
+        "address": "Adresse",
+        "totalLabel": "I alt",
+        "qr": "QR-kode",
+        "send": {
+          "buy": "Køb {name} fra {store} for {price}",
+          "buyFor": "Køb {name} for {price}",
+          "buyItem": "Køb {name}",
+          "flight": "Book {flight}-flyet fra {from} til {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Book {flight}-flyet fra {from} til {to}, {depart} → {arrive}",
+          "hotel": "Book {name} i {place} for {price}/nat",
+          "hotelNoPrice": "Book {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopieret",
         "copy": "Kopiér",

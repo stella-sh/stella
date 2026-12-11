@@ -253,6 +253,47 @@
         },
         "previewFailed": "A térkép-előnézetet nem sikerült betölteni."
       },
+      "resultCards": {
+        "buy": "Megveszem",
+        "book": "Foglalás",
+        "select": "Kiválaszt",
+        "manage": "Kezelés",
+        "nonstop": "Közvetlen",
+        "stops": {
+          "one": "{count} átszállás",
+          "other": "{count} átszállás"
+        },
+        "nights": {
+          "one": "{count} éj",
+          "other": "{count} éj"
+        },
+        "perNight": "{price}/éj",
+        "total": "{price} összesen",
+        "terminal": "Terminál",
+        "gate": "Kapu",
+        "boards": "Beszállás",
+        "group": "Csoport",
+        "seat": "Ülés",
+        "passenger": "Utas",
+        "confirmation": "Visszaigazolás",
+        "confirmationCode": "Visszaigazolás {code}",
+        "dates": "Dátumok",
+        "route": "Útvonal",
+        "guest": "Vendég",
+        "name": "Név",
+        "address": "Cím",
+        "totalLabel": "Összesen",
+        "qr": "QR-kód",
+        "send": {
+          "buy": "Vedd meg: {name}, {store}, {price}",
+          "buyFor": "Vedd meg: {name}, {price}",
+          "buyItem": "Vedd meg: {name}",
+          "flight": "Foglald le a(z) {flight} járatot, {from} → {to}, {depart} → {arrive}, {price}",
+          "flightNoPrice": "Foglald le a(z) {flight} járatot, {from} → {to}, {depart} → {arrive}",
+          "hotel": "Foglald le: {name}, {place}, {price}/éj",
+          "hotelNoPrice": "Foglald le: {name}, {place}"
+        }
+      },
       "messageActions": {
         "copied": "Másolva",
         "copy": "Másolás",

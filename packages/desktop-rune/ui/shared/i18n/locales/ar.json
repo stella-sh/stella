@@ -285,6 +285,55 @@
         },
         "previewFailed": "تعذّر تحميل معاينة الخريطة."
       },
+      "resultCards": {
+        "buy": "شراء",
+        "book": "احجز",
+        "select": "اختيار",
+        "manage": "إدارة",
+        "nonstop": "مباشرة",
+        "stops": {
+          "zero": "بدون توقف",
+          "one": "توقف واحد",
+          "two": "توقفان",
+          "few": "{count} توقفات",
+          "many": "{count} توقفًا",
+          "other": "{count} توقف"
+        },
+        "nights": {
+          "zero": "{count} ليلة",
+          "one": "ليلة واحدة",
+          "two": "ليلتان",
+          "few": "{count} ليالٍ",
+          "many": "{count} ليلة",
+          "other": "{count} ليلة"
+        },
+        "perNight": "{price}/الليلة",
+        "total": "{price} الإجمالي",
+        "terminal": "الصالة",
+        "gate": "البوابة",
+        "boards": "الصعود",
+        "group": "المجموعة",
+        "seat": "المقعد",
+        "passenger": "المسافر",
+        "confirmation": "التأكيد",
+        "confirmationCode": "رقم التأكيد {code}",
+        "dates": "التواريخ",
+        "route": "المسار",
+        "guest": "النزيل",
+        "name": "الاسم",
+        "address": "العنوان",
+        "totalLabel": "الإجمالي",
+        "qr": "رمز QR",
+        "send": {
+          "buy": "اشترِ {name} من {store} بسعر {price}",
+          "buyFor": "اشترِ {name} بسعر {price}",
+          "buyItem": "اشترِ {name}",
+          "flight": "احجز رحلة {flight} من {from} إلى {to}، {depart} ← {arrive}، بسعر {price}",
+          "flightNoPrice": "احجز رحلة {flight} من {from} إلى {to}، {depart} ← {arrive}",
+          "hotel": "احجز {name} في {place} بسعر {price}/الليلة",
+          "hotelNoPrice": "احجز {name} في {place}"
+        }
+      },
       "messageActions": {
         "copied": "تم النسخ",
         "copy": "نسخ",

@@ -253,6 +253,47 @@
         },
         "previewFailed": "Harita önizlemesi yüklenemedi."
       },
+      "resultCards": {
+        "buy": "Satın al",
+        "book": "Rezervasyon",
+        "select": "Seç",
+        "manage": "Yönet",
+        "nonstop": "Aktarmasız",
+        "stops": {
+          "one": "{count} aktarma",
+          "other": "{count} aktarma"
+        },
+        "nights": {
+          "one": "{count} gece",
+          "other": "{count} gece"
+        },
+        "perNight": "{price}/gece",
+        "total": "Toplam {price}",
+        "terminal": "Terminal",
+        "gate": "Kapı",
+        "boards": "Biniş",
+        "group": "Grup",
+        "seat": "Koltuk",
+        "passenger": "Yolcu",
+        "confirmation": "Onay",
+        "confirmationCode": "Onay {code}",
+        "dates": "Tarihler",
+        "route": "Rota",
+        "guest": "Misafir",
+        "name": "Ad",
+        "address": "Adres",
+        "totalLabel": "Toplam",
+        "qr": "QR kodu",
+        "send": {
+          "buy": "{name} ürününü {store} üzerinden {price} fiyatla al",
+          "buyFor": "{name} ürününü {price} fiyatla al",
+          "buyItem": "{name} ürününü al",
+          "flight": "{from} → {to} {flight} uçuşunu ayırt, {depart} → {arrive}, {price}",
+          "flightNoPrice": "{from} → {to} {flight} uçuşunu ayırt, {depart} → {arrive}",
+          "hotel": "{place} bölgesinde {name} için {price}/gece rezervasyon yap",
+          "hotelNoPrice": "{place} bölgesinde {name} için rezervasyon yap"
+        }
+      },
       "messageActions": {
         "copied": "Kopyalandı",
         "copy": "Kopyala",

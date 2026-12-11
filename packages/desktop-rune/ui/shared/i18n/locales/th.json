@@ -245,6 +245,45 @@
         },
         "previewFailed": "โหลดตัวอย่างแผนที่ไม่ได้"
       },
+      "resultCards": {
+        "buy": "ซื้อ",
+        "book": "จอง",
+        "select": "เลือก",
+        "manage": "จัดการ",
+        "nonstop": "บินตรง",
+        "stops": {
+          "other": "แวะ {count} จุด"
+        },
+        "nights": {
+          "other": "{count} คืน"
+        },
+        "perNight": "{price}/คืน",
+        "total": "รวม {price}",
+        "terminal": "อาคาร",
+        "gate": "ประตู",
+        "boards": "ขึ้นเครื่อง",
+        "group": "กลุ่ม",
+        "seat": "ที่นั่ง",
+        "passenger": "ผู้โดยสาร",
+        "confirmation": "การยืนยัน",
+        "confirmationCode": "ยืนยัน {code}",
+        "dates": "วันที่",
+        "route": "เส้นทาง",
+        "guest": "ผู้เข้าพัก",
+        "name": "ชื่อ",
+        "address": "ที่อยู่",
+        "totalLabel": "รวม",
+        "qr": "คิวอาร์โค้ด",
+        "send": {
+          "buy": "ซื้อ {name} จาก {store} ราคา {price}",
+          "buyFor": "ซื้อ {name} ราคา {price}",
+          "buyItem": "ซื้อ {name}",
+          "flight": "จองเที่ยวบิน {flight} จาก {from} ไป {to}, {depart} → {arrive}, ราคา {price}",
+          "flightNoPrice": "จองเที่ยวบิน {flight} จาก {from} ไป {to}, {depart} → {arrive}",
+          "hotel": "จอง {name} ที่ {place} ราคา {price}/คืน",
+          "hotelNoPrice": "จอง {name} ที่ {place}"
+        }
+      },
       "messageActions": {
         "copied": "คัดลอกแล้ว",
         "copy": "คัดลอก",

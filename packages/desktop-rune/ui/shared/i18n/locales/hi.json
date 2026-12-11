@@ -253,6 +253,47 @@
         },
         "previewFailed": "मानचित्र पूर्वावलोकन लोड नहीं हो सका।"
       },
+      "resultCards": {
+        "buy": "खरीदें",
+        "book": "बुक करें",
+        "select": "चुनें",
+        "manage": "प्रबंधित करें",
+        "nonstop": "नॉनस्टॉप",
+        "stops": {
+          "one": "{count} स्टॉप",
+          "other": "{count} स्टॉप"
+        },
+        "nights": {
+          "one": "{count} रात",
+          "other": "{count} रातें"
+        },
+        "perNight": "{price}/रात",
+        "total": "कुल {price}",
+        "terminal": "टर्मिनल",
+        "gate": "गेट",
+        "boards": "बोर्डिंग",
+        "group": "ग्रुप",
+        "seat": "सीट",
+        "passenger": "यात्री",
+        "confirmation": "पुष्टि",
+        "confirmationCode": "पुष्टि {code}",
+        "dates": "तारीखें",
+        "route": "रूट",
+        "guest": "मेहमान",
+        "name": "नाम",
+        "address": "पता",
+        "totalLabel": "कुल",
+        "qr": "QR कोड",
+        "send": {
+          "buy": "{store} से {name} {price} में खरीदो",
+          "buyFor": "{name} {price} में खरीदो",
+          "buyItem": "{name} खरीदो",
+          "flight": "{from} से {to} की {flight} फ़्लाइट बुक करो, {depart} → {arrive}, {price} में",
+          "flightNoPrice": "{from} से {to} की {flight} फ़्लाइट बुक करो, {depart} → {arrive}",
+          "hotel": "{place} में {name} {price}/रात पर बुक करो",
+          "hotelNoPrice": "{place} में {name} बुक करो"
+        }
+      },
       "messageActions": {
         "copied": "कॉपी हुआ",
         "copy": "कॉपी करें",

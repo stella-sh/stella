@@ -253,6 +253,47 @@
         },
         "previewFailed": "Die Kartenvorschau konnte nicht geladen werden."
       },
+      "resultCards": {
+        "buy": "Kaufen",
+        "book": "Buchen",
+        "select": "Wählen",
+        "manage": "Verwalten",
+        "nonstop": "Nonstop",
+        "stops": {
+          "one": "{count} Stopp",
+          "other": "{count} Stopps"
+        },
+        "nights": {
+          "one": "{count} Nacht",
+          "other": "{count} Nächte"
+        },
+        "perNight": "{price}/Nacht",
+        "total": "{price} gesamt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sitz",
+        "passenger": "Passagier",
+        "confirmation": "Bestätigung",
+        "confirmationCode": "Bestätigung {code}",
+        "dates": "Daten",
+        "route": "Strecke",
+        "guest": "Gast",
+        "name": "Name",
+        "address": "Adresse",
+        "totalLabel": "Gesamt",
+        "qr": "QR-Code",
+        "send": {
+          "buy": "Kauf {name} bei {store} für {price}",
+          "buyFor": "Kauf {name} für {price}",
+          "buyItem": "Kauf {name}",
+          "flight": "Buch den {flight}-Flug von {from} nach {to}, {depart} → {arrive}, für {price}",
+          "flightNoPrice": "Buch den {flight}-Flug von {from} nach {to}, {depart} → {arrive}",
+          "hotel": "Buch {name} in {place} für {price}/Nacht",
+          "hotelNoPrice": "Buch {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopiert",
         "copy": "Kopieren",

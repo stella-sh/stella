@@ -245,6 +245,45 @@
         },
         "previewFailed": "无法加载地图预览。"
       },
+      "resultCards": {
+        "buy": "购买",
+        "book": "预订",
+        "select": "选择",
+        "manage": "管理",
+        "nonstop": "直飞",
+        "stops": {
+          "other": "经停 {count} 次"
+        },
+        "nights": {
+          "other": "{count} 晚"
+        },
+        "perNight": "{price}/晚",
+        "total": "共 {price}",
+        "terminal": "航站楼",
+        "gate": "登机口",
+        "boards": "登机",
+        "group": "组别",
+        "seat": "座位",
+        "passenger": "乘客",
+        "confirmation": "确认号",
+        "confirmationCode": "确认号 {code}",
+        "dates": "日期",
+        "route": "航线",
+        "guest": "住客",
+        "name": "姓名",
+        "address": "地址",
+        "totalLabel": "总计",
+        "qr": "二维码",
+        "send": {
+          "buy": "在 {store} 以 {price} 买 {name}",
+          "buyFor": "以 {price} 买 {name}",
+          "buyItem": "买 {name}",
+          "flight": "预订 {from} 到 {to} 的 {flight} 航班，{depart} → {arrive}，{price}",
+          "flightNoPrice": "预订 {from} 到 {to} 的 {flight} 航班，{depart} → {arrive}",
+          "hotel": "以每晚 {price} 预订{place}的 {name}",
+          "hotelNoPrice": "预订{place}的 {name}"
+        }
+      },
       "messageActions": {
         "copied": "已复制",
         "copy": "复制",
