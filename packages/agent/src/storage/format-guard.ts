@@ -261,9 +261,17 @@ const raiseAllocator = (file: string, floor: Allocator | undefined) => {
   if (!floor) return;
   const database = new Database(file, { readwrite: true, create: false });
   try {
-    database
-      .query("UPDATE durable_metadata SET next_id = max(next_id, ?1), next_seq = max(next_seq, ?2) WHERE singleton = 1")
-      .run(floor.nextId, floor.nextSeq);
+    // Pi keeps next_id as TEXT (a decimal string), so the comparison is done here, not by SQLite's max() (which orders
+    // any TEXT above any INTEGER and would keep the lower id).
+    database.transaction(() => {
+      const row = database
+        .query<{ next_id: string | number; next_seq: number }, []>("SELECT next_id, next_seq FROM durable_metadata WHERE singleton = 1")
+        .get();
+      if (!row) return;
+      const nextId = Math.max(Number(row.next_id), floor.nextId);
+      const nextSeq = Math.max(Number(row.next_seq), floor.nextSeq);
+      database.query("UPDATE durable_metadata SET next_id = ?1, next_seq = ?2 WHERE singleton = 1").run(String(nextId), nextSeq);
+    })();
   } finally {
     database.close();
   }
