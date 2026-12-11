@@ -6,10 +6,8 @@ import { useT } from "@/shared/i18n";
 import { useTokens } from "../theme";
 import { useSettingsMenu } from "./topbar/use-settings-menu";
 import { SettingsMenuItems } from "./sidebar/ShellTopBarAccount";
-import { TopBarCircle } from "./topbar/capsule";
 
-/** `round`: the default top bar's glass circle at the start edge (menu opens toward the window's middle). */
-export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false, round = false }: { id?: string; showActiveState?: boolean; round?: boolean }) {
+export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false, align = "end" }: { id?: string; showActiveState?: boolean; align?: "start" | "end" }) {
   const t = useTokens();
   const tr = useT();
   const settingsOpen = useSettingsDialogOpen();
@@ -27,22 +25,9 @@ export function SettingsMenuButton({ id = "shell-topbar-account-settings", showA
           if (!next) queueMicrotask(applyPendingPopover);
         }}
         side="bottom"
-        align={round ? "start" : "end"}
+        align={align}
         sideOffset={8}
-        trigger={(trigger) =>
-          round ? (
-            <TopBarCircle
-              id={trigger.id}
-              icon={Icons.stella.Settings}
-              iconSize={16}
-              label={tr("settings.title")}
-              active={(showActiveState && active) || menuOpen}
-              expanded={menuOpen}
-              dot={connectHint.active ? t.c.destructive : undefined}
-              onPress={trigger.toggle}
-              onHover={(inside) => inside && preloadSettingsScreen()}
-            />
-          ) : (
+        trigger={(trigger) => (
           <IconButton
             id={trigger.id}
             slot="topbar.button"
@@ -56,8 +41,7 @@ export function SettingsMenuButton({ id = "shell-topbar-account-settings", showA
             onPress={trigger.toggle}
             onHover={(inside) => inside && preloadSettingsScreen()}
           />
-          )
-        }
+        )}
       >
         <SettingsMenuItems destinations={destinations} withPlan={false} />
       </DropdownMenu>

@@ -6,8 +6,7 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { SHELL_TOPBAR_HEIGHT } from "./metrics";
 import { ShellTopBarUpdatePill } from "./ShellTopBarUpdatePill";
-import { GlobalModelsControl, MODELS_ICON_ONLY_MAX_W } from "./GlobalModelsControl";
-import { useViewport } from "../kit/viewport";
+import { GlobalModelsControl } from "./GlobalModelsControl";
 import { ShellTopBarAccount } from "./sidebar/ShellTopBarAccount";
 import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
@@ -17,20 +16,25 @@ import { TOPBAR_CAPSULE_PAD, TopBarCapsule } from "./topbar/capsule";
 import { layer } from "../theme";
 
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-// Icon circles (28px, glyph inset 6px) sit 14px apart so glyphs land ~26px apart; the worded AI button carries 12px
-// of its own padding, so it sits 8px from the bell to keep the same rhythm (icon-only, it is another circle).
-const ICON_GAP = 14;
-const AI_GAP = 8;
+// Right pill: 28px icon circles carry 6px of glyph inset each, so circles side by side put glyphs 12px apart (the bell's narrow glyph reads ~15); the AI button's
+// 6px side padding (MODELS_WORD_PAD_X) sits flush for the same rhythm. The ends get 6px so the
+// outer glyph and the logo both sit 12px from the pill's edge.
+const END_ICON_GAP = 0;
+const END_PAD = 6;
 
-/** The start edge: the account as one round glass button (signed out: settings + Sign in), then the update offer. */
+/** The start edge: the account pill (signed out: Sign in + settings), then the update offer. */
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
   const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
   const signedOut = !hasConnectedAccount && !sessionIsLoading;
   return (
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      {signedOut ? <SettingsMenuButton round /> : null}
-      <ShellTopBarAccount compact onSignIn={onSignIn} />
+      {hasConnectedAccount || signedOut ? (
+        <TopBarCapsule variant="start" px={signedOut ? END_PAD : TOPBAR_CAPSULE_PAD} gap={2}>
+          <ShellTopBarAccount align="start" onSignIn={onSignIn} />
+          {signedOut ? <SettingsMenuButton align="start" /> : null}
+        </TopBarCapsule>
+      ) : null}
       <ShellTopBarUpdatePill />
     </row>
   );
@@ -38,15 +42,14 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }:
 
 /** The end edge: schedule, notifications and AI in one capsule, then (off macOS) the window menu. */
 const TopBarRightControls = memo(function TopBarRightControls({ isMac }: { isMac: boolean }) {
-  const aiIconOnly = useViewport((w) => w <= MODELS_ICON_ONLY_MAX_W);
   return (
     <row gap={8} align="center" h="full">
-      <TopBarCapsule variant="end" px={TOPBAR_CAPSULE_PAD} gap={aiIconOnly ? ICON_GAP : AI_GAP}>
-        <row gap={ICON_GAP} align="center" windowDrag>
+      <TopBarCapsule variant="end" px={END_PAD}>
+        <row gap={END_ICON_GAP} align="center" windowDrag>
           <TopBarScheduleControl align="end" />
           <NotificationBell align="end" />
         </row>
-        <GlobalModelsControl placement="topbar" size="sm" />
+        <GlobalModelsControl placement="topbar" look="word" />
       </TopBarCapsule>
       {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
     </row>

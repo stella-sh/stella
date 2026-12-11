@@ -99,11 +99,20 @@ const CLOUD_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
 };
 const BADGE_SIZE = 9;
+const WORD_LOGO_SIZE = 14;
+/** Side padding of the worded AI button: its word sits as far from the pill's edge as the icons' glyphs do. */
+export const MODELS_WORD_PAD_X = 6;
 /** At or below this window width the AI button drops its word and shows only the device icon. */
 export const MODELS_ICON_ONLY_MAX_W = 760;
+/** The worded button (default top bar) keeps "AI" down to here, then shows only the logo. */
+const MODELS_WORD_LOGO_ONLY_MAX_W = 600;
 
-/** `size="sm"`: the default top bar's slimmer AI button, matching the 28px icon buttons beside it. */
-export function GlobalModelsControl({ visible = true, size = "md" }: { visible?: boolean; placement?: "footer" | "topbar"; size?: "sm" | "md" }) {
+/**
+ * `look="word"`: the default top bar's AI button: the word followed by the current model's provider logo (Stella's mark
+ * on Stella's own models), 28px tall like the icons beside it; at or below MODELS_WORD_LOGO_ONLY_MAX_W only the logo. The
+ * place Stella works stays in the tooltip. `look="device"` (Looks' own bars): device icon, word, logo as a badge.
+ */
+export function GlobalModelsControl({ visible = true, look: lookStyle = "device" }: { visible?: boolean; placement?: "footer" | "topbar"; look?: "device" | "word" }) {
   const t = useTokens();
   const tr = useT();
   const engineLabel = tr("shell.models.aiLabel");
@@ -111,7 +120,7 @@ export function GlobalModelsControl({ visible = true, size = "md" }: { visible?:
   const modelPinned = useComposerModelPinned();
   const focus = useEngineOverlayFocus();
   const ready = useLazyReady(open && visible, AgentModelPicker);
-  const narrow = useViewport((w) => w <= MODELS_ICON_ONLY_MAX_W);
+  const narrow = useViewport((w) => w <= (lookStyle === "word" ? MODELS_WORD_LOGO_ONLY_MAX_W : MODELS_ICON_ONLY_MAX_W));
   const panelW = useViewport((w) => Math.min(380, w * 0.92), open);
   const panelH = useViewport((_, h) => Math.min(475, h * 0.8), open);
   const conversationId = useUiState().state.conversationId;
@@ -259,6 +268,62 @@ export function GlobalModelsControl({ visible = true, size = "md" }: { visible?:
   const badgeIcon = <BrandIcon brand={providerBrand} size={BADGE_SIZE} />;
   const close = () => engineOverlay.setOpen(false);
 
+  const buttonLabel = tr("shell.models.buttonLabel", { ai: engineLabel, model: modelLabel, device: deviceLabel });
+  const buttonTitle = tr("shell.models.buttonTitle", { model: modelLabel, device: deviceLabel });
+  const popover = (
+    <Panel id="models-popover" anchor="work-models-button" open={open && ready} onClose={close} w={panelW} h={panelH} label={engineLabel}>
+      <col grow={1} minH={0} pad={12}>
+        <row w="full" pl={4} pb={10}>
+          <PopoverHeader
+            title={tr("shell.models.title")}
+            trailing={
+              <row gap={8} align="center">
+                <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap onPress={() => composerModelPin.toggle()}>
+                  {tr("shell.models.showInComposer")}
+                </text>
+                <Switch id="work-models-pin-switch" label={tr("shell.models.showInComposer")} hideLabel checked={modelPinned} onCheckedChange={() => composerModelPin.toggle()} />
+              </row>
+            }
+          />
+        </row>
+        <col grow={1} minH={0} minW={0} clip={0}>
+          <AgentModelPicker active={open} focusSection={focus} />
+        </col>
+        <ExecutionTargetFooter active={open} onClose={close} />
+      </col>
+    </Panel>
+  );
+
+  if (lookStyle === "word") {
+    const logo = <BrandIcon brand={providerBrand} size={WORD_LOGO_SIZE} />;
+    return (
+      <>
+        <box shrink={false}>
+          <Button
+            id="work-models-button"
+            slot="topbar.button"
+            about={{ id: "work-models-button" }}
+            variant="ghost"
+            size="sm"
+            padX={MODELS_WORD_PAD_X}
+            leading={narrow ? logo : undefined}
+            trailing={narrow ? undefined : logo}
+            label={buttonLabel}
+            title={buttonTitle}
+            expanded={open}
+            selected={open}
+            noWindowDrag
+            onPress={toggleModels}
+            onHover={(inside) => inside && preloadModelsPicker()}
+          >
+            {narrow ? undefined : engineLabel}
+          </Button>
+        </box>
+        {popover}
+      </>
+    );
+  }
+
   return (
     <>
       <box shrink={false}>
@@ -282,7 +347,6 @@ export function GlobalModelsControl({ visible = true, size = "md" }: { visible?:
             slot="topbar.button"
             about={{ id: "work-models-button" }}
             variant="ghost"
-            size={size}
             icon={deviceIcon}
             label={tr("shell.models.buttonLabel", { ai: engineLabel, model: modelLabel, device: deviceLabel })}
             title={tr("shell.models.buttonTitle", { model: modelLabel, device: deviceLabel })}
@@ -298,27 +362,7 @@ export function GlobalModelsControl({ visible = true, size = "md" }: { visible?:
           {badgeIcon}
         </box>
       </box>
-      <Panel id="models-popover" anchor="work-models-button" open={open && ready} onClose={close} w={panelW} h={panelH} label={engineLabel}>
-        <col grow={1} minH={0} pad={12}>
-          <row w="full" pl={4} pb={10}>
-            <PopoverHeader
-              title={tr("shell.models.title")}
-              trailing={
-                <row gap={8} align="center">
-                  <text {...look(fontSize.sm, 400, { lh: 1.4 })} color={t.c.textWeak} nowrap onPress={() => composerModelPin.toggle()}>
-                    {tr("shell.models.showInComposer")}
-                  </text>
-                  <Switch id="work-models-pin-switch" label={tr("shell.models.showInComposer")} hideLabel checked={modelPinned} onCheckedChange={() => composerModelPin.toggle()} />
-                </row>
-              }
-            />
-          </row>
-          <col grow={1} minH={0} minW={0} clip={0}>
-            <AgentModelPicker active={open} focusSection={focus} />
-          </col>
-          <ExecutionTargetFooter active={open} onClose={close} />
-        </col>
-      </Panel>
+      {popover}
     </>
   );
 }

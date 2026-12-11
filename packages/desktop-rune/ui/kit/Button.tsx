@@ -21,6 +21,10 @@ export type ButtonProps = {
   icon?: IconData;
   leading?: ReactNode;
   iconRight?: IconData;
+  /** Drawn after the label (a logo or mark that isn't an IconData). */
+  trailing?: ReactNode;
+  /** Overrides the size's side padding for a worded button. */
+  padX?: number;
   title?: string;
   label?: string;
   expanded?: boolean;
@@ -75,7 +79,7 @@ export function ButtonSpinner({ size, color }: { size: number; color: string }) 
   return <Icon icon={Icons.stella.LoaderCircle} size={size} color={color} spin={0.9} />;
 }
 
-export function Button({ id, variant = "secondary", size = "md", disabled = false, busy = false, role = "button", icon, leading, iconRight, title, label, expanded, selected, w, maxW, autoFocus, noWindowDrag, slot = "button", about, onPress, onHover, children }: ButtonProps) {
+export function Button({ id, variant = "secondary", size = "md", disabled = false, busy = false, role = "button", icon, leading, iconRight, trailing, padX, title, label, expanded, selected, w, maxW, autoFocus, noWindowDrag, slot = "button", about, onPress, onHover, children }: ButtonProps) {
   const t = useTokens();
   const s = BUTTON_SIZES[size];
   const filled = variant === "primary" || variant === "destructive";
@@ -101,7 +105,7 @@ export function Button({ id, variant = "secondary", size = "md", disabled = fals
       minW={s.h}
       w={w}
       maxW={maxW}
-      px={hasText ? s.px : 0}
+      px={hasText ? (padX ?? s.px) : 0}
       gap={s.gap}
       align="center"
       justify="center"
@@ -123,6 +127,7 @@ export function Button({ id, variant = "secondary", size = "md", disabled = fals
         </text>
       ) : null}
       {iconRight ? <Icon icon={iconRight} size={s.icon} color={l.text} opacity={busy && !icon && !leading ? 0 : undefined} /> : null}
+      {trailing ? <MarkInk.Provider value={filled ? l.text : null}>{trailing}</MarkInk.Provider> : null}
       {busy && !icon && !leading && hasText ? (
         <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center inert>
           <ButtonSpinner size={s.icon} color={l.text} />
