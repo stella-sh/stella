@@ -1003,11 +1003,13 @@
       "ai": "AI-abonnementen"
     },
     "voiceAgent": {
-      "description": "Toon spraak- en belknoppen. Dicteren werkt hoe dan ook.",
       "title": "Spraakgesprekken"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Meer"
     },
     "secureValues": {
       "added": "Toegevoegd op {added}"

@@ -1002,11 +1002,13 @@
       "ai": "AI 方案"
     },
     "voiceAgent": {
-      "description": "顯示語音和通話控制項。聽寫不受影響。",
       "title": "語音對話"
     },
     "groups": {
       "app": "應用程式"
+    },
+    "nav": {
+      "more": "更多"
     },
     "secureValues": {
       "added": "新增於 {added}"

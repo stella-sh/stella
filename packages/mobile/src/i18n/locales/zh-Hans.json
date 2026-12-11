@@ -1002,11 +1002,13 @@
       "ai": "AI 套餐"
     },
     "voiceAgent": {
-      "description": "显示语音和通话控件。听写不受影响。",
       "title": "语音对话"
     },
     "groups": {
       "app": "应用"
+    },
+    "nav": {
+      "more": "更多"
     },
     "secureValues": {
       "added": "添加于 {added}"

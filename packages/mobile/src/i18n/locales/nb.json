@@ -1003,11 +1003,13 @@
       "ai": "AI-abonnementer"
     },
     "voiceAgent": {
-      "description": "Vis stemme- og samtalekontroller. Diktering fungerer uansett.",
       "title": "Talesamtaler"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Mer"
     },
     "secureValues": {
       "added": "Lagt til {added}"

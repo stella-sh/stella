@@ -1004,11 +1004,13 @@
       "ai": "Forfaits IA"
     },
     "voiceAgent": {
-      "description": "Affiche les commandes de voix et d'appel. La dictée fonctionne dans tous les cas.",
       "title": "Conversations vocales"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Plus"
     },
     "secureValues": {
       "added": "Ajouté le {added}"

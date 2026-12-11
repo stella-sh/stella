@@ -1004,11 +1004,13 @@
       "ai": "Planos de IA"
     },
     "voiceAgent": {
-      "description": "Mostra controles de voz e chamada. O ditado funciona de qualquer forma.",
       "title": "Conversas por voz"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Mais"
     },
     "secureValues": {
       "added": "Adicionado em {added}"

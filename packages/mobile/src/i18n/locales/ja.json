@@ -1002,11 +1002,13 @@
       "ai": "AI プラン"
     },
     "voiceAgent": {
-      "description": "音声と通話のコントロールを表示します。音声入力はどちらでも使えます。",
       "title": "音声での会話"
     },
     "groups": {
       "app": "アプリ"
+    },
+    "nav": {
+      "more": "その他"
     },
     "secureValues": {
       "added": "{added} に追加"

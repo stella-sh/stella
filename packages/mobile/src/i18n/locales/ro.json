@@ -1004,11 +1004,13 @@
       "ai": "Abonamente AI"
     },
     "voiceAgent": {
-      "description": "Afișează comenzile de voce și apel. Dictarea funcționează oricum.",
       "title": "Conversații vocale"
     },
     "groups": {
       "app": "Aplicație"
+    },
+    "nav": {
+      "more": "Mai mult"
     },
     "secureValues": {
       "added": "Adăugat pe {added}"

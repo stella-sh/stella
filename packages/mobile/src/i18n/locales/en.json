@@ -1003,11 +1003,13 @@
       "ai": "AI plans"
     },
     "voiceAgent": {
-      "description": "Show voice and call controls. Dictation works either way.",
       "title": "Voice conversations"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "More"
     },
     "secureValues": {
       "added": "Added {added}"

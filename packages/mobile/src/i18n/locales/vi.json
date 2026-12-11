@@ -1002,11 +1002,13 @@
       "ai": "Gói AI"
     },
     "voiceAgent": {
-      "description": "Hiện nút điều khiển giọng nói và cuộc gọi. Đọc chính tả vẫn hoạt động.",
       "title": "Trò chuyện bằng giọng nói"
     },
     "groups": {
       "app": "Ứng dụng"
+    },
+    "nav": {
+      "more": "Thêm"
     },
     "secureValues": {
       "added": "Đã thêm {added}"

@@ -1003,11 +1003,13 @@
       "ai": "Yapay zekâ planları"
     },
     "voiceAgent": {
-      "description": "Ses ve arama kontrollerini göster. Dikte her durumda çalışır.",
       "title": "Sesli görüşmeler"
     },
     "groups": {
       "app": "Uygulama"
+    },
+    "nav": {
+      "more": "Daha fazla"
     },
     "secureValues": {
       "added": "Eklendi: {added}"

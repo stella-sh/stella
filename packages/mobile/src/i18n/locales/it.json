@@ -1004,11 +1004,13 @@
       "ai": "Piani IA"
     },
     "voiceAgent": {
-      "description": "Mostra i controlli di voce e chiamata. La dettatura funziona comunque.",
       "title": "Conversazioni vocali"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Altro"
     },
     "secureValues": {
       "added": "Aggiunto il {added}"

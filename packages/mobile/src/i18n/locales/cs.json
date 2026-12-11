@@ -1005,11 +1005,13 @@
       "ai": "Tarify AI"
     },
     "voiceAgent": {
-      "description": "Zobrazí ovládání hlasu a hovorů. Diktování funguje tak jako tak.",
       "title": "Hlasové konverzace"
     },
     "groups": {
       "app": "Aplikace"
+    },
+    "nav": {
+      "more": "Více"
     },
     "secureValues": {
       "added": "Přidáno {added}"

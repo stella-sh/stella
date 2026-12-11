@@ -1004,11 +1004,13 @@
       "ai": "מינויי AI"
     },
     "voiceAgent": {
-      "description": "הצגת פקדי קול ושיחה. ההכתבה עובדת בכל מקרה.",
       "title": "שיחות קוליות"
     },
     "groups": {
       "app": "אפליקציה"
+    },
+    "nav": {
+      "more": "עוד"
     },
     "secureValues": {
       "added": "נוסף ב-{added}"

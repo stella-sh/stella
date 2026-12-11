@@ -1003,11 +1003,13 @@
       "ai": "AI-csomagok"
     },
     "voiceAgent": {
-      "description": "Hang- és hívásvezérlők megjelenítése. A diktálás mindenképp működik.",
       "title": "Beszélgetés hanggal"
     },
     "groups": {
       "app": "Alkalmazás"
+    },
+    "nav": {
+      "more": "Továbbiak"
     },
     "secureValues": {
       "added": "Hozzáadva: {added}"

@@ -1004,11 +1004,13 @@
       "ai": "Planes de IA"
     },
     "voiceAgent": {
-      "description": "Muestra los controles de voz y llamada. El dictado funciona igual.",
       "title": "Conversaciones por voz"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Más"
     },
     "secureValues": {
       "added": "Añadido el {added}"

@@ -1005,11 +1005,13 @@
       "ai": "Plany AI"
     },
     "voiceAgent": {
-      "description": "Pokaż sterowanie głosem i połączeniami. Dyktowanie działa zawsze.",
       "title": "Rozmowy głosowe"
     },
     "groups": {
       "app": "Aplikacja"
+    },
+    "nav": {
+      "more": "Więcej"
     },
     "secureValues": {
       "added": "Dodano {added}"

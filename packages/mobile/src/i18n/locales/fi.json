@@ -1003,11 +1003,13 @@
       "ai": "AI-tilaukset"
     },
     "voiceAgent": {
-      "description": "Näytä puhe- ja puhelusäätimet. Sanelu toimii joka tapauksessa.",
       "title": "Puhekeskustelut"
     },
     "groups": {
       "app": "Sovellus"
+    },
+    "nav": {
+      "more": "Lisää"
     },
     "secureValues": {
       "added": "Lisätty {added}"

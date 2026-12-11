@@ -1002,11 +1002,13 @@
       "ai": "Paket AI"
     },
     "voiceAgent": {
-      "description": "Tampilkan kontrol suara dan panggilan. Dikte tetap berfungsi.",
       "title": "Percakapan suara"
     },
     "groups": {
       "app": "Aplikasi"
+    },
+    "nav": {
+      "more": "Lainnya"
     },
     "secureValues": {
       "added": "Ditambahkan {added}"

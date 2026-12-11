@@ -1003,11 +1003,13 @@
       "ai": "AI-abonnemang"
     },
     "voiceAgent": {
-      "description": "Visa röst- och samtalskontroller. Diktering fungerar oavsett.",
       "title": "Röstsamtal"
     },
     "groups": {
       "app": "App"
+    },
+    "nav": {
+      "more": "Mer"
     },
     "secureValues": {
       "added": "Tillagd {added}"
