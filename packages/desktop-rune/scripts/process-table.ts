@@ -13,7 +13,7 @@
 // `stop` ends that job; this table only finds the run's recorded processes. Birth order is what Windows' own process
 // tools use to read its parent links.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -96,53 +96,39 @@ export const protectedFrom = (table: Map<number, Proc>) => {
   return (p: Proc) => p.pid <= 4 || mine.has(p.pid) || installed.some((dir) => norm(p.command).includes(dir));
 };
 
-/** macOS: a process's environment as the kernel keeps it (KERN_PROCARGS2: argc, the executable's path, argv, then
- * the environment), readable for the user's own processes. Undefined when it can't be read. */
-let macArgs: Buffer | undefined;
-let macSysctl: ((mib: number, count: number, out: number, size: number, newp: null, newSize: number) => number) | undefined;
-const macEnviron = (pid: number): string[] | undefined => {
-  if (!macSysctl) {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { dlopen, FFIType } = require("bun:ffi") as typeof import("bun:ffi");
-    const lib = dlopen("/usr/lib/libSystem.B.dylib", { sysctl: { args: [FFIType.ptr, FFIType.u32, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.u64], returns: FFIType.i32 } });
-    macSysctl = lib.symbols.sysctl as unknown as typeof macSysctl;
-  }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { ptr } = require("bun:ffi") as typeof import("bun:ffi");
-  const CTL_KERN = 1;
-  const KERN_PROCARGS2 = 49;
-  const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
-  macArgs ??= Buffer.allocUnsafe(1 << 20); // ARG_MAX on macOS, one buffer for every read
-  const buffer = macArgs;
-  const size = new BigUint64Array([BigInt(buffer.length)]);
-  if (macSysctl!(ptr(mib), 3, ptr(buffer), ptr(size), null, 0) !== 0) return undefined;
-  const length = Number(size[0]);
-  if (length < 4) return undefined;
-  const argc = buffer.readInt32LE(0);
-  const strings = buffer.subarray(4, length).toString("utf8").split("\0");
-  // The executable's path, the NUL padding after it (empty strings), argv, then the environment up to an empty string.
-  let at = 1;
-  while (at < strings.length && strings[at] === "") at++;
-  at += argc;
-  const environ: string[] = [];
-  for (; at < strings.length && strings[at] !== ""; at++) environ.push(strings[at]!);
-  return environ;
-};
-
-/** A process's environment (NAME=value entries), on Linux and macOS; undefined on Windows or when it can't be read. */
+/** A process's environment (NAME=value entries), on Linux; undefined elsewhere or when it can't be read. macOS (15) no
+ * longer hands another process's environment to a non-root caller, not even the user's own (KERN_PROCARGS2 stops after argv). */
 export function environOf(pid: number): string[] | undefined {
-  if (WIN) return undefined;
-  if (MAC) { try { return macEnviron(pid); } catch { return undefined; } }
+  if (WIN || MAC) return undefined;
   try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0"); } catch { return undefined; }
+}
+
+/**
+ * macOS: of these processes, those holding a file or socket open under `dir` (lsof), e.g. an engine a test copy relaunched
+ * itself, whose host keeps the run's data, logs and runtime sockets open in the run folder.
+ */
+export function holdingFilesUnder(dir: string, procs: Proc[]): Proc[] {
+  if (!MAC || !procs.length) return [];
+  let root: string;
+  try { root = realpathSync(dir); } catch { return []; }
+  const r = spawnSync("/usr/sbin/lsof", ["-n", "-P", "-w", "-F", "pn", "-p", procs.map((p) => p.pid).join(",")], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 30_000 });
+  const holding = new Set<number>();
+  let pid = 0;
+  for (const line of (r.stdout ?? "").split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid && (line.slice(1) === root || line.slice(1).startsWith(`${root}/`))) holding.add(pid);
+  }
+  return procs.filter((p) => holding.has(p.pid));
 }
 
 /**
  * The live processes whose environment holds exactly `entry` (a run's STELLA_RUNE_RUN_MARK=<mark>), past every
  * protected one: what a test copy started that left its recorded tree (an engine the copy relaunched itself, whose
- * parent was a host that has since exited). Linux and macOS; Windows copies are held in a job object instead.
+ * parent was a host that has since exited). Linux only: Windows copies are held in a job object, and macOS finds a
+ * relaunched engine by the files it holds in the run folder (holdingFilesUnder).
  */
 export function carrying(entry: string, table: Map<number, Proc>): Proc[] {
-  if (WIN) return [];
+  if (WIN || MAC) return [];
   const isProtected = protectedFrom(table);
   const out: Proc[] = [];
   for (const p of table.values()) {

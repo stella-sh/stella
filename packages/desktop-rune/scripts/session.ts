@@ -88,9 +88,10 @@
 // installed launcher's) or --launcher-channel (macOS/Linux: the socket on this process's fd 3, as a launcher passes it).
 // Restarts: a copy restarts itself as an app with no launcher does (its host starts a new engine, which outlives the first).
 // `stop` ends that engine too, by what the run recorded only: on Windows every copy runs in a job object (win-jail.ts),
-// on Linux in the home jail's own process namespace (its first process is recorded as `jail`), and on Linux and macOS a
-// process carrying the run's STELLA_RUNE_RUN_MARK is the run's. It first asks the running copy to quit, whichever engine
-// it is on now, then ends what is left.
+// on Linux in the home jail's own process namespace (its first process is recorded as `jail`, and a process carrying the
+// run's STELLA_RUNE_RUN_MARK is the run's), and on macOS a process of the run's engine born since the run's that, with its
+// children, holds files open in the run folder is the run's. It first asks the running copy to quit, whichever engine it
+// is on now, then ends what is left.
 // Home jail: a copy's agent never sees the user's own files. It gets the run's home (<run>/home, with its own empty
 // Desktop, Documents, Downloads, Music, Pictures…): on Linux the real home path itself shows the run's home (bwrap
 // mount namespace; /tmp is the run's, other disks, the Docker socket and the user's session sockets are hidden), on
@@ -126,7 +127,7 @@ import { LENT_AI_CREDENTIALS_PATH, LENT_AI_FILE_ENV, LENT_AI_TOKEN_HEADER, parse
 import { DRAFT_AI_ENV, DRAFT_COPY_ENV, parseStandInScript, STAND_IN_SCRIPT_PARTS } from "@stella/contracts/stand-in";
 import { launcherRoot, pinnedBunVersion, stellaBun } from "../host/services/stella-bun";
 import { borrowClaudeLogin, ensureSway, installedAppSharingGit, isolatedXdgEnv, realUserHome, removeBorrowedClaudeLogin } from "./isolation.mjs";
-import { carrying, descendants, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
+import { carrying, descendants, holdingFilesUnder, installedStellaPaths, mentions, type Proc, processTable, protectedFrom, same } from "./process-table";
 import { maxAutomationSocketPathBytes } from "@stella/node-shared/computer-use/automation-socket-paths";
 import { createSecureCliBridgeEndpoint, resolveRuntimePaths, runtimeIpcPathUsesFilesystem } from "@stella/node-shared/worker/runtime-paths";
 import { defaultRunName, forceRemove, markRunDir, runDirFor, runsRoot, sweepDeadRuns } from "./run-dirs";
@@ -1802,8 +1803,19 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   const appProc = app ? ours[app] : undefined;
   const mark = run.runMark ? `STELLA_RUNE_RUN_MARK=${run.runMark}` : `STELLA_DATA_DIR=${run.dataDir}`;
   // The app as it runs now: the recorded process, or, after the copy restarted itself, the engine it relaunched (held
-  // by the jail's first process on Linux, the job's broker on Windows, found by the run's mark on Linux and macOS).
-  const relaunched = carrying(mark, first).filter((p) => !tree.some((t) => t.pid === p.pid) && !Object.values(ours).some((o) => o.pid === p.pid) && !!app && mentions(p, marker[app]!));
+  // by the jail's first process on Linux, the job's broker on Windows; found by the run's mark on Linux, and on macOS as
+  // a process of the run's engine, born since the run's, that with its children holds files open in the run folder).
+  const known = new Set([...Object.values(ours), ...tree].map((p) => p.pid));
+  const relaunched = (() => {
+    if (!app) return [];
+    if (!MAC) return carrying(mark, first).filter((p) => !known.has(p.pid) && mentions(p, marker[app]!));
+    const isProtected = protectedFrom(first);
+    const since = run.born?.[app] || Date.parse(run.startedAt);
+    return [...first.values()]
+      .filter((p) => !known.has(p.pid) && !isProtected(p) && p.born > 0 && p.born >= since - 1000 && mentions(p, marker[app]!))
+      .filter((p) => holdingFilesUnder(RUN_DIR, [p, ...descendants(p, first)]).length > 0);
+  })();
+  const relaunchedTree = [...new Map(relaunched.flatMap((p) => [p, ...descendants(p, first)]).map((p) => [p.pid, p])).values()].filter((p) => !known.has(p.pid));
   const running = [appProc, ours.jail, ...relaunched].filter((p): p is Proc => !!p);
   const quitAt = Date.now();
   if (running.some((p) => alive(p.pid)) && !how.fast) {
@@ -1812,7 +1824,7 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
   }
   const appExitMs = running.length && !running.some((p) => alive(p.pid)) ? Date.now() - quitAt : null;
   for (let i = 0; i < 30 && tree.some((p) => alive(p.pid)); i++) await Bun.sleep(100);
-  const all = [...Object.values(ours), ...tree];
+  const all = [...Object.values(ours), ...tree, ...relaunchedTree];
   const remaining = () => { const now = processTable(); return all.filter((p) => same(now, p)); };
   const lingering = remaining().filter((p) => tree.includes(p)).map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") }));
   const signal = (sig: NodeJS.Signals) => {
@@ -1858,7 +1870,7 @@ async function stopLocked(keepData: boolean, how: { fast?: boolean; reason?: str
     logs = run.evidenceDir ? saveRunLogs(run.evidenceDir) : undefined;
     removeRunDir();
   }
-  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), runDir: keepData ? RUN_DIR : "deleted", ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
+  console.log(JSON.stringify({ ...(how.reason ? { endedBy: how.reason } : {}), stopped: run.pids, appExitMs, lingeringAfterQuit: lingering, ...(relaunched.length ? { relaunched: relaunched.map((p) => p.pid) } : {}), ...(strays.length ? { strays: strays.map((p) => ({ pid: p.pid, command: p.command.split(/\s+/).slice(0, 3).join(" ") })) } : {}), evidenceDir: run.evidenceDir, ...(logs ? { logs } : {}), runDir: keepData ? RUN_DIR : "deleted", ...(claudeLoginRemoved ? { claudeLoginRemoved } : {}) }));
   return stopped;
 }
 
