@@ -23,7 +23,7 @@ import {
  * Keeps <installRoot>/app, the checkout every install keeps, at the release the install runs (release-slots.ts),
  * in the background, so changing Stella (modify-stella) starts from exactly the running code at once. The person's
  * things are never lost on the way: drafts (refs/heads/draft/*), change tags, fork refs and Stella's own refs stay
- * as they are, edited or stray files in the way are set aside under .git/stella-set-aside/<time>/, and a .git
+ * as they are, edited and stray files are set aside under .git/stella-set-aside/<time>/, and a .git
  * that can't be read is set aside whole before a clean one is built from the release's history pack. An install
  * that carries its own changes is never synced (customization-classifier.ts).
  */
@@ -321,36 +321,18 @@ const statusEntries = async (sourceAppDir: string, signal?: AbortSignal): Promis
   return tokens.map((token) => ({ code: token.slice(0, 2), file: token.slice(3) }));
 };
 
-/** Whether file (or a folder above it, or a file below it) is a path in commit's tree. */
-const collides = (file: string, paths: Set<string>, folders: Set<string>) => {
-  if (paths.has(file) || folders.has(file)) return true;
-  const parts = file.split("/");
-  for (let at = 1; at < parts.length; at++) if (paths.has(parts.slice(0, at).join("/"))) return true;
-  return false;
-};
-
-const treePaths = async (sourceAppDir: string, commit: string, signal?: AbortSignal) => {
-  const out = await gitOk(sourceAppDir, ["ls-tree", "-r", "-z", "--name-only", commit], { signal });
-  const paths = new Set(out.split("\0").filter(Boolean));
-  const folders = new Set<string>();
-  for (const file of paths) {
-    const parts = file.split("/");
-    for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
-  }
-  return { paths, folders };
-};
-
 /**
- * The person's edits to tracked files, and untracked files where targetCommit puts something, kept under set-aside.
- * After a rebuilt .git nobody knows which untracked files the old version had, so every one (not ignored) goes aside.
+ * The person's edits to tracked files, and every untracked file (not ignored), kept under set-aside. Not only the
+ * strays where targetCommit puts something: the launcher signs only a checkout with nothing uncommitted in it
+ * (source_keeper.c sk_sign_head), and a checkout it hasn't signed takes no draft (launcher-client.ts
+ * assertHeadSigned), so one stray file anywhere would keep every change of the person's out for good.
  */
-const quarantine = async (options: SourceSyncOptions, allStrays: boolean): Promise<{ dir: string; files: string[] } | null> => {
-  const { sourceAppDir, targetCommit, signal } = options;
+const quarantine = async (options: SourceSyncOptions): Promise<{ dir: string; files: string[] } | null> => {
+  const { sourceAppDir, signal } = options;
   const entries = await statusEntries(sourceAppDir, signal);
   if (entries.length === 0) return null;
-  const { paths, folders } = await treePaths(sourceAppDir, targetCommit, signal);
   const edited = entries.filter((entry) => entry.code !== "??" && entry.code !== "!!" && !entry.code.includes("D")).map((entry) => entry.file);
-  const strays = entries.filter((entry) => entry.code === "??" && (allStrays || collides(entry.file, paths, folders))).map((entry) => entry.file);
+  const strays = entries.filter((entry) => entry.code === "??").map((entry) => entry.file);
   if (edited.length === 0 && strays.length === 0) return null;
   const dir = await setAsideRoot(sourceAppDir);
   const files = [...(await setFilesAside(sourceAppDir, dir, edited, "copy")), ...(await setFilesAside(sourceAppDir, dir, strays, "move"))];
@@ -456,7 +438,7 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       // A new repository has no index: read targetCommit's tree into it, so what differs from it reads as edits.
       await gitOk(sourceAppDir, ["reset", "-q", "--mixed", targetCommit], { signal });
     }
-    result.setAside = await quarantine(options, result.rebuiltGit);
+    result.setAside = await quarantine(options);
 
     const upstreamRef = `${UPSTREAM_REF_PREFIX}${upstreamBranch}`;
     const upstreamNow = (await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).stdout.trim();
