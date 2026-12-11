@@ -9,9 +9,7 @@ import { useNickname } from "@/global/auth/hooks/use-nickname";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
-import { Button, DropdownMenu, IconButton, Icons, MenuItem, MenuSeparator } from "../../kit";
-
-const ACCOUNT_ICON = Icons.stella.User;
+import { Button, DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
 import { useTokens } from "../../theme";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
@@ -42,15 +40,7 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
   );
 }
 
-/** Compact sizing for the default bar: 28px tall, 6px sides, 16px glyph, like the icons beside it. */
-const PILL_BUTTON = { size: "sm", padX: 6, iconSize: 16 } as const;
-
-/**
- * `align`: which edge of the button its menu lines up with ("start" when the button sits at the bar's start edge).
- * `iconOnly`: the default bar's account control: a plain person glyph like the icons beside it (signed out: a compact Sign in).
- */
-export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }: { onSignIn?: () => void; align?: "start" | "end"; iconOnly?: boolean }) => {
-  const sizing = iconOnly ? PILL_BUTTON : {};
+export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
   const t = useT();
   const tk = useTokens();
   const { user: accountUser, hasConnectedAccount } = useCurrentUser();
@@ -73,7 +63,6 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }
         slot="topbar.button"
         about={{ id: "shell-topbar-account-signin" }}
         variant="ghost"
-              {...sizing}
         icon={Icons.nav.CustomLogIn}
         noWindowDrag
         onHover={(inside) => inside && preloadAuthDialog()}
@@ -111,35 +100,17 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }
         open={open}
         onOpenChange={onOpenChange}
         side="bottom"
-        align={align}
+        align="end"
         sideOffset={8}
         minW={212}
         returnFocus={false}
         trigger={(trigger) => (
-          iconOnly ? (
-            <IconButton
-              id={trigger.id}
-              slot="topbar.button"
-              about={{ id: trigger.id }}
-              icon={ACCOUNT_ICON}
-              label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
-              title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
-              titleSide="bottom"
-              expanded={open}
-              active={open}
-              dot={connectHint.active || pausedLabel ? tk.c.destructive : undefined}
-              noWindowDrag
-              onPress={trigger.toggle}
-              onHover={(inside) => inside && preloadBillingScreen()}
-            />
-          ) : (
           <box shrink minW={0}>
             <Button
               id={trigger.id}
               slot="topbar.button"
               about={{ id: trigger.id }}
               variant="ghost"
-              {...sizing}
               icon={Icons.stella.Settings}
               label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
               title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
@@ -154,7 +125,6 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }
             </Button>
             {connectHint.active ? <HintDot top={5} left={22} ring={tk.c.background} /> : null}
           </box>
-          )
         )}
       >
         <SettingsMenuItems destinations={destinations} withPlan={!selfHosted} />

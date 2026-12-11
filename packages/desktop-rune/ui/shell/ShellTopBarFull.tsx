@@ -1,5 +1,5 @@
-import { useLook } from "../looks/seams";
-import { memo } from "react";
+import { Surface, useLook } from "../looks/seams";
+import { memo, type ReactNode } from "react";
 import { getPlatform } from "@/platform/desktop/platform";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -10,52 +10,62 @@ import { GlobalModelsControl } from "./GlobalModelsControl";
 import { ShellTopBarAccount } from "./sidebar/ShellTopBarAccount";
 import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
-import { TopBarCapsule } from "./topbar/capsule";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
-import { layer } from "../theme";
+import { chromeGlass, GlassSheen } from "./glass";
+import { layer, useTokens } from "../theme";
+import { BUTTON_SIZES, ICON_BUTTON_SIZES } from "../kit";
+import type { BoxProps } from "../../host/rune-jsx/props";
 
+const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-// One liquid-glass pill per side; inside, every control is a plain 28px icon button with a 16px line glyph (AI adds its
-// word), the window menu included, sitting flush with 6px pill ends, so glyphs land 12px apart and 12px from each pill's edge on both sides. The
-// Stella bubble in the centre carries Stella's own switches.
-const PILL_PAD = 6;
+const CAPSULE_PAD = 3;
+// The end pill's ghost Buttons put their outer glyph or word CAPSULE_PAD + 14px from the pill's edge; the start pill's
+// 28px icon circles carry only 6px around their glyph, so its ends add the difference and both pills' outer glyphs sit
+// equally far from their edges. Bell and Clock sit 22px apart glyph to glyph.
+const ICON_INSET = (ICON_BUTTON_SIZES.md.d - ICON_BUTTON_SIZES.md.icon) / 2;
+const START_CAPSULE_PAD = CAPSULE_PAD + BUTTON_SIZES.md.px - ICON_INSET;
+const START_CAPSULE_GAP = 10;
+
+function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
+  const m = chromeGlass(useTokens()).controls;
+  return (
+    <Surface slot="topbar.capsule" as="row" variant={variant} h={CAPSULE_H} radius={CAPSULE_H / 2} align="center" windowDrag {...props} fx={m.fx} fill={m.fill} border={m.border} shadows={m.shadows}>
+      <GlassSheen radius={CAPSULE_H / 2} />
+      {children}
+    </Surface>
+  );
+}
 
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
-  const win = isMac && HAS_WINDOW_CONTROLS;
   return (
     <row gap={8} align="center" h="full">
-      <TopBarCapsule variant="start" px={PILL_PAD}>
-        {win ? <WindowControls align="start" bare /> : null}
+      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
+      <Capsule variant="start" px={START_CAPSULE_PAD} gap={START_CAPSULE_GAP}>
         <NotificationBell align="start" />
         <TopBarScheduleControl align="start" />
-        <ShellTopBarUpdatePill />
-      </TopBarCapsule>
+      </Capsule>
+      <ShellTopBarUpdatePill />
     </row>
   );
 });
 
-/** Signed in: the person glyph. Signed out: Sign in, then settings. */
-function AccountControls({ onSignIn }: { onSignIn?: () => void }) {
-  const { hasConnectedAccount, isLoading } = useAuthSessionState();
-  if (!hasConnectedAccount && isLoading) return null;
-  return (
-    <>
-      <ShellTopBarAccount iconOnly onSignIn={onSignIn} />
-      {!hasConnectedAccount ? <SettingsMenuButton /> : null}
-    </>
-  );
-}
-
-const TopBarRightControls = memo(function TopBarRightControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
-  const win = !isMac && HAS_WINDOW_CONTROLS;
+const TopBarRightControls = memo(function TopBarRightControls({
+  isMac,
+  onSignIn,
+}: {
+  isMac: boolean;
+  onSignIn?: () => void;
+}) {
+  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
   return (
     <row gap={8} align="center" h="full">
-      <TopBarCapsule variant="end" px={PILL_PAD}>
-        <GlobalModelsControl placement="topbar" look="word" />
-        <AccountControls onSignIn={onSignIn} />
-        {win ? <WindowControls align="end" bare /> : null}
-      </TopBarCapsule>
+      <Capsule variant="end" px={CAPSULE_PAD} gap={2}>
+        <GlobalModelsControl placement="topbar" />
+        <ShellTopBarAccount onSignIn={onSignIn} />
+        {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
+      </Capsule>
+      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
     </row>
   );
 });

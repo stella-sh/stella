@@ -7,7 +7,7 @@ import { useTokens } from "../theme";
 import { useSettingsMenu } from "./topbar/use-settings-menu";
 import { SettingsMenuItems } from "./sidebar/ShellTopBarAccount";
 
-export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false, align = "end" }: { id?: string; showActiveState?: boolean; align?: "start" | "end" }) {
+export function SettingsMenuButton({ id = "shell-topbar-account-settings", showActiveState = false }: { id?: string; showActiveState?: boolean }) {
   const t = useTokens();
   const tr = useT();
   const settingsOpen = useSettingsDialogOpen();
@@ -25,7 +25,7 @@ export function SettingsMenuButton({ id = "shell-topbar-account-settings", showA
           if (!next) queueMicrotask(applyPendingPopover);
         }}
         side="bottom"
-        align={align}
+        align="end"
         sideOffset={8}
         trigger={(trigger) => (
           <IconButton

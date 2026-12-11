@@ -1,9 +1,13 @@
+import { Surface } from "../looks/seams";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
-import { DropdownMenu, IconButton, Icons, MenuItem, withStroke, type IconData } from "../kit";
-import { TOPBAR_CIRCLE, TopBarCircle } from "./topbar/capsule";
+import { DropdownMenu, Icons, MenuItem, withStroke, type IconData } from "../kit";
+import { useTokens } from "../theme";
+import { chromeGlass, GlassSheen } from "./glass";
+import { GroupIcon } from "./topbar/chrome";
 
 const MAXIMIZE_STATE_SYNC_DELAY_MS = 50;
+const BUTTON_SIZE = 32;
 
 const WINDOW_MENU_ICON: IconData = {
   name: "shell/window-menu",
@@ -11,9 +15,10 @@ const WINDOW_MENU_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><line x1="3.5" y1="9.5" x2="20.5" y2="9.5"/></g>`,
 };
 
-/** `bare`: a plain top-bar icon button instead of the glass circle. */
-export function WindowControls({ align = "start", bare = false }: { align?: "start" | "end"; useWindowsIcons?: boolean; bare?: boolean }) {
+export function WindowControls({ align = "start" }: { align?: "start" | "end"; useWindowsIcons?: boolean }) {
   const t = useT();
+  const tk = useTokens();
+  const m = chromeGlass(tk).controls;
   const [open, setOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
 
@@ -40,34 +45,40 @@ export function WindowControls({ align = "start", bare = false }: { align?: "sta
       onOpenChange={handleOpenChange}
       side="bottom"
       align={align}
-      sideOffset={bare ? 6 : -TOPBAR_CIRCLE}
+      sideOffset={-BUTTON_SIZE}
       replace
       minW={164}
       returnFocus={false}
-      trigger={(trigger) => bare ? (
-        <IconButton
+      trigger={(trigger) => (
+        <Surface slot="topbar.capsule" as="box" variant="window"
           id={trigger.id}
-          slot="topbar.button"
-          about={{ id: trigger.id }}
-          icon={WINDOW_MENU_ICON}
+          role="button"
           label={t("shell.windowControls.label")}
           title={t("shell.windowControls.title")}
           titleSide="bottom"
+          focusable
           noWindowDrag
-          active={open}
-          expanded={open}
+          w={BUTTON_SIZE}
+          h={BUTTON_SIZE}
+          center
+          shrink={false}
+          radius={BUTTON_SIZE / 2}
+          fx={m.fx}
+          fill={m.fill}
+          border={m.border}
+          shadows={m.shadows}
+          hoverGroup
+          focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: BUTTON_SIZE / 2 }}
           onPress={trigger.toggle}
-        />
-      ) : (
-        <TopBarCircle
-          id={trigger.id}
-          icon={WINDOW_MENU_ICON}
-          label={t("shell.windowControls.label")}
-          title={t("shell.windowControls.title")}
-          active={open}
-          expanded={open}
-          onPress={trigger.toggle}
-        />
+        >
+          <GlassSheen radius={BUTTON_SIZE / 2} />
+          <GroupIcon
+            icon={WINDOW_MENU_ICON}
+            size={15}
+            color={open ? tk.c.textStrong : tk.c.textBase}
+            hoverColor={tk.c.textStrong}
+          />
+        </Surface>
       )}
     >
       <MenuItem

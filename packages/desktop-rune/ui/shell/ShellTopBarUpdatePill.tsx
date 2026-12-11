@@ -4,11 +4,9 @@ import { useAppSourceState, useAutoUpdate, useAutoUpdateAvailable, versionOffer 
 import { addOffer, useAppSourceAction } from "@/features/app-source/AppSourceCards";
 import { contextMenu } from "../chat/context-menu";
 import { IconButton, Icons } from "../kit";
-import { useTokens } from "../theme";
 
 export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   const t = useT();
-  const tk = useTokens();
   const state = useAppSourceState();
   const auto = useAutoUpdate();
   const canAutoUpdate = useAutoUpdateAvailable();
@@ -30,10 +28,11 @@ export const ShellTopBarUpdatePill = memo(function ShellTopBarUpdatePill() {
   return (
     <IconButton
       id="topbar-update-pill"
-      slot="topbar.button"
-      about={{ id: "topbar-update-pill" }}
+      slot="topbar.capsule"
+      slotVariant="window"
+      variant="glass"
+      size="lg"
       icon={Icons.stella.Download}
-      dot={updating ? undefined : tk.c.ring}
       label={label}
       title={updating ? label : t("shell.appSource.updateAvailable")}
       titleSide="bottom"
