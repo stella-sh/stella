@@ -88,7 +88,7 @@ import {
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
-import { markStellaUpdateRuntime, noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
+import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
 import type { StellaUpdateTook } from "@stella/contracts/stella-updates";
 import {
   MERGE_START_GRACE_MS,
@@ -104,8 +104,7 @@ import {
 import { tokenSubject } from "../engine-account-access.js";
 import type { CoveredWindow, RelaunchHold } from "./update-transition.js";
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
-import type { ApplySettleSpec, HostSwapOutcome } from "../../../host/kernel/handover.ts";
-import { hostSwapHooks, type SwapHostMainRequest } from "../../../host/kernel/platform-vault.ts";
+import { hostSwapHooks } from "../../../host/kernel/platform-vault.ts";
 import * as checkoutMove from "../../../host/kernel/checkout-move.ts";
 import type { ApplyJournal as CheckoutJournal, CheckoutGit, DepsRepair } from "../../../host/kernel/checkout-move.ts";
 import { launchEnv } from "../../../host/services/ui-env.ts";
@@ -115,8 +114,8 @@ import {
   conflictedPaths,
   installs,
   interfaceOnly,
+  LOCALE_CATALOG_PREFIX,
   restartsRuntime,
-  runtimeChange,
   type UpdatePlan,
 } from "./update-plan.js";
 import {
@@ -124,8 +123,8 @@ import {
   checkMergedUpdate,
   checkRuntimeStarts,
   adoptBootBundles,
+  buildRuntimeBytecode,
   prepareInstallAhead,
-  stageAndClassifyDependencies,
 } from "./update-gate.js";
 import {
   engineStagesSettled,
@@ -158,31 +157,17 @@ import {
 } from "./app-source-briefs.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { t } from "../i18n-service.js";
+import { reloadMainCatalogs, t } from "../i18n-service.js";
 import { readerOf } from "@stella/node-shared/storage-formats/probation";
 import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
   installed: boolean;
-  handoverPending?: boolean;
-  swappedIn?: boolean;
   initialState?: unknown;
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
-  requestRuntimeRestart: (options?: { now?: boolean }) => unknown;
-  applyRuntimeChanges?: (
-    paths: string[],
-    options?: { now?: boolean },
-  ) => Promise<{ mode: "swap" | "restart"; reason?: string; now?: boolean } | undefined> | undefined;
-  restartRuntimeWorker?: () => Promise<boolean>;
-  runtimeRestarted?: (timeoutMs: number) => Promise<boolean>;
-  applyRendererChanges: (
-    paths: string[],
-    options?: { reload?: boolean },
-  ) => Promise<RendererApplyOutcome> | undefined;
-  freshUiBuilder?: () => void;
-  swapHostMain?: (req: SwapHostMainRequest) => Promise<HostSwapOutcome>;
+  applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
   /** The user is in a full-screen app, game or presentation, or in a call / screen share (the OS's own signals): an automatic restart waits it out. */
@@ -274,6 +259,8 @@ type ApplyJournal = CheckoutJournal<Receipt>;
 
 type Receipt = { draft?: string; draftTip?: string; change?: MergedChange };
 
+type UndoSettle = { sha: string; revert: string; seenArrived?: { at: number; sha: string; revert?: string } | null };
+
 const SHA_PATTERN = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 const validMergedChange = (value: unknown): MergedChange | null => {
@@ -331,8 +318,6 @@ const AWAY_OWN_QUIET_MS = 15 * 60_000;
 const WAIT_LOG_REPEAT_MS = 15 * 60_000;
 const AUTO_SHOWN_AFTER_FAILURES = 3;
 const RELAUNCH_STATE_HOLD_MS = 60_000;
-const SWAPS_BEFORE_RELOAD = 12;
-const RELOAD_WHEN_AWAY_POLL_MS = 30_000;
 const LAUNCH_SYNC_DELAY_MS = 5_000;
 const TIDY_PACKAGES_DELAY_MS = 90_000;
 const SYNC_RETRY_MS = 30_000;
@@ -575,7 +560,6 @@ const RELEASE_REFUSED_SENTENCE: Record<AppSourceReleaseRefusal, string> = {
 
 const RECORDING_HOLD_MAX_MS = 20 * 60_000;
 const REPLY_HOLD_MAX_MS = 3 * 60_000;
-const RUNTIME_RESTART_WATCH_MS = 2 * 60_000;
 const HOST_SWAP_QUIET_WAIT_MS = 30_000;
 
 const delay = (ms: number) =>
@@ -637,7 +621,6 @@ export class AppSourceService {
   private readonly options: AppSourceServiceOptions;
   private state: AppSourceState = EMPTY_STATE;
   private publishedState = JSON.stringify(EMPTY_STATE);
-  private handoverPending = false;
   private queue: Promise<unknown> = Promise.resolve();
   private busy = false;
   private relaunching = false;
@@ -719,8 +702,6 @@ export class AppSourceService {
     return this.life.signal.aborted;
   }
   private readonly auto = new AutoTaker(this.life.signal, () => this.autoCandidates(), retryInMs);
-  private replaced = false;
-  private acceptedMove: { from: string; to: string } | null = null;
   private timeline: { last: number; startedAt: number; steps: string[] } | null =
     null;
   private readonly onFocus = () => void this.refresh();
@@ -730,7 +711,6 @@ export class AppSourceService {
   private readonly toldTasks = new Set<string>();
   private autoVersion: string | null = null;
   private readonly disruptions = new Map<string, boolean>();
-  private reloadTimer: NodeJS.Timeout | null = null;
   private announceTimer: NodeJS.Timeout | null = null;
   private announcing = false;
   private announceFailures = 0;
@@ -774,7 +754,6 @@ export class AppSourceService {
 
   constructor(options: AppSourceServiceOptions) {
     this.options = options;
-    this.handoverPending = Boolean(options.handoverPending);
     if (options.initialState && typeof options.initialState === "object") {
       this.state = options.initialState as AppSourceState;
       this.publishedState = JSON.stringify(this.state);
@@ -783,7 +762,7 @@ export class AppSourceService {
       cwd: options.stellaAppDir,
       root: `${options.updateScratchDir}-prepared`,
       work: `${options.updateScratchDir}-prepare-jobs`,
-      ...(options.swappedIn ? {} : { legacyScratch: `${options.updateScratchDir}-prepare` }),
+      legacyScratch: `${options.updateScratchDir}-prepare`,
       log: options.log,
       onPrepared: () => void this.refresh(),
       onProgress: () => void this.refresh(),
@@ -810,7 +789,7 @@ export class AppSourceService {
   }
 
   start(options: { skipLaunchSettle?: boolean } = {}) {
-    if (this.disposed || this.handoverPending || this.timers.length > 0) return;
+    if (this.disposed || this.timers.length > 0) return;
     if (this.releaseKeys.problem) {
       this.options.log("app-source.release-signature-key-ignored", { message: this.releaseKeys.problem });
     }
@@ -834,7 +813,6 @@ export class AppSourceService {
         this.options.installed &&
         !this.pollSettling &&
         (this.applyJournal?.phase === "kept" ||
-          (this.acceptedMove && this.applyJournal !== null) ||
           this.depsOwed === true)
       ) {
         this.pollSettling = true;
@@ -977,18 +955,6 @@ export class AppSourceService {
     await gitRaw(cwd, ["config", "rerere.enabled", "true"]).catch(() => undefined);
   }
 
-  handOver() {
-    this.replaced = true;
-    this.dispose();
-  }
-
-  private assertLive(what: string) {
-    if (!this.replaced) return;
-    console.error(`[app-source] refused to ${what}: this host generation was replaced by a host swap`);
-    this.options.log("app-source.replaced-refused", { what });
-    throw new PlainFailure("in-progress", "Stella changed version meanwhile. This is tried again on the new version.");
-  }
-
   dispose() {
     this.life.abort();
     this.auto.stop();
@@ -1010,8 +976,6 @@ export class AppSourceService {
     this.incomingTimer = null;
     this.updateWatch?.stop();
     this.updateWatch = null;
-    if (this.reloadTimer) clearInterval(this.reloadTimer);
-    this.reloadTimer = null;
     this.releases.dispose();
     this.forkWatch?.stop();
     this.forkWatch = null;
@@ -2229,16 +2193,11 @@ export class AppSourceService {
       const refusal = checkoutRefusal();
       return Promise.resolve({ ok: false, error: refusal.message, ...failureOf(refusal) });
     }
-    if (this.handoverPending) {
-      const pending = new PlainFailure("in-progress", "An update swap is currently finishing.");
-      return Promise.resolve({ ok: false, error: pending.message, ...failureOf(pending) });
-    }
     const requestedAt = performance.now();
     // Outside any child scope, whoever asked (an auto-apply can be started from inside an update prepare's): the action
     // pauses that prepare, which ends its scope and every process started in it, the action's own included.
     const result = outsideChildScope(() => this.queue.then(async (): Promise<AppSourceActionResult> => {
       if (this.disposed) {
-        if (this.replaced) console.error("[app-source] a queued action was dropped: this host generation was replaced");
         const gone = new PlainFailure("in-progress", "Stella changed version meanwhile. This is tried again on the new version.");
         return { ok: false, error: gone.message, ...failureOf(gone) };
       }
@@ -2255,7 +2214,7 @@ export class AppSourceService {
         this.mark("verify");
         const outcome = await task(this.options.stellaAppDir);
         if (this.disposed) {
-          this.logTimeline("host-swapped");
+          this.logTimeline("disposed");
           return { ok: true, ...(outcome ?? {}) };
         }
         this.pushToFork();
@@ -2303,6 +2262,15 @@ export class AppSourceService {
     timeline.steps = [];
   }
 
+  /**
+   * Puts `to` in, one of two ways (classifyChangeSet):
+   * - `ui-swap`: the running window swaps the changed interface modules in place; a swap that fails to load or render is
+   *   taken back (HEAD and files back to `from`) and the running interface stays.
+   * - `restart`: Stella restarts once into `to`. Before the checkout moves, the version is built on a scratch tree with
+   *   its own packages and its host and interface boot bundles are kept; after the move they are adopted and the runtime
+   *   worker's bytecode is built in place, so the first start after the restart loads boot files instead of building
+   *   from source. The runtime worker is kept across the restart when nothing it runs changed.
+   */
   private async swapIn(
     cwd: string,
     from: string,
@@ -2314,7 +2282,7 @@ export class AppSourceService {
     meta?: {
       kind?: "apply" | "revert";
       wanted?: Wanted;
-      undo?: ApplySettleSpec["undo"];
+      undo?: UndoSettle;
       label?: string;
       paths?: string[];
       automatic?: Wanted;
@@ -2328,9 +2296,10 @@ export class AppSourceService {
         .filter(Boolean);
     this.mark("diff");
     const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
+    const restart = cls.mode === "restart";
     const install = cls.hasDeps;
-    let mode: "restart" | "host-swap" | "ui-or-runtime" = cls.mode;
-    let restartReason = cls.mode === "restart" ? cls.reason : "";
+    // The runtime worker survives the restart only when nothing it runs changes.
+    const keepRuntime = !install && !restartsRuntime(paths);
 
     const preparedMatches = Boolean(
       prepared &&
@@ -2352,60 +2321,18 @@ export class AppSourceService {
       this.options.log("app-source.apply-build-failed", { to: to.slice(0, 12), output });
       throw new RuntimeWouldNotStart(output);
     };
-    if (mode === "host-swap" && install && preparedMatches && prepared?.depsPureJs === false) {
-      mode = "restart";
-      restartReason = prepared.depsReason ?? "non-pure-js-dependency";
-    }
-
-    if (mode === "host-swap" && install) {
-      const needStage = !(preparedMatches && prepared?.depsPureJs === true && checked);
-      if (needStage) {
-        const staged = await stageAndClassifyDependencies({
-          cwd,
-          to,
-          scratch: `${this.options.updateScratchDir}-deps-stage`,
-          targets: cls.mode === "host-swap" ? cls.depTargets : [],
-          allowEmptyForRemovalOnly: cls.mode === "host-swap" && cls.depRemovedCount > 0,
-          log: this.options.log,
-          background: false,
-        });
-        this.mark("stage-deps");
-        if (!staged.ok) {
-          this.options.log("app-source.apply-stage-deps-failed", { to: to.slice(0, 12), output: staged.output });
-          throw new PlainFailure("would-not-start", "This version's dependencies failed to install, so it wasn't applied.");
-        }
-        if (!staged.pureJs) {
-          mode = "restart";
-          restartReason = staged.reason;
-          this.options.log("app-source.dep-fallback-restart", { to: to.slice(0, 12), reason: staged.reason });
-        } else {
-          try {
-            if (!checked) {
-              const built = await buildOnScratch({
-                cwd,
-                commit: to,
-                scratch: `${this.options.updateScratchDir}-apply`,
-                nodeModulesSource: staged.stagedDir,
-                ...runtimeCheck(),
-              });
-              this.mark("build");
-              if (!built.ok) refuseUnstarted(built.output);
-              if (built.ok && built.runtimeChecked) runtimeOwed = false;
-            }
-          } finally {
-            await staged.cleanup();
-          }
-        }
-      }
-    } else if ((mode === "restart" || mode === "host-swap") && !checked) {
-      const nextBun = mode === "restart" && !install ? await nextVersionBun(cwd, to, null, this.options.log) : null;
+    const keepsBootBundles = !hostRunsInEngine();
+    if (restart && (!checked || (keepsBootBundles && !bootBundles))) {
+      // The bun the next version runs on builds its boot bundles: bundles from another bun are not adopted.
+      const nextBun = keepsBootBundles ? await nextVersionBun(cwd, to, null, this.options.log) : null;
       const built = await buildOnScratch({
         cwd,
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
-        installPackagesIfLinkedFails: install,
+        // Built against the version's own packages, so its boot bundles hold what the restart installs.
+        installPackages: install,
         ...runtimeCheck(),
-        ...(nextBun && !hostRunsInEngine()
+        ...(nextBun
           ? {
               keepBootBundles: {
                 into: `${this.options.updateScratchDir}-boot-bundles`,
@@ -2416,10 +2343,17 @@ export class AppSourceService {
             }
           : {}),
       });
-      if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       this.mark("build");
-      if (!built.ok) refuseUnstarted(built.output);
-      if (built.ok && built.runtimeChecked) runtimeOwed = false;
+      if (built.ok) {
+        if (built.bootBundles) bootBundles = built.bootBundles;
+        if (built.runtimeChecked) runtimeOwed = false;
+      } else if (checked) {
+        // The version passed its check when it was prepared; only the boot bundles are missing, and it still starts
+        // (from source) without them.
+        this.options.log("app-source.boot-bundles-build-failed", { to: to.slice(0, 12), output: built.output.slice(-2_000) });
+      } else {
+        refuseUnstarted(built.output);
+      }
     }
     if (runtimeOwed) {
       const started = await buildOnScratch({
@@ -2434,29 +2368,15 @@ export class AppSourceService {
       if (!started.ok) refuseUnstarted(started.output);
     }
 
-    if (mode === "host-swap" && !this.options.swapHostMain) {
-      mode = "restart";
-      restartReason = "host-swapper-unavailable";
-    }
-
-    let restart = mode === "restart";
-    const visible =
-      mode === "ui-or-runtime" &&
-      paths.some(
-        (file) =>
-          !file.startsWith("packages/runtime/") &&
-          !file.startsWith("packages/node-shared/") &&
-          !file.startsWith("packages/desktop/"),
-      );
-    const covering = visible ? this.options.coverRenderer?.() ?? null : null;
+    const covering = !restart && paths.length > 0 ? this.options.coverRenderer?.() ?? null : null;
     let phase: ApplyPhase = "planned";
     let installedDeps = false;
     let holding: Promise<RelaunchHold | null> | null = null;
-    if (!recheck && (restart || mode === "host-swap")) {
+    if (!recheck && restart) {
       const quiet = await this.waitForHostQuiet();
       if (quiet.waited) this.mark("host-quiet");
       if (quiet.stillBusyReason) {
-        this.options.log("app-source.host-swap-deferred-media", {
+        this.options.log("app-source.restart-deferred-activity", {
           to: to.slice(0, 12),
           reason: quiet.stillBusyReason,
         });
@@ -2466,20 +2386,18 @@ export class AppSourceService {
         );
       }
     }
-    if ((restart || mode === "host-swap" ? install || cls.hasRuntime : cls.hasRuntime) && (await this.waitForReply())) {
-      this.mark("reply");
-    }
-    const pausesWatcher = restart || mode === "host-swap";
+    // A kept runtime goes on answering across the restart; one that restarts waits for the reply.
+    if (restart && !keepRuntime && (await this.waitForReply())) this.mark("reply");
     try {
-      const passed = recheck ? await this.momentPassed(recheck, restart || cls.hasRuntime || reloadsWindow(paths)) : null;
+      const passed = recheck ? await this.momentPassed(recheck, restart) : null;
       if (passed) {
         this.options.log("app-source.moment-passed", { to: to.slice(0, 12), recheck, why: passed });
         throw new PlainFailure("in-progress", "Stella came back into use before this could go in. It goes in at the next quiet moment.");
       }
-      if (!recheck && (restart || mode === "host-swap")) {
+      if (!recheck && restart) {
         const busyNow = await this.activeHostActivityReason();
         if (busyNow) {
-          this.options.log("app-source.host-swap-deferred-media", { to: to.slice(0, 12), reason: busyNow });
+          this.options.log("app-source.restart-deferred-activity", { to: to.slice(0, 12), reason: busyNow });
           throw new PlainFailure("in-progress", `${busyNow} The update will be retried once it finishes.`);
         }
       }
@@ -2487,7 +2405,7 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
-      if (pausesWatcher) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
+      if (restart) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
       phase = "moved";
       this.mark("sign");
@@ -2499,80 +2417,9 @@ export class AppSourceService {
         if (written) await this.endApply(cwd);
       };
 
-      if (mode === "host-swap" && this.options.swapHostMain) {
-        if (install) {
-          await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
-          phase = "installing";
-          await this.installPureJs(cwd);
-          installedDeps = true;
-          this.mark("install-pure-js");
-        }
-        phase = "swapping";
-        const settleSpec: ApplySettleSpec = {
-          kind: meta?.kind ?? "apply",
-          from,
-          to,
-          paths,
-          hasUiChanges: cls.hasUi,
-          hasRuntimeChanges: cls.hasRuntime,
-          hasDepChanges: install,
-          ...(receipt ? { receipt } : {}),
-          ...(meta?.wanted ? { wanted: meta.wanted } : {}),
-          ...(meta?.undo ? { undo: meta.undo } : {}),
-          ...(meta?.label ? { label: meta.label } : {}),
-        };
-        const applied = await this.describeApplied(cwd, from, to, meta?.applied, cls.hasRuntime || install ? "runtime" : "in-place");
-        if (applied) settleSpec.applied = applied;
-        const swapOutcome = await this.options.swapHostMain({
-          reason: meta?.label ?? `apply:${to.slice(0, 12)}`,
-          paths,
-          settle: settleSpec,
-          hasUiChanges: cls.hasUi,
-          hasDepChanges: install,
-          freshBuilder: install || (cls.mode === "host-swap" && cls.hasBuildScripts),
-          rollbackSpec: {
-            cwd,
-            from,
-            to,
-            installedDeps,
-            installArgs: installSetArgs(cwd),
-          },
-        });
-        this.mark("host-swap");
-        if (swapOutcome.ok) {
-          phase = "kept";
-          return;
-        }
-        if (swapOutcome.fallback === "rolled-back") {
-          phase = "taken-back";
-          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
-        }
-        if (swapOutcome.fallback === "deferred") {
-          phase = installedDeps ? "installing" : "moved";
-          throw new PlainFailure("in-progress", swapOutcome.reason);
-        }
-        if (swapOutcome.fallback === "failed") {
-          phase = installedDeps ? "installing" : "moved";
-          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
-        }
-        // If Gen N was already torn down and Kernel initiated emergency relaunch on unrecoverable rollback,
-        // NEVER fall through into `if (restart)` (which would mark the failed commit as kept!).
-        if (this.disposed) {
-          phase = "relaunching";
-          throw new Error(swapOutcome.reason);
-        }
-        // Pre-teardown `fallback === "restart"` (e.g. HANDOVER_SCHEMA mismatch): fall through to normal relaunch!
-        restart = true;
-        restartReason = swapOutcome.reason;
-        this.options.log("app-source.host-swap-fallback-restart", {
-          to: to.slice(0, 12),
-          reason: swapOutcome.reason,
-        });
-      }
-
       if (restart) {
         holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
-        if (install && !installedDeps) {
+        if (install) {
           await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
           phase = "installing";
           await this.install(cwd);
@@ -2591,11 +2438,16 @@ export class AppSourceService {
         this.options.log("app-source.applied", {
           files: paths.length,
           mode: "restart",
-          ...(restartReason ? { reason: restartReason } : {}),
+          reason: cls.reason,
+          bootBundles: Boolean(bootBundles),
+          keepRuntime,
         });
         await this.recordApplied(cwd, from, to, meta?.applied, "relaunch");
         const settling = settled(true);
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
+        // The restarted runtime worker loads its bytecode instead of transforming its sources; it is stamped by the
+        // files on disk, so it is built here, after the move and the install.
+        const runtimeBuilt = keepRuntime ? null : this.buildRuntimeBytecodeFor(cwd, to);
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
           : false;
@@ -2603,6 +2455,10 @@ export class AppSourceService {
         if (adopting) {
           await adopting;
           this.mark("boot-bundles");
+        }
+        if (runtimeBuilt) {
+          await runtimeBuilt;
+          this.mark("runtime-bytecode");
         }
         if (this.options.launcherPreparesOnRelaunch) {
           this.options.reportPrepared?.({
@@ -2622,12 +2478,17 @@ export class AppSourceService {
         phase = "relaunching";
         this.logTimeline("relaunch");
         this.holdStateForRelaunch();
-        this.options.relaunch({ keepRuntime: !install && !restartsRuntime(paths) });
+        this.options.relaunch({ keepRuntime });
         return;
       }
 
-      if (cls.mode === "ui-or-runtime" && cls.hasBuildScripts) {
-        this.options.freshUiBuilder?.();
+      if (paths.length === 0) {
+        phase = "kept";
+        await this.journalPhase(cwd, "kept");
+        this.options.log("app-source.applied", { files: 0, mode: "ui-swap", renderer: "none" });
+        await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
+        await settled(false);
+        return;
       }
       const covered = await covering;
       this.mark("cover");
@@ -2648,20 +2509,15 @@ export class AppSourceService {
       }
       phase = "kept";
       await this.journalPhase(cwd, "kept");
+      if (paths.some((file) => file.startsWith(LOCALE_CATALOG_PREFIX))) reloadMainCatalogs();
       this.options.log("app-source.applied", {
         files: paths.length,
+        mode: "ui-swap",
         renderer: outcome.mode,
         ...(outcome.mode === "reload" && outcome.reason ? { reason: outcome.reason } : {}),
       });
-      await this.recordApplied(cwd, from, to, meta?.applied, restartsRuntime(paths) ? "runtime" : "in-place");
-      if (restartsRuntime(paths)) {
-        void this.takeRuntimeChanges(
-          to,
-          paths.filter((file) => runtimeChange(file)),
-        );
-      }
+      await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
       this.queue = this.queue.then(() => this.proveRunningVersion(cwd, "in-place update"));
-      if (outcome.mode === "swap" && outcome.swaps >= SWAPS_BEFORE_RELOAD) this.reloadWhenAway();
       await settled(false);
     } catch (error) {
       this.options.log("app-source.apply-stopped", { phase, message: errorMessage(error) });
@@ -2674,10 +2530,16 @@ export class AppSourceService {
       }
       throw error;
     } finally {
-      if (pausesWatcher && phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
+      if (restart && phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
     }
   }
 
+  /** Builds the runtime worker's bytecode for the checkout now at `to`, with the bun its next start runs on. */
+  private async buildRuntimeBytecodeFor(cwd: string, to: string): Promise<boolean> {
+    const bun = await nextVersionBun(cwd, to, null, this.options.log).catch(() => null);
+    if (!bun) return false;
+    return buildRuntimeBytecode(cwd, bun, this.options.log);
+  }
   private async recordApplied(cwd: string, from: string, to: string, facts: AppliedFacts | undefined, took: StellaUpdateTook) {
     const record = await this.describeApplied(cwd, from, to, facts, took);
     if (record) await this.writeApplied(record);
@@ -2851,7 +2713,7 @@ export class AppSourceService {
     await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", RETURNED_FROM_REF, head]);
     const knownGood = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${KNOWN_GOOD_REF}^{commit}`])).stdout.trim();
     if (knownGood === head) await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", KNOWN_GOOD_REF, proven]);
-    await this.refuseTakenBackAuto(cwd, { from: proven, to: head } as ApplySettleSpec).catch((error: unknown) =>
+    await this.refuseTakenBackAuto(cwd, { from: proven, to: head }).catch((error: unknown) =>
       this.options.log("app-source.rollback-auto-failed", { message: errorMessage(error) }),
     );
     const drafts = (await gitRaw(cwd, ["for-each-ref", "--format=%(refname:strip=2)", "--points-at", head, "refs/heads/draft/"])).stdout
@@ -2876,89 +2738,7 @@ export class AppSourceService {
     this.holdStateForRelaunch();
     this.options.relaunch();
   }
-  private async takeRuntimeChanges(to: string, paths: string[]) {
-    const started = Date.now();
-    const short = to.slice(0, 12);
-    const dataDir = this.options.stellaDataDir;
-    const running = () => {
-      this.options.log("app-source.runtime-running", { to: short, ms: Date.now() - started });
-      if (dataDir) void markStellaUpdateRuntime(dataDir, to, "running").catch(() => undefined);
-    };
-    const restarted = this.options.runtimeRestarted?.(RUNTIME_RESTART_WATCH_MS) ?? null;
-    const restarting = (answer: unknown) => {
-      this.options.log("app-source.runtime-pending", { to: short });
-      const acknowledged = Boolean(answer && typeof answer === "object" && (answer as { now?: unknown }).now === true);
-      if (!acknowledged && this.options.restartRuntimeWorker) {
-        this.options.log("app-source.runtime-restart-asked", { to: short, why: "runtime-without-now" });
-        void this.options.restartRuntimeWorker().catch((error: unknown) =>
-          this.options.log("app-source.runtime-restart-failed", { to: short, message: errorMessage(error) }),
-        );
-      }
-      if (!restarted) return;
-      void restarted.then((back) => {
-        if (back) running();
-        else this.options.log("app-source.runtime-still-pending", { to: short, ms: Date.now() - started });
-      });
-    };
-    const restartNow = async () => restarting(await Promise.resolve(this.options.requestRuntimeRestart({ now: true })).catch(() => null));
-    try {
-      const result = paths.length > 0 ? await this.options.applyRuntimeChanges?.(paths, { now: true }) : undefined;
-      if (!result) return await restartNow();
-      this.options.log("app-source.runtime-applied", {
-        mode: result.mode,
-        ...(result.reason ? { reason: result.reason } : {}),
-      });
-      if (result.mode === "restart") restarting(result);
-      else running();
-    } catch (error) {
-      this.options.log("app-source.runtime-apply-failed", { message: errorMessage(error) });
-      await restartNow();
-    }
-  }
-
-  async commitAfterHandover(spec: ApplySettleSpec | null): Promise<void> {
-    try {
-      if (spec) await this.finishHotSwappedApply(spec);
-    } catch {
-      // Logged by finishHotSwappedApply. The move stays kept (`acceptedMove`); the next action or the safety poll
-      // writes what is still owed.
-    } finally {
-      this.handoverPending = false;
-    }
-    this.start({ skipLaunchSettle: true });
-    void this.refresh();
-  }
-
-  async commitRollbackAfterHandover(spec: ApplySettleSpec | null, reason: string): Promise<void> {
-    this.handoverPending = false;
-    const cwd = this.options.stellaAppDir;
-    this.options.log("app-source.host-swap-taken-back", {
-      from: spec?.from.slice(0, 12) ?? "unknown",
-      to: spec?.to.slice(0, 12) ?? "unknown",
-      reason: reason.slice(0, 400),
-    });
-    await this.refuseTakenBackAuto(cwd, spec).catch((error: unknown) =>
-      this.options.log("app-source.rollback-auto-failed", { message: errorMessage(error) }),
-    );
-    await Promise.resolve(this.options.afterApply?.(cwd)).catch((error: unknown) =>
-      this.options.log("app-source.rollback-sign-failed", { message: errorMessage(error) }),
-    );
-    if (spec?.receipt?.draftTip) {
-      await this.rememberRejection(cwd, spec.receipt.draftTip, "stoppedRunning").catch((error: unknown) =>
-        this.options.log("app-source.rollback-rejection-failed", { message: errorMessage(error) }),
-      );
-      if (spec.receipt.draft) {
-        await this.tellItsTask(cwd, spec.receipt.draft, spec.receipt.draftTip, reason).catch((error: unknown) =>
-          this.options.log("app-source.rollback-notify-failed", { message: errorMessage(error) }),
-        );
-      }
-    }
-    await this.forgetRefusal(cwd);
-    this.start({ skipLaunchSettle: true });
-    void this.refresh();
-  }
-
-  private async refuseTakenBackAuto(cwd: string, spec: ApplySettleSpec | null) {
+  private async refuseTakenBackAuto(cwd: string, spec: { from: string; to: string; wanted?: unknown } | null) {
     if (!spec) return;
     const named = spec.wanted as Partial<Wanted> | undefined;
     const versions = new Set<string>();
@@ -2988,81 +2768,6 @@ export class AppSourceService {
     for (const version of versions) this.options.onUpdateFailed?.(version, "taken_back");
   }
 
-  async finishHotSwappedApply(spec: ApplySettleSpec): Promise<void> {
-    const cwd = this.options.stellaAppDir;
-    this.acceptedMove = { from: spec.from, to: spec.to };
-    if (spec.applied) await this.writeApplied(spec.applied as StellaUpdateRecord);
-    try {
-      await this.journalPhase(cwd, "kept").catch((error: unknown) =>
-        this.options.log("app-source.kept-write-failed", { to: spec.to.slice(0, 12), message: errorMessage(error) }),
-      );
-      if (spec.hasDepChanges) await this.dischargeDeps(cwd, "kept");
-      const written = await this.settleReceipt(cwd, spec.from, spec.to, spec.receipt);
-      if (spec.receipt?.draft) {
-        await this.shareTaskMerge(spec.receipt.draft, spec.to).catch((error: unknown) =>
-          this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-        );
-        if (isUpdateDraft(spec.receipt.draft)) {
-          await this.noteVersionIn(cwd, spec.to).catch((error: unknown) =>
-            this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-          );
-        }
-      }
-      if (spec.wanted) {
-        await this.noteArrived(spec.wanted as Wanted, spec.to).catch((error: unknown) =>
-          this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-        );
-      }
-      if (spec.undo) {
-        const { sha, revert, seenArrived } = spec.undo;
-        const change = await this.changeOf(cwd, sha);
-        if (change) await this.writeChange(cwd, revert, change.agentId, !change.undone);
-        await this.saveIntent((intent) => {
-          const arrived = intent.arrived;
-          if (
-            !arrived ||
-            !seenArrived ||
-            arrived.at !== seenArrived.at ||
-            arrived.sha !== seenArrived.sha ||
-            arrived.revert !== seenArrived.revert
-          ) {
-            return;
-          }
-          // Undo and its Update are pressed in Notifications: neither brings a release toast back.
-          if (arrived.sha === sha && arrived.revert === undefined) {
-            arrived.revert = revert;
-            arrived.relaunched = false;
-          } else if (arrived.revert === sha) {
-            arrived.sha = revert;
-            delete arrived.revert;
-            arrived.relaunched = false;
-          }
-        });
-      }
-      if (written) await this.endApply(cwd);
-      if (spec.receipt?.draftTip) {
-        await this.forgetRejection(cwd, spec.receipt.draftTip).catch(() => undefined);
-      }
-      this.options.log("app-source.applied", {
-        files: spec.paths.length,
-        mode: "host-swap",
-        deps: spec.hasDepChanges,
-        ui: spec.hasUiChanges,
-      });
-      if (spec.hasRuntimeChanges || spec.hasDepChanges) {
-        void this.takeRuntimeChanges(
-          spec.to,
-          spec.hasDepChanges ? [] : spec.paths.filter((file) => runtimeChange(file)),
-        );
-      }
-      this.pushToFork();
-      void this.refresh();
-    } catch (error) {
-      this.options.log("app-source.hot-swap-settle-failed", { message: errorMessage(error) });
-      throw error;
-    }
-  }
-
   private async rollBack(
     cwd: string,
     from: string,
@@ -3082,7 +2787,7 @@ export class AppSourceService {
     let renderer: string | undefined;
     if (phase === "swapping") {
       renderer = await Promise.resolve()
-        .then(() => this.options.applyRendererChanges(paths, { reload: true }))
+        .then(() => this.options.applyRendererChanges(paths))
         .then((outcome) => outcome?.mode ?? "none", errorMessage);
     }
     this.options.log("app-source.apply-rolled-back", {
@@ -3096,7 +2801,6 @@ export class AppSourceService {
   }
 
   private async restoreCheckout(cwd: string, from: string, to: string, why: string, dirty: Set<string>): Promise<string | null> {
-    this.assertLive(`put the checkout back to ${from.slice(0, 12)} (${why})`);
     await this.logRestore("restore", cwd, from, to, why);
     const { left, kept } = await checkoutMove.restoreCheckout(this.gitIn(cwd), from, to, dirty);
     if (kept.length > 0) this.options.log("app-source.move-kept-edits", { files: kept.slice(0, 10), count: kept.length });
@@ -3115,7 +2819,6 @@ export class AppSourceService {
         to,
         why,
         ...(install ? { install: () => this.install(cwd) } : {}),
-        live: (what) => this.assertLive(what),
         log: (event, fields) => this.options.log(`app-source.${event}`, fields),
       });
     } finally {
@@ -3167,12 +2870,7 @@ export class AppSourceService {
       throw new TakeBackIncomplete(from, to, left);
     }
     await this.options.afterApply?.(cwd);
-    let restored = (await this.options.applyRendererChanges(paths, { reload: failure.reloaded })) ?? {
-      mode: "none" as const,
-    };
-    if (restored.mode === "failed" && !restored.reloaded) {
-      restored = (await this.options.applyRendererChanges(paths, { reload: true })) ?? restored;
-    }
+    const restored = (await this.options.applyRendererChanges(paths)) ?? { mode: "none" as const };
     this.options.log("app-source.renderer-rejected", {
       to: to.slice(0, 12),
       error: failure.error,
@@ -3201,37 +2899,6 @@ export class AppSourceService {
           .catch(() => false)
       : false;
     this.options.log("app-source.rejection-sent", { draft: name, told: told === true });
-  }
-
-  private reloadWhenAway() {
-    if (this.reloadTimer || this.disposed) return;
-    const away = async () => !this.busy && (await this.judgeMoment(true).catch(() => null))?.moment != null;
-    let judging = false;
-    const timer = setInterval(async () => {
-      if (this.busy || judging) return;
-      judging = true;
-      const now = await away().finally(() => (judging = false));
-      if (!now || this.disposed || this.reloadTimer !== timer) return;
-      clearInterval(timer);
-      this.reloadTimer = null;
-      this.queue = this.queue.then(async () => {
-        if (this.disposed) return;
-        if (!(await away())) {
-          this.reloadWhenAway();
-          return;
-        }
-        const covered = (await this.options.coverRenderer?.()) ?? null;
-        const reload = async () => {
-          const outcome = await this.options.applyRendererChanges([], { reload: true });
-          this.options.log("app-source.renderer-refreshed", { outcome: outcome?.mode ?? "none" });
-        };
-        await (covered ? covered.reveal(reload) : reload()).catch((error: unknown) =>
-          this.options.log("app-source.renderer-refresh-failed", { message: errorMessage(error) }),
-        );
-      });
-    }, RELOAD_WHEN_AWAY_POLL_MS);
-    timer.unref?.();
-    this.reloadTimer = timer;
   }
 
   private autoCandidates(): AutoCandidate[] {
@@ -3351,7 +3018,6 @@ export class AppSourceService {
     checkedInPlace = false,
   ) {
     this.refuseInCheckout();
-    this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
     await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
     await this.setStraysAside(cwd);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
@@ -3422,7 +3088,6 @@ export class AppSourceService {
     dirty: Set<string>,
     why: string,
   ): Promise<string | null> {
-    this.assertLive(`put a torn move back to ${from.slice(0, 12)} (${why})`);
     await this.logRestore("torn-move", cwd, from, to, why);
     const { left, kept } = await checkoutMove.restoreTornMove(this.gitIn(cwd), cwd, from, to, dirty);
     if (kept.length > 0) this.options.log("app-source.move-kept-edits", { files: kept.slice(0, 10), count: kept.length });
@@ -3443,7 +3108,6 @@ export class AppSourceService {
   }
 
   private async writeApplyJournal(cwd: string, journal: ApplyJournal | null) {
-    this.assertLive("write the apply journal");
     const commonDir = await this.commonDir(cwd);
     this.applyGen += 1;
     this.applyJournal = journal;
@@ -3451,12 +3115,10 @@ export class AppSourceService {
   }
 
   private async beginApply(cwd: string, journal: ApplyJournal) {
-    this.acceptedMove = null;
     await this.writeApplyJournal(cwd, journal);
   }
 
   private async refuseMove(cwd: string, from: string, to: string, why: string) {
-    this.assertLive("record a refused change");
     this.applyGen += 1;
     this.applyJournal = undefined;
     await checkoutMove.refuseMove(await this.commonDir(cwd), from, to, why);
@@ -3479,7 +3141,7 @@ export class AppSourceService {
     if (!refusal || (await git(cwd, ["rev-parse", "HEAD"])) === refusal.to) return;
     const receipt = validReceipt(refusal.receipt);
     this.options.log("app-source.refusal-settled", { from: refusal.from.slice(0, 12), to: refusal.to.slice(0, 12) });
-    await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to } as ApplySettleSpec);
+    await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to });
     if (receipt?.draftTip) {
       await this.rememberRejection(cwd, receipt.draftTip, "stoppedRunning");
       if (receipt.draft) await this.tellItsTask(cwd, receipt.draft, receipt.draftTip, refusal.why);
@@ -3589,7 +3251,6 @@ export class AppSourceService {
   }
 
   private async armDeps(cwd: string, repair: Omit<DepsRepair, "at">) {
-    this.assertLive("record the packages an apply may leave owed");
     await checkoutMove.oweDeps(await this.ownGitDir(cwd), repair);
     this.depsOwed = true;
     this.applyGen += 1;
@@ -3609,7 +3270,6 @@ export class AppSourceService {
     const startedAt = Date.now();
     const result = await checkoutMove
       .repairDeps(this.gitIn(cwd), await this.ownGitDir(cwd), () => {
-        this.assertLive(`install the packages a put-back owes (${why})`);
         return this.install(cwd);
       })
       .catch((error: unknown): checkoutMove.DepsRepairResult => ({ ok: false, reason: errorMessage(error) }));
@@ -3634,7 +3294,6 @@ export class AppSourceService {
   }
 
   private async settleApply(cwd: string, launch: boolean) {
-    this.assertLive("settle an unfinished apply");
     this.applyJournal = undefined;
     const journal = await this.readApplyJournal(cwd);
     const checks = await this.readPendingChecks(cwd);
@@ -3650,9 +3309,8 @@ export class AppSourceService {
     if (!journal) return this.repairDeps(cwd, launch ? "launch" : "settle");
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const { from, to, phase } = journal;
-    const accepted = this.acceptedMove?.from === from && this.acceptedMove.to === to && head === to;
     const refused = phase !== "kept" && head === to && (await this.movesRefused(cwd, from, to));
-    if (phase === "kept" || (head === to && (launch || accepted) && phase !== "taking-back" && !refused)) {
+    if (phase === "kept" || (head === to && launch && phase !== "taking-back" && !refused)) {
       const written = head === to ? await this.settleReceipt(cwd, from, to, journal.receipt) : true;
       if (written) await this.endApply(cwd);
       this.options.log("app-source.apply-settled", {
@@ -3687,7 +3345,7 @@ export class AppSourceService {
         const paths = (await git(cwd, ["diff", "--name-only", from, to])).split("\n").filter(Boolean);
         if (!launch && paths.length > 0) {
           await Promise.resolve()
-            .then(() => this.options.applyRendererChanges(paths, { reload: true }))
+            .then(() => this.options.applyRendererChanges(paths))
             .catch((error: unknown) =>
               this.options.log("app-source.renderer-refresh-failed", { message: errorMessage(error) }),
             );
@@ -3916,7 +3574,7 @@ export class AppSourceService {
   }
 
   refresh(): Promise<void> {
-    if (this.disposed || this.busy || this.handoverPending) return Promise.resolve();
+    if (this.disposed || this.busy) return Promise.resolve();
     if (this.refreshing) {
       this.refreshAgain = true;
       return this.refreshing;
@@ -4328,10 +3986,6 @@ export class AppSourceService {
   }
 
   private async saveIntent(change: (intent: UpdateIntent) => void | boolean) {
-    if (this.replaced) {
-      console.error("[app-source] refused to save the update intent: this host generation was replaced");
-      return false;
-    }
     const commonDir = await this.commonDir(this.options.stellaAppDir);
     const write = this.intentWrites.then(async () => {
       const next = structuredClone(await this.loadIntent());
@@ -5159,7 +4813,6 @@ export class AppSourceService {
     const journal = this.applyJournal;
     return (
       !this.disposed &&
-      !this.handoverPending &&
       !this.busy &&
       this.depsOwed !== true &&
       (journal === null || journal?.phase === "kept")

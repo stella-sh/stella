@@ -13,7 +13,7 @@ import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
 import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
-import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
+import { hostDialogs, viewsHostVault } from "../../host/kernel/platform-vault.ts";
 import { createSystemIdle } from "../../host/platform/system-idle.ts";
 import { createUserOccupied } from "../../host/platform/user-occupied.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
@@ -541,8 +541,6 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         const appSourceService = new AppSourceService({
             stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
-            handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
-            swappedIn: Boolean(state.handover),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
                 if (next.waiting.some((offer) => offer.kind === "draft" && !offer.stale) ||
@@ -554,13 +552,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            requestRuntimeRestart: (options) => state.stellaHostRunner?.requestRuntimeRestart(options),
-            applyRuntimeChanges: (paths, options) => state.stellaHostRunner?.applyRuntimeChanges(paths, options),
-            restartRuntimeWorker: async () => (await state.stellaHostRunner?.restartRuntimeWorker()) ?? false,
-            runtimeRestarted: (timeoutMs) => state.stellaHostRunner?.runtimeRestarted(timeoutMs) ?? Promise.resolve(false),
-            applyRendererChanges: (paths, options) => state.rendererSource?.applyChanges(paths, options),
-            freshUiBuilder: () => state.rendererSource?.freshBuilder?.(),
-            swapHostMain: (req) => hostSwapHooks.swapHostMain(req),
+            applyRendererChanges: (paths) => state.rendererSource?.applyChanges(paths),
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
                 if (!stellaWindowFocused()) return null;

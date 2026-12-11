@@ -7,7 +7,6 @@ import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   buildOnScratch,
   checkMergedUpdate,
-  stageAndClassifyDependencies,
   warmDependencies,
   type GateResult,
   engineRunsNextBoot,
@@ -72,8 +71,6 @@ export type PreparedUpdate = {
   /** The check started this version's runtime (checkRuntimeStarts) and it came up. */
   runtimeChecked?: boolean;
   bootBundles?: string;
-  depsPureJs?: boolean;
-  depsReason?: string;
   dir: string;
   job: string;
   tree: string | null;
@@ -1074,109 +1071,46 @@ export class UpdatePreparer {
     const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
     const install = cls.hasDeps;
     const runsCandidateBuild = job.ref.startsWith(UPSTREAM_REF_PREFIX);
-    const needsHostBuild = runsCandidateBuild && (cls.mode === "restart" || cls.mode === "host-swap");
+    // A version that restarts Stella is built ahead with its own packages, and the boot bundles of that build are kept,
+    // so the restart boots from them (scratch build → adoptBootBundles) instead of building on first start.
+    const needsHostBuild = runsCandidateBuild && cls.mode === "restart";
     const checked =
       runsCandidateBuild &&
       (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
-    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
+    const warmsPackages = install && !checked && !needsHostBuild;
+    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(warmsPackages ? (["download"] as const) : [])]);
     let gate: GateResult | null = null;
     let bundles = false;
     let bootBundles: string | undefined;
-    let depsPureJs: boolean | undefined;
-    let depsReason: string | undefined;
 
-    if (install && cls.mode === "host-swap") {
-      steps.enter("download");
-      track("stage_deps");
-      const staged = await stageAndClassifyDependencies({
-        cwd,
-        to,
-        scratch: `${scratch}-deps`,
-        targets: cls.depTargets,
-        allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
-        log: this.log,
-        background: true,
-        signal,
-      });
-      if (!staged.ok) {
-        gate = { ok: false, output: staged.output };
-      } else if (!staged.pureJs) {
-        depsPureJs = false;
-        depsReason = staged.reason;
-        if (checked) {
-          steps.enter("check");
-          track("check");
-          gate = await checkMergedUpdate(cwd, to, scratch, this.log, options);
-          bundles = gate.ok;
-        }
-      } else if (!needsHostBuild) {
-        depsPureJs = true;
-        await staged.cleanup();
-      } else {
-        depsPureJs = true;
-        try {
-          steps.enter("check");
-          track(checked ? "check" : "build");
-          if (checked) {
-            gate = await checkMergedUpdate(cwd, to, scratch, this.log, {
-              ...options,
-              nodeModulesSource: staged.stagedDir,
-            });
-            bundles = gate.ok;
-          } else {
-            const built = await buildOnScratch({
-              cwd,
-              commit: to,
-              scratch,
-              nodeModulesSource: staged.stagedDir,
-              ...options,
-            });
-            bundles = built.ok;
-            if (!built.ok) gate = { ok: false, output: built.output };
-          }
-        } finally {
-          await staged.cleanup();
-        }
-      }
-    } else {
-      if (needsHostBuild && cls.mode === "restart") track("bun");
-      const nextBun = needsHostBuild && cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
-      const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
-        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
-        : undefined;
-      const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
-      if (checked) {
-        steps.enter("check");
-        track("check");
-        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles, warmUnits });
-        bundles = needsHostBuild && !install && gate.ok;
-        if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
-      } else if (needsHostBuild && !install) {
-        steps.enter("check");
-        track("build");
-        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles, warmUnits });
-        bundles = built.ok;
-        if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
+    if (needsHostBuild) track("bun");
+    const nextBun = needsHostBuild && !hostRunsInEngine() ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
+    const keepBootBundles: KeepBootBundles | undefined = nextBun
+      ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
+      : undefined;
+    const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
+    if (checked) {
+      steps.enter("check");
+      track("check");
+      gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, files: paths, keepBootBundles, warmUnits });
+      bundles = needsHostBuild && gate.ok;
+      if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
+    } else if (needsHostBuild) {
+      steps.enter("check");
+      track(install ? "install" : "build");
+      const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, installPackages: install, keepBootBundles, warmUnits });
+      bundles = built.ok;
+      if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
+      if (!built.ok) {
+        this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
         // A clean install doesn't keep a version its own build refused (the S1 class: building the next version
         // against this install's packages): the run fails here and the next one takes the release's signed bundle.
-        if (!built.ok && job.clean && !signal.aborted) throw new PrepareStepError("build", built.output.slice(-2_000));
+        if (job.clean && !signal.aborted) throw new PrepareStepError(install ? "install" : "build", built.output.slice(-2_000));
       }
-      if (install && (gate?.ok ?? true)) {
-        steps.enter("download");
-        track("install");
-        if (keepBootBundles) {
-          const built = await buildOnScratch({ cwd, commit: to, scratch, installPackages: true, ...options, keepBootBundles });
-          if (built.ok) {
-            bundles = needsHostBuild;
-            if (built.bootBundles) bootBundles = built.bootBundles;
-          } else {
-            this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
-            if (job.clean && !signal.aborted) throw new PrepareStepError("install", built.output.slice(-2_000));
-          }
-        } else {
-          await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
-        }
-      }
+    } else if (warmsPackages) {
+      steps.enter("download");
+      track("install");
+      await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
     }
     if (signal.aborted) throw new Error("Stopped.");
     track("record");
@@ -1189,8 +1123,6 @@ export class UpdatePreparer {
       how: "local",
       ...(gate?.ok && gate.runtimeChecked ? { runtimeChecked: true } : {}),
       ...(bootBundles ? { bootBundles } : {}),
-      ...(depsPureJs !== undefined ? { depsPureJs } : {}),
-      ...(depsReason ? { depsReason } : {}),
       ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
     });
     this.log("app-source.prepared", {

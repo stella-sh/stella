@@ -171,6 +171,22 @@ export const onMainLocaleChanged = (
   };
 };
 
+/**
+ * Reads the catalogs from disk again: an in-place interface update can change them under a running main (they live in
+ * the interface's folder), and main's notifications, menus and tray should say what the swapped window says. Locale
+ * listeners run so what main already built in words is rebuilt.
+ */
+export const reloadMainCatalogs = (): void => {
+  catalogCache.clear();
+  for (const listener of localeListeners) {
+    try {
+      listener(activeLocale);
+    } catch (error) {
+      console.warn("[i18n] Locale listener failed:", (error as Error).message);
+    }
+  }
+};
+
 export const setMainLocale = (candidate: string | null | undefined): void => {
   const next = isSupportedLocale(candidate) ? candidate : DEFAULT_LOCALE;
   if (next === activeLocale) return;
