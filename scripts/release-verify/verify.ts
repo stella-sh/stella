@@ -305,14 +305,14 @@ async function takeCandidate(run: LegRun, inst: Install, s: Served, c: Candidate
   return { from, readyFrom: offsetOfLast(inst, from, /relaunch requested|asked to be started again \(exit 75\)/) ?? from };
 }
 
-/** Byte offset in the launcher log of the last line after `from` matching `re`. */
-function offsetOfLast(inst: Install, from: number, re: RegExp): number | undefined {
+/** Byte offset in the launcher log of the last line after `from` matching `re` (of its end with `after`). */
+function offsetOfLast(inst: Install, from: number, re: RegExp, after = false): number | undefined {
   const text = inst.logSince(from);
   const lines = text.split("\n");
   let at: number | undefined;
   let pos = 0;
   for (const line of lines) {
-    if (re.test(line)) at = from + Buffer.byteLength(text.slice(0, pos));
+    if (re.test(line)) at = from + Buffer.byteLength(text.slice(0, after ? pos + line.length + 1 : pos));
     pos += line.length + 1;
   }
   return at;
@@ -721,16 +721,22 @@ async function launcherPublish(run: LegRun, inst: Install, launcher: string, lab
   const staged = await inst.waitLog(new RegExp(`update: (verified ${version}|${version} (is )?staged|staged ${version})`), 5 * 60_000, from, [/update: .*(refus|isn't|doesn't verify|invalid)/]);
   if (!staged.ok) run.fail(`${label}: launcher ${before} takes ${version}`, staged.why ?? "");
   run.pass(`${label}: launcher ${before} downloads and verifies ${version}`, staged.line!.slice(25, 160));
-  await bootAndTurn(run, inst, `${label}: Stella while ${version} is staged`, `Reply with exactly the word ok and nothing else. (rv-${label}-s)`, { from });
-  await inst.stop();
-  from = inst.logSize();
   const t0 = Date.now();
-  inst.start(env);
-  const handed = await inst.waitLog(new RegExp(`${version} is the installed launcher|becomes the installed launcher`), 5 * 60_000, from, [/failed its trial|trial: .*refus/]);
+  await bootAndTurn(run, inst, `${label}: Stella while ${version} is staged`, `Reply with exactly the word ok and nothing else. (rv-${label}-s)`, { from });
+  // A launcher that puts what it staged on --trial in the same start (C 302 does) hands over in this start already;
+  // one that stages only hands over in the next.
+  const handover = new RegExp(`${version} is the installed launcher|becomes the installed launcher`);
+  const sameStart = inst.logSince(from).split("\n").some((l) => handover.test(l));
+  if (!sameStart) {
+    await inst.stop();
+    from = inst.logSize();
+    inst.start(env);
+  }
+  const handed = await inst.waitLog(handover, 5 * 60_000, from, [/failed its trial|trial: .*refus/]);
   if (!handed.ok) run.fail(`${label}: --trial handover to ${version}`, `${handed.why}; ${inst.logSince(from).split("\n").filter((l) => /update:|trial/.test(l)).slice(-4).join(" | ")}`);
   const lines = inst.logSince(from).split("\n").filter((l) => /update: (trying|.* is on trial|Stella is ready|the launcher that started)|rust supervisor|slots: /.test(l));
   writeFileSync(path.join(run.dir, `${label}-handover.txt`), inst.logSince(from));
-  run.pass(`${label}: --trial handover ${before} → ${version}`, `${((Date.now() - t0) / 1000).toFixed(1)}s: ${lines.map((l) => l.slice(25, 140)).join(" | ")}`);
+  run.pass(`${label}: --trial handover ${before} → ${version}`, `${sameStart ? "in the start that staged it" : "at the next start"}, ${((Date.now() - t0) / 1000).toFixed(1)}s: ${lines.map((l) => l.slice(25, 140)).join(" | ")}`);
   const trial = (() => { try { return JSON.parse(readFileSync(path.join(inst.root, "launcher-trial.json"), "utf8")) as { refused?: number }; } catch { return null; } })();
   const installed = await waitFor(() => launcherVersion(inst.installedLauncher) === version, 60_000);
   run.check(installed && (trial?.refused ?? 0) === 0, `${label}: ${version} is the installed launcher`, `bin/stella-launcher --version = ${version}, launcher-trial.json refused ${trial?.refused ?? 0}`, `bin/stella-launcher --version = ${launcherVersion(inst.installedLauncher)}, launcher-trial.json ${JSON.stringify(trial)}`);
@@ -957,7 +963,8 @@ console.log(JSON.stringify({ slots: st, customized: k.customized, reason: k.reas
     const s2 = inst.slots()!;
     run.check(/rung 1/.test(ladder.join("\n")) && /rung 2/.test(ladder.join("\n")) && s2.customFallbackFrom === draft && s2.activePath === `releases/${c.commit}`, "fallback to the clean release", `${ladder.filter((x) => /rung/.test(x)).map((x) => x.slice(25, 170)).join(" | ")}; slots.json mode slot, customFallbackFrom ${s2.customFallbackFrom?.slice(0, 12)}`, `slots.json ${JSON.stringify(s2)}; ${ladder.join(" | ").slice(0, 400)}`);
     run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/heads/draft/rv-broken-start"]).stdout.trim() === draft && inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === draft, "the draft is kept", `refs/heads/draft/rv-broken-start and refs/stella/returned-from = ${draft.slice(0, 12)}`);
-    const readyFrom = offsetOfLast(inst, from, /recovery: rung 2/) ?? from;
+    // From the end of the rung 2 line: the start it announces is what should be ready, and its own "recovery:" is no failure.
+    const readyFrom = offsetOfLast(inst, from, /recovery: rung 2/, true) ?? from;
     await bootAndTurn(run, inst, "clean release after the fallback", "Reply with exactly the word ok and nothing else. (rv-d2)", { from: readyFrom });
     run.kept(await inst.shows("rv-d1"), "after the fallback: chat kept", "the conversation from before the draft is open");
     return finish(run, inst);
@@ -1059,6 +1066,9 @@ try {
   mkdirSync(path.join(WORK, "files"), { recursive: true });
   if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
+    // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
+    // installs start on the launcher it names and see a launcher release only when it publishes one.
+    rmSync(path.join(standin.files, "launcher", "stable"), { recursive: true, force: true });
     if (leg === "fresh") await legFresh(candidate, launcher);
     if (leg === "jump") await legJump(candidate, launcher, list);
     if (leg === "rollback") await legRollback(candidate, launcher, list);
