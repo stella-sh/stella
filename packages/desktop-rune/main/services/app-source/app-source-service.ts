@@ -3989,6 +3989,11 @@ export class AppSourceService {
         ...(byItself ? { byItself: true as const } : {}),
       });
     }
+    // On the plain path the channel's finished release, once staged, is the version waiting: its row's Update puts it in
+    // (applyUpstream), which matters most where it holds its restart for the open window (Linux) until someone does.
+    if (!versionTip && !updateDraft && plainOffered?.staged && !plainOffered.preparing) {
+      offered.push({ kind: "version", key: `version:${plainOffered.commit}`, adding: false });
+    }
     this.readyMergeDrafts = new Set(
       readyShown.filter((draft) => isRemoteMergeDraft(draft.name)).map((draft) => draft.name),
     );

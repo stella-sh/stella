@@ -798,12 +798,14 @@ async function killTwice(run: LegRun, inst: Install, from: number, label: string
 }
 
 /** A plain automatic update the running #105 takes by itself: waits for slots.json to name `commit`. Taps the Update
- *  button only if the app is still waiting for its moment after 4 minutes (a headless window is never "unfocused"). */
+ *  button once the app holds the restart for the open window (Linux, as the person would), or if it is still waiting
+ *  for its moment after 4 minutes (a headless window is never "unfocused"). */
 async function waitPlain(run: LegRun, inst: Install, commit: string, label: string) {
   const t0 = Date.now();
   let tapped = "";
+  const held = () => appLogLines(inst, /app-source\.update-waiting .*waitingOn=window/, 20).some((l) => timeOf(l) >= t0);
   const ok = await waitFor(() => {
-    if (!tapped && Date.now() - t0 > 4 * 60_000) {
+    if (!tapped && (Date.now() - t0 > 4 * 60_000 || held())) {
       void inst.els().then((e) => {
         const b = e.find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
         if (b && !tapped) { tapped = b.label!; void inst.post("/control/input", { events: [{ type: "tap", key: b.key }] }); }
