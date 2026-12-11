@@ -6604,6 +6604,7 @@ public:
         });
         threads_.emplace_back([this]() {
             WaitForSingleObject(process_, INFINITE);
+            endLeftHosts();
             WaitForSingleObject(channelDone_, 1000);
             DWORD code = 0;
             GetExitCodeProcess(process_, &code);
@@ -6654,6 +6655,7 @@ public:
                 return TRUE;
             },
             (LPARAM)pid_);
+        holdHosts();
         HANDLE process = nullptr;
         DuplicateHandle(GetCurrentProcess(), process_, GetCurrentProcess(), &process, 0, FALSE, DUPLICATE_SAME_ACCESS);
         std::thread([process]() {
@@ -6662,7 +6664,10 @@ public:
         }).detach();
     }
 
-    void forceKill() { TerminateProcess(process_, 1); }
+    void forceKill() {
+        holdHosts();
+        TerminateProcess(process_, 1);
+    }
     DWORD pid() const { return pid_; }
 
     // What Stella's host last wrote to its status file (main/launcher-client.ts): its furthest startup phase and
@@ -6700,6 +6705,60 @@ private:
     bool connected_ = false, exited_ = false;
     int accepted_ = 0, refused_ = 0;
     string lastRefused_;
+    std::mutex hostsLock_;
+    vector<HANDLE> hosts_;
+
+    // Stella's host under the engine (the shapes engineHost accepts) doesn't end with the engine. One Stella ends is
+    // held here and ended after the engine, so it can't keep the single-instance lock from the next start.
+    void holdHosts() {
+        if (!engine_) return;
+        std::lock_guard<std::mutex> lock(hostsLock_);
+        if (!hosts_.empty()) return;
+        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) return;
+        vector<std::pair<DWORD, DWORD>> all;
+        PROCESSENTRY32W entry;
+        ZeroMemory(&entry, sizeof(entry));
+        entry.dwSize = sizeof(entry);
+        for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+            all.push_back({entry.th32ProcessID, entry.th32ParentProcessID});
+        CloseHandle(snapshot);
+        ULONGLONG engineAt = processStartTime(process_);
+        for (auto &child : all) {
+            if (child.second != pid_) continue;
+            HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, child.first);
+            if (!h) continue;
+            ULONGLONG at = processStartTime(h);
+            wstring image = processImage(h);
+            bool worker = isOneExecutableHost(image);
+            if (!engineAt || at < engineAt || (!worker && !isBunImage(image))) {
+                CloseHandle(h);
+                continue;
+            }
+            hosts_.push_back(h);
+            if (!worker) continue;
+            for (auto &grandchild : all) {
+                if (grandchild.second != child.first) continue;
+                HANDLE g = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, grandchild.first);
+                if (!g) continue;
+                if (processStartTime(g) >= at && isBunImage(processImage(g))) hosts_.push_back(g);
+                else CloseHandle(g);
+            }
+        }
+    }
+
+    void endLeftHosts() {
+        std::lock_guard<std::mutex> lock(hostsLock_);
+        for (HANDLE h : hosts_) {
+            if (WaitForSingleObject(h, 5000) == WAIT_TIMEOUT) {
+                LOG("supervisor: Stella's host (pid %lu) outlived the engine; ending it", GetProcessId(h));
+                TerminateProcess(h, 1);
+                WaitForSingleObject(h, 5000);
+            }
+            CloseHandle(h);
+        }
+        hosts_.clear();
+    }
     vector<std::thread> threads_;
 
     static void pruneStatusFiles() {
@@ -6815,7 +6874,7 @@ private:
             }
             DisconnectNamedPipe(pipe_);
             if (WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0 || WaitForSingleObject(process_, 0) == WAIT_OBJECT_0) break;
-            LOG("channel: Stella's host let go of the pipe while it still runs; waiting for it to connect again");
+            LOG("channel: Stella's host closed the pipe; listening for it again");
         }
         CloseHandle(event);
     }
