@@ -74,8 +74,8 @@ export type HtmlViewFrameProps = {
   title?: string;
   kind?: "view" | "app";
   insets?: HtmlViewInsets;
-  /** A picture of the view (a card or the tool's shot): drawn, never live, and never in a WebView. */
-  still?: boolean;
+  /** Never live. Only a dedicated offscreen window or a sandboxed web card can use a WebView for a still. */
+  still?: boolean | "webview";
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
   /** The page is on screen: painted by the engine, or written into the WebView. */
@@ -97,7 +97,7 @@ export type HtmlViewFrameProps = {
 export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
-  const native = !refused && nativeHtmlViews();
+  const native = still !== "webview" && !refused && nativeHtmlViews();
   const latest = useRef({ snapshot, theme, insets });
   latest.current = { snapshot, theme, insets };
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
@@ -298,7 +298,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       />
     );
   }
-  if (still) return null;
+  if (still === true) return null;
   return (
     <webview
       id={id}

@@ -9,9 +9,9 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import { HtmlViewPreview } from "./HtmlViewPreview";
 import type { ViewSnapshot } from "@stella/views/session";
-import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
+import { useOwnViewDriveOpener } from "./view-drive-access";
 
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
 const DESIGN_W = 400;
@@ -134,6 +134,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   useEffect(() => {
     setStill(current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
     setFailed(false);
+    setPage(null);
   }, [key, version]);
   useEffect(() => {
     if (!onScreen) return;
@@ -180,6 +181,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         if (snapshot.problem) setFailed(true);
         return;
       }
+      setPage(null);
       last = snapshot.tree;
       lastHash = snapshot.sourceHash ?? null;
       setStill(snapshot.tree);
@@ -199,22 +201,21 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
   const openDrive = useOwnViewDriveOpener(filePath);
+  const placeholder = (
+    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
+      <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={22} color={failed ? tk.c.textMuted : tk.c.border} />
+    </box>
+  );
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
-        {page && onScreen && nativeHtmlViews() ? (
-          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still drive={ownViewDrive(filePath)} />
-          </col>
+        {page && onScreen ? (
+          <HtmlViewPreview filePath={filePath} snapshot={page} title={title} theme={theme} width={DESIGN_W} height={DESIGN_H} scale={SCALE} fallback={placeholder} />
         ) : still ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
             <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openDrive} />
           </col>
-        ) : (
-          <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
-            <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={22} color={failed ? tk.c.textMuted : tk.c.border} />
-          </box>
-        )}
+        ) : placeholder}
         <box
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           role="button"
