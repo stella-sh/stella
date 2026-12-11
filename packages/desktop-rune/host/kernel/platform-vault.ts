@@ -150,6 +150,10 @@ export const launcherVault = {
   turnTimer: null as ReturnType<typeof setTimeout> | null,
   /** Set when startup failed for good (reportLauncherStartupFailed): the status file then says phase "failed". */
   startupError: null as string | null,
+  /** The Stella runtime came up (the host runner started): from then on an uncaught error in main no longer fails the start. */
+  runtimeStarted: false,
+  startupFaultWatchInstalled: false,
+  startupFaultTimer: null as ReturnType<typeof setTimeout> | null,
   exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),

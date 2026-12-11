@@ -401,7 +401,12 @@ export class ReleaseUpdater {
         this.options.log("app-source.plain-offer", { commit: found.commit.slice(0, 12), generation: found.generation, running: running?.slice(0, 12) ?? null, newer });
         this.options.onChange();
       }
-      if (newer) void this.prepare();
+      // A customized install takes releases through the custom path (merged onto its own changes), never a finished
+      // bundle, so the bundle isn't downloaded and unpacked only for the next prune to delete it.
+      if (newer) {
+        if (await this.plain()) void this.prepare();
+        else if (changed) this.options.log("app-source.plain-prepare-skipped", { commit: found.commit.slice(0, 12), why: "customized" });
+      }
     } catch (error) {
       const why = error instanceof PrebuiltReleaseError ? error.why : "unexpected";
       this.options.log("app-source.plain-check-failed", { why, message: errorText(error) });

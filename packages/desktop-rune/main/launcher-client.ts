@@ -3,6 +3,7 @@ import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platfor
 import { runAsKernel } from "../host/kernel/host-scope.ts";
 import { nativeClearTimeout, nativeSetTimeout } from "../host/kernel/native-timers.ts";
 import { openFdSocket } from "../host/platform/fd-socket.ts";
+import { thrownInUi } from "../host/services/renderer-errors.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { fstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import path from "node:path";
 import net from "node:net";
 import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import { hybridVerify } from "@stella/contracts/pq-hybrid";
+import { isPeerDisconnectError } from "@stella/node-shared/observability/error-fields";
 import { getMainLogger } from "./observability/main-logger.js";
 import { t } from "./services/i18n-service.js";
 
@@ -316,6 +318,8 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   if (!launcherVault.channel) openChannel();
   watchTurns();
 
+  watchStartupFaults();
+
   if (!launcherVault.windowReadyHookInstalled) {
     launcherVault.windowReadyHookInstalled = true;
     runAsKernel(() => {
@@ -376,6 +380,45 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
       });
     });
   }
+};
+
+/** How long the runtime gets to come up after main hit an uncaught error while starting, before the start is failed. */
+const STARTUP_FAULT_GRACE_MS = 8_000;
+
+/**
+ * An uncaught error in main before the Stella runtime is up (a UI or host build that can't resolve a module, a
+ * bootstrap step that throws outside its own error handling) leaves a painted window over a main that never finishes
+ * starting. Main keeps running after uncaught errors, and the window already said ready, so without this the
+ * supervisor would count the start as stable and promote it to known-good. If the runtime still isn't up a few
+ * seconds after such an error, the start is reported failed (status file phase "failed"), well inside the
+ * supervisor's stable window, and it recovers this start instead.
+ */
+const watchStartupFaults = () => {
+  if (launcherVault.startupFaultWatchInstalled) return;
+  launcherVault.startupFaultWatchInstalled = true;
+  const fault = (kind: string, error: unknown) => {
+    if (launcherVault.runtimeStarted || launcherVault.startupError || launcherVault.exiting) return;
+    if (isPeerDisconnectError(error) || thrownInUi(error)) return;
+    const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+    getMainLogger()?.process("startup.launcher-startup-fault", { kind, error: message.slice(0, 300), phase: launcherVault.phase });
+    if (launcherVault.startupFaultTimer) return;
+    launcherVault.startupFaultTimer = nativeSetTimeout(() => {
+      launcherVault.startupFaultTimer = null;
+      if (launcherVault.runtimeStarted || launcherVault.exiting) return;
+      reportLauncherStartupFailed(`Stella's main process failed while starting (${kind}): ${message}`);
+    }, STARTUP_FAULT_GRACE_MS);
+  };
+  runAsKernel(() => {
+    process.on("uncaughtException", (error) => fault("uncaught exception", error));
+    process.on("unhandledRejection", (reason) => fault("unhandled rejection", reason));
+  });
+};
+
+/** The Stella runtime is up: a later uncaught error in main is logged and survived, as always, not a failed start. */
+export const reportRuntimeStarted = () => {
+  launcherVault.runtimeStarted = true;
+  if (launcherVault.startupFaultTimer) nativeClearTimeout(launcherVault.startupFaultTimer);
+  launcherVault.startupFaultTimer = null;
 };
 
 export const reportWindowPresented = (window: BrowserWindow | null | undefined) => {

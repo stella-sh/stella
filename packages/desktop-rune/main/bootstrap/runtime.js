@@ -5,7 +5,7 @@ import {} from "./context.js";
 import { createBootstrapInitialWindows, launchBootstrapAppShell, prepareBootstrapAppShell, } from "./app-shell.js";
 import { createManagedResource } from "../managed-resource.js";
 import { getMainLogger } from "../observability/main-logger.js";
-import { reportLauncherStartupFailed } from "../launcher-client.js";
+import { reportLauncherStartupFailed, reportRuntimeStarted } from "../launcher-client.js";
 const BACKGROUND_RUNTIME_RETRY_DELAY_MS = 2_000;
 /** Host runner starts that fail in a row before the launcher is told startup failed for good (about 6 s of retries). */
 const RUNTIME_FAILURES_BEFORE_REPORT = 3;
@@ -33,6 +33,7 @@ export const initializeBootstrapApplication = async (context) => {
         start: async () => {
             await initializeStellaHostRunner(context);
             runtimeFailures = 0;
+            reportRuntimeStarted();
         },
         stop: async () => { },
         oneShot: true,
