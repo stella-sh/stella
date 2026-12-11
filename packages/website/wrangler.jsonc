@@ -19,6 +19,8 @@
     { "binding": "SITE_EVENTS", "dataset": "stella_site_events_dev" }
   ],
   "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-dev" }],
+  // What a Windows download carries, under the token its file is named for (src/lib/download-carry.ts).
+  "kv_namespaces": [{ "binding": "DOWNLOAD_CARRY", "id": "12597f98709a4dbe8dc3b712d017a8c1" }],
   "vars": {
     "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev https://auth-dev.stella.sh"
   },
@@ -41,6 +43,7 @@
         { "binding": "SITE_EVENTS", "dataset": "stella_site_events" }
       ],
       "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-prod" }],
+      "kv_namespaces": [{ "binding": "DOWNLOAD_CARRY", "id": "0a0200651ffb4c93a9670012aa955579" }],
       "vars": {
         "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-prod.fromyou.workers.dev https://auth.stella.sh"
       }

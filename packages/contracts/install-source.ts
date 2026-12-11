@@ -85,17 +85,6 @@ export const installInviteFromUrl = (raw: string | null | undefined): string | n
   }
 };
 
-/**
- * A Windows download carrying an invite is named for it (`Stella-invite-<code>.exe`): Windows drops the download's Mark
- * of the Web (its HostUrl) when SmartScreen lets the file run, before the launcher can read it, but the name stays. A
- * browser's numbered repeat (`… (1).exe`, `…(1).exe`) still counts.
- */
-const INVITE_DOWNLOAD_NAME = /^stella-invite-([a-z2-7]{16}|[a-z2-7]{12}) ?(?:\(\d{1,3}\))?\.exe$/i;
-
-export const inviteDownloadFileName = (code: string): string => `Stella-invite-${code}.exe`;
-
-export const installInviteFromFileName = (name: string): string | null => cleanInviteCode(INVITE_DOWNLOAD_NAME.exec(name.trim())?.[1]);
-
 /** The invite steps stella.sh counts (`invite/<step>:<friend|group|team>`); the app sends the last three. */
 export const INVITE_SITE_EVENTS = ["invite/view", "invite/open-app", "invite/download", "invite/invalid", "invite/install", "invite/accept", "invite/join"] as const;
 export type InviteSiteEvent = (typeof INVITE_SITE_EVENTS)[number];

@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 
-import { catalogApp } from "@stella/contracts/catalog-apps";
-import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN, inviteDownloadFileName } from "@stella/contracts/install-source";
-import { isSharedViewSlug, SHARED_VIEW_PARAM, SHARED_VIEW_REF_PATTERN } from "@stella/contracts/view-share";
+import { downloadToken, installCarryQuery, windowsDownloadFileName } from "@stella/contracts/install-carry";
+import { keepDownloadCarry } from "@/lib/download-carry";
 import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
 const ASSETS: Record<string, string> = {
@@ -27,6 +26,7 @@ const isLaterAssetPublished = async (target: string): Promise<boolean> => {
   return published;
 };
 
+/** The launcher's own bytes (same file, same signature), saved under the name that carries the download. */
 const namedDownload = async (target: string, fileName: string): Promise<Response | null> => {
   const upstream = await fetch(target).catch(() => null);
   if (!upstream?.ok || !upstream.body) return null;
@@ -56,36 +56,21 @@ export async function GET(
     if (!published) return NextResponse.redirect(new URL("/download#linux", request.url), 302);
   }
 
-  // The guide the visitor was reading, the catalog App the download is for, what they asked for in the
-  // Ask Stella chat, the shared View or App to take in (with its link's ref) and the Messages invite they
-  // came from ride on the launcher's URL; the browser records that URL on the downloaded file, and the app
-  // reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
-  const query = new URL(request.url).searchParams;
-  const rawFrom = query.get("from")?.trim().toLowerCase();
-  const from = rawFrom && INSTALL_GUIDE_PATTERN.test(rawFrom) ? rawFrom : null;
-  const app = catalogApp(query.get("app")?.trim().toLowerCase())?.id ?? null;
-  const ask = cleanAskText(query.get("ask"));
-  const invite = cleanInviteCode(query.get("invite"));
-  const rawShare = query.get(SHARED_VIEW_PARAM)?.trim();
-  const share = isSharedViewSlug(rawShare) ? rawShare : null;
-  const rawRef = query.get("ref")?.trim().toLowerCase();
-  const ref = share && rawRef && SHARED_VIEW_REF_PATTERN.test(rawRef) ? rawRef : null;
-  // Windows drops that recorded URL (Mark of the Web) when SmartScreen lets the file run, before the launcher can read
-  // it, so a Windows download carrying an invite is served from here under a name that carries it
-  // (Stella-invite-<code>.exe); the app finds it in Downloads by that name (contracts/install-source.ts).
-  if (invite && target === RELEASE_ASSETS.windows) {
-    const named = await namedDownload(target, inviteDownloadFileName(invite));
-    if (named) return named;
+  // What the download is for (the guide or page it came from, the catalog App, the shared View or App with its link's
+  // ref, and what was asked in the Ask Stella chat) rides on the launcher's address; the browser records that address on
+  // the file, and the app reads it at first run. Only checked values go on (contracts/install-carry.ts).
+  const carry = installCarryQuery(new URL(request.url).searchParams);
+  if (!carry) return NextResponse.redirect(target, 302);
+  // Windows drops that record when the launcher first runs, so a Windows download is also saved as Stella-<token>.exe,
+  // with the carry kept here under the token for the app to ask for (download/source/[token]).
+  if (target === RELEASE_ASSETS.windows) {
+    const token = await downloadToken(carry);
+    if (await keepDownloadCarry(token, carry)) {
+      const named = await namedDownload(target, windowsDownloadFileName(token));
+      if (named) return named;
+    }
   }
-  if (from || app || ask || share || invite) {
-    const url = new URL(target);
-    if (from) url.searchParams.set("from", from);
-    if (app) url.searchParams.set("app", app);
-    if (share) url.searchParams.set(SHARED_VIEW_PARAM, share);
-    if (ref) url.searchParams.set("ref", ref);
-    if (ask) url.searchParams.set("ask", ask);
-    if (invite) url.searchParams.set("invite", invite);
-    return NextResponse.redirect(url, 302);
-  }
-  return NextResponse.redirect(target, 302);
+  const url = new URL(target);
+  url.search = carry;
+  return NextResponse.redirect(url, 302);
 }
