@@ -197,6 +197,9 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     }
     set(&mut env, "STELLA_LAUNCHER_SPAWN_GEN", gen.to_string());
     crate::quiet::apply_env(&mut env);
+    if let Some(q) = crate::quiet::get() {
+        log!("launcher: quiet restart ({q})");
+    }
     set(&mut env, "STELLA_LAUNCHER_STATUS_FILE", status.display().to_string());
     if cfg!(windows) {
         set(&mut env, "STELLA_LAUNCHER_PIPE", channel_name);

@@ -1212,9 +1212,12 @@ pub fn spawn(spec: &SpawnSpec, accepted: Sender<Conn>) -> io::Result<(Child, Con
     let nul = Handle(unsafe { CreateFileW(nul_name.as_ptr(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, std::ptr::null_mut()) });
 
     // A quiet relaunch (an unattended update restart) must never take the foreground: Stella's first window
-    // shows without activating.
+    // shows without activating, minimized for "minimized".
     let quiet = spec.env.iter().find(|(k, _)| k == crate::quiet::ENGINE_ENV).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
-    let show = quiet.as_ref().map(|_| windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE as u16);
+    let show = quiet.as_deref().map(|q| {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE};
+        (if q == "minimized" { SW_SHOWMINNOACTIVE } else { SW_SHOWNOACTIVATE }) as u16
+    });
     let proc_ = create_process(&spec.program, &spec.args, Some(&spec.cwd), Some(&spec.env), &[], Some([nul.0, out_w.0, out_w.0]), CREATE_SUSPENDED, show)?;
     drop(out_w);
     drop(nul);

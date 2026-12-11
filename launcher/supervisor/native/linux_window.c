@@ -497,15 +497,10 @@ void sw_set_quiet(int mode) { g_atomic_int_set(&quiet_mode, mode); }
 static gboolean show_cb(gpointer data) {
     int focus = GPOINTER_TO_INT(data), quiet = g_atomic_int_get(&quiet_mode);
     if (!W.window) return G_SOURCE_REMOVE;
-    if (quiet == 3) return G_SOURCE_REMOVE;
-    if (quiet) {
-        if (!gtk_widget_get_visible(W.window)) {
-            gtk_window_set_focus_on_map(GTK_WINDOW(W.window), FALSE);
-            if (quiet == 2) gtk_window_iconify(GTK_WINDOW(W.window));
-            gtk_widget_show(W.window);
-            gtk_window_set_focus_on_map(GTK_WINDOW(W.window), TRUE);
-        }
-    } else if (focus) {
+    /* A quiet restart maps nothing (Wayland gives a newly mapped window the focus, whatever focus-on-map says): a
+     * failure waits unmapped until Stella is opened again (reopen ends the quiet and shows it). */
+    if (quiet) return G_SOURCE_REMOVE;
+    if (focus) {
         gtk_window_set_focus_on_map(GTK_WINDOW(W.window), TRUE);
         gtk_window_present(GTK_WINDOW(W.window));
     } else if (!gtk_widget_get_visible(W.window)) {
