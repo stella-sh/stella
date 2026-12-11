@@ -12,15 +12,26 @@
  *   {"kind":"start-check","ok":false,"step":"aot"|"worker"|"extensions"|"harness"|"timeout","detail":"…"}
  * Exit code 0 when it started, 1 when it didn't, 2 when the check itself couldn't run.
  *
+ * A finished release's slot (scripts/build-app-bundle.mjs) has no node_modules for these sources: there this file hands
+ * the check to its bundled copy in the worker build's chunks (packages/runtime/scripts/build-worker-bytecode.mjs), which
+ * runs the slot's own worker build instead of the sources, the way the slot runs.
+ *
  * Usage: bun packages/runtime/headless/start-check.ts [--work <dir>] [--timeout <seconds>] [--no-aot]
  */
-import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
+import { isPrebuiltReleaseDir, PREBUILT_RELEASE_ENV } from "../../node-shared/shared/prebuilt-release.ts";
+import { RUNTIME_BYTECODE_DIR_PARTS } from "../kernel/shared/runtime-bytecode.ts";
 
 const appDir = path.resolve(import.meta.dirname, "..", "..", "..");
+/** This file runs as the bundled copy (the worker build's banner sets the chunk lookup up). */
+const bundled = typeof (globalThis as { __stellaRuntimeChunk?: unknown }).__stellaRuntimeChunk === "function";
+const prebuilt = isPrebuiltReleaseDir(appDir);
+/** What runs this check again in its inner process: this file, or the bundle it is. */
+const self = process.argv[1] ?? import.meta.filename;
+const STORAGE_FAILURE = /[bun-sqlite] .*failed to open.*/;
 const INNER = "--inner";
 const EXTENSION_FAILURE = /\[stella:extensions\] Failed to load\b.*/;
 const CONVERSATION = "local_runtime-start-check";
@@ -39,7 +50,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 
 /** Where the precompiler lives (the launcher's runtimes) is all the check keeps of the app's own settings: the rest
  * (its sockets, lent AI, data folder, bridge descriptors) belong to the running Stella, not to the version checked. */
-const KEPT_ENV = new Set(["STELLA_LAUNCHER_ROOT", "STELLA_RUNTIME_AOT_BUN", "STELLA_BUN_PATH"]);
+const KEPT_ENV = new Set(["STELLA_LAUNCHER_ROOT", "STELLA_RUNTIME_AOT_BUN", "STELLA_BUN_PATH", PREBUILT_RELEASE_ENV]);
 const cleanEnv = (): void => {
   for (const name of Object.keys(process.env)) {
     if (name.startsWith("STELLA_") && !KEPT_ENV.has(name)) delete process.env[name];
@@ -50,8 +61,9 @@ const cleanEnv = (): void => {
 const inner = async (dataDir: string) => {
   process.env.STELLA_APP_DIR = appDir;
   process.env.STELLA_DATA_DIR = dataDir;
-  // The checked source itself, never a precompiled build left beside it from another version.
-  process.env.STELLA_RUNTIME_FROM_SOURCE = "1";
+  // The checked source itself, never a precompiled build left beside it from another version; a release slot has
+  // only its own worker build, which it carries for exactly this source.
+  if (!prebuilt) process.env.STELLA_RUNTIME_FROM_SOURCE = "1";
   const { resolveHeadlessHostPaths, createHeadlessHostHandlers } = await import("./host.js");
   const { StellaRuntimeHost } = await import("../host/index.js");
   const paths = resolveHeadlessHostPaths({ stellaAppDir: appDir, stellaDataDirPath: dataDir });
@@ -68,7 +80,7 @@ const inner = async (dataDir: string) => {
     hostHandlers: createHeadlessHostHandlers(paths, { authToken: null }),
     workerMode: "child",
     disableLocalScheduler: true,
-    workerEntryPath: path.join(appDir, "packages", "runtime", "worker", "entry.ts"),
+    ...(prebuilt ? {} : { workerEntryPath: path.join(appDir, "packages", "runtime", "worker", "entry.ts") }),
   });
   let step = "worker";
   try {
@@ -88,9 +100,10 @@ const inner = async (dataDir: string) => {
   process.exit(process.exitCode ?? 0);
 };
 
-const runInner = (dataDir: string, timeoutMs: number) =>
-  new Promise<{ ok: boolean; step: string; detail: string }>((resolve) => {
-    const child = spawn(process.execPath, [import.meta.filename, INNER, dataDir], {
+const runInner = async (dataDir: string, timeoutMs: number) => {
+  const { forkDelayed } = await import("@stella/node-shared/shared/effect-timers.js");
+  return await new Promise<{ ok: boolean; step: string; detail: string }>((resolve) => {
+    const child = spawn(process.execPath, [self, INNER, dataDir], {
       cwd: appDir,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, BUN_BE_BUN: "1", NO_COLOR: "1" },
@@ -100,6 +113,7 @@ const runInner = (dataDir: string, timeoutMs: number) =>
     let stdout = "";
     let stderr = "";
     const extensionFailures: string[] = [];
+    const storageFailures: string[] = [];
     child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
     });
@@ -109,6 +123,8 @@ const runInner = (dataDir: string, timeoutMs: number) =>
       for (const line of text.split("\n")) {
         const failure = EXTENSION_FAILURE.exec(line);
         if (failure) extensionFailures.push(failure[0]);
+        const storage = STORAGE_FAILURE.exec(line);
+        if (storage) storageFailures.push(storage[0]);
       }
     });
     const stop = () => {
@@ -141,10 +157,12 @@ const runInner = (dataDir: string, timeoutMs: number) =>
       if (timedOut) resolve({ ok: false, step: "timeout", detail: `The runtime didn't come up within ${timeoutMs / 1000} s.\n${tail}` });
       else if (said?.inner === "failed") resolve({ ok: false, step: said.step ?? "worker", detail: `${said.detail ?? ""}\n${tail}`.trim() });
       else if (extensionFailures.length > 0) resolve({ ok: false, step: "extensions", detail: extensionFailures.join("\n").slice(0, OUTPUT_LIMIT) });
+      else if (storageFailures.length > 0) resolve({ ok: false, step: "storage", detail: storageFailures.join("\n").slice(0, OUTPUT_LIMIT) });
       else if (said?.inner !== "ok" || code !== 0) resolve({ ok: false, step: "worker", detail: `The check's runtime exited ${code} before it started.\n${tail}` });
       else resolve({ ok: true, step: "", detail: "" });
     });
   });
+};
 
 const checkAot = async (work: string): Promise<{ ok: true; note: string } | { ok: false; detail: string }> => {
   const { verifyRuntimeWorkerAot } = (await import("../scripts/build-worker-aot.mjs")) as {
@@ -186,14 +204,36 @@ const outer = async () => {
   }
 };
 
+/** In a release slot the sources can't run (no node_modules): the bundled copy beside the slot's worker build does. */
+const handOffToBundle = (): number | null => {
+  if (bundled || !prebuilt) return null;
+  const bytecodeDir = path.join(appDir, ...RUNTIME_BYTECODE_DIR_PARTS);
+  let chunksDir = "";
+  try {
+    chunksDir = String((JSON.parse(readFileSync(path.join(bytecodeDir, "current.json"), "utf8")) as { chunksDir?: unknown }).chunksDir ?? "");
+  } catch {}
+  const bundle = path.join(bytecodeDir, chunksDir, "start-check.js");
+  if (!chunksDir || !existsSync(bundle)) {
+    process.stdout.write(`${JSON.stringify({ kind: "start-check", ok: false, step: "check", detail: `This release has no bundled start check (${bundle}).`, ms: 0 })}\n`);
+    return 2;
+  }
+  return spawnSync(process.execPath, [bundle, ...process.argv.slice(2)], { stdio: "inherit", env: process.env }).status ?? 2;
+};
+
+const handedOff = handOffToBundle();
+if (handedOff !== null) process.exit(handedOff);
 cleanEnv();
-if (process.argv[2] === INNER) {
-  await inner(process.argv[3]!);
-} else {
+// No top-level await: the bundled copy is CommonJS.
+const main = async () => {
+  if (process.argv[2] === INNER) {
+    await inner(process.argv[3]!);
+    return;
+  }
   try {
     process.exit(await outer());
   } catch (error) {
     process.stdout.write(`${JSON.stringify({ kind: "start-check", ok: false, step: "check", detail: message(error), ms: 0 })}\n`);
     process.exit(2);
   }
-}
+};
+void main();

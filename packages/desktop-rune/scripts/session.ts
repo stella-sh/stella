@@ -10,6 +10,8 @@
 //       [--open-url <stella://…>]   start it the way the system does for a link
 //       [--launcher-root <dir>]     hand it that launcher root's download-source, as a launcher does a new install
 //       [--downloads <dir>]         copy that folder's Stella downloads into its own Downloads, for a new install's look there
+//       [--app <release slot>]      run that finished app (an unpacked scripts/build-app-bundle.mjs archive) instead of this
+//                                   checkout, as a launcher runs a release slot; STELLA_APP_ROOT and STELLA_SOURCE_DIR pass through
 //   bun scripts/session.ts restart          stop, then start again on the same data, home and account (a real app restart)
 //   bun scripts/session.ts info             the run record, health and open windows
 //   bun scripts/session.ts stand-in <script.json>   a stand-in copy's script: checked, then copied over its stand-in.json (read on every model call)
@@ -131,6 +133,10 @@ const flag = (name: string) => { const i = args.indexOf(name); return i >= 0 ? (
 const has = (name: string) => args.includes(name);
 const MAC = process.platform === "darwin";
 const WIN = process.platform === "win32";
+/** A finished app's slot this run starts instead of the checkout (`--app`), with the folders it writes to. */
+const SLOT = flag("--app") ? path.resolve(flag("--app")!) : null;
+const RUNE_ROOT = SLOT ? path.join(SLOT, "packages", "desktop-rune") : ROOT;
+const slotWritable = SLOT ? [process.env.STELLA_APP_ROOT?.trim() || SLOT, process.env.STELLA_SOURCE_DIR?.trim() || ""].filter(Boolean).map((dir) => path.resolve(dir)) : [];
 const runName = flag("--name") ?? process.env.STELLA_RUNE_RUN ?? defaultRunName(REPO);
 const RUN_DIR = runDirFor(runName);
 if (!/^[a-z0-9-]{1,22}$/i.test(runName)) throw new Error(`Run name "${runName}" must be 1-22 of a-z, 0-9 and -.`);
@@ -1282,7 +1288,7 @@ async function startRun() {
     named: [engineFolder, WIN ? path.dirname(BUN) : BUN, draft ? "" : gitCommon, ...(lentAgy ? [path.dirname(lentAgy)] : []), chromium.bundle ?? "", ...(WIN ? [path.join(launcherRoot(), "runtimes")] : []), ...(swayChoice?.path ? [swayChoice.path] : []), ...(swayChoice?.libDir ? [swayChoice.libDir] : [])],
   });
   const jailPaths = {
-    writable: [REPO, evidenceDir],
+    writable: [REPO, evidenceDir, ...slotWritable],
     readable: tools.shared,
     overlays: [...[env.BUN_INSTALL_CACHE_DIR, env.MISE_DATA_DIR].filter((dir): dir is string => !!dir), ...(MAC ? [] : modulesTrees)],
   };
@@ -1366,7 +1372,7 @@ async function startRun() {
   if (privateBus) Object.assign(pids, await privateDesktop(env, has("--show") && !headless, !soundless, (name, pid) => { pids[name] = pid; track(); }));
   if (headless) {
     const stdoutLog = openSync(path.join(RUN_DIR, "host.stdout"), "a");
-    pids.host = launch([BUN, path.join(ROOT, "host/services/headless.ts"), ...openUrlArgs], ["ignore", stdoutLog, log, ...(launcherChannel ? [3] : [])]);
+    pids.host = launch([BUN, path.join(RUNE_ROOT, "host/services/headless.ts"), ...openUrlArgs], ["ignore", stdoutLog, log, ...(launcherChannel ? [3] : [])]);
     track();
     closeSync(stdoutLog);
   } else {
@@ -1439,8 +1445,12 @@ async function startRun() {
       });
     }
     Object.assign(env, {
-      STELLA_RUNE_ROOT: ROOT,
+      STELLA_RUNE_ROOT: RUNE_ROOT,
       STELLA_RUNE_BUN: BUN,
+      ...(SLOT ? {
+        STELLA_PREBUILT_RELEASE: "1",
+        ...Object.fromEntries(["STELLA_APP_ROOT", "STELLA_SOURCE_DIR"].filter((key) => process.env[key]?.trim()).map((key) => [key, path.resolve(process.env[key]!.trim())])),
+      } : {}),
       STELLA_RUNE_T0: String(Date.now()),
       STELLA_RUNE_METRICS: path.join(RUN_DIR, "metrics.jsonl"),
       ...(has("--default-size") ? {} : { STELLA_RUNE_W: String(w), STELLA_RUNE_H: String(h) }),

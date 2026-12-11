@@ -18,6 +18,7 @@ import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBo
 import { createOxcBuilder, transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import { TRACE, traceRender } from "./trace";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
@@ -172,6 +173,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   };
   const scheduleCache = (inputs: string[]) => {
     cancelCache();
+    // A release slot is immutable: it ships its UI boot file, and nothing is written into it.
+    if (isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../.."))) return;
     cacheTimer = setTimeout(async () => {
       cacheTimer = null;
       const c = (cacheChild = spawnChild((gone) => { if (cacheChild === gone) cacheChild = null; }));

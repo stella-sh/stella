@@ -1,12 +1,18 @@
 #!/usr/bin/env bun
-// Builds the app bundle a first install opens Stella from before anything else is installed
-// (the launcher's first stage; see packages/node-shared/integrations/app-hydration.ts): the
-// published tree's files plus what Stella's first start would otherwise build or install first.
-// That is the Rune host and UI boot bundles (packages/desktop-rune/.cache, HOST.md "Boot
-// bundles"), the runtime worker's bytecode build (where the tree's own runtime-bytecode.ts puts
-// it) and the few packages the host loads before its bundle (React). It has no .git and no other
-// node_modules: the launcher checks the same commit out in place and installs the packages behind
-// the open window.
+// Builds a finished app: the published tree's files plus everything Stella would otherwise build,
+// install or fetch on the user's machine, so it runs every desktop feature straight from where it
+// is unpacked (a release slot, <install root>/releases/<commit>) with no bun install, no bundling
+// and no hydrate. That is the Rune host and UI boot bundles (packages/desktop-rune/.cache, HOST.md
+// "Boot bundles"), the runtime worker's bytecode build with its lazy chunks (where the tree's own
+// runtime-bytecode.ts puts it), the packages its built files load by name (PACKAGE_HOMES), the
+// workspace links between its packages, the platform's helper programs (native helpers,
+// stella-browser, office previews) and a release marker (.stella-prebuilt-release.json, read by
+// packages/node-shared/shared/prebuilt-release.ts). It has no .git: drafts and modify-stella work in
+// a separate source checkout. A gate proves it before it is published: everything its built files
+// load resolves inside the unpacked archive, and its runtime starts from it.
+//
+// The manifest stays format 1 (with complete: true), so launchers that only know the first-stage
+// bundle still take it: they check the same commit out in place and install behind the open window.
 //
 //   bun scripts/build-app-bundle.mjs --tree <app-source tree> --out <dir> --backend <url>
 //       [--commit <sha>] [--engine-tree <git tree>] [--base-url <url>] [--unpinned]
@@ -23,8 +29,8 @@
 //
 // Writes <out>/<commit>/app-<platform>.tar.gz and <out>/<commit>/app-bundle.json:
 //
-//   { format, commit, platforms: { <platform>: { file, url?, sha256, bytes, files, backend,
-//     engine: { version, url, sha256, member? } } } }
+//   { format: 1, complete: true, commit, platforms: { <platform>: { file, url?, complete: true, sha256, bytes,
+//     files, backend, engine: { version, url, sha256, member? } } } }
 //
 // Every boot bundle is keyed to the platform, the exact Bun build and the backend the UI talks
 // to, so build each platform's bundle on that platform, with the Bun the launcher installs
@@ -36,7 +42,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { preHydrateImportProblems } from "./lib/pre-hydrate-imports.mjs";
+import { completeAppBundleProblems, preHydrateImportProblems } from "./lib/pre-hydrate-imports.mjs";
 import { ENGINE_SOURCE_DIRS, engineKeyOf, enginePinProblems } from "./lib/release-approval.mjs";
 
 const args = process.argv.slice(2);
@@ -205,11 +211,32 @@ const walk = (dir) => {
 walk(tree);
 treeFiles.sort();
 
-const EARLY_PACKAGES = ["react", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node"];
+// The packages the finished app loads by name at run time (everything else is bundled), by the workspace folder whose
+// node_modules its loaders resolve them from, with each one's own dependencies. The Rune host and UI boot bundles keep
+// React, zod's CommonJS locales and native addons outside (host/services/host-bundle-build.ts, host-modules.ts); the
+// runtime worker's build keeps its EXTERNALS outside (packages/runtime/scripts/build-worker-bytecode.mjs), and of
+// those Bun answers `undici` and `ws` itself, `esbuild` is only the non-Bun fallback, and `electron`, `uiohook-napi`
+// are the legacy Electron shell's. The self-containment gate below fails the build on anything this misses.
+const PACKAGE_HOMES = [
+  {
+    home: "packages/desktop-rune",
+    names: ["react", "react-dom", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node", "zod"],
+    optional: process.platform === "darwin" ? ["mac-screen-capture-permissions"] : [],
+  },
+  { home: "packages/desktop", from: "packages/runtime", names: ["@silvia-odwyer/photon-node"], optional: [] },
+];
 // Bun 1.4.4 `bun install` keeps plain workspace directories instead of replacing them with .bun
 // symlinks, so keep every runtime JS entrypoint/variant (including development builds) and skip
-// only docs and type declarations.
-const EARLY_SKIP = /(?:^|\/)README\.md$|\.d\.ts$/;
+// only docs, type declarations and source maps.
+const PACKAGE_SKIP = /(?:^|\/)README[^/]*\.md$|\.d\.[cm]?ts$|\.map$/;
+// Helpers the app runs as programs, fetched for this platform (packages/desktop/scripts/prepare-install.mjs).
+const PREPARE_STEPS = [
+  ["native helpers", "packages/desktop/scripts/download-native-helpers.mjs"],
+  ["stella-browser", "packages/desktop/scripts/ensure-stella-browser.mjs"],
+  ["office previews", "packages/stella-office/scripts/ensure-native.js", "--best-effort"],
+];
+const PREPARED_DIRS = ["packages/native/out", "packages/stella-browser/out", "packages/stella-office/bin"];
+const PREBUILT_MARKER = ".stella-prebuilt-release.json";
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-"));
 const app = path.join(work, "app");
@@ -302,43 +329,135 @@ try {
     collect(`${BYTECODE_REL}/${current.chunksDir}`);
   }
 
-  const staging = path.join(work, "early");
-  const early = [];
-  const runeHost = path.join(app, "packages", "desktop-rune", "host");
-  const resolved = new Map();
-  for (const name of EARLY_PACKAGES) {
-    const from = [runeHost, ...resolved.values()].find((dir) => {
-      try {
-        return Bun.resolveSync(`${name}/package.json`, dir);
-      } catch {
-        return false;
-      }
-    });
-    if (!from) abort(`${name} does not resolve from the Rune host.`);
-    const real = path.dirname(fs.realpathSync(Bun.resolveSync(`${name}/package.json`, from)));
-    resolved.set(name, real);
-    const to = path.join(staging, "packages", "desktop-rune", "node_modules", name);
+  // The helpers the app runs as programs, for this platform, as a first start would fetch them.
+  const prepareEnv = { ...appEnv() };
+  delete prepareEnv.STELLA_SKIP_BROWSER_HYDRATE;
+  delete prepareEnv.STELLA_SKIP_OFFICE_HYDRATE;
+  for (const [name, script, ...scriptArgs] of PREPARE_STEPS) {
+    if (!fs.existsSync(path.join(app, script))) continue;
+    const started = performance.now();
+    const result = spawnSync(process.execPath, [script, ...scriptArgs], { cwd: app, stdio: "inherit", env: prepareEnv });
+    if (result.status !== 0) abort(`${name} (${script}) exited ${result.status ?? result.signal}`);
+    log(`${name} ready in ${seconds(started)}s`);
+  }
+  const tracked = new Set(treeFiles);
+  const prepared = [];
+  for (const dir of PREPARED_DIRS) {
+    const full = path.join(app, dir);
+    if (!fs.existsSync(full)) continue;
+    for (const file of fs.readdirSync(full, { recursive: true })) {
+      const relative = toPosix(path.join(dir, file));
+      if (!tracked.has(relative) && fs.lstatSync(path.join(app, relative)).isFile() && !/\.(?:tmp|partial|download)$/.test(relative)) prepared.push(relative);
+    }
+  }
+  const browserBinary = `packages/stella-browser/out/${platform}/stella-browser${platform.startsWith("win-") ? ".exe" : ""}`;
+  if (!prepared.includes(browserBinary) && !tracked.has(browserBinary)) abort(`stella-browser was not fetched (${browserBinary}).`);
+
+  // The packages it loads by name, each into its home's node_modules with the packages it depends on.
+  const staging = path.join(work, "packages");
+  const packaged = [];
+  const placed = new Map();
+  const stagePackage = (home, name, fromDir, into, optional, nestUnder) => {
+    let manifest;
+    try {
+      manifest = fs.realpathSync(Bun.resolveSync(`${name}/package.json`, fromDir));
+    } catch {
+      if (optional) return;
+      abort(`${name} does not resolve from ${toPosix(path.relative(app, fromDir))}.`);
+    }
+    const real = path.dirname(manifest);
+    const key = `${into}\0${name}`;
+    if (placed.has(key)) {
+      if (placed.get(key) === real || !nestUnder) return;
+      // Another version already sits there: this one nests under the package that wants it.
+      stagePackage(home, name, fromDir, toPosix(path.join(nestUnder, "node_modules")), optional, null);
+      return;
+    }
+    placed.set(key, real);
+    const to = path.join(staging, into, name);
     fs.cpSync(real, to, {
       recursive: true,
       dereference: true,
       filter: (src) => {
         const rel = toPosix(path.relative(real, src));
-        return !rel || !EARLY_SKIP.test(rel);
+        return !rel || (!PACKAGE_SKIP.test(rel) && !rel.split("/").includes("node_modules"));
       },
     });
     for (const file of fs.readdirSync(to, { recursive: true })) {
-      if (fs.statSync(path.join(to, file)).isFile()) early.push(toPosix(path.join("packages", "desktop-rune", "node_modules", name, file)));
+      if (fs.statSync(path.join(to, file)).isFile()) packaged.push(toPosix(path.join(into, name, file)));
+    }
+    const pkg = readJson(manifest);
+    const wanted = [
+      ...Object.keys(pkg.dependencies ?? {}).map((dep) => [dep, false]),
+      ...Object.keys(pkg.optionalDependencies ?? {}).map((dep) => [dep, true]),
+    ];
+    for (const [dep, depOptional] of wanted) stagePackage(home, dep, real, into, optional || depOptional, path.join(into, name));
+  };
+  for (const { home, from, names, optional } of PACKAGE_HOMES) {
+    const fromDir = path.join(app, from ?? home);
+    const into = toPosix(path.join(home, "node_modules"));
+    for (const name of names) stagePackage(home, name, fromDir, into, false, null);
+    for (const name of optional) stagePackage(home, name, fromDir, into, true, null);
+  }
+
+  // Workspace packages link each other through node_modules (`@stella/views` from the UI's icon catalog, the
+  // runtime's helpers run from the tree): the same links bun install makes, kept as symlinks. Windows' tar can't
+  // make them, so a Windows bundle names them for its launcher (links in the release marker) instead.
+  const links = [];
+  for (const workspaceDir of ["packages", "workers"]) {
+    const parent = path.join(app, workspaceDir);
+    if (!fs.existsSync(parent)) continue;
+    for (const workspace of fs.readdirSync(parent)) {
+      const scope = path.join(parent, workspace, "node_modules", "@stella");
+      if (!fs.existsSync(scope)) continue;
+      for (const name of fs.readdirSync(scope)) {
+        const link = path.join(scope, name);
+        if (!fs.lstatSync(link).isSymbolicLink()) continue;
+        const target = path.resolve(scope, fs.readlinkSync(link));
+        if (!target.startsWith(app + path.sep) || !fs.existsSync(target)) continue;
+        links.push({ path: toPosix(path.relative(app, link)), target: toPosix(path.relative(path.dirname(link), target)) });
+      }
     }
   }
 
-  const runeModules = path.join(app, "packages", "desktop-rune", "node_modules");
-  fs.rmSync(runeModules, { recursive: true, force: true });
-  fs.renameSync(path.join(staging, "packages", "desktop-rune", "node_modules"), runeModules);
+  // The app keeps no other node_modules: the staged packages and the links replace them.
+  for (const workspaceDir of ["", "packages", "workers"]) {
+    const parent = path.join(app, workspaceDir);
+    if (!fs.existsSync(parent)) continue;
+    const dirs = workspaceDir ? fs.readdirSync(parent).map((name) => path.join(parent, name)) : [parent];
+    for (const dir of dirs) fs.rmSync(path.join(dir, "node_modules"), { recursive: true, force: true });
+  }
+  for (const { home } of PACKAGE_HOMES) {
+    const stagedModules = path.join(staging, home, "node_modules");
+    if (fs.existsSync(stagedModules)) fs.renameSync(stagedModules, path.join(app, home, "node_modules"));
+  }
+  const linked = [];
+  if (!platform.startsWith("win-")) {
+    for (const { path: link, target } of links) {
+      fs.mkdirSync(path.dirname(path.join(app, link)), { recursive: true });
+      fs.symlinkSync(target, path.join(app, link));
+      linked.push(link);
+    }
+  }
+
+  const marker = {
+    format: 1,
+    complete: true,
+    commit,
+    platform,
+    backend,
+    bunSha256: current.portable.bunSha256,
+    ...(platform.startsWith("win-") ? { links } : {}),
+  };
+  fs.writeFileSync(path.join(app, PREBUILT_MARKER), `${JSON.stringify(marker, null, 2)}\n`);
 
   const outDir = path.join(outRoot, commit);
   fs.mkdirSync(outDir, { recursive: true });
   const listFile = path.join(work, "files.txt");
-  fs.writeFileSync(listFile, `${[...treeFiles, ...outputs.sort(), ...early.sort()].join("\n")}\n`);
+  fs.writeFileSync(
+    listFile,
+    `${[...treeFiles, ...outputs.sort(), ...prepared.sort(), ...packaged.sort(), ...linked.sort(), PREBUILT_MARKER].join("\n")}\n`,
+  );
   const file = `app-${platform}.tar.gz`;
   const archive = path.join(outDir, file);
   archiveTmp = path.join(outDir, `.${file}.${process.pid}.tmp`);
@@ -399,12 +518,47 @@ try {
   if ("root" in uiKey) abort(`The UI boot file is keyed to the folder it was built in (${uiKey.root}), so no install can take it.`);
   const builtAt = bootFilePaths(fs.readFileSync(path.join(fresh, "packages", "desktop-rune", ".cache", "ui", uiBoot.file), "utf8"), app);
   if (builtAt.length) abort(`The UI boot file names the folder it was built in outside __stellaAppPath/__stellaAppUrl, so it breaks in any other:\n${builtAt.map((at) => `  …${at}…`).join("\n")}`);
-  log(`a fresh install boots from it: ${hostFiles} host files reach no package hydrate installs, the UI boot file holds in any folder`);  const bytes = fs.statSync(archive).size;
-  const count = treeFiles.length + outputs.length + early.length;
+  log(`a fresh install boots from it: ${hostFiles} host files reach no package hydrate installs, the UI boot file holds in any folder`);
+
+  // The finished app runs with no install, hydrate or build: everything its built files load is in it, and its
+  // runtime starts from what it carries (the bundled start check runs the slot's own worker build, off-thread SQLite
+  // included), in a throwaway data folder with no account and no network.
+  const complete = completeAppBundleProblems(fresh, { bytecodeDir: BYTECODE_REL });
+  if (complete.problems.length) {
+    const listed = complete.problems
+      .map(({ from, specifier, chain }) => `  ${from} loads ${specifier}${chain?.length ? ` (${chain.join(" -> ")})` : ""}`)
+      .join("\n");
+    abort(`The finished app loads what it doesn't carry:\n${listed}`);
+  }
+  const checkStarted = performance.now();
+  const checkEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("STELLA_") && !key.startsWith("VITE_")));
+  const checked = spawnSync(process.execPath, [path.join(fresh, "packages", "runtime", "headless", "start-check.ts"), "--no-aot", "--timeout", "180"], {
+    cwd: fresh,
+    encoding: "utf8",
+    env: { ...checkEnv, STELLA_PREBUILT_RELEASE: "1", TMPDIR: work },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const verdict = (() => {
+    try {
+      return JSON.parse(checked.stdout.trim().split("\n").at(-1) ?? "");
+    } catch {
+      return null;
+    }
+  })();
+  if (checked.status !== 0 || verdict?.ok !== true) {
+    abort(`The finished app's runtime did not start (${verdict?.step ?? `exit ${checked.status ?? checked.signal}`}):\n${verdict?.detail ?? `${checked.stdout}\n${checked.stderr}`.slice(-4000)}`);
+  }
+  log(`the finished app is self-contained: ${complete.files} built and loaded files resolve inside it, its runtime started in ${seconds(checkStarted)}s`);
+
+  const bytes = fs.statSync(archive).size;
+  const count = treeFiles.length + outputs.length + prepared.length + packaged.length + linked.length + 1;
   const manifestFile = path.join(outDir, "app-bundle.json");
   const manifest = fs.existsSync(manifestFile) ? readJson(manifestFile) : { format: 1, commit, platforms: {} };
+  // format 1 keeps every launcher that knows app bundles taking it; complete says it needs no hydrate.
+  manifest.complete = true;
   manifest.platforms[platform] = {
     file,
+    complete: true,
     ...(baseUrl ? { url: `${baseUrl}/${commit}/${file}` } : {}),
     sha256: sha256File(archive),
     bytes,

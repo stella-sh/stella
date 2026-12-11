@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isPrebuiltReleaseDir } from "../../../node-shared/shared/prebuilt-release";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
@@ -235,6 +236,8 @@ export async function buildFolder(dir: string): Promise<{ name: string; path: st
 const HELD = ".held-";
 
 export function holdBuild(file: string) {
+  // A release slot's builds are never pruned (the slot goes as a whole), and nothing is written into it.
+  if (isPrebuiltReleaseDir(REPO_ROOT)) return;
   try { writeFileSync(path.join(path.dirname(file), `${HELD}${process.pid}`), ""); } catch {}
 }
 

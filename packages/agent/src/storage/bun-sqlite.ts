@@ -1284,7 +1284,8 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
     const openedAt = await checkoutHead().catch(() => null);
     try {
       return stepBackOnClose(guardStorage(await BunSqliteThreadStorage.open(path, release), caps), path, openedAt);
-    } catch {
+    } catch (error) {
+      console.error(`[bun-sqlite] ${path}: the storage thread failed to open (${error instanceof Error ? error.message : String(error)}); SQLite now runs on the calling thread`);
       const database = await openInThread(path);
       const close = database.close.bind(database);
       database.close = () => close().finally(release);
