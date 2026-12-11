@@ -33,12 +33,14 @@ export const forgetAccountFiles = (): void => {
   forgetViewerPictures();
   forgetChatEvidence();
   forgetHttpCache();
-  void phoneRequest("media.retire", { token: leaving }).then(
-    () => {
-      sweepFileThumbnails();
-      sweepViewerPictures();
-      sweepChatEvidence();
-    },
-    () => undefined,
-  );
+  const sweep = () => {
+    sweepFileThumbnails();
+    sweepViewerPictures();
+    sweepChatEvidence();
+  };
+  // A binary without native writers to retire (DeviceFilesGate came with 1.1.8) answers
+  // "unsupported": nothing of its can still land, so sweep all the same.
+  void phoneRequest("media.retire", { token: leaving }).then(sweep, (e: unknown) => {
+    if ((e as { code?: string } | null)?.code === "unsupported") sweep();
+  });
 };
