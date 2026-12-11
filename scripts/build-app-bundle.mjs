@@ -508,6 +508,15 @@ try {
   fs.mkdirSync(fresh);
   const unpacked = spawnSync(tarBin, ["-xzf", archive, "-C", fresh], { stdio: ["ignore", "ignore", "inherit"], env: tarEnv });
   if (unpacked.status !== 0) abort(`tar -xzf ${file} exited ${unpacked.status ?? unpacked.signal}`);
+  // A Windows archive carries its workspace links only in the release marker; every launcher makes them as junctions
+  // where it unpacks it (make_links, makeReleaseLinks), so the check does too before it looks.
+  if (platform.startsWith("win-")) {
+    for (const { path: link, target } of readJson(path.join(fresh, PREBUILT_MARKER)).links ?? []) {
+      const full = path.join(fresh, ...link.split("/"));
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.symlinkSync(path.resolve(path.dirname(full), ...target.split("/")), full, "junction");
+    }
+  }
   const { files: hostFiles, unresolved } = preHydrateImportProblems(fresh);
   if (unresolved.length) {
     const listed = unresolved.map(({ from, specifier, chain }) => `  ${from} imports ${specifier} (${chain.join(" -> ")})`).join("\n");
