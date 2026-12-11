@@ -12,7 +12,7 @@ import { MusicAudio, playerId } from "@/features/music/MusicAudio";
 import { GenreCover } from "@/features/music/GenreCover";
 import type { SurfacePointer } from "../../../host/rune-jsx/props";
 import { Button, ButtonSpinner, Icon, IconButton, Icons, TextField, useRetainedSurfaceActive, useSurfaceCovered, type IconData } from "../../kit";
-import { derive, mix, mixOklch, useTokens, fontSize, radius } from "../../theme";
+import { derive, fixed, mix, mixOklch, useTokens, fontSize, radius } from "../../theme";
 
 const TNUM = "'tnum' 1";
 const POLL_MS = 250;
@@ -51,7 +51,7 @@ const clockTime = (seconds: number): string => {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 };
 
-export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpenLibrary?: () => void }) {
+export function MusicSection({ active, phone = false }: { active: boolean; phone?: boolean }) {
   const t = useT();
   const look = useMusicLook();
   const state = useMusic();
@@ -120,12 +120,23 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
     music.toggle();
   }, [duration, seek, state.playing, time]);
 
-  const sidebar = !onOpenLibrary && width >= SIDEBAR_MIN_W;
+  const sidebar = !phone && width >= SIDEBAR_MIN_W;
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const openLibrary = useCallback(() => {
+    void stella.engine.blur?.().catch(() => undefined);
+    setLibraryOpen(true);
+  }, []);
+  const closeLibrary = useCallback(() => setLibraryOpen(false), []);
+  const drawer = !sidebar && active && retained && libraryOpen;
+  useEffect(() => {
+    if (sidebar || !active || !retained) closeLibrary();
+  }, [sidebar, active, retained, closeLibrary]);
+
   const panel = width - (sidebar ? SIDEBAR_W : 0);
-  const compact = !!onOpenLibrary || panel < 460;
+  const compact = phone || panel < 460;
   // Keep the entire genre grid in view above the transport in the standard
   // desktop window. Use the same measurements before and after the first tap.
-  const short = !onOpenLibrary && height > 0 && height < 660;
+  const short = !phone && height > 0 && height < 660;
   const fieldHeight = short ? Math.max(119, Math.min(190, height - 408)) : compact ? 130 : 190;
   const gutter = compact ? 18 : 28;
   const waiting = state.advanceWhenReady && state.next?.state === "making";
@@ -141,24 +152,14 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
         ground={look.ground}
         height={fieldHeight}
       />
-      <GenrePicker short={short} selected={state.station} width={Math.min(680, panel) - 2 * gutter} />
-      {/* The phone mounts a native field; don't leave it floating over other pages. */}
-      {active ? <SteerField steer={state.steer} /> : null}
-      {onOpenLibrary ? (
-        <LibraryEntry count={state.library.length} onPress={onOpenLibrary} />
-      ) : !sidebar && width > 0 && state.library.length > 0 ? (
-        <col w="full" gap={6}>
-          <text size={fontSize.base} weight={600} color={look.weak}>
-            {t("music.library")}
-          </text>
-          <MusicLibraryList />
-        </col>
-      ) : null}
+      <GenrePicker short={short} selected={state.station} width={Math.min(680, panel) - 2 * gutter} onLibrary={!sidebar && width > 0 ? openLibrary : undefined} />
+      {/* The phone mounts a native field; don't leave it floating over the drawer or other pages. */}
+      {active && !(phone && drawer) ? <SteerField steer={state.steer} /> : null}
     </col>
   );
 
   return (
-    <row id="music-section" grow={1} minH={0} w="full" onSize={setSize}>
+    <row id="music-section" grow={1} minH={0} w="full" clip={sidebar ? undefined : 0} onSize={setSize}>
       {sidebar ? (
         <col id="music-library" w={SIDEBAR_W} shrink={false} h="full" borderSides={[0, 1, 0, 0]} border={look.rule}>
           <text size={fontSize.base} weight={600} color={look.weak} px={20} pt={20} pb={8}>
@@ -190,7 +191,8 @@ export function MusicSection({ active, onOpenLibrary }: { active: boolean; onOpe
           </col>
         ) : null}
       </col>
-      <MusicAudio state={state} phone={!!onOpenLibrary} />
+      <MusicAudio state={state} phone={phone} />
+      {drawer ? <LibraryDrawer width={width} count={state.library.length} onClose={closeLibrary} /> : null}
     </row>
   );
 }
@@ -362,7 +364,9 @@ function ProblemRow({ problem }: { problem: MusicProblem }) {
   );
 }
 
-const GenrePicker = memo(function GenrePicker({ selected, width, short }: { selected: MusicGenre | null; width: number; short: boolean }) {
+const GenrePicker = memo(function GenrePicker({ selected, width, short, onLibrary }: {
+  selected: MusicGenre | null; width: number; short: boolean; onLibrary?: () => void;
+}) {
   const t = useT();
   const look = useMusicLook();
   const columns = width >= 560 ? 4 : width >= 342 ? 3 : 2;
@@ -370,9 +374,16 @@ const GenrePicker = memo(function GenrePicker({ selected, width, short }: { sele
   const [hovered, setHovered] = useState<MusicGenre | null>(null);
   return (
     <col id="music-genres" w="full" gap={short ? 4 : 6} focusGroup>
-      <text size={fontSize.xl} lineHeight={24} weight={650} tracking={-0.2} color={look.strong}>
-        {t("music.pickGenre")}
-      </text>
+      <row w="full" gap={8} align="center" justify="between">
+        <text size={fontSize.xl} lineHeight={24} weight={650} tracking={-0.2} color={look.strong} truncate>
+          {t("music.pickGenre")}
+        </text>
+        {onLibrary ? (
+          <Button id="music-library-entry" icon={Icons.stella.PanelRight} onPress={onLibrary}>
+            {t("music.library")}
+          </Button>
+        ) : null}
+      </row>
       {Array.from({ length: MUSIC_GENRES.length / columns }, (_, row) => (
         <row key={row} w="full" gap={4}>
           {MUSIC_GENRES.slice(row * columns, (row + 1) * columns).map((genre) => {
@@ -414,21 +425,40 @@ const SteerField = memo(function SteerField({ steer }: { steer: string }) {
   );
 });
 
-function LibraryEntry({ count, onPress }: { count: number; onPress: () => void }) {
+function LibraryDrawer({ width, count, onClose }: { width: number; count: number; onClose: () => void }) {
   const t = useT();
   const look = useMusicLook();
+  const still = useReducedMotion();
+  const drawerW = Math.min(320, Math.round(width * 0.82));
   return (
-    <row id="music-library-entry" role="button" focusable w="full" h={48} align="center" gap={12} px={4} radius={radius.md} hover={look.chipHover} borderSides={[1, 0, 1, 0]} border={look.rule} onPress={onPress}>
-      <text grow={1} size={fontSize.lg} weight={550} color={look.strong}>
-        {t("music.library")}
-      </text>
-      {count > 0 ? (
-        <text size={fontSize.md} features={TNUM} color={look.weak}>
-          {String(count)}
-        </text>
-      ) : null}
-      <Icon icon={Icons.stella.ChevronRight} size={16} color={look.weak} />
-    </row>
+    <>
+      <box absolute={{ top: 0, right: 0, bottom: 0, left: 0 }} fill={fixed.shade(0.16)} inert
+        enter={still ? "none" : { opacity: 0, dur: 0.2 }} exit={still ? "none" : { opacity: 0, dur: 0.16 }} />
+      <col
+        id="music-library-drawer"
+        role="dialog"
+        label={t("music.library")}
+        modal={{ clickOutside: true }}
+        onDismiss={onClose}
+        absolute={{ top: 0, right: 0, bottom: 0 }}
+        w={drawerW}
+        fill={look.ground}
+        borderSides={[0, 0, 0, 1]}
+        border={look.rule}
+        enter={still ? "none" : { x: drawerW, dur: 0.28, bounce: 0 }}
+        exit={still ? "none" : { x: drawerW, dur: 0.22, bounce: 0 }}
+      >
+        <row w="full" h={56} pl={20} pr={8} gap={8} align="center">
+          <text size={fontSize.xl} weight={650} color={look.strong} truncate>{t("music.library")}</text>
+          {count > 0 ? <text size={fontSize.md} features={TNUM} color={look.weak}>{String(count)}</text> : null}
+          <box grow={1} />
+          <IconButton id="music-library-close" icon={Icons.stella.X} label={t("common.close")} size="xl" onPress={onClose} />
+        </row>
+        <col id="music-library-scroll" grow={1} minH={0} w="full" scrollY px={8} pb={16}>
+          <MusicLibraryList onPicked={onClose} />
+        </col>
+      </col>
+    </>
   );
 }
 
@@ -441,7 +471,7 @@ const madeAt = (at: number): string => {
     : date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(date.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
 };
 
-export const MusicLibraryList = memo(function MusicLibraryList({ onPicked }: { onPicked?: () => void }) {
+const MusicLibraryList = memo(function MusicLibraryList({ onPicked }: { onPicked?: () => void }) {
   const t = useT();
   const look = useMusicLook();
   const { library, current, opening, playing } = useMusic();
