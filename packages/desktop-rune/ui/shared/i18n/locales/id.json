@@ -2407,7 +2407,15 @@
         "discard": "Buang"
       },
       "tagline": "Bicara dan menggambarlah untuk menunjukkan maksud Anda kepada Stella.",
-      "cantRecordHere": "Jendela ini tidak dapat merekam layar."
+      "cantRecordHere": "Jendela ini tidak dapat merekam layar.",
+      "intro": {
+        "title": "Tunjukkan maksud Anda kepada Stella",
+        "body": "Bicaralah sambil merekam, lalu tunjuk atau gambar di bagian mana saja. Saat Anda berhenti, Stella melihat apa yang Anda tunjukkan dan melanjutkannya dari sana.",
+        "shortcut": "Mulai atau hentikan kapan saja, dari mana saja, dengan {shortcut}.",
+        "permission": "Selanjutnya, macOS akan meminta izin agar Stella dapat merekam layar Anda.",
+        "notNow": "Nanti saja",
+        "start": "Mulai merekam"
+      }
     }
   },
   "global": {

@@ -1,7 +1,7 @@
 import { uiEvent } from "../../host/platform/ui-events.ts";
 import type { BackendLiveEvent } from "@stella/contracts/desktop/backend-live";
 import type { ChatContextUpdate, VoiceRuntimeSnapshot } from "@stella/contracts";
-import type { ShowStellaInk, ShowStellaOverlayState, ShowStellaRecorded, ShowStellaSendRequest } from "@stella/contracts/desktop/show-stella";
+import type { ShowStellaInk, ShowStellaIntro, ShowStellaOverlayState, ShowStellaRecorded, ShowStellaSendRequest } from "@stella/contracts/desktop/show-stella";
 import type { StellaBrowserBridgeStatus } from "@stella/contracts/browser-bridge-status";
 import type { BrowserSignInResult } from "@stella/contracts/desktop/browser-sign-in";
 import type { AntigravitySignInProgress } from "@stella/contracts/antigravity";
@@ -47,6 +47,7 @@ export const showStellaSend = uiEvent<ShowStellaSendRequest>("showStellaSend");
 export const showStellaOverlayState = uiEvent<ShowStellaOverlayState>("showStellaOverlayState");
 export const showStellaInk = uiEvent<ShowStellaInk>("showStellaInk");
 export const showStellaStopRecorder = uiEvent<{ captureId: string }>("showStellaStopRecorder");
+export const showStellaIntro = uiEvent<ShowStellaIntro>("showStellaIntro");
 export const overlayWindowHighlight = uiEvent<| (IpcRect & { tone?: WindowHighlightTone }) | null>("overlayWindowHighlight");
 export const uiStateKvChanged = uiEvent<Record<string, string | null>>("uiStateKvChanged");
 export const voiceOrchestratorActivity = uiEvent<VoiceOrchestratorActivity>("voiceOrchestratorActivity");

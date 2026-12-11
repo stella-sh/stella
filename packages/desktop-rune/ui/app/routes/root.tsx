@@ -51,6 +51,7 @@ import { SignedOutLocalSync } from "../../global/local-mode/SignedOutLocalSync";
 import { SignOutDialog } from "../../global/auth/SignOutDialog";
 import { TelemetryOptInDialog } from "../../global/telemetry/TelemetryOptInDialog";
 import { UpkeepOptInDialog } from "../../features/upkeep/UpkeepOptInDialog";
+import { ShowStellaIntroDialog } from "../../features/show-stella/ShowStellaIntroDialog";
 import { AlwaysOnOptInDialog } from "../../features/always-on/AlwaysOnOptInDialog";
 import { AccountSwitchGuard } from "../../global/local-mode/AccountSwitchGuard";
 import { FullShellDialogs } from "../../shell/full-shell-dialogs";
@@ -419,6 +420,7 @@ export function RootLayout() {
       <SignOutDialog />
       <TelemetryOptInDialog />
       <UpkeepOptInDialog />
+      <ShowStellaIntroDialog />
       <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync

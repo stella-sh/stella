@@ -2424,7 +2424,15 @@
         "discard": "Vazgeç"
       },
       "tagline": "Ne demek istediğini Stella'ya göstermek için konuş ve çiz.",
-      "cantRecordHere": "Bu pencere ekranı kaydedemiyor."
+      "cantRecordHere": "Bu pencere ekranı kaydedemiyor.",
+      "intro": {
+        "title": "Ne demek istediğini Stella'ya göster",
+        "body": "Kaydederken konuş, istediğin yeri işaret et ya da üzerine çiz. Durdurduğunda Stella ona gösterdiğini görür ve oradan devam eder.",
+        "shortcut": "{shortcut} ile istediğin an, her yerden başlat veya durdur.",
+        "permission": "Ardından macOS, Stella'nın ekranını kaydetmesine izin vermeni isteyecek.",
+        "notNow": "Şimdi değil",
+        "start": "Kaydı başlat"
+      }
     }
   },
   "global": {

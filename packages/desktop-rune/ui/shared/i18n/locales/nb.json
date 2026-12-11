@@ -2424,7 +2424,15 @@
         "discard": "Forkast"
       },
       "tagline": "Snakk og tegn for å vise Stella hva du mener.",
-      "cantRecordHere": "Dette vinduet kan ikke ta opp skjermen."
+      "cantRecordHere": "Dette vinduet kan ikke ta opp skjermen.",
+      "intro": {
+        "title": "Vis Stella hva du mener",
+        "body": "Snakk mens du tar opp, og pek eller tegn på hva som helst. Når du stopper, ser Stella hva du viste henne, og tar det derfra.",
+        "shortcut": "Start eller stopp når som helst, uansett hvor du er, med {shortcut}.",
+        "permission": "Deretter spør macOS om Stella kan ta opp skjermen din.",
+        "notNow": "Ikke nå",
+        "start": "Start opptak"
+      }
     }
   },
   "global": {

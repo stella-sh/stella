@@ -2458,7 +2458,15 @@
         "discard": "Zahodit"
       },
       "tagline": "Mluvte a kreslete, ať Stella vidí, co myslíte.",
-      "cantRecordHere": "Toto okno nemůže nahrávat obrazovku."
+      "cantRecordHere": "Toto okno nemůže nahrávat obrazovku.",
+      "intro": {
+        "title": "Ukažte Stelle, co myslíte",
+        "body": "Během nahrávání mluvte a ukazujte nebo kreslete na cokoli. Až nahrávání zastavíte, Stella uvidí, co jste jí ukázali, a naváže na to.",
+        "shortcut": "Spustit nebo zastavit můžete kdykoli a odkudkoli zkratkou {shortcut}.",
+        "permission": "Potom macOS požádá o povolení, aby Stella mohla nahrávat obrazovku.",
+        "notNow": "Teď ne",
+        "start": "Začít nahrávat"
+      }
     }
   },
   "global": {

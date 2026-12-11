@@ -2407,7 +2407,15 @@
         "discard": "Hủy"
       },
       "tagline": "Nói và vẽ để cho Stella thấy ý bạn.",
-      "cantRecordHere": "Cửa sổ này không thể ghi màn hình."
+      "cantRecordHere": "Cửa sổ này không thể ghi màn hình.",
+      "intro": {
+        "title": "Cho Stella thấy ý bạn",
+        "body": "Vừa ghi vừa nói, rồi chỉ hoặc vẽ lên bất cứ chỗ nào. Khi bạn dừng, Stella sẽ thấy những gì bạn đã cho xem và tiếp tục từ đó.",
+        "shortcut": "Bắt đầu hoặc dừng bất cứ lúc nào, ở bất cứ đâu, bằng {shortcut}.",
+        "permission": "Tiếp theo, macOS sẽ hỏi bạn có cho phép Stella ghi màn hình không.",
+        "notNow": "Để sau",
+        "start": "Bắt đầu ghi"
+      }
     }
   },
   "global": {

@@ -2424,7 +2424,15 @@
         "discard": "Hylkää"
       },
       "tagline": "Puhu ja piirrä, niin Stella näkee mitä tarkoitat.",
-      "cantRecordHere": "Tämä ikkuna ei voi tallentaa näyttöä."
+      "cantRecordHere": "Tämä ikkuna ei voi tallentaa näyttöä.",
+      "intro": {
+        "title": "Näytä Stellalle, mitä tarkoitat",
+        "body": "Puhu tallennuksen aikana ja osoita tai piirrä mihin tahansa. Kun lopetat, Stella näkee, mitä näytit, ja jatkaa siitä.",
+        "shortcut": "Aloita tai lopeta milloin tahansa, missä tahansa: {shortcut}.",
+        "permission": "Seuraavaksi macOS pyytää lupaa, jotta Stella voi tallentaa näyttösi.",
+        "notNow": "Ei nyt",
+        "start": "Aloita tallennus"
+      }
     }
   },
   "global": {

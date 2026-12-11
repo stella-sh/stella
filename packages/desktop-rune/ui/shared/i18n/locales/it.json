@@ -2432,7 +2432,15 @@
         "discard": "Scarta"
       },
       "tagline": "Parla e disegna per mostrare a Stella cosa intendi.",
-      "cantRecordHere": "Questa finestra non può registrare lo schermo."
+      "cantRecordHere": "Questa finestra non può registrare lo schermo.",
+      "intro": {
+        "title": "Mostra a Stella cosa intendi",
+        "body": "Parla mentre registri e indica o disegna su qualsiasi cosa. Quando ti fermi, Stella vede ciò che le hai mostrato e prosegue da lì.",
+        "shortcut": "Avvia o interrompi quando vuoi, ovunque tu sia, con {shortcut}.",
+        "permission": "Subito dopo macOS ti chiederà di consentire a Stella di registrare lo schermo.",
+        "notNow": "Non ora",
+        "start": "Avvia registrazione"
+      }
     }
   },
   "global": {

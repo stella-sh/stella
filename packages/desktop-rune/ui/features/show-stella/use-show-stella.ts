@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ShowCaptureAttachment } from "@stella/contracts";
 import type {
+  ShowStellaIntro,
   ShowStellaSendRequest,
   ShowStellaStatus,
   ShowStellaTranscript,
@@ -113,6 +114,33 @@ export function useShowStellaStatus(): ShowStellaStatus | null {
 }
 
 export const toggleShowStella = () => api()?.toggle();
+
+/** Record screen's first-use intro: open while main holds it open (pulled on mount, then pushed). */
+export function useShowStellaIntro(): { intro: ShowStellaIntro | null; answer: (start: boolean) => void } {
+  const [intro, setIntro] = useState<ShowStellaIntro | null>(null);
+  useEffect(() => {
+    const showStella = api();
+    if (!showStella) return;
+    let live = true;
+    const off = showStella.onIntro((next) => {
+      if (live) setIntro(next);
+    });
+    void Promise.resolve(showStella.intro())
+      .then((next) => {
+        if (live) setIntro((current) => current ?? next);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+  const answer = useCallback((start: boolean) => {
+    setIntro((current) => (current ? { ...current, open: false } : current));
+    void Promise.resolve(api()?.answerIntro({ start })).catch(() => undefined);
+  }, []);
+  return { intro, answer };
+}
 
 export const expandShowCaptures = (context: ChatContext | null | undefined): ChatContext | null => {
   if (!context) return null;

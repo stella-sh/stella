@@ -2424,7 +2424,15 @@
         "discard": "Elvetés"
       },
       "tagline": "Beszélj és rajzolj, hogy megmutasd Stellának, mire gondolsz.",
-      "cantRecordHere": "Ez az ablak nem tudja rögzíteni a képernyőt."
+      "cantRecordHere": "Ez az ablak nem tudja rögzíteni a képernyőt.",
+      "intro": {
+        "title": "Mutasd meg Stellának, mire gondolsz",
+        "body": "Beszélj felvétel közben, és mutass rá vagy rajzolj bármire. Ha leállítod, Stella látja, mit mutattál neki, és onnan folytatja.",
+        "shortcut": "Bármikor, bárhonnan elindíthatod vagy leállíthatod ezzel: {shortcut}.",
+        "permission": "Ezután a macOS engedélyt kér, hogy Stella rögzíthesse a képernyődet.",
+        "notNow": "Most nem",
+        "start": "Felvétel indítása"
+      }
     }
   },
   "global": {

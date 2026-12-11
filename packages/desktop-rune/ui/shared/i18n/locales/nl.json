@@ -2424,7 +2424,15 @@
         "discard": "Verwerpen"
       },
       "tagline": "Praat en teken om Stella te laten zien wat je bedoelt.",
-      "cantRecordHere": "Dit venster kan het scherm niet opnemen."
+      "cantRecordHere": "Dit venster kan het scherm niet opnemen.",
+      "intro": {
+        "title": "Laat Stella zien wat je bedoelt",
+        "body": "Praat terwijl je opneemt en wijs of teken op wat je maar wilt. Als je stopt, ziet Stella wat je haar liet zien en gaat ze ermee verder.",
+        "shortcut": "Start of stop altijd en overal met {shortcut}.",
+        "permission": "Daarna vraagt macOS of Stella je scherm mag opnemen.",
+        "notNow": "Niet nu",
+        "start": "Opname starten"
+      }
     }
   },
   "global": {

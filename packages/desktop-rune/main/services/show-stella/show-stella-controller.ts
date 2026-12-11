@@ -25,8 +25,9 @@ import type {
   ShowStellaStatus,
   ShowStellaTranscript,
   ShowStellaBuildResult,
+  ShowStellaIntro,
 } from "@stella/contracts/desktop/show-stella";
-import { showStellaRecorded, showStellaSend } from "../../api/events.js";
+import { showStellaIntro, showStellaRecorded, showStellaSend } from "../../api/events.js";
 import { resolveNativeHelperPath } from "../../native-helper-path.js";
 import { hasMacPermission, requestMacPermission } from "../../utils/macos-permissions.js";
 import { openMacPermissionSettings } from "../../utils/macos-permission-settings.js";
@@ -51,6 +52,9 @@ const PREVIEW_WIDTH = 720;
 const RECORDING_KEEP_MS = 7 * 24 * 60 * 60_000;
 const CAPTURE_KEEP_MS = 30 * 24 * 60 * 60_000;
 const CAPTURES_DIR = "captures";
+/** Kept once Record screen's intro has been answered on this computer (data dir relative). */
+const INTRO_SEEN_FILE = path.join("state", "show-stella", "intro-seen.json");
+const DAY_FOLDER = /^\d{4}-\d{2}-\d{2}$/;
 const SAID_PREVIEW_CHARS = 140;
 const REVIEW_SAFETY_MS = 3 * 60_000;
 const KEEP_AFTER_MS = 20_000;
@@ -171,6 +175,8 @@ export class ShowStellaController {
   private lastStartAt = 0;
   private pruned = false;
   private askedForInk = false;
+  private introOpen = false;
+  private introSeen: boolean | null = null;
   private reviewing: Review | null = null;
   private panel: ShowPanel | null = null;
   private cardStrings: ShowStellaCardStrings | null = null;
@@ -235,7 +241,77 @@ export class ShowStellaController {
       void this.stop(false);
       return true;
     }
+    // Record screen again while its intro is up starts it, as the intro's own button does.
+    if (this.introOpen) return await this.answerIntro(true);
+    if (this.status().available && !(await this.hasSeenIntro())) return this.openIntro();
     return await this.start();
+  }
+
+  /** The first-use intro as Stella's window should show it (read when the window mounts). */
+  intro(): ShowStellaIntro {
+    return { open: this.introOpen, asksScreenPermission: this.asksScreenPermission() };
+  }
+
+  /** The intro was answered: never shown on this computer again; `start` records now. */
+  async answerIntro(start: boolean): Promise<boolean> {
+    const wasOpen = this.introOpen;
+    this.introOpen = false;
+    if (wasOpen) this.sendIntro();
+    await this.markIntroSeen();
+    return start ? await this.start() : true;
+  }
+
+  private asksScreenPermission(): boolean {
+    return process.platform === "darwin" && !hasMacPermission("screen", false);
+  }
+
+  private openIntro(): boolean {
+    const full = this.options.getFullWindow() ?? this.options.ensureFullWindow();
+    if (!full) return false;
+    this.introOpen = true;
+    this.options.showFullWindow();
+    this.sendIntro();
+    return true;
+  }
+
+  private sendIntro() {
+    const full = this.options.getFullWindow();
+    if (full && !full.isDestroyed()) showStellaIntro.send(full.webContents, this.intro());
+  }
+
+  private introSeenPath(): string | null {
+    const data = this.options.getStellaDataDir();
+    return data ? path.join(data, INTRO_SEEN_FILE) : null;
+  }
+
+  private async hasSeenIntro(): Promise<boolean> {
+    if (this.introSeen !== null) return this.introSeen;
+    const file = this.introSeenPath();
+    // Nowhere to remember the answer: record straight away rather than ask every time.
+    if (!file) return true;
+    if (await fs.access(file).then(() => true, () => false)) return (this.introSeen = true);
+    // Someone who has already recorded on this computer knows what it does.
+    const root = this.root();
+    const recorded = root
+      ? await fs.readdir(root).then((names) => names.some((name) => DAY_FOLDER.test(name)), () => false)
+      : false;
+    if (recorded) {
+      await this.markIntroSeen();
+      return true;
+    }
+    return false;
+  }
+
+  private async markIntroSeen(): Promise<void> {
+    this.introSeen = true;
+    const file = this.introSeenPath();
+    if (!file) return;
+    try {
+      await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+      await fs.writeFile(file, `${JSON.stringify({ seenAt: new Date().toISOString() })}\n`, { mode: 0o600 });
+    } catch (error) {
+      console.warn("[show-stella] couldn't remember the intro was seen:", (error as Error)?.message);
+    }
   }
 
   private async start(): Promise<boolean> {

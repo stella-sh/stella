@@ -2424,7 +2424,15 @@
         "discard": "Kasta"
       },
       "tagline": "Prata och rita för att visa Stella vad du menar.",
-      "cantRecordHere": "Det här fönstret kan inte spela in skärmen."
+      "cantRecordHere": "Det här fönstret kan inte spela in skärmen.",
+      "intro": {
+        "title": "Visa Stella vad du menar",
+        "body": "Prata medan du spelar in, och peka eller rita på vad som helst. När du stoppar ser Stella vad du visade henne och tar det därifrån.",
+        "shortcut": "Starta eller stoppa när som helst, var du än är, med {shortcut}.",
+        "permission": "Sedan frågar macOS om Stella får spela in din skärm.",
+        "notNow": "Inte nu",
+        "start": "Börja spela in"
+      }
     }
   },
   "global": {

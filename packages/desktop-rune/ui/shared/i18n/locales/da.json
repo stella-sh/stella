@@ -2424,7 +2424,15 @@
         "discard": "Kassér"
       },
       "tagline": "Tal og tegn for at vise Stella, hvad du mener.",
-      "cantRecordHere": "Dette vindue kan ikke optage skærmen."
+      "cantRecordHere": "Dette vindue kan ikke optage skærmen.",
+      "intro": {
+        "title": "Vis Stella, hvad du mener",
+        "body": "Tal, mens du optager, og peg eller tegn på hvad som helst. Når du stopper, ser Stella, hvad du viste hende, og tager den derfra.",
+        "shortcut": "Start eller stop når som helst, hvor du end er, med {shortcut}.",
+        "permission": "Derefter spørger macOS, om Stella må optage din skærm.",
+        "notNow": "Ikke nu",
+        "start": "Start optagelse"
+      }
     }
   },
   "global": {
