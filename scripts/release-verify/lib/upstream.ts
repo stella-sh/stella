@@ -16,8 +16,14 @@ export type Access = { remote: string; token: string };
 
 /** The public bootstrap every signed-out launcher and desktop calls: the upstream URL and a short-lived read token. */
 export async function bootstrap(backend = PROD_BACKEND): Promise<Access> {
-  const r = await fetch(`${backend}/api/app-source/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(30_000) });
-  if (!r.ok) throw new Error(`bootstrap ${r.status}`);
+  // The backend answers a retryable 503 while Artifacts blinks (as launchers see it); retry as they do.
+  let r: Response | undefined;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 3_000 * attempt));
+    r = await fetch(`${backend}/api/app-source/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+    if (r && (r.ok || r.status < 500)) break;
+  }
+  if (!r?.ok) throw new Error(`bootstrap ${r?.status ?? "unreachable"}`);
   const j = (await r.json()) as { upstream?: Access };
   if (!j.upstream?.remote || !j.upstream.token) throw new Error("bootstrap gave no upstream");
   return j.upstream;
