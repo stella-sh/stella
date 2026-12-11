@@ -306,11 +306,13 @@ const TimelineRow = memo(
   function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced, rowKey }: TimelineRowProps) {
     const eager = item.type !== "message" || followStop !== undefined || onPlaced !== undefined;
     const hydrated = useChatRowHydrated(item.id, eager);
+    // Every hook runs before the placeholder's early return: a row that hydrates later would
+    // otherwise render more hooks than before (React #310, "Stella couldn't open" on the phone).
+    const rising = useSentRowRising(item.type === "message" && item.row.kind === "user" && onPhone() ? item.row.arrivedAt : undefined);
     if (!hydrated) {
       return <box id={`chat-row:${item.id}`} w="full" h={estimatedRowHeight(item)} />;
     }
     const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
-    const rising = useSentRowRising(item.type === "message" && item.row.kind === "user" && onPhone() ? item.row.arrivedAt : undefined);
     return (
       <col
         id={`chat-row:${rowKey}`}
