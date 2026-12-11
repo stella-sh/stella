@@ -26,6 +26,7 @@ import {
   type ViewIdentityIndex,
   type ViewStatusFile,
 } from "@stella/views/files";
+import { CATALOG_DATA_DIR_NAME, installedCatalogViewName } from "@stella/views/paths";
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
 import {
   MovableViewStorage,
@@ -81,6 +82,19 @@ const MEMO_CHECK = process.env.STELLA_VIEWS_MEMO_CHECK === "1";
 export { isViewPath };
 
 const dataDir = () => process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella");
+const catalogDataDir = () => join(dataDir(), CATALOG_DATA_DIR_NAME);
+const canonicalPaths = new Map<string, string>();
+/** An installed Stella's catalog App path, as its copy in the data folder (catalog-launch.ts keeps it); any other path as is. */
+const canonicalViewPath = (filePath: string): string => {
+  const known = canonicalPaths.get(filePath);
+  if (known !== undefined) return known;
+  const name = installedCatalogViewName(filePath);
+  const kept = name ? join(catalogDataDir(), name) : null;
+  const canonical = kept && kept !== filePath && existsSync(kept) ? kept : filePath;
+  if (canonicalPaths.size > 256) canonicalPaths.clear();
+  canonicalPaths.set(filePath, canonical);
+  return canonical;
+};
 
 const PRELUDE_PREWARM_MS = 400;
 
@@ -300,6 +314,14 @@ const viewIdFromPath = (filePath: string): string | null => {
   return named ? syncedViewId(named.conversationId, named.slug) : null;
 };
 
+/** A catalog App's copy in the data folder keeps the view id it had at the install folder's path before release slots. */
+const catalogIdentity = (byPath: Record<string, string>, filePath: string): string | null => {
+  if (dirname(filePath) !== catalogDataDir()) return null;
+  const name = basename(filePath);
+  for (const [path, viewId] of Object.entries(byPath)) if (installedCatalogViewName(path) === name) return viewId;
+  return null;
+};
+
 function identityIndex() {
   const file = viewIdentityIndexPath(dataDir());
   const LIMIT = 2000;
@@ -334,7 +356,7 @@ function identityIndex() {
       if (elsewhere.has(filePath) && byPath[filePath]) return byPath[filePath];
       const named = viewIdFromPath(filePath);
       if (named) return named;
-      return byPath[filePath] ?? (source ? (bySource[viewSourceHash(source)] ?? null) : null);
+      return byPath[filePath] ?? catalogIdentity(byPath, filePath) ?? (source ? (bySource[viewSourceHash(source)] ?? null) : null);
     },
     remember(filePath: string, viewId: string, source: string | null) {
       const current = read();
@@ -1295,7 +1317,7 @@ export function createViewsHost(engine: Engine, on: On) {
     }
   };
 
-  return {
+  const host = {
     isViewPath,
     subscribe(filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void, options?: { app?: boolean; shown?: boolean; still?: boolean }): ViewRelease {
       lastTheme = theme;
@@ -1501,6 +1523,17 @@ export function createViewsHost(engine: Engine, on: On) {
       sync.connect(null, null);
     },
   };
+  // A catalog App opened from an installed Stella's own folder (a tab or Recently opened entry from before release slots,
+  // or a release slot's path) is the App's one copy in the data folder: the same view, its data and its helper's state.
+  const FILE_METHODS = [
+    "subscribe", "helperStatus", "history", "previewing", "setPreview", "subscribePreview", "subscribeCanvas", "bindCanvas",
+    "snapshot", "isShown", "dispatch", "key", "call", "press", "viewport", "theme", "restart", "logs", "syncState", "reload",
+  ] as const;
+  for (const name of FILE_METHODS) {
+    const method = host[name] as (filePath: string, ...rest: unknown[]) => unknown;
+    (host as Record<string, unknown>)[name] = (filePath: string, ...rest: unknown[]) => method(canonicalViewPath(filePath), ...rest);
+  }
+  return host;
 }
 
 export type ViewsHost = ReturnType<typeof createViewsHost>;
