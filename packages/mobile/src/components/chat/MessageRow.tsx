@@ -1191,6 +1191,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         <WelcomeMessage
           colors={colors}
           fill={boundedAssistantBubble}
+          inline={!menuClone}
           onOpenGuide={
             onOpenArtifact && !menuClone
               ? () => onOpenArtifact(meetStellaGuideArtifact(conversationId))

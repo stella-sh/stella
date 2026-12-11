@@ -21,6 +21,8 @@ export const MEET_STELLA_GUIDE_SLUG = "meet-stella";
 export const MEET_STELLA_GUIDE_TITLE = "Meet Stella";
 // Where a client that opens files by path (the phone) finds the guide.
 export const MEET_STELLA_GUIDE_PATH = "stella-guide:meet-stella";
+// The guide's built-in view file.
+export const MEET_STELLA_GUIDE_VIEW_PATH = "stella-guide/meet-stella.view.tsx";
 
 export const WELCOME_TEXT = [
   "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",

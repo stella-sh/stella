@@ -78,7 +78,8 @@ import { stellaFileChatArtifact } from "../lib/stella-file-links";
 import { fetchWithinDeadline } from "../lib/cloud-request";
 import { loadDriveHtml } from "../lib/drive-html";
 import { MEET_STELLA_GUIDE_PATH, MEET_STELLA_GUIDE_TITLE } from "@stella/contracts/welcome-message";
-import { MEET_STELLA_GUIDE_VIEW_PATH, MEET_STELLA_GUIDE_VIEW_SOURCE } from "@stella/contracts/meet-stella-guide-view";
+import { MEET_STELLA_GUIDE_VIEW_PATH } from "@stella/contracts/meet-stella-guide-view";
+import { useMeetStellaGuideSource } from "../views/meet-stella-source";
 import { BuiltInViewBody } from "../views/ViewSurface";
 import { transferBudgetMs } from "@stella/contracts/request-deadline";
 import {
@@ -578,6 +579,7 @@ export function ArtifactViewerContent({
     (result.artifact === artifact || (cacheKey !== null && result.key === cacheKey))
       ? result
       : null;
+  const meetStellaGuideSource = useMeetStellaGuideSource();
   const isMeetStellaGuide =
     artifact.payload.kind === "canvas-html" &&
     artifact.payload.filePath === MEET_STELLA_GUIDE_PATH;
@@ -1346,7 +1348,7 @@ export function ArtifactViewerContent({
             <BuiltInViewBody
               filePath={MEET_STELLA_GUIDE_VIEW_PATH}
               title={MEET_STELLA_GUIDE_TITLE}
-              source={MEET_STELLA_GUIDE_VIEW_SOURCE}
+              source={meetStellaGuideSource}
             />
           ) : (loading || error) && swipeable ? (
             <SwipeArea onSwipe={onSwipe}>
