@@ -625,7 +625,7 @@ function ChatGptPanel({ settings }: { settings: EngineSettings | undefined }) {
     if (picked === "go") void run(action, key);
   };
 
-  const use = (row: EngineConnection) => {
+  const switchTo = (row: EngineConnection) => {
     tapLight();
     void run(() => backendClient.call("engines.setActiveAccount", { provider: "chatgpt", accountId: row.accountId }), row.accountId);
   };
@@ -644,7 +644,7 @@ function ChatGptPanel({ settings }: { settings: EngineSettings | undefined }) {
 
   const menu = (row: EngineConnection) => {
     const items: (PhoneMenuItem & { run: () => void })[] = [];
-    if (canUse(row)) items.push({ id: "use", label: t(`${M}.useAccount`), icon: "checkmark.circle", run: () => use(row) });
+    if (canUse(row)) items.push({ id: "use", label: t(`${M}.useAccount`), icon: "checkmark.circle", run: () => switchTo(row) });
     if (row.status) items.push({ id: "again", label: t(`${M}.signInAgain`), icon: "arrow.clockwise", run: () => start({ accountId: row.accountId }) });
     if (!row.status && row.planUsage === false) items.push({ id: "plan", label: t(`${M}.enablePlanUsage`), icon: "checkmark.shield", run: () => start({ accountId: row.accountId, enablePlanUsage: true }) });
     if (!row.status) items.push({ id: "out", label: t(`${M}.signOut`), icon: "rectangle.portrait.and.arrow.right", destructive: true, separatorBefore: items.length > 0, run: () => signOut(row) });
@@ -679,7 +679,7 @@ function ChatGptPanel({ settings }: { settings: EngineSettings | undefined }) {
             align="center"
             gap={12}
             pressScale={0.985}
-            onPress={busy || !canUse(row) ? undefined : () => use(row)}
+            onPress={busy || !canUse(row) ? undefined : () => switchTo(row)}
           >
             <Monogram text={accountInitials(row)} />
             <col grow={1} minW={0} gap={2}>

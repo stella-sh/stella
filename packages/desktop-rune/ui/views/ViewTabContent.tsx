@@ -145,7 +145,8 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     [views, target],
   );
   // No `bindCanvas` here: the 1.2.0 phone engine has no direct Rust canvas, so views keep drawing canvases through `subscribeCanvas`.
-  const canShare = shareable && useCanvasShare() !== null;
+  const canvasShare = useCanvasShare();
+  const canShare = shareable && canvasShare !== null;
   const shareTarget = useMemo(() => (!shareable ? null : { kind: "view" as const, filePath }), [shareable, filePath]);
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);

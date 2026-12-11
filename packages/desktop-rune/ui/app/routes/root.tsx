@@ -656,6 +656,9 @@ function RootChrome({ conversationId, confirmedConversationId }: {
   // chat drawn (under the viewer) so its composer paints over the viewer. Shown and hidden at once,
   // or the composer would fade in over a viewer that is already there.
   const phone = onPhone();
+  // onPhone() is fixed for the process, so the viewer hook runs on every render or on none (the
+  // desktop's root doesn't re-render on each file opened).
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const composerOverViewer = phone && Boolean(useFileViewer().fileId);
   return (
     <>

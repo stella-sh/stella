@@ -1,6 +1,6 @@
 import type { PcmPlayerOptions } from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/pcm-player";
 import type { PageObject } from "../../../../../../host/media/media-page";
-import { analyserOf, pushUiState, useMediaPage, type PageAnalyser } from "../../../../../host/media-client";
+import { analyserOf, pushUiState, acquireMediaPage, type PageAnalyser } from "../../../../../host/media-client";
 
 export * from "../../../../../../host/media/page/dom/features/voice/services/realtime/audio-pipeline/pcm-player";
 
@@ -12,7 +12,7 @@ export class PcmPlayer {
   private readonly analysers = new Map<string, PageAnalyser>();
 
   constructor(options: PcmPlayerOptions) {
-    this.ready = useMediaPage()
+    this.ready = acquireMediaPage()
       .then(async ({ media, release }) => {
         if (this.disposed) {
           release();

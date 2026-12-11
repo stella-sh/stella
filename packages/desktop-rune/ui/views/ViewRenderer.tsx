@@ -375,6 +375,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
   const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
   const { variants, color: bodyColor } = useContext(TextScale);
+  const inRow = useContext(InRow);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
   }
@@ -382,7 +383,6 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   const h = node.h ?? {};
   const fire = (name: string) => (h[name] !== undefined ? (value?: unknown) => dispatch(h[name]!, value) : undefined);
   const id = `${scope}${path}`;
-  const inRow = useContext(InRow);
   const renderKids = () => {
     const nextInRow = node.t === "Row";
     const children = <Children nodes={node.c} path={path} />;

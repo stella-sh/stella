@@ -51,6 +51,9 @@ jobs:
       - name: Lint the interface
         run: bun run lint
 
+      - name: Rules of Hooks in the phone and desktop UI
+        run: bun run lint:hooks
+
   prompts:
     name: Prompt contracts
     runs-on: ubuntu-latest

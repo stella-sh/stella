@@ -137,6 +137,8 @@ object Ota {
       }
       val c = entry(s, "current")
       if (c != null && (c.bundleId == null || isBad(s, c.bundleId) || c.jsVersion <= b.jsVersion)) s.remove("current")
+      val g = entry(s, "good")
+      if (s.has("good") && (g?.bundleId == null || isBad(s, g.bundleId) || g.jsVersion <= b.jsVersion)) s.remove("good")
       entry(s, "current")?.let { e ->
         if (e.bundleId != null && !admitted(e, b)) {
           // An older build kept no pointer for a classically signed bundle, or the record was changed: take it again from its signed pointer.
@@ -239,9 +241,12 @@ object Ota {
     main.post { failed("it threw while starting: $message") }
   }
 
-  /** js/entry.ts saw the app fail to start or render (`bundle.failed`, main thread). */
+  /** js/entry.ts saw the app fail to start or render (`bundle.failed`, main thread). A render error
+   *  that takes the whole UI down ("Stella couldn't open", `ui-error` from StartupGuard) counts even
+   *  after the trial passed: the screen is gone either way, and a crash in a long chat comes after the first frame. */
   fun bundleFailed(m: JSONObject) {
-    failed("${m.optString("reason", "failed")}: ${m.optString("message")}")
+    val reason = m.optString("reason", "failed")
+    failed("$reason: ${m.optString("message")}", afterTrial = reason == "ui-error")
   }
 
   /** A frame showing the UI's first content was drawn (RuneView.onContentDrawn, main thread): once
@@ -285,31 +290,46 @@ object Ota {
   }
 
   private fun passed() {
-    val id = running?.bundleId ?: return
+    val r = running ?: return
+    val id = r.bundleId ?: return
     if (trialOver) return
     trialOver = true
     watchdog?.let { main.removeCallbacks(it) }
-    update { if (it.optString("inFlight") == id) it.remove("inFlight") }
+    update {
+      if (it.optString("inFlight") == id) it.remove("inFlight")
+      // The newest bundle that passed here: what one that later fails falls back to from the next launch.
+      it.put("good", toJson(r))
+    }
     AppLog.write("info", "ota: bundle ${id.take(12)} is up and running")
     main.postDelayed({ check(true) }, 2000)
   }
 
-  private fun failed(why: String) {
+  private fun failed(why: String, afterTrial: Boolean = false) {
     val id = running?.bundleId
-    if (id == null || trialOver) {
-      AppLog.write("warn", "ota: the running bundle reported a failure (${why.take(200)}); it is the baked one, so it stays")
+    if (id == null) {
+      AppLog.write("warn", "ota: the baked bundle reported a failure (${why.take(200)}); there is no other bundle to fall back to, so it stays")
+      return
+    }
+    if (trialOver && !afterTrial) {
+      AppLog.write("warn", "ota: bundle ${id.take(12)} reported a failure after its trial passed (${why.take(200)}); it keeps running")
       return
     }
     trialOver = true
     watchdog?.let { main.removeCallbacks(it) }
     settleTask?.let { main.removeCallbacks(it) }
-    AppLog.write("error", "ota: bundle ${id.take(12)} failed (${why.take(300)}); setting it aside for good and starting the baked bundle")
+    var lastGood: Entry? = null
     update { s ->
       addBad(s, id)
       s.remove("inFlight")
-      if (entry(s, "current")?.bundleId == id) s.remove("current")
+      if (entry(s, "good")?.bundleId == id) s.remove("good")
       if (entry(s, "next")?.bundleId == id) s.remove("next")
+      if (entry(s, "current")?.bundleId == id) {
+        // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
+        lastGood = entry(s, "good")
+        if (lastGood != null) s.put("current", s.getJSONObject("good")) else s.remove("current")
+      }
     }
+    AppLog.write("error", "ota: bundle ${id.take(12)} failed (${why.take(300)}); setting it aside for good and starting the baked bundle" + (lastGood?.let { ", then bundle ${it.bundleId?.take(12)} (jsVersion ${it.jsVersion}, the last one that passed here) from the next launch" } ?: ""))
     running = null
     fallBack?.invoke(why)
   }
@@ -601,7 +621,7 @@ object Ota {
 
   /** Bundle folders nothing names any more, and staging a stopped run left (only when none is under way). */
   private fun collectGarbage(s: JSONObject) {
-    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, running?.bundleId)
+    val keep = setOfNotNull(entry(s, "current")?.bundleId, entry(s, "next")?.bundleId, entry(s, "good")?.bundleId, running?.bundleId)
     bundlesDir.listFiles()?.forEach { if (it.name !in keep) it.deleteRecursively() }
     root.listFiles()?.forEach { if (it.name.startsWith("staging-")) it.deleteRecursively() }
   }

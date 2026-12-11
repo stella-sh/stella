@@ -84,7 +84,9 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   // An inline view that mounts already offscreen defers starting its VM until it enters view once.
   const inViewport = useChatRowVisible();
   const near = useChatRowNear();
-  const surfaceShown = useRetainedSurfaceActive() && !useSurfaceCovered();
+  const retainedActive = useRetainedSurfaceActive();
+  const covered = useSurfaceCovered();
+  const surfaceShown = retainedActive && !covered;
   const shown = surfaceShown && inViewport;
   // The newest reply starts at once: it is where the person is looking, and its row counts as on screen only after the list reports it.
   const newest = useContext(ChatRowLastContext) && surfaceShown;

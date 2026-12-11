@@ -517,6 +517,8 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   // above the viewer, so a draft, its attachments and a dictation in progress are the same there.
   // The viewer is a window layer (`fixed`), so the composer is raised over the window's layers
   // where it rests, above the tab bar, keeping its place in the tree.
+  // onPhone() is fixed for the process, so the viewer hook runs on every render or on none.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const overViewer = onPhone() && Boolean(useFileViewer().fileId);
   // Over a viewer opened from another tab only the composer is drawn, not this chat's messages.
   // Nor are they once a viewer opened from the chat has landed and covers them: drawn under it,

@@ -53,6 +53,9 @@ final class Ota {
     var bad: [String]
     /// The OTA bundle on screen and not yet proven: still set at the next launch means that run died.
     var inFlight: String?
+    /// The newest OTA bundle that passed its trial here: what a bundle that later fails falls back to
+    /// from the next launch (nil: the baked one).
+    var good: Entry?
     var lastCheck: Double
   }
 
@@ -148,6 +151,10 @@ final class Ota {
       s.current = nil
       dirty = true
     }
+    if let g = s.good, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion {
+      s.good = nil
+      dirty = true
+    }
     if let c = s.current, let id = c.bundleId, OtaRatchet.state(base.channel) != false, !Self.hybridProven(c, base: base) {
       AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) has no hybrid signature that verifies and the \(base.channel) channel is (or may be) hybrid-signed; running the baked bundle")
       s.current = nil
@@ -217,9 +224,12 @@ final class Ota {
     DispatchQueue.main.async { self.failed("it threw while starting: \(message)") }
   }
 
-  /// js/entry.ts saw the app fail to start or render (`bundle.failed`).
+  /// js/entry.ts saw the app fail to start or render (`bundle.failed`). A render error that takes
+  /// the whole UI down ("Stella couldn't open", `ui-error` from StartupGuard) counts even after the
+  /// trial passed: the screen is gone either way, and a crash in a long chat comes after the first frame.
   func bundleFailed(_ m: [String: Any]) {
-    failed("\(m["reason"] as? String ?? "failed"): \(m["message"] as? String ?? "")")
+    let reason = m["reason"] as? String ?? "failed"
+    failed("\(reason): \(m["message"] as? String ?? "")", afterTrial: reason == "ui-error")
   }
 
   /// The UI is drawn on screen: once it stays up for `settle`, this launch of the bundle is good.
@@ -259,29 +269,42 @@ final class Ota {
   }
 
   private func passed() {
-    guard let id = running?.bundleId, !trialOver else { return }
+    guard let r = running, let id = r.bundleId, !trialOver else { return }
     trialOver = true
     watchdog?.cancel()
-    update { if $0.inFlight == id { $0.inFlight = nil } }
+    update {
+      if $0.inFlight == id { $0.inFlight = nil }
+      $0.good = r
+    }
     AppLog.shared.write("info", "ota: bundle \(id.prefix(12)) is up and running")
     queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.check(force: true) }
   }
 
-  private func failed(_ why: String) {
-    guard let id = running?.bundleId, !trialOver else {
-      AppLog.shared.write("warn", "ota: the running bundle reported a failure (\(why.prefix(200))); it is the baked one, so it stays")
+  private func failed(_ why: String, afterTrial: Bool = false) {
+    guard let id = running?.bundleId else {
+      AppLog.shared.write("warn", "ota: the baked bundle reported a failure (\(why.prefix(200))); there is no other bundle to fall back to, so it stays")
+      return
+    }
+    guard !trialOver || afterTrial else {
+      AppLog.shared.write("warn", "ota: bundle \(id.prefix(12)) reported a failure after its trial passed (\(why.prefix(200))); it keeps running")
       return
     }
     trialOver = true
     watchdog?.cancel()
     settleItem?.cancel()
-    AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) failed (\(why.prefix(300))); setting it aside for good and starting the baked bundle")
+    var lastGood: Entry?
     update {
       if !$0.bad.contains(id) { $0.bad.append(id) }
       $0.inFlight = nil
-      if $0.current?.bundleId == id { $0.current = nil }
+      if $0.good?.bundleId == id { $0.good = nil }
       if $0.next?.bundleId == id { $0.next = nil }
+      if $0.current?.bundleId == id {
+        // From the next launch the newest bundle that passed here runs again (a newer one staged meanwhile still wins).
+        $0.current = $0.good
+        lastGood = $0.good
+      }
     }
+    AppLog.shared.write("error", "ota: bundle \(id.prefix(12)) failed (\(why.prefix(300))); setting it aside for good and starting the baked bundle" + (lastGood.map { ", then bundle \($0.bundleId?.prefix(12) ?? "") (jsVersion \($0.jsVersion), the last one that passed here) from the next launch" } ?? ""))
     running = nil
     fallBack?(why)
   }
@@ -552,7 +575,7 @@ final class Ota {
 
   /// Must be called while holding `lock` so `running` and `s` are captured atomically.
   private func keepSet(_ s: State) -> Set<String> {
-    Set([s.current?.bundleId, s.next?.bundleId, running?.bundleId].compactMap { $0 })
+    Set([s.current?.bundleId, s.next?.bundleId, s.good?.bundleId, running?.bundleId].compactMap { $0 })
   }
 
   /// Bundle folders nothing names any more, and staging left by a run that stopped midway (called

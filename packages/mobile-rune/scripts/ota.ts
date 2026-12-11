@@ -202,6 +202,13 @@ const publish = async () => {
     if (has("rollback")) {
       manifest = { format: 1, platform, channel, abi, jsVersion: Math.floor(Date.now() / 1000), bundleId: null, files: [], commit: run("git", ["rev-parse", "HEAD"]), createdAt };
     } else {
+      // A hook under a condition or after an early return passes typecheck and build, then takes the
+      // phone's whole UI down (React #310, "Stella couldn't open", ota-120-b): no production bundle
+      // goes out while the Rules of Hooks fail anywhere in the phone's UI (eslint.hooks.config.js).
+      if (channel === "production") {
+        const lint = spawnSync("bun", ["run", "lint:hooks"], { cwd: REPO, stdio: "inherit" });
+        if (lint.status !== 0) fail("the phone's UI breaks the Rules of Hooks (bun run lint:hooks); fix it before publishing");
+      }
       jsDir = option("js") ?? "";
       if (!jsDir) {
         jsDir = path.join(work, "js");

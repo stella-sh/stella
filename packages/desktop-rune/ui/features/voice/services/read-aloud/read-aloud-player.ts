@@ -7,7 +7,7 @@
 import type { PlayOptions } from "../../../../../host/media/page/dom/features/voice/services/read-aloud/read-aloud-player";
 import type { AudioStreamPlayback } from "../../../../../host/platform/audio-player";
 import { uiState } from "@/platform/ui-state";
-import { mediaPage, useMediaPage } from "../../../../host/media-client";
+import { mediaPage, acquireMediaPage } from "../../../../host/media-client";
 import { bytesToBase64 } from "../../../../host/base64";
 
 export * from "../../../../../host/media/page/dom/features/voice/services/read-aloud/read-aloud-player";
@@ -92,7 +92,7 @@ const stopPage = () => {
 };
 
 const start = async (options: PlayOptions, g: number) => {
-  const { media, release } = await useMediaPage();
+  const { media, release } = await acquireMediaPage();
   if (!owns(g)) {
     release();
     return null;

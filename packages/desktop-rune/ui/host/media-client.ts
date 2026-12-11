@@ -12,7 +12,7 @@ export const voiceMediaPage = (): MediaPage | null => globalThis.stella?.host?.v
 export const pushUiState = (media: MediaPage) =>
   media.setUiState(Object.fromEntries(UI_STATE_KEYS.map((key) => [key, uiState.getItem(key)])));
 
-export async function useMediaPage(page: () => MediaPage | null = mediaPage): Promise<{ media: MediaPage; release: () => void }> {
+export async function acquireMediaPage(page: () => MediaPage | null = mediaPage): Promise<{ media: MediaPage; release: () => void }> {
   const media = page();
   if (!media) throw new Error(translateNow("ui.media.audioUnavailable"));
   const release = await media.use();

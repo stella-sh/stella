@@ -193,9 +193,10 @@ function HoverChip({ kind, label, title, children, previewW, previewMaxH, previe
 
 function UserWindowContextChip({ label, previewImageUrl }: { label: string; previewImageUrl?: string }) {
   const t = useT();
+  const tokens = useTokens();
   return (
     <HoverChip kind="window" label={label} previewPad={[6 + 1, 6 + 1]}>
-      {previewImageUrl ? <image src={previewImageUrl} maxW={448} maxH={280} fit="contain" radius={radius.md} fill={useTokens().c.surfaceInset} label={t("app.chat.messageRow.windowPreviewAlt")} /> : null}
+      {previewImageUrl ? <image src={previewImageUrl} maxW={448} maxH={280} fit="contain" radius={radius.md} fill={tokens.c.surfaceInset} label={t("app.chat.messageRow.windowPreviewAlt")} /> : null}
     </HoverChip>
   );
 }

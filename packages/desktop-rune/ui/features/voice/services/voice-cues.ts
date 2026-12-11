@@ -1,7 +1,7 @@
 import type { VoiceCue } from "../../../../host/media/page/dom/features/voice/services/voice-cues";
 import { uiState } from "@/platform/ui-state";
 import { bytesToBase64 } from "../../../host/base64";
-import { useMediaPage } from "../../../host/media-client";
+import { acquireMediaPage } from "../../../host/media-client";
 
 export * from "../../../../host/media/page/dom/features/voice/services/voice-cues";
 
@@ -71,7 +71,7 @@ let activeCueAudio: HTMLAudioElement | null = null;
 let cueToken = 0;
 
 const playOnMediaPage = (cue: VoiceCue, token: number): void => {
-  void useMediaPage()
+  void acquireMediaPage()
     .then(({ media, release }) => {
       if (token !== cueToken) {
         release();
