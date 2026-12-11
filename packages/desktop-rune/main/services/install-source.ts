@@ -9,6 +9,7 @@ import {
   installGuideFromUrl,
   installGuideUrl,
   isInstallGuideId,
+  isPageSourceId,
   parseInstallGuide,
   type InstallGuide,
 } from "@stella/contracts/install-source";
@@ -28,6 +29,8 @@ type SavedSource = {
   checkedAtMs: number;
   guideId: string | null;
   guide: InstallGuide | null;
+  /** stella.sh has no guide by this id (404/410), so it isn't asked again at every launch. */
+  missing?: true;
 };
 
 const LAUNCHER_FILE: Record<string, RegExp> = {
@@ -213,12 +216,17 @@ export const findInstallSource = async (downloadsFolder: string | null, recovere
   return found;
 };
 
-const fetchInstallGuide = async (id: string): Promise<InstallGuide | null> => {
+/** Guide ids that have a start.json on stella.sh: not a catalog App, a shared View or App, or a non-guide page. */
+const isFetchableGuideId = (id: string): boolean => !isCatalogGuideId(id) && !isForkGuideId(id) && !isPageSourceId(id);
+
+/** The guide, "missing" when stella.sh answers it has none (removed or never a guide), or null when it couldn't be asked. */
+const fetchInstallGuide = async (id: string): Promise<InstallGuide | "missing" | null> => {
   try {
     const response = await fetch(installGuideUrl(id), {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    if (response.status === 404 || response.status === 410) return "missing";
     if (!response.ok) return null;
     const guide = parseInstallGuide(await response.json());
     return guide?.id === id ? guide : null;
@@ -278,10 +286,14 @@ export class InstallSource {
     const saved = await this.load();
     if (saved) {
       // A catalog App's download (`apps/<id>`) is no /how guide: main's catalog launch opens the App.
-      if (saved.guide || !saved.guideId || isCatalogGuideId(saved.guideId) || isForkGuideId(saved.guideId)) return saved.guide;
-      const guide = await fetchInstallGuide(saved.guideId);
-      if (guide) await this.save({ ...saved, guide });
-      return guide;
+      if (saved.guide || saved.missing || !saved.guideId || !isFetchableGuideId(saved.guideId)) return saved.guide;
+      const fetched = await fetchInstallGuide(saved.guideId);
+      if (fetched === "missing") {
+        await this.save({ ...saved, missing: true });
+        return null;
+      }
+      if (fetched) await this.save({ ...saved, guide: fetched });
+      return fetched;
     }
     if (!this.options.isNewInstall()) {
       await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
@@ -308,8 +320,9 @@ export class InstallSource {
     const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
-    const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) && !isForkGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
-    await this.save({ checkedAtMs: Date.now(), guideId, guide });
+    const fetched = !appGuide && guideId && isFetchableGuideId(guideId) ? await fetchInstallGuide(guideId) : null;
+    const guide = appGuide ?? (fetched === "missing" ? null : fetched);
+    await this.save({ checkedAtMs: Date.now(), guideId, guide, ...(fetched === "missing" ? { missing: true as const } : {}) });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;
   }
@@ -322,6 +335,7 @@ export class InstallSource {
         checkedAtMs: raw.checkedAtMs,
         guideId: isInstallGuideId(raw.guideId) ? raw.guideId : null,
         guide: parseInstallGuide(raw.guide),
+        ...(raw.missing === true ? { missing: true as const } : {}),
       };
     } catch {
       return null;
