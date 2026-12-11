@@ -7,6 +7,7 @@ import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./serv
 
 export const UI_SRC = resolve(import.meta.dir, "../ui");
 export const REPO_ROOT = resolve(import.meta.dir, "../../..");
+const STORE_HOIST = join(REPO_ROOT, "node_modules", ".bun");
 const AT_APP = atAppRoot(REPO_ROOT);
 const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_ROOT, path))};`;
 /**
@@ -252,6 +253,28 @@ export function viteCompatPlugin(options: { readyImports?: boolean; appPaths?: b
         if (isExternal(args.path)) return undefined;
         const resolved = resolveWorkspaceIn((workspace ??= getWorkspaceMap(REPO_ROOT)), args.path);
         return resolved ? { path: resolved } : undefined;
+      });
+
+      // A package the importer's folder can't find comes from Bun's store hoist (node_modules/.bun/node_modules, which
+      // holds every installed package), as host-bundle-plugin.ts resolves it: an update's check builds the new version
+      // against the installed version's links, where a package the new version moved to another workspace package
+      // (@noble/ciphers, from better-auth into packages/contracts) is installed but not yet linked under it.
+      const hoisted = new Map<string, string | null>();
+      build.onResolve({ filter: /^(?![./]|@\/)[^?]+$/ }, (args) => {
+        if (/^(bun|node):/.test(args.path) || !args.importer || isExternal(args.path) || WORKSPACE_SPECIFIER.test(args.path)) return undefined;
+        const from = dirname(args.importer);
+        const key = `${from}\0${args.path}`;
+        if (!hoisted.has(key)) {
+          let found: string | null = null;
+          try {
+            Bun.resolveSync(args.path, from);
+          } catch {
+            try { found = Bun.resolveSync(args.path, STORE_HOIST); } catch {}
+          }
+          hoisted.set(key, found);
+        }
+        const path = hoisted.get(key);
+        return path ? { path } : undefined;
       });
 
       build.onResolve({ filter: /\?(url|raw|inline|worker|worker&url)$/ }, (args) => {

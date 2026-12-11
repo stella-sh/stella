@@ -2,6 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isEntryPoint } from "../../../scripts/lib/entry-point.mjs";
+import { DESKTOP_BUILD_SCRIPT_ENTRIES } from "../../../scripts/invariants/desktop-build-scripts-relative-imports.mjs";
 
 const isEffectImport = (specifier) =>
   specifier === "effect" || specifier.startsWith("effect/");
@@ -126,7 +127,9 @@ const resolveRelative = (fromFile, specifier) => {
 // fresh install loads from its prebuilt host bundle), followed through relative imports. A fresh install runs these
 // files before hydrate has made any workspace links, so they reach node-shared and contracts by relative path, and
 // scripts/build-app-bundle.mjs (scripts/lib/pre-hydrate-imports.mjs) fails a bundle where one of them names a
-// workspace package. Only these files may use relative paths into node-shared and contracts.
+// workspace package. The update check's build scripts (DESKTOP_BUILD_SCRIPT_ENTRIES and what they import) run the
+// same way, against an older install's node_modules links (scripts/invariants/desktop-build-scripts-relative-imports.mjs).
+// Only these files may use relative paths into node-shared and contracts.
 // Every `from "x"`, side-effect `import "x"` and literal `import("x")` (moduleSpecifiers' lazy pattern skips a
 // side-effect import that a later `from` follows).
 const graphSpecifiers = (text) => [
@@ -137,10 +140,11 @@ const graphSpecifiers = (text) => [
 
 const preHydrateFiles = async (repoRoot) => {
   const entry = path.join(repoRoot, "packages", "desktop-rune", "host", "main.tsx");
-  const seen = new Set();
-  if (!existsSync(entry)) return seen;
-  const queue = [entry];
-  seen.add(entry);
+  const entries = [entry, ...DESKTOP_BUILD_SCRIPT_ENTRIES.map((file) => path.join(repoRoot, file))].filter((file) =>
+    existsSync(file),
+  );
+  const seen = new Set(entries);
+  const queue = [...entries];
   while (queue.length > 0) {
     const file = queue.shift();
     const text = await readFile(file, "utf8");
@@ -269,7 +273,7 @@ export const checkBoundaries = async (repoRoot) => {
         /\.\.\/.*(?:node-shared|contracts)\//.test(specifier) &&
         !preHydrate.has(file)
       ) {
-        return "the desktop app must use workspace exports, not relative paths into other packages (only the host's pre-hydrate boot files, reached from host/main.tsx, may: a fresh install runs them before workspace links exist)";
+        return "the desktop app must use workspace exports, not relative paths into other packages (only the host's pre-hydrate boot files, reached from host/main.tsx, and the update check's build scripts may: they run before workspace links exist or against an older install's links)";
       }
       if (isAgentImport(specifier)) {
         return "the UI host must not load the agent; it runs in the runtime process";
