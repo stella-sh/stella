@@ -98,6 +98,6 @@ pub fn poll_reopen() {
 #[cfg(not(target_os = "macos"))]
 pub fn poll_reopen() {}
 
-/// Windows' hidden window and macOS' Apple Events take the reopen asks without a listener of the launcher's.
-#[cfg(not(target_os = "linux"))]
+/// Windows' hidden window takes the reopen asks without a listener of the launcher's.
+#[cfg(windows)]
 pub fn listen_reopen(_paths: &crate::paths::Paths) {}
