@@ -9,9 +9,10 @@ import { useNickname } from "@/global/auth/hooks/use-nickname";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
-import { Button, DropdownMenu, Icon, Icons, MenuItem, MenuSeparator } from "../../kit";
-import { fixed, fontSize, look, useTokens } from "../../theme";
-import { stellaMark } from "../../theme/brand";
+import { Button, DropdownMenu, IconButton, Icons, MenuItem, MenuSeparator } from "../../kit";
+
+const ACCOUNT_ICON = Icons.stella.Settings;
+import { useTokens } from "../../theme";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
 
@@ -44,30 +45,12 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
 /** Compact sizing for the default bar: 28px tall, 6px sides, 16px glyph, like the icons beside it. */
 const PILL_BUTTON = { size: "sm", padX: 6, iconSize: 16 } as const;
 
-const AVATAR_DISC = 22;
-const AVATAR_TEXT = look(fontSize.xs, 600, { lh: 1 });
-
-/** The account's initial (a person glyph when it has no name or email) on a flat Stella-blue disc: the account control's face in the default top bar. */
-function AccountInitial({ letter }: { letter: string }) {
-  return (
-    <box w={AVATAR_DISC} h={AVATAR_DISC} radius={AVATAR_DISC / 2} center shrink={false} fill={stellaMark.aurora[2]} inert>
-      {letter ? (
-        <text {...AVATAR_TEXT} color={fixed.white} nowrap>
-          {letter}
-        </text>
-      ) : (
-        <Icon icon={Icons.stella.User} size={13} color={fixed.white} />
-      )}
-    </box>
-  );
-}
-
 /**
  * `align`: which edge of the button its menu lines up with ("start" when the button sits at the bar's start edge).
- * `avatar`: the default bar's account control: the account's initial on a disc (signed out: a compact Sign in).
+ * `iconOnly`: the default bar's account control: a plain settings glyph like the icons beside it (signed out: a compact Sign in).
  */
-export const ShellTopBarAccount = ({ onSignIn, align = "end", avatar = false }: { onSignIn?: () => void; align?: "start" | "end"; avatar?: boolean }) => {
-  const sizing = avatar ? PILL_BUTTON : {};
+export const ShellTopBarAccount = ({ onSignIn, align = "end", iconOnly = false }: { onSignIn?: () => void; align?: "start" | "end"; iconOnly?: boolean }) => {
+  const sizing = iconOnly ? PILL_BUTTON : {};
   const t = useT();
   const tk = useTokens();
   const { user: accountUser, hasConnectedAccount } = useCurrentUser();
@@ -108,7 +91,6 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", avatar = false }: 
   // The bar reads "Account" in the person's language unless they named this account; the name or email stays in the tooltip.
   const displayLabel = nickname.trim() || t("sidebar.account");
   const pausedLabel = sessionPaused ? t("global.sessionPaused.accountLabel") : null;
-  const initial = (nickname.trim() || user.name?.trim() || user.email?.trim() || "").charAt(0).toUpperCase();
   const nameTitle = displayLabel === accountName ? accountName : `${displayLabel} · ${accountName}`;
 
   const onOpenChange = (next: boolean) => {
@@ -134,26 +116,22 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end", avatar = false }: 
         minW={212}
         returnFocus={false}
         trigger={(trigger) => (
-          avatar ? (
-            <box shrink={false}>
-              <Button
-                id={trigger.id}
-                slot="topbar.button"
-                about={{ id: trigger.id }}
-                variant="ghost"
-                size="sm"
-                padX={3}
-                leading={<AccountInitial letter={initial} />}
-                label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
-                title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
-                expanded={open}
-                selected={open}
-                noWindowDrag
-                onPress={trigger.toggle}
-                onHover={(inside) => inside && preloadBillingScreen()}
-              />
-              {connectHint.active || pausedLabel ? <HintDot top={2} right={2} size={7} ring={tk.c.background} /> : null}
-            </box>
+          iconOnly ? (
+            <IconButton
+              id={trigger.id}
+              slot="topbar.button"
+              about={{ id: trigger.id }}
+              icon={ACCOUNT_ICON}
+              label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
+              title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
+              titleSide="bottom"
+              expanded={open}
+              active={open}
+              dot={connectHint.active || pausedLabel ? tk.c.destructive : undefined}
+              noWindowDrag
+              onPress={trigger.toggle}
+              onHover={(inside) => inside && preloadBillingScreen()}
+            />
           ) : (
           <box shrink minW={0}>
             <Button

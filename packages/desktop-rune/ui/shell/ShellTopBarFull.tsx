@@ -17,7 +17,7 @@ import { layer } from "../theme";
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 // The bar's own controls are plain icon buttons (28px, 16px glyphs, 4px apart) with no chrome of their own: the Stella
 // bubble in the centre is the one glass object, AI is the one worded control (it carries the model), and Account is the
-// account's initial. Window controls sit on the platform's side.
+// settings gear. Window controls sit on the platform's side.
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
   return (
     <row gap={4} align="center" h="full">
@@ -35,7 +35,7 @@ function AccountControls({ onSignIn }: { onSignIn?: () => void }) {
   if (!hasConnectedAccount && isLoading) return null;
   return (
     <>
-      <ShellTopBarAccount avatar onSignIn={onSignIn} />
+      <ShellTopBarAccount iconOnly onSignIn={onSignIn} />
       {!hasConnectedAccount ? <SettingsMenuButton /> : null}
     </>
   );
