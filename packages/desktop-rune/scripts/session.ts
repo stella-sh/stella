@@ -1305,7 +1305,7 @@ async function startRun() {
     console.log(JSON.stringify({ status: jail.status, prefix: jailPrefix, plainPrefix: jail.plainPrefix ?? null, hiddenArgs, writable: jailPaths.writable, readable: jailPaths.readable, overlays: jailPaths.overlays, hidden, homeEntries: claudeHome, homeEntryNotes, envKeys: Object.keys(env).sort() }, null, 1));
     process.exit(0);
   }
-  if (WIN && jailPrefix.length) {
+  if (WIN && (jailPrefix.length || jail.status === WIN_NO_ACCOUNT)) {
     // The run's home is the copy's whole profile: what Windows programs read for "the user's folders" points there.
     const local = path.join(homeDir, "AppData", "Local");
     const roaming = path.join(homeDir, "AppData", "Roaming");
@@ -1315,7 +1315,7 @@ async function startRun() {
     if (!existsSync(runtimes) && existsSync(path.join(launcherRoot(), "runtimes"))) { mkdirSync(path.dirname(runtimes), { recursive: true }); symlinkSync(path.join(launcherRoot(), "runtimes"), runtimes, "junction"); }
     Object.assign(env, {
       HOME: homeDir, USERPROFILE: homeDir, HOMEDRIVE: homeDir.slice(0, 2), HOMEPATH: homeDir.slice(2), LOCALAPPDATA: local, APPDATA: roaming,
-      TEMP: runTmp, TMP: runTmp, TMPDIR: runTmp, USERNAME: jail.account!.user,
+      TEMP: runTmp, TMP: runTmp, TMPDIR: runTmp, ...(jail.account ? { USERNAME: jail.account.user } : {}),
       BUN_INSTALL_CACHE_DIR: path.join(homeDir, ".bun", "install", "cache"),
     });
     delete env.MISE_DATA_DIR;
