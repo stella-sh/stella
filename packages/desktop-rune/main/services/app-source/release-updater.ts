@@ -469,7 +469,10 @@ export class ReleaseUpdater {
     }
     const from = await this.runningCommit();
     const startedAt = Date.now();
-    const slotsMode = supervisorStartsSlots() && this.runsFromSlot;
+    // Under the #105 supervisor a plain install still starting its checkout (one a launcher from before #105 made, which
+    // the supervisor took into slots.json at activePath "app") moves onto the release's slot as well, so it stops
+    // mirroring releases into the checkout it runs from. It restarts into the slot: its main process runs from app.
+    const slotsMode = supervisorStartsSlots() && (this.runsFromSlot || (await this.slotsMode()) === "slot");
     const fromDir = this.currentDir;
     const { paths, via } = await this.changedPaths(from, to, fromDir, staged.slotDir);
     const cls = await classifyChangeSet(this.options.layout.sourceAppDir, from ?? to, to, paths, undefined, {
@@ -477,7 +480,7 @@ export class ReleaseUpdater {
       trees: { from: fromDir, to: staged.slotDir },
     });
     options.classify?.(cls, paths);
-    const swap = cls.mode === "ui-swap";
+    const swap = cls.mode === "ui-swap" && (this.runsFromSlot || !slotsMode);
     this.options.log("app-source.plain-apply", { from: from?.slice(0, 12) ?? null, to: to.slice(0, 12), files: paths.length, via, mode: cls.mode, reason: cls.mode === "restart" ? cls.reason : null, slots: slotsMode });
     if (!swap) await this.stepDataBackTo(staged.slotDir, to);
 
