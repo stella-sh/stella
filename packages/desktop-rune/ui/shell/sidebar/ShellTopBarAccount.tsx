@@ -40,8 +40,15 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
   );
 }
 
-/** `align`: which edge of the button its menu lines up with ("start" when the button sits at the bar's start edge). */
-export const ShellTopBarAccount = ({ onSignIn, align = "end" }: { onSignIn?: () => void; align?: "start" | "end" }) => {
+/** Top-bar pill sizing for the default bar: 28px tall, 6px sides, 16px glyph, like the icons beside it. */
+const PILL_BUTTON = { size: "sm", padX: 6, iconSize: 16 } as const;
+
+/**
+ * `align`: which edge of the button its menu lines up with ("start" when the button sits at the bar's start edge).
+ * `pill`: the default bar's slimmer button that matches the other top-bar pill items.
+ */
+export const ShellTopBarAccount = ({ onSignIn, align = "end", pill = false }: { onSignIn?: () => void; align?: "start" | "end"; pill?: boolean }) => {
+  const sizing = pill ? PILL_BUTTON : {};
   const t = useT();
   const tk = useTokens();
   const { user: accountUser, hasConnectedAccount } = useCurrentUser();
@@ -64,6 +71,7 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end" }: { onSignIn?: () 
         slot="topbar.button"
         about={{ id: "shell-topbar-account-signin" }}
         variant="ghost"
+              {...sizing}
         icon={Icons.nav.CustomLogIn}
         noWindowDrag
         onHover={(inside) => inside && preloadAuthDialog()}
@@ -112,7 +120,8 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end" }: { onSignIn?: () 
               slot="topbar.button"
               about={{ id: trigger.id }}
               variant="ghost"
-              icon={Icons.stella.Settings}
+              {...sizing}
+              icon={pill ? Icons.stella.User : Icons.stella.Settings}
               label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
               title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
               maxW={maxW}
@@ -124,7 +133,7 @@ export const ShellTopBarAccount = ({ onSignIn, align = "end" }: { onSignIn?: () 
             >
               {pausedLabel ? `${displayLabel} · ${pausedLabel}` : displayLabel}
             </Button>
-            {connectHint.active ? <HintDot top={5} left={22} ring={tk.c.background} /> : null}
+            {connectHint.active ? <HintDot top={pill ? 4 : 5} left={pill ? 15 : 22} ring={tk.c.background} /> : null}
           </box>
         )}
       >

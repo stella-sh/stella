@@ -12,17 +12,17 @@ import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
-import { TOPBAR_CAPSULE_PAD, TopBarCapsule } from "./topbar/capsule";
+import { TopBarCapsule } from "./topbar/capsule";
+import { TopBarStellaOptions } from "./topbar/TopBarStellaOptions";
 import { layer } from "../theme";
 
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
-// Right pill: 28px icon circles carry 6px of glyph inset each, so circles side by side put glyphs 12px apart (the bell's narrow glyph reads ~15); the AI button's
-// 6px side padding (MODELS_WORD_PAD_X) sits flush for the same rhythm. The ends get 6px so the
-// outer glyph and the logo both sit 12px from the pill's edge.
-const END_ICON_GAP = 0;
-const END_PAD = 6;
+// Both pills share one rhythm: every item is 28px tall with a 16px glyph; icon circles carry 6px of inset and the worded
+// items (Account, Sign in, AI) 6px of side padding, so items sit flush and glyphs land ~12px apart; 6px pill ends put
+// every outer glyph or word 12px from the pill's edge.
+const PILL_PAD = 6;
 
-/** The start edge: the account pill (signed out: Sign in + settings), then the update offer. */
+/** The start edge: one pill with the account (signed out: Sign in + settings) and the Stella mark, then the update offer. */
 const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }: { isMac: boolean; onSignIn?: () => void }) {
   const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
   const signedOut = !hasConnectedAccount && !sessionIsLoading;
@@ -30,9 +30,10 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }:
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
       {hasConnectedAccount || signedOut ? (
-        <TopBarCapsule variant="start" px={signedOut ? END_PAD : TOPBAR_CAPSULE_PAD} gap={2}>
-          <ShellTopBarAccount align="start" onSignIn={onSignIn} />
+        <TopBarCapsule variant="start" px={PILL_PAD}>
+          <ShellTopBarAccount align="start" pill onSignIn={onSignIn} />
           {signedOut ? <SettingsMenuButton align="start" /> : null}
+          <TopBarStellaOptions />
         </TopBarCapsule>
       ) : null}
       <ShellTopBarUpdatePill />
@@ -44,11 +45,9 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac, onSignIn }:
 const TopBarRightControls = memo(function TopBarRightControls({ isMac }: { isMac: boolean }) {
   return (
     <row gap={8} align="center" h="full">
-      <TopBarCapsule variant="end" px={END_PAD}>
-        <row gap={END_ICON_GAP} align="center" windowDrag>
-          <TopBarScheduleControl align="end" />
-          <NotificationBell align="end" />
-        </row>
+      <TopBarCapsule variant="end" px={PILL_PAD}>
+        <TopBarScheduleControl align="end" />
+        <NotificationBell align="end" />
         <GlobalModelsControl placement="topbar" look="word" />
       </TopBarCapsule>
       {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}

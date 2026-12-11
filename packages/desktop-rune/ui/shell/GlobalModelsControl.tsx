@@ -99,7 +99,7 @@ const CLOUD_ICON: IconData = {
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
 };
 const BADGE_SIZE = 9;
-const WORD_LOGO_SIZE = 14;
+const WORD_LOGO_SIZE = 16;
 /** Side padding of the worded AI button: its word sits as far from the pill's edge as the icons' glyphs do. */
 export const MODELS_WORD_PAD_X = 6;
 /** At or below this window width the AI button drops its word and shows only the device icon. */

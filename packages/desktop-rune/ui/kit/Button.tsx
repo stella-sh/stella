@@ -25,6 +25,8 @@ export type ButtonProps = {
   trailing?: ReactNode;
   /** Overrides the size's side padding for a worded button. */
   padX?: number;
+  /** Overrides the size's icon size. */
+  iconSize?: number;
   title?: string;
   label?: string;
   expanded?: boolean;
@@ -79,9 +81,9 @@ export function ButtonSpinner({ size, color }: { size: number; color: string }) 
   return <Icon icon={Icons.stella.LoaderCircle} size={size} color={color} spin={0.9} />;
 }
 
-export function Button({ id, variant = "secondary", size = "md", disabled = false, busy = false, role = "button", icon, leading, iconRight, trailing, padX, title, label, expanded, selected, w, maxW, autoFocus, noWindowDrag, slot = "button", about, onPress, onHover, children }: ButtonProps) {
+export function Button({ id, variant = "secondary", size = "md", disabled = false, busy = false, role = "button", icon, leading, iconRight, trailing, padX, iconSize, title, label, expanded, selected, w, maxW, autoFocus, noWindowDrag, slot = "button", about, onPress, onHover, children }: ButtonProps) {
   const t = useTokens();
-  const s = BUTTON_SIZES[size];
+  const s = iconSize ? { ...BUTTON_SIZES[size], icon: iconSize } : BUTTON_SIZES[size];
   const filled = variant === "primary" || variant === "destructive";
   const greyed = disabled && filled && !t.dark;
   const l = greyed ? { ...buttonLook(t, variant), ...disabledFilledLook(t) } : buttonLook(t, variant);
