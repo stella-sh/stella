@@ -218,7 +218,7 @@ export function TakeoverShot({ card, maxH = 260 }: { card: TakeoverCard; maxH?: 
   const look = useActionCardLook();
   if (!card.image) return null;
   return (
-    <box w="full" h={maxH} radius={radius["2xl"]} border={look.shot} clip={radius["2xl"]} fill={look.tile} center>
+    <box w="full" h={maxH} radius={radius["2xl"]} border={look.shot} clip={radius["2xl"]} fill={look.inset} center>
       <image src={card.image} w="full" h={maxH} fit="contain" />
     </box>
   );
