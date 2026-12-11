@@ -1,6 +1,6 @@
 name: Rune shader packs (Windows DXBC)
 
-# Rune's precompiled DX12 bytecode (crates/rune/shaders/dxbc/*.dxbc, src/shaders/wgpu_dxbc.bin and their
+# Rune's precompiled DX12 bytecode (rune-render's shaders/dxbc/*.dxbc, src/shaders/wgpu_dxbc.bin and their
 # hash/table files) must be regenerated on Windows whenever a Rune merge changes WGSL, naga or wgpu-hal;
 # stale entries aren't used, so Windows compiles those shaders with FXC at run time (first glass frame,
 # first launch). This runs the regen on a hosted Windows runner for any stella-sh/rune commit and uploads
@@ -87,10 +87,13 @@ jobs:
         working-directory: rune
         run: |
           set -euo pipefail
-          old_keys=$(grep -o '("[0-9a-f]\{32\}"' crates/rune/src/render/uber/wgpu_dxbc_table.rs | tr -d '("' | sort)
+          # rune-render holds the renderer since upstream #5377; older Rune refs keep it under crates/rune.
+          table=crates/rune-render/src/uber/wgpu_dxbc_table.rs
+          [ -f "$table" ] || table=crates/rune/src/render/uber/wgpu_dxbc_table.rs
+          old_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
           cargo run --release -p rune --example regen_dxbc
           cargo run --release -p rune --example regen_wgpu_dxbc -- "$RUNNER_TEMP/hlsl"
-          new_keys=$(grep -o '("[0-9a-f]\{32\}"' crates/rune/src/render/uber/wgpu_dxbc_table.rs | tr -d '("' | sort)
+          new_keys=$(grep -o '("[0-9a-f]\{32\}"' "$table" | tr -d '("' | sort)
           {
             echo "### Rune $RUNE_SHA: DXBC regen"
             echo "wgpu pack keys: $(wc -w <<<"$old_keys") before, $(wc -w <<<"$new_keys") after"

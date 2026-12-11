@@ -47,7 +47,7 @@ const PINS = [
   { name: "phone", base: "rune/mobile-p2p", branch: "rune/mobile-p2p-catch-up-auto", engines: ["packages/mobile-rune/engine", "packages/desktop-rune/engine"] },
 ];
 // Upstream paths whose change makes the precompiled Metal libraries / MSL packs and the Windows DXBC packs stale.
-const SHADER_SOURCES = /(\.wgsl$|^vendor\/naga\/|^vendor\/wgpu-hal\/|^vendor\/wgpu-core\/|\/render\/variant\.rs$|\/render\/uber_wgsl\.rs$|\/render\/first_use\.rs$)/;
+const SHADER_SOURCES = /(\.wgsl$|^vendor\/naga\/|^vendor\/wgpu-hal\/|^vendor\/wgpu-core\/|\/render\/variant\.rs$|\/render\/uber_wgsl\.rs$|\/render\/first_use\.rs$|^crates\/rune-render\/src\/(variant|uber_wgsl|first_use)\.rs$)/;
 const GIT_PLAIN = ["-c", "core.attributesFile=/dev/null", "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=zdiff3", "-c", "merge.default=text"];
 
 const args = process.argv.slice(2);
