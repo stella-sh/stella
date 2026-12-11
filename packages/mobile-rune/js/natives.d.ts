@@ -28,6 +28,8 @@ declare const __native: {
     appVideo?: boolean;
     /** The phone player can overlap Music's two decks; older binaries play one clip at a time. */
     musicOverlap?: boolean;
+    /** Rune aa2af4ebd: small damage patches see newly added image atlas pages. */
+    subtargetAtlasUpdates?: boolean;
     args: string[];
     env: Record<string, string>;
   };

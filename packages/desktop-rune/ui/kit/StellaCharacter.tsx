@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type Mut
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { MarkDirector } from "./stella-mark/director";
 import type { MarkNode, MarkScene } from "./stella-mark/scene";
-import { STATUS_STEP_MS, steppedLoop, type Pose } from "./stella-mark/tracks";
+import { steppedLoop, type Pose } from "./stella-mark/tracks";
 import type { Loop } from "../../host/rune-jsx/props";
 import { onPhone } from "../shell/phone";
 import { useTokens } from "../theme";
@@ -36,22 +36,17 @@ const resolveVar = (value: string, vars: Record<string, string>) =>
     ? value.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_m, name: string, fallback?: string) => vars[name] ?? fallback?.trim() ?? "#000")
     : value;
 
-/**
- * The phone draws its status marks on the beat its shimmering labels and spinners step on (20 a
- * second) rather than at the display's rate: a mark that turns over a running task is on screen
- * for as long as anything runs (hours), and each of its frames is a frame of the whole app's.
- */
-const PHONE_MARK_FPS = 1000 / STATUS_STEP_MS;
+// Sample working motion at the phone's passive display rate. Rune advances the sheets and
+// spins together on its presentation clock; no JS frame callbacks or per-mark timers.
+const PHONE_MARK_FPS = 60;
 
-/**
- * The phone's working marks (top pill, chat indicator) sit in a box with this opacity: just under
- * 1, it draws the mark as a layer of its own and looks the same. The 1.2.0 binary's Rune redraws
- * small damaged regions (a stepping mark) through subtargets that keep the image atlas pages
- * there were when they last bound, so a sprite sheet placed on a page added later drew blank
- * there and the mark blinked; a layer binds the pages it draws. Rune aa2af4ebd fixes the
- * subtargets: remove this once 1.2.0 is no longer served.
- */
-export const PHONE_MARK_LAYER_OPACITY = 0.999;
+const engineFeatures = typeof process === "undefined" ? [] : (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u);
+
+// Rune in 1.2.0 can miss a sprite sheet on an atlas page added after a small damage patch
+// bound its images. Force the pill and chat mark into their own layer there to avoid blinking.
+// Rune aa2af4ebd rebinds those pages. Don't isolate on fixed engines: a layer overlapping
+// the mark blocks compact damage patches. Retire this workaround with the old binaries.
+export const PHONE_MARK_LAYER_OPACITY = engineFeatures.includes("subtarget-atlas-updates") ? 1 : 0.999;
 
 const spins = new Map<string, Loop | null>();
 /** A spinner's turn in steps of `stepMs`, all on the same beat. */
@@ -86,8 +81,7 @@ function drawables(scene: MarkScene): Drawable[] {
 /** Sprite sheets and stills are rasterized by the engine, big ones off its UI thread; a spinning icon draws at once. */
 const rasterized = (node: Drawable) => node.kind !== "spinIcon";
 
-const ENGINE_TELLS_DRAWN =
-  typeof process !== "undefined" && (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u).includes("vector-drawn");
+const ENGINE_TELLS_DRAWN = engineFeatures.includes("vector-drawn");
 
 /** How long a scene change may keep the drawing before it up while its own rasters are still on their way. */
 const HOLD_MAX_MS = 400;

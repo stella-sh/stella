@@ -344,7 +344,11 @@ final class RuneView: UIView {
     }
     // Keep the display link running across the frame while an rAF callback is in flight so it
     // doesn't pause and immediately unpause every vsync; once rAF stops, the next tick rests.
-    let rests = !f.animating && !KeyboardWatch.shared.moving && fingers.isEmpty && !rafFired && !rafWanted
+    // Rune's stepped loops report a deadline, not continuous motion. Restarting a paused
+    // display link via Timer can miss the next refresh (60 Hz becomes 30). As in Rune's
+    // iOS host, stay on the presentation clock for deadlines within two 60 Hz frames.
+    let imminent = f.wake_after >= 0 && f.wake_after <= 2.0 / 60.0
+    let rests = !f.animating && !imminent && !KeyboardWatch.shared.moving && fingers.isEmpty && !rafFired && !rafWanted
     LagRecorder.shared.hold(.keyboard, KeyboardWatch.shared.moving)
     if fingers.isEmpty && !f.animating {
       LagRecorder.shared.hold(.scroll, false)

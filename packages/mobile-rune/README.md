@@ -42,6 +42,7 @@ A prod device build as `com.stella.rune` ("Stella Rune", App Store Connect app 6
 
 ### Before each TestFlight
 
+- **Working marks:** On the simulator, launch with `RUNE_PARTIAL_PRESENT=1` (the device default), `STELLA_REPLAY=1` and `STELLA_REPLAY_START` set to the record count. End the replay on a started turn and add `"live":{"turnId":"<that turn ID>","tools":[{"name":"web","toolCallId":"lookup","phase":"start"}]}` at the root of `replay.json` to see the chat indicator and the task pill at once. While both move, check a steady `perf` recording: near 60 fps, normally zero engine `ops` and `view` time, and compact `store_mpx` (not the screen or the space between the marks). Separately, `RUNE_LOOP_CHECK=2` compares partial frames against full renders in `engine.log`; it adds work, so don't time that run.
 - **Long session:** `scripts/session-ios.sh <sim udid> 10` on a development build with a real chat in `Documents/replay.json` (`js/replay.ts`). Ten minutes of messages arriving, eight tasks animating the top mascot, and every minute a scroll up, a jump back to the latest, a send and a dictation. It fails when a later minute costs clearly more than the first ones (GPU or CPU per frame, offscreen layer passes, memory still climbing).
 - **Scroll up, jump, still smooth:** the same run covers it: the minutes after each jump must cost what the first did. Offscreen layer passes stay near 0 with the working indicator and the mascot animating; a spinning mark that draws a pass per sparkle again is the regression this caught (2026-11-30).
 
