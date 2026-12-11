@@ -152,3 +152,13 @@ pub fn which(name: &str) -> Option<PathBuf> {
     }
     None
 }
+/// ENOSPC (and its Windows forms, ERROR_HANDLE_DISK_FULL / ERROR_DISK_FULL).
+pub fn is_disk_full(e: &std::io::Error) -> bool {
+    match e.raw_os_error() {
+        #[cfg(unix)]
+        Some(c) => c == libc::ENOSPC || c == libc::EDQUOT,
+        #[cfg(windows)]
+        Some(c) => c == 39 || c == 112,
+        _ => false,
+    }
+}
