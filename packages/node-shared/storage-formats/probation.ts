@@ -3,6 +3,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { nonInteractiveGitEnv } from "../app-source/git-env.js";
+import { forkEvery } from "../shared/effect-timers.js";
 import {
   isStorageFormatsManifest,
   legacyStorageFormats,
@@ -232,11 +233,10 @@ export const watchProbation = (
       } catch {}
     }
   })();
-  const timer = setInterval(() => void check(), options.pollMs ?? POLL_MS);
-  timer.unref?.();
+  const stopPolling = forkEvery(options.pollMs ?? POLL_MS, () => void check());
   return () => {
     stopped = true;
-    clearInterval(timer);
+    stopPolling();
     for (const watcher of watchers) watcher.close();
     watchers = [];
   };
