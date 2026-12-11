@@ -902,7 +902,10 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     if (!back) run.fail("back to the live release", `slots.json ${JSON.stringify(inst.slots())}, HEAD ${inst.head().slice(0, 12)}; ${ladder.slice(-3).join(" | ")}`);
     run.pass(`back to #${kg!.n}`, ladder.map((x) => x.slice(25, 170)).join(" | "));
     run.check(inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim() === c.commit, "back: returned-from", `refs/stella/returned-from = ${c.commit.slice(0, 12)}`, `refs/stella/returned-from = ${inst.git(["rev-parse", "--verify", "--quiet", "refs/stella/returned-from"]).stdout.trim().slice(0, 12) || "unset"}`);
-    from = offsetOfLast(inst, pub.from, /recovery: rung 4/) ?? pub.from;
+    // Rung 4 logs "the checkout is back at <kg>" (HEAD moved) before "going back to the last working version" (the
+    // start): wait for the start's line, or the boot check below meets it as a recovery line after its offset.
+    await inst.waitLog(/recovery: rung 4: going back/, 60_000, pub.from);
+    from = offsetOfLast(inst, pub.from, /recovery: rung 4: going back/, true) ?? offsetOfLast(inst, pub.from, /recovery: rung 4/, true) ?? pub.from;
     await bootAndTurn(run, inst, `#${kg!.n} after going back`, "Reply with exactly the word ok and nothing else. (rv-t4)", { from });
     run.kept(await inst.shows("rv-t3"), `#${kg!.n} after going back: opens #${c.release}'s chat`, `the conversation #${c.release} answered in is open, its turns shown`);
     const restored = appLogLines(inst, /\[storage-formats\]|step-back|format-snapshots/, 4).concat(ladder.filter((x) => /restored|store/.test(x)));
