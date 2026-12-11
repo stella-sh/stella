@@ -388,7 +388,10 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         crate::trial::confirm(ctx);
         ctx.ui_running(true);
         if ctx.opts.self_test {
-            *self_test_quit = Some(now + ctx.opts.hold.max(0.0));
+            // With --capture-dir (CI's self-test) Stella stays up at least 4 s after ready, as under the Swift
+            // launcher: long enough for its first-run work (install-source.json) the CI checks afterwards.
+            let hold = if ctx.opts.capture_dir.is_some() { ctx.opts.hold.max(4.0) } else { ctx.opts.hold.max(0.0) };
+            *self_test_quit = Some(now + hold);
         }
     };
 

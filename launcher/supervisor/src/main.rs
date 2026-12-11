@@ -123,7 +123,7 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
         return write_slots_fresh(&ctx.paths, &head, "app");
     }
     setup::step("bundle");
-    let p = install::published(&ctx.paths)?;
+    let p = install::published(&ctx.paths, &ctx.backend_url())?;
     install::stage_release(ctx, &p)?;
     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))
 }
@@ -241,7 +241,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
         }
     }
     // Rung 3: a newer published version (a hotfix) not yet left here.
-    let published = install::published(&ctx.paths);
+    let published = install::published(&ctx.paths, &ctx.backend_url());
     if let Ok(p) = &published {
         if p.commit != c && !rec.fled(&p.commit) && Some(&p.commit) != s.known_good.as_ref() && !ctx.paths.releases().join(&p.commit).exists() {
             match install::stage_release(ctx, p) {
@@ -331,6 +331,8 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
         Err(e) => {
             log!("install: {e}");
             setup::end(setup::Stage::Install, Some("failed"), Some(&e));
+            // On trial nothing is shown: the launcher that started this one carries on.
+            trial::give_up(ctx, &e);
             if ctx.opts.self_test || !ctx.ui.available {
                 return 1;
             }
@@ -474,7 +476,7 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
             launcher_run(ctx)
         }
         ui::Answer::Reinstall => {
-            if let Ok(p) = install::published(&ctx.paths) {
+            if let Ok(p) = install::published(&ctx.paths, &ctx.backend_url()) {
                 util::remove_tree(&ctx.paths.releases().join(&p.commit));
                 if install::stage_release(ctx, &p).is_ok() {
                     let _ = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit));

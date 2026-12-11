@@ -434,8 +434,10 @@ pub fn close_fd(fd: RawFd) {
     unsafe { libc::close(fd) };
 }
 /// Blocks until the other end of a pipe or socket is closed (the launcher that started a trial exited).
+/// POLLIN, not just POLLHUP: macOS reports a UNIX socket whose peer closed only as readable (read returns 0),
+/// never as POLLHUP, so a Swift launcher's trial socket would otherwise never be seen to close.
 pub fn wait_peer_gone(fd: RawFd) {
-    let mut pfd = libc::pollfd { fd, events: 0, revents: 0 };
+    let mut pfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
     loop {
         let r = unsafe { libc::poll(&mut pfd, 1, -1) };
         if r < 0 && io::Error::last_os_error().raw_os_error() == Some(libc::EINTR) {
@@ -586,15 +588,100 @@ pub fn run_trial(ctx: &mut crate::Ctx, candidate: &Path, show: bool, timeout: f6
     TrialEnd::Failed(status, Some(pid))
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
-    if let Ok(mut s) = UnixStream::connect(paths.run_dir().join("launcher.sock")) {
-        use std::io::Write;
-        let _ = s.write_all(b"show\n");
-        for l in links {
-            let _ = s.write_all(format!("link {l}\n").as_bytes());
+// ---- Stella opened again: the running launcher's socket (the C launcher's protocol, so either answers) ----
+// Linux and macOS. On macOS a normal second open arrives as an Apple Event instead; this catches a second
+// launcher process (open -n, a script), whose stella:// links would otherwise be dropped.
+
+/// In the runtime dir, named for the install root (a root's own path can be longer than a socket path may be).
+fn reopen_socket(paths: &crate::paths::Paths) -> std::path::PathBuf {
+    match std::env::var("XDG_RUNTIME_DIR") {
+        Ok(r) if !r.is_empty() => {
+            let h = crate::util::hex(&<sha2::Sha256 as sha2::Digest>::digest(paths.root.display().to_string().as_bytes()));
+            std::path::Path::new(&r).join(format!("stella-launcher-{}.sock", &h[..16]))
         }
+        _ => paths.root.join("launcher.sock"),
     }
+}
+
+/// Listens for another launch of Stella ('f': bring it forward, then its activation token and stella:// links,
+/// one per line; 'w': show the window) and hands each ask to crate::reopen.
+pub fn listen_reopen(paths: &crate::paths::Paths) {
+    use std::io::Read;
+    use std::os::unix::net::UnixListener;
+    let path = reopen_socket(paths);
+    if path.as_os_str().len() >= if cfg!(target_os = "macos") { 104 } else { 108 } {
+        log!("ui: could not listen on {} (the path is too long)", path.display());
+        return;
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = match UnixListener::bind(&path) {
+        Ok(l) => l,
+        Err(e) => {
+            log!("ui: could not listen on {}: {e}", path.display());
+            return;
+        }
+    };
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let _ = conn.set_read_timeout(Some(std::time::Duration::from_millis(1000)));
+            let mut buf = Vec::new();
+            let mut conn = conn;
+            let mut chunk = [0u8; 4096];
+            while buf.len() < 64 * 1024 {
+                match conn.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                }
+            }
+            let Some((&ask, rest)) = buf.split_first() else { continue };
+            let text = String::from_utf8_lossy(rest);
+            let mut lines = text.split('\n');
+            let (token, links) = if ask == b'f' {
+                let token = lines.next().map(str::to_string).filter(|t| crate::reopen::valid_token(t));
+                (token, lines.filter(|l| !l.is_empty()).take(crate::reopen::LINK_LIMIT).map(str::to_string).collect())
+            } else {
+                (None, vec![])
+            };
+            crate::reopen::ask(ask == b'f', token, links);
+        }
+    });
+}
+
+/// This launch found another launcher running: ask it to bring Stella forward, with this launch's activation
+/// token (Wayland gives the focus only to the process the user started) and its stella:// links.
+pub fn ask_running_launcher_to_show(paths: &crate::paths::Paths, links: &[String]) {
+    use std::io::Write;
+    use std::os::unix::net::UnixStream;
+    let path = reopen_socket(paths);
+    let deadline = crate::util::monotonic() + if links.is_empty() { 0.0 } else { 5.0 };
+    let mut s = loop {
+        match UnixStream::connect(&path) {
+            Ok(s) => break s,
+            Err(_) if crate::util::monotonic() < deadline => crate::util::sleep_ms(100),
+            Err(_) => {
+                if !links.is_empty() {
+                    log!("launcher: no running launcher answered; the stella:// link is dropped");
+                }
+                return;
+            }
+        }
+    };
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").ok().filter(|t| !t.is_empty()).or_else(|| std::env::var("DESKTOP_STARTUP_ID").ok()).filter(|t| crate::reopen::valid_token(t));
+    let mut msg = String::from("f");
+    msg.push_str(token.as_deref().unwrap_or(""));
+    msg.push('\n');
+    for l in links {
+        msg.push_str(l);
+        msg.push('\n');
+    }
+    if s.write_all(msg.as_bytes()).is_err() {
+        log!("launcher: could not ask the running launcher");
+        return;
+    }
+    if !links.is_empty() {
+        log!("launcher: handed {} stella:// link{} to the running launcher", links.len(), if links.len() == 1 { "" } else { "s" });
+    }
+    log!("launcher: asked the running launcher to bring Stella forward");
 }
 // ---- Sessions: each engine leads its own session (setsid), so what outlives it is found by session id ----
 
