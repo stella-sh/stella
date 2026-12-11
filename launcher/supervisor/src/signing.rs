@@ -306,12 +306,15 @@ unsafe extern "C" fn h_has_known_good(h: HostP) -> c_int {
 unsafe extern "C" fn h_go_back(_h: HostP, _automatic: c_int) -> c_int {
     -1
 }
+/// source_keeper.c's tree_key: 2 with the P-256 public point and the ML-DSA-44 seed, 1 with the point only (no seed
+/// here), 0 without a tree key. Only a 2 signs a hybrid note, which a checkout whose tree record is ratcheted needs
+/// for every version it moves onto.
 unsafe extern "C" fn h_tree_key(h: HostP, public: *mut c_uchar, seed: *mut c_uchar) -> c_int {
     let s = &ctx(h).signer;
-    let Some(sd) = s.seed else { return 0 };
     std::ptr::copy_nonoverlapping(s.p256_public().as_ptr(), public, 65);
+    let Some(sd) = s.seed else { return 1 };
     std::ptr::copy_nonoverlapping(sd.as_ptr(), seed, 32);
-    1
+    2
 }
 unsafe extern "C" fn h_p256_sign(h: HostP, msg: *const c_uchar, len: usize, out: *mut c_uchar) -> c_int {
     let m = std::slice::from_raw_parts(msg, len);

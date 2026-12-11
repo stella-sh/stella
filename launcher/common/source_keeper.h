@@ -128,8 +128,8 @@ struct SkHost {
     void (*restoring)(const SkHost *h, const char *status, double from, double to);
     int (*append_file)(const SkHost *h, const char *path, const char *data, size_t len);
     /* The install's hybrid tree key (pq/stella_pq.h, p256+mldsa44): its P-256 half is the key behind
-     * sign and verify. tree_key gives that key's uncompressed public point and the ML-DSA-44 seed, and
-     * 0 when this install has no seed (classical notes only). p256_sign signs over SHA-256 as raw r||s;
+     * sign and verify. tree_key gives that key's uncompressed public point and the ML-DSA-44 seed and
+     * returns 2, 1 with the point only (this install has no seed: classical notes only), 0 without a key. p256_sign signs over SHA-256 as raw r||s;
      * p256_verify checks raw r||s against the same key. */
     int (*tree_key)(const SkHost *h, unsigned char p256_public[65], unsigned char seed[32]);
     int (*p256_sign)(const SkHost *h, const unsigned char *message, size_t len, unsigned char signature[64]);
