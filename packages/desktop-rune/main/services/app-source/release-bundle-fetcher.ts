@@ -77,6 +77,7 @@ export type PrebuiltRefusal =
   | "unreadable"
   | "no-platform"
   | "download"
+  | "disk"
   | "digest"
   | "unpack"
   | "incomplete"
@@ -528,7 +529,7 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
         resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes: entry.bytes, allowLocal, signal, log })).resumed;
       } catch (error) {
         if (error instanceof DownloadError) {
-          throw new PrebuiltReleaseError(error.why === "digest" || error.why === "size" ? "digest" : error.why === "untrusted-url" ? "untrusted-url" : "download", error.message);
+          throw new PrebuiltReleaseError(error.why === "digest" || error.why === "size" ? "digest" : error.why === "untrusted-url" ? "untrusted-url" : error.why === "disk" ? "disk" : "download", error.message);
         }
         throw error;
       }

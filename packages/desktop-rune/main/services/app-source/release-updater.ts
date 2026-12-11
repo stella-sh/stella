@@ -19,7 +19,7 @@ import {
   type DiscoveredRelease,
   type StagedPrebuiltRelease,
 } from "./release-bundle-fetcher.js";
-import { releaseStateFile } from "./release-signature.js";
+import { readReleaseState, ReleaseFloorError, releaseStateFile } from "./release-signature.js";
 import {
   activateReleaseSlot,
   APP_CHECKOUT_PATH,
@@ -283,7 +283,36 @@ export class ReleaseUpdater {
       this.options.log("app-source.slots-init-failed", { message: errorText(error) });
     }
     if (layout.slot && this.current) this.syncSource(this.current, layout.runningAppDir);
+    if (layout.slot && this.current) void this.settleFloor(this.current);
     void this.prune();
+  }
+
+  /**
+   * A switch to a release is two steps (apply: slots.json names it, then the install's ratchet is raised to its
+   * generation). When Stella stopped between them, or the ratchet's lock stayed busy, the release now starting from
+   * slots.json never raised it: its start does, so this install never goes back below a release it runs. Only the
+   * release slots.json names and this Stella runs, re-verified against its signed statement; never throws.
+   */
+  private async settleFloor(commit: string) {
+    const root = this.installRoot;
+    if (!root) return;
+    try {
+      const slots = await readReleaseSlots(root);
+      if (slots.kind !== "ok" || slots.state.active !== commit || slots.state.activePath !== releaseSlotPath(commit)) return;
+      const mark = await readSlotMark(this.options.layout.runningAppDir);
+      if (!mark || mark.commit !== commit) return;
+      const options = await this.fetchOptions(commit);
+      if (!options) return;
+      const state = await readReleaseState(options.releaseStateFile);
+      const floor = state.kind === "ok" ? Math.max(0, ...state.lines.filter((line) => line.namespace === options.namespace && line.branch === options.branch).map((line) => line.floor)) : 0;
+      if (state.kind === "broken" || floor >= mark.generation) return;
+      const staged = await fetchAndStagePrebuiltRelease({ ...options, stageEngine: false, expectedGeneration: mark.generation });
+      if (staged.commit !== commit || !staged.reused) return;
+      const { engagedNow } = await staged.raiseFloor();
+      this.options.log("app-source.floor-settled", { commit: commit.slice(0, 12), generation: staged.signed.generation, from: floor, engagedNow });
+    } catch (error) {
+      this.options.log("app-source.floor-settle-failed", { commit: commit.slice(0, 12), why: error instanceof PrebuiltReleaseError ? error.why : "unexpected", message: errorText(error) });
+    }
   }
 
   /** Brings the checkout to `commit` in the background (one at a time; never throws). */
@@ -333,9 +362,16 @@ export class ReleaseUpdater {
     const root = this.installRoot;
     if (!root) return;
     const result = await pruneUnusedReleaseSlots({ installRoot: root, runningAppDir: this.options.layout.runningAppDir, keep: this.current ? [this.current] : [] }).catch(
-      (error: unknown) => ({ removed: [] as string[], kept: [] as string[], skipped: errorText(error) }),
+      (error: unknown) => ({ removed: [] as string[], kept: [] as string[], failed: [] as Array<{ name: string; error: string }>, skipped: errorText(error) }),
     );
-    if (result.removed.length || result.skipped) this.options.log("app-source.slots-pruned", { removed: result.removed.length, skipped: result.skipped ?? null });
+    if (result.removed.length || result.failed.length || result.skipped) {
+      this.options.log("app-source.slots-pruned", {
+        removed: result.removed.length,
+        failed: result.failed.length,
+        ...(result.failed.length ? { notRemoved: result.failed.slice(0, 3).map((entry) => `${entry.name.slice(0, 24)}: ${entry.error}`).join(", ") } : {}),
+        skipped: result.skipped ?? null,
+      });
+    }
   }
 
   /**
@@ -499,7 +535,12 @@ export class ReleaseUpdater {
 
     if (slotsMode) {
       await activateReleaseSlot({ installRoot: root, commit: to });
-      await staged.raiseFloor();
+      // slots.json names the release now, so a busy or unwritable ratchet doesn't undo the switch: the release's
+      // start raises it (settleFloor). One already past this release (taken elsewhere meanwhile) still refuses.
+      await staged.raiseFloor().catch((error: unknown) => {
+        if (error instanceof ReleaseFloorError) throw error;
+        this.options.log("app-source.floor-raise-deferred", { to: to.slice(0, 12), message: errorText(error) });
+      });
       if (swap) {
         const outcome = (await this.options.applyRelease(staged.slotDir)) ?? { mode: "reload" as const, reason: "The interface host is not running." };
         if (outcome.mode === "failed") {

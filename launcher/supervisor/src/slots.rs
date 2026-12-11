@@ -75,30 +75,75 @@ pub fn read(paths: &Paths) -> Read {
     }
 }
 
+/// The file in the lock directory naming its writer ("<pid>\n"), so a writer that died is seen at once
+/// (release-slots.ts LOCK_OWNER).
+const LOCK_OWNER: &str = "owner";
+
 struct LockGuard(PathBuf);
 impl Drop for LockGuard {
     fn drop(&mut self) {
+        let _ = fs::remove_file(self.0.join(LOCK_OWNER));
         let _ = fs::remove_dir(&self.0);
+    }
+}
+
+fn lock_owner(dir: &Path) -> Option<u32> {
+    fs::read_to_string(dir.join(LOCK_OWNER)).ok()?.trim().parse::<u32>().ok().filter(|p| *p > 0)
+}
+
+/// Temp files of slots.json writes a writer that died left beside it (release-slots.ts writes
+/// "slots.json.<pid>.<hex>.tmp", util::durable_write ".slots.json.tmp-<pid>-<ms>"); run under the lock.
+fn sweep_dead_temps(paths: &Paths) {
+    let Ok(dir) = fs::read_dir(&paths.root) else { return };
+    let me = std::process::id();
+    for e in dir.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let pid = if let Some(rest) = name.strip_prefix(".slots.json.tmp-") {
+            rest.split('-').next().and_then(|p| p.parse::<u32>().ok())
+        } else if let Some(rest) = name.strip_prefix("slots.json.").and_then(|r| r.strip_suffix(".tmp")) {
+            rest.split('.').next().and_then(|p| p.parse::<u32>().ok())
+        } else {
+            None
+        };
+        if let Some(pid) = pid {
+            if pid != me && !crate::platform::pid_alive(pid) {
+                let _ = fs::remove_file(e.path());
+            }
+        }
     }
 }
 
 fn take_lock(paths: &Paths) -> Result<LockGuard, String> {
     let dir = PathBuf::from(format!("{}.lock", paths.slots_file().display()));
     let deadline = util::monotonic() + 10.0;
+    let me = std::process::id();
     loop {
         match fs::create_dir(&dir) {
-            Ok(_) => return Ok(LockGuard(dir)),
+            Ok(_) => {
+                let _ = fs::write(dir.join(LOCK_OWNER), format!("{me}\n"));
+                sweep_dead_temps(paths);
+                return Ok(LockGuard(dir));
+            }
             Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(format!("{}: {e}", dir.display())),
             Err(_) => {}
         }
-        let stale = fs::metadata(&dir)
+        let old = fs::metadata(&dir)
             .and_then(|m| m.modified())
             .map(|t| SystemTime::now().duration_since(t).unwrap_or_default() > Duration::from_secs(60))
             .unwrap_or(false);
-        if stale {
-            let aside = PathBuf::from(format!("{}.stale-{}-{}", dir.display(), std::process::id(), util::wall_ms()));
+        // A writer that died holds it no longer: its lock goes at once when it named itself, else after 60 s.
+        let holder = lock_owner(&dir);
+        let dead = holder.map(|p| p != me && !crate::platform::pid_alive(p)).unwrap_or(false);
+        if old || dead {
+            let aside = PathBuf::from(format!("{}.stale-{}-{}", dir.display(), me, util::wall_ms()));
             if fs::rename(&dir, &aside).is_ok() {
-                let _ = fs::remove_dir(&aside);
+                // Between the look and the move another waiter may have broken it and taken it anew: that lock goes back.
+                let moved = lock_owner(&aside);
+                if dead && moved != holder && moved.map(crate::platform::pid_alive).unwrap_or(false) && fs::rename(&aside, &dir).is_ok() {
+                    continue;
+                }
+                log!("slots: {} was left by a writer that {}; moved aside", dir.display(), if dead { "is gone" } else { "held it over 60 s" });
+                let _ = fs::remove_dir_all(&aside);
             }
             continue;
         }
@@ -108,7 +153,6 @@ fn take_lock(paths: &Paths) -> Result<LockGuard, String> {
         util::sleep_ms(50);
     }
 }
-
 /// Read under the writers' lock, change, write durably (field order as release-slots.ts writes it).
 pub fn update(paths: &Paths, change: impl FnOnce(Option<Slots>) -> Result<Option<Slots>, String>) -> Result<Option<Slots>, String> {
     let _ = fs::create_dir_all(&paths.root);
