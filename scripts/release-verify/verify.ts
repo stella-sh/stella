@@ -38,7 +38,8 @@
 // Also: --candidate local (publish this checkout's --candidate-source, default HEAD, as --release <n> on a local copy
 // of the real upstream with the release's own publish-app-source.mjs), --old-launcher build[:<ref>]|stable|<file>
 // (the launcher pre-#105 installs run when --launcher is the supervisor; default: the last C source built with the
-// rehearsal launcher key), --rehearsal-keys <dir>, --unpinned (local bundle builds of a tree whose engine pin isn't
+// rehearsal launcher key), --rehearsal-keys <dir>, --trial-capped (a fresh install's Starter refused by prod's per-IP
+// signed-out trial cap is a BLOCKED note, not a fail), --unpinned (local bundle builds of a tree whose engine pin isn't
 // built yet; a published bundle always keeps the pin check), --skip-back <k> (default 5).
 //
 // Linux only (this host, omarchy by default). Everything runs on copies in --work (default /var/tmp/stella-rv/<id>):
@@ -226,6 +227,16 @@ async function bootAndTurn(run: LegRun, inst: Install, label: string, prompt: st
   const t = await inst.turn(prompt);
   const shot = await inst.shot(path.join(run.dir, `${label.replace(/[^a-z0-9]+/gi, "-")}.png`));
   if (shot) run.proof.push(path.relative(OUT, shot));
+  if (!t.ok && has("trial-capped")) {
+    // --trial-capped: prod's signed-out trial is capped per IP per day (anon-trial.ts), so on a machine many installs
+    // started from today a fresh install's Starter is refused. The runtime is up and asked the gateway; the reply
+    // isn't proven, and the summary says so instead of failing the update steps behind it.
+    const refused = appLogLines(inst, /sign_in_required/, 200).slice(-1);
+    if (refused.length) {
+      run.note(`${label}: answers`, `BLOCKED (--trial-capped): Starter's signed-out trial refused this install (sign_in_required); the window is up and the runtime reached the gateway: ${refused[0]!.replace(/^.*?(error:|›|\] )\s*/, "").trim().slice(0, 220)}`);
+      return;
+    }
+  }
   if (!t.ok) {
     // The app's own words for why, when it logged them (e.g. #103→#101: "Document 2 (pi.live) has newer version 4 than 3").
     const cause = [...new Set(appLogLines(inst, /has newer version|Failed to start local agent chat|Cannot find module|could not be read/, 200).map((l) => l.replace(/^.*?(error:|›|\] )\s*/, "").trim()))].slice(-2);

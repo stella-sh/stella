@@ -92,4 +92,4 @@ file://… --stage`), `--release <n>` (else its `Stella-Release` trailer), `--un
 (rollback target; default the newest published ancestor of the candidate), `--jump-back <k>` / `--jump-from <n>`,
 `--old-reader-back <k>`, `--candidate-source <dir|ref>`, `--build-bundle`, `--aged-git`, `--aged-data`, `--launcher`,
 `--out`, `--work`, `--keep` (keep the scratch installs under /var/tmp/stella-rv), and for #105: `--candidate local`,
-`--old-launcher build[:<ref>]|stable|<file>`, `--old-launcher-version <n>` (302), `--rehearsal-keys <dir>`, `--unpinned`, `--skip-back <k>`.
+`--old-launcher build[:<ref>]|stable|<file>`, `--old-launcher-version <n>` (302), `--rehearsal-keys <dir>`, `--unpinned`, `--skip-back <k>`, `--trial-capped` (prod caps new signed-out trials per IP per day; on a machine that started many installs today, a Starter refusal (`sign_in_required`) is recorded as a BLOCKED note and the leg goes on, so the reply is not proven there).
