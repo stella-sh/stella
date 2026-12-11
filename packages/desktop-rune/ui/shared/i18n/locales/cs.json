@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Hudba",
         "meetings": "Schůzky"
+      },
+      "sharedRun": {
+        "title": "Spustit „{title}“?",
+        "bodyApp": "Tato aplikace pochází z odkazu, který někdo sdílel na {site}. Zatím z ní nic neběželo. Spusťte ji, jen pokud důvěřujete tomu, kdo vám odkaz poslal.",
+        "bodyView": "Toto zobrazení pochází z odkazu, který někdo sdílel na {site}. Zatím z něj nic neběželo. Spusťte ho, jen pokud důvěřujete tomu, kdo vám odkaz poslal.",
+        "run": "Spustit",
+        "failed": "„{title}“ se nepodařilo otevřít. Zkuste odkaz znovu."
       }
     },
     "chat": {

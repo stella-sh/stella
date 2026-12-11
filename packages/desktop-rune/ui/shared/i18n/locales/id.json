@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Musik",
         "meetings": "Rapat"
+      },
+      "sharedRun": {
+        "title": "Jalankan “{title}”?",
+        "bodyApp": "Aplikasi ini berasal dari tautan yang dibagikan seseorang di {site}. Belum ada bagiannya yang dijalankan. Jalankan hanya jika kamu memercayai orang yang mengirim tautan itu.",
+        "bodyView": "Tampilan ini berasal dari tautan yang dibagikan seseorang di {site}. Belum ada bagiannya yang dijalankan. Jalankan hanya jika kamu memercayai orang yang mengirim tautan itu.",
+        "run": "Jalankan",
+        "failed": "Tidak dapat membuka “{title}”. Coba tautannya lagi."
       }
     },
     "chat": {

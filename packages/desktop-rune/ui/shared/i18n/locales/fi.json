@@ -41,6 +41,13 @@
         "email": "Sähköposti",
         "music": "Musiikki",
         "meetings": "Kokoukset"
+      },
+      "sharedRun": {
+        "title": "Suoritetaanko ”{title}”?",
+        "bodyApp": "Tämä sovellus on peräisin linkistä, jonka joku jakoi palvelussa {site}. Mitään siitä ei ole vielä suoritettu. Suorita se vain, jos luotat linkin lähettäjään.",
+        "bodyView": "Tämä näkymä on peräisin linkistä, jonka joku jakoi palvelussa {site}. Mitään siitä ei ole vielä suoritettu. Suorita se vain, jos luotat linkin lähettäjään.",
+        "run": "Suorita",
+        "failed": "Kohdetta ”{title}” ei voitu avata. Kokeile linkkiä uudelleen."
       }
     },
     "chat": {

@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Muzică",
         "meetings": "Întâlniri"
+      },
+      "sharedRun": {
+        "title": "Rulezi „{title}”?",
+        "bodyApp": "Această aplicație vine dintr-un link pe care cineva l-a distribuit pe {site}. Nimic din ea nu a rulat încă. Rulează-o doar dacă ai încredere în cel care ți-a trimis linkul.",
+        "bodyView": "Această vizualizare vine dintr-un link pe care cineva l-a distribuit pe {site}. Nimic din ea nu a rulat încă. Rulează-o doar dacă ai încredere în cel care ți-a trimis linkul.",
+        "run": "Rulează",
+        "failed": "Nu s-a putut deschide „{title}”. Încearcă din nou linkul."
       }
     },
     "chat": {

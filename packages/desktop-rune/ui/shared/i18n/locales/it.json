@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Musica",
         "meetings": "Riunioni"
+      },
+      "sharedRun": {
+        "title": "Eseguire «{title}»?",
+        "bodyApp": "Questa app arriva da un link che qualcuno ha condiviso su {site}. Niente è ancora stato eseguito. Eseguila solo se ti fidi di chi ti ha mandato il link.",
+        "bodyView": "Questa vista arriva da un link che qualcuno ha condiviso su {site}. Niente è ancora stato eseguito. Eseguila solo se ti fidi di chi ti ha mandato il link.",
+        "run": "Esegui",
+        "failed": "Impossibile aprire «{title}». Riprova il link."
       }
     },
     "chat": {

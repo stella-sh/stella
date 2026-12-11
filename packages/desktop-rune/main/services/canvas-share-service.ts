@@ -6,7 +6,7 @@ import {
   readCanvasShareBaseUrl,
 } from "@stella/contracts/canvas-share";
 import { isSharedViewSlug } from "@stella/contracts/view-share";
-import { SharedViewTake } from "./shared-view-take.js";
+import type { SharedViewTake } from "./shared-view-take.js";
 
 const MAX_SHARED_CANVAS_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
@@ -18,6 +18,9 @@ export type SharedCanvasPayload = {
   title: string;
   createdAt: number;
 };
+
+/** A shared View or App's link pressed in a chat: the window opens it (or asks to run it) through `sharedViews.takeOpen`. */
+export type SharedViewHandOff = { kind: "shared-view" };
 
 const fetchShare = async (
   url: string,
@@ -58,13 +61,14 @@ export const resolveSharedCanvasPayload = async (options: {
   url: string;
   baseUrl: string | null;
   stellaDataDir: string;
-}): Promise<SharedCanvasPayload | null> => {
+  sharedViewTake?: SharedViewTake | null;
+}): Promise<SharedCanvasPayload | SharedViewHandOff | null> => {
   const { url, baseUrl, stellaDataDir } = options;
   const slug = parseCanvasShareSlug(url, baseUrl);
   if (!slug || !isCanvasShareSlug(slug)) return null;
-  // A shared View or App opens as the View itself (the link's page only runs it in a browser).
-  const view = baseUrl && isSharedViewSlug(slug) ? await new SharedViewTake({ stellaDataDirPath: stellaDataDir, shareBaseUrl: () => baseUrl }).take(slug) : null;
-  if (view) return { kind: "canvas-html", filePath: view.filePath, slug: view.slug, title: view.title, createdAt: view.createdAt };
+  // A shared View or App opens as the View itself (the link's page only runs it in a browser), and like any link to one:
+  // a copy taken before opens, a new one waits for the person to press Run on the card.
+  if (baseUrl && isSharedViewSlug(slug) && options.sharedViewTake && (await options.sharedViewTake.openLink(slug))) return { kind: "shared-view" };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);

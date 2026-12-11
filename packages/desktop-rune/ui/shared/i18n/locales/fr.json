@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Musique",
         "meetings": "Réunions"
+      },
+      "sharedRun": {
+        "title": "Lancer « {title} » ?",
+        "bodyApp": "Cette app vient d’un lien que quelqu’un a partagé sur {site}. Rien n’en a encore été lancé. Lance-la seulement si tu fais confiance à la personne qui t’a envoyé le lien.",
+        "bodyView": "Cette vue vient d’un lien que quelqu’un a partagé sur {site}. Rien n’en a encore été lancé. Lance-la seulement si tu fais confiance à la personne qui t’a envoyé le lien.",
+        "run": "Lancer",
+        "failed": "Impossible d’ouvrir « {title} ». Réessaie le lien."
       }
     },
     "chat": {

@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Muzyka",
         "meetings": "Spotkania"
+      },
+      "sharedRun": {
+        "title": "Uruchomić „{title}”?",
+        "bodyApp": "Ta aplikacja pochodzi z linku, który ktoś udostępnił w {site}. Nic z niej jeszcze nie zostało uruchomione. Uruchom ją tylko wtedy, gdy ufasz osobie, która przysłała ci link.",
+        "bodyView": "Ten widok pochodzi z linku, który ktoś udostępnił w {site}. Nic z niego jeszcze nie zostało uruchomione. Uruchom go tylko wtedy, gdy ufasz osobie, która przysłała ci link.",
+        "run": "Uruchom",
+        "failed": "Nie udało się otworzyć „{title}”. Spróbuj ponownie otworzyć link."
       }
     },
     "chat": {

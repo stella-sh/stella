@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Zene",
         "meetings": "Megbeszélések"
+      },
+      "sharedRun": {
+        "title": "Futtatod: „{title}”?",
+        "bodyApp": "Ez az alkalmazás egy olyan linkből származik, amelyet valaki a(z) {site} oldalon osztott meg. Még semmi sem futott belőle. Csak akkor futtasd, ha megbízol abban, aki a linket küldte.",
+        "bodyView": "Ez a nézet egy olyan linkből származik, amelyet valaki a(z) {site} oldalon osztott meg. Még semmi sem futott belőle. Csak akkor futtasd, ha megbízol abban, aki a linket küldte.",
+        "run": "Futtatás",
+        "failed": "Nem sikerült megnyitni: „{title}”. Próbáld újra a linket."
       }
     },
     "chat": {

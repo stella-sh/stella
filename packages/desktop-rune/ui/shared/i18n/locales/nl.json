@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Muziek",
         "meetings": "Vergaderingen"
+      },
+      "sharedRun": {
+        "title": "“{title}” uitvoeren?",
+        "bodyApp": "Deze app komt van een link die iemand op {site} heeft gedeeld. Er is nog niets van uitgevoerd. Voer hem alleen uit als je degene vertrouwt die je de link stuurde.",
+        "bodyView": "Deze weergave komt van een link die iemand op {site} heeft gedeeld. Er is nog niets van uitgevoerd. Voer hem alleen uit als je degene vertrouwt die je de link stuurde.",
+        "run": "Uitvoeren",
+        "failed": "Kan “{title}” niet openen. Probeer de link opnieuw."
       }
     },
     "chat": {

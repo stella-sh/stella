@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Âm nhạc",
         "meetings": "Cuộc họp"
+      },
+      "sharedRun": {
+        "title": "Chạy “{title}”?",
+        "bodyApp": "Ứng dụng này đến từ một liên kết ai đó đã chia sẻ trên {site}. Chưa có phần nào của nó chạy. Chỉ chạy nếu bạn tin người đã gửi liên kết cho bạn.",
+        "bodyView": "Chế độ xem này đến từ một liên kết ai đó đã chia sẻ trên {site}. Chưa có phần nào của nó chạy. Chỉ chạy nếu bạn tin người đã gửi liên kết cho bạn.",
+        "run": "Chạy",
+        "failed": "Không mở được “{title}”. Hãy thử lại liên kết."
       }
     },
     "chat": {

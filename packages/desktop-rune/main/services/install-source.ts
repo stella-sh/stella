@@ -15,7 +15,7 @@ import {
 } from "@stella/contracts/install-source";
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
-import type { TakenSharedView } from "./shared-view-take.js";
+import type { SharedViewOpening } from "./shared-view-take.js";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -244,17 +244,20 @@ type InstallSourceOptions = {
   catalogApp?: () => CatalogLaunchState | null;
   /** Windows: what the download carried, recovered from its name (download-carry.ts); settles before the source is looked for. */
   recoveredDownload?: () => Promise<string[]>;
-  /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
-  takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
+  /** Offers the shared View or App a download was made for beside the welcome (it runs once the person presses Run). */
+  takeShared?: (share: string, ref: string | null) => Promise<SharedViewOpening | null>;
 };
 
-const sharedInstallGuide = (taken: TakenSharedView): InstallGuide => ({
-  id: forkGuideId(taken.kind),
-  title: taken.title.trim().slice(0, 160) || (taken.kind === "app" ? "Shared app" : "Shared view"),
-  prompt: taken.title.trim().slice(0, 600) || taken.slug,
-  needsTopModel: false,
-  shared: { slug: taken.slug, file: taken.filePath, kind: taken.kind },
-});
+const sharedInstallGuide = (opening: SharedViewOpening): InstallGuide => {
+  const shared = opening.state === "ready" ? opening.view : opening.offer;
+  return {
+    id: forkGuideId(shared.kind),
+    title: shared.title.trim().slice(0, 160) || (shared.kind === "app" ? "Shared app" : "Shared view"),
+    prompt: shared.title.trim().slice(0, 600) || shared.slug,
+    needsTopModel: false,
+    shared: { slug: shared.slug, file: shared.filePath, kind: shared.kind },
+  };
+};
 
 /** A catalog App's welcome: no guide to fetch, the App is already open beside the chat. */
 const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => {

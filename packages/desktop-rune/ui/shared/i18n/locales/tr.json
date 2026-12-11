@@ -41,6 +41,13 @@
         "email": "E-posta",
         "music": "Müzik",
         "meetings": "Toplantılar"
+      },
+      "sharedRun": {
+        "title": "“{title}” çalıştırılsın mı?",
+        "bodyApp": "Bu uygulama, birinin {site} üzerinde paylaştığı bir bağlantıdan geliyor. Henüz hiçbir kısmı çalışmadı. Yalnızca bağlantıyı gönderen kişiye güveniyorsan çalıştır.",
+        "bodyView": "Bu görünüm, birinin {site} üzerinde paylaştığı bir bağlantıdan geliyor. Henüz hiçbir kısmı çalışmadı. Yalnızca bağlantıyı gönderen kişiye güveniyorsan çalıştır.",
+        "run": "Çalıştır",
+        "failed": "“{title}” açılamadı. Bağlantıyı yeniden dene."
       }
     },
     "chat": {

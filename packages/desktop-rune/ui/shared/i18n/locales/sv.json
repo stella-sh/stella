@@ -41,6 +41,13 @@
         "email": "E-post",
         "music": "Musik",
         "meetings": "Möten"
+      },
+      "sharedRun": {
+        "title": "Köra ”{title}”?",
+        "bodyApp": "Den här appen kommer från en länk som någon delade på {site}. Inget av den har körts ännu. Kör den bara om du litar på den som skickade länken.",
+        "bodyView": "Den här vyn kommer från en länk som någon delade på {site}. Inget av den har körts ännu. Kör den bara om du litar på den som skickade länken.",
+        "run": "Kör",
+        "failed": "Det gick inte att öppna ”{title}”. Försök med länken igen."
       }
     },
     "chat": {
