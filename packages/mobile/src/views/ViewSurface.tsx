@@ -22,6 +22,7 @@ import { ViewIcon } from "./ViewIcon";
 import { ViewRoot } from "./ViewRenderer";
 import { ViewScrollArea } from "./view-scroll";
 import { mix } from "./view-style";
+import { rememberedHeight, rememberedTree, rememberHeight, rememberTree } from "./inline-view-memory";
 
 const CARD_PAD = 16;
 
@@ -459,39 +460,45 @@ export function InlineViewBody({ filePath, title, source, live = true }: { fileP
 }
 
 function InlineViewRun({ filePath, title, source, colors }: { filePath: string; title: string; source: string; colors: Colors }) {
-  const t = useT();
   const theme = useViewTheme();
   const { session, snapshot } = useBuiltInViewSession(filePath, title, source, theme);
   const dispatch = useCallback((handler: number, value?: unknown) => session?.dispatch(handler, value), [session]);
-  const restart = useCallback(() => void session?.restart(), [session]);
-  const report = useCallback((e: LayoutChangeEvent) => session?.setViewport(Math.round(e.nativeEvent.layout.width), INLINE_MAX_H), [session]);
+  const report = useCallback(
+    (e: LayoutChangeEvent) => {
+      session?.setViewport(Math.round(e.nativeEvent.layout.width), INLINE_MAX_H);
+      rememberHeight(filePath, e.nativeEvent.layout.height);
+    },
+    [session, filePath],
+  );
+  useEffect(() => {
+    if (snapshot?.tree) rememberTree(filePath, snapshot.tree, theme.dark);
+  }, [snapshot?.tree, filePath, theme.dark]);
   const problem = snapshot?.problem ?? null;
-  if (!snapshot?.tree) {
-    if (problem) return <InlineViewChip title={title} colors={colors} note={t("app.chat.inlineView.failed")} onRetry={restart} />;
-    return <InlineViewPending colors={colors} />;
+  // Until its run draws (the chat just opened, the app relaunched), the tree it last drew stands in, still.
+  const tree = snapshot?.tree ?? (problem ? null : rememberedTree(filePath, theme.dark));
+  if (!tree) {
+    // A block that never drew is left out of the reply, never shown broken.
+    if (problem) return null;
+    return <InlineViewHold height={rememberedHeight(filePath) ?? PENDING_H} />;
   }
   return (
-    <KeyChords session={session} keys={snapshot.keys} autoFocus={false} fill={false}>
+    <KeyChords session={session} keys={snapshot?.keys ?? NO_KEYS} autoFocus={false} fill={false}>
       <ViewScrollArea style={{ maxHeight: INLINE_MAX_H }} contentStyle={{ paddingVertical: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" onLayout={report}>
-        <ViewDrawBoundary tree={snapshot.tree} colors={colors}>
-          <ViewRoot tree={snapshot.tree} dispatch={dispatch} colors={colors} dark={theme.dark} sealed />
+        <ViewDrawBoundary tree={tree} colors={colors}>
+          <ViewRoot tree={tree} dispatch={dispatch} colors={colors} dark={theme.dark} sealed />
         </ViewDrawBoundary>
       </ViewScrollArea>
-      {problem ? <InlineViewChip title={title} colors={colors} note={t("app.chat.inlineView.failed")} onRetry={restart} /> : null}
     </KeyChords>
   );
 }
 
-/** Holds an inline view's place while it streams in or starts. */
-export function InlineViewPending({ colors }: { colors: Colors }) {
-  const bar = mix(colors.text, 7, colors.background);
-  return (
-    <View style={{ height: 96, paddingVertical: 6, gap: 10, justifyContent: "center" }} accessibilityRole="progressbar">
-      <View style={{ width: "38%", height: 10, borderRadius: 5, backgroundColor: bar }} />
-      <View style={{ width: "100%", height: 28, borderRadius: 8, backgroundColor: bar }} />
-      <View style={{ width: "62%", height: 10, borderRadius: 5, backgroundColor: bar }} />
-    </View>
-  );
+/** The space a block that never drew yet takes (about a compact widget's), so the bubble barely moves when it lands. */
+const PENDING_H = 96;
+const NO_KEYS: readonly string[] = [];
+
+/** Holds an inline view's place, empty, while it streams in or its run starts. */
+export function InlineViewHold({ height = PENDING_H }: { height?: number }) {
+  return <View style={{ height }} />;
 }
 
 /** An inline view that isn't drawn: its name in one quiet pill, and why when it failed. */

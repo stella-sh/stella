@@ -5,7 +5,7 @@ import { memo, useMemo } from "react";
 import { View } from "react-native";
 import { inlineViewPath, splitInlineViews } from "@stella/contracts/inline-views";
 import type { Colors } from "../../theme/colors";
-import { InlineViewBody, InlineViewPending } from "../../views/ViewSurface";
+import { InlineViewBody, InlineViewHold } from "../../views/ViewSurface";
 import { AssistantMarkdown } from "../AssistantMarkdown";
 
 export const AssistantReplyBody = memo(function AssistantReplyBody({
@@ -37,7 +37,7 @@ export const AssistantReplyBody = memo(function AssistantReplyBody({
           const part = prose++;
           return <AssistantMarkdown key={`md:${part}`} text={segment.text} colors={colors} fill onStellaFileLink={onStellaFileLink} />;
         }
-        if (!segment.closed) return live ? <InlineViewPending key={`view:${segment.index}`} colors={colors} /> : null;
+        if (!segment.closed) return live ? <InlineViewHold key={`view:${segment.index}`} /> : null;
         return <InlineViewBody key={`view:${segment.index}`} filePath={inlineViewPath(messageKey, segment.index, segment.title)} title={segment.title} source={segment.source} live={live} />;
       })}
     </View>
