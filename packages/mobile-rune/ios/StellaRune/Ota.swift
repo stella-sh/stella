@@ -161,11 +161,19 @@ final class Ota {
       s.current = nil
       dirty = true
     }
-    if let g = s.goodBefore, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion || g.jsVersion <= rolledBack {
+    // Decided on copies before `s` changes: Swift 6.1 (Xcode 16.4) crashed verifying SIL for a force
+    // unwrap of a borrowed Optional<Entry> field inside the condition list that then mutated `s`.
+    let bad = s.bad
+    let outdated: (Entry?) -> Bool = { entry in
+      guard let entry else { return false }
+      guard let id = entry.bundleId else { return true }
+      return bad.contains(id) || entry.jsVersion <= base.jsVersion || entry.jsVersion <= rolledBack
+    }
+    if outdated(s.goodBefore) {
       s.goodBefore = nil
       dirty = true
     }
-    if let g = s.good, g.bundleId == nil || s.bad.contains(g.bundleId!) || g.jsVersion <= base.jsVersion || g.jsVersion <= rolledBack {
+    if outdated(s.good) {
       s.good = s.goodBefore
       s.goodBefore = nil
       dirty = true
