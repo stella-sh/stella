@@ -422,6 +422,28 @@ final class ElectronProcess {
     /// .git that wedge every later sync, so they are only ever asked to end (git removes its lock files on SIGTERM).
     private static func isGit(_ name: String) -> Bool { name.hasPrefix("git") }
 
+    /// Stella's own executables: those under its install (runtimes/, app/, bin/, servers/: the engine, Bun, the
+    /// runtime, CLIs Stella ships), and the engine and Bun a start was handed (set by the launcher before it starts an
+    /// engine). Only those (and git) are ever signalled by the session sweep: anything else in an engine's session (an
+    /// app Stella opened for the person, what a person's agent started) is theirs and is left running.
+    private static var ownRoots: [String] = []
+    private static var ownExecutables: [String] = []
+
+    static func ownPrograms(roots: [URL], executables: [URL]) {
+        sessionsLock.lock()
+        defer { sessionsLock.unlock() }
+        let resolve = { (url: URL) in url.resolvingSymlinksInPath().standardizedFileURL.path }
+        ownRoots = roots.map(resolve).filter { $0.count > 1 }
+        ownExecutables = executables.map(resolve)
+    }
+
+    private static func isOwnProgram(_ pid: pid_t) -> Bool {
+        var buffer = [CChar](repeating: 0, count: 4096) // PROC_PIDPATHINFO_MAXSIZE
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        let path = String(cString: buffer)
+        return ownExecutables.contains(path) || ownRoots.contains { path.hasPrefix($0 + "/") }
+    }
+
     /// The sessions of the engines this launcher started (and, on trial, of the launcher that started it,
     /// STELLA_LAUNCHER_EARLIER_SESSIONS): a runtime one start leaves for the next to reuse (the runtime-aot worker
     /// after a relaunch) stays in the earlier engine's session, so a sweep covers every one that still has members.
@@ -455,7 +477,8 @@ final class ElectronProcess {
     }
 
     /// What is left of those sessions, signalled with `sig` (0: only counted): git members only when `git` is set,
-    /// the others only when `others` is set. A session whose leader still leads it (a live engine) is skipped.
+    /// the others only when `others` is set; only git and Stella's own programs (isOwnProgram) count, the rest is never
+    /// touched. A session whose leader still leads it (a live engine) is skipped.
     /// Returns how many non-git and git members there are; sessions with nothing left are forgotten when `prune`.
     @discardableResult
     private static func signalSessions(_ sig: Int32, git: Bool, others: Bool, prune: Bool = false) -> (others: Int, git: Int) {
@@ -468,9 +491,13 @@ final class ElectronProcess {
             let sid = getsid(member)
             guard sid > 1, sid != member, let at = sessions.indices.first(where: { !live[$0] && sessions[$0].sid == sid }),
                   let info = bsdInfo(member), startTime(info) >= sessions[at].start, info.pbi_status != 5 /* SZOMB */ else { continue }
-            members[at] += 1
             let name = withUnsafeBytes(of: info.pbi_comm) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
             let isGitMember = ElectronProcess.isGit(name)
+            guard isGitMember || isOwnProgram(member) else {
+                if sig != 0 { log("supervisor: pid \(member) (\(name)) in stella-engine's session isn't one of Stella's own programs; leaving it") }
+                continue
+            }
+            members[at] += 1
             if isGitMember { count.git += 1 } else { count.others += 1 }
             guard sig != 0, isGitMember ? git : others else { continue }
             log("supervisor: pid \(member) (\(name)) Stella started outlived stella-engine; \(sig == SIGKILL ? "killing it" : "asking it to end")")
@@ -486,8 +513,8 @@ final class ElectronProcess {
     /// a runtime an earlier start left) would keep Stella's single-instance lock from the next start: it is asked to
     /// end and, 3 s later, killed, except git, which is only asked to end and waited for up to 5 s more. When Stella
     /// quit by itself, only git it left (a fetch its quit didn't stop) is asked to end and waited for, so it can't race
-    /// the next start's git; anything else is left (a runtime the next start reuses). Processes Stella detached (an app
-    /// it opened for the person) are in sessions of their own.
+    /// the next start's git; anything else is left (a runtime the next start reuses). Only git and Stella's own programs
+    /// are ever signalled: an app Stella opened for the person and what a person's agent started are left running.
     private func endLeftInSession(signaled: Bool) {
         guard isEngine, engineStart != 0 else { return }
         hostsLock.lock()
