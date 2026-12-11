@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from "node:fs";
 import { drawsMenus } from "./services/drawn-menus";
 import {
   blob,
@@ -132,10 +131,9 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       writeImage: (png: Uint8Array) => { const id = blob(png); return request("clipboard.writeImage", { blob: id }).finally(() => freeBlob(id)); },
     },
     dialog: {
-      openFile: (o: DialogOptions & { multi?: boolean; directory?: boolean; source?: "camera" | "photos" | "files" } = {}) =>
-        VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFile", o),
-      openFolder: (o: DialogOptions = {}) => (VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()) : request<string[] | null>("dialog.openFolder", o)),
-      saveFile: (o: DialogOptions = {}) => (VERIFY_FILE_DIALOG ? Promise.resolve(queuedDialogAnswer()?.[0] ?? null) : request<string | null>("dialog.saveFile", o)),
+      openFile: (o: DialogOptions & { multi?: boolean; directory?: boolean; source?: "camera" | "photos" | "files" } = {}) => request<string[] | null>("dialog.openFile", o),
+      openFolder: (o: DialogOptions = {}) => request<string[] | null>("dialog.openFolder", o),
+      saveFile: (o: DialogOptions = {}) => request<string | null>("dialog.saveFile", o),
     },
     notify: (n: { id: string; title: string; body?: string; icon?: string; silent?: boolean; urgency?: string; actions?: { id: string; label: string }[] }) => request("notify", n),
     app: {
@@ -336,25 +334,6 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     },
     quit: () => command({ cmd: "quit" }),
   };
-}
-
-/**
- * A test copy on macOS or Windows (session.ts `desktop file-dialog <path>…`) answers open and save dialogs from this
- * queue file instead of showing the system's, as Linux copies do through their stand-in portal: each entry is the
- * paths the next dialog returns, and with none queued the dialog is cancelled. Never set outside a test copy.
- */
-const VERIFY_FILE_DIALOG = process.env.STELLA_VERIFY_FILE_DIALOG?.trim() || "";
-
-function queuedDialogAnswer(): string[] | null {
-  try {
-    const queue = JSON.parse(readFileSync(VERIFY_FILE_DIALOG, "utf8")) as unknown;
-    if (!Array.isArray(queue) || !queue.length) return null;
-    writeFileSync(VERIFY_FILE_DIALOG, JSON.stringify(queue.slice(1)));
-    const next = queue[0];
-    return Array.isArray(next) && next.length ? next.filter((p): p is string => typeof p === "string") : null;
-  } catch {
-    return null;
-  }
 }
 
 export const engine = engineApi(request, command);
