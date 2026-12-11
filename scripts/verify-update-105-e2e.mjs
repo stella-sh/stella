@@ -56,7 +56,7 @@ async function build() {
   git(src, "checkout", "-q", "-B", BRANCH, sh("git", ["-C", repo, "rev-parse", "HEAD"]));
   const v1 = git(src, "rev-parse", "HEAD");
   // v2a: interface only (the left bar's Errands label and its locale text).
-  edit("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"errands": "Errands"`, `"errands": "Errands v2a"`);
+  edit("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything"`, `"default": "Do anything (v2a)"`);
   git(src, "commit", "-qam", "e2e v2a: interface-only text change");
   const v2a = git(src, "rev-parse", "HEAD");
   // v2b: main and runtime change (a log line in each; nothing the window shows).
