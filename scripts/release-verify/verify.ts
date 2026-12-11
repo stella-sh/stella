@@ -31,6 +31,9 @@
 //              goes back to the live release when the candidate fails before known-good, comes forward on a fixed
 //              release, then takes two finished-bundle updates (one swapped in, one restart: no bun install, no
 //              build) and its checkout heals behind them; Starter answers in the aged conversation at every step.
+//   c-plain    an install still on the last C launcher takes a finished bundle on the plain path: mirrored into app/,
+//              signed by C before and after the write, exit 75, and C starts it again (signed and clean) with a stray
+//              left in app/ while Stella ran set aside and a repository of someone's own kept.
 //   custom-fallback  a fresh #105 install (finished bundle, slot) applies a modify-stella draft that breaks the start:
 //              the supervisor tries it once more, then starts the clean release it sits on (draft kept).
 //   skip-five  an install five releases back takes the candidate at once, then the candidate launcher.
@@ -71,7 +74,7 @@ if (process.platform !== "linux") {
   process.exit(2);
 }
 
-const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "custom-fallback", "skip-five"] as const;
+const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
 type LegName = (typeof ALL_LEGS)[number];
 const legs = (opt("legs", ALL_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
 for (const l of legs) if (!ALL_LEGS.includes(l)) { console.log(`unknown leg ${l}`); process.exit(2); }
@@ -970,6 +973,94 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
   }
 }
 
+/**
+ * An install still on the last C launcher (no launcher publish reached it) takes a finished bundle on the plain path:
+ * the release's files are mirrored into app/ (ReleaseUpdater.apply → mirrorPrebuiltSlotToAppCheckout), the launcher
+ * signs the release commit before the write and the new HEAD after it, exit 75, and C starts it again only because
+ * the checkout is signed and clean. While Stella runs, a stray and a repository of someone's own appear in app/: the
+ * stray is set aside (C refuses to start over one), the repository stays where it is, excluded.
+ */
+async function legCPlain(c: Candidate, list: Release[]) {
+  const why = cant105(c);
+  if (why) return skipLeg("c-plain", why);
+  const run = new LegRun("c-plain");
+  let inst: Install | undefined;
+  try {
+    const l = await prepareLine(c, run);
+    const r2 = l.byName[`${c.release}.2`]!;
+    const kg = opt("known-good") ? resolveRelease(list, opt("known-good")) : list.find((r) => r.commit !== c.commit && sh("git", ["--git-dir", c.git, "merge-base", "--is-ancestor", r.commit, c.commit]).code === 0);
+    if (!kg) run.fail("live release", "none found before the candidate");
+    const old = await oldLauncher(run);
+    run.note("route", `C ${launcherVersion(old)} + #${kg!.n} → #${c.release} (git, under C) → ${r2.name} (finished bundle, mirrored into app/, signed by C, exit 75) with a stray and a repository of someone's own in app/`);
+    inst = newRehearsalInstall("c-plain", old);
+    const s = served("c-plain", kg!.commit, c);
+    await freshInstallOf(run, inst, kg!, c, `#${kg!.n} install`, s, "Reply with exactly the word ok and nothing else. (rv-c0)");
+    await inst.stop();
+    channelTo(c.commit);
+    const t105 = await takeCandidate(run, inst, s, c, `#${c.release} arrives`);
+    await bootAndTurn(run, inst, `#${c.release} under C`, "Reply with exactly the word ok and nothing else. (rv-c1)", { from: t105.readyFrom });
+    await inst.stop();
+    run.check(!existsSync(path.join(inst.root, "slots.json")) || inst.slots()?.activePath === "app", `#${c.release} under C: runs app/`, `slots.json ${JSON.stringify(inst.slots())}`);
+    serveRune(s, r2.commit);
+    channelTo(r2.commit);
+    const from = inst.logSize();
+    const at = Date.now();
+    inst.start();
+    const ready = await inst.waitLog(/supervisor: ready/, 5 * 60_000, from, START_FAIL);
+    if (!ready.ok) run.fail(`#${c.release}: starts with ${r2.name} offered`, ready.why ?? "");
+    // While Stella runs (a start would refuse them under C until accepted): a stray file, and a repository of someone's
+    // own with history of its own.
+    const stray = "stray-notes-rv-c.txt";
+    writeFileSync(path.join(inst.app, stray), "a stray file someone left here while Stella ran (release-verify)\n");
+    const own = "rv-own-repo";
+    mkdirSync(path.join(inst.app, own), { recursive: true });
+    writeFileSync(path.join(inst.app, own, "notes.md"), "someone's own work (release-verify)\n");
+    must("git", ["-C", path.join(inst.app, own), "init", "-q", "-b", "main"]);
+    must("git", ["-C", path.join(inst.app, own), "-c", "user.name=rv", "-c", "user.email=rv@stella.sh", "add", "-A"]);
+    must("git", ["-C", path.join(inst.app, own), "-c", "user.name=rv", "-c", "user.email=rv@stella.sh", "commit", "-qm", "own work"]);
+    const ownHead = must("git", ["-C", path.join(inst.app, own), "rev-parse", "HEAD"]).trim();
+    run.pass("while Stella runs: untidy app/", `untracked ${stray}; ${own}/ a repository of its own at ${ownHead.slice(0, 12)}`);
+    // Linux holds an automatic restart while the window is open: the person's Update button (or nobody at the computer).
+    let tapped = "";
+    const moved = await waitFor(() => {
+      if (!tapped && appLogSince(inst!, at, /app-source\.update-waiting .*waitingOn=window/, 5).length) {
+        void inst!.els().then((e) => {
+          const b = e.find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
+          if (b && !tapped) { tapped = b.label!; void inst!.post("/control/input", { events: [{ type: "tap", key: b.key }] }); }
+        }).catch(() => undefined);
+      }
+      return inst!.head() === r2.commit;
+    }, 10 * 60_000, 3000);
+    const plain = appLogSince(inst, at, /app-source\.(plain-offer|plain-prepared|plain-apply|mirror-|applied|update-waiting)/, 12);
+    writeFileSync(path.join(run.dir, `${r2.name}-app.txt`), plain.join("\n"));
+    if (!moved) run.fail(`${r2.name}: mirrored into app/`, `HEAD stayed ${inst.head().slice(0, 12)}; app: ${plain.slice(-4).map((x) => x.slice(25, 220)).join(" | ")}`);
+    if (tapped) run.note(`${r2.name}: held for the open window`, `tapped "${tapped}" as the person would`);
+    const exit75 = await inst.waitLog(/asked to be started again|relaunch requested/, 3 * 60_000, from);
+    if (!exit75.ok) run.fail(`${r2.name}: exit 75`, exit75.why ?? "");
+    const after = offsetOfLast(inst, from, /asked to be started again|relaunch requested/, true) ?? from;
+    const verified = await inst.waitLog(/verify: HEAD signed and clean/, 2 * 60_000, after, [/changed outside Stella/, /has no signature this install accepts/]);
+    const readyAgain = verified.ok ? await inst.waitLog(/supervisor: ready/, 2 * 60_000, after, START_FAIL) : verified;
+    const since = inst.logSince(from);
+    writeFileSync(path.join(run.dir, `${r2.name}-launcher.txt`), since);
+    run.check(verified.ok && readyAgain.ok && !/changed outside Stella/.test(since), `${r2.name}: C starts it again`, `${verified.line?.slice(25, 120)}; ${readyAgain.line?.slice(25, 120)}; exit 75 → ready ${exit75.line && readyAgain.line ? timeOf(readyAgain.line) - timeOf(exit75.line) : "?"} ms; 0 "changed outside Stella"`, `${verified.why ?? readyAgain.why ?? ""}; ${since.split("\n").filter((x) => /verify:|outside|signing:/.test(x)).slice(-4).join(" | ")}`);
+    const mirror = appLogSince(inst, at, /app-source\.(mirror-|plain-apply|applied)/, 8);
+    run.check(mirror.some((x) => /mirror-git.*aligned=true/.test(x)) && !mirror.some((x) => /mirror-refused|mirror-not-clean/.test(x)), `${r2.name}: the mirror`, mirror.map((x) => x.slice(25, 200)).join(" | "), mirror.join(" | ") || "no mirror lines");
+    const status = inst.git(["status", "--porcelain", "--untracked-files=all"]).stdout.trim();
+    const asideHit = sh("bash", ["-c", `find "$1/.git/stella-set-aside" -name "$2" 2>/dev/null | head -1`, "_", inst.app, stray]).stdout.trim();
+    run.check(!existsSync(path.join(inst.app, stray)) && asideHit, `${r2.name}: the stray is set aside`, path.relative(inst.app, asideHit), `${stray} ${existsSync(path.join(inst.app, stray)) ? "still in app/" : "gone, not in .git/stella-set-aside"}`);
+    const ownNow = sh("git", ["-C", path.join(inst.app, own), "rev-parse", "HEAD"]).stdout.trim();
+    const exclude = existsSync(path.join(inst.app, ".git/info/exclude")) ? readFileSync(path.join(inst.app, ".git/info/exclude"), "utf8") : "";
+    run.check(ownNow === ownHead && existsSync(path.join(inst.app, own, "notes.md")) && exclude.split("\n").some((x) => x.replace(/^\/|\/$/g, "") === own), `${r2.name}: the repository of someone's own stays`, `${own}/ at ${ownNow.slice(0, 12)} with its notes.md, excluded in .git/info/exclude`, `HEAD ${ownNow.slice(0, 12) || "gone"}, notes.md ${existsSync(path.join(inst.app, own, "notes.md"))}, exclude: ${exclude.slice(-200)}`);
+    run.check(inst.head() === r2.commit && !status, `${r2.name}: app/ is the release, clean`, `HEAD = ${r2.commit.slice(0, 12)}, git status empty`, `HEAD ${inst.head().slice(0, 12)}, status: ${status.slice(0, 200)}`);
+    await bootAndTurn(run, inst, `${r2.name} under C`, "Reply with exactly the word ok and nothing else. (rv-c2)", { from: after });
+    run.kept(await inst.shows("rv-c1"), `${r2.name}: chat kept`, "the conversation is open with its earlier turn");
+    const local = appLogSince(inst, at, /bun install|install-deps|app-source\.prepare-(started|job)|buildOnScratch|scratch build/, 40).filter((x) => !/lane=draft:/.test(x)).slice(-4);
+    run.check(!local.length, `${r2.name}: nothing built here`, "0 bun install, 0 scratch builds (the finished bundle only)", local.join(" | "));
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
 async function legCustomFallback(c: Candidate, launcher: string) {
   const why = cant105(c);
   if (why) return skipLeg("custom-fallback", why);
@@ -1114,7 +1205,7 @@ try {
   const launcher = await launcherBinary();
   supervisor = isSupervisor(launcher);
   log(`launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherVersion(launcher)})`);
-  if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
+  if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
     // installs start on the launcher it names and see a launcher release only when it publishes one.
@@ -1125,6 +1216,7 @@ try {
     if (leg === "fetch") await legFetch(candidate, list);
     if (leg === "old-reader") await legOldReader(candidate, list);
     if (leg === "aged-transition") await legAgedTransition(candidate, launcher, list);
+    if (leg === "c-plain") await legCPlain(candidate, list);
     if (leg === "custom-fallback") await legCustomFallback(candidate, launcher);
     if (leg === "skip-five") await legSkipFive(candidate, launcher, list);
   }
