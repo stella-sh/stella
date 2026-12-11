@@ -1,3 +1,4 @@
+import { SWARM_GUIDE } from "@/lib/problems/pages/swarm";
 import { getChore } from "@/lib/chores";
 import { getNiche, getProblemPage, pageDemo, publishedEntries } from "@/lib/problems";
 import { OG_SIZE, ogChat, problemOgImage } from "@/lib/problems/og";
@@ -18,6 +19,9 @@ export default async function Image({ params }: { params: Promise<{ niche: strin
     return problemOgImage({ eyebrow: `${getNiche(chore.niche)?.name} guide`, headline: chore.title, note: "Mac and Windows steps" });
   }
   const page = getProblemPage(niche, problem)!;
+  if (page === SWARM_GUIDE) {
+    return problemOgImage({ eyebrow: "Claude Code and Roblox Studio", headline: page.h1, note: "What “swarm it” means, with a playable example" });
+  }
   return problemOgImage({
     eyebrow: `${getNiche(page.niche)?.name} guide`,
     headline: page.h1,
