@@ -145,12 +145,33 @@ const CONTENT_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-
 const SCRIPTABLE = /(html|xml|svg|script|xsl|wml|flash|java|wasm|^multipart\/|^message\/)/u;
 const OCTET = "application/octet-stream";
 
-/** The declared type, unless a browser could run it (HTML, SVG, XML, script…) or it claims to be an image it isn't. */
+/**
+ * The declared type, unless a browser could run it (HTML, SVG, XML, script…) or it claims to be an image: bytes are an
+ * image only when their header says so (`sniffImage`), so a file can never pass as a picture by its declared type.
+ */
 const declaredType = (raw: string): string => {
   const essence = raw.split(";")[0]!.trim().toLowerCase();
   if (!CONTENT_TYPE.test(essence) || SCRIPTABLE.test(essence)) return OCTET;
-  if (SOCIAL_INLINE_IMAGE_TYPES.has(essence)) return OCTET;
+  if (essence.startsWith("image/")) return OCTET;
   return essence;
+};
+
+const PICTURE_EXTENSIONS: Record<string, readonly string[]> = {
+  "image/png": ["png"],
+  "image/jpeg": ["jpg", "jpeg", "jpe", "jfif"],
+  "image/gif": ["gif"],
+  "image/webp": ["webp"],
+};
+
+/**
+ * A picture's name ends in its real type's extension, so whatever saves or opens it by name treats it as the picture it
+ * is: a PNG sent as `cat.hta` is kept as `cat.hta.png`. Other files keep their name; their type never says picture.
+ */
+export const typedName = (name: string, contentType: string): string => {
+  const extensions = PICTURE_EXTENSIONS[contentType];
+  if (!extensions) return name;
+  const ext = /\.([^.]+)$/u.exec(name)?.[1]?.toLowerCase();
+  return ext && extensions.includes(ext) ? name : `${name.slice(0, 250)}.${extensions[0]}`;
 };
 
 const inlineDeclared = (raw: string): boolean => SOCIAL_INLINE_IMAGE_TYPES.has(raw.split(";")[0]!.trim().toLowerCase());
@@ -167,7 +188,7 @@ const fileTyping = async (
   const sniffed = bytes.byteLength ? sniffImage(bytes) : null;
   if (sniffed) return { contentType: sniffed.contentType, width: sniffed.width, height: sniffed.height, bytes: head.size };
   const contentType = declaredType(declared);
-  const sized = /^(image|video)\//u.test(contentType) && claimed.width && claimed.height && claimed.width > 0 && claimed.height > 0;
+  const sized = /^video\//u.test(contentType) && claimed.width && claimed.height && claimed.width > 0 && claimed.height > 0;
   return { contentType, ...(sized ? { width: claimed.width!, height: claimed.height! } : {}), bytes: head.size };
 };
 
@@ -282,7 +303,7 @@ export const attachDriveFile = async (ctx: OwnerContext, args: Args<"social.atta
     attachment_id: attachmentId,
     hub_id: hubId,
     staging_key: key,
-    name: cleanName(file.name || file.path.split("/").pop() || "file"),
+    name: typedName(cleanName(file.name || file.path.split("/").pop() || "file"), typed.contentType),
     content_type: typed.contentType,
     bytes: typed.bytes,
     width: typed.width ?? null,
@@ -381,7 +402,7 @@ const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string
     recordSentBytes(ctx, typed.bytes);
     const sealed: SealedAttachment = {
       id: attachmentId,
-      name: row.name,
+      name: typedName(row.name, typed.contentType),
       contentType: typed.contentType,
       bytes: typed.bytes,
       ...(typed.width && typed.height ? { width: typed.width, height: typed.height } : {}),
@@ -414,7 +435,7 @@ const sealDrive = async (ctx: OwnerContext, hubId: string, rawPath: string, clie
   recordSentBytes(ctx, typed.bytes);
   const sealed: SealedAttachment = {
     id: attachmentId,
-    name: cleanName(file.name || path.split("/").pop() || "file"),
+    name: typedName(cleanName(file.name || path.split("/").pop() || "file"), typed.contentType),
     contentType: typed.contentType,
     bytes: typed.bytes,
     ...(typed.width && typed.height ? { width: typed.width, height: typed.height } : {}),

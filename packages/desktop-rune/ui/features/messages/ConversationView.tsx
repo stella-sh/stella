@@ -22,7 +22,7 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
-import { openReceivedFile, showReceivedFileInFolder } from "./received-files";
+import { openReceivedAttachment, showReceivedFileInFolder } from "./received-files";
 import { revealLabel } from "@/shared/lib/reveal-in-folder";
 import { linkHref } from "../../chat/text-links";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
@@ -273,7 +273,7 @@ function imageTileSize(attachment: { width?: number; height?: number }): { w: nu
   return { w, h };
 }
 
-export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
+export function ImageAttachment({ conversationId, attachment, from }: { conversationId: string; attachment: SocialMessage["attachments"][number]; from: string }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
   const remote = useTileSource(conversationId, local ? null : attachment.id);
@@ -281,7 +281,7 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   const { w, h } = imageTileSize(attachment);
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
-      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
+      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => openReceivedAttachment(conversationId, attachment, from)} /> : null}
       <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius["3xl"]} />
     </box>
   );
@@ -290,18 +290,13 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
 /** Attachments shown as file chips (pictures draw inline and open in the viewer instead). */
 const fileAttachments = (m: SocialMessage) => m.attachments.filter((a) => !a.contentType.startsWith("image/"));
 
-const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
 /** What a reply bar names when the message has no words: its one picture, its file, or how many. */
 const replyAttachments = (m: SocialMessage) =>
   m.attachments.length > 0 ? { count: m.attachments.length, image: m.attachments[0]!.contentType.startsWith("image/"), name: m.attachments[0]!.name } : undefined;
 
-/** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
-function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
-  const { stem, ext } = fileNameParts(attachment.name);
-  if (!runsCode(ext)) return void openAttachment(conversationId, attachment);
-  messageDialogs.open({ kind: "openFile", name: stem + ext, ext, from, open: () => void openAttachment(conversationId, attachment) });
-}
+/** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it (received-files.ts). */
+const openFile = openReceivedAttachment;
 
 const fileIcon = (ext: string, contentType: string) =>
   runsCode(ext)
@@ -523,7 +518,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           {images.length + files.length > 0 ? (
             <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
               {images.map((a) => (
-                <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
+                <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} from={nameInText(author, t("messages.someone"))} />
               ))}
               {files.map((a) => (
                 <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} from={nameInText(author, t("messages.someone"))} />
