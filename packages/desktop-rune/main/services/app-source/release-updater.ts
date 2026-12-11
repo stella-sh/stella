@@ -350,7 +350,14 @@ export class ReleaseUpdater {
       const found = await discoverPrebuiltRelease(options);
       const running = await this.runningCommit();
       const runningGeneration = this.currentDir ? ((await readSlotMark(this.currentDir))?.generation ?? 0) : 0;
-      const newer = found.commit !== running && found.generation > runningGeneration;
+      // A checkout (no slot mark, generation 0) can be ahead of the channel: it took a release by git under a launcher
+      // from before #105, or the channel was moved back to pull a release. The channel's release is newer only if it
+      // isn't already in the running commit's history.
+      const behind = runningGeneration === 0 && running !== null && found.commit !== running && (await this.isAncestor(found.commit, running));
+      const newer = found.commit !== running && found.generation > runningGeneration && !behind;
+      if (behind && this.offer?.commit !== found.commit) {
+        this.options.log("app-source.plain-behind", { commit: found.commit.slice(0, 12), running: running.slice(0, 12) });
+      }
       const changed = (this.offer?.commit ?? null) !== (newer ? found.commit : null);
       this.offer = newer ? found : null;
       if (changed) {
@@ -364,6 +371,12 @@ export class ReleaseUpdater {
       this.options.log("app-source.plain-check-failed", { why, message: errorText(error) });
     }
     return this.offered();
+  }
+
+  /** Whether `older` is in `commit`'s history in the checkout (false when it can't tell: no checkout, unknown commit). */
+  private async isAncestor(older: string, commit: string): Promise<boolean> {
+    const result = await gitRaw(this.options.layout.sourceAppDir, ["merge-base", "--is-ancestor", older, commit], { timeoutMs: 5_000 }).catch(() => null);
+    return result?.code === 0;
   }
 
   /** Downloads, verifies and unpacks the offered release into its slot (once; reused when already there). */
