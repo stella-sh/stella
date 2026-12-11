@@ -301,7 +301,8 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
 
   const fade = { opacity: armed ? 1 : USER_ASK_UNARMED_OPACITY, motion: { dur: 0.2, bounce: 0 } } as const;
   const primary = (label: string, choice: string, icon?: IconData) => (
-    <Button variant="primary" icon={icon} busy={busy === choice} disabled={Boolean(busy) && busy !== choice} onPress={() => void submit(choice)}>
+    // While a change is being typed, its own button is the one accent.
+    <Button variant={changing && change.trim() ? "secondary" : "primary"} icon={icon} busy={busy === choice} disabled={Boolean(busy) && busy !== choice} onPress={() => void submit(choice)}>
       {label}
     </Button>
   );
