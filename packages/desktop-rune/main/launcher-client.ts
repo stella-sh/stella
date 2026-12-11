@@ -49,11 +49,16 @@ const detectLauncher = (): boolean => {
   if (launcherPipe() || process.platform === "win32") {
     return Boolean(launcherPipe());
   }
+  let fdSocket = false;
   try {
-    return fstatSync(3).isSocket();
-  } catch {
-    return false;
-  }
+    fdSocket = fstatSync(3).isSocket();
+  } catch {}
+  if (fdSocket) return true;
+  // A launcher whose spawn chain can't hand down fd 3 (a sandbox, an exec wrapper) names only its socket: connect there
+  // from the first open, as after a lost fd-3 channel.
+  if (!launcherSocket()) return false;
+  launcherVault.fdChannelTaken = true;
+  return true;
 };
 
 export const isLauncherPresent = (): boolean => (launcherVault.present ??= detectLauncher());

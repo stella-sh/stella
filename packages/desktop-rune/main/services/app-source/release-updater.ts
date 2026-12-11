@@ -98,7 +98,7 @@ export type ReleaseUpdaterOptions = {
   applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
   reloadCatalogs: (fromAppDir?: string) => void;
   beforeRelaunch?: () => Promise<RelaunchHoldLike>;
-  relaunch: () => void;
+  relaunch: (options?: { unattended?: boolean }) => void;
   holdStateForRelaunch: () => void;
   onChange: () => void;
   /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
@@ -490,7 +490,7 @@ export class ReleaseUpdater {
         }
         this.options.log("app-source.plain-swap-reload", { to: to.slice(0, 12), reason: outcome.reason ?? null });
       }
-      await this.restartInto(to, paths.length, startedAt);
+      await this.restartInto(to, paths.length, startedAt, options.auto);
       return { mode: "restart", to, from, files: paths.length, ...(swap ? { reason: "the window can't take this release in place" } : {}) };
     }
 
@@ -520,7 +520,7 @@ export class ReleaseUpdater {
         return { mode: "ui-swap", to, from, files: paths.length };
       }
     }
-    await this.restartInto(to, paths.length, startedAt);
+    await this.restartInto(to, paths.length, startedAt, options.auto);
     return { mode: "restart", to, from, files: paths.length };
   }
 
@@ -533,12 +533,13 @@ export class ReleaseUpdater {
     void this.prune();
   }
 
-  private async restartInto(to: string, files: number, startedAt: number) {
+  private async restartInto(to: string, files: number, startedAt: number, unattended: boolean) {
     const holding = (await this.options.beforeRelaunch?.().catch(() => null)) ?? null;
     await holding?.commit().catch((error: unknown) => this.options.log("app-source.hold-commit-failed", { message: errorText(error) }));
     this.options.log("app-source.applied", { files, mode: "restart", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
     this.options.holdStateForRelaunch();
-    this.options.relaunch();
+    // An automatic update restarts without the user asking: the launcher brings Stella back quietly (no focus taken).
+    this.options.relaunch({ unattended });
   }
 
   /** slots.json's mode now, or null without one. */

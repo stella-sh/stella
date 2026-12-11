@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stand-in for the #105 Rust supervisor, for the e2e proof only (scripts/verify-update-105-e2e.mjs).
 
-Starts <root>/<slots.json activePath> as a launcher does: STELLA_LAUNCHER=1 with a socket on fd 3, a per-spawn status
+Starts <root>/<slots.json activePath> as a launcher does: STELLA_LAUNCHER=1 with its channel on STELLA_LAUNCHER_SOCKET (the
+jailed engine session.ts starts can't inherit an fd, and the host reconnects there across VM generations), a per-spawn status
 file and spawn generation, the tree-signing key. The first start goes through session.ts (isolated home, headless
 sway, private bus); every start after an exit 75 re-runs that same jailed engine command with the app folder slots.json
 names now. Answers the app's sign requests (git notes, as the launchers do). Writes a JSON-lines timeline.
@@ -66,12 +67,39 @@ def spawn_env(state):
         "STELLA_LAUNCHER_STATUS_FILE": status,
         "STELLA_LAUNCHER_SPAWN_GEN": str(gen),
         "STELLA_LAUNCHER_PUBKEY": pubkey,
+        "STELLA_LAUNCHER_SOCKET": sock_path,
     }
     return env, status
 
 
-def serve(sock, proc):
-    """Reads the channel until it closes; answers sign requests. Returns the exit code the app announced."""
+sock_path = os.path.join(run_dir, "launcher.sock")
+if os.path.exists(sock_path):
+    os.unlink(sock_path)
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(sock_path)
+listener.listen(4)
+listener.settimeout(0.25)
+
+
+def serve(alive):
+    """Serves the app's connections until it exits; answers sign requests. Returns the exit code the app announced."""
+    code = None
+    while True:
+        try:
+            conn, _ = listener.accept()
+        except socket.timeout:
+            if not alive():
+                return code
+            continue
+        note("channel-open", gen=gen)
+        announced = serve_one(conn)
+        conn.close()
+        note("channel-closed", gen=gen)
+        if announced is not None:
+            code = announced
+
+
+def serve_one(sock):
     code = None
     buf = b""
     sock.settimeout(None)
@@ -81,7 +109,6 @@ def serve(sock, proc):
         except OSError:
             chunk = b""
         if not chunk:
-            note("channel-closed")
             return code
         buf += chunk
         while b"\n" in buf:
@@ -110,17 +137,11 @@ def serve(sock, proc):
 
 def first_start(state):
     env, status = spawn_env(state)
-    parent, child = socket.socketpair()
     target = os.path.join(root, state["activePath"])
     note("spawn", gen=gen, path=state["activePath"], active=state["active"][:12], via="session.ts")
-
-    def to_fd3():
-        os.dup2(child.fileno(), 3)
-
     start = subprocess.Popen(
         ["bun", "packages/desktop-rune/scripts/session.ts", "start", "--name", name, "--installed", "--app", target],
-        cwd=repo, env={**os.environ, **env}, preexec_fn=to_fd3, pass_fds=(child.fileno(),))
-    child.close()
+        cwd=repo, env={**os.environ, **env})
     if start.wait() != 0:
         note("session-start-failed", code=start.returncode)
         sys.exit(1)
@@ -134,7 +155,7 @@ def first_start(state):
     captured = (argv, penv, os.readlink(f"/proc/{pid}/cwd"), target)
     json.dump({"pid": pid, "argv": argv}, open(os.path.join(run_dir, "engine-cmd.json"), "w"))
     note("engine", pid=pid)
-    return parent, pid
+    return pid
 
 
 def respawn(state):
@@ -149,20 +170,14 @@ def respawn(state):
     penv.update(env)
     penv["STELLA_RUNE_T0"] = str(int(time.time() * 1000))
     argv = [a.replace(first_target, target) for a in argv]
-    parent, child = socket.socketpair()
     log = open(os.path.join(run_dir, f"engine-{gen}.log"), "ab")
 
-    def to_fd3():
-        os.dup2(child.fileno(), 3)
-        os.setsid()
-
     note("spawn", gen=gen, path=state["activePath"], active=state["active"][:12], via="respawn")
-    proc = subprocess.Popen(argv, cwd=cwd, env=penv, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=to_fd3, pass_fds=(child.fileno(),))
-    child.close()
+    proc = subprocess.Popen(argv, cwd=cwd, env=penv, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     with open(os.path.join(run_dir, "supervisor-children.txt"), "a") as f:
         f.write(f"{proc.pid}\n")
     note("engine", pid=proc.pid)
-    return parent, proc
+    return proc
 
 
 def gone(pid, timeout=10.0):
@@ -177,11 +192,19 @@ def gone(pid, timeout=10.0):
 
 
 state = slots()
-sock, pid = first_start(state)
+def pid_alive(p):
+    try:
+        os.kill(p, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+pid = first_start(state)
 proc = None
 restarts = 0
 while True:
-    code = serve(sock, proc)
+    code = serve((lambda: proc.poll() is None) if proc is not None else (lambda: pid_alive(pid)))
     if proc is not None:
         rc = proc.wait()
         note("exited", gen=gen, code=rc)
@@ -193,4 +216,4 @@ while True:
         break
     restarts += 1
     state = slots()
-    sock, proc = respawn(state)
+    proc = respawn(state)

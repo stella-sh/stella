@@ -194,7 +194,8 @@ type AppSourceServiceOptions = {
   replying?: () => Promise<boolean>;
   /** A model answer is being generated now; an in-place interface swap waits only for this, not for a whole turn. */
   answering?: () => Promise<boolean>;
-  relaunch: (options?: { keepRuntime?: boolean }) => void;
+  /** `unattended`: an automatic update restarts, nobody asked (the launcher relaunches quietly). */
+  relaunch: (options?: { keepRuntime?: boolean; unattended?: boolean }) => void;
   hasConnectedAccount: () => boolean;
   getBackendUrl: () => string | null;
   getAuthToken: TokenProvider;
@@ -800,7 +801,7 @@ export class AppSourceService {
             applyRendererChanges: (paths) => options.applyRendererChanges(paths),
             reloadCatalogs: (fromAppDir) => reloadMainCatalogs(fromAppDir),
             ...(options.beforeRelaunch ? { beforeRelaunch: options.beforeRelaunch } : {}),
-            relaunch: () => options.relaunch(),
+            relaunch: (relaunchOptions) => options.relaunch(relaunchOptions),
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
             ...(options.afterApply ? { afterSourceSync: options.afterApply } : {}),
@@ -2591,7 +2592,7 @@ export class AppSourceService {
         phase = "relaunching";
         this.logTimeline("relaunch");
         this.holdStateForRelaunch();
-        this.options.relaunch({ keepRuntime });
+        this.options.relaunch({ keepRuntime, unattended: meta?.automatic?.auto === true });
         return;
       }
 
