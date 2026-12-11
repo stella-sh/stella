@@ -8,8 +8,11 @@ import {
 import { buildCanvasOwnerOpenUrl } from "../../../packages/contracts/canvas-share.js";
 import {
   parseSharedViewPayload,
+  sharedViewMetaTags,
   sharedViewPayloadScript,
   VIEW_SHARE_KIND,
+  VIEW_SHARE_META_MARKER,
+  VIEW_SHARE_OG_IMAGE_PATH,
   VIEW_SHARE_PAGE_PATH,
   VIEW_SHARE_PAYLOAD_MARKER,
   VIEW_SHARE_TITLE_MARKER,
@@ -45,6 +48,53 @@ const textResponse = (
 
 const notFound = (): Response => textResponse(404, "Not found");
 
+// What a person sees when a link they were sent is gone: expired, revoked or mistyped. Scripts and
+// assets asking for a missing file keep the plain 404.
+const goneLinkHtml = (siteUrl: string | null): string => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Link not available</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #fff; color: #0b0b0d; }
+  main { max-width: 400px; padding: 32px 24px; text-align: center; }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 8px; }
+  p { margin: 0; color: #6b6b73; }
+  a { display: inline-block; margin-top: 28px; color: inherit; font-size: 14px; font-weight: 500; text-decoration: none; opacity: .7; }
+  a:hover { opacity: 1; }
+  @media (prefers-color-scheme: dark) { body { background: #1c1c1e; color: #f4f4f5; } p { color: #a1a1aa; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>This link isn't available</h1>
+  <p>It may have expired, or the person who shared it stopped sharing it. Ask them for a new link.</p>
+${siteUrl ? `  <a href="${escapeHtml(siteUrl)}">Made with Stella</a>\n` : ""}</main>
+</body>
+</html>`;
+
+/** A missing page: a readable page for someone opening the link, the plain 404 for anything else. */
+const linkNotFound = (request: Request, env: Env): Response => {
+  const dest = request.headers.get("sec-fetch-dest");
+  const wantsPage = dest ? dest === "document" : (request.headers.get("accept") ?? "").includes("text/html");
+  if (!wantsPage) return notFound();
+  return new Response(request.method === "HEAD" ? null : goneLinkHtml(siteOrigin(env.OWNER_SITE_URL)), {
+    status: 404,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+      "referrer-policy": "no-referrer",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      vary: "Sec-Fetch-Dest, Accept",
+    },
+  });
+};
 const viewSecretOf = (env: Env): string | null => {
   const value = (env as unknown as Record<string, unknown>).CANVAS_SHARE_VIEW_SECRET;
   const trimmed = typeof value === "string" ? value.trim() : "";
@@ -103,18 +153,18 @@ const privatePageHtml = (ownerOpenUrl: string | null, what: "canvas" | "view"): 
   :root { color-scheme: light dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center;
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: #f7f6f3; color: #1f1f1d; }
+    background: #fff; color: #0b0b0d; }
   main { max-width: 420px; padding: 32px 24px; text-align: center; }
   h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
   p { margin: 0; color: #6b6a66; }
   a.open { display: inline-block; margin: 24px 0 16px; padding: 10px 18px;
-    border-radius: 999px; background: #1f1f1d; color: #f7f6f3;
+    border-radius: 999px; background: #0b0b0d; color: #fff;
     text-decoration: none; font-weight: 500; }
   p.note { font-size: 14px; }
   @media (prefers-color-scheme: dark) {
-    body { background: #161615; color: #ecebe8; }
+    body { background: #1c1c1e; color: #f4f4f5; }
     p { color: #a3a29e; }
-    a.open { background: #ecebe8; color: #161615; }
+    a.open { background: #f4f4f5; color: #1c1c1e; }
   }
 </style>
 </head>
@@ -196,9 +246,14 @@ const serveView = async (
   if (!payload) return notFound();
   const template = await env.ASSETS.fetch(new Request(new URL(VIEW_SHARE_PAGE_PATH, url.origin)));
   if (!template.ok) return textResponse(503, "Shared views aren't available here yet.");
+  const pageUrl = `${url.origin}${url.pathname}`;
+  const title = escapeHtml(payload.title || "Stella View");
   const html = (await template.text())
-    .replace(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(payload.title || "Stella View"))
-    .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+    .replaceAll(VIEW_SHARE_TITLE_MARKER, () => title)
+        // A private link tells a preview nothing; a public one gets its title, a line from its text and Stella's picture.
+    .replace(VIEW_SHARE_META_MARKER, () => (isPrivate ? "" : sharedViewMetaTags(payload, pageUrl, `${url.origin}${VIEW_SHARE_OG_IMAGE_PATH}`)))
+    // A private page tells its own page so (`isPrivateSharedViewPage`): it offers no copy of itself.
+    .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(isPrivate ? { ...payload, private: true } : payload)));
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
     "x-content-type-options": "nosniff",
@@ -424,13 +479,13 @@ const serveFile = async (
 ): Promise<Response> => {
   const key = `files/${slug}`;
   const head = await env.SHARES_BUCKET.head(key);
-  if (!head) return notFound();
+  if (!head) return linkNotFound(request, env);
   const expiresAt = Number(head.customMetadata?.["expires-at"]);
   if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
     ctx.waitUntil(env.SHARES_BUCKET.delete(key).catch(() => {}));
-    return notFound();
+    return linkNotFound(request, env);
   }
-  if (head.customMetadata?.visibility === "private") return notFound();
+  if (head.customMetadata?.visibility === "private") return linkNotFound(request, env);
 
   const contentType = bareContentType(head.httpMetadata?.contentType);
   const isMedia = MEDIA_TYPE.test(contentType);
@@ -503,7 +558,7 @@ export default {
     if (fileSlug) return serveFile(request, env, ctx, fileSlug, url);
 
     const canvasPath = parseCanvasPath(url.pathname);
-    if (!canvasPath) return notFound();
+    if (!canvasPath) return url.pathname.startsWith("/c/") ? linkNotFound(request, env) : notFound();
     const { slug } = canvasPath;
 
     const key = `${KEY_PREFIX}/${slug}.html`;
@@ -515,14 +570,14 @@ export default {
       return serveCanvasAsset(request, env, page, slug, canvasPath.asset);
     }
     const object = await env.SHARES_BUCKET.get(key);
-    if (!object) return notFound();
+    if (!object) return linkNotFound(request, env);
 
     const expiresAtRaw = object.customMetadata?.["expires-at"];
     if (expiresAtRaw) {
       const expiresAt = Number(expiresAtRaw);
       if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
         ctx.waitUntil(env.SHARES_BUCKET.delete(key).catch(() => {}));
-        return notFound();
+        return linkNotFound(request, env);
       }
     }
 

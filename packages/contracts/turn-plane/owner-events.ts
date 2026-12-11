@@ -1,5 +1,6 @@
 import type { CloudExecutionSelection } from "../agent-engine.js";
 import type {
+  AgentWorkspaceSize,
   CloudTurnLane,
   CloudTurnSource,
 } from "./turn-start.js";
@@ -93,6 +94,8 @@ export type ThreadSpawnedEvent = OwnerEventBase & {
   originDeviceId?: string;
   originConversationId?: string;
   harness?: "pi";
+  /** The container size the agent was started with; it is kept on the thread for every later cloud run. */
+  workspace?: AgentWorkspaceSize;
   createdAt: number;
 };
 

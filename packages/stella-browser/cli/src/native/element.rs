@@ -226,6 +226,19 @@ pub async fn frame_is_current(client: &CdpClient, frame: &RefFrame) -> Result<bo
         == Some(frame.loader_id.as_str()))
 }
 
+const REF_OTHER_TAB: &str = "This ref belongs to a different browser tab. Take a new snapshot.";
+const REF_NAVIGATED: &str =
+    "This ref is stale because its document or ancestor frame navigated. Take a new snapshot.";
+const REF_GONE: &str = "This ref no longer resolves. Take a new snapshot.";
+const UNKNOWN_REF: &str = "Unknown ref: ";
+
+/// Ref failures that waiting cannot fix: the ref was never issued, belongs to
+/// another tab, or its document navigated. A detached node may come back, so
+/// that one keeps polling.
+pub fn is_permanent_ref_error(error: &str) -> bool {
+    error.starts_with(UNKNOWN_REF) || error == REF_OTHER_TAB || error == REF_NAVIGATED
+}
+
 pub async fn validate_ref_scope<'a>(
     client: &CdpClient,
     session_id: &'a str,
@@ -239,12 +252,12 @@ pub async fn validate_ref_scope<'a>(
         .is_some_and(|frame| frame.session_id == session_id)
     {
         return Err(
-            "This ref belongs to a different browser tab. Take a new snapshot.".into(),
+            REF_OTHER_TAB.into(),
         );
     }
     for frame in scope {
         if !frame_is_current(client, frame).await? {
-            return Err("This ref is stale because its document or ancestor frame navigated. Take a new snapshot.".into());
+            return Err(REF_NAVIGATED.into());
         }
     }
     Ok(scope
@@ -259,7 +272,7 @@ async fn refresh_backend_node_id(
     entry: &RefEntry,
 ) -> Result<i64, String> {
     if entry.frame_scope.is_some() {
-        return Err("This ref no longer resolves. Take a new snapshot.".into());
+        return Err(REF_GONE.into());
     }
     find_node_id_by_ref_entry(client, session_id, entry).await
 }
@@ -298,7 +311,7 @@ pub async fn resolve_element_center(
     if let Some(ref_id) = parse_ref(selector_or_ref) {
         let entry = ref_map
             .get(&ref_id)
-            .ok_or_else(|| format!("Unknown ref: {}", ref_id))?;
+            .ok_or_else(|| format!("{UNKNOWN_REF}{ref_id}"))?;
 
         let session_id = validate_ref_scope(client, session_id, entry).await?;
 
@@ -416,7 +429,7 @@ pub async fn resolve_element_object_id<'a>(
     if let Some(ref_id) = parse_ref(selector_or_ref) {
         let entry = ref_map
             .get(&ref_id)
-            .ok_or_else(|| format!("Unknown ref: {}", ref_id))?;
+            .ok_or_else(|| format!("{UNKNOWN_REF}{ref_id}"))?;
 
         let session_id = validate_ref_scope(client, session_id, entry).await?;
 

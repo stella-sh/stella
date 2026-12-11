@@ -2,19 +2,96 @@ export type StellaReleaseProduct = "Launcher" | "Mobile" | "Backend";
 
 export type StellaReleaseNote = string | { text: string; product: StellaReleaseProduct };
 
+/**
+ * A short animated demo of a release, drawn in code from Stella's real interface. Each one is a small
+ * page served from stella.sh (`packages/website/whats-new-demos/scenes/<id>.ts`, built to
+ * `/whats-new/demos/<id>.html`) that the app's What's New and stella.sh load only when the release is
+ * shown. Add one only where there's something worth seeing.
+ */
+export type StellaReleaseDemo = {
+  id: string;
+  /** What the demo shows, for screen readers. */
+  label: string;
+};
+
 export type StellaRelease = {
+  /** The release's day (YYYY-MM-DD, or YYYY-MM for an era). Part of its key, so it never changes. */
   date: string;
+  /**
+   * When it was published, as a UTC instant ("2026-12-03T02:13:08Z"). Shown as a time beside the
+   * date, in the reader's own time zone, so releases on the same day can be told apart.
+   */
+  at?: string;
+  /**
+   * The release number it shipped as (`--release <n>`, the published commit's `Stella-Release`
+   * trailer). Its publish time is only known after it goes live, so a release written before that
+   * gets `at` from the backend's record of that moment (`withPublishTimes`) until the next one
+   * writes it in.
+   */
+  release?: number;
   from?: string;
   title?: string;
   era?: string;
   summary?: string;
   tags?: string[];
+  demos?: StellaReleaseDemo[];
   highlights?: StellaReleaseNote[];
   more?: StellaReleaseNote[];
 };
 
+/**
+ * Where a release demo plays, in the given look. `motion` is the app's own setting: "reduce" holds
+ * the demo still on its last frame, "full" plays it whatever the system asks; left out, the page
+ * follows the system.
+ */
+export const releaseDemoUrl = (
+  demo: StellaReleaseDemo,
+  options: { origin?: string; theme?: "dark" | "light"; motion?: "reduce" | "full" } = {},
+): string => {
+  const origin = (options.origin ?? "https://stella.sh").replace(/\/+$/, "");
+  const query = new URLSearchParams({ theme: options.theme ?? "dark" });
+  if (options.motion) query.set("motion", options.motion);
+  return `${origin}/whats-new/demos/${encodeURIComponent(demo.id)}.html?${query}`;
+};
+
+/**
+ * The releases with any missing publish time filled in from `times` (release number → UTC instant,
+ * from `GET /api/app-source/releases`). Entries that carry their own `at` keep it.
+ */
+export const withPublishTimes = (
+  releases: readonly StellaRelease[],
+  times: Readonly<Record<string, string>> | null | undefined,
+): readonly StellaRelease[] => {
+  if (!times) return releases;
+  let changed = false;
+  const filled = releases.map((release) => {
+    const at = release.at || release.from || release.release === undefined ? undefined : times[String(release.release)];
+    if (!at || Number.isNaN(new Date(at).getTime())) return release;
+    changed = true;
+    return { ...release, at };
+  });
+  return changed ? filled : releases;
+};
+
 export const releaseKey = (release: StellaRelease): string =>
   `${release.from ? `${release.from}..` : ""}${release.date}:${release.title ?? release.era ?? ""}`;
+
+/**
+ * A stable fragment id for a release (`2026-12-01-models-on-your-own-computer`): its date and title,
+ * so a link to one release keeps pointing at it as newer releases are added above it.
+ */
+export const releaseAnchor = (release: StellaRelease): string => {
+  const words = (release.title ?? release.era ?? "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  const date = release.from ? `${release.from}-to-${release.date}` : release.date;
+  return words ? `${date}-${words}` : date;
+};
 
 export const releaseHeadline = (release: StellaRelease): string =>
   release.title ?? release.era ?? release.date;
@@ -33,15 +110,32 @@ const utcDate = (iso: string) => {
   return new Date(Date.UTC(year, month - 1, day));
 };
 
+/**
+ * The release's date for a reader: "December 2, 2026, 7:13 PM" when its publish time is known, in
+ * `timeZone` (the reader's own when left out), else its day alone. `time: false` gives the day
+ * alone, the same anywhere (what a page rendered before it knows the reader's zone shows).
+ */
 export const releaseDateLabel = (
   release: StellaRelease,
   locale = "en-US",
   month: "long" | "short" = "long",
+  options: { time?: boolean; timeZone?: string } = {},
 ): string => {
   if (release.date.length === 7) {
     return new Intl.DateTimeFormat(locale, { month, year: "numeric", timeZone: "UTC" }).format(
       utcDate(release.date),
     );
+  }
+  const at = release.at && !release.from && options.time !== false ? new Date(release.at) : null;
+  if (at && !Number.isNaN(at.getTime())) {
+    return new Intl.DateTimeFormat(locale, {
+      month,
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+    }).format(at);
   }
   const format = new Intl.DateTimeFormat(locale, {
     month,
@@ -54,12 +148,508 @@ export const releaseDateLabel = (
     : format.format(utcDate(release.date));
 };
 
+/**
+ * The releases shipped on one day (or one era / date range), newest first. What's New shows one of
+ * these per date in a single scroll, so several releases on the same day read as one day's news.
+ */
+export type StellaReleaseDay = {
+  /** `date`, or `from..date` for a range: what the releases in it share. */
+  key: string;
+  releases: readonly StellaRelease[];
+};
+
+/** Releases grouped by day, in their order (newest first); each release stays its own record. */
+export const releaseDays = (releases: readonly StellaRelease[]): StellaReleaseDay[] => {
+  const days: { key: string; releases: StellaRelease[] }[] = [];
+  for (const release of releases) {
+    const key = release.from ? `${release.from}..${release.date}` : release.date;
+    const last = days.at(-1);
+    if (last?.key === key) last.releases.push(release);
+    else days.push({ key, releases: [release] });
+  }
+  return days;
+};
+
+/** A stable fragment id for a day (`2026-12-03`, `2026-08-01-to-2026-08-09`). */
+export const releaseDayAnchor = (day: StellaReleaseDay): string => day.key.replace("..", "-to-");
+
+/** The day's heading: "December 3, 2026", the same in every time zone. */
+export const releaseDayLabel = (day: StellaReleaseDay, locale = "en-US", month: "long" | "short" = "long"): string => {
+  const first = day.releases[0];
+  return first ? releaseDateLabel(first, locale, month, { time: false }) : day.key;
+};
+
+/**
+ * When a release went live, as a time of day ("11:43 PM") in `timeZone` (the reader's own when left
+ * out), so releases under the same day heading read apart; null when its time isn't known.
+ */
+export const releaseTimeLabel = (
+  release: StellaRelease,
+  locale = "en-US",
+  options: { timeZone?: string } = {},
+): string | null => {
+  if (!release.at || release.from || release.date.length === 7) return null;
+  const at = new Date(release.at);
+  if (Number.isNaN(at.getTime())) return null;
+  return new Intl.DateTimeFormat(locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    ...(options.timeZone ? { timeZone: options.timeZone } : {}),
+  }).format(at);
+};
+
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-04",
+    release: 86,
+    at: "2026-12-04T19:19:50.245Z",
+    title: "Music, made for you as you listen",
+    summary: "A new built-in Music app plays songs Stella makes in the genres you pick, Windows opens faster after an update, and big files in cloud tasks save reliably.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      "Music is a new built-in app: pick a genre and Stella keeps making and playing new songs in it, with a field that moves with the music.",
+      "Music plays from your system's media controls, so the title shows there and Next skips to a song that's already made.",
+      "On Windows, Stella opens in a few seconds after an update instead of rebuilding itself first.",
+    ],
+    more: [
+      "Single files up to 20 GB save in cloud tasks, and a save that's retried is applied only once.",
+      "Email reads no longer fail when more than 100 new messages are waiting.",
+      "Stella stops asking the cloud about chats from another account you were signed in to.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    release: 85,
+    at: "2026-12-04T15:52:03.698Z",
+    title: "Faster copies between your computers, and a lighter desktop",
+    summary: "Files copy between your computers on the same network much faster, glass effects and hidden windows use less of your computer, and big files in cloud tasks save in seconds.",
+    tags: ["Improvements"],
+    highlights: [
+      "Copying a file from another of your computers on the same network uses several streams at once, so big files arrive much faster.",
+      "Stella's glass effects redraw only what changed, and a hidden Stella window gives back the memory it kept for them.",
+      "Big files in cloud tasks save in seconds, and a task that picks up again can start before every large file has come back.",
+    ],
+    more: [
+      "Stella's engine includes the latest Rune and PsychoScript improvements.",
+      "stella.sh lists Ubuntu 22.04 and Debian 12 as the Linux minimums.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    release: 84,
+    at: "2026-12-04T12:45:24.570Z",
+    title: "Helpers that keep working, and Recently deleted in Drive",
+    summary: "Stella's helpers do their work in code and pick up long jobs when they finish, Drive files can be deleted and restored, and dictation on this computer uses far less memory.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      "Stella's helpers, on this computer and in the cloud, now work through code: they get more done per step, start long jobs in the background and pick back up when those finish.",
+      "Delete files and folders in Drive from Files or the viewer; they go to Recently deleted, where you can restore them or delete them for good.",
+      "Dictation on this computer loads almost instantly and uses about 100 MB of memory, and the new voice model arrives in the background without interrupting you.",
+    ],
+    more: [
+      "Stella installs and runs on Ubuntu 22.04, Debian 12 and Chromebooks.",
+      "Cloud tasks can make Views and use Drive, just like on your computer.",
+      "A View's preview in chat always matches its latest version.",
+      "Web chat says plainly what it can do before you sign in, and its notices fit narrow screens.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    at: "2026-12-04T11:06:05Z",
+    release: 83,
+    title: "Steadier updates, and your message survives sign-in",
+    summary: "Updates keep your work and recover on their own, a message you send before signing in or upgrading goes through once, and the browser fills and navigates faster.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "Updates hold on to everything a merge has done, set leftovers aside instead of deleting them, and reinstall what an undone update needs, so Stella keeps starting cleanly.",
+      "A message you send before signing in is sent once your account's chat opens, and upgrading or connecting a plan at the free limit carries on with your request without sending it twice.",
+      "The browser fills fields in one go, waits for the right page after a click, and Linux computer use reads the screen more reliably.",
+    ],
+    more: [
+      "A message is answered once, by one computer, even when a computer drops off and another takes over.",
+      "On Windows, Stella starts with fewer system dependencies and picks up an interrupted install where it left off.",
+      "Typing fast in a shared or web View keeps every letter, charts keep their labels inside, and four-column tables fit on phones.",
+      "After checkout, stella.sh confirms the payment and points you back to Stella.",
+    ],
+  },
+  {
+    date: "2026-12-04",
+    at: "2026-12-04T09:56:46Z",
+    release: 82,
+    title: "Cloud tasks in two seconds, and a much faster desktop",
+    summary: "Cloud tasks start in about two seconds with a clean workspace, the desktop draws, scrolls and opens views far faster, and many small things work the way you'd expect.",
+    tags: ["Improvements", "Fixes"],
+    demos: [
+      { id: "view-speed", label: "Two replies' View cards are pressed at once, slowed down 10 times: Stella #82 draws the View after 24 ms, before it took 250 ms." },
+      { id: "cloud-start", label: "A request sent to the cloud: the reply's task card says it's starting, and 1.8 seconds after the send it's working in the cloud." },
+      { id: "local-dictation", label: "Dictating in the message box; pressing stop puts the words in the box 121 ms later, transcribed on this computer." },
+    ],
+    highlights: [
+      "Cloud tasks now start in about 2 seconds with a clean workspace. Each task keeps its own files between turns, and earlier tasks' files stay searchable for 30 days after last use; keep anything permanent in Drive.",
+      "The desktop draws with less work on your graphics card, opens views up to 10 times faster, and handles big files, PDFs and long chats with far less memory.",
+      "No more pause after Start chatting, and on Hyprland the window keeps its layout while you resize it.",
+    ],
+    more: [
+      "Your phone and computer talk to each other much faster, and Drive transfers between them are quicker.",
+      "Cloud agents can be given a bigger container when a task needs one.",
+      "The notification bell keeps every notification and opens What's new; the file viewer opens bigger; the models menu shows where Stella works.",
+      "Long links wrap inside chat bubbles, dictated messages keep their files, and a message sent as a reply lands still shows Stella working.",
+      "A question from Ask Stella on stella.sh opens straight in the app.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-04T04:30:40Z",
+    release: 81,
+    title: "Long Claude Code chats keep going, and smarter fallbacks",
+    summary: "Long chats on Claude Code hand off in the background before they fill up, chats fall back to the computers you use most, and the desktop feels lighter.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "Long chats on Claude Code no longer stall while the conversation is compacted. Stella hands off in the background first.",
+      "When a computer you picked is offline, Stella tries the computers you picked recently, then any online one, and the cloud only when none is online.",
+      "Show Stella, attachments, and the activity board use far less CPU and memory, and Stella starts faster.",
+    ],
+    more: [
+      "stella.sh/chat opens faster.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-04T04:08:49Z",
+    release: 80,
+    title: "Faster everywhere, and pasted images that just work",
+    summary: "Stella starts, answers and syncs faster on your computer and in the cloud, pasted images arrive as images, and updates that clash merge quietly.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      "Stella starts faster, uses less memory, and stays quiet when nothing is happening, on your computer and in the cloud.",
+      "Pasted images reach Stella as images, even on a paired computer, and a message with only images shows just the images.",
+      "An update that clashes with your changes is merged out of sight, then goes in like any other.",
+    ],
+    more: [
+      "Cloud tasks start sooner, and Drive, schedules and web chat do less redundant work.",
+      "Stella's own merges never run your personal git merge tools.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-04T03:49:13Z",
+    release: 79,
+    title: "Sent messages stay put",
+    summary: "A message you send shows once, in place, and replies land below it.",
+    tags: ["Fixes"],
+    highlights: [
+      "A message you send appears once and stays where it is, even when you send while Stella is still replying.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-04T03:00:15Z",
+    release: 78,
+    title: "Clear question cards and a snappier desktop",
+    summary: "Questions and sign-in requests from Stella sit on solid frosted glass, web addresses you type become links, and chats, typing and views feel faster.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "Questions and secure sign-in requests above the message box are frosted glass and easy to read, never see-through.",
+      "Web addresses in your own messages are links you can open.",
+      "Long chats scroll more smoothly, typing feels lighter, and switching between chats is quicker.",
+      "Views with lots of data, dates or numbers update much faster.",
+    ],
+    more: [
+      "Stella's browser tabs are now described as plain tabs.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-04T00:24:45Z",
+    release: 77,
+    title: "What's New, one day at a time",
+    summary: "What's New now groups each day's updates together, newest first, in the app and on stella.sh.",
+    tags: ["Improvements"],
+    highlights: [
+      "What's New shows one row per day. Pick a day to see all of its updates together, newest first.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-03T23:43:41Z",
+    release: 76,
+    title: "Clearer schedule errors and steadier cloud tasks",
+    summary: "A scheduled run that fails tells you why in one line, cloud tasks start more reliably, and the @ menu matches the rest of Stella.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "A scheduled run that fails shows its cause in one plain line, with the full error a press away, even when the schedule is paused.",
+      "Cloud tasks start more reliably: a cloud computer that didn't finish getting ready is never used.",
+      "The @ menu is frosted glass like every other menu.",
+    ],
+    more: [
+      "Waiting on a Gemini sign-in now says Gemini.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-03T23:27:59Z",
+    release: 75,
+    title: "Updates that stay put, and an Update button you can't miss",
+    summary: "An update that arrives while Stella is open now always stays, the Update button is a clear round button in the top bar, and you can turn automatic updates off.",
+    tags: ["Fixes", "Improvements"],
+    highlights: [
+      "An update that arrives while Stella is open always stays. Before, one could slip back to the previous version.",
+      "Update is now a round button in the top bar. Turn automatic updates on or off in Settings, under General.",
+      "A message you dictate stays where you sent it, even when Stella answers while you're still talking.",
+    ],
+    more: [
+      "Views keep updating after their folder is removed and made again, and Stella always gets a picture of each one.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-03T22:30:22Z",
+    release: 74,
+    title: "Paid plans include more",
+    summary: "Paid plan limits increased.",
+    tags: ["Improvements"],
+    highlights: [
+      "Higher limits on every paid plan.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-03T22:12:13Z",
+    release: 73,
+    title: "Seven new looks for Stella, one tap to try",
+    summary: "Try on a whole new look for Stella from an empty chat and keep it or undo it, Stella's own model gets tasks done faster, and scrolling, dragging and typing feel smoother.",
+    tags: ["New", "Improvements"],
+    highlights: [
+      "\"Change how Stella looks\" in an empty chat puts on a ready-made look at once: Studio, Horizon, Block World, Sketchbook, Command Center, Cozy Island or Spirit Garden.",
+      "Step through the looks, then Keep the one you like or Undo back to the original. They're all under Looks in the settings menu.",
+      "Tasks on Stella's own model finish faster and cost less.",
+    ],
+    more: [
+      "Picking DeepSeek in the model menu starts it at Low effort.",
+      "Dragging near the edge of a list scrolls it.",
+      "On a Mac, Emoji & Symbols and dictation type straight into the field you're in.",
+      "Double-clicks register reliably on Windows.",
+      "Animations and scrolling are smoother on 120 Hz screens.",
+    ],
+  },
+  {
+    date: "2026-12-03",
+    at: "2026-12-03T20:44:28Z",
+    release: 72,
+    title: "Long tasks that keep going, and notifications that know what's urgent",
+    summary: "Long tasks hand off and keep working instead of stopping, Stella looks at the views she makes before showing them, and questions that need you now arrive as urgent notifications.",
+    tags: ["New", "Fixes"],
+    highlights: [
+      "Long tasks keep going: they hand off and carry on as long as the work needs, and Stella checks in when a command goes quiet.",
+      "Stella sees a picture of each view she makes, so what you get looks right the first time.",
+      "A question that needs you now arrives as an urgent notification; everything else stays quiet. Turn them off in Settings with \"Notify me when Stella needs me\".",
+    ],
+    more: [
+      "A finished helper's report always reaches the task that asked for it.",
+      "Your computers stay online through sign-in refreshes and short connection drops.",
+      "Stella shows up to 30 KB of a command's output.",
+      "Stella's mark animates at up to 120 frames a second.",
+      "A message you send always passes behind the composer as it rises.",
+      "The agents board updates the moment a task changes, using less power.",
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-03T05:26:33Z",
+    release: 71,
+    title: "One Download for every file, Drive folders in full",
+    summary: "Every file in the viewer has one Download and one Share, Drive folders linked in chat list everything in them, and on Linux read-aloud starts with the first words.",
+    tags: ["Files", "Fixes"],
+    highlights: [
+      "Every file in the viewer has one Download and one Share, Drive files included.",
+      "A Drive folder linked in chat opens with everything in it, however many files it holds.",
+      "On Linux, read-aloud starts speaking as soon as the first words arrive.",
+    ],
+    demos: [
+      { id: "drive-folder", label: "A Drive folder linked in a reply opens in the viewer with everything in it; a photo opens from its row, and Download saves it." },
+    ],
+    more: [
+      "Tasks in the cloud that use your Claude plan start sooner still.",
+      "A file with no preview shows a simple download card, without repeating its name.",
+      "The Update card looks like the replies around it and sits right under its reply.",
+      "Stella uses much less CPU while tasks run.",
+      "The chat keeps its place when messages load above it.",
+      "A web page open inside Stella that crashes or freezes now shows \"This page stopped\" with Reload, and the rest of Stella keeps working.",
+      "A voice message you send appears at once as soft stand-in words that sharpen into what you said. Retry is never cut off, and with Reduce Motion it appears without moving.",
+      "On the web, the microphone button is hidden until dictation works there.",
+      "What's New shows each release's time in your own time zone, including the one you just updated to.",
+      "If Stella's servers hiccup while an update installs, the chat now reconnects by itself instead of spinning until you reload.",
+      "Code you paste reaches Stella exactly as you typed it, and she can find anything you pasted earlier.",
+      "A question Stella asked stays where she asked it after you answer.",
+      "Ctrl+R, Ctrl+W and Ctrl+Q now work on Linux and Windows, and Reload starts a stuck window fresh.",
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-03T02:58:18Z",
+    release: 70,
+    title: "Quicker cloud tasks, menus that open on press",
+    summary: "Tasks in the cloud start working seconds sooner, menus open the moment you press, and Free chats run on DeepSeek V4.1 Flash.",
+    tags: ["Speed", "Fixes"],
+    demos: [
+      { id: "voice-send", label: "A voice message sent from the message box shows in the chat at its full size while it's transcribed, then its words take its place." },
+      { id: "look-menu", label: "In a new chat, Change how Stella looks opens a menu the moment it's pressed; picking Warm paper sends that request." },
+    ],
+    highlights: [
+      "Tasks in the cloud start working several seconds sooner.",
+      "Menus and popovers open as you press, not a click later.",
+      "Free chats and every plan's tasks run on DeepSeek V4.1 Flash. Muse Ember is still in the picker.",
+      "Change how Stella looks from one menu.",
+    ],
+    more: [
+      "A long reply, or one that arrives after a reconnect, opens at its start.",
+      "Drive links show in their final form, and folder links open as folders.",
+      "When no host can serve a model, the reply ends with a plain message instead of waiting, and costs nothing.",
+      "You can keep up to 300 schedules.",
+      "A browser tab a task handed to you stays open when that task picks up again.",
+      "Repair uses only the accounts you chose in Stella.",
+      "On Linux, read-aloud is no longer silent, text copied in another app pastes into Stella, and web pages on NVIDIA graphics no longer flash an older frame.",
+      "Dictation that ends without any words costs nothing.",
+      "A voice message you send shows in the chat at its full size while it's transcribed, and its words take its place without a jump.",
+      "A file from your other computer's Drive can be shared from the viewer.",
+      "Working and finished tasks on the Activity board no longer show a remove button.",
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-03T00:36:22Z",
+    title: "Faster on Windows, steadier on Linux",
+    summary: "Stella on Windows is ready for typing seconds sooner, and on Linux with NVIDIA graphics web pages and previews no longer close the app.",
+    tags: ["Speed", "Fixes"],
+    highlights: [
+      "On Windows, Stella is ready for your first keystroke about four seconds sooner after starting.",
+      "On Linux with NVIDIA graphics, reports, previews, maps and web pages open without closing Stella.",
+      "If Stella closes unexpectedly, it reopens without the window that caused it.",
+      "Views and pictures from a reply sit right under that reply.",
+    ],
+    more: [
+      "A dictated message shows in the chat the moment you send it, with its waveform until the words arrive.",
+      "Menus and popovers open with their content in place.",
+      "Effort pickers show only the levels each model really runs at, and the effort you pick for Claude Code or Codex reaches the chat.",
+      "After a pause of five minutes or more, Stella knows the current date and time again.",
+      "A picture that couldn't be made says why and offers Try again.",
+      "Dictation that fails on the provider's side or Stella's no longer costs anything, and read-aloud never charges twice for the same text.",
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-02T19:29:29Z",
+    title: "Quicker pictures, steadier sending",
+    summary: "Pictures in Files open faster with less memory, and a message that can't be sent stays in the chat with Retry.",
+    tags: ["Polish", "Fixes"],
+    highlights: [
+      "Photos and screenshots in Files and previews load at the size they're shown, so they open faster and use less memory.",
+      "A message that fails to send stays in the chat marked Not sent, with Retry.",
+      "Your sent message rises out of the message box the moment you send it.",
+      "The message box moves to a new line before a word wraps, and the first key you press no longer makes it jump.",
+    ],
+    more: [
+      "A large collection of saved views opens quickly.",
+      "Chat on the web starts faster, and a picture you send stays in place.",
+      "Dictation's waveform uses less power while you talk.",
+      "Working in the activity panel no longer counts a paused task twice.",
+      "Your first message in a new Stella goes out as soon as you send it.",
+      "Anonymous usage counts are kept until they're safely stored, and turning them off covers counts from before.",
+      { text: "First-time setup waits out a dropped connection and picks up downloads where they stopped.", product: "Launcher" },
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-02T15:16:42Z",
+    title: "Updates while you work",
+    summary: "Many updates to Stella now apply while it keeps running, without closing your window.",
+    tags: ["New"],
+    highlights: [
+      "Small updates apply in place; if one doesn't work, Stella goes straight back to the version you had.",
+      "Text and files you hadn't sent yet are still in the message box after Stella restarts.",
+      "Long chats with apps in them use far less power when you leave them alone, and open faster.",
+      "What's new now sits in the account menu, with short demos of what changed.",
+    ],
+    more: [
+      "Searching a task's earlier messages is much faster.",
+      "Empty popovers and sections say what will show up there.",
+      "Menu items and the new-reply button have names for screen readers.",
+      "A task whose run failed with messages waiting no longer looks like it's running forever.",
+      "Escape works right after Stella reopens your workspace.",
+      { text: "Stella's log files stay under 5 MB.", product: "Launcher" },
+      { text: "On Linux, Stella starts faster once it's installed.", product: "Launcher" },
+    ],
+  },
+  {
+    date: "2026-12-02",
+    at: "2026-12-02T12:44:38Z",
+    title: "A new look on your computer",
+    summary: "Stella's desktop app has a lighter glass look, with what's running at the top and your Inbox beside the message box.",
+    tags: ["New"],
+    demos: [
+      { id: "stella-bubble", label: "Stella's bubble at the top widens while a task runs and opens into Working and Done." },
+      { id: "inbox", label: "A dot lands on the Inbox beside the message box, which opens into what needs you." },
+    ],
+    highlights: [
+      "The top bar shows what's running and what's done; tap it to see each task.",
+      "Files, Apps and Search sit in a floating rail on the left, and your Inbox sits beside the message box.",
+      "Apps Stella builds for you can run a small helper on your computer, checked when they're saved.",
+      "A new chat offers three starters, and you can connect Claude, ChatGPT or Gemini at no extra cost.",
+      "Dictation starts as soon as your microphone hears you on Windows and Linux.",
+    ],
+    more: [
+      "On Windows, Stella's character keeps moving when Windows animations are off, and Settings › Reduce motion works.",
+      "On Linux and Mac, closing the window keeps Stella running, and it reopens where you left it.",
+      "Files and Search no longer list Stella's own hidden folders.",
+    ],
+  },
+  {
     date: "2026-12-01",
+    at: "2026-12-02T03:33:06Z",
+    title: "Sign in through your browser",
+    summary: "Signing in to Stella on your computer now opens your browser, with Google, Apple or an email link.",
+    tags: ["New"],
+    highlights: [
+      "Sign in opens stella.sh in your browser; if Stella doesn't open by itself afterwards, type the code the page shows.",
+      "Watches can wake on a webhook, a new email or something happening on your computer, not only on a clock.",
+      "Free chats and every plan's tasks run on Muse Ember; paid plans chat on GPT-6.1 Terra.",
+      "Stella's window draws less and scrolls more smoothly, and gives memory back when you leave it alone.",
+      "When your ChatGPT or Gemini plan hits its own limit, Stella says so plainly instead of offering an upgrade that wouldn't help.",
+    ],
+    more: [
+      "Pictures you add to the message box show their thumbnails again.",
+      "The Working count matches what's working, and finished topics stop spinning.",
+      "Screenshot in the + menu no longer hides Stella's window.",
+      "Stella stays responsive with many tasks running, and starts faster after the first time.",
+      "Live voice is part of the paid plans.",
+    ],
+  },
+  {
+    date: "2026-12-01",
+    at: "2026-12-01T15:31:49Z",
+    title: "One Stella on every computer",
+    summary: "Updates and your own changes to Stella now reach every computer you're signed in on, by themselves.",
+    tags: ["New"],
+    highlights: [
+      "If an update won't start, Stella goes back to the version that worked, tells you, and doesn't take that update again.",
+      "On Windows, Stella's window opens with its content already showing, and another Stella on the same computer no longer stops it from starting.",
+      "On Linux, Stella starts and signs in on computers without the secret-tool app.",
+      "A message you send before signing in goes out once you're in, and queued messages keep their order.",
+      "Your skills, memories and model choice stay as they are when another computer syncs.",
+    ],
+    more: [
+      "Pictures in views show at once when you come back to them.",
+      "Your primary email account stays the one Stella uses after you reconnect it.",
+      { text: "Opening Stella again during its first install waits for the install instead of failing.", product: "Launcher" },
+    ],
+  },
+  {
+    date: "2026-12-01",
+    at: "2026-12-01T06:26:28Z",
     title: "Models on your own computer",
     summary: "Models you run on your computer, like Ollama or LM Studio, now show up in the model picker by themselves.",
     tags: ["New"],
+    demos: [{ id: "local-models", label: "Searching the model picker finds models from Ollama on this computer, under Local." }],
     highlights: [
       "Pick a model you've installed locally and chat with it; if its server isn't running, Stella says so plainly.",
       "Cloud chats and tasks start sooner, and a task that's already running keeps going while Stella updates.",
@@ -78,6 +668,7 @@ export const stellaReleases: readonly StellaRelease[] = [
     title: "Connect your plan right when you need it",
     summary: "When a job needs Claude, ChatGPT or Gemini, Stella says so and puts the connect buttons right in the chat.",
     tags: ["New"],
+    demos: [{ id: "connect-plan", label: "Stella offers ChatGPT, Claude and Gemini in the chat; one tap signs in and the request carries on." }],
     highlights: [
       "Tap one, sign in, and the same request carries on with your plan.",
       "Download Stella from a guide on stella.sh, and its first message starts on that job.",

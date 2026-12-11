@@ -78,9 +78,13 @@ static size_t mj_put_utf8(char *dst, unsigned cp) {
 }
 
 static char *mj_parse_string_raw(mj_parser *ps) {
-    const char *start = ps->p;
-    char *out = (char *)malloc((size_t)(ps->end - start) + 1);
+    /* Sized to this string's own span (to its closing quote): its escapes decode to no more bytes
+     * than they take. */
+    const char *start = ps->p, *q = start;
+    char *out;
     size_t n = 0;
+    while (q < ps->end && *q != '"') q += *q == '\\' && q + 1 < ps->end ? 2 : 1;
+    out = (char *)malloc((size_t)(q - start) + 1);
     if (!out) return NULL;
     while (ps->p < ps->end) {
         char c = *ps->p++;

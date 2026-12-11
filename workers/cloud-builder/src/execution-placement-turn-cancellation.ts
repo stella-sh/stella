@@ -3,6 +3,10 @@ export const EXACT_TURN_CANCELLATIONS_KEY =
 
 const MAX_PENDING_EXACT_TURN_CANCELLATIONS = 128;
 const MAX_ACKNOWLEDGED_EXACT_TURN_CANCELLATIONS = 128;
+/**
+ * How long a pending Stop for a turn this object doesn't hold is kept. A Stop for a turn it still
+ * holds (queued behind a computer's long turn, say) is kept until that turn is gone, however long.
+ */
 const PENDING_EXACT_TURN_CANCELLATION_TTL_MS = 3_600_000;
 
 export type ExactTurnCancellationRequest = {
@@ -91,14 +95,19 @@ const normalizeLedger = (value: unknown): ExactTurnCancellation[] => {
   });
 };
 
+const expiredPending = (entry: ExactTurnCancellation, now: number): boolean =>
+  entry.state === "pending" &&
+  entry.persistedAt <= now - PENDING_EXACT_TURN_CANCELLATION_TTL_MS;
+
 const boundedLedger = (
   entries: readonly ExactTurnCancellation[],
   now: number,
+  targetsHeld: ReadonlySet<string> = new Set(),
 ): ExactTurnCancellation[] => {
   const pending = entries.filter(
     (entry) =>
       entry.state === "pending" &&
-      entry.persistedAt > now - PENDING_EXACT_TURN_CANCELLATION_TTL_MS,
+      (!expiredPending(entry, now) || targetsHeld.has(entry.turnId)),
   );
   const acknowledged = entries
     .filter((entry) => entry.state === "acknowledged")
@@ -112,7 +121,15 @@ const boundedLedger = (
 };
 
 export class ExactTurnCancellationLedger {
-  constructor(private readonly storage: ExactTurnCancellationStorage) {}
+  /**
+   * `holdsTurn`: whether the object still holds this turn as work to do (queued, not yet run). A
+   * pending Stop for such a turn is its cancellation and lives as long as it does: an hour passing,
+   * and another Stop's write, never drop it while the turn can still start.
+   */
+  constructor(
+    private readonly storage: ExactTurnCancellationStorage,
+    private readonly holdsTurn?: (turnId: string) => Promise<boolean>,
+  ) {}
 
   private async read(): Promise<ExactTurnCancellation[]> {
     return normalizeLedger(
@@ -120,11 +137,33 @@ export class ExactTurnCancellationLedger {
     );
   }
 
+  /** The past-TTL pending Stops whose turns are still held: they stay. */
+  private async heldTargets(
+    entries: readonly ExactTurnCancellation[],
+    now: number,
+  ): Promise<Set<string>> {
+    const held = new Set<string>();
+    if (!this.holdsTurn) return held;
+    for (const entry of entries) {
+      if (expiredPending(entry, now) && (await this.holdsTurn(entry.turnId))) {
+        held.add(entry.turnId);
+      }
+    }
+    return held;
+  }
+
+  private async bounded(
+    entries: readonly ExactTurnCancellation[],
+    now: number,
+  ): Promise<ExactTurnCancellation[]> {
+    return boundedLedger(entries, now, await this.heldTargets(entries, now));
+  }
+
   async stage(
     request: ExactTurnCancellationRequest,
     now = Date.now(),
   ): Promise<StageExactTurnCancellationResult> {
-    const entries = boundedLedger(await this.read(), now);
+    const entries = await this.bounded(await this.read(), now);
     const existing = entries.find((entry) => entry.turnId === request.turnId);
     if (existing) {
       return sameCancellation(existing, request)
@@ -148,7 +187,7 @@ export class ExactTurnCancellationLedger {
     };
     await this.storage.put(
       EXACT_TURN_CANCELLATIONS_KEY,
-      boundedLedger([...entries, cancellation], now),
+      await this.bounded([...entries, cancellation], now),
     );
     return { status: "staged", cancellation };
   }
@@ -185,7 +224,7 @@ export class ExactTurnCancellationLedger {
     };
     await this.storage.put(
       EXACT_TURN_CANCELLATIONS_KEY,
-      boundedLedger(entries, now),
+      await this.bounded(entries, now),
     );
     return true;
   }

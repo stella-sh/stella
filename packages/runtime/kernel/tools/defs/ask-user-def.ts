@@ -4,8 +4,6 @@ import {
   USER_ASK_MAX_TIMEOUT_MS,
   USER_ASK_MIN_OPTIONS,
   USER_ASK_MIN_TIMEOUT_MS,
-  USER_ASK_URGENCY_NAMES,
-  clampUrgency,
   clampUserAskTimeoutMs,
   normalizeUserAskQuestions,
   userAskReadableAnswers,
@@ -13,7 +11,6 @@ import {
   type UserAskQuestionResponse,
   type UserAskResolution,
   type UserAskSavedValueNote,
-  type UserAskUrgencyLevel,
 } from "@stella/contracts/user-ask";
 
 export const ASK_USER_TOOL_NAME = "ask_user";
@@ -86,13 +83,7 @@ export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
     },
     blocking: {
       type: "boolean",
-      description: "Wait with no default. For hard-to-undo actions only.",
-    },
-    urgency: {
-      type: "string",
-      enum: [...USER_ASK_URGENCY_NAMES],
-      description:
-        "How far it may escalate unanswered: chat, notify (desktop notification), alert (sound + phone push), breakthrough (pierces focus, repeats). The user's own limits win.",
+      description: "Wait with no default, reaching the user urgently (sound, repeated phone pushes). For hard-to-undo actions only.",
     },
   },
   required: ["questions"],
@@ -104,7 +95,6 @@ export type PreparedAskUser =
       questions: readonly UserAskQuestion[];
       blocking: boolean;
       timeoutMs?: number;
-      urgency: UserAskUrgencyLevel;
     }
   | { ok: false; error: string };
 
@@ -144,7 +134,6 @@ export const prepareAskUser = (
     ...(blocking
       ? {}
       : { timeoutMs: clampUserAskTimeoutMs(args.timeout_ms ?? args.timeoutMs) }),
-    urgency: clampUrgency(args.urgency),
   };
 };
 

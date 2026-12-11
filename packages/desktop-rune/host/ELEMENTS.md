@@ -22,7 +22,10 @@ its own process group (Linux: it also dies with the engine); SIGTERM, SIGINT or 
 engine ends that whole group.
 
 Host → engine ops: `1 create(id, kind)`, `2 props(id, json)`, `4 append`, `5 insert`, `6 remove`,
-`9 commit(gen, ack, t0, kind)`, `10 cmd(json)`, `11 blob(id, bytes)`, `12 freeBlob(id)`.
+`9 commit(gen, ack, t0, kind)`, `10 cmd(json)`, `11 blob(id, bytes)`, `12 freeBlob(id)`,
+`13 text(id, utf8)`, `14 freeText(id)`. A long string prop (a `<vector>`'s `svg`, a long markdown
+source) goes once as a text and then as `{"$text": id}` in every props object that shows it; a
+large style object (`mdStyle`) goes the same way as JSON text, referred to as `{"$json": id}`.
 The reconciler (`host/reconciler.ts`) emits these; app code never does.
 
 Engine → host lines (`onEngineEvent(t, fn)` in `bridge.ts`):
@@ -31,7 +34,14 @@ Engine → host lines (`onEngineEvent(t, fn)` in `bridge.ts`):
 - `reply` → resolves `request()`
 - `window` → `{id, kind}`, where kind is one of: close-requested, closed, focus, blur, resize (w, h),
   maximize, unmaximize, enter-full-screen, leave-full-screen
-- `menu`, `tray`, `shortcut`, `notification`, `appearance` (`{dark, accentColor}`), `rec`
+- `menu`, `tray`, `shortcut`, `notification`, `rec`
+- `appearance` → `{dark, accentColor, reduceTransparency, increaseContrast, forcedColors}`, sent when
+  any of them changes. `reduceTransparency` is macOS's Reduce Transparency or Windows with
+  Transparency effects off. `increaseContrast` is macOS's Increase Contrast, a Windows contrast
+  theme or GNOME's High Contrast. `forcedColors` is a Windows contrast theme. The web host reads
+  `prefers-reduced-transparency`, `prefers-contrast: more` and `forced-colors`.
+  `RUNE_REDUCE_TRANSPARENCY=1` and `RUNE_INCREASE_CONTRAST=1` turn them on for captures. The UI
+  draws its glass as opaque surfaces with a stronger edge for any of them (`ui/theme/accessibility.ts`).
 - `open-url` → `{url}`: a link the system opened with the app. On macOS this is the Apple Event.
   On Windows and Linux it is the launch's own links on the schemes in `STELLA_RUNE_URL_SCHEMES`
   (default `stella`). Later launches' links come through the host's single-instance lock.
@@ -87,6 +97,8 @@ or calls `engine.window.close(id)`. Inside, `windowDrag` / `noWindowDrag` mark d
 | `video` `audio` | native player |
 | `list` | virtualized column (only rows near the viewport are built); inside a `scrollY` box |
 | `webview` | lazy OS webview (wry) in this element's rect |
+
+On an `image`, `maxRasterPt` optionally caps a static JPEG or PNG blob to the longest needed side (in points, including visual zoom). It does not change the original aspect ratio or layout, and leaves animations untouched.
 
 Containers also take GPU effects (`fx`, `light`, `lit`): see Effects below.
 
@@ -179,6 +191,10 @@ dumps. An element with an `id` is memoized: it rebuilds only when it or somethin
 - `farFromBottom` (default 180) with `onFarFromBottom(far)`: fires when the viewport crosses that
   distance from its end.
 - `sticky` (`"top"` | `"bottom"`) with `stickyInset`.
+- `scrollIndicator={{of, top, bottom, width, min, squeezed, hold, fade, fill}}`: a scroll
+  indicator for the scroll box with id `of`, drawn at this box's left edge in a track `top`/`bottom`
+  in from its ends. The engine moves and fades it from that box's scroll in the frame it draws,
+  without scroll events or commits.
 - `selectionGroup`: one selection across the texts inside. Read it with `engine.selection.get()`.
 
 **Accessibility (AccessKit).** `role`, `label`, `checked`, `expanded`, `selected`. A `text` is
@@ -259,15 +275,8 @@ these props. Types are in `host/rune-jsx/props.ts` (`FxLayer`, `Glass`, `Lightin
   plain fill, 0.15 and up over text or images). It fires once when the element first draws, then
   only when either value moves by 0.04, at most every 120 ms (a held reading follows once the gap
   has passed), so scrolling content under it sends a handful of events and a window at rest sends
-  none. Use it to flip glyphs and tint between light and dark, with some hysteresis:
-
-```tsx
-const [light, setLight] = useState(false);
-<row radius={20} fx={{ glass: { adapt: 1, veil: 0.5, tint: light ? "#f5f5f7" : "#1c1c1e" } }}
-  onBackdrop={(b) => setLight((was) => (was ? b.lum > 0.45 : b.lum > 0.6))}>
-  <text color={light ? "#1d1d1f" : "#f5f5f7"}>Share</text>
-</row>
-```
+  none. Stella's chrome doesn't flip on it: Apple's glass keeps its mode over any backdrop (dark
+  glass dims a white photo through it rather than turning light), which `adapt` does on the GPU.
 - Fills: `{ fill: "<id>", preset?, …params }`. `liquidMetal` (presets `chrome` `gold` `rose`
   `gunmetal`; `tint light flow scale speed bevel dome angle iridescence contrast`, `anchor:
   "world" | "element"`), `flutedGlass` (presets `reeded` `fine` `frosted` `wide`; `rib angle
@@ -313,14 +322,18 @@ Text inside is lit with the surface it sits on.
 ### text
 
 - Content: `spans: [{t, w, c, m, bg, i, u, s, st, href}]`. The run fields are: text, weight,
-  colour, mono, background, italic, underline colour, size, strike, and a link (`onLink(href)`).
+  colour, mono, background, italic, underline colour, size, strike, and a link (`onLink(id)`, the id
+  being `l<n>` for the n-th run with an `href`, not the href). `onLinkContextMenu({href, x, y})`: a
+  right-click on a link run (`href` is that id), at window points; it takes the press from the
+  menus around the text.
 - Style: `size weight lineHeight tracking color mono family` (a registered font family, `sans`,
   `mono` or `system-mono`), `italic underline strike`. `antialias` only reaches the web build,
   where browser text is otherwise smoothed normally; the engine always draws it so.
 - Selection: `selectable`, `selectionColor`. Selectable text without a `selectionColor` selects in Chromium's default colours (active and inactive).
 - Wrapping: `maxLines`, `truncate` (`true` | `end` | `middle` | `head` | `fade`), `nowrap`,
   `balance` (CSS `text-wrap: balance`: 2 to 6 lines break at the narrowest width that keeps their
-  count, still aligned in the element's width), `textAlign`, `textCase`.
+  count, still aligned in the element's width), `wrapAnywhere` (CSS `overflow-wrap: anywhere`: a
+  word wider than the line, such as a URL, breaks inside itself; wrapping text only), `textAlign`, `textCase`.
 
 ### input
 
@@ -355,13 +368,20 @@ Text inside is lit with the surface it sits on.
   SVG's own size) once it has decoded, like `<img>`. It shrinks with the ratio kept to fit the
   room its parent gives it and its own `maxW`/`maxH`, never grows past that size, and isn't
   stretched across a row. With one side set, the other follows the image's ratio. Markdown
-  images also lay out again once they decode.
+  images also lay out again once they decode. Given a new `src`, it keeps drawing the old picture
+  until the new one has loaded and decoded, as `<img>` does. `onLoad({src, w, h})` fires once a
+  source's bytes are in, with the size its header gives (0 × 0 when it can't be read). `preload`
+  (with `w={0} h={0}`) loads and decodes a source without drawing it. Sources the host fetched stay
+  cached (64 MB of the least recently shown) after their last element goes.
 - `icon`: `svg` (the inner body of an `<svg>`, `currentColor` allowed), `view` (viewBox size,
   default 24), `size`, `color`, `spin` (period in seconds). Each distinct body is cached for the
   life of the process, so use `vector` for anything that changes per frame.
 - `vector`: `viewBox` (`[w, h]`, stretched to the element's size) and `paths`, each
   `{d, fill?, stroke?, strokeWidth?, cap?, opacity?, evenOdd?}`. Paths are rebuilt on each change
-  and nothing is cached. Gradients and `transform` aren't drawn here: bake transforms into `d`.
+  and nothing is cached, unless `cache` is set: the paths are then drawn once into a texture that
+  is shown until they change (for a drawing that holds still; a fill costs an instance per
+  triangle on every frame otherwise; it stays kept through a scroll only on Rune 09cdf430 or
+  later, which the phone's engine pins). Gradients and `transform` aren't drawn here: bake transforms into `d`.
   Or pass `svg`, a whole `<svg>` document with gradients, `clipPath` and transforms. It is
   rasterized at 2x into the element's own pixels on each change and replaced in place. A
   72 pt rig at 60 Hz costs about 2 ms of frame CPU at p95.
@@ -389,7 +409,8 @@ For a page screencast or any frames produced elsewhere (an in-app browser tab st
 
 ### markdown
 
-`src`, `streaming`, `selectable`, `onLink(href)`, `onCodeAction(...)`, and `mdStyle`, an object
+`src`, `streaming`, `selectable`, `wrapAnywhere` (CSS `overflow-wrap: anywhere`: a word wider than
+the line breaks inside itself), `onLink(href)`, `onCodeAction(...)`, and `mdStyle`, an object
 whose keys are rune-kit `MarkdownStyle` builders in camelCase.
 
 **Colours.** `text muted link linkUnderline linkHover inlineCodeBg inlineCodeText codeBlockText
@@ -459,7 +480,11 @@ full-screen view.
 - `linkStyles: [{prefix, color?, weight?, bg?, pad?, underline?, ring?: [color, width],
   hover?: {color?, bg?, underline?, ring?}, help?}]`: a look for links by href prefix (the first
   match wins). `help` is the link's tooltip. Use it for connector chips and file links.
-- `onLinkContextMenu({href, x, y})`: right-click on a link, at window points.
+- `onLinkContextMenu({href, x, y})`: right-click on a link, at window points; it takes the press
+  from the menus around the Markdown.
+- `onCodeContextMenu({index, language, source, x, y})`: right-click on a code block (with
+  `mdStyle.codeFrame`) outside its links; it takes the press from the menus around the Markdown.
+- `onImageContextMenu({src, alt, x, y})`: right-click on an image (its source as written).
 - `images: {[srcAsWritten]: pathOrBlob}` resolves `![alt](src)` sources (a path, `file://` or
   `blob:N`); unlisted sources load as written. Images draw at their own size up to the text's
   width. `imageRadius` rounds them, and `onImage({src, alt})` makes them pressable.
@@ -498,10 +523,22 @@ Only rows near the viewport are built. The list must sit inside a `scrollY` box.
   response) and Windows (NavigationStarting). On macOS `mainFrame` is absent and frame
   navigations can arrive too.
 - `onTitle(title)`, `onLoad({phase, url})`, `onReady()`, `onError(error)`.
+- `onCrashed({reason})`: the page stopped (its web process ended: `crashed`, `memory`, `killed`,
+  `ended`; on Linux the web host holding every page ended or stopped answering: `host`). Nothing
+  else stops: the element shows "This page stopped" with a Reload button in place of the page,
+  and `engine.webview.reload(id)` (or the button) loads a new page from the element's props.
+- `onResponsive({responsive})`: the page's web process stopped or started answering (Linux).
 
 **Commands.** `engine.webview.post(id, data)` delivers a `MessageEvent` to the page (as
 `window.postMessage` would). The rest: `eval load loadHtml reload back forward focus blur zoom
 url`.
+
+**Isolation.** Nothing a page or its embedding does can end the app. Every OS runs page content in
+its own web process. On Linux the WebKitGTK views themselves run in one web host process (the
+engine binary run as `stella-engine --web-host`, one for all pages, like Electron's browser
+process) on a Wayland display the engine serves it (`engine/src/nest`): a validating proxy that
+passes the host's surfaces, buffers, input, clipboard and drags through to the real compositor
+and answers any protocol violation by ending the host's connection, never the engine's.
 
 The view is created on first layout, follows the element's rect and visibility, and is destroyed
 on unmount. A `<window>` remounted in the same batch (a hot swap) keeps its webviews: each moves to
@@ -588,7 +625,7 @@ page's process when WebKit plays video through GStreamer's GL sink.
 - `shortcut.*`: register, unregister, unregisterAll. These are global and take Electron
   accelerators.
 - `screen.displays()`, `screen.primary()`
-- `appearance.get()`
+- `appearance.get()`: the `appearance` event's fields
 - `shell.*`: openExternal, openPath, showItemInFolder
 - `fonts({files, sans, mono})`, `background(color, window?)`, `colorMotion(dur)`
 - `scroll.*`: to (`"end"` or y), intoView, page, stop, toKey (`viewport, key, at`),

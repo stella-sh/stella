@@ -55,16 +55,36 @@ import {
   DISPATCH_CLOUD_RETRY_DELAY_MS,
   DISPATCH_CLOUD_MAX_ATTEMPTS,
 } from "./constants.js";
-import { log } from "./support.js";
+import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
+import {
+  executionUnavailableMessage,
+  log,
+  snapshotAllowsCloudSandbox,
+  snapshotAllowsExecution,
+} from "./support.js";
 import { PASTED_TEXT_ONLY_PROMPT } from "@stella/contracts/pasted-text";
+import {
+  ATTACHED_FILES_ONLY_PROMPT,
+  withAttachmentsOnlyDisplay,
+} from "@stella/contracts/chat-attachments";
 import { OwnerGateDispatch } from "./dispatch.js";
 
 type CloudChatHandoffModel = { execution: CloudExecutionSelection } | { note: string };
 
 const cloudChatHandoffModelKey = (dispatchId: string) => `cloudChatHandoffModel:${dispatchId}`;
 
-const contextOnlyPrompt = (payload: DispatchPayload): string =>
-  payload.context?.text ? PASTED_TEXT_ONLY_PROMPT : "(Attached files)";
+/** The prompt and context a dispatch starts its turn with: one sent without text gets a stand-in. */
+const promptAndContext = (
+  payload: DispatchPayload,
+): { prompt: string; context: DispatchPayload["context"] } =>
+  payload.prompt
+    ? { prompt: payload.prompt, context: payload.context }
+    : payload.context?.text
+      ? { prompt: PASTED_TEXT_ONLY_PROMPT, context: payload.context }
+      : {
+          prompt: ATTACHED_FILES_ONLY_PROMPT,
+          context: withAttachmentsOnlyDisplay(payload.context),
+        };
 
 export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
   protected cloudPayload(row: DispatchRow): DispatchPayload | null {
@@ -260,7 +280,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       row.conversation_id,
     );
     const moved = await this.handoffModel(row, payload);
-    const prompt = payload.prompt || contextOnlyPrompt(payload);
+    const { prompt, context } = promptAndContext(payload);
     const request: CloudTurnStartRequest = {
       protocol: TURN_PLANE_PROTOCOL,
       clientMsgId: row.dispatch_id,
@@ -272,9 +292,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       source: row.ingress === "schedule" ? "schedule" : "placement",
       ...(payload.locale ? { locale: payload.locale } : {}),
       ...(payload.attachments ? { attachments: payload.attachments } : {}),
-      ...(payload.context && row.ingress !== "schedule"
-        ? { context: payload.context }
-        : {}),
+      ...(context && row.ingress !== "schedule" ? { context } : {}),
       ...(moved && "execution" in moved
         ? { execution: moved.execution }
         : payload.execution
@@ -418,6 +436,9 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         ...("destinations" in result
           ? { destinations: result.destinations }
           : {}),
+        ...("spareThreadId" in result
+          ? { spareThreadId: result.spareThreadId }
+          : {}),
       };
       log("info", "owner_chat_admission_timing", {
         dispatchId: row.dispatch_id,
@@ -446,8 +467,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
     }
     const response =
       handoff?.phase === "registered"
-        ? await sessions
-            .getByName(row.conversation_id)
+        ? await releasingStub(sessions.getByName(row.conversation_id))
             .startAdmittedChat(request, handoff.authority, preparation)
         : await sessions
             .getByName(row.conversation_id)
@@ -581,6 +601,46 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
       }
       return started;
     }
+    if (!snapshot.writable || snapshot.enforcement?.status === "suspended") {
+      return await this.cloudRefusal(
+        row,
+        Response.json(
+          { error: { code: "owner_unavailable", message: "This account can't use Stella's cloud right now." } },
+          { status: 403 },
+        ),
+        now,
+      );
+    }
+    if (!snapshotAllowsCloudSandbox(snapshot)) {
+      return await this.cloudRefusal(
+        row,
+        Response.json(
+          {
+            error: {
+              code: "subscription_required",
+              message: CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
+            },
+          },
+          { status: 403 },
+        ),
+        now,
+      );
+    }
+    if (request.execution && !snapshotAllowsExecution(snapshot, request.execution)) {
+      return await this.cloudRefusal(
+        row,
+        Response.json(
+          {
+            error: {
+              code: "execution_unavailable",
+              message: executionUnavailableMessage(request.execution),
+            },
+          },
+          { status: 409 },
+        ),
+        now,
+      );
+    }
     const response = await sessions
       .getByName(threadId)
       .fetch("https://build-session/turn", {
@@ -681,6 +741,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
           prompt: request.prompt,
           execution: request.execution,
           placement: "cloud",
+          ...(request.workspace ? { workspace: request.workspace } : {}),
           createdAt: now,
         },
       ]);

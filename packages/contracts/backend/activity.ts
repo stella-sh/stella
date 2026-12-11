@@ -1,23 +1,7 @@
-// A conversation's activity board: what the orchestrator keeps of the topics in play (`board`), and
-// each task's step checklist (`steps`, or Claude Code's own TaskCreate / TaskUpdate / TodoWrite).
-// The owner store keeps both per conversation (`activity.*`); every device watches `activity.get`
-// and draws it with `presentBoard`, and the orchestrator reads the same through `boardContextBlock`.
-// Everything here is pure so the server, the clients and both orchestrators agree on it.
-
-export type BoardState = "needs_you" | "working" | "parked" | "done";
-
-export const BOARD_STATES: readonly BoardState[] = ["needs_you", "working", "parked", "done"];
-
-export const isBoardState = (value: unknown): value is BoardState =>
-  typeof value === "string" && (BOARD_STATES as readonly string[]).includes(value);
-
-export const BOARD_LIMITS = {
-  maxTitleChars: 60,
-  maxNoteChars: 200,
-  maxLiveItems: 40,
-  maxTasksPerItem: 6,
-  maxOpsPerCall: 20,
-} as const;
+// A conversation's activity: each task's step checklist (`steps`, or Claude Code's own TaskCreate /
+// TaskUpdate / TodoWrite), and what the account knows of those tasks. The owner store keeps the
+// checklists per conversation (`activity.*`) and every device watches `activity.get`.
+// Everything here is pure so the server, the clients and the hosts agree on it.
 
 export const STEP_LIMITS = {
   maxSteps: 12,
@@ -25,44 +9,6 @@ export const STEP_LIMITS = {
   maxOutcomeChars: 120,
   maxOpsPerCall: 20,
 } as const;
-
-const HOUR = 60 * 60 * 1000;
-const DAY = 24 * HOUR;
-
-export const BOARD_AGING = {
-  /** A question left this long sinks below newer ones (it never hides). */
-  needsYouSinkMs: 3 * DAY,
-  /** A parked topic untouched this long moves to the Older fold… */
-  parkedOlderMs: 7 * DAY,
-  /** …and this long leaves the board. */
-  parkedArchiveMs: 30 * DAY,
-  /** Done items show this long, newest few only. */
-  doneVisibleMs: DAY,
-  doneVisibleCount: 5,
-  doneArchiveMs: 7 * DAY,
-} as const;
-
-/** One topic on the board, as stored. */
-export type BoardItem = {
-  /** `b1`, `b2`, … within the conversation. */
-  id: string;
-  title: string;
-  state: BoardState;
-  note?: string;
-  /** Tasks (thread ids) doing this topic's work. */
-  tasks?: string[];
-  /** The message the topic came up in, for opening it in focus. */
-  seq?: number;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type BoardOp =
-  | { add: string; state: BoardState; note?: string; tasks?: string[]; seq?: number }
-  | { id: string; title?: string; state?: BoardState; note?: string; tasks?: string[]; seq?: number }
-  | { id: string; drop: true };
-
-export type BoardOpResult = { id: string; ok: true; added?: boolean; dropped?: boolean } | { id?: string; ok: false; error: string };
 
 export type StepStatus = "pending" | "in_progress" | "done" | "skipped";
 
@@ -88,28 +34,38 @@ export type StepOp =
   /** Claude Code's TodoWrite: the whole list. */
   | { todos: Array<{ content: string; activeForm?: string; status: string }> };
 
-/** A linked task's state, as the board needs it. */
-export type BoardTaskStatus = {
+/** A task's state, as the activity list needs it. */
+export type ActivityTaskStatus = {
   status: "running" | "waiting" | "completed" | "failed" | "canceled";
   title?: string;
   /** The first line of its report, when finished. */
   result?: string;
   /** When it finished. */
   finishedAt?: number;
+  /** When it last reported, even if it has started on more since. */
+  reportedAt?: number;
 };
 
 export type ActivitySnapshot = {
-  items: BoardItem[];
+  /**
+   * Always empty. The conversation board this held was removed; apps from before that still read
+   * the field, so it stays as an empty list.
+   */
+  items: readonly never[];
   /** Step checklists per task (thread id). */
   steps: Record<string, { steps: TaskStep[]; updatedAt: number }>;
-  /** What the server knows of the linked tasks; a device overlays its own. */
-  tasks: Record<string, BoardTaskStatus>;
+  /** What the server knows of the tasks with checklists; a device overlays its own. */
+  tasks: Record<string, ActivityTaskStatus>;
 };
 
+/** What the removed board's call answers apps from before its removal: nothing is kept. */
+export type LegacyBoardOpResult = { id?: string; ok: false; error: string };
+
 export type ActivityCalls = {
+  /** Kept only so apps from before the board's removal get an answer; it stores nothing. */
   "activity.board": {
-    args: { conversationId: string; ops: BoardOp[]; defaultSeq?: number };
-    result: { results: BoardOpResult[]; items: BoardItem[] };
+    args: { conversationId: string; ops: unknown[]; defaultSeq?: number };
+    result: { results: LegacyBoardOpResult[]; items: readonly never[] };
   };
   "activity.steps": {
     args: { conversationId: string; agentId: string; ops: StepOp[] };
@@ -120,6 +76,8 @@ export type ActivityCalls = {
 export type ActivityViews = {
   "activity.get": { args: { conversationId: string }; result: ActivitySnapshot };
 };
+
+export const LEGACY_BOARD_REMOVED = "The board was removed: keep open loops in the Open section of main.md instead.";
 
 const FENCED_CODE_RE = /^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:\n[ \t]*\1[ \t]*(?=\n|$)|$)/gmu;
 const ESCAPED_RE = /\\([!-/:-@[-`{-~])/gu;
@@ -171,127 +129,6 @@ export const plainLine = (text: string): string => {
 const clip = (text: string, max: number): string => {
   const flat = plainLine(text);
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
-};
-
-const cleanTasks = (tasks: unknown): string[] | undefined => {
-  if (!Array.isArray(tasks)) return undefined;
-  const ids = [...new Set(tasks.filter((id): id is string => typeof id === "string" && id.trim().length > 0).map((id) => id.trim().slice(0, 200)))];
-  return ids.slice(0, BOARD_LIMITS.maxTasksPerItem);
-};
-
-const nextBoardId = (items: readonly BoardItem[]): string => {
-  let max = 0;
-  for (const item of items) {
-    const n = /^b(\d+)$/u.exec(item.id)?.[1];
-    if (n) max = Math.max(max, Number(n));
-  }
-  return `b${max + 1}`;
-};
-
-const validSeq = (seq: unknown): number | undefined =>
-  typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0 ? seq : undefined;
-
-/** Whether an item is past every fold (it leaves the board for good). */
-export const boardItemArchived = (item: BoardItem, now: number): boolean =>
-  (item.state === "parked" && now - item.updatedAt > BOARD_AGING.parkedArchiveMs) ||
-  (item.state === "done" && now - item.updatedAt > BOARD_AGING.doneArchiveMs);
-
-/**
- * Applies the orchestrator's ops to the stored items. Ops apply in order and each reports on its
- * own, so one bad op never loses the rest. Archived items are pruned; a board past its limit drops
- * its oldest done, then parked, items.
- */
-export const applyBoardOps = (
-  current: readonly BoardItem[],
-  ops: readonly unknown[],
-  now: number,
-  defaultSeq?: number,
-): { items: BoardItem[]; results: BoardOpResult[] } => {
-  let items = current.filter((item) => !boardItemArchived(item, now)).map((item) => ({ ...item }));
-  const results: BoardOpResult[] = [];
-  for (const raw of ops.slice(0, BOARD_LIMITS.maxOpsPerCall)) {
-    if (!raw || typeof raw !== "object") {
-      results.push({ ok: false, error: "Each op is an object." });
-      continue;
-    }
-    const op = raw as Record<string, unknown>;
-    if (typeof op.add === "string") {
-      const title = clip(op.add, BOARD_LIMITS.maxTitleChars);
-      if (!title) {
-        results.push({ ok: false, error: "add needs a title." });
-        continue;
-      }
-      if (!isBoardState(op.state)) {
-        results.push({ ok: false, error: `add "${title}" needs a state: ${BOARD_STATES.join(", ")}.` });
-        continue;
-      }
-      const id = nextBoardId(items);
-      const tasks = cleanTasks(op.tasks);
-      const note = typeof op.note === "string" ? clip(op.note, BOARD_LIMITS.maxNoteChars) : "";
-      const seq = validSeq(op.seq) ?? defaultSeq;
-      items.push({
-        id,
-        title,
-        state: op.state,
-        ...(note ? { note } : {}),
-        ...(tasks && tasks.length > 0 ? { tasks } : {}),
-        ...(seq !== undefined ? { seq } : {}),
-        createdAt: now,
-        updatedAt: now,
-      });
-      results.push({ id, ok: true, added: true });
-      continue;
-    }
-    if (typeof op.id !== "string") {
-      results.push({ ok: false, error: "An op either adds (`add`) or names an item (`id`)." });
-      continue;
-    }
-    const index = items.findIndex((item) => item.id === op.id);
-    if (index < 0) {
-      results.push({ id: op.id, ok: false, error: `No item ${op.id} on the board.` });
-      continue;
-    }
-    if (op.drop === true) {
-      items = items.filter((_, i) => i !== index);
-      results.push({ id: op.id, ok: true, dropped: true });
-      continue;
-    }
-    if (op.state !== undefined && !isBoardState(op.state)) {
-      results.push({ id: op.id, ok: false, error: `state is one of ${BOARD_STATES.join(", ")}.` });
-      continue;
-    }
-    const item = items[index]!;
-    const title = typeof op.title === "string" ? clip(op.title, BOARD_LIMITS.maxTitleChars) : "";
-    const tasks = op.tasks === undefined ? undefined : cleanTasks(op.tasks);
-    const seq = validSeq(op.seq);
-    const next: BoardItem = {
-      ...item,
-      ...(title ? { title } : {}),
-      ...(isBoardState(op.state) ? { state: op.state } : {}),
-      ...(seq !== undefined ? { seq } : {}),
-      updatedAt: now,
-    };
-    if (typeof op.note === "string") {
-      const note = clip(op.note, BOARD_LIMITS.maxNoteChars);
-      if (note) next.note = note;
-      else delete next.note;
-    }
-    if (tasks !== undefined) {
-      if (tasks.length > 0) next.tasks = tasks;
-      else delete next.tasks;
-    }
-    items[index] = next;
-    results.push({ id: op.id, ok: true });
-  }
-  if (items.length > BOARD_LIMITS.maxLiveItems) {
-    const rank = (item: BoardItem) => (item.state === "done" ? 0 : item.state === "parked" ? 1 : 2);
-    const evict = [...items]
-      .sort((a, b) => rank(a) - rank(b) || a.updatedAt - b.updatedAt)
-      .slice(0, items.length - BOARD_LIMITS.maxLiveItems)
-      .map((item) => item.id);
-    items = items.filter((item) => !evict.includes(item.id));
-  }
-  return { items, results };
 };
 
 const stepText = (value: unknown, max: number = STEP_LIMITS.maxTextChars): string =>
@@ -446,11 +283,12 @@ export const stepProgress = (steps: readonly TaskStep[]): { done: number; total:
  * A finished task's checklist as it shows: a step still marked running when its task ended (the
  * task never ticked it off) rests as not done rather than spinning on.
  */
+
 export const settleFinishedSteps = (steps: readonly TaskStep[]): readonly TaskStep[] =>
   steps.some((step) => step.status === "in_progress") ? steps.map((step) => (step.status === "in_progress" ? { ...step, status: "pending" } : step)) : steps;
 
-/** Whether a linked task has ended (done, failed or stopped). */
-export const boardTaskFinished = (task: BoardTaskStatus | undefined): boolean => task !== undefined && TERMINAL.has(task.status);
+/** Whether a task has ended (done, failed or stopped). */
+export const taskFinished = (task: ActivityTaskStatus | undefined): boolean => task !== undefined && TERMINAL.has(task.status);
 
 /** What a checklist is on now ("Running the tests"), undefined between steps or without one. */
 export const currentStepText = (steps: readonly TaskStep[] | undefined): string | undefined => {
@@ -479,22 +317,6 @@ const stem = (word: string): string =>
 /** Words an outcome can add without saying anything new. */
 const GENERIC_OUTCOME_STEMS = new Set(["completed", "done", "finished", "success", "successfully", "ok", "ran", "run", "worked", "sleep", "slept", "final", "first", "last", "then", "after"].map(stem));
 
-const STATE_PREFIX_RE = /^(?:done|finished|completed|parked|working|started|in progress|waiting|update|outcome|result|summary|status)\s*[:—–-]\s*/iu;
-
-/**
- * A note worth a line under its title: without a leading state ("Done: …"), and only when it says
- * something the title and section don't ("Parked for later, no task started" says nothing).
- */
-export const informativeNote = (note: string | undefined, title: string): string | undefined => {
-  const trimmed = note?.trim().replace(STATE_PREFIX_RE, "").trim();
-  if (!trimmed) return undefined;
-  const titleStems = new Set(words(title).map(stem));
-  const meaningful = words(trimmed).filter(
-    (word) => !FILLER_WORDS.has(word) && !titleStems.has(stem(word)) && !/^[\p{N}/.]+[a-z]{0,3}$/u.test(word) && !GENERIC_OUTCOME_STEMS.has(stem(word)),
-  );
-  return meaningful.length > 0 ? trimmed : undefined;
-};
-
 /** A done step's outcome when it adds to the step's own words ("Count 1" → "Count 1 completed" adds nothing). */
 export const stepOutcomeShown = (step: TaskStep): string | undefined => {
   const outcome = step.outcome ? plainLine(step.outcome) : "";
@@ -509,184 +331,11 @@ export const stepOutcomeShown = (step: TaskStep): string | undefined => {
   return novel.length >= 2 ? outcome : undefined;
 };
 
-/** One item as the board shows it right now (state after its tasks, aging and folds). */
-export type PresentedBoardItem = BoardItem & {
-  /** What the board shows, which can differ from what's stored (a finished task makes a working item done). */
-  shownState: BoardState;
-  shownNote?: string;
-  /** Since when it has waited on the user (needs_you). */
-  waitingSinceMs?: number;
-  /** A parked topic past the first fold. */
-  older?: boolean;
-};
-
-export type PresentedBoard = {
-  needsYou: PresentedBoardItem[];
-  working: PresentedBoardItem[];
-  parked: PresentedBoardItem[];
-  parkedOlder: PresentedBoardItem[];
-  done: PresentedBoardItem[];
-  /** Done items past the visible ones, newest first. */
-  earlierDone: PresentedBoardItem[];
-};
-
-const TERMINAL: ReadonlySet<BoardTaskStatus["status"]> = new Set(["completed", "failed", "canceled"]);
+const TERMINAL: ReadonlySet<ActivityTaskStatus["status"]> = new Set(["completed", "failed", "canceled"]);
 
 /**
  * A task as the account knows it, overlaid with this device's own view. A finish heard from either
  * side stands: a device that missed the end still holds the task as running.
  */
-export const mergeBoardTaskStatus = (account: BoardTaskStatus | undefined, local: BoardTaskStatus): BoardTaskStatus =>
+export const mergeTaskStatus = (account: ActivityTaskStatus | undefined, local: ActivityTaskStatus): ActivityTaskStatus =>
   account && TERMINAL.has(account.status) && !TERMINAL.has(local.status) ? { ...local, ...account } : { ...account, ...local };
-
-const REPORT_LABEL_RE = /^(?:outcome|result|status|summary)\s*:\s*/iu;
-/** A report's heading line that only names what follows ("Summary", "## Outcome:"). */
-const LABEL_ONLY_RE = /^(?:outcome|result|results|status|summary|report|done|update)\s*:?$/iu;
-const SUBSTANTIAL_NOTE_CHARS = 16;
-
-/**
- * What a topic whose tasks all finished says: the report's first line when it says something, else
- * the last step's outcome, else the report's line. The note written while it ran ("started …") is
- * stale by then and only the last resort.
- */
-const finishedNote = (
-  item: BoardItem,
-  linked: readonly BoardTaskStatus[],
-  steps: ActivitySnapshot["steps"] | undefined,
-): string | undefined => {
-  const report = firstLine(linked[0]?.result)?.replace(REPORT_LABEL_RE, "").trim();
-  if (report && report.length >= SUBSTANTIAL_NOTE_CHARS) return report;
-  const outcomes = (item.tasks ?? []).flatMap((id) => (steps?.[id]?.steps ?? []).filter((step) => step.status === "done" && step.outcome));
-  const lastOutcome = outcomes.at(-1)?.outcome ? plainLine(outcomes.at(-1)!.outcome!) : undefined;
-  return lastOutcome || report || undefined;
-};
-
-/** A report's first line that says something, as plain text (its markdown and any heading-only lines gone). */
-const firstLine = (text: string | undefined): string | undefined => {
-  const line = text
-    ?.replace(FENCED_CODE_RE, "\n")
-    .split(/\r?\n/u)
-    .map((l) => plainLine(l))
-    .find((l) => l.length > 0 && !LABEL_ONLY_RE.test(l));
-  return line ? clip(line, BOARD_LIMITS.maxNoteChars) : undefined;
-};
-
-/**
- * The board as it shows now. A working item whose linked tasks have all finished shows as done
- * (its note falls back to the report's first line); one whose task failed shows as needing the
- * user. Questions never hide but sink once old; parked topics fold after a week and leave after a
- * month; done items show for a day, newest few, the rest counted as earlier.
- */
-export const presentBoard = (
-  items: readonly BoardItem[],
-  tasks: Readonly<Record<string, BoardTaskStatus>>,
-  now: number,
-  steps?: ActivitySnapshot["steps"],
-): PresentedBoard => {
-  const board: PresentedBoard = { needsYou: [], working: [], parked: [], parkedOlder: [], done: [], earlierDone: [] };
-  const doneAll: PresentedBoardItem[] = [];
-  for (const item of items) {
-    if (boardItemArchived(item, now)) continue;
-    let shownState = item.state;
-    let shownNote = item.note;
-    let finishedAt = item.updatedAt;
-    if (item.state === "working" && item.tasks && item.tasks.length > 0) {
-      const linked = item.tasks.map((id) => tasks[id]).filter((task): task is BoardTaskStatus => task !== undefined);
-      if (linked.length === item.tasks.length && linked.every((task) => TERMINAL.has(task.status))) {
-        const failed = linked.find((task) => task.status === "failed");
-        if (failed) {
-          shownState = "needs_you";
-          shownNote = `${failed.title ?? "The task"} failed`;
-        } else {
-          shownState = "done";
-          shownNote = finishedNote(item, linked, steps) ?? item.note;
-          finishedAt = Math.max(item.updatedAt, ...linked.map((task) => task.finishedAt ?? item.updatedAt));
-        }
-      }
-    }
-    // Stored text predates plain writes, and a report's line is the agent's markdown: rows show plain text.
-    const title = plainLine(item.title) || item.title;
-    shownNote = informativeNote(shownNote === undefined ? undefined : plainLine(shownNote), title);
-    const presented: PresentedBoardItem = {
-      ...item,
-      title,
-      shownState,
-      ...(shownNote ? { shownNote } : {}),
-      ...(shownState === "needs_you" ? { waitingSinceMs: item.updatedAt } : {}),
-    };
-    switch (shownState) {
-      case "needs_you":
-        board.needsYou.push(presented);
-        break;
-      case "working":
-        board.working.push(presented);
-        break;
-      case "parked":
-        if (now - item.updatedAt > BOARD_AGING.parkedOlderMs) board.parkedOlder.push({ ...presented, older: true });
-        else board.parked.push(presented);
-        break;
-      case "done":
-        doneAll.push({ ...presented, updatedAt: finishedAt });
-        break;
-    }
-  }
-  const fresh = (item: BoardItem) => now - item.updatedAt <= BOARD_AGING.needsYouSinkMs;
-  board.needsYou.sort((a, b) => Number(fresh(b)) - Number(fresh(a)) || b.updatedAt - a.updatedAt);
-  board.working.sort((a, b) => b.updatedAt - a.updatedAt);
-  board.parked.sort((a, b) => b.updatedAt - a.updatedAt);
-  board.parkedOlder.sort((a, b) => b.updatedAt - a.updatedAt);
-  doneAll.sort((a, b) => b.updatedAt - a.updatedAt);
-  const visibleDone = doneAll.filter((item) => now - item.updatedAt <= BOARD_AGING.doneVisibleMs).slice(0, BOARD_AGING.doneVisibleCount);
-  board.done = visibleDone;
-  board.earlierDone = doneAll.slice(visibleDone.length);
-  return board;
-};
-
-export const boardItemCount = (board: PresentedBoard): number =>
-  board.needsYou.length + board.working.length + board.parked.length + board.parkedOlder.length + board.done.length;
-
-const CONTEXT_MAX_ITEMS = 12;
-
-/**
- * The board for the orchestrator's context: one line per item, newest first per section, short
- * enough to sit in every turn (~400 tokens at most). Undefined when the board is empty.
- */
-export const boardContextBlock = (snapshot: ActivitySnapshot, now: number): string | undefined => {
-  const board = presentBoard(snapshot.items, snapshot.tasks, now, snapshot.steps);
-  const sections: Array<[string, PresentedBoardItem[]]> = [
-    ["needs_you", board.needsYou],
-    ["working", board.working],
-    ["parked", [...board.parked, ...board.parkedOlder]],
-    ["done", board.done],
-  ];
-  const lines: string[] = [];
-  let shown = 0;
-  let hidden = 0;
-  for (const [state, items] of sections) {
-    for (const item of items) {
-      if (shown >= CONTEXT_MAX_ITEMS) {
-        hidden += 1;
-        continue;
-      }
-      shown += 1;
-      const parts = [`${item.id} [${state}${item.shownState !== item.state ? `, stored ${item.state}` : ""}] ${item.title}`];
-      if (item.seq !== undefined) parts.push(`#${item.seq}`);
-      // Whole days only, so the block stays the same from turn to turn (it sits in the prompt cache).
-      const days = Math.floor((now - item.updatedAt) / DAY);
-      if (state !== "done" && days >= 1) parts.push(`${days}d`);
-      const tasks = (item.tasks ?? []).map((id) => {
-        const steps = snapshot.steps[id]?.steps;
-        const progress = steps && steps.length > 0 ? stepProgress(steps) : undefined;
-        const status = snapshot.tasks[id]?.status;
-        return `${id}${status && status !== "running" ? ` ${status}` : ""}${progress ? ` ${progress.done}/${progress.total}` : ""}`;
-      });
-      if (tasks.length > 0) parts.push(`tasks: ${tasks.join(", ")}`);
-      const note = item.note ?? item.shownNote;
-      lines.push(`- ${parts.join(" · ")}${note ? ` — ${clip(note, 90)}` : ""}`);
-    }
-  }
-  if (lines.length === 0) return undefined;
-  if (hidden > 0) lines.push(`- …${hidden} more`);
-  if (board.earlierDone.length > 0) lines.push(`- ${board.earlierDone.length} done earlier (off the board)`);
-  return lines.join("\n");
-};

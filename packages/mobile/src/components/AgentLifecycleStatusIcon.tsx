@@ -1,7 +1,7 @@
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
-import { BoardStatusGlyph, type BoardGlyphKind } from "./BoardStatusGlyph";
+import { StatusGlyph, type StatusGlyphKind } from "./StatusGlyph";
 
-const LIFECYCLE_GLYPH: Record<TaskLifecycleStatus, BoardGlyphKind> = {
+const LIFECYCLE_GLYPH: Record<TaskLifecycleStatus, StatusGlyphKind> = {
   running: "working",
   completed: "done",
   error: "error",
@@ -18,7 +18,7 @@ export function AgentLifecycleStatusIcon({
   color: string;
 }) {
   return (
-    <BoardStatusGlyph
+    <StatusGlyph
       kind={LIFECYCLE_GLYPH[status]}
       size={size}
       color={color}

@@ -4,7 +4,13 @@ import {
   type ManagedGatewayProvider,
   type ManagedProtocol,
 } from "./managed-gateway";
-import { MANAGED_MODEL_OPENROUTER_ROUTING, META_NATIVE_MODEL_IDS, type OpenRouterProviderRouting } from "./model";
+import {
+  MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS,
+  MANAGED_MODEL_OPENROUTER_ROUTING,
+  META_NATIVE_MODEL_IDS,
+  OPENROUTER_NATIVE_MODEL_IDS,
+  type OpenRouterProviderRouting,
+} from "./model";
 import {
   REASONING_EFFORT_LEVELS,
   nearestReasoningEffortLevel,
@@ -23,6 +29,12 @@ export type RelayRequestShape = NativeRelayRequest & {
   resolvedModel: string;
   serviceTier?: string;
   managedReasoningEffort?: string;
+  /**
+   * The plan's own model (stella/default): its catalog effort wins over the one
+   * the client sends, since the plan sets the effort per role.
+   */
+  planEffort?: boolean;
+  openRouterRouting?: OpenRouterProviderRouting;
   maxOutputTokens?: number;
 };
 
@@ -40,6 +52,9 @@ export function toProviderNativeModel(
   provider: ManagedGatewayProvider,
 ): string {
   if (provider === "meta" && META_NATIVE_MODEL_IDS[model]) return META_NATIVE_MODEL_IDS[model];
+  if (provider === "openrouter" && OPENROUTER_NATIVE_MODEL_IDS[model]) {
+    return OPENROUTER_NATIVE_MODEL_IDS[model];
+  }
   const prefix = providerModelPrefix[provider];
   const stripped =
     prefix && model.startsWith(prefix) ? model.slice(prefix.length) : model;
@@ -483,15 +498,18 @@ const applyManagedReasoningEffort = (
   model: string,
   catalogEffort: string | undefined,
   maxOutputTokens: number | undefined,
+  planEffort = false,
 ): void => {
-  const asked =
-    requestedReasoningEffort(body) ?? parseReasoningEffortLevel(catalogEffort);
+  const catalog = parseReasoningEffortLevel(catalogEffort);
+  const asked = planEffort
+    ? (catalog ?? requestedReasoningEffort(body))
+    : (requestedReasoningEffort(body) ?? catalog);
   stripManagedReasoningControls(body);
   if (!asked) return;
   const requested =
     maxOutputTokens === undefined
       ? asked
-      : reasoningEffortForOutputCeiling(asked, maxOutputTokens);
+      : reasoningEffortForOutputCeiling(asked, maxOutputTokens, MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS[model]);
   if (provider === "deepseek") {
     body.reasoning_effort = requested;
     body.reasoning = { effort: requested };
@@ -681,7 +699,7 @@ export const bodyForUpstream = (
   };
   const openRouterRouting =
     provider === "openrouter"
-      ? MANAGED_MODEL_OPENROUTER_ROUTING[authorized.resolvedModel]
+      ? (authorized.openRouterRouting ?? MANAGED_MODEL_OPENROUTER_ROUTING[authorized.resolvedModel])
       : undefined;
   if (openRouterRouting) {
     body.provider = {
@@ -693,6 +711,10 @@ export const bodyForUpstream = (
   }
   delete (body as Record<string, unknown>).agentType;
   delete body.service_tier;
+  // The gateway alone picks the model and its fallbacks: OpenRouter would otherwise try a
+  // caller's `models` list (or `route: "fallback"`) itself, past Stella's routing rules and price.
+  delete body.models;
+  delete body.route;
   if (provider === "google") {
     delete body.model;
   }
@@ -705,6 +727,7 @@ export const bodyForUpstream = (
     authorized.resolvedModel,
     authorized.managedReasoningEffort,
     authorized.maxOutputTokens,
+    authorized.planEffort,
   );
   if (isResponsesRequest(provider, request)) {
     normalizeResponsesBody(body);

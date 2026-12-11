@@ -1,5 +1,6 @@
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import { defineDoc, type ModelRef } from "@earendil-works/pi-durable";
+import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
 import { boundedReplay } from "./doc-checkpoint.ts";
 
 export type StellaAgentRole = {
@@ -9,7 +10,8 @@ export type StellaAgentRole = {
   threadId?: string;
   parentConversationId?: number;
   startedBy?: { threadId: string; label: string };
-  moving?: { deviceId: string; name: string; brief: string; key: string; model?: string };
+  /** switch_to to another place: taken when this turn ends. `sent` once a request may have reached Stella's cloud. */
+  moving?: { deviceId: string; name: string; brief: string; key: string; model?: string; sent?: true };
   /** switch_to with only a model: applied when this turn ends, and the task carries on from the brief. */
   switching?: { runsOn: SwitchedRunsOn; label: string; brief: string; key: string };
   /** Model switches that interrupted a run: a run that ends aborted after one was switched, not stopped. */
@@ -20,7 +22,7 @@ export type StellaAgentRole = {
   notes?: StellaPendingNote[];
   stellaReplied?: { tool: string; at: number };
   askingStella?: { key: string; reply?: string };
-  workspace?: "large";
+  workspace?: AgentWorkspaceSize;
   /** Tool calls (newest last) whose starter was already told they ran past `LONG_TOOL_CALL_MS`. */
   longCallsTold?: string[];
 };

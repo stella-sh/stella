@@ -17,6 +17,91 @@ export const normalizeBillingPlan = (value: unknown): BillingPlan => {
   return "free";
 };
 
+/**
+ * Once this share of any paid limit (5-hour, weekly or monthly) is used, new
+ * conversations start on the lighter model until that limit resets, so the rest
+ * goes further; conversations already running keep their model until 100%.
+ */
+export const LIGHTER_MODEL_AT_USED_SHARE = 0.85;
+
+/** One of a plan's spending limits, as the usage screens and notices name it. */
+export type UsageLimitKind = "rolling" | "weekly" | "monthly" | "lifetime";
+
+export type UsageLimitShare = {
+  kind: UsageLimitKind;
+  /** Exact share of the limit used, 0 to 1, from real cost. */
+  share: number;
+  /** When it resets; null for Free's one-time allowance. */
+  resetsAt: number | null;
+};
+
+type UsageWindows = {
+  rollingUsedUsd: number;
+  rollingLimitUsd: number;
+  rollingResetsAt: number;
+  weeklyUsedUsd: number;
+  weeklyLimitUsd: number;
+  weeklyResetsAt: number;
+  monthlyUsedUsd: number;
+  monthlyLimitUsd: number;
+  monthlyResetsAt: number;
+  lifetimeUsedUsd: number;
+  lifetimeLimitUsd: number | null;
+};
+
+const shareOf = (used: number, limit: number): number =>
+  limit > 0 && Number.isFinite(used) ? Math.min(1, Math.max(0, used / limit)) : 0;
+
+/** The monthly allowance (or Free's one-time one), then the 5-hour and weekly limits. */
+export const usageLimitShares = (usage: UsageWindows): UsageLimitShare[] => {
+  if (usage.lifetimeLimitUsd !== null) {
+    return [{ kind: "lifetime", share: shareOf(usage.lifetimeUsedUsd, usage.lifetimeLimitUsd), resetsAt: null }];
+  }
+  return [
+    { kind: "monthly", share: shareOf(usage.monthlyUsedUsd, usage.monthlyLimitUsd), resetsAt: usage.monthlyResetsAt },
+    { kind: "rolling", share: shareOf(usage.rollingUsedUsd, usage.rollingLimitUsd), resetsAt: usage.rollingResetsAt },
+    { kind: "weekly", share: shareOf(usage.weeklyUsedUsd, usage.weeklyLimitUsd), resetsAt: usage.weeklyResetsAt },
+  ].filter((limit) => {
+    const limitUsd =
+      limit.kind === "monthly" ? usage.monthlyLimitUsd : limit.kind === "rolling" ? usage.rollingLimitUsd : usage.weeklyLimitUsd;
+    return limitUsd > 0;
+  }) as UsageLimitShare[];
+};
+
+/**
+ * The limit that holds Stella back: of the limits at or past `atShare`, the one
+ * that resets last (it decides when things are back to normal), else null.
+ * `atShare` 1 gives the limit that has run out, LIGHTER_MODEL_AT_USED_SHARE the
+ * one that put new chats on the lighter model.
+ */
+export const limitingUsageLimit = (usage: UsageWindows, atShare: number): UsageLimitShare | null => {
+  let found: UsageLimitShare | null = null;
+  for (const limit of usageLimitShares(usage)) {
+    if (limit.share < atShare - 1e-9) continue;
+    if (!found || (limit.resetsAt ?? Infinity) > (found.resetsAt ?? Infinity)) found = limit;
+  }
+  return found;
+};
+
+/**
+ * The one limit to show when there's room for a single bar: the most used, the
+ * later reset winning a tie, so someone near their 5-hour limit doesn't see a
+ * near-empty month. The monthly allowance (Free's one-time one) when none is used.
+ */
+export const mostUsedUsageLimit = (usage: UsageWindows): UsageLimitShare | null => {
+  let found: UsageLimitShare | null = null;
+  for (const limit of usageLimitShares(usage)) {
+    if (
+      !found ||
+      limit.share > found.share + 1e-9 ||
+      (Math.abs(limit.share - found.share) <= 1e-9 && limit.share > 0 && (limit.resetsAt ?? Infinity) > (found.resetsAt ?? Infinity))
+    ) {
+      found = limit;
+    }
+  }
+  return found;
+};
+
 export type PlanBudget = {
   rollingUsd: number;
   rollingWindowHours: number;
@@ -39,6 +124,12 @@ export type PlanDefinition = {
     modelRequestsAtOnce: number;
     modelRequestsPerMinute: number;
     modelBudgetChunkUsd: number;
+    /**
+     * The least a session capability gets while the plan has that much left:
+     * one long request on the plan's main-chat model must fit in it, so a
+     * capability sized at a quarter of what's left can't refuse it near a limit.
+     */
+    modelHoldFloorUsd: number;
     /** Drive is limited by total size only; there is no per-plan file count. */
     driveBytes: number;
     driveFileBytes: number;
@@ -80,8 +171,21 @@ const DRIVE_BYTES = {
 const driveLine = (plan: keyof typeof DRIVE_BYTES): string =>
   `${formatStorageSize(DRIVE_BYTES[plan])} of Drive storage`;
 
+/**
+ * What every paid plan gives. All of it draws on the plan's one budget, so the
+ * cards name no per-feature allowance (no voice minutes): Pro and Max are
+ * stated as multiples of Plus's budget, which hold for any mix of use.
+ */
+const PAID_PLAN_INCLUDES = [
+  "Stella's models included",
+  "Live voice included",
+  "Image, video, music and 3D included",
+  "Cloud included, so tasks keep running with your computer off",
+] as const;
+
+/** Every paid plan: a quarter of its monthly allowance per 5 hours, half per week. */
 const paidBudget = (monthlyUsd: number): PlanBudget => ({
-  rollingUsd: Math.round(monthlyUsd * 0.2 * 100) / 100,
+  rollingUsd: Math.round(monthlyUsd * 0.25 * 100) / 100,
   rollingWindowHours: 5,
   weeklyUsd: Math.round(monthlyUsd * 0.5 * 100) / 100,
   monthlyUsd,
@@ -108,6 +212,8 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.free,
       modelRequestsPerMinute: 360,
       modelBudgetChunkUsd: 0.25,
+      // Muse Ember, a signed-in account's Stella model: ~200K tokens of uncached input ($0.10/M).
+      modelHoldFloorUsd: 0.02,
       driveBytes: DRIVE_BYTES.free,
       driveFileBytes: 25 * MB,
       crewPreviewBytes: 250 * MB,
@@ -116,6 +222,7 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     },
     tagline: "Try Stella",
     includes: [
+      "One-time trial of Stella's models",
       "Dictation and read-aloud",
       "Bring your own models and keys",
       driveLine("free"),
@@ -127,24 +234,23 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 2_000,
     currency: "usd",
     interval: "month",
-    budget: paidBudget(15),
+    budget: paidBudget(20),
     cloudContainers: true,
     mediaGeneration: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 600,
       modelBudgetChunkUsd: 1,
+      // Terra: ~200K tokens of uncached input with a 16K-token reply.
+      modelHoldFloorUsd: 0.3,
       driveBytes: DRIVE_BYTES.plus,
       driveFileBytes: 100 * MB,
       crewPreviewBytes: 1 * GB,
       scheduleFiresPerDay: 60,
       readAloudCharsPerDay: 300_000,
     },
-    tagline: "More usage",
-    includes: [
-      "Image, video, music and 3D generation",
-      driveLine("plus"),
-    ],
+    tagline: "Smarter Stella",
+    includes: [...PAID_PLAN_INCLUDES, driveLine("plus")],
   },
   pro: {
     id: "pro",
@@ -152,24 +258,22 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 5_000,
     currency: "usd",
     interval: "month",
-    budget: paidBudget(40),
+    budget: paidBudget(50),
     cloudContainers: true,
     mediaGeneration: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 1_000,
       modelBudgetChunkUsd: 2,
+      modelHoldFloorUsd: 0.3,
       driveBytes: DRIVE_BYTES.pro,
       driveFileBytes: 250 * MB,
       crewPreviewBytes: 5 * GB,
       scheduleFiresPerDay: 120,
       readAloudCharsPerDay: 1_000_000,
     },
-    tagline: "Higher usage",
-    includes: [
-      "Image, video, music and 3D generation",
-      driveLine("pro"),
-    ],
+    tagline: "Smarter Stella, more use",
+    includes: ["2.5x the usage of Plus", "Run many tasks at once", ...PAID_PLAN_INCLUDES, driveLine("pro")],
   },
   max: {
     id: "max",
@@ -177,24 +281,22 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 10_000,
     currency: "usd",
     interval: "month",
-    budget: paidBudget(85),
+    budget: paidBudget(100),
     cloudContainers: true,
     mediaGeneration: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 1_500,
       modelBudgetChunkUsd: 4,
+      modelHoldFloorUsd: 0.3,
       driveBytes: DRIVE_BYTES.max,
       driveFileBytes: 500 * MB,
       crewPreviewBytes: 10 * GB,
       scheduleFiresPerDay: 240,
       readAloudCharsPerDay: 2_000_000,
     },
-    tagline: "Highest usage",
-    includes: [
-      "Image, video, music and 3D generation",
-      driveLine("max"),
-    ],
+    tagline: "Smarter Stella, highest use",
+    includes: ["5x the usage of Plus", ...PAID_PLAN_INCLUDES, driveLine("max")],
   },
 };
 

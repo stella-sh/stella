@@ -1,0 +1,597 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import type { DictationToggle } from "@stella/contracts/desktop/desktop-types";
+import {
+  armBrowserMicrophone,
+  disarmBrowserMicrophone,
+  ensureDictationSuperFastWarm,
+  DictationSession,
+  isDictationSuperFastEnabled,
+  warmDictationAudio,
+  type DictationSessionState,
+} from "@/features/dictation/services/dictation-session";
+import {
+  cachedDictationRoute,
+  prewarmDictation,
+  resolveDictationRoute,
+  type DictationRoute,
+} from "@/features/dictation/services/dictation-transcriber";
+import {
+  armNativeMicrophone,
+  discardNativeCapture,
+  nativeMicrophoneReady,
+} from "@/features/dictation/services/native-microphone";
+import { prewarmDictationSocket } from "@/features/dictation/services/dictation-stream";
+import { warmOnDeviceDictation } from "@/features/dictation/services/on-device-dictation";
+import { followLocalDictationSetup } from "@/features/dictation/services/local-dictation-setup";
+import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
+import {
+  joinTranscriptOntoBase,
+  type VoiceSendTarget,
+} from "@/features/dictation/services/voice-sends";
+import {
+  DICTATION_KEY_SAVED_EVENT,
+  requestDictationKey,
+} from "@/chat/DictationKeyDialog";
+import { isMicrophoneEnabled } from "@/features/voice/services/shared-microphone";
+import { showToast } from "@/kit";
+import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
+import { presentComposerNotice } from "@/features/chat/composer-notice-store";
+import { useT } from "@/shared/i18n";
+
+export const DICTATION_TOGGLE_EVENT = "stella:dictation-toggle";
+
+type DictationSurface = {
+  isActive: () => boolean;
+  canStart: () => boolean;
+  hasFocus: () => boolean;
+  toggle: (startId: string) => void;
+};
+
+type DictationApi = NonNullable<Window["desktop"]>["dictation"];
+
+/** The window a composer draws into: the full window unless named. Every window draws from one UI
+ * host, so a composer in another window (the companion panel) names its window and the shortcut
+ * toggle for that window reaches only it. */
+export const DEFAULT_DICTATION_SCOPE = "window";
+
+const dictationApiOf = (ref: RefObject<DictationApi | undefined>) =>
+  ref.current ?? window.desktop?.dictation;
+
+export type DictationToggleEventDetail = DictationToggle & { scope?: string };
+
+const surfaces = new Map<string, Set<DictationSurface>>();
+let surfaceCount = 0;
+
+const surfaceForShortcut = (scope: string): DictationSurface | undefined => {
+  const all = [...(surfaces.get(scope) ?? [])];
+  const active = all.find((surface) => surface.isActive());
+  if (active) return active;
+  const usable = all.filter((surface) => surface.canStart());
+  return usable.find((surface) => surface.hasFocus()) ?? usable.at(-1);
+};
+
+const onToggleEvent = (event: Event): void => {
+  const detail = (event as CustomEvent<DictationToggleEventDetail | undefined>).detail;
+  const startId = detail?.startId ?? crypto.randomUUID();
+  const surface = surfaceForShortcut(detail?.scope ?? DEFAULT_DICTATION_SCOPE);
+  if (surface) surface.toggle(startId);
+  else discardNativeCapture(startId);
+};
+
+const registerSurface = (scope: string, surface: DictationSurface): (() => void) => {
+  if (surfaceCount === 0) window.addEventListener(DICTATION_TOGGLE_EVENT, onToggleEvent);
+  surfaceCount += 1;
+  let set = surfaces.get(scope);
+  if (!set) surfaces.set(scope, (set = new Set()));
+  set.add(surface);
+  return () => {
+    set.delete(surface);
+    if (set.size === 0 && surfaces.get(scope) === set) surfaces.delete(scope);
+    surfaceCount -= 1;
+    if (surfaceCount === 0) window.removeEventListener(DICTATION_TOGGLE_EVENT, onToggleEvent);
+  };
+};
+
+type Setter<T> = (next: T | ((prev: T) => T)) => void;
+
+interface UseDictationOptions {
+  setMessage: Setter<string>;
+  disabled?: boolean;
+  onError?: (error: string) => void;
+  onTranscriptCommitted?: () => void;
+  onCommit?: () => void;
+  /**
+   * Send pressed mid-dictation: takes the draft as a sent voice bubble (`voiceSends`) and returns
+   * where the transcript goes, so the composer is free at once. Null keeps the dictation here and
+   * sends once the transcript is in.
+   */
+  onSendVoice?: (spoken: SpokenEstimate) => VoiceSendTarget | null;
+  commitOnShortcutStop?: boolean;
+  surfaceRef?: RefObject<HTMLElement | null>;
+  /** The composer's window (`DEFAULT_DICTATION_SCOPE` unless it draws into another window). */
+  scope?: string;
+  /** That window's own `desktop.dictation`, so the host knows which window is recording. */
+  api?: DictationApi;
+}
+
+interface UseDictationResult {
+  /** `microphone`: the pointer or focus is on the microphone button (a press is likely next). */
+  prewarm: (intent?: { microphone?: boolean }) => void;
+  arm: (event: { button: number }) => void;
+  isRecording: boolean;
+  isRecordingVisible: boolean;
+  isTranscribing: boolean;
+  /**
+   * Send was pressed while recording or transcribing: the message goes the moment the transcript
+   * lands, filled in and cleared in one go, so the composer can already show itself as sent.
+   */
+  isSendPending: boolean;
+  showControls: boolean;
+  state: DictationSessionState;
+  toggle: () => void;
+  cancel: () => void;
+  commitAndSend: () => void;
+  readLevel: () => number;
+  elapsedMs: number;
+  error: string | null;
+}
+
+export const useDictation = ({
+  setMessage,
+  disabled = false,
+  onError,
+  onTranscriptCommitted,
+  onCommit,
+  onSendVoice,
+  commitOnShortcutStop = false,
+  surfaceRef,
+  scope = DEFAULT_DICTATION_SCOPE,
+  api,
+}: UseDictationOptions): UseDictationResult => {
+  const t = useT();
+  const [state, setState] = useState<DictationSessionState>("idle");
+  const [error, setError] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const [showControls, setShowControls] = useState(false);
+  const [showRecordingBar, setShowRecordingBar] = useState(false);
+
+  const sessionRef = useRef<DictationSession | null>(null);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const setMessageRef = useRef(setMessage);
+  const onErrorRef = useRef(onError);
+  const onTranscriptCommittedRef = useRef(onTranscriptCommitted);
+  const onCommitRef = useRef(onCommit);
+  const onSendVoiceRef = useRef(onSendVoice);
+  onSendVoiceRef.current = onSendVoice;
+  /** Sessions handed to a voice bubble: what they do next is no longer this composer's. */
+  const handedOffRef = useRef(new WeakSet<DictationSession>());
+  const commitOnShortcutStopRef = useRef(commitOnShortcutStop);
+  const stateRef = useRef<DictationSessionState>("idle");
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const sendAfterCommitRef = useRef(false);
+  /** `sendAfterCommitRef` for rendering: a send was asked for and goes as soon as the transcript lands. */
+  const [sendPending, setSendPending] = useState(false);
+  const warmedRef = useRef(false);
+  const awaitingKeyRef = useRef(false);
+  const pendingStartRef = useRef<{ stopRequested: boolean } | null>(null);
+  const armedRef = useRef<string | null>(null);
+
+  setMessageRef.current = setMessage;
+  onErrorRef.current = onError;
+  onTranscriptCommittedRef.current = onTranscriptCommitted;
+  onCommitRef.current = onCommit;
+  commitOnShortcutStopRef.current = commitOnShortcutStop;
+
+  const fireCommitIfPending = useCallback(() => {
+    if (!sendAfterCommitRef.current) return;
+    sendAfterCommitRef.current = false;
+    setSendPending(false);
+    onCommitRef.current?.();
+  }, []);
+
+  stateRef.current = state;
+
+  useEffect(() => {
+    if (disabled) return;
+    prewarmDictation();
+    window.addEventListener("focus", prewarmDictation);
+    return () => window.removeEventListener("focus", prewarmDictation);
+  }, [disabled]);
+
+  useEffect(() => {
+    if (state !== "listening") return;
+    const startedAt = performance.now();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      const elapsed = performance.now() - startedAt;
+      const wholeSec = Math.floor(elapsed / 1000);
+      setElapsedMs((prev) => (prev === wholeSec * 1000 ? prev : wholeSec * 1000));
+      const nextTickMs = Math.max(50, (wholeSec + 1) * 1000 - elapsed);
+      timer = setTimeout(schedule, nextTickMs);
+    };
+    timer = setTimeout(schedule, 1000);
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [state]);
+
+  const stop = useCallback(async () => {
+    if (pendingStartRef.current) pendingStartRef.current.stopRequested = true;
+    const session = sessionRef.current;
+    if (!session) return;
+    try {
+      await session.stop();
+    } catch (err) {
+      console.debug("[dictation] stop failed:", (err as Error).message);
+    }
+  }, []);
+
+  const cancel = useCallback(() => {
+    sendAfterCommitRef.current = false;
+    setSendPending(false);
+    if (pendingStartRef.current) pendingStartRef.current.stopRequested = true;
+    const session = sessionRef.current;
+    if (!session) return;
+    setShowControls(false);
+    setShowRecordingBar(false);
+    void session.cancel().catch((err: Error) => {
+      console.debug("[dictation] cancel failed:", err.message);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (state !== "transcribing") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [cancel, state]);
+
+  const showNeedsKey = useCallback(() => {
+    if (requestDictationKey()) {
+      awaitingKeyRef.current = true;
+      return;
+    }
+    const message = t("features.dictation.keyDialog.openStella");
+    setError(message);
+    onErrorRef.current?.(message);
+    showToast({ title: t("features.dictation.keyDialog.title"), description: message });
+  }, [t]);
+
+  const start = useCallback(
+    async (source: "button" | "shortcut", captureId: string) => {
+      if (sessionRef.current || pendingStartRef.current || disabled) {
+        discardNativeCapture(captureId);
+        return;
+      }
+      const cached = cachedDictationRoute();
+      let route: Promise<DictationRoute>;
+      if (cached === "needs-key") {
+        const pending = { stopRequested: false };
+        pendingStartRef.current = pending;
+        setState("starting");
+        dictationApiOf(apiRef)?.activeChanged({ active: true });
+        const resolved = await resolveDictationRoute().catch(() => "needs-key" as const);
+        pendingStartRef.current = null;
+        if (pending.stopRequested || resolved === "needs-key") {
+          discardNativeCapture(captureId);
+          setState("idle");
+          dictationApiOf(apiRef)?.activeChanged({ active: false });
+          fireCommitIfPending();
+          if (!pending.stopRequested) showNeedsKey();
+          return;
+        }
+        route = Promise.resolve(resolved);
+      } else {
+        route = cached ? Promise.resolve(cached) : resolveDictationRoute();
+      }
+      // Linux and Windows before their model has downloaded: the dictation records now, and a notice
+      // shows the download until the model is here to transcribe it.
+      void route.then((resolved) => {
+        if (resolved === "on-device") void followLocalDictationSetup();
+      }, () => undefined);
+      if (!warmedRef.current) {
+        warmedRef.current = true;
+        if (isDictationSuperFastEnabled()) {
+          void ensureDictationSuperFastWarm().catch(() => undefined);
+        }
+      }
+      const session = new DictationSession();
+      sessionRef.current = session;
+      setError(null);
+      setElapsedMs(0);
+      setShowControls(source === "button");
+      setShowRecordingBar(true);
+
+      try {
+        await session.start({
+          onNeedsKey: showNeedsKey,
+          onStateChange: (next, errMessage) => {
+            setState(next);
+            if (next === "listening") {
+              dictationApiOf(apiRef)?.playSound({ sound: "startRecording" });
+            }
+            dictationApiOf(apiRef)?.activeChanged({
+              active: next !== "idle" && next !== "error",
+            });
+            if (next === "error" && errMessage) {
+              console.warn(
+                "[dictation] session entered error state:",
+                errMessage,
+              );
+              setError(errMessage);
+              const normalized = errMessage.toLowerCase();
+              const needsSignIn =
+                /\b401\b|\b403\b|unauthor|unauthenticated|sign[\s-]?in|not signed in/.test(
+                  normalized,
+                );
+              if (needsSignIn) {
+                presentComposerNotice({
+                  conversationId: null,
+                  kind: "sign-in",
+                  title: t("features.dictation.signInTitle"),
+                  description: t("features.dictation.signInBody"),
+                  action: SIGN_IN_TOAST_ACTION,
+                });
+              } else {
+                showToast({
+                  title: t("features.dictation.failedTitle"),
+                  description: t("features.dictation.failedBody"),
+                  variant: "error",
+                });
+              }
+              onErrorRef.current?.(errMessage);
+            }
+            if (next === "idle" || next === "error") {
+              sessionRef.current = null;
+              setShowControls(false);
+              setShowRecordingBar(false);
+              fireCommitIfPending();
+            }
+          },
+          onFinalTranscript: (transcript) => {
+            setMessageRef.current((current) =>
+              joinTranscriptOntoBase(current, transcript),
+            );
+            onTranscriptCommittedRef.current?.();
+          },
+        }, { route, captureId });
+      } catch (err) {
+        if (handedOffRef.current.has(session)) return;
+        const errMessage = (err as Error).message;
+        setError(errMessage);
+        onErrorRef.current?.(errMessage);
+        dictationApiOf(apiRef)?.activeChanged({ active: false });
+        sessionRef.current = null;
+        setShowControls(false);
+        setShowRecordingBar(false);
+      }
+    },
+    [disabled, fireCommitIfPending, showNeedsKey, t],
+  );
+
+  useEffect(() => {
+    const onKeySaved = () => {
+      if (!awaitingKeyRef.current) return;
+      awaitingKeyRef.current = false;
+      void start("button", crypto.randomUUID());
+    };
+    window.addEventListener(DICTATION_KEY_SAVED_EVENT, onKeySaved);
+    return () => window.removeEventListener(DICTATION_KEY_SAVED_EVENT, onKeySaved);
+  }, [start]);
+
+  const toggle = useCallback(() => {
+    const current = stateRef.current;
+    if (current === "listening" || current === "starting") {
+      sendAfterCommitRef.current = false;
+      setSendPending(false);
+      dictationApiOf(apiRef)?.playSound({ sound: "stopRecording" });
+      void stop();
+    } else if (current === "transcribing") {
+      return;
+    } else {
+      sendAfterCommitRef.current = false;
+      setSendPending(false);
+      const captureId = armedRef.current ?? crypto.randomUUID();
+      armedRef.current = null;
+      void start("button", captureId);
+    }
+  }, [start, stop]);
+
+  const arm = useCallback((event: { button: number }) => {
+    const route = cachedDictationRoute();
+    if (
+      event.button !== 0 ||
+      disabledRef.current ||
+      sessionRef.current ||
+      pendingStartRef.current ||
+      stateRef.current === "transcribing" ||
+      route === null ||
+      route === "needs-key"
+    ) {
+      return;
+    }
+    const captureId = crypto.randomUUID();
+    const native = nativeMicrophoneReady();
+    armedRef.current = captureId;
+    if (native) armNativeMicrophone(captureId);
+    else if (isMicrophoneEnabled()) armBrowserMicrophone();
+    const settle = () => {
+      window.removeEventListener("pointerup", settle, true);
+      window.removeEventListener("pointercancel", settle, true);
+      setTimeout(() => {
+        if (armedRef.current !== captureId) return;
+        armedRef.current = null;
+        if (native) discardNativeCapture(captureId);
+        else disarmBrowserMicrophone();
+      }, 0);
+    };
+    window.addEventListener("pointerup", settle, true);
+    window.addEventListener("pointercancel", settle, true);
+  }, []);
+
+  /**
+   * Hands the running dictation to a sent voice bubble: the bubble shows now, the session finishes
+   * on its own and its transcript (or failure) goes to the bubble, and this composer is back to
+   * ready for the next message.
+   */
+  const handOffToVoiceBubble = useCallback((): boolean => {
+    const session = sessionRef.current;
+    const current = stateRef.current;
+    if (!session || pendingStartRef.current) return false;
+    if (current !== "starting" && current !== "listening" && current !== "transcribing") return false;
+    const target = onSendVoiceRef.current?.(session.spoken());
+    if (!target) return false;
+    handedOffRef.current.add(session);
+    let settled = false;
+    session.handOff({
+      onFinalTranscript: (transcript) => {
+        settled = true;
+        target.deliver(transcript);
+      },
+      onStateChange: (next, errMessage) => {
+        if (settled) return;
+        if (next === "idle") {
+          settled = true;
+          target.deliver("");
+        } else if (next === "error") {
+          settled = true;
+          console.warn("[dictation] sent dictation failed:", errMessage);
+          const retry = session.retranscriber();
+          target.fail(errMessage ?? "", retry);
+          if (!retry) {
+            showToast({
+              title: t("features.dictation.failedTitle"),
+              description: t("features.dictation.failedBody"),
+              variant: "error",
+            });
+          }
+        }
+      },
+    });
+    if (current !== "transcribing") {
+      dictationApiOf(apiRef)?.playSound({ sound: "stopRecording" });
+      void session.stop().catch((err: Error) => {
+        console.debug("[dictation] stop failed:", err.message);
+      });
+    }
+    dictationApiOf(apiRef)?.activeChanged({ active: false });
+    sessionRef.current = null;
+    sendAfterCommitRef.current = false;
+    setSendPending(false);
+    setShowControls(false);
+    setShowRecordingBar(false);
+    setState("idle");
+    return true;
+  }, [t]);
+
+  const commitAndSend = useCallback(() => {
+    const current = stateRef.current;
+    if (handOffToVoiceBubble()) return;
+    if (current === "listening" || current === "starting") {
+      sendAfterCommitRef.current = true;
+      setSendPending(true);
+      void stop();
+      return;
+    }
+    if (current === "transcribing") {
+      sendAfterCommitRef.current = true;
+      setSendPending(true);
+      return;
+    }
+    onCommitRef.current?.();
+  }, [handOffToVoiceBubble, stop]);
+
+  useEffect(
+    () =>
+      registerSurface(scope, {
+        isActive: () => {
+          const current = stateRef.current;
+          return current === "starting" || current === "listening" || current === "transcribing";
+        },
+        canStart: () => {
+          if (disabled) return false;
+          if (!surfaceRef) return true;
+          const element = surfaceRef.current;
+          return Boolean(element?.checkVisibility() && !element.closest("[inert]"));
+        },
+        hasFocus: () => surfaceRef?.current?.contains(document.activeElement) === true,
+        toggle: (startId) => {
+          const current = stateRef.current;
+          if (current === "starting" || current === "listening") {
+            discardNativeCapture(startId);
+            sendAfterCommitRef.current = commitOnShortcutStopRef.current;
+            setSendPending(sendAfterCommitRef.current);
+            void stop();
+          } else if (current === "transcribing") {
+            discardNativeCapture(startId);
+            if (commitOnShortcutStopRef.current) {
+              sendAfterCommitRef.current = true;
+              setSendPending(true);
+            }
+          } else {
+            sendAfterCommitRef.current = false;
+            setSendPending(false);
+            void start("shortcut", startId);
+          }
+        },
+      }),
+    [disabled, scope, start, stop, surfaceRef],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (pendingStartRef.current) pendingStartRef.current.stopRequested = true;
+      const session = sessionRef.current;
+      if (session) {
+        dictationApiOf(apiRef)?.activeChanged({ active: false });
+        void session.cancel().catch(() => undefined);
+        sessionRef.current = null;
+      }
+    };
+  }, []);
+
+  const readLevel = useCallback(
+    () => sessionRef.current?.readLevel() ?? 0,
+    [],
+  );
+
+  const prewarm = useCallback((intent: { microphone?: boolean } = {}) => {
+    const route = cachedDictationRoute();
+    if (route === "streaming") prewarmDictationSocket();
+    else if (route === null && intent.microphone) {
+      // Not known yet (just launched, or the plan changed): the model loads as soon as it is.
+      void resolveDictationRoute().then((resolved) => {
+        // Still this computer's model once known (the plan may have resolved to paid meanwhile).
+        if (resolved === "on-device" && cachedDictationRoute() === "on-device") warmOnDeviceDictation();
+      }, () => undefined);
+    } else prewarmDictation();
+    if (route === "on-device" && intent.microphone) warmOnDeviceDictation();
+    if (!disabledRef.current && route !== null && route !== "needs-key") {
+      warmDictationAudio(intent);
+    }
+  }, []);
+
+  return {
+    arm,
+    isRecording: state === "listening",
+    isRecordingVisible: state === "listening" && showRecordingBar,
+    isTranscribing: state === "transcribing",
+    isSendPending: sendPending && (state === "starting" || state === "listening" || state === "transcribing"),
+    showControls,
+    state,
+    toggle,
+    prewarm,
+    cancel,
+    commitAndSend,
+    readLevel,
+    elapsedMs,
+    error,
+  };
+};

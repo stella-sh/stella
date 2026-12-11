@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow } from "../../settings/parts";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, T, TextField } from "../../kit/compat";
+import { Button, Dialog, DialogDescription, DialogHeader, DialogTitle, TextField } from "../../kit";
 import { useSettings } from "../../settings/settings.styles";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { useT } from "@/shared/i18n";
@@ -91,33 +91,32 @@ export function CloudMemoryWipeSettings() {
   return (
     <>
       <SettingsCard>
-        <T role="heading" {...s.settingsCardTitle}>Cloud Memory</T>
+        <text role="heading" {...s.settingsCardTitle}>Cloud Memory</text>
 
         {phase === "loading" ? (
-          <T w="full" {...s.settingsRowSublabel} role="status">
+          <text w="full" {...s.settingsRowSublabel} role="status">
             {t("common.loading")}
-          </T>
+          </text>
         ) : null}
 
         {activeJob ? (
           <SettingsRow>
             <col {...s.settingsRowInfo}>
-              <T w="full" {...s.settingsRowLabel} role="status">
+              <text w="full" {...s.settingsRowLabel} role="status">
                 Erasing cloud Memory
-              </T>
-              <T w="full" {...s.settingsRowSublabel}>
+              </text>
+              <text w="full" {...s.settingsRowSublabel}>
                 {stageCopy(activeJob)}
-              </T>
-              <T w="full" {...s.settingsRowSublabel}>{progress}</T>
+              </text>
+              <text w="full" {...s.settingsRowSublabel}>{progress}</text>
               {activeJob.lastErrorCode ? (
-                <T w="full" {...s.settingsRowSublabel} role="status">
+                <text w="full" {...s.settingsRowSublabel} role="status">
                   The last pass didn't finish. Retrying soon.
-                </T>
+                </text>
               ) : null}
             </col>
             <row {...s.settingsRowControl}>
-              <Button variant="ghost" className="pill-btn" onClick={() => void refresh()}>
-                Refresh status
+              <Button size="sm" onPress={() => void refresh()}>Refresh status
               </Button>
             </row>
           </SettingsRow>
@@ -126,10 +125,10 @@ export function CloudMemoryWipeSettings() {
         {completedJob ? (
           <SettingsRow>
             <col {...s.settingsRowInfo}>
-              <T w="full" {...s.settingsRowLabel} role="status">
+              <text w="full" {...s.settingsRowLabel} role="status">
                 Memory wipe completed
-              </T>
-              <T w="full" {...s.settingsRowSublabel}>{progress}</T>
+              </text>
+              <text w="full" {...s.settingsRowSublabel}>{progress}</text>
             </col>
           </SettingsRow>
         ) : null}
@@ -142,72 +141,57 @@ export function CloudMemoryWipeSettings() {
               </SettingsCardDesc>
             </col>
             <row {...s.settingsRowControl}>
-              <Button variant="ghost" className="pill-btn" onClick={() => void retry()}>
-                {t("common.tryAgain")}
-              </Button>
+              <Button size="sm" onPress={() => void retry()}>{t("common.tryAgain")}</Button>
             </row>
           </SettingsRow>
         ) : null}
 
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowSublabel}>
+            <text w="full" {...s.settingsRowSublabel}>
               Can't be undone. Your computers keep their copies.
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" data-action="open-cloud-memory-wipe" onClick={() => setConfirmationStep(1)} disabled={disabled}>
-              {phase === "starting" ? "Starting…" : "Erase cloud Memory"}
-            </Button>
+            <Button variant="danger" size="sm" onPress={() => setConfirmationStep(1)} disabled={disabled}>{phase === "starting" ? "Starting…" : "Erase cloud Memory"}</Button>
           </row>
         </SettingsRow>
       </SettingsCard>
 
-      <Dialog open={confirmationStep === 1} onOpenChange={(open) => {
+      <Dialog id="cloud-memory-wipe-settings" open={confirmationStep === 1} onOpenChange={(open) => {
           if (!open) closeConfirmation();
-        }}>
-        <DialogContent data-cloud-memory-wipe-confirmation="review">
+        }} fit>
           <DialogHeader>
             <DialogTitle>Permanently erase cloud Memory?</DialogTitle>
-            <DialogDescription>
+        </DialogHeader>
+          <DialogDescription>
               This deletes all Memory content, cloud objects, indexes, and
               document metadata for this account across cloud storage. It cannot
               be recovered. Stella retains only a non-content completion receipt
               so it can prove the wipe finished.
             </DialogDescription>
-          </DialogHeader>
-          <row justify="end" gap={8} mt={20}>
-            <Button variant="ghost" className="pill-btn" onClick={closeConfirmation}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" data-action="continue-cloud-memory-wipe" onClick={() => setConfirmationStep(2)}>
-              {t("common.continue")}
-            </Button>
+          <row w="full" justify="end" gap={8} px={24} pb={20}>
+            <Button size="lg" onPress={closeConfirmation}>{t("common.cancel")}</Button>
+            <Button variant="destructive" size="lg" onPress={() => setConfirmationStep(2)}>{t("common.continue")}</Button>
           </row>
-        </DialogContent>
       </Dialog>
 
-      <Dialog open={confirmationStep === 2} onOpenChange={(open) => {
+      <Dialog id="cloud-memory-wipe-settings-2" open={confirmationStep === 2} onOpenChange={(open) => {
           if (!open) closeConfirmation();
-        }}>
-        <DialogContent data-cloud-memory-wipe-confirmation="final">
+        }} fit>
           <DialogHeader>
             <DialogTitle>Final confirmation</DialogTitle>
-            <DialogDescription>
+        </DialogHeader>
+          <DialogDescription>
               Type ERASE to permanently remove every prior Memory object and its
               document metadata. The new Memory epoch starts empty.
             </DialogDescription>
-          </DialogHeader>
-          <TextField label="Type ERASE to confirm" value={confirmationText} onChange={(event) => setConfirmationText(event.target.value)} autoComplete="off" spellCheck={false} />
-          <row justify="end" gap={8} mt={20}>
-            <Button variant="ghost" className="pill-btn" onClick={closeConfirmation}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" data-action="confirm-cloud-memory-wipe" onClick={confirmWipe} disabled={confirmationText !== "ERASE" || disabled}>
-              Erase permanently
+          <TextField id="cloud-memory-wipe-confirm" label="Type ERASE to confirm" value={confirmationText} onValueChange={setConfirmationText} spellcheck={false} />
+          <row w="full" justify="end" gap={8} px={24} pb={20}>
+            <Button size="lg" onPress={closeConfirmation}>{t("common.cancel")}</Button>
+            <Button variant="destructive" size="lg" onPress={confirmWipe} disabled={confirmationText !== "ERASE" || disabled}>Erase permanently
             </Button>
           </row>
-        </DialogContent>
       </Dialog>
     </>
   );

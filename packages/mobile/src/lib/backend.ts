@@ -17,6 +17,7 @@ import { isSelfHostedLaunch } from "./server-registry";
 import { noteBackendError } from "./server-features";
 
 let cachedClient: BackendClient | null = null;
+let quietCall: BackendClient["call"] | null = null;
 
 export function getBackendClient(): BackendClient {
   if (cachedClient) return cachedClient;
@@ -28,6 +29,7 @@ export function getBackendClient(): BackendClient {
     getToken: (options) =>
       getAuthToken(options?.force ? { forceRefresh: true } : undefined),
   });
+  quietCall = client.call.bind(client);
   if (isSelfHostedLaunch) {
     const call = client.call.bind(client);
     client.call = (async (name, args, options) => {
@@ -48,6 +50,15 @@ export function getBackendClient(): BackendClient {
   cachedClient = client;
   return cachedClient;
 }
+
+/**
+ * A call whose failure nobody hears of: an own server that doesn't know it yet shows no "needs an
+ * update" notice. For background bookkeeping the user never asked for.
+ */
+export const callBackendQuietly: BackendClient["call"] = (name, args, options) => {
+  getBackendClient();
+  return quietCall!(name, args, options);
+};
 
 export function reconnectBackend(): void {
   cachedClient?.reconnect();

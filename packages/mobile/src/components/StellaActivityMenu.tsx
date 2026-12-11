@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { activityIndicatorMenuEntries } from "@stella/contracts/activity-indicator";
-import type { ActivityIndicatorEntry } from "@stella/contracts/activity-indicator";
-import { currentStepText, plainLine, settleFinishedSteps, stepOutcomeShown, type PresentedBoardItem, type TaskStep } from "@stella/contracts/backend/activity";
+import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
+import { currentStepText, plainLine, stepOutcomeShown, type TaskStep } from "@stella/contracts/backend/activity";
 import { AgentActivityRow } from "./AgentActivityRow";
-import { BoardStatusGlyph, type BoardGlyphKind } from "./BoardStatusGlyph";
+import { StatusGlyph, type StatusGlyphKind } from "./StatusGlyph";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { TopSheet } from "./TopSheet";
@@ -14,7 +13,7 @@ import { TOP_BAR_BAR_HEIGHT } from "./AppBackdrop";
 import type { Colors } from "../theme/colors";
 import { useColors } from "../theme/theme-context";
 import { fonts } from "../theme/fonts";
-import { useActivityBoard, type MobileActivityBoard } from "../lib/use-activity-board";
+import { useActivityTasks } from "../lib/use-activity-tasks";
 import { requestReplyFocus } from "../lib/reply-focus-request";
 import type { MobileTask } from "../types";
 
@@ -75,7 +74,7 @@ const revealStyles = StyleSheet.create({
   measure: { position: "absolute", top: 0, left: 0, right: 0 },
 });
 
-const STEP_GLYPH: Record<TaskStep["status"], BoardGlyphKind> = {
+const STEP_GLYPH: Record<TaskStep["status"], StatusGlyphKind> = {
   done: "done",
   in_progress: "working",
   pending: "pending",
@@ -93,7 +92,7 @@ function StepList({ steps, styles, colors }: { steps: readonly TaskStep[]; style
         return (
           <View key={step.key} style={styles.step}>
             <View style={styles.stepIcon}>
-              <BoardStatusGlyph
+              <StatusGlyph
                 kind={STEP_GLYPH[step.status]}
                 size={running ? 13 : step.status === "done" ? 12.5 : 12}
                 color={running ? colors.accent : colors.textMuted}
@@ -136,14 +135,13 @@ function Chevron({ open, size = 13, colors }: { open: boolean; size?: number; co
 }
 
 /**
- * One row of the sheet: its title and one line (the step it's on, its outcome or its question).
- * A tap opens it in focus; a row with a checklist unfolds it from the chevron at its end.
+ * One running task in the sheet: its title and the step it's on. A tap opens it in focus; its
+ * checklist unfolds from the chevron at the row's end.
  */
 function SheetRow({
   title,
   line,
   icon,
-  active = false,
   checklists,
   open,
   onToggle,
@@ -154,7 +152,6 @@ function SheetRow({
   title: string;
   line?: string;
   icon: ReactNode;
-  active?: boolean;
   checklists: readonly { id: string; steps: readonly TaskStep[] }[];
   open: boolean;
   onToggle: () => void;
@@ -179,7 +176,7 @@ function SheetRow({
         >
           <View style={styles.rowIcon}>{icon}</View>
           <View style={styles.rowBody}>
-            <Text style={[styles.title, !active && styles.titleQuiet]} numberOfLines={1}>
+            <Text style={styles.title} numberOfLines={1}>
               {title}
             </Text>
             {line ? (
@@ -216,65 +213,6 @@ function SheetRow({
   );
 }
 
-function BoardRow({
-  item,
-  data,
-  open,
-  onToggle,
-  onFocus,
-  dot,
-  styles,
-  colors,
-}: {
-  item: PresentedBoardItem;
-  data: MobileActivityBoard;
-  open: boolean;
-  onToggle: (id: string) => void;
-  onFocus: (item: PresentedBoardItem) => void;
-  dot?: boolean;
-  styles: Styles;
-  colors: Colors;
-}) {
-  const linked = item.tasks ?? [];
-  const working = item.shownState === "working";
-  const checklists = linked
-    .map((id) => ({ id, steps: data.steps[id] }))
-    .filter((entry): entry is { id: string; steps: readonly TaskStep[] } => Boolean(entry.steps?.length))
-    // A topic that's done never spins on a step its task left marked running.
-    .map((entry) => (item.shownState === "done" ? { ...entry, steps: settleFinishedSteps(entry.steps) } : entry));
-  const task = linked.length > 0 ? data.tasks.find((entry) => entry.id === linked[0]) : undefined;
-  const line = working
-    ? checklists.length > 0
-      ? currentStepText(checklists[0]?.steps)
-      : (task?.statusText ? plainLine(task.statusText) || item.shownNote : item.shownNote)
-    : item.shownNote;
-  const canFocus = item.seq !== undefined || linked.length > 0;
-  const active = working || Boolean(dot);
-  const icon = working ? (
-    <BoardStatusGlyph kind="working" size={14} color={colors.textStrong} />
-  ) : item.shownState === "done" ? (
-    <BoardStatusGlyph kind="done" size={14} color={colors.textMuted} opacity={0.8} />
-  ) : dot ? (
-    <View style={styles.dot} />
-  ) : (
-    <BoardStatusGlyph kind="parked" size={14} color={colors.textMuted} opacity={0.55} />
-  );
-  return (
-    <SheetRow
-      title={item.title}
-      line={line}
-      icon={icon}
-      active={active}
-      checklists={checklists}
-      open={open}
-      onToggle={() => onToggle(item.id)}
-      onOpen={canFocus ? () => onFocus(item) : undefined}
-      styles={styles}
-      colors={colors}
-    />
-  );
-}
-
 function TaskLine({ task, steps, onPress, styles, colors }: { task: MobileTask; steps?: readonly TaskStep[]; onPress: () => void; styles: Styles; colors: Colors }) {
   const [open, setOpen] = useState(false);
   if (!steps?.length) return <AgentActivityRow title={task.title} lifecycleStatus="running" working roomy colors={colors} onPress={onPress} />;
@@ -282,8 +220,7 @@ function TaskLine({ task, steps, onPress, styles, colors }: { task: MobileTask; 
     <SheetRow
       title={task.title}
       line={currentStepText(steps)}
-      icon={<BoardStatusGlyph kind="working" size={14} color={colors.textStrong} />}
-      active
+      icon={<StatusGlyph kind="working" size={14} color={colors.textStrong} />}
       checklists={[{ id: task.id, steps }]}
       open={open}
       onToggle={() => setOpen((prev) => !prev)}
@@ -294,42 +231,17 @@ function TaskLine({ task, steps, onPress, styles, colors }: { task: MobileTask; 
   );
 }
 
-export function StellaActivityMenu({
-  visible,
-  running,
-  onClose,
-}: {
-  visible: boolean;
-  running: readonly ActivityIndicatorEntry[];
-  onClose: () => void;
-}) {
+/** The open conversation's running tasks, each with its step checklist; it closes once none is left. */
+export function StellaActivityMenu({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const entries = useMemo(() => activityIndicatorMenuEntries(running), [running]);
-  const data = useActivityBoard();
-  const [openItems, setOpenItems] = useState<ReadonlySet<string>>(() => new Set());
-  const [showOlder, setShowOlder] = useState(false);
-  const toggle = useCallback((id: string) => {
-    setOpenItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-  const conversationId = data.conversationId;
-  // An item opens on its task, where the work and its report are, else on the message it came up in
-  // (the chat picks: a task with nothing to show yet opens on the message).
-  const focus = useCallback(
-    (item: PresentedBoardItem) => {
-      if (!conversationId) return;
-      const task = item.tasks?.[0];
-      requestReplyFocus({ conversationId, title: item.title, ...(task ? { threadId: task } : {}), ...(item.seq !== undefined ? { seq: item.seq } : {}) });
-      onClose();
-    },
-    [conversationId, onClose],
-  );
+  const { conversationId, running } = useActivityTasks();
+  const shown = running.slice(0, ACTIVITY_INDICATOR_MENU_MAX_ROWS);
+  const empty = running.length === 0;
+  useEffect(() => {
+    if (visible && empty) onClose();
+  }, [visible, empty, onClose]);
   const focusTask = useCallback(
     (task: MobileTask) => {
       if (!conversationId) return;
@@ -339,67 +251,13 @@ export function StellaActivityMenu({
     [conversationId, onClose],
   );
 
-  const { board } = data;
-  const showBoard = data.itemCount > 0;
-  const workingCount = board.working.length + data.unlinkedRunning.length;
-  const parkedCount = board.parked.length + board.parkedOlder.length;
-  // A section's label earns its line only beside another section; alone, the row icons say it.
-  const sections = [board.needsYou.length > 0, workingCount > 0, parkedCount > 0, board.done.length > 0].filter(Boolean).length;
-  const row = (item: PresentedBoardItem, dot = false) => (
-    <BoardRow key={item.id} item={item} data={data} open={openItems.has(item.id)} onToggle={toggle} onFocus={focus} dot={dot} styles={styles} colors={colors} />
-  );
-  const head = (label: string) => (sections > 1 ? <Text style={styles.sectionHead}>{label}</Text> : null);
-
   return (
     <TopSheet visible={visible} onClose={onClose} contentSized glass>
       <View style={[styles.sheet, { paddingTop: insets.top + TOP_BAR_BAR_HEIGHT }]}>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-          {showBoard ? (
-            <>
-              {board.needsYou.length > 0 ? (
-                <View style={styles.section}>
-                  {head("Needs you")}
-                  {board.needsYou.map((item) => row(item, true))}
-                </View>
-              ) : null}
-              {workingCount > 0 ? (
-                <View style={styles.section}>
-                  {head("Working")}
-                  {board.working.map((item) => row(item))}
-                  {data.unlinkedRunning.map((task) => (
-                    <TaskLine key={task.id} task={task} steps={data.steps[task.id]} onPress={() => focusTask(task)} styles={styles} colors={colors} />
-                  ))}
-                </View>
-              ) : null}
-              {parkedCount > 0 ? (
-                <View style={styles.section}>
-                  {head("Parked")}
-                  {board.parked.map((item) => row(item))}
-                  {board.parkedOlder.length > 0 ? (
-                    <Pressable accessibilityRole="button" accessibilityState={{ expanded: showOlder }} onPress={() => setShowOlder((prev) => !prev)} style={({ pressed }) => [styles.fold, pressed && styles.pressed]}>
-                      <Text style={styles.foldText}>{`Older · ${board.parkedOlder.length}`}</Text>
-                      <Chevron open={showOlder} size={12} colors={colors} />
-                    </Pressable>
-                  ) : null}
-                  {board.parkedOlder.length > 0 ? (
-                    <Reveal open={showOlder} style={styles.section}>
-                      {board.parkedOlder.map((item) => row(item))}
-                    </Reveal>
-                  ) : null}
-                </View>
-              ) : null}
-              {board.done.length > 0 ? (
-                <View style={styles.section}>
-                  {head("Done")}
-                  {board.done.map((item) => row(item))}
-                </View>
-              ) : null}
-            </>
-          ) : (
-            entries.map((entry) => (
-              <AgentActivityRow key={entry.id} title={entry.title} lifecycleStatus="running" working roomy colors={colors} />
-            ))
-          )}
+          {shown.map(({ task, steps }) => (
+            <TaskLine key={task.id} task={task} steps={steps} onPress={() => focusTask(task)} styles={styles} colors={colors} />
+          ))}
         </ScrollView>
       </View>
     </TopSheet>
@@ -409,7 +267,7 @@ export function StellaActivityMenu({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     // The sheet and its list shrink to the TopSheet's max height (views keep their content's height
-    // unless told to), so a long board scrolls inside the list instead of running off the sheet.
+    // unless told to), so a long list scrolls inside the list instead of running off the sheet.
     sheet: {
       flexShrink: 1,
       minHeight: 0,
@@ -422,19 +280,8 @@ const makeStyles = (colors: Colors) =>
       flexShrink: 1,
     },
     listContent: {
-      gap: 14,
-      paddingVertical: 4,
-    },
-    section: {
       gap: 3,
-    },
-    sectionHead: {
-      color: colors.textMuted,
-      fontFamily: fonts.sans.medium,
-      fontSize: 12.5,
-      lineHeight: 17,
-      marginBottom: 3,
-      opacity: 0.78,
+      paddingVertical: 4,
     },
     rowWrap: {
       position: "relative",
@@ -454,12 +301,6 @@ const makeStyles = (colors: Colors) =>
       alignItems: "center",
       justifyContent: "center",
     },
-    dot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
     rowBody: {
       flex: 1,
       minWidth: 0,
@@ -471,10 +312,6 @@ const makeStyles = (colors: Colors) =>
       fontSize: 15.5,
       lineHeight: 21,
       letterSpacing: -0.15,
-    },
-    titleQuiet: {
-      color: colors.textBase,
-      fontFamily: fonts.sans.regular,
     },
     meta: {
       color: colors.textMuted,
@@ -533,18 +370,5 @@ const makeStyles = (colors: Colors) =>
     },
     quiet: {
       color: colors.textMuted,
-    },
-    fold: {
-      alignSelf: "flex-start",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      paddingVertical: 4,
-    },
-    foldText: {
-      color: colors.textMuted,
-      fontFamily: fonts.sans.medium,
-      fontSize: 13,
-      lineHeight: 18,
     },
   });

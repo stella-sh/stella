@@ -1,14 +1,20 @@
 const ROOT_COMBINATOR_KEYS = ["oneOf", "anyOf", "allOf"] as const;
 /** Root keywords OpenAI's function schemas also refuse; they only narrow, so dropping them loosens. */
 const ROOT_DROPPED_KEYS = ["not", "enum", "const", "if", "then", "else"] as const;
+const ROOT_NORMALIZED_KEYS = [
+  ...ROOT_COMBINATOR_KEYS,
+  ...ROOT_DROPPED_KEYS,
+] as const;
 
 export const needsProviderToolSchemaNormalization = (
   schema: Record<string, unknown>,
-): boolean =>
-  schema.type !== "object" ||
-  [...ROOT_COMBINATOR_KEYS, ...ROOT_DROPPED_KEYS].some(
-    (key) => schema[key] !== undefined,
-  );
+): boolean => {
+  if (schema.type !== "object") return true;
+  for (let i = 0; i < ROOT_NORMALIZED_KEYS.length; i++) {
+    if (schema[ROOT_NORMALIZED_KEYS[i]!] !== undefined) return true;
+  }
+  return false;
+};
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -31,6 +37,8 @@ const intersectRequired = (branches: Record<string, unknown>[]): string[] => {
   );
 };
 
+const normalizedSchemaCache = new WeakMap<object, Record<string, unknown>>();
+
 /**
  * Anthropic custom tools reject root-level `oneOf`, `anyOf`, and `allOf`;
  * OpenAI's function schemas also refuse root `not`, `enum` and `const`
@@ -41,7 +49,10 @@ const intersectRequired = (branches: Record<string, unknown>[]): string[] => {
 export const normalizeProviderToolInputSchema = (
   schema: Record<string, unknown>,
 ): Record<string, unknown> => {
-  const normalized = structuredClone(schema);
+  const cached = normalizedSchemaCache.get(schema);
+  if (cached) return cached;
+
+  const normalized: Record<string, unknown> = { ...schema };
   const rootProperties = isRecord(normalized.properties)
     ? normalized.properties
     : {};
@@ -66,10 +77,12 @@ export const normalizeProviderToolInputSchema = (
   }
   for (const key of ROOT_DROPPED_KEYS) delete normalized[key];
 
-  return {
+  const result: Record<string, unknown> = {
     ...normalized,
     type: "object",
     properties,
     required: [...required],
   };
+  normalizedSchemaCache.set(schema, result);
+  return result;
 };

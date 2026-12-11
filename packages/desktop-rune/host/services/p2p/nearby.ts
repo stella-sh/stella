@@ -12,7 +12,7 @@ export const createNearbyStore = (transport: P2pTransport) => {
     for (const watcher of watchers) watcher();
   };
 
-  transport.on((event) => {
+  const stopNearbyTransport = transport.on((event) => {
     if (event.kind !== "nearby" || event.state === "ended") return;
     if (event.state === "found") {
       const { kind: _kind, state: _state, ...computer } = event;
@@ -43,13 +43,18 @@ export const createNearbyStore = (transport: P2pTransport) => {
         void transport.command("nearby.stop").catch(() => undefined);
       };
     },
+    dispose() {
+      try { stopNearbyTransport(); } catch {}
+      watchers.clear();
+      found = [];
+    },
   };
 };
 
 export const createConfirmStore = (transport: P2pTransport) => {
   let current: P2pConfirmRequest | null = null;
   const listeners = new Set<() => void>();
-  transport.on((event) => {
+  const stopConfirmTransport = transport.on((event) => {
     if (event.kind !== "pairing") return;
     if (event.state === "confirm") {
       const { kind: _kind, state: _state, ...request } = event;
@@ -66,6 +71,11 @@ export const createConfirmStore = (transport: P2pTransport) => {
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    dispose() {
+      try { stopConfirmTransport(); } catch {}
+      listeners.clear();
+      current = null;
     },
   };
 };

@@ -769,7 +769,6 @@ export const PC_GAMING_PAGES: ProblemPage[] = [
     ],
     related: [
       "pc-gaming/high-cpu-usage-while-gaming",
-      "pc-cleanup/free-up-space-on-c-drive",
       "pc-gaming/fix-fps-drops-in-games",
     ],
     platforms: ["windows"],
@@ -816,7 +815,6 @@ export const PC_GAMING_PAGES: ProblemPage[] = [
       "Or right-click the game > Properties > Installed Files > Move install folder.",
     ],
     related: [
-      "pc-cleanup/free-up-space-on-c-drive",
       "pc-gaming/game-stuttering-on-pc",
       "pc-cleanup/find-large-files-taking-up-space",
     ],

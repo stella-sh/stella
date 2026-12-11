@@ -1,9 +1,4 @@
-import {
-  builtinViewsSkill,
-  VIEWS_SKILL_ID,
-  VIEWS_SKILL_SLUG,
-  viewsSkillSource,
-} from "./builtin-views-skill.js";
+import { BUILTIN_SKILL_SLUGS, builtinSkillFile, builtinSkills } from "./builtin-skills.js";
 import type { BackendError, RpcResponse } from "@stella/contracts/backend/protocol";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
 import { ownerGateStub } from "./rpc-release.js";
@@ -18,7 +13,8 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const SAFE_SKILL_PATH =
   /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*\\)(?!.*(?:^|\/)\.)[^\u0000-\u001f\u007f]+$/u;
 
-export const CLOUD_SKILL_RUNTIME_MAX_SKILLS = 20;
+// Room for the skills Stella ships plus the 50 a user can mirror from their computers.
+export const CLOUD_SKILL_RUNTIME_MAX_SKILLS = 64;
 export const CLOUD_SKILL_RUNTIME_MAX_FILES = 1_000;
 export const CLOUD_SKILL_RUNTIME_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -421,50 +417,76 @@ export class CloudHomeStore {
     bytes: Uint8Array,
     metadata: ImmutableObjectMetadata,
     contentType: string,
+    options: { precomputedSha256?: string; allowReusedVersion?: boolean } = {},
   ): Promise<void> {
     await this.assertOwnedKey(key);
-    if (
-      bytes.byteLength < 0 ||
-      (await sha256BytesHex(bytes)) !== metadata.sha256
-    ) {
+    const verifiedSha =
+      options.precomputedSha256 ?? (await sha256BytesHex(bytes));
+    if (bytes.byteLength < 0 || verifiedSha !== metadata.sha256) {
       throw new CloudHomeProtocolError(
         "Upload bytes do not match their digest.",
       );
     }
-    const existing = await this.bucket.head(key);
-    if (!existing) {
-      if (!this.endpoint.assertExternalWrite) {
-        throw new CloudHomeProtocolError(
-          "Cloud-home publication requires an owner activity lease.",
-        );
+    if (options.allowReusedVersion) {
+      const existing = await this.bucket.head(key);
+      if (
+        existing &&
+        existing.size === bytes.byteLength &&
+        existing.customMetadata?.stellaSha256 === metadata.sha256 &&
+        existing.customMetadata?.stellaOwnerHash === metadata.ownerHash &&
+        existing.customMetadata?.stellaKind === metadata.kind
+      ) {
+        return;
       }
-      await this.endpoint.assertExternalWrite();
-      await this.bucket.put(key, bytes, {
-        onlyIf: { etagDoesNotMatch: "*" },
-        httpMetadata: { contentType },
-        customMetadata: {
-          stellaSha256: metadata.sha256,
-          stellaVersionId: metadata.versionId,
-          stellaOwnerHash: metadata.ownerHash,
-          stellaKind: metadata.kind,
-        },
-      });
+    }
+    if (!this.endpoint.assertExternalWrite) {
+      throw new CloudHomeProtocolError(
+        "Cloud-home publication requires an owner activity lease.",
+      );
+    }
+    await this.endpoint.assertExternalWrite();
+    const written = await this.bucket.put(key, bytes, {
+      onlyIf: { etagDoesNotMatch: "*" },
+      sha256: metadata.sha256,
+      httpMetadata: { contentType },
+      customMetadata: {
+        stellaSha256: metadata.sha256,
+        stellaVersionId: metadata.versionId,
+        stellaOwnerHash: metadata.ownerHash,
+        stellaKind: metadata.kind,
+      },
+    });
+    if (
+      written &&
+      written.size === bytes.byteLength &&
+      metadataMatches(written, metadata)
+    ) {
+      return;
     }
     await this.verifyObject(
       key,
       { bytes, sha256: metadata.sha256, sizeBytes: bytes.byteLength },
-      metadata,
+      options.allowReusedVersion ? undefined : metadata,
     );
   }
 
-  async getMemoryContext(): Promise<{ preference: CloudMemoryPreference }> {
-    const preference = parseMemoryPreference(
-      await this.control("memory.context", {}),
-    );
+  async getMemoryContext(): Promise<{
+    preference: CloudMemoryPreference;
+    legacyMemoryPending?: boolean;
+  }> {
+    const raw = await this.control("memory.context", {});
+    const preference = parseMemoryPreference(raw);
     if (preference.ownerGeneration !== this.endpoint.ownerGeneration) {
       throw new CloudHomeProtocolError("Cloud memory context is stale.");
     }
-    return { preference };
+    const legacyMemoryPending =
+      raw && typeof raw === "object" && "legacyMemoryPending" in raw && typeof (raw as { legacyMemoryPending?: unknown }).legacyMemoryPending === "boolean"
+        ? (raw as { legacyMemoryPending: boolean }).legacyMemoryPending
+        : undefined;
+    return {
+      preference,
+      ...(legacyMemoryPending !== undefined ? { legacyMemoryPending } : {}),
+    };
   }
 
   async importLegacyMemory(): Promise<void> {
@@ -480,17 +502,19 @@ export class CloudHomeStore {
     }
     const parsed = payload
       .map(parseSkillEntry)
-      // Retired (Cloud Apps gave way to views), and the built-in views skill replaces mirrored copies.
+      // Retired (Cloud Apps gave way to views), and the skills Stella ships replace mirrored copies.
       .filter(
         (entry) =>
           entry.slug !== "create-stella-cloud-app" &&
-          entry.slug !== VIEWS_SKILL_SLUG,
+          !BUILTIN_SKILL_SLUGS.has(entry.slug),
       );
+    const builtins = await builtinSkills();
     const identities = new Set<string>();
     const slugs = new Set<string>();
-    const entries: CloudSkillCatalogEntry[] = [];
-    let fileCount = 0;
-    let totalSizeBytes = 0;
+    const entries: CloudSkillCatalogEntry[] = [...builtins];
+    // The shipped skills count toward the runtime bounds, so a materialized snapshot always fits them.
+    let fileCount = builtins.reduce((total, entry) => total + entry.fileCount, 0);
+    let totalSizeBytes = builtins.reduce((total, entry) => total + entry.totalSizeBytes, 0);
     for (const entry of parsed) {
       const identity = `${entry.skillId}\0${entry.versionId}`;
       if (identities.has(identity) || slugs.has(entry.slug)) {
@@ -518,11 +542,7 @@ export class CloudHomeStore {
       ownerGeneration: this.endpoint.ownerGeneration,
       agentType,
       loadedAt: Date.now(),
-      entries: Object.freeze(
-        [await builtinViewsSkill(), ...entries].map((entry) =>
-          Object.freeze(entry),
-        ),
-      ),
+      entries: Object.freeze(entries.map((entry) => Object.freeze(entry))),
     });
   }
 
@@ -574,8 +594,8 @@ export class CloudHomeStore {
         "That file is not in the pinned mirrored skill version.",
       );
     }
-    if (entry.skillId === VIEWS_SKILL_ID && safePath === "SKILL.md")
-      return new TextEncoder().encode(viewsSkillSource);
+    const shipped = builtinSkillFile(entry.skillId, safePath);
+    if (shipped) return shipped;
     return await this.verifyObject(file.r2Key, {
       sha256: file.sha256,
       sizeBytes: file.sizeBytes,
@@ -639,7 +659,14 @@ export class CloudHomeStore {
         "SKILL.md needs bounded name and description frontmatter.",
       );
     }
-    const treeSha256 = await skillTreeSha256(files);
+    const treeSha256 = await sha256Hex(
+      files
+        .map(
+          (file) =>
+            `${file.path}\0${file.sha256}\0${file.sizeBytes}\0${file.contentType}\n`,
+        )
+        .join(""),
+    );
     const canonicalManifest = `${JSON.stringify({
       schemaVersion: 1,
       slug: args.slug,
@@ -703,19 +730,25 @@ export class CloudHomeStore {
       );
     }
     const ownerHash = await this.ownerHash();
-    await this.putImmutable(
-      prepared.manifestR2Key,
-      manifestBytes,
-      {
-        sha256: manifestSha256,
-        versionId: prepared.versionId,
-        ownerHash,
-        kind: "skill-manifest",
-      },
-      "application/json; charset=utf-8",
-    );
+    const versionKeySegment = `/${prepared.versionId}/`;
+    const fileByPath = new Map(files.map((file) => [file.path, file]));
+    const uploadTasks: Array<() => Promise<void>> = [
+      () =>
+        this.putImmutable(
+          prepared.manifestR2Key,
+          manifestBytes,
+          {
+            sha256: manifestSha256,
+            versionId: prepared.versionId,
+            ownerHash,
+            kind: "skill-manifest",
+          },
+          "application/json; charset=utf-8",
+          { precomputedSha256: manifestSha256 },
+        ),
+    ];
     for (const reserved of prepared.files) {
-      const input = files.find((file) => file.path === reserved.path);
+      const input = fileByPath.get(reserved.path);
       if (
         !input ||
         input.sha256 !== reserved.sha256 ||
@@ -726,16 +759,28 @@ export class CloudHomeStore {
           "Reserved skill files contradicted the requested package.",
         );
       }
-      await this.putImmutable(
-        reserved.r2Key,
-        input.bytes,
-        {
-          sha256: input.sha256,
-          versionId: prepared.versionId,
-          ownerHash,
-          kind: "skill-file",
-        },
-        input.contentType,
+      const reused = !reserved.r2Key.includes(versionKeySegment);
+      uploadTasks.push(() =>
+        this.putImmutable(
+          reserved.r2Key,
+          input.bytes,
+          {
+            sha256: input.sha256,
+            versionId: prepared.versionId,
+            ownerHash,
+            kind: "skill-file",
+          },
+          input.contentType,
+          { precomputedSha256: input.sha256, allowReusedVersion: reused },
+        ),
+      );
+    }
+    const SKILL_UPLOAD_CONCURRENCY = 8;
+    for (let next = 0; next < uploadTasks.length; next += SKILL_UPLOAD_CONCURRENCY) {
+      await Promise.all(
+        uploadTasks
+          .slice(next, next + SKILL_UPLOAD_CONCURRENCY)
+          .map((task) => task()),
       );
     }
     return this.parseSkillWriteReceipt(

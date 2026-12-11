@@ -1,5 +1,5 @@
+import { Switch } from "../../kit";
 import { SettingsCardDesc, SettingsRow, SettingsSelect } from "../parts";
-import { Switch, T } from "../../kit/compat";
 import { useSettings } from "../settings.styles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -41,7 +41,7 @@ export function BrowserExtensionClients() {
   const savingRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    const api = window.electronAPI?.browserView;
+    const api = window.desktop?.browserView;
     if (!api?.getExtensionClients || savingRef.current) return;
     try {
       const next = await api.getExtensionClients();
@@ -53,14 +53,14 @@ export function BrowserExtensionClients() {
 
   useEffect(() => {
     void refresh();
-    return window.electronAPI?.browserView?.onExtensionClients?.((next) => {
+    return window.desktop?.browserView?.onExtensionClients?.((next) => {
       if (!savingRef.current) setState(next);
     });
   }, [refresh]);
 
   const apply = useCallback(
     async (routing: BrowserExtensionRouting) => {
-      const api = window.electronAPI?.browserView;
+      const api = window.desktop?.browserView;
       if (!api?.setExtensionRouting || !state) return;
       const previous = state;
       savingRef.current = true;
@@ -100,12 +100,12 @@ export function BrowserExtensionClients() {
     <>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.browserExtension.useLabel")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel}>
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
             {t("settings.browserExtension.useDescription")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
           <SettingsSelect aria-label={t("settings.browserExtension.useLabel")} value={
@@ -125,13 +125,13 @@ export function BrowserExtensionClients() {
         return (
           <SettingsRow key={client.key}>
             <col {...s.settingsRowInfo}>
-              <T w="full" {...s.settingsRowLabel}>{name}</T>
-              <T w="full" {...s.settingsRowSublabel}>
+              <text w="full" {...s.settingsRowLabel}>{name}</text>
+              <text w="full" {...s.settingsRowSublabel}>
                 {t(STATUS_KEYS[client.status])}
-              </T>
+              </text>
             </col>
             <row {...s.settingsRowControl}>
-              <Switch checked={client.enabled} disabled={saving} aria-label={name} hideLabel onCheckedChange={(next) => {
+              <Switch id={`browser-extension-client-${client.key}`} checked={client.enabled} disabled={saving} label={name} hideLabel onCheckedChange={(next) => {
                   const others = state.disabledKeys.filter(
                     (key) => key !== client.key,
                   );

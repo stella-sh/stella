@@ -52,6 +52,9 @@ const collectStringList = (value: unknown): string[] => {
   return out;
 };
 
+const PRUNE_INTERVAL_MS = 10 * 60_000;
+const lastPrunedByDir = new Map<string, number>();
+
 const createImageGenHandler =
   (options: MediaToolOptions): ToolHandler =>
   async (
@@ -65,12 +68,17 @@ const createImageGenHandler =
     }
     const operationDataDir = context.stellaDataDir ?? context.stellaAppDir;
     if (operationDataDir) {
-      try {
-        pruneImageOperationLedger({
-          stellaDataDir: operationDataDir,
-          limit: 50,
-        });
-      } catch {
+      const nowMs = Date.now();
+      const lastPruned = lastPrunedByDir.get(operationDataDir) ?? 0;
+      if (nowMs - lastPruned >= PRUNE_INTERVAL_MS) {
+        lastPrunedByDir.set(operationDataDir, nowMs);
+        try {
+          pruneImageOperationLedger({
+            stellaDataDir: operationDataDir,
+            limit: 50,
+          });
+        } catch {
+        }
       }
     }
 

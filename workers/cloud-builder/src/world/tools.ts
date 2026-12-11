@@ -1018,28 +1018,34 @@ const handleGlob = async (
     const pageCursor = cursor;
     const page = await api.list(prefix, {
       ...(cursor ? { cursor } : {}),
-      limit: Math.max(1, Math.min(25, maxResults - output.length)),
+      limit: Math.max(100, Math.min(500, maxResults - output.length)),
     });
-    const matches = page.entries
-      .filter((entry) =>
-        expression.test(
-          prefix === "" ? entry.path : entry.path.slice(prefix.length + 1),
-        ),
-      )
-      .map((entry) => absoluteWorldPath(entry.path, root));
-    const pageBytes = matches.reduce(
-      (total, value) => total + encoder.encode(`${value}\n`).byteLength,
-      0,
-    );
-    if (outputBytes + pageBytes > TOOL_OUTPUT_LIMIT_BYTES) {
-      const continuation = pageCursor ?? "<start>";
-      return `${output.join("\n")}${output.length ? "\n" : ""}[Glob results truncated before a complete listing page. Continue with cursor=${JSON.stringify(continuation)}, or narrow the path/pattern.]`;
+    let lastCheckedCursor = pageCursor;
+    for (let index = 0; index < page.entries.length; index += 1) {
+      const entry = page.entries[index]!;
+      const relative =
+        prefix === "" ? entry.path : entry.path.slice(prefix.length + 1);
+      if (expression.test(relative)) {
+        const absolute = absoluteWorldPath(entry.path, root);
+        const lineBytes = encoder.encode(`${absolute}\n`).byteLength;
+        if (outputBytes + lineBytes > TOOL_OUTPUT_LIMIT_BYTES) {
+          const continuation = lastCheckedCursor ?? "<start>";
+          return `${output.join("\n")}${output.length ? "\n" : ""}[Glob results truncated before a complete listing page. Continue with cursor=${JSON.stringify(continuation)}, or narrow the path/pattern.]`;
+        }
+        output.push(absolute);
+        outputBytes += lineBytes;
+        if (output.length >= maxResults) {
+          const moreRemain =
+            index + 1 < page.entries.length || page.cursor !== undefined;
+          if (moreRemain) {
+            return `${output.join("\n")}\n[Glob results truncated at ${output.length} matches. Continue with cursor=${JSON.stringify(entry.path)}.]`;
+          }
+          return output.join("\n");
+        }
+      }
+      lastCheckedCursor = entry.path;
     }
-    output.push(...matches);
-    outputBytes += pageBytes;
     if (!page.cursor) return output.join("\n");
-    if (output.length >= maxResults)
-      return `${output.join("\n")}\n[Glob results truncated at ${output.length} matches. Continue with cursor=${JSON.stringify(page.cursor)}.]`;
     cursor = page.cursor;
   }
 };

@@ -18,12 +18,17 @@ import {
   validateDecodedImageFile,
 } from "./image-decode-validation.js";
 import { sleepWithAbort } from "./effect-runtime.js";
+import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 
 export const MANAGED_IMAGE_JOB_TIMEOUT_MS = 3 * 60 * 60_000 + 15 * 60_000;
 export const MANAGED_IMAGE_ARTIFACT_GRACE_MS = 60_000;
 const INITIAL_POLL_MS = 750;
 const MAX_POLL_MS = 5_000;
 const SUBMIT_ATTEMPTS = 3;
+// How long a submit whose outcome Stella never heard can still be admitted by
+// the server (its job row is written early in the request), plus a margin.
+// Only after this does a missing job row mean the request was never admitted.
+const ADMISSION_WINDOW_MS = REQUEST_BUDGET_MS.slow + 60_000;
 const MAX_MEDIA_JOB_JSON_BYTES = 4 * 1024 * 1024;
 
 type MediaJobStatus =
@@ -147,13 +152,37 @@ export const createManagedImageIdempotencyKey = (
   return `stella-image-gen-v1-${digest}`;
 };
 
-const parseErrorResponse = async (response: Response): Promise<string> => {
+const parseErrorResponse = async (response: Response): Promise<string> =>
+  (await readErrorResponse(response)).message;
+
+/**
+ * An edge/gateway 5xx (or a body that isn't Stella's JSON error) says nothing
+ * about whether the server is still working on the request.
+ */
+const isAmbiguousSubmitFailure = (status: number, fromServer: boolean): boolean =>
+  !fromServer || status === 502 || status === 504 || (status >= 520 && status <= 530);
+
+const readErrorResponse = async (
+  response: Response,
+): Promise<{ message: string; json: boolean }> => {
   const text = (
     await readResponseBodyBounded(response, { maxBytes: 1024 * 1024 }).catch(
       () => Buffer.alloc(0),
     )
   ).toString("utf8");
-  if (!text) return `request failed with status ${response.status}`;
+  const json = (() => {
+    try {
+      JSON.parse(text);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  return { message: errorMessageOf(text, response.status), json };
+};
+
+const errorMessageOf = (text: string, status: number): string => {
+  if (!text) return `request failed with status ${status}`;
   try {
     const parsed = JSON.parse(text) as {
       error?: unknown;
@@ -419,8 +448,13 @@ export const submitAndWaitForManagedImageJob = async (
     ? { jobId: operation.jobId, reattached: true }
     : null;
   let lastSubmitError = "";
+  // Until this time a submit whose answer was lost may still create the job.
+  let admissionOpenUntil = operation.reattached ? now() + ADMISSION_WINDOW_MS : 0;
+  // The last lookup by key answered "no such job" (not an error).
+  let lookupFoundNoJob = false;
 
   const reconcileAcceptance = async (): Promise<AcceptedJob | null> => {
+    lookupFoundNoJob = false;
     try {
       const url = new URL("/api/media/v1/job", options.baseUrl);
       url.searchParams.set("clientRequestKey", idempotencyKey);
@@ -430,7 +464,10 @@ export const submitAndWaitForManagedImageJob = async (
         headers,
         signal,
       });
-      if (response.status === 404) return null;
+      if (response.status === 404) {
+        lookupFoundNoJob = true;
+        return null;
+      }
       if (!response.ok) {
         lastSubmitError = await parseErrorResponse(response);
         return null;
@@ -456,6 +493,7 @@ export const submitAndWaitForManagedImageJob = async (
       attempt += 1
     ) {
       throwIfAborted(signal);
+      const submittedAt = now();
       try {
         const response = await fetchImpl(
           new URL("/api/media/v1/generate", options.baseUrl),
@@ -473,7 +511,17 @@ export const submitAndWaitForManagedImageJob = async (
           accepted = (await parseJobJson(response)) as AcceptedJob;
           break;
         }
-        lastSubmitError = await parseErrorResponse(response);
+        const failure = await readErrorResponse(response);
+        lastSubmitError = failure.message;
+        if (
+          response.status >= 500 &&
+          isAmbiguousSubmitFailure(response.status, failure.json)
+        ) {
+          admissionOpenUntil = Math.max(
+            admissionOpenUntil,
+            submittedAt + ADMISSION_WINDOW_MS,
+          );
+        }
         if (response.status < 500) {
           return finish({
             ok: false,
@@ -486,14 +534,24 @@ export const submitAndWaitForManagedImageJob = async (
       } catch (error) {
         throwIfAborted(signal);
         lastSubmitError = (error as Error).message;
+        // The request may have reached the server and still be running.
+        admissionOpenUntil = Math.max(
+          admissionOpenUntil,
+          submittedAt + ADMISSION_WINDOW_MS,
+        );
       }
       accepted = await reconcileAcceptance();
       if (accepted) break;
       await sleep(Math.min(250 * 2 ** attempt, 1_000), signal);
     }
 
+    // Reconcile only while a submit whose answer was lost could still be
+    // admitted, then once more; never for the whole job deadline. When every
+    // submit got a definite answer and the lookup finds no job, it was never
+    // admitted: fail now (safe to retry) instead of waiting hours.
+    const reconcileUntil = Math.min(deadline, Math.max(admissionOpenUntil, now()));
     let reconciliationPollMs = initialPollMs;
-    while (!accepted && now() < deadline) {
+    while (!accepted && now() < reconcileUntil) {
       options.extras?.onUpdate?.({
         details: {
           status: "queued",
@@ -503,13 +561,25 @@ export const submitAndWaitForManagedImageJob = async (
       accepted = await reconcileAcceptance();
       if (accepted) break;
       await sleep(
-        Math.min(reconciliationPollMs, Math.max(1, deadline - now())),
+        Math.min(reconciliationPollMs, Math.max(1, reconcileUntil - now())),
         signal,
       );
       reconciliationPollMs = Math.min(
         maxPollMs,
         Math.max(initialPollMs, reconciliationPollMs * 1.5),
       );
+    }
+    if (!accepted && now() < deadline) accepted = await reconcileAcceptance();
+    if (!accepted && lookupFoundNoJob) {
+      return finish({
+        ok: false,
+        status: "failed",
+        code: "submission_unavailable",
+        message: lastSubmitError
+          ? `Image generation is unavailable right now: ${lastSubmitError}`
+          : "Image generation is unavailable right now.",
+        reattached: operation.reattached,
+      });
     }
     const jobId = asNonEmptyString(accepted?.jobId);
     if (!jobId) {

@@ -27,32 +27,41 @@ env:
   PROFILE: ${{ inputs.profile || 'dist' }}
 
 jobs:
+  # Pushes skip macOS: Stella's darwin engines are built on the Mac, and hosted macOS runners are often
+  # unavailable ("not acquired"), which turned every push run red. Run the workflow by hand for all six.
+  # The lists are picked here because a matrix `exclude` on an include-only matrix drops every job.
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      engines: ${{ steps.pick.outputs.engines }}
+      launchers: ${{ steps.pick.outputs.launchers }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          engines='[
+            {"platform":"linux-x64","runner":"ubuntu-24.04","target":"x86_64-unknown-linux-gnu"},
+            {"platform":"linux-arm64","runner":"ubuntu-24.04-arm","target":"aarch64-unknown-linux-gnu"},
+            {"platform":"darwin-arm64","runner":"macos-15","target":"aarch64-apple-darwin"},
+            {"platform":"darwin-x64","runner":"macos-15","target":"x86_64-apple-darwin"},
+            {"platform":"win-x64","runner":"windows-2025","target":"x86_64-pc-windows-msvc","exe":".exe"},
+            {"platform":"win-arm64","runner":"windows-11-arm","target":"aarch64-pc-windows-msvc","exe":".exe"}]'
+          launchers='[{"os":"linux","runner":"ubuntu-24.04"},{"os":"windows","runner":"ubuntu-24.04"},{"os":"macos","runner":"macos-15"}]'
+          if [ "$EVENT" = push ]; then
+            engines=$(jq -c 'map(select(.runner | startswith("macos") | not))' <<<"$engines")
+            launchers=$(jq -c 'map(select(.runner | startswith("macos") | not))' <<<"$launchers")
+          fi
+          echo "engines=$(jq -c . <<<"$engines")" >> "$GITHUB_OUTPUT"
+          echo "launchers=$(jq -c . <<<"$launchers")" >> "$GITHUB_OUTPUT"
+
   engine:
     name: engine (${{ matrix.platform }})
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux-x64
-            runner: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-          - platform: linux-arm64
-            runner: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-          - platform: darwin-arm64
-            runner: macos-15
-            target: aarch64-apple-darwin
-          - platform: darwin-x64
-            runner: macos-15
-            target: x86_64-apple-darwin
-          - platform: win-x64
-            runner: windows-2025
-            target: x86_64-pc-windows-msvc
-            exe: .exe
-          - platform: win-arm64
-            runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            exe: .exe
+        include: ${{ fromJSON(needs.plan.outputs.engines) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -75,16 +84,8 @@ jobs:
           key="$temp/rune_deploy_key"
           (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$key")
           echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
-          git config --global url."ssh://git@github.com/1missthesun/rune".insteadOf "https://github.com/1missthesun/rune"
-
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-            libfontconfig-dev libxkbcommon-dev libwayland-dev libasound2-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          git config --global url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
 
       - name: Rust toolchain
         run: |
@@ -92,18 +93,35 @@ jobs:
           rustup target add ${{ matrix.target }}
           rustc --version
 
+      # Linux builds inside Ubuntu 22.04 (linux-build/build.sh) with its own cargo home and toolchain
+      # under ~/.cache/stella-linux-compat, cached here beside the target dir.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/desktop-rune/engine
-          key: ${{ matrix.target }}-${{ env.PROFILE }}
+          key: ${{ matrix.target }}-${{ env.PROFILE }}${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}
+          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '' }}
           cache-on-failure: true
 
       - name: Build
         run: |
           set -euo pipefail
           start=$(date +%s)
-          cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }}
+          if [ "$RUNNER_OS" = Linux ]; then
+            # On Ubuntu 22.04's glibc and libraries, so the engine starts on 22.04, Debian 12 and newer.
+            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
+          else
+            cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }}
+          fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
+
+      # The launcher installs only stella-engine.exe, and Windows refuses to start a program whose
+      # imports name a missing DLL: no Visual C++ redistributable, no Media Foundation (Windows N).
+      - name: Verify Windows imports
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          py=python; command -v "$py" >/dev/null || py="py -3"
+          $py ../scripts/ci/windows-imports.py "target/${{ matrix.target }}/$PROFILE/stella-engine.exe"
 
       - name: Name and measure the binary
         run: |
@@ -142,6 +160,9 @@ jobs:
   linux-launch:
     name: launch (linux-x64, headless sway + lavapipe)
     needs: engine
+    # Runs on its own platform's engine even when another platform's build failed or lost its runner;
+    # a missing engine fails the download step.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -174,7 +195,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
           echo "BUN=$RUNNER_TEMP/bun-linux-x64/bun" >> "$GITHUB_ENV"
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$RUNNER_TEMP/bun-linux-x64/bun" install --frozen-lockfile \
-            --filter ./ --filter @stella/desktop --filter @stella/desktop-ui --filter @stella/desktop-rune --filter @stella/runtime
+            --filter ./ --filter @stella/desktop --filter @stella/desktop-rune --filter @stella/runtime
 
       - name: Launch and screenshot
         env:
@@ -218,6 +239,9 @@ jobs:
         env:
           VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.json
           STELLA_RUNE_RUN: ci
+          # The home jail keeps a test copy out of a developer's own files. This runner has none, and
+          # Ubuntu 24.04's AppArmor blocks bwrap's user namespace here, so session.ts would refuse to start.
+          STELLA_VERIFY_HOME_JAIL: "0"
         working-directory: packages/desktop-rune
         run: |
           set -euo pipefail
@@ -226,9 +250,9 @@ jobs:
           run_dir="$("$BUN" scripts/session.ts dir)"
           trap '"$BUN" scripts/session.ts stop --keep-data || true; cp "$run_dir/host.log" "$out/services-host.log" 2>/dev/null || true' EXIT
           # The copy plays and records through the runner's Pulse (null sink, ci_mic = its monitor): the
-          # harness's muting and stand-in microphone protect a developer's machine, and would leave the
-          # voice loop below nothing to hear.
-          "$BUN" scripts/session.ts start --account signed-out --audible --mic real | tail -n 5
+          # harness's muting, private per-run sink and stand-in microphone protect a developer's machine,
+          # and would leave the voice loop below nothing to hear. --speakers: this runner has no speakers.
+          "$BUN" scripts/session.ts start --account signed-out --audible --mic real --speakers | tail -n 5
           audio='const a = new Audio("/sounds/message-chime.mp3"); a.volume = 0.5; const t0 = performance.now();
             const ended = new Promise((resolve, reject) => { a.onended = () => resolve(performance.now() - t0); a.onerror = () => reject(new Error(a.error?.message ?? "error")); setTimeout(() => reject(new Error("no ended in 15 s")), 15000); });
             await a.play(); const playingMs = performance.now() - t0; const endedMs = await ended;
@@ -281,6 +305,9 @@ jobs:
   windows-launch:
     name: launch (win-x64, WebView2)
     needs: engine
+    # Runs on its own platform's engine even when another platform's build failed or lost its runner;
+    # a missing engine fails the download step.
+    if: ${{ !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -305,7 +332,7 @@ jobs:
           bun=$(find "$RUNNER_TEMP/bun" -name bun.exe | head -n1)
           echo "BUN=$bun" >> "$GITHUB_ENV"
           ELECTRON_SKIP_BINARY_DOWNLOAD=1 "$bun" install --frozen-lockfile \
-            --filter ./ --filter @stella/desktop --filter @stella/desktop-ui --filter @stella/desktop-rune --filter @stella/runtime
+            --filter ./ --filter @stella/desktop --filter @stella/desktop-rune --filter @stella/runtime
 
       - name: Native helpers (meeting_capture, stella_show)
         shell: pwsh
@@ -344,9 +371,12 @@ jobs:
           jq -r '"media page (WebView2): \(.value // .error | tojson)"' "$out/media-page.json" | tee -a "$GITHUB_STEP_SUMMARY"
           ev 'const w = new electron.BrowserWindow({ width: 640, height: 420, show: true }); await w.loadURL("https://example.com/"); await new Promise((r) => setTimeout(r, 1500));
             const r = await w.webContents.executeJavaScript(`({ title: document.title, rtc: typeof RTCPeerConnection, secure: isSecureContext })`); return r;' web-window | tee "$out/web-window.json"
-          ev 'const w = new electron.BrowserWindow({ width: 440, height: 560, show: false }); await w.loadURL("https://example.com/");
+          # A WebView's loadURL settles when the URL commits, before the page arrives; "page-loaded" is the page itself.
+          ev 'const w = new electron.BrowserWindow({ width: 440, height: 560, show: false });
+            const loaded = new Promise((r) => { w.webContents.once("page-loaded", () => r(true)); setTimeout(() => r(false), 20000); });
+            await w.loadURL("https://example.com/"); const pageLoaded = await loaded;
             const page = await Promise.race([w.webContents.executeJavaScript(`({ title: document.title, w: innerWidth, h: innerHeight })`), new Promise((r) => setTimeout(() => r("no answer in 20 s"), 20000))]);
-            const r = { page, visible: w.isVisible() }; w.close(); return r;' hidden-window | tee "$out/hidden-window.json"
+            const r = { page, pageLoaded, visible: w.isVisible() }; w.close(); return r;' hidden-window | tee "$out/hidden-window.json"
           jq -r '"hidden window (WebView2): \(.value // .error | tojson)"' "$out/hidden-window.json" | tee -a "$GITHUB_STEP_SUMMARY"
           diag='const m = stella.host.media; const use = m.use().then((release) => { release(); return "ready"; }, (e) => String(e?.message ?? e));
             await new Promise((r) => setTimeout(r, 8000));
@@ -378,16 +408,11 @@ jobs:
 
   launchers:
     name: launcher compiles (${{ matrix.os }})
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: linux
-            runner: ubuntu-24.04
-          - os: windows
-            runner: ubuntu-24.04
-          - os: macos
-            runner: macos-15
+        include: ${{ fromJSON(needs.plan.outputs.launchers) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -397,13 +422,16 @@ jobs:
           sparse-checkout: |
             launcher
             packages/desktop/build
+            packages/desktop-rune/engine/linux-build
 
+      # Built inside Ubuntu 22.04 like the published launcher (linux-build/build.sh), so this artifact
+      # starts on 22.04 and Debian 12 too; the 24.04 host only needs GTK to run --help.
       - name: Linux
         if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libssl-dev libsecret-1-dev
-          launcher/linux/build.sh
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libsecret-1-0
+          packages/desktop-rune/engine/linux-build/build.sh launcher
           launcher/linux/build/stella-launcher --help | grep -- --engine
 
       - name: Windows (MinGW-w64)

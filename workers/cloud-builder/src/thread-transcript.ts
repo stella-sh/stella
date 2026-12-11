@@ -46,44 +46,16 @@ export const THREAD_TRANSCRIPT_DDL = [
 ] as const;
 
 const cryptos = new WeakMap<SqlStorage, JournalCrypto | null>();
+const pendingKeks = new WeakMap<SqlStorage, OwnerKeks | null>();
 
-const indexFor = (sql: SqlStorage): TranscriptSearchIndex => {
-  const crypto = cryptos.get(sql) ?? null;
-  return new TranscriptSearchIndex(
-    sql,
-    THREAD_SEARCH_TABLE,
-    crypto
-      ? {
-          indexedText: (text) =>
-            historyTokens(text)
-              .map((token) => crypto.searchToken(token))
-              .join(" "),
-          encryptSideText: (text) => crypto.encryptText(text),
-        }
-      : null,
-  );
-};
-
-const encode = (sql: SqlStorage, payloadJson: string): string =>
-  cryptos.get(sql)?.encryptText(payloadJson) ?? payloadJson;
-
-const decode = (sql: SqlStorage, stored: string): string => {
-  if (!isEncryptedJournalValue(stored)) return stored;
-  const crypto = cryptos.get(sql);
-  if (!crypto) throw new ThreadTranscriptError("Thread encryption key unavailable.");
-  return crypto.decryptText(stored);
-};
-
-export const configureThreadTranscriptCrypto = (
-  sql: SqlStorage,
-  keks: OwnerKeks | null,
-): void => {
+const initCrypto = (sql: SqlStorage): void => {
   if (cryptos.has(sql)) return;
+  const keks = pendingKeks.get(sql) ?? null;
+  pendingKeks.delete(sql);
   if (!keks) {
     cryptos.set(sql, null);
     return;
   }
-  ensureThreadTranscriptSchema(sql, true);
   const existing = sql
     .exec<{ wrapped_dek: string; migrated: number }>(
       `SELECT wrapped_dek, migrated FROM thread_crypto WHERE id = 1`,
@@ -118,9 +90,8 @@ export const configureThreadTranscriptCrypto = (
       .exec<{ wrapped_dek: string }>(
         `SELECT wrapped_dek FROM thread_crypto WHERE id = 1`,
       )
-      .one().wrapped_dek;
-    crypto = JournalCrypto.fromWrappedDek(keks, stored);
-    migrated = false;
+      .toArray()[0];
+    crypto = stored ? JournalCrypto.fromWrappedDek(keks, stored.wrapped_dek) : null;
   }
   cryptos.set(sql, crypto);
   if (!crypto || migrated) return;
@@ -168,6 +139,41 @@ export const configureThreadTranscriptCrypto = (
   sql.exec(`UPDATE thread_crypto SET migrated = 1 WHERE id = 1`);
 };
 
+export const configureThreadTranscriptCrypto = (
+  sql: SqlStorage,
+  keks: OwnerKeks | null,
+): void => {
+  if (cryptos.has(sql)) return;
+  pendingKeks.set(sql, keks);
+};
+
+const indexFor = (sql: SqlStorage): TranscriptSearchIndex => {
+  const crypto = cryptos.get(sql) ?? null;
+  return new TranscriptSearchIndex(
+    sql,
+    THREAD_SEARCH_TABLE,
+    crypto
+      ? {
+          indexedText: (text) =>
+            historyTokens(text)
+              .map((token) => crypto.searchToken(token))
+              .join(" "),
+          encryptSideText: (text) => crypto.encryptText(text),
+        }
+      : null,
+  );
+};
+
+const encode = (sql: SqlStorage, payloadJson: string): string =>
+  cryptos.get(sql)?.encryptText(payloadJson) ?? payloadJson;
+
+const decode = (sql: SqlStorage, stored: string): string => {
+  if (!isEncryptedJournalValue(stored)) return stored;
+  const crypto = cryptos.get(sql);
+  if (!crypto) throw new ThreadTranscriptError("Thread encryption key unavailable.");
+  return crypto.decryptText(stored);
+};
+
 export type ThreadTranscriptRole = AgentHistoryRow["role"];
 
 export type ThreadMessageInput = Readonly<{
@@ -198,9 +204,13 @@ export const ensureThreadTranscriptSchema = (
   sql: SqlStorage,
   skipBackfill = false,
 ): void => {
-  if (provisioned.has(sql)) return;
+  if (provisioned.has(sql)) {
+    initCrypto(sql);
+    return;
+  }
   for (const statement of THREAD_TRANSCRIPT_DDL) sql.exec(statement);
   provisioned.add(sql);
+  initCrypto(sql);
   if (skipBackfill) return;
   const index = indexFor(sql);
   const stored = sql
@@ -457,4 +467,5 @@ export const purgeThreadTranscript = (sql: SqlStorage): void => {
   sql.exec(`DROP TABLE IF EXISTS thread_crypto`);
   provisioned.delete(sql);
   cryptos.delete(sql);
+  pendingKeks.delete(sql);
 };

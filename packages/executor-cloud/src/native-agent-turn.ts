@@ -6,6 +6,7 @@ import { markTurnStep } from "./turn-timing.js";
 import * as Effect from "effect/Effect";
 import {
   chmod,
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -31,6 +32,7 @@ import {
   isCloudClaudeAccountKey,
 } from "@stella/contracts/cloud-native-state";
 import { isClaudeSessionId } from "@stella/contracts/backend/claude-sessions";
+import { CLAUDE_CODE_ORCHESTRATOR_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
 import {
   cloudClaudeLoginEndedText,
   isClaudeLoginFailureText,
@@ -55,6 +57,7 @@ import {
   backgroundTaskListOf,
   buildClaudeCodeInterruptRequest,
   CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW,
+  CLAUDE_CODE_LONG_RUN_ENV,
   claudeCodeNativeToolMatcher,
   ClaudeCodeCompactionLoopError,
   claudeCodeSubscriptionLimitOf,
@@ -62,7 +65,7 @@ import {
   isClaudeCodeApiErrorMessage,
   isClaudeCodeVisibleOutputNudge,
   isRejectedThinkingSignatureError,
-  MAX_COMPACTIONS_PER_TURN,
+  MAX_STALLED_COMPACTIONS,
 } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { resolveExternalCliPath } from "@stella/node-shared/integrations/external-cli-resolution.js";
 import { prepareCloudClaudeCli } from "./claude-cli.js";
@@ -91,16 +94,22 @@ import { pruneAgentHistory } from "./prune-history.js";
 import { createNativeTranscript } from "./native-transcript.js";
 import { claudeCodeTranscript } from "@stella/runtime/kernel/integrations/claude-code-transcript.js";
 import { CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS } from "@stella/runtime/kernel/integrations/claude-code-mcp-timeouts.js";
+import { CLAUDE_CODE_GUARDED_SHELL_TOOLS } from "@stella/runtime/kernel/integrations/claude-code-output-redaction.js";
 import {
   assertFreshNativeState,
   assertNativeState,
   sealNativeState,
   type NativeStateAttestation,
 } from "./native-state-integrity.js";
-import type { AgentInbox } from "./agent-inbox.js";
+import type { AgentInbox, InboxMessage } from "./agent-inbox.js";
 import type { CloudAgentHandoff } from "./cloud-agent-handoff.js";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
-import { claudeKeeperSocketPath, type ClaudeKeeperClient } from "./claude-keeper-client.js";
+import { wrapSystemReminder } from "@stella/contracts/system-reminders";
+import {
+  claudeKeeperPrewarmMarkerPath,
+  claudeKeeperSocketPath,
+  type ClaudeKeeperClient,
+} from "./claude-keeper-client.js";
 import type { ClaudeKeeperState } from "./claude-keeper-protocol.js";
 import type { ClaudeCodeToolMcpHost } from "@stella/runtime/kernel/integrations/claude-code-tool-mcp-host.js";
 import { NATIVE_STATE_ATTESTATION_FILE } from "./native-state-integrity.js";
@@ -136,7 +145,7 @@ type KeptClaude = {
 };
 
 export type CloudClaudeKeeperInput = {
-  client: ClaudeKeeperClient;
+  client: ClaudeKeeperClient | Promise<ClaudeKeeperClient | undefined>;
   toolCatalogHash: string;
 };
 
@@ -277,7 +286,7 @@ export const assertNativeHistoryParity = async (args: {
   });
 };
 
-const deterministicUuid = (value: string): string => {
+export const deterministicUuid = (value: string): string => {
   const bytes = Buffer.from(
     createHash("sha256").update(value).digest().subarray(0, 16),
   );
@@ -314,7 +323,7 @@ const credentialsIdentity = async (accountDirectory: string): Promise<string> =>
     .update(await readFile(path.join(accountDirectory, ".credentials.json")))
     .digest("hex");
 
-const foldersIdentity = async (
+export const foldersIdentity = async (
   accountDirectory: string,
   stateRoot: string,
 ): Promise<string> => {
@@ -322,7 +331,7 @@ const foldersIdentity = async (
   return `${account.dev}:${account.ino}|${state.dev}:${state.ino}`;
 };
 
-const stateFilesIdentity = async (root: string): Promise<string> => {
+export const stateFilesIdentity = async (root: string): Promise<string> => {
   const parts: string[] = [];
   const walk = async (directory: string, relative: string): Promise<void> => {
     const entries = await readdir(directory, { withFileTypes: true });
@@ -342,6 +351,76 @@ const stateFilesIdentity = async (root: string): Promise<string> => {
   return createHash("sha256").update(parts.sort().join("\n")).digest("hex");
 };
 
+export type ClaudeKeeperPrewarmMarker = {
+  threadId: string;
+  files: string;
+  folders: string;
+  createdAt: number;
+};
+
+const clearDirectoryContents = async (directory: string): Promise<void> => {
+  const entries = await readdir(directory).catch(() => [] as string[]);
+  await Promise.all(
+    entries.map((entry) =>
+      rm(path.join(directory, entry), { recursive: true, force: true }),
+    ),
+  );
+};
+
+const consumePrewarmedStateRoot = async (
+  threadId: string,
+  stateRoot: string,
+  allowReuse: boolean,
+): Promise<string | undefined> => {
+  const markerPath = claudeKeeperPrewarmMarkerPath(threadId);
+  const raw = await readFile(markerPath, "utf8").catch(() => null);
+  if (!raw) return undefined;
+  await rm(markerPath, { force: true }).catch(() => undefined);
+  let marker: Partial<ClaudeKeeperPrewarmMarker>;
+  try {
+    marker = JSON.parse(raw) as Partial<ClaudeKeeperPrewarmMarker>;
+  } catch {
+    return undefined;
+  }
+  if (
+    marker.threadId !== threadId ||
+    typeof marker.files !== "string" ||
+    !marker.files
+  ) {
+    return undefined;
+  }
+  const info = await lstat(stateRoot).catch(() => null);
+  if (
+    !info ||
+    info.isSymbolicLink() ||
+    !info.isDirectory() ||
+    info.uid !== 0 ||
+    info.gid !== 0 ||
+    (info.mode & 0o777) !== 0o700
+  ) {
+    return undefined;
+  }
+  const entries = await readdir(stateRoot).catch(() => null);
+  if (
+    !entries ||
+    entries.some(
+      (name) =>
+        name === NATIVE_SESSION_MARKER ||
+        name === NATIVE_STATE_ATTESTATION_FILE ||
+        name === "projects",
+    )
+  ) {
+    return undefined;
+  }
+  const currentFiles = await stateFilesIdentity(stateRoot).catch(() => null);
+  if (currentFiles !== marker.files) return undefined;
+  if (!allowReuse) {
+    await clearDirectoryContents(stateRoot);
+    return undefined;
+  }
+  return marker.files;
+};
+
 const sealedStateMac = async (stateRoot: string): Promise<string | undefined> => {
   const raw = await readFile(
     path.join(stateRoot, NATIVE_STATE_ATTESTATION_FILE),
@@ -355,7 +434,7 @@ const sealedStateMac = async (stateRoot: string): Promise<string | undefined> =>
   }
 };
 
-const stringEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>
+export const stringEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>
   Object.fromEntries(
     Object.entries(env)
       .filter((entry): entry is [string, string] => typeof entry[1] === "string")
@@ -516,13 +595,14 @@ export const cloudClaudeRoleProfile = (args: {
         includePartialMessages: true,
         nativeTools: args.nativeTools ?? [],
         mcpToolTimeoutMs: CLOUD_ORCHESTRATOR_MCP_TOOL_TIMEOUT_MS,
+        autoCompactWindowTokens: CLAUDE_CODE_ORCHESTRATOR_AUTO_COMPACT_WINDOW,
       }
     : {
         role: "agent",
         sessionKey: `stella-cloud:claude:${args.threadId}`,
         agentType: "general",
         cwd: WORLD_ROOT,
-        includePartialMessages: false,
+        includePartialMessages: true,
         nativeTools: args.nativeTools ?? [],
         autoCompactWindowTokens: CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW,
       };
@@ -575,6 +655,7 @@ export const buildClaudeChildEnv = (options: {
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
     ENABLE_CLAUDEAI_MCP_SERVERS: "false",
     [CLAUDE_CODE_PLAIN_TOOL_NAMES_ENV]: "1",
+    ...CLAUDE_CODE_LONG_RUN_ENV,
   };
   delete childEnv.ANTHROPIC_BASE_URL;
   delete childEnv.ANTHROPIC_API_KEY;
@@ -583,6 +664,16 @@ export const buildClaudeChildEnv = (options: {
   delete childEnv.CLAUDE_CODE_OAUTH_TOKEN;
   delete childEnv.STELLA_TURN_TOKEN;
   delete childEnv.STELLA_CODEX_TURN_TOKEN;
+  // Strip transient shell-added variables so keeper keys match across exec/startProcess launches.
+  delete childEnv.SHLVL;
+  delete childEnv._;
+  delete childEnv.OLDPWD;
+  delete childEnv.PWD;
+  delete childEnv.PPID;
+  delete childEnv.BASH_EXECUTION_STRING;
+  delete childEnv.RANDOM;
+  delete childEnv.LINENO;
+  delete childEnv.FUNCNAME;
   // `unset` is Claude Code's supported "send no output_config.effort" value.
   delete childEnv.CLAUDE_CODE_EFFORT_LEVEL;
   if (options.reasoningEffort === "none") {
@@ -643,6 +734,22 @@ export const buildCloudClaudeTakeoverArgs = (options: {
     ...(options.postToolUseHookCommand && (options.nativeTools ?? []).length > 0
       ? {
           hooks: {
+            ...((options.nativeTools ?? []).includes(CLAUDE_CODE_GUARDED_SHELL_TOOLS)
+              ? {
+                  PreToolUse: [
+                    {
+                      matcher: CLAUDE_CODE_GUARDED_SHELL_TOOLS,
+                      hooks: [
+                        {
+                          type: "command",
+                          command: options.postToolUseHookCommand,
+                          timeout: 15,
+                        },
+                      ],
+                    },
+                  ],
+                }
+              : {}),
             PostToolUse: [
               {
                 matcher: claudeCodeNativeToolMatcher(options.stellaToolNames),
@@ -754,8 +861,11 @@ export const runCloudClaude = async (options: {
   keeper?: CloudClaudeKeeperInput & {
     reusable: boolean;
     sealedMac?: string;
+    prewarmedFiles?: string;
     threadId: string;
   };
+  beforePrompt?: () => Promise<string | undefined>;
+  onPromptSent?: (sent: string) => void;
   handoff?: CloudAgentHandoff;
   freshSessionId?: string;
 }): Promise<NativeCliTurnResult> => {
@@ -786,13 +896,17 @@ export const runCloudClaude = async (options: {
   );
   const resume = marked !== undefined && options.freshSessionId === undefined;
   const quietReplyPath = path.join(stateRoot, QUIET_REPLY_MARKER);
-  const resumeAt = resume && (await claudeCliResumesAtMessage())
+  const quietReplyAt = resume
     ? await readFile(quietReplyPath, "utf8").then(
         (text) => text.trim() || undefined,
         () => undefined,
       )
     : undefined;
-  await rm(quietReplyPath, { force: true });
+  const resumeAt =
+    quietReplyAt && (await claudeCliResumesAtMessage())
+      ? quietReplyAt
+      : undefined;
+  if (quietReplyAt !== undefined) await rm(quietReplyPath, { force: true });
   const sessionId =
     options.freshSessionId ??
     (marked && isClaudeSessionId(marked)
@@ -848,26 +962,14 @@ export const runCloudClaude = async (options: {
     threadKey: profile.sessionKey,
     fresh: !(options.keeper && inbox),
   }).catch((error: unknown) => (error instanceof Error ? error.message : String(error)));
-  const escaped =
-    typeof sandbox === "string"
-      ? `FAIL prepare: ${sandbox}`
-      : await probeClaudeSandbox(sandbox, {
-          hookScript,
-          runtime: process.execPath,
-        });
-  if (escaped || typeof sandbox === "string") {
-    console.error(`claude sandbox probe failed: ${(escaped ?? "").slice(0, 2_000)}`);
-    const failed = (escaped ?? "")
-      .split("\n")
-      .filter((line) => line.startsWith("FAIL "))
-      .map((line) => line.slice(5));
-    for (const check of failed.length > 0 ? failed : [`error ${escaped}`]) {
-      markTurnStep(
-        `claudeSandboxFailed${check
-          .split(/[^A-Za-z]+/u)
-          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-          .join("")}`.slice(0, 64),
-      );
+  markTurnStep("claudeSandboxPrepared");
+  if (typeof sandbox === "string") {
+    console.error(`claude sandbox prepare failed: ${sandbox.slice(0, 2_000)}`);
+    markTurnStep("claudeSandboxFailedPrepare");
+    if (options.keeper) {
+      await Promise.resolve(options.keeper.client)
+        .then((client) => client?.close())
+        .catch(() => undefined);
     }
     return {
       finalText: "",
@@ -878,70 +980,178 @@ export const runCloudClaude = async (options: {
       steered: [],
     };
   }
-  markTurnStep("claudeSandboxProven");
   const launchOf = (args: string[]) =>
     sandboxedClaudeLaunch(sandbox, claudeCommand, args);
+  const env = stringEnv(childEnv);
+  const resolvedKeeperClient =
+    options.keeper && inbox
+      ? await Promise.resolve(options.keeper.client).catch(() => undefined)
+      : undefined;
+  if (options.keeper && inbox) markTurnStep("claudeKeeperReady");
   let keeper: ClaudeKeeperClient | undefined;
   let keeperReused = false;
-  if (options.keeper && inbox) {
-    const env = stringEnv(childEnv);
+  let keeperKey: string | undefined;
+  let keeperState: ClaudeKeeperState | null = null;
+  if (options.keeper && inbox && resolvedKeeperClient) {
     const keyParts = {
       threadId: options.keeper.threadId,
       command: realpathSync(claudeCommand),
-      account: options.claudeAccount,
+      account: options.claudeAccount.key,
       toolCatalogHash: options.keeper.toolCatalogHash,
       args: argsFor(false),
       env,
       cwd: profile.cwd,
     };
-    const key = createHash("sha256")
+    keeperKey = createHash("sha256")
       .update(JSON.stringify(keyParts))
       .digest("hex");
-    await markChangedKeeperKeyParts(options.keeper.threadId, keyParts);
-    const state: ClaudeKeeperState | null = options.keeper.sealedMac
-      ? {
-          mac: options.keeper.sealedMac,
-          credentials: await credentialsIdentity(accountDirectory),
-          files: await stateFilesIdentity(stateRoot),
-          folders: await foldersIdentity(accountDirectory, stateRoot),
+    if (options.keeper.sealedMac) {
+      const [credentials, files, folders] = await Promise.all([
+        credentialsIdentity(accountDirectory),
+        stateFilesIdentity(stateRoot),
+        foldersIdentity(accountDirectory, stateRoot),
+        markChangedKeeperKeyParts(options.keeper.threadId, keyParts),
+      ]);
+      keeperState =
+        credentials && files && folders
+          ? { mac: options.keeper.sealedMac, credentials, files, folders }
+          : null;
+    } else if (options.keeper.prewarmedFiles) {
+      const [folders] = await Promise.all([
+        foldersIdentity(accountDirectory, stateRoot),
+        markChangedKeeperKeyParts(options.keeper.threadId, keyParts),
+      ]);
+      keeperState = folders
+        ? {
+            mac: "",
+            credentials: "",
+            files: options.keeper.prewarmedFiles,
+            folders,
+            prewarmed: true,
+          }
+        : null;
+    } else {
+      await markChangedKeeperKeyParts(options.keeper.threadId, keyParts);
+      keeperState = null;
+    }
+    if (options.keeper.reusable && keeperState) {
+      try {
+        const reused = await resolvedKeeperClient.attach({
+          t: "attach",
+          key: keeperKey,
+          reusable: true,
+          state: keeperState,
+        });
+        if (reused.reused) {
+          keeper = resolvedKeeperClient;
+          keeperReused = true;
+          markTurnStep("claudeReused");
+          if (reused.prewarmed) markTurnStep("claudePrewarmReused");
+        } else {
+          if (reused.fresh !== "none") {
+            markTurnStep(
+              `claudeFresh${reused.fresh[0]!.toUpperCase()}${reused.fresh.slice(1)}`,
+            );
+          }
+          for (const part of reused.differs ?? []) {
+            markTurnStep(`claudeStateDiffers${part[0]!.toUpperCase()}${part.slice(1)}`);
+          }
         }
-      : null;
-    try {
-      const attached = await options.keeper.client.attach({
-        t: "attach",
-        key,
-        reusable: options.keeper.reusable,
-        state,
-        spawn: {
-          ...launchOf(argsFor(resume)),
-          env,
-          cwd: profile.cwd,
-        },
-      });
-      keeper = options.keeper.client;
-      keeperReused = attached.reused;
-      markTurnStep(attached.reused ? "claudeReused" : "claudeSpawned");
-      if (attached.fresh !== "none") {
+      } catch (error) {
+        console.error(
+          `claude keeper reuse probe failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        markTurnStep("claudeKeeperFailed");
+      }
+    }
+  }
+  if (!keeperReused && options.keeper?.prewarmedFiles) {
+    await clearDirectoryContents(stateRoot);
+  }
+  if (!keeperReused) {
+    const escaped = await probeClaudeSandbox(sandbox, {
+      hookScript,
+      runtime: process.execPath,
+    });
+    if (escaped) {
+      console.error(`claude sandbox probe failed: ${escaped.slice(0, 2_000)}`);
+      const failed = escaped
+        .split("\n")
+        .filter((line) => line.startsWith("FAIL "))
+        .map((line) => line.slice(5));
+      for (const check of failed.length > 0 ? failed : [`error ${escaped}`]) {
         markTurnStep(
-          `claudeFresh${attached.fresh[0]!.toUpperCase()}${attached.fresh.slice(1)}`,
+          `claudeSandboxFailed${check
+            .split(/[^A-Za-z]+/u)
+            .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+            .join("")}`.slice(0, 64),
         );
       }
-      for (const part of attached.differs ?? []) {
-        markTurnStep(`claudeStateDiffers${part[0]!.toUpperCase()}${part.slice(1)}`);
+      resolvedKeeperClient?.close();
+      return {
+        finalText: "",
+        error:
+          "Stella couldn't start Claude Code in its sandbox, so it stopped before answering. Try again.",
+        usage: { inputTokens: 0, outputTokens: 0, llmCalls: 0 },
+        sessionId: "",
+        steered: [],
+      };
+    }
+    markTurnStep("claudeSandboxProven");
+    if (options.keeper && inbox && resolvedKeeperClient && keeperKey) {
+      try {
+        const attached = await resolvedKeeperClient.attach({
+          t: "attach",
+          key: keeperKey,
+          reusable: options.keeper.reusable,
+          state: keeperState,
+          spawn: {
+            ...launchOf(argsFor(resume)),
+            env,
+            cwd: profile.cwd,
+          },
+        });
+        keeper = resolvedKeeperClient;
+        keeperReused = attached.reused;
+        markTurnStep(attached.reused ? "claudeReused" : "claudeSpawned");
+        if (attached.fresh !== "none") {
+          markTurnStep(
+            `claudeFresh${attached.fresh[0]!.toUpperCase()}${attached.fresh.slice(1)}`,
+          );
+        }
+        for (const part of attached.differs ?? []) {
+          markTurnStep(`claudeStateDiffers${part[0]!.toUpperCase()}${part.slice(1)}`);
+        }
+      } catch (error) {
+        console.error(
+          `claude keeper attach failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        markTurnStep("claudeKeeperFailed");
       }
-    } catch (error) {
-      console.error(
-        `claude keeper attach failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      markTurnStep("claudeKeeperFailed");
     }
   }
   let kept: KeptClaude | undefined;
   let handedOn = false;
   let stdin: { write(data: string): void; end(): void } | undefined;
+  const stellaToolNames = new Set(options.toolHost.claudeToolNames);
   const toolChannel = options.toolHost.openControlChannel(
     (line) => stdin?.write(`${line}\n`),
-    { listed: keeperReused },
+    {
+      listed: keeperReused,
+      onPreToolUse: ({ toolName }) => {
+        markTurnStep("claudeFirstToolStart");
+        if (
+          toolName &&
+          !toolName.startsWith("mcp__") &&
+          !stellaToolNames.has(toolName)
+        ) {
+          markTurnStep("claudeFirstNativeToolStart");
+        }
+        if (toolName === "Bash") {
+          markTurnStep("claudeFirstShellStart");
+        }
+      },
+    },
   );
   // The turn's prompt carries a uuid the CLI replays (--replay-user-messages)
   // when it takes it up. Before that, a resumed or picked-up CLI can run a
@@ -955,7 +1165,7 @@ export const runCloudClaude = async (options: {
   try {
     const args = argsFor(resume);
     let inputEnded = false;
-    const injected = new Map<string, string>();
+    const injected = new Map<string, InboxMessage>();
     const steered: string[] = [];
     let inputWork: Promise<void> = Promise.resolve();
     const serialInput = (work: () => Promise<void>): Promise<void> => {
@@ -966,11 +1176,11 @@ export const runCloudClaude = async (options: {
       });
       return inputWork;
     };
-    const writeMessages = (texts: string[]): void => {
-      for (const text of texts) {
+    const writeMessages = (messages: InboxMessage[]): void => {
+      for (const message of messages) {
         const uuid = crypto.randomUUID();
-        injected.set(uuid, text);
-        stdin?.write(`${streamJsonUserMessage(sessionId, text, uuid)}\n`);
+        injected.set(uuid, message);
+        stdin?.write(`${streamJsonUserMessage(sessionId, message.text, uuid)}\n`);
       }
     };
     const endInput = (): void => {
@@ -992,7 +1202,7 @@ export const runCloudClaude = async (options: {
         }
         markTurnStep("claudeQuietNudged");
         await inbox.reopen();
-        writeMessages([nudge]);
+        writeMessages([{ text: nudge }]);
         return;
       }
       await inbox.reopen();
@@ -1011,7 +1221,7 @@ export const runCloudClaude = async (options: {
           const nudge = await options.quietEnd?.nudge(true);
           if (nudge) {
             markTurnStep("claudeQuietNudged");
-            writeMessages([nudge]);
+            writeMessages([{ text: nudge }]);
             return;
           }
           if (holdForBackground()) return;
@@ -1039,7 +1249,7 @@ export const runCloudClaude = async (options: {
     let llmCalls = 0;
     let initialized = resume;
     let compacting = false;
-    let compactions = 0;
+    let stalledCompactions = 0;
     let quieted: Error | undefined;
     let lastEntryUuid: string | undefined;
     let quietResumeAt: string | undefined;
@@ -1062,16 +1272,45 @@ export const runCloudClaude = async (options: {
     // with it then opens a query that began before Stella's server was
     // connected, so it has none of Stella's tools.
     const sendPromptOnceListed = (): void => {
-      const send = () => {
+      const send = (extraContext?: string) => {
         if (promptSent || inputEnded || cancellation.aborted) return;
         promptSent = true;
+        const promptText = extraContext?.trim()
+          ? `${wrapSystemReminder(extraContext.trim())}\n\n${options.inputPrompt}`
+          : options.inputPrompt;
+        options.onPromptSent?.(promptText);
         stdin?.write(
-          `${streamJsonUserMessage(sessionId, options.inputPrompt, promptUuid)}\n`,
+          `${streamJsonUserMessage(sessionId, promptText, promptUuid)}\n`,
         );
         markTurnStep("claudePromptSent");
       };
+      const sendAfterBeforePrompt = () => {
+        if (!options.beforePrompt) {
+          send();
+          return;
+        }
+        toolsWait = Effect.runFork(
+          Effect.tryPromise({
+            try: () => options.beforePrompt!(),
+            catch: (failure) => failure,
+          }).pipe(
+            Effect.match({
+              onSuccess: (extraContext) => send(extraContext),
+              onFailure: (failure) => {
+                if (cancellation.aborted) return;
+                const message =
+                  failure instanceof Error ? failure.message : String(failure);
+                error = message;
+                cancellation.abort(
+                  failure instanceof Error ? failure : new Error(message),
+                );
+              },
+            }),
+          ),
+        );
+      };
       if (toolChannel.listed() || options.toolHost.claudeToolNames.length === 0) {
-        send();
+        sendAfterBeforePrompt();
         return;
       }
       toolsWait = Effect.runFork(
@@ -1084,7 +1323,10 @@ export const runCloudClaude = async (options: {
           catch: (failure) => failure,
         }).pipe(
           Effect.match({
-            onSuccess: send,
+            onSuccess: () => {
+              markTurnStep("claudeToolsListed");
+              sendAfterBeforePrompt();
+            },
             onFailure: () => {
               if (cancellation.aborted) return;
               markTurnStep("claudeToolsNotListed");
@@ -1143,7 +1385,6 @@ export const runCloudClaude = async (options: {
     };
     const onJson = (event: ClaudeStreamJsonEvent): void => {
         if (toolChannel.handle(event)) {
-          if (toolChannel.listed()) markTurnStep("claudeToolsListed");
           return;
         }
         options.onStreamEvent?.(event);
@@ -1189,6 +1430,26 @@ export const runCloudClaude = async (options: {
           }
           return;
         }
+        if (type === "stream_event" && promptSent) {
+          const source =
+            event.event && typeof event.event === "object"
+              ? (event.event as Record<string, unknown>)
+              : undefined;
+          if (source?.type === "message_start") {
+            markTurnStep("claudeFirstMessageStart");
+          } else if (source?.type === "content_block_start") {
+            markTurnStep("claudeFirstModelToken");
+            const block =
+              source.content_block && typeof source.content_block === "object"
+                ? (source.content_block as Record<string, unknown>)
+                : undefined;
+            if (block?.type === "tool_use") {
+              markTurnStep("claudeFirstToolUseStart");
+            }
+          } else if (source?.type === "content_block_delta") {
+            markTurnStep("claudeFirstModelToken");
+          }
+        }
         if (type === "user") {
           if (
             !promptReplayed &&
@@ -1200,13 +1461,29 @@ export const runCloudClaude = async (options: {
             judgeInit();
             return;
           }
-          const text =
+          if (event.isReplay !== true) {
+            const content = (event.message as { content?: unknown } | undefined)?.content;
+            if (
+              Array.isArray(content) &&
+              content.some(
+                (block) =>
+                  block &&
+                  typeof block === "object" &&
+                  (block as { type?: unknown }).type === "tool_result",
+              )
+            ) {
+              markTurnStep("claudeFirstToolResult");
+            }
+          }
+          const message =
             event.isReplay === true && typeof event.uuid === "string"
               ? injected.get(event.uuid)
               : undefined;
-          if (text !== undefined) {
+          if (message !== undefined) {
             injected.delete(event.uuid as string);
-            if (!options.handoff?.isNudge(text)) steered.push(text);
+            // Replayed: the CLI took it into this session, so the owner can stop holding it for this attempt.
+            if (message.messageId) inbox?.admit?.(message);
+            if (!options.handoff?.isNudge(message.text)) steered.push(message.text);
           }
           if (options.handoff?.pending() && !handoffInterrupted && event.isReplay !== true) {
             handoffInterrupted = true;
@@ -1219,9 +1496,9 @@ export const runCloudClaude = async (options: {
         if (status) {
           if (status.state === "compacting" && !compacting) {
             compacting = true;
-            compactions += 1;
+            stalledCompactions += 1;
             if (
-              compactions > MAX_COMPACTIONS_PER_TURN &&
+              stalledCompactions > MAX_STALLED_COMPACTIONS &&
               !cancellation.aborted
             ) {
               const loop = new ClaudeCodeCompactionLoopError();
@@ -1239,7 +1516,20 @@ export const runCloudClaude = async (options: {
           return;
         }
         if (type === "assistant") {
+          if (event.parent_tool_use_id == null) stalledCompactions = 0;
           markTurnStep("claudeFirstAssistant");
+          const content = (event.message as { content?: unknown } | undefined)?.content;
+          if (
+            Array.isArray(content) &&
+            content.some(
+              (block) =>
+                block &&
+                typeof block === "object" &&
+                (block as { type?: unknown }).type === "tool_use",
+            )
+          ) {
+            markTurnStep("claudeFirstToolUse");
+          }
           llmCalls += 1;
           if (options.handoff && event.parent_tool_use_id == null) {
             const usage = (event.message as { usage?: Record<string, unknown> } | undefined)?.usage ?? {};
@@ -1253,7 +1543,7 @@ export const runCloudClaude = async (options: {
             if (nudge) {
               markTurnStep("claudeHandoffNudged");
               void serialInput(async () => {
-                if (!inputEnded && promptSent) writeMessages([nudge]);
+                if (!inputEnded && promptSent) writeMessages([{ text: nudge }]);
               });
             }
           }
@@ -1605,6 +1895,8 @@ export const runNativeAgentTurn = async (
 const runNativeAgentTurnSignedIn = async (options: {
   profile: CloudClaudeRoleProfile;
   prompt: string;
+  /** This turn's observations (drive files, online computers): sent with the prompt, never in the system prompt. */
+  turnContext?: string;
   systemPrompt: string;
   execution: Extract<CloudExecutionSelection, { engine: "anthropic" }>;
   claudeAccount: CloudClaudeAccountInput;
@@ -1625,6 +1917,7 @@ const runNativeAgentTurnSignedIn = async (options: {
   quietEnd?: CloudClaudeQuietEnd;
   quiet?: boolean;
   keeper?: CloudClaudeKeeperInput;
+  beforePrompt?: () => Promise<string | undefined>;
   handoff?: { controller: CloudAgentHandoff; task?: string; turn(): readonly string[] };
 }): Promise<NativeAgentTurnResult> => {
   const toolHost = options.claudeToolHost;
@@ -1645,7 +1938,9 @@ const runNativeAgentTurnSignedIn = async (options: {
     );
   }
   await prepareCloudClaudeCli();
-  let inputPrompt = options.prompt;
+  const withContext = (text: string): string =>
+    options.turnContext ? `${wrapSystemReminder(options.turnContext)}\n\n${text}` : text;
+  let inputPrompt = withContext(options.prompt);
   const adopted =
     !options.fresh && options.recoveryHistory === undefined && options.adoptedSession
       ? await adoptSyncedSession({
@@ -1671,7 +1966,21 @@ const runNativeAgentTurnSignedIn = async (options: {
     await rm(stateRoot, { recursive: true, force: true });
   }
   let writtenSession: string | undefined;
-  if (!adopted && options.fresh) {
+  const canReusePrewarmed = Boolean(
+    options.keeper &&
+      !adopted &&
+      !options.fresh &&
+      options.authoritativeHistoryCursor === EMPTY_NATIVE_HISTORY_CURSOR &&
+      (recoveryHistory === undefined || recoveryHistory.length === 0),
+  );
+  const prewarmedFiles = await consumePrewarmedStateRoot(
+    options.threadId,
+    stateRoot,
+    canReusePrewarmed,
+  );
+  if (prewarmedFiles) {
+    // Verified root-owned untouched prewarm state root; keep directory inode alive for keeper reuse.
+  } else if (!adopted && options.fresh) {
     await assertFreshNativeState(stateRoot);
   } else if (!adopted && recoveryHistory !== undefined) {
     if (nativeHistoryCursorFromRows(recoveryHistory) !== options.authoritativeHistoryCursor) {
@@ -1693,7 +2002,7 @@ const runNativeAgentTurnSignedIn = async (options: {
       inputPrompt = buildNativeSessionRecoveryPrompt({
         history: recoveryHistory,
         expectedCursor: options.authoritativeHistoryCursor,
-        prompt: options.prompt,
+        prompt: withContext(options.prompt),
       });
     }
   } else if (!adopted) {
@@ -1709,13 +2018,17 @@ const runNativeAgentTurnSignedIn = async (options: {
     });
   }
   markTurnStep("nativeParityChecked");
-  const reusable = !adopted && !options.fresh && recoveryHistory === undefined;
-  const sealedMac = reusable ? await sealedStateMac(stateRoot) : undefined;
+  const reusable =
+    Boolean(prewarmedFiles) ||
+    (!adopted && !options.fresh && recoveryHistory === undefined);
+  const sealedMac =
+    reusable && !prewarmedFiles ? await sealedStateMac(stateRoot) : undefined;
   let keeper = options.keeper;
   const hidden = options.handoff ? (text: string) => options.handoff!.controller.isNudge(text) : undefined;
+  let sentInputPrompt = inputPrompt;
   let record = createNativeTranscript({
     prompt: options.prompt,
-    inputPrompt,
+    inputPrompt: () => sentInputPrompt,
     execution: options.execution,
     ...(hidden ? { hidden } : {}),
   });
@@ -1738,6 +2051,10 @@ const runNativeAgentTurnSignedIn = async (options: {
       ...(options.inbox ? { inbox: options.inbox } : {}),
       ...(options.quietEnd ? { quietEnd: options.quietEnd } : {}),
       ...(options.quiet ? { quiet: true } : {}),
+      ...(options.beforePrompt ? { beforePrompt: options.beforePrompt } : {}),
+      onPromptSent: (sent) => {
+        sentInputPrompt = sent;
+      },
       ...(options.handoff ? { handoff: options.handoff.controller } : {}),
       ...(freshSessionId ? { freshSessionId } : {}),
       ...(keeper
@@ -1747,6 +2064,7 @@ const runNativeAgentTurnSignedIn = async (options: {
               reusable,
               threadId: options.threadId,
               ...(sealedMac ? { sealedMac } : {}),
+              ...(prewarmedFiles ? { prewarmedFiles } : {}),
             },
           }
         : {}),
@@ -1782,9 +2100,10 @@ const runNativeAgentTurnSignedIn = async (options: {
       ),
     )) > 0
   ) {
+    sentInputPrompt = inputPrompt;
     record = createNativeTranscript({
       prompt: options.prompt,
-      inputPrompt,
+      inputPrompt: () => sentInputPrompt,
       execution: options.execution,
       ...(hidden ? { hidden } : {}),
     });
@@ -1887,7 +2206,7 @@ const runNativeAgentTurnSignedIn = async (options: {
 // (claudeKeyChanged<Part> in the turn's timings), so a fresh process that
 // could have been a reuse can be traced. Only digests are kept, in the
 // keeper's root-only folder.
-const markChangedKeeperKeyParts = async (
+export const markChangedKeeperKeyParts = async (
   threadId: string,
   parts: Record<string, unknown>,
 ): Promise<void> => {

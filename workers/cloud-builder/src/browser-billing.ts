@@ -79,7 +79,7 @@ export const settleBrowser = async (
 };
 
 export const releaseBrowser = async (env: OwnerEnv, input: { ownerId: string; run: string }): Promise<void> => {
-  await ownerGateStub(env.OWNER_GATES, input.ownerId).releaseSpend(reservationId(input.run));
+  await ownerGateStub(env.OWNER_GATES, input.ownerId).cancelSpend(reservationId(input.run));
 };
 
 export const meteredCapture = async (

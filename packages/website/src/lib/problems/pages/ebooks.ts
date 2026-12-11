@@ -92,7 +92,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Use FanFicFare's Get Story URLs from Web Page with your bookmarks or series link.",
       "Repeat for each page of bookmarks, then download the list.",
     ],
-    related: ["ebooks/ao3-to-kindle", "reading-writing/merge-epub-files", "ebooks/organize-calibre-library"],
+    related: ["ebooks/ao3-to-kindle", "ebooks/organize-calibre-library"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -138,7 +138,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Or add your email under Approved Personal Document E-mail List and mail the file to your @kindle.com address.",
       "If it fails, convert EPUB to EPUB in [Calibre](https://calibre-ebook.com) and send the new copy.",
     ],
-    related: ["ebooks/ao3-to-kindle", "reading-writing/convert-pdf-to-epub", "ebooks/organize-kindle-library"],
+    related: ["ebooks/ao3-to-kindle", "ebooks/organize-kindle-library"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -183,7 +183,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Select them all, press Ctrl+D and download metadata and covers.",
       "Check each match, then fill in Series and Number by hand where it's blank.",
     ],
-    related: ["ebooks/remove-duplicate-ebooks", "ebooks/how-to-put-books-on-kobo", "pdf-excel/convert-mobi-to-epub"],
+    related: ["ebooks/remove-duplicate-ebooks", "ebooks/how-to-put-books-on-kobo"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -228,7 +228,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Open [Calibre](https://calibre-ebook.com), select books and click Send to device.",
       "For collections and series, set them in Calibre's Kobo driver options.",
     ],
-    related: ["ebooks/organize-calibre-library", "pdf-excel/convert-mobi-to-epub", "ebooks/fanfiction-to-epub"],
+    related: ["ebooks/organize-calibre-library", "ebooks/fanfiction-to-epub"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -553,7 +553,7 @@ export const EBOOKS_PAGES: ProblemPage[] = [
       "Run it on similar titles and authors, then merge the groups it shows.",
       "For Kindle, delete spare documents under Manage Your Content and Devices.",
     ],
-    related: ["ebooks/organize-calibre-library", "ebooks/organize-kindle-library", "pc-cleanup/find-duplicate-files"],
+    related: ["ebooks/organize-calibre-library", "ebooks/organize-kindle-library"],
     lastChecked: "2026-11-24",
   }),
 ];

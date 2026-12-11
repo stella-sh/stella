@@ -21,6 +21,7 @@ import { TelemetrySettingsCard } from "@/global/settings/tabs/TelemetrySettingsC
 import { AnonymousCountsSettingsCard } from "@/global/settings/tabs/AnonymousCountsSettingsCard";
 import { GoogleConnectionCard } from "@/global/settings/tabs/GoogleConnectionCard";
 import { YourDataCard } from "./YourDataCard";
+import { TrashSettingsCard } from "./TrashSettingsCard";
 import { ThisComputerWorkCard } from "@/global/settings/tabs/ThisComputerWorkCard";
 
 const NativePermissionSettings = lazy(() =>
@@ -86,14 +87,15 @@ export function PrivacyTab() {
           } retryLabel={t("common.tryAgain")} />
       )}
       {platformCapabilities.nativeBridges && session.hasConnectedAccount ? <ThisComputerWorkCard /> : null}
-      {window.electronAPI?.cloudHome ? <CloudSyncCard /> : null}
-      {window.electronAPI?.cloudHome && isCloudConversationReady ? (
+      {window.desktop?.cloudHome ? <CloudSyncCard /> : null}
+      {window.desktop?.cloudHome && isCloudConversationReady ? (
         <CloudMemoryReimportSettings key={`memory-reimport:${accountScope}:${identityRevision}`} />
       ) : null}
       {isCloudConversationReady ? (
         <CloudMemoryWipeSettings key={`memory-wipe:${accountScope}:${identityRevision}`} />
       ) : null}
       <YourDataCard />
+      <TrashSettingsCard />
       <GoogleConnectionCard />
       {platformCapabilities.nativeSettings ? <TelemetrySettingsCard /> : null}
       {platformCapabilities.nativeSettings ? <AnonymousCountsSettingsCard /> : null}

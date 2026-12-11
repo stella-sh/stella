@@ -17,7 +17,7 @@ const { text } = await runner.runOneShotCompletion({
 });
 ```
 
-The request type is `RuntimeOneShotCompletionRequest` in `packages/contracts/protocol`; Electron main reaches it through the runtime host adapter, as `modelResolve` in `packages/desktop/electron/bootstrap/ipc.js` does. A renderer feature asks main for it over IPC: the renderer has no model access of its own.
+The request type is `RuntimeOneShotCompletionRequest` in `packages/contracts/protocol`; the desktop app's main services reach it through the runtime host adapter, as `modelResolve` in `packages/desktop-rune/main/bootstrap/ipc.js` does. An interface feature asks main for it through a method of its `window.desktop` API (`packages/desktop-rune/main/api`): the interface has no model access of its own.
 
 - Prefer Stella aliases (`stella/default`, `stella/light`, `stella/builder`) over provider ids, and pass `model` only when the task needs a different one.
 - Send only what the task needs: no secrets, private files or unrelated context.

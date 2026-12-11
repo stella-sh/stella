@@ -25,21 +25,30 @@ pub struct Win {
     pub bg: Option<rune::Color>,
 }
 
-/// Every window's waker, for work that lands off the UI thread (images, tray, notifications).
-pub static WAKERS: Mutex<Vec<Waker>> = Mutex::new(Vec::new());
+/// Every live window's waker keyed by window node (0 for the launch main window), for work that
+/// lands off the UI thread (images, tray, notifications). Secondary window entries are removed on close.
+pub static WAKERS: Mutex<Vec<(u32, Waker)>> = Mutex::new(Vec::new());
 /// Events produced off the UI thread, written by the next poll.
 pub static OUTBOX: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 
 pub fn wake_all() {
-    for w in WAKERS.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+    let wakers: Vec<Waker> = WAKERS.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, w)| w.clone()).collect();
+    for w in wakers {
         w();
     }
 }
 
-/// Queues an event from any thread and wakes the windows to write it.
+fn wake_one() {
+    let waker = WAKERS.lock().unwrap_or_else(|e| e.into_inner()).first().map(|(_, w)| w.clone());
+    if let Some(w) = waker {
+        w();
+    }
+}
+
+/// Queues an event from any thread and wakes a window to write it.
 pub fn send_any_thread(v: serde_json::Value) {
     OUTBOX.lock().unwrap_or_else(|e| e.into_inner()).push(v);
-    wake_all();
+    wake_one();
     crate::pump::note_waiting();
 }
 
@@ -53,7 +62,14 @@ fn bg(eng: &Engine, node: u32) -> rune::Color {
 
 pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
     let dark = cx.system_dark();
-    let accent = cx.accent().hex();
+    let reduced = cx.system_reduced_motion();
+    match crate::motion::pref() {
+        crate::motion::Pref::On => cx.reduced_motion(true),
+        crate::motion::Pref::Off => cx.reduced_motion(false),
+        crate::motion::Pref::System => {}
+    }
+    let accent = cx.accent();
+    let a11y = A11y { reduce_transparency: cx.system_reduced_transparency(), increase_contrast: cx.system_increased_contrast(), forced_colors: cx.system_contrast().is_some() };
     let maximized = cx.is_maximized();
     let full = cx.is_full_screen();
     let node = s.node;
@@ -66,7 +82,7 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
                 cx.zoom(k);
             }
             if let Some(h) = n.props.titlebar {
-                let mut t = titlebar(h);
+                let mut t = titlebar(h, n.props.titlebar_controls);
                 if let Some([x, y]) = n.props.traffic_lights {
                     t = t.traffic_lights(x, y);
                 }
@@ -78,7 +94,7 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
             inner.h = None;
             inner.id = None;
             root = crate::style::paint(root, &inner);
-            root = crate::view::children(s, eng, n, root);
+            root = crate::view::children(s, eng, node, n, root);
             for l in eng.tree.lifted_in(node) {
                 #[cfg(feature = "webview")]
                 let mut layer = if !eng.tree.web_above.is_empty() && !crate::webview::is_overlay(eng, l) { crate::view::build_over(s, eng, l) } else { build(s, eng, l) };
@@ -109,7 +125,7 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         Some(slot) => root.child(slot),
         None => root,
     };
-    note_state(node, dark, maximized, full, accent);
+    note_state(node, dark, reduced, maximized, full, accent, a11y);
     settle_rect(node, cx);
     // As in CSS, a change lands at once unless its element asks for motion (`motion`, `layout`).
     let root = root.motion(rune::Spring::NONE);
@@ -145,8 +161,26 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
 thread_local! {
     static SEEN: std::cell::RefCell<HashMap<u32, (bool, bool, bool)>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZED: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
+    /// Minimizes waiting for the window's show (`park_minimize`).
+    static MINIMIZE_ON_SHOW: std::cell::RefCell<HashMap<u32, ParkedMinimize>> = std::cell::RefCell::new(HashMap::new());
+    /// When each window's show was last applied (`apply_window_props`).
+    static SHOWN_AT: std::cell::RefCell<HashMap<u32, std::time::Instant>> = std::cell::RefCell::new(HashMap::new());
+    static CHORD_CACHE: std::cell::RefCell<HashMap<u32, (Vec<String>, crate::keys::Chords)>> = std::cell::RefCell::new(HashMap::new());
+    #[cfg(all(feature = "webview", target_os = "windows"))]
+    static FORWARD_POINTER: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
     static SYSTEM_DARK: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    static SYSTEM_REDUCED_MOTION: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    static ACCENT_COLOR: std::cell::Cell<Option<rune::Color>> = const { std::cell::Cell::new(None) };
     static ACCENT: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static A11Y: std::cell::Cell<A11y> = const { std::cell::Cell::new(A11y { reduce_transparency: false, increase_contrast: false, forced_colors: false }) };
+}
+
+/// The system's display accessibility settings that change how the UI draws its materials.
+#[derive(Clone, Copy, PartialEq)]
+struct A11y {
+    reduce_transparency: bool,
+    increase_contrast: bool,
+    forced_colors: bool,
 }
 
 pub fn system_dark() -> Option<bool> {
@@ -156,18 +190,37 @@ pub fn system_dark() -> Option<bool> {
 /// What `appearance.get` answers and `appearance` events carry.
 pub fn appearance() -> serde_json::Value {
     let accent = ACCENT.with(|a| a.borrow().clone());
-    json!({ "dark": system_dark().unwrap_or(false), "accentColor": (!accent.is_empty()).then_some(accent) })
+    let reduced = SYSTEM_REDUCED_MOTION.with(|r| r.get()).unwrap_or(false);
+    let a = A11Y.with(|a| a.get());
+    json!({
+        "dark": system_dark().unwrap_or(false),
+        "accentColor": (!accent.is_empty()).then_some(accent),
+        "reducedMotion": reduced,
+        "reduceTransparency": a.reduce_transparency,
+        "increaseContrast": a.increase_contrast,
+        "forcedColors": a.forced_colors,
+    })
 }
 
-fn note_state(node: u32, dark: bool, maximized: bool, full: bool, accent: String) {
-    let accent_changed = ACCENT.with(|a| {
-        let changed = *a.borrow() != accent;
-        if changed {
-            *a.borrow_mut() = accent;
-        }
-        changed
-    });
-    if SYSTEM_DARK.with(|d| d.replace(Some(dark))) != Some(dark) || accent_changed {
+/// `reduced`: the system's own reduced-motion preference (Windows' Animation effects, macOS's
+/// Reduce motion), before Stella's setting applies (`motion.rs`).
+fn note_state(node: u32, dark: bool, reduced: bool, maximized: bool, full: bool, accent: rune::Color, a11y: A11y) {
+    let accent_changed = if ACCENT_COLOR.with(|c| c.get()) != Some(accent) {
+        ACCENT_COLOR.with(|c| c.set(Some(accent)));
+        let hex = accent.hex();
+        ACCENT.with(|a| {
+            let changed = *a.borrow() != hex;
+            if changed {
+                *a.borrow_mut() = hex;
+            }
+            changed
+        })
+    } else {
+        false
+    };
+    let reduced_changed = SYSTEM_REDUCED_MOTION.with(|r| r.replace(Some(reduced))) != Some(reduced);
+    let a11y_changed = A11Y.with(|a| a.replace(a11y)) != a11y;
+    if SYSTEM_DARK.with(|d| d.replace(Some(dark))) != Some(dark) || accent_changed || reduced_changed || a11y_changed {
         let mut ev = appearance();
         ev["t"] = json!("appearance");
         engine::send(ev);
@@ -190,11 +243,23 @@ pub fn on_key(s: &mut Win, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
     if crate::look_up::is_shortcut(ev) && (crate::look_up::show(s.node) || crate::look_up::show_field(s, tx)) {
         return true;
     }
-    let keys = engine::read(|e| e.tree.get(s.node).map(|n| n.props.keys.clone()).unwrap_or_default());
-    if keys.is_empty() {
-        return false;
-    }
-    crate::keys::Chords::new(&keys).take(s.node, ev, tx)
+    let node = s.node;
+    CHORD_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let entry = cache.entry(node).or_default();
+        let updated = engine::read(|e| {
+            let keys = e.tree.get(node).map(|n| n.props.keys.as_slice()).unwrap_or(&[]);
+            (keys != entry.0.as_slice()).then(|| keys.to_vec())
+        });
+        if let Some(keys) = updated {
+            entry.1 = crate::keys::Chords::new(&keys);
+            entry.0 = keys;
+        }
+        if entry.0.is_empty() {
+            return false;
+        }
+        entry.1.take(node, ev, tx)
+    })
 }
 
 fn close_request(s: &mut Win, _tx: &mut Tx) -> CloseResponse {
@@ -208,7 +273,16 @@ fn close_request(s: &mut Win, _tx: &mut Tx) -> CloseResponse {
 pub fn setup(s: &mut Win, waker: Waker) {
     crate::look_up::install();
     crate::text_services::install();
-    WAKERS.lock().unwrap_or_else(|e| e.into_inner()).push(waker.clone());
+    let key = if s.main { 0 } else { s.node };
+    {
+        let mut wakers = WAKERS.lock().unwrap_or_else(|e| e.into_inner());
+        wakers.retain(|(id, _)| *id != key);
+        if s.main {
+            wakers.insert(0, (0, waker.clone()));
+        } else {
+            wakers.push((key, waker.clone()));
+        }
+    }
     if s.main {
         let slot = engine::read(|e| e.main_waker.clone());
         *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(waker.clone());
@@ -220,8 +294,41 @@ pub fn setup(s: &mut Win, waker: Waker) {
     }
 }
 
-fn leak(s: &str) -> &'static str {
-    Box::leak(s.to_owned().into_boxed_str())
+fn intern_title(s: &str) -> (&'static str, bool) {
+    if s == "Stella" {
+        return ("Stella", true);
+    }
+    static INTERNED: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let mut pool = INTERNED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&existing) = pool.iter().find(|&&item| item == s) {
+        return (existing, true);
+    }
+    if pool.len() < 128 {
+        let leaked: &'static str = Box::leak(s.to_owned().into_boxed_str());
+        pool.push(leaked);
+        return (leaked, true);
+    }
+    // Pool full: open with static fallback and let `apply_window_props` apply the owned title
+    // via `tx.set_title` on the first turn without leaking unbounded memory.
+    ("Stella", false)
+}
+
+fn forget_window_locals(node: u32) {
+    SEEN.with(|m| m.borrow_mut().remove(&node));
+    MINIMIZED.with(|m| m.borrow_mut().remove(&node));
+    MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().remove(&node));
+    SHOWN_AT.with(|m| m.borrow_mut().remove(&node));
+    CHORD_CACHE.with(|m| m.borrow_mut().remove(&node));
+    SELECTIONS.with(|m| m.borrow_mut().remove(&node));
+    SETTLES.with(|m| m.borrow_mut().remove(&node));
+    #[cfg(all(feature = "webview", target_os = "windows"))]
+    FORWARD_POINTER.with(|m| m.borrow_mut().remove(&node));
+}
+
+fn cancel_pending_cmds(cmds: Vec<WinCmd>) {
+    for WinCmd::Req(rid, _) in cmds {
+        engine::reply(rid, Err("window closed".into()));
+    }
 }
 
 fn size_of(p: &Props) -> (f32, f32) {
@@ -239,6 +346,48 @@ fn size_of(p: &Props) -> (f32, f32) {
 
 /// Whether the host's tree has a main window yet.
 pub static MAIN_BOUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The main window opened hidden and waits for the host's first content to come on screen
+/// (`hidden_until_content`); cleared by the show that opens it.
+pub static OPENS_ON_CONTENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A tool's launch (`RUNE_OPEN_INACTIVE`, `RUNE_UNSEEN`), or an update's relaunch of a Stella that
+/// wasn't in front (`quiet_relaunch`), leaves the user's focus where it is.
+pub fn opens_inactive() -> bool {
+    std::env::var_os("RUNE_OPEN_INACTIVE").is_some() || std::env::var_os("RUNE_UNSEEN").is_some() || quiet_relaunch().is_some()
+}
+
+/// The main window has had its first show of a quiet relaunch (`apply_window_props`).
+static QUIET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The update relaunch record's copy in the app folder (main/services/app-source/update-transition.ts).
+const QUIET_RELAUNCH_RECORD: &str = ".cache/update-relaunch-quiet.json";
+/// How old a record may be and still be this start's.
+const QUIET_RELAUNCH_MAX_AGE_MS: u64 = 60_000;
+
+/// How an update relaunching Stella left its window when it wasn't in front ("minimized", "behind"
+/// or "hidden"): the outgoing version records it in the app folder, and this start takes it. The
+/// host presents the window that way, but the engine opens the main window by itself a second in
+/// when the host is slow, which took the focus (and showed a minimized or hidden Stella) first.
+pub fn quiet_relaunch() -> Option<&'static str> {
+    static QUIET: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+    *QUIET.get_or_init(|| {
+        let file = std::path::Path::new(&crate::rune_root()).join(QUIET_RELAUNCH_RECORD);
+        let text = std::fs::read_to_string(&file).ok()?;
+        let _ = std::fs::remove_file(&file);
+        let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
+        let since = saved.get("since")?.as_u64()?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+        if now.abs_diff(since) > QUIET_RELAUNCH_MAX_AGE_MS {
+            return None;
+        }
+        match saved.get("shown")?.as_str()? {
+            "minimized" => Some("minimized"),
+            "behind" => Some("behind"),
+            "hidden" => Some("hidden"),
+            _ => None,
+        }
+    })
+}
 
 pub fn options(p: &Props) -> WindowOptions {
     let overlay = p.kind.as_deref() == Some("overlay");
@@ -311,7 +460,8 @@ fn background_window(app: rune::App<Win>, unseen: bool) -> rune::App<Win> {
 }
 
 pub fn app_spec(p: &Props) -> AppSpec<Win> {
-    let mut spec = AppSpec::new(leak(p.title.as_deref().unwrap_or("Stella")), size_of(p), Win::default, view);
+    let (title, _) = intern_title(p.title.as_deref().unwrap_or("Stella"));
+    let mut spec = AppSpec::new(title, size_of(p), Win::default, view);
     spec.min_size = Some(p.min_size.filter(|_| !is_background(p)).map_or((0.0, 0.0), |[w, h]| (w, h)));
     spec.setup = Some(setup);
     spec.poll = Some(poll);
@@ -326,7 +476,7 @@ const DEFAULT_BAND: f32 = if cfg!(target_os = "macos") { 28.0 } else { 32.0 };
 pub fn decorate_main(app: rune::App<Win>, p: &Props) -> rune::App<Win> {
     let app = decorate(app, p, None);
     if p.titlebar.is_none() && !p.frameless && p.kind.as_deref() != Some("overlay") {
-        app.titlebar(titlebar(DEFAULT_BAND))
+        app.titlebar(titlebar(DEFAULT_BAND, p.titlebar_controls))
     } else {
         app
     }
@@ -334,17 +484,153 @@ pub fn decorate_main(app: rune::App<Win>, p: &Props) -> rune::App<Win> {
 
 /// On Windows Stella's windows are frameless in Electron (`frame: false`) and draw their own
 /// window controls, so the band keeps its drag, snap and resize edges but shows no caption buttons.
-fn titlebar(height: f32) -> rune::Titlebar {
-    rune::Titlebar::new(height).controls(!cfg!(windows))
+/// Passing `titlebarControls: false` also hides macOS traffic lights when the app draws its own control.
+fn titlebar(height: f32, controls: Option<bool>) -> rune::Titlebar {
+    rune::Titlebar::new(height).controls(controls.unwrap_or(!cfg!(windows)))
 }
 
+/// How long a minimize parked before the show it waits for is applied keeps waiting for it.
+const MINIMIZE_BEFORE_SHOW_MAX: std::time::Duration = std::time::Duration::from_secs(10);
+/// How long after the show is applied a parked minimize waits for the window's first frame.
+const MINIMIZE_AFTER_SHOW_MAX: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A minimize parked for the window's show (`park_minimize`): when it was asked, and when the show
+/// it waits for was applied.
+#[derive(Clone, Copy)]
+struct ParkedMinimize {
+    at: std::time::Instant,
+    shown_at: Option<std::time::Instant>,
+}
+
+/// Whether a minimize of this window waits for a show on its way: the window isn't shown in the
+/// tree yet, or its show was applied a moment ago and isn't on screen yet. A shown window minimizes
+/// at once, covered or not.
+pub fn show_pending(node: u32, tx: &Tx) -> bool {
+    let (shown, drawn) = engine::read(|e| {
+        e.windows.get(&node).map(|w| (w.applied.visible == Some(true), w.handle.as_ref().is_some_and(|h| h.is_ready())))
+    })
+    .unwrap_or((false, false));
+    if !shown {
+        // Hidden (a minimized one too: hiding it keeps it minimized, and its show restores it).
+        return !tx.window_visible();
+    }
+    if is_minimized(node) {
+        return false;
+    }
+    // A show applied a moment ago: until the window has drawn its first frame (it stays cloaked
+    // until then on Windows, and a minimize before it held the window for seconds) or is on screen.
+    SHOWN_AT.with(|m| m.borrow().get(&node).is_some_and(|t| t.elapsed() < MINIMIZE_AFTER_SHOW_MAX)) && (!drawn || !tx.window_visible())
+}
+
+/// A minimize asked of a window whose show is still on its way (`window.minimize` right after the
+/// show, as Electron's `showInactive(); minimize()`), carried out once it is on screen. Rune ignores
+/// a hidden window's minimize, and the show reaches the window after it: it came up restored and
+/// in front (an update relaunching a minimized Stella on Windows). The show it waits for takes no
+/// focus, which would restore a minimized window.
+pub fn park_minimize(node: u32) {
+    let shown_at = engine::read(|e| e.windows.get(&node).map(|w| w.applied.visible == Some(true)))
+        .unwrap_or(false)
+        .then(|| SHOWN_AT.with(|m| m.borrow().get(&node).copied()))
+        .flatten();
+    MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().insert(node, ParkedMinimize { at: std::time::Instant::now(), shown_at }));
+    engine::wake(node);
+}
+
+/// The window commands that supersede a parked minimize asked before them.
+pub fn supersedes_minimize(cmd: &str) -> bool {
+    matches!(cmd, "window.show" | "window.restore" | "window.focus" | "window.activate" | "window.hide" | "window.close")
+}
+
+/// Parks a minimize for the show being applied now; true.
+fn park_minimize_shown(node: u32) -> bool {
+    let now = std::time::Instant::now();
+    MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().insert(node, ParkedMinimize { at: now, shown_at: Some(now) }));
+    engine::wake(node);
+    true
+}
+
+/// A show, restore, focus, activate, hide or close asked after a parked minimize supersedes it.
+pub fn cancel_minimize(node: u32) {
+    MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().remove(&node));
+}
+
+/// Whether the window is minimized, as its last `minimize` / `restore` event said.
+pub fn is_minimized(node: u32) -> bool {
+    MINIMIZED.with(|m| m.borrow().get(&node).copied().unwrap_or(false))
+}
+
+/// Whether a minimize is parked for the show being applied now (one parked too long ago is dropped);
+/// marks the show applied.
+fn minimize_on_this_show(node: u32) -> bool {
+    MINIMIZE_ON_SHOW.with(|m| {
+        let mut m = m.borrow_mut();
+        match m.get_mut(&node) {
+            Some(p) if p.at.elapsed() < MINIMIZE_BEFORE_SHOW_MAX => {
+                p.shown_at = Some(std::time::Instant::now());
+                true
+            }
+            Some(_) => {
+                m.remove(&node);
+                false
+            }
+            None => false,
+        }
+    })
+}
+
+/// Carries out a parked minimize once its show is applied and the window has drawn its first frame
+/// (rune keeps a new window cloaked until then on Windows, and a minimize before it held the window
+/// for seconds and left it restored), once, so it minimizes before it comes on screen restored. Carried out anyway once `MINIMIZE_AFTER_SHOW_MAX`
+/// has passed since the show.
+fn minimize_when_shown(node: u32, tx: &mut Tx) {
+    let Some(p) = MINIMIZE_ON_SHOW.with(|m| m.borrow().get(&node).copied()) else { return };
+    let Some(shown_at) = p.shown_at else {
+        if p.at.elapsed() >= MINIMIZE_BEFORE_SHOW_MAX {
+            cancel_minimize(node);
+        }
+        return;
+    };
+    if is_minimized(node) {
+        cancel_minimize(node);
+        return;
+    }
+    if shown_at.elapsed() >= MINIMIZE_AFTER_SHOW_MAX {
+        cancel_minimize(node);
+        tx.minimize();
+        return;
+    }
+    let drawn = engine::read(|e| e.windows.get(&node).and_then(|w| w.handle.as_ref()).is_some_and(|h| h.is_ready()));
+    if drawn {
+        cancel_minimize(node);
+        tx.minimize();
+        return;
+    }
+    tx.wake_after(std::time::Duration::from_millis(16));
+}
 /// Electron's `minimize` and `restore` events, for a minimize or restore the window's own
-/// controls, the taskbar or a shortcut made.
+/// controls, the taskbar, a shortcut or the host made, each sent once per change.
+fn note_minimized(node: u32, minimized: bool) {
+    if MINIMIZED.with(|m| m.borrow_mut().insert(node, minimized)).unwrap_or(false) != minimized {
+        window_event(node, if minimized { "minimize" } else { "restore" }, json!({}));
+    }
+}
+
+/// A window coming on screen is not minimized. One going off screen is when its placement says so
+/// by then; the placement it reports as it changes (`placement`) says it when that comes later,
+/// and on Wayland, which reports none, this is all there is.
 fn visibility(s: &mut Win, shown: bool, _tx: &mut Tx) {
     let minimized = !shown && engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()).and_then(|h| h.placement())).is_some_and(|p| p.minimized);
-    if MINIMIZED.with(|m| m.borrow_mut().insert(s.node, minimized)).unwrap_or(false) != minimized {
-        window_event(s.node, if minimized { "minimize" } else { "restore" }, json!({}));
+    if shown || minimized {
+        note_minimized(s.node, minimized);
     }
+}
+
+/// The window's placement as it enters or leaves minimized (also moves and resizes): a minimize the
+/// visibility change came before was missed there, and the host went on thinking the window was on
+/// screen, or minimized after it was restored (Windows), which `isUserAway` reads.
+fn placement(s: &mut Win, p: rune::WindowPlacement, _tx: &mut Tx) -> bool {
+    note_minimized(s.node, p.minimized);
+    false
 }
 
 /// Electron's `move` event, with the bounds `getBounds` answers after it.
@@ -464,9 +750,14 @@ fn default_band(s: &Win, cx: &Cx<Win>) -> Option<f32> {
 
 /// `node` is None for the main window, whose node the tree names later.
 pub fn decorate(app: rune::App<Win>, p: &Props, node: Option<u32>) -> rune::App<Win> {
-    let mut app = app.on_close_request(close_request).on_visibility(visibility).on_moved(move |h| moved(node, h)).compositor(crate::fx::Comp::new(node));
+    let mut app = app.on_close_request(close_request).on_visibility(visibility).on_placement(placement).on_moved(move |h| moved(node, h)).compositor(crate::fx::Comp::new(node));
+    // Text fields' own menus (Cut, Copy, Paste, Select all, spelling): the host draws them on Linux, in every window.
+    #[cfg(target_os = "linux")]
+    {
+        app = app.on_field_menu(crate::commands::field_menu);
+    }
     if let Some(h) = p.titlebar {
-        app = app.titlebar(titlebar(h));
+        app = app.titlebar(titlebar(h, p.titlebar_controls));
     }
     if let Some([x, y]) = p.traffic_lights {
         app = app.chrome(rune::Chrome { traffic_lights: Some((x, y)), ..rune::Chrome::DEFAULT });
@@ -499,12 +790,13 @@ fn open(node: u32, p: &Props) {
 /// a window without an `id`, which is never taken over.
 fn baked(p: &Props) -> Option<String> {
     let id = p.id.as_deref()?;
-    Some(format!("{id}|{:?}|{}|{}|{}|{:?}|{:?}|{:?}", p.kind, p.transparent, p.frameless, p.content_protection, p.visible == Some(false), p.titlebar, p.traffic_lights))
+    Some(format!("{id}|{:?}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}", p.kind, p.transparent, p.frameless, p.content_protection, p.visible == Some(false), p.titlebar, p.titlebar_controls, p.traffic_lights))
 }
 
 fn applied_at_open(p: &Props) -> Applied {
+    let (_, exact_title) = intern_title(p.title.as_deref().unwrap_or("Stella"));
     Applied {
-        title: p.title.clone(),
+        title: if exact_title { p.title.clone() } else { Some("Stella".into()) },
         size: Some(size_of(p)),
         visible: Some(opens(p)),
         on_top: Some(p.always_on_top),
@@ -550,7 +842,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;
-            slot.cmds.clear();
+            let dropped_cmds = std::mem::take(&mut slot.cmds);
             let (focused, waker) = (slot.focused, slot.waker.clone());
             engine::with(|e| {
                 if slot.is_main {
@@ -560,9 +852,16 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                         *now = node;
                     }
                     e.rebound.insert(old, node);
+                    for (id, _) in WAKERS.lock().unwrap_or_else(|x| x.into_inner()).iter_mut() {
+                        if *id == old {
+                            *id = node;
+                        }
+                    }
                 }
                 e.windows.insert(node, slot);
             });
+            forget_window_locals(old);
+            cancel_pending_cmds(dropped_cmds);
             if focused {
                 window_event(node, "focus", json!({}));
             }
@@ -598,6 +897,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
     let had_closed = !freed.is_empty();
     for (node, slot) in freed {
         engine::with(|e| e.rebound.retain(|_, now| *now != node));
+        if !slot.is_main {
+            WAKERS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(id, _)| *id != node);
+        }
+        forget_window_locals(node);
+        cancel_pending_cmds(slot.cmds);
         #[cfg(feature = "webview")]
         crate::webview::close_window(node);
         if let Some(h) = slot.handle {
@@ -616,6 +920,8 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
 thread_local! {
     /// Bridge batches held back until a swap's before is kept (`swapfx::hold_commit`).
     static HELD: std::cell::Cell<Vec<Msg>> = const { std::cell::Cell::new(Vec::new()) };
+    /// The host's end of the bridge has closed (`drain`).
+    static BRIDGE_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// How long after a hot swap lands its follow-up commits (layout-driven reveals) skip motion.
@@ -629,8 +935,16 @@ const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Drains the bridge: applies ops, runs global commands, queues window commands, and wakes the
-/// windows it dirtied.
+/// windows it dirtied. A host that went away without asking to quit ends the engine with its exit
+/// status, once whatever it sent before going is applied (its last frame may be a quit).
 fn drain(polling: u32) {
+    if drain_bridge(polling) {
+        crate::commands::host_gone();
+    }
+}
+
+/// `drain`'s work; true when this call is the one that found the host's end of the bridge closed.
+fn drain_bridge(polling: u32) -> bool {
     let mut batches = Vec::new();
     let disconnected = engine::with(|e| {
         let Some(rx) = e.rx.as_ref() else { return false };
@@ -642,13 +956,15 @@ fn drain(polling: u32) {
             }
         }
     });
-    if disconnected && !engine::read(|e| e.ts_dead) {
+    // Once: a failed write to the host (`engine::send`) may have set ts_dead first.
+    let host_left = disconnected && !BRIDGE_CLOSED.replace(true);
+    if host_left {
         engine::with(|e| e.ts_dead = true);
-        eprintln!("stella-engine: TS host disconnected; keeping the last tree on screen");
+        eprintln!("stella-engine: TS host disconnected");
     }
     let mut held = HELD.take();
     if held.is_empty() && batches.is_empty() {
-        return;
+        return host_left;
     }
     held.extend(batches);
     let mut cmds: Vec<serde_json::Value> = Vec::new();
@@ -746,6 +1062,7 @@ fn drain(polling: u32) {
         crate::commands::route(v);
     }
     wake_dirty(polling);
+    host_left
 }
 
 /// Marks the windows holding changed nodes dirty and wakes them, except `polling`, which reads
@@ -787,7 +1104,36 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
     let Some((p, applied, handle)) = engine::read(|e| {
         let n = e.tree.get(node)?;
         let slot = e.windows.get(&node)?;
-        Some(((*n.props).clone(), slot.applied.clone(), slot.handle.clone()))
+        let p = &*n.props;
+        let a = &slot.applied;
+        let size = matches!((&p.w, &p.h), (Some(crate::props::Size::Pt(_)), Some(crate::props::Size::Pt(_)))).then(|| size_of(p));
+        let mut dirty = p.title != a.title
+            || (size.is_some() && size != a.size)
+            || Some(p.dark) != a.dark;
+        #[cfg(target_os = "macos")]
+        {
+            dirty |= a.font_smoothing.as_ref() != Some(&p.font_smoothing);
+        }
+        if !dirty && slot.handle.is_some() {
+            let bg = is_background(p);
+            let click_through = p.click_through || bg;
+            let protect = p.content_protection || bg;
+            dirty = Some(opens(p)) != a.visible
+                || Some(p.always_on_top) != a.on_top
+                || (placed(p).is_some() && p.position != a.position)
+                || Some(click_through) != a.click_through
+                || (!bg && Some((p.min_size, p.max_size)) != a.size_limits)
+                || Some(protect) != a.content_protection;
+            #[cfg(all(feature = "webview", target_os = "windows"))]
+            if !dirty {
+                let forward = click_through && p.forward_mouse;
+                dirty = FORWARD_POINTER.with(|m| m.borrow().get(&node).copied() != Some(forward));
+            }
+        }
+        if !dirty {
+            return None;
+        }
+        Some((p.clone(), a.clone(), slot.handle.clone()))
     }) else {
         return;
     };
@@ -806,8 +1152,30 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
     if let Some(h) = &handle {
         let visible = Some(opens(&p));
         if visible != applied.visible {
-            h.set_visible(visible == Some(true));
-            if visible == Some(true) && applied.visible.is_some() && !is_background(&p) {
+            let opening = visible == Some(true)
+                && engine::read(|e| e.main_node == Some(node))
+                && OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel);
+            let minimizing = visible == Some(true) && minimize_on_this_show(node);
+            // The main window's first show in a quiet relaunch (after the open above or the one a
+            // second in) leaves the focus where it is.
+            let quiet = visible == Some(true)
+                && quiet_relaunch().is_some()
+                && engine::read(|e| e.main_node == Some(node))
+                && !QUIET_SHOWN.swap(true, std::sync::atomic::Ordering::AcqRel);
+            // A relaunch of a minimized Stella minimizes the main window as it first draws, before
+            // the host presents it (the launch screen came on screen restored until then).
+            let minimizing = minimizing || (quiet && quiet_relaunch() == Some("minimized") && park_minimize_shown(node));
+            if visible == Some(true) {
+                SHOWN_AT.with(|m| m.borrow_mut().insert(node, std::time::Instant::now()));
+            }
+            let inactive = p.activate == Some(false);
+            if opening && !opens_inactive() && !minimizing && !inactive {
+                // The launch's open, held for the first content: show and take the focus.
+                h.open();
+            } else {
+                h.set_visible(visible == Some(true));
+            }
+            if visible == Some(true) && applied.visible.is_some() && !is_background(&p) && !minimizing && !quiet && !inactive && !(opening && opens_inactive()) {
                 h.focus();
             }
             next.visible = visible;
@@ -832,7 +1200,12 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
             next.click_through = Some(click_through);
         }
         #[cfg(all(feature = "webview", target_os = "windows"))]
-        crate::webview::forward_pointer(node, click_through && p.forward_mouse);
+        {
+            let forward = click_through && p.forward_mouse;
+            if FORWARD_POINTER.with(|m| m.borrow_mut().insert(node, forward)) != Some(forward) {
+                crate::webview::forward_pointer(node, forward);
+            }
+        }
         let limits = Some((p.min_size, p.max_size));
         if limits != applied.size_limits && !is_background(&p) {
             // `None` removes Rune's floor: the main window keeps the minimum it opened with
@@ -928,18 +1301,29 @@ fn apply_fonts(node: u32, tx: &mut Tx) {
 
 fn sync_inputs(s: &mut Win) {
     let node = s.node;
-    let fields: Vec<(u32, Option<String>)> = engine::read(|e| {
+    let fields: Vec<(u32, Option<Option<String>>)> = engine::read(|e| {
         e.tree
             .nodes
             .iter()
             .filter(|(_, n)| n.kind == Kind::Input)
             .filter(|(id, _)| e.tree.window_of(**id) == Some(node))
-            .map(|(id, n)| (*id, n.props.value.clone()))
+            .map(|(id, n)| {
+                let value = match s.inputs.get(id) {
+                    Some(st) if n.props.value.as_deref() == st.last_prop.as_deref() => None,
+                    _ => Some(n.props.value.clone()),
+                };
+                (*id, value)
+            })
             .collect()
     });
-    let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _)| *id).collect();
-    s.inputs.retain(|id, _| live.contains(id));
+    if fields.len() <= 8 {
+        s.inputs.retain(|id, _| fields.iter().any(|(f, _)| f == id));
+    } else {
+        let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _)| *id).collect();
+        s.inputs.retain(|id, _| live.contains(id));
+    }
     for (id, value) in fields {
+        let Some(value) = value else { continue };
         match s.inputs.get_mut(&id) {
             Some(st) => st.control(value.as_deref()),
             None => {
@@ -956,12 +1340,19 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     crate::webview::tick();
     drain(s.node);
     let closed = crate::fx::take_closed();
+    let trigger_sync = crate::fx::take_trigger_sync();
+    let lens_sync = crate::fx::take_lens_sync();
     if engine::with(|e| {
         let held = !e.tree.closing.is_empty();
         if held {
             e.tree.finish_closing(&closed);
         }
-        held
+        let triggers_changed = !trigger_sync.is_empty() && e.tree.sync_morph_triggers(&trigger_sync);
+        let lens_changed = !lens_sync.is_empty();
+        for &n in &lens_sync {
+            e.tree.touch(n);
+        }
+        held || triggers_changed || lens_changed
     }) {
         wake_dirty(s.node);
     }
@@ -1021,6 +1412,15 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     });
     let mut changed = false;
     if let Some((dirty, cmds, first_commit, settling, resizing)) = taken {
+        // A minimize that came with the show it follows parks before the show is applied, so the
+        // show takes no focus; in order, as the commands run below park and cancel it again.
+        for WinCmd::Req(_, v) in &cmds {
+            match v.get("cmd").and_then(serde_json::Value::as_str) {
+                Some("window.minimize") if show_pending(node, tx) => park_minimize(node),
+                Some(c) if supersedes_minimize(c) => cancel_minimize(node),
+                _ => {}
+            }
+        }
         if dirty {
             apply_window_props(node, tx);
             sync_inputs(s);
@@ -1052,6 +1452,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
             crate::swap_view::place(s, tx, dirty);
         }
     }
+    minimize_when_shown(node, tx);
     crate::control::tick(s, tx);
     if s.main {
         crate::views::poll(tx);
@@ -1062,7 +1463,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     if crate::webview::active() {
         crate::webview::retry_waiting();
         crate::webview::refresh_all();
-        crate::webview::pump();
+        crate::webview::pump(s, tx);
         if let Some(every) = crate::webview::tick_every() {
             tx.wake_after(every);
         }
@@ -1238,3 +1639,43 @@ pub fn first_window() -> Option<u32> {
     engine::read(|e| e.main_node.or_else(|| e.windows.keys().min().copied()))
 }
 
+
+/// The phone keyboard's live overlap (props `keyboard`): desktops have none.
+pub fn keyboard_live() -> f32 {
+    0.0
+}
+
+/// Limits an effect slot's backdrop copy to its rect grown by `pt` points: a lens reads only
+/// its neighbourhood, and a whole-window copy per glass element is most of a frame's GPU work.
+pub fn backdrop_reach(e: rune::El, pt: f32) -> rune::El {
+    e.effect_backdrop_reach(pt)
+}
+
+/// What the compositor's effect slots read below them this frame (`Renderer::set_backdrop_reads`):
+/// a glass group's lead copies around the whole union it draws and the members it draws none,
+/// so the group's glass shares one split with the bars'.
+pub fn backdrop_reads(ui: &mut rune::render::Renderer, reads: impl IntoIterator<Item = (u32, Option<[f32; 4]>)>) {
+    ui.set_backdrop_reads(reads);
+}
+
+/// A finger's long-press time on this element: touch holds keep Rune's own on desktops.
+pub fn touch_hold_after(e: rune::El, _secs: f32) -> rune::El {
+    e
+}
+
+/// An element riding the phone's keyboard: nothing to follow on desktops.
+pub fn note_keyboard_rider(_id: u32) {}
+
+/// The phone's drawer stage (props `stage`): desktops have none, so it stays shut.
+pub fn stage_live() -> (f32, f32) {
+    (0.0, 1.0)
+}
+
+/// An element riding the phone's drawer stage: nothing to follow on desktops.
+pub fn note_stage_rider(_id: u32) {}
+
+/// A swipe driving the phone's drawer stage open: desktops have no stage.
+pub fn stage_open_drag(_phase: rune::Phase, _dx: f32, _sign: f32, _cancelled: bool) {}
+
+/// A drag driving the phone's drawer stage shut: desktops have no stage.
+pub fn stage_close_drag(_phase: rune::Phase, _dx: f32, _dy: f32, _cancelled: bool) {}

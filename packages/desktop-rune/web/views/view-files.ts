@@ -111,7 +111,10 @@ const withExtension = (name: string, type: string): string => {
   return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
 };
 
-export function browserFileCapabilities(drive: () => ViewDriveClient | null): ViewCapabilities {
+/** The files views hold in this page (picked, opened from a folder, recorded), by view: what `$file` handles name. */
+export type BrowserFileStore = ReturnType<typeof browserFileStore>;
+
+export function browserFileStore() {
   const held = new HeldFiles<File>();
 
   const describe = async (file: File, viewId: string, imageSize: number): Promise<PickedFileReply> => {
@@ -145,6 +148,11 @@ export function browserFileCapabilities(drive: () => ViewDriveClient | null): Vi
     const type = content.type ?? fileTypeOf(file.name, file.type);
     return { blob: file, type, name: file.name };
   };
+  return { held, describe, blobOf };
+}
+
+export function browserFileCapabilities(drive: () => ViewDriveClient | null, store: BrowserFileStore = browserFileStore()): ViewCapabilities {
+  const { held, describe, blobOf } = store;
 
   return {
     pickFile: async ([options, many], context) => {

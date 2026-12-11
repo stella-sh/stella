@@ -66,7 +66,32 @@ export function springCurve(bounce = 0): string {
   return "cubic-bezier(0.22, 1, 0.36, 1)";
 }
 
-const TRANSITIONED = "transform, opacity, background-color, box-shadow, color, width, height, min-width, max-width, min-height, max-height, filter, border-radius, left, top, right, bottom, padding, margin";
+const TRANSITIONED_PROPS = [
+  "transform", "opacity", "background-color", "box-shadow", "color", "width", "height",
+  "min-width", "max-width", "min-height", "max-height", "filter", "border-radius",
+  "left", "top", "right", "bottom", "padding", "margin",
+];
+const transitionCache = new Map<string, string>();
+function motionTransition(dur: number, bounce: number): string {
+  const key = `${dur}:${bounce}`;
+  let cached = transitionCache.get(key);
+  if (!cached) {
+    const curve = springCurve(bounce);
+    cached = TRANSITIONED_PROPS.map((prop) => `${prop} ${dur}s ${curve}`).join(", ");
+    transitionCache.set(key, cached);
+  }
+  return cached;
+}
+const layoutTransitionCache = new Map<number, string>();
+function layoutTransition(dur: number): string {
+  let cached = layoutTransitionCache.get(dur);
+  if (!cached) {
+    const curve = springCurve();
+    cached = `width ${dur}s ${curve}, height ${dur}s ${curve}, transform ${dur}s ${curve}`;
+    layoutTransitionCache.set(dur, cached);
+  }
+  return cached;
+}
 
 const SEQUENCE_EASE: Record<NonNullable<Loop["ease"]>, string> = { linear: "linear", ease: "ease", easeIn: "ease-in", easeOut: "ease-out", easeInOut: "ease-in-out", step: "step-end" };
 
@@ -130,7 +155,7 @@ export type BoxStyle = { className: string; style: Css };
 
 /** The CSS for the box props every element shares (host/ELEMENTS.md, "Common props"). */
 export function boxStyle(p: BoxProps, base: string): BoxStyle {
-  const cls: string[] = [base];
+  let cls = base;
   const s: Css = {};
   if (p.w !== undefined) s.width = size(p.w);
   if (p.h !== undefined) s.height = size(p.h);
@@ -193,10 +218,8 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
   }
   if (p.raise !== undefined && p.raise !== false) s.zIndex = p.raise === true ? 1 : p.raise;
 
-  const layers: string[] = [];
-  if (p.gradient) layers.push(gradientCss(p.gradient));
-  else if (p.radial) layers.push(radialCss(p.radial));
-  if (layers.length) s.backgroundImage = layers.join(", ");
+  if (p.gradient) s.backgroundImage = gradientCss(p.gradient);
+  else if (p.radial) s.backgroundImage = radialCss(p.radial);
   if (p.fill) s.backgroundColor = p.fill;
   if (p.corners) s.borderRadius = p.corners.map(px).join(" ");
   else if (p.radius) s.borderRadius = px(p.radius);
@@ -211,17 +234,20 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
     s.maskImage = `${fade("to right", l, r)}, ${fade("to bottom", t, b)}`;
     s.maskComposite = "intersect";
   }
-  const shadows = borderLayers(p);
-  if (p.border) s["--rb0"] = p.border;
-  if (p.border && p.borderDash) {
-    s.outline = `${px(p.borderWidth ?? 1)} dashed ${p.border}`;
-    s.outlineOffset = px(-(p.borderWidth ?? 1));
-  }
-  if (p.shadows) shadows.push(...p.shadows.map(shadowCss));
-  if (p.shadow) shadows.push(`0 ${px(p.shadow[0])} ${px(p.shadow[1])} 0 ${p.shadow[2]}`);
-  if (shadows.length) {
-    s.boxShadow = shadows.join(", ");
-    s["--rsh"] = s.boxShadow;
+  if (p.border || p.shadows || p.shadow) {
+    const shadows = p.border ? borderLayers(p) : [];
+    if (p.border) s["--rb0"] = p.border;
+    if (p.border && p.borderDash) {
+      s.outline = `${px(p.borderWidth ?? 1)} dashed ${p.border}`;
+      s.outlineOffset = px(-(p.borderWidth ?? 1));
+    }
+    if (p.shadows) for (let i = 0; i < p.shadows.length; i++) shadows.push(shadowCss(p.shadows[i]!));
+    if (p.shadow) shadows.push(`0 ${px(p.shadow[0])} ${px(p.shadow[1])} 0 ${p.shadow[2]}`);
+    if (shadows.length) {
+      const joined = shadows.length === 1 ? shadows[0]! : shadows.join(", ");
+      s.boxShadow = joined;
+      s["--rsh"] = joined;
+    }
   }
   if (p.opacity !== undefined && p.opacity !== 1) s.opacity = p.opacity;
   if (p.blur) s.filter = `blur(${px(p.blur)})`;
@@ -232,24 +258,24 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
 
   const hoverFill = p.hoverFill ?? p.hover;
   const pressFill = p.pressFill ?? p.press;
-  if (hoverFill && !p.disabled) { cls.push("hf"); s["--hf"] = hoverFill; }
-  if (pressFill && !p.disabled) { cls.push("pf"); s["--pf"] = pressFill; }
-  if (p.hoverBorder && !p.disabled) { cls.push("hb"); s["--hbc"] = p.hoverBorder; }
-  if (p.pressBorder && !p.disabled) { cls.push("pb"); s["--pbc"] = p.pressBorder; }
-  if (p.hoverGroup) cls.push("hg");
-  if (p.hoverColor) { cls.push("hc"); s["--hc"] = p.hoverColor; }
-  if (p.hoverOpacity) { cls.push("ho"); s["--ho0"] = p.hoverOpacity[0]; s["--ho1"] = p.hoverOpacity[1]; }
-  if (p.pressScale && !p.disabled) { cls.push("ps"); s["--ps"] = p.pressScale; }
+  if (hoverFill && !p.disabled) { cls += " hf"; s["--hf"] = hoverFill; }
+  if (pressFill && !p.disabled) { cls += " pf"; s["--pf"] = pressFill; }
+  if (p.hoverBorder && !p.disabled) { cls += " hb"; s["--hbc"] = p.hoverBorder; }
+  if (p.pressBorder && !p.disabled) { cls += " pb"; s["--pbc"] = p.pressBorder; }
+  if (p.hoverGroup) cls += " hg";
+  if (p.hoverColor) { cls += " hc"; s["--hc"] = p.hoverColor; }
+  if (p.hoverOpacity) { cls += " ho"; s["--ho0"] = p.hoverOpacity[0]; s["--ho1"] = p.hoverOpacity[1]; }
+  if (p.pressScale && !p.disabled) { cls += " ps"; s["--ps"] = p.pressScale; }
   if (p.focusRing) {
-    cls.push("fr");
+    cls += " fr";
     s["--frw"] = px(p.focusRing.width ?? 2);
     s["--frc"] = p.focusRing.color;
     s["--fro"] = px(p.focusRing.offset ?? 0);
   }
-  if (p.focusFill) { cls.push("ff"); s["--ff"] = p.focusFill; }
-  if (p.focusBorder) { cls.push("fb"); s["--fbc"] = p.focusBorder; }
-  if (p.disabled) cls.push("dis");
-  if (p.hidden) cls.push("hid");
+  if (p.focusFill) { cls += " ff"; s["--ff"] = p.focusFill; }
+  if (p.focusBorder) { cls += " fb"; s["--fbc"] = p.focusBorder; }
+  if (p.disabled) cls += " dis";
+  if (p.hidden) cls += " hid";
 
   const transform = transformCss(p);
   if (transform) {
@@ -258,9 +284,9 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
   }
   if (p.origin) s.transformOrigin = `${p.origin[0] * 100}% ${p.origin[1] * 100}%`;
   if (p.motion && !p.instant) {
-    s.transition = `${TRANSITIONED}`.split(", ").map((prop) => `${prop} ${p.motion!.dur ?? 0.3}s ${springCurve(p.motion!.bounce ?? 0)}`).join(", ");
+    s.transition = motionTransition(p.motion.dur ?? 0.3, p.motion.bounce ?? 0);
   } else if (p.layout && !p.instant) {
-    s.transition = `width ${p.layout}s ${springCurve()}, height ${p.layout}s ${springCurve()}, transform ${p.layout}s ${springCurve()}`;
+    s.transition = layoutTransition(p.layout);
   }
   if (p.loop) {
     const anim = loopAnimation(p.loop, transform);
@@ -271,17 +297,17 @@ export function boxStyle(p: BoxProps, base: string): BoxStyle {
   }
 
   if (p.cursor) s.cursor = CURSORS[p.cursor] ?? p.cursor;
-  if (p.inert) cls.push("inert");
-  if (p.scrollY) cls.push("sy");
-  if (p.scrollX) cls.push("sx");
-  if (p.noScrollAnchor) cls.push("na");
+  if (p.inert) cls += " inert";
+  if (p.scrollY) cls += " sy";
+  if (p.scrollX) cls += " sx";
+  if (p.noScrollAnchor) cls += " na";
   if (p.sticky) {
     s.position = "sticky";
     s[p.sticky] = px(p.stickyInset ?? 0);
     s.zIndex ??= 1;
   }
-  if (p.selectionGroup) cls.push("sel");
-  return { className: cls.join(" "), style: s };
+  if (p.selectionGroup) cls += " sel";
+  return { className: cls, style: s };
 }
 
 const SYSTEM_STACK = `-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif`;

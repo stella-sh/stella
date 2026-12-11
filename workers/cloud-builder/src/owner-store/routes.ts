@@ -25,8 +25,10 @@ import { requireCaller, requireSignedCaller, verifySignedCaller } from "../http/
 import { ownerRegistry } from "./domains.js";
 import { RpcError, toBackendError } from "./errors.js";
 import type { CallName } from "@stella/contracts/backend/api";
+import { CLIENT_CAPABILITIES_HEADER, parseClientCapabilities } from "@stella/contracts/backend/client-capabilities";
 import type { OwnerCaller, OwnerRegistry, PublicCallDef } from "./registry.js";
 import { ownerGateStub } from "../rpc-release.js";
+import { requestPlatform } from "../billing/cost-ending.js";
 import { stageClaudeSessionChunk, type StagedClaudeSessionChunk } from "./domains/claude-sessions.js";
 
 const MAX_RPC_BODY_BYTES = 1024 * 1024;
@@ -158,7 +160,13 @@ export const handleRpc = async (
     }
   }
   if (def.scope === "owner") {
-    const response = await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({ name, args, caller });
+    const response = await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({
+      name,
+      args,
+      caller,
+      capabilities: parseClientCapabilities(request.headers.get(CLIENT_CAPABILITIES_HEADER)),
+      platform: requestPlatform(request),
+    });
     return rpcJson(response);
   }
   try {

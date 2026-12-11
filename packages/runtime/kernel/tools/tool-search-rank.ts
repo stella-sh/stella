@@ -73,7 +73,7 @@ const stem = (term: string): string => {
   return term;
 };
 
-export const tokenizeSearchText = (text: string): string[] => {
+const tokenizeUnicodeSearchText = (text: string): string[] => {
   const normalized = text
     .normalize("NFC")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -89,6 +89,61 @@ export const tokenizeSearchText = (text: string): string[] => {
   return words
     .filter((word) => word.length > 0 && !STOP_WORDS.has(word))
     .map((word) => (/^[a-z0-9]+$/.test(word) ? stem(word) : word));
+};
+
+export const tokenizeSearchText = (text: string): string[] => {
+  const len = text.length;
+  if (len === 0) return [];
+  const out: string[] = [];
+  let wordStart = -1;
+  let prev = 0;
+  let hasUpper = false;
+
+  const flush = (end: number) => {
+    if (wordStart < 0 || end <= wordStart) return;
+    let word = text.slice(wordStart, end);
+    if (hasUpper) word = word.toLowerCase();
+    wordStart = -1;
+    hasUpper = false;
+    if (!STOP_WORDS.has(word)) {
+      out.push(stem(word));
+    }
+  };
+
+  for (let i = 0; i < len; i++) {
+    const c = text.charCodeAt(i);
+    if (c >= 128) return tokenizeUnicodeSearchText(text);
+    const isUpper = c >= 65 && c <= 90;
+    const isLower = c >= 97 && c <= 122;
+    const isDigit = c >= 48 && c <= 57;
+    if (isUpper || isLower || isDigit) {
+      if (wordStart >= 0 && isUpper) {
+        const prevLowerOrDigit =
+          (prev >= 97 && prev <= 122) || (prev >= 48 && prev <= 57);
+        const prevUpperNextLower =
+          prev >= 65 &&
+          prev <= 90 &&
+          i + 1 < len &&
+          text.charCodeAt(i + 1) >= 97 &&
+          text.charCodeAt(i + 1) <= 122;
+        if (prevLowerOrDigit || prevUpperNextLower) {
+          flush(i);
+        }
+      }
+      if (wordStart < 0) {
+        wordStart = i;
+        hasUpper = isUpper;
+      } else if (isUpper) {
+        hasUpper = true;
+      }
+      prev = c;
+    } else {
+      flush(i);
+      prev = 0;
+    }
+  }
+  flush(len);
+  return out;
 };
 
 const normalizeName = (name: string): string =>
@@ -153,7 +208,8 @@ const indexTool = (tool: RankableTool): IndexedTool => {
 type CachedTool = {
   description: string;
   searchTerms: string;
-  parameters: string;
+  parametersRef: object | undefined;
+  parameters: string | undefined;
   index: IndexedTool;
 };
 
@@ -181,18 +237,30 @@ const indexed = (tool: RankableTool): IndexedTool => {
   if (known) return known;
   const description =
     typeof tool.description === "string" ? tool.description : "";
-  const searchTerms = (tool.demoted?.searchTerms ?? []).join("\u0000");
-  const parameters = parametersOf(tool);
+  const rawTerms = tool.demoted?.searchTerms;
+  const searchTerms = rawTerms && rawTerms.length > 0 ? rawTerms.join("\u0000") : "";
+  const parametersRef = tool.parameters;
   const cached = byName.get(tool.name);
   let index: IndexedTool;
+  let parameters: string | undefined;
   if (
     cached &&
     cached.description === description &&
     cached.searchTerms === searchTerms &&
-    cached.parameters === parameters
+    (cached.parametersRef === parametersRef ||
+      (cached.parameters ??= cached.parametersRef
+        ? parametersOf({ name: tool.name, parameters: cached.parametersRef as Record<string, unknown> })
+        : "") === (parameters = parametersOf(tool)))
   ) {
     index = cached.index;
     byName.delete(tool.name);
+    byName.set(tool.name, {
+      description,
+      searchTerms,
+      parametersRef,
+      parameters: parameters ?? cached.parameters,
+      index,
+    });
   } else {
     index = indexTool(tool);
     if (cached) byName.delete(tool.name);
@@ -200,8 +268,14 @@ const indexed = (tool: RankableTool): IndexedTool => {
       const oldest = byName.keys().next().value;
       if (oldest !== undefined) byName.delete(oldest);
     }
+    byName.set(tool.name, {
+      description,
+      searchTerms,
+      parametersRef,
+      parameters,
+      index,
+    });
   }
-  byName.set(tool.name, { description, searchTerms, parameters, index });
   byObject.set(tool, index);
   return index;
 };
@@ -212,31 +286,49 @@ export const rankTools = <T extends RankableTool>(
   limit: number,
 ): T[] => {
   const queryTerms = [...new Set(tokenizeSearchText(query))];
-  if (queryTerms.length === 0 || tools.length === 0 || limit <= 0) return [];
-  const documents = tools.map(indexed);
-  const nameMatches = (document: IndexedTool, term: string): boolean =>
-    document.nameTerms.has(term) ||
-    (term.length >= MIN_NAME_SUBSTRING && document.lowerName.includes(term));
+  const qLen = queryTerms.length;
+  const nTools = tools.length;
+  if (qLen === 0 || nTools === 0 || limit <= 0) return [];
+
+  const documents = new Array<IndexedTool>(nTools);
   let totalLength = 0;
-  for (const document of documents) totalLength += document.textLength;
-  const averageLength = totalLength / documents.length || 1;
-  const idf = new Map<string, number>();
-  for (const term of queryTerms) {
+  for (let i = 0; i < nTools; i++) {
+    const doc = indexed(tools[i]!);
+    documents[i] = doc;
+    totalLength += doc.textLength;
+  }
+  const averageLength = totalLength / nTools || 1;
+
+  // Store per-term IDF and whether each term allows substring name matching.
+  const idfValues = new Float64Array(qLen);
+  const canSubstr = new Uint8Array(qLen);
+  // Bitmask / flat byte table for nameMatches(doc, term) so we never scan lowerName.includes twice!
+  const nameHit = new Uint8Array(nTools * qLen);
+  let fullNameBonus = 0;
+  for (let t = 0; t < qLen; t++) {
+    const term = queryTerms[t]!;
+    const allowSub = term.length >= MIN_NAME_SUBSTRING;
+    canSubstr[t] = allowSub ? 1 : 0;
     let frequency = 0;
-    for (const document of documents) {
-      if (nameMatches(document, term) || document.textCounts.has(term)) {
+    for (let i = 0; i < nTools; i++) {
+      const doc = documents[i]!;
+      const matchedName =
+        doc.nameTerms.has(term) || (allowSub && doc.lowerName.includes(term));
+      if (matchedName) {
+        nameHit[i * qLen + t] = 1;
+        frequency += 1;
+      } else if (doc.textCounts.has(term)) {
         frequency += 1;
       }
     }
-    idf.set(
-      term,
-      Math.log(1 + (documents.length - frequency + 0.5) / (frequency + 0.5)),
-    );
+    const val = Math.log(1 + (nTools - frequency + 0.5) / (frequency + 0.5));
+    idfValues[t] = val;
+    fullNameBonus += val;
   }
-  let fullNameBonus = 0;
-  for (const value of idf.values()) fullNameBonus += value;
+
   const querySet = new Set(queryTerms);
   const exactQuery = normalizeName(query);
+  const exactSuffix = `__${exactQuery}`;
   const matches: {
     index: number;
     name: string;
@@ -244,33 +336,40 @@ export const rankTools = <T extends RankableTool>(
     covered: number;
     exact: boolean;
   }[] = [];
-  documents.forEach((document, index) => {
-    const norm = K1 * (1 - B + (B * document.textLength) / averageLength);
+
+  const invAvgLength = B / averageLength;
+  const baseNorm = 1 - B;
+  for (let i = 0; i < nTools; i++) {
+    const doc = documents[i]!;
+    const norm = K1 * (baseNorm + doc.textLength * invAvgLength);
     let score = 0;
     let covered = 0;
-    for (const term of queryTerms) {
-      const count = document.textCounts.get(term) ?? 0;
+    const baseOffset = i * qLen;
+    for (let t = 0; t < qLen; t++) {
+      const count = doc.textCounts.get(queryTerms[t]!) ?? 0;
+      const isNameHit = nameHit[baseOffset + t] === 1;
+      if (count === 0 && !isNameHit) continue;
       const weight =
-        (nameMatches(document, term) ? NAME_WEIGHT : 0) +
-        (count * (K1 + 1)) / (count + norm);
+        (isNameHit ? NAME_WEIGHT : 0) +
+        (count > 0 ? (count * (K1 + 1)) / (count + norm) : 0);
       if (weight > 0) covered += 1;
-      score += (idf.get(term) ?? 0) * weight;
+      score += idfValues[t]! * weight;
     }
-    if (score === 0) return;
-    const local = document.localNameTerms;
+    if (score === 0) continue;
+    const local = doc.localNameTerms;
     if (local.length > 0 && local.every((term) => querySet.has(term))) {
       score += fullNameBonus;
     }
     matches.push({
-      index,
-      name: document.name,
+      index: i,
+      name: doc.name,
       score,
       covered,
       exact:
-        document.normalizedName === exactQuery ||
-        document.normalizedName.endsWith(`__${exactQuery}`),
+        doc.normalizedName === exactQuery ||
+        doc.normalizedName.endsWith(exactSuffix),
     });
-  });
+  }
   return matches
     .sort(
       (left, right) =>

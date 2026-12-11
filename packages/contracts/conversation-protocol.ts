@@ -1,3 +1,4 @@
+import { isStellaUsageLimitReason, type StellaUsageLimitReason } from "./stella-usage-limit.js";
 import {
   parseCloudAgentLifecycleCard,
   type CloudAgentLifecycleCard,
@@ -132,6 +133,12 @@ export type JournalTurnRecord = JournalRecordBase & {
   notice?: string;
   wallClockMs?: number;
   safeguard?: SafeguardBlockInfo;
+  /**
+   * Stella's own plan refused this turn on Stella's own model. Only this field
+   * (or a `[stella/…]` mark, see stella-usage-limit) says so: a notice's words
+   * never do, so another provider's limit can never offer a Stella plan.
+   */
+  stellaLimit?: StellaUsageLimitReason;
 };
 
 export type JournalCardRecord = JournalRecordBase & {
@@ -295,6 +302,9 @@ export const decodeRecord = (value: unknown): KnownJournalRecord | null => {
         : {}),
       ...(parseSafeguardBlockInfo(raw.safeguard)
         ? { safeguard: parseSafeguardBlockInfo(raw.safeguard)! }
+        : {}),
+      ...(phase === "failed" && isStellaUsageLimitReason(raw.stellaLimit)
+        ? { stellaLimit: raw.stellaLimit }
         : {}),
     };
   }

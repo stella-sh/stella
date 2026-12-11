@@ -1,37 +1,9 @@
 .show {
-  --peek: 24svh;
+  --peek: 12svh;
   position: relative;
   margin-top: calc(-1 * var(--peek));
   padding: 0 0 clamp(120px, 18svh, 220px);
   color: #fff;
-}
-
-.journey {
-  display: flex;
-  justify-content: center;
-  padding-bottom: clamp(110px, 17svh, 200px);
-}
-
-.journeyFrame {
-  --journey: 0;
-  position: relative;
-  width: min(1180px, 90vw);
-  height: min(760px, 71svh);
-  transform: scale(calc(0.94 + 0.06 * var(--journey)));
-  transform-origin: 50% 0;
-}
-
-.journeyGlow {
-  position: absolute;
-  inset: 8% -4% -10%;
-  border-radius: 50%;
-  background:
-    radial-gradient(50% 50% at 30% 60%, rgba(0, 200, 255, 0.22), transparent 70%),
-    radial-gradient(50% 50% at 70% 60%, rgba(255, 74, 192, 0.2), transparent 70%),
-    radial-gradient(60% 60% at 50% 70%, rgba(112, 60, 255, 0.3), transparent 70%);
-  filter: blur(40px);
-  opacity: calc(0.75 * var(--journey));
-  pointer-events: none;
 }
 
 .title {
@@ -68,65 +40,9 @@
   transform: none;
 }
 
-.skinBox {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  container-type: size;
-  contain: layout style paint;
-}
-
-@keyframes journeyScale {
-  from {
-    transform: scale(0.94);
-  }
-  to {
-    transform: scale(1);
-  }
-}
-
-@keyframes journeyGlowOpacity {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.75;
-  }
-}
-
-/* Browsers with scroll-driven animations run the window's rise in CSS (showcase.tsx sets
-   --journey-range to the same start the script path uses; these are the pre-hydration guesses).
-   Keep this condition equal to SCROLL_TIMELINE_SUPPORTS in showcase.tsx. */
-@supports (animation-timeline: view()) and (animation-range: cover 0% cover 50%) and (animation-timing-function: linear(0, 1)) {
-  @media (prefers-reduced-motion: no-preference) {
-    .journeyFrame {
-      --journey-range: cover 14% cover 50%;
-      view-timeline: --stella-journey block;
-      animation: journeyScale linear both;
-      animation-timeline: --stella-journey;
-      animation-range: var(--journey-range);
-    }
-
-    .journeyGlow {
-      animation: journeyGlowOpacity linear both;
-      animation-timeline: --stella-journey;
-      animation-range: var(--journey-range);
-    }
-  }
-}
-
 @media (max-width: 700px) {
   .show {
     --peek: 0px;
-  }
-
-  .journeyFrame {
-    width: 92vw;
-    height: min(600px, 68svh);
-  }
-
-  .journeyFrame {
-    --journey-range: cover 5% cover 50%;
   }
 }
 

@@ -533,7 +533,17 @@ export const pruneTaskProcessLedgers = async (stellaDataDir: string): Promise<vo
   }
 };
 
-export type LeftoverTaskProcess = { pid: number; startedAt: number; command: string };
+/**
+ * A process a task left running, identified without its arguments: they can hold credentials, private URLs or file
+ * names, and this goes into a model's prompt.
+ */
+export type LeftoverTaskProcess = { pid: number; startedAt: number; program: string };
+
+const programName = (comm: string): string =>
+  path.posix
+    .basename(comm.trim())
+    .replace(/[^\w.+@-]/g, "_")
+    .slice(0, 64);
 
 const ownerEnvironments = (rows: readonly ProcessRow[]): Map<number, string> => {
   const owners = new Map<number, string>();
@@ -560,15 +570,12 @@ export const leftoverTaskProcesses = async (stellaDataDir: string): Promise<Map<
   const found = new Map<string, LeftoverTaskProcess[]>();
   if (process.platform === "win32") return found;
   const root = path.join(path.resolve(stellaDataDir), LEDGER_DIRECTORY);
-  const [rows, commandList] = await Promise.all([
-    listPosix(),
-    run("ps", ["-ww", "-A", "-o", "pid=", "-o", "command="]),
-  ]);
+  const [rows, programList] = await Promise.all([listPosix(), run("ps", ["-A", "-o", "pid=", "-o", "comm="])]);
   if (!rows) return found;
-  const commands = new Map<number, string>();
-  for (const line of (commandList ?? "").split("\n")) {
+  const programs = new Map<number, string>();
+  for (const line of (programList ?? "").split("\n")) {
     const match = /^\s*(\d+) (.*)$/.exec(line);
-    if (match) commands.set(Number(match[1]), match[2]!.slice(0, 300));
+    if (match) programs.set(Number(match[1]), programName(match[2]!));
   }
   const kept = protectedPids(rows);
   const ownGroup = rows.find((row) => row.pid === process.pid)?.pgid;
@@ -576,7 +583,7 @@ export const leftoverTaskProcesses = async (stellaDataDir: string): Promise<Map<
     if (kept.has(row.pid) || row.pgid === ownGroup) return;
     const list = found.get(owner) ?? [];
     if (list.some((item) => item.pid === row.pid)) return;
-    list.push({ pid: row.pid, startedAt: row.startedMs, command: commands.get(row.pid) ?? "" });
+    list.push({ pid: row.pid, startedAt: row.startedMs, program: programs.get(row.pid) || "unknown" });
     found.set(owner, list);
   };
   let owners: string[] = [];

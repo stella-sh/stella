@@ -17,41 +17,38 @@ export type UserAskState = (typeof USER_ASK_STATES)[number];
 
 export const USER_ASK_OPEN_STATES = ["pending", "defaulted"] as const;
 
-export const USER_ASK_URGENCY_LEVELS = [1, 2, 3, 4] as const;
+/**
+ * How hard an unanswered ask reaches for the user. Stella picks it from the ask itself
+ * (`userAskTierFor`): a timed question is normal; a secure card (logins, cards, one-time codes)
+ * and a blocking go-ahead are urgent.
+ */
+export const USER_ASK_TIERS = ["normal", "urgent"] as const;
 
-export type UserAskUrgencyLevel = (typeof USER_ASK_URGENCY_LEVELS)[number];
+export type UserAskTier = (typeof USER_ASK_TIERS)[number];
 
-export const USER_ASK_URGENCY_NAMES = [
-  "chat",
-  "notify",
-  "alert",
-  "breakthrough",
-] as const;
+export const userAskTierFor = (kind: UserAskKind, blocking: boolean): UserAskTier =>
+  kind === "secure_input" || blocking ? "urgent" : "normal";
 
-export type UserAskUrgencyName = (typeof USER_ASK_URGENCY_NAMES)[number];
-
-export const USER_ASK_MIN_URGENCY: UserAskUrgencyLevel = 1;
-export const USER_ASK_MAX_URGENCY: UserAskUrgencyLevel = 4;
-
-export const urgencyLevelFromName = (
-  name: string,
-): UserAskUrgencyLevel | null => {
-  const index = USER_ASK_URGENCY_NAMES.indexOf(name as UserAskUrgencyName);
-  return index < 0 ? null : ((index + 1) as UserAskUrgencyLevel);
+/**
+ * Older apps read a four-step level (chat, notify, alert, breakthrough). The tier is stored and
+ * sent to them as one of those: normal as 1, urgent as 3 (a sound, without the old app's own
+ * repeats; the server repeats urgent pushes itself).
+ */
+export const USER_ASK_LEGACY_LEVEL: Readonly<Record<UserAskTier, number>> = {
+  normal: 1,
+  urgent: 3,
 };
 
-export const clampUrgency = (value: unknown): UserAskUrgencyLevel => {
-  const numeric =
-    typeof value === "number"
-      ? value
-      : typeof value === "string"
-        ? (urgencyLevelFromName(value) ?? Number(value))
-        : Number.NaN;
-  if (!Number.isFinite(numeric)) return USER_ASK_MIN_URGENCY;
-  const rounded = Math.round(numeric);
-  if (rounded < USER_ASK_MIN_URGENCY) return USER_ASK_MIN_URGENCY;
-  if (rounded > USER_ASK_MAX_URGENCY) return USER_ASK_MAX_URGENCY;
-  return rounded as UserAskUrgencyLevel;
+const LEGACY_URGENT_NAMES: ReadonlySet<string> = new Set(["urgent", "alert", "breakthrough"]);
+
+/** A tier from anything an older client or stored row may hold: a tier, an old level name or number. */
+export const userAskTierOf = (value: unknown): UserAskTier => {
+  if (typeof value === "string") {
+    if (LEGACY_URGENT_NAMES.has(value)) return "urgent";
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && numeric >= USER_ASK_LEGACY_LEVEL.urgent ? "urgent" : "normal";
+  }
+  return typeof value === "number" && value >= USER_ASK_LEGACY_LEVEL.urgent ? "urgent" : "normal";
 };
 
 export const USER_ASK_MIN_OPTIONS = 2;
@@ -190,8 +187,6 @@ export const savedServiceMatch = (
     ? "close"
     : null;
 };
-
-export const USER_ASK_ESCALATION_STEP_MS = 90_000;
 
 export const clampUserAskTimeoutMs = (value: unknown): number => {
   const numeric = typeof value === "number" ? value : Number(value);
@@ -349,14 +344,12 @@ export type UserAsk = Readonly<{
   originDeviceId: string;
   revision: number;
   state: UserAskState;
-  urgency: UserAskUrgencyLevel;
-  escalationLevel: UserAskUrgencyLevel;
+  tier: UserAskTier;
   blocking: boolean;
   deadlineAt?: number;
   expiresAt: number;
   createdAt: number;
   updatedAt: number;
-  nextEscalationAt?: number;
   detail: UserAskDetail;
   recipientKey?: UserAskRecipientKey;
   relayed?: boolean;
@@ -371,8 +364,7 @@ export type UserAskSummary = Readonly<
     | "conversationId"
     | "threadId"
     | "state"
-    | "urgency"
-    | "escalationLevel"
+    | "tier"
     | "blocking"
     | "revision"
     | "createdAt"
@@ -471,125 +463,6 @@ export const userAskAwaitsAnswer = (state: UserAskState): boolean =>
 export const userAskAcceptsAnswer = (state: UserAskState): boolean =>
   state === "pending" || state === "defaulted";
 
-export type UserAskQuietHours = Readonly<{
-  enabled: boolean;
-  startMinute: number;
-  endMinute: number;
-}>;
-
-export type UserAskEscalationPolicy = Readonly<{
-  schemaVersion: typeof USER_ASK_SCHEMA_VERSION;
-  ceiling: UserAskUrgencyLevel;
-  soundEnabled: boolean;
-  quietHours: UserAskQuietHours;
-  quietHoursCeiling: UserAskUrgencyLevel;
-  maxPerHour: number;
-  timeZone?: string;
-}>;
-
-export const USER_ASK_MAX_PER_HOUR_LIMIT = 20;
-
-export const DEFAULT_USER_ASK_ESCALATION_POLICY: UserAskEscalationPolicy = {
-  schemaVersion: USER_ASK_SCHEMA_VERSION,
-  ceiling: 3,
-  soundEnabled: true,
-  quietHours: { enabled: true, startMinute: 22 * 60, endMinute: 8 * 60 },
-  quietHoursCeiling: 1,
-  maxPerHour: 6,
-};
-
-const MINUTES_PER_DAY = 24 * 60;
-
-export const normalizeMinuteOfDay = (value: unknown): number => {
-  const numeric = typeof value === "number" ? Math.round(value) : Number.NaN;
-  if (!Number.isFinite(numeric)) return 0;
-  return ((numeric % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-};
-
-export const normalizeUserAskEscalationPolicy = (
-  input: unknown,
-): UserAskEscalationPolicy => {
-  const source = (
-    input && typeof input === "object" ? input : {}
-  ) as Partial<UserAskEscalationPolicy> & {
-    quietHours?: Partial<UserAskQuietHours>;
-  };
-  const quietHours: Partial<UserAskQuietHours> = source.quietHours ?? {};
-  const maxPerHour =
-    typeof source.maxPerHour === "number" && Number.isFinite(source.maxPerHour)
-      ? Math.min(
-          USER_ASK_MAX_PER_HOUR_LIMIT,
-          Math.max(1, Math.round(source.maxPerHour)),
-        )
-      : DEFAULT_USER_ASK_ESCALATION_POLICY.maxPerHour;
-  return {
-    schemaVersion: USER_ASK_SCHEMA_VERSION,
-    ceiling:
-      source.ceiling === undefined
-        ? DEFAULT_USER_ASK_ESCALATION_POLICY.ceiling
-        : clampUrgency(source.ceiling),
-    soundEnabled:
-      typeof source.soundEnabled === "boolean"
-        ? source.soundEnabled
-        : DEFAULT_USER_ASK_ESCALATION_POLICY.soundEnabled,
-    quietHours: {
-      enabled:
-        typeof quietHours.enabled === "boolean"
-          ? quietHours.enabled
-          : DEFAULT_USER_ASK_ESCALATION_POLICY.quietHours.enabled,
-      startMinute:
-        quietHours.startMinute === undefined
-          ? DEFAULT_USER_ASK_ESCALATION_POLICY.quietHours.startMinute
-          : normalizeMinuteOfDay(quietHours.startMinute),
-      endMinute:
-        quietHours.endMinute === undefined
-          ? DEFAULT_USER_ASK_ESCALATION_POLICY.quietHours.endMinute
-          : normalizeMinuteOfDay(quietHours.endMinute),
-    },
-    quietHoursCeiling:
-      source.quietHoursCeiling === undefined
-        ? DEFAULT_USER_ASK_ESCALATION_POLICY.quietHoursCeiling
-        : clampUrgency(source.quietHoursCeiling),
-    maxPerHour,
-    ...(typeof source.timeZone === "string" && source.timeZone.trim()
-      ? { timeZone: source.timeZone.trim().slice(0, 64) }
-      : {}),
-  };
-};
-
-export const isWithinQuietHours = (
-  quietHours: UserAskQuietHours,
-  minuteOfDay: number,
-): boolean => {
-  if (!quietHours.enabled) return false;
-  const minute = normalizeMinuteOfDay(minuteOfDay);
-  const { startMinute, endMinute } = quietHours;
-  if (startMinute === endMinute) return false;
-  return startMinute < endMinute
-    ? minute >= startMinute && minute < endMinute
-    : minute >= startMinute || minute < endMinute;
-};
-
-export const effectiveEscalationCeiling = (
-  policy: UserAskEscalationPolicy,
-  requested: UserAskUrgencyLevel,
-  minuteOfDay: number,
-): UserAskUrgencyLevel => {
-  const quiet = isWithinQuietHours(policy.quietHours, minuteOfDay);
-  const ceiling = quiet
-    ? (Math.min(policy.ceiling, policy.quietHoursCeiling) as UserAskUrgencyLevel)
-    : policy.ceiling;
-  return Math.min(requested, ceiling) as UserAskUrgencyLevel;
-};
-
-export const nextEscalationLevel = (
-  current: UserAskUrgencyLevel,
-  ceiling: UserAskUrgencyLevel,
-): UserAskUrgencyLevel | null =>
-  current >= ceiling
-    ? null
-    : ((current + 1) as UserAskUrgencyLevel);
-
 export const USER_ASK_PUSH_KIND = "user_ask" as const;
 export const USER_ASK_PUSH_CATEGORY = "user_ask" as const;
 
@@ -597,7 +470,9 @@ export type UserAskPushPayload = Readonly<{
   kind: typeof USER_ASK_PUSH_KIND;
   askId: string;
   conversationId: string;
-  level: UserAskUrgencyLevel;
+  tier: UserAskTier;
+  /** `USER_ASK_LEGACY_LEVEL[tier]`, for older apps. */
+  level: number;
 }>;
 
 export const USER_ASK_SECRET_HANDLE_PREFIX = "stella-secret:";
@@ -859,8 +734,7 @@ export const toUserAskSummary = (ask: UserAsk): UserAskSummary => ({
   conversationId: ask.conversationId,
   threadId: ask.threadId,
   state: ask.state,
-  urgency: ask.urgency,
-  escalationLevel: ask.escalationLevel,
+  tier: ask.tier,
   blocking: ask.blocking,
   revision: ask.revision,
   createdAt: ask.createdAt,

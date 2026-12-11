@@ -44,18 +44,28 @@ const globalsLine = `var ${WEB_GLOBALS.map((name) => `${name} = __sv_main.global
 const mainLine = `return await __sv_main(__input(), function (${FACTORY_PARAMS}) {\n`;
 const plainHead = `${VIEW_RUNTIME}\n${globalsLine}${mainLine}`;
 const intlHead = `${VIEW_RUNTIME}\n${VIEW_INTL}\n${globalsLine}${mainLine}`;
-const lineCount = (text: string) => text.split("\n").length - 1;
+const countNewlines = (text: string): number => {
+  let n = 0;
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1)) n++;
+  return n;
+};
+const PLAIN_HEAD_LINES = countNewlines(plainHead);
+const INTL_HEAD_LINES = countNewlines(intlHead);
 /** Views that format numbers or dates get the `Intl` layer (the VM has none); the rest skip its startup cost. */
 const USES_INTL_RE = /\bIntl\b|\btoLocale(?:Date|Time)?String\b/u;
 
-const hashOf = (text: string): string => {
-  let a = 0x811c9dc5;
-  let b = 0x01000193;
+const hashStep = (text: string, a = 0x811c9dc5, b = 0x01000193): [number, number] => {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     a = Math.imul(a ^ c, 0x01000193);
     b = Math.imul(b ^ c, 0x5bd1e995);
   }
+  return [a, b];
+};
+const PLAIN_HEAD_HASH = hashStep(plainHead);
+const INTL_HEAD_HASH = hashStep(intlHead);
+const hashTail = (headHash: readonly [number, number], tail: string): string => {
+  const [a, b] = hashStep(tail, headHash[0], headHash[1]);
   return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 };
 
@@ -92,22 +102,25 @@ export function compileView(source: string, fileName = "view.tsx"): { ok: true; 
   if (!first.ok) return first;
   // Names from "@stella/view" the view uses without importing them are imported for it, at the start of
   // its first line so every other line keeps its number.
-  const missing = unimportedNames(first.code, source);
+  const imports = viewImports(source);
+  const missing = unimportedNames(first.code, source, imports);
   const prelude = missing.names.length || missing.react ? `${missing.names.length ? `import { ${missing.names.join(", ")} } from "@stella/view"; ` : ""}${missing.react ? `import * as React from "@stella/view"; ` : ""}` : "";
   const out = prelude ? transform(source, fileName, prelude) : first;
   if (!out.ok) return out;
   const stamped = stampHooks(out.code);
-  const head = USES_INTL_RE.test(source) ? intlHead : plainHead;
+  const usesIntl = USES_INTL_RE.test(source);
+  const head = usesIntl ? intlHead : plainHead;
   // The tail tells the runtime which lucide-react icons the view imports and the catalog name of each (the VM has no Proxy to answer any name).
-  const meta = { lucide: Object.fromEntries(lucideIconImports(source).map((icon) => [icon.name, viewIconName(icon.name) ?? icon.name])) };
-  const program = `${head}${stamped.code}\n}, ${JSON.stringify(meta)});\n`;
+  const meta = { lucide: Object.fromEntries(lucideIconImports(source, imports).map((icon) => [icon.name, viewIconName(icon.name) ?? icon.name])) };
+  const tail = `${stamped.code}\n}, ${JSON.stringify(meta)});\n`;
+  const program = head + tail;
   const view: CompiledView = {
     program,
-    sourceLine: lineCount(head) + 1,
-    hash: hashOf(program),
+    sourceLine: (usesIntl ? INTL_HEAD_LINES : PLAIN_HEAD_LINES) + 1,
+    hash: hashTail(usesIntl ? INTL_HEAD_HASH : PLAIN_HEAD_HASH, tail),
     source,
     fileName,
-    lines: stamped.code.split("\n").length,
+    lines: countNewlines(stamped.code) + 1,
     inserts: stamped.inserts,
     headLength: head.length,
     prelude,
@@ -121,7 +134,9 @@ export function compileView(source: string, fileName = "view.tsx"): { ok: true; 
 /** Kit names that are also the language's own globals. */
 const LANGUAGE_NAMES = new Set(["Map"]);
 const AUTO_IMPORTABLE = [...VIEW_MODULE_EXPORTS, ...VIEW_REACT_EXTRAS].filter((name) => name !== "stella" && name !== "h");
+const AUTO_IMPORTABLE_SET = new Set<string>(AUTO_IMPORTABLE);
 const LITERALS_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/gu;
+const USED_IDENT_RE = /__h\(\s*([A-Za-z_$][\w$]*)\s*[,)]|(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(|(?<![\w$.])(React)\s*\./gu;
 const escapeRe = (name: string) => name.replace(/[$]/gu, "\\$");
 
 /**
@@ -131,26 +146,38 @@ const escapeRe = (name: string) => name.replace(/[$]/gu, "\\$");
  * declares or imports itself anywhere is left alone, so the compiler never takes over a view's own
  * `Row`; one only a function's parameter names is safe, as Sucrase leaves shadowed names as they are.
  */
-function unimportedNames(code: string, source: string): { names: string[]; react: boolean } {
+function unimportedNames(code: string, source: string, imports = viewImports(source)): { names: string[]; react: boolean } {
   const plain = code.replace(LITERALS_RE, '""');
   const imported = new Set<string>();
-  for (const imp of viewImports(source)) {
+  for (const imp of imports) {
     for (const spec of imp.named) imported.add(spec.local);
     if (imp.whole) imported.add(imp.whole);
   }
+  const used = new Set<string>();
+  let usesReact = false;
+  USED_IDENT_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = USED_IDENT_RE.exec(plain)) !== null) {
+    if (match[1]) {
+      if (AUTO_IMPORTABLE_SET.has(match[1]) && !imported.has(match[1])) used.add(match[1]);
+    } else if (match[2]) {
+      // `Map(` alone is the language's Map (`new Map()`): only `<Map>` is the kit's.
+      if (!LANGUAGE_NAMES.has(match[2]) && AUTO_IMPORTABLE_SET.has(match[2]) && !imported.has(match[2])) used.add(match[2]);
+    } else if (match[3]) {
+      if (!imported.has("React")) usesReact = true;
+    }
+  }
+  if (used.size === 0 && !usesReact) return { names: [], react: false };
   const declared = (n: string) =>
-    imported.has(n) ||
     new RegExp(`(?:function\\*?|class|const|let|var|enum)\\s+${escapeRe(n)}(?![\\w$])`, "u").test(source) ||
     new RegExp(`(?:const|let|var)\\s*[{[][^;=]*(?:^|[^\\w$.:])${escapeRe(n)}(?![\\w$])(?!\\s*:)[^;=]*[}\\]]\\s*=`, "u").test(source);
   const names: string[] = [];
-  for (const name of AUTO_IMPORTABLE) {
-    const n = escapeRe(name);
-    // `Map(` alone is the language's Map (`new Map()`): only `<Map>` is the kit's.
-    const used = LANGUAGE_NAMES.has(name) ? new RegExp(`__h\\(\\s*${n}\\s*[,)]`, "u") : new RegExp(`(?:^|[^\\w$.])${n}\\s*\\(|__h\\(\\s*${n}\\s*[,)]`, "u");
-    if (!used.test(plain)) continue;
-    if (!declared(name)) names.push(name);
+  if (used.size > 0) {
+    for (const name of AUTO_IMPORTABLE) {
+      if (used.has(name) && !declared(name)) names.push(name);
+    }
   }
-  const react = new RegExp(`(?:^|[^\\w$.])React\\s*\\.`, "u").test(plain) && !declared("React");
+  const react = usesReact && !declared("React");
   return { names, react };
 }
 
@@ -204,8 +231,13 @@ const BINDING_RE = /(?:const|let|var)\s+(?:\[\s*)?([A-Za-z_$][\w$]*)[^=;\n]*=\s*
  * shape and JSX text is already in strings, and never adds a line.
  */
 function stampHooks(code: string): { code: string; inserts: Array<[number, number]> } {
+  if (code.indexOf("useState") < 0 && code.indexOf("useReducer") < 0) return { code, inserts: [] };
   const literals = literalRanges(code);
-  const inLiteral = (at: number) => literals.some(([a, b]) => at >= a && at < b);
+  let litIdx = 0;
+  const inLiteral = (at: number) => {
+    while (litIdx < literals.length && literals[litIdx]![1] <= at) litIdx++;
+    return litIdx < literals.length && at >= literals[litIdx]![0];
+  };
   const inserts: Array<[number, number]> = [];
   let shift = 0;
   const out = code.replace(STATE_HOOK_RE, (whole, mod: string, name: string, open: string, at: number) => {
@@ -375,7 +407,8 @@ const TYPE_NAMES_RE =
  */
 export function lintView(source: string): ViewCompileError[] {
   const problems: ViewCompileError[] = [];
-  for (const imp of viewImports(source)) {
+  const imports = viewImports(source);
+  for (const imp of imports) {
     if (!isViewModule(imp.from)) {
       problems.push({ message: `A view can import only "@stella/view" (it imports "${imp.from}").`, line: imp.line });
       continue;
@@ -391,10 +424,18 @@ export function lintView(source: string): ViewCompileError[] {
       problems.push({ message: `"${imp.from}" has no export named "${spec.name}".`, line: imp.line });
     }
   }
-  for (const icon of lucideIconImports(source)) {
+  for (const icon of lucideIconImports(source, imports)) {
     if (viewIconName(icon.name)) continue;
     const near = nearIconNames(icon.name);
     problems.push({ message: `lucide-react has no icon "${icon.name}"${near.length ? `; close names: ${near.join(", ")}` : ""}.`, line: icon.line });
+  }
+  // The views interpreter has no globalThis (it fails only when that line runs, often in a press handler).
+  if (source.indexOf("globalThis") >= 0) {
+    source.split("\n").forEach((text, i) => {
+      if (text.indexOf("globalThis") < 0) return;
+      const code = text.replace(/\/\/.*$/u, "").replace(/(["'`])(?:\\.|(?!\1).)*\1/gu, "");
+      if (/(?<![\w$.])globalThis\b/u.test(code)) problems.push({ message: "Views have no globalThis: use stella, fetch and the other globals by name (e.g. `await stella.helper()`).", line: i + 1 });
+    });
   }
   if (!/export\s+default\b/u.test(source) && !/export\s+(?:async\s+)?(?:function|const|let|class)\s+[A-Z]/u.test(source)) {
     problems.push({ message: "A view must `export default` its root component." });

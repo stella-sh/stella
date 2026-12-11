@@ -64,10 +64,7 @@ export const classifyAgentFailureDiagnostic = (
   ) {
     return "execution_missing";
   }
-  if (
-    value.includes("cloud tool directory") ||
-    value.includes("drive hydration state")
-  ) {
+  if (value.includes("cloud tool directory")) {
     return "tool_state_boundary";
   }
   if (

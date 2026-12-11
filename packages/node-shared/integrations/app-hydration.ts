@@ -8,7 +8,7 @@ import { sleep } from "../shared/effect-timers.js";
  * keeps its progress in the file STELLA_APP_HYDRATION names:
  *
  *   { "status": "pending" | "running" | "done" | "failed", "pid": n,
- *     "step": "...", "error": "..." }
+ *     "step": "...", "waitingForConnection": true, "error": "..." }
  *
  * Anything that needs git or the packages (changing Stella, updating it,
  * building from source) waits on it with `waitForAppHydration` instead of
@@ -21,10 +21,12 @@ export type AppHydrationState = {
   status: "pending" | "running" | "done" | "failed";
   pid?: number;
   step?: string;
+  waitingForConnection?: boolean;
   error?: string;
 };
 
 const POLL_MS = 500;
+const UNREADABLE_POLLS = 6;
 
 const alive = (pid: number): boolean => {
   try {
@@ -49,12 +51,17 @@ export const readAppHydration = (): AppHydrationState | null => {
   }
 };
 
+const isHydrating = (state: AppHydrationState): boolean => {
+  if (state.status !== "pending" && state.status !== "running") return false;
+  // A launcher that quit part way leaves "running"; the next launch resumes.
+  return typeof state.pid !== "number" || alive(state.pid);
+};
+
 /** True while the launcher is still setting up the app's folder. */
 export const appHydrationInProgress = (): boolean => {
   const state = readAppHydration();
-  if (!state || state.status === "done" || state.status === "failed") return false;
-  // A launcher that quit part way leaves "running"; the next launch resumes.
-  return typeof state.pid !== "number" || alive(state.pid);
+  // A brief read failure while the launcher changes the file isn't completion.
+  return state ? isHydrating(state) : hydrationFile() !== null;
 };
 
 export class AppHydrationError extends Error {}
@@ -65,27 +72,43 @@ export class AppHydrationError extends Error {}
  * on a folder without git or packages.
  */
 export const waitForAppHydration = async (
-  options: { signal?: AbortSignal; onWait?: (state: AppHydrationState) => void } = {},
+  options: {
+    signal?: AbortSignal;
+    onWait?: (state: AppHydrationState) => void;
+    onConnectionWait?: (waiting: boolean) => void;
+  } = {},
 ): Promise<{ waited: boolean }> => {
-  let state = readAppHydration();
-  if (!state || state.status === "done") return { waited: false };
-  let told = false;
-  while (appHydrationInProgress() && !options.signal?.aborted) {
-    if (!told && state) {
-      told = true;
-      options.onWait?.(state);
+  if (!hydrationFile()) return { waited: false };
+  let waited = false;
+  let notified = false;
+  let unreadable = 0;
+  let waitingForConnection = false;
+  while (!options.signal?.aborted) {
+    const state = readAppHydration();
+    if (state?.status === "done") return { waited };
+    if (state) {
+      unreadable = 0;
+      if (!isHydrating(state)) {
+        throw new AppHydrationError(
+          state.status === "failed"
+            ? `Stella could not finish installing${state.error ? `: ${state.error}` : "."} Restart Stella to try again.`
+            : "Stella has not finished installing. Restart Stella to finish.",
+        );
+      }
+      if (!notified) {
+        notified = true;
+        options.onWait?.(state);
+      }
+      const waiting = state.waitingForConnection === true;
+      if (waiting !== waitingForConnection) {
+        waitingForConnection = waiting;
+        options.onConnectionWait?.(waiting);
+      }
+    } else if (++unreadable > UNREADABLE_POLLS) {
+      throw new AppHydrationError("Stella couldn't read its setup status. Restart Stella to finish installing.");
     }
+    waited = true;
     await sleep(POLL_MS);
-    state = readAppHydration();
   }
-  state = readAppHydration();
-  if (options.signal?.aborted) throw new AppHydrationError("Stopped waiting for Stella to finish installing.");
-  if (state && state.status !== "done") {
-    throw new AppHydrationError(
-      state.status === "failed"
-        ? `Stella could not finish installing${state.error ? `: ${state.error}` : "."} Restart Stella to try again.`
-        : "Stella has not finished installing. Restart Stella to finish.",
-    );
-  }
-  return { waited: told };
+  throw new AppHydrationError("Stopped waiting for Stella to finish installing.");
 };

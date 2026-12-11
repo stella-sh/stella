@@ -1,5 +1,6 @@
 import { Backdrop } from "./backdrop";
-import { Finale, LandingFooter, OpenSourceAct } from "./closing";
+import { Finale, OpenSourceAct } from "./closing";
+import { LandingFooter } from "./landing-footer";
 import { ComputerAct } from "./computer-act";
 import { ContentVisibilitySettle } from "./content-visibility-settle";
 import { DevicesAct } from "./devices-act";

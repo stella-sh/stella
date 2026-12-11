@@ -4,9 +4,10 @@ export const CONNECT_PLAN_OFFER_MOBILE_ENABLED: boolean = false;
 
 export const CONNECT_PLAN_COPY = {
   outTitle: "You've used your free usage",
-  outBodyChatGpt: "Keep going free with the ChatGPT plan you already have.",
+  outBody: "Choose a Stella plan to keep going, or connect a ChatGPT, Claude or Gemini plan you already have.",
+  outBodyChatGpt: "Choose a Stella plan to keep going, or connect a ChatGPT plan you already have.",
   connectChatGpt: "Connect ChatGPT",
-  plans: "See plans",
+  plans: "Choose a plan",
 } as const;
 
 export const CONNECT_PLAN_NEAR_SHARE = 0.8;
@@ -17,4 +18,4 @@ export const CONNECT_PLAN_NEAR_SHARE = 0.8;
  * "free allowance"), and otherwise show a plan limit that "resets".
  */
 export const CONNECT_PLAN_FREE_ALLOWANCE_MESSAGE =
-  "You've used your free Stella allowance. Connect your ChatGPT, Claude or Gemini plan to keep going free, or get Stella Plus.";
+  "You've used your free Stella allowance. Choose a Stella plan to keep going, or connect your ChatGPT, Claude or Gemini plan.";

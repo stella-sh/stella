@@ -1,10 +1,51 @@
-import { parseMarkdown } from "../../ui/chat/parse-markdown";
-import { createElement, Fragment, useMemo, type ReactNode } from "react";
+import { createElement, Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { LinkStyle, MarkdownProps } from "../../host/rune-jsx/props";
 import { useHost } from "./host";
 import { FAMILY, type Css } from "./style";
 
 type Md = { type: string; children?: Md[]; value?: string; depth?: number; ordered?: boolean; start?: number | null; url?: string; alt?: string; lang?: string | null; align?: (string | null)[]; checked?: boolean | null };
+
+type ParseMarkdownFn = (src: string) => unknown;
+let loadedParser: ParseMarkdownFn | null = null;
+let parserPromise: Promise<ParseMarkdownFn> | null = null;
+
+/** Returns the mdast parser once loaded by the first `<markdown>` mount (or `null` before that). */
+export const getLoadedMarkdownParser = (): ParseMarkdownFn | null => loadedParser;
+
+export function loadMarkdownParser(): Promise<ParseMarkdownFn> {
+  if (loadedParser) return Promise.resolve(loadedParser);
+  return (parserPromise ??= import("../../ui/chat/parse-markdown").then(
+    (m) => (loadedParser = m.parseMarkdown),
+    (error: unknown) => {
+      parserPromise = null;
+      throw error;
+    },
+  ));
+}
+
+const PARSE_CACHE_MAX = 64;
+const parseCache = new Map<string, Md>();
+
+function parseCached(parser: ParseMarkdownFn, src: string): Md {
+  const hit = parseCache.get(src);
+  if (hit) {
+    parseCache.delete(src);
+    parseCache.set(src, hit);
+    return hit;
+  }
+  let tree: Md;
+  try {
+    tree = parser(src) as Md;
+  } catch {
+    tree = { type: "root", children: [{ type: "paragraph", children: [{ type: "text", value: src }] }] };
+  }
+  parseCache.set(src, tree);
+  if (parseCache.size > PARSE_CACHE_MAX) {
+    const oldest = parseCache.keys().next().value;
+    if (oldest !== undefined) parseCache.delete(oldest);
+  }
+  return tree;
+}
 type Font = { size?: number; weight?: number; lineHeight?: number; tracking?: number; family?: string; features?: string };
 type Style = Record<string, any>;
 type Ctx = { s: Style; p: MarkdownProps; codeIndex: { n: number }; tableIndex: { n: number } };
@@ -39,6 +80,26 @@ function linkStyleFor(href: string, styles: LinkStyle[] | undefined): LinkStyle 
   return styles?.find((l) => href.startsWith(l.prefix));
 }
 
+/** `:name:` shortcodes the page has a picture for, drawn 1.2 em tall on the baseline as the engine's Markdown draws them; the rest stay text. */
+function withEmotes(text: string, emotes: Record<string, string>, key: number): ReactNode {
+  if (!text.includes(":")) return text;
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/:([A-Za-z0-9_+-]+)(?=:)/g)) {
+    const src = emotes[m[1]!];
+    if (!src || m.index! < at) continue;
+    if (m.index! > at) out.push(text.slice(at, m.index));
+    out.push(createElement("img", {
+      key: `${key}:${m.index}`, src, alt: `${m[0]}:`, title: m[1], loading: "lazy", decoding: "async", draggable: false,
+      style: { height: "1.2em", width: "auto", verticalAlign: "-0.25em", display: "inline" },
+    }));
+    at = m.index! + m[0].length + 1;
+  }
+  if (at === 0) return text;
+  if (at < text.length) out.push(text.slice(at));
+  return createElement(Fragment, { key }, out);
+}
+
 function inlines(nodes: Md[] | undefined, c: Ctx): ReactNode[] {
   return (nodes ?? []).map((n, i) => inline(n, c, i));
 }
@@ -47,7 +108,7 @@ function inline(n: Md, c: Ctx, key: number): ReactNode {
   const { s, p } = c;
   switch (n.type) {
     case "text":
-      return n.value;
+      return p.emotes && n.value ? withEmotes(n.value, p.emotes, key) : n.value;
     case "strong":
       return createElement("strong", { key, style: { fontWeight: s.strongWeight ?? 600 } }, inlines(n.children, c));
     case "emphasis":
@@ -100,7 +161,10 @@ function inline(n: Md, c: Ctx, key: number): ReactNode {
       }, inlines(n.children, c));
     }
     case "image": {
-      const src = p.images?.[n.url ?? ""] ?? n.url ?? "";
+      // As the engine: a `<markdown>` given no `images` loads none (a View's Markdown, an inline view's
+      // above all), and shows the alt text where the picture would be.
+      if (!p.images) return createElement("span", { key, role: "img", "aria-label": n.alt || "Image" }, n.alt ?? "");
+      const src = p.images[n.url ?? ""] ?? n.url ?? "";
       // Its own line with the image margins, as the engine lifts it and Streamdown's `.markdown img` blocks it.
       return createElement("img", {
         key, src, alt: n.alt ?? "", loading: "lazy",
@@ -329,14 +393,26 @@ function block(n: Md, c: Ctx, key: number, nested: boolean): ReactNode {
 export function Markdown(p: MarkdownProps) {
   const h = useHost(p, "rmd");
   const s = (p.mdStyle ?? {}) as Style;
-  const tree = useMemo(() => {
-    try {
-      return parseMarkdown(p.src ?? "") as unknown as Md;
-    } catch {
-      return { type: "root", children: [{ type: "paragraph", children: [{ type: "text", value: p.src }] }] } as Md;
-    }
-  }, [p.src]);
-  const content = useMemo(() => blocks(tree.children, { s, p, codeIndex: { n: 0 }, tableIndex: { n: 0 } }), [tree, s, p.onLink, p.onCodeAction, p.onTableAction, p.linkStyles, p.images]);
+  const [parser, setParser] = useState<ParseMarkdownFn | null>(() => loadedParser);
+  useEffect(() => {
+    if (parser) return;
+    let live = true;
+    void loadMarkdownParser().then(
+      (fn) => {
+        if (live) setParser(() => fn);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [parser]);
+  const src = p.src ?? "";
+  const tree = useMemo<Md>(() => {
+    if (!parser) return { type: "root", children: src ? [{ type: "paragraph", children: [{ type: "text", value: src }] }] : [] };
+    return parseCached(parser, src);
+  }, [parser, src]);
+  const content = useMemo(() => blocks(tree.children, { s, p, codeIndex: { n: 0 }, tableIndex: { n: 0 } }), [tree, s, p.onLink, p.onCodeAction, p.onTableAction, p.linkStyles, p.images, p.emotes]);
   const st = h.props.style;
   Object.assign(st, fontCss((s.body ?? s.bodyFont) as Font));
   st.color = s.text;

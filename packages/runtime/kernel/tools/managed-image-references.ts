@@ -7,7 +7,8 @@ import {
   MAX_IMAGE_REFERENCE_BYTES,
   readAuthorizedImageReference,
 } from "./image-reference-policy.js";
-import { loadPhoton } from "../shared/photon.js";
+import { imageBytesKey, loadPhoton } from "../shared/photon.js";
+import { parseBase64DataUrl } from "../shared/image-payload.js";
 
 export const MAX_MANAGED_IMAGE_REFERENCE_ITEMS = 4;
 export const MAX_MANAGED_IMAGE_REFERENCE_ITEM_BYTES = 1024 * 1024;
@@ -32,17 +33,59 @@ const dataUri = (mimeType: string, bytes: Uint8Array): string =>
 const validatedDataUriBytes = async (
   value: string,
 ): Promise<{ bytes: Buffer; mimeType: string }> => {
-  const match = value.match(/^data:([^;,]+);base64,(.+)$/s);
-  if (!match) throw new Error("reference data URI must be base64 encoded");
-  const bytes = decodeBase64ImageBounded(match[2], MAX_IMAGE_REFERENCE_BYTES);
+  const parsed = parseBase64DataUrl(value);
+  if (!parsed) throw new Error("reference data URI must be base64 encoded");
+  const bytes = decodeBase64ImageBounded(
+    value.slice(parsed.base64Start),
+    MAX_IMAGE_REFERENCE_BYTES,
+  );
   const decoded = await decodeAndValidateImage(bytes);
-  const claimedMime = match[1].trim().toLowerCase();
-  if (!decoded || decoded.mimeType !== claimedMime) {
+  if (!decoded || decoded.mimeType !== parsed.mimeType) {
     throw new Error(
       "reference data URI MIME type does not match supported image bytes",
     );
   }
   return { bytes, mimeType: decoded.mimeType };
+};
+
+const MAX_NORMALIZED_REF_CACHE_ENTRIES = 8;
+const MAX_NORMALIZED_REF_CACHE_CHARS = 8 * 1024 * 1024;
+const normalizedRefCache = new Map<string, PreparedManagedReference>();
+let normalizedRefCacheChars = 0;
+
+const getCachedNormalizedRef = (
+  key: string,
+): PreparedManagedReference | undefined => {
+  const entry = normalizedRefCache.get(key);
+  if (!entry) return undefined;
+  normalizedRefCache.delete(key);
+  normalizedRefCache.set(key, entry);
+  return entry;
+};
+
+const rememberNormalizedRef = (
+  key: string,
+  value: PreparedManagedReference,
+): void => {
+  const size = value.dataUri.length;
+  if (size > MAX_NORMALIZED_REF_CACHE_CHARS / 2) return;
+  const existing = normalizedRefCache.get(key);
+  if (existing) {
+    normalizedRefCacheChars -= existing.dataUri.length;
+    normalizedRefCache.delete(key);
+  }
+  normalizedRefCache.set(key, value);
+  normalizedRefCacheChars += size;
+  while (
+    normalizedRefCache.size > MAX_NORMALIZED_REF_CACHE_ENTRIES ||
+    normalizedRefCacheChars > MAX_NORMALIZED_REF_CACHE_CHARS
+  ) {
+    const oldestKey = normalizedRefCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = normalizedRefCache.get(oldestKey);
+    if (oldest) normalizedRefCacheChars -= oldest.dataUri.length;
+    normalizedRefCache.delete(oldestKey);
+  }
 };
 
 export const normalizeManagedImageReferenceBytes = async (
@@ -53,6 +96,11 @@ export const normalizeManagedImageReferenceBytes = async (
   if (maxBytes < 1 || maxBytes > MAX_MANAGED_IMAGE_REFERENCE_ITEM_BYTES) {
     throw new Error("managed reference normalization budget is invalid");
   }
+  const cacheKey = `${imageBytesKey(bytes)}|${mimeType}|${maxBytes}`;
+  const cached = getCachedNormalizedRef(cacheKey);
+  if (cached) {
+    return { ...cached };
+  }
   const decoded = await decodeAndValidateImage(bytes);
   if (!decoded || decoded.mimeType !== mimeType) {
     throw new Error("managed reference is not a complete supported image");
@@ -61,12 +109,14 @@ export const normalizeManagedImageReferenceBytes = async (
     bytes.byteLength <= maxBytes &&
     Math.max(decoded.width, decoded.height) <= MAX_MANAGED_IMAGE_REFERENCE_EDGE
   ) {
-    return {
+    const result: PreparedManagedReference = {
       dataUri: dataUri(decoded.mimeType, bytes),
       byteLength: bytes.byteLength,
       width: decoded.width,
       height: decoded.height,
     };
+    rememberNormalizedRef(cacheKey, result);
+    return { ...result };
   }
 
   const photon = await loadPhoton();
@@ -79,10 +129,15 @@ export const normalizeManagedImageReferenceBytes = async (
     const originalHeight = original.get_height();
     const edgeCandidates = [1600, 1400, 1200, 1024, 896, 768, 640, 512, 384];
     const qualities = [82, 74, 66, 58, 50, 42];
+    let lastWidth = -1;
+    let lastHeight = -1;
     for (const edge of edgeCandidates) {
       const scale = Math.min(1, edge / Math.max(originalWidth, originalHeight));
       const width = Math.max(1, Math.round(originalWidth * scale));
       const height = Math.max(1, Math.round(originalHeight * scale));
+      if (width === lastWidth && height === lastHeight) continue;
+      lastWidth = width;
+      lastHeight = height;
       const resized =
         width === originalWidth && height === originalHeight
           ? null
@@ -94,17 +149,43 @@ export const normalizeManagedImageReferenceBytes = async (
             );
       const candidate = resized ?? original;
       try {
-        for (const quality of qualities) {
-          const encoded = candidate.get_bytes_jpeg(quality);
+        // Try highest quality first (fast path when it already fits); only if it
+        // exceeds maxBytes do we probe the lowest quality to skip hopeless edges.
+        const firstEncoded = candidate.get_bytes_jpeg(qualities[0]!);
+        if (firstEncoded.byteLength <= maxBytes) {
+          const verified = await decodeAndValidateImage(firstEncoded);
+          if (verified && verified.mimeType === "image/jpeg") {
+            const result: PreparedManagedReference = {
+              dataUri: dataUri("image/jpeg", firstEncoded),
+              byteLength: firstEncoded.byteLength,
+              width: verified.width,
+              height: verified.height,
+            };
+            rememberNormalizedRef(cacheKey, result);
+            return { ...result };
+          }
+        }
+
+        const lowestIndex = qualities.length - 1;
+        const lowestEncoded = candidate.get_bytes_jpeg(qualities[lowestIndex]!);
+        if (lowestEncoded.byteLength > maxBytes) continue;
+
+        for (let qi = 1; qi <= lowestIndex; qi += 1) {
+          const encoded =
+            qi === lowestIndex
+              ? lowestEncoded
+              : candidate.get_bytes_jpeg(qualities[qi]!);
           if (encoded.byteLength > maxBytes) continue;
           const verified = await decodeAndValidateImage(encoded);
           if (!verified || verified.mimeType !== "image/jpeg") continue;
-          return {
+          const result: PreparedManagedReference = {
             dataUri: dataUri("image/jpeg", encoded),
             byteLength: encoded.byteLength,
             width: verified.width,
             height: verified.height,
           };
+          rememberNormalizedRef(cacheKey, result);
+          return { ...result };
         }
       } finally {
         resized?.free();

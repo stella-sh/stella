@@ -1,7 +1,7 @@
 import { memo, useMemo, type ReactNode } from "react";
 import { LocalI18nProvider } from "@/shared/i18n/I18nProvider";
 import { UiStateProvider } from "@/context/ui-state";
-import type { WindowSnapshot } from "../../host/electron/browser-window";
+import type { WindowSnapshot } from "../../host/platform/browser-window";
 import { ThemeProvider } from "../theme";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { lazyScreen, useLazyReady, type LazyScreen } from "../kit/lazy";

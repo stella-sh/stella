@@ -57,6 +57,21 @@ export function utf8ByteLength(content: string): number {
   return bytes;
 }
 
+export function countLines(content: string): number {
+  const len = content.length;
+  if (len === 0) return 0;
+  let count = 1;
+  let pos = 0;
+  const limit = content.charCodeAt(len - 1) === 10 ? len - 1 : len;
+  while (pos < limit) {
+    const nl = content.indexOf("\n", pos);
+    if (nl === -1 || nl >= limit) break;
+    count += 1;
+    pos = nl + 1;
+  }
+  return count;
+}
+
 export function splitLinesForCounting(content: string): string[] {
   if (content.length === 0) return [];
   const lines = content.split("\n");
@@ -87,13 +102,164 @@ function replaceUnpairedSurrogates(content: string): string {
   return output;
 }
 
-function withinLimits(
+/**
+ * Extracts a head slice fitting within maxLines and maxBytes without scanning
+ * or splitting lines beyond the window.
+ */
+export function extractHeadSlice(
   content: string,
-  maxLines: number,
   maxBytes: number,
-): TruncationResult | null {
+  maxLines: number,
+): {
+  content: string;
+  outputLines: number;
+  outputBytes: number;
+  truncatedBy: "lines" | "bytes";
+  firstLineExceedsLimit: boolean;
+} {
+  const len = content.length;
+  const endLimit = len > 0 && content.charCodeAt(len - 1) === 10 ? len - 1 : len;
+  if (len === 0 || maxLines <= 0) {
+    return {
+      content: "",
+      outputLines: 0,
+      outputBytes: 0,
+      truncatedBy: "lines",
+      firstLineExceedsLimit: false,
+    };
+  }
+  const firstNl = content.indexOf("\n");
+  const firstEnd = firstNl === -1 || firstNl > endLimit ? endLimit : firstNl;
+  const firstLineBytes = utf8ByteLength(content.slice(0, firstEnd));
+  if (firstLineBytes > maxBytes) {
+    return {
+      content: "",
+      outputLines: 0,
+      outputBytes: 0,
+      truncatedBy: "bytes",
+      firstLineExceedsLimit: true,
+    };
+  }
+
+  let outputLines = 1;
+  let outputBytes = firstLineBytes;
+  let sliceEnd = firstEnd;
+  let pos = firstEnd + 1;
+  let truncatedBy: "lines" | "bytes" = "lines";
+
+  while (pos <= endLimit && outputLines < maxLines) {
+    const nl = content.indexOf("\n", pos);
+    const lineEnd = nl === -1 || nl > endLimit ? endLimit : nl;
+    const lineBytes = utf8ByteLength(content.slice(pos, lineEnd)) + 1;
+    if (outputBytes + lineBytes > maxBytes) {
+      truncatedBy = "bytes";
+      break;
+    }
+    outputLines += 1;
+    outputBytes += lineBytes;
+    sliceEnd = lineEnd;
+    if (nl === -1 || lineEnd >= endLimit) break;
+    pos = lineEnd + 1;
+  }
+
+  if (outputLines >= maxLines && outputBytes <= maxBytes) {
+    truncatedBy = "lines";
+  }
+
+  return {
+    content: content.slice(0, sliceEnd),
+    outputLines,
+    outputBytes,
+    truncatedBy,
+    firstLineExceedsLimit: false,
+  };
+}
+
+/**
+ * Extracts a tail slice fitting within maxLines and maxBytes by scanning
+ * backward from the end of the string without splitting earlier lines.
+ */
+export function extractTailSlice(
+  content: string,
+  maxBytes: number,
+  maxLines: number,
+): {
+  content: string;
+  outputLines: number;
+  outputBytes: number;
+  truncatedBy: "lines" | "bytes";
+  lastLinePartial: boolean;
+  startOffset: number;
+} {
+  const len = content.length;
+  const endLimit = len > 0 && content.charCodeAt(len - 1) === 10 ? len - 1 : len;
+  if (len === 0 || maxLines <= 0) {
+    return {
+      content: "",
+      outputLines: 0,
+      outputBytes: 0,
+      truncatedBy: "lines",
+      lastLinePartial: false,
+      startOffset: endLimit,
+    };
+  }
+
+  let outputLines = 0;
+  let outputBytes = 0;
+  let lineEnd = endLimit;
+  let sliceStart = endLimit;
+  let truncatedBy: "lines" | "bytes" = "lines";
+
+  while (outputLines < maxLines) {
+    const nl = lineEnd > 0 ? content.lastIndexOf("\n", lineEnd - 1) : -1;
+    const lineStart = nl + 1;
+    const line = content.slice(lineStart, lineEnd);
+    const lineBytes = utf8ByteLength(line) + (outputLines > 0 ? 1 : 0);
+    if (outputBytes + lineBytes > maxBytes) {
+      truncatedBy = "bytes";
+      if (outputLines === 0) {
+        const truncatedLine = truncateStringToBytesFromEnd(line, maxBytes);
+        return {
+          content: truncatedLine,
+          outputLines: 1,
+          outputBytes: utf8ByteLength(truncatedLine),
+          truncatedBy: "bytes",
+          lastLinePartial: true,
+          startOffset: endLimit - truncatedLine.length,
+        };
+      }
+      break;
+    }
+    outputLines += 1;
+    outputBytes += lineBytes;
+    sliceStart = lineStart;
+    if (nl === -1) break;
+    lineEnd = nl;
+  }
+
+  if (outputLines >= maxLines && outputBytes <= maxBytes) {
+    truncatedBy = "lines";
+  }
+
+  return {
+    content: content.slice(sliceStart, endLimit),
+    outputLines,
+    outputBytes,
+    truncatedBy,
+    lastLinePartial: false,
+    startOffset: sliceStart,
+  };
+}
+
+export function truncateHead(
+  content: string,
+  options: TruncationOptions = {},
+): TruncationResult {
+  const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
+  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+
   const totalBytes = utf8ByteLength(content);
-  const totalLines = splitLinesForCounting(content).length;
+  const totalLines = countLines(content);
   if (totalLines <= maxLines && totalBytes <= maxBytes) {
     return {
       content,
@@ -109,70 +275,18 @@ function withinLimits(
       maxBytes,
     };
   }
-  return null;
-}
 
-export function truncateHead(
-  content: string,
-  options: TruncationOptions = {},
-): TruncationResult {
-  const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
-
-  const fitted = withinLimits(content, maxLines, maxBytes);
-  if (fitted) return fitted;
-
-  const totalBytes = utf8ByteLength(content);
-  const lines = splitLinesForCounting(content);
-  const totalLines = lines.length;
-
-  const firstLineBytes = utf8ByteLength(lines[0] ?? "");
-  if (firstLineBytes > maxBytes) {
-    return {
-      content: "",
-      truncated: true,
-      truncatedBy: "bytes",
-      totalLines,
-      totalBytes,
-      outputLines: 0,
-      outputBytes: 0,
-      lastLinePartial: false,
-      firstLineExceedsLimit: true,
-      maxLines,
-      maxBytes,
-    };
-  }
-
-  const outputLinesArr: string[] = [];
-  let outputBytesCount = 0;
-  let truncatedBy: "lines" | "bytes" = "lines";
-
-  for (let i = 0; i < lines.length && i < maxLines; i++) {
-    const line = lines[i] ?? "";
-    const lineBytes = utf8ByteLength(line) + (i > 0 ? 1 : 0);
-    if (outputBytesCount + lineBytes > maxBytes) {
-      truncatedBy = "bytes";
-      break;
-    }
-    outputLinesArr.push(line);
-    outputBytesCount += lineBytes;
-  }
-
-  if (outputLinesArr.length >= maxLines && outputBytesCount <= maxBytes) {
-    truncatedBy = "lines";
-  }
-
-  const outputContent = outputLinesArr.join("\n");
+  const sliced = extractHeadSlice(content, maxBytes, maxLines);
   return {
-    content: outputContent,
+    content: sliced.content,
     truncated: true,
-    truncatedBy,
+    truncatedBy: sliced.truncatedBy,
     totalLines,
     totalBytes,
-    outputLines: outputLinesArr.length,
-    outputBytes: utf8ByteLength(outputContent),
+    outputLines: sliced.outputLines,
+    outputBytes: sliced.outputBytes,
     lastLinePartial: false,
-    firstLineExceedsLimit: false,
+    firstLineExceedsLimit: sliced.firstLineExceedsLimit,
     maxLines,
     maxBytes,
   };
@@ -185,49 +299,34 @@ export function truncateTail(
   const maxLines = options.maxLines ?? DEFAULT_MAX_LINES;
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
 
-  const fitted = withinLimits(content, maxLines, maxBytes);
-  if (fitted) return fitted;
-
   const totalBytes = utf8ByteLength(content);
-  const lines = splitLinesForCounting(content);
-  const totalLines = lines.length;
-
-  const outputLinesArr: string[] = [];
-  let outputBytesCount = 0;
-  let truncatedBy: "lines" | "bytes" = "lines";
-  let lastLinePartial = false;
-
-  for (let i = lines.length - 1; i >= 0 && outputLinesArr.length < maxLines; i--) {
-    const line = lines[i] ?? "";
-    const lineBytes = utf8ByteLength(line) + (outputLinesArr.length > 0 ? 1 : 0);
-    if (outputBytesCount + lineBytes > maxBytes) {
-      truncatedBy = "bytes";
-      if (outputLinesArr.length === 0) {
-        const truncatedLine = truncateStringToBytesFromEnd(line, maxBytes);
-        outputLinesArr.unshift(truncatedLine);
-        outputBytesCount = utf8ByteLength(truncatedLine);
-        lastLinePartial = true;
-      }
-      break;
-    }
-    outputLinesArr.unshift(line);
-    outputBytesCount += lineBytes;
+  const totalLines = countLines(content);
+  if (totalLines <= maxLines && totalBytes <= maxBytes) {
+    return {
+      content,
+      truncated: false,
+      truncatedBy: null,
+      totalLines,
+      totalBytes,
+      outputLines: totalLines,
+      outputBytes: totalBytes,
+      lastLinePartial: false,
+      firstLineExceedsLimit: false,
+      maxLines,
+      maxBytes,
+    };
   }
 
-  if (outputLinesArr.length >= maxLines && outputBytesCount <= maxBytes) {
-    truncatedBy = "lines";
-  }
-
-  const outputContent = outputLinesArr.join("\n");
+  const sliced = extractTailSlice(content, maxBytes, maxLines);
   return {
-    content: outputContent,
+    content: sliced.content,
     truncated: true,
-    truncatedBy,
+    truncatedBy: sliced.truncatedBy,
     totalLines,
     totalBytes,
-    outputLines: outputLinesArr.length,
-    outputBytes: utf8ByteLength(outputContent),
-    lastLinePartial,
+    outputLines: sliced.outputLines,
+    outputBytes: sliced.outputBytes,
+    lastLinePartial: sliced.lastLinePartial,
     firstLineExceedsLimit: false,
     maxLines,
     maxBytes,

@@ -1,7 +1,7 @@
 import { flushSync } from "react-dom";
 import { fileViewer, type FileViewerRect } from "@/features/workspace-display/file-viewer-store";
-import { clampFloatRect, getGeometry } from "../../replace/shell/workspace-stage/viewer-geometry";
-import { focusViewerWindow, mainWindowOrigin, moveViewerWindow, openViewerWindow, prepareViewerWindow } from "../../replace/shell/workspace-stage/viewer-windows";
+import { clampFloatRect, getGeometry } from "./viewer-geometry";
+import { focusViewerWindow, mainWindowOrigin, moveViewerWindow, openViewerWindow, prepareViewerWindow } from "./viewer-windows";
 import type { ViewerWindowTicket } from "@stella/contracts/desktop/viewer-window";
 
 const TEAR_DISTANCE = 96;

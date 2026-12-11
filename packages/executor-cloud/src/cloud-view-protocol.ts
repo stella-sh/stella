@@ -40,3 +40,32 @@ export type CloudViewLookupResponse = { ok: true; view: IndexedViewSource | null
 export type CloudViewResponse = { ok: true; posted: boolean } | { ok: false; error: string };
 
 export type CloudViewDataResponse = { ok: true; updated: boolean; title: string; filePath: string; dataAt: number } | { ok: false; error: string };
+
+/** A picture of a view as the task would save it, drawn by the cloud browser (the task's sandbox draws nothing). */
+export type CloudViewShotRequest = {
+  turnId: string;
+  shot: true;
+  /** The view's slug: without data, it draws with the data that view already has (a save keeps it). */
+  slug?: string;
+  title: string;
+  source: string;
+  data?: unknown;
+};
+
+/** The picture (`image` in base64), or why there is none. */
+export type CloudViewShotResponse =
+  | {
+      ok: true;
+      shot: {
+        image: string;
+        mimeType: "image/jpeg";
+        pixelWidth: number;
+        pixelHeight: number;
+        contentHeight: number | null;
+        dark: boolean;
+        problem: { phase: string; message: string; line?: number } | null;
+        alt: string;
+      };
+    }
+  | { ok: true; missing: string }
+  | { ok: false; error: string };

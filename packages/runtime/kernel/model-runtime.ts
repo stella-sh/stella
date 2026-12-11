@@ -36,9 +36,12 @@ import {
 } from "@stella/node-shared/shared/private-fs.js";
 
 const DEFAULT_CATALOG_BASE_URL = "https://pi.dev";
-const REMOTE_CATALOG_REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1_000;
+/**
+ * How long a provider's fetched model list counts as fresh: opening its picker again within this
+ * time reads the saved list instead of asking again (the picker's refresh button asks anyway).
+ */
+const PROVIDER_LIST_FRESH_MS = 4 * 60 * 60 * 1_000;
 const REMOTE_CATALOG_TIMEOUT_MS = 15_000;
-const REMOTE_CATALOG_CONCURRENCY = 6;
 
 class CatalogRefreshCancelledError extends Error {
   constructor(providerId: string) {
@@ -379,8 +382,9 @@ export class ModelRuntime {
   private storePath?: string;
   private livePath?: string;
   private stellaDataDir?: string;
-  private refreshPromise?: Promise<void>;
-  private refreshIsForce = false;
+  private readonly liveRefreshes = new Map<string, Promise<void>>();
+  /** Why the last ask for each provider's list failed, cleared when one succeeds. */
+  private readonly providerListFailures = new Map<string, string>();
   private readonly providerRefreshes = new Map<
     string,
     { promise: Promise<boolean>; force: boolean }
@@ -391,7 +395,6 @@ export class ModelRuntime {
   private localServerProbe?: Promise<void>;
   private compositionErrors: string[] = [];
   private compositionFailedProviders = new Set<string>();
-  private catalogError?: string;
   private catalogBaseUrl = DEFAULT_CATALOG_BASE_URL;
   private catalogRequestTimeoutMs = REMOTE_CATALOG_TIMEOUT_MS;
   private revision = Date.now() * 1_000;
@@ -410,9 +413,14 @@ export class ModelRuntime {
     this.recompose();
   }
 
+  /**
+   * Loads the bundled catalog, the lists saved from earlier fetches and models.json. Never asks
+   * the network: a provider's list is fetched only when its picker opens (`getSnapshotForListing`
+   * with `providers`), or when a Stella-relayed model a turn needs isn't known yet
+   * (`ensureProviderModel`).
+   */
   async initialize(options: {
     stellaDataDir: string;
-    allowNetwork?: boolean;
     catalogBaseUrl?: string;
     catalogRequestTimeoutMs?: number;
   }): Promise<void> {
@@ -428,7 +436,6 @@ export class ModelRuntime {
     await this.readStoredCatalogs();
     this.readLiveCatalogs();
     await this.reloadConfig();
-    await this.refresh({ allowNetwork: options.allowNetwork ?? true });
     if (this.revision === revisionBeforeInitialization) {
       this.publishCatalogSnapshot();
     }
@@ -507,40 +514,40 @@ export class ModelRuntime {
     }
   }
 
-  private async refreshLiveCatalogs(options: {
-    force?: boolean;
-    signal?: AbortSignal;
-  }): Promise<void> {
-    let changed = false;
-    await Promise.all(
-      [...this.builtins.keys()]
-        .filter(hasLiveProviderModelList)
-        .map(async (providerId) => {
-          const checkedAt = this.liveCatalogs.get(providerId)?.checkedAt;
-          if (
-            !options.force &&
-            checkedAt !== undefined &&
-            steadyNow() - checkedAt < REMOTE_CATALOG_REFRESH_INTERVAL_MS
-          ) {
-            return;
-          }
-          if (this.config.getProvider(providerId)?.baseUrl) return;
-          try {
-            const models = await fetchLiveProviderModels(providerId, {
-              apiKey: await this.liveListApiKey(providerId),
-              signal: options.signal,
-            });
-            if (!models || options.signal?.aborted) return;
-            this.liveCatalogs.set(providerId, { models, checkedAt: steadyNow() });
-            changed = true;
-          } catch (error) {
-            console.warn(
-              `[stella:model-runtime] ${error instanceof Error ? error.message : String(error)}`,
-            );
-          }
-        }),
-    );
-    if (changed) this.writeLiveCatalogs();
+  /** The provider's own public model list (or, with the user's key, their account's list). */
+  private refreshLiveCatalog(
+    providerId: string,
+    options: { force?: boolean; signal?: AbortSignal },
+  ): Promise<void> {
+    if (!hasLiveProviderModelList(providerId) || !this.builtins.has(providerId)) {
+      return Promise.resolve();
+    }
+    const checkedAt = this.liveCatalogs.get(providerId)?.checkedAt;
+    if (
+      !options.force &&
+      checkedAt !== undefined &&
+      steadyNow() - checkedAt < PROVIDER_LIST_FRESH_MS
+    ) {
+      return Promise.resolve();
+    }
+    if (this.config.getProvider(providerId)?.baseUrl) return Promise.resolve();
+    const existing = this.liveRefreshes.get(providerId);
+    if (existing) return existing;
+    const promise = (async () => {
+      const models = await fetchLiveProviderModels(providerId, {
+        apiKey: await this.liveListApiKey(providerId),
+        signal: options.signal,
+      });
+      if (!models || options.signal?.aborted) return;
+      this.liveCatalogs.set(providerId, { models, checkedAt: steadyNow() });
+      this.writeLiveCatalogs();
+    })().finally(() => {
+      if (this.liveRefreshes.get(providerId) === promise) {
+        this.liveRefreshes.delete(providerId);
+      }
+    });
+    this.liveRefreshes.set(providerId, promise);
+    return promise;
   }
 
   /**
@@ -798,7 +805,7 @@ export class ModelRuntime {
     if (
       !options.force &&
       stored?.checkedAt !== undefined &&
-      savedAgeMs(stored.checkedAt) < REMOTE_CATALOG_REFRESH_INTERVAL_MS
+      savedAgeMs(stored.checkedAt) < PROVIDER_LIST_FRESH_MS
     ) {
       return false;
     }
@@ -923,109 +930,93 @@ export class ModelRuntime {
     return findCandidate();
   }
 
-  private async refreshProviders(
+  /**
+   * Fetches the model lists of these providers, and only these: the published catalog (pi.dev)
+   * and the provider's own public list. Called when the user opens a provider's model picker;
+   * nothing calls it at start or on a timer. A list fetched less than `PROVIDER_LIST_FRESH_MS`
+   * ago is kept unless `force` (the picker's refresh button).
+   */
+  async refreshProviderLists(
     providerIds: readonly string[],
-    options: { force?: boolean; signal?: AbortSignal },
-  ): Promise<{ failures: string[]; fetchedCount: number }> {
-    const failures: string[] = [];
-    let fetchedCount = 0;
-    let cursor = 0;
-    const runWorker = async (): Promise<void> => {
-      while (cursor < providerIds.length && !options.signal?.aborted) {
-        const providerId = providerIds[cursor++];
-        try {
-          const fetched = await this.refreshProvider(providerId, {
-            force: options.force,
-            lifecycleSignal: options.signal,
-          });
-          if (fetched) fetchedCount += 1;
-        } catch (error) {
-          if (error instanceof CatalogRefreshCancelledError) continue;
-          failures.push(
-            `${providerId}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        }
-      }
-    };
-    await Promise.all(
-      Array.from(
-        { length: Math.min(REMOTE_CATALOG_CONCURRENCY, providerIds.length) },
-        runWorker,
-      ),
-    );
-    return { failures, fetchedCount };
-  }
-
-  async refresh(
-    options: {
-      allowNetwork?: boolean;
-      force?: boolean;
-      signal?: AbortSignal;
-    } = {},
+    options: { force?: boolean; signal?: AbortSignal } = {},
   ): Promise<void> {
     this.ensureBuiltinsLoaded();
-    if (this.refreshPromise) {
-      const activeRefresh = this.refreshPromise;
-      if (options.force && !this.refreshIsForce) {
-        return activeRefresh.then(
-          () => this.refresh(options),
-          () => this.refresh(options),
-        );
-      }
-      return activeRefresh;
-    }
-    this.refreshIsForce = options.force === true;
-    this.refreshPromise = (async () => {
-      if (options.allowNetwork !== false) {
-        const providerIds = Array.from(
-          new Set([...this.builtins.keys(), ...STELLA_RELAY_PROVIDERS]),
-        ).filter((providerId) => providerId !== "local");
-        const [{ failures, fetchedCount }] = await Promise.all([
-          this.refreshProviders(providerIds, options),
-          this.refreshLiveCatalogs(options),
+    const requested = [...new Set(providerIds.map((id) => id.trim()))].filter(
+      (providerId) =>
+        providerId &&
+        providerId !== LOCAL_MODEL_PROVIDER_ID &&
+        !isRetiredAssistantProvider(providerId) &&
+        (this.builtins.has(providerId) ||
+          (STELLA_RELAY_PROVIDERS as readonly string[]).includes(providerId)),
+    );
+    if (requested.length === 0) return;
+    // The error shown is the latest ask's: a provider whose section was closed since keeps no
+    // banner its own retry can't clear.
+    this.providerListFailures.clear();
+    let fetched = false;
+    await Promise.all(
+      requested.map(async (providerId) => {
+        const [published, live] = await Promise.allSettled([
+          this.refreshProvider(providerId, {
+            force: options.force,
+            lifecycleSignal: options.signal,
+          }),
+          this.refreshLiveCatalog(providerId, options),
         ]);
-        if (options.signal?.aborted) return;
-        const successCount = providerIds.length - failures.length;
-        this.catalogError =
-          failures.length > 0
-            ? `Model catalog refresh failed for ${failures.join("; ")}`
-            : undefined;
-        if (successCount === 0 && failures.length > 0) {
-          this.recompose();
-          throw new Error(this.catalogError);
+        if (published.status === "fulfilled" && published.value) fetched = true;
+        const failure = [published, live].flatMap((result) =>
+          result.status === "rejected" &&
+          !(result.reason instanceof CatalogRefreshCancelledError)
+            ? [result.reason instanceof Error ? result.reason.message : String(result.reason)]
+            : [],
+        );
+        if (failure.length > 0) {
+          console.warn(`[stella:model-runtime] ${failure.join("; ")}`);
+          this.providerListFailures.set(providerId, failure.join("; "));
+        } else {
+          this.providerListFailures.delete(providerId);
         }
-        if (successCount > 0 && fetchedCount > 0) {
-          this.refreshedAt = Date.now();
-          this.writeStoredCatalogs();
-        }
-      }
-      this.recompose();
-    })().finally(() => {
-      this.refreshPromise = undefined;
-      this.refreshIsForce = false;
-    });
-    return this.refreshPromise;
+      }),
+    );
+    if (options.signal?.aborted) return;
+    if (fetched) {
+      this.refreshedAt = Date.now();
+      this.writeStoredCatalogs();
+    }
+    this.recompose();
   }
 
+  /**
+   * The catalog for a model picker. Reads what is saved and bundled; asks the network only for
+   * `providers`, the provider sections the user has open.
+   */
   async getSnapshotForListing(
     options: {
       forceRefresh?: boolean;
       /** Models is open: look for local model servers even when no agent uses one. */
       discoverLocalModels?: boolean;
+      /** The providers whose model lists the user opened: fetch these (and only these). */
+      providers?: readonly string[];
     } = {},
   ): Promise<ModelRuntimeSnapshot> {
     await this.reloadConfig();
-    if (options.forceRefresh) {
-      await Promise.all([
-        this.refresh({ allowNetwork: true, force: true }),
-        this.refreshLocalServers(),
-      ]);
-    } else {
-      if (options.discoverLocalModels || this.usesLocalModel()) {
-        void this.refreshLocalServers();
-      }
-      void this.refresh({ allowNetwork: true }).catch(() => undefined);
-    }
+    const lookForLocal =
+      options.discoverLocalModels ||
+      options.providers?.includes(LOCAL_MODEL_PROVIDER_ID) ||
+      this.usesLocalModel();
+    const local = options.forceRefresh
+      ? this.refreshLocalServers()
+      : lookForLocal
+        ? (void this.refreshLocalServers(), undefined)
+        : undefined;
+    await Promise.all([
+      local,
+      options.providers?.length
+        ? this.refreshProviderLists(options.providers, {
+            force: options.forceRefresh,
+          })
+        : undefined,
+    ]);
     return this.getSnapshot();
   }
 
@@ -1254,7 +1245,12 @@ export class ModelRuntime {
         [this.config.getError(), ...this.compositionErrors]
           .filter((error): error is string => Boolean(error))
           .join("\n") || undefined,
-      catalogError: this.catalogError,
+      catalogError:
+        this.providerListFailures.size > 0
+          ? `Model catalog refresh failed for ${[...this.providerListFailures]
+              .map(([providerId, error]) => `${providerId}: ${error}`)
+              .join("; ")}`
+          : undefined,
     };
   }
 }

@@ -26,7 +26,6 @@ import { localizeP2pError } from "@stella/contracts/p2p-errors";
 import { Text } from "../../src/components/Text";
 import { Icon } from "../../src/components/Icon";
 import { makeSelfHostStyles } from "../../src/components/self-host/self-host-styles";
-import { selfHostServersAvailable } from "../../src/lib/native-capabilities";
 import { tapLight, tapMedium } from "../../src/lib/haptics";
 import {
   bootDeviceLink,
@@ -166,7 +165,7 @@ export default function PairComputerScreen() {
   const goBack = () => {
     tapLight();
     if (router.canGoBack()) router.back();
-    else router.replace(selfHostServersAvailable ? "/welcome" : "/login");
+    else router.replace("/login");
   };
 
   if (!stellaP2pAvailable) return <Redirect href="/" />;

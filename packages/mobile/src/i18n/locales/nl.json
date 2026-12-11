@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Redeneerinspanning",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Kon modelinstellingen niet bijwerken"
+      },
+      "emotes": {
+        "report": "Emote melden",
+        "reportFailed": "Kan de emote niet melden.",
+        "reported": "{name} gemeld"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Gebruik",
         "oneTimeNote": "Eenmalig, wordt niet gereset",
+        "rolling": "Limiet van {hours} uur",
+        "weekly": "Weeklimiet",
         "resets": "Reset: {date}",
+        "startsNext": "Begint bij je volgende gebruik",
         "credit": "Extra tegoed",
         "outTitle": "Je gebruik is voorlopig op",
-        "outBody": "Je budget wordt gereset: {date}. Voeg tegoed toe of upgrade om nu door te gaan.",
+        "outBody": "Hij wordt {date} gereset. Voeg tegoed toe of upgrade om nu verder te gaan.",
         "outBodyNoDate": "Voeg tegoed toe of upgrade om nu door te gaan.",
         "freeOutTitle": "Je hebt je gratis gebruik opgebruikt",
         "freeOutBody": "Kies een abonnement of voeg tegoed toe om door te gaan.",
         "creditTitle": "Draait op extra tegoed",
         "creditBody": "De limiet van je abonnement is op tot {date}. Je tegoed dekt wat Stella tot dan doet.",
         "upgradeTo": "Upgrade naar {plan}",
-        "percentUsed": "{percent} gebruikt"
+        "percentUsed": "{percent} gebruikt",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Je hebt {percent} van je limiet van {hours} uur gebruikt, dus nieuwe chats gebruiken tot {date} het lichtere model.",
+          "weekly": "Je hebt {percent} van je weeklimiet gebruikt, dus nieuwe chats gebruiken tot {date} het lichtere model.",
+          "monthly": "Je hebt {percent} van het tegoed van deze maand gebruikt, dus nieuwe chats gebruiken tot {date} het lichtere model."
+        },
+        "outLimit": {
+          "rolling": "Je hebt je hele limiet van {hours} uur gebruikt",
+          "weekly": "Je hebt je hele weeklimiet gebruikt",
+          "monthly": "Je hebt het hele tegoed van deze maand gebruikt"
+        }
       },
       "plan": {
-        "lede": "Dezelfde Stella in elk abonnement. Grotere abonnementen geven meer gebruik.",
         "heading": "Kies je abonnement",
         "recommended": "Aanbevolen",
         "currentPlan": "Huidig abonnement",
@@ -78,9 +97,16 @@
         "noCard": "Geen kaart nodig"
       },
       "includes": {
-        "media": "Afbeelding, video, muziek en 3D",
         "voice": "Dicteren en voorlezen",
-        "byok": "Gebruik je eigen modellen en sleutels"
+        "byok": "Gebruik je eigen modellen en sleutels",
+        "models": "Stella's modellen inbegrepen",
+        "liveVoice": "Live spraak inbegrepen",
+        "mediaIncluded": "Beeld, video, muziek en 3D inbegrepen",
+        "cloud": "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
+        "proUsage": "2,5x het gebruik van Plus",
+        "maxUsage": "5x het gebruik van Plus",
+        "manyTasks": "Veel taken tegelijk uitvoeren",
+        "pooled": "Eén budget voor alles, in elke mix. Pro en Max vermenigvuldigen het hele budget."
       },
       "mobile": {
         "usageRow": "Deze maand",
@@ -109,6 +135,10 @@
       "sheetTitle": "Toevoegen aan chat",
       "tooManyBody": "Je kunt maximaal {count} bestanden per keer toevoegen.",
       "tooManyTitle": "Te veel bestanden"
+    },
+    "heldSend": {
+      "title": "Log in om gratis door te gaan",
+      "description": "Geen AI-abonnement nodig. Je bericht wordt verstuurd zodra je bent ingelogd."
     },
     "turnHold": {
       "signIn": "Wachten tot je inlogt bij {provider} op {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Verbinden",
       "connectOwn": "Je eigen server verbinden",
       "connectOwnHint": "Draai je Stella op je eigen Cloudflare-account? Koppel deze telefoon eraan.",
+      "entry": "Zelf hosten",
+      "pairTitle": "Koppelen met computer (P2P)",
+      "pairBody": "Maak direct verbinding met Stella op je computer via je netwerk of een directe verbinding. Geen cloudaccount.",
+      "serverTitle": "Eigen server",
+      "serverBody": "Maak verbinding met je eigen Stella-server met de koppelcode of link.",
       "connecting": "Verbinden…",
       "errorAttempts": "Te veel pogingen met deze code. Maak een nieuwe op je server.",
       "errorExpired": "Deze koppelcode is verlopen of al gebruikt. Maak een nieuwe op je server.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Achtergrondkleur {name} gebruiken",
       "useBackgroundLabel": "Achtergrond {name} gebruiken",
       "useThemeLabel": "Thema {name} gebruiken",
-      "userAsk": {
-        "ceiling": "Hoe ver het mag gaan",
-        "ceilingSub": "Het hoogste niveau dat een vraag mag halen.",
-        "level": {
-          "alert": "Alarm",
-          "breakthrough": "Doorbreken",
-          "chat": "Chat",
-          "notify": "Melden"
-        },
-        "quietCeiling": "Limiet in stille uren",
-        "quietEnd": "Eindigt",
-        "quietHours": "Stille uren",
-        "quietHoursSub": "{start} tot {end}",
-        "quietStart": "Begint",
-        "rateLimit": "Onderbrekingen",
-        "rateLimitSub": "Maximaal dit aantal vragen per uur.",
-        "rateLimitValue": "{count}/uur",
-        "saveFailed": "Opslaan mislukt. Probeer opnieuw.",
-        "section": "Als Stella je nodig heeft",
-        "sound": "Geluid",
-        "soundSub": "Een geluid spelen als er een vraag komt.",
-        "stepDown": "{label} verlagen",
-        "stepUp": "{label} verhogen",
-        "unavailable": "Deze instellingen zijn nog niet beschikbaar."
-      },
       "voiceSection": "Stem"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Gebruiks- en betrouwbaarheidsgegevens. Nooit je berichten of bestanden.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Gebruik opgeslagen herinneringen in antwoorden. Uitzetten verwijdert ze niet.",
       "title": "Geheugen"
     },
+    "askNotifications": {
+      "title": "Meld het als Stella me nodig heeft"
+    },
     "reasoningEffort": {
       "high": "Hoog",
       "low": "Laag",
       "max": "Max",
       "medium": "Gemiddeld",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "AI-abonnementen"
     },
     "voiceAgent": {
       "description": "Toon spraak- en belknoppen. Dicteren werkt hoe dan ook.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Toegevoegd op {added}"
+    },
+    "emotes": {
+      "description": "Stella gebruikt geanimeerde emotes in plaats van emoji, in berichten en reacties. Emotes van 7TV en BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Vervolgacties van agents",
     "waiting": "Wacht op je computer",
     "edit": {
       "title": "Bewerken"
@@ -1226,6 +1247,9 @@
         "showLess": "Minder tonen"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Link kopiëren"
   },
   "email": {
     "title": "E-mail",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "Die code klopt niet. Controleer hem en probeer het opnieuw met een nieuwe code van de computer.",
       "shortMismatch": "Die code klopt niet. Controleer hem en probeer het opnieuw.",
       "linkNotRunning": "De apparaatverbinding is niet actief.",
-      "pairingUnfinished": "Het koppelen is niet voltooid."
+      "pairingUnfinished": "Het koppelen is niet voltooid.",
+      "saveFailed": "Kon dat niet opslaan op dit apparaat. Probeer het opnieuw.",
+      "readFailed": "Kon de koppelingen van dit apparaat niet lezen. Probeer het opnieuw."
     }
   }
 }

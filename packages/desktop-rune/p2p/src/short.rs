@@ -81,12 +81,14 @@ pub fn withdraw(inner: &Inner) {
     }
 }
 
-/// A short code for the computer's live pairing offer (making one if none is live).
-pub async fn create(inner: &Arc<Inner>) -> Result<Value, String> {
+/// A short code for the computer's live pairing offer (making one if none is live). `owner` is the
+/// dialog asking (crate::claim_offer), checked again once the mailbox slot is placed.
+pub async fn create(inner: &Arc<Inner>, owner: Option<u64>) -> Result<Value, String> {
     let base = rendezvous(inner)?;
+    crate::claim_offer(inner, owner)?;
     let offer = match host::live_offer(inner) {
         Some(offer) => offer,
-        None => host::create_offer(inner, Some(TTL.as_millis() as u64)).await?,
+        None => host::create_offer(inner, Some(TTL.as_millis() as u64), owner).await?,
     };
     let code = offer.get("code").and_then(|c| c.as_str()).ok_or("no pairing code")?.to_owned();
     if host::spent_short(inner, &code) >= crate::pairing::MAX_SPENT_SHORT_CODES {
@@ -116,7 +118,19 @@ pub async fn create(inner: &Arc<Inner>) -> Result<Value, String> {
     let expires_at = offer_expires.min(now_ms() + TTL.as_millis() as u64);
     let (stop, stopped) = watch::channel(false);
     let id = inner.next_rid.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    *lock(&inner.short) = Some(Slot { id, stop });
+    {
+        // The dialog may have closed (or a newer one opened) while the slot was being placed: the
+        // slot is then nobody's, and its offer may be gone or another dialog's.
+        let owners = lock(&inner.offer_owner);
+        if !owners.holds(owner) || !host::offer_is_live(inner, &code) {
+            drop(owners);
+            tokio::spawn(async move {
+                let _ = call(&base, Method::DELETE, &format!("/v1/slots/{slot}"), Some(&token), None).await;
+            });
+            return Err(crate::OFFER_CLOSED.into());
+        }
+        *lock(&inner.short) = Some(Slot { id, stop });
+    }
     tokio::spawn(hand_over(inner.clone(), id, base, slot, token, exchange, code.clone(), expires_at, stopped));
     Ok(json!({ "short": pake::display_short(&short), "code": code, "url": format!("{}{code}", crate::pairing::URL_PREFIX), "expiresAt": expires_at }))
 }

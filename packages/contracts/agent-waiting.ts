@@ -2,6 +2,30 @@ import { STELLA_MESSAGE_TARGET } from "./agent-directory.js";
 
 export const WAITING_FOR_MAX_CHARS = 200;
 
+export const WAKERS_MAX = 20;
+
+/**
+ * Longest waker every producer here stays within and every reader accepts: display text is clipped to fit, and the
+ * thread id a teammate waker names (up to 256 characters) never is.
+ */
+export const WAKER_MAX_CHARS = 512;
+
+const clipLine = (text: string, max: number): string => {
+  const line = text.replace(/\s+/g, " ").trim();
+  return line.length <= max ? line : `${line.slice(0, max - 1).trimEnd()}…`;
+};
+
+/**
+ * Wakers as a reader accepts them: at most WAKERS_MAX non-empty strings within WAKER_MAX_CHARS. Any other list is
+ * none, since part of one could misstate what can wake the task.
+ */
+export const validWakers = (wakers: unknown): string[] | undefined =>
+  Array.isArray(wakers) &&
+  wakers.length <= WAKERS_MAX &&
+  wakers.every((waker) => typeof waker === "string" && waker.trim() !== "" && waker.length <= WAKER_MAX_CHARS)
+    ? (wakers as string[])
+    : undefined;
+
 const SCHEDULE_GONE_MARK = "[wake: the schedule \"";
 
 export const isScheduleGoneText = (text: string): boolean => text.trimStart().startsWith(SCHEDULE_GONE_MARK);
@@ -20,7 +44,6 @@ export const isUnlistedWaker = (waker: string): boolean => waker === UNLISTED_SC
 export const waitingResultJson = (finalText: string, waitingFor: string, reply?: string, wakers?: readonly string[]): string =>
   JSON.stringify({ finalText, waitingFor, ...(reply ? { reply } : {}), ...(wakers ? { wakers: wakers.slice(0, WAKERS_MAX) } : {}) });
 
-export const WAKERS_MAX = 20;
 
 export const resultWakers = (resultJson: string | null | undefined): string[] | undefined => {
   if (!resultJson?.trim()) return undefined;
@@ -111,7 +134,9 @@ export const scheduleWaker = (name: string, nextRunAtMs: number): string =>
 /** A helper of the task's own, as one of its wakers: at work, or itself waiting on something live. */
 export const helperWaker = (description: string, waitingFor?: string): string => {
   const name = `"${description.replace(/\s+/g, " ").trim().slice(0, 80)}"`;
-  return waitingFor === undefined ? `your helper ${name} at work` : `your helper ${name}, itself waiting for ${waitingFor}`;
+  return waitingFor === undefined
+    ? `your helper ${name} at work`
+    : `your helper ${name}, itself waiting for ${clipLine(waitingFor, WAITING_FOR_MAX_CHARS)}`;
 };
 
 const TEAMMATE_WAKER_PREFIX = "a reply from \"";
@@ -149,4 +174,50 @@ export const teammatesGoneText = (teammates: ReadonlyArray<{ threadId: string; d
     `${TEAMMATE_GONE_MARK} You ended your turn waiting for a reply from ${names}. ${one ? "It is" : "They are"} no longer at work and sent you nothing, so nothing is going to wake you.`,
     `If you still need ${one ? "its" : "their"} answer, message ${one ? "it" : "them"} again (that starts ${one ? "its" : "their"} next run). Otherwise carry on without it, or send what you have with send_message (done: true for a finished report).`,
   ].join(" ");
+};
+
+/** What a task's run knows when a turn of it ends: everything `quietEndVerdict` decides from. */
+export type QuietEndFacts = {
+  /** The turn sent its starter nothing, nothing more is on its way to it, and the user didn't write to it directly. */
+  quiet: boolean;
+  /** Its starter's message reached it and is still unanswered: a reply is owed. */
+  owesStarter: boolean;
+  /** It was already reminded once in this run. */
+  nudged: boolean;
+  /** That reminder was the backstop one: it owed its starter nothing when it got it. */
+  backstop: boolean;
+  /** Its report is already in and nothing since asks for another (a follow-up it started clears this first). */
+  finished: boolean;
+  /** What can still wake it; undefined when that could not be read. */
+  wakers: readonly string[] | undefined;
+  /** A helper it started waits on its reply. */
+  owedHelpers: boolean;
+};
+
+/**
+ * - remind: one reminder (`backstop` when it owed its starter nothing);
+ * - silent-end: reminded as a backstop, it still sent nothing and nothing can wake it: report that it ended without one;
+ * - finished: it stays finished, or is done now (reminded after its starter's message, nothing to send, nothing live);
+ * - wait: it waits for its wakers.
+ */
+export type QuietEndVerdict = { kind: "remind"; backstop: boolean } | { kind: "silent-end" } | { kind: "finished"; newly: boolean } | { kind: "wait" };
+
+/**
+ * What a turn that ended leads to, decided once for a task on its own computer, a task placed on another and a task in
+ * the cloud; each only gathers the facts and carries the verdict out.
+ * - A finished task stays finished: never waiting, never reminded.
+ * - A teammate it messaged may answer but owes it nothing, so that possible reply never stands in for the one reminder.
+ * - A helper waiting on its reply keeps it open.
+ */
+export const quietEndVerdict = (facts: QuietEndFacts): QuietEndVerdict => {
+  const live = facts.wakers === undefined ? undefined : facts.wakers.length > 0;
+  const ownLive = facts.wakers === undefined ? undefined : facts.wakers.some((waker) => !isTeammateWaker(waker));
+  if (facts.quiet && !facts.nudged && !facts.finished && (facts.owesStarter || ownLive === false)) {
+    return { kind: "remind", backstop: !facts.owesStarter };
+  }
+  if (facts.owedHelpers) return { kind: "wait" };
+  if (facts.quiet && facts.nudged && live === false) {
+    return facts.backstop && !facts.finished ? { kind: "silent-end" } : { kind: "finished", newly: !facts.finished };
+  }
+  return facts.finished ? { kind: "finished", newly: false } : { kind: "wait" };
 };

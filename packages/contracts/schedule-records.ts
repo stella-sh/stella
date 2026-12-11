@@ -1,4 +1,5 @@
 import type { ScheduleCalls, ScheduleKind, ScheduleRow } from "./backend/schedules.js";
+import { isCloudEventSource, type CloudEventSource } from "./schedule-triggers.js";
 import type {
   LocalCronJobCreateInput,
   LocalCronJobRecord,
@@ -20,13 +21,19 @@ export const schedulePromptOf = (payload: CronPayload): string => {
 export const scheduleKindOf = (payload: CronPayload): ScheduleKind =>
   payload.kind === "notify" ? "reminder" : payload.kind === "watch" ? "watch" : "task";
 
+/** The event source of a watch the cloud receives events for; a computer's sources stay on the computer. */
+export const cloudEventSourceOf = (payload: CronPayload): CloudEventSource | undefined =>
+  payload.kind === "watch" && payload.on && isCloudEventSource(payload.on) ? payload.on : undefined;
+
 export const scheduleWatchFieldsOf = (payload: CronPayload) =>
   payload.kind === "watch"
     ? {
         ...(payload.script ? { script: payload.script } : {}),
+        ...(cloudEventSourceOf(payload) ? { on: cloudEventSourceOf(payload)! } : {}),
         ...(payload.route ? { route: payload.route } : {}),
         ...(payload.threadId ? { targetThreadId: payload.threadId } : {}),
         ...(payload.once !== undefined ? { once: payload.once } : {}),
+        ...(payload.runsOn === "either" ? { runsOn: "either" as const } : {}),
       }
     : payload.kind === "task"
       ? {
@@ -44,6 +51,8 @@ const payloadOf = (row: ScheduleRow): LocalCronJobRecord["payload"] => {
       ...(row.route === "agent" ? { route: "agent" as const } : {}),
       ...(row.targetThreadId ? { threadId: row.targetThreadId } : {}),
       ...(row.once ? { once: true } : {}),
+      ...(row.on ? { on: row.on } : {}),
+      ...(row.runsOn === "either" ? { runsOn: "either" as const } : {}),
     };
   }
   return {
@@ -58,7 +67,7 @@ export const cronJobOfScheduleRow = (row: ScheduleRow): LocalCronJobRecord => ({
   id: row.scheduleId,
   conversationId: row.conversationId ?? "",
   name: row.description,
-  description: row.description,
+  ...(row.about ? { description: row.about } : {}),
   enabled: row.status === "active",
   schedule: JSON.parse(row.schedule) as LocalCronSchedule,
   ...(row.zone ? { zone: row.zone } : {}),
@@ -67,27 +76,37 @@ export const cronJobOfScheduleRow = (row: ScheduleRow): LocalCronJobRecord => ({
   ...(row.lastRunAt !== undefined ? { lastRunAtMs: row.lastRunAt } : {}),
   ...(row.lastFinding ? { lastOutputPreview: row.lastFinding } : {}),
   ...(row.lastError ? { lastStatus: "error", lastError: row.lastError } : {}),
-  ...(row.computerOnly && row.kind !== "reminder" ? { runsOn: "computer" as const } : {}),
+  ...(row.runsOn === "either" && row.kind === "watch"
+    ? { runsOn: "either" as const }
+    : row.computerOnly && row.kind !== "reminder"
+      ? { runsOn: "computer" as const }
+      : {}),
   ...(row.waitingSince !== undefined ? { waitingSinceMs: row.waitingSince } : {}),
+  ...(row.createdByThreadId ? { createdByThreadId: row.createdByThreadId } : {}),
   createdAt: row.createdAt,
   updatedAt: row.updatedAt,
 });
+
+/** Where a watch runs is chosen when it is made; an edit leaves it as it is. */
+const withoutPlacement = <T extends object>(fields: T): Omit<T, "runsOn"> => {
+  const { runsOn: _placement, ...rest } = fields as T & { runsOn?: unknown };
+  return rest;
+};
 
 export const scheduleUpdateArgsOf = (
   scheduleId: string,
   patch: LocalCronJobUpdatePatch,
 ): Omit<ScheduleCalls["schedules.update"]["args"], "requestId"> => {
-  const description =
-    patch.name !== undefined || patch.description !== undefined
-      ? (patch.name ?? patch.description)
-      : undefined;
+  const description = patch.name;
+  const about = patch.description;
   return {
     scheduleId,
     ...(patch.payload
-      ? { prompt: schedulePromptOf(patch.payload), ...scheduleWatchFieldsOf(patch.payload) }
+      ? { prompt: schedulePromptOf(patch.payload), ...withoutPlacement(scheduleWatchFieldsOf(patch.payload)) }
       : {}),
-    ...(patch.schedule ? { schedule: patch.schedule } : {}),
+    ...(patch.schedule && !(patch.payload && cloudEventSourceOf(patch.payload)) ? { schedule: patch.schedule } : {}),
     ...(description !== undefined ? { description } : {}),
+    ...(about !== undefined ? { about } : {}),
     ...(patch.enabled !== undefined
       ? { status: patch.enabled ? ("active" as const) : ("paused" as const) }
       : {}),

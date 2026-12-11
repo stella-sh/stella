@@ -7,7 +7,7 @@ This document is the source copy for the public Stella Learn More page. It repla
 Every public claim on this page should be checked against the current Stella monorepo, not memory alone.
 
 - Website scope: `packages/website`
-- Desktop scope: `packages/desktop` and `packages/desktop-ui`
+- Desktop scope: `packages/desktop` and `packages/desktop-rune`
 - Runtime scope: `packages/runtime`
 - Backend scope: `packages/backend`
 - Mobile scope: `packages/mobile`

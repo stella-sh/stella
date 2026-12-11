@@ -52,6 +52,11 @@
   color: #2a2a31;
 }
 
+.hero .heroClip {
+  max-width: 760px;
+  margin-top: clamp(40px, 6svh, 64px);
+}
+
 .cta {
   display: flex;
   flex-wrap: wrap;

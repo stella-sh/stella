@@ -13,17 +13,26 @@ declare const __STELLA_VIEW_WORKER__: string;
 /** A warm worker nobody takes for this long is let go. */
 const SPARE_IDLE_MS = 60_000;
 
+/** Delay after a view starts before warming a spare worker, so the active view's first render never competes with a second WASM instantiation. */
+const SPARE_DEFER_MS = 1200;
+
 let compiled: Promise<WebAssembly.Module> | null = null;
 
 function wasmModule(): Promise<WebAssembly.Module> {
   if (compiled) return compiled;
   const url = new URL(wasmPath, import.meta.url);
-  compiled = WebAssembly.compileStreaming(fetch(url))
-    // A server that doesn't send `application/wasm` refuses streaming: compile the bytes instead.
-    .catch(async () => {
-      const response = await fetch(url);
+  compiled = fetch(url)
+    .then(async (response) => {
       if (!response.ok) throw new Error(`Couldn't load the views runtime (${response.status})`);
-      return WebAssembly.compile(await response.arrayBuffer());
+      const ct = response.headers.get("content-type") ?? "";
+      if (typeof WebAssembly.compileStreaming === "function" && /\bapplication\/wasm\b/i.test(ct)) {
+        try {
+          return await WebAssembly.compileStreaming(response.clone());
+        } catch {
+          // Fall back to compiling the already-fetched response without a second network request.
+        }
+      }
+      return await WebAssembly.compile(await response.arrayBuffer());
     })
     .catch((error: unknown) => {
       compiled = null;
@@ -53,8 +62,13 @@ function spawn(): Spawned {
 
 let spare: Spawned | null = null;
 let spareTimer: ReturnType<typeof setTimeout> | null = null;
+let spareDeferTimer: ReturnType<typeof setTimeout> | null = null;
 
 function keepSpare() {
+  if (spareDeferTimer) {
+    clearTimeout(spareDeferTimer);
+    spareDeferTimer = null;
+  }
   if (spareTimer) clearTimeout(spareTimer);
   spareTimer = null;
   if (!spare) {
@@ -71,10 +85,25 @@ function keepSpare() {
   }, SPARE_IDLE_MS);
 }
 
+function scheduleSpare() {
+  if (spare || spareDeferTimer) return;
+  spareDeferTimer = setTimeout(() => {
+    spareDeferTimer = null;
+    keepSpare();
+  }, SPARE_DEFER_MS);
+}
+
 async function takeWorker(): Promise<Worker> {
+  if (spareDeferTimer) {
+    clearTimeout(spareDeferTimer);
+    spareDeferTimer = null;
+  }
   const taken = spare ?? spawn();
   spare = null;
-  keepSpare();
+  if (spareTimer) {
+    clearTimeout(spareTimer);
+    spareTimer = null;
+  }
   await taken.ready;
   return taken.worker;
 }
@@ -86,7 +115,8 @@ export function preloadViews() {
 
 type Events = Parameters<ViewVm["start"]>[2];
 
-export function createWasmVm(): ViewVm & { pause(run: ViewRun): Promise<boolean>; resume(run: ViewRun): Promise<boolean> } {
+export function createWasmVm(options: { keepSpare?: boolean } = {}): ViewVm & { pause(run: ViewRun): Promise<boolean>; resume(run: ViewRun): Promise<boolean> } {
+  const warmSpareAfterStart = options.keepSpare ?? true;
   const workers = new WeakMap<ViewRun, Worker>();
   const toggle = (run: ViewRun, t: "pause" | "resume") => {
     const worker = workers.get(run);
@@ -129,6 +159,7 @@ export function createWasmVm(): ViewVm & { pause(run: ViewRun): Promise<boolean>
           switch (message.t) {
             case "started":
               started = true;
+              if (warmSpareAfterStart) scheduleSpare();
               resolve(run);
               return;
             case "startFailed":

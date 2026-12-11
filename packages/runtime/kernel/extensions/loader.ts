@@ -82,6 +82,17 @@ const importModules = <T>(
     return results;
   });
 
+const readDirDirentsOrEmpty = (dir: string) =>
+  tryExtensionOp(() => fs.readdir(dir, { withFileTypes: true })).pipe(
+    Effect.catch(() => Effect.succeed([] as import("fs").Dirent[])),
+  );
+
+const promptTemplateCache = new Map<
+  string,
+  { sig: string; template: PromptTemplate }
+>();
+const MAX_PROMPT_TEMPLATE_CACHE = 128;
+
 const loadExtensionFactories = (
   baseDir: string,
   loadToken: string,
@@ -96,41 +107,44 @@ const loadExtensionFactories = (
       agents: [],
     };
 
-    const entries = yield* readDirOrEmpty(baseDir);
+    const entries = yield* readDirDirentsOrEmpty(baseDir);
+    const candidateDirs = entries.filter(
+      (entry) =>
+        !entry.name.startsWith(".") &&
+        (entry.isDirectory() || entry.isSymbolicLink()),
+    );
 
-    for (const entry of entries) {
-      if (entry.startsWith(".")) {
-        continue;
-      }
-      const extensionDir = path.join(baseDir, entry);
-      const stat = yield* tryExtensionOp(() => fs.stat(extensionDir)).pipe(
-        Effect.catch(() => Effect.succeed(null)),
-      );
-      if (!stat?.isDirectory()) {
-        continue;
-      }
+    const resolvedEntries = yield* Effect.all(
+      candidateDirs.map((entry) =>
+        Effect.gen(function* () {
+          const extensionDir = path.join(baseDir, entry.name);
+          if (entry.isSymbolicLink()) {
+            const stat = yield* tryExtensionOp(() => fs.stat(extensionDir)).pipe(
+              Effect.catch(() => Effect.succeed(null)),
+            );
+            if (!stat?.isDirectory()) return null;
+          }
+          for (const fileName of ["index.js", "index.ts"]) {
+            const candidate = path.join(extensionDir, fileName);
+            const accessible = yield* tryExtensionOp(() =>
+              fs.access(candidate),
+            ).pipe(
+              Effect.map(() => true),
+              Effect.catch(() => Effect.succeed(false)),
+            );
+            if (accessible) {
+              return { name: entry.name, entryFilePath: candidate };
+            }
+          }
+          return null;
+        }),
+      ),
+      { concurrency: "unbounded" },
+    );
 
-      const entryCandidates = ["index.js", "index.ts"].map((fileName) =>
-        path.join(extensionDir, fileName),
-      );
-      let filePath: string | undefined;
-      for (const candidate of entryCandidates) {
-        const accessible = yield* tryExtensionOp(() =>
-          fs.access(candidate),
-        ).pipe(
-          Effect.map(() => true),
-          Effect.catch(() => Effect.succeed(false)),
-        );
-        if (accessible) {
-          filePath = candidate;
-          break;
-        }
-      }
-      if (!filePath) {
-        continue;
-      }
-
-      const entryFilePath = filePath;
+    for (const item of resolvedEntries) {
+      if (!item) continue;
+      const { name: entry, entryFilePath } = item;
       yield* Effect.gen(function* () {
         const resolvedPath = path.resolve(entryFilePath);
         const fileUrl =
@@ -185,39 +199,58 @@ const loadExtensionFactories = (
 
 const loadPrompts = (dir: string): Effect.Effect<PromptTemplate[]> =>
   Effect.gen(function* () {
-    const results: PromptTemplate[] = [];
-    const entries = yield* readDirOrEmpty(dir);
+    const entries = (yield* readDirOrEmpty(dir)).filter((entry) =>
+      entry.endsWith(".prompt.md"),
+    );
 
-    for (const entry of entries) {
-      if (!entry.endsWith(".prompt.md")) continue;
-      const filePath = path.join(dir, entry);
-      yield* tryExtensionOp(async () => {
-        const raw = await fs.readFile(filePath, "utf-8");
-        const { metadata, body } = extractFrontmatter(raw);
-        const baseName = entry.replace(/\.prompt\.md$/, "");
-        results.push({
-          name: typeof metadata.name === "string" ? metadata.name : baseName,
-          description:
-            typeof metadata.description === "string"
-              ? metadata.description
-              : "",
-          template: body.trim() || raw,
-          filePath,
-        });
-        log(`Loaded prompt: ${entry}`);
-      }).pipe(
-        Effect.catch((error) =>
-          Effect.sync(() => {
-            logError(
-              `Failed to load prompt ${filePath}:`,
-              (error as Error).message,
-            );
-          }),
-        ),
-      );
-    }
+    const loaded = yield* Effect.all(
+      entries.map((entry) => {
+        const filePath = path.join(dir, entry);
+        return tryExtensionOp(async (): Promise<PromptTemplate | null> => {
+          const stat = await fs.stat(filePath, { bigint: true });
+          const sig = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
+          const cached = promptTemplateCache.get(filePath);
+          if (cached && cached.sig === sig) {
+            return cached.template;
+          }
+          const raw = await fs.readFile(filePath, "utf-8");
+          const { metadata, body } = extractFrontmatter(raw);
+          const baseName = entry.replace(/\.prompt\.md$/, "");
+          const template: PromptTemplate = {
+            name: typeof metadata.name === "string" ? metadata.name : baseName,
+            description:
+              typeof metadata.description === "string"
+                ? metadata.description
+                : "",
+            template: body.trim() || raw,
+            filePath,
+          };
+          promptTemplateCache.delete(filePath);
+          promptTemplateCache.set(filePath, { sig, template });
+          while (promptTemplateCache.size > MAX_PROMPT_TEMPLATE_CACHE) {
+            const oldest = promptTemplateCache.keys().next().value;
+            if (oldest === undefined) break;
+            promptTemplateCache.delete(oldest);
+          }
+          log(`Loaded prompt: ${entry}`);
+          return template;
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.sync(() => {
+              promptTemplateCache.delete(filePath);
+              logError(
+                `Failed to load prompt ${filePath}:`,
+                (error as Error).message,
+              );
+              return null;
+            }),
+          ),
+        );
+      }),
+      { concurrency: "unbounded" },
+    );
 
-    return results;
+    return loaded.filter((item): item is PromptTemplate => item !== null);
   });
 
 let loadExtensionsCallCount = 0;

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Backdrop } from "./backdrop";
-import { LandingFooter } from "./closing";
+import { LandingFooter } from "./landing-footer";
 import { landingFontVars } from "./fonts";
 import { LandingHeader } from "./landing-header";
 import l from "./landing.module.css";

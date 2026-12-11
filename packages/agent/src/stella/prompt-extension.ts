@@ -4,10 +4,12 @@ import {
   renderExecutionDestination,
   renderExecutionDevices,
   renderEmailAccess,
+  renderEmotesAccess,
   renderMediaAccess,
 } from "@stella/contracts/execution-context";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
+import { workerCodeMode } from "@stella/contracts/worker-code-mode";
 import {
   MAIN_MEMORY_DISPLAY_PATH,
   MAIN_MEMORY_INJECTED_MAX_CHARS,
@@ -26,7 +28,9 @@ import {
   residentContextHook,
   runsOn,
 } from "./resident-context.ts";
-import type { StellaAgentPromptId, StellaContextSources } from "./context.ts";
+import type { ExecutionContextSnapshot } from "@stella/contracts/execution-context";
+import type { StellaAccountState, StellaAgentPromptId, StellaContextSources, StellaMemory } from "./context.ts";
+import { WORKER_PROMPT, WORKER_PROMPT_TOOLS } from "./worker-prompt.ts";
 import { rulesDoc, standingRulesSection, startupDoc } from "./standing-rules.ts";
 
 export const STELLA_PROMPT_EXTENSION = "stella-prompt";
@@ -39,8 +43,27 @@ export const promptBody = (source: string): string => {
 const memoryDoc = (path: string, raw: string | undefined, maxChars: number): string | undefined =>
   startupDoc(path, raw === undefined ? undefined : shapeResidentMemoryDoc(raw, maxChars));
 
-const role = async (input: PromptInput, context: Context): Promise<StellaAgentRole> =>
-  (await input.read.snapshot(StellaAgentDoc, input.conversationId, context)) ?? { agentType: "orchestrator", depth: 0 };
+type RenderPassCache = {
+  role?: Promise<StellaAgentRole>;
+  memory?: Promise<StellaMemory>;
+  executionContext?: Promise<ExecutionContextSnapshot | undefined>;
+};
+
+const renderPassCaches = new WeakMap<PromptInput, RenderPassCache>();
+
+const passCacheFor = (input: PromptInput): RenderPassCache => {
+  let cache = renderPassCaches.get(input);
+  if (!cache) {
+    cache = {};
+    renderPassCaches.set(input, cache);
+  }
+  return cache;
+};
+
+const role = (input: PromptInput, context: Context): Promise<StellaAgentRole> =>
+  (passCacheFor(input).role ??= input.read
+    .snapshot(StellaAgentDoc, input.conversationId, context)
+    .then((snapshot) => snapshot ?? { agentType: "orchestrator", depth: 0 }));
 
 const promptIdFor = (agent: StellaAgentRole): StellaAgentPromptId =>
   agent.agentType === "orchestrator" ? "agents/orchestrator.md" : "agents/general.md";
@@ -66,7 +89,7 @@ const stellaHomeUnderHome = (folders: HomeFolders): boolean => {
 const stellaHomePaths = (folders: HomeFolders | undefined): ((text: string) => string) => {
   if (!folders || stellaHomeUnderHome(folders)) return (text) => text;
   const stellaHome = trimSeparators(folders.stellaHome);
-  return (text) => text.replace(/~[\\/]\.stella(?![\w.-])/gu, () => stellaHome);
+  return (text) => (text.includes(".stella") ? text.replace(/~[\\/]\.stella(?![\w.-])/gu, () => stellaHome) : text);
 };
 
 const homeFoldersLine = (folders: HomeFolders): string =>
@@ -118,31 +141,77 @@ const agentIdentity: PromptSection["render"] = async (input, context) => {
   });
 };
 
+const ACCOUNT_TEXT: Record<StellaAccountState, string> = {
+  signed_in:
+    "The user is signed in to their Stella account: conversations, memory, views, Drive and settings sync across their devices, and schedules run in the cloud while their computers are off.",
+  signed_out: [
+    "The user hasn't signed in to a Stella account, so everything stays on this computer: no sync, phone, web chat, Stella Drive or other devices, and schedules and tasks run only while Stella runs here.",
+    "Don't describe or promise any of those as theirs. When one is what they want, say a free sign-in adds it (Sign in, top right).",
+  ].join("\n"),
+};
+
 const orchestratorOnly = (
   render: (input: PromptInput, context: Context) => Promise<string | undefined>,
 ): PromptSection["render"] =>
   async (input, context) => ((await role(input, context)).agentType === "orchestrator" ? render(input, context) : undefined);
 
+type PreambleCacheEntry = {
+  source: string;
+  env: StellaContextSources["env"];
+  toolsKey: string;
+  rendered: string;
+};
+
+const PREAMBLE_CACHE_MAX = 16;
+
 export function stellaPromptExtension(sources: StellaContextSources, imageBudgetHook?: HookRegistration) {
-  const memory = (context: Context) => sources.memory(context);
+  const memory = (input: PromptInput, context: Context) =>
+    (passCacheFor(input).memory ??= sources.memory(context));
+  const executionContext = (input: PromptInput, context: Context) =>
+    (passCacheFor(input).executionContext ??= sources.executionContext(input.conversationId, context));
+  const preambleCache: PreambleCacheEntry[] = [];
+  const renderPreambleCached = (
+    source: string,
+    toolNames: readonly string[],
+    historyOn: boolean,
+    memoryOn: boolean,
+  ): string => {
+    const toolsKey = `${historyOn ? 1 : 0}:${memoryOn ? 1 : 0}:${toolNames.join("\0")}`;
+    for (let i = preambleCache.length - 1; i >= 0; i -= 1) {
+      const entry = preambleCache[i]!;
+      if (entry.source === source && entry.env === sources.env && entry.toolsKey === toolsKey) {
+        if (i !== preambleCache.length - 1) {
+          preambleCache.splice(i, 1);
+          preambleCache.push(entry);
+        }
+        return entry.rendered;
+      }
+    }
+    const tools = stellaPromptTools(toolNames, { history: historyOn, memory: memoryOn });
+    const rendered = renderStellaPrompt(promptBody(source), { env: sources.env, tools });
+    preambleCache.push({ source, env: sources.env, toolsKey, rendered });
+    if (preambleCache.length > PREAMBLE_CACHE_MAX) preambleCache.shift();
+    return rendered;
+  };
   const localPaths = stellaHomePaths(sources.env === "cloud" ? undefined : sources.homeFolders);
   const sections: PromptSection[] = [
     section(
       "preamble",
       async (input, context) => {
         const agent = await role(input, context);
+        if (workerCodeMode(agent.agentType)) {
+          const historyOn = (await sources.codeHistory?.(agent.agentType, context)) ?? false;
+          const contract = renderPreambleCached(WORKER_PROMPT, WORKER_PROMPT_TOOLS, historyOn, false);
+          const guidance = (await sources.workerGuidance?.(context))?.trim();
+          return guidance ? `${contract}\n\n${guidance}` : contract;
+        }
         const source = await sources.agentPrompt(promptIdFor(agent), context);
         if (source === undefined) return undefined;
-        const memoryOn = agent.agentType === "orchestrator" && (await memory(context)).enabled;
-        const hasCode = input.agent.tools.some((tool) => tool.name === "code");
-        const tools = stellaPromptTools(
-          input.agent.tools.map((tool) => tool.name),
-          {
-            history: hasCode && ((await sources.codeHistory?.(agent.agentType, context)) ?? false),
-            memory: memoryOn && hasCode,
-          },
-        );
-        return renderStellaPrompt(promptBody(source), { env: sources.env, tools });
+        const memoryOn = agent.agentType === "orchestrator" && (await memory(input, context)).enabled;
+        const toolNames = input.agent.tools.map((tool) => tool.name);
+        const hasCode = toolNames.includes("code");
+        const historyOn = hasCode && ((await sources.codeHistory?.(agent.agentType, context)) ?? false);
+        return renderPreambleCached(source, toolNames, historyOn, memoryOn && hasCode);
       },
       { tag: false },
     ),
@@ -153,8 +222,8 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     ),
     section(
       "main-memory",
-      orchestratorOnly(async (_input, context) => {
-        const docs = await memory(context);
+      orchestratorOnly(async (input, context) => {
+        const docs = await memory(input, context);
         if (!docs.enabled) return undefined;
         return memoryDoc(MAIN_MEMORY_DISPLAY_PATH, docs.main, MAIN_MEMORY_INJECTED_MAX_CHARS);
       }),
@@ -164,7 +233,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       "standing-rules",
       async (input, context) => {
         if ((await role(input, context)).agentType !== "orchestrator") return standingRulesSection(await sources.rules?.(context));
-        const docs = await memory(context);
+        const docs = await memory(input, context);
         return docs.enabled ? rulesDoc(docs.rules) : undefined;
       },
       { tag: false },
@@ -173,13 +242,20 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     section("execution-devices", async (input, context) => {
       const orchestrator = (await role(input, context)).agentType === "orchestrator";
       if (!orchestrator && !input.agent.tools.some((tool) => tool.name === "switch_to" || tool.name === "switch_destination")) return undefined;
-      const snapshot = await sources.executionContext(input.conversationId, context);
+      const snapshot = await executionContext(input, context);
       return snapshot && renderExecutionDevices(snapshot, orchestrator ? "orchestrator" : "agent");
     }),
     section("execution-destination", async (input, context) => {
-      const snapshot = await sources.executionContext(input.conversationId, context);
+      const snapshot = await executionContext(input, context);
       return snapshot && renderExecutionDestination(snapshot);
     }),
+    section(
+      "account",
+      async (_input, context) => {
+        const state = await sources.account?.(context);
+        return state && ACCOUNT_TEXT[state];
+      },
+    ),
     section(ENGINE_MODEL_SECTION, async (input) =>
       input.agent.model ? engineModelText(runsOn(input.agent.model.provider, input.agent.model.modelId, input.agent.thinkingLevel)) : undefined,
     ),
@@ -198,23 +274,21 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
     ),
     section("agent-identity", agentIdentity),
     section("media-access", async (input, context) => {
-      const snapshot = await sources.executionContext(input.conversationId, context);
+      const snapshot = await executionContext(input, context);
       return snapshot && renderMediaAccess(snapshot);
     }),
     section(
       "email",
       orchestratorOnly(async (input, context) => {
-        const snapshot = await sources.executionContext(input.conversationId, context);
+        const snapshot = await executionContext(input, context);
         return snapshot && renderEmailAccess(snapshot);
       }),
     ),
     section(
-      "conversation-board",
-      orchestratorOnly(async (_input, context) => {
-        const board = await sources.board?.(context).catch(() => undefined);
-        return board
-          ? `Your board (\`board\` tool): the topics in play. Keep it current; it is shown to the user.\n${board}`
-          : undefined;
+      "emotes",
+      orchestratorOnly(async (input, context) => {
+        const snapshot = await executionContext(input, context);
+        return snapshot && renderEmotesAccess(snapshot);
       }),
     ),
     section(

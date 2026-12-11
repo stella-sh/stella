@@ -4,7 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-08-30",
   // A plain fetch to another worker in the same account fails (error 1042) without global_fetch_strictly_public.
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // enable_request_signal aborts request.signal (here and in the owner object it reaches) when the caller stops: the only signal of a Stop or a dropped stream.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
   "workers_dev": true,
   "preview_urls": false,
   "observability": {
@@ -48,6 +49,10 @@
         "name": "TIER_BUDGET",
         "class_name": "TierBudget",
       },
+      {
+        "name": "MANAGED_ROUTE_HEALTH",
+        "class_name": "ManagedRouteHealth",
+      },
     ],
   },
   "migrations": [
@@ -61,6 +66,7 @@
     },
     { "tag": "v3", "new_sqlite_classes": ["OwnerCapabilityLedger"] },
     { "tag": "v4", "deleted_classes": ["OwnerCapabilityLedger"] },
+    { "tag": "v5", "new_sqlite_classes": ["ManagedRouteHealth"] },
   ],
   "services": [
     {
@@ -144,6 +150,10 @@
             "name": "TIER_BUDGET",
             "class_name": "TierBudget",
           },
+          {
+            "name": "MANAGED_ROUTE_HEALTH",
+            "class_name": "ManagedRouteHealth",
+          },
         ],
       },
       "migrations": [
@@ -157,6 +167,7 @@
         },
         { "tag": "v3", "new_sqlite_classes": ["OwnerCapabilityLedger"] },
         { "tag": "v4", "deleted_classes": ["OwnerCapabilityLedger"] },
+        { "tag": "v5", "new_sqlite_classes": ["ManagedRouteHealth"] },
       ],
       "services": [
         {

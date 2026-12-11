@@ -1,10 +1,9 @@
 // Rune's `openDraftPreview` (master: services/app-source/draft-preview.ts) and the
-// `stella-preview://<draft>` pages of the in-app browser. Electron serves the draft's desktop-ui
-// to a WebContentsView; on Rune the interface is `ui/`, drawn by the engine, so the draft's `ui/`
-// is built and rendered here, in a root of its own (reconciler.ts createScopedRoot) whose window
+// `stella-preview://<draft>` pages of the in-app browser. The interface is `ui/`, drawn by the
+// engine, so the draft's `ui/` is built and rendered here, in a root of its own (reconciler.ts createScopedRoot) whose window
 // is off screen and isolated (its element ids are its own). The draft's code gets its own
 // globals: a `window` and `document` whose events stay its own, in-memory storage seeded from the
-// app's (the isolated partition Electron gives a preview), an electronAPI of its own renderer (a
+// app's (a preview's isolated partition), a desktop API (`window.desktop`) of its own renderer (a
 // WebContents that stands in for the app's, so its IPC is trusted as the app's), and a `stella`
 // whose engine commands name its window and whose host shows only that window.
 //
@@ -26,11 +25,11 @@ import { command, engine, engineApi, now, onEngineEvent, request, type ElementIn
 import { createScopedRoot, pressedByKeys, type ScopedRoot } from "../reconciler";
 import { createStore, makeUseStore, type AppState, type Store } from "../store";
 import { MemoryStorage } from "../dom/storage";
-import { WebContentsView, type WindowSnapshot } from "../electron/browser-window";
-import { serveInBrowser, WebContents } from "../electron/web-contents";
+import { WebContentsView, type WindowSnapshot } from "../platform/browser-window";
+import { serveInBrowser, WebContents } from "../platform/web-contents";
 import { createUiLoader } from "./ui-loader";
 import { scopeUiFacing } from "./ui-scope";
-import { rendererApiFor } from "./renderer-api";
+import { desktopApiFor } from "./desktop-api";
 import type { UiHost } from "./ui-host";
 import { previewPage } from "./draft-preview-page";
 import { DRAFT_REF_PREFIX, isDraftName, listWorktrees } from "@stella/node-shared/app-source/git";
@@ -145,6 +144,7 @@ class Preview {
       url,
       title: `Preview: ${name}`,
       visible: true,
+      activate: true,
       focusable: false,
       alwaysOnTop: false,
       opacity: 1,
@@ -181,7 +181,7 @@ class Preview {
     this.loader.warm();
     this.idleTimer = setInterval(() => this.closeIfIdle(), IDLE_CHECK_MS);
     this.idleTimer.unref?.();
-    for (const dir of [path.join(ui, "ui"), path.join(worktree, "packages/desktop-ui/src")]) {
+    for (const dir of [path.join(ui, "ui")]) {
       if (!existsSync(dir)) continue;
       try {
         this.watchers.push(watch(dir, { recursive: true }, (_event, file) => {
@@ -216,7 +216,7 @@ class Preview {
         if (key !== null) localStorage.setItem(key, seed.getItem(key) ?? "");
       }
     } catch {}
-    const electronAPI = rendererApiFor(this.renderer);
+    const desktop = desktopApiFor(this.renderer);
     // The draft's writes stay in `own`; methods read from the real object stay bound to it.
     const shadow = (target: object, own: Record<PropertyKey, unknown>) => {
       const bound = new WeakMap<Function, Function>();
@@ -249,7 +249,7 @@ class Preview {
     const host = appHost && scopeUiFacing({
       imagePreview: appHost.imagePreview,
       windows,
-      apiFor: (id: string) => (id === engineId ? electronAPI : null),
+      apiFor: (id: string) => (id === engineId ? desktop : null),
       onFocusChange: (_id: string, _listener: (focused: boolean) => void) => () => {},
       isFocused: (_id: string) => false,
       open: (_opener: string, _url: string) => null,
@@ -273,14 +273,14 @@ class Preview {
     };
     scopeUiFacing(stella, READS);
     const sessionStorage = new MemoryStorage();
-    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, electronAPI, stella };
+    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, desktop, stella };
     const documentOwn: Record<PropertyKey, unknown> = { ...events(documentEvents) };
     const window = shadow(g, windowOwn);
     const document = shadow(g.document, documentOwn);
     for (const key of ["window", "self", "globalThis", "top", "parent", "frames"]) windowOwn[key] = window;
     windowOwn.document = document;
     documentOwn.defaultView = window;
-    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, electronAPI, stella, ...events(windowEvents) };
+    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, desktop, stella, ...events(windowEvents) };
   }
 
   // ------------------------------------------------------------------ building
@@ -547,6 +547,18 @@ const PAGE_HEADERS = {
 
 const previews = new Map<string, Promise<Preview>>();
 
+/** Closes any open draft previews before this host generation is swapped out. */
+export async function disposeDraftPreviews(): Promise<void> {
+  const running = [...previews.values()];
+  previews.clear();
+  for (const opening of running) {
+    try {
+      const preview = await opening;
+      preview.close();
+    } catch {}
+  }
+}
+
 const stellaAppDir = (): string | null => {
   const context = mainContext();
   return (context?.state.stellaAppDir as string | undefined) ?? (context?.config.stellaAppDir as string | undefined) ?? null;
@@ -625,8 +637,7 @@ const previewUrl = (name: string) => `${SCHEME}://${name}/`;
 export const openDraftPreview = async (options: {
   name: string;
   stellaAppDir: string;
-  preloadPath: string;
-  offscreen?: { deviceScaleFactor: number };
+  offscreen?: boolean;
 }): Promise<DraftPreview> => {
   const preview = await previewFor(options.name, options.stellaAppDir);
   preview.hold();

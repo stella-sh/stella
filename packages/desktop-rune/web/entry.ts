@@ -26,9 +26,6 @@ const store = createStore({ dark: true, sidebarOpen: true, draft: "", activeChat
 };
 startSelectionEvents();
 
-if (import.meta.env.VITE_STELLA_WEB_BUILD === "1") {
-  void import("@/platform/web-renderer-switch").then((m) => m.startWebRendererSwitch());
-}
 if (document.getElementById("stella-static-home")) {
   removeLaunchSplash();
   adoptStaticHome();
@@ -39,7 +36,13 @@ const host = document.getElementById("root")!;
 createRoot(host).render(createElement(Root));
 requestAnimationFrame(() => {
   const launch = document.getElementById("stella-launch");
-  if (!launch) return;
-  launch.dataset.exiting = "true";
-  setTimeout(() => launch.remove(), 240);
+  if (launch) {
+    launch.dataset.exiting = "true";
+    setTimeout(() => launch.remove(), 240);
+  }
+  if (import.meta.env.VITE_STELLA_WEB_BUILD === "1") {
+    setTimeout(() => {
+      void import("@/platform/web-renderer-switch").then((m) => m.startWebRendererSwitch());
+    }, 0);
+  }
 });

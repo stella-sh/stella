@@ -34,6 +34,14 @@ export const isCloudWorldAppPath = (filePath: string): boolean =>
 export const cloudWorldDriveName = (drivePath: string): string =>
   drivePath.slice(drivePath.lastIndexOf("/") + 1);
 
+/** A Drive path whose name ends in an extension (`a.png`); a name without one may be a file or a folder. */
+export const driveNameHasExtension = (drivePath: string): boolean =>
+  /\.[A-Za-z0-9]{1,10}$/u.test(cloudWorldDriveName(drivePath));
+
+/** A Drive link written with a trailing slash (`stella://drive/proof/`) names a folder. */
+export const driveLinkNamesFolder = (target: string): boolean =>
+  driveLinkPath(target) !== null && /\/\s*$/u.test(target);
+
 export const DRIVE_LINK_SCHEME = "stella://drive/";
 
 const decodeLinkPart = (value: string): string => {
@@ -64,5 +72,6 @@ export const parseDriveLinkTarget = (target: string): string | null => {
     return null;
   }
   const drivePath = driveLinkPath(trimmed);
-  return drivePath ? driveLinkTarget(drivePath) : null;
+  // A trailing slash is kept: it says the link names a folder.
+  return drivePath ? `${driveLinkTarget(drivePath)}${trimmed.endsWith("/") ? "/" : ""}` : null;
 };

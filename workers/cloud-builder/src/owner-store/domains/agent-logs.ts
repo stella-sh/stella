@@ -1,9 +1,14 @@
 import {
   AGENT_LOG_APPEND_MAX_BODY_BYTES,
+  AGENT_LOG_APPEND_MAX_RECORDS,
   AGENT_LOG_CLOUD_HOLDER,
+  AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_MOVED_REASON,
   AGENT_LOG_READ_MAX_RECORDS,
   AGENT_LOG_RECORD_MAX_BYTES,
+  agentLogCheckpointJson,
+  agentLogPayloadWithin,
+  agentLogRecordFits,
   type AgentLogCalls,
   type AgentLogCheckpointPayload,
   type AgentLogRecord,
@@ -109,14 +114,25 @@ const gzip = async (text: string): Promise<ArrayBuffer> =>
 const gunzip = async (body: ReadableStream): Promise<string> =>
   await new Response(body.pipeThrough(new DecompressionStream("gzip"))).text();
 
+/** Named so the orphan sweep can find its rows: `<thread hash>/<first seq>-<last seq>-<nonce>.json.gz`. */
+const segmentKey = async (prefix: string, threadId: string, first: number, last: number): Promise<string> =>
+  `${prefix}${await sha256Hex(threadId)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
+
 const inlineMs = (ctx: OwnerContext): number => {
   const override = Number((ctx.env as { AGENT_LOG_INLINE_MS?: string }).AGENT_LOG_INLINE_MS);
   return Number.isFinite(override) && override > 0 ? override : AGENT_LOG_INLINE_MS;
 };
 
+const ARCHIVE_SCHEDULED_CACHE_KEY = "agentLogs.archiveScheduled";
+
 const scheduleArchive = (ctx: OwnerContext, at: number): void => {
-  if (ctx.db.one("SELECT 1 AS queued FROM owner_jobs WHERE id = ?", AGENT_LOG_ARCHIVE_JOB_ID)) return;
+  if (ctx.db.memory?.get(ARCHIVE_SCHEDULED_CACHE_KEY) === true) return;
+  if (ctx.db.one("SELECT 1 AS queued FROM owner_jobs WHERE id = ?", AGENT_LOG_ARCHIVE_JOB_ID)) {
+    ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, true);
+    return;
+  }
   ctx.jobs.schedule(AGENT_LOG_ARCHIVE_JOB, at, {}, { id: AGENT_LOG_ARCHIVE_JOB_ID });
+  ctx.db.memory?.set(ARCHIVE_SCHEDULED_CACHE_KEY, true);
 };
 
 const nextInlineCreatedAt = (db: OwnerDbReader, threadId: string): number | null =>
@@ -138,7 +154,10 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
         ORDER BY archive_after LIMIT 1`,
       cutoff,
     );
-    if (!oldest) return;
+    if (!oldest) {
+      ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
+      return;
+    }
     const rows = ctx.db.all<{ seq: number; payload_json: string }>(
       `SELECT seq, payload_json FROM agent_log_records
         WHERE thread_id = ? AND segment IS NULL AND role <> 'checkpoint' AND created_at < ?
@@ -164,7 +183,7 @@ const archiveColdRecords = async (ctx: OwnerContext): Promise<void> => {
     }
     const first = records[0]![0];
     const last = records[records.length - 1]![0];
-    const key = `${prefix}${await sha256Hex(oldest.thread_id)}/${first}-${last}-${crypto.randomUUID().slice(0, 8)}.json.gz`;
+    const key = await segmentKey(prefix, oldest.thread_id, first, last);
     await bucket.put(
       key,
       await gzip(JSON.stringify({ threadId: oldest.thread_id, records } satisfies SegmentBody)),
@@ -255,24 +274,14 @@ const sweepOrphanSegments = async (ctx: OwnerContext, payload: unknown): Promise
   }
 };
 
-const archivedPayloads = async (
-  ctx: OwnerContext,
-  threadId: string,
-  rows: Array<{ seq: number; segment: string | null }>,
-): Promise<Map<number, string>> => {
-  const payloads = new Map<number, string>();
-  const segments = [...new Set(rows.flatMap((row) => (row.segment ? [row.segment] : [])))];
-  if (segments.length === 0) return payloads;
+const segmentPayloads = async (ctx: OwnerContext, threadId: string, key: string): Promise<Map<number, string>> => {
   const bucket = ctx.env.CONVERSATION_ARCHIVE;
   if (!bucket) throw new RpcError("UNAVAILABLE", "This agent's older history isn't available right now.");
-  for (const key of segments) {
-    const object = await bucket.get(key);
-    if (!object) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
-    const body = JSON.parse(await gunzip(object.body)) as SegmentBody;
-    if (body.threadId !== threadId) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
-    for (const [seq, payload] of body.records) payloads.set(seq, payload);
-  }
-  return payloads;
+  const object = await bucket.get(key);
+  if (!object) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  const body = JSON.parse(await gunzip(object.body)) as SegmentBody;
+  if (body.threadId !== threadId) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+  return new Map(body.records);
 };
 
 const READ_PAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -293,17 +302,20 @@ const readHolder = (db: OwnerDbReader, threadId: string): HolderRow | null =>
 
 export const setAgentLogHolder = (
   db: OwnerDb,
-  args: { threadId: string; conversationId: string; holder: string; cwd?: string | null; now: number },
+  args: { threadId: string; conversationId: string; holder: string; cwd?: string | null; archiveAfter?: number | null; now: number },
 ): void => {
   db.run(
-    `INSERT INTO agent_log_holders (thread_id, conversation_id, holder, cwd, updated_at) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO agent_log_holders (thread_id, conversation_id, holder, cwd, updated_at, archive_after) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT (thread_id) DO UPDATE SET holder = excluded.holder,
-       cwd = COALESCE(excluded.cwd, agent_log_holders.cwd), updated_at = excluded.updated_at`,
+       cwd = COALESCE(excluded.cwd, agent_log_holders.cwd),
+       updated_at = excluded.updated_at,
+       archive_after = COALESCE(agent_log_holders.archive_after, excluded.archive_after)`,
     args.threadId,
     args.conversationId,
     args.holder,
     args.cwd ?? null,
     args.now,
+    args.archiveAfter ?? null,
   );
 };
 
@@ -336,58 +348,111 @@ const normalizedCheckpoint = (
         : payload.firstKeptKey
           ? seqOfKey(db, threadId, payload.firstKeptKey)
           : undefined;
-  return JSON.stringify({ summary: payload.summary, ...(firstKeptSeq !== undefined ? { firstKeptSeq } : {}) });
+  // Checkpoints are read from their row, so one from an older computer over the inline cap is cut to fit.
+  return agentLogCheckpointJson({ summary: payload.summary, ...(firstKeptSeq !== undefined ? { firstKeptSeq } : {}) });
 };
 
 type AppendArgs = AgentLogCalls["agentLogs.append"]["args"];
+type AppendResult = AgentLogCalls["agentLogs.append"]["result"];
 
-const append = (ctx: OwnerContext, args: AppendArgs): AgentLogCalls["agentLogs.append"]["result"] => {
-  enforceOwnerRateLimit(
-    ctx.db,
-    ctx.now,
-    "agentLogs.append",
-    { count: 1_200, windowMs: 60_000 },
-    "Agent sync is going too fast. It will retry shortly.",
-  );
-  const write = (): AgentLogCalls["agentLogs.append"]["result"] => {
+/** Kept as a private object beside the log rather than in its row. */
+const isLarge = (record: AppendArgs["records"][number]): boolean =>
+  record.role !== "checkpoint" && record.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES;
+
+const STAGE_ATTEMPTS = 3;
+
+const refuseMoved = (): never => {
+  throw new RpcError("CONFLICT", "This agent runs somewhere else now, so this host no longer writes it.", {
+    reason: AGENT_LOG_MOVED_REASON,
+  });
+};
+
+/** The seq each record would get if appended now, or undefined for one already in the log (same key). */
+const plannedSeqs = (db: OwnerDbReader, threadId: string, records: AppendArgs["records"]): Array<number | undefined> => {
+  let seq = lastSeq(db, threadId);
+  const fresh = new Set<string>();
+  return records.map((record) => {
+    if (fresh.has(record.key) || seqOfKey(db, threadId, record.key) !== undefined) return undefined;
+    fresh.add(record.key);
+    seq += 1;
+    return seq;
+  });
+};
+
+/**
+ * Appends in one transaction. `staged` maps a large record's index to the one-record
+ * segment already written for it at its planned seq; if the log moved on since it was
+ * planned, nothing is written and the result is undefined, so the caller stages again.
+ */
+const commitAppend = (
+  ctx: OwnerContext,
+  args: AppendArgs,
+  staged?: { plan: Array<number | undefined>; keys: Map<number, string> },
+): AppendResult | undefined => {
+  const write = (): AppendResult | undefined => {
     const held = readHolder(ctx.db, args.threadId);
-    if (held && held.holder !== args.holder) {
-      throw new RpcError("CONFLICT", "This agent runs somewhere else now, so this host no longer writes it.", {
-        reason: AGENT_LOG_MOVED_REASON,
-      });
+    if (held && held.holder !== args.holder) refuseMoved();
+    if (staged) {
+      const plan = plannedSeqs(ctx.db, args.threadId, args.records);
+      if (plan.some((seq, index) => seq !== staged.plan[index])) return undefined;
     }
-    if (!held) setAgentLogHolder(ctx.db, { threadId: args.threadId, conversationId: args.conversationId, holder: args.holder, now: ctx.now });
     let seq = lastSeq(ctx.db, args.threadId);
     const seqs: number[] = [];
+    const seenKeys = new Map<string, number>();
     let insertedInline = false;
-    for (const record of args.records) {
-      if (record.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES) {
-        throw new RpcError("BAD_REQUEST", "A record is over the size limit.");
-      }
-      const known = seqOfKey(ctx.db, args.threadId, record.key);
+    let holderInserted = held !== null;
+    let holderArchiveSet = held !== null && held.archive_after !== null;
+    for (const [index, record] of args.records.entries()) {
+      const known = seenKeys.get(record.key) ?? seqOfKey(ctx.db, args.threadId, record.key);
       if (known !== undefined) {
+        seenKeys.set(record.key, known);
         seqs.push(known);
         continue;
       }
       seq += 1;
+      const segment = staged?.keys.get(index);
+      if (isLarge(record) && segment === undefined) throw new RpcError("INTERNAL", "A large record wasn't stored first.");
+      const isInline = record.role !== "checkpoint" && segment === undefined;
+      if (!holderInserted) {
+        setAgentLogHolder(ctx.db, {
+          threadId: args.threadId,
+          conversationId: args.conversationId,
+          holder: args.holder,
+          archiveAfter: isInline ? ctx.now : null,
+          now: ctx.now,
+        });
+        holderInserted = true;
+        if (isInline) holderArchiveSet = true;
+      }
       ctx.db.run(
-        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO agent_log_records (thread_id, seq, record_key, conversation_id, role, payload_json, holder, created_at, segment)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args.threadId,
         seq,
         record.key,
         args.conversationId,
         record.role,
-        record.role === "checkpoint"
-          ? normalizedCheckpoint(ctx.db, args.threadId, { key: record.key, seq, payloadJson: record.payloadJson })
-          : record.payloadJson,
+        segment !== undefined
+          ? ""
+          : record.role === "checkpoint"
+            ? normalizedCheckpoint(ctx.db, args.threadId, { key: record.key, seq, payloadJson: record.payloadJson })
+            : record.payloadJson,
         args.holder,
         ctx.now,
+        segment ?? null,
       );
-      if (record.role !== "checkpoint") insertedInline = true;
+      seenKeys.set(record.key, seq);
+      if (isInline) insertedInline = true;
       seqs.push(seq);
     }
-    if (insertedInline && (!held || held.archive_after === null)) {
+    if (!holderInserted) {
+      setAgentLogHolder(ctx.db, {
+        threadId: args.threadId,
+        conversationId: args.conversationId,
+        holder: args.holder,
+        now: ctx.now,
+      });
+    } else if (insertedInline && !holderArchiveSet) {
       ctx.db.run(
         "UPDATE agent_log_holders SET archive_after = ? WHERE thread_id = ? AND archive_after IS NULL",
         ctx.now,
@@ -396,7 +461,72 @@ const append = (ctx: OwnerContext, args: AppendArgs): AgentLogCalls["agentLogs.a
     }
     return { seqs, throughSeq: seq };
   };
-  const result = ctx.db.transaction ? ctx.db.transaction(write) : write();
+  return ctx.db.transaction ? ctx.db.transaction(write) : write();
+};
+
+/**
+ * A record over the inline cap is written first, durably, as a one-record cold segment at
+ * the seq it will get (the same shape and name the archive job writes, so every reader,
+ * the orphan sweep, deletion and purge already handle it), and only then is its row
+ * committed, pointing at it. A segment left behind by a failed or raced append is swept
+ * as an orphan.
+ */
+const appendLarge = async (ctx: OwnerContext, args: AppendArgs): Promise<AppendResult> => {
+  const bucket = ctx.env.CONVERSATION_ARCHIVE;
+  if (!bucket) throw new RpcError("UNAVAILABLE", "Agent sync can't store a large record right now. It will retry shortly.");
+  const prefix = await agentLogsPrefix(ctx.ownerId);
+  for (let attempt = 0; attempt < STAGE_ATTEMPTS; attempt += 1) {
+    const held = readHolder(ctx.db, args.threadId);
+    if (held && held.holder !== args.holder) refuseMoved();
+    const plan = plannedSeqs(ctx.db, args.threadId, args.records);
+    const keys = new Map<number, string>();
+    let result: AppendResult | undefined;
+    try {
+      for (const [index, record] of args.records.entries()) {
+        const seq = plan[index];
+        if (seq === undefined || !isLarge(record)) continue;
+        const key = await segmentKey(prefix, args.threadId, seq, seq);
+        keys.set(index, key);
+        await bucket.put(
+          key,
+          await gzip(JSON.stringify({ threadId: args.threadId, records: [[seq, record.payloadJson]] } satisfies SegmentBody)),
+        );
+      }
+      result = commitAppend(ctx, args, { plan, keys });
+    } catch (error) {
+      if (keys.size > 0) await bucket.delete([...keys.values()]).catch(() => undefined);
+      throw error;
+    }
+    if (result) {
+      if (keys.size > 0) {
+        log("info", "agent_log_large_records", {
+          records: keys.size,
+          chars: [...keys.keys()].reduce((sum, index) => sum + args.records[index]!.payloadJson.length, 0),
+        });
+      }
+      return result;
+    }
+    if (keys.size > 0) await bucket.delete([...keys.values()]).catch(() => undefined);
+  }
+  throw new RpcError("UNAVAILABLE", "Agent sync is busy. It will retry shortly.");
+};
+
+/** A record over the large cap (only older computers send one) re-encoded within it; checkpoints are cut to fit when written. */
+const storable = (record: AppendArgs["records"][number]): AppendArgs["records"][number] =>
+  record.role === "checkpoint" || agentLogRecordFits(record.payloadJson, AGENT_LOG_LARGE_LIMIT)
+    ? record
+    : { ...record, payloadJson: agentLogPayloadWithin(record.payloadJson, record.role, AGENT_LOG_LARGE_LIMIT) };
+
+const append = async (ctx: OwnerContext, sent: AppendArgs): Promise<AppendResult> => {
+  const args = { ...sent, records: sent.records.map(storable) };
+  enforceOwnerRateLimit(
+    ctx.db,
+    ctx.now,
+    "agentLogs.append",
+    { count: 1_200, windowMs: 60_000 },
+    "Agent sync is going too fast. It will retry shortly.",
+  );
+  const result = args.records.some(isLarge) ? await appendLarge(ctx, args) : commitAppend(ctx, args)!;
   scheduleArchive(ctx, ctx.now + Math.min(AGENT_LOG_ARCHIVE_EVERY_MS, inlineMs(ctx) + AGENT_LOG_ARCHIVE_CONTINUE_MS));
   return result;
 };
@@ -435,16 +565,22 @@ const read = async (ctx: OwnerContext, args: ReadArgs): Promise<AgentLogCalls["a
     limit + 1,
   );
   const page = rows.slice(0, limit);
-  const archived = await archivedPayloads(ctx, args.threadId, page);
-  for (const row of page) {
-    if (row.segment === null) continue;
-    const payload = archived.get(row.seq);
-    if (payload === undefined) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
-    row.payload_json = payload;
-  }
+  // Fetch cold segments in order and only as far as the page budget, so a page of large
+  // records doesn't hold all of them in memory at once.
+  const segments = new Map<string, Map<number, string>>();
   const records: AgentLogRecord[] = [];
   let bytes = 0;
   for (const row of page) {
+    if (row.segment !== null) {
+      let payloads = segments.get(row.segment);
+      if (!payloads) {
+        payloads = await segmentPayloads(ctx, args.threadId, row.segment);
+        segments.set(row.segment, payloads);
+      }
+      const payload = payloads.get(row.seq);
+      if (payload === undefined) throw new RpcError("INTERNAL", "Part of this agent's history is missing.");
+      row.payload_json = payload;
+    }
     bytes += row.payload_json.length;
     if (records.length > 0 && bytes > READ_PAGE_MAX_BYTES) break;
     records.push(asRecord(row));
@@ -486,9 +622,12 @@ const recordsArg = array(
   object({
     key: string({ min: 1, max: 512 }),
     role: literal("user", "assistant", "toolResult", "checkpoint"),
-    payloadJson: string({ min: 2, max: AGENT_LOG_RECORD_MAX_BYTES }),
+    // Anything that got through the body cap: a record over the large cap from an older
+    // computer is re-encoded to fit (see `storable`) rather than refused, which would stop
+    // that task's log for good.
+    payloadJson: string({ min: 2, max: AGENT_LOG_APPEND_MAX_BODY_BYTES }),
   }),
-  { max: 200 },
+  { max: AGENT_LOG_APPEND_MAX_RECORDS },
 );
 
 const cloudAppendParser = object({
@@ -559,6 +698,7 @@ export const agentLogsDomain = {
   purge: async (ctx) => {
     ctx.db.run("DELETE FROM agent_log_records");
     ctx.db.run("DELETE FROM agent_log_holders");
+    ctx.db.memory?.delete(ARCHIVE_SCHEDULED_CACHE_KEY);
     const bucket = ctx.env.CONVERSATION_ARCHIVE;
     if (!bucket) return { pending: false };
     const listed = await bucket.list({ prefix: await agentLogsPrefix(ctx.ownerId), limit: 1_000 });

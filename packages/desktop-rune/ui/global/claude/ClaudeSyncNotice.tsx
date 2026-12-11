@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../kit/compat";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle, Button } from "../../kit";
 import { useAccountDialogs } from "../feedback/account-dialogs.styles";
 import { useCallback, useState } from "react";
 import { useDesktopAuthSession } from "@/global/auth/services/auth-session";
@@ -54,10 +54,9 @@ export function ClaudeSyncNoticeDialog({
   const s = useAccountDialogs();
   const t = useT();
   return (
-    <Dialog open={open} onOpenChange={(next) => {
+    <Dialog id="claude-sync-notice" open={open} onOpenChange={(next) => {
         if (!next) onDismiss();
-      }}>
-      <DialogContent fit>
+      }} fit>
         <DialogHeader>
           <DialogTitle>{t(`${K}.claudeTitle`)}</DialogTitle>
         </DialogHeader>
@@ -65,11 +64,10 @@ export function ClaudeSyncNoticeDialog({
           {t(isSelfHostedServer() ? `${K}.claudeSyncNoteSelfHosted` : `${K}.claudeSyncNote`)}
         </DialogDescription>
         <row {...s.sidebarConfirmActions}>
-          <Button variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg" onClick={onDismiss} autoFocus>
+          <Button variant="primary" size="lg" onPress={onDismiss} autoFocus>
             {t("common.gotIt")}
           </Button>
         </row>
-      </DialogContent>
     </Dialog>
   );
 }

@@ -12,16 +12,11 @@ import {
 import { useT } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { CompanionSettingsCard } from "@/global/settings/tabs/CompanionSettingsCard";
+import { EmotesSettingsCard } from "./EmotesSettingsCard";
 
 const NativeDesktopGeneralSettings = lazy(() =>
   import("./NativeGeneralSettings").then((module) => ({
     default: module.NativeDesktopGeneralSettings,
-  })),
-);
-
-const NativeAskEscalationSettings = lazy(() =>
-  import("./NativeAskEscalationSettings").then((module) => ({
-    default: module.NativeAskEscalationSettings,
   })),
 );
 
@@ -62,12 +57,8 @@ export function GeneralTab() {
           </row>
         </SettingsRow>
       </SettingsCard>
+      <EmotesSettingsCard />
       {platformCapabilities.nativeSettings ? <CompanionSettingsCard /> : null}
-      {platformCapabilities.nativeSettings ? (
-        <Suspense fallback={null}>
-          <NativeAskEscalationSettings />
-        </Suspense>
-      ) : null}
       {platformCapabilities.nativeSettings ? (
         <Suspense fallback={null}>
           <NativeDesktopGeneralSettings />

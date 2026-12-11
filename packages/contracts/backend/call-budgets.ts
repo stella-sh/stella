@@ -30,6 +30,17 @@ const SLOW_CALLS = new Set<string>([
   "drive.finalizeUpload",
   "drive.pagePreview",
   "skills.heads",
+  // Claude Code sign-ins run Claude Code itself (in a cloud sandbox for up to 120 s, or on a
+  // computer), and signing an account out of the cloud runs its logout.
+  "engines.startClaudeCloudLogin",
+  "engines.finishClaudeCloudLogin",
+  "engines.startClaudeDeviceLogin",
+  "engines.finishClaudeDeviceLogin",
+  "engines.signOutClaudeCloud",
+  "engines.disconnect",
+  // Safe to resend only because clients always attach a request id (the server replays its receipt).
+  "schedules.reminderDone",
+  "schedules.reminderSnooze",
 ]);
 
 const LOOKUP_SUFFIXES = [

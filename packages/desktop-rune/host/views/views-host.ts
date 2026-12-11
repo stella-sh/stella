@@ -4,10 +4,10 @@
 // so an agent's edit swaps the running view in place, and keeps the view's storage on disk. A view
 // whose file isn't on this computer (made in the cloud, by another computer, or by a task) runs from
 // the newest source the conversation carries, as on the web and the phone.
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewRun, type ViewSnapshot, type ViewStorage, type ViewVm } from "@stella/views/session";
 import type { ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
@@ -42,14 +42,20 @@ import {
 } from "@stella/views/storage-sync";
 import { requireViewOpenableUrl } from "@stella/views/links";
 import { publicFetch, publicFetchBytes } from "./public-fetch";
+import { HELPER_TOKEN_HEADER, createViewHelpers, type ViewHelpers } from "./view-helpers";
+import { isLoopbackHost } from "@stella/views/network";
 import { VIEW_ASK_SYSTEM, askImageFromBytes, runViewAsk, viewAskPlan, type AskImage } from "@stella/views/ask";
-import { viewFileCapabilities } from "./view-files";
+import { disposeImageWorker, viewFileCapabilities, viewFileStore, type ViewFileStore } from "./view-files";
+import { viewFolderCapabilities } from "./view-folders";
+import { viewMediaCapabilities, viewScratchDir } from "./view-media";
+import { watchDir } from "./dir-watch";
+import { createViewShots, type DrawnViewShot, type ViewShotJob } from "./view-shots";
 import { driveImagePath, type ViewDriveClient } from "@stella/views/picked-files";
 import type { engine as BridgeEngine, onEngineEvent as BridgeOn } from "../bridge";
 import { mainContext } from "../services/main-context";
 import { scheduleHostShrink } from "../services/memory-trim";
 import { VIEW_ASK_IMAGE_LIMITS, VIEW_ASK_LIMITS, VIEW_SEND_TRIGGER, viewDrivePath } from "@stella/contracts/backend/views";
-import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../../desktop-ui/src/shared/lib/stella-send-message";
+import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../ui/shared/lib/stella-send-message";
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
 import { isInlineViewPath } from "@stella/contracts/inline-views";
@@ -58,6 +64,8 @@ type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
 
 const KEEP_ALIVE_MS = 60_000;
+/** One-shot still thumbnail captures (chat cards) release their idle VM promptly instead of keeping 20 preview VMs alive for a minute. */
+const STILL_KEEP_ALIVE_MS = 5_000;
 /** The space a view has in its chat card (640 wide, less its padding), until the card says. */
 const CARD_VIEWPORT = { width: 606, height: 460 };
 /** A frame the engine doesn't answer in time (an engine without `views.frame`) comes from a timer. */
@@ -71,6 +79,8 @@ const nativeSetTimeout = globalThis.setTimeout;
 const nativeClearTimeout = globalThis.clearTimeout;
 /** The Rune renderer (ui/views/ViewRenderer.tsx) draws every optional feature. */
 const FEATURES = [...VIEW_HOST_FEATURES];
+/** `STELLA_VIEWS_MEMO_CHECK=1`: views check their row memo against full renders and log any row it got wrong. */
+const MEMO_CHECK = process.env.STELLA_VIEWS_MEMO_CHECK === "1";
 
 export { isViewPath };
 
@@ -165,18 +175,27 @@ function displayFrameClock(engine: Engine, on: On, now: () => number) {
     }
     return time <= last ? last + period : time;
   };
-  on("views", (event) => {
+  const offViewsFrame = on("views", (event) => {
     if (event.kind !== "frame" || event.id !== "" || !asked) return;
     const epoch = event.presentsAt ?? event.started ?? event.at;
     run(onGrid(epoch - performance.timeOrigin, event.hz));
   });
-  return (fn: (time: number) => void) => {
+  const request = (fn: (time: number) => void) => {
     queue.push(fn);
     if (asked) return;
     asked = true;
     engine.views.frame();
     fallback = nativeSetTimeout(() => run(now()), FRAME_FALLBACK_MS);
   };
+  return Object.assign(request, {
+    dispose() {
+      offViewsFrame();
+      if (fallback) nativeClearTimeout(fallback);
+      fallback = null;
+      queue = [];
+      asked = false;
+    },
+  });
 }
 
 function fileStorage(filePath: string): ViewStorage {
@@ -356,7 +375,23 @@ function rateLimiter() {
 /** A notice for the surfaces showing a view (what a capability did without a window of its own). */
 export type ViewNotice = { filePath: string; kind: "copied" };
 
-function capabilities(engine: Engine, notice: (viewId: string, kind: ViewNotice["kind"]) => void, drive: () => ViewDriveClient | null): ViewCapabilities {
+/**
+ * The local desktop Apps among the running views: an App whose file is on this computer with a helper
+ * beside it (view-helpers.ts). Only they reach this computer's loopback, their helper and folders.
+ */
+type LocalApps = {
+  /** The App's file when the view is a local desktop App whose helper Stella saved here (unchanged since). */
+  fileOf: (viewId: string) => string | null;
+  /** Why the helper beside this view doesn't run, when one is there. */
+  refusal: (viewId: string) => string | null;
+  helpers: ViewHelpers;
+  /** Starts the helper of an App already open in a full surface whose helper came after it opened. */
+  claim: (viewId: string) => void;
+};
+
+const localAppOnly = (method: string) => `${method} works only in a desktop App with a local helper (the view tool's helper), on the computer it was made on`;
+
+function capabilities(engine: Engine, notice: (viewId: string, kind: ViewNotice["kind"]) => void, drive: () => ViewDriveClient | null, apps: LocalApps, files: ViewFileStore, more: ViewCapabilities): ViewCapabilities {
   const string = (v: unknown) => (typeof v === "string" ? v : String(v ?? ""));
   const allowed = rateLimiter();
   let located: { at: number; value: { latitude: number; longitude: number; accuracy: number } } | null = null;
@@ -448,14 +483,26 @@ function capabilities(engine: Engine, notice: (viewId: string, kind: ViewNotice[
       if (value) located = { at: performance.now(), value };
       return value;
     },
-    fetch: async ([url, init]) => {
+    fetch: async ([url, init], context) => {
       const target = new URL(string(url));
       const options = (init ?? {}) as { method?: string; headers?: Record<string, string>; body?: unknown };
+      const headers = options.headers;
+      // A local desktop App also reaches its own helper (that endpoint only, with its token, checked at
+      // every redirect hop); every other view, and every other address, the public internet only.
+      const app = apps.fileOf(context.viewId);
+      const endpoint = app ? apps.helpers.endpoint(app) : null;
+      const helper = endpoint ? { port: endpoint.port, headers: { [HELPER_TOKEN_HEADER]: endpoint.token } } : null;
       return await publicFetch(
         target,
-        { ...(options.method ? { method: string(options.method) } : {}), ...(options.headers ? { headers: options.headers } : {}), ...(typeof options.body === "string" ? { body: options.body } : {}) },
-        { allowPrivate: process.env.STELLA_VIEWS_LOCAL_NETWORK === "1", timeoutMs: 30_000, maxBytes: 8 * 1024 * 1024 },
+        { ...(options.method ? { method: string(options.method) } : {}), ...(headers ? { headers } : {}), ...(typeof options.body === "string" ? { body: options.body } : {}) },
+        { allowPrivate: process.env.STELLA_VIEWS_LOCAL_NETWORK === "1", helper, timeoutMs: app && isLoopbackHost(target.hostname) ? 300_000 : 30_000, maxBytes: 8 * 1024 * 1024 },
       );
+    },
+    "helper.url": async (_args, context) => {
+      const app = apps.fileOf(context.viewId);
+      if (!app) throw new Error(apps.refusal(context.viewId) ?? localAppOnly("stella.helper()"));
+      apps.claim(context.viewId);
+      return await apps.helpers.url(app);
     },
     "clipboard.writeText": async ([text]) => {
       await engine.clipboard.writeText(string(text));
@@ -473,7 +520,9 @@ function capabilities(engine: Engine, notice: (viewId: string, kind: ViewNotice[
       const message = string(text).trim();
       if (message) await sendToChat(message, context.title);
     },
-    ...viewFileCapabilities(engine, drive),
+    ...viewFileCapabilities(engine, drive, files),
+    // Folders the user picks for a view, the microphone and speech to text (view-folders.ts, view-media.ts).
+    ...more,
   };
 }
 
@@ -482,11 +531,16 @@ type Entry = {
   filePath: string;
   storage: MovableViewStorage;
   viewId: string | null;
-  watchers: FSWatcher[];
+  /** Stops following its file and data file (watchFile). */
+  unwatch: (() => void) | null;
+  /** A read of its file and data file due shortly (`touch`): a burst of change events reads them once. */
+  touchTimer?: ReturnType<typeof setTimeout> | null;
   refs: number;
   /** How many of the surfaces holding it are on screen: with none, its frames wait (ViewSession.setVisible). */
   shown: number;
   closeTimer: ReturnType<typeof setTimeout> | null;
+  /** Earliest timestamp (epoch ms) this entry may close after a non-still surface held it, so a late still release never cuts a real tab's 60 s warm window. */
+  fullCloseAt: number;
   lastSource: string | null;
   lastData: string | null;
   sourceHash: string;
@@ -505,6 +559,10 @@ type Entry = {
   waiting?: string | null;
   /** Its status file (`statusWriter`): `write` what the session has now, `picked` a new source read from the file. */
   status?: ReturnType<typeof statusWriter>;
+  /** Full surfaces (a tab, a window) showing it as an App: its local helper runs while there is one. */
+  appSurfaces?: number;
+  /** Its hold on the local helper (view-helpers.ts), taken once it is an App open in a full surface with a helper beside it. */
+  helperHold?: (() => void) | null;
 };
 
 /** The data a view with no file here runs with: the newer of its version's and the account's live data. */
@@ -582,12 +640,22 @@ function statusWriter(entry: { filePath: string; sourceHash: string; refs: numbe
     const text = JSON.stringify(status);
     if (text === last) return;
     last = text;
-    try {
+    const put = () => {
       if (!ready) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
       ready = true;
       const tmp = `${file}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify({ ...status, at: Date.now() } satisfies ViewStatusFile));
       renameSync(tmp, file);
+    };
+    try {
+      try {
+        put();
+      } catch (error) {
+        // Its folder in the temp folder was emptied away (a cleaner): made again once.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !ready) throw error;
+        ready = false;
+        put();
+      }
       failed = false;
     } catch (error) {
       // The view runs without it, but the `view` tool can't tell what happened: say so once.
@@ -606,9 +674,16 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 
 export function createViewsHost(engine: Engine, on: On) {
   const entries = new Map<string, Entry>();
+  /** O(1) index from session.id to its Entry for capability calls (`fetch`, `helper`, `pickFolder`, `share`). */
+  const entriesBySessionId = new Map<string, Entry>();
   /** The newest version of each view the open conversations carry, by file path. */
   const known = new Map<string, ConversationView>();
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
+  const emptyEvents = new WeakSet<readonly ViewToolEvent[]>();
+  let lastOfferedMessages: readonly Message[] | null = null;
+  let lastOfferedLength = -1;
+  let lastOfferedTail: Message | undefined = undefined;
+  let lastOfferedConversation: string | null | undefined = undefined;
   const sync = new ViewStorageSync(syncedDisk(), (message, detail) => console.error(`[views] ${message}:`, detail instanceof Error ? detail.message : (detail ?? "")));
   const remotes = new WeakMap<ViewStorageBackend, ViewStorageRemote>();
   const remoteFor = (client: ViewStorageBackend): ViewStorageRemote => {
@@ -717,10 +792,48 @@ export function createViewsHost(engine: Engine, on: On) {
     },
   });
   const noticeListeners = new Set<(notice: ViewNotice) => void>();
+  const helpers = createViewHelpers(dataDir);
+  /** A local view of this computer's: not a reply's block, a preview, or a view from elsewhere. */
+  const isLocalFile = (entry: Entry): boolean => !entry.remote && entry.preview === undefined && !isInlineViewPath(entry.filePath) && isLocalViewFile(entry.filePath);
+  /** A desktop App of this computer's: a local view with a helper beside it that Stella saved here, unchanged since (helpers.has). */
+  const isLocalApp = (entry: Entry): boolean => isLocalFile(entry) && helpers.has(entry.filePath);
+  /**
+   * Holds the helper of an App open in a full surface. Checked again when the App's source changes and when
+   * it asks for its helper, so an App that was open before it had one (an edit that added it) gets it too.
+   */
+  const holdHelper = (entry: Entry) => {
+    if (!entry.appSurfaces || entry.helperHold || !isLocalApp(entry)) return;
+    entry.helperHold = helpers.hold(entry.filePath);
+  };
+  const files = viewFileStore();
+  const media = viewMediaCapabilities(files, { dataDir, drive: () => (backend && "call" in backend ? (backend as unknown as ViewDriveClient) : null) });
+  const folders = viewFolderCapabilities(engine, files, {
+    dataDir,
+    scratchDir: viewScratchDir(dataDir, "held"),
+    // A view's folders are kept for its own file; a preview of an older version, or a reply's block, holds none.
+    keyOf: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      return entry && entry.preview === undefined && !isInlineViewPath(entry.filePath) ? entry.filePath : null;
+    },
+  });
   const caps = capabilities(engine, (viewId, kind) => {
-    const entry = [...entries.values()].find((e) => e.session.id === viewId);
+    const entry = entriesBySessionId.get(viewId);
     if (entry) for (const listener of noticeListeners) listener({ filePath: entry.filePath, kind });
-  }, () => (backend && "call" in backend ? (backend as unknown as ViewDriveClient) : null));
+  }, () => (backend && "call" in backend ? (backend as unknown as ViewDriveClient) : null), {
+    fileOf: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      return entry && isLocalApp(entry) ? entry.filePath : null;
+    },
+    refusal: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      return entry && isLocalFile(entry) ? helpers.refusal(entry.filePath) : null;
+    },
+    helpers,
+    claim: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      if (entry) holdHelper(entry);
+    },
+  }, files, { ...folders, ...media.capabilities });
   const now = () => performance.now();
   const requestFrame = displayFrameClock(engine, on, now);
 
@@ -746,7 +859,7 @@ export function createViewsHost(engine: Engine, on: On) {
     void entry.session.load(view.source, basename(entry.filePath), { freshIfStateBreaks: view.by?.kind === "restore" });
   };
 
-  const readSource = (entry: Entry) => {
+  const readSource = (entry: Entry, prefetchedSource?: string | null, skipRemember = false) => {
     if (entry.remote) {
       if (entry.preview !== undefined || !isLocalViewFile(entry.filePath)) return readRemote(entry);
       entry.remote = false;
@@ -754,28 +867,33 @@ export function createViewsHost(engine: Engine, on: On) {
       readData(entry);
     }
     let source: string;
-    try {
-      source = readFileSync(entry.filePath, "utf8");
-    } catch (error) {
-      const gone = (error as NodeJS.ErrnoException).code === "ENOENT";
-      if (gone && known.has(entry.filePath)) {
-        entry.remote = true;
-        return readRemote(entry);
+    if (typeof prefetchedSource === "string") {
+      source = prefetchedSource;
+    } else {
+      try {
+        source = readFileSync(entry.filePath, "utf8");
+      } catch (error) {
+        const gone = (error as NodeJS.ErrnoException).code === "ENOENT";
+        if (gone && known.has(entry.filePath)) {
+          entry.remote = true;
+          return readRemote(entry);
+        }
+        entry.lastSource = null;
+        entry.session.report("file", gone ? "The view's file is gone." : `Can't read the view: ${(error as Error).message}`);
+        return;
       }
-      entry.lastSource = null;
-      entry.session.report("file", gone ? "The view's file is gone." : `Can't read the view: ${(error as Error).message}`);
-      return;
     }
     if (source === entry.lastSource) return;
     entry.lastSource = source;
     entry.sourceHash = viewSourceHash(source);
     // Picked up: the `view` tool can tell this from a host that never saw the file.
     entry.status?.picked(entry.session.current);
-    if (entry.viewId) identities.remember(entry.filePath, entry.viewId, source);
+    if (entry.viewId && !skipRemember) identities.remember(entry.filePath, entry.viewId, source);
     const latest = history.latest(entry.filePath);
     const restoring = entry.restoring === source || (latest?.by.kind === "restore" && latest.source === source);
     entry.restoring = undefined;
     void entry.session.load(source, basename(entry.filePath), { freshIfStateBreaks: restoring });
+    holdHelper(entry);
   };
 
   const readData = (entry: Entry) => {
@@ -803,23 +921,33 @@ export function createViewsHost(engine: Engine, on: On) {
       existing.closeTimer = null;
       return existing;
     }
-    const remote = !isLocalViewFile(filePath);
-    const named = viewIdentityFromPath(filePath);
+    const inline = isInlineViewPath(filePath);
+    const remote = inline || !isLocalViewFile(filePath);
+    const named = inline ? null : viewIdentityFromPath(filePath);
     const liveNow = named && !elsewhere.has(filePath) ? liveData.current(`${named.conversationId}/${named.slug}`) : null;
     let data: unknown = remote ? (remoteViewData(known.get(filePath), liveNow)?.data ?? null) : null;
-    try {
-      const path = dataPathFor(filePath);
-      if (!remote && existsSync(path)) data = JSON.parse(readFileSync(path, "utf8"));
-    } catch {
-      data = null;
+    let rawDataText: string | null = null;
+    if (!remote) {
+      try {
+        const path = dataPathFor(filePath);
+        if (existsSync(path)) {
+          rawDataText = readFileSync(path, "utf8");
+          data = JSON.parse(rawDataText);
+        }
+      } catch {
+        rawDataText = null;
+        data = null;
+      }
     }
     let source: string | null = null;
-    try {
-      source = readFileSync(filePath, "utf8");
-    } catch {
-      source = null;
+    if (!remote) {
+      try {
+        source = readFileSync(filePath, "utf8");
+      } catch {
+        source = null;
+      }
     }
-    const viewId = identities.lookup(filePath, source);
+    const viewId = inline ? null : identities.lookup(filePath, source);
     const storage = new MovableViewStorage(viewId ? sync.storage(viewId, async () => readLegacy(filePath)) : fileStorage(filePath));
     if (viewId) identities.remember(filePath, viewId, source);
     let self: Entry | null = null;
@@ -828,10 +956,11 @@ export function createViewsHost(engine: Engine, on: On) {
       title: titleFor(filePath),
       vm: vmFor(() => (self && entries.get(filePath) === self ? self : null)),
       features: FEATURES,
+      memoCheck: MEMO_CHECK,
       storage,
       capabilities: caps,
       // A reply's ```view block only draws and answers presses (@stella/views/call-policy).
-      inline: isInlineViewPath(filePath),
+      inline,
       theme,
       data,
       ...(viewport ? { viewport } : {}),
@@ -841,12 +970,16 @@ export function createViewsHost(engine: Engine, on: On) {
         if (process.env.STELLA_VIEWS_LOG === "1" || log.level === "error") console.error(`[view ${basename(filePath)}] ${log.level}: ${log.text}`);
       },
     });
-    const entry: Entry = { session, filePath, storage, viewId, watchers: [], refs: 0, shown: 0, closeTimer: null, lastSource: null, lastData: data === null ? null : JSON.stringify(data), sourceHash: "", remote, live: null, liveOff: null, liveWrittenAt: 0 };
+    const lastData = !remote ? rawDataText : data === null ? null : JSON.stringify(data);
+    const entry: Entry = { session, filePath, storage, viewId, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData, sourceHash: "", remote, live: null, liveOff: null, liveWrittenAt: 0 };
     self = entry;
     session.setVisible(false);
-    const status = statusWriter(entry);
-    entry.status = status;
-    session.subscribe(status.write, { passive: true });
+    // Ephemeral inline ```view blocks have no file on disk and no `view` tool polling their status file.
+    if (!inline) {
+      const status = statusWriter(entry);
+      entry.status = status;
+      session.subscribe(status.write, { passive: true });
+    }
     if (process.env.STELLA_VIEWS_LOG === "1") {
       let seen = { first: null as number | null, swap: null as number | null, problem: null as string | null };
       session.subscribe((s) => {
@@ -857,43 +990,53 @@ export function createViewsHost(engine: Engine, on: On) {
       }, { passive: true });
     }
     entries.set(filePath, entry);
+    entriesBySessionId.set(session.id, entry);
     if (!remote) watchFile(entry);
     watchLive(entry);
-    readSource(entry);
+    readSource(entry, source, true);
     return entry;
   };
 
+  /** Reads an open view's file and data file again shortly (both watchers below may report one change). */
+  function touch(entry: Entry) {
+    if (entry.touchTimer) clearTimeout(entry.touchTimer);
+    entry.touchTimer = setTimeout(() => {
+      entry.touchTimer = null;
+      if (entries.get(entry.filePath) !== entry) return;
+      readSource(entry);
+      if (!entry.remote) readData(entry);
+    }, 2);
+  }
+
   /** Follows edits to the view's file and its data file, once the file is on this computer. */
   function watchFile(entry: Entry) {
-    if (entry.watchers.length > 0) return;
-    const dir = dirname(entry.filePath);
+    if (entry.unwatch) return;
     const names = new Set([basename(entry.filePath), basename(dataPathFor(entry.filePath))]);
-    let pending: ReturnType<typeof setTimeout> | null = null;
-    try {
-      entry.watchers.push(
-        watch(dir, (_event, name) => {
-          if (name && !names.has(String(name))) return;
-          if (pending) clearTimeout(pending);
-          pending = setTimeout(() => {
-            pending = null;
-            readSource(entry);
-            if (!entry.remote) readData(entry);
-          }, 2);
-        }),
-      );
-    } catch (error) {
-      console.error(`[views] can't watch ${dir}:`, error);
-    }
+    // Null: its folder was deleted and made again, so both files may be new.
+    entry.unwatch = watchDir(dirname(entry.filePath), (_event, name) => {
+      if (name === null || names.has(name)) touch(entry);
+    });
   }
 
   const close = (filePath: string) => {
     const entry = entries.get(filePath);
     if (!entry) return;
-    for (const watcher of entry.watchers) watcher.close();
+    entry.unwatch?.();
+    entry.unwatch = null;
+    if (entry.touchTimer) clearTimeout(entry.touchTimer);
     entry.liveOff?.();
+    const hold = entry.helperHold;
+    if (hold) {
+      entry.helperHold = null;
+      hold();
+    }
+    // A recording the view left running stops with it.
+    media.closeView(entry.session.id);
     entry.session.dispose();
     entries.delete(filePath);
-    if (entry.preview === undefined) rmSync(viewStatusPath(filePath), { force: true });
+    if (entriesBySessionId.get(entry.session.id) === entry) entriesBySessionId.delete(entry.session.id);
+    if (entry.preview === undefined) helpers.forget(filePath);
+    if (entry.preview === undefined && !isInlineViewPath(filePath)) rmSync(viewStatusPath(filePath), { force: true });
   };
 
   /**
@@ -917,9 +1060,10 @@ export function createViewsHost(engine: Engine, on: On) {
     }
     const storage = new MovableViewStorage(previewStorage(live?.storage ?? null));
     const session = new ViewSession({ id: hash(key), title: version.title, vm, features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
-    const entry: Entry = { session, filePath: key, storage, viewId: null, watchers: [], refs: 0, shown: 0, closeTimer: null, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
+    const entry: Entry = { session, filePath: key, storage, viewId: null, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
     session.setVisible(false);
     entries.set(key, entry);
+    entriesBySessionId.set(session.id, entry);
     readSource(entry);
     return entry;
   };
@@ -949,45 +1093,112 @@ export function createViewsHost(engine: Engine, on: On) {
   let lastTheme: ViewTheme = { dark: true, accent: "#3b82f6", platform: "desktop" };
   const outputs = join(dataDir(), "outputs", "views");
   const preOpen = (name: string) => {
+    // A data file: the open view it belongs to reads it.
+    if (name.endsWith(".data.json")) {
+      const stem = join(outputs, name.slice(0, -".data.json".length));
+      for (const ext of ["tsx", "ts", "jsx", "js"]) {
+        const entry = entries.get(`${stem}.view.${ext}`);
+        if (entry && !entry.remote) touch(entry);
+      }
+      return;
+    }
     if (!isViewPath(name)) return;
     // `<slug>.view.tsx` (a view from before chats had folders), or `<conversation>/<slug>.view.tsx`.
     const filePath = join(outputs, name);
     const running = entries.get(filePath);
     if (running) {
+      // Its own watch reports this too; this one also covers its folder made again since it opened.
       if (running.remote) readSource(running);
+      else if (running.preview === undefined) touch(running);
       return;
     }
     if (!existsSync(filePath)) return;
     const entry = open(filePath, lastTheme, CARD_VIEWPORT);
+    entry.fullCloseAt = Math.max(entry.fullCloseAt, Date.now() + KEEP_ALIVE_MS);
     if (entry.refs === 0 && !entry.closeTimer) {
       entry.closeTimer = setTimeout(() => close(filePath), KEEP_ALIVE_MS);
       entry.closeTimer.unref?.();
     }
   };
-  try {
-    mkdirSync(outputs, { recursive: true });
-    watch(outputs, { recursive: true }, (_event, name) => {
-      if (!name) return;
+  /**
+   * The views in the views folder saved in the last half minute (a `view` call waits seconds for its
+   * view to run), relative to it: what landed while the folder was gone and its watch not yet back.
+   */
+  const recentlySaved = (dir: string): string[] => {
+    let names: string[] = [];
+    try {
+      names = readdirSync(dir, { recursive: true }) as string[];
+    } catch {
+      return [];
+    }
+    const since = Date.now() - 30_000;
+    return names.filter((rel) => {
+      if (!isViewPath(rel)) return false;
       try {
-        preOpen(String(name));
-      } catch (error) {
-        console.error(`[views] couldn't open ${String(name)}:`, error);
+        return statSync(join(dir, rel)).mtimeMs >= since;
+      } catch {
+        return false;
       }
     });
+  };
+  /** The marker that tells the `view` tool a views host runs here (and draws pictures): written at start, and again if a temp cleaner removed it. */
+  const writeMarker = () => {
     const marker = viewHostMarkerPath(dataDir());
     mkdirSync(dirname(marker), { recursive: true, mode: 0o700 });
     writeFileSync(marker, JSON.stringify({ pid: process.pid, dataDir: dataDir(), at: Date.now() } satisfies ViewHostMarker));
-    process.once("exit", () => rmSync(marker, { force: true }));
+  };
+  let outputsWatcher: (() => void) | null = null;
+  try {
+    mkdirSync(outputs, { recursive: true });
+    outputsWatcher = watchDir(
+      outputs,
+      (_event, name) => {
+        // The views folder made again: the open views in it read their files again (one that ran from the
+        // conversation's copy runs its file now), and views saved while it was unwatched open as new ones do.
+        if (name === null) {
+          for (const entry of [...entries.values()]) {
+            if (!entry.filePath.startsWith(outputs + sep) || entry.preview !== undefined) continue;
+            if (entry.remote) readSource(entry);
+            else touch(entry);
+          }
+          for (const rel of recentlySaved(outputs)) {
+            try {
+              preOpen(rel);
+            } catch (error) {
+              console.error(`[views] couldn't open ${rel}:`, error);
+            }
+          }
+          return;
+        }
+        try {
+          preOpen(name);
+        } catch (error) {
+          console.error(`[views] couldn't open ${name}:`, error);
+        }
+      },
+      { recursive: true },
+    );
+    writeMarker();
+    process.once("exit", () => rmSync(viewHostMarkerPath(dataDir()), { force: true }));
   } catch (error) {
     console.error(`[views] can't watch ${outputs}:`, error);
   }
+
+  // Pictures of views for the `view` tool: the app's window draws each one (ui/views/ViewShots.tsx).
+  const shots = createViewShots(dataDir(), () => {
+    try {
+      writeMarker();
+    } catch (error) {
+      console.error("[views] couldn't write the views host marker again:", error);
+    }
+  });
 
   const withEntry = (filePath: string, fn: (entry: Entry) => void) => {
     const entry = entries.get(filePath);
     if (entry) fn(entry);
   };
 
-  const attach = (entry: Entry, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void, keepAliveMs: number): ViewRelease => {
+  const attach = (entry: Entry, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void, keepAliveMs: number, initiallyShown = true, isStill = false): ViewRelease => {
     if (entry.closeTimer) clearTimeout(entry.closeTimer);
     entry.closeTimer = null;
     entry.refs += 1;
@@ -1002,15 +1213,20 @@ export function createViewsHost(engine: Engine, on: On) {
       entry.shown += next ? 1 : -1;
       entry.session.setVisible(entry.shown > 0);
     };
-    setShown(true);
+    if (initiallyShown) setShown(true);
     const release = () => {
       if (released) return;
       setShown(false);
       released = true;
       off();
       entry.refs -= 1;
+      const nowMs = Date.now();
+      if (!isStill) entry.fullCloseAt = Math.max(entry.fullCloseAt, nowMs + keepAliveMs);
       if (entry.refs > 0) return;
-      entry.closeTimer = setTimeout(() => close(entry.filePath), keepAliveMs);
+      // Nothing shows it: a recording it runs stops now, not when the view closes later.
+      media.stopView(entry.session.id);
+      const delayMs = Math.max(0, Math.max(nowMs + keepAliveMs, entry.fullCloseAt) - nowMs);
+      entry.closeTimer = setTimeout(() => close(entry.filePath), delayMs);
       entry.closeTimer.unref?.();
     };
     return Object.assign(release, { setShown });
@@ -1048,10 +1264,34 @@ export function createViewsHost(engine: Engine, on: On) {
   return {
     isViewPath,
     /** Opens (or shares) the view at `filePath` and calls `listener` with each snapshot; returns the release. */
-    subscribe(filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease {
+    subscribe(filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void, options?: { app?: boolean; shown?: boolean; still?: boolean }): ViewRelease {
       lastTheme = theme;
-      return attach(open(filePath, theme), theme, listener, KEEP_ALIVE_MS);
+      const entry = open(filePath, theme);
+      const isStill = Boolean(options?.still);
+      const release = attach(entry, theme, listener, isStill ? STILL_KEEP_ALIVE_MS : KEEP_ALIVE_MS, options?.shown ?? true, isStill);
+      // The App open in a full surface (not the chat's still card): its local helper runs while it is.
+      if (!options?.app || entry.preview !== undefined) return release;
+      entry.appSurfaces = (entry.appSurfaces ?? 0) + 1;
+      holdHelper(entry);
+      let released = false;
+      return Object.assign(
+        () => {
+          if (!released) {
+            released = true;
+            entry.appSurfaces = (entry.appSurfaces ?? 1) - 1;
+            const letGo = entry.appSurfaces === 0 ? entry.helperHold : null;
+            if (letGo) {
+              entry.helperHold = null;
+              letGo();
+            }
+          }
+          release();
+        },
+        { setShown: release.setShown },
+      );
     },
+    /** A local desktop App's helper: its state, port, PID and last output lines (null when it has none running here). */
+    helperStatus: (filePath: string) => helpers.status(filePath),
     /** The view's versions, oldest first (what the conversation carries, and restores made here). */
     history: (filePath: string): readonly ViewVersion[] => history.versions(filePath),
     /** The older version the view's surfaces show instead of the live one, or null. */
@@ -1067,7 +1307,7 @@ export function createViewsHost(engine: Engine, on: On) {
         listener({ status: "failed", tree: null, rev: 0, problem: { phase: "history", message: "That version isn't in this conversation any more." }, keys: [], firstRenderMs: null, swapMs: null });
         return () => undefined;
       }
-      return attach(openPreview(filePath, version, theme), theme, listener, 5_000);
+      return attach(openPreview(filePath, version, theme), theme, listener, 5_000, true, true);
     },
     restore,
     subscribeCanvas(filePath: string, canvasId: number, listener: ViewCanvasListener): () => void {
@@ -1075,6 +1315,12 @@ export function createViewsHost(engine: Engine, on: On) {
       return entry ? entry.session.subscribeCanvas(canvasId, listener) : () => undefined;
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
+    /** Whether a surface (the panel, a card taking its still) shows the view now. */
+    isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,
+    /** The window that draws pictures of views for the `view` tool takes each request here; returns the release. */
+    onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
+    /** What that window drew for a request (or why it couldn't). */
+    finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
     dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
@@ -1088,16 +1334,27 @@ export function createViewsHost(engine: Engine, on: On) {
      * across devices.
      */
     offerMessages(messages: readonly Message[], conversationId?: string | null) {
+      const len = messages.length;
+      const tail = len > 0 ? messages[len - 1] : undefined;
+      if (messages === lastOfferedMessages && len === lastOfferedLength && tail === lastOfferedTail && conversationId === lastOfferedConversation) return;
+      lastOfferedMessages = messages;
+      lastOfferedLength = len;
+      lastOfferedTail = tail;
+      lastOfferedConversation = conversationId;
       history.offerMessages(messages, conversationId);
+      const onComputer = isRemoteConversationId(conversationId);
       for (const message of messages) {
         const events = message.toolEvents;
-        if (!events?.length) continue;
+        if (!events?.length || emptyEvents.has(events)) continue;
         let views = scanned.get(events);
         if (!views) {
           views = latestConversationViews(events);
+          if (views.size === 0) {
+            emptyEvents.add(events);
+            continue;
+          }
           scanned.set(events, views);
         }
-        const onComputer = isRemoteConversationId(conversationId);
         for (const view of views.values()) {
           if (!viewOwnedBy(view, conversationId)) continue;
           if (onComputer) elsewhere.add(view.filePath);
@@ -1162,6 +1419,32 @@ export function createViewsHost(engine: Engine, on: On) {
       e.lastSource = null;
       readSource(e);
     }),
+    /** Tears down all view sessions, watchers, frame clock and helpers for a clean host swap. */
+    dispose() {
+      try { outputsWatcher?.(); } catch {}
+      shots.dispose();
+      // Its helpers go with it (a live host swap): the next views host starts its own for the Apps still open.
+      helpers.stopAll();
+      disposeImageWorker();
+      outputsWatcher = null;
+      requestFrame.dispose();
+      for (const filePath of [...entries.keys()]) {
+        const entry = entries.get(filePath);
+        if (!entry) continue;
+        if (entry.closeTimer) clearTimeout(entry.closeTimer);
+        try { entry.unwatch?.(); } catch {}
+        if (entry.touchTimer) clearTimeout(entry.touchTimer);
+        try { entry.liveOff?.(); } catch {}
+        entry.helperHold = null;
+        try { media.closeView(entry.session.id); } catch {}
+        try { entry.session.dispose(); } catch {}
+        entries.delete(filePath);
+      }
+      entriesBySessionId.clear();
+      noticeListeners.clear();
+      liveData.connect(null);
+      sync.connect(null, null);
+    },
   };
 }
 

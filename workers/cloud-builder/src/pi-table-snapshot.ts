@@ -1,3 +1,5 @@
+import { piWayBackStatements } from "@stella/agent/storage/pi-way-back";
+
 export type PiTableSnapshotStorage = {
   sql: { exec(query: string, ...bindings: unknown[]): { toArray(): Record<string, unknown>[] } };
   transactionSync<T>(closure: () => T): T;
@@ -52,6 +54,20 @@ export function snapshotPiTablesBeforeUpgrade(storage: PiTableSnapshotStorage): 
     }
   });
   return "taken";
+}
+
+/**
+ * Take a conversation's pi tables that pi-durable 1.8 upgraded back to what this build's pi-durable opens
+ * (`@stella/agent/storage/pi-way-back`), before it opens them: `supportedVersion` is its pi-durable's
+ * `CURRENT_SQLITE_SCHEMA_VERSION`. Nothing to do in a build on 1.8.
+ */
+export function stepBackPiTables(storage: PiTableSnapshotStorage, supportedVersion: number): "stepped-back" | "none" {
+  const statements = piWayBackStatements(schemaVersion(storage), supportedVersion);
+  if (!statements) return "none";
+  storage.transactionSync(() => {
+    for (const statement of statements) storage.sql.exec(statement);
+  });
+  return "stepped-back";
 }
 
 export function restorePiTables(storage: PiTableSnapshotStorage): "restored" | "none" {

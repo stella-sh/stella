@@ -23,13 +23,13 @@ const historyQuery = async (
   );
 
 const FILE_ROWS_FILTER = `(
-  (kind = 'message' AND role = 'assistant' AND payload_json LIKE '%](%')
-  OR (kind = 'message' AND role = 'user' AND (
+  (+kind = 'message' AND role = 'assistant' AND payload_json LIKE '%](%')
+  OR (+kind = 'message' AND role = 'user' AND (
     payload_json LIKE '%"attachments"%'
     OR (payload_json LIKE '%agent-thread%' AND payload_json LIKE '%](%')))
-  OR (kind = 'message' AND role = 'toolResult' AND (
+  OR (+kind = 'message' AND role = 'toolResult' AND (
     payload_json LIKE '%"toolName":"html"%' OR payload_json LIKE '%"toolName":"%image_gen"%'))
-  OR (kind = 'card' AND (
+  OR (+kind = 'card' AND (
     payload_json LIKE '%"type":"files"%' OR payload_json LIKE '%agent-completed%'))
 )`;
 
@@ -41,7 +41,7 @@ export const readResidentWindow = async (
 ): Promise<ResidentWindow | null> => {
   const rows = await historyQuery(
     conversationId,
-    { op: "sql", query: "SELECT MIN(seq) AS lo, MAX(seq) AS hi FROM journal" },
+    { op: "sql", query: "SELECT (SELECT MIN(seq) FROM journal) AS lo, (SELECT MAX(seq) FROM journal) AS hi" },
     signal,
   );
   const row = Array.isArray(rows) ? asRecord(rows[0]) : null;

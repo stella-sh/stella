@@ -18,7 +18,7 @@ import {
   completeNotificationAction,
   releaseNotificationAction,
 } from "./notification-action-claims";
-import { handleReminderActionResponse } from "./reminder-notification-actions";
+import { flushReminderActions, handleReminderActionResponse } from "./reminder-notification-actions";
 
 export const USER_ASK_NOTIFICATION_TASK = "stella-user-ask-notification";
 const REPLY_TIMEOUT_MS = 20_000;
@@ -296,7 +296,10 @@ if (Platform.OS === "android") {
   TaskManager.defineTask(USER_ASK_NOTIFICATION_TASK, async ({ data }) => {
     const response = responseFromTaskPayload(data);
     if (response) {
-      if (await handleReminderActionResponse(response)) return;
+      if (await handleReminderActionResponse(response)) {
+        await flushReminderActions();
+        return;
+      }
       await handleAskReplyResponse(response);
       return;
     }

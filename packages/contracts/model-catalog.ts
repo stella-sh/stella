@@ -1,3 +1,5 @@
+import { REASONING_EFFORT_LEVELS, type ReasoningEffortLevel } from "./reasoning-effort.js";
+
 
 export type CatalogApi = string;
 export type Api = CatalogApi;
@@ -37,12 +39,14 @@ export type RuntimeModelCatalogModel = {
   api?: string;
   baseUrl?: string;
   reasoning: boolean;
+  /** The levels a run on this model is really sent at (others go to the nearest); unset when unknown. */
+  reasoningLevels?: ReasoningEffortLevel[];
   input: Array<"text" | "image">;
   contextWindow: number;
   maxTokens: number;
 };
 
-/** flags: bit 0 = reasoning, bit 1 = image input. */
+/** flags: bit 0 = reasoning, bit 1 = image input, bit 2 = levels known, bits 3-7 = low…max offered. */
 export type RuntimeModelCatalogRow = readonly [
   id: string,
   name: string | 0,
@@ -65,6 +69,21 @@ export type RuntimeModelCatalogSnapshot = {
   catalogError?: string;
 };
 
+const LEVELS_KNOWN = 1 << 2;
+const LEVEL_BIT = (index: number): number => 1 << (3 + index);
+
+/** The catalog row flags for a model offering `levels` (undefined: not known). */
+export const reasoningLevelFlags = (levels: readonly ReasoningEffortLevel[] | undefined): number =>
+  levels === undefined
+    ? 0
+    : REASONING_EFFORT_LEVELS.reduce(
+        (flags, level, index) => (levels.includes(level) ? flags | LEVEL_BIT(index) : flags),
+        LEVELS_KNOWN,
+      );
+
+const reasoningLevelsOfFlags = (flags: number): ReasoningEffortLevel[] =>
+  REASONING_EFFORT_LEVELS.filter((_, index) => (flags & LEVEL_BIT(index)) !== 0);
+
 export const expandRuntimeModelCatalogModels = (
   snapshot: RuntimeModelCatalogSnapshot | null | undefined,
 ): RuntimeModelCatalogModel[] => {
@@ -81,6 +100,7 @@ export const expandRuntimeModelCatalogModels = (
         name: name === 0 ? id : name,
         provider,
         reasoning: (flags & 1) !== 0,
+        ...((flags & LEVELS_KNOWN) !== 0 ? { reasoningLevels: reasoningLevelsOfFlags(flags) } : {}),
         input: (flags & 2) !== 0 ? ["text", "image"] : ["text"],
         contextWindow,
         maxTokens,

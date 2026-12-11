@@ -13,6 +13,7 @@ import {
 import { getImageGenerationPreferences } from "@stella/node-shared/preferences/local-preferences.js";
 import { hasAccessibleLocalLlmApiKey } from "../storage/local-llm-credential-access.js";
 import { DEVICES_PATH, type DeviceDestination } from "@stella/contracts/turn-plane/placement";
+import { EMOTES_PATH, emoteAccessOf, readEmoteList, type EmoteAccess, type EmoteList } from "@stella/contracts/emotes";
 
 const MAX_CATALOG_BYTES = 128 * 1024;
 const FALLBACK_READ_TIMEOUT_MS = 1_000;
@@ -160,6 +161,54 @@ export const loadEmailAccess = async (client: BackendClient | null): Promise<Ema
   return accounts.length > 0 ? { accounts } : undefined;
 };
 
+const EMOTE_LIST_TTL_MS = 60 * 60_000;
+let emoteList: { baseUrl: string; at: number; list: Promise<EmoteList | null> } | null = null;
+
+const fetchEmoteList = (baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<EmoteList | null> => {
+  const now = Date.now();
+  if (emoteList?.baseUrl === baseUrl && now - emoteList.at < EMOTE_LIST_TTL_MS) return emoteList.list;
+  const list = fetchImpl(`${baseUrl.replace(/\/+$/, "")}${EMOTES_PATH}`, { signal: AbortSignal.timeout(5_000) })
+    .then(async (response) => (response.ok ? readEmoteList(await response.json()) : null))
+    .catch(() => null);
+  emoteList = { baseUrl, at: now, list };
+  void list.then((value) => {
+    if (!value && emoteList?.list === list) emoteList = null;
+  });
+  return list;
+};
+
+/** The emote names Stella may use, when the signed-in owner turned Emotes on. The list is fetched at most hourly. */
+export const loadEmoteAccess = async (
+  client: BackendClient | null,
+  baseUrl: string | null,
+  fetchImpl?: typeof fetch,
+): Promise<EmoteAccess | undefined> => {
+  if (!client || !baseUrl) return undefined;
+  const held = holdView(client, "preferences.get", {});
+  const enabled = held.value
+    ? held.value.emotesEnabled
+    : await Effect.runPromise(
+        Effect.callback<boolean>((resume) => {
+          let stop: (() => void) | null = null;
+          let settled = false;
+          const settle = (value: boolean) => {
+            if (settled) return;
+            settled = true;
+            resume(Effect.succeed(value));
+            queueMicrotask(() => stop?.());
+          };
+          stop = client.watch("preferences.get", {}, (value) => settle(value.emotesEnabled === true), () => settle(false));
+          return Effect.sync(() => {
+            settled = true;
+            stop?.();
+          });
+        }).pipe(Effect.timeoutOrElse({ duration: FALLBACK_READ_TIMEOUT_MS, orElse: () => Effect.succeed(false) })),
+      );
+  if (!enabled) return undefined;
+  const list = await fetchEmoteList(baseUrl, fetchImpl);
+  return list ? emoteAccessOf(list) : undefined;
+};
+
 export const loadDeviceExecutionContext = async (args: {
   deviceId: string;
   baseUrl: string | null;
@@ -168,13 +217,15 @@ export const loadDeviceExecutionContext = async (args: {
   fetchImpl?: typeof fetch;
   loadMedia?: () => Promise<MediaAccess | undefined>;
   loadEmail?: () => Promise<EmailAccess | undefined>;
+  loadEmotes?: () => Promise<EmoteAccess | undefined>;
 }): Promise<ExecutionContextSnapshot> => {
-  const [snapshot, media, email] = await Promise.all([
+  const [snapshot, media, email, emotes] = await Promise.all([
     loadDevices(args),
     args.loadMedia?.().catch(() => undefined),
     args.loadEmail?.().catch(() => undefined),
+    args.loadEmotes?.().catch(() => undefined),
   ]);
-  return { ...snapshot, ...(media ? { media } : {}), ...(email ? { email } : {}) };
+  return { ...snapshot, ...(media ? { media } : {}), ...(email ? { email } : {}), ...(emotes ? { emotes } : {}) };
 };
 
 const fetchDevices = async (args: {

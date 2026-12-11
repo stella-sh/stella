@@ -1,6 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useT } from "@/shared/i18n";
-import { T } from "../kit/compat";
 import { useSettings } from "./settings.styles";
 import { useCardRegistration } from "./parts";
 
@@ -64,9 +63,9 @@ export function SettingsCardTitle({ titleKey, labelKey, variant = "section", flu
   }, [card, titleKey]);
   const look = variant === "row" ? s.settingsCardTitleRow : variant === "provider" ? s.settingsCardTitleProvider : null;
   return (
-    <T role="heading" w={card?.inHeader ? undefined : "full"} {...s.settingsCardTitle} {...look} {...(card?.inHeader || flush ? { mb: 0 } : null)}>
+    <text role="heading" w={card?.inHeader ? undefined : "full"} {...s.settingsCardTitle} {...look} {...(card?.inHeader || flush ? { mb: 0 } : null)}>
       {t(labelKey ?? titleKey)}
-    </T>
+    </text>
   );
 }
 

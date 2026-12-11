@@ -1,0 +1,211 @@
+import {
+  setFileEntries,
+  type FileEntry,
+} from "@/features/workspace-display/files-index";
+import { uiState } from "@/platform/ui-state";
+import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
+
+
+export type CanvasHtmlItem = {
+  id: string;
+  filePath: string;
+  title: string;
+  slug?: string;
+  createdAt: number;
+  driveBacked?: boolean;
+  cloudDrivePath?: string;
+  /** A page in a paired computer's own Drive: that computer's chat (as this device names it). */
+  driveOwner?: string;
+};
+
+export const canvasDisplayTabId = (filePath: string): string =>
+  `canvas:${filePath}`;
+
+const items: CanvasHtmlItem[] = [];
+const itemsByPath = new Map<string, CanvasHtmlItem>();
+const STORAGE_KEY = "stella-display-canvas-html-items";
+const REMOVED_KEY = "stella-display-canvas-html-removed";
+const MAX_ITEMS = 200;
+
+let snapshot: ReadonlyArray<CanvasHtmlItem> = [];
+
+const toFileEntry = (item: CanvasHtmlItem): FileEntry => ({
+  source: "canvas",
+  id: canvasDisplayTabId(item.filePath),
+  kind: "canvas",
+  title: item.title,
+  filePath: item.filePath,
+  createdAt: item.createdAt,
+  payload: {
+    kind: "canvas-html",
+    filePath: item.filePath,
+    title: item.title,
+    createdAt: item.createdAt,
+    ...(item.slug ? { slug: item.slug } : {}),
+    ...(item.driveBacked ? { driveBacked: true } : {}),
+  },
+});
+
+const refreshSnapshot = () => {
+  snapshot = items.slice();
+  setFileEntries("canvas", items.map(toFileEntry));
+};
+
+const readJsonArray = <T>(key: string): T[] => {
+  try {
+    const parsed = JSON.parse(uiState.getItem(key) || "[]");
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeJsonArray = <T>(key: string, value: ReadonlyArray<T>): void => {
+  uiState.setItem(key, JSON.stringify(value));
+};
+
+const isPersistedItem = (entry: unknown): entry is CanvasHtmlItem => {
+  if (!entry || typeof entry !== "object") return false;
+  const record = entry as Partial<CanvasHtmlItem>;
+  return (
+    typeof record.id === "string" &&
+    typeof record.filePath === "string" &&
+    typeof record.title === "string" &&
+    typeof record.createdAt === "number"
+  );
+};
+
+const readPersistedItems = (): CanvasHtmlItem[] =>
+  readJsonArray<unknown>(STORAGE_KEY).filter(isPersistedItem).slice(-MAX_ITEMS);
+
+const persistItems = (): void =>
+  writeJsonArray(STORAGE_KEY, items.slice(-MAX_ITEMS));
+
+const removedPaths = new Set(
+  readJsonArray<unknown>(REMOVED_KEY).filter(
+    (path): path is string => typeof path === "string",
+  ),
+);
+
+const persistRemovedPaths = (): void =>
+  writeJsonArray(REMOVED_KEY, Array.from(removedPaths));
+
+const emit = () => {
+  refreshSnapshot();
+  persistItems();
+};
+
+const seedItem = (item: CanvasHtmlItem): void => {
+  if (removedPaths.has(item.filePath)) return;
+  if (itemsByPath.has(item.filePath)) return;
+  items.push(item);
+  itemsByPath.set(item.filePath, item);
+};
+
+const titleFromPayload = (
+  payload: Extract<DisplayPayload, { kind: "canvas-html" }>,
+): string => {
+  if (payload.title && payload.title.trim().length > 0) return payload.title;
+  return payload.filePath.split(/[\\/]/).pop() ?? "Canvas";
+};
+
+export const addCanvasHtmlItem = (
+  payload: Extract<DisplayPayload, { kind: "canvas-html" }>,
+): ReadonlyArray<CanvasHtmlItem> => {
+  removedPaths.delete(payload.filePath);
+  persistRemovedPaths();
+  const next: CanvasHtmlItem = {
+    id: payload.filePath,
+    filePath: payload.filePath,
+    title: titleFromPayload(payload),
+    createdAt: payload.createdAt,
+    ...(payload.slug ? { slug: payload.slug } : {}),
+    ...(payload.driveBacked ? { driveBacked: true } : {}),
+  };
+  const existing = itemsByPath.get(payload.filePath);
+  if (existing) {
+    existing.title = next.title;
+    if (next.slug) existing.slug = next.slug;
+  } else {
+    items.push(next);
+    itemsByPath.set(payload.filePath, next);
+  }
+  emit();
+  return snapshot;
+};
+
+export const removeCanvasHtmlItem = (
+  filePath: string,
+): ReadonlyArray<CanvasHtmlItem> => {
+  const idx = items.findIndex((item) => item.filePath === filePath);
+  if (idx === -1) return snapshot;
+  items.splice(idx, 1);
+  itemsByPath.delete(filePath);
+  removedPaths.add(filePath);
+  persistRemovedPaths();
+  emit();
+  return snapshot;
+};
+
+let historyLoad: Promise<void> | null = null;
+let historyStale = false;
+
+const readCanvasHtmlHistory = async (
+  listCanvasHtml: () => Promise<
+    Array<{ filePath: string; slug: string; title: string; createdAt: number }>
+  >,
+): Promise<void> => {
+  const discovered = await listCanvasHtml();
+  let changed = false;
+  for (const entry of discovered) {
+    const existing = itemsByPath.get(entry.filePath);
+    if (existing) {
+      if (entry.createdAt > existing.createdAt) {
+        existing.createdAt = entry.createdAt;
+        existing.title = entry.title;
+        changed = true;
+      }
+      continue;
+    }
+    seedItem({
+      id: entry.filePath,
+      filePath: entry.filePath,
+      title: entry.title,
+      slug: entry.slug,
+      createdAt: entry.createdAt,
+    });
+    changed = true;
+  }
+  if (changed) emit();
+};
+
+const loadCanvasHtmlHistory = (): Promise<void> => {
+  const listCanvasHtml = window.desktop?.display?.listCanvasHtml;
+  if (typeof listCanvasHtml !== "function") return Promise.resolve();
+  if (historyLoad) {
+    historyStale = true;
+    return historyLoad;
+  }
+  historyLoad = (async () => {
+    try {
+      do {
+        historyStale = false;
+        await readCanvasHtmlHistory(listCanvasHtml);
+      } while (historyStale);
+    } catch (error) {
+      console.warn("[canvas] listing saved canvases failed", error);
+    } finally {
+      historyLoad = null;
+    }
+  })();
+  return historyLoad;
+};
+
+for (const item of readPersistedItems()) {
+  seedItem(item);
+}
+refreshSnapshot();
+window.desktop?.display?.onCanvasHtmlChanged?.(() => {
+  void loadCanvasHtmlHistory();
+});
+void loadCanvasHtmlHistory();

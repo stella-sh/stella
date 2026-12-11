@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { App } from "electron";
+import type { AppPathSource as App } from "@stella/node-shared/home/stella-paths.js";
 
 import {
   getOrCreateDeviceIdentityEffect,

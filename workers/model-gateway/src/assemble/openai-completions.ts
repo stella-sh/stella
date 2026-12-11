@@ -68,11 +68,9 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
     }
     const chunk = frameJson(frame);
     if (!chunk) return;
-    if (
-      chunk.error &&
-      typeof chunk.error === "object" &&
-      chunk.choices === undefined
-    ) {
+    // OpenRouter reports a failure mid-stream as an `error` beside a choice whose
+    // finish_reason is "error": the reply failed, however much of it came first.
+    if (chunk.error && typeof chunk.error === "object") {
       error = chunk;
       return;
     }
@@ -160,17 +158,26 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
           asString(inner?.message) ??
           "The model provider reported a streaming error.",
         detail: error,
+        providerError: true,
       };
     }
     if (!sawChunk) {
       return {
         ok: false,
         message: "The model provider stream carried no completion chunks.",
+        endedEarly: true,
       };
     }
     const ordered = Array.from(choices.values()).sort(
       (a, b) => a.index - b.index,
     );
+    if (ordered.some((choice) => choice.finishReason === "error")) {
+      return {
+        ok: false,
+        message: "The model provider reported an error mid-reply.",
+        providerError: true,
+      };
+    }
     const complete =
       sawDone ||
       (ordered.length > 0 &&
@@ -180,6 +187,7 @@ export const createOpenAICompletionsAssembler = (): Assembler => {
         ok: false,
         message:
           "The model provider stream ended before the completion finished.",
+        endedEarly: true,
       };
     }
     const body: Record<string, unknown> = {

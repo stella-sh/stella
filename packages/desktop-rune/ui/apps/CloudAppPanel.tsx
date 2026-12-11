@@ -1,4 +1,5 @@
-import { Press, T, tx } from "../kit/compat";
+import { Button } from "../kit";
+import { useAppsText } from "./apps-text.styles";
 import { useAppsSection } from "../global/shared/apps-section.styles";
 import { serverNow } from "@stella/contracts/server-clock";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
@@ -8,6 +9,7 @@ import { backendUrl } from "@/platform/backend/backend-client";
 
 export function CloudAppPanel({ slug }: { slug: string }) {
   const s = useAppsSection();
+  const x = useAppsText();
   const { isCloudConversationReady, accountScope } =
     useCloudConversationSession();
   const config =
@@ -80,16 +82,16 @@ export function CloudAppPanel({ slug }: { slug: string }) {
   if (state.error)
     return (
       <col {...s.persistentUserAppStatus} role="alert">
-        <T {...tx(s.persistentUserAppStatus)}>{state.error}</T>
-        <Press text={tx(s.persistentUserAppStatus)} onPress={() => setRetry((v) => v + 1)}>Reopen app</Press>
+        <text {...x.appStatus}>{state.error}</text>
+        <Button variant="secondary" size="sm" onPress={() => setRetry((v) => v + 1)}>Reopen app</Button>
       </col>
     );
   return (
     <>
       {!state.loaded && (
-        <T w="full" {...s.persistentUserAppStatus} role="status">
-          Opening app…
-        </T>
+        <col {...s.persistentUserAppStatus} role="status">
+          <text {...x.appStatus} w="full">Opening app…</text>
+        </col>
       )}
       {state.url && (
         <webview

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { GatewayError } from "./errors.js";
 import { sha256Hex, stableJson } from "./protocol.js";
 
@@ -6,8 +7,27 @@ export const PROFILE_KEY_VERSION = "v1";
 export const MAX_STORAGE_STATE_BYTES = 8 * 1024 * 1024;
 const AES_KEY_BYTES = 32;
 const GCM_IV_BYTES = 12;
+const MAX_CACHED_KEYS = 4;
+const TEXT_ENCODER = new TextEncoder();
+const TEXT_DECODER = new TextDecoder("utf-8", { fatal: true });
+const HEX_LUT = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
 
 const ownedBuffer = (bytes: Uint8Array): ArrayBuffer => {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer;
+  }
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    );
+  }
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
   return buffer;
@@ -32,30 +52,24 @@ export type EncryptedProfileEnvelope = Readonly<{
   ciphertext: string;
 }>;
 
-const toBase64Url = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, "-")
-    .replace(/\//gu, "_")
-    .replace(/=+$/gu, "");
-};
+const toBase64Url = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString(
+    "base64url",
+  );
 
 const fromBase64Url = (value: string, maximum: number): Uint8Array => {
-  if (!/^[A-Za-z0-9_-]+$/u.test(value) || value.length > maximum * 2) {
+  if (
+    !/^[A-Za-z0-9_-]+$/u.test(value) ||
+    value.length > maximum * 2 ||
+    value.length % 4 === 1
+  ) {
     throw new GatewayError("snapshot_unavailable", 409);
   }
-  const padding = "=".repeat((4 - (value.length % 4)) % 4);
-  let binary: string;
-  try {
-    binary = atob(value.replace(/-/gu, "+").replace(/_/gu, "/") + padding);
-  } catch {
+  const decoded = Buffer.from(value, "base64url");
+  if (decoded.byteLength > maximum) {
     throw new GatewayError("snapshot_unavailable", 409);
   }
-  if (binary.length > maximum) {
-    throw new GatewayError("snapshot_unavailable", 409);
-  }
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return new Uint8Array(decoded.buffer, decoded.byteOffset, decoded.byteLength);
 };
 
 const importAesKey = (bytes: Uint8Array): Promise<CryptoKey> =>
@@ -66,6 +80,71 @@ const importAesKey = (bytes: Uint8Array): Promise<CryptoKey> =>
     false,
     ["encrypt", "decrypt"],
   );
+
+const kekCache = new Map<string, Promise<CryptoKey>>();
+const macKeyCache = new Map<string, Promise<CryptoKey>>();
+
+const cachedKek = (kekV1: string): Promise<CryptoKey> => {
+  const existing = kekCache.get(kekV1);
+  if (existing) return existing;
+  const imported = importAesKey(decodeKekV1(kekV1)).catch((error) => {
+    kekCache.delete(kekV1);
+    throw error;
+  });
+  if (kekCache.size >= MAX_CACHED_KEYS) {
+    kekCache.delete(kekCache.keys().next().value!);
+  }
+  kekCache.set(kekV1, imported);
+  return imported;
+};
+
+const cachedMacKey = (kekV1: string): Promise<CryptoKey> => {
+  const existing = macKeyCache.get(kekV1);
+  if (existing) return existing;
+  const imported = crypto.subtle
+    .importKey(
+      "raw",
+      ownedBuffer(decodeKekV1(kekV1)),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    )
+    .catch((error) => {
+      macKeyCache.delete(kekV1);
+      throw error;
+    });
+  if (macKeyCache.size >= MAX_CACHED_KEYS) {
+    macKeyCache.delete(macKeyCache.keys().next().value!);
+  }
+  macKeyCache.set(kekV1, imported);
+  return imported;
+};
+
+/**
+ * Keyed HMAC-SHA256 over canonical storage state so unchanged profile snapshots
+ * can be skipped without leaking plaintext structure to SQLite.
+ */
+export const snapshotContentMac = async (args: {
+  storageState: unknown;
+  ownerDigest: string;
+  profileDigest: string;
+  profileEpoch: number;
+  kekV1: string;
+}): Promise<{ mac: string; canonicalJson: string }> => {
+  const canonicalJson = stableJson(args.storageState);
+  const key = await cachedMacKey(args.kekV1);
+  const payload = TEXT_ENCODER.encode(
+    `stella-browser-snapshot-mac-v1\u0000${args.ownerDigest}\u0000${args.profileDigest}\u0000${args.profileEpoch}\u0000${canonicalJson}`,
+  );
+  const sig = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, ownedBuffer(payload)),
+  );
+  let mac = "";
+  for (let index = 0; index < sig.length; index += 1) {
+    mac += HEX_LUT[sig[index]!]!;
+  }
+  return { mac, canonicalJson };
+};
 
 export const decodeKekV1 = (encoded: string): Uint8Array => {
   const bytes = fromBase64Url(encoded.trim(), AES_KEY_BYTES);
@@ -105,20 +184,23 @@ const assertAad = (aad: ProfileAad): void => {
 
 export const encryptStorageState = async (args: {
   storageState: unknown;
+  canonicalJson?: string;
   aad: ProfileAad;
   kekV1: string;
   entropy?: (bytes: Uint8Array) => Uint8Array;
 }): Promise<{ bytes: Uint8Array; objectSha256: string }> => {
   assertAad(args.aad);
-  const plaintext = new TextEncoder().encode(stableJson(args.storageState));
+  const plaintext = TEXT_ENCODER.encode(
+    args.canonicalJson ?? stableJson(args.storageState),
+  );
   if (
     plaintext.byteLength < 2 ||
     plaintext.byteLength > MAX_STORAGE_STATE_BYTES
   ) {
     throw new GatewayError("snapshot_unavailable", 409);
   }
-  const aadBytes = new TextEncoder().encode(stableJson(args.aad));
-  const kek = await importAesKey(decodeKekV1(args.kekV1));
+  const aadBytes = TEXT_ENCODER.encode(stableJson(args.aad));
+  const kek = await cachedKek(args.kekV1);
   const dekBytes = randomBytes(AES_KEY_BYTES, args.entropy);
   const dek = await importAesKey(dekBytes);
   const wrapIv = randomBytes(GCM_IV_BYTES, args.entropy);
@@ -155,7 +237,7 @@ export const encryptStorageState = async (args: {
     contentIv: toBase64Url(contentIv),
     ciphertext: toBase64Url(new Uint8Array(ciphertext)),
   };
-  const bytes = new TextEncoder().encode(stableJson(envelope));
+  const bytes = TEXT_ENCODER.encode(stableJson(envelope));
   return { bytes, objectSha256: await sha256Hex(bytes) };
 };
 
@@ -165,7 +247,7 @@ const parseEnvelope = (bytes: Uint8Array): EncryptedProfileEnvelope => {
   }
   let value: unknown;
   try {
-    value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    value = JSON.parse(TEXT_DECODER.decode(bytes));
   } catch {
     throw new GatewayError("snapshot_unavailable", 409);
   }
@@ -213,7 +295,7 @@ export const decryptStorageState = async (args: {
     throw new GatewayError("snapshot_unavailable", 409);
   }
   const envelope = parseEnvelope(args.bytes);
-  const aadBytes = new TextEncoder().encode(stableJson(args.aad));
+  const aadBytes = TEXT_ENCODER.encode(stableJson(args.aad));
   if ((await sha256Hex(aadBytes)) !== envelope.aadSha256) {
     throw new GatewayError("snapshot_unavailable", 409);
   }
@@ -226,7 +308,7 @@ export const decryptStorageState = async (args: {
     throw new GatewayError("snapshot_unavailable", 409);
   }
   try {
-    const kek = await importAesKey(decodeKekV1(args.kekV1));
+    const kek = await cachedKek(args.kekV1);
     const dekBytes = await crypto.subtle.decrypt(
       {
         name: "AES-GCM",
@@ -253,9 +335,7 @@ export const decryptStorageState = async (args: {
         ),
       ),
     );
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(plaintext),
-    );
+    return JSON.parse(TEXT_DECODER.decode(plaintext));
   } catch {
     throw new GatewayError("snapshot_unavailable", 409);
   }

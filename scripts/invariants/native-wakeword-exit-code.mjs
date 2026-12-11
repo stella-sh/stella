@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const listener = "packages/native/wakeword/src/main.rs";
-const service = "packages/desktop/electron/services/wakeword-service.ts";
+const service = "packages/desktop-rune/main/services/wakeword-service.ts";
 
 export async function check(root) {
   const rust = readFileSync(path.join(root, listener), "utf8").match(/const INPUT_CHANGED_EXIT_CODE: i32 = (\d+);/);

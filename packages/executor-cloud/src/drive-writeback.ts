@@ -11,18 +11,13 @@ import {
 } from "@stella/contracts/chat-evidence-thumbnails";
 import type { ToolProcessIdentity } from "@stella/runtime/kernel/tools/types.js";
 import {
-  readDriveLedgerFiles,
-  recordDriveWriteBack,
-  type DriveLedgerEntry,
-  type DriveSyncResult,
-} from "./drive-sync.js";
-import {
   collectProducedFiles,
   contentTypeFor,
   PRODUCED_FILE_AUTHORIZED_BYTES,
   reportProducedFiles,
   type ProducedFileReport,
 } from "./produced-files.js";
+import { DRIVE_VIEW_DAEMON_ID, DRIVE_VIEW_FILES, type DriveViewLink } from "./drive-view.js";
 
 
 type FileIdentity = {
@@ -36,10 +31,12 @@ type FileIdentity = {
 export type DriveTreeSnapshot = ReadonlyMap<string, FileIdentity>;
 
 const WALK_MAX_ENTRIES = 20_000;
-const SAVE_MAX_FILES = 200;
+/** Files a turn saves from the Drive view's store: all it changed, as nothing else keeps them past the container. */
+const SAVE_MAX_FILES = 5_000;
 const INLINE_FLUSH_BYTES = 32 * 1024 * 1024;
 const COLLECT_BATCH = 8;
-const DELETE_MAX_FILES = 500;
+/** Deletions a turn sends from the Drive view's journal; the rest stay pending (and hidden) for the next turn. */
+const DELETE_MAX_FILES = 5_000;
 const DELETE_BATCH = 100;
 const STAGE_BATCH = 25;
 const FILE_MAX_BYTES = 2 * 1024 * 1024 * 1024;
@@ -60,13 +57,6 @@ const identityOf = (stat: FileIdentity): FileIdentity => ({
   mtimeMs: stat.mtimeMs,
   ctimeMs: stat.ctimeMs,
 });
-
-const sameIdentity = (left: FileIdentity, right: FileIdentity): boolean =>
-  left.dev === right.dev &&
-  left.ino === right.ino &&
-  left.size === right.size &&
-  left.mtimeMs === right.mtimeMs &&
-  left.ctimeMs === right.ctimeMs;
 
 const walkDriveTree = async (
   root: string,
@@ -161,38 +151,34 @@ type LargeFile = {
   sha256: string;
 };
 
+/**
+ * Saves a turn's changes from the whole-Drive view (drive-view.ts): its store holds only what the task changed, so every
+ * file in it is saved; links resolve against the view's own folder, and deletions come from its journal.
+ */
 export const writeBackDrive = async (options: {
   turnId: string;
-  driveRoot: string;
-  stateDir: string;
   identity: ToolProcessIdentity;
-  sync: DriveSyncResult;
-  before: DriveTreeSnapshot;
   linked: readonly string[];
   post: (route: string, body: unknown) => Promise<Response>;
   fetchImpl?: typeof fetch;
+  view: { link: DriveViewLink; root: string };
 }): Promise<DriveWriteBack> => {
-  const root = path.resolve(options.driveRoot);
-  const owner = { uid: options.identity.uid, gid: options.identity.gid };
-  const ledger = options.sync.ledger.files;
-  const current = await readDriveLedgerFiles({
-    workspaceRoot: root,
-    stateDir: options.stateDir,
-    owner,
-  });
-  const savedEntries = new Map<string, DriveLedgerEntry>();
-  const removedEntries = new Set<string>();
+  const root = path.resolve(DRIVE_VIEW_FILES);
+  const view = options.view;
+  // The view's store belongs to its daemon's own user, not the task's.
+  const fileIdentity = { ...options.identity, uid: DRIVE_VIEW_DAEMON_ID, gid: DRIVE_VIEW_DAEMON_ID };
+  const owner = { uid: fileIdentity.uid, gid: fileIdentity.gid };
+  const journal = await view.link.journal();
+  const bases = new Map(Object.entries(journal.bases));
+  // A version the task read replaces; a file it replaced unread (no version) is saved beside the Drive's.
+  const known = new Map<string, number>();
+  for (const [drivePath, entry] of bases) if (entry.updatedAt > 0) known.set(drivePath, entry.updatedAt);
   const reasons: string[] = [];
   const after = await walkDriveTree(root);
 
-  const linked = linkedDrivePaths(options.linked, root);
-  const changed = [...after.files.entries()]
-    .filter(([drivePath, identity]) => {
-      const prior = options.before.get(drivePath);
-      return !prior || !sameIdentity(prior, identity);
-    })
-    .map(([drivePath]) => drivePath)
-    .sort();
+  const linked = linkedDrivePaths(options.linked, path.resolve(view.root));
+  // Everything in the view's store is a change the Drive doesn't have yet.
+  const changed = [...after.files.keys()].sort();
   const candidates = [
     ...new Set([
       ...linked.filter((drivePath) => after.files.has(drivePath)),
@@ -215,15 +201,15 @@ export const writeBackDrive = async (options: {
     );
   }
 
-  const matchesLedger = (drivePath: string, size: number, sha256: string) =>
-    [ledger.get(drivePath), current.get(drivePath)].some(
-      (held) => held?.sizeBytes === size && held.sha256 === sha256,
-    );
+  // A store file whose bytes are still the version it was copied up from needs no save.
+  const unchanged = (drivePath: string, size: number, sha256: string) => {
+    const copied = bases.get(drivePath);
+    return Boolean(copied?.sha) && copied!.size === size && copied!.sha === sha256;
+  };
 
   const inSync = new Map<string, number>();
   const savedPaths: string[] = [];
   const cardSaved = new Map<string, { path: string; sizeBytes: number }>();
-  const shaOf = new Map<string, { sha256: string; sizeBytes: number }>();
   const unreadable: string[] = [];
   const inline: ProducedFileReport[] = [];
   let inlineBytes = 0;
@@ -244,7 +230,7 @@ export const writeBackDrive = async (options: {
     const delivery = await reportProducedFiles({
       turnId: options.turnId,
       files,
-      known: options.sync.known,
+      known,
       post: options.post,
       batchPrefix: `writeback-${reports}-`,
     });
@@ -257,15 +243,6 @@ export const writeBackDrive = async (options: {
       landed.set(file.path, landedAt);
       savedPaths.push(landedAt);
       cardSaved.set(file.path, { path: landedAt, sizeBytes: file.sizeBytes });
-      const version = delivery.versions.get(landedAt);
-      const hashed = shaOf.get(file.path);
-      if (landedAt === file.path && version !== undefined && hashed) {
-        savedEntries.set(file.path, {
-          updatedAt: version,
-          sizeBytes: hashed.sizeBytes,
-          sha256: hashed.sha256,
-        });
-      }
     }
     reasons.push(
       ...delivery.renamed.map((entry) => entry.reason),
@@ -279,7 +256,7 @@ export const writeBackDrive = async (options: {
     const chunk = toSave.slice(index, index + COLLECT_BATCH);
     const collected = await collectProducedFiles({
       workspaceRoot: root,
-      processIdentity: options.identity,
+      processIdentity: fileIdentity,
       linked: chunk.map((drivePath) => path.join(root, drivePath)),
       gitAware: false,
       drivePrefix: "",
@@ -295,13 +272,12 @@ export const writeBackDrive = async (options: {
       const bytes = file[PRODUCED_FILE_AUTHORIZED_BYTES];
       if (bytes) {
         const sha256 = sha256Hex(bytes);
-        if (matchesLedger(file.path, bytes.byteLength, sha256)) {
+        if (unchanged(file.path, bytes.byteLength, sha256)) {
           if (linkedSet.has(file.path)) await keepThumbnail(file.path, bytes);
           bytes.fill(0);
           inSync.set(file.path, bytes.byteLength);
           continue;
         }
-        shaOf.set(file.path, { sha256, sizeBytes: bytes.byteLength });
         await keepThumbnail(file.path, bytes);
         inline.push(file);
         inlineBytes += bytes.byteLength;
@@ -328,11 +304,10 @@ export const writeBackDrive = async (options: {
         unreadable.push(file.path);
         continue;
       }
-      if (matchesLedger(file.path, file.sizeBytes, sha256)) {
+      if (unchanged(file.path, file.sizeBytes, sha256)) {
         inSync.set(file.path, file.sizeBytes);
         continue;
       }
-      shaOf.set(file.path, { sha256, sizeBytes: file.sizeBytes });
       large.push({ path: file.path, absolute, sizeBytes: file.sizeBytes, sha256 });
     }
     if (inlineBytes >= INLINE_FLUSH_BYTES) {
@@ -466,18 +441,31 @@ export const writeBackDrive = async (options: {
   }
 
   const deletions: Array<{ path: string; knownUpdatedAt: number }> = [];
-  for (const drivePath of options.before.keys()) {
-    if (after.files.has(drivePath) || deletions.length >= DELETE_MAX_FILES) continue;
-    const knownUpdatedAt =
-      options.sync.known.get(drivePath) ?? ledger.get(drivePath)?.updatedAt;
-    if (knownUpdatedAt === undefined || !validDrivePath(drivePath)) continue;
-    const gone = await lstat(path.join(root, drivePath)).then(
-      () => false,
-      (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+  let movesWaiting = 0;
+  for (const [drivePath, knownUpdatedAt] of Object.entries(journal.deletions)) {
+    if (deletions.length >= DELETE_MAX_FILES) break;
+    if (!validDrivePath(drivePath)) continue;
+    // A rename's source leaves the Drive only once its destination's bytes are there.
+    const destination = journal.moves[drivePath];
+    if (
+      destination !== undefined &&
+      after.files.has(destination) &&
+      !landed.has(destination) &&
+      !inSync.has(destination)
+    ) {
+      movesWaiting += 1;
+      continue;
+    }
+    deletions.push({ path: drivePath, knownUpdatedAt });
+  }
+  const deletionsLeft = Object.keys(journal.deletions).length - deletions.length - movesWaiting;
+  if (movesWaiting > 0) {
+    reasons.push(
+      `${movesWaiting} moved ${movesWaiting === 1 ? "file stays" : "files stay"} at ${movesWaiting === 1 ? "its" : "their"} old place in the drive until ${movesWaiting === 1 ? "its" : "their"} new copy is saved.`,
     );
-    if (gone) deletions.push({ path: drivePath, knownUpdatedAt });
   }
   const deleted: string[] = [];
+  const answeredDeletions: string[] = [];
   for (let index = 0; index < deletions.length; index += DELETE_BATCH) {
     const group = deletions.slice(index, index + DELETE_BATCH);
     const answer = await options
@@ -499,27 +487,45 @@ export const writeBackDrive = async (options: {
     }
     for (const drivePath of answer.deleted ?? []) {
       deleted.push(drivePath);
-      removedEntries.add(drivePath);
+      answeredDeletions.push(drivePath);
     }
     for (const entry of answer.kept ?? []) {
       if (entry.reason) reasons.push(entry.reason);
+      if (entry.path) answeredDeletions.push(entry.path);
     }
   }
-
-  if (savedEntries.size > 0 || removedEntries.size > 0) {
-    await recordDriveWriteBack({
-      workspaceRoot: root,
-      stateDir: options.stateDir,
-      owner,
-      saved: savedEntries,
-      removed: removedEntries,
-      fallback: options.sync.ledger,
-    }).catch((error) => {
-      console.error(
-        `drive ledger write failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
+  if (deletionsLeft > 0) {
+    reasons.push(
+      `${deletionsLeft} more deleted ${deletionsLeft === 1 ? "file stays" : "files stay"} in the drive until the next turn saves.`,
+    );
   }
+
+  // Remote files the reply links show on its card as they are in the Drive.
+  const remoteLinked = linked.filter(
+    (drivePath) => !after.files.has(drivePath) && validDrivePath(drivePath),
+  );
+  if (remoteLinked.length > 0) {
+    const shown = await view.link.stat(remoteLinked.slice(0, CARD_MAX_FILES)).catch(() => []);
+    for (const file of shown) {
+      if (!file.inStore) inSync.set(file.path, file.size);
+    }
+  }
+  const evict = [...after.files.entries()].flatMap(([drivePath, identity]) =>
+    landed.has(drivePath) || (inSync.has(drivePath) && !unreadable.includes(drivePath))
+      ? [
+          {
+            path: drivePath,
+            ino: identity.ino,
+            size: identity.size,
+            mtimeMs: identity.mtimeMs,
+            ctimeMs: identity.ctimeMs,
+          },
+        ]
+      : [],
+  );
+  await view.link.settle({ evict, finished: answeredDeletions }).catch((error) => {
+    console.error(`drive view settle failed: ${error instanceof Error ? error.message : String(error)}`);
+  });
 
   const files: ProducedFileReport[] = [];
   const cardOverflow: string[] = [];

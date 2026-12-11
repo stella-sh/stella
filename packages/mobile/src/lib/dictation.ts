@@ -1,4 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import { randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioModule } from "expo-audio";
 import { AudioStudioModule } from "@siteed/audio-studio";
@@ -73,6 +74,11 @@ export type UseDictationResult = {
 };
 
 type DictationCapture = {
+  /**
+   * This press's id: the live stream starts with it and the backup transcription of the same audio sends it, so
+   * Stella charges the recording once whichever settles first.
+   */
+  recordingId: string;
   chunks: ArrayBuffer[];
   bytes: number;
   silencedBytes: number;
@@ -151,13 +157,14 @@ const LIVE_FINAL_HEDGE_MS = 700;
 const transcribeRecording = async (
   wav: Uint8Array,
   signal: AbortSignal,
+  recording?: string,
 ): Promise<string> => {
   try {
-    return await transcribeDictationWav(wav, signal);
+    return await transcribeDictationWav(wav, signal, recording);
   } catch (error) {
     // A refusal (sign-in, allowance, size) won't change; a dropped request may.
     if (signal.aborted || (error instanceof DictationTranscribeError && error.code)) throw error;
-    return await transcribeDictationWav(wav, signal);
+    return await transcribeDictationWav(wav, signal, recording);
   }
 };
 
@@ -168,7 +175,8 @@ const transcribeCaptured = async (
   const wav = wavFromPcm16(capture.chunks, capture.bytes);
   const batch = new AbortController();
   let transcribing: Promise<string> | null = null;
-  const transcribe = () => (transcribing ??= transcribeRecording(wav, batch.signal));
+  const transcribe = () =>
+    (transcribing ??= transcribeRecording(wav, batch.signal, capture.recordingId));
   try {
     if (live && live.pacer.queuedMs <= LIVE_BACKLOG_LIMIT_MS) {
       let hedged: (text: string) => void = () => undefined;
@@ -275,7 +283,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     discardLive(capture.live);
   }, []);
 
-  const openLive = useCallback((): DictationLive => {
+  const openLive = useCallback((recordingId: string): DictationLive => {
     const isCurrent = () =>
       mountedRef.current &&
       captureRef.current?.live === live &&
@@ -291,7 +299,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
       opened: Promise.resolve(),
       pacer: new DictationIngressPacer(stream),
     };
-    live.opened = stream.open().then(
+    live.opened = stream.open(recordingId).then(
       () => {
         live.pacer.start();
         if (captureRef.current?.live !== live) return;
@@ -350,6 +358,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
     const prewarmMark = prewarmed ? 1 : 0;
     let phase: "permission" | "audio-session" | "recorder" = "permission";
     const current: DictationCapture = {
+      recordingId: randomUUID(),
       chunks: [],
       bytes: 0,
       silencedBytes: 0,
@@ -375,7 +384,7 @@ export function useDictation(options: UseDictationOptions): UseDictationResult {
       ),
     ]).then(([streaming, granted]) => {
       if (!streaming || !granted || captureRef.current !== current) return;
-      const live = openLive();
+      const live = openLive(current.recordingId);
       current.live = live;
       if (__DEV__) {
         void live.opened.then(() => {

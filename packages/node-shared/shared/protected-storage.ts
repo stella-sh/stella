@@ -1,12 +1,9 @@
-import { createRequire } from "module";
-
 type SafeStorageLike = {
   isEncryptionAvailable: () => boolean;
   encryptString: (plaintext: string) => Buffer;
   decryptString: (ciphertext: Buffer) => string;
 };
 
-const require = createRequire(import.meta.url);
 const PROTECTED_PREFIX = "stella-protected";
 
 let safeStorageOverride: SafeStorageLike | null | undefined;
@@ -17,31 +14,10 @@ export const setProtectedStorageProviderOverride = (
   safeStorageOverride = provider;
 };
 
-/**
- * Electron reports encryption unavailable until the app is ready (and Linux
- * Secret Service can come up late), so an unavailable answer is never kept.
- */
+/** The OS keystore the process installed (the UI host, the dev harness, headless sessions). */
 const getSafeStorage = (): SafeStorageLike => {
-  if (safeStorageOverride) {
-    return safeStorageOverride;
-  }
-  if (safeStorageOverride === null) {
-    throw new Error("Protected storage is unavailable.");
-  }
-  if (!process.versions.electron) {
-    throw new Error("Protected storage requires Electron runtime.");
-  }
-
-  const electronModule = require("electron") as
-    | { safeStorage?: SafeStorageLike }
-    | string;
-  const safeStorage =
-    typeof electronModule === "string" ? undefined : electronModule.safeStorage;
-
-  if (!safeStorage || !safeStorage.isEncryptionAvailable()) {
-    throw new Error("OS protected storage is unavailable.");
-  }
-  return safeStorage;
+  if (!safeStorageOverride) throw new Error("Protected storage is unavailable.");
+  return safeStorageOverride;
 };
 
 const prefixForScope = (scope: string) => `${PROTECTED_PREFIX}:${scope}:v1:`;

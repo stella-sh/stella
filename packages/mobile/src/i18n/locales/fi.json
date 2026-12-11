@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Päättelyn taso",
         "triggerLabel": "Malli: {model}",
         "updateFailedTitle": "Malliasetuksia ei voitu päivittää"
+      },
+      "emotes": {
+        "report": "Ilmoita emotesta",
+        "reportFailed": "Emotesta ei voitu ilmoittaa.",
+        "reported": "{name} ilmoitettu"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Käyttö",
         "oneTimeNote": "Kertaluonteinen, ei nollaudu",
+        "rolling": "{hours} tunnin raja",
+        "weekly": "Viikkoraja",
         "resets": "Nollautuu {date}",
+        "startsNext": "Alkaa seuraavasta käytöstä",
         "credit": "Lisäsaldo",
         "outTitle": "Käyttösi on toistaiseksi lopussa",
-        "outBody": "Budjettisi nollautuu {date}. Lisää saldoa tai päivitä tilaus jatkaaksesi heti.",
+        "outBody": "Se nollautuu {date}. Lisää saldoa tai päivitä tilaus jatkaaksesi heti.",
         "outBodyNoDate": "Lisää saldoa tai päivitä tilaus jatkaaksesi heti.",
         "freeOutTitle": "Olet käyttänyt ilmaisen käyttösi",
         "freeOutBody": "Valitse tilaus tai lisää saldoa jatkaaksesi.",
         "creditTitle": "Käytössä lisäsaldo",
         "creditBody": "Tilauksesi raja on käytetty {date} asti. Saldo kattaa Stellan työn siihen asti.",
         "upgradeTo": "Päivitä tilaukseen {plan}",
-        "percentUsed": "{percent} käytetty"
+        "percentUsed": "{percent} käytetty",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Olet käyttänyt {percent} {hours} tunnin rajastasi, joten uudet keskustelut käyttävät kevyempää mallia {date} asti.",
+          "weekly": "Olet käyttänyt {percent} viikkorajastasi, joten uudet keskustelut käyttävät kevyempää mallia {date} asti.",
+          "monthly": "Olet käyttänyt {percent} tämän kuun käyttövarastasi, joten uudet keskustelut käyttävät kevyempää mallia {date} asti."
+        },
+        "outLimit": {
+          "rolling": "Olet käyttänyt koko {hours} tunnin rajasi",
+          "weekly": "Olet käyttänyt koko viikkorajasi",
+          "monthly": "Olet käyttänyt koko tämän kuun käyttövarasi"
+        }
       },
       "plan": {
-        "lede": "Sama Stella jokaisessa tilauksessa. Isommat tilaukset antavat enemmän käyttöä.",
         "heading": "Valitse tilauksesi",
         "recommended": "Suositeltu",
         "currentPlan": "Nykyinen tilaus",
@@ -78,9 +97,16 @@
         "noCard": "Korttia ei tarvita"
       },
       "includes": {
-        "media": "Kuvat, video, musiikki ja 3D",
         "voice": "Sanelu ja ääneen luku",
-        "byok": "Omat mallit ja avaimet"
+        "byok": "Omat mallit ja avaimet",
+        "models": "Stellan mallit sisältyvät",
+        "liveVoice": "Live-ääni sisältyy",
+        "mediaIncluded": "Kuvat, video, musiikki ja 3D sisältyvät",
+        "cloud": "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
+        "proUsage": "2,5x Plusin käyttö",
+        "maxUsage": "5x Plusin käyttö",
+        "manyTasks": "Aja monta tehtävää kerralla",
+        "pooled": "Yksi budjetti kaikkeen, missä tahansa suhteessa. Pro ja Max moninkertaistavat koko budjetin."
       },
       "mobile": {
         "usageRow": "Tämä kuu",
@@ -109,6 +135,10 @@
       "sheetTitle": "Lisää keskusteluun",
       "tooManyBody": "Voit liittää enintään {count} tiedostoa kerrallaan.",
       "tooManyTitle": "Liian monta tiedostoa"
+    },
+    "heldSend": {
+      "title": "Kirjaudu sisään ja jatka ilmaiseksi",
+      "description": "Et tarvitse tekoälytilausta. Viestisi lähtee heti, kun olet kirjautunut."
     },
     "turnHold": {
       "signIn": "Odotetaan, että kirjaudut palveluun {provider} laitteella {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Yhdistä",
       "connectOwn": "Yhdistä omaan palvelimeen",
       "connectOwnHint": "Käytätkö Stellaa omalla Cloudflare-tililläsi? Yhdistä tämä puhelin siihen.",
+      "entry": "Ylläpidä itse",
+      "pairTitle": "Yhdistä tietokoneeseen (P2P)",
+      "pairBody": "Yhdistä suoraan tietokoneesi Stellaan verkon tai suoran yhteyden kautta. Ei pilvitiliä.",
+      "serverTitle": "Oma palvelin",
+      "serverBody": "Yhdistä omaan Stella-palvelimeesi sen yhdistämiskoodilla tai -linkillä.",
       "connecting": "Yhdistetään…",
       "errorAttempts": "Liian monta yritystä tällä koodilla. Luo palvelimellasi uusi.",
       "errorExpired": "Yhdistämiskoodi on vanhentunut tai jo käytetty. Luo palvelimellasi uusi.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Käytä taustaväriä {name}",
       "useBackgroundLabel": "Käytä taustaa {name}",
       "useThemeLabel": "Käytä teemaa {name}",
-      "userAsk": {
-        "ceiling": "Kuinka pitkälle se voi mennä",
-        "ceilingSub": "Korkein taso, jolle kysymys saa nousta.",
-        "level": {
-          "alert": "Hälytys",
-          "breakthrough": "Läpi",
-          "chat": "Keskustelu",
-          "notify": "Ilmoitus"
-        },
-        "quietCeiling": "Raja hiljaisina tunteina",
-        "quietEnd": "Päättyy",
-        "quietHours": "Hiljaiset tunnit",
-        "quietHoursSub": "{start}–{end}",
-        "quietStart": "Alkaa",
-        "rateLimit": "Keskeytykset",
-        "rateLimitSub": "Enintään näin monta kysymystä tunnissa.",
-        "rateLimitValue": "{count}/t",
-        "saveFailed": "Tallennus ei onnistunut. Yritä uudelleen.",
-        "section": "Kun Stella tarvitsee sinua",
-        "sound": "Ääni",
-        "soundSub": "Soita ääni, kun kysymys saapuu.",
-        "stepDown": "Vähennä {label}",
-        "stepUp": "Lisää {label}",
-        "unavailable": "Nämä asetukset eivät ole vielä käytettävissä."
-      },
       "voiceSection": "Ääni"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Käyttö- ja luotettavuustiedot. Ei koskaan viestejäsi tai tiedostojasi.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Käytä tallennettuja muistoja vastauksissa. Poistaminen käytöstä ei poista niitä.",
       "title": "Muisti"
     },
+    "askNotifications": {
+      "title": "Ilmoita, kun Stella tarvitsee minua"
+    },
     "reasoningEffort": {
       "high": "Korkea",
       "low": "Matala",
       "max": "Maksimi",
       "medium": "Keskitaso",
       "xhigh": "Erittäin korkea"
+    },
+    "tabs": {
+      "ai": "AI-tilaukset"
     },
     "voiceAgent": {
       "description": "Näytä puhe- ja puhelusäätimet. Sanelu toimii joka tapauksessa.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Lisätty {added}"
+    },
+    "emotes": {
+      "description": "Stella käyttää animoituja emoteja emojien sijaan viesteissä ja reaktioissa. Emotet palveluista 7TV ja BetterTTV.",
+      "title": "Emotet"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Agenttien jatkotoimet",
     "waiting": "Odottaa tietokonettasi",
     "edit": {
       "title": "Muokkaa"
@@ -1226,6 +1247,9 @@
         "showLess": "Näytä vähemmän"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Kopioi linkki"
   },
   "email": {
     "title": "Sähköposti",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "Koodi ei täsmää. Tarkista se ja yritä uudelleen tietokoneen uudella koodilla.",
       "shortMismatch": "Koodi ei täsmää. Tarkista se ja yritä uudelleen.",
       "linkNotRunning": "Laiteyhteys ei ole käynnissä.",
-      "pairingUnfinished": "Pariliitos ei valmistunut."
+      "pairingUnfinished": "Pariliitos ei valmistunut.",
+      "saveFailed": "Tallentaminen tälle laitteelle epäonnistui. Yritä uudelleen.",
+      "readFailed": "Tämän laitteen paritusten lukeminen epäonnistui. Yritä uudelleen."
     }
   }
 }

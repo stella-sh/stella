@@ -440,6 +440,7 @@ export const createCloudBrowserClient = (
 ): CloudBrowserClient => {
   let suspension: CloudBrowserSuspension | undefined;
   let used = false;
+  let sessionOpen = false;
 
   const send = async (plan: Plan, signal: AbortSignal): Promise<unknown> => {
     const command: CloudBrowserCommandRequest = {
@@ -466,7 +467,13 @@ export const createCloudBrowserClient = (
     }
     if (outcome.outcome === "suspended") {
       suspension = outcome.suspension;
+      if (plan.action !== "device_code.fixture_start") sessionOpen = true;
       throw new CloudBrowserSuspendedError();
+    }
+    if (plan.action === "browser.close" || plan.action === "browser.checkpoint") {
+      sessionOpen = false;
+    } else if (plan.action !== "device_code.fixture_start") {
+      sessionOpen = true;
     }
     return outcome.data;
   };
@@ -538,7 +545,7 @@ export const createCloudBrowserClient = (
     },
     used: () => used,
     checkpoint: async (signal, options) => {
-      if ((!used && !options?.force) || suspension) return;
+      if ((!sessionOpen && !options?.force) || suspension) return;
       await send({ action: "browser.checkpoint", params: {} }, signal);
     },
   };

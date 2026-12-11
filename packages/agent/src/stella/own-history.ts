@@ -36,10 +36,14 @@ const threadConversation = async (
 
 export type ArchivedEntries = (conversationId: ConversationId) => Promise<readonly EntryRecord[]>;
 
+export const removedHistoryTargets = (entry: EntryRecord): readonly number[] | undefined => {
+  const data = entry.kind === SAFEGUARD_ENTRY_KIND ? (entry.data as SafeguardEntryData | undefined) : undefined;
+  return data?.state === "removed" ? data.targets : undefined;
+};
+
 /** What one entry adds to a thread's history: a message row, and/or earlier rows a safeguard removed. */
 export const historyEntryEffect = (entry: EntryRecord): { row?: OwnHistoryRow; removes?: readonly number[] } => {
-  const data = entry.kind === SAFEGUARD_ENTRY_KIND ? (entry.data as SafeguardEntryData | undefined) : undefined;
-  const removes = data?.state === "removed" ? data.targets : undefined;
+  const removes = removedHistoryTargets(entry);
   const role = ROLE_OF[entry.kind];
   const message = entry.model?.[0] as { timestamp?: unknown } | undefined;
   const row: OwnHistoryRow | undefined =
@@ -56,21 +60,28 @@ export const historyEntryEffect = (entry: EntryRecord): { row?: OwnHistoryRow; r
   return { ...(row ? { row } : {}), ...(removes ? { removes } : {}) };
 };
 
-/** One page of a thread's entries after `after`, oldest first; `done` once nothing follows it. */
-export type HistoryEntriesAfter = (after: number) => Promise<{ entries: readonly EntryRecord[]; done: boolean }>;
+/** One page of visible entries in (after, through], oldest first; `done` once no more are in range. */
+export type HistoryEntriesAfter = (after: number, through?: number) => Promise<{ entries: readonly EntryRecord[]; done: boolean }>;
 
 /** Answers a history query for a thread from an index it keeps up to date through `entriesAfter`. */
 export type OwnHistoryIndex = (
   conversationId: ConversationId,
   entriesAfter: HistoryEntriesAfter,
   args: Record<string, unknown>,
+  /** Stable only for the lifetime of this open source store. */
+  source: object,
 ) => Promise<unknown>;
 
 const entriesAfterIn =
   (harness: Harness, conversationId: ConversationId, context: Context): HistoryEntriesAfter =>
-  async (after) => {
+  async (after, through) => {
     const page = await harness.commit(
-      async (tx) => await tx.scanEntries({ conversationId, order: "ascending", minEntryId: (after + 1) as EntryId }, PAGE),
+      async (tx) => await tx.scanEntries({
+        conversationId,
+        order: "ascending",
+        minEntryId: (after + 1) as EntryId,
+        ...(through !== undefined ? { maxEntryId: through as EntryId } : {}),
+      }, PAGE),
       context,
     );
     return { entries: page.items as readonly EntryRecord[], done: page.next === undefined };
@@ -111,6 +122,6 @@ export const ownHistoryQuery = async (
 ): Promise<unknown> => {
   const conversationId = await threadConversation(harness, root, threadId, context);
   if (conversationId === undefined) throw new Error("Your history is unavailable here.");
-  if (index && !archived) return await index(conversationId, entriesAfterIn(harness, conversationId, context), args);
+  if (index && !archived) return await index(conversationId, entriesAfterIn(harness, conversationId, context), args, harness);
   return answerOwnHistory(await threadRows(harness, conversationId, context, archived), args);
 };

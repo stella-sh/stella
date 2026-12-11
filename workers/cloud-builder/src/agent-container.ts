@@ -1,7 +1,6 @@
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { attachedToolPathsForDirectory } from "@stella/executor-cloud/attached-tool-protocol";
 import {
-  normalizeToolWorkspaceRoot,
   withInfrastructureDeadline,
 } from "./build-session/shared/keys.js";
 import {
@@ -19,12 +18,15 @@ import {
   type ExecResult,
   type ExecutionSession,
   type SandboxHandle,
+  type SandboxNormalizeWorkspace,
 } from "./sandbox-client.js";
+import type { AgentSpareClaim } from "./owner-gate/types.js";
 import type { Sandbox, SandboxReleaseOptions } from "./sandbox-container.js";
 import { sandboxLifecycleFailureFields } from "./sandbox-lifecycle.js";
 import { issueWorldCapability } from "./world-capability.js";
 import {
   worldMaterializationCommand,
+  materializeTiming,
   worldMaterializationFailure,
 } from "./world-materialization.js";
 
@@ -45,6 +47,7 @@ export const agentContainerHandle = (
   if (!namespace) throw new Error("Cloud containers are not configured.");
   return sandboxClient(namespace, target.sandboxId, {
     size: target.size,
+    minimumSize: target.size,
     workload: "world",
     ...(target.idleTimeoutMs === undefined ? {} : { idleTimeoutMs: target.idleTimeoutMs }),
     ...(target.world ? { world: target.world } : {}),
@@ -52,16 +55,21 @@ export const agentContainerHandle = (
   });
 };
 
+export type AgentContainerState = "running" | "stopped" | "unknown";
+
 // Any container RPC starts the container.
-export const agentContainerRunning = async (sandbox: SandboxHandle, log?: Log): Promise<boolean> => {
+export const agentContainerState = async (sandbox: SandboxHandle, log?: Log): Promise<AgentContainerState> => {
   try {
     const state = await withInfrastructureDeadline(sandbox.getState(), 10_000, "Sandbox state read did not settle.");
-    return state.status === "running";
+    return state.status === "running" ? "running" : "stopped";
   } catch (error) {
     log?.("error", "sandbox_state_read_failed", { ...sandboxLifecycleFailureFields(error) });
-    return false;
+    return "unknown";
   }
 };
+
+export const agentContainerRunning = async (sandbox: SandboxHandle, log?: Log): Promise<boolean> =>
+  (await agentContainerState(sandbox, log)) === "running";
 
 export class AgentContainerRefusedError extends Error {
   constructor() {
@@ -95,9 +103,48 @@ export const releaseAgentContainerSlot = async (
     .catch(() => undefined);
 };
 
+const AGENT_SPARE_RETURN_ATTEMPTS = 4;
+const AGENT_SPARE_RETURN_RETRY_MS = 1_000;
+
+/**
+ * Hands an unused claimed spare back to the owner gate, which keeps it as the owner's spare or stops it when a newer
+ * one took its place. Only the gate's answer can stop it: a return whose answer was lost may already have made it the
+ * owner's spare, which another thread can be running in, so the return is retried and an unanswered one leaves the
+ * container to sleep on its idle timeout.
+ */
+export const returnAgentSpare = async (env: GateEnv, ownerId: string, spare: AgentSpareClaim): Promise<void> => {
+  const sandbox = spare.sandboxId.slice(0, 16);
+  for (let attempt = 1; attempt <= AGENT_SPARE_RETURN_ATTEMPTS; attempt += 1) {
+    if (attempt > 1) await scheduler.wait(AGENT_SPARE_RETURN_RETRY_MS * 2 ** (attempt - 2));
+    const answered = await ownerGateStub(env.OWNER_GATES, ownerId)
+      .returnSpare(spare)
+      .then(() => true)
+      .catch((error: unknown) => {
+        console.error(
+          JSON.stringify({
+            service: "stella-v2-cloud-builder",
+            event: "agent_spare_return_failed",
+            timestamp: new Date().toISOString(),
+            sandbox,
+            attempt,
+            message: error instanceof Error ? error.message : String(error),
+          }),
+        );
+        return false;
+      });
+    if (answered) return;
+  }
+};
+
 export const openAgentSession = async (
   sandbox: SandboxHandle,
-  options: { id: string; cwd: string; commandTimeoutMs: number; env: Record<string, string> },
+  options: {
+    id: string;
+    cwd: string;
+    commandTimeoutMs: number;
+    env: Record<string, string>;
+    normalize?: SandboxNormalizeWorkspace;
+  },
 ): Promise<ExecutionSession> =>
   await sandbox.createSession(options).catch(async (error: unknown) => {
     if (!/already exists/iu.test(error instanceof Error ? error.message : String(error))) throw error;
@@ -116,8 +163,11 @@ export const materializeAgentWorld = async (
     attemptGeneration: number;
     ttlMs: number;
     timeoutMs: number;
+    view?: string;
+    /** Large files arrive in the background (see worldMaterializationCommand); needs a capability that outlives them. */
+    background?: boolean;
   },
-): Promise<{ ok: true } | { ok: false; message: string; result: ExecResult }> => {
+): Promise<{ ok: true; timing: Record<string, number> } | { ok: false; message: string; result: ExecResult }> => {
   const capability = await issueWorldCapability({
     secret: args.secret,
     worldName: args.worldName,
@@ -125,15 +175,32 @@ export const materializeAgentWorld = async (
     attemptGeneration: args.attemptGeneration,
     now: Date.now(),
     ttlMs: args.ttlMs,
+    ...(args.view !== undefined ? { view: args.view } : {}),
   });
   const exportUrl = new URL(`${args.origin.replace(/\/+$/u, "")}/internal/worlds/${args.worldName}/export`);
   const result = await session.exec(
-    worldMaterializationCommand({ worldRoot: args.worldRoot, exportUrl: exportUrl.toString(), capability }),
+    worldMaterializationCommand({
+      worldRoot: args.worldRoot,
+      exportUrl: exportUrl.toString(),
+      capability,
+      ...(args.view !== undefined ? { view: args.view } : {}),
+      ...(args.background ? { background: true } : {}),
+    }),
     { timeout: args.timeoutMs },
   );
   if (!result.success) return { ok: false, message: worldMaterializationFailure(result), result };
-  await normalizeToolWorkspaceRoot(session, args.worldRoot);
-  return { ok: true };
+  return { ok: true, timing: { ...materializeTiming(result.stdout), ...fetchTiming(result.stdout) } };
+};
+
+/** The fetcher's line: how many large files came after the archive, their bytes and time. */
+const fetchTiming = (stdout: string): Record<string, number> => {
+  const line = stdout.split("\n").find((candidate) => candidate.startsWith("stella-fetch ")) ?? "";
+  const fields = Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/gu)].map((match) => [match[1]!, Number(match[2])]));
+  if (!line) return {};
+  // In the background (`background=1`) the time is only putting the files in place; the download runs on.
+  return fields.background
+    ? { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredPrepareMs: fields.prepareMs ?? 0, deferredBackground: 1 }
+    : { deferredFiles: fields.files ?? 0, deferredBytes: fields.bytes ?? 0, deferredMs: fields.ms ?? 0 };
 };
 
 export type AgentContainerSizeKeys = { size: string; oomBaseline: string; legacyLarge?: string };
@@ -192,20 +259,24 @@ export const probeAgentContainerPressure = async (args: {
 }): Promise<AgentContainerPressure | undefined> => {
   const { sandbox, size, storage, keys } = args;
   if (!(await agentContainerRunning(sandbox, args.log))) return undefined;
-  const probe = await withInfrastructureDeadline(
-    sandbox.exec(CONTAINER_PRESSURE_PROBE),
-    10_000,
-    "Container pressure probe did not settle.",
-  );
+  const [probe, baseline] = await Promise.all([
+    withInfrastructureDeadline(
+      sandbox.exec(CONTAINER_PRESSURE_PROBE),
+      10_000,
+      "Container pressure probe did not settle.",
+    ),
+    storage.get<ContainerOomBaseline>(keys.oomBaseline),
+  ]);
   if (!probe.success) return undefined;
   const [bootId = "", oomRaw, availRaw, totalRaw] = probe.stdout.trim().split(/\s+/u);
   const oomKills = Number(oomRaw);
   const availBytes = Number(availRaw);
   const totalBytes = Number(totalRaw);
   if (!Number.isSafeInteger(oomKills) || !Number.isFinite(availBytes)) return undefined;
-  const baseline = await storage.get<ContainerOomBaseline>(keys.oomBaseline);
   const outOfMemory = oomKills > (baseline?.bootId === bootId ? baseline.oomKills : 0);
-  await storage.put(keys.oomBaseline, { bootId, oomKills } satisfies ContainerOomBaseline);
+  if (baseline?.bootId !== bootId || baseline.oomKills !== oomKills) {
+    await storage.put(keys.oomBaseline, { bootId, oomKills } satisfies ContainerOomBaseline);
+  }
   const outOfDisk = totalBytes > 0 && availBytes < DISK_EXHAUSTED_BYTES;
   args.log("info", "agent_container_pressure", {
     ...args.fields,
@@ -229,8 +300,6 @@ export const probeAgentContainerPressure = async (args: {
     : { note: `${what} No cloud container has more ${outOfMemory ? "memory" : "disk"}.]` };
 };
 
-const quoted = (value: string) => `'${value.replace(/'/gu, `'"'"'`)}'`;
-
 export const releaseAgentContainer = async (args: {
   env: GateEnv;
   ownerId?: string;
@@ -244,38 +313,34 @@ export const releaseAgentContainer = async (args: {
   log?: Log;
 }): Promise<void> => {
   const { sandbox } = args;
-  if (args.ownerId) await releaseAgentContainerSlot(args.env, args.ownerId, args.sandboxId, args.holder);
-  if (!(await agentContainerRunning(sandbox, args.log))) {
-    await sandbox.release({ ...args.release, sessionId: args.sessionId }).catch(() => undefined);
-    return;
-  }
   const paths = attachedToolPathsForDirectory(args.daemonDirectory);
-  const bounded = <T>(work: Promise<T>, ms: number, what: string) =>
-    withInfrastructureDeadline(work, ms, what).catch(() => undefined);
-  const group = await withInfrastructureDeadline(
-    sandbox.exec(`cat -- ${quoted(paths.daemonPid)}`),
-    5_000,
-    "Attached daemon identity read did not settle.",
-  )
-    .then((result) => {
-      if (!result.success) return undefined;
-      const value: unknown = JSON.parse(result.stdout);
-      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-      const pid = "pid" in value ? value.pid : undefined;
-      const pgid = "pgid" in value ? value.pgid : undefined;
-      return Number.isSafeInteger(pid) && pid === pgid && Number(pid) > 1 ? Number(pgid) : undefined;
-    })
-    .catch(() => undefined);
-  if (group !== undefined) {
-    await bounded(sandbox.exec(`kill -TERM -- -${group}`), 5_000, "Attached daemon group SIGTERM did not settle.");
-    await scheduler.wait(500);
-    await bounded(sandbox.exec(`kill -KILL -- -${group}`), 5_000, "Attached daemon group SIGKILL did not settle.");
-  }
-  await bounded(
-    sandbox.killProcess(`attached-daemon-${args.sessionId}`.slice(0, 64), "SIGKILL"),
-    10_000,
-    "Attached daemon teardown did not settle.",
-  );
-  await bounded(sandbox.exec(`rm -rf -- ${quoted(args.daemonDirectory)}`), 5_000, "Attached daemon directory removal did not settle.");
+  const daemonProcessId = `attached-daemon-${args.sessionId}`.slice(0, 64);
+  const teardown = sandbox.stopDaemonIfRunning
+    ? withInfrastructureDeadline(
+        sandbox.stopDaemonIfRunning({
+          daemonPidPath: paths.daemonPid,
+          daemonDirectory: args.daemonDirectory,
+          daemonProcessId,
+          timeoutMs: 10_000,
+        }),
+        10_000,
+        "Attached daemon teardown did not settle.",
+      ).catch(() => undefined)
+    : agentContainerRunning(sandbox, args.log).then((running) =>
+        running
+          ? withInfrastructureDeadline(
+              sandbox.killProcess(daemonProcessId, "SIGKILL"),
+              10_000,
+              "Attached daemon teardown did not settle.",
+            ).catch(() => undefined)
+          : undefined,
+      );
+  await Promise.all([
+    // Background work that holds the container keeps its slot (the hold gives it back when it ends).
+    args.ownerId && !args.release.background
+      ? releaseAgentContainerSlot(args.env, args.ownerId, args.sandboxId, args.holder)
+      : Promise.resolve(),
+    teardown,
+  ]);
   await sandbox.release({ ...args.release, sessionId: args.sessionId }).catch(() => undefined);
 };

@@ -1,22 +1,23 @@
 # Maintainer: FROMYOU, LLC <contact@fromyou.ai>
-# Source of truth: https://github.com/1missthesun/stella/tree/master/packaging/aur
+# Source of truth: https://github.com/stella-sh/stella/tree/master/packaging/aur
 # (bump with packaging/aur/bump.sh there, not by hand).
 
 pkgname=stella-desktop-bin
-pkgver=77
+pkgver=234
 pkgrel=1
-_commit=6d64b228d45d89352d9b196f668d7f7fddb5a5a5
+_commit=270eb2749a23a3dadd175df146fc665d5cb0af1b
 pkgdesc="Stella, the easy AI assistant for your computer. Use your ChatGPT or Claude plan (stella.sh)"
 arch=('x86_64' 'aarch64')
 url="https://stella.sh"
 license=('MIT')
 provides=('stella-desktop')
 conflicts=('stella-desktop')
-# The launcher draws its window with GTK, cairo and pango; it uses git, curl
-# and unzip to fetch the app and libsecret for its signing key. Stella's engine
-# shows web pages with WebKitGTK, and the rest is what the Electron app it
-# downloads links against.
-depends=('webkit2gtk-4.1' 'gtk3' 'glib2' 'cairo' 'openssl' 'glibc'
+# The launcher draws its window with GTK, cairo and pango, links OpenSSL 3's
+# libcrypto.so.3 (Arch's openssl is 4.x, so that's openssl-3), and uses git,
+# curl and unzip to fetch the app and libsecret for its signing key. Stella's
+# engine shows web pages with WebKitGTK, and the rest is what the Chromium it
+# downloads for the in-app browser and calls links against.
+depends=('webkit2gtk-4.1' 'gtk3' 'glib2' 'cairo' 'pango' 'fontconfig' 'openssl-3' 'glibc'
          'git' 'curl' 'unzip' 'libsecret'
          'nss' 'alsa-lib' 'libcups' 'mesa' 'at-spi2-core' 'libxkbcommon'
          'libxcomposite' 'libxdamage' 'libxrandr')
@@ -26,7 +27,7 @@ optdepends=('xdg-utils: open links in your browser'
 install=stella-desktop-bin.install
 options=('!strip' '!debug')
 _base="https://dl.stella.sh/launcher/releases/${pkgver}"
-_raw="https://raw.githubusercontent.com/1missthesun/stella/${_commit}"
+_raw="https://raw.githubusercontent.com/stella-sh/stella/${_commit}"
 source=("stella-desktop-icon-${_commit:0:12}.png::${_raw}/packages/desktop/build/icon.png"
         "LICENSE-${_commit:0:12}::${_raw}/LICENSE"
         'stella-desktop.sh'
@@ -36,9 +37,9 @@ source_aarch64=("stella-launcher-${pkgver}-aarch64::${_base}/stella-launcher-lin
 sha256sums=('c8a003e80acb3d1d3be7b6cbd09646d6a6df882be9df7b3fa3e66566e1dd6dbc'
             '7cff97ff5a6830846cd387cc703f67630293de498b0d6e45a4df38518f16206c'
             'b2f5794f1c5d880e5e1fd3c3570940252e8942cbb5831319eb9bc056b8fbde22'
-            'ef601514393aa1674bb2cfc4dcea36d5b1c7d46f4d84ed704eef84cf037feb89')
-sha256sums_x86_64=('27cf9b2d442b46c535a1be292d6ed417af85e79d73fee8476ce823efb0f77ddb')
-sha256sums_aarch64=('6d4c3fb69920568ca408227347620fa27813f6f8d7c1877d8ec816fc0245ff7b')
+            '69f7560400716c7a3f6c080f6d8e8f4cc385f7492d0f59668ae73f29bc933b5f')
+sha256sums_x86_64=('2ed282a80074a9fddb8e9eb4439a9044331af384fd6588305da5f3abcf69f63c')
+sha256sums_aarch64=('c8298e42fc539a18402dc4431c096993fc22293d967b3d334c64f3ff0d025d1f')
 
 package() {
   install -Dm755 "stella-launcher-${pkgver}-${CARCH}" "${pkgdir}/usr/lib/stella-desktop/stella-launcher"

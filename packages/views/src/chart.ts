@@ -44,10 +44,15 @@ export function niceTicks(min: number, max: number): number[] {
  * its detail), to the data's extremes, then out to nice ticks.
  */
 export function chartAxis(values: readonly number[], options: { fromZero: boolean }): { ticks: number[]; min: number; max: number } {
-  const finite = values.filter((v) => Number.isFinite(v));
-  if (finite.length === 0) return { ticks: [0, 1], min: 0, max: 1 };
-  let lo = Math.min(...finite);
-  let hi = Math.max(...finite);
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i]!;
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  if (lo === Infinity) return { ticks: [0, 1], min: 0, max: 1 };
   if (options.fromZero || (lo > 0 && lo < hi * 0.5)) lo = Math.min(lo, 0);
   if (options.fromZero || (hi < 0 && hi > lo * 0.5)) hi = Math.max(hi, 0);
   const ticks = niceTicks(lo, hi);
@@ -80,46 +85,82 @@ export function nearestIndex(xs: readonly number[], x: number): number {
 export function sparkValues(p: Record<string, unknown>): number[] {
   const data = Array.isArray(p.data) ? p.data : Array.isArray(p.values) ? p.values : [];
   const key = typeof p.y === "string" ? p.y : null;
-  return data
-    .map((d) => {
-      if (typeof d === "number") return d;
-      if (d && typeof d === "object") {
-        const row = d as Record<string, unknown>;
-        const v = key ? row[key] : Object.values(row).find((x) => typeof x === "number");
-        return typeof v === "number" ? v : Number(v);
+  const out: number[] = [];
+  for (let i = 0; i < data.length; i++) {
+    const d = data[i];
+    let n: number;
+    if (typeof d === "number") n = d;
+    else if (d && typeof d === "object") {
+      const row = d as Record<string, unknown>;
+      let v: unknown;
+      if (key) v = row[key];
+      else {
+        for (const k in row) {
+          if (typeof row[k] === "number") {
+            v = row[k];
+            break;
+          }
+        }
       }
-      return Number(d);
-    })
-    .filter((v) => Number.isFinite(v));
+      n = typeof v === "number" ? v : Number(v);
+    } else n = Number(d);
+    if (Number.isFinite(n)) out.push(n);
+  }
+  return out;
 }
 
 /** A sparkline's shapes in a `w`×`h` box: the line, the area under it, bars, and the last point. */
 export function sparkShapes(values: readonly number[], w: number, h: number, p: Record<string, unknown>): { line: string; area: string; bars: { x: number; y: number; w: number; h: number; negative: boolean }[]; last: { x: number; y: number } | null; zeroY: number } {
   const pad = 2;
-  const lo0 = typeof p.min === "number" ? p.min : Math.min(...values);
-  const hi0 = typeof p.max === "number" ? p.max : Math.max(...values);
+  const len = values.length;
+  let lo0 = typeof p.min === "number" ? p.min : Infinity;
+  let hi0 = typeof p.max === "number" ? p.max : -Infinity;
+  if (lo0 === Infinity || hi0 === -Infinity) {
+    let minV = Infinity;
+    let maxV = -Infinity;
+    for (let i = 0; i < len; i++) {
+      const v = values[i]!;
+      if (v < minV) minV = v;
+      if (v > maxV) maxV = v;
+    }
+    if (lo0 === Infinity) lo0 = minV;
+    if (hi0 === -Infinity) hi0 = maxV;
+  }
   const bar = p.type === "bar";
   const lo = bar ? Math.min(0, lo0) : lo0;
   const hi = bar ? Math.max(0, hi0) : hi0;
   const span = hi - lo || 1;
-  const yOf = (v: number) => pad + (h - pad * 2) * (1 - (v - lo) / span);
+  const plotH = h - pad * 2;
+  const yOf = (v: number) => pad + plotH * (1 - (v - lo) / span);
   const zeroY = yOf(Math.max(lo, Math.min(hi, 0)));
-  if (values.length === 0) return { line: "", area: "", bars: [], last: null, zeroY };
+  if (len === 0) return { line: "", area: "", bars: [], last: null, zeroY };
   if (bar) {
-    const band = w / values.length;
+    const band = w / len;
     const bw = Math.max(1, band * 0.7);
-    const bars = values.map((v, i) => {
+    const halfGap = (band - bw) / 2;
+    const bars = new Array<{ x: number; y: number; w: number; h: number; negative: boolean }>(len);
+    for (let i = 0; i < len; i++) {
+      const v = values[i]!;
       const y = yOf(v);
-      return { x: i * band + (band - bw) / 2, y: Math.min(y, zeroY), w: bw, h: Math.max(1, Math.abs(zeroY - y)), negative: v < 0 };
-    });
+      bars[i] = { x: i * band + halfGap, y: Math.min(y, zeroY), w: bw, h: Math.max(1, Math.abs(zeroY - y)), negative: v < 0 };
+    }
     return { line: "", area: "", bars, last: null, zeroY };
   }
-  const xOf = (i: number) => (values.length === 1 ? w / 2 : pad + ((w - pad * 2) * i) / (values.length - 1));
-  const r = (v: number) => Math.round(v * 10) / 10;
-  const pts = values.map((v, i) => [xOf(i), yOf(v)] as const);
-  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${r(x)} ${r(y)}`).join("");
+  const step = len === 1 ? 0 : (w - pad * 2) / (len - 1);
+  const x0 = len === 1 ? w / 2 : pad;
+  let line = "";
+  let firstX = 0;
+  let lx = 0;
+  let ly = 0;
+  for (let i = 0; i < len; i++) {
+    const x = len === 1 ? x0 : pad + step * i;
+    const y = yOf(values[i]!);
+    if (i === 0) firstX = x;
+    lx = x;
+    ly = y;
+    line += `${i ? "L" : "M"}${Math.round(x * 10) / 10} ${Math.round(y * 10) / 10}`;
+  }
   const floor = h - pad;
-  const area = `${line}L${r(pts[pts.length - 1]![0])} ${floor}L${r(pts[0]![0])} ${floor}Z`;
-  const [lx, ly] = pts[pts.length - 1]!;
+  const area = `${line}L${Math.round(lx * 10) / 10} ${floor}L${Math.round(firstX * 10) / 10} ${floor}Z`;
   return { line, area, bars: [], last: { x: lx, y: ly }, zeroY };
 }

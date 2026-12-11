@@ -23,6 +23,8 @@ export type AuthorizedToolImage = {
   data: Uint8Array;
   mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
   sourcePath: string;
+  /** What the picture shows, as text, for a model that can't see pictures (it gets this instead). */
+  alt?: string;
 };
 
 export const TOOL_RESULT_AUTHORIZED_IMAGES = Symbol(
@@ -46,6 +48,8 @@ export type ToolContext = {
   toolWorkspaceRoot?: string;
   agentWorkingDirectory?: string;
   toolProcessIdentity?: ToolProcessIdentity;
+  /** Folders whose files the file tools write as `toolProcessIdentity`, not as this process (a mount that admits only it). */
+  toolIdentityWriteRoots?: readonly string[];
   toolStateRoot?: string;
   storageMode?: "cloud" | "local";
   ownerGeneration?: string;
@@ -65,12 +69,19 @@ export type ToolContext = {
   };
 };
 
+/**
+ * On a Read result that showed a whole memory file: called with the text the model was finally given, it grants
+ * whole-file rewrite authority only when that text still holds every line (no clipping or redaction on the way).
+ */
+export const TOOL_RESULT_MEMORY_READ = Symbol("stella.tool-result.memory-read");
+
 export type ToolResult = {
   result?: unknown;
   details?: unknown;
   error?: string;
   modelOutputTokens?: number;
   [TOOL_RESULT_AUTHORIZED_IMAGES]?: readonly AuthorizedToolImage[];
+  [TOOL_RESULT_MEMORY_READ]?: (deliveredText: string) => void;
 };
 
 export type ToolUpdateCallback = (update: ToolResult) => void;
@@ -168,15 +179,19 @@ export type ToolHostOptions = {
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
   /** The account's owner store while signed in, else this computer's own (`@stella/owner-store/local`). */
   getOwnerBackendAuth?: () => { baseUrl: string; authToken: string } | null;
+  /** Where the host reaches the account's Drive without a Stella Cloud session of its own (the cloud sandbox's turn broker). */
+  driveBackend?: import("./defs/drive.js").DriveBackend;
   /** Where the host can't post a task's view through a Stella Cloud session (the cloud sandbox). */
   publishView?: import("./defs/view.js").ViewPublisher;
   /** Where the host can't put a view's new data into the account through a Stella Cloud session (the cloud sandbox). */
   setViewData?: import("./defs/view.js").ViewDataSetter;
   /** Where the host can't read a view's newest version from the account through a Stella Cloud session (the cloud sandbox). */
   lookupView?: import("./defs/view.js").ViewLookup;
+  /** Where the host draws no views, a picture of one from elsewhere (the cloud sandbox: its turn broker's cloud browser). */
+  shootView?: import("./defs/view.js").ViewShooter;
   /** The chat a cloud task's views belong to (its tools otherwise name its own thread). */
   viewConversationId?: string;
-  /** Where the host can't write a task's steps or the board through a Stella Cloud session (the cloud sandbox). */
+  /** Where the host can't write a task's steps through a Stella Cloud session (the cloud sandbox). */
   activityWriter?: import("./defs/activity.js").ActivityWriter;
   codeConnectClient?: import("../connectors/connect-service.js").ReplConnectClient;
   codeHistoryQuery?: (
@@ -197,7 +212,8 @@ export type ToolHostOptions = {
 };
 
 export type ScheduleToolApi = {
-  listCronJobs: () => Promise<LocalCronJobRecord[]>;
+  /** `jobId`: a cloud schedule that already ran is included too, for a lookup by id. */
+  listCronJobs: (options?: { jobId?: string }) => Promise<LocalCronJobRecord[]>;
   listHeartbeats: () => Promise<LocalHeartbeatConfigRecord[]>;
   addCronJob: (input: LocalCronJobCreateInput) => Promise<LocalCronJobRecord>;
   updateCronJob: (

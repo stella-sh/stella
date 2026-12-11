@@ -47,7 +47,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Type the artist, album and year once, right-click the cover box, choose Add cover, then press Ctrl+S.",
       "Mac: in Music, select all the songs, choose Song, Info, and set Artist, Album and Artwork once.",
     ],
-    related: ["audio/convert-flac-to-mp3", "pc-cleanup/organize-downloads-folder", "audio/transcribe-voice-memos-to-text"],
+    related: ["audio/convert-flac-to-mp3", "audio/transcribe-voice-memos-to-text"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -139,11 +139,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "With Microsoft 365, use Word for the web: Home, Dictate, Transcribe, Upload audio.",
       "Free Whisper apps run on your own computer and handle many files.",
     ],
-    related: [
-      "video/burn-subtitles-into-video-for-tiktok",
-      "audio/edit-mp3-tags-in-bulk",
-      "local-ai/run-ai-offline-on-your-computer",
-    ],
+    related: ["audio/edit-mp3-tags-in-bulk", "audio/remove-background-music-from-video"],
     platforms: ["windows", "mac", "linux"],
     costNote:
       "Yes. Stella uses a free speech tool on your computer.",
@@ -180,42 +176,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Windows: in the free VLC, choose Media, Convert / Save, add the files and pick Audio - MP3.",
       "Give each output its own name, or VLC writes them all to one file.",
     ],
-    related: ["audio/convert-flac-to-mp3", "audio/extract-audio-from-video", "audio/merge-mp3-files"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-audio-from-video",
-    niche: "audio",
-    searchPhrases: ["extract audio from video", "convert video to mp3", "mp4 to mp3", "extract audio from mp4", "video to mp3"],
-    title: "Extract audio from a video as MP3, a whole folder at once",
-    description:
-      "Want to listen to a video instead of watching it? Ask Stella (stella.sh) to save the sound from a whole folder of videos as numbered MP3s.",
-    h1: "Extract the audio from videos as MP3",
-    short: "Extract audio from video",
-    lede: "The sound from your videos as MP3s for a walk or a drive.",
-    answer:
-      "To extract the audio from a video, export only the sound: QuickTime Player does it on a Mac, VLC on Windows. Stella (stella.sh) turns a whole folder of videos into MP3s, numbered so they play in order.",
-    gets: ["An MP3 for every video that has sound", "Numbered so they play in order", "Your videos left as they were"],
-    prompt:
-      "Get the audio out of my evening class videos as MP3s so I can listen to them while I walk the dog.",
-    demo: {
-      ack: "Sure. Pulling the sound out now.",
-      task: "Saving your class videos as MP3s",
-      rows: ["Finding 5 videos in Videos", "Checking each one has sound", "Saving MP3s named by week"],
-      reply:
-        "Done. 4 MP3s are in a new folder next to the videos, named by week. Week 4 (Archive photos) has no sound, so there was nothing to save.",
-    },
-    faq: [
-      ["How do I extract audio from a video on iPhone?", "Photos and Files can't do it. Send the video to a Mac and use QuickTime's Export As, Audio Only, or ask Stella on your computer."],
-      ["Is MP4 to MP3 lossless?", "Not quite, but for talks you won't hear a difference. Ask for M4A to keep the original sound exactly."],
-    ],
-    byHand: [
-      "Mac: open the video in QuickTime Player and choose File, Export As, Audio Only. That saves an M4A.",
-      "Windows: in VLC, choose Media, Convert / Save, add the videos and pick Audio - MP3.",
-      "Start the names with 01, 02 and so on so phones play them in order.",
-    ],
-    related: ["audio/convert-m4a-to-mp3", "audio/transcribe-voice-memos-to-text", "video/make-srt-subtitle-file"],
+    related: ["audio/convert-flac-to-mp3", "audio/merge-mp3-files"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -266,46 +227,6 @@ export const AUDIO_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "make-ringtone",
-    niche: "audio",
-    searchPhrases: ["make a ringtone for iphone", "custom ringtone iphone", "make ringtone from song", "ringtone maker", "m4r"],
-    title: "Make an iPhone ringtone from a song, starting at the chorus",
-    description:
-      "Want a song as your iPhone ringtone, starting at the chorus? Ask Stella (stella.sh) to cut it to the right length and save it as a ringtone file.",
-    h1: "Make an iPhone ringtone from a song",
-    short: "Make an iPhone ringtone",
-    lede: "The best part of your favourite song as your iPhone ringtone.",
-    answer:
-      "An iPhone ringtone is up to 40 seconds of a song saved as an .m4r file, added with Finder or the Apple Devices app. Stella (stella.sh) makes the file from the moment you choose.",
-    gets: [
-      "A 30-second ringtone starting where you said",
-      "A gentle fade at the end",
-      "Simple steps to put it on your iPhone",
-    ],
-    prompt:
-      "Make an iPhone ringtone from Lanterns in my Music folder, starting where the chorus comes in at 1:05.",
-    demo: {
-      ack: "Sure. Cutting it from 1:05.",
-      task: "Making your Lanterns ringtone",
-      rows: ["Cutting 30 seconds from 1:05", "Fading out the last 3 seconds", "Saving it as an iPhone ringtone"],
-      reply:
-        "Done. The ringtone is next to the song. Plug in your iPhone, select it in Finder and drag the file onto it. It then shows up in Settings, Sounds & Haptics.",
-      files: ["Juniper Lane - Lanterns (Ringtone).m4r"],
-    },
-    faq: [
-      ["How do I set a song as a ringtone from Files on iPhone?", "Open GarageBand, import the song from Files, trim it to 30 seconds, then in My Songs hold the project and choose Share, Ringtone."],
-      ["How long can an iPhone ringtone be?", "Up to 40 seconds from a computer, or 30 if you make it in GarageBand."],
-    ],
-    byHand: [
-      "Mac: connect the iPhone, select it in the Finder sidebar and drag the .m4r onto the General tab.",
-      "Windows: open the Apple Devices app, select the phone and drag the .m4r into Tones.",
-      "Android takes MP3s: copy the cut song into Ringtones and pick it in Settings, Sound.",
-    ],
-    related: ["audio/convert-m4a-to-mp3", "audio/normalize-audio-volume", "video/make-gif-from-video"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "merge-mp3-files",
     niche: "audio",
     searchPhrases: [
@@ -343,52 +264,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Select all, then Tracks, Align Tracks, Align End to End.",
       "Export with File, Export Audio, MP3, then listen to each join.",
     ],
-    related: ["audio/make-audiobook-with-chapters", "audio/split-audio-into-tracks", "video/combine-videos-into-one"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "normalize-audio-volume",
-    niche: "audio",
-    searchPhrases: [
-      "make all songs same volume",
-      "normalize audio volume",
-      "normalize audio",
-      "audio normalizer",
-      "volume booster mp3",
-    ],
-    title: "Make all songs the same volume (normalize MP3 loudness)",
-    description:
-      "Some songs too quiet, one far too loud? Ask Stella (stella.sh) to even out a folder of music to the same loudness, with a backup of the originals.",
-    h1: "Make all your songs the same volume",
-    short: "Make songs the same volume",
-    lede: "A playlist where no song is too quiet or too loud.",
-    answer:
-      "To make all songs the same volume, match how loud they sound, not their highest peak. Stella (stella.sh) evens out a whole folder of songs that way and keeps a copy of the originals.",
-    gets: [
-      "Every song at the same loudness",
-      "No crackle on quiet songs turned up",
-      "Song names, artists and a backup kept",
-    ],
-    prompt:
-      "The songs in my Party mix folder are all different volumes. Some are really quiet and one is way too loud. Make them even.",
-    demo: {
-      ack: "On it. Measuring each song first.",
-      task: "Evening out your party mix",
-      rows: ["Measuring the 10 songs", "Saving a copy of the originals", "Bringing 9 to the same loudness"],
-      reply:
-        "Done. All 10 songs now play at the same loudness. Saltwater Radio was already right, so I left it. Glasshouse's drum hits are a touch softer so it doesn't crackle.",
-    },
-    faq: [
-      ["How do I make all MP3 files the same volume?", "Use loudness normalization, which matches how loud songs sound. Audacity has it, or ask Stella to do the whole folder."],
-      ["What's the difference between normalize and loudness normalize?", "Normalize lines up each song's loudest moment. Loudness normalize matches how loud they sound overall, which is what a playlist needs."],
-    ],
-    byHand: [
-      "In Audacity, select all, then Effect, Volume and Compression, Loudness Normalization, set to −14 or −16 LUFS.",
-      "If a quiet song crackles afterwards, run a Limiter at −1 dB first.",
-      "Apple Music's Sound Check evens out playback in the app without changing the files.",
-    ],
-    related: ["audio/edit-mp3-tags-in-bulk", "audio/merge-mp3-files", "audio/make-ringtone"],
+    related: ["audio/make-audiobook-with-chapters", "audio/split-audio-into-tracks"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -435,87 +311,6 @@ export const AUDIO_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "change-key-of-song",
-    niche: "audio",
-    searchPhrases: [
-      "change key of song",
-      "change pitch of song",
-      "key changer",
-      "transpose song",
-      "change pitch of song without changing speed",
-    ],
-    title: "Change the key of a song without changing its speed",
-    description:
-      "Song a little too high to sing? Ask Stella (stella.sh) to change its key by a few semitones without speeding it up or slowing it down.",
-    h1: "Change the key of a song to fit your voice",
-    short: "Change the key of a song",
-    lede: "Your song lower or higher to suit your voice, at the same speed.",
-    answer:
-      "To change the key of a song without changing its speed, use a pitch shifter, not the speed slider. Stella (stella.sh) moves a song up or down the semitones you ask for and saves a copy beside the original.",
-    gets: ["The song in the key you asked for", "The same speed and length", "Your original left alone"],
-    prompt:
-      "Lower Paper Boats in my Music folder by two semitones so it fits my voice. Keep the same speed.",
-    demo: {
-      ack: "Sure. Lowering it two semitones.",
-      task: "Lowering Paper Boats",
-      rows: ["Opening the practice track", "Shifting it down two semitones", "Keeping the tempo exactly the same"],
-      reply:
-        "Done. The new copy is next to the original, the same length and speed, just two semitones lower. Give it a listen before you practise.",
-      files: ["Paper Boats (practice track) (-2 semitones).mp3"],
-    },
-    faq: [
-      ["How many semitones lower should I go?", "Count frets or piano keys down until the highest note feels easy. Most people need one to three."],
-      ["Can it transpose the chords too?", "Yes. Send the chord sheet with the song and it comes back in the new key."],
-    ],
-    byHand: [
-      "In Audacity, select the song, then Effect, Pitch and Tempo, Change Pitch, and set Semitones to −2.",
-      "Each semitone is one piano key or one guitar fret.",
-      "Playing slower lowers the pitch but drags the tempo, so use Change Pitch.",
-    ],
-    related: [
-      "audio/slow-down-song-without-changing-pitch",
-      "audio/make-karaoke-version-of-song",
-      "audio/convert-midi-to-mp3",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-midi-to-mp3",
-    niche: "audio",
-    searchPhrases: ["midi to mp3", "convert midi to mp3 free", "midi to audio", "midi to wav", "midi to mp3 with soundfont"],
-    title: "Convert MIDI to MP3 with a real piano sound, free",
-    description:
-      "Got MIDI files that won't play on your phone? Ask Stella (stella.sh) to turn them into MP3s with a rich piano sound, ready to listen to anywhere.",
-    h1: "Convert MIDI to MP3 with a piano sound",
-    short: "Convert MIDI to MP3",
-    lede: "Your MIDI files as MP3s that sound like a real piano.",
-    answer:
-      "To convert MIDI to MP3, play it through a good instrument sound and save the result. The free MuseScore Studio does one file at a time; Stella (stella.sh) does a whole folder with a grand piano sound.",
-    gets: ["MP3s that play on any phone", "A full piano sound, not a thin beep", "Long rests shortened for practice"],
-    prompt:
-      "I have MIDI files from my piano lessons in the Piano lessons folder in Music. Turn them into MP3s I can play on my phone.",
-    demo: {
-      ack: "Sure. Turning them into piano MP3s.",
-      task: "Turning your lessons into MP3s",
-      rows: ["Finding 4 MIDI files", "Playing each through a grand piano", "Putting the MP3s in your Drive"],
-      reply:
-        "Done. Your 4 lesson pieces are MP3s in a folder next to the originals, and in your Stella Drive so you can play them on your phone.",
-    },
-    faq: [
-      ["How do I save MIDI as MP3?", "Open the MIDI file in the free MuseScore Studio, then choose File, Export, MP3. Or ask Stella to do a folder."],
-      ["Why does my MIDI sound like a ringtone after converting?", "MIDI holds notes, not sound. Cheap converters play them with a tiny sound set; a fuller one gives a real piano."],
-    ],
-    byHand: [
-      "Install the free [MuseScore Studio](https://musescore.org) and open the .mid file with File, Open.",
-      "Choose File, Export, MP3 and save. Repeat for each file.",
-      "Copy the MP3s to your phone with a cable, AirDrop or a cloud folder.",
-    ],
-    related: ["audio/slow-down-song-without-changing-pitch", "audio/change-key-of-song", "audio/convert-m4a-to-mp3"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "make-karaoke-version-of-song",
     niche: "audio",
     searchPhrases: [
@@ -553,140 +348,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Online removers like LALAL.AI and Moises work in the browser, with a few free minutes.",
       "If you hear traces of the voice, try another model in the app.",
     ],
-    related: [
-      "audio/change-key-of-song",
-      "audio/slow-down-song-without-changing-pitch",
-      "local-ai/run-ai-offline-on-your-computer",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "slow-down-song-without-changing-pitch",
-    niche: "audio",
-    searchPhrases: [
-      "slow down song without changing pitch",
-      "slow down song",
-      "slow down audio without changing pitch",
-      "speed up song without changing pitch",
-      "slow down song for practice",
-    ],
-    title: "Slow down a song without changing the pitch, for practice",
-    description:
-      "Learning a song by ear? Ask Stella (stella.sh) to make a slower copy at 75% speed, or any speed, that stays in tune so you can play along.",
-    h1: "Slow down a song without changing its pitch",
-    short: "Slow down a song, same pitch",
-    lede: "A slower copy of a song for practice, still in the same key.",
-    answer:
-      "To slow down a song without changing its pitch, stretch the time instead of lowering the playback speed. Stella (stella.sh) saves a slower copy at the speed you choose, still in tune to play along.",
-    gets: ["A copy at the speed you ask for", "Same key, so you can play along", "Your original kept"],
-    prompt:
-      "I'm learning Harbour Lights on guitar. It's in my Music folder. Make me a copy at 75% speed that doesn't sound lower.",
-    demo: {
-      ack: "Sure. Making a 75% copy.",
-      task: "Slowing down Harbour Lights",
-      rows: ["Measuring the song", "Stretching it to 75% speed", "Checking the pitch stayed put"],
-      reply:
-        "Done. The slower copy runs 70 seconds instead of 52.5, in the same key. Want an 85% one for when you're ready?",
-      files: ["Harbour Lights (75% speed).mp3"],
-    },
-    faq: [
-      ["How do I slow down music without changing pitch?", "In Audacity use Change Tempo, not Change Speed. VLC's Playback, Speed menu also keeps the pitch while it plays."],
-      ["What speed should I practise at?", "Start where you can play it cleanly, often 60 to 75%, then step up about 10% at a time."],
-      ["Can I speed a song up without it sounding higher?", "Yes. The same stretch works above 100% too."],
-    ],
-    byHand: [
-      "In Audacity, select all, then Effect, Pitch and Tempo, Change Tempo, and set −25 for 75% speed.",
-      "Tick Use high quality stretching, apply, then File, Export Audio.",
-      "Make 80% and 90% copies from the original as you improve.",
-    ],
-    related: ["audio/change-key-of-song", "audio/make-karaoke-version-of-song", "video/speed-up-video"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-wma-to-mp3",
-    niche: "audio",
-    searchPhrases: [
-      "wma to mp3",
-      "convert wma to mp3",
-      "convert wma to mp3 keep tags",
-      "car stereo won't play wma",
-      "convert wma to mp3 windows 11",
-    ],
-    title: "Convert WMA to MP3 and keep song names and album info",
-    description:
-      "Old WMA music won't play in your car? Ask Stella (stella.sh) to convert the whole collection to MP3 with song names, artists, albums and covers kept.",
-    h1: "Convert WMA to MP3 and keep the song info",
-    short: "Convert WMA to MP3",
-    lede: "Your old Windows Media songs as MP3s, names and albums intact.",
-    answer:
-      "To convert WMA to MP3 and keep the song info, use a converter that copies the details and keeps each album in its own folder, like the free fre:ac. Stella (stella.sh) converts your whole collection and adds the covers.",
-    gets: ["MP3s your car stereo plays", "Titles, artists, albums and track numbers kept", "Each album's cover added"],
-    prompt:
-      "My old music in the From the old PC folder is all WMA, and my car stereo won't play it. Convert it to MP3 and keep the song info.",
-    demo: {
-      ack: "Sure. Converting your collection.",
-      task: "Converting your old WMA music",
-      rows: ["Finding 2 albums, 10 songs", "Making MP3s in matching album folders", "Adding each album's cover"],
-      reply:
-        "Done. All 10 songs are MP3s in **From the old PC (MP3)**, with names, artists, albums and covers. Both songs called “01 Intro” are there, each in its own album.",
-    },
-    faq: [
-      ["Why did one of my songs disappear after converting?", "Two songs with the same name, like two Intros, landed in one folder and one replaced the other. Keep album folders."],
-      ["Can Windows Media Player convert WMA to MP3?", "No. It rips CDs to MP3 but doesn't convert WMA files you already have."],
-    ],
-    byHand: [
-      "In the free fre:ac, add the folder, choose the MP3 encoder and a name pattern like <artist>/<album>/<track> - <title>.",
-      "VLC converts one file at a time with Media, Convert / Save, but often drops song names.",
-      "Copy the converted folder to a USB stick for the car.",
-    ],
-    related: ["audio/convert-m4a-to-mp3", "audio/convert-flac-to-mp3", "audio/edit-mp3-tags-in-bulk"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "trim-silence-from-recordings",
-    niche: "audio",
-    searchPhrases: [
-      "remove silence from audio",
-      "trim silence from audio",
-      "trim silence at start and end of audio",
-      "remove dead air from recording",
-      "trim silence from audio files in bulk",
-    ],
-    title: "Remove silence from the start and end of audio recordings",
-    description:
-      "Long silences at the start and end of your recordings? Ask Stella (stella.sh) to trim them off every file and leave the pauses in the middle alone.",
-    h1: "Remove silence from the start and end of recordings",
-    short: "Trim silence from recordings",
-    lede: "Recordings that start with the first word and end with the last.",
-    answer:
-      "To remove silence from the start and end of a recording, cut up to just before the first word and from just after the last. Stella (stella.sh) trims a whole folder that way and leaves the middle untouched.",
-    gets: [
-      "Each recording starting right before you speak",
-      "Pauses in the middle kept exactly",
-      "The untouched originals saved in a folder",
-    ],
-    prompt:
-      "Each of my garden club talks in Music has a long silence at the start and end. Trim those off, but don't cut anything from the middle.",
-    demo: {
-      ack: "Sure. Trimming just the ends.",
-      task: "Trimming your garden club talks",
-      rows: ["Finding 6 talks", "Finding the first and last words", "Cutting the quiet ends and phone clicks"],
-      reply:
-        "Done. All 6 talks now start half a second before you speak and stop just after you finish. The untouched recordings are in an **originals** folder.",
-    },
-    faq: [
-      ["How do I remove silence only at the start and end?", "Delete from the start to the first word and from the last word to the end. Leave everything in between."],
-      ["What does Truncate Silence in Audacity do?", "It shortens every quiet gap, including pauses between sentences. Use it to tighten speech, not to trim the ends."],
-    ],
-    byHand: [
-      "Open the recording in Audacity, drag from the start to just before the first word and press Delete.",
-      "Do the same from just after the last word to the end.",
-      "Leave about half a second of air at each end, then File, Export.",
-    ],
-    related: ["video/cut-silences-from-video", "audio/transcribe-voice-memos-to-text", "audio/normalize-audio-volume"],
+    related: ["audio/make-extended-mix", "audio/remove-background-music-from-video"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -836,7 +498,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Then add the Limiter effect with the ceiling at -1 dB so peaks don't crackle.",
       "Or upload to [Auphonic](https://auphonic.com), which does both online with a few free hours each month.",
     ],
-    related: ["audio/mix-two-person-podcast", "audio/normalize-audio-volume", "audio/edit-podcast-episode"],
+    related: ["audio/mix-two-person-podcast", "audio/edit-podcast-episode"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -885,7 +547,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "In Audacity, select a few seconds of pure noise, then Effect, Noise Removal and Repair, Noise Reduction, Get Noise Profile.",
       "Select the whole file, run Noise Reduction again around 12 dB, and stop before the voice starts to warble.",
     ],
-    related: ["audio/remove-echo-from-audio", "audio/make-voice-over-sound-better", "audio/trim-silence-from-recordings"],
+    related: ["audio/remove-echo-from-audio", "audio/make-voice-over-sound-better"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -934,7 +596,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Free on your computer: Ultimate Vocal Remover with the DeEcho-DeReverb model, keeping the voice output.",
       "Paid: iZotope RX De-reverb, or the Dialogue Separator in DaVinci Resolve Studio.",
     ],
-    related: ["audio/remove-background-noise-from-audio", "audio/make-voice-over-sound-better", "video/make-video-louder"],
+    related: ["audio/remove-background-noise-from-audio", "audio/make-voice-over-sound-better"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -983,7 +645,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Online, LALAL.AI and Moises split voice from music, with a few free minutes.",
       "Mute the original sound in CapCut or DaVinci Resolve and lay the voice file back under the picture.",
     ],
-    related: ["audio/make-karaoke-version-of-song", "video/add-music-to-video", "audio/extract-audio-from-video"],
+    related: ["audio/make-karaoke-version-of-song", "video/add-music-to-video"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -1033,7 +695,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Free online, [Adobe Podcast Enhance](https://podcast.adobe.com/enhance) often smooths over light distortion in speech.",
       "Paid: iZotope RX De-clip handles heavy distortion best.",
     ],
-    related: ["audio/remove-background-noise-from-audio", "video/make-video-louder", "audio/normalize-audio-volume"],
+    related: ["audio/remove-background-noise-from-audio", "audio/remove-echo-from-audio"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -1082,7 +744,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Look up each song's tempo and key on a free site like Tunebat.",
       "In Audacity, use Change Tempo and Change Pitch on the vocal to match, line it up on the beat and export.",
     ],
-    related: ["downloads/separate-song-into-stems", "audio/change-key-of-song", "audio/make-extended-mix"],
+    related: ["downloads/separate-song-into-stems", "audio/make-extended-mix"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -1131,7 +793,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Copy a drums-only stretch of 8 or 16 bars and paste it before the start and after the end.",
       "Duplicate the drop, cut each join exactly on a bar line, and add short crossfades.",
     ],
-    related: ["downloads/separate-song-into-stems", "audio/make-mashup-of-two-songs", "audio/slow-down-song-without-changing-pitch"],
+    related: ["downloads/separate-song-into-stems", "audio/make-mashup-of-two-songs"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

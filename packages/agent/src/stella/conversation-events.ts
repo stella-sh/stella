@@ -6,6 +6,8 @@ import type {
   Conversation,
   ConversationView,
   ConversationWindow,
+  Cursor,
+  EntryId,
   EntryRecord,
   Harness,
   InboxState,
@@ -68,7 +70,7 @@ export const snapshotOf = (view: ConversationView): PiChatSnapshot => {
   return {
     type: "snapshot",
     entries: view.entries.map(asEntry),
-    ...(live.run === undefined ? {} : { run: { inputs: [...live.run.inputs] } }),
+    ...(live.run === undefined ? {} : { run: { inputs: [...live.run.inputs], ...(live.run.first === undefined ? {} : { first: live.run.first }) } }),
     ...(generation === undefined
       ? {}
       : {
@@ -189,13 +191,27 @@ export const resultEntryFor = (entries: readonly EntryRecord[], callId: string):
     return message?.role === "toolResult" && message.toolCallId === callId;
   });
 
-export const eventsBetween = (before: ConversationView, after: ConversationView, ops: readonly Op[]): PiChatEvent[] => {
+const BACKFILL_PAGE = 200;
+
+export const eventsBetween = (
+  before: ConversationView,
+  after: ConversationView,
+  ops: readonly Op[],
+  backfilled?: readonly EntryRecord[],
+): PiChatEvent[] => {
   if (ops.some((op) => op[0] === "r")) return [snapshotOf(after)];
   const was = parts(before);
   const now = parts(after);
   const events: PiChatEvent[] = [];
   const newestBefore = newestId(before);
-  const added = after.entries.filter((entry) => entry.id > newestBefore);
+  const windowAdded = after.entries.filter((entry) => entry.id > newestBefore);
+  let added: EntryRecord[];
+  if (backfilled && backfilled.length > 0) {
+    const windowIds = new Set(windowAdded.map((entry) => entry.id));
+    added = [...backfilled.filter((entry) => entry.id > newestBefore && !windowIds.has(entry.id)), ...windowAdded];
+  } else {
+    added = windowAdded;
+  }
 
   const slotsBefore = new Map<string, ToolSlot>((was.live.tools ?? []).map((slot) => [slot.callId, slot]));
   const slots = now.live.tools ?? [];
@@ -239,7 +255,11 @@ export const eventsBetween = (before: ConversationView, after: ConversationView,
 
   const toolEnds: Array<{ event: Extract<PiChatEvent, { type: "tool_execution_end" }>; entryId?: number }> = [];
   const endTool = (callId: string, name: string, entryId: number | undefined) => {
-    const entry = entryId === undefined ? undefined : after.entries.find((candidate) => candidate.id === entryId);
+    const entry =
+      entryId === undefined
+        ? undefined
+        : (after.entries.find((candidate) => candidate.id === entryId) ??
+          added.find((candidate) => candidate.id === entryId));
     toolEnds.push({
       event: { type: "tool_execution_end", toolCallId: callId, toolName: name, ...(entry ? { entry: asEntry(entry) } : {}) },
       ...(entry ? { entryId: entry.id } : {}),
@@ -293,7 +313,7 @@ export const eventsBetween = (before: ConversationView, after: ConversationView,
       events.push({ type: "compaction_start", reason: status.trigger, blocking: status.blocking });
     }
   }
-  if (run !== undefined && runChanged) events.push({ type: "run_start", inputs: [...run.inputs] });
+  if (run !== undefined && runChanged) events.push({ type: "run_start", inputs: [...run.inputs], ...(run.first === undefined ? {} : { first: run.first }) });
   return events;
 };
 
@@ -326,6 +346,7 @@ export async function watchConversationEvents(
     throw error;
   }
   let current = watch.value;
+  let lastDeliveredId = newestId(current);
   const snapshot = snapshotOf(current);
   let listener: ((events: PiChatEvent[], view: ConversationView, context: Context) => Promise<void>) | undefined;
   let draining = Promise.resolve();
@@ -334,6 +355,25 @@ export async function watchConversationEvents(
     const events: PiChatEvent[] = submissions.splice(0).map((record) => ({ type: "submission", record: asSubmission(record) }));
     const deliver = listener;
     draining = draining.then(() => deliver(events, current, deliveryContext)).catch(() => undefined);
+  };
+  const backfillTrimmed = async (
+    afterEntryId: number,
+    throughEntryId: number,
+    deliveryContext: Context,
+  ): Promise<EntryRecord[]> => {
+    const missing: EntryRecord[] = [];
+    let cursor: Cursor | undefined;
+    do {
+      const page = await conversation.entries(
+        { minEntryId: (afterEntryId + 1) as EntryId, maxEntryId: throughEntryId as EntryId, order: "ascending" },
+        BACKFILL_PAGE,
+        cursor,
+        deliveryContext,
+      );
+      missing.push(...page.items);
+      cursor = page.next;
+    } while (cursor !== undefined);
+    return missing;
   };
   void watch.closed.finally(() => commits.detach());
   return {
@@ -348,7 +388,19 @@ export async function watchConversationEvents(
         if (call.kind !== "value") return;
         const before = current;
         current = call.value;
-        const events = eventsBetween(before, current, call.ops);
+        let backfilled: EntryRecord[] | undefined;
+        if (!call.ops.some((op) => op[0] === "r") && current.before !== undefined && current.before > lastDeliveredId) {
+          const firstInWindow = current.entries[0]?.id;
+          const throughId = firstInWindow !== undefined ? Math.min(current.before, firstInWindow - 1) : current.before;
+          if (throughId > lastDeliveredId) {
+            backfilled = await backfillTrimmed(lastDeliveredId, throughId, deliveryContext);
+          }
+        }
+        const events = eventsBetween(before, current, call.ops, backfilled);
+        const newestNow = newestId(current);
+        if (newestNow > lastDeliveredId || call.ops.some((op) => op[0] === "r")) {
+          lastDeliveredId = newestNow;
+        }
         const pending = submissions.splice(0).map(
           (record): PiChatEvent => ({ type: "submission", record: asSubmission(record) }),
         );

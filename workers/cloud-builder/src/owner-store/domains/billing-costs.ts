@@ -1,6 +1,7 @@
 import { normalizeBillingPlan, PLAN_CATALOG } from "@stella/contracts/billing-plans";
 import { MICRO_CENTS_PER_USD, TARIFF_VERSION } from "@stella/contracts/billing-tariffs";
 import type { OwnerContext, OwnerDbReader, OwnerPurgeMode } from "../registry.js";
+import { log } from "../../build-session/shared/keys.js";
 
 export const COST_EXPORT_JOB = "billing.costExport";
 const COST_EXPORT_INTERVAL_MS = 60 * 60 * 1000;
@@ -37,6 +38,9 @@ type LedgerRow = {
   provider_cost: number;
   basis: string;
   outcome: string;
+  ended_by?: string | null;
+  reason?: string | null;
+  platform?: string | null;
   attempt: number;
   request_id: string | null;
   charged: number;
@@ -171,7 +175,89 @@ export const exportCostDaily = async (ctx: OwnerContext): Promise<{ exported: nu
   if (!remaining) {
     remaining = ctx.db.one("SELECT 1 AS dirty FROM billing_cost_daily WHERE updated_at > exported_at LIMIT 1") !== null;
   }
+  if (!remaining) remaining = await exportOutcomeDaily(ctx, database);
   return { exported, remaining };
+};
+
+type OutcomeRow = {
+  day: string;
+  category: string;
+  provider: string;
+  sku: string;
+  outcome: string;
+  ended_by: string;
+  reason: string;
+  platform: string;
+  attempts: number;
+  charged: number;
+  updated_at: number;
+};
+
+/**
+ * Attempts by outcome, who ended them, why and from where, for every owner in one D1 table
+ * (`owner_outcome_daily`). It never holds the cost export back: until D1 has the table, it logs and waits.
+ * Returns whether rows are left.
+ */
+const exportOutcomeDaily = async (ctx: OwnerContext, database: D1Database): Promise<boolean> => {
+  for (let batch = 0; batch < COST_EXPORT_MAX_BATCHES; batch += 1) {
+    const rows = ctx.db.all<OutcomeRow>(
+      `SELECT day, category, provider, sku, outcome, ended_by, reason, platform, attempts, charged, updated_at
+         FROM billing_outcome_daily WHERE updated_at > exported_at ORDER BY day LIMIT ?`,
+      COST_EXPORT_BATCH,
+    );
+    if (rows.length === 0) return false;
+    try {
+      await database.batch(
+        rows.map((row) =>
+          database
+            .prepare(
+              `INSERT INTO owner_outcome_daily
+                 (owner_id, day, category, provider, sku, outcome, ended_by, reason, platform, attempts, charged,
+                  updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (owner_id, day, category, provider, sku, outcome, ended_by, reason, platform) DO UPDATE SET
+                 attempts = excluded.attempts, charged = excluded.charged, updated_at = excluded.updated_at
+               WHERE excluded.updated_at >= owner_outcome_daily.updated_at`,
+            )
+            .bind(
+              ctx.ownerId,
+              row.day,
+              row.category,
+              row.provider,
+              row.sku,
+              row.outcome,
+              row.ended_by,
+              row.reason,
+              row.platform,
+              row.attempts,
+              row.charged,
+              row.updated_at,
+            ),
+        ),
+      );
+    } catch (error) {
+      log("error", "outcome_export_failed", { message: error instanceof Error ? error.message : String(error) });
+      return false;
+    }
+    for (const row of rows) {
+      ctx.db.run(
+        `UPDATE billing_outcome_daily SET exported_at = ?
+          WHERE day = ? AND category = ? AND provider = ? AND sku = ? AND outcome = ? AND ended_by = ?
+            AND reason = ? AND platform = ?`,
+        row.updated_at,
+        row.day,
+        row.category,
+        row.provider,
+        row.sku,
+        row.outcome,
+        row.ended_by,
+        row.reason,
+        row.platform,
+      );
+    }
+    if (rows.length < COST_EXPORT_BATCH) return false;
+  }
+  return true;
 };
 
 const runCostExport = async (ctx: OwnerContext): Promise<void> => {
@@ -198,6 +284,17 @@ export const purgeCostExport = async (ctx: OwnerContext, mode: OwnerPurgeMode): 
     database.prepare("DELETE FROM owner_cost_daily WHERE owner_id = ?").bind(ctx.ownerId),
     database.prepare("DELETE FROM owner_billing_state WHERE owner_id = ?").bind(ctx.ownerId),
   ]);
+  // Only a D1 that doesn't have the table yet (migration 0041 not applied) is safe to skip: it holds no rows. Any
+  // other failure throws, like the deletes above, so the purge is retried rather than leaving usage behind.
+  await database
+    ?.prepare("DELETE FROM owner_outcome_daily WHERE owner_id = ?")
+    .bind(ctx.ownerId)
+    .run()
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/no such table/i.test(message)) throw error;
+      log("info", "outcome_purge_skipped", { message });
+    });
   return { pending: false };
 };
 
@@ -343,6 +440,9 @@ export const ownerCostReport = (ctx: { db: OwnerDbReader; now: number }, query: 
       fromCreditMicroCents: row.from_credit,
       basis: row.basis,
       outcome: row.outcome,
+      endedBy: row.ended_by ?? null,
+      reason: row.reason ?? null,
+      platform: row.platform ?? null,
       attempt: row.attempt,
       requestId: row.request_id,
       tariffVersion: row.tariff_version,

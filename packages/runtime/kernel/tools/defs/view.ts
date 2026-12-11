@@ -2,14 +2,15 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { BackendClient } from "@stella/contracts/backend/client";
-import { compileView, lintView } from "@stella/views/compile";
 import { ViewEditError, applyViewEdits, viewEditsOf, viewEditsSummary, viewSourceReadout } from "@stella/views/edits";
 import { awaitViewStatus, liveViewHost, readViewRestoreMark, readViewStatus, tellViewRestore, viewDataPath, viewFilePathFor, viewSourceHash } from "@stella/views/files";
 import { isViewKind, viewIndexId, type IndexedViewSource, type ViewIndexSetDataResult, type ViewKind } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import type { ToolContext, ToolDefinition } from "../types.js";
 import { htmlCanvasSlug } from "./html-def.js";
+import { checkViewHelper, readViewHelper, tryViewHelper, viewHelperExists, viewHelperOf, writeViewHelper, type ViewHelperArgs } from "./view-helper.js";
 import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS } from "./view-def.js";
+import { keepViewShot, shootViewHere, viewShotImage, viewShotText, withViewShot, type ViewShotOutcome } from "./view-shot.js";
 
 /** One version of a task's view, for the user's chat (`@stella/contracts/view-card`). */
 export type PublishedView = {
@@ -35,6 +36,9 @@ export type ViewKindSetter = (conversationId: string, slug: string, kind: ViewKi
 /** The newest version of a view in the account's view index (wherever it was made), or null. */
 export type ViewLookup = (conversationId: string, slug: string) => Promise<IndexedViewSource | null>;
 
+/** A picture of a view drawn somewhere else (a cloud task: its turn broker's cloud browser); null when nothing can draw it. */
+export type ViewShooter = (view: { slug: string; title: string; source: string; data?: unknown }) => Promise<ViewShotOutcome | null>;
+
 /** Replaces a view's live data in the account's view index (every device showing it swaps to it); rejects when it can't. */
 export type ViewDataSetter = (args: { conversationId: string; slug: string; data: unknown; createdAt: number }) => Promise<ViewIndexSetDataResult>;
 
@@ -56,6 +60,11 @@ export type ViewToolOptions = {
   statusWaitMs?: number;
   /** The chat this host's views belong to, when it isn't the caller's own (a cloud task runs as its own thread). */
   conversationId?: string;
+  /**
+   * Where a host that doesn't draw views gets a picture of one (a cloud task: its turn broker draws it
+   * in the cloud browser); null when it can't. A host that draws views takes its own.
+   */
+  shoot?: ViewShooter;
 };
 
 /** How long a new view may take to start and draw its first screen before the tool says it didn't. */
@@ -220,21 +229,25 @@ type FoundView = { title: string; source: string; data?: unknown; createdAt: num
  * is newer (a task here that couldn't reach Stella Cloud).
  */
 async function findView(filePath: string, conversationId: string, slug: string, lookup: ViewLookup | undefined): Promise<FoundView | null> {
-  const local = await fs
-    .readFile(filePath, "utf8")
-    .then(async (source) => {
-      const stat = await fs.stat(filePath);
-      const dataText = await fs.readFile(viewDataPath(filePath), "utf8").catch(() => null);
-      let data: unknown;
-      try {
-        data = dataText === null ? undefined : JSON.parse(dataText);
-      } catch {
-        data = undefined;
-      }
-      return { source, createdAt: Math.round(stat.mtimeMs), ...(data !== undefined ? { data } : {}) };
-    })
-    .catch(() => null);
-  const indexed = lookup && conversationId ? await lookup(conversationId, slug).catch(() => null) : null;
+  const [local, indexed] = await Promise.all([
+    fs
+      .readFile(filePath, "utf8")
+      .then(async (source) => {
+        const [stat, dataText] = await Promise.all([
+          fs.stat(filePath),
+          fs.readFile(viewDataPath(filePath), "utf8").catch(() => null),
+        ]);
+        let data: unknown;
+        try {
+          data = dataText === null ? undefined : JSON.parse(dataText);
+        } catch {
+          data = undefined;
+        }
+        return { source, createdAt: Math.round(stat.mtimeMs), ...(data !== undefined ? { data } : {}) };
+      })
+      .catch(() => null),
+    lookup && conversationId ? lookup(conversationId, slug).catch(() => null) : Promise.resolve(null),
+  ]);
   if (indexed && (!local || local.source === indexed.source || indexed.updatedAt >= local.createdAt)) {
     return {
       title: indexed.title,
@@ -316,9 +329,11 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       let source = typeof args.source === "string" ? args.source : "";
       const slugArg = typeof args.slug === "string" ? args.slug.trim() : "";
       if (args.kind !== undefined && !isViewKind(args.kind)) return { error: 'kind is "app" or "view".' };
-      const kind = isViewKind(args.kind) ? args.kind : undefined;
+      let kind = isViewKind(args.kind) ? args.kind : undefined;
       // Stella shows a view that already exists (a task's, or one of her own) by its slug alone.
       let shown: FoundView | null = null;
+      // A helper a task wrote by hand beside its App, brought along when Stella shows it.
+      let carried = false;
       let moved = "";
       // The newest source of a view, wherever it was made, to edit it from; nothing changes.
       if (args.read === true) {
@@ -371,17 +386,28 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
         const at = await viewFilePathFor(stellaDataDir, context.conversationId, slug);
         // A view a task wrote by hand (no `view` tool) sits in the flat views folder.
         const flat = path.join(stellaDataDir, "outputs", "views", `${slug}.view.tsx`);
-        shown = (await findView(at, context.conversationId, slug, options.lookup)) ?? (at === flat ? null : await findView(flat, "", slug, undefined));
+        const [foundAt, byHand] = await Promise.all([
+          findView(at, context.conversationId, slug, options.lookup),
+          at === flat ? Promise.resolve(null) : findView(flat, "", slug, undefined),
+        ]);
+        shown = foundAt ?? byHand;
         if (!shown) return { error: `This chat has no view with slug "${slug}". Give the slug a task reported, or write the view with title and source.` };
         title ||= shown.title || slug;
         source = shown.source;
-        args = { slug, title, source, ...(shown.data !== undefined ? { data: shown.data } : {}) };
+        // A desktop App written by hand keeps the helper beside it, so it comes along as an App.
+        const handHelper = byHand?.source === source && options.rendersHere ? await readViewHelper(flat) : null;
+        const helper = handHelper && handHelper.source !== (await readViewHelper(at))?.source ? handHelper : null;
+        args = { slug, title, source, ...(shown.data !== undefined ? { data: shown.data } : {}), ...(helper ? { helper } : {}) };
         // Showing it with a kind moves it there for the user.
         if (kind && options.setKind && context.conversationId) {
           moved = await options
             .setKind(context.conversationId, slug, kind)
             .then(() => ` It is in the user's ${kind === "app" ? "Apps" : "Views"} now.`)
             .catch((error: unknown) => ` It couldn't be moved to ${kind === "app" ? "Apps" : "Views"} (${error instanceof Error ? error.message : String(error)}).`);
+        }
+        if (helper) {
+          carried = true;
+          kind ??= "app";
         }
       }
       if (!title) return { error: "title is required." };
@@ -396,19 +422,58 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
 
       // A view that wouldn't compile or run fails the call (it throws in `code`), so the caller fixes
       // it before it moves on; nothing is saved, and an open view keeps its last good version.
-      const { iconProblems } = await import("@stella/views/icons");
+      const [{ compileView, lintView }, { iconProblems }, { viewTypeProblems, viewPropsNotice }] = await Promise.all([
+        import("@stella/views/compile"),
+        import("@stella/views/icons"),
+        import("@stella/views/typecheck"),
+      ]);
       const problems = [...lintView(source), ...iconProblems(source)].map((p) => withLine(`line ${p.line ?? "?"}: ${p.message}`, p.line, source));
       const compiled = compileView(source, `${slug}.view.tsx`);
       if (!compiled.ok) problems.unshift(withLine(`line ${compiled.error.line ?? "?"}${compiled.error.column ? `:${compiled.error.column}` : ""}: ${compiled.error.message}`, compiled.error.line, source));
       // Props the kit's types don't allow: a view runs without them, so it is saved, but the caller hears of each.
-      const { viewTypeProblems, viewPropsNotice } = await import("@stella/views/typecheck");
       const misused = (await viewTypeProblems(source)).map((p) => withLine(`line ${p.line}: ${p.message}`, p.line, source));
       if (problems.length > 0) return { error: brokenView(title, [...problems, ...misused], edited ? "with these edits it has problems" : "it has problems", edited !== null) };
 
+      // A desktop App's local helper goes beside it, checked first, so a broken one saves nothing.
+      let helper: ViewHelperArgs | null = null;
+      let helperAnswered: number | null = null;
+      if (args.helper !== undefined && args.helper !== null) {
+        const parsed = viewHelperOf(args.helper);
+        if ("error" in parsed) return { error: `View "${title}" wasn't saved: ${parsed.error}` };
+        if (!options.rendersHere) return { error: `View "${title}" wasn't saved: a helper runs only in a desktop App, made by a task on the user's computer.` };
+        if (kind !== "app" && !(await viewHelperExists(filePath))) return { error: `View "${title}" wasn't saved: a helper belongs to a desktop App, so give kind "app" with it.` };
+        // One written by hand is already on disk; the App reports its errors when it runs.
+        const broken = carried ? null : await checkViewHelper(parsed);
+        if (broken) return { error: `View "${title}" wasn't saved: ${broken.setup ? "" : "its helper has problems.\n"}${broken.message}` };
+        // It is started once, as the App will start it, and must answer on its port before anything is saved.
+        if (!carried) {
+          const tried = await tryViewHelper(filePath, parsed, stellaDataDir);
+          if (!tried.ok) return { error: `View "${title}" wasn't saved: its helper didn't start. ${tried.message}\nFix the helper and call view again; nothing was saved.` };
+          helperAnswered = tried.ms;
+        }
+        helper = parsed;
+      }
+
       await fs.mkdir(path.dirname(filePath), { recursive: true });
+      const helperBefore = helper ? await writeViewHelper(filePath, helper, stellaDataDir) : null;
       const dataPath = viewDataPath(filePath);
-      const before = { source: await fs.readFile(filePath, "utf8").catch(() => null), data: await fs.readFile(dataPath, "utf8").catch(() => null) };
-      if (args.data !== undefined) await writeWhole(dataPath, JSON.stringify(args.data, null, 2));
+      const [beforeSource, beforeData] = await Promise.all([
+        fs.readFile(filePath, "utf8").catch(() => null),
+        fs.readFile(dataPath, "utf8").catch(() => null),
+      ]);
+      const before = { source: beforeSource, data: beforeData };
+      const writtenData = args.data !== undefined ? JSON.stringify(args.data, null, 2) : null;
+      if (writtenData !== null) await writeWhole(dataPath, writtenData);
+      // A version that fails comes out again, so the file stays the last good version every device has;
+      // but only what this call wrote and the files still hold: a newer save or a restore since then is
+      // the view now, and stays.
+      const rollBack = async (): Promise<string> => {
+        if ((await fs.readFile(filePath, "utf8").catch(() => null)) !== source) return "\nA newer version of the view was saved meanwhile, so it stays as it is.";
+        if (writtenData !== null && (await fs.readFile(dataPath, "utf8").catch(() => null)) === writtenData) await putBack(dataPath, before.data);
+        await putBack(filePath, before.source);
+        await helperBefore?.putBack();
+        return "";
+      };
       // Write the source whole in one rename, so an open view never reads half a file.
       await writeWhole(filePath, source);
 
@@ -417,10 +482,30 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       const host = options.rendersHere && (await liveViewHost(stellaDataDir));
       const run = options.rendersHere ? await awaitViewStatus(filePath, source, host ? FIRST_RENDER_WAIT_MS : (options.statusWaitMs ?? 1500), { appear: host }) : null;
       if (run?.problem) {
-        // The version that failed comes out again, so the file stays the last good version every device has.
-        await putBack(filePath, before.source);
-        if (args.data !== undefined) await putBack(dataPath, before.data);
-        return { error: brokenView(title, [withLine(`${run.problem.phase}: ${run.problem.message}`, run.problem.line, source), ...misused], edited ? "with these edits it failed when it ran" : "it failed when it ran", edited !== null) };
+        const kept = await rollBack();
+        return { error: brokenView(title, [withLine(`${run.problem.phase}: ${run.problem.message}`, run.problem.line, source), ...misused], edited ? "with these edits it failed when it ran" : "it failed when it ran", edited !== null) + kept };
+      }
+      // A picture of the first screen as the user will see it, so the caller sees what it made (and
+      // fixes what only shows on screen). What the view shows wrong while it is drawn (an error under
+      // it) fails the call as a run failure does, with the picture of it.
+      // (A view shown by its slug is already made: no picture.)
+      let pictured: ViewShotOutcome | null = null;
+      if (shown) pictured = null;
+      else if (host && run) pictured = await shootViewHere(stellaDataDir, filePath, source);
+      else if (!options.rendersHere && options.shoot) {
+        pictured = await options
+          .shoot({ slug, title, source, ...(args.data !== undefined ? { data: args.data } : {}) })
+          .catch((error: unknown) => ({ missing: `the cloud couldn't draw it (${error instanceof Error ? error.message : String(error)})` }));
+      }
+      const shot = pictured && "shot" in pictured ? pictured.shot : null;
+      // On disk too, so a `code` cell that called view attaches it by path.
+      const image = pictured && "shot" in pictured ? viewShotImage(pictured.shot, pictured.path ?? (await keepViewShot(stellaDataDir, filePath, pictured.shot))) : null;
+      if (shot?.problem) {
+        const kept = await rollBack();
+        return withViewShot(
+          { error: `${brokenView(title, [withLine(`${shot.problem.phase}: ${shot.problem.message}`, shot.problem.line, source), ...misused], edited ? "with these edits it showed an error when it drew" : "it showed an error when it drew", edited !== null)}\nThe picture attached is what the user would have seen.${kept}` },
+          image,
+        );
       }
       let notRendered: string | null = null;
       if (host && !run) {
@@ -466,17 +551,21 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
             ? run.shown === false
               ? task
                 ? `View "${title}" rendered (first screen in ${ms} ms); saved at ${where}.${chat}${link}`
-                : `View "${title}" rendered (first screen in ${ms} ms) and shows in the chat with this reply; saved at ${where}.`
+                : `View "${title}" rendered (first screen in ${ms} ms) and shows as a card under your reply; saved at ${where}.`
               : `View "${title}" is on screen (rendered in ${ms} ms); saved at ${where}.${chat}${link}`
             : options.rendersHere
               ? `View "${title}" saved at ${where}; it shows when the chat displays it.${chat}${link}`
               : `View "${title}" compiled cleanly; saved at ${where}. Nothing draws it here, so a runtime error shows only on the user's devices.${chat}${link}`) +
         moved +
+        (helper
+          ? ` Its helper (${helperBefore?.name})${helperAnswered !== null ? ` started and answered on 127.0.0.1 in ${(helperAnswered / 1000).toFixed(1)} s, then stopped; it` : ""} runs while the App is open; \`await stella.helper()\` gives its URL.`
+          : "") +
         (edited ? viewEditsSummary(edited) : "") +
-        viewPropsNotice(misused);
+        viewPropsNotice(misused) +
+        viewShotText(pictured);
       // Other devices (the phone, the web chat) run the newest version of each slug from this
       // call's arguments, which sync as written; tool results are redacted on the way to the cloud.
-      return {
+      return withViewShot({
         result,
         details: {
           filePath,
@@ -490,8 +579,9 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
           // device runs it from this reply as it runs a view Stella wrote.
           // Edits likewise record the whole new source in place of the edits.
           ...(shown || edited ? { [SHOWN_ARGS_KEY]: args } : {}),
+          ...(shot ? { shot: { width: shot.pixelWidth, height: shot.pixelHeight, contentHeight: shot.contentHeight } } : {}),
         },
-      };
+      }, image);
     },
   };
 };

@@ -11,6 +11,7 @@ import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import { isViewPath, viewFileName, viewIdentityFromPath, viewKey, viewTitle } from "@stella/views/paths";
+import * as capabilityModule from "./capabilities";
 import { browserCapabilities, type RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
 import { MovableViewStorage, ViewStorageSync, backendViewStorageRemote, syncedViewId, viewSlugFromPath, type ViewStorageBackend, type ViewStorageRemote } from "@stella/views/storage-sync";
@@ -58,6 +59,8 @@ export type WebViewsHostOptions = {
   relayFetch?: RelayFetch;
   /** The signed-in account's Drive, for `stella.keepFile` / `removeFile`. */
   drive?: () => ViewDriveClient | null;
+  /** Whether to keep a warm spare worker after starting a view (false on single-view shared pages). */
+  keepSpare?: boolean;
 };
 
 export type WebViewsBackend = ViewStorageBackend & ViewDataBackend & Partial<ViewPublishBackend>;
@@ -102,7 +105,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     watchLive(entry);
     applyData(entry);
   };
-  const vm = createWasmVm();
+  const vm = createWasmVm({ keepSpare: options.keepSpare });
   const noticeListeners = new Set<(notice: { filePath: string; kind: "copied" }) => void>();
   const browserCaps = browserCapabilities(
     (viewId, kind) => {
@@ -196,6 +199,8 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     if (!entry) return;
     if (entry.waitTimer) clearTimeout(entry.waitTimer);
     entry.liveOff?.();
+    // A recording the view left running stops with it (a platform's own capabilities may have no recorder).
+    (capabilityModule as { closeBrowserView?: (viewId: string) => void }).closeBrowserView?.(entry.session.id);
     entry.session.dispose();
     entries.delete(filePath);
   };
@@ -244,6 +249,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       off();
       entry.refs -= 1;
       if (entry.refs > 0) return;
+      (capabilityModule as { hideBrowserView?: (viewId: string) => void }).hideBrowserView?.(entry.session.id);
       entry.closeTimer = setTimeout(() => close(entry.filePath), keepAliveMs);
     };
     return Object.assign(release, { setShown });

@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { BackendRequestError } from "@stella/contracts/backend/client";
+import type { AgentStopDeviceReceipt } from "@stella/contracts/turn-plane/placement";
 import {
   METHOD_NAMES,
   type RuntimeAttachmentRef,
@@ -66,6 +68,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       handoff?: boolean;
       model?: string;
       failover?: boolean;
+      brainEpoch?: number;
       attachments?: RuntimeAttachmentRef[];
       context?: unknown;
     };
@@ -88,6 +91,9 @@ export const runsHandlers: WorkerRpcHandlers = {
         ...(automation.handoff ? { handoff: true } : {}),
         ...(automation.handoff && automation.model ? { model: automation.model } : {}),
         ...(automation.failover ? { failover: true } : {}),
+        ...(automation.failover && Number.isSafeInteger(automation.brainEpoch)
+          ? { brainEpoch: automation.brainEpoch }
+          : {}),
       });
     }
     return await (await piChatsFor(session, ctx.hostBus)).automation(
@@ -97,6 +103,7 @@ export const runsHandlers: WorkerRpcHandlers = {
           automation.userMessageEventId || `automation:${crypto.randomUUID()}`,
         prompt: automation.userPrompt,
         visible: automation.userAuthoredPrompt === true,
+        background: automation.userAuthoredPrompt !== true,
         ...(automation.rejectIfBusy ? { rejectIfBusy: true } : {}),
       },
     );
@@ -172,7 +179,7 @@ export const runsHandlers: WorkerRpcHandlers = {
         .catch(() => undefined);
     }
     if (result.status === "moved") {
-      return { status: "ok" as const, finalText: "", threadId: result.threadId };
+      return { status: "ok" as const, finalText: "", threadId: result.threadId, moved: true as const };
     }
     return result.status === "ok"
       ? {
@@ -232,8 +239,9 @@ export const runsHandlers: WorkerRpcHandlers = {
       !payload.ownerGeneration &&
       message.messageId.startsWith("schedule:")
     ) {
-      const routed = await scheduleFireThroughCloud(session, message);
-      if (routed) return { outcome: routed };
+      // Only the cloud's definite answer settles it; no answer throws, so the scheduler retries this same
+      // occurrence instead of waking a second recipient for a message that may already have arrived.
+      return { outcome: await scheduleFireThroughCloud(session, message) };
     }
     return { outcome };
   },
@@ -246,8 +254,32 @@ export const runsHandlers: WorkerRpcHandlers = {
     const payload = params as RuntimeLocalAgentStopRequest;
     const threadId = String(payload.threadId ?? "");
     session.runnerCell.get()?.computerAgents.dropQueuedStarts(threadId);
-    const stopped = await piStopAgent(session, ctx.hostBus, threadId);
-    return { outcome: stopped === "not_found" ? "not_found" : "stopped" };
+    const commandId = typeof payload.commandId === "string" && payload.commandId ? payload.commandId : undefined;
+    const stopped = await piStopAgent(session, ctx.hostBus, threadId, commandId ? `device-stop:${commandId}` : undefined);
+    if (stopped === "not_found") return { outcome: "not_found" };
+    // Its own root receipt: stopped here, the answer of where it had moved, or refused when that answer never came
+    // (so it is reported as not known to have stopped, never as stopped). The receipt carries the rest exactly: a root
+    // held where it moved, and every agent below it, stopped or not known to have stopped.
+    const { root, local, elsewhere, missed } = stopped;
+    const rootReceipt = "receipt" in root ? root.receipt : undefined;
+    const receipt: AgentStopDeviceReceipt = {
+      root: "miss" in root ? "missed" : rootReceipt ? rootReceipt.outcome : "stopped",
+      ...(rootReceipt ? { where: rootReceipt.where, ...(rootReceipt.note ? { note: rootReceipt.note } : {}) } : {}),
+      descendants: [
+        ...new Map<string, AgentStopDeviceReceipt["descendants"][number]>([
+          ...local.filter((id) => id !== threadId).map((id) => [id, { threadId: id, outcome: "stopped" as const }] as const),
+          ...elsewhere.flatMap((result) =>
+            [
+              ...(result === rootReceipt ? [] : [{ threadId: result.threadId, outcome: result.outcome, where: result.where }]),
+              ...(result.descendants ?? []),
+            ].map((below) => [below.threadId, below] as const),
+          ),
+        ]).values(),
+      ],
+      missed: missed.filter((miss) => !("miss" in root) || miss !== root.miss),
+    };
+    if ("miss" in root) return { outcome: "refused", receipt };
+    return { outcome: rootReceipt?.outcome === "not_running" ? "not_running" : "stopped", receipt };
   },
 
   [METHOD_NAMES.INTERNAL_WORKER_PLACEMENT_RECONCILED]: () => {
@@ -295,6 +327,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       payload.conversationId,
       {
         key: payload.threadId || crypto.randomUUID(),
+        ...(payload.threadId ? { threadId: payload.threadId } : {}),
         description: payload.description,
         prompt: payload.prompt,
         ...(payload.ownPlan ? { ownPlan: true as const } : {}),
@@ -328,15 +361,24 @@ export const runsHandlers: WorkerRpcHandlers = {
   },
 };
 
+/** Refusals the cloud repeats for this message whatever happens next: the thread is absent or won't take it. */
+const DEFINITE_REFUSALS = new Set(["BAD_REQUEST", "FORBIDDEN", "CONFLICT"]);
+
+/**
+ * A schedule's fire for a thread this computer doesn't have, sent on through Stella's cloud under the same
+ * message id. Accepted, absent everywhere (`not_found`) and refused are definite; anything else (a timeout, a
+ * dropped connection, an outage) leaves it unknown whether the thread got it, so it throws for a retry.
+ */
 const scheduleFireThroughCloud = async (
   session: OpenSession,
   message: { threadId: string; text: string; messageId: string },
-): Promise<"steered" | "resumed" | "queued" | undefined> => {
+): Promise<"steered" | "resumed" | "queued" | "not_found" | "refused"> => {
   const runner = session.runnerCell.get();
-  if (!runner?.getStellaSiteAuth()) return undefined;
+  // Without a Stella sign-in this computer has no cloud to route through, so the thread is absent from here.
+  if (!runner?.getStellaSiteAuth()) return "not_found";
   const scheduleId = /^schedule:(.+):\d+$/u.exec(message.messageId)?.[1];
+  const { isFramedAgentMessage } = await import("@stella/contracts/agent-directory");
   try {
-    const { isFramedAgentMessage } = await import("@stella/contracts/agent-directory");
     const delivery = await runner.agentThreads.message({
       messageId: message.messageId,
       to: message.threadId,
@@ -354,11 +396,13 @@ const scheduleFireThroughCloud = async (
       ? delivery.outcome
       : "queued";
   } catch (error) {
+    if (error instanceof BackendRequestError && error.code === "NOT_FOUND") return "not_found";
+    if (error instanceof BackendRequestError && DEFINITE_REFUSALS.has(error.code)) return "refused";
     console.warn(
-      "[schedules] a schedule's fire for a task elsewhere did not reach it",
+      "[schedules] a schedule's fire for a task elsewhere got no answer from the cloud",
       message.threadId,
       error,
     );
-    return undefined;
+    throw error;
   }
 };

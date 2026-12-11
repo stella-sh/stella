@@ -14,7 +14,7 @@ const BUNDLE_ENTRY = path.join(
   REPO,
   "packages",
   "desktop",
-  "dist-electron",
+  "dist",
   "runtime-bytecode",
   "entry.js",
 );
@@ -183,7 +183,7 @@ const workerEnv = ({ runDir, dataDir, cacheDir, entryKind, census = false, sqlCo
     }),
   };
   if (entryKind === "bundle") {
-    env.STELLA_APP_RESOURCES_PATH = path.join(REPO, "packages", "desktop", "dist-electron");
+    env.STELLA_APP_RESOURCES_PATH = path.join(REPO, "packages", "desktop", "dist");
   }
   if (census) env.STELLA_PERF_MODULE_CENSUS = "1";
   if (!sqlCounters) env.STELLA_PERF_SQL_COUNTERS = "0";
@@ -858,7 +858,7 @@ const sourceGraph = () =>
       outdir: path.join(LAB_DIR, "source-graph-out"),
       platform: "node",
       target: "node22",
-      tsconfig: path.join("packages", "desktop", "tsconfig.electron.json"),
+      tsconfig: path.join("packages", "runtime", "tsconfig.json"),
     });
     return build.metafile;
   })());
@@ -1339,7 +1339,7 @@ const walk = (dir, out = []) => {
 };
 const cmdBundle = async () => {
   const result = {};
-  const distRuntime = path.join(REPO, "packages", "desktop", "dist-electron", "runtime");
+  const distRuntime = path.join(REPO, "packages", "desktop", "dist", "runtime");
   if (fs.existsSync(distRuntime)) {
     const files = walk(distRuntime);
     const byDir = {};
@@ -1387,7 +1387,7 @@ const cmdBundle = async () => {
     outdir: path.join(LAB_DIR, "bundle-out"),
     platform: "node",
     target: `node${process.versions.node?.split(".")[0] ?? "22"}`,
-    tsconfig: path.join("packages", "desktop", "tsconfig.electron.json"),
+    tsconfig: path.join("packages", "runtime", "tsconfig.json"),
   });
   const meta = build.metafile;
   writeJson(path.join(LAB_DIR, "bundle-metafile.json"), meta);
@@ -1776,7 +1776,7 @@ Commands
   turn       J2 chat-turn overhead, J3 tool-call overhead, J5 persistence (derived)
   history    J4 listEvents/getEventCount at N=1k,10k,100k (seeded via appendEvent)
   memory     J6 RSS/heap after boot, 10 and 100 turns
-  bundle     J7 dist-electron/runtime sizes + esbuild metafile dependency breakdown
+  bundle     J7 packages/desktop/dist/runtime sizes + esbuild metafile dependency breakdown
   profile    --cpu-prof top functions/modules for boot (source+bundle) and turns
   validate   proxy-vs-wall-clock correlation across configurations
   all        boot + turn + history + memory + bundle (the baseline suite)

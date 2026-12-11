@@ -91,8 +91,7 @@ const providerModels = async (provider: string): Promise<ProviderModel[]> => {
 
 export const localEngineSource = (root: string): LocalEngineSource => ({
   setExecution(execution) {
-    const patch = localPatchForCloudExecution(getLocalModelPreferences(root), execution);
-    return selectionOf(updateLocalModelPreferences(root, patch));
+    return selectionOf(updateLocalModelPreferences(root, (current) => localPatchForCloudExecution(current, execution)));
   },
   engineModels: (provider) => (provider === "anthropic" ? claudeCodeModels(root) : chatGptModels(root)),
   providerModels,

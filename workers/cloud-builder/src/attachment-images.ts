@@ -1,4 +1,9 @@
-import { DURABLE_OBJECT_READ_IMAGE_CAPS, imageFitsCaps, READ_IMAGE_MAX_SOURCE_BYTES } from "@stella/runtime/kernel/shared/image-caps.js";
+import {
+  base64EncodedLength,
+  DURABLE_OBJECT_READ_IMAGE_CAPS,
+  imageFitsCaps,
+  READ_IMAGE_MAX_SOURCE_BYTES,
+} from "@stella/runtime/kernel/shared/image-caps.js";
 import { fitImageWithImagesBinding } from "./cloud-image-fit.js";
 import { ownerConversationImagesPrefix } from "./conversation-images.js";
 import { sha256Hex } from "./hash.js";
@@ -86,40 +91,102 @@ const withFitSlot = async <T>(work: () => Promise<T>): Promise<T> => {
 
 const bytesOf = async (object: R2ObjectBody): Promise<Uint8Array> => new Uint8Array(await object.arrayBuffer());
 
+const inFlightPrepare = new Map<string, Promise<PreparedAttachmentImage | null>>();
+
 export const prepareAttachmentImage = async (
   env: AttachmentImagesEnv,
-  args: { ownerId: string; driveKey: string; contentType: string; sizeBytes: number },
+  args: {
+    ownerId: string;
+    driveKey: string;
+    contentType: string;
+    sizeBytes: number;
+    assumeMissing?: boolean;
+  },
 ): Promise<PreparedAttachmentImage | null> => {
   const bucket = env.DRIVE;
   if (!bucket) return null;
   const key = await attachmentImageKey(args.ownerId, args.driveKey);
-  const existing = await bucket.head(key);
-  const existingType = existing?.httpMetadata?.contentType;
-  if (existing && existingType && MODEL_IMAGE_TYPES.has(existingType)) {
-    return { key, mimeType: existingType, via: "ready" };
+  const pending = inFlightPrepare.get(key);
+  if (pending) return await pending;
+  const work = prepareAttachmentImageUncached(env, bucket, key, args).finally(() => {
+    inFlightPrepare.delete(key);
+  });
+  inFlightPrepare.set(key, work);
+  return await work;
+};
+
+const prepareAttachmentImageUncached = async (
+  env: AttachmentImagesEnv,
+  bucket: R2Bucket,
+  key: string,
+  args: {
+    ownerId: string;
+    driveKey: string;
+    contentType: string;
+    sizeBytes: number;
+    assumeMissing?: boolean;
+  },
+): Promise<PreparedAttachmentImage | null> => {
+  if (!args.assumeMissing) {
+    const existing = await bucket.head(key);
+    const existingType = existing?.httpMetadata?.contentType;
+    if (existing && existingType && MODEL_IMAGE_TYPES.has(existingType)) {
+      return { key, mimeType: existingType, via: "ready" };
+    }
   }
   const caps = DURABLE_OBJECT_READ_IMAGE_CAPS;
-  const header = await bucket.get(args.driveKey, { range: { offset: 0, length: HEADER_BYTES } });
-  if (!header) return null;
-  const info = imageHeaderInfo(await bytesOf(header));
-  if (info && MODEL_IMAGE_TYPES.has(info.mimeType) && imageFitsCaps(caps, info.width, info.height, args.sizeBytes, info.mimeType)) {
-    const signer = r2Signer(env, env.R2_DRIVE_BUCKET);
-    if (signer) {
-      await copyR2Object(signer, { from: args.driveKey, to: key });
-      const copied = await bucket.head(key);
-      if (copied?.httpMetadata?.contentType === info.mimeType) return { key, mimeType: info.mimeType, via: "copied" };
+  const byteCap = caps.targetBytes ?? caps.maxBytes;
+  let preloadedBytes: Uint8Array | null = null;
+
+  // When sizeBytes is already at/above the image-fit byte cap, imageFitsCaps() is guaranteed false
+  // regardless of pixel dimensions; skip the 256 KB header range GET and go straight to fitting.
+  if (base64EncodedLength(args.sizeBytes) < byteCap) {
+    const header = await bucket.get(args.driveKey, { range: { offset: 0, length: HEADER_BYTES } });
+    if (!header) return null;
+    const headerBytes = await bytesOf(header);
+    const isWhole = headerBytes.byteLength === header.size;
+    if (isWhole) preloadedBytes = headerBytes;
+    const info = imageHeaderInfo(headerBytes);
+    if (
+      info &&
+      MODEL_IMAGE_TYPES.has(info.mimeType) &&
+      imageFitsCaps(caps, info.width, info.height, args.sizeBytes, info.mimeType)
+    ) {
+      if (isWhole) {
+        await bucket.put(key, headerBytes, { httpMetadata: { contentType: info.mimeType } });
+        return { key, mimeType: info.mimeType, via: "copied" };
+      }
+      const signer = r2Signer(env, env.R2_DRIVE_BUCKET);
+      if (signer) {
+        const needsTypeReplace = header.httpMetadata?.contentType !== info.mimeType;
+        try {
+          await copyR2Object(signer, {
+            from: args.driveKey,
+            to: key,
+            ...(needsTypeReplace ? { contentType: info.mimeType } : {}),
+          });
+          return { key, mimeType: info.mimeType, via: "copied" };
+        } catch {
+          // Fall through to direct copy if S3 server-side copy fails.
+        }
+      }
+      const whole = await bucket.get(args.driveKey);
+      if (!whole) return null;
+      await bucket.put(key, await bytesOf(whole), { httpMetadata: { contentType: info.mimeType } });
+      return { key, mimeType: info.mimeType, via: "copied" };
     }
-    const whole = await bucket.get(args.driveKey);
-    if (!whole) return null;
-    await bucket.put(key, await bytesOf(whole), { httpMetadata: { contentType: info.mimeType } });
-    return { key, mimeType: info.mimeType, via: "copied" };
   }
+
   const images = env.IMAGES;
   if (!images || args.sizeBytes > READ_IMAGE_MAX_SOURCE_BYTES) return null;
   return await withFitSlot(async () => {
-    const whole = await bucket.get(args.driveKey);
-    if (!whole) return null;
-    const fitted = await fitImageWithImagesBinding(images, await bytesOf(whole), args.contentType, caps).catch(() => null);
+    let sourceBytes = preloadedBytes;
+    if (!sourceBytes) {
+      const whole = await bucket.get(args.driveKey);
+      if (!whole) return null;
+      sourceBytes = await bytesOf(whole);
+    }
+    const fitted = await fitImageWithImagesBinding(images, sourceBytes, args.contentType, caps).catch(() => null);
     if (!fitted || !MODEL_IMAGE_TYPES.has(fitted.mimeType)) return null;
     await bucket.put(key, fitted.bytes, { httpMetadata: { contentType: fitted.mimeType } });
     return { key, mimeType: fitted.mimeType, via: "fitted" as const };

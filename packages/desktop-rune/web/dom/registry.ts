@@ -94,46 +94,70 @@ if (typeof window !== "undefined") {
 }
 export const focusIsKeyboard = () => keyboardModality;
 
-type LayoutWatch = { el: HTMLElement; fn: (r: Layout) => void; last: string };
+type LayoutWatch = { el: HTMLElement; fn: (r: Layout) => void; last: string; needsPos: boolean };
 const layouts = new Set<LayoutWatch>();
+let posWatchers = 0;
 let scheduled = false;
+let pendingAll = false;
 let observer: ResizeObserver | null = null;
 
 function flushLayouts() {
+  const checkAll = pendingAll;
   scheduled = false;
+  pendingAll = false;
+  // Phase 1 (READ): measure all watched elements before invoking any callbacks so React/DOM writes
+  // in one callback never force synchronous layout for subsequent elements.
+  const updates: Array<{ fn: (r: Layout) => void; rect: Layout }> = [];
   for (const w of layouts) {
+    if (!checkAll && !w.needsPos) continue;
     if (!w.el.isConnected) continue;
     const r = w.el.getBoundingClientRect();
-    const key = `${r.left}|${r.top}|${r.width}|${r.height}`;
+    const key = w.needsPos ? `${r.left}|${r.top}|${r.width}|${r.height}` : `${r.width}|${r.height}`;
     if (key === w.last) continue;
     w.last = key;
-    w.fn({ x: r.left, y: r.top, w: r.width, h: r.height });
+    updates.push({ fn: w.fn, rect: { x: r.left, y: r.top, w: r.width, h: r.height } });
+  }
+  // Phase 2 (WRITE): deliver batched layout updates.
+  for (let i = 0; i < updates.length; i++) {
+    const u = updates[i]!;
+    u.fn(u.rect);
   }
 }
 
-export function scheduleLayout() {
-  if (scheduled || layouts.size === 0) return;
+export function scheduleLayout(all = true) {
+  if (layouts.size === 0) return;
+  if (!all && posWatchers === 0) return;
+  if (all) pendingAll = true;
+  if (scheduled) return;
   scheduled = true;
   requestAnimationFrame(flushLayouts);
 }
 
 /** `onLayout`: the element's window rect after every frame its layout changed in. */
-export function watchLayout(el: HTMLElement, fn: (r: Layout) => void): { update(fn: (r: Layout) => void): void; stop(): void } {
-  observer ??= new ResizeObserver(() => scheduleLayout());
-  const w: LayoutWatch = { el, fn, last: "" };
+export function watchLayout(el: HTMLElement, fn: (r: Layout) => void, needsPos = true): { update(fn?: (r: Layout) => void, nextNeedsPos?: boolean): void; stop(): void } {
+  observer ??= new ResizeObserver(() => scheduleLayout(true));
+  const w: LayoutWatch = { el, fn, last: "", needsPos };
   layouts.add(w);
+  if (needsPos) posWatchers++;
   observer.observe(el);
-  scheduleLayout();
+  scheduleLayout(true);
   return {
-    update(next) { w.fn = next; },
+    update(next, nextNeedsPos) {
+      if (next) w.fn = next;
+      if (nextNeedsPos !== undefined && nextNeedsPos !== w.needsPos) {
+        posWatchers += nextNeedsPos ? 1 : -1;
+        w.needsPos = nextNeedsPos;
+        w.last = "";
+      }
+    },
     stop() {
-      layouts.delete(w);
+      if (layouts.delete(w) && w.needsPos) posWatchers--;
       observer?.unobserve(el);
     },
   };
 }
 
 if (typeof window !== "undefined") {
-  window.addEventListener("resize", scheduleLayout);
-  window.addEventListener("scroll", scheduleLayout, true);
+  window.addEventListener("resize", () => scheduleLayout(true));
+  window.addEventListener("scroll", () => scheduleLayout(false), { capture: true, passive: true });
 }

@@ -2,7 +2,6 @@
 
 import { authClient, writeSessionToken } from "./auth-client";
 import { clearCachedToken } from "./auth-token";
-import { reconnectBackendClient } from "./backend";
 
 export async function signOut(): Promise<void> {
   try {
@@ -10,6 +9,8 @@ export async function signOut(): Promise<void> {
   } finally {
     writeSessionToken(null);
     clearCachedToken();
-    reconnectBackendClient();
+    await import("./backend")
+      .then((module) => module.reconnectBackendClient())
+      .catch(() => undefined);
   }
 }

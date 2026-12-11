@@ -1,14 +1,13 @@
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { isPhoneInForeground } from "../carplay/native";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
 import Constants from "expo-constants";
 import {
-  USER_ASK_MAX_URGENCY,
   USER_ASK_PUSH_CATEGORY,
   USER_ASK_PUSH_KIND,
-  clampUrgency,
-  type UserAskUrgencyLevel,
+  userAskTierOf,
+  type UserAskTier,
 } from "@stella/contracts/user-ask";
 import {
   REMINDER_ACTION_DONE,
@@ -17,22 +16,22 @@ import {
   parseReminderPushData,
 } from "@stella/contracts/reminders";
 import {
+  flushReminderActions,
   handleReminderActionResponse,
   isReminderActionId,
 } from "./reminder-notification-actions";
+import { clearReminderOutbox } from "./reminder-action-outbox";
 import { backendOrigin, postJson } from "./http";
 import { getOrCreateMobileDeviceId } from "./phone-access";
 import { getNotificationsMuted } from "./notifications-prefs";
 import {
   focusUserAsk,
-  getOpenUserAsks,
   refreshUserAsks,
   subscribeOpenUserAsks,
 } from "./user-asks";
 import { i18nFallback } from "../i18n";
 import { requestMainChat } from "./main-chat-request";
 import { EMAIL_PUSH_KIND } from "@stella/contracts/backend/email";
-import { userAskTitleOf } from "@stella/contracts/user-ask";
 import {
   askPushCapabilities,
   dismissResolvedAskNotifications,
@@ -99,77 +98,22 @@ const REMINDER_ACTIONS = [
   },
 ];
 
-const USER_ASK_REPEAT_COUNT = 3;
-const USER_ASK_REPEAT_INTERVAL_MS = 60_000;
-
 type UserAskPushData = {
   kind?: string;
   askId?: string;
   conversationId?: string;
+  tier?: string;
+  /** Sent alongside `tier` for older apps; read when a push has no tier. */
   level?: number | string;
 };
 
 const readUserAskPush = (
   data: UserAskPushData | null | undefined,
-): { askId: string; level: UserAskUrgencyLevel } | null => {
+): { askId: string; tier: UserAskTier } | null => {
   if (!data || data.kind !== USER_ASK_PUSH_KIND) return null;
   const askId = typeof data.askId === "string" ? data.askId.trim() : "";
   if (!askId) return null;
-  return { askId, level: clampUrgency(data.level) };
-};
-
-const repeatTimers = new Map<string, ReturnType<typeof setTimeout>[]>();
-
-const stopUserAskRepeats = (askId: string) => {
-  for (const timer of repeatTimers.get(askId) ?? []) clearTimeout(timer);
-  repeatTimers.delete(askId);
-};
-
-const scheduleUserAskRepeats = (askId: string) => {
-  stopUserAskRepeats(askId);
-  if (getNotificationsMuted()) return;
-  const timers: ReturnType<typeof setTimeout>[] = [];
-  for (let attempt = 1; attempt <= USER_ASK_REPEAT_COUNT; attempt += 1) {
-    timers.push(
-      setTimeout(() => {
-        void (async () => {
-          if (getNotificationsMuted()) {
-            stopUserAskRepeats(askId);
-            return;
-          }
-          await refreshUserAsks().catch(() => undefined);
-          const open = getOpenUserAsks().find((ask) => ask.askId === askId);
-          if (!open) {
-            stopUserAskRepeats(askId);
-            return;
-          }
-          if (isPhoneInForeground()) return;
-          try {
-            await Notifications.scheduleNotificationAsync({
-              content: {
-                title: open.agentLabel
-                  ? i18nFallback.t("mobile.userAsk.notification.titleFrom", {
-                      label: open.agentLabel,
-                    })
-                  : i18nFallback.t("mobile.userAsk.notification.title"),
-                body:
-                  userAskTitleOf(open.detail) ||
-                  i18nFallback.t("mobile.userAsk.notification.body"),
-                categoryIdentifier: USER_ASK_PUSH_CATEGORY,
-                data: { kind: USER_ASK_PUSH_KIND, askId },
-                interruptionLevel: "timeSensitive",
-                sound: true,
-              },
-              trigger: null,
-            });
-          } catch {
-            return;
-          }
-        })();
-      }, attempt * USER_ASK_REPEAT_INTERVAL_MS),
-    );
-  }
-  repeatTimers.set(askId, timers);
+  return { askId, tier: userAskTierOf(data.tier ?? data.level) };
 };
 
 Notifications.setNotificationHandler({
@@ -192,16 +136,13 @@ Notifications.setNotificationHandler({
     if (ask) {
       void refreshUserAsks();
       if (isPhoneInForeground()) return { ...SILENT };
-      if (ask.level >= USER_ASK_MAX_URGENCY) {
-        scheduleUserAskRepeats(ask.askId);
-        return {
-          shouldShowAlert: true,
-          shouldShowBanner: true,
-          shouldShowList: true,
-          shouldPlaySound: true,
-          shouldSetBadge: false,
-        };
-      }
+      return {
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: ask.tier === "urgent",
+        shouldSetBadge: false,
+      };
     }
     const isForeground = isPhoneInForeground();
     if (isForeground) return { ...SILENT };
@@ -301,8 +242,37 @@ export function pushDeliveryEnabled(): boolean {
   return !deliveryBlocked;
 }
 
+const PUSH_REVALIDATE_MS = 5 * 60_000;
+let pushOwnerSubject: string | null = null;
+let lastRegisteredAt = 0;
+let revalidationInstalled = false;
+
+// The server forgets a token when Expo reports it unregistered or the OS rotates
+// it, so the memo of "already registered" must not outlive the app session: an
+// app coming back to the foreground, or a new token from the OS, registers again.
+export function revalidatePushRegistration(force = false): void {
+  const subject = pushOwnerSubject;
+  if (!subject || deliveryBlocked) return;
+  if (!force && Date.now() - lastRegisteredAt < PUSH_REVALIDATE_MS) return;
+  if (registeredSubject === subject) registeredSubject = null;
+  void registerForPushNotifications(subject);
+}
+
+function installPushRevalidation(): void {
+  if (revalidationInstalled) return;
+  revalidationInstalled = true;
+  AppState.addEventListener("change", (state) => {
+    if (state === "active") revalidatePushRegistration();
+  });
+  try {
+    Notifications.addPushTokenListener(() => revalidatePushRegistration(true));
+  } catch {}
+}
+
 export function registerForPushNotifications(subject: string): Promise<void> {
   if (!subject) return Promise.resolve();
+  pushOwnerSubject = subject;
+  installPushRevalidation();
   if (registeredSubject === subject) return Promise.resolve();
   if (registering?.subject === subject) return registering.done;
   const done = registerOnce(subject).finally(() => {
@@ -326,18 +296,23 @@ async function registerOnce(subject: string): Promise<void> {
       mobileDeviceId,
       capabilities,
     }, { origin: backendOrigin() });
-    if (generation === registrationGeneration) registeredSubject = subject;
+    if (generation === registrationGeneration) {
+      registeredSubject = subject;
+      lastRegisteredAt = Date.now();
+    }
   } catch {}
 }
 
 export async function tearDownPushNotifications(): Promise<void> {
   registrationGeneration += 1;
   registeredSubject = null;
+  pushOwnerSubject = null;
+  lastRegisteredAt = 0;
+  clearReminderOutbox();
   const inFlight = registering?.done;
   registering = null;
   deliveryBlocked = true;
   await inFlight?.catch(() => undefined);
-  for (const askId of [...repeatTimers.keys()]) stopUserAskRepeats(askId);
   await Promise.all([
     Notifications.dismissAllNotificationsAsync().catch(() => undefined),
     Notifications.cancelAllScheduledNotificationsAsync().catch(() => undefined),
@@ -374,17 +349,20 @@ const readLaunchResponse = (): Notifications.NotificationResponse | null => {
 const handleNotificationResponse = (
   response: Notifications.NotificationResponse,
 ): void => {
+  const reminder = parseReminderPushData(response.notification.request.content.data);
+  if (reminder && isReminderActionId(response.actionIdentifier)) {
+    // Reminder actions dedupe in their own claim layer, which lets a tap that failed be tapped again.
+    clearLaunchResponse();
+    if (!pushDeliveryEnabled()) return;
+    void handleReminderActionResponse(response).catch(() => undefined);
+    return;
+  }
   const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
   if (handledResponses.has(key)) return;
   handledResponses.add(key);
   clearLaunchResponse();
   if (!pushDeliveryEnabled()) return;
-  const reminder = parseReminderPushData(response.notification.request.content.data);
   if (reminder) {
-    if (isReminderActionId(response.actionIdentifier)) {
-      void handleReminderActionResponse(response).catch(() => undefined);
-      return;
-    }
     requestMainChat();
     return;
   }
@@ -398,18 +376,11 @@ const handleNotificationResponse = (
     | undefined;
   const ask = readUserAskPush(data);
   if (isAskReplyResponse(response)) {
-    if (ask) stopUserAskRepeats(ask.askId);
     void handleAskReplyResponse(response).then(() => refreshUserAsks());
     return;
   }
-  if (response.actionIdentifier === "dismiss") {
-    if (ask) stopUserAskRepeats(ask.askId);
-    return;
-  }
-  if (ask) {
-    stopUserAskRepeats(ask.askId);
-    focusUserAsk(ask.askId);
-  }
+  if (response.actionIdentifier === "dismiss") return;
+  if (ask) focusUserAsk(ask.askId);
   requestMainChat();
 };
 
@@ -419,6 +390,10 @@ export async function installNotificationCategoriesAndListeners(): Promise<() =>
   );
   const launchResponse = readLaunchResponse();
   if (launchResponse) handleNotificationResponse(launchResponse);
+  void flushReminderActions();
+  const foreground = AppState.addEventListener("change", (state) => {
+    if (state === "active" && pushDeliveryEnabled()) void flushReminderActions();
+  });
   const stopWatchingAsks = subscribeOpenUserAsks((asks, loaded) => {
     if (!loaded) return;
     void dismissResolvedAskNotifications(new Set(asks.map((ask) => ask.askId)));
@@ -447,6 +422,7 @@ export async function installNotificationCategoriesAndListeners(): Promise<() =>
 
   return () => {
     subscription.remove();
+    foreground.remove();
     stopWatchingAsks();
   };
 }

@@ -1,14 +1,16 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+// Imports evaluate in order: the Windows hidden-spawn patch, then the fetch proxy, then everything
+// main-process.js imports, so nothing starts a process or a request before both are in place.
 const EXPECTED_STATIC_IMPORTS = [
   'import "./bootstrap/windows-hidden-spawns.js";',
   'import "@stella/node-shared/shared/http-proxy.js";',
+  'import "./main-process.js";',
 ];
-const DEFERRED_MAIN = 'await import("./main-process.js");';
 
 export async function check(root) {
-  const file = "packages/desktop/electron/main.ts";
+  const file = "packages/desktop-rune/main/main.ts";
   const source = readFileSync(path.join(root, file), "utf8");
   const lines = source
     .split("\n")
@@ -18,14 +20,8 @@ export async function check(root) {
   const staticImports = lines.filter((line) => /^import\b/.test(line));
   if (JSON.stringify(staticImports) !== JSON.stringify(EXPECTED_STATIC_IMPORTS)) {
     problems.push(
-      `${file} must statically import only the Windows hidden-spawn patch, then the fetch proxy, in that order; found ${JSON.stringify(staticImports)}`,
+      `${file} must import only the Windows hidden-spawn patch, then the fetch proxy, then main-process, in that order; found ${JSON.stringify(staticImports)}`,
     );
-  }
-  if (lines[0] !== EXPECTED_STATIC_IMPORTS[0]) {
-    problems.push(`${file} must start with ${EXPECTED_STATIC_IMPORTS[0]} so nothing spawns before the patch`);
-  }
-  if (!lines.includes(DEFERRED_MAIN)) {
-    problems.push(`${file} must load main-process through ${DEFERRED_MAIN} so it runs after the patch in its own chunk`);
   }
   return problems;
 }

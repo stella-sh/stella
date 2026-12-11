@@ -6,6 +6,7 @@ import {
   readWorkspaceFileNoFollow,
   statWorkspaceFileNoFollow,
 } from "@stella/runtime/kernel/tools/workspace-file-boundary.js";
+import { driveBatchKey } from "@stella/contracts/backend/drive";
 
 export const PRODUCED_FILE_AUTHORIZED_BYTES = Symbol(
   "stella.produced-file.authorized-bytes",
@@ -34,6 +35,8 @@ export const toDriveFile = (file: ProducedFileReport) => ({
 
 export const INLINE_LIMIT_BYTES = 8 * 1024 * 1024;
 const MAX_REPORTED_FILES = 25;
+/** Files one report may carry (the owner's DRIVE_MAX_FILES_PER_REPORT). */
+const REPORT_BATCH_MAX_FILES = 50;
 
 const STATE_DIR_SEGMENT = ".stella";
 
@@ -246,7 +249,6 @@ export const collectProducedFiles = async (options: {
 
 export type ProducedFileDelivery = {
   stored: Set<string>;
-  versions: Map<string, number>;
   skipped: Array<{ path: string; reason: string }>;
   renamed: Array<{ from: string; to: string; reason: string }>;
   replaced: Array<{ path: string; reason: string }>;
@@ -266,7 +268,6 @@ export const reportProducedFiles = async (options: {
   };
   const delivery: ProducedFileDelivery = {
     stored: new Set<string>(),
-    versions: new Map<string, number>(),
     skipped: [],
     renamed: [],
     replaced: [],
@@ -300,7 +301,10 @@ export const reportProducedFiles = async (options: {
       continue;
     }
     const cost = payload.contentBase64 !== undefined ? file.sizeBytes : 0;
-    if (batch.length > 0 && batchBytes + cost > INLINE_LIMIT_BYTES) {
+    if (
+      batch.length > 0 &&
+      (batch.length >= REPORT_BATCH_MAX_FILES || batchBytes + cost > INLINE_LIMIT_BYTES)
+    ) {
       batches.push(batch);
       batch = [];
       batchBytes = 0;
@@ -327,7 +331,7 @@ export const reportProducedFiles = async (options: {
   };
 
   for (const [index, entries] of batches.entries()) {
-    const batchKey = `${options.batchPrefix ?? ""}${index}`;
+    const batchKey = driveBatchKey(`${options.batchPrefix ?? ""}${index}`);
     const response =
       (await send(entries, batchKey)) ?? (await send(entries, batchKey));
     if (!response) {
@@ -340,7 +344,7 @@ export const reportProducedFiles = async (options: {
       continue;
     }
     const payload = (await response.json().catch(() => ({}))) as {
-      files?: Array<{ path?: string; stored?: boolean; updatedAt?: number }>;
+      files?: Array<{ path?: string; stored?: boolean }>;
       skipped?: Array<{ path?: string; reason?: string }>;
       renamed?: Array<{ from?: string; to?: string; reason?: string }>;
       replaced?: Array<{ path?: string; reason?: string }>;
@@ -348,9 +352,6 @@ export const reportProducedFiles = async (options: {
     for (const file of payload.files ?? []) {
       if (!file.stored || !file.path) continue;
       delivery.stored.add(file.path);
-      if (typeof file.updatedAt === "number") {
-        delivery.versions.set(file.path, file.updatedAt);
-      }
     }
     for (const entry of payload.skipped ?? []) {
       if (entry.path) {

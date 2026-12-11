@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { useRouter } from "expo-router";
-import { describeScheduleTiming } from "@stella/contracts/schedule-format";
+import { describeTriggerTiming } from "@stella/contracts/schedule-format";
 import {
   scheduleNoticeTitleKey,
   scheduleTimingText,
@@ -25,13 +25,13 @@ export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({
   const removed = card.action === "removed";
   const when = useMemo(() => {
     if (card.action === "waiting") return t("schedule.notice.whenBack");
-    if (removed || !card.schedule) return null;
-    const timing = describeScheduleTiming(card.schedule, {
+    if (removed) return null;
+    const timing = describeTriggerTiming(card, {
       nowMs: Date.now(),
       ...(card.nextRunAt !== undefined ? { nextRunAtMs: card.nextRunAt } : {}),
       ...(card.zone ? { zone: card.zone } : {}),
     });
-    return scheduleTimingText(timing, { t, tPlural, locale });
+    return timing ? scheduleTimingText(timing, { t, tPlural, locale }) : null;
   }, [card, locale, removed, t, tPlural]);
   const status = [t(`schedule.notice.title.${scheduleNoticeTitleKey(card)}`), when]
     .filter(Boolean)

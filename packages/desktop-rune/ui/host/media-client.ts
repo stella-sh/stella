@@ -1,4 +1,4 @@
-// What the UI's audio modules (ui/replace/features/voice/**) use to reach the media page: the
+// What the UI's audio modules (ui/features/voice/**) use to reach the media page: the
 // page itself, the ui-state values its modules read, and stand-ins for the page's AnalyserNodes
 // and MediaStreams.
 
@@ -24,12 +24,24 @@ export async function useMediaPage(page: () => MediaPage | null = mediaPage): Pr
   return { media, release };
 }
 
-const decoded = new WeakMap<AnalyserFrame, { freq: Uint8Array; time: Uint8Array }>();
-const bytesOf = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-const decode = (frame: AnalyserFrame) => {
-  let bytes = decoded.get(frame);
-  if (!bytes) decoded.set(frame, (bytes = { freq: bytesOf(frame.freq), time: bytesOf(frame.time) }));
-  return bytes;
+const decoded = new WeakMap<AnalyserFrame, { freq?: Uint8Array; time?: Uint8Array | null }>();
+const bytesOf = (data: string): Uint8Array =>
+  typeof Buffer !== "undefined"
+    ? Buffer.from(data, "base64")
+    : Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+
+const decodeFreq = (frame: AnalyserFrame): Uint8Array => {
+  let entry = decoded.get(frame);
+  if (!entry) decoded.set(frame, (entry = {}));
+  return (entry.freq ??= bytesOf(frame.freq));
+};
+
+const decodeTime = (frame: AnalyserFrame): Uint8Array | null => {
+  if (!frame.time) return null;
+  let entry = decoded.get(frame);
+  if (!entry) decoded.set(frame, (entry = {}));
+  if (entry.time === undefined) entry.time = bytesOf(frame.time);
+  return entry.time;
 };
 
 /** An AnalyserNode of the page (fftSize 256, as every desktop-ui analyser): its latest frame, read synchronously. */
@@ -45,32 +57,38 @@ export class PageAnalyser {
     return this.fftSize / 2;
   }
 
-  private bytes() {
+  private freqBytes() {
     const frame = this.object.frame(this.name);
-    return frame ? decode(frame) : null;
+    return frame ? decodeFreq(frame) : null;
+  }
+
+  private timeBytes() {
+    this.object.requestTimeSamples();
+    const frame = this.object.frame(this.name);
+    return frame ? decodeTime(frame) : null;
   }
 
   getByteFrequencyData(array: Uint8Array) {
-    const bytes = this.bytes();
-    if (bytes) array.set(bytes.freq.subarray(0, array.length));
+    const freq = this.freqBytes();
+    if (freq) array.set(freq.subarray(0, array.length));
     else array.fill(0);
   }
 
   getByteTimeDomainData(array: Uint8Array) {
-    const bytes = this.bytes();
-    if (bytes) array.set(bytes.time.subarray(0, array.length));
+    const time = this.timeBytes();
+    if (time) array.set(time.subarray(0, array.length));
     else array.fill(128);
   }
 
   getFloatFrequencyData(array: Float32Array) {
-    const bytes = this.bytes();
+    const freq = this.freqBytes();
     const span = this.maxDecibels - this.minDecibels;
-    for (let i = 0; i < array.length; i++) array[i] = bytes ? this.minDecibels + ((bytes.freq[i] ?? 0) / 255) * span : -Infinity;
+    for (let i = 0; i < array.length; i++) array[i] = freq ? this.minDecibels + ((freq[i] ?? 0) / 255) * span : -Infinity;
   }
 
   getFloatTimeDomainData(array: Float32Array) {
-    const bytes = this.bytes();
-    for (let i = 0; i < array.length; i++) array[i] = bytes ? ((bytes.time[i] ?? 128) - 128) / 128 : 0;
+    const time = this.timeBytes();
+    for (let i = 0; i < array.length; i++) array[i] = time ? ((time[i] ?? 128) - 128) / 128 : 0;
   }
 
   connect() {
@@ -97,6 +115,7 @@ export class PageMediaStream {
   private readonly track: TrackStandIn;
 
   constructor(readonly ref: HandleRef, private readonly media: MediaPage) {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- the track's getters read the stream
     const stream = this;
     this.track = {
       kind: "audio",

@@ -10,6 +10,7 @@ import {
 } from "@stella/contracts/local-file-links";
 import type { DriveFile } from "@stella/contracts/backend/drive";
 import { generatedImageFileName } from "@stella/contracts/generated-image-name";
+import { userFacingDriveFiles } from "@stella/contracts/drive-hidden-paths";
 import { artifactPrimaryFilePath } from "./mobile-artifacts";
 import {
   displayPayloadForStellaFile,
@@ -310,7 +311,7 @@ export const conversationFilesFromDrive = (
   files: readonly DriveFile[],
   conversationId: string,
 ): ConversationFile[] =>
-  files.map((file) => ({
+  userFacingDriveFiles(files).map((file) => ({
     key: `drive:${file.path}`,
     artifact: driveFileChatArtifact(file.path, conversationId, file.updatedAt, file.name),
     createdAt: file.updatedAt,

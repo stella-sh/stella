@@ -1,6 +1,8 @@
 import { PRICE_LINE } from "@/lib/answers";
 import { demoText } from "@/lib/demo";
+import { runResultMarkdown } from "@/lib/run-results";
 import { getSiteUrl } from "@/lib/site-url";
+import { guideRun } from "@/lib/task-clips";
 import {
   HOW_INDEX_PATH,
   PLATFORM_NAMES,
@@ -22,7 +24,9 @@ const absLinks = (text: string) => text.replace(/\]\(\//g, `](${getSiteUrl().ori
 export function problemBody(page: ProblemPage, level = 2): string {
   const h = "#".repeat(level);
   const lines = [page.answer, "", `${h} What you get`, "", ...page.gets.map((line) => `- ${line}`), "", `${h} Ask Stella`, "", `> ${page.prompt}`, ""];
-  lines.push(`${h} An example chat`, "", demoText(pageDemo(page)), "");
+  const run = guideRun(`${page.niche}/${page.slug}`);
+  if (run) lines.push(runResultMarkdown(run, h), "");
+  else lines.push(`${h} An example chat`, "", demoText(pageDemo(page)), "");
   lines.push(`Works on ${page.platforms.map((p) => PLATFORM_NAMES[p]).join(", ")}.`, "", `${h} Questions`, "");
   for (const item of [...page.faq, ...sharedFaq(page)]) lines.push(`**${item.q}**`, item.a, "");
   if (page.byHand?.length) lines.push(`${h} By hand`, "", ...page.byHand.map((line, i) => `${i + 1}. ${line}`), "");

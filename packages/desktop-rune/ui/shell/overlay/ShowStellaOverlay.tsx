@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ShowStellaInk, ShowStellaOverlayState } from "@stella/contracts/desktop/show-stella";
-import { ShowStellaRecorder } from "../../replace/features/show-stella/show-stella-recorder";
+import { ShowStellaRecorder } from "../../features/show-stella/show-stella-recorder";
 import { viewAtom } from "@/platform/view-state/view-state";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
@@ -8,40 +8,104 @@ import { systemFontFamily } from "../../theme/system-font";
 import type { VectorPath } from "../../../host/rune-jsx/props";
 import { useAuxWindow } from "../aux-window";
 import { ShowStellaReviewCard } from "./ShowStellaReviewCard";
+import { fontSize, radius, fixed, alpha } from "../../theme";
 
-const INK_COLOR = "#ff3b30";
+const INK_COLOR = fixed.recorder.mark;
 const INK_WIDTH = 4.5;
+const INK_PAD = Math.ceil(INK_WIDTH) + 4;
 const INK_HOLD_MS = 1_400;
 const INK_FADE_MS = 600;
+const INK_COALESCE_MS = 16;
 const PIN_PULSE_MS = 350;
 const PIN_LABEL_MS = 1_200;
 const HINT_MS = 4_000;
 const HINT_FULL_TIMES = 3;
+
+const ORIGIN_ZERO = { left: 0, top: 0 } as const;
+const INK_FADE_MOTION = { dur: INK_FADE_MS / 1000, bounce: 0 } as const;
+const PIN_PULSE_ENTER = { scale: 0.25, opacity: 1, dur: PIN_PULSE_MS / 1000, bounce: 0 } as const;
+const PIN_LABEL_ENTER = { opacity: 1, dur: PIN_LABEL_MS / 1000, bounce: 0 } as const;
+const BAR_SHADOWS = [{ x: 0, y: 6, blur: 24, color: fixed.shade(0.22) }];
+const BAR_ENTER = { opacity: 0, y: -6, dur: 0.16, bounce: 0 } as const;
+const HINT_MOTION = { dur: 0.32, bounce: 0 } as const;
 
 type DrawnStroke = { id: number; points: Array<[number, number]>; done: boolean };
 type DrawnPin = { id: number; number: number; x: number; y: number };
 
 const hintsShown = viewAtom("showStella.hintsShown", 0);
 
-const clock = (ms: number) => {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-};
+const formatClock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
-/** desktop-ui's canvas stroke: quadratic segments through each point's midpoints. */
-const strokePath = (points: Array<[number, number]>): string => {
-  if (points.length === 0) return "";
-  let d = `M${points[0]![0]} ${points[0]![1]}`;
-  for (let i = 1; i < points.length - 1; i += 1) {
+/** Self-contained 1 Hz clock aligned to second boundaries so ticking never re-renders strokes, pins, or the bar. */
+const RecordingClock = memo(function RecordingClock({ startedAtMs }: { startedAtMs: number }) {
+  const [seconds, setSeconds] = useState(() => Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000)));
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const tick = () => {
+      const elapsed = Math.max(0, Date.now() - startedAtMs);
+      const nextSeconds = Math.floor(elapsed / 1000);
+      setSeconds((prev) => (prev === nextSeconds ? prev : nextSeconds));
+      const delay = Math.max(16, 1000 - (elapsed % 1000) + 8);
+      timer = setTimeout(tick, delay);
+    };
+    tick();
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [startedAtMs]);
+  return (
+    <text mono size={fontSize.sm} weight={500} lineHeight={12.5} features="'tnum' 1" minW={34} color={fixed.recorder.ink}>
+      {formatClock(seconds)}
+    </text>
+  );
+});
+
+/** desktop-ui's canvas stroke: quadratic segments through each point's midpoints, optionally shifted by (-ox, -oy). */
+const strokePath = (points: Array<[number, number]>, ox = 0, oy = 0): string => {
+  const len = points.length;
+  if (len === 0) return "";
+  const parts = new Array<string>(len + 1);
+  parts[0] = `M${points[0]![0] - ox} ${points[0]![1] - oy}`;
+  for (let i = 1; i < len - 1; i += 1) {
     const [x, y] = points[i]!;
     const [nx, ny] = points[i + 1]!;
-    d += ` Q${x} ${y} ${(x + nx) / 2} ${(y + ny) / 2}`;
+    parts[i] = ` Q${x - ox} ${y - oy} ${(x + nx) / 2 - ox} ${(y + ny) / 2 - oy}`;
   }
-  const last = points[points.length - 1]!;
-  return `${d} L${last[0]} ${last[1]}`;
+  const last = points[len - 1]!;
+  parts[len] = ` L${last[0] - ox} ${last[1] - oy}`;
+  return parts.join("");
 };
 
-function Stroke({ stroke, width, height, onGone }: { stroke: DrawnStroke; width: number; height: number; onGone: (id: number) => void }) {
+const strokeBounds = (points: Array<[number, number]>, maxW: number, maxH: number) => {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < points.length; i += 1) {
+    const [x, y] = points[i]!;
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+  const left = Math.max(0, Math.floor(minX - INK_PAD));
+  const top = Math.max(0, Math.floor(minY - INK_PAD));
+  const right = Math.min(Math.max(1, maxW), Math.ceil(maxX + INK_PAD));
+  const bottom = Math.min(Math.max(1, maxH), Math.ceil(maxY + INK_PAD));
+  return { left, top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+};
+
+const Stroke = memo(function Stroke({
+  stroke,
+  width,
+  height,
+  onGone,
+}: {
+  stroke: DrawnStroke;
+  width: number;
+  height: number;
+  onGone: (id: number) => void;
+}) {
   const [fading, setFading] = useState(false);
   useEffect(() => {
     if (!stroke.done) return;
@@ -52,60 +116,169 @@ function Stroke({ stroke, width, height, onGone }: { stroke: DrawnStroke; width:
       clearTimeout(gone);
     };
   }, [stroke.done, stroke.id, onGone]);
-  const paths: VectorPath[] = [{ d: strokePath(stroke.points), stroke: INK_COLOR, strokeWidth: INK_WIDTH, cap: "round" }];
-  return <vector absolute={{ left: 0, top: 0 }} w={width} h={height} viewBox={[width, height]} paths={paths} inert opacity={fading ? 0 : 1} motion={{ dur: INK_FADE_MS / 1000, bounce: 0 }} />;
-}
 
-function Pin({ pin, onGone }: { pin: DrawnPin; onGone: (id: number) => void }) {
-  const family = systemFontFamily();
+  // While actively drawing, keep stable full-screen geometry without `cache` so the engine's
+  // `redraw_vector` fast path updates the live shape in place without rebuilding the tree.
+  // Once finished, switch to a tight padded bounding box with `cache` so Rune rasterizes the
+  // stroke once into a small GPU tile and fades a single quad instead of full-screen triangles.
+  const geometry = useMemo(() => {
+    if (!stroke.done || stroke.points.length === 0) {
+      const paths: VectorPath[] = [{ d: strokePath(stroke.points), stroke: INK_COLOR, strokeWidth: INK_WIDTH, cap: "round" }];
+      return {
+        absolute: ORIGIN_ZERO,
+        w: width,
+        h: height,
+        viewBox: [width, height] as [number, number],
+        paths,
+        cache: false,
+      };
+    }
+    const box = strokeBounds(stroke.points, width, height);
+    const paths: VectorPath[] = [{ d: strokePath(stroke.points, box.left, box.top), stroke: INK_COLOR, strokeWidth: INK_WIDTH, cap: "round" }];
+    return {
+      absolute: { left: box.left, top: box.top },
+      w: box.w,
+      h: box.h,
+      viewBox: [box.w, box.h] as [number, number],
+      paths,
+      cache: true,
+    };
+  }, [stroke.points, stroke.done, width, height]);
+
+  return (
+    <vector
+      absolute={geometry.absolute}
+      w={geometry.w}
+      h={geometry.h}
+      viewBox={geometry.viewBox}
+      paths={geometry.paths}
+      cache={geometry.cache}
+      inert
+      opacity={fading ? 0 : 1}
+      motion={fading ? INK_FADE_MOTION : undefined}
+    />
+  );
+});
+
+const Pin = memo(function Pin({ pin, onGone }: { pin: DrawnPin; onGone: (id: number) => void }) {
+  const family = useMemo(() => systemFontFamily(), []);
   useEffect(() => {
     const gone = setTimeout(() => onGone(pin.id), PIN_LABEL_MS);
     return () => clearTimeout(gone);
   }, [pin.id, onGone]);
   return (
     <>
-      <box absolute={{ left: pin.x - 24, top: pin.y - 24 }} w={48} h={48} radius={24} border={INK_COLOR} borderWidth={2} inert opacity={0} enter={{ scale: 0.25, opacity: 1, dur: PIN_PULSE_MS / 1000, bounce: 0 }} />
-      <box absolute={{ left: pin.x + 5, top: pin.y - 23 }} w={18} h={18} radius={9} center fill={INK_COLOR} inert opacity={0} enter={{ opacity: 1, dur: PIN_LABEL_MS / 1000, bounce: 0 }}>
-        <text family={family} size={11} weight={600} lineHeight={11} color="#ffffff">
+      <box absolute={{ left: pin.x - 24, top: pin.y - 24 }} w={48} h={48} radius={radius.full} border={INK_COLOR} borderWidth={2} inert opacity={0} enter={PIN_PULSE_ENTER} />
+      <box absolute={{ left: pin.x + 5, top: pin.y - 23 }} w={18} h={18} radius={radius.full} center fill={INK_COLOR} inert opacity={0} enter={PIN_LABEL_ENTER}>
+        <text family={family} size={fontSize.xs} weight={600} lineHeight={11} color={fixed.white}>
           {String(pin.number)}
         </text>
       </box>
     </>
   );
-}
+});
 
-function useInk(active: boolean) {
+/** Isolated ink layer: subscribes directly to ink updates and coalesces live stroke frames so drawing never re-renders the recording bar. */
+const InkLayer = memo(function InkLayer({
+  width,
+  height,
+  onCatch,
+}: {
+  width: number;
+  height: number;
+  onCatch: (on: boolean) => void;
+}) {
+  const { api } = useAuxWindow();
   const [strokes, setStrokes] = useState<Map<number, DrawnStroke>>(() => new Map());
   const [pins, setPins] = useState<Map<number, DrawnPin>>(() => new Map());
+  const pendingLiveRef = useRef<Map<number, DrawnStroke>>(new Map());
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastFlushAtRef = useRef(0);
+  const onCatchRef = useRef(onCatch);
+  onCatchRef.current = onCatch;
 
-  const apply = useCallback((ink: ShowStellaInk) => {
-    switch (ink.kind) {
-      case "stroke":
-        setStrokes((prev) => new Map(prev).set(ink.id, { id: ink.id, points: ink.points, done: ink.done }));
-        break;
-      case "pin":
-        setPins((prev) => new Map(prev).set(ink.id, { id: ink.id, number: ink.number, x: ink.x, y: ink.y }));
-        break;
-      case "undo":
-        setStrokes((prev) => {
-          const next = new Map(prev);
-          next.delete(ink.id);
-          return next;
-        });
-        setPins((prev) => {
-          const next = new Map(prev);
-          next.delete(ink.id);
-          return next;
-        });
-        break;
-      case "clear":
-        setStrokes(new Map());
-        setPins(new Map());
-        break;
-      case "click":
-      case "catch":
-        break;
+  const flushPendingLive = useCallback(() => {
+    if (flushTimerRef.current) {
+      clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
     }
+    const pending = pendingLiveRef.current;
+    if (pending.size === 0) return;
+    const batch = Array.from(pending.values());
+    pending.clear();
+    lastFlushAtRef.current = performance.now();
+    setStrokes((prev) => {
+      const next = new Map(prev);
+      for (const stroke of batch) next.set(stroke.id, stroke);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const show = api?.showStella;
+    if (!show) return;
+    return show.onInk((ink: ShowStellaInk) => {
+      switch (ink.kind) {
+        case "catch":
+          onCatchRef.current(ink.on);
+          break;
+        case "stroke": {
+          const entry: DrawnStroke = { id: ink.id, points: ink.points, done: ink.done };
+          if (ink.done) {
+            pendingLiveRef.current.delete(ink.id);
+            setStrokes((prev) => new Map(prev).set(ink.id, entry));
+            break;
+          }
+          pendingLiveRef.current.set(ink.id, entry);
+          const now = performance.now();
+          if (!flushTimerRef.current && now - lastFlushAtRef.current >= INK_COALESCE_MS) {
+            flushPendingLive();
+          } else if (!flushTimerRef.current) {
+            const wait = Math.max(1, Math.ceil(INK_COALESCE_MS - (now - lastFlushAtRef.current)));
+            flushTimerRef.current = setTimeout(flushPendingLive, wait);
+          }
+          break;
+        }
+        case "pin":
+          setPins((prev) => new Map(prev).set(ink.id, { id: ink.id, number: ink.number, x: ink.x, y: ink.y }));
+          break;
+        case "undo":
+          pendingLiveRef.current.delete(ink.id);
+          setStrokes((prev) => {
+            if (!prev.has(ink.id)) return prev;
+            const next = new Map(prev);
+            next.delete(ink.id);
+            return next;
+          });
+          setPins((prev) => {
+            if (!prev.has(ink.id)) return prev;
+            const next = new Map(prev);
+            next.delete(ink.id);
+            return next;
+          });
+          break;
+        case "clear":
+          pendingLiveRef.current.clear();
+          if (flushTimerRef.current) {
+            clearTimeout(flushTimerRef.current);
+            flushTimerRef.current = null;
+          }
+          setStrokes((prev) => (prev.size === 0 ? prev : new Map()));
+          setPins((prev) => (prev.size === 0 ? prev : new Map()));
+          break;
+        case "click":
+          break;
+      }
+    });
+  }, [api, flushPendingLive]);
+
+  useEffect(() => {
+    return () => {
+      if (flushTimerRef.current) {
+        clearTimeout(flushTimerRef.current);
+        flushTimerRef.current = null;
+      }
+    };
   }, []);
 
   const strokeGone = useCallback((id: number) => {
@@ -125,23 +298,28 @@ function useInk(active: boolean) {
     });
   }, []);
 
-  useEffect(() => {
-    if (active) return;
-    setStrokes(new Map());
-    setPins(new Map());
-  }, [active]);
+  if (strokes.size === 0 && pins.size === 0) return null;
+  return (
+    <>
+      {[...strokes.values()].map((stroke) => (
+        <Stroke key={stroke.id} stroke={stroke} width={width} height={height} onGone={strokeGone} />
+      ))}
+      {[...pins.values()].map((pin) => (
+        <Pin key={pin.id} pin={pin} onGone={pinGone} />
+      ))}
+    </>
+  );
+});
 
-  return { strokes, pins, apply, strokeGone, pinGone };
-}
-
-export function ShowStellaOverlay() {
+export const ShowStellaOverlay = memo(function ShowStellaOverlay() {
   const t = useT();
   const { api, snapshot } = useAuxWindow();
-  const family = systemFontFamily();
+  const family = useMemo(() => systemFontFamily(), []);
+  const barText = useMemo(() => ({ family, size: fontSize.sm, weight: 500, lineHeight: 12.5 }), [family]);
   const [state, setState] = useState<ShowStellaOverlayState>({ phase: "idle" });
-  const [now, setNow] = useState(() => Date.now());
   const [hintVisible, setHintVisible] = useState(false);
   const recorder = useRef<{ id: string; recorder: ShowStellaRecorder } | null>(null);
+  const stoppingRecorder = useRef<{ id: string; recorder: ShowStellaRecorder } | null>(null);
   const interactive = useRef(false);
   const hoveringBar = useRef(false);
   const hoveringCard = useRef(false);
@@ -149,8 +327,12 @@ export function ShowStellaOverlay() {
   const catchingRef = useRef(false);
   const doneRect = useRef<{ x: number; y: number; w: number; h: number } | null>(null);
   const recording = state.phase === "recording";
-  const ink = useInk(state.phase !== "idle");
-  const applyInk = ink.apply;
+
+  const handleCatch = useCallback((on: boolean) => {
+    if (catchingRef.current === on) return;
+    catchingRef.current = on;
+    setCatching(on);
+  }, []);
 
   useEffect(() => {
     const show = api?.showStella;
@@ -162,39 +344,50 @@ export function ShowStellaOverlay() {
         return;
       }
       recorder.current = null;
-      const result = await current.recorder.stop().catch((error: unknown) => ({ captureId, wav: null, videoMimeType: null, error: (error as Error)?.message ?? "stop failed" }));
+      stoppingRecorder.current = current;
+      const result = await current.recorder
+        .stop()
+        .catch((error: unknown) => ({ captureId, wav: null, videoMimeType: null, error: (error as Error)?.message ?? "stop failed" }))
+        .finally(() => {
+          if (stoppingRecorder.current === current) stoppingRecorder.current = null;
+        });
       await show.recorderStopped(result);
+    };
+    const abortActiveRecorders = () => {
+      const active = recorder.current;
+      if (active) {
+        recorder.current = null;
+        void active.recorder.stop({ discard: true }).catch(() => undefined);
+      }
+      const stopping = stoppingRecorder.current;
+      if (stopping) {
+        void stopping.recorder.stop({ discard: true }).catch(() => undefined);
+      }
     };
     const cleanups = [
       show.onOverlayState((next) => {
         setState(next);
+        if (next.phase === "idle") {
+          abortActiveRecorders();
+          return;
+        }
         if (next.phase !== "recording" || recorder.current?.id === next.captureId) return;
+        abortActiveRecorders();
         const instance = new ShowStellaRecorder(next.recorder, show);
         recorder.current = { id: next.captureId, recorder: instance };
         instance.begin().catch((error: unknown) => {
           if (recorder.current?.recorder === instance) recorder.current = null;
-          void instance.stop();
+          void instance.stop({ discard: true });
           show.recorderFailed({ captureId: next.captureId, message: (error as Error)?.message ?? "The screen couldn't be recorded." });
         });
       }),
-      show.onInk((next) => {
-        if (next.kind === "catch") {
-          catchingRef.current = next.on;
-          setCatching(next.on);
-          return;
-        }
-        applyInk(next);
-      }),
       show.onStopRecorder(({ captureId }) => void stopRecorder(captureId)),
     ];
-    return () => cleanups.forEach((cleanup) => cleanup?.());
-  }, [api, applyInk]);
-
-  useEffect(() => {
-    if (!recording) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [recording]);
+    return () => {
+      cleanups.forEach((cleanup) => cleanup?.());
+      abortActiveRecorders();
+    };
+  }, [api]);
 
   const captureId = state.phase === "recording" ? state.captureId : null;
   const nativeControls = state.phase === "recording" && state.nativeControls;
@@ -280,18 +473,12 @@ export function ShowStellaOverlay() {
       : null;
   const shift = process.platform === "darwin" ? "⇧" : "Shift";
   const { width, height } = snapshot.bounds;
-  const barText = { family, size: 12.5, weight: 500, lineHeight: 12.5 };
 
   return (
     <>
-      {display && catching ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} fill="#00000001" cursor="crosshair" /> : null}
-      {display ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} border="#e5372b99" borderWidth={2} inert /> : null}
-      {[...ink.strokes.values()].map((stroke) => (
-        <Stroke key={stroke.id} stroke={stroke} width={width} height={height} onGone={ink.strokeGone} />
-      ))}
-      {[...ink.pins.values()].map((pin) => (
-        <Pin key={pin.id} pin={pin} onGone={ink.pinGone} />
-      ))}
+      {display && catching ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} fill={fixed.shade(0.004)} cursor="crosshair" /> : null}
+      {display ? <box absolute={{ left: display.x, top: display.y }} w={display.width} h={display.height} border={alpha(fixed.recorder.red, 0.6)} borderWidth={2} inert /> : null}
+      <InkLayer width={width} height={height} onCatch={handleCatch} />
       {display && state.phase === "recording" ? (
         <row absolute={{ left: display.x, top: display.y + 14 }} w={display.width} justify="center">
           <row
@@ -300,11 +487,11 @@ export function ShowStellaOverlay() {
             h={34}
             pl={14}
             pr={4}
-            radius={10}
-            fill="#16161af0"
-            shadows={[{ x: 0, y: 6, blur: 24, color: "#00000038" }]}
+            radius={radius.lg}
+            fill={alpha(fixed.recorder.panel, 0.94)}
+            shadows={BAR_SHADOWS}
             inert={nativeControls}
-            enter={{ opacity: 0, y: -6, dur: 0.16, bounce: 0 }}
+            enter={BAR_ENTER}
             onHover={(inside) => {
               if (nativeControls && inside) return;
               hoveringBar.current = inside;
@@ -312,13 +499,11 @@ export function ShowStellaOverlay() {
             }}
           >
             <box mr={-6}>
-              <Icon icon={Icons.stella.Record} size={14} strokeWidth={1.75} color="#e5372b" />
+              <Icon icon={Icons.stella.Record} size={14} strokeWidth={1.75} color={fixed.recorder.red} />
             </box>
-            <text mono size={12.5} weight={500} lineHeight={12.5} features="'tnum' 1" minW={34} color="#f4f2ec">
-              {clock(now - state.startedAtMs)}
-            </text>
-            <box maxW={hintVisible ? 420 : 0} ml={hintVisible ? 0 : -12} opacity={hintVisible ? 1 : 0} clip={0} motion={{ dur: 0.32, bounce: 0 }}>
-              <text {...barText} color="#a9a7a0" nowrap>
+            <RecordingClock startedAtMs={state.startedAtMs} />
+            <box maxW={hintVisible ? 420 : 0} ml={hintVisible ? 0 : -12} opacity={hintVisible ? 1 : 0} clip={0} motion={HINT_MOTION}>
+              <text {...barText} color={fixed.recorder.muted} nowrap>
                 {state.inkAvailable ? t("features.showStella.hint", { shift }) : t("features.showStella.hintNoInk")}
               </text>
             </box>
@@ -328,9 +513,9 @@ export function ShowStellaOverlay() {
               px={11}
               gap={7}
               center
-              radius={7}
-              fill="#f4f2ec"
-              hoverFill="#ffffff"
+              radius={radius.sm}
+              fill={fixed.recorder.ink}
+              hoverFill={fixed.white}
               cursor="pointer"
               onLayout={(r) => {
                 doneRect.current = { x: r.x, y: r.y, w: r.w, h: r.h };
@@ -341,8 +526,8 @@ export function ShowStellaOverlay() {
                 api?.showStella?.done();
               }}
             >
-              <box w={8} h={8} radius={2} fill="#e5372b" />
-              <text family={family} size={12.5} weight={600} lineHeight={12.5} color="#16161a">
+              <box w={8} h={8} radius={radius.xs} fill={fixed.recorder.red} />
+              <text family={family} size={fontSize.sm} weight={600} lineHeight={12.5} color={fixed.recorder.panel}>
                 {t("features.showStella.done")}
               </text>
             </box>
@@ -351,4 +536,4 @@ export function ShowStellaOverlay() {
       ) : null}
     </>
   );
-}
+});

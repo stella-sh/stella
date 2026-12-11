@@ -1,4 +1,5 @@
 import { serverNow } from "./server-clock.js";
+import type { JournalRecord } from "./conversation-protocol.js";
 
 /**
  * Claude's monthly spend cap does not lift at the session reset Claude may name
@@ -272,6 +273,90 @@ export const usageLimitNotice = (
   };
 };
 
+/** The reset time a paused notice names: the time today, then the weekday, then the date beyond six days. */
+export const usageLimitResetTime = (until: number): string => {
+  const at = new Date(until);
+  const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (at.toDateString() === new Date().toDateString()) return time;
+  const far = until - serverNow() > 6 * 24 * 60 * 60 * 1000;
+  return `${at.toLocaleDateString(undefined, { weekday: "short", ...(far ? { month: "short", day: "numeric" } : {}) })} ${time}`;
+};
+
+/** A conversation's usage-limit cards folded for its notice; `key` changes only when what the notice says does. */
+export type UsageLimitPauseState = {
+  key: string;
+  summary: UsageLimitSummary | null;
+  resumed: boolean;
+  latestAt: number;
+};
+
+export const usageLimitPauseStateOf = (records: readonly JournalRecord[]): UsageLimitPauseState | undefined => {
+  const cards: Array<{ card: ClaudeUsageLimitCard; createdAtMs: number }> = [];
+  for (const record of records) {
+    if (record.kind === "card" && record.card.type === "usage-limit") {
+      cards.push({ card: record.card, createdAtMs: record.createdAtMs });
+    }
+  }
+  if (cards.length === 0) return undefined;
+  const pauses = foldUsageLimitPauses(cards);
+  const summary = summarizeUsageLimitPauses(pauses);
+  const latestAt = cards.at(-1)!.createdAtMs;
+  return {
+    key: summary ? JSON.stringify(summary) : pauses.resumed ? `resumed:${latestAt}` : "none",
+    summary,
+    resumed: pauses.resumed,
+    latestAt,
+  };
+};
+
+/** Usage-limit notices live above the composer, one per conversation under this id. */
+export const usageLimitNoticeId = (conversationId: string) => `claude-usage-limit:${conversationId}`;
+
+/** How long "Resumed" stays before it closes by itself. */
+export const USAGE_LIMIT_RESUMED_VISIBLE_MS = 3_500;
+
+export type UsageLimitComposerNotice<Action> = {
+  id: string;
+  conversationId: string;
+  kind: "limit";
+  title: string;
+  description?: string;
+  action?: Action;
+};
+
+/** A paused limit's notice with Resume: pressing it says "Resuming…", and a resume that fails comes back saying why. */
+export const showUsageLimitPaused = <Action>(args: {
+  conversationId: string;
+  summary: UsageLimitSummary;
+  resume: () => Promise<unknown>;
+  show: (notice: UsageLimitComposerNotice<Action>) => void;
+  action: (label: string, run: () => void) => Action;
+}): void => {
+  const { conversationId, show, action } = args;
+  const notice = usageLimitNotice(args.summary, usageLimitResetTime);
+  const id = usageLimitNoticeId(conversationId);
+  const press = () => {
+    show({ id, conversationId, kind: "limit", title: "Resuming…" });
+    void args.resume().catch((error: unknown) => {
+      show({
+        id,
+        conversationId,
+        kind: "limit",
+        title: notice.title,
+        description: `Resume didn't go through: ${error instanceof Error ? error.message : String(error)}`,
+        action: action("Resume", press),
+      });
+    });
+  };
+  show({
+    id,
+    conversationId,
+    kind: "limit",
+    title: notice.title,
+    ...(notice.description ? { description: notice.description } : {}),
+    action: action("Resume", press),
+  });
+};
 export const USAGE_LIMIT_PAUSED_STATUS = "paused: usage limit";
 
 

@@ -123,6 +123,8 @@ export type SandboxDestroyDebt = Readonly<{
   attemptCount: number;
   nextAttemptAt: number;
   lastAttemptAt?: number;
+  /** Whether the world keeps the container's checkpoint. Fixed by the destroy that created the debt, whatever later replays it. */
+  keepSnapshot: boolean;
 }>;
 
 export const SANDBOX_DESTROY_DEBT_PREFIX =
@@ -190,7 +192,8 @@ export const parseSandboxDestroyDebt = (
     (value.lastAttemptAt !== undefined &&
       (!Number.isSafeInteger(value.lastAttemptAt) ||
         (value.lastAttemptAt as number) < (value.createdAt as number) ||
-        (value.lastAttemptAt as number) > (value.nextAttemptAt as number)))
+        (value.lastAttemptAt as number) > (value.nextAttemptAt as number))) ||
+    (value.keepSnapshot !== undefined && typeof value.keepSnapshot !== "boolean")
   ) {
     return null;
   }
@@ -204,6 +207,8 @@ export const parseSandboxDestroyDebt = (
     ...(value.lastAttemptAt === undefined
       ? {}
       : { lastAttemptAt: value.lastAttemptAt as number }),
+    // Debts written before the disposition was stored came from resize destroys, which keep the checkpoint.
+    keepSnapshot: value.keepSnapshot !== false,
   };
 };
 
@@ -230,6 +235,7 @@ export const sandboxDestroyRetryDelayMs = (attemptCount: number): number => {
 export const createSandboxDestroyDebt = (
   target: SandboxTarget,
   createdAt: number,
+  keepSnapshot: boolean,
 ): SandboxDestroyDebt => ({
   schemaVersion: 1,
   kind: "destroy-pending",
@@ -237,6 +243,7 @@ export const createSandboxDestroyDebt = (
   createdAt: checkedTimestamp(createdAt, "createdAt"),
   attemptCount: 0,
   nextAttemptAt: createdAt,
+  keepSnapshot,
 });
 
 export const advanceSandboxDestroyDebt = (

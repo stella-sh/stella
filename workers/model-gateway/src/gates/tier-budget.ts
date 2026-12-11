@@ -13,7 +13,12 @@ export type TierBudgetReserveResult =
       ok: false;
       refused: TierBudgetWindow;
       resetAt: number;
-    };
+    }
+  /** The hold was canceled before this reserve arrived; nothing was added. */
+  | { ok: false; refused: "canceled" };
+
+type HoldState = "held" | "settled" | "canceled";
+type HoldRow = { minute: number; estimate: number; state: HoldState };
 
 type SumRow = { total: number | null };
 type OldestRow = { oldest: number | null };
@@ -24,6 +29,14 @@ const SCHEMA = [
     minute INTEGER PRIMARY KEY,
     reserved INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS holds (
+    id TEXT PRIMARY KEY,
+    minute INTEGER NOT NULL,
+    estimate INTEGER NOT NULL,
+    actual INTEGER,
+    state TEXT NOT NULL CHECK (state IN ('held', 'settled', 'canceled'))
+  )`,
+  `CREATE INDEX IF NOT EXISTS holds_minute ON holds(minute)`,
   `CREATE TABLE IF NOT EXISTS alerts (
     window TEXT PRIMARY KEY,
     last_at INTEGER NOT NULL
@@ -51,7 +64,13 @@ export class TierBudget extends DurableObject<Env> {
     });
   }
 
+  /**
+   * Adds a request's estimate to this minute. With `holdId` the hold is
+   * recorded under that identity: a repeated reserve returns the first
+   * answer, and one arriving after `cancel` adds nothing.
+   */
   async reserve(args: {
+    holdId?: string;
     estimateMicroCents: number;
     hourlyCeiling: number;
     dailyCeiling: number;
@@ -59,10 +78,13 @@ export class TierBudget extends DurableObject<Env> {
   }): Promise<TierBudgetReserveResult> {
     const minute = Math.floor(args.now / MINUTE_MS);
     const estimate = clampMicroCents(args.estimateMicroCents);
-    this.ctx.storage.sql.exec(
-      "DELETE FROM buckets WHERE minute < ?",
-      minute - DAY_MINUTES + 1,
-    );
+    this.prune(minute);
+    const existing = args.holdId ? this.hold(args.holdId) : null;
+    if (existing) {
+      return existing.state === "canceled"
+        ? { ok: false, refused: "canceled" }
+        : { ok: true, minute: existing.minute };
+    }
 
     const hourly = this.windowTotal(minute, HOUR_MINUTES);
     if (args.hourlyCeiling >= 0 && hourly + estimate > args.hourlyCeiling) {
@@ -78,28 +100,105 @@ export class TierBudget extends DurableObject<Env> {
       return { ok: false, refused: "daily", resetAt };
     }
 
-    this.ctx.storage.sql.exec(
-      `INSERT INTO buckets (minute, reserved) VALUES (?, ?)
-       ON CONFLICT(minute) DO UPDATE SET reserved = reserved + excluded.reserved`,
-      minute,
-      estimate,
-    );
+    this.ctx.storage.transactionSync(() => {
+      this.addToBucket(minute, estimate);
+      if (args.holdId) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO holds (id, minute, estimate, actual, state) VALUES (?, ?, ?, NULL, 'held')",
+          args.holdId,
+          minute,
+          estimate,
+        );
+      }
+    });
     return { ok: true, minute };
   }
 
-  async settle(args: {
-    estimateMicroCents: number;
-    actualMicroCents: number;
-    minute: number;
-  }): Promise<void> {
-    const estimate = clampMicroCents(args.estimateMicroCents);
+  /**
+   * Replaces a hold's estimate with what the request actually cost, once.
+   * A hold canceled first (its owner lost the reserve's answer) adds the
+   * actual cost back on its own. The legacy form without `holdId` adjusts a
+   * minute directly.
+   */
+  async settle(
+    args:
+      | { holdId: string; actualMicroCents: number; now: number }
+      | { holdId?: undefined; estimateMicroCents: number; actualMicroCents: number; minute: number },
+  ): Promise<void> {
     const actual = clampMicroCents(args.actualMicroCents);
-    this.ctx.storage.sql.exec(
-      "UPDATE buckets SET reserved = MAX(0, reserved - ? + ?) WHERE minute = ?",
-      estimate,
-      actual,
-      Math.floor(args.minute),
+    if (args.holdId === undefined) {
+      this.ctx.storage.sql.exec(
+        "UPDATE buckets SET reserved = MAX(0, reserved - ? + ?) WHERE minute = ?",
+        clampMicroCents(args.estimateMicroCents),
+        actual,
+        Math.floor(args.minute),
+      );
+      return;
+    }
+    const holdId = args.holdId;
+    this.ctx.storage.transactionSync(() => {
+      const hold = this.hold(holdId);
+      if (!hold || hold.state === "settled") return;
+      this.addToBucket(hold.minute, actual - (hold.state === "held" ? hold.estimate : 0));
+      this.ctx.storage.sql.exec(
+        "UPDATE holds SET state = 'settled', actual = ? WHERE id = ?",
+        actual,
+        holdId,
+      );
+    });
+  }
+
+  /**
+   * Gives back a hold whose request never reached a provider. Canceling an
+   * unknown hold records it canceled, so a reserve still in flight adds
+   * nothing when it lands.
+   */
+  async cancel(args: { holdId: string; now: number }): Promise<void> {
+    const minute = Math.floor(args.now / MINUTE_MS);
+    this.ctx.storage.transactionSync(() => {
+      const hold = this.hold(args.holdId);
+      if (!hold) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO holds (id, minute, estimate, actual, state) VALUES (?, ?, 0, NULL, 'canceled')",
+          args.holdId,
+          minute,
+        );
+        return;
+      }
+      if (hold.state !== "held") return;
+      this.addToBucket(hold.minute, -hold.estimate);
+      this.ctx.storage.sql.exec(
+        "UPDATE holds SET state = 'canceled' WHERE id = ?",
+        args.holdId,
+      );
+    });
+  }
+
+  private hold(id: string): HoldRow | null {
+    return (
+      this.ctx.storage.sql
+        .exec<HoldRow>("SELECT minute, estimate, state FROM holds WHERE id = ?", id)
+        .toArray()[0] ?? null
     );
+  }
+
+  private addToBucket(minute: number, delta: number): void {
+    if (delta === 0) return;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO buckets (minute, reserved) VALUES (?, 0) ON CONFLICT(minute) DO NOTHING",
+      minute,
+    );
+    this.ctx.storage.sql.exec(
+      "UPDATE buckets SET reserved = MAX(0, reserved + ?) WHERE minute = ?",
+      delta,
+      minute,
+    );
+  }
+
+  private prune(minute: number): void {
+    const oldest = minute - DAY_MINUTES + 1;
+    this.ctx.storage.sql.exec("DELETE FROM buckets WHERE minute < ?", oldest);
+    this.ctx.storage.sql.exec("DELETE FROM holds WHERE minute < ?", oldest);
   }
 
   async snapshot(): Promise<Array<{ minute: number; microCents: number }>> {

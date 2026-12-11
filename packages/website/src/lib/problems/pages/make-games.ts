@@ -493,7 +493,7 @@ export const MAKE_GAMES_PAGES: ProblemPage[] = [
       "Write questions in a slide deck with one answer slide after each.",
       "Or use a quiz site like [Kahoot](https://kahoot.com) or [Quizizz](https://quizizz.com) and type them in.",
     ],
-    related: ["make-games/make-a-jackbox-style-party-game", "make-games/make-a-video-game-as-a-gift", "study/make-a-crossword-puzzle"],
+    related: ["make-games/make-a-jackbox-style-party-game", "make-games/make-a-video-game-as-a-gift"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

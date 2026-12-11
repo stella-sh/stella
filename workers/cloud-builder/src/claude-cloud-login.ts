@@ -198,6 +198,17 @@ const runScript = async (
   return { ok: false, error: "Your cloud couldn't run Claude Code's sign-in. Try again." };
 };
 
+export const testClaudeSeedFile = async (
+  env: Cloudflare.Env,
+  ownerId: string,
+): Promise<{ dir: string; path: string; content: string } | null> => {
+  if (!(await isTestAccountOwner(env, ownerId))) return null;
+  const credentials = testClaudeCredentials(env);
+  if (!credentials) return null;
+  const dir = `${CLOUD_CLAUDE_ACCOUNTS_ROOT}/${await claudeCloudAccountKey(TEST_CLAUDE_EMAIL)}`;
+  return { dir, path: `${dir}/.credentials.json`, content: credentials };
+};
+
 export const seedTestClaudeLogin = async (
   env: Cloudflare.Env,
   ownerId: string,

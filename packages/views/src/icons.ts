@@ -27,14 +27,25 @@ function bySquashedName(key: string): string | undefined {
   return squashed.get(key.replace(/-/gu, ""));
 }
 
+const iconNameCache = new Map<string, string | null>();
+
 /** The catalog key a view's icon name draws ("trash-2", "Trash2", "Trash2Icon", "LucideTrash2"), or null when no icon has that name. */
 export function viewIconName(name: string): string | null {
+  const cached = iconNameCache.get(name);
+  if (cached !== undefined) return cached;
   const key = kebab(name);
   const bare = key.replace(/^lucide-/u, "").replace(/-?icon$/u, "");
+  let resolved: string | null = null;
   for (const candidate of [key, ICON_ALIASES[key], LUCIDE_ALIASES[key], bare, ICON_ALIASES[bare], LUCIDE_ALIASES[bare]]) {
-    if (candidate && has(candidate)) return candidate;
+    if (candidate && has(candidate)) {
+      resolved = candidate;
+      break;
+    }
   }
-  return bySquashedName(key) ?? bySquashedName(bare) ?? null;
+  if (resolved === null) resolved = bySquashedName(key) ?? bySquashedName(bare) ?? null;
+  if (iconNameCache.size > 512) iconNameCache.clear();
+  iconNameCache.set(name, resolved);
+  return resolved;
 }
 
 /** Up to five icon names close to `name`, for a problem message. */
@@ -54,11 +65,20 @@ const ICON_USE_RE = /(?:<Icon\b[^>]*?\bname|\bicon(?:Right)?)\s*(?:=\s*\{?\s*|:\
 /** Icon names written as literals in a view's source that no icon has, with close names to use. */
 export function iconProblems(source: string): Array<{ message: string; line: number }> {
   const problems: Array<{ message: string; line: number }> = [];
+  let at = 0;
+  let line = 1;
   for (const match of source.matchAll(ICON_USE_RE)) {
     const name = match[1]!;
     if (viewIconName(name)) continue;
     const near = nearIconNames(name);
-    const line = source.slice(0, match.index ?? 0).split("\n").length;
+    const idx = match.index ?? 0;
+    while (at < idx) {
+      const nl = source.indexOf("\n", at);
+      if (nl < 0 || nl >= idx) break;
+      line++;
+      at = nl + 1;
+    }
+    at = idx;
     problems.push({ message: `No icon is named "${name}"${near.length ? `; close names: ${near.join(", ")}` : ""}. Icons use Lucide's kebab-case names.`, line });
   }
   return problems;

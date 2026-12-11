@@ -48,6 +48,11 @@ export type GatewayCapabilityClaims = {
   credential?: GatewayNativeCredentialProvider;
   ledgerScope?: "owner-relay-v2";
   usageLimit?: StellaUsageLimitReason;
+  /**
+   * Near a paid limit: until this time (ms), conversations the gateway hasn't
+   * seen on the plan's model start on the lighter one.
+   */
+  lighterUntil?: number;
 };
 
 export const GATEWAY_SESSION_CAPABILITY_TTL_MS = 60 * 60 * 1000;

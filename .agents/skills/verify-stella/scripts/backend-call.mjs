@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ADMIN_SECRET_HELP, adminApiSecret } from "../cli/dev-vars.mjs";
@@ -14,9 +16,11 @@ const fail = (message) => {
   process.exit(2);
 };
 
+// The desktop run's account: packages/desktop-rune/scripts/session.ts names a run after its
+// checkout unless STELLA_RUNE_RUN names it, and records it in /tmp/sr-<name>/run.json.
 const runAccount = () => {
-  const runName = process.env.STELLA_VERIFY_RUN?.trim();
-  const pointer = path.join(skillRoot, ".run", runName ? `current-${runName}.json` : "current.json");
+  const runName = process.env.STELLA_RUNE_RUN?.trim() || `c${createHash("sha256").update(repoRoot).digest("hex").slice(0, 7)}`;
+  const pointer = path.join(process.platform === "win32" ? os.tmpdir() : "/tmp", `sr-${runName}`, "run.json");
   return existsSync(pointer) ? (JSON.parse(readFileSync(pointer, "utf8"))?.account ?? {}) : {};
 };
 
@@ -24,7 +28,7 @@ const accountEmail = () => {
   const explicit = process.env.STELLA_VERIFY_ACCOUNT_EMAIL?.trim();
   if (explicit) return explicit;
   const email = runAccount().email;
-  if (!email) fail("No account: set STELLA_VERIFY_ACCOUNT_EMAIL or launch a desktop run with --account.");
+  if (!email) fail("No account: set STELLA_VERIFY_ACCOUNT_EMAIL or start a desktop run (session.ts start).");
   return email;
 };
 
@@ -51,8 +55,8 @@ const mintJwt = async () => {
 };
 
 const [mode, name, rawArgs] = process.argv.slice(2);
-if (!mode || !name || !["call", "view", "history"].includes(mode)) {
-  fail("usage: backend-call.mjs call|view <name> [argsJson] | history <conversationId>");
+if (!mode || !name || !["call", "view", "history", "history-query"].includes(mode)) {
+  fail("usage: backend-call.mjs call|view <name> [argsJson] | history <conversationId> | history-query <conversationId> '<{\"op\":\"search\",\"text\":\"…\"}>'");
 }
 const args = rawArgs ? JSON.parse(rawArgs) : {};
 const jwt = await mintJwt();
@@ -67,6 +71,14 @@ if (mode === "call") {
 } else if (mode === "history") {
   const response = await fetch(`${backend}/conversations/${encodeURIComponent(name)}/history`, {
     headers: { authorization: `Bearer ${jwt}` },
+  });
+  console.log(JSON.stringify(await response.json(), null, 2));
+} else if (mode === "history-query") {
+  // What the model's code-tool `history.search` / `history.read` gets for this conversation.
+  const response = await fetch(`${backend}/conversations/${encodeURIComponent(name)}/history/query`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${jwt}`, "content-type": "application/json" },
+    body: JSON.stringify({ ...args, forModel: true }),
   });
   console.log(JSON.stringify(await response.json(), null, 2));
 } else {

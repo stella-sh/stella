@@ -3,8 +3,7 @@ import { useOfficePreview } from "@/features/chat/office-preview-store";
 import { useFilePreviewActions } from "@/features/chat/hooks/use-file-preview-actions";
 import { PreviewProblem } from "@/shell/display/preview-states";
 import { useT } from "@/shared/i18n";
-import { fontSize, look, radius, useTokens } from "../../theme";
-import { APP_TRACKING } from "../../kit/compat";
+import { APP_TRACKING, fontSize, look, radius, useTokens } from "../../theme";
 import { FilePreviewCardShell } from "../FilePreviewCardShell";
 
 const statusLabelKey = (status?: string) => {

@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow } from "../parts";
-import { Button, Form, Switch, T, TextField, type DomEvent } from "../../kit/compat";
+import { Button, Switch, TextField, ConfirmDialog } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { SettingsTabHeader } from "../AiryControls";
 import { useCallback, useEffect, useState } from "react";
@@ -7,19 +7,23 @@ import type { UserAskStoredSecureValue } from "@stella/contracts/user-ask";
 import type { SavedValuesSyncAction } from "@stella/contracts/saved-values";
 import { formatJoinCode } from "@stella/contracts/saved-values-trust";
 import { useSavedValuesSync } from "@/features/saved-values/use-saved-values-sync";
+import { getCachedDateTimeFormat } from "@/app/usage/format";
 import { useT } from "@/shared/i18n";
-import { getElectronApi } from "@/platform/electron/electron";
+import { getDesktopApi } from "@/platform/desktop/api";
 
 const ASKED_SHOWN_MS = 4_000;
 
+const SECURE_TIME_OPTS: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const SECURE_WHEN_OPTS: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
+
 const formatTime = (at: number) =>
-  new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
+  getCachedDateTimeFormat(undefined, "secure:time", SECURE_TIME_OPTS).format(at);
 
 const formatWhen = (at: number) =>
-  new Date(at).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  getCachedDateTimeFormat(undefined, "secure:when", SECURE_WHEN_OPTS).format(at);
 
 export function SecureValuesCard() {
   const s = useSettings();
@@ -35,7 +39,7 @@ export function SecureValuesCard() {
   const { status: sync, act, setEnabled } = useSavedValuesSync();
 
   const load = useCallback(async () => {
-    const bridge = getElectronApi()?.userAsk;
+    const bridge = getDesktopApi()?.userAsk;
     if (!bridge?.secureValuesList) return;
     try {
       setValues(await bridge.secureValuesList());
@@ -93,7 +97,7 @@ export function SecureValuesCard() {
 
   const remove = useCallback(
     async (payload: { id?: string; all?: boolean }) => {
-      const bridge = getElectronApi()?.userAsk;
+      const bridge = getDesktopApi()?.userAsk;
       if (!bridge?.secureValuesDelete) return;
       setBusy(payload.all ? "all" : (payload.id ?? null));
       setError(null);
@@ -109,10 +113,11 @@ export function SecureValuesCard() {
     [load, t],
   );
 
+  const [confirmRemove, setConfirmRemove] = useState<{ id?: string; all?: boolean; label?: string } | null>(null);
+
   const rename = useCallback(
-    async (event: DomEvent) => {
-      event.preventDefault();
-      const bridge = getElectronApi()?.userAsk;
+    async () => {
+      const bridge = getDesktopApi()?.userAsk;
       if (!bridge?.secureValuesRename || !renaming) return;
       const label = renaming.label.trim();
       if (!label) return;
@@ -148,15 +153,15 @@ export function SecureValuesCard() {
       {sync ? (
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.secureValues.sync")}
-            </T>
-            <T w="full" {...s.settingsRowSublabel}>
+            </text>
+            <text w="full" {...s.settingsRowSublabel}>
               {t("settings.secureValues.syncHint")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Switch checked={sync.enabled} disabled={busy === "sync"} aria-label={t("settings.secureValues.sync")} hideLabel onCheckedChange={(next) => void toggleSync(next)} />
+            <Switch id="settings-saved-values-sync" checked={sync.enabled} disabled={busy === "sync"} label={t("settings.secureValues.sync")} hideLabel onCheckedChange={(next) => void toggleSync(next)} />
           </row>
         </SettingsRow>
       ) : null}
@@ -184,40 +189,26 @@ export function SecureValuesCard() {
           <SettingsRow key={value.id}>
             <col {...s.settingsRowInfo}>
               {editing ? (
-                <Form onSubmit={(event) => void rename(event)}>
-                  <TextField label={t("settings.secureValues.renameLabel")} hideLabel aria-label={t("settings.secureValues.renameLabel")} value={renaming.label} maxLength={120} autoFocus disabled={busy !== null} onChange={(event) =>
-                      setRenaming({ id: value.id, label: event.target.value })
-                    } onKeyDown={(event) => {
-                      if (event.key === "Escape") setRenaming(null);
-                    }} />
-                </Form>
+                <TextField id={`saved-value-rename-${value.id}`} label={t("settings.secureValues.renameLabel")} hideLabel value={renaming.label} maxLength={120} autoFocus disabled={busy !== null} onValueChange={(next) => setRenaming({ id: value.id, label: next })} onSubmit={() => void rename()} onEscape={() => setRenaming(null)} />
               ) : (
-                <T w="full" {...s.settingsRowLabel}>{value.label}</T>
+                <text w="full" {...s.settingsRowLabel}>{value.label}</text>
               )}
-              <T w="full" {...s.settingsRowSublabel}>
+              <text w="full" {...s.settingsRowSublabel}>
                 {details.join(" · ")}
-              </T>
+              </text>
             </col>
             <row {...s.settingsRowControl}>
               {editing ? (
                 <>
-                  <Button variant="ghost" className="pill-btn" disabled={busy !== null} onClick={() => setRenaming(null)}>
-                    {t("settings.secureValues.renameCancel")}
-                  </Button>
-                  <Button variant="ghost" className="pill-btn" disabled={busy !== null || !renaming.label.trim()} onClick={(event) => void rename(event)}>
-                    {t("settings.secureValues.renameSave")}
-                  </Button>
+                  <Button size="sm" disabled={busy !== null} onPress={() => setRenaming(null)}>{t("settings.secureValues.renameCancel")}</Button>
+                  <Button size="sm" disabled={busy !== null || !renaming.label.trim()} onPress={() => void rename()}>{t("settings.secureValues.renameSave")}</Button>
                 </>
               ) : (
                 <>
-                  <Button variant="ghost" className="pill-btn" disabled={busy !== null} onClick={() =>
+                  <Button size="sm" disabled={busy !== null} onPress={() =>
                       setRenaming({ id: value.id, label: value.label })
-                    }>
-                    {t("settings.secureValues.rename")}
-                  </Button>
-                  <Button variant="ghost" className="pill-btn pill-btn--danger" disabled={busy !== null} onClick={() => void remove({ id: value.id })}>
-                    {t("settings.secureValues.delete")}
-                  </Button>
+                    }>{t("settings.secureValues.rename")}</Button>
+                  <Button variant="danger" size="sm" disabled={busy !== null} onPress={() => setConfirmRemove({ id: value.id, label: value.label })}>{t("settings.secureValues.delete")}</Button>
                 </>
               )}
             </row>
@@ -228,9 +219,7 @@ export function SecureValuesCard() {
         <SettingsRow>
           <col {...s.settingsRowInfo} />
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" disabled={busy !== null} onClick={() => void remove({ all: true })}>
-              {t("settings.secureValues.deleteAll")}
-            </Button>
+            <Button variant="danger" size="sm" disabled={busy !== null} onPress={() => setConfirmRemove({ all: true })}>{t("settings.secureValues.deleteAll")}</Button>
           </row>
         </SettingsRow>
       ) : null}
@@ -239,6 +228,17 @@ export function SecureValuesCard() {
           {error}
         </SettingsCardDesc>
       ) : null}
+      <ConfirmDialog
+        id="settings-saved-value-delete"
+        open={confirmRemove !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemove(null);
+        }}
+        title={confirmRemove?.all ? t("settings.secureValues.confirmDeleteAllTitle") : t("settings.secureValues.confirmDeleteTitle", { label: confirmRemove?.label ?? "" })}
+        body={t("settings.secureValues.confirmDeleteBody")}
+        confirmLabel={confirmRemove?.all ? t("settings.secureValues.deleteAll") : t("settings.secureValues.delete")}
+        onConfirm={() => (confirmRemove ? remove(confirmRemove.all ? { all: true } : { id: confirmRemove.id }) : undefined)}
+      />
     </SettingsCard>
     </>
   );
@@ -257,6 +257,7 @@ function SyncDevices({
 }) {
   const s = useSettings();
   const t = useT();
+  const [confirmDevice, setConfirmDevice] = useState<{ deviceId: string; name: string } | null>(null);
   const standing = sync.standing;
   const waiting = sync.waiting;
   const askAgain = {
@@ -311,21 +312,19 @@ function SyncDevices({
       {state ? (
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>{state.label}</T>
-            {"sub" in state && state.sub ? <T w="full" {...s.settingsRowSublabel}>{state.sub}</T> : null}
+            <text w="full" {...s.settingsRowLabel}>{state.label}</text>
+            {"sub" in state && state.sub ? <text w="full" {...s.settingsRowSublabel}>{state.sub}</text> : null}
           </col>
           {"action" in state && state.action ? (
             <row {...s.settingsRowControl}>
-              <Button variant="ghost" className="pill-btn" disabled={busy !== null || (justAsked && state.action === "askAgain")} onClick={() => void onAction("standing", { action: state.action })}>
-                {state.button}
-              </Button>
+              <Button size="sm" disabled={busy !== null || (justAsked && state.action === "askAgain")} onPress={() => void onAction("standing", { action: state.action })}>{state.button}</Button>
             </row>
           ) : null}
         </SettingsRow>
       ) : null}
       {standing === "member" && sync.devices.length > 0 ? (
         <>
-          <T w="full" {...s.settingsSubhead}>{t("settings.secureValues.devices")}</T>
+          <text w="full" {...s.settingsSubhead}>{t("settings.secureValues.devices")}</text>
           {sync.devices.map((device) => {
             const sameName = sync.devices.some((other) => other !== device && other.name === device.name);
             const details = [
@@ -336,14 +335,12 @@ function SyncDevices({
             return (
             <SettingsRow key={device.deviceId}>
               <col {...s.settingsRowInfo}>
-                <T w="full" {...s.settingsRowLabel}>{device.name}</T>
-                {details.length > 0 ? <T w="full" {...s.settingsRowSublabel}>{details.join(" · ")}</T> : null}
+                <text w="full" {...s.settingsRowLabel}>{device.name}</text>
+                {details.length > 0 ? <text w="full" {...s.settingsRowSublabel}>{details.join(" · ")}</text> : null}
               </col>
               {device.thisDevice ? null : (
                 <row {...s.settingsRowControl}>
-                  <Button variant="ghost" className="pill-btn pill-btn--danger" disabled={busy !== null} onClick={() => void onAction(`device:${device.deviceId}`, { action: "remove", deviceId: device.deviceId })}>
-                    {t("settings.secureValues.removeDevice")}
-                  </Button>
+                  <Button variant="danger" size="sm" disabled={busy !== null} onPress={() => setConfirmDevice({ deviceId: device.deviceId, name: device.name })}>{t("settings.secureValues.removeDevice")}</Button>
                 </row>
               )}
             </SettingsRow>
@@ -353,21 +350,32 @@ function SyncDevices({
       ) : null}
       {sync.releases.length > 0 ? (
         <>
-          <T w="full" {...s.settingsSubhead}>{t("settings.secureValues.cloudUses")}</T>
+          <text w="full" {...s.settingsSubhead}>{t("settings.secureValues.cloudUses")}</text>
           {sync.releases.slice(0, 5).map((entry) => (
             <SettingsRow key={`${entry.at}:${entry.label}`}>
               <col {...s.settingsRowInfo}>
-                <T w="full" {...s.settingsRowLabel}>{entry.label}</T>
-                <T w="full" {...s.settingsRowSublabel}>
+                <text w="full" {...s.settingsRowLabel}>{entry.label}</text>
+                <text w="full" {...s.settingsRowSublabel}>
                   {[entry.taskName, formatWhen(entry.at), entry.refused ? t("settings.secureValues.refused") : null]
                     .filter(Boolean)
                     .join(" · ")}
-                </T>
+                </text>
               </col>
             </SettingsRow>
           ))}
         </>
       ) : null}
+      <ConfirmDialog
+        id="settings-saved-values-device-remove"
+        open={confirmDevice !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDevice(null);
+        }}
+        title={t("settings.secureValues.confirmRemoveDeviceTitle", { name: confirmDevice?.name ?? "" })}
+        body={t("settings.secureValues.confirmRemoveDeviceBody")}
+        confirmLabel={t("settings.secureValues.removeDevice")}
+        onConfirm={() => (confirmDevice ? onAction(`device:${confirmDevice.deviceId}`, { action: "remove", deviceId: confirmDevice.deviceId }) : undefined)}
+      />
     </>
   );
 }

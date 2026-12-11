@@ -1,3 +1,4 @@
+import { EMOTES_PATH } from "@stella/contracts/emotes";
 import { worldName } from "../workspace.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { TURN_BROKER_HEADERS } from "@stella/contracts/turn-credential-broker";
@@ -32,6 +33,7 @@ import { WEB_RENDERER_UPLOAD_PREFIX } from "@stella/contracts/backend/app-source
 import { VIEW_ASK_PATH } from "@stella/contracts/backend/views";
 import { PREVIEW_SESSION_CAPABILITY_PATH } from "@stella/contracts/gateway/api";
 import { ANON_TRIAL_CAPABILITY_PATH, ANON_TRIAL_SEARCH_PATH } from "@stella/contracts/anon-trial";
+import { SITE_GUIDE_COMPLETIONS_PATH, SITE_GUIDE_WARM_PATH } from "@stella/contracts/site-guide";
 import { MAPS_RESOLVE_PATH } from "@stella/contracts/map-artifact";
 import {
   STELLA_MODELS_PATH,
@@ -671,7 +673,7 @@ const handleDispatchControlRoute = async (
   request: Request,
   env: Env,
   dispatchId: string,
-  action: "status" | "cancel",
+  action: "status" | "cancel" | "withdraw",
   requestId: string,
 ): Promise<Response> => {
   let ownerId: string;
@@ -718,7 +720,7 @@ const handleDispatchControlRoute = async (
             status.error.retryable,
           );
     }
-    let raw: { cancelRequestId?: unknown; reason?: unknown } | null = null;
+    let raw: { cancelRequestId?: unknown; reason?: unknown; conversationId?: unknown } | null = null;
     try {
       raw = JSON.parse(
         await readBoundedRequestText(
@@ -726,7 +728,7 @@ const handleDispatchControlRoute = async (
           CLOUD_BUILDER_BODY_LIMITS.tinyControl,
           { requireBody: true },
         ),
-      ) as { cancelRequestId?: unknown; reason?: unknown };
+      ) as { cancelRequestId?: unknown; reason?: unknown; conversationId?: unknown };
     } catch (error) {
       const status = boundedBodyStatus(error);
       return dispatchErrorResponse(
@@ -736,6 +738,16 @@ const handleDispatchControlRoute = async (
           : "Malformed JSON request.",
         false,
       );
+    }
+    if (action === "withdraw") {
+      const conversationId = typeof raw?.conversationId === "string" ? raw.conversationId.trim() : "";
+      if (!conversationId) {
+        return dispatchErrorResponse("bad_request", "conversationId is required.", false);
+      }
+      const withdrawn = await gate.withdrawDispatchKey({ idempotencyKey: dispatchId, conversationId });
+      return withdrawn.ok
+        ? Response.json(withdrawn.response, { headers: { "cache-control": "no-store" } })
+        : dispatchErrorResponse(withdrawn.error.code, withdrawn.error.message, withdrawn.error.retryable);
     }
     const cancelRequestId =
       typeof raw?.cancelRequestId === "string"
@@ -847,6 +859,7 @@ const isIntegrationPath = (path: string): boolean =>
   path.startsWith("/api/native-oauth/") ||
   path.startsWith("/api/x/") ||
   path === "/api/gmail/push" ||
+  path.startsWith("/api/hooks/") ||
   path === "/api/admin/native-integrations/upsert" ||
   path === GOOGLE_OAUTH_CALLBACK_PATH ||
   path === X_OAUTH_CALLBACK_PATH ||
@@ -981,9 +994,9 @@ app.get("/version", (c) => {
     versionTag: metadata?.tag ?? null,
     deployedAt: metadata?.timestamp ?? null,
     commit,
-    source: "https://github.com/1missthesun/stella",
+    source: "https://github.com/stella-sh/stella",
     ...(commit
-      ? { commitUrl: `https://github.com/1missthesun/stella/commit/${commit}` }
+      ? { commitUrl: `https://github.com/stella-sh/stella/commit/${commit}` }
       : {}),
   });
 });
@@ -1002,6 +1015,10 @@ app.get(STELLA_PROMPTS_PATH, async (c) => {
   const { stellaPromptsResponse } = await import("../prompts/route.js");
   return stellaPromptsResponse(c.req.raw);
 });
+app.get(EMOTES_PATH, async (c) => {
+  const { emotesResponse } = await import("../emotes/route.js");
+  return emotesResponse(c.req.raw, (c.env as unknown as Cloudflare.Env).DB);
+});
 app.get("/.well-known/stella", async (c) => {
   const { discoveryRoute } = await import("../selfhost/discovery.js");
   return await discoveryRoute(c.env as unknown as Cloudflare.Env);
@@ -1019,10 +1036,21 @@ app.all("/api/auth/:rest{.*}", async (c) => {
   return await handleAuthRoute(c.req.raw, c.env);
 });
 
+app.post("/internal/agents/code-wake", async (c) => {
+  const { serveCodeWake } = await import("./code-wake.js");
+  return await serveCodeWake(c.req.raw, c.env as unknown as Env);
+});
 app.all(`/internal/worlds/:world{${WORLD_KEY}}/:op{export|changes|push}`, async (c) => {
   const op = c.req.param("op") as "export" | "changes" | "push";
   const { handleWorldRoute } = await import("./owner-purge-transfer.js");
   return handleWorldRoute(c.req.raw, c.env, c.req.param("world"), { kind: op });
+});
+app.all(`/internal/worlds/:world{${WORLD_KEY}}/upload/:sha256{[0-9a-f]{64}}`, async (c) => {
+  const { handleWorldRoute } = await import("./owner-purge-transfer.js");
+  return handleWorldRoute(c.req.raw, c.env, c.req.param("world"), {
+    kind: "upload",
+    sha256: c.req.param("sha256"),
+  });
 });
 app.all(`/internal/worlds/:world{${WORLD_KEY}}/blob/:sha256{[0-9a-f]{64}}`, async (c) => {
   const { handleWorldRoute } = await import("./owner-purge-transfer.js");
@@ -1095,6 +1123,12 @@ app.use(
   mountLazy(
     (path) => path === ANON_TRIAL_CAPABILITY_PATH,
     async () => (await import("../billing/anon-trial.js")).handleAnonTrialCapabilityRoute,
+  ),
+);
+app.use(
+  mountLazy(
+    (path) => path === SITE_GUIDE_COMPLETIONS_PATH || path === SITE_GUIDE_WARM_PATH,
+    async () => (await import("../site-guide/route.js")).handleSiteGuideRoute,
   ),
 );
 app.use(
@@ -1203,14 +1237,15 @@ app.all("/dictation/socket", socketOnly, async (c) => {
     { purpose: "dictation", resource: "" },
   );
   if (!auth.ok) return auth.response;
-  const [{ handleMuseTranscribeSocket }, { ownerDictationControl }] = await Promise.all([
+  const [{ handleMuseTranscribeSocket }, { ownerDictationControl }, { requestPlatform }] = await Promise.all([
     import("../muse-transcribe-socket.js"),
     import("../voice/routes.js"),
+    import("../billing/cost-ending.js"),
   ]);
   return await handleMuseTranscribeSocket({
     request: c.req.raw,
     env: c.env,
-    control: ownerDictationControl(c.env, auth.caller.ownerId),
+    control: ownerDictationControl(c.env, auth.caller.ownerId, requestPlatform(c.req.raw)),
     waitUntil: (promise) => c.executionCtx.waitUntil(promise),
     timing: {
       requestId: c.var.requestId,
@@ -1266,6 +1301,10 @@ app.get(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}`, (c) =>
 app.post(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}/cancel`, (c) =>
   handleDispatchControlRoute(c.req.raw, c.env, c.req.param("dispatchId"), "cancel", c.var.requestId),
 );
+app.post(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, (c) =>
+  handleDispatchControlRoute(c.req.raw, c.env, c.req.param("key"), "withdraw", c.var.requestId),
+);
+app.all(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}/cancel`, methodNotAllowed());
 

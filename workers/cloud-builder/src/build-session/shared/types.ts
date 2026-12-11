@@ -1,4 +1,6 @@
+import type { AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import type { AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
 import type { VerifiedToken } from "../../auth-jwt.js";
 import type { CloudOrchestratorCliTurnSpec } from "@stella/contracts/cloud-orchestrator-cli";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
@@ -7,6 +9,7 @@ import type {
   TurnBrokerTurnStateCheckpointRequest,
 } from "@stella/contracts/turn-credential-broker";
 import type { InstanceSize } from "../../instance-size.js";
+import type { PreclaimedAgentStart } from "../../owner-gate/types.js";
 
 export type Execution = {
   success: boolean;
@@ -32,7 +35,7 @@ export type TurnRequest = {
   orchestratorCliDigest?: string;
   originDeviceId?: string;
   originConversationId?: string;
-  workspace?: "large";
+  workspace?: AgentWorkspaceSize;
   preflightDelayMs?: number;
   watchdogMs?: number;
   conversationId?: string;
@@ -50,6 +53,7 @@ export type TurnRequest = {
   ownerPurgeGeneration?: string;
   ownerPurgeLeaseId?: string;
   gateAdmittedByCaller?: boolean;
+  preclaimed?: PreclaimedAgentStart;
 };
 
 export type BuildOwnerFenceLeaseReceipt = {
@@ -148,6 +152,10 @@ export type AgentExecutorResult = {
   wakers?: string[];
   /** A finished task's quiet later turn: it stays finished and no report is filed. */
   finished?: true;
+  /** Steered messages the attempt's model took in (its receipts, kept in the durable result). */
+  admitted?: string[];
+  /** Background work the turn left running: its container is held, and the work wakes the task when it ends. */
+  backgroundWork?: AgentBackgroundWork;
   usage?: Record<string, unknown>;
   checkpointPolicy?: "preserve_prior" | "builder_fallback";
   checkpointMs?: number;

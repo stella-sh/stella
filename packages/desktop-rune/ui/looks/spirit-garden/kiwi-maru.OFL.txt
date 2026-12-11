@@ -1,0 +1,5 @@
+Kiwi Maru (kiwi-maru.ttf, a Latin subset of the Medium weight)
+Copyright 2020 The Kiwi Maru Project Authors (https://github.com/Kiwi-KawagotoKajiru/Kiwi-Maru)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license is available with a FAQ at: https://openfontlicense.org

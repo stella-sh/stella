@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const CONTRACT = "packages/contracts/capabilities.ts";
-const CLASSIFIER = "packages/desktop-ui/src/features/chat/streaming/stella-provider-error-classifier.ts";
+const CLASSIFIER = "packages/desktop-rune/ui/features/chat/streaming/stella-provider-error-classifier.ts";
 
 export async function check(root) {
   const contract = readFileSync(path.join(root, CONTRACT), "utf8");

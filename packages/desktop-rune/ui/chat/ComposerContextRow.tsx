@@ -1,5 +1,5 @@
-import type { Dispatch, SetStateAction } from "react";
-import type { ChatContext } from "@/shared/types/electron";
+import { memo, type Dispatch, type SetStateAction } from "react";
+import type { ChatContext } from "@/shared/types/desktop";
 import {
   ComposerActivityContextSection,
   ComposerAppSelectionContextSection,
@@ -17,7 +17,7 @@ type ComposerContextRowProps = {
   onPreviewScreenshot?: (index: number) => void;
 };
 
-export function ComposerContextRow({ variant = "full", chatContext, selectedText, setChatContext, setSelectedText }: ComposerContextRowProps) {
+export const ComposerContextRow = memo(function ComposerContextRow({ variant = "full", chatContext, selectedText, setChatContext, setSelectedText }: ComposerContextRowProps) {
   return (
     <row w="full" wrap align="center" gap={6}>
       <ComposerAttachmentTilesSection variant={variant} chatContext={chatContext} setChatContext={setChatContext} />
@@ -27,4 +27,4 @@ export function ComposerContextRow({ variant = "full", chatContext, selectedText
       <ComposerWindowContextSection variant={variant} chatContext={chatContext} setChatContext={setChatContext} />
     </row>
   );
-}
+});

@@ -12,6 +12,7 @@ type CliOptions = {
   mode: CliMode;
   prompt: string;
   model: string | null;
+  runModel: string | null;
   agentType: string | null;
   conversationId: string | null;
   stellaAppDir: string | null;
@@ -20,6 +21,7 @@ type CliOptions = {
   authToken: string | null;
   backendUrl: string | null;
   desktopUserData: string | null;
+  credentialsDataDir: string | null;
   timeoutMs: number;
   help: boolean;
 };
@@ -38,18 +40,32 @@ Options:
                             it pins the one-shot; in chat mode it overrides
                             the automation turn's model. Without it, chat
                             routes via the user's preferences.
+  --run-model <ref>         Run this process's turns on <ref> through Stella's
+                            own agent loop, whatever engine the preferences
+                            pick: "stella" (Stella's default), "stella/<model>"
+                            or "<provider>/<model>" on a saved API key. It
+                            overlays the preferences for this process and its
+                            worker only; preferences.json is never changed.
   --agent <agentType>       Agent type (chat: orchestrator by default;
-                            completion default: general).
+                            completion default: general). In chat mode
+                            another type (e.g. general) runs one agent on
+                            the prompt until it finishes, with no
+                            orchestrator turn around it.
   --conversation <id>       Conversation id (default: fresh headless-<ts>).
   --app-dir <path>          Stella app root (default: this repo checkout).
   --data-dir <path>         Stella data dir (default: ~/.stella).
   --worker-entry <path>     Worker entry (default: the source tree's
                             packages/runtime/worker/entry.ts).
   --auth-token <token>      Stella auth token (or env STELLA_AUTH_TOKEN).
-  --backend-url <url>       Stella backend URL (default: desktop-ui .env).
+  --backend-url <url>       Stella backend URL (default: the desktop app's .env).
   --desktop-user-data <dir> A desktop's Electron user-data dir: its sign-in
                             mints the auth token (unless --auth-token) and
                             its OS-encrypted storage unlocks saved model keys.
+  --credentials-data-dir <dir>
+                            The data dir whose saved logins (API keys, OAuth
+                            keys, the ChatGPT account chosen in Stella) the
+                            turns use, when --data-dir is a separate one. A
+                            renewed login is saved back there.
   --timeout <seconds>       Max wall time for the turn (default: 600).
   -h, --help                Show this help.
 
@@ -61,6 +77,7 @@ const parseArgs = (argv: string[]): CliOptions => {
     mode: "chat",
     prompt: "",
     model: null,
+    runModel: null,
     agentType: null,
     conversationId: null,
     stellaAppDir: null,
@@ -69,6 +86,7 @@ const parseArgs = (argv: string[]): CliOptions => {
     authToken: null,
     backendUrl: null,
     desktopUserData: null,
+    credentialsDataDir: null,
     timeoutMs: 600_000,
     help: false,
   };
@@ -107,6 +125,12 @@ const parseArgs = (argv: string[]): CliOptions => {
       case "--model":
         options.model = next(++i);
         break;
+      case "--run-model": {
+        const ref = next(++i).trim();
+        if (!ref) throw new Error("--run-model needs a model.");
+        options.runModel = ref;
+        break;
+      }
       case "--agent":
         options.agentType = next(++i);
         break;
@@ -130,6 +154,9 @@ const parseArgs = (argv: string[]): CliOptions => {
         break;
       case "--desktop-user-data":
         options.desktopUserData = path.resolve(next(++i));
+        break;
+      case "--credentials-data-dir":
+        options.credentialsDataDir = path.resolve(next(++i));
         break;
       case "--timeout": {
         const seconds = Number.parseFloat(next(++i));
@@ -163,7 +190,7 @@ const log = (message: string): void => {
 };
 
 const readDesktopUiBackendUrl = (stellaAppDir: string): string | null => {
-  const envPath = path.join(stellaAppDir, "packages", "desktop-ui", ".env");
+  const envPath = path.join(stellaAppDir, "packages", "desktop-rune", ".env");
   try {
     for (const line of readFileSync(envPath, "utf-8").split("\n")) {
       const match = line.match(/^\s*VITE_STELLA_BACKEND_URL\s*=\s*(\S+)\s*$/);
@@ -172,6 +199,24 @@ const readDesktopUiBackendUrl = (stellaAppDir: string): string | null => {
   } catch {
   }
   return null;
+};
+
+/**
+ * Puts this process's turns on `ref` through Stella's own loop: the engine Stella's own models run on, and `ref` as
+ * the conversation agents' model ("stella" clears it to Stella's default). It is a preferences overlay in this
+ * process's environment, which the worker inherits, so preferences.json is never written.
+ */
+const overlayRunModel = async (stellaDataDir: string, ref: string): Promise<void> => {
+  const { loadLocalPreferences, PREFERENCES_OVERLAY_ENV } = await import(
+    "@stella/node-shared/preferences/local-preferences.js"
+  );
+  delete process.env[PREFERENCES_OVERLAY_ENV];
+  const modelOverrides = { ...loadLocalPreferences(stellaDataDir).modelOverrides };
+  for (const agentType of ["orchestrator", "general"]) {
+    if (ref.toLowerCase() === "stella") delete modelOverrides[agentType];
+    else modelOverrides[agentType] = ref;
+  }
+  process.env[PREFERENCES_OVERLAY_ENV] = JSON.stringify({ agentRuntimeEngine: "default", modelOverrides });
 };
 
 const main = async (): Promise<void> => {
@@ -202,6 +247,10 @@ const main = async (): Promise<void> => {
       : {}),
   });
   process.env.STELLA_DATA_DIR = paths.stellaDataDirPath;
+  if (options.runModel) {
+    await overlayRunModel(paths.stellaDataDirPath, options.runModel);
+    log(`run model:  ${options.runModel} (on Stella's own loop; saved preferences unchanged)`);
+  }
 
   const sourceWorkerEntry = path.join(
     paths.stellaAppDir,
@@ -249,7 +298,10 @@ const main = async (): Promise<void> => {
       stellaDataDirPath: paths.stellaDataDirPath,
       stellaWorkspacePath: paths.stellaWorkspacePath,
     },
-    hostHandlers: createHeadlessHostHandlers(paths, { authToken }),
+    hostHandlers: createHeadlessHostHandlers(paths, {
+      authToken,
+      ...(options.credentialsDataDir ? { credentialsDataDir: options.credentialsDataDir } : {}),
+    }),
     workerMode: "child",
     disableLocalScheduler: true,
     ...(workerEntryPath ? { workerEntryPath } : {}),
@@ -333,6 +385,36 @@ const main = async (): Promise<void> => {
     if (stopping) return;
     emit({ kind: "run.event", event });
   });
+
+  if (options.agentType && options.agentType !== "orchestrator") {
+    // One agent, run to the end here: an orchestrator turn would hand the work to a background
+    // agent and end, and this process stops when its turn ends.
+    log(`agent run started (conversation=${conversationId} agent=${options.agentType})`);
+    const run = await host.runBlockingLocalAgent({
+      conversationId,
+      description: options.prompt.split("\n", 1)[0]!.slice(0, 160),
+      prompt: options.prompt,
+      agentType: options.agentType,
+      ...(options.model ? { requestedModel: options.model } : {}),
+    });
+    clearTimeout(timeout);
+    // An agent that stopped to wait (on a background command or a reply) or went on elsewhere
+    // hasn't finished, and this process ends now: that is not a result anyone can keep.
+    const unfinished = run.status === "ok" && (Boolean(run.waitingFor) || run.moved === true);
+    const ok = run.status === "ok" && !unfinished;
+    emit({
+      kind: "cli.result",
+      ok,
+      conversationId,
+      status: unfinished ? "unfinished" : run.status,
+      finalText: run.finalText ?? "",
+      ...(run.error ? { error: run.error } : {}),
+      ...(unfinished
+        ? { error: run.moved ? "the agent went on on another computer" : `the agent stopped to wait for ${run.waitingFor}` }
+        : {}),
+    });
+    await shutdown(ok ? 0 : 1);
+  }
 
   const resultPromise = host.runAutomationTurn({
     conversationId,

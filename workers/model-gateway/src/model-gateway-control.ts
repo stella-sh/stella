@@ -69,6 +69,21 @@ export class ModelGatewayControl extends WorkerEntrypoint<Env> {
     };
   }
 
+  /** Dev only: steer a test owner's managed requests (see `x-stella-test-upstreams` in managed-lane). */
+  async setTestUpstreams(args: { ownerId: string; value: string; ttlMs: number }): Promise<{ expiresAt: number | null }> {
+    if (this.env.STELLA_TEST_ACCOUNTS !== "1") {
+      throw new GatewayError(404, "bad_request", "Test upstream switches are off on this gateway.");
+    }
+    const ownerId = typeof args?.ownerId === "string" ? args.ownerId : "";
+    if (!ownerId || ownerId.length > 512) {
+      throw new GatewayError(400, "bad_request", "The owner id is invalid.");
+    }
+    return await this.env.OWNER_RELAY_GATE.get(this.env.OWNER_RELAY_GATE.idFromName(ownerId)).setTestUpstreams({
+      value: typeof args.value === "string" ? args.value : "",
+      ttlMs: typeof args.ttlMs === "number" ? args.ttlMs : 10 * 60_000,
+    });
+  }
+
   async applyOwnerEnforcement(input: unknown): Promise<void> {
     await applyOwnerEnforcementPush(this.env, input, Date.now());
   }

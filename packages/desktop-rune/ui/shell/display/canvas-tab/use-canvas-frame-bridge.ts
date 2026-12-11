@@ -89,7 +89,7 @@ export function useCanvasLinks(location: CanvasDocumentLocation | null): (data: 
         return;
       }
       openCanvasLink(link);
-      if (viewerWindow !== window && OPENS_IN_STELLA.has(link.kind)) window.electronAPI?.window?.show?.();
+      if (viewerWindow !== window && OPENS_IN_STELLA.has(link.kind)) window.desktop?.window?.show?.();
     },
     [viewerWindow],
   );

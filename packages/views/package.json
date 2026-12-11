@@ -13,6 +13,7 @@
     "./types/view.d.ts": "./types/view.d.ts",
     "./files": "./src/files.ts",
     "./paths": "./src/paths.ts",
+    "./helper-trust": "./src/helper-trust.ts",
     "./conversation": "./src/conversation.ts",
     "./history": "./src/history.ts",
     "./icons": "./src/icons.ts",
@@ -28,10 +29,14 @@
     "./share": "./src/share.ts",
     "./links": "./src/links.ts",
     "./network": "./src/network.ts",
+    "./call-policy": "./src/call-policy.ts",
     "./picked-files": "./src/picked-files.ts",
+    "./folders": "./src/folders.ts",
+    "./recording": "./src/recording.ts",
     "./sound": "./src/sound.ts",
     "./ask": "./src/ask.ts",
     "./edits": "./src/edits.ts",
+    "./shot": "./src/shot.ts",
     "./owner-route": "./src/owner-route.ts"
   },
   "scripts": {

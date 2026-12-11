@@ -1,4 +1,11 @@
 import type { LocalCronSchedule } from "./scheduling.js";
+import {
+  CLOUD_EVENT_SOURCES,
+  COMPUTER_EVENT_SOURCES,
+  describeEventSource,
+  isEventIdle,
+  type ScheduleEventSource,
+} from "./schedule-triggers.js";
 
 export type ScheduleTiming =
   | { kind: "today" | "tomorrow"; time: string }
@@ -8,7 +15,8 @@ export type ScheduleTiming =
   | { kind: "weekly"; day: number; time: string }
   | { kind: "days"; days: number[]; time: string }
   | { kind: "interval"; unit: "minutes" | "hours" | "days"; count: number }
-  | { kind: "raw"; text: string };
+  | { kind: "raw"; text: string }
+  | { kind: "event"; on: ScheduleEventSource };
 
 export const SCHEDULE_NOTICE_CARD_TYPE = "schedule-notice";
 export const SCHEDULE_NOTICE_MESSAGE_MAX_CHARS = 600;
@@ -23,6 +31,8 @@ export type ScheduleNoticeCard = {
   kind: ScheduleNoticeKind;
   name: string;
   schedule?: LocalCronSchedule;
+  /** An event watch's trigger; its card has no `schedule` or `nextRunAt`. */
+  on?: ScheduleEventSource;
   zone?: string;
   nextRunAt?: number;
   message?: string;
@@ -60,6 +70,24 @@ const parseSchedule = (value: unknown): LocalCronSchedule | undefined => {
   return undefined;
 };
 
+const EVENT_SOURCES: readonly string[] = [...CLOUD_EVENT_SOURCES, ...COMPUTER_EVENT_SOURCES];
+
+const REQUIRED_EVENT_FIELD: Partial<Record<ScheduleEventSource["source"], string>> = {
+  command: "command",
+  file: "path",
+  stream: "url",
+  mcp: "server",
+};
+
+const parseEventSource = (value: unknown): ScheduleEventSource | undefined => {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.source !== "string" || !EVENT_SOURCES.includes(raw.source)) return undefined;
+  const required = REQUIRED_EVENT_FIELD[raw.source as ScheduleEventSource["source"]];
+  if (required && !nonEmpty(raw[required])) return undefined;
+  return raw as ScheduleEventSource;
+};
+
 export const parseScheduleNoticeCard = (value: unknown): ScheduleNoticeCard | null => {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -69,9 +97,11 @@ export const parseScheduleNoticeCard = (value: unknown): ScheduleNoticeCard | nu
   const scheduleId = nonEmpty(raw.scheduleId);
   const name = nonEmpty(raw.name);
   if (!action || !kind || !scheduleId || !name) return null;
-  const schedule = parseSchedule(raw.schedule);
+  const on = kind === "watch" ? parseEventSource(raw.on) : undefined;
+  const schedule = on ? undefined : parseSchedule(raw.schedule);
   const zone = nonEmpty(raw.zone);
   const nextRunAt = finite(raw.nextRunAt);
+  const shownNextRunAt = nextRunAt !== undefined && !isEventIdle(nextRunAt) ? nextRunAt : undefined;
   const message = nonEmpty(raw.message);
   const threadId = kind === "reminder" ? null : nonEmpty(raw.threadId);
   return {
@@ -81,8 +111,9 @@ export const parseScheduleNoticeCard = (value: unknown): ScheduleNoticeCard | nu
     kind,
     name,
     ...(schedule ? { schedule } : {}),
+    ...(on ? { on } : {}),
     ...(zone ? { zone } : {}),
-    ...(nextRunAt !== undefined ? { nextRunAt } : {}),
+    ...(shownNextRunAt !== undefined ? { nextRunAt: shownNextRunAt } : {}),
     ...(message ? { message } : {}),
     ...(threadId ? { threadId } : {}),
   };
@@ -155,5 +186,7 @@ export const scheduleTimingText = (
       );
     case "raw":
       return timing.text;
+    case "event":
+      return describeEventSource(timing.on);
   }
 };

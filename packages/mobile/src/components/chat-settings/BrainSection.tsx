@@ -319,7 +319,7 @@ export function ThinkingRow({ settings }: { settings: ModelSettings }) {
     <View>
       <SectionLabel>Thinking</SectionLabel>
       <View style={styles.efforts} accessibilityRole="radiogroup">
-        {REASONING_OPTIONS.map((option) => {
+        {REASONING_OPTIONS.filter((option) => !settings.effortLevels || settings.effortLevels.includes(option.id)).map((option) => {
           const picked = option.id === effort;
           return (
             <Pressable

@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "推論の強度",
         "triggerLabel": "モデル: {model}",
         "updateFailedTitle": "モデル設定を更新できませんでした"
+      },
+      "emotes": {
+        "report": "エモートを報告",
+        "reportFailed": "エモートを報告できませんでした。",
+        "reported": "{name} を報告しました"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "利用状況",
         "oneTimeNote": "1回限り・リセットされません",
+        "rolling": "{hours}時間の上限",
+        "weekly": "週間の上限",
         "resets": "{date} にリセット",
+        "startsNext": "次に使ったときから始まります",
         "credit": "追加クレジット",
         "outTitle": "利用枠を使い切りました",
-        "outBody": "予算は {date} にリセットされます。今すぐ続けるにはクレジットを追加するかアップグレードしてください。",
+        "outBody": "{date}にリセットされます。今すぐ続けるには、クレジットを追加するかアップグレードしてください。",
         "outBodyNoDate": "今すぐ続けるにはクレジットを追加するかアップグレードしてください。",
         "freeOutTitle": "無料の利用枠を使い切りました",
         "freeOutBody": "続けるにはプランを選ぶかクレジットを追加してください。",
         "creditTitle": "追加クレジットで稼働中",
         "creditBody": "プランの上限は {date} まで使い切っています。それまでの Stella の作業はクレジットでまかないます。",
         "upgradeTo": "{plan} にアップグレード",
-        "percentUsed": "{percent} 使用済み"
+        "percentUsed": "{percent} 使用済み",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "{hours}時間の上限の{percent}を使用したため、{date}まで新しいチャットは軽量モデルを使います。",
+          "weekly": "週間の上限の{percent}を使用したため、{date}まで新しいチャットは軽量モデルを使います。",
+          "monthly": "今月の利用枠の{percent}を使用したため、{date}まで新しいチャットは軽量モデルを使います。"
+        },
+        "outLimit": {
+          "rolling": "{hours}時間の上限をすべて使用しました",
+          "weekly": "週間の上限をすべて使用しました",
+          "monthly": "今月の利用枠をすべて使用しました"
+        }
       },
       "plan": {
-        "lede": "どのプランでも同じ Stella。上位プランほど利用量が増えます。",
         "heading": "プランを選択",
         "recommended": "おすすめ",
         "currentPlan": "現在のプラン",
@@ -77,9 +96,16 @@
         "noCard": "カード不要"
       },
       "includes": {
-        "media": "画像・動画・音楽・3D",
         "voice": "音声入力と読み上げ",
-        "byok": "自分のモデルとキーを使用"
+        "byok": "自分のモデルとキーを使用",
+        "models": "Stella のモデル込み",
+        "liveVoice": "ライブ音声込み",
+        "mediaIncluded": "画像・動画・音楽・3D 込み",
+        "cloud": "クラウド込み。パソコンの電源を切ってもタスクが続きます",
+        "proUsage": "Plus の 2.5 倍の利用量",
+        "maxUsage": "Plus の 5 倍の利用量",
+        "manyTasks": "多くのタスクを同時に実行",
+        "pooled": "すべてに使える 1 つの予算で、組み合わせは自由。Pro と Max では予算全体が何倍にもなります。"
       },
       "mobile": {
         "usageRow": "今月",
@@ -108,6 +134,10 @@
       "sheetTitle": "チャットに追加",
       "tooManyBody": "一度に添付できるファイルは {count} 件までです。",
       "tooManyTitle": "ファイルが多すぎます"
+    },
+    "heldSend": {
+      "title": "サインインして無料で続ける",
+      "description": "AI のサブスクリプションは不要です。サインインするとすぐにメッセージが送信されます。"
     },
     "turnHold": {
       "signIn": "{computer} で {provider} へのサインインを待っています",
@@ -669,6 +699,11 @@
       "connectButton": "接続",
       "connectOwn": "自分のサーバーに接続",
       "connectOwnHint": "自分のCloudflareアカウントでStellaを動かしていますか？ このスマートフォンをペアリングしましょう。",
+      "entry": "セルフホスト",
+      "pairTitle": "パソコンとペアリング（P2P）",
+      "pairBody": "ネットワークまたは直接リンクで、パソコンのStellaに直接接続します。クラウドアカウントは不要です。",
+      "serverTitle": "セルフホストサーバー",
+      "serverBody": "ペアリングコードまたはリンクで、自分のStellaサーバーに接続します。",
       "connecting": "接続中…",
       "errorAttempts": "このコードでの試行回数が多すぎます。サーバーで新しいコードを作成してください。",
       "errorExpired": "このペアリングコードは期限切れか、すでに使用されています。サーバーで新しいコードを作成してください。",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "{name} の背景色を使う",
       "useBackgroundLabel": "{name} の背景を使う",
       "useThemeLabel": "{name} のテーマを使う",
-      "userAsk": {
-        "ceiling": "どこまで強められるか",
-        "ceilingSub": "質問が到達できる上限です。",
-        "level": {
-          "alert": "警告",
-          "breakthrough": "割り込み",
-          "chat": "チャット",
-          "notify": "通知"
-        },
-        "quietCeiling": "静かな時間の上限",
-        "quietEnd": "終了",
-        "quietHours": "静かな時間",
-        "quietHoursSub": "{start}〜{end}",
-        "quietStart": "開始",
-        "rateLimit": "割り込みの回数",
-        "rateLimitSub": "1 時間あたりの質問の上限です。",
-        "rateLimitValue": "{count}/時",
-        "saveFailed": "保存できませんでした。もう一度お試しください。",
-        "section": "Stella があなたを必要とするとき",
-        "sound": "サウンド",
-        "soundSub": "質問が届いたら音を鳴らします。",
-        "stepDown": "{label} を減らす",
-        "stepUp": "{label} を増やす",
-        "unavailable": "この設定はまだ利用できません。"
-      },
       "voiceSection": "音声"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "利用状況と信頼性のデータ。メッセージやファイルは含まれません。",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "保存したメモリを返答に使います。オフにしても削除されません。",
       "title": "メモリ"
     },
+    "askNotifications": {
+      "title": "Stella が私を必要とするときに通知"
+    },
     "reasoningEffort": {
       "high": "高",
       "low": "低",
       "max": "最大",
       "medium": "中",
       "xhigh": "特大"
+    },
+    "tabs": {
+      "ai": "AI プラン"
     },
     "voiceAgent": {
       "description": "音声と通話のコントロールを表示します。音声入力はどちらでも使えます。",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "{added} に追加"
+    },
+    "emotes": {
+      "description": "Stella がメッセージやリアクションで絵文字の代わりにアニメーションエモートを使います。エモートは 7TV と BetterTTV から。",
+      "title": "エモート"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "エージェントのフォローアップ",
     "waiting": "コンピューターを待っています",
     "edit": {
       "title": "編集"
@@ -1210,6 +1231,9 @@
         "showLess": "閉じる"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "リンクをコピー"
   },
   "email": {
     "title": "メール",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "コードが一致しません。確認して、コンピュータの新しいコードでもう一度お試しください。",
       "shortMismatch": "コードが一致しません。確認して、もう一度お試しください。",
       "linkNotRunning": "デバイスリンクが動作していません。",
-      "pairingUnfinished": "ペアリングが完了しませんでした。"
+      "pairingUnfinished": "ペアリングが完了しませんでした。",
+      "saveFailed": "このデバイスに保存できませんでした。もう一度お試しください。",
+      "readFailed": "このデバイスのペアリングを読み込めませんでした。もう一度お試しください。"
     }
   }
 }

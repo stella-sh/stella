@@ -28,6 +28,8 @@ import {
 } from "react-native";
 import { Text } from "../Text";
 import { Image } from "expo-image";
+import { emoteImageUrl, emoteShortcodeName, plainEmoteText } from "@stella/contracts/emotes";
+import { useEmoteLookup } from "../../lib/emotes";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import type { ReplyRef } from "@stella/contracts/reply-refs";
 import { driveLinkPath, driveLinkTarget } from "@stella/contracts/cloud-world-paths";
@@ -46,10 +48,12 @@ import { Icon } from "../Icon";
 import { AssistantReplyBody } from "./AssistantReplyBody";
 import { meetStellaGuideArtifact, WelcomeMessage } from "./WelcomeMessage";
 import { MESSAGE_PRESS_SCALE } from "../MessageContextMenu";
-import { MessageEvidenceStrip } from "../evidence/MessageEvidenceStrip";
+import { MessageEvidenceStrip, type LeadTile } from "../evidence/MessageEvidenceStrip";
 import { AppPreviewCard } from "../AppPreviewCard";
 import { MapRouteCard } from "../MapRouteCard";
-import { ChatMessageView } from "../../views/ViewSurface";
+import { VIEW_TILE_W, ViewChip, ViewPreviewCard } from "../../views/ViewSurface";
+import { useLiveViewFiles } from "../../views/view-host";
+import { viewsAvailable } from "../../views/native-vm";
 import type { AnchorRect } from "./PlusMenu";
 import { assistantBubbleNeedsBoundedWidth } from "../../lib/assistant-bubble-layout";
 import { presentAssistantText } from "@stella/contracts/assistant-internal-text";
@@ -232,17 +236,31 @@ function ReactionBadge({
   styles: MessageRowStyles;
 }) {
   const popStyle = useBubblePop(fresh, REACTION_POP);
+  const lookup = useEmoteLookup();
+  const emoteName = emoteShortcodeName(emoji);
+  const emote = emoteName ? lookup.shown.get(emoteName) : undefined;
+  const shown = emote?.name ?? plainEmoteText(emoji, lookup);
   return (
     <Animated.View
       style={[styles.reactionBadge, popStyle]}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Stella reacted ${emoji}`}
+      accessibilityLabel={`Stella reacted ${shown}`}
       pointerEvents="none"
     >
-      <Text style={styles.reactionBadgeText} maxFontSizeMultiplier={1.2}>
-        {emoji}
-      </Text>
+      {emote ? (
+        <Image
+          source={{ uri: emoteImageUrl(emote) }}
+          style={{ height: 20, width: Math.round((20 * emote.w) / emote.h) }}
+          contentFit="contain"
+          cachePolicy="disk"
+          autoplay
+        />
+      ) : (
+        <Text style={shown === emoji ? styles.reactionBadgeText : styles.reactionBadgeName} maxFontSizeMultiplier={1.2}>
+          {shown}
+        </Text>
+      )}
     </Animated.View>
   );
 }
@@ -854,6 +872,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     [item.role, item.text],
   );
   const mountedEmptyRef = useRef(!hasText);
+  const views = item.role === "assistant" ? (item.views ?? []) : [];
+  const liveViewFiles = useLiveViewFiles(
+    views.map((view) => view.filePath),
+    item.id,
+  );
 
   if (item.role === "user") {
     const thumbs = item.thumbnailUris ?? [];
@@ -1098,10 +1121,22 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       artifact.payload.asset.kind === "image",
   );
   const showGeneratedImages = !isStandIn && generatedImages.length > 0;
+  // A view this reply is the newest to touch opens its media row, the size of the images beside
+  // it; an older reply's view is a chip that opens its newest version.
+  const liveFiles = new Set(liveViewFiles.split("\n"));
+  const live = viewsAvailable();
+  const viewChips = views.filter((view) => !live || !liveFiles.has(view.filePath));
+  const viewTiles: LeadTile[] = views
+    .filter((view) => !viewChips.includes(view))
+    .map((view) => ({
+      key: `view:${view.filePath}`,
+      width: VIEW_TILE_W,
+      node: <ViewPreviewCard file={view.filePath} title={view.title} />,
+    }));
   const showEvidence = !isStandIn && evidencePaths.length > 0;
-  const views = item.role === "assistant" ? (item.views ?? []) : [];
+  const showMedia = showEvidence || viewTiles.length > 0;
   const showArtifacts =
-    views.length > 0 ||
+    viewChips.length > 0 ||
     showMapArtifacts ||
     (showGeneratedImages && !hasText) ||
     linkedAppSlugs.length > 0;
@@ -1119,13 +1154,14 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         />
       ))
     : null;
-  const evidenceMedia = showEvidence ? (
+  const evidenceMedia = showMedia ? (
     <MessageEvidenceStrip
       filePaths={evidenceStripPaths}
       conversationId={conversationId}
       access={desktopAccess ?? null}
       colors={colors}
       onOpen={onOpenStellaFile}
+      lead={viewTiles}
       part={hasText ? "media" : undefined}
       style={hasText ? styles.mediaBelowBubble : undefined}
     />
@@ -1240,7 +1276,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {item.reminder ? (
         <ReminderFireCard mark={item.reminder} text={item.text} firedAtMs={item.createdAt} colors={colors} />
       ) : null}
-      {hasText && (showGeneratedImages || showEvidence) ? (
+      {hasText && (showGeneratedImages || showMedia) ? (
         <View>
           {showGeneratedImages ? (
             <View style={[styles.artifactGroup, styles.mediaBelowBubble]}>
@@ -1263,8 +1299,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         <View
           style={[styles.artifactGroup, hasText && styles.artifactGroupSpaced]}
         >
-          {views.map((view) => (
-            <ChatMessageView key={`view:${view.filePath}`} file={view.filePath} title={view.title} messageId={item.id} />
+          {viewChips.map((view) => (
+            <ViewChip key={`view:${view.filePath}`} file={view.filePath} title={view.title} />
           ))}
           {linkedAppSlugs.map((slug) => (
             <AppPreviewCard key={`app:${slug}`} slug={slug} colors={colors} />
@@ -1322,6 +1358,7 @@ export const makeMessageRowStyles = (colors: Colors) =>
       borderWidth: 2,
     },
     reactionBadgeText: { fontSize: 15, lineHeight: 19 },
+    reactionBadgeName: { fontSize: 12, lineHeight: 16, fontFamily: fonts.sans.semiBold, color: colors.text },
     receipt: {
       color: colors.textMuted,
       fontFamily: fonts.sans.medium,

@@ -2,7 +2,7 @@
 // as a layer over it) drawn as images, with the route as a vector, pins and the user's location on top. Drag pans, the wheel
 // zooms once the map has been pressed (so a page scrolling past it never gets caught), a double
 // press or the buttons zoom too. The same file draws on the web through the DOM host.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   MAP_ATTRIBUTION,
   cameraKey,
@@ -18,12 +18,13 @@ import {
   mapRoute,
   mapTiles,
   panCamera,
+  project,
   routePath,
   zoomCameraAt,
   type MapCamera,
 } from "@stella/views/map";
 import { Icon, Icons } from "../kit";
-import { fontSize, look, mix, radius as radii, useTokens } from "../theme";
+import { fontSize, look, mix, radius as radii, useTokens, fixed } from "../theme";
 import type { SurfacePointer, SurfaceWheel } from "../rune";
 import { iconNamed, type Paint } from "./ViewRenderer";
 
@@ -34,7 +35,74 @@ const TAP_SLOP = 4;
 
 type Fire = (name: string) => ((value?: unknown) => void) | undefined;
 
-export function ViewMap({ id, p, paint, fire }: { id: string; p: Record<string, unknown>; paint: Paint; fire: Fire }) {
+type RoutePathList = Array<{ d: string; stroke: string; strokeWidth: number; cap: "round"; opacity?: number }>;
+
+/** Memoized static vector layer so pure pan translates the wrapper `<box>` without re-serializing `paths`. */
+const MapRouteVector = memo(function MapRouteVector({ w, h, paths }: { w: number; h: number; paths: RoutePathList }) {
+  return <vector w={w} h={h} viewBox={[w, h]} inert paths={paths} />;
+});
+
+type PlacedMarker = {
+  index: number;
+  left: number;
+  top: number;
+  size: number;
+  chosen: boolean;
+  color: string;
+  icon: ReturnType<typeof iconNamed>;
+  label: string | undefined;
+  showLabel: boolean;
+};
+
+/** Memoized marker layer anchored to a pan origin so pure pan moves one wrapper `<box>` instead of every pin. */
+const MapMarkersLayer = memo(function MapMarkersLayer({
+  id,
+  items,
+  ring,
+  labelFill,
+  foreground,
+  shadowSm,
+  markerPress,
+}: {
+  id: string;
+  items: readonly PlacedMarker[];
+  ring: string;
+  labelFill: string;
+  foreground: string;
+  shadowSm: ReturnType<typeof useTokens>["shadow"]["sm"];
+  markerPress?: (value?: unknown) => void;
+}) {
+  return (
+    <>
+      {items.map((m) => (
+        <row
+          key={`m${m.index}`}
+          id={`${id}-m${m.index}`}
+          absolute={{ left: m.left, top: m.top }}
+          gap={6}
+          align="center"
+          raise={m.chosen ? 2 : 1}
+          {...(markerPress ? { onPress: () => markerPress(m.index), cursor: "pointer" as const } : {})}
+          {...(m.label && !m.showLabel ? { title: m.label } : {})}
+        >
+          <box w={m.size} h={m.size} radius={radii.full} fill={m.color} border={ring} borderWidth={2} shadows={shadowSm} center>
+            {m.icon ? <Icon icon={m.icon} size={m.size * 0.55} color={fixed.white} /> : null}
+          </box>
+          {m.showLabel ? (
+            <col px={6} py={2} radius={radii.sm} fill={labelFill} shadows={shadowSm}>
+              <text {...LABEL} weight={m.chosen ? 600 : 500} color={foreground} nowrap>
+                {m.label}
+              </text>
+            </col>
+          ) : null}
+        </row>
+      ))}
+    </>
+  );
+});
+
+/** `tiles={false}` (an inline view, which loads nothing from outside): the map's paper with its route and pins, no Esri tiles. */
+export function ViewMap({ id, p, paint, fire, tiles: withTiles = true }: { id: string; p: Record<string, unknown>; paint: Paint; fire: Fire; tiles?: boolean }) {
   const t = useTokens();
   const height = typeof p.height === "number" ? p.height : 280;
   const [w, setW] = useState(0);
@@ -121,13 +189,190 @@ export function ViewMap({ id, p, paint, fire }: { id: string; p: Record<string, 
   const width = typeof p.width === "number" || p.width === "full" || (typeof p.width === "string" && /%$/u.test(p.width)) ? (p.width as number | "full") : "full";
   const accent = t.c.interactive;
   const routeColor = paint(p.routeColor) ?? accent;
-  const ring = t.dark ? "#0d0f12" : "#ffffff";
+  const ring = t.c.background;
+  // Hoist OKLCH theme mixes once per theme instead of per-marker on every pan frame.
+  const mapColors = useMemo(
+    () => ({
+      youHalo: mix(accent, 22, "transparent"),
+      labelFill: mix(t.c.background, 88, "transparent"),
+      ctrlFill: mix(t.c.background, 92, "transparent"),
+      ctrlHover: mix(t.c.foreground, 6, "transparent"),
+      attrFill: mix(t.c.background, 70, "transparent"),
+    }),
+    [t],
+  );
+  const mapLabel = useMemo(
+    () => (markers.length ? `Map: ${markers.map((m) => m.label).filter(Boolean).join(", ")}` : "Map"),
+    [markers],
+  );
 
-  const tiles = cam ? mapTiles(cam, w, h, basemap) : [];
+  const tiles = useMemo(() => (cam && withTiles ? mapTiles(cam, w, h, basemap) : []), [cam, withTiles, w, h, basemap]);
+  const backTiles = useMemo(() => {
+    if (!cam || !withTiles) return [];
+    const baseZoom = Math.round(cam.zoom);
+    if (baseZoom <= 0) return [];
+    return mapTiles({ center: cam.center, zoom: cam.zoom }, w, h, basemap, baseZoom - 1, false);
+  }, [cam, withTiles, w, h, basemap]);
+
+  // Pure-pan GPU translation for the route vector & marker layer: at fixed zoom & size, Web Mercator
+  // shifts linearly by (dx, dy) as long as (a) no culled route/marker outside the cached margin can
+  // enter the viewport and (b) no point crosses the ±halfWorld longitude wrap seam. Otherwise re-anchor.
+  type RouteCache = {
+    zoom: number;
+    w: number;
+    h: number;
+    route: typeof route;
+    ring: string;
+    routeColor: string;
+    centerPx: { x: number; y: number };
+    padW: number;
+    padH: number;
+    vw: number;
+    vh: number;
+    safeDx: number;
+    safeDy: number;
+    paths: RoutePathList;
+  };
+  const routeCache = useRef<RouteCache | null>(null);
+  const routeLayer = useMemo(() => {
+    if (!cam || route.length <= 1) return null;
+    const prev = routeCache.current;
+    const worldW = 256 * Math.pow(2, cam.zoom);
+    const halfWorld = worldW * 0.5;
+    const curCenter = project(cam.center, cam.zoom);
+    if (prev && prev.zoom === cam.zoom && prev.w === w && prev.h === h && prev.route === route && prev.ring === ring && prev.routeColor === routeColor) {
+      let dx = prev.centerPx.x - curCenter.x;
+      if (dx > halfWorld) dx -= worldW;
+      else if (dx < -halfWorld) dx += worldW;
+      const dy = prev.centerPx.y - curCenter.y;
+      if (prev.safeDx > 0 && prev.safeDy > 0 && Math.abs(dx) < prev.safeDx && Math.abs(dy) < prev.safeDy) {
+        return { dx, dy, padW: prev.padW, padH: prev.padH, vw: prev.vw, vh: prev.vh, paths: prev.paths };
+      }
+    }
+    // Check longitude distance to the ±halfWorld wrap seam before enabling pan translation reuse.
+    let maxAbsRelX = 0;
+    for (let i = 0; i < route.length; i++) {
+      const pt = project(route[i]!, cam.zoom);
+      let rx = pt.x - curCenter.x;
+      if (rx > halfWorld) rx -= worldW;
+      else if (rx < -halfWorld) rx += worldW;
+      const arx = Math.abs(rx);
+      if (arx > maxAbsRelX) maxAbsRelX = arx;
+    }
+    // Expand the `<vector>` box by (padW, padH) around the viewport so newly revealed route segments
+    // inside the pan window are neither culled by `routePath` nor clipped by the `<vector>` bounds.
+    const wantPadW = Math.max(Math.round(w * 0.5), 240);
+    const wantPadH = Math.max(Math.round(h * 0.5), 200);
+    const safeDx = Math.min(wantPadW - 16, halfWorld - maxAbsRelX - 16);
+    const safeDy = wantPadH - 16;
+    const reusable = safeDx > 0 && safeDy > 0;
+    const padW = reusable ? wantPadW : 0;
+    const padH = reusable ? wantPadH : 0;
+    const vw = w + padW * 2;
+    const vh = h + padH * 2;
+    const d = routePath(cam, vw, vh, route);
+    const paths: RoutePathList = [
+      { d, stroke: ring, strokeWidth: 7, cap: "round" as const, opacity: 0.9 },
+      { d, stroke: routeColor, strokeWidth: 4, cap: "round" as const },
+    ];
+    routeCache.current = {
+      zoom: cam.zoom,
+      w,
+      h,
+      route,
+      ring,
+      routeColor,
+      centerPx: curCenter,
+      padW,
+      padH,
+      vw,
+      vh,
+      safeDx: reusable ? safeDx : 0,
+      safeDy: reusable ? safeDy : 0,
+      paths,
+    };
+    return { dx: 0, dy: 0, padW, padH, vw, vh, paths };
+  }, [cam, w, h, route, ring, routeColor]);
+
+  type MarkerCache = {
+    zoom: number;
+    w: number;
+    h: number;
+    markers: typeof markers;
+    rawMarkers: unknown;
+    selected: unknown;
+    paint: Paint;
+    accent: string;
+    centerPx: { x: number; y: number };
+    safeDx: number;
+    safeDy: number;
+    items: PlacedMarker[];
+  };
+  const markerCache = useRef<MarkerCache | null>(null);
+  const markerLayer = useMemo(() => {
+    if (!cam || markers.length === 0) return null;
+    const prev = markerCache.current;
+    const worldW = 256 * Math.pow(2, cam.zoom);
+    const halfWorld = worldW * 0.5;
+    const curCenter = project(cam.center, cam.zoom);
+    if (
+      prev &&
+      prev.zoom === cam.zoom &&
+      prev.w === w &&
+      prev.h === h &&
+      prev.markers === markers &&
+      prev.rawMarkers === p.markers &&
+      prev.selected === selected &&
+      prev.paint === paint &&
+      prev.accent === accent
+    ) {
+      let dx = prev.centerPx.x - curCenter.x;
+      if (dx > halfWorld) dx -= worldW;
+      else if (dx < -halfWorld) dx += worldW;
+      const dy = prev.centerPx.y - curCenter.y;
+      if (prev.safeDx > 0 && prev.safeDy > 0 && Math.abs(dx) < prev.safeDx && Math.abs(dy) < prev.safeDy) {
+        return { dx, dy, items: prev.items };
+      }
+    }
+    const padX = Math.min(Math.max(w * 0.5, 240), Math.max(80, halfWorld - w * 0.5 - 16));
+    const padY = Math.max(h * 0.5, 200);
+    const items: PlacedMarker[] = [];
+    const rawArr = Array.isArray(p.markers) ? p.markers : null;
+    let maxAbsRelX = 0;
+    let hasCulled = false;
+    for (let i = 0; i < markers.length; i++) {
+      const m = markers[i]!;
+      const mp = project(m, cam.zoom);
+      let rx = mp.x - curCenter.x;
+      if (rx > halfWorld) rx -= worldW;
+      else if (rx < -halfWorld) rx += worldW;
+      const arx = Math.abs(rx);
+      if (arx > maxAbsRelX) maxAbsRelX = arx;
+      const atX = w * 0.5 + rx;
+      const atY = h * 0.5 + (mp.y - curCenter.y);
+      if (atX < -padX || atY < -padY || atX > w + padX || atY > h + padY) {
+        hasCulled = true;
+        continue;
+      }
+      const chosen = selected !== undefined && selected !== null && (rawArr ? (rawArr[m.index] as { id?: unknown } | undefined)?.id === selected : false);
+      const color = paint(m.color) ?? accent;
+      const icon = m.icon ? iconNamed(m.icon) : null;
+      const size = icon ? (chosen ? 30 : 24) : chosen ? 18 : 14;
+      const showLabel = !!m.label && (chosen || markers.length <= LABELS_UP_TO);
+      items.push({ index: m.index, left: atX - size / 2, top: atY - size / 2, size, chosen, color, icon, label: m.label, showLabel });
+    }
+    const cullSafeX = hasCulled ? padX - 88 : Infinity;
+    const cullSafeY = hasCulled ? padY - 48 : Infinity;
+    const safeDx = Math.min(cullSafeX, halfWorld - maxAbsRelX - 16);
+    const safeDy = cullSafeY;
+    markerCache.current = { zoom: cam.zoom, w, h, markers, rawMarkers: p.markers, selected, paint, accent, centerPx: curCenter, safeDx, safeDy, items };
+    return { dx: 0, dy: 0, items };
+  }, [cam, w, h, markers, p.markers, selected, paint, accent]);
+
   const body = cam ? (
     <>
       {/* The tile zoom below the one shown, under it: what the map last drew stays while new tiles load. */}
-      {mapTiles({ center: cam.center, zoom: cam.zoom }, w, h, basemap, Math.max(0, Math.round(cam.zoom) - 1), false).map((tile) => (
+      {backTiles.map((tile) => (
         <image key={`b${tile.key}`} src={tile.url} fit="stretch" absolute={{ left: tile.left, top: tile.top }} w={tile.size + 0.5} h={tile.size + 0.5} inert />
       ))}
       {tiles.map((tile) => (
@@ -136,78 +381,48 @@ export function ViewMap({ id, p, paint, fire }: { id: string; p: Record<string, 
       {/* Labels after every base tile, so a neighbour's base never covers a name that crosses into it. */}
       {tiles.map((tile) => (tile.labels ? <image key={`l${tile.key}`} src={tile.labels} fit="stretch" absolute={{ left: tile.left, top: tile.top }} w={tile.size} h={tile.size} inert /> : null))}
       <surface id={`${id}-input`} absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} touch="none" cursor={drag.current?.moved ? "grabbing" : "grab"} onPointer={onPointer} {...(engaged ? { onWheel } : {})} />
-      {route.length > 1 ? (
-        <vector
-          absolute={{ left: 0, top: 0 }}
-          w={w}
-          h={h}
-          viewBox={[w, h]}
-          inert
-          paths={(() => {
-            const d = routePath(cam, w, h, route);
-            return [
-              { d, stroke: ring, strokeWidth: 7, cap: "round" as const, opacity: 0.9 },
-              { d, stroke: routeColor, strokeWidth: 4, cap: "round" as const },
-            ];
-          })()}
-        />
+      {routeLayer ? (
+        <box absolute={{ left: routeLayer.dx - routeLayer.padW, top: routeLayer.dy - routeLayer.padH }} w={routeLayer.vw} h={routeLayer.vh} inert>
+          <MapRouteVector w={routeLayer.vw} h={routeLayer.vh} paths={routeLayer.paths} />
+        </box>
       ) : null}
       {you
         ? (() => {
             const at = mapPoint(cam, w, h, you);
             return (
-              <box absolute={{ left: at.x - 14, top: at.y - 14 }} w={28} h={28} radius={14} fill={mix("#2f80ed", 22, "transparent")} center inert>
-                <box w={14} h={14} radius={7} fill="#2f80ed" border={ring} borderWidth={2.5} shadows={t.shadow.sm} />
+              <box absolute={{ left: at.x - 14, top: at.y - 14 }} w={28} h={28} radius={radii.full} fill={mapColors.youHalo} center inert>
+                <box w={14} h={14} radius={radii.full} fill={accent} border={ring} borderWidth={2.5} shadows={t.shadow.sm} />
               </box>
             );
           })()
         : null}
-      {markers.map((m) => {
-        const at = mapPoint(cam, w, h, m);
-        if (at.x < -80 || at.y < -40 || at.x > w + 80 || at.y > h + 40) return null;
-        const chosen = selected !== undefined && selected !== null && (Array.isArray(p.markers) ? (p.markers[m.index] as { id?: unknown } | undefined)?.id === selected : false);
-        const color = paint(m.color) ?? accent;
-        const icon = m.icon ? iconNamed(m.icon) : null;
-        const size = icon ? (chosen ? 30 : 24) : chosen ? 18 : 14;
-        const showLabel = !!m.label && (chosen || markers.length <= LABELS_UP_TO);
-        return (
-          <row
-            key={`m${m.index}`}
-            id={`${id}-m${m.index}`}
-            absolute={{ left: at.x - size / 2, top: at.y - size / 2 }}
-            gap={6}
-            align="center"
-            raise={chosen ? 2 : 1}
-            {...(markerPress ? { onPress: () => markerPress(m.index), cursor: "pointer" as const } : {})}
-            {...(m.label && !showLabel ? { title: m.label } : {})}
-          >
-            <box w={size} h={size} radius={size / 2} fill={color} border={ring} borderWidth={2} shadows={t.shadow.sm} center>
-              {icon ? <Icon icon={icon} size={size * 0.55} color="#ffffff" /> : null}
-            </box>
-            {showLabel ? (
-              <col px={6} py={2} radius={6} fill={mix(t.c.background, 88, "transparent")} shadows={t.shadow.sm}>
-                <text {...LABEL} weight={chosen ? 600 : 500} color={t.c.foreground} nowrap>
-                  {m.label}
-                </text>
-              </col>
-            ) : null}
-          </row>
-        );
-      })}
-      <col absolute={{ right: 8, top: 8 }} raise={3} radius={8} fill={mix(t.c.background, 92, "transparent")} border={t.c.border} shadows={t.shadow.sm} clip={8}>
-        <box id={`${id}-zoom-in`} w={28} h={28} center cursor="pointer" hoverFill={mix(t.c.foreground, 6, "transparent")} role="button" label="Zoom in" onPress={() => zoomBy(1)}>
+      {markerLayer ? (
+        <box absolute={{ left: markerLayer.dx, top: markerLayer.dy }} w={0} h={0}>
+          <MapMarkersLayer
+            id={id}
+            items={markerLayer.items}
+            ring={ring}
+            labelFill={mapColors.labelFill}
+            foreground={t.c.foreground}
+            shadowSm={t.shadow.sm}
+            markerPress={markerPress}
+          />
+        </box>
+      ) : null}
+      <col absolute={{ right: 8, top: 8 }} raise={3} radius={radii.md} fill={mapColors.ctrlFill} border={t.c.border} shadows={t.shadow.sm} clip={radii.md}>
+        <box id={`${id}-zoom-in`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label="Zoom in" onPress={() => zoomBy(1)}>
           <Icon icon={Icons.stella.Plus} size={14} color={t.c.foreground} />
         </box>
         <box h={1} w={28} fill={t.c.border} />
-        <box id={`${id}-zoom-out`} w={28} h={28} center cursor="pointer" hoverFill={mix(t.c.foreground, 6, "transparent")} role="button" label="Zoom out" onPress={() => zoomBy(-1)}>
+        <box id={`${id}-zoom-out`} w={28} h={28} center cursor="pointer" hoverFill={mapColors.ctrlHover} role="button" label="Zoom out" onPress={() => zoomBy(-1)}>
           <Icon icon={Icons.stella.Minus} size={14} color={t.c.foreground} />
         </box>
       </col>
-      <col absolute={{ right: 0, bottom: 0 }} raise={3} px={5} py={1} corners={[4, 0, 0, 0]} fill={mix(t.c.background, 70, "transparent")} inert>
-        <text size={9} lineHeight={12} color={t.c.textWeak} nowrap>
+      {withTiles ? <col absolute={{ right: 0, bottom: 0 }} raise={3} px={5} py={1} corners={[4, 0, 0, 0]} fill={mapColors.attrFill} inert>
+        <text size={fontSize["2xs"]} lineHeight={12} color={t.c.textWeak} nowrap>
           {MAP_ATTRIBUTION}
         </text>
-      </col>
+      </col> : null}
       {/* The hairline over the tiles (a border under them would be covered). */}
       <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={3} radius={r} border={t.c.border} borderWidth={1} inert />
     </>
@@ -222,7 +437,7 @@ export function ViewMap({ id, p, paint, fire }: { id: string; p: Record<string, 
       clip={r}
       fill={mapPaper(basemap)}
       role="img"
-      label={markers.length ? `Map: ${markers.map((m) => m.label).filter(Boolean).join(", ")}` : "Map"}
+      label={mapLabel}
       onSize={(s: { w: number; h: number }) => {
         setW(s.w);
         setH(s.h);

@@ -1,5 +1,5 @@
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
-import { loadDeviceExecutionContext, loadEmailAccess, loadMediaAccess } from "./execution-context.js";
+import { loadDeviceExecutionContext, loadEmailAccess, loadEmoteAccess, loadMediaAccess } from "./execution-context.js";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
 import { createCloudTranscriptWriter } from "./cloud-transcript-write.js";
 import { createRuntimeLogger } from "../debug.js";
@@ -59,10 +59,14 @@ import {
   createLinkedFilePublisher,
 } from "../device-files/linked-file-publisher.js";
 import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import { readLocalOwnerEndpoint } from "../local-owner-endpoint.js";
 
 const AGENT_MESSAGE_TIMEOUT_MS = 15_000;
 const AGENT_SPAWN_TIMEOUT_MS = 30_000;
+
+/** An unanswered request may still have been carried out, which callers must tell from one never sent. */
+const cloudTimeout = (message: string) => new BackendRequestError({ code: "UNAVAILABLE", message, retryable: true, reason: "timeout" });
 
 export const createRunnerContext = ({
   deviceId,
@@ -257,10 +261,7 @@ export const createRunnerContext = ({
         controlRequestId: sanitized.slice(0, 128),
       }))(),
       AGENT_MESSAGE_TIMEOUT_MS,
-      () =>
-        new Error(
-          "Stella's cloud did not answer, so the stop may not have reached the agent. Check agent_status, then try again.",
-        ),
+      () => cloudTimeout("Stella's cloud did not answer, so the stop may not have reached the agent. Check agent_status, then try again."),
     );
   };
 
@@ -323,10 +324,7 @@ export const createRunnerContext = ({
           ...(workspace ? { workspace } : {}),
         }))(),
         AGENT_SPAWN_TIMEOUT_MS,
-        () =>
-          new Error(
-            "Stella's cloud did not accept the agent within 30s. Check the running agents before retrying so the same work does not start twice.",
-          ),
+        () => cloudTimeout("Stella's cloud did not accept the agent within 30s. Check the running agents before retrying so the same work does not start twice."),
       );
       return {
         threadId: started.threadId,
@@ -355,10 +353,7 @@ export const createRunnerContext = ({
           ...(parentThreadId ? { parentThreadId } : {}),
         }))(),
         AGENT_SPAWN_TIMEOUT_MS,
-        () =>
-          new Error(
-            "Stella's cloud did not accept the agent within 30s. Check the running agents before retrying so the same work does not start twice.",
-          ),
+        () => cloudTimeout("Stella's cloud did not accept the agent within 30s. Check the running agents before retrying so the same work does not start twice."),
       );
       return { threadId: started.threadId, waitingForDevice: started.waitingForDevice === true };
     },
@@ -377,7 +372,7 @@ export const createRunnerContext = ({
           ...(model ? { model } : {}),
         }))(),
         AGENT_MESSAGE_TIMEOUT_MS,
-        () => new Error("Stella's cloud did not answer, so the message may not have been delivered."),
+        () => cloudTimeout("Stella's cloud did not answer, so the message may not have been delivered."),
       );
       return readAgentMessageDelivery(delivery).outcome === "steered" ? "steered" : "resumed";
     },
@@ -471,9 +466,10 @@ export const createRunnerContext = ({
     linkedFilePublisher,
     loadExecutionContext: async () => {
       const authToken = context.state.authToken;
+      const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
       return loadDeviceExecutionContext({
         deviceId,
-        baseUrl: authToken ? await cloudRealtimeBaseUrl() : null,
+        baseUrl,
         authToken,
         client: authToken ? context.backend.client() : null,
         loadMedia: () =>
@@ -483,6 +479,7 @@ export const createRunnerContext = ({
             client: context.backend.client(),
           }),
         loadEmail: () => loadEmailAccess(authToken ? context.backend.client() : null),
+        loadEmotes: () => loadEmoteAccess(authToken ? context.backend.client() : null, baseUrl),
       });
     },
     paths: {
@@ -509,6 +506,9 @@ export const createRunnerContext = ({
     watchShellExit: toolHost.watchShellExit,
     claimShellExit: toolHost.claimShellExit,
     releaseShellExit: toolHost.releaseShellExit,
+    watchShellIdle: toolHost.watchShellIdle,
+    readRunningShell: toolHost.readRunningShell,
+    ackShellExit: toolHost.ackShellExit,
     getThreadStatus: async (agentId: string, conversationId: string) =>
       (await context.state.backgroundExitTarget?.status(agentId, conversationId)) ??
       "canceled",

@@ -45,9 +45,10 @@ import {
   type SlackWorkspaceUpdate,
   type SlackWorkspacesResponse,
 } from "@stella/contracts/slack-workspace";
-import { openSignInDialog } from "@/components/auth/sign-in-dialog";
+import { openSignInDialog } from "@/components/auth/sign-in-dialog-events";
 import { authClient } from "@/lib/auth-client";
 import { isBackendConfigured } from "@/lib/backend-url";
+import { useAuthKey } from "@/lib/desktop-bridge-auth";
 import {
   addSlackRepo,
   connectGithub,
@@ -62,8 +63,24 @@ import {
   updateSlackRepo,
   updateSlackWorkspace,
 } from "./crew-api";
-import { readMockMode, type SlackMockMode } from "./crew-mock";
+import type { SlackMockMode } from "./crew-mock";
 import s from "./crew.module.css";
+
+const DEV_CREW_MOCK_MODES: readonly SlackMockMode[] = [
+  "empty",
+  "connected",
+  "unavailable",
+  "github",
+  "revoked",
+  "reconnect",
+  "legacy",
+];
+
+const readDevCrewMockMode = (): SlackMockMode | null => {
+  if (process.env.NODE_ENV !== "development" || typeof window === "undefined") return null;
+  const mode = new URL(window.location.href).searchParams.get("mock");
+  return (DEV_CREW_MOCK_MODES as readonly (string | null)[]).includes(mode) ? (mode as SlackMockMode) : null;
+};
 
 
 const EFFORT_LABELS: Record<ReasoningEffortLevel, string> = {
@@ -126,7 +143,7 @@ const readBoot = (): Boot => {
     const teamId = params.get("team");
     const claim = params.get(SLACK_INSTALL_CLAIM_PARAM);
     bootSnapshot = {
-      mock: readMockMode(),
+      mock: readDevCrewMockMode(),
       result: isInstallResult(raw) ? raw : null,
       claim: raw === "installed" && teamId && claim ? { teamId, claim } : null,
       github: teamId && (code || error) ? { teamId, code, error } : null,
@@ -140,6 +157,7 @@ const subscribeNever = () => () => {};
 
 export function CrewClient() {
   const boot = useSyncExternalStore(subscribeNever, readBoot, () => null);
+  const authKey = useAuthKey();
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -149,7 +167,9 @@ export function CrewClient() {
   }, []);
 
   if (boot === null) return <Loading />;
-  if (boot.mock) return <Account installResult={boot.result} installClaim={boot.claim} githubReturn={boot.github} />;
+  if (process.env.NODE_ENV === "development" && boot.mock) {
+    return <Account installResult={boot.result} installClaim={boot.claim} githubReturn={boot.github} />;
+  }
   if (!isBackendConfigured()) {
     return (
       <Shell>
@@ -157,7 +177,15 @@ export function CrewClient() {
       </Shell>
     );
   }
-  return <SessionGate installResult={boot.result} installClaim={boot.claim} githubReturn={boot.github} />;
+  if (authKey < 0) return <SignedOut installResult={boot.result} />;
+  return (
+    <SessionGate
+      key={authKey}
+      installResult={boot.result}
+      installClaim={boot.claim}
+      githubReturn={boot.github}
+    />
+  );
 }
 
 function Shell({ action, children }: { action?: React.ReactNode; children: React.ReactNode }) {

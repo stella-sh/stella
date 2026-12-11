@@ -13,7 +13,7 @@ import { createExecCommandTool } from "./exec-command.js";
 import { grepTool } from "./grep.js";
 import { createHtmlTool } from "./html.js";
 import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKindSetter, cloudSessionViewLookup, cloudSessionViewPublisher, createViewTool, hostRendersViews } from "./view.js";
-import { cloudSessionActivityWriter, createBoardTool, createStepsTool } from "./activity.js";
+import { cloudSessionActivityWriter, createStepsTool } from "./activity.js";
 import { createDriveTool } from "./drive.js";
 import { createDriveTransferTools } from "./drive-transfer.js";
 import { createImageGenTool } from "./image-gen.js";
@@ -41,7 +41,9 @@ import type { NodeReplKernelRegistry } from "../../computer-use/kernel.js";
 export type BuildBuiltinToolsContext = ToolHostOptions & {
   stellaDataDir: string;
   shellState: ShellState;
-  nodeReplRegistry: NodeReplKernelRegistry;
+  nodeReplRegistry:
+    | NodeReplKernelRegistry
+    | (() => Promise<NodeReplKernelRegistry>);
   executeTool: (
     toolName: string,
     args: Record<string, unknown>,
@@ -79,9 +81,13 @@ export const buildBuiltinTools = (
   tools.push(applyPatchTool);
   tools.push(writeTool);
   tools.push(editTool);
+  const getNodeReplRegistry =
+    typeof options.nodeReplRegistry === "function"
+      ? options.nodeReplRegistry
+      : async () => options.nodeReplRegistry as NodeReplKernelRegistry;
   tools.push(
     createCodeTool({
-      registry: options.nodeReplRegistry,
+      getRegistry: getNodeReplRegistry,
     }),
   );
   tools.push(
@@ -108,8 +114,11 @@ export const buildBuiltinTools = (
       ...(options.revealSecureValueForFill
         ? {
             revealSecureValueForFill: options.revealSecureValueForFill,
-            fillSecureBrowserField: (context, target) =>
-              options.nodeReplRegistry.fillSecureBrowserField(context, target),
+            fillSecureBrowserField: async (context, target) =>
+              (await getNodeReplRegistry()).fillSecureBrowserField(
+                context,
+                target,
+              ),
           }
         : {}),
     }),
@@ -140,6 +149,7 @@ export const buildBuiltinTools = (
         ...(setData ? { setData } : {}),
         ...(lookup ? { lookup } : {}),
         ...(options.viewConversationId ? { conversationId: options.viewConversationId } : {}),
+        ...(options.shootView ? { shoot: options.shootView } : {}),
         ...(ownerAuth
           ? {
               index: cloudSessionViewIndexer(ownerAuth),
@@ -158,14 +168,13 @@ export const buildBuiltinTools = (
       }),
     );
   }
-  // A task's step checklist and the orchestrator's board live in the account, so every device shows
-  // them; with no one signed in, in this computer's own store, which its UI reads.
+  // A task's step checklist lives in the account, so every device shows it; with no one signed in,
+  // in this computer's own store, which its UI reads.
   const activityAuth = options.getOwnerBackendAuth ?? options.getCloudBackendAuth;
   const activityWriter =
     options.activityWriter ?? (activityAuth ? cloudSessionActivityWriter(activityAuth) : undefined);
   if (activityWriter) {
     tools.push(createStepsTool(activityWriter));
-    tools.push(createBoardTool(activityWriter));
   }
   tools.push(
     createMapTool({
@@ -218,6 +227,8 @@ export const buildBuiltinTools = (
   tools.push(
     createDriveTool({
       ...(driveAuth ? { getCloudBackendAuth: driveAuth } : {}),
+      // A cloud task's sandbox has no sign-in: its turn broker answers for the account.
+      ...(options.driveBackend ? { backend: options.driveBackend } : {}),
     }),
   );
 

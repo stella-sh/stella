@@ -53,6 +53,7 @@ export {
   type BrowserProtocolAction,
   type BrowserSessionAction,
 } from "./protocol.js";
+import { bunExecutable } from "../shared/bun-executable.js";
 
 const DEFAULT_BROWSER_CHAIN_WAIT_TIMEOUT_MS = 10_000;
 const BROWSER_CHAIN_STEP_BUDGET_MS = 1_000;
@@ -212,7 +213,10 @@ export interface BrowserSessionClient {
   resolveDefaultBackend?(): Promise<Readonly<{ backend: BrowserBackend }>>;
   beginTurn?(turnId: string): void;
   endTurn?(turnId: string, behavior: BrowserTurnEndBehavior): Promise<void>;
-  retireTabs?(backends: readonly BrowserBackend[]): Promise<readonly BrowserBackend[]>;
+  retireTabs?(
+    backends: readonly BrowserBackend[],
+    idleEpoch: number,
+  ): Promise<readonly BrowserBackend[]>;
   dispose(): Promise<void>;
 }
 
@@ -1284,16 +1288,29 @@ export class BrowserSession implements BrowserSessionClient {
 
   async retireTabs(
     backends: readonly BrowserBackend[],
+    idleEpoch: number,
   ): Promise<readonly BrowserBackend[]> {
     if (this.disposed) return [];
     return await this.enqueue(async () => {
-      const turn = this.activeTurn ?? this.createTurnLease(randomUUID());
+      // A background sweep never borrows a live turn's lease: a task that started or used its tabs since the sweep
+      // picked it keeps them. A finished task's session still holds the turn its last browser call began (nothing
+      // ends it when the run ends, and its kernel lives on for hours), so with the task-tabs ledger the ledger
+      // alone says whether the task is idle; that leftover turn is then dropped and the task's next browser call
+      // begins a fresh one.
+      const idle = () =>
+        this.taskTabs
+          ? this.taskTabs.idleSince(this.sessionId, idleEpoch)
+          : !this.activeTurn;
+      if (!idle()) return [];
       const targets = [...new Set([...this.activeTurnBackends, ...backends])];
+      this.activeTurn = undefined;
+      const turn = this.createTurnLease(randomUUID());
       const retired: BrowserBackend[] = [];
       try {
         for (const backend of targets) {
+          if (!idle()) break;
           try {
-            if (await this.retireTabsOnBackend(turn, backend)) {
+            if (await this.retireTabsOnBackend(turn, backend, idle)) {
               retired.push(backend);
             }
           } catch {}
@@ -1311,17 +1328,18 @@ export class BrowserSession implements BrowserSessionClient {
           ).catch(() => undefined);
         }
       } finally {
-        if (this.activeTurn === turn) this.activeTurn = undefined;
-        this.activeTurnBackends.clear();
-        this.resetOwnerBinding();
-        if (this.socket) {
-          this.invalidateSocket(
-            this.socket,
-            new BrowserTransportError(
-              "connection_closed",
-              "Browser tabs retired.",
-            ),
-          );
+        if (!this.activeTurn) {
+          this.activeTurnBackends.clear();
+          this.resetOwnerBinding();
+          if (this.socket) {
+            this.invalidateSocket(
+              this.socket,
+              new BrowserTransportError(
+                "connection_closed",
+                "Browser tabs retired.",
+              ),
+            );
+          }
         }
       }
       return retired;
@@ -1335,9 +1353,15 @@ export class BrowserSession implements BrowserSessionClient {
       ownerLeaseIssuedAt: number;
     }>,
     backend: BrowserBackend,
+    idle: () => boolean,
   ): Promise<boolean> {
     if (backend === "in-app" && !this.usedInApp) {
-      this.taskTabs?.retired(this.sessionId, backend);
+      this.taskTabs?.retired(
+        this.sessionId,
+        backend,
+        undefined,
+        this.taskTabs.handedOff(this.sessionId, backend),
+      );
       return true;
     }
     const deadline = performance.now() + BROWSER_TAB_RETIRE_TIMEOUT_MS;
@@ -1395,14 +1419,22 @@ export class BrowserSession implements BrowserSessionClient {
           (report !== undefined && reportMentionsTab(report, tab)),
       )
       .map((tab) => ({ tabId: tab.tabId, status: "handoff" }));
+    if (!idle()) return false;
     const finalized = await send("finalize_tabs", {
       keep,
       preserveMarked: true,
     });
+    const finalizedData = finalized.data as
+      | { closedTabIds?: unknown; releasedTabIds?: unknown }
+      | undefined;
     const closedTabIds = new Set(
-      ((finalized.data as { closedTabIds?: unknown } | undefined)
-        ?.closedTabIds as number[] | undefined) ?? [],
+      (finalizedData?.closedTabIds as number[] | undefined) ?? [],
     );
+    const releasedTabIds = Array.isArray(finalizedData?.releasedTabIds)
+      ? finalizedData.releasedTabIds.filter((tabId): tabId is number =>
+          Number.isInteger(tabId),
+        )
+      : keep.map((entry) => entry.tabId);
     const closed = open.filter(
       (tab) =>
         closedTabIds.has(tab.tabId) &&
@@ -1427,6 +1459,7 @@ export class BrowserSession implements BrowserSessionClient {
             closedAt: Date.now(),
           }
         : undefined,
+      releasedTabIds,
     );
     return true;
   }
@@ -1464,13 +1497,27 @@ export class BrowserSession implements BrowserSessionClient {
     let reopened = 0;
     try {
       const listed = await send("tab_list");
-      const open = (listed.data as { tabs?: unknown[] } | undefined)?.tabs;
-      if (Array.isArray(open) && open.length > 0) return;
+      // Tabs handed to the user can still be listed for this task (Stella's own browser adopts them again); they
+      // aren't the task's open work.
+      const handedOff = new Set(this.taskTabs.handedOff(this.sessionId, backend));
+      const open = (
+        (listed.data as { tabs?: Array<{ tabId?: unknown }> } | undefined)?.tabs ?? []
+      ).filter((tab) => !(typeof tab.tabId === "number" && handedOff.has(tab.tabId)));
+      if (open.length > 0) return;
+      const reopenedTabIds: Array<number | undefined> = [];
       for (const tab of remembered.tabs) {
-        await send("tab_new", { url: tab.url });
+        const created = await send("tab_new", { url: tab.url });
+        const tabId = (created.data as { tabId?: unknown } | undefined)?.tabId;
+        reopenedTabIds.push(typeof tabId === "number" ? tabId : undefined);
         reopened += 1;
       }
-      await send("tab_switch", { index: remembered.activeIndex });
+      const activeTabId = reopenedTabIds[remembered.activeIndex];
+      await send(
+        "tab_switch",
+        activeTabId !== undefined
+          ? { tabId: activeTabId }
+          : { index: handedOff.size + remembered.activeIndex },
+      );
     } catch {
       if (reopened === 0) {
         this.taskTabs.putBack(this.sessionId, backend, remembered);
@@ -2448,7 +2495,7 @@ export class BrowserSession implements BrowserSessionClient {
       );
     }
     await this.runner({
-      command: shim ? process.execPath : config.binaryPath,
+      command: shim ? bunExecutable() : config.binaryPath,
       args: [
         ...(shim ? [config.binaryPath] : []),
         "service",

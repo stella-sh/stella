@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useEffect, useState } from "react";
 import { isBackendConfigured } from "@/lib/backend-url";
+import { useAuthKey } from "@/lib/desktop-bridge-auth";
 import { SignInButton } from "./sign-in-button";
 
 const SiteHeaderAccountInner = lazy(() =>
@@ -11,24 +12,27 @@ const SiteHeaderAccountInner = lazy(() =>
 );
 
 export function SiteHeaderAccount() {
-  const [loadSession, setLoadSession] = useState(false);
+  const authKey = useAuthKey();
+  const hasAuth = authKey >= 0;
+  const [idleReady, setIdleReady] = useState(false);
 
   useEffect(() => {
+    if (!hasAuth || idleReady) return;
     const requestIdle = window.requestIdleCallback;
     if (requestIdle) {
-      const id = requestIdle(() => setLoadSession(true), { timeout: 1500 });
+      const id = requestIdle(() => setIdleReady(true), { timeout: 1500 });
       return () => window.cancelIdleCallback(id);
     }
-    const id = window.setTimeout(() => setLoadSession(true), 1);
+    const id = window.setTimeout(() => setIdleReady(true), 1);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [hasAuth, idleReady]);
 
   if (!isBackendConfigured()) {
     return null;
   }
-  return loadSession ? (
+  return hasAuth && idleReady ? (
     <Suspense fallback={<SignInButton />}>
-      <SiteHeaderAccountInner />
+      <SiteHeaderAccountInner key={authKey} />
     </Suspense>
   ) : (
     <SignInButton />

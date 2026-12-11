@@ -33,7 +33,13 @@ export type OwnerHost = {
     ownerGeneration: string;
     messageId: string;
     text: string;
-  }): Promise<boolean>;
+    /** The attempt the message is offered to: a container running any other refuses it. */
+    expected?: { turnId: string; attemptGeneration: number };
+  }): Promise<null | {
+    attemptGeneration: number;
+    /** It reached a container's attempt inbox, not the model: delivered only on that attempt's receipt. */
+    awaitsAdmission: boolean;
+  }>;
   steerDeviceAgentTurn(input: {
     dispatchId: string;
     messageId: string;
@@ -53,10 +59,13 @@ export type OwnerHost = {
         ok: false;
         code: import("@stella/contracts/turn-plane/device-requests").DeviceRequestErrorCode;
         message: string;
+        /** Refused before it reached the computer: nothing of it started there. */
+        notSent?: true;
       }
   >;
   stopLocalAgent(input: LocalAgentStop): Promise<{
     outcome: import("@stella/contracts/turn-plane/placement").AgentStopDeviceOutcome | "unreachable" | "timeout";
+    receipt?: import("@stella/contracts/turn-plane/placement").AgentStopDeviceReceipt;
   }>;
   controlHarnessAgent(input: HarnessAgentControl): Promise<{
     outcome: "steered" | "resumed" | "stopped" | "not_running" | "not_found";
@@ -110,6 +119,13 @@ export type OwnerHost = {
     noteId: string;
     text: string;
   }): Promise<void>;
+  /** The conversation's turns between `since` and `until` that the user didn't start, and how many of them posted something the user sees. */
+  conversationBackgroundTurns(input: {
+    conversationId: string;
+    ownerGeneration: string;
+    since: number;
+    until: number;
+  }): Promise<{ background: number; posted: number }>;
   startAgentMessageTurn(input: {
     ownerGeneration: string;
     conversationId: string;
@@ -233,6 +249,8 @@ export type OwnerContext = {
   host: OwnerHost;
   caller: OwnerCaller | null;
   crew?: OwnerCrewScope;
+  /** What the calling HTTP client said it understands; absent for internal callers. See `requireClientCapability`. */
+  client?: import("./writer-floor.js").OwnerClient;
   db: OwnerDb;
   jobs: OwnerJobs;
   env: Cloudflare.Env;
@@ -282,8 +300,26 @@ export type PublicCallDef<K extends CallName> = {
 
 export type CallDef<K extends CallName> = OwnerCallDef<K> | GlobalCallDef<K> | PublicCallDef<K>;
 
+export type ViewScope = { table: string; key: string };
+
 export type ViewDef<K extends ViewName> = {
   parse: Parser<ViewArgs<K>>;
+  /** For a view whose value is a list of rows: the field naming each row, so changes go out as patches. */
+  key?: string;
+  /**
+   * Complete set of SQLite tables this view may read, used on a cold wake (before the view has run
+   * in this isolate) to avoid re-evaluating unrelated views. `trackingReader` still records every
+   * table read at runtime and replaces this set once evaluated.
+   */
+  tables?: readonly string[];
+  /** True when the view's output depends on wall clock (`ctx.now`) and must refresh on clock ticks. */
+  clock?: boolean;
+  /**
+   * Optional fine-grained invalidation scopes for tables that support scoped writes: when a flush
+   * knows the exact scope keys written for a table, a view whose scope keys do not intersect can be
+   * skipped safely. Any unscoped write to that table falls back to invalidating all views on it.
+   */
+  scopes?: (args: ViewArgs<K>) => readonly ViewScope[];
   read: (ctx: OwnerViewContext, args: ViewArgs<K>) => ViewResult<K>;
 };
 

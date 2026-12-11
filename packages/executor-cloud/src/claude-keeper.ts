@@ -2,15 +2,28 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { chmod, readdir, rm, stat, writeFile } from "node:fs/promises";
 import net from "node:net";
 import path from "node:path";
-import { Effect } from "effect";
-import { forkAbortTimer, runToolEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import {
   CLAUDE_KEEPER_IDLE_MS,
+  CLAUDE_KEEPER_PREWARM_IDLE_MS,
   type ClaudeKeeperEvent,
   type ClaudeKeeperFreshReason,
   type ClaudeKeeperRequest,
   type ClaudeKeeperState,
 } from "./claude-keeper-protocol.js";
+
+const sleepMs = (ms: number): Promise<void> =>
+  Effect.runPromise(Effect.sleep(ms));
+
+const scheduleTimer = (ms: number, onFire: () => void): (() => void) => {
+  const fiber = Effect.runFork(
+    Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(onFire))),
+  );
+  return () => {
+    void Effect.runFork(Fiber.interrupt(fiber));
+  };
+};
 
 const socketPath = process.argv[2];
 if (!socketPath || !path.isAbsolute(socketPath)) {
@@ -68,7 +81,7 @@ const killChild = async (): Promise<Child | undefined> => {
 };
 
 const startChild = async (
-  spec: Extract<ClaudeKeeperRequest, { t: "attach" }>,
+  spec: { key: string; spawn: NonNullable<Extract<ClaudeKeeperRequest, { t: "attach" }>["spawn"]> },
 ): Promise<void> => {
   const processHandle = spawn(spec.spawn.command, spec.spawn.args, {
     cwd: spec.spawn.cwd,
@@ -126,15 +139,23 @@ const startChild = async (
 const sameState = (
   left: ClaudeKeeperState | null,
   right: ClaudeKeeperState | null,
-): boolean =>
-  Boolean(
-    left &&
-      right &&
-      left.mac === right.mac &&
-      left.credentials === right.credentials &&
-      left.files === right.files &&
-      left.folders === right.folders,
+): boolean => {
+  if (!left || !right) return false;
+  if (left.prewarmed) {
+    return Boolean(
+      right.prewarmed &&
+        left.files === right.files &&
+        left.folders === right.folders,
+    );
+  }
+  if (right.prewarmed) return false;
+  return (
+    left.mac === right.mac &&
+    left.credentials === right.credentials &&
+    left.files === right.files &&
+    left.folders === right.folders
   );
+};
 
 const stateDifferences = (
   released: ClaudeKeeperState,
@@ -142,8 +163,13 @@ const stateDifferences = (
 ): string[] => {
   if (!requested) return ["noState"];
   const differs: string[] = [];
-  if (released.mac !== requested.mac) differs.push("mac");
-  if (released.credentials !== requested.credentials) differs.push("credentials");
+  if (Boolean(released.prewarmed) !== Boolean(requested.prewarmed)) {
+    differs.push("prewarmed");
+  }
+  if (!released.prewarmed && !requested.prewarmed) {
+    if (released.mac !== requested.mac) differs.push("mac");
+    if (released.credentials !== requested.credentials) differs.push("credentials");
+  }
   if (released.files !== requested.files) differs.push("files");
   if (released.folders !== requested.folders) differs.push("folders");
   return differs;
@@ -176,16 +202,29 @@ const attach = async (
     fresh = "exited";
   }
   if (current && !current.exited && fresh === "none") {
+    const wasPrewarmed = current.released?.prewarmed === true;
     current.parked = false;
     current.released = null;
     signal(current, "SIGCONT");
-    log("claude_reused", { pid: current.process.pid });
-    send(socket, { t: "attached", reused: true, fresh });
+    log("claude_reused", {
+      pid: current.process.pid,
+      ...(wasPrewarmed ? { prewarmed: true } : {}),
+    });
+    send(socket, {
+      t: "attached",
+      reused: true,
+      fresh,
+      ...(wasPrewarmed ? { prewarmed: true as const } : {}),
+    });
     return;
   }
   await killChild();
   if (attached !== socket) return;
-  await startChild(request);
+  if (!request.spawn) {
+    send(socket, { t: "attached", reused: false, fresh, ...(differs ? { differs } : {}) });
+    return;
+  }
+  await startChild({ key: request.key, spawn: request.spawn });
   send(socket, { t: "attached", reused: false, fresh, ...(differs ? { differs } : {}) });
 };
 
@@ -215,7 +254,7 @@ const park = async (socket: net.Socket, stateRoot: string): Promise<void> => {
   let previous = await fingerprint(stateRoot);
   let stableSince = Date.now();
   while (Date.now() < deadline && Date.now() - stableSince < 150) {
-    await runToolEffect(Effect.sleep(50));
+    await sleepMs(50);
     const next = await fingerprint(stateRoot);
     if (next !== previous) {
       previous = next;
@@ -300,8 +339,12 @@ const server = net.createServer((socket) => {
     const current = child;
     if (!current || current.exited || !current.parked || !current.released) {
       shutdown("executor left mid-turn");
+      return;
     }
-    cancelIdleTimer = forkAbortTimer(CLAUDE_KEEPER_IDLE_MS, () => shutdown("idle"));
+    const idleMs = current.released.prewarmed
+      ? CLAUDE_KEEPER_PREWARM_IDLE_MS
+      : CLAUDE_KEEPER_IDLE_MS;
+    cancelIdleTimer = scheduleTimer(idleMs, () => shutdown("idle"));
   });
 });
 
@@ -315,7 +358,7 @@ await new Promise<void>((resolve, reject) => {
 });
 await chmod(socketPath, 0o600);
 await writeFile(`${socketPath}.pid`, `${process.pid}\n`, { mode: 0o600 });
-cancelIdleTimer = forkAbortTimer(30_000, () => {
+cancelIdleTimer = scheduleTimer(30_000, () => {
   if (!attached) shutdown("never attached");
 });
 log("listening", { pid: process.pid });

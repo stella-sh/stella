@@ -1,4 +1,4 @@
-import { T, tx } from "../kit/compat";
+import { useAppsText } from "./apps-text.styles";
 import { useAppsSection } from "../global/shared/apps-section.styles";
 import { CloudAppPanel } from "./CloudAppPanel";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
@@ -14,10 +14,11 @@ function AppStatus({
   alert?: boolean;
 }) {
   const s = useAppsSection();
+  const x = useAppsText();
   return (
     <col {...s.persistentUserAppStatus} role={alert ? "alert" : "status"}>
-      <T {...tx(s.persistentUserAppStatus)} weight={700}>{title}</T>
-      {detail ? <T {...tx(s.persistentUserAppStatus)}>{detail}</T> : null}
+      <text {...x.appStatusTitle}>{title}</text>
+      {detail ? <text {...x.appStatus}>{detail}</text> : null}
     </col>
   );
 }

@@ -1,8 +1,9 @@
 export { hex, mix, mixOklch, alpha } from "./color";
-export { font, fontSize, layer, lineHeight, look, radius, radiusUnset, space, weight, type TextLook } from "./scale";
+export { fixed } from "./fixed";
+export { APP_TRACKING, font, fontSize, layer, lineHeight, look, radius, radiusUnset, space, weight, type TextLook } from "./scale";
 export { sheet, type BoxHandlers, type Style } from "./sheet";
-export { buildTokens, derive, type Gradient, type Shadow, type Tokens } from "./tokens";
-export { ThemeProvider, ThemeScope, THEME_SPRING, tokensFor, useTokens, UserTheme } from "./ThemeProvider";
+export { buildTokens, derive, GLASS_MATERIAL, type Gradient, type MaterialPrefs, type Shadow, type Tokens } from "./tokens";
+export { AppModeScope, ModeScope, ThemeProvider, ThemeScope, THEME_SPRING, tokensFor, useOwnTokens, useTokens, useWindowDarkMode, UserTheme } from "./ThemeProvider";
 export { ThemeBackdrop } from "./ThemeBackdrop";
 export { loadFonts, FONT_FILES } from "./fonts";
 export { useTheme, useThemeControl } from "@/context/theme-context";

@@ -1,3 +1,5 @@
+import { isTaskSaveKey } from "@stella/contracts/cloud-tool-home";
+
 const TOKEN_PREFIX = "wc1";
 export const WORLD_CAPABILITY_TTL_MS = 30 * 60_000;
 const TOKEN_DOMAIN = "stella.world-attach.v1";
@@ -10,6 +12,8 @@ type WorldCapabilityClaims = {
   g: number;
   e: number;
   n: string;
+  /** The task save this container sees beside the core ("" = the core alone); absent = the whole world. */
+  k?: string;
 };
 
 const base64Url = (bytes: Uint8Array): string => {
@@ -62,6 +66,7 @@ export const issueWorldCapability = async (args: {
   attemptGeneration: number;
   now: number;
   ttlMs: number;
+  view?: string;
 }): Promise<string> => {
   if (
     !WORLD_NAME.test(args.worldName) ||
@@ -70,7 +75,8 @@ export const issueWorldCapability = async (args: {
     args.attemptGeneration < 1 ||
     !Number.isSafeInteger(args.ttlMs) ||
     args.ttlMs < 1 ||
-    args.ttlMs > WORLD_CAPABILITY_TTL_MS
+    args.ttlMs > WORLD_CAPABILITY_TTL_MS ||
+    (args.view !== undefined && !isTaskSaveKey(args.view))
   ) {
     throw new Error("World capability identity is invalid.");
   }
@@ -82,6 +88,7 @@ export const issueWorldCapability = async (args: {
     g: args.attemptGeneration,
     e: args.now + args.ttlMs,
     n: nonce,
+    ...(args.view !== undefined ? { k: args.view } : {}),
   };
   const payload = base64Url(new TextEncoder().encode(JSON.stringify(claims)));
   const signature = await crypto.subtle.sign(
@@ -133,7 +140,8 @@ export const verifyWorldCapability = async (args: {
       ),
     ) as Record<string, unknown>;
     if (
-      Object.keys(value).sort().join(",") !== "e,g,n,t,v,w" ||
+      !["e,g,n,t,v,w", "e,g,k,n,t,v,w"].includes(Object.keys(value).sort().join(",")) ||
+      (value.k !== undefined && (typeof value.k !== "string" || !isTaskSaveKey(value.k))) ||
       value.v !== 1 ||
       value.w !== args.worldName ||
       typeof value.t !== "string" ||
@@ -153,6 +161,7 @@ export const verifyWorldCapability = async (args: {
       g: Number(value.g),
       e: Number(value.e),
       n: value.n,
+      ...(typeof value.k === "string" ? { k: value.k } : {}),
     };
     if (base64Url(new TextEncoder().encode(JSON.stringify(claims))) !== payload)
       return { ok: false };

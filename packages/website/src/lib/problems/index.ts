@@ -79,7 +79,7 @@ export function neighbours(page: ProblemPage, limit = 6): ProblemPage[] {
 
 export const GUIDE_LABEL = "Just ask Stella";
 
-export const FREE_LINE = "Free with the plan you already have.";
+export const FREE_LINE = "Free with the plan you already pay for, or try Stella’s own model first.";
 
 export const PLATFORM_NAMES: Record<Platform, string> = {
   windows: "Windows",

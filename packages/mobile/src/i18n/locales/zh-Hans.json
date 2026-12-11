@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "推理强度",
         "triggerLabel": "模型：{model}",
         "updateFailedTitle": "无法更新模型设置"
+      },
+      "emotes": {
+        "report": "举报表情包",
+        "reportFailed": "无法举报该表情包。",
+        "reported": "已举报 {name}"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "用量",
         "oneTimeNote": "一次性,不会重置",
+        "rolling": "{hours} 小时限额",
+        "weekly": "每周限额",
         "resets": "{date} 重置",
+        "startsNext": "下次使用时开始",
         "credit": "额外额度",
         "outTitle": "你暂时没有可用额度了",
-        "outBody": "你的预算将在 {date} 重置。添加额度或升级即可立即继续。",
+        "outBody": "将于{date}重置。现在添加额度或升级即可继续。",
         "outBodyNoDate": "添加额度或升级即可立即继续。",
         "freeOutTitle": "你的免费额度已用完",
         "freeOutBody": "选择一个套餐或添加额度以继续。",
         "creditTitle": "正在使用额外额度",
         "creditBody": "你的套餐限额在 {date} 前已用完。在此之前,Stella 的工作由额外额度支付。",
         "upgradeTo": "升级到 {plan}",
-        "percentUsed": "已用 {percent}"
+        "percentUsed": "已用 {percent}",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "你已用掉 {hours} 小时限额的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。",
+          "weekly": "你已用掉每周限额的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。",
+          "monthly": "你已用掉本月额度的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。"
+        },
+        "outLimit": {
+          "rolling": "你已用完 {hours} 小时限额",
+          "weekly": "你已用完每周限额",
+          "monthly": "你已用完本月额度"
+        }
       },
       "plan": {
-        "lede": "每个套餐都是同一个 Stella。更高的套餐提供更多用量。",
         "heading": "选择你的套餐",
         "recommended": "推荐",
         "currentPlan": "当前套餐",
@@ -77,9 +96,16 @@
         "noCard": "无需银行卡"
       },
       "includes": {
-        "media": "图片、视频、音乐和 3D",
         "voice": "听写和朗读",
-        "byok": "使用你自己的模型和密钥"
+        "byok": "使用你自己的模型和密钥",
+        "models": "包含 Stella 的模型",
+        "liveVoice": "包含实时语音",
+        "mediaIncluded": "包含图片、视频、音乐和 3D",
+        "cloud": "包含云端，电脑关机时任务也能继续运行",
+        "proUsage": "Plus 的 2.5 倍用量",
+        "maxUsage": "Plus 的 5 倍用量",
+        "manyTasks": "同时运行多个任务",
+        "pooled": "一份预算涵盖一切，可任意搭配。Pro 和 Max 按倍数增加整份预算。"
       },
       "mobile": {
         "usageRow": "本月",
@@ -108,6 +134,10 @@
       "sheetTitle": "添加到聊天",
       "tooManyBody": "每次最多可添加 {count} 个文件。",
       "tooManyTitle": "文件过多"
+    },
+    "heldSend": {
+      "title": "登录即可继续免费使用",
+      "description": "无需任何 AI 订阅。登录后你的消息会立即发送。"
     },
     "turnHold": {
       "signIn": "正在等待你在 {computer} 上登录 {provider}",
@@ -669,6 +699,11 @@
       "connectButton": "连接",
       "connectOwn": "连接你自己的服务器",
       "connectOwnHint": "在自己的 Cloudflare 账户上运行 Stella？把这部手机与它配对。",
+      "entry": "自托管",
+      "pairTitle": "与电脑配对（P2P）",
+      "pairBody": "通过你的网络或直连，直接连接电脑上的 Stella。无需云端账户。",
+      "serverTitle": "自托管服务器",
+      "serverBody": "使用配对码或链接连接你自己的 Stella 服务器。",
       "connecting": "正在连接…",
       "errorAttempts": "此配对码尝试次数过多。请在服务器上生成新的配对码。",
       "errorExpired": "此配对码已过期或已被使用。请在服务器上生成新的配对码。",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "使用{name}背景色",
       "useBackgroundLabel": "使用{name}背景",
       "useThemeLabel": "使用{name}主题",
-      "userAsk": {
-        "ceiling": "最多可以多强",
-        "ceilingSub": "一个问题所能达到的最高级别。",
-        "level": {
-          "alert": "警报",
-          "breakthrough": "强行打断",
-          "chat": "聊天",
-          "notify": "通知"
-        },
-        "quietCeiling": "免打扰时段上限",
-        "quietEnd": "结束",
-        "quietHours": "免打扰时段",
-        "quietHoursSub": "{start} 至 {end}",
-        "quietStart": "开始",
-        "rateLimit": "打断次数",
-        "rateLimitSub": "每小时最多这么多问题。",
-        "rateLimitValue": "{count}/小时",
-        "saveFailed": "保存失败，请重试。",
-        "section": "当 Stella 需要你时",
-        "sound": "声音",
-        "soundSub": "有问题到达时播放声音。",
-        "stepDown": "减少{label}",
-        "stepUp": "增加{label}",
-        "unavailable": "这些设置暂不可用。"
-      },
       "voiceSection": "语音"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "使用和可靠性数据。绝不包含你的消息或文件。",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "在回复中使用已保存的记忆。关闭不会删除它们。",
       "title": "记忆"
     },
+    "askNotifications": {
+      "title": "Stella 需要我时通知我"
+    },
     "reasoningEffort": {
       "high": "高",
       "low": "低",
       "max": "最高",
       "medium": "中",
       "xhigh": "超高"
+    },
+    "tabs": {
+      "ai": "AI 套餐"
     },
     "voiceAgent": {
       "description": "显示语音和通话控件。听写不受影响。",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "添加于 {added}"
+    },
+    "emotes": {
+      "description": "Stella 在消息和回应中使用动态表情包代替表情符号。表情包来自 7TV 和 BetterTTV。",
+      "title": "表情包"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "代理的后续跟进",
     "waiting": "正在等待你的电脑",
     "edit": {
       "title": "编辑"
@@ -1210,6 +1231,9 @@
         "showLess": "收起"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "复制链接"
   },
   "email": {
     "title": "邮件",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "代码不匹配。请检查后，用电脑上的新代码重试。",
       "shortMismatch": "代码不匹配。请检查后重试。",
       "linkNotRunning": "设备连接未运行。",
-      "pairingUnfinished": "配对未完成。"
+      "pairingUnfinished": "配对未完成。",
+      "saveFailed": "无法在此设备上保存。请重试。",
+      "readFailed": "无法读取此设备的配对。请重试。"
     }
   }
 }

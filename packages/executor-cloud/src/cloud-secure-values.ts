@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomInt, randomUUID } from "node:crypto";
 import path from "node:path";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { toolStateEnvironment } from "@stella/contracts/cloud-tool-home";
 import {
   SECRET_REDACTION_MARK,

@@ -1,2 +1,7 @@
 [net]
 git-fetch-with-cli = true
+
+# A clean Windows has no Visual C++ redistributable (VCRUNTIME140.dll), and the launcher installs only
+# stella-engine.exe, so the C runtime is linked into it (build.rs refuses a Windows build without it).
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

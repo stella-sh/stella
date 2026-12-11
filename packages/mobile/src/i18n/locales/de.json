@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Denkaufwand",
         "triggerLabel": "Modell: {model}",
         "updateFailedTitle": "Modelleinstellungen konnten nicht aktualisiert werden"
+      },
+      "emotes": {
+        "report": "Emote melden",
+        "reportFailed": "Das Emote konnte nicht gemeldet werden.",
+        "reported": "{name} gemeldet"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Nutzung",
         "oneTimeNote": "Einmalig, wird nicht zurückgesetzt",
+        "rolling": "{hours}-Stunden-Limit",
+        "weekly": "Wochenlimit",
         "resets": "Wird zurückgesetzt: {date}",
+        "startsNext": "Beginnt mit deiner nächsten Nutzung",
         "credit": "Zusatzguthaben",
         "outTitle": "Dein Nutzungsbudget ist vorerst aufgebraucht",
-        "outBody": "Dein Budget wird zurückgesetzt: {date}. Lade Guthaben auf oder upgrade, um sofort weiterzumachen.",
+        "outBody": "Es wird {date} zurückgesetzt. Füge Guthaben hinzu oder führe ein Upgrade durch, um jetzt weiterzumachen.",
         "outBodyNoDate": "Lade Guthaben auf oder upgrade, um sofort weiterzumachen.",
         "freeOutTitle": "Du hast deine kostenlose Nutzung aufgebraucht",
         "freeOutBody": "Wähle einen Plan oder lade Guthaben auf, um weiterzumachen.",
         "creditTitle": "Läuft mit Zusatzguthaben",
         "creditBody": "Das Limit deines Plans ist bis {date} aufgebraucht. Bis dahin deckt dein Guthaben, was Stella tut.",
         "upgradeTo": "Upgrade auf {plan}",
-        "percentUsed": "{percent} verbraucht"
+        "percentUsed": "{percent} verbraucht",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Du hast {percent} deines {hours}-Stunden-Limits genutzt, daher nutzen neue Chats bis {date} das leichtere Modell.",
+          "weekly": "Du hast {percent} deines Wochenlimits genutzt, daher nutzen neue Chats bis {date} das leichtere Modell.",
+          "monthly": "Du hast {percent} deines Monatskontingents genutzt, daher nutzen neue Chats bis {date} das leichtere Modell."
+        },
+        "outLimit": {
+          "rolling": "Du hast dein {hours}-Stunden-Limit aufgebraucht",
+          "weekly": "Du hast dein Wochenlimit aufgebraucht",
+          "monthly": "Du hast dein Monatskontingent aufgebraucht"
+        }
       },
       "plan": {
-        "lede": "Dieselbe Stella in jedem Plan. Größere Pläne geben dir mehr Nutzung.",
         "heading": "Wähle deinen Plan",
         "recommended": "Empfohlen",
         "currentPlan": "Aktueller Plan",
@@ -78,9 +97,16 @@
         "noCard": "Keine Karte nötig"
       },
       "includes": {
-        "media": "Bild, Video, Musik und 3D",
         "voice": "Diktieren und Vorlesen",
-        "byok": "Eigene Modelle und Schlüssel nutzen"
+        "byok": "Eigene Modelle und Schlüssel nutzen",
+        "models": "Stellas Modelle inklusive",
+        "liveVoice": "Live-Sprachgespräche inklusive",
+        "mediaIncluded": "Bild, Video, Musik und 3D inklusive",
+        "cloud": "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
+        "proUsage": "2,5-fache Nutzung von Plus",
+        "maxUsage": "5-fache Nutzung von Plus",
+        "manyTasks": "Viele Aufgaben gleichzeitig ausführen",
+        "pooled": "Ein Budget für alles, in jeder Mischung. Pro und Max vervielfachen das ganze Budget."
       },
       "mobile": {
         "usageRow": "Diesen Monat",
@@ -109,6 +135,10 @@
       "sheetTitle": "Zum Chat hinzufügen",
       "tooManyBody": "Du kannst höchstens {count} Dateien gleichzeitig anhängen.",
       "tooManyTitle": "Zu viele Dateien"
+    },
+    "heldSend": {
+      "title": "Melde dich an, um kostenlos weiterzumachen",
+      "description": "Kein KI-Abo nötig. Deine Nachricht wird gesendet, sobald du angemeldet bist."
     },
     "turnHold": {
       "signIn": "Warten auf deine Anmeldung bei {provider} auf {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Verbinden",
       "connectOwn": "Eigenen Server verbinden",
       "connectOwnHint": "Du betreibst Stella in deinem eigenen Cloudflare-Konto? Kopple dieses Handy damit.",
+      "entry": "Selbst hosten",
+      "pairTitle": "Mit Computer koppeln (P2P)",
+      "pairBody": "Verbinde dich direkt mit Stella auf deinem Computer, über dein Netzwerk oder eine Direktverbindung. Ohne Cloud-Konto.",
+      "serverTitle": "Eigener Server",
+      "serverBody": "Verbinde dich mit deinem eigenen Stella-Server über seinen Kopplungscode oder Link.",
       "connecting": "Verbinde …",
       "errorAttempts": "Zu viele Versuche mit diesem Code. Erstelle auf deinem Server einen neuen.",
       "errorExpired": "Dieser Kopplungscode ist abgelaufen oder wurde schon verwendet. Erstelle auf deinem Server einen neuen.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Hintergrundfarbe {name} verwenden",
       "useBackgroundLabel": "Hintergrund {name} verwenden",
       "useThemeLabel": "Theme {name} verwenden",
-      "userAsk": {
-        "ceiling": "Wie weit sie gehen darf",
-        "ceilingSub": "Die höchste Stufe, die eine Frage erreichen darf.",
-        "level": {
-          "alert": "Alarm",
-          "breakthrough": "Durchbrechen",
-          "chat": "Chat",
-          "notify": "Hinweis"
-        },
-        "quietCeiling": "Grenze in Ruhezeiten",
-        "quietEnd": "Ende",
-        "quietHours": "Ruhezeiten",
-        "quietHoursSub": "{start} bis {end}",
-        "quietStart": "Beginn",
-        "rateLimit": "Unterbrechungen",
-        "rateLimitSub": "Höchstens so viele Fragen pro Stunde.",
-        "rateLimitValue": "{count}/Std.",
-        "saveFailed": "Konnte nicht gespeichert werden. Versuch es erneut.",
-        "section": "Wenn Stella dich braucht",
-        "sound": "Ton",
-        "soundSub": "Einen Ton abspielen, wenn eine Frage eintrifft.",
-        "stepDown": "{label} verringern",
-        "stepUp": "{label} erhöhen",
-        "unavailable": "Diese Einstellungen sind noch nicht verfügbar."
-      },
       "voiceSection": "Stimme"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Nutzungs- und Zuverlässigkeitsdaten. Niemals deine Nachrichten oder Dateien.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Gespeicherte Erinnerungen in Antworten nutzen. Ausschalten löscht sie nicht.",
       "title": "Erinnerung"
     },
+    "askNotifications": {
+      "title": "Benachrichtigen, wenn Stella mich braucht"
+    },
     "reasoningEffort": {
       "high": "Hoch",
       "low": "Niedrig",
       "max": "Max",
       "medium": "Mittel",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "KI-Abos"
     },
     "voiceAgent": {
       "description": "Zeigt Sprach- und Anrufsteuerung. Diktieren funktioniert so oder so.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Hinzugefügt {added}"
+    },
+    "emotes": {
+      "description": "Stella verwendet animierte Emotes statt Emojis, in Nachrichten und Reaktionen. Emotes von 7TV und BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Nachfassungen von Agenten",
     "waiting": "Wartet auf deinen Computer",
     "edit": {
       "title": "Bearbeiten"
@@ -1226,6 +1247,9 @@
         "showLess": "Weniger anzeigen"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Link kopieren"
   },
   "email": {
     "title": "E-Mail",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "Dieser Code stimmt nicht. Prüfe ihn und versuch es mit einem neuen Code vom Computer erneut.",
       "shortMismatch": "Dieser Code stimmt nicht. Prüfe ihn und versuch es erneut.",
       "linkNotRunning": "Die Geräteverbindung läuft nicht.",
-      "pairingUnfinished": "Die Kopplung wurde nicht abgeschlossen."
+      "pairingUnfinished": "Die Kopplung wurde nicht abgeschlossen.",
+      "saveFailed": "Das konnte auf diesem Gerät nicht gespeichert werden. Versuch es noch einmal.",
+      "readFailed": "Die Kopplungen dieses Geräts konnten nicht gelesen werden. Versuch es noch einmal."
     }
   }
 }

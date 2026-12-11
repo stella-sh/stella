@@ -3,42 +3,14 @@ import type { AppSourceCommit, AppSourceWaiting } from "@stella/contracts/deskto
 import { useLocale, useT } from "@/shared/i18n";
 import { appSourceApi, useAppSourceState, useAutoUpdate } from "@/features/app-source/app-source-store";
 import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
-import { addOffer, ago, describeChange, deviceLabel, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
-import { EmptyState, Icon, Icons, Switch } from "../../kit";
-import { fontSize, look, mixOklch, useTokens } from "../../theme";
+import { addOffer, ago, describeChange, useAppSourceAction, useNow } from "@/features/app-source/AppSourceCards";
+import { Button, EmptyState, Icon, Icons, Switch } from "../../kit";
+import { useDismissLayer } from "../../kit/dismiss-layer";
+import { useTopInset } from "../top-inset";
+import { fontSize, look, mixOklch, useTokens, radius } from "../../theme";
 
 const SMALL = look(fontSize.sm, 400);
 const XS = look(fontSize.xs, 400);
-
-/** `.updates-section__button` (and its `[data-primary]` form). */
-export function UpdateButton({ id, label, primary = false, disabled, onPress }: { id: string; label: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
-  const t = useTokens();
-  return (
-    <box
-      id={id}
-      role="button"
-      label={label}
-      focusable={!disabled}
-      disabled={disabled}
-      h={28}
-      px={12}
-      radius={999}
-      center
-      border={primary ? undefined : t.c.border}
-      fill={primary ? t.c.primary : undefined}
-      hover={disabled ? undefined : primary ? mixOklch(t.c.primary, 88, t.c.foreground) : mixOklch(t.c.foreground, 6, "transparent")}
-      hoverColor={disabled || primary ? undefined : t.c.textStrong}
-      opacity={disabled ? 0.5 : 1}
-      motion={{ dur: 0.12 }}
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 999 }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <text {...SMALL} color={primary ? t.c.primaryForeground : t.c.textBase} nowrap>
-        {label}
-      </text>
-    </box>
-  );
-}
 
 function Status({ children }: { children: string }) {
   const t = useTokens();
@@ -53,7 +25,7 @@ function Status({ children }: { children: string }) {
 function Item({ id, title, titleTooltip, detail, detailTooltip, bordered = false, quietTitle = false, actions }: { id: string; title: string; titleTooltip?: string; detail?: string; detailTooltip?: string; bordered?: boolean; quietTitle?: boolean; actions?: ReactNode }) {
   const t = useTokens();
   return (
-    <row id={id} role="listitem" align="center" gap={12} minH={44} pt={8} pb={8} pl={10} pr={6} mb={bordered ? 6 : 0} radius={12} border={bordered ? t.c.border : undefined} hover={mixOklch(t.c.foreground, 4, "transparent")} motion={{ dur: 0.12 }}>
+    <row id={id} role="listitem" align="center" gap={12} minH={44} pt={8} pb={8} pl={10} pr={6} mb={bordered ? 6 : 0} radius={radius.xl} border={bordered ? t.c.border : undefined} hover={mixOklch(t.c.foreground, 4, "transparent")} motion={{ dur: 0.12 }}>
       <col grow={1} minW={0}>
         <text {...look(fontSize.sm, quietTitle ? 400 : 500)} color={quietTitle ? t.c.textBase : t.c.textStrong} nowrap truncate title={titleTooltip}>
           {title}
@@ -75,17 +47,10 @@ function Item({ id, title, titleTooltip, detail, detailTooltip, bordered = false
 
 function WaitingItem({ offer, pending, blocked, bordered, quiet, onAdd, onSkip }: { offer: AppSourceWaiting; pending: boolean; blocked: boolean; bordered: boolean; quiet: boolean; onAdd: () => void; onSkip?: () => void }) {
   const t = useT();
-  const title =
-    offer.kind === "version"
-      ? t("shell.appSource.updates.newVersion")
-      : offer.kind === "other-computer"
-        ? offer.device
-          ? t("shell.appSource.updates.fromDevice", { device: deviceLabel(offer.device) })
-          : t("shell.appSource.updates.fromOtherComputer")
-        : t("shell.appSource.updates.readyChange");
+  const title = offer.kind === "version" ? t("shell.appSource.updates.newVersion") : t("shell.appSource.updates.readyChange");
   const detail = offer.kind === "version" ? t("shell.appSource.updates.newVersionDetail") : describeChange(t, offer.summary);
   const adding = offer.adding || pending;
-  const addLabel = offer.kind === "version" ? t("shell.appSource.update") : offer.kind === "other-computer" ? t("shell.appSource.updates.get") : t("shell.appSource.updates.add");
+  const addLabel = offer.kind === "version" ? t("shell.appSource.update") : t("shell.appSource.updates.add");
   return (
     <Item
       id={`updates-item-${offer.key}`}
@@ -99,8 +64,8 @@ function WaitingItem({ offer, pending, blocked, bordered, quiet, onAdd, onSkip }
           <Status>{t("shell.appSource.updates.adding")}</Status>
         ) : (
           <>
-            {onSkip ? <UpdateButton id={`updates-skip-${offer.key}`} label={t("shell.appSource.updates.skip")} disabled={blocked} onPress={onSkip} /> : null}
-            <UpdateButton id={`updates-add-${offer.key}`} label={addLabel} primary={Boolean(onSkip)} disabled={blocked} onPress={onAdd} />
+            {onSkip ? <Button id={`updates-skip-${offer.key}`} size="sm" disabled={blocked} onPress={onSkip}>{t("shell.appSource.updates.skip")}</Button> : null}
+            <Button id={`updates-add-${offer.key}`} size="sm" variant={onSkip ? "primary" : "secondary"} disabled={blocked} onPress={onAdd}>{addLabel}</Button>
           </>
         )
       }
@@ -119,7 +84,7 @@ function HistoryItem({ commit, now, pending, blocked, onUndo }: { commit: AppSou
       title={title}
       titleTooltip={title}
       detail={when}
-      actions={commit.kind === "version" || !onUndo ? undefined : pending ? <Status>{t("shell.appSource.updates.undoing")}</Status> : <UpdateButton id={`updates-undo-${commit.sha}`} label={t("shell.appSource.undo")} disabled={blocked} onPress={onUndo} />}
+      actions={commit.kind === "version" || !onUndo ? undefined : pending ? <Status>{t("shell.appSource.updates.undoing")}</Status> : <Button id={`updates-undo-${commit.sha}`} size="sm" disabled={blocked} onPress={onUndo}>{t("shell.appSource.undo")}</Button>}
     />
   );
 }
@@ -156,13 +121,20 @@ function AutoUpdateRow() {
 /** `.updates-section__whats-new`: opens What's new from the history heading. */
 function WhatsNewLink() {
   const t = useT();
-  const tk = useTokens();
-  const label = t("shell.whatsNew.title");
+  const dismiss = useDismissLayer();
   return (
-    <box id="updates-whats-new" role="button" label={label} focusable mt={10} mb={4} px={4} radius={6} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: 6 }} onPress={() => whatsNewDialog.open()}>
-      <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} hoverColor={tk.c.textStrong} nowrap>
-        {label}
-      </text>
+    <box mt={6}>
+      <Button
+        id="updates-whats-new"
+        variant="ghost"
+        size="sm"
+        onPress={() => {
+          dismiss?.();
+          whatsNewDialog.open();
+        }}
+      >
+        {t("shell.whatsNew.title")}
+      </Button>
     </box>
   );
 }
@@ -177,18 +149,19 @@ function Note({ id, children }: { id: string; children: string }) {
 }
 
 /** desktop-ui's `UpdatesSection`: offers waiting to be added, skipped ones, and the history with Undo. */
-export function UpdatesSection() {
+export function UpdatesSection({ compact = false }: { compact?: boolean } = {}) {
   const t = useT();
   const tk = useTokens();
   const now = useNow();
   const state = useAppSourceState();
   const api = appSourceApi();
   const { pending, run } = useAppSourceAction();
+  const inset = useTopInset();
   if (!state || !api || (state.waiting.length === 0 && state.skipped.length === 0 && state.recent.length === 0)) {
-    const empty = <EmptyState motif="updates" title={t("shell.appSource.updates.upToDateTitle")} body={t("shell.appSource.updates.upToDateBody")} />;
+    const empty = <EmptyState id="updates-empty" motif="updates" size={compact ? "compact" : "regular"} title={t("shell.appSource.updates.upToDateTitle")} body={t("shell.appSource.updates.upToDateBody")} />;
     if (!state || !api || state.developerCheckout) return empty;
     return (
-      <col id="updates-section" grow={1} minH={0} gap={4} pt={14} px={14} pb={20}>
+      <col id="updates-section" grow={1} minH={0} gap={4} pt={14 + inset} px={14} pb={20}>
         <col grow={1} minH={0}>
           {empty}
         </col>
@@ -198,7 +171,7 @@ export function UpdatesSection() {
   }
   const blocked = state.busy || pending !== null || state.merging !== undefined;
   return (
-    <col id="updates-section" grow={1} minH={0} scrollY gap={4} pt={8} px={10} pb={14}>
+    <col id="updates-section" grow={1} minH={0} scrollY gap={4} pt={8 + inset} px={10} pb={14}>
       {state.developerCheckout ? (
         <Note id="updates-developer-checkout">{t("shell.appSource.updates.developerCheckout")}</Note>
       ) : (
@@ -207,7 +180,7 @@ export function UpdatesSection() {
           <UpdatesHeading>{t("shell.appSource.updates.waiting")}</UpdatesHeading>
           {state.waiting.length === 0 ? (
             <row align="center" gap={8} pad={10}>
-              <Icon icon={Icons.stella.Check} size={14} strokeWidth={2} color={tk.c.textWeak} />
+              <Icon icon={Icons.stella.Check} size={14} strokeWidth={2} color={tk.c.textMuted} />
               <text {...SMALL} color={tk.c.textWeak}>
                 {t("shell.appSource.updates.upToDate")}
               </text>
@@ -215,7 +188,7 @@ export function UpdatesSection() {
           ) : (
             <col id="updates-waiting" role="list" gap={2}>
               {state.waiting.map((offer) => (
-                <WaitingItem key={offer.key} offer={offer} pending={pending === offer.key} blocked={blocked} bordered quiet={false} onAdd={() => void run(offer.key, () => addOffer(offer))} onSkip={() => void run(`skip:${offer.key}`, () => api.skip(offer.key))} />
+                <WaitingItem key={offer.key} offer={offer} pending={pending === offer.key} blocked={blocked} bordered quiet={false} onAdd={() => void run(offer.key, () => addOffer(offer))} onSkip={offer.kind === "draft" ? () => void run(`skip:${offer.key}`, () => api.skip(offer.key)) : undefined} />
               ))}
             </col>
           )}

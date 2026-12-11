@@ -1,4 +1,3 @@
-import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
 import type {
   OwnerEvent,
@@ -8,6 +7,7 @@ import type {
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
   TURN_PLANE_PROTOCOL,
+  isAgentWorkspaceSize,
   type CloudAgentTurnStartRequest,
   type CloudAgentTurnStartResponse,
   type CloudTurnSource,
@@ -15,7 +15,6 @@ import {
 
 import type { ExactTurnCancellation } from "../execution-placement-turn-cancellation.js";
 import {
-  snapshotAllowsCloudSandbox,
   executionUnavailableMessage,
   snapshotAllowsExecution,
 } from "../owner-gate.js";
@@ -24,8 +23,13 @@ import {
   type TurnExecution,
   type TurnExecutionContext,
 } from "../turn-cancellation.js";
-import { agentSandboxId } from "../workspace.js";
-import { claimAgentSpare, orchestratorContainer, settleAgentSpareClaim } from "./session-sandbox.js";
+import { releaseAgentContainerSlot, returnAgentSpare } from "../agent-container.js";
+import { ownerGateStub } from "../rpc-release.js";
+import { agentSandboxId, agentTurnSessionId } from "../workspace.js";
+import { orchestratorContainer } from "./session-sandbox.js";
+import { agentContainerSize } from "../agent-container.js";
+import { initialInstanceSize } from "../instance-size.js";
+import type { AgentSpareClaim } from "../owner-gate/types.js";
 import type { BuildSessionInternals } from "./host.js";
 import { AgentTurnAuthorityLostError } from "./shared/errors.js";
 import {
@@ -33,6 +37,9 @@ import {
   AGENT_THREAD_SANDBOX_KEY,
   AGENT_TURN_HEARTBEAT_MS,
   AGENT_WATCHDOG_DEADLINE_KEY,
+  BUILD_SESSION_CONTAINER_SIZE_KEYS,
+  LAST_ACCEPTED_TURN_KEY,
+  type LastAcceptedTurn,
   agentLivenessWindowMs,
   agentRecoveryIdentity,
   CLOUD_TURN_SOURCES,
@@ -109,7 +116,7 @@ export const turnRequestFromAgentStart = (
   ...(start.originConversationId
     ? { originConversationId: start.originConversationId }
     : {}),
-  ...(start.workspace === "large" ? { workspace: "large" as const } : {}),
+  ...(isAgentWorkspaceSize(start.workspace) ? { workspace: start.workspace } : {}),
   ...(start.agentRole === "orchestrator" && start.orchestratorCli
     ? { agentRole: start.agentRole, orchestratorCli: start.orchestratorCli }
     : {}),
@@ -167,12 +174,16 @@ const trackAgentExecution = (
 export const adoptRunningAgentTurn = async (
   host: AdmissionHost,
 ): Promise<void> => {
-  const [turn, terminal, pendingTerminal, recoveryPending] = await Promise.all([
-    host.ctx.storage.get<TurnRequest>("turn"),
-    host.ctx.storage.get<boolean>("terminal"),
-    host.ctx.storage.get<PendingTerminal>("pendingTerminal"),
-    host.ctx.storage.get<string>(AGENT_RECOVERY_PENDING_KEY),
+  const loaded = await host.ctx.storage.get<unknown>([
+    "turn",
+    "terminal",
+    "pendingTerminal",
+    AGENT_RECOVERY_PENDING_KEY,
   ]);
+  const turn = loaded.get("turn") as TurnRequest | undefined;
+  const terminal = loaded.get("terminal") as boolean | undefined;
+  const pendingTerminal = loaded.get("pendingTerminal") as PendingTerminal | undefined;
+  const recoveryPending = loaded.get(AGENT_RECOVERY_PENDING_KEY) as string | undefined;
   if (
     !turn ||
     turn.kind !== "agent" ||
@@ -241,106 +252,45 @@ export const admitAgentTurnThroughOwnerGate = async (
   host: AdmissionHost,
   turn: TurnRequest,
 ): Promise<
-  { ok: true; snapshot: OwnerSnapshot } | { ok: false; response: Response }
+  { ok: true; snapshot?: OwnerSnapshot } | { ok: false; response: Response }
 > => {
-  const gate = host.ownerGateFor(turn.ownerId);
-  let snapshot: OwnerSnapshot;
+  // Trusted internal callers setting HEADER_GATE_ADMITTED already admitted this turn
+  // through OwnerGate, verified plan/execution eligibility, and populated audience/budget.
   if (turn.gateAdmittedByCaller) {
-    try {
-      snapshot = await gate.snapshot();
-    } catch (error) {
-      log("error", "agent_turn_snapshot_unavailable", {
-        turnId: turn.turnId,
-        threadId: turn.threadId,
-        message: errorMessage(error),
-      });
-      return {
-        ok: false,
-        response: json(
-          {
-            error: "Stella can't check your plan right now. Try again shortly.",
-          },
-          503,
-        ),
-      };
-    }
-    if (snapshot.ownerGeneration !== turn.ownerGeneration) {
-      return {
-        ok: false,
-        response: json(
-          { error: "This cloud owner generation is no longer current." },
-          409,
-        ),
-      };
-    }
-    if (snapshot.enforcement?.status === "suspended") {
-      return {
-        ok: false,
-        response: Response.json(
-          {
-            error: "This account can't use Stella's cloud right now.",
-            code: "owner_suspended",
-            retryable: false,
-          },
-          { status: 403, headers: { "cache-control": "no-store" } },
-        ),
-      };
-    }
-    if (!snapshot.writable) {
-      return {
-        ok: false,
-        response: json(
-          { error: "This account's cloud data is no longer available." },
-          410,
-        ),
-      };
-    }
-    if (!snapshotAllowsCloudSandbox(snapshot)) {
-      return {
-        ok: false,
-        response: Response.json(
-          {
-            error: CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
-            code: "subscription_required",
-            retryable: false,
-          },
-          { status: 403, headers: { "cache-control": "no-store" } },
-        ),
-      };
-    }
-  } else {
-    const admission = await gate.admit({
-      lane: "agent",
-      turnId: turn.turnId,
-      conversationId: turn.conversationId ?? "",
-      expectedGeneration: turn.ownerGeneration,
-    });
-    if (!admission.ok) {
-      return {
-        ok: false,
-        response: Response.json(
-          {
-            error: admission.message,
-            code: admission.code,
-            retryable: admission.retryable,
-            ...(admission.retryAfterMs !== undefined
-              ? { retryAfterMs: admission.retryAfterMs }
-              : {}),
-          },
-          {
-            status: OWNER_GATE_REFUSAL_STATUS[admission.code],
-            headers: { "cache-control": "no-store" },
-          },
-        ),
-      };
-    }
-    snapshot = admission.snapshot;
+    return { ok: true };
   }
+  const gate = host.ownerGateFor(turn.ownerId);
+  const admission = await gate.admit({
+    lane: "agent",
+    turnId: turn.turnId,
+    conversationId: turn.conversationId ?? "",
+    expectedGeneration: turn.ownerGeneration,
+  });
+  if (!admission.ok) {
+    return {
+      ok: false,
+      response: Response.json(
+        {
+          error: admission.message,
+          code: admission.code,
+          retryable: admission.retryable,
+          ...(admission.retryAfterMs !== undefined
+            ? { retryAfterMs: admission.retryAfterMs }
+            : {}),
+        },
+        {
+          status: OWNER_GATE_REFUSAL_STATUS[admission.code],
+          headers: { "cache-control": "no-store" },
+        },
+      ),
+    };
+  }
+  const snapshot = admission.snapshot;
   if (
     turn.execution &&
     !snapshotAllowsExecution(snapshot, turn.execution)
   ) {
-    if (!turn.gateAdmittedByCaller) await host.releaseOwnerGate(turn);
+    await host.releaseOwnerGate(turn);
     return {
       ok: false,
       response: json(
@@ -420,16 +370,44 @@ const projectAgentTurnStart = async (
       ...(turn.originConversationId
         ? { originConversationId: turn.originConversationId }
         : {}),
+      ...(turn.workspace ? { workspace: turn.workspace } : {}),
       createdAt,
     } satisfies ThreadSpawnedEvent);
   }
   await host.deliverOwnerEventsDurable(events);
 };
 
+/**
+ * A new agent thread's first turn asks for the owner's spare, unless the owner gate already did at the dispatch. The
+ * gate decides whether it fits; the next one boots once the turn is accepted.
+ */
+const claimTaskSpare = async (
+  host: Pick<BuildSessionInternals, "ctx" | "env">,
+  turn: TurnRequest,
+): Promise<AgentSpareClaim | null> => {
+  // A thread raised to a larger size after running out of memory keeps that size.
+  const asked = initialInstanceSize({ workspace: turn.workspace });
+  const size =
+    asked === initialInstanceSize({})
+      ? await agentContainerSize(host.ctx.storage, BUILD_SESSION_CONTAINER_SIZE_KEYS, asked)
+      : asked;
+  const conversationId = turn.conversationId ?? turn.originConversationId;
+  return await ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+    .claimSpare({
+      purpose: "task",
+      ...(conversationId ? { conversationId } : {}),
+      size,
+      attempt: turn.attemptGeneration ?? 1,
+    })
+    .catch(() => null);
+};
+
 export const acceptAgentTurn = async (
   host: AdmissionHost,
   turn: TurnRequest,
+  timing?: { receivedAt: number; admitMs: number; fenceMs: number },
 ): Promise<Response> => {
+  const acceptStarted = performance.now();
   type Admission =
     | { response: Response }
     | {
@@ -443,9 +421,14 @@ export const acceptAgentTurn = async (
         orphan?: PendingTerminal;
         orphanTurn?: TurnRequest;
       };
-  const pinnedContainerId = turn.threadId
-    ? await host.ctx.storage.get<string>(AGENT_THREAD_SANDBOX_KEY)
+  const spareStarted = performance.now();
+  const initialStorage = turn.threadId
+    ? await host.ctx.storage.get<unknown>([AGENT_THREAD_SANDBOX_KEY, "turn"])
     : undefined;
+  const pinnedContainerId = initialStorage?.get(AGENT_THREAD_SANDBOX_KEY) as
+    | string
+    | undefined;
+  const existingTurn = initialStorage?.get("turn");
   // An orchestrator whose container is asleep pins the owner's spare first; a
   // new agent thread's first turn claims it below. An agent thread is pinned to
   // its container on its first turn, so an unpinned one has never run here.
@@ -457,14 +440,52 @@ export const acceptAgentTurn = async (
     Boolean(turn.threadId) &&
     turn.agentRole !== "orchestrator" &&
     !pinnedContainerId &&
-    !(await host.ctx.storage.get("turn"));
-  const spareContainerId = claimsSpare ? await claimAgentSpare(host, turn) : null;
+    !existingTurn;
+  const releasePreclaimedSlot = async () => {
+    if (turn.preclaimed?.acquiredSandboxId) {
+      await releaseAgentContainerSlot(
+        host.env,
+        turn.ownerId,
+        turn.preclaimed.acquiredSandboxId,
+        turn.preclaimed.slotHolder ?? agentTurnSessionId(turn.turnId),
+      );
+    }
+  };
+  // A spare the dispatch claimed is run on only once the gate confirms it. The gate refuses once the dispatch gave the
+  // spare back (it gave up on this turn after an ambiguous send, and the gate may have stopped the spare or offered it
+  // again), so the turn is refused too. If the gate can't be asked, the turn starts as if no spare were ready and leaves
+  // the claim alone: an unused spare stops on its own when idle.
+  const preclaimedSpare =
+    claimsSpare && turn.preclaimed?.spareAttemptedByCaller ? (turn.preclaimed.spareClaim ?? null) : null;
+  const preclaimedConfirm = preclaimedSpare
+    ? await ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+        .confirmSpare(preclaimedSpare)
+        .then((confirmed) => (confirmed ? ("confirmed" as const) : ("returned" as const)), () => "unknown" as const)
+    : undefined;
+  if (preclaimedConfirm === "returned") {
+    await host.unregisterTurn(turn);
+    await releasePreclaimedSlot();
+    await host.releaseOwnerGate(turn);
+    log("info", "agent_turn_spare_returned", { threadId: turn.threadId ?? null, turnId: turn.turnId });
+    return json({ accepted: false, reason: "spare_returned" }, 409);
+  }
+  const spareConfirmed = preclaimedConfirm === "confirmed";
+  const spareClaim = claimsSpare
+    ? turn.preclaimed?.spareAttemptedByCaller
+      ? spareConfirmed
+        ? preclaimedSpare
+        : null
+      : await claimTaskSpare(host, turn)
+    : null;
+  const spareClaimMs = Math.round(performance.now() - spareStarted);
+  const spareContainerId = spareClaim?.sandboxId ?? null;
   const agentContainerId = turn.threadId
     ? (orchestratorContainerId ??
       pinnedContainerId ??
       spareContainerId ??
       (await agentSandboxId(turn.ownerId, turn.threadId)))
     : undefined;
+  const storageStarted = performance.now();
   const admission = await host.ctx.blockConcurrencyWhile(
     async (): Promise<Admission> => {
       const current = await host.ctx.storage.get<TurnRequest>("turn");
@@ -565,11 +586,20 @@ export const acceptAgentTurn = async (
           turn.orchestratorCli,
         );
       }
+      const watchdogDeadlineAt =
+        Date.now() + agentLivenessWindowMs(turn);
       await host.ctx.storage.put({
         ...(sandboxId ? { sandboxId } : {}),
         ...(!pinned && turn.threadId && turn.agentRole !== "orchestrator" && sandboxId
           ? { [AGENT_THREAD_SANDBOX_KEY]: sandboxId }
           : {}),
+        [LAST_ACCEPTED_TURN_KEY]: {
+          ownerId: turn.ownerId,
+          ownerGeneration: turn.ownerGeneration,
+          turnId: turn.turnId,
+          attemptGeneration: turn.attemptGeneration ?? 1,
+        } satisfies LastAcceptedTurn,
+        [AGENT_WATCHDOG_DEADLINE_KEY]: watchdogDeadlineAt,
         turn: durableTurnRecord(turn),
         turnId: turn.turnId,
         terminal: false,
@@ -581,6 +611,9 @@ export const acceptAgentTurn = async (
         "pendingTerminal",
         AGENT_RECOVERY_PENDING_KEY,
       ]);
+      await host.ctx.storage.setAlarm(
+        Math.min(watchdogDeadlineAt, Date.now() + AGENT_TURN_HEARTBEAT_MS),
+      );
       return {
         kind: "start",
         ...(sandboxId ? { sandboxId } : {}),
@@ -589,20 +622,47 @@ export const acceptAgentTurn = async (
       };
     },
   );
-  if (claimsSpare) {
-    settleAgentSpareClaim(
-      host,
-      turn.ownerId,
-      spareContainerId,
-      Boolean(spareContainerId) &&
-        "kind" in admission &&
-        admission.kind === "start" &&
-        admission.sandboxId === spareContainerId,
-    );
+  const candidateSpareClaim =
+    spareClaim ?? (preclaimedConfirm === "unknown" ? null : (turn.preclaimed?.spareClaim ?? null));
+  const isReplayAccepted = "response" in admission && admission.response.ok;
+  const spareUsed =
+    Boolean(candidateSpareClaim) &&
+    "kind" in admission &&
+    admission.kind === "start" &&
+    admission.sandboxId === candidateSpareClaim!.sandboxId;
+  let confirmSpare: Promise<unknown> | undefined;
+  if (!isReplayAccepted) {
+    if (spareUsed && candidateSpareClaim) {
+      // A spare the dispatch claimed was confirmed before admission.
+      if (!spareConfirmed) {
+        confirmSpare = ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+          .confirmSpare(candidateSpareClaim)
+          .catch(() => false);
+      }
+    } else if (candidateSpareClaim) {
+      host.ctx.waitUntil(
+        returnAgentSpare(host.env, turn.ownerId, candidateSpareClaim).catch(
+          () => undefined,
+        ),
+      );
+    }
+    // A task starting boots the owner's next spare (the gate allows it: this task just made them a recent task user),
+    // whether or not it got this one. Only here, once the turn is accepted: a dispatch that never gets this far boots
+    // none.
+    if ("kind" in admission && admission.kind === "start" && claimsSpare) {
+      host.ctx.waitUntil(
+        ownerGateStub(host.env.OWNER_GATES, turn.ownerId)
+          .warmSpare({ purpose: "task", trigger: "task" })
+          .catch(() => undefined),
+      );
+    }
   }
   if ("response" in admission) {
-    await host.unregisterTurn(turn);
-    if (!admission.response.ok) await host.releaseOwnerGate(turn);
+    if (!admission.response.ok) {
+      await host.unregisterTurn(turn);
+      await releasePreclaimedSlot();
+      await host.releaseOwnerGate(turn);
+    }
     return admission.response;
   }
   if (admission.kind === "pre_canceled") {
@@ -621,6 +681,7 @@ export const acceptAgentTurn = async (
           ))
         ) {
           await host.unregisterTurn(turn);
+          await releasePreclaimedSlot();
           return json(
             {
               accepted: false,
@@ -636,12 +697,19 @@ export const acceptAgentTurn = async (
       }
     }
     await host.unregisterTurn(turn);
+    await releasePreclaimedSlot();
     await host.releaseOwnerGate(turn);
     return host.agentTurnAccepted(turn, false, {
       canceled: true,
       preAdmission: true,
       durable: true,
     });
+  }
+  if (
+    turn.preclaimed?.acquiredSandboxId &&
+    admission.sandboxId !== turn.preclaimed.acquiredSandboxId
+  ) {
+    await releasePreclaimedSlot();
   }
   const { orphan, orphanTurn } = admission;
   const { sandboxId } = admission;
@@ -657,18 +725,37 @@ export const acceptAgentTurn = async (
         .catch(() => undefined),
     );
   }
-  const watchdogDeadlineAt =
-    Date.now() + agentLivenessWindowMs(turn);
-  await host.mutateExactTurn(turn, async (txn) => {
-    await txn.put(AGENT_WATCHDOG_DEADLINE_KEY, watchdogDeadlineAt);
-    await txn.setAlarm(
-      Math.min(watchdogDeadlineAt, Date.now() + AGENT_TURN_HEARTBEAT_MS),
-    );
-  });
-  await projectAgentTurnStart(host, turn);
+  const storageMs = Math.round(performance.now() - storageStarted);
+  // Kick off the container turn immediately so container slot acquisition and
+  // boot/adoption overlap with durable owner-event projection.
   host.ctx.waitUntil(
     host.startAgentTurn(turn, sandboxId).catch(() => undefined),
   );
+  const projectStarted = performance.now();
+  await Promise.all([
+    projectAgentTurnStart(host, turn),
+    confirmSpare ?? Promise.resolve(),
+  ]);
+  const projectStartMs = Math.round(performance.now() - projectStarted);
+  log("info", "agent_turn_admitted", {
+    conversationId: turn.conversationId ?? null,
+    threadId: turn.threadId ?? null,
+    turnId: turn.turnId,
+    role: turn.agentRole ?? "agent",
+    attemptGeneration: turn.attemptGeneration ?? 1,
+    sandbox: sandboxId?.slice(0, 16) ?? null,
+    spareClaimed: Boolean(spareContainerId && sandboxId === spareContainerId),
+    receivedAt: timing?.receivedAt ?? Date.now(),
+    admitMs: timing?.admitMs ?? 0,
+    fenceMs: timing?.fenceMs ?? 0,
+    spareClaimMs,
+    storageMs,
+    projectStartMs,
+    totalMs:
+      (timing?.admitMs ?? 0) +
+      (timing?.fenceMs ?? 0) +
+      Math.round(performance.now() - acceptStarted),
+  });
   return host.agentTurnAccepted(turn, false);
 };
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type GestureResponderEvent } from "react-native";
 import { Text } from "../src/components/Text";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
@@ -12,6 +12,7 @@ import {
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { recordTouchStart } from "../src/lib/touch-anchor";
+import { notePresenceUse, usePresenceAccount } from "../src/lib/presence";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { loadAsync, useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
@@ -29,6 +30,7 @@ import {
   setPushDeliveryOwner,
 } from "../src/lib/notifications";
 import { selfHostServersAvailable } from "../src/lib/native-capabilities";
+import { flushReminderActions } from "../src/lib/reminder-notification-actions";
 import { isSelfHostedLaunch } from "../src/lib/server-registry";
 import { currentServerFeatures } from "../src/lib/server-features";
 import { ServerStatusGate } from "../src/components/self-host/ServerStatusGate";
@@ -40,7 +42,7 @@ import {
 } from "../src/lib/main-chat-request";
 
 import { clearLegacyGuestMode } from "../src/lib/guest-mode";
-import { loadAiConsent } from "../src/lib/ai-consent";
+import { loadAiConsent, setAiConsentAccount } from "../src/lib/ai-consent";
 import { loadNotificationsMuted } from "../src/lib/notifications-prefs";
 import { loadVoiceEnabled } from "../src/lib/voice-visibility";
 import {
@@ -178,6 +180,8 @@ function useBackendFollowsAccount(
     if (session.isPending) return;
     // Views keep each account's saved values apart.
     setViewsAccount(userId ? `account:${userId}` : null);
+    // AI data-sharing consent is each account's own.
+    setAiConsentAccount(userId);
     const before = previous.current;
     previous.current = account;
     if (before !== undefined && before !== account) {
@@ -231,6 +235,7 @@ function AuthenticatedLayout({ fontsReady }: { fontsReady: boolean }) {
       });
   }, [legacyGuest]);
   const signedInSession = legacyGuest ? null : (session.data ?? null);
+  usePresenceAccount(signedInSession?.user?.id?.trim() || null);
 
   const cloudIdentity = useMemo(
     () => observeCloudConversationIdentity(signedInSession),
@@ -283,7 +288,6 @@ function AuthenticatedLayout({ fontsReady }: { fontsReady: boolean }) {
     }
 
     const onLogin = pathname === "/login";
-    const onWelcome = pathname === "/welcome";
     const onIndex = pathname === "/" || pathname === "";
     const onOnboarding = pathname === "/onboarding";
     const onServerConnect =
@@ -317,7 +321,10 @@ function AuthenticatedLayout({ fontsReady }: { fontsReady: boolean }) {
       const subject = signedInSession.user?.id ?? "";
       const pushOwner = currentServerFeatures().push ? subject : "";
       setPushDeliveryOwner(pushOwner || null);
-      if (pushOwner) void registerForPushNotifications(pushOwner);
+      if (pushOwner) {
+        void registerForPushNotifications(pushOwner);
+        void flushReminderActions();
+      }
       if (!hasSeenOnboarding()) {
         router.replace("/onboarding");
         return;
@@ -325,7 +332,7 @@ function AuthenticatedLayout({ fontsReady }: { fontsReady: boolean }) {
       if (mainChatRequested && openMainChat()) {
         return;
       }
-      if (onLogin || onWelcome || onIndex) {
+      if (onLogin || onIndex) {
         enterMainShell(router, initialMainHref);
       }
       return;
@@ -341,13 +348,18 @@ function AuthenticatedLayout({ fontsReady }: { fontsReady: boolean }) {
       return;
     }
 
-    if (onMain || onIndex || (mainChatRequested && !onLogin && !onWelcome)) {
+    if (onIndex || (mainChatRequested && !onLogin && !onMain)) {
       if (directLanding === undefined) return;
       if (directLanding?.computerId) {
         router.replace("/p2p");
         router.push({ pathname: "/p2p/[id]", params: { id: directLanding.computerId } });
+      } else if (directLanding) {
+        router.replace("/p2p");
+      } else if (selfHostServersAvailable) {
+        // Straight to sign-in; a server of one's own is a quiet link at its foot.
+        router.replace("/login");
       } else {
-        router.replace(directLanding ? "/p2p" : selfHostServersAvailable ? "/welcome" : "/login");
+        enterMainShell(router, MAIN_TAB_HREFS.chat);
       }
     }
   }, [
@@ -444,6 +456,12 @@ function HideSplashWhenThemed({ fontsReady }: { fontsReady: boolean }) {
   return null;
 }
 
+/** Every touch anywhere in the app: where it landed, and that the user is using Stella. */
+const noteTouchStart = (event: GestureResponderEvent): false => {
+  notePresenceUse();
+  return recordTouchStart(event);
+};
+
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(criticalStellaFontAssets);
   const fontsReady = fontsLoaded || Boolean(fontError);
@@ -460,7 +478,7 @@ export default function RootLayout() {
     <ShareIntentProvider>
       <GestureHandlerRootView
         style={{ flex: 1 }}
-        onStartShouldSetResponderCapture={recordTouchStart}
+        onStartShouldSetResponderCapture={noteTouchStart}
       >
         <SafeAreaProvider>
           <KeyboardProvider>

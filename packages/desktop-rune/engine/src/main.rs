@@ -8,6 +8,7 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod analyze;
 mod audio;
 mod backdrop;
 mod capture;
@@ -16,6 +17,7 @@ mod commands;
 mod control;
 #[cfg(target_os = "linux")]
 mod desktop_fonts;
+mod dictation;
 mod display_watch;
 mod engine;
 mod fx;
@@ -30,10 +32,13 @@ mod markdown;
 mod media;
 mod metrics;
 mod mic;
+mod motion;
 mod props;
 mod protocol;
 mod pump;
+mod scroll_indicator;
 mod services;
+mod sleep_block;
 mod style;
 mod surface;
 mod swap_view;
@@ -45,6 +50,7 @@ mod trim;
 mod tree;
 mod view;
 mod views;
+mod wake;
 #[cfg(feature = "webview")]
 mod webview;
 #[cfg(feature = "webview")]
@@ -54,7 +60,9 @@ mod webview_input;
 #[cfg(all(target_os = "linux", feature = "webview"))]
 mod webview_popups;
 #[cfg(all(target_os = "linux", feature = "webview"))]
-mod webview_wayland;
+mod nest;
+#[cfg(all(target_os = "linux", feature = "webview"))]
+mod webhost;
 mod windows;
 
 use std::process::{Child, Command, Stdio};
@@ -115,6 +123,15 @@ fn spawn_host(cmd: &mut Command) -> (Child, Box<dyn std::io::Read + Send>, Box<d
     drop(host_out);
     drop(host_in);
     (child, Box::new(from_host), Box::new(to_host))
+}
+
+#[cfg(not(unix))]
+fn spawn_host(cmd: &mut Command) -> (Child, Box<dyn std::io::Read + Send>, Box<dyn std::io::Write + Send>) {
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("could not start the TS host: {e}"));
+    let out = child.stdout.take().expect("piped stdout");
+    let inp = child.stdin.take().expect("piped stdin");
+    (child, Box::new(out), Box::new(inp))
 }
 
 /// The host's process group: the host and everything it starts (Bun workers, build children).
@@ -210,15 +227,6 @@ fn end_host_on_signals() {
     }
 }
 
-#[cfg(not(unix))]
-fn spawn_host(cmd: &mut Command) -> (Child, Box<dyn std::io::Read + Send>, Box<dyn std::io::Write + Send>) {
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut child = cmd.spawn().unwrap_or_else(|e| panic!("could not start the TS host: {e}"));
-    let out = child.stdout.take().expect("piped stdout");
-    let inp = child.stdin.take().expect("piped stdin");
-    (child, Box::new(out), Box::new(inp))
-}
-
 /// Stella's pinned Bun (`bun.version` in packages/desktop/launcher.json), where the launchers install
 /// it: `<launcher root>/runtimes/bun-<version>/bun[.exe]`. Only used when STELLA_RUNE_BUN is unset;
 /// the host itself refuses any other version (host/services/stella-bun.ts).
@@ -240,15 +248,35 @@ fn pinned_bun(root: &str) -> Option<String> {
     bin.is_file().then(|| bin.to_string_lossy().into_owned())
 }
 
-fn spawn_ts() -> Boot {
-    let root = std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
+/// `layer-pages`: a webview in a raised layer (a dialog) shows, over what that layer and the ones
+/// below it draw.
+/// `mic-prepare`: `mic.prepare` opens the dictation microphone ahead of its `mic.start`, and the
+/// capture reports `signal` (mic.rs).
+/// `audio-stream`: `audio.play {stream: true}` plays bytes as `audio.feed` hands them over (audio.rs).
+/// `local-dictation`: `dictation.*` local Phonon-2.5 speech-to-text engine on Windows and Linux (dictation.rs).
+/// `local-dictation-v2`: supports `.sphn` v2 streaming-layer models (<=100 MB RAM, <0.05 s cold load).
+/// `wake-word`: `wake.start`/`wake.stop` listen for "Hey Stella" on the default microphone (wake.rs). Space-separated.
+#[cfg(not(target_os = "macos"))]
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word";
+#[cfg(target_os = "macos")]
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word";
+
+/// The Rune app folder (packages/desktop-rune) the host runs from.
+pub fn rune_root() -> String {
+    std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
         let exe = std::env::current_exe().ok();
         exe.and_then(|p| p.ancestors().nth(4).map(|p| p.to_string_lossy().into_owned())).unwrap_or_else(|| ".".into())
-    });
+    })
+}
+
+fn spawn_ts() -> Boot {
+    let root = rune_root();
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
     let host = format!("{root}/host/main.tsx");
     let mut cmd = Command::new(&bun);
     cmd.arg(&host).args(std::env::args_os().skip(1)).current_dir(&root).stderr(Stdio::inherit());
+    // What the UI may rely on that an older engine lacks, for source run on an older pinned engine.
+    cmd.env("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -270,31 +298,47 @@ fn spawn_ts() -> Boot {
     let (tx, rx) = mpsc::channel();
     let waker: Arc<Mutex<Option<Waker>>> = Arc::new(Mutex::new(None));
     let w2 = waker.clone();
-    std::thread::Builder::new().name("ts-bridge".into()).spawn(move || protocol::read_loop(from_host, tx, w2)).expect("bridge thread");
+    std::thread::Builder::new().name("ts-bridge".into()).spawn(move || protocol::read_loop_with(from_host, tx, w2, views::take_fast)).expect("bridge thread");
     Boot { rx, to_host, child, waker }
 }
 
 /// The main window comes on screen with the host's first content, which shows it
 /// (`apply_window_props`), not with the empty frame before it; or a second after launch when
-/// the host has sent none.
-#[cfg(target_os = "macos")]
+/// the host has sent none. On Windows Rune keeps a shown window cloaked until that frame lands,
+/// so it appears with the launch screen instead of the engine's empty dark frame. Linux windows
+/// map with their first buffer, which is the host's when it is ready in time. That first show is
+/// the launch's open, so it takes the focus as a window opened visible would.
+#[cfg(any(target_os = "macos", windows))]
 fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> rune::WindowOptions {
     if p.visible.is_some() {
         return options;
     }
     options.visible = false;
+    windows::OPENS_ON_CONTENT.store(true, std::sync::atomic::Ordering::Release);
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(1));
         if !windows::MAIN_BOUND.load(std::sync::atomic::Ordering::Acquire)
+            && windows::OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel)
             && let Some(app) = services::APP.get()
         {
-            app.show();
+            // An update's relaunch of a minimized or hidden Stella shows nothing until the host does.
+            match windows::quiet_relaunch() {
+                Some("minimized" | "hidden") => {}
+                _ if windows::opens_inactive() => app.show(),
+                _ => app.open(),
+            }
         }
     });
     options
 }
 
 fn main() {
+    // The web host: the same binary, run as a child that owns every web frame on Linux, so a page,
+    // WebKit or display fault ends that process and never the app (see webhost/mod.rs).
+    #[cfg(all(target_os = "linux", feature = "webview"))]
+    if std::env::args().nth(1).as_deref() == Some("--web-host") {
+        std::process::exit(webhost::host::run());
+    }
     #[cfg(target_os = "macos")]
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
@@ -302,7 +346,19 @@ fn main() {
     trim::init();
     #[cfg(unix)]
     block_quit_signals();
+    // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
+    // them with FXC on the window thread; Rune's own come with Rune.
+    #[cfg(windows)]
+    {
+        mod dxbc {
+            include!("dxbc/wgpu_dxbc_table.rs");
+        }
+        rune::render::add_precompiled_dxbc(dxbc::SPANS, include_bytes!("dxbc/wgpu_dxbc.bin"));
+    }
     metrics::mark_process_start();
+    // A measured run counts from the start, before any window's GPU device is made: the device
+    // then asks for the timestamps that time each frame on the GPU.
+    std::sync::LazyLock::force(&metrics::METRICS);
     #[cfg(target_os = "linux")]
     let desktop_fonts = desktop_fonts::start();
     #[cfg(target_os = "macos")]
@@ -374,13 +430,31 @@ fn main() {
     spec.min_size = Some(min);
     // Electron's globalShortcut takes a bare key (Show Stella's Escape discard).
     let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts();
+    // A window closed (hidden) this long also gives back its GPU device, renderer and surface:
+    // ~80 MB of VRAM on NVIDIA, as much RAM on integrated GPUs and unified-memory Macs. Wayland's
+    // hidden window has no surface already; on macOS, Windows and X11 the native window stays
+    // hidden without one. The next open makes them again before the window shows.
+    // `STELLA_RUNE_RELEASE_GPU_AFTER_S=0` keeps them.
+    let app = match release_gpu_after() {
+        Some(after) => app.release_gpu_after(after),
+        None => app,
+    };
     let mut options = windows::options(&p);
     if let Some(at) = made_at {
         options.position = Some(at);
         options.logical_position = None;
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let options = hidden_until_content(options, &p);
+    // An update's relaunch of a minimized or hidden Stella: the window maps when the host shows it.
+    #[cfg(target_os = "linux")]
+    let options = {
+        let mut options = options;
+        if matches!(windows::quiet_relaunch(), Some("minimized" | "hidden")) {
+            options.visible = false;
+        }
+        options
+    };
     let app = windows::decorate_main(app, &p).window_options(options);
     #[cfg(target_os = "linux")]
     let app = {
@@ -396,6 +470,19 @@ fn main() {
     let schemes = std::env::var("STELLA_RUNE_URL_SCHEMES").unwrap_or_else(|_| "stella".into());
     rune::url_schemes(schemes.split(',').map(str::trim).filter(|s| !s.is_empty()));
     let app = app.on_open_url(|_s: &mut Win, url: &str, _tx| engine::send(serde_json::json!({ "t": "open-url", "url": url })));
+    // A reopen (macOS: the Dock icon, or opening Stella again while it runs) goes to the host,
+    // which owns the primary window: after ⌘W main destroyed its window object, so Rune's default
+    // (unhide the native window hidden last) would bring back a window with nothing bound to it,
+    // and a visible viewer would stop it from bringing back anything. Without a host, the default.
+    let app = app.on_reopen(|s: &mut Win, visible, _tx| {
+        if !s.main || engine::read(|e| e.child.is_none()) {
+            return false;
+        }
+        engine::send(serde_json::json!({ "t": "reopen", "visible": visible }));
+        true
+    });
+    #[cfg(not(windows))]
+    let app = app.on_displays(display_watch::changed);
     let _ = services::APP.set(app.handle());
     // Electron opens the full window centred in the primary work area (full-window.js) when no
     // place is given; the system's default would cascade it. Windows made it there already.
@@ -442,4 +529,16 @@ fn main() {
         }
     })
     .run();
+}
+
+/// How long the main window stays closed before its GPU device goes (`App::release_gpu_after`):
+/// five minutes, or `STELLA_RUNE_RELEASE_GPU_AFTER_S` seconds (0: never; an invalid value: the default).
+fn release_gpu_after() -> Option<std::time::Duration> {
+    const DEFAULT: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+    match std::env::var("STELLA_RUNE_RELEASE_GPU_AFTER_S").ok().and_then(|s| s.trim().parse::<f64>().ok()) {
+        Some(secs) if secs == 0.0 => None,
+        // Negative, NaN or too long to represent: the default.
+        Some(secs) => Some(std::time::Duration::try_from_secs_f64(secs).unwrap_or(DEFAULT)),
+        None => Some(DEFAULT),
+    }
 }

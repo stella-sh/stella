@@ -39,7 +39,7 @@ export const httpDevices = (
 
 export type DesktopBrain = {
   read(): Promise<PiBrainRecord | null>;
-  set(host: PiBrainHost, options?: { failover?: true }): Promise<PiBrainRecord>;
+  set(host: PiBrainHost, options?: { failover?: true; seenEpoch?: number | null }): Promise<PiBrainRecord>;
   handOff(host: PiBrainHost, brief: string, model?: string): Promise<void>;
   note(host: PiBrainHost, note: { id: string; text: string }): Promise<boolean>;
   setHome?(deviceId: string | null): Promise<void>;
@@ -53,6 +53,7 @@ export function desktopExecution(options: {
   turnEnded?(): Promise<void>;
   brainMoved?(record: PiBrainRecord): void;
   moveAgent?: StellaExecutionHost["moveAgent"];
+  settleMove?: StellaExecutionHost["settleMove"];
   leftBehind?: StellaExecutionHost["leftBehind"];
   switchBrainModel?: StellaExecutionHost["switchBrainModel"];
   report(error: unknown): void;
@@ -128,7 +129,12 @@ export function desktopExecution(options: {
     },
     ...(options.switchBrainModel ? { switchBrainModel: options.switchBrainModel } : {}),
     ...(options.moveAgent && options.devices && !options.localOnly
-      ? { agentTarget, moveAgent: options.moveAgent, ...(options.leftBehind ? { leftBehind: options.leftBehind } : {}) }
+      ? {
+          agentTarget,
+          moveAgent: options.moveAgent,
+          ...(options.settleMove ? { settleMove: options.settleMove } : {}),
+          ...(options.leftBehind ? { leftBehind: options.leftBehind } : {}),
+        }
       : {}),
     ...(options.brain && !options.localOnly
       ? {
@@ -157,7 +163,9 @@ export function desktopExecution(options: {
     };
     const settle = async (next: PiBrainHost): Promise<PiBrainRecord> => {
       const current = await brain.read().catch(() => null);
-      return await home(current && samePiBrainHost(current, next) ? current : await setBrain(brain, next));
+      // A chat that is somewhere only because its computer was away is pinned there anew, so it stays put.
+      const kept = current && !current.failedOver && samePiBrainHost(current, next);
+      return await home(kept ? current : await setBrain(brain, next));
     };
     if (!isHere(target)) {
       const at = await brainHostAt(target);

@@ -5,7 +5,14 @@ import type { ToolContext } from "./types.js";
 const moduleDir = import.meta.dirname;
 
 let cachedRipgrepPath: string | null = null;
+let cachedRipgrepUntil = 0;
 let pendingResolve: Promise<string | null> | null = null;
+const RIPGREP_CACHE_TTL_MS = 30_000;
+
+export const invalidateRipgrepPathCache = (): void => {
+  cachedRipgrepPath = null;
+  cachedRipgrepUntil = 0;
+};
 
 const executableName = () => (process.platform === "win32" ? "rg.exe" : "rg");
 
@@ -83,8 +90,15 @@ const findBundledRipgrep = async (
 export const resolveRipgrepPath = async (
   context?: ToolContext,
 ): Promise<string | null> => {
-  if (cachedRipgrepPath && (await isExecutableFile(cachedRipgrepPath))) {
-    return cachedRipgrepPath;
+  const now = performance.now();
+  if (cachedRipgrepPath) {
+    if (now < cachedRipgrepUntil) return cachedRipgrepPath;
+    if (await isExecutableFile(cachedRipgrepPath)) {
+      cachedRipgrepUntil = now + RIPGREP_CACHE_TTL_MS;
+      return cachedRipgrepPath;
+    }
+    cachedRipgrepPath = null;
+    cachedRipgrepUntil = 0;
   }
   if (pendingResolve) return pendingResolve;
 
@@ -97,6 +111,7 @@ export const resolveRipgrepPath = async (
 
   try {
     cachedRipgrepPath = await pendingResolve;
+    cachedRipgrepUntil = cachedRipgrepPath ? performance.now() + RIPGREP_CACHE_TTL_MS : 0;
     return cachedRipgrepPath;
   } finally {
     pendingResolve = null;

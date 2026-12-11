@@ -1,6 +1,7 @@
 import type { BackendClient } from "@stella/contracts/backend/client";
 import { fetch as expoFetch, type FetchRequestInit } from "expo/fetch";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
+import { numberedDrivePath, uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 import {
   CHAT_ATTACHMENT_FOLDERS,
   chatAttachmentDrivePath,
@@ -102,27 +103,23 @@ export const uploadChatAttachment = async (
   });
   const bytes = await deps.readFile(attachment.uri);
   const contentType = attachmentContentType(bytes, attachment.mimeType);
-  const prepared = await deps.client.call("drive.prepareUpload", {
-    path,
-    sizeBytes: bytes.byteLength,
-    contentType,
-    sendWithoutSavingIfFull: true,
-  });
-  const put = await putSignedUpload({
-    url: prepared.uploadUrl,
-    body: bytes,
-    contentType: prepared.contentType,
-    label: `Uploading ${attachment.name || "your attachment"}`,
-    fetchImpl: uploadFetch,
-  });
-  if (!put.ok) {
-    throw new Error(`Upload failed (${put.status}).`);
-  }
-  const finalized = await deps.client.call("drive.finalizeUpload", {
-    path: prepared.path,
-    uploadId: prepared.uploadId,
-    contentType,
-    source: "mobile-chat",
-  });
+  // The attachment is a new file: a path taken meanwhile means the next name, never that file.
+  const finalized = await uploadDriveFile(
+    deps.client,
+    { path, sizeBytes: bytes.byteLength, contentType, finalizeContentType: contentType, sendWithoutSavingIfFull: true, source: "mobile-chat" },
+    async (prepared) => {
+      const put = await putSignedUpload({
+        url: prepared.uploadUrl,
+        body: bytes,
+        contentType: prepared.contentType,
+        label: `Uploading ${attachment.name || "your attachment"}`,
+        fetchImpl: uploadFetch,
+      });
+      if (!put.ok) {
+        throw new Error(`Upload failed (${put.status}).`);
+      }
+    },
+    { nextPath: (attempt) => numberedDrivePath(path, attempt + 1) },
+  );
   return finalized.path;
 };

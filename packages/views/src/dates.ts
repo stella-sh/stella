@@ -88,25 +88,69 @@ export const addMonths = (y: number, m: number, by: number) => {
   return { y: Math.floor(i / 12), m: (i % 12 + 12) % 12 + 1 };
 };
 
+const dtfCache = new Map<string, Intl.DateTimeFormat | null>();
+function getDtf(key: string, locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat | null {
+  let hit = dtfCache.get(key);
+  if (hit === undefined) {
+    try {
+      hit = new Intl.DateTimeFormat(locale, options);
+    } catch {
+      hit = null;
+    }
+    if (dtfCache.size > 64) dtfCache.clear();
+    dtfCache.set(key, hit);
+  }
+  return hit;
+}
+
+const weekdayCache = new Map<string, string[]>();
+const timeLabelCache = new Map<string, string>();
+const parsedBoundCache = new Map<string, Ymd | null>();
+
+const ZONE_FREE_ISO = /^\s*\d{4}-\d{1,2}-\d{1,2}(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?\s*$/u;
+
+function parseBoundDate(value: unknown): Ymd | null {
+  if (value === null || value === undefined || value === "") return null;
+  // Only cache zone-independent calendar strings so zoned bounds (e.g. "...Z") always follow the live timezone.
+  if (typeof value === "string" && ZONE_FREE_ISO.test(value)) {
+    let hit = parsedBoundCache.get(value);
+    if (hit === undefined) {
+      hit = parseDateValue(value).date;
+      if (parsedBoundCache.size > 128) parsedBoundCache.clear();
+      parsedBoundCache.set(value, hit);
+    }
+    return hit;
+  }
+  return parseDateValue(value).date;
+}
+
 /** Short weekday names in the locale, in grid order ("M", "T", … or "Mo", "Tu", …). */
 export function weekdayNames(firstDay: number, locale = viewLocale()): string[] {
+  const key = `${locale}|${firstDay}`;
+  const cached = weekdayCache.get(key);
+  if (cached) return cached;
+  const fmt = getDtf(`wd|${locale}`, locale, { weekday: "short", timeZone: "UTC" });
   const out: string[] = [];
   for (let i = 0; i < 7; i++) {
     const day = new Date(Date.UTC(2024, 0, 7 + ((firstDay + i) % 7)));
     let name: string;
     try {
-      name = day.toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
+      name = fmt ? fmt.format(day) : day.toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" });
     } catch {
       name = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][(firstDay + i) % 7]!;
     }
     out.push(name.replace(/\.$/u, "").slice(0, 2));
   }
+  if (weekdayCache.size > 32) weekdayCache.clear();
+  weekdayCache.set(key, out);
   return out;
 }
 
 export function monthTitle(y: number, m: number, locale = viewLocale()): string {
+  const fmt = getDtf(`mt|${locale}`, locale, { month: "long", year: "numeric", timeZone: "UTC" });
   try {
-    return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
+    const d = new Date(Date.UTC(y, m - 1, 1));
+    return fmt ? fmt.format(d) : d.toLocaleDateString(locale, { month: "long", year: "numeric", timeZone: "UTC" });
   } catch {
     return `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1]} ${y}`;
   }
@@ -116,9 +160,10 @@ export function monthTitle(y: number, m: number, locale = viewLocale()): string 
 export function dateLabel(date: Ymd, time: boolean, hour: number, minute: number, locale = viewLocale()): string {
   const at = new Date(Date.UTC(date.y, date.m - 1, date.d, hour, minute));
   const thisYear = date.y === new Date().getFullYear();
+  const dayFmt = getDtf(`dl|${thisYear ? 0 : 1}|${locale}`, locale, { weekday: "short", day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }), timeZone: "UTC" });
   try {
-    const day = at.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }), timeZone: "UTC" });
-    return time ? `${day}, ${at.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" })}` : day;
+    const day = dayFmt ? dayFmt.format(at) : at.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }), timeZone: "UTC" });
+    return time ? `${day}, ${timeLabel(hour, minute, locale)}` : day;
   } catch {
     return time ? `${ymdKey(date)} ${pad(hour)}:${pad(minute)}` : ymdKey(date);
   }
@@ -127,8 +172,10 @@ export function dateLabel(date: Ymd, time: boolean, hour: number, minute: number
 export function rangeLabel(start: Ymd | null, end: Ymd | null, locale = viewLocale()): string {
   if (!start) return "";
   const fmt = (v: Ymd, withYear: boolean) => {
+    const dtf = getDtf(`rl|${withYear ? 1 : 0}|${locale}`, locale, { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
     try {
-      return new Date(Date.UTC(v.y, v.m - 1, v.d)).toLocaleDateString(locale, { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+      const d = new Date(Date.UTC(v.y, v.m - 1, v.d));
+      return dtf ? dtf.format(d) : d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
     } catch {
       return ymdKey(v);
     }
@@ -141,17 +188,26 @@ export function rangeLabel(start: Ymd | null, end: Ymd | null, locale = viewLoca
 
 /** A time of day as the locale writes it ("9:30 AM", "09:30"). */
 export function timeLabel(hour: number, minute: number, locale = viewLocale()): string {
+  const key = `${locale}|${hour}:${minute}`;
+  const cached = timeLabelCache.get(key);
+  if (cached !== undefined) return cached;
+  const fmt = getDtf(`tl|${locale}`, locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+  let out: string;
   try {
-    return new Date(Date.UTC(2024, 0, 1, hour, minute)).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    const d = new Date(Date.UTC(2024, 0, 1, hour, minute));
+    out = fmt ? fmt.format(d) : d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   } catch {
-    return `${pad(hour)}:${pad(minute)}`;
+    out = `${pad(hour)}:${pad(minute)}`;
   }
+  if (timeLabelCache.size > 512) timeLabelCache.clear();
+  timeLabelCache.set(key, out);
+  return out;
 }
 
 /** Whether a day is outside `min`/`max` (calendar strings or anything `parseDateValue` reads). */
 export function dayBlocked(date: Ymd, min: unknown, max: unknown): boolean {
-  const lo = parseDateValue(min).date;
-  const hi = parseDateValue(max).date;
+  const lo = parseBoundDate(min);
+  const hi = parseBoundDate(max);
   return (!!lo && compareYmd(date, lo) < 0) || (!!hi && compareYmd(date, hi) > 0);
 }
 

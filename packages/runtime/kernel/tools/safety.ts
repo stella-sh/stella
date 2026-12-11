@@ -104,47 +104,97 @@ const maskSecret = (value: string): string => {
 export const stripAnsi = (text: string): string =>
   /[\x1b\x80-\x9f]/.test(text) ? text.replace(ANSI_RE, "") : text;
 
+export const TOOL_RESULT_SANITIZED = Symbol("stella.tool-result.sanitized");
+
+const ENV_KEYWORD_RE =
+  /api[_-]?key|token|secret|password|passwd|credential/i;
+const URL_SECRET_PARAM_QUICK_RE =
+  /[?&](?:access_token|auth_token|api_key|apikey|code|key|password|secret|token)=/i;
+
+const hasKnownSecretPrefix = (text: string): boolean =>
+  text.includes("sk-") ||
+  text.includes("xox") ||
+  text.includes("ghp_") ||
+  text.includes("gho_") ||
+  text.includes("ghu_") ||
+  text.includes("ghs_") ||
+  text.includes("ghr_") ||
+  text.includes("github_pat_") ||
+  text.includes("hf_") ||
+  text.includes("r8_") ||
+  text.includes("npm_") ||
+  text.includes("pypi-") ||
+  text.includes("glpat-") ||
+  text.includes("AKIA") ||
+  text.includes("AIza") ||
+  text.includes("ya29.") ||
+  text.includes("syt_");
+
 export const redactSensitiveText = (
   text: string,
   options?: { codeFile?: boolean },
 ): string => {
   if (!text) return text;
-  let out = redactWrappedSecretTokens(text, maskSecret).replace(
-    SECRET_PREFIX_RE,
-    (_m, token: string) => maskSecret(token),
-  );
-  out = out.replace(
-    AUTH_HEADER_RE,
-    (_m, prefix: string, token: string) => `${prefix}${maskSecret(token)}`,
-  );
-  out = out.replace(PRIVATE_KEY_RE, "[REDACTED PRIVATE KEY]");
-  out = out.replace(
-    DB_URL_RE,
-    (_m, prefix: string, _secret: string, suffix: string) =>
-      `${prefix}***${suffix}`,
-  );
-  out = out.replace(JWT_RE, (token) => maskSecret(token));
-  out = out.replace(
-    URL_USERINFO_RE,
-    (_m, scheme: string, user: string) => `${scheme}${user}:***@`,
-  );
-  if (!options?.codeFile) {
-    out = out.replace(
-      ENV_ASSIGN_RE,
-      (_m, name: string, quote: string, value: string) =>
-        `${name}=${quote}${maskSecret(value)}${quote}`,
-    );
-    out = out.replace(
-      JSON_SECRET_RE,
-      (_m, prefix: string, value: string, suffix: string) =>
-        `${prefix}${maskSecret(value)}${suffix}`,
+  let out = text;
+  if (hasKnownSecretPrefix(out)) {
+    out = redactWrappedSecretTokens(out, maskSecret).replace(
+      SECRET_PREFIX_RE,
+      (_m, token: string) => maskSecret(token),
     );
   }
-  return redactUrlSecretParams(out);
+  const hasColon = out.includes(":");
+  if (hasColon) {
+    out = out.replace(
+      AUTH_HEADER_RE,
+      (_m, prefix: string, token: string) => `${prefix}${maskSecret(token)}`,
+    );
+  }
+  if (out.includes("-----BEGIN ")) {
+    out = out.replace(PRIVATE_KEY_RE, "[REDACTED PRIVATE KEY]");
+  }
+  const hasScheme = hasColon && out.includes("://");
+  if (hasScheme && out.includes("@")) {
+    out = out.replace(
+      DB_URL_RE,
+      (_m, prefix: string, _secret: string, suffix: string) =>
+        `${prefix}***${suffix}`,
+    );
+    out = out.replace(
+      URL_USERINFO_RE,
+      (_m, scheme: string, user: string) => `${scheme}${user}:***@`,
+    );
+  }
+  if (out.includes("eyJ")) {
+    out = out.replace(JWT_RE, (token) => maskSecret(token));
+  }
+  if (!options?.codeFile) {
+    if (out.includes("=") && ENV_KEYWORD_RE.test(out)) {
+      out = out.replace(
+        ENV_ASSIGN_RE,
+        (_m, name: string, quote: string, value: string) =>
+          `${name}=${quote}${maskSecret(value)}${quote}`,
+      );
+    }
+    if (hasColon && out.includes('"')) {
+      out = out.replace(
+        JSON_SECRET_RE,
+        (_m, prefix: string, value: string, suffix: string) =>
+          `${prefix}${maskSecret(value)}${suffix}`,
+      );
+    }
+  }
+  if (hasScheme && out.includes("?")) {
+    return redactUrlSecretParams(out);
+  }
+  return out;
 };
 
 const redactUrlSecretParams = (text: string): string =>
   text.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
+    if (!rawUrl.includes("?")) return rawUrl;
+    if (!rawUrl.includes("%") && !URL_SECRET_PARAM_QUICK_RE.test(rawUrl)) {
+      return rawUrl;
+    }
     try {
       const parsed = new URL(rawUrl);
       let changed = false;

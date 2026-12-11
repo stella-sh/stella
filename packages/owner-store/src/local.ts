@@ -34,6 +34,14 @@ const LOCAL_CALLER: OwnerCaller = {
 const DEFAULT_MAX_BODY_BYTES = 256 * 1024;
 const STATEMENT_CACHE_MAX = 512;
 const CLOCK_VIEW_REFRESH_MS = 30_000;
+const BUSY_TIMEOUT_MS = 5_000;
+const MIGRATE_BUSY_ATTEMPTS = 3;
+
+const isBusy = (error: unknown): boolean => {
+  const code = (error as { code?: unknown } | null)?.code;
+  const text = typeof code === "string" ? code : error instanceof Error ? error.message : "";
+  return /SQLITE_BUSY|database is locked/i.test(text);
+};
 
 export const needsAccount = (what: string): BackendError => ({
   code: "FORBIDDEN",
@@ -102,24 +110,40 @@ export class LocalOwnerStore {
       for (const [name, def] of Object.entries(domain.views ?? {})) if (def) this.views.set(name, def as CoreViewDef<ViewName>);
       for (const [name, def] of Object.entries(domain.internal ?? {})) this.internals.set(name, def);
     }
+    // Another process can hold this file's writer lock (two copies of the app on one data folder):
+    // a write waits for it a bounded while, then fails instead of hanging or failing at once.
+    this.sql.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     this.sql.exec("PRAGMA journal_mode = WAL");
     this.sql.exec("PRAGMA synchronous = NORMAL");
     this.migrate([{ name: "system", migrations: [RATE_LIMIT_MIGRATION] }, ...options.domains]);
   }
 
+  /**
+   * Applies each migration this file hasn't had, once, even with another process opening the same
+   * file at the same moment: which migrations are applied is read again after the writer lock is
+   * held, so a migration the other process applied while this one waited is skipped, not run twice.
+   */
   private migrate(domains: CoreDomain[]): void {
     this.sql.exec("CREATE TABLE IF NOT EXISTS _owner_migrations (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)");
-    const applied = new Set(
-      (this.sql.prepare("SELECT id FROM _owner_migrations").all() as Array<{ id: string }>).map((row) => row.id),
-    );
-    for (const domain of domains) {
-      for (const migration of domain.migrations ?? []) {
-        if (applied.has(migration.id)) continue;
+    const appliedIds = () =>
+      new Set((this.sql.prepare("SELECT id FROM _owner_migrations").all() as Array<{ id: string }>).map((row) => row.id));
+    const pending = (applied: Set<string>) =>
+      domains.flatMap((domain) => (domain.migrations ?? []).filter((migration) => !applied.has(migration.id)));
+    // The unlocked read only says whether to take the lock; the decision is made under it.
+    if (pending(appliedIds()).length === 0) return;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
         this.transaction(() => {
-          for (const statement of migration.statements) this.sql.exec(statement);
-          this.sql.prepare("INSERT INTO _owner_migrations (id, applied_at) VALUES (?, ?)").run(migration.id, Date.now());
+          for (const migration of pending(appliedIds())) {
+            for (const statement of migration.statements) this.sql.exec(statement);
+            this.sql.prepare("INSERT INTO _owner_migrations (id, applied_at) VALUES (?, ?)").run(migration.id, Date.now());
+          }
         });
-        applied.add(migration.id);
+        break;
+      } catch (error) {
+        // The other process held the lock past busy_timeout: a few more bounded waits, then give up.
+        if (!isBusy(error) || attempt >= MIGRATE_BUSY_ATTEMPTS) throw error;
+        this.log("migrate_busy", { attempt });
       }
     }
     this.knownTables = null;
@@ -144,7 +168,11 @@ export class LocalOwnerStore {
       this.sql.exec("COMMIT");
       return value;
     } catch (error) {
-      this.sql.exec("ROLLBACK");
+      try {
+        this.sql.exec("ROLLBACK");
+      } catch {
+        // No transaction left to end (SQLite ended it with the failure): the failure is what matters.
+      }
       throw error;
     } finally {
       this.depth -= 1;
@@ -206,6 +234,7 @@ export class LocalOwnerStore {
       throw new RpcError("UNAVAILABLE", `This computer's own store runs no ${kind} jobs.`);
     },
     cancel: () => undefined,
+    soon: () => undefined,
   };
 
   private context(now = Date.now()): OwnerCoreContext {

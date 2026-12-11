@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { constants, setPriority } from "node:os";
 import { waitForAppHydration } from "../integrations/app-hydration.js";
 
@@ -78,6 +80,45 @@ export const run = (
     }
   });
 
+/**
+ * Config for every git command that merges Stella's own source (merge-tree, a merge in a scratch worktree).
+ * It leaves out the user's global gitattributes, where a merge driver they set up for their own repositories
+ * lives (a `merge=` attribute such as mergiraf's), and their `merge.default`, which would pick a driver for every
+ * file with no `merge` attribute (`union`, say, silently keeps both sides of a conflict). git runs such a driver as a separate program on copies of the
+ * three sides it writes as `.merge_file_*` into the checkout, so one in Stella's background merges slows them down,
+ * gives different results on different computers than the launcher and other installs reckon with, and leaves
+ * those copies in the checkout when Stella quits mid-merge, where they read as files changed outside Stella.
+ * Stella's own `.gitattributes` still applies. `/dev/null` works on Windows too: Git for Windows maps it to NUL.
+ */
+export const BUILTIN_MERGE_CONFIG: readonly string[] = [
+  "-c",
+  "core.attributesFile=/dev/null",
+  "-c",
+  "merge.default=text",
+];
+
+/** git's names for those copies at the checkout's root: `.merge_file_` and six random characters. */
+export const MERGE_TEMP_EXCLUDE = "/.merge_file_??????";
+
+/**
+ * Puts MERGE_TEMP_EXCLUDE in the checkout's own `.git/info/exclude` (what is there stays), so copies a merge left
+ * behind never read as changes made outside Stella, whatever version is checked out and whichever launcher checks.
+ */
+export const excludeMergeTemps = async (cwd: string) => {
+  const path = resolve(cwd, await git(cwd, ["rev-parse", "--git-path", "info/exclude"]));
+  let text = "";
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (text.split(/\r?\n/).some((line) => line.trim() === MERGE_TEMP_EXCLUDE)) return;
+  await mkdir(dirname(path), { recursive: true });
+  const scratch = `${path}.stella-${process.pid}`;
+  await writeFile(scratch, `${text}${text && !text.endsWith("\n") ? "\n" : ""}${MERGE_TEMP_EXCLUDE}\n`);
+  await rename(scratch, path);
+};
+
 type GitOptions = {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
@@ -117,6 +158,23 @@ export const isAncestor = async (
 ) =>
   (await gitRaw(cwd, ["merge-base", "--is-ancestor", ancestor, descendant]))
     .code === 0;
+
+/**
+ * `isAncestor` for answers that must not be guessed: true or false only when git says so (exit 0 or 1). Any other
+ * exit (a missing commit, an unreadable repository) throws, so the caller can try again instead of taking "no".
+ */
+export const isAncestorStrict = async (
+  cwd: string,
+  ancestor: string,
+  descendant: string,
+) => {
+  const result = await gitRaw(cwd, ["merge-base", "--is-ancestor", ancestor, descendant]);
+  if (result.code === 0) return true;
+  if (result.code === 1) return false;
+  throw new Error(
+    result.stderr.trim() || `git merge-base --is-ancestor failed (exit ${result.code})`,
+  );
+};
 
 export type Worktree = { path: string; head: string; branch: string | null };
 

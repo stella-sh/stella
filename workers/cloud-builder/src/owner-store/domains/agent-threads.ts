@@ -1,3 +1,4 @@
+import { Effect } from "effect";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
   claudeUsageLimitOf,
@@ -38,6 +39,7 @@ import {
   type AgentThreadSummary,
   type ComputerThreadRecord,
   type DeviceAgentThread,
+  INTERRUPTED_AGENT_REASON,
 } from "@stella/contracts/backend/agent-threads";
 import {
   AGENT_MESSAGE_MAX_CHARS,
@@ -52,16 +54,22 @@ import {
 import { DEVICE_OFFLINE_REASON, deviceOfflineText } from "@stella/contracts/device-offline";
 import { deviceEngineSignIns, deviceModelRefusal } from "@stella/contracts/execution-context";
 import {
+  DEVICE_PRESENCE_RECONNECT_GRACE_MS,
   findDeviceDestination,
   SELECTED_DEVICE_NEEDS_CONSENT,
+  type AgentStopDeviceReceipt,
   type DeviceDestination,
 } from "@stella/contracts/turn-plane/placement";
 import {
   agentMessageDelivery,
   AGENT_PROMPT_MAX_CHARS,
+  AGENT_MOVE_FENCED,
+  AGENT_REQUEST_ID_MISMATCH,
+  AGENT_REQUEST_ID_USED,
   RUNNING_AGENT_THREADS_LIMIT,
   CONVERSATION_AGENT_THREADS_MAX,
   type AgentTaskMessageResult,
+  type AgentMoveSettlement,
   type AgentTaskWakersResult,
 } from "@stella/contracts/backend/agent-threads";
 import { completedResultJson, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
@@ -89,12 +97,17 @@ import type {
   TurnEventEvent,
   TurnStartedEvent,
 } from "@stella/contracts/turn-plane/owner-events";
-import { TURN_ATTACHMENTS_MAX, type AgentWorkspaceSize } from "@stella/contracts/turn-plane/turn-start";
+import {
+  AGENT_WORKSPACE_SIZES,
+  isAgentWorkspaceSize,
+  TURN_ATTACHMENTS_MAX,
+  type AgentWorkspaceSize,
+} from "@stella/contracts/turn-plane/turn-start";
 import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { normalizeDrivePath } from "./drive.js";
-import { appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
+import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
 import { agentInvariants } from "./agent-invariants.js";
-import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, HELD_WHILE_STOPPED, liveDescendants, queueAgentNote, queueStellaNote, resultTextOf, waitOf } from "./agent-reports.js";
+import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, liveDescendants, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
   WAITING_FOR_MAX_CHARS,
   helperStoppedText,
@@ -103,6 +116,7 @@ import {
   teammateWaker,
   resultWaitingFor,
   resultWakers,
+  WAKER_MAX_CHARS,
   WAKERS_MAX,
 } from "@stella/contracts/agent-waiting";
 import { resolveCurrentDeviceId } from "./devices.js";
@@ -148,6 +162,8 @@ type ThreadRow = {
   error_message: string | null;
   hold_reason: HoldReason | null;
   hold_until: number | null;
+  /** The container size the agent was started with (`AgentWorkspaceSize`), sent with every cloud run. */
+  workspace: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -251,6 +267,10 @@ const COMMAND_WAIT_MS: Record<AgentControlCommand["kind"], number> = {
   stop: DEVICE_AVAILABILITY_WAIT_MS,
 };
 const COMMAND_TTL_MS = 8 * 24 * 60 * 60_000;
+/** The source of a command that carries a report or note to an agent (agent-reports' outbox). */
+const REPORT_OUTBOX_SOURCE = "owner:report-outbox";
+/** A report still waiting past the usual week: its computer's reconnect delivers it at once; this only backs that up. */
+const OVERDUE_REPORT_RETRY_MS = 60 * 60_000;
 const TERMINAL_STATUSES = new Set(["completed", "failed", "canceled"]);
 type TerminalStatus = "completed" | "failed" | "canceled";
 
@@ -526,6 +546,15 @@ const failAttempt = (db: OwnerDb, job: DispatchJob, message: string, now: number
   );
 };
 
+// A thread keeps the size it was started with; a dispatch row's size covers threads from before it was kept.
+const threadWorkspace = (
+  thread: ThreadRow,
+  dispatched: string | null | undefined,
+): { workspace: AgentWorkspaceSize } | undefined => {
+  const workspace = isAgentWorkspaceSize(thread.workspace) ? thread.workspace : dispatched;
+  return isAgentWorkspaceSize(workspace) ? { workspace } : undefined;
+};
+
 const runDispatch = async (ctx: OwnerContext, job: DispatchJob): Promise<void> => {
   const thread = readThread(ctx.db, job.threadId);
   const turn = readTurn(ctx.db, job.turnId);
@@ -576,7 +605,7 @@ const runDispatch = async (ctx: OwnerContext, job: DispatchJob): Promise<void> =
       ...(thread.origin_conversation_id
         ? { originConversationId: thread.origin_conversation_id }
         : {}),
-      ...(dispatchRow?.workspace === "large" ? { workspace: "large" as const } : {}),
+      ...(threadWorkspace(thread, dispatchRow?.workspace) ?? {}),
       lineage: threadLineage(ctx.db, thread),
     });
     ctx.db.run("DELETE FROM agent_dispatch_prompts WHERE turn_id = ?", turn.turn_id);
@@ -649,8 +678,24 @@ const offlineRefusal = (device: DeviceDestination, outcome: string): RpcError =>
     { reason: DEVICE_OFFLINE_REASON },
   );
 
+const RECONNECT_SETTLE_POLL_MS = 500;
+
+/**
+ * The connected devices, once the one asked for is no longer reconnecting: a computer whose connection just dropped
+ * is waited for until it is back or its grace ends (then offline), so work for it is neither refused over a blip
+ * nor sent to a dead connection. The grace stays under the client's call budget.
+ */
+const settledDestinations = async (ctx: OwnerContext, deviceId: string): Promise<DeviceDestination[]> => {
+  const deadline = Date.now() + DEVICE_PRESENCE_RECONNECT_GRACE_MS + 1_000;
+  for (;;) {
+    const devices = await ctx.host.deviceDestinations();
+    if (!findDeviceDestination(devices, deviceId)?.reconnecting || Date.now() >= deadline) return devices;
+    await Effect.runPromise(Effect.sleep(RECONNECT_SETTLE_POLL_MS));
+  }
+};
+
 const assertDeviceOnline = async (ctx: OwnerContext, deviceId: string, outcome: string): Promise<void> => {
-  const devices = await ctx.host.deviceDestinations().catch(() => undefined);
+  const devices = await settledDestinations(ctx, deviceId).catch(() => undefined);
   const device = devices?.find((candidate) => candidate.deviceId === deviceId);
   if (device && !device.online) throw offlineRefusal(device, outcome);
 };
@@ -661,7 +706,10 @@ const assertDeviceDestination = async (
   requestingDeviceId?: string,
   options?: { refuseOffline?: true },
 ): Promise<{ deviceId: string; waiting: boolean }> => {
-  const device = findDeviceDestination(await ctx.host.deviceDestinations(), targetDeviceId);
+  const device = findDeviceDestination(
+    options?.refuseOffline ? await settledDestinations(ctx, targetDeviceId) : await ctx.host.deviceDestinations(),
+    targetDeviceId,
+  );
   if (!device) {
     throw new RpcError(
       "NOT_FOUND",
@@ -987,6 +1035,7 @@ const spawnOnDeviceForCloud = async (ctx: OwnerContext, raw: unknown): Promise<A
   const destination = await assertDeviceDestination(ctx, args.targetDeviceId, undefined, { refuseOffline: true });
   const raced = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (raced) return raced;
+  assertNoStopAbove(ctx, args.parentThreadId);
   const threadId = newAgentThreadId();
   const turnId = crypto.randomUUID();
   const thread = recordAgentChange(
@@ -1271,12 +1320,13 @@ const replayAttempt = (
 ): AgentThreadControl | null => {
   const turn = db.one<TurnRow>("SELECT * FROM agent_turns WHERE client_msg_id = ?", clientMsgId);
   if (!turn) return null;
-  if (
-    turn.spawn_fingerprint !== fingerprint ||
-    turn.owner_generation !== ownerGeneration ||
-    !turn.thread_id
-  ) {
+  if (turn.owner_generation !== ownerGeneration || !turn.thread_id) {
     throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
+  }
+  if (turn.spawn_fingerprint !== fingerprint) {
+    throw new RpcError("CONFLICT", "That request id was already used for a different agent request.", {
+      reason: AGENT_REQUEST_ID_USED,
+    });
   }
   const thread = readThread(db, turn.thread_id);
   if (!thread || thread.owner_generation !== ownerGeneration) {
@@ -1365,6 +1415,7 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
   if (!targetDeviceId) await assertExecutionAvailable(ctx, execution);
   const raced = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (raced) return raced;
+  assertNoStopAbove(ctx, args.parentThreadId);
 
   let conversationId = conversation?.conversation_id;
   if (!conversationId) {
@@ -1407,8 +1458,8 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
         `INSERT INTO agent_threads
            (thread_id, conversation_id, owner_generation, parent_thread_id, origin_device_id, origin_conversation_id,
             executor_device_id, requested_model, description, placement, agent_type, execution_json,
-            attempt_generation, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'general', ?, 1, 'running', ?, ?)`,
+            workspace, attempt_generation, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'general', ?, ?, 1, 'running', ?, ?)`,
         threadId,
         createdConversationId,
         args.ownerGeneration,
@@ -1420,6 +1471,7 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
         clip(args.description.trim(), 1_000),
         targetDeviceId ? "computer" : "cloud",
         JSON.stringify(execution),
+        args.workspace ?? null,
         ctx.now,
         ctx.now,
       );
@@ -1452,6 +1504,59 @@ type MoveInput = Omit<HandoffArgs, "fromDeviceId"> & {
 
 const CLOUD_DESTINATION = "cloud";
 
+const moveFenced = (db: OwnerDbReader, moveId: string): boolean =>
+  db.one<{ found: number }>("SELECT 1 AS found FROM agent_move_fences WHERE move_id = ?", moveId) !== null;
+
+const assertMoveUnfenced = (db: OwnerDbReader, moveId: string): void => {
+  if (moveFenced(db, moveId)) {
+    throw new RpcError("CONFLICT", "This move was settled as not carried out, so nothing moved.", { reason: AGENT_MOVE_FENCED });
+  }
+};
+
+type SettleMoveArgs = AgentThreadCalls["agentThreads.settleMove"]["args"];
+
+/**
+ * The authoritative answer for a move whose sender lost the answer: carried out (an attempt holds its id), or not, in
+ * which case its id is fenced in the same synchronous step, so the answer can't change after it is given.
+ */
+const settleMove = async (ctx: OwnerContext, args: SettleMoveArgs): Promise<AgentMoveSettlement> => {
+  if (!CONTROL_REQUEST_ID_PATTERN.test(args.moveId)) {
+    throw new RpcError("BAD_REQUEST", "That move id is not valid.");
+  }
+  await assertGeneration(ctx, args.ownerGeneration);
+  const labels = await deviceLabels(ctx);
+  const turn = ctx.db.one<TurnRow>("SELECT * FROM agent_turns WHERE client_msg_id = ?", args.moveId);
+  if (turn) {
+    if (turn.owner_generation !== args.ownerGeneration || turn.thread_id !== args.threadId) {
+      throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
+    }
+    const event = ctx.db.one<{ detail: string | null }>(
+      "SELECT detail FROM agent_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
+      turn.turn_id,
+    );
+    const detail = event?.detail ? (JSON.parse(event.detail) as { moved?: { to?: unknown }; outside?: { where?: unknown } }) : undefined;
+    const to = typeof detail?.moved?.to === "string" ? detail.moved.to : undefined;
+    const where =
+      typeof detail?.outside?.where === "string"
+        ? detail.outside.where
+        : to === CLOUD_DESTINATION
+          ? "in Stella's cloud"
+          : to
+            ? `on ${labels.get(to) ?? "another computer"}`
+            : "where it was moved";
+    return { outcome: "moved", where };
+  }
+  ctx.db.run(
+    "INSERT INTO agent_move_fences (move_id, thread_id, created_at) VALUES (?, ?, ?) ON CONFLICT (move_id) DO NOTHING",
+    args.moveId,
+    args.threadId,
+    ctx.now,
+  );
+  ctx.db.run("DELETE FROM agent_move_fences WHERE created_at < ?", ctx.now - COMMAND_TTL_MS);
+  console.log(JSON.stringify({ event: "agent_move_fenced", threadId: args.threadId, moveId: args.moveId }));
+  return { outcome: "refused", reason: AGENT_MOVE_FENCED };
+};
+
 const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffResult> => {
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.handoffId)) {
     throw new RpcError("BAD_REQUEST", "That move could not be sent. Try again.");
@@ -1475,6 +1580,7 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
     deviceId === CLOUD_DESTINATION ? "in Stella's cloud" : `on ${labels.get(deviceId) ?? "another computer"}`;
   const replay = replayAttempt(ctx.db, args.handoffId, fingerprint, args.ownerGeneration);
   if (replay) return { ...replay, where: whereOf(toCloud ? CLOUD_DESTINATION : args.targetDeviceId) };
+  assertMoveUnfenced(ctx.db, args.handoffId);
   await assertGeneration(ctx, args.ownerGeneration);
   const thread = readThread(ctx.db, args.threadId);
   if (
@@ -1521,7 +1627,7 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
     if (args.from.kind === "device" && args.targetDeviceId === args.from.deviceId) {
       throw new RpcError("BAD_REQUEST", "The agent already runs on that computer.", { reason: "device_is_holder" });
     }
-    const device = findDeviceDestination(await ctx.host.deviceDestinations(), args.targetDeviceId);
+    const device = findDeviceDestination(await settledDestinations(ctx, args.targetDeviceId), args.targetDeviceId);
     if (!device) {
       throw new RpcError("NOT_FOUND", `No connected device has the id or name ${args.targetDeviceId}.`, {
         reason: "device_not_found",
@@ -1554,6 +1660,9 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
   }
   const raced = replayAttempt(ctx.db, args.handoffId, fingerprint, args.ownerGeneration);
   if (raced) return { ...raced, where: target.where };
+  // From here to the attempt's commit nothing awaits: a settleMove that fenced this id meanwhile is seen here, so a
+  // copy of the request still on its way when its sender settled it as never carried out can't carry it out now.
+  assertMoveUnfenced(ctx.db, args.handoffId);
   const current = readThread(ctx.db, thread.thread_id);
   if (!current || current.attempt_generation !== thread.attempt_generation || current.status !== thread.status) {
     throw threadChanged(thread.thread_id);
@@ -1597,18 +1706,36 @@ type MoveFacts = Pick<MoveResult, "from" | "history" | "stoppedThere" | "cwd">;
 type MoveReceipt = MoveFacts & Pick<MoveResult, "where" | "to">;
 
 const MOVED_TURN_CANCEL_JOB = "agentThreads.cancelMovedTurn";
+const LATE_STOP_JOB = "agentThreads.stopLateChild";
+const MAX_STOP_PASSES = 8;
+const LATE_STOP_RECHECK_MS = 2_000;
+// A fence whose stop never closed it (its worker went away mid-stop) stops refusing after this.
+const STOP_FENCE_MAX_MS = 15 * 60_000;
 
-const moveReplay = (ctx: OwnerContext, args: MoveArgs): MoveResult | null => {
+/** What an outside move asked for: a retry under its id must ask the same, or it is not the move that was carried out. */
+const outsideMoveRequest = async (args: MoveArgs): Promise<string> =>
+  await sha256Hex(
+    JSON.stringify(["agent-move/v1", args.threadId.trim(), args.targetDeviceId.trim(), args.prompt, args.model?.trim() || null]),
+  );
+
+const moveReplay = (ctx: OwnerContext, args: MoveArgs, request: string): MoveResult | null => {
   const turn = ctx.db.one<TurnRow>("SELECT * FROM agent_turns WHERE client_msg_id = ?", args.moveId);
   if (!turn) return null;
   const event = ctx.db.one<{ detail: string | null }>(
     "SELECT detail FROM agent_events WHERE turn_id = ? AND kind IN ('attempt_started', 'resumed') ORDER BY seq ASC LIMIT 1",
     turn.turn_id,
   );
-  const detail = event?.detail ? (JSON.parse(event.detail) as { outside?: MoveReceipt }) : undefined;
+  const detail = event?.detail ? (JSON.parse(event.detail) as { outside?: MoveReceipt; request?: unknown }) : undefined;
   const thread = turn.thread_id ? readThread(ctx.db, turn.thread_id) : null;
   if (!detail?.outside || !thread || thread.owner_generation !== args.ownerGeneration || thread.thread_id !== turn.thread_id) {
     throw new RpcError("CONFLICT", "That request id was already used for a different agent request.");
+  }
+  // The receipt is this request's only when it asked the same: messages added since went with no move, so its sender
+  // must keep them (moves recorded before the request was kept carry no `request` and replay as they did).
+  if (typeof detail.request === "string" && detail.request !== request) {
+    throw new RpcError("CONFLICT", "That move id was already used for a move with other messages; these messages did not go with it.", {
+      reason: AGENT_REQUEST_ID_MISMATCH,
+    });
   }
   return {
     threadId: thread.thread_id,
@@ -1665,7 +1792,8 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
   if (!CONTROL_REQUEST_ID_PATTERN.test(args.moveId)) {
     throw new RpcError("BAD_REQUEST", "That move could not be sent. Try again.");
   }
-  const replay = moveReplay(ctx, args);
+  const request = await outsideMoveRequest(args);
+  const replay = moveReplay(ctx, args, request);
   if (replay) return replay;
   await assertGeneration(ctx, args.ownerGeneration);
   enforceOwnerRateLimit(
@@ -1767,7 +1895,7 @@ const moveFromOutside = async (ctx: OwnerContext, args: MoveArgs): Promise<MoveR
     from: { kind: "device", deviceId: executor.deviceId },
     notRunning: "continue",
     source: `${ctx.caller ? "client" : "cloud"}:${args.conversationId}`,
-    detail: { via: "agentThreads.move", requester: args.requesterThreadId ?? args.conversationId, outside: receipt },
+    detail: { via: "agentThreads.move", requester: args.requesterThreadId ?? args.conversationId, outside: receipt, request },
   });
   supersedeHeldStops(ctx, thread.thread_id, args.moveId);
   let rerouted = 0;
@@ -1860,14 +1988,15 @@ const agentDirectory = async (
 ): Promise<DirectoryResult> => {
   const rows = new Map<string, ThreadRow>();
   const asked = [...new Set(args.threadIds ?? [])];
-  for (let at = 0; at < asked.length; at += DIRECTORY_THREAD_IDS_PER_QUERY) {
-    const chunk = asked.slice(at, at + DIRECTORY_THREAD_IDS_PER_QUERY);
-    for (const row of ctx.db.all<ThreadRow>(
-      `SELECT * FROM agent_threads WHERE thread_id IN (${chunk.map(() => "?").join(", ")})`,
-      ...chunk,
-    )) {
-      if (!crossesSlackBoundary(ctx, args.conversationId, row.thread_id)) rows.set(row.thread_id, row);
-    }
+  const callerIsSlack = isSlackConversationId(args.conversationId);
+  for (const threadId of asked) {
+    const row = readThread(ctx.db, threadId);
+    if (!row) continue;
+    const crossesSlack =
+      callerIsSlack || isSlackConversationId(row.conversation_id)
+        ? args.conversationId !== row.conversation_id
+        : false;
+    if (!crossesSlack) rows.set(row.thread_id, row);
   }
   for (const column of ["conversation_id", "origin_conversation_id"] as const) {
     for (const row of [
@@ -1888,9 +2017,18 @@ const agentDirectory = async (
   const devices = [...rows.values()].some((row) => threadDeviceId(row) !== null)
     ? await devicePresence(ctx)
     : new Map<string, DeviceDestination>();
+  const resolvedDeviceIds = new Map<string, string>();
+  const resolveDevice = (id: string): string => {
+    let resolved = resolvedDeviceIds.get(id);
+    if (resolved === undefined) {
+      resolved = resolveCurrentDeviceId(ctx.db, id);
+      resolvedDeviceIds.set(id, resolved);
+    }
+    return resolved;
+  };
   const agents = [...rows.values()].map((row): AgentDirectoryAgentRow => {
     const deviceId = threadDeviceId(row);
-    const device = deviceId ? devices.get(resolveCurrentDeviceId(ctx.db, deviceId)) : undefined;
+    const device = deviceId ? devices.get(resolveDevice(deviceId)) : undefined;
     const waitingFor = endedWaiting(row) ? resultWaitingFor(row.result_json) : undefined;
     const wakers = waitingFor !== undefined ? resultWakers(row.result_json) : undefined;
     const status = waitingFor !== undefined ? "waiting" : normalizeAgentDirectoryStatus(row.status);
@@ -2020,6 +2158,55 @@ const messageAgent = async (ctx: OwnerContext, args: MessageArgs): Promise<Messa
 
 const messageDelivery = (result: AgentControlResult): MessageDelivery => agentMessageDelivery(result);
 
+/**
+ * A cloud chat's Stella messaging an agent it started in a container. The message goes through the command outbox like
+ * any other, so it stays owed until that agent's attempt admits it into its model, or is offered again to the next
+ * attempt. Its text is delivered as given: framed by Stella already, or the user's own words typed to that agent.
+ */
+const chatMessage = async (ctx: OwnerContext, raw: unknown): Promise<AgentControlResult> => {
+  const args = object({
+    ownerGeneration: generation,
+    conversationId: id(256),
+    messageId: id(),
+    threadId: id(256),
+    text: string({ max: AGENT_MESSAGE_MAX_CHARS * 2 }),
+  })(raw);
+  if (!CONTROL_REQUEST_ID_PATTERN.test(args.messageId)) {
+    throw new RpcError("BAD_REQUEST", "That message could not be sent. Try again.");
+  }
+  const prior = readCommand(ctx.db, args.messageId);
+  if (prior?.result_json && prior.state !== "failed") return JSON.parse(prior.result_json) as AgentControlResult;
+  const text = args.text.trim();
+  if (!text || text.length > AGENT_MESSAGE_MAX_CHARS) {
+    throw new RpcError("BAD_REQUEST", `A message must be 1 to ${AGENT_MESSAGE_MAX_CHARS} characters.`);
+  }
+  const thread = readConversationThread(ctx.db, args.conversationId, args.threadId);
+  if (
+    !thread ||
+    (thread.conversation_id !== args.conversationId && thread.origin_conversation_id !== args.conversationId)
+  ) {
+    throw new RpcError("NOT_FOUND", `No agent ${args.threadId} here.`, { reason: "message_target_not_found" });
+  }
+  await assertGeneration(ctx, args.ownerGeneration);
+  enforceOwnerRateLimit(
+    ctx.db,
+    ctx.now,
+    "agentThreads.message",
+    { count: 120, windowMs: 10 * 60_000 },
+    "Too many agent messages at once. Wait a moment and try again.",
+  );
+  return await deliverAgentMessage(ctx, {
+    ownerGeneration: args.ownerGeneration,
+    commandId: args.messageId,
+    to: thread.thread_id,
+    text,
+    framed: true,
+    from: { threadId: args.conversationId, label: "Stella" },
+    kind: "message",
+    source: `cloud:${args.conversationId}`,
+  });
+};
+
 const conversationOfThread = (ctx: OwnerContext, threadId: string): string | null => {
   const direct = ctx.db.one<{ conversation_id: string }>(
     "SELECT conversation_id FROM conversations WHERE conversation_id = ?",
@@ -2141,7 +2328,8 @@ type TaskWakersArgs = { ownerGeneration: string; threadId: string; teammates?: s
  * (contracts/agent-waiting): a helper of its own at work or itself waiting on something live, a teammate it
  * messaged that hasn't answered and is still at work, and an enabled task or watch schedule aimed at it.
  * `startedWork`: this turn (`turnId`) started one of those helpers or schedules, a follow-up it promised, so a
- * task whose report was already in waits for it rather than ending finished again. Read-only.
+ * task whose report was already in waits for it rather than ending finished again. `owedHelpers`: a helper of its own
+ * waits on its reply. Read-only.
  */
 const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersResult => {
   const thread = readThread(ctx.db, args.threadId);
@@ -2183,7 +2371,11 @@ const taskWakers = (ctx: OwnerContext, args: TaskWakersArgs): AgentTaskWakersRes
     wakers.push(scheduleWaker(schedule.description, schedule.next_run_at));
     if (since !== undefined && schedule.created_at >= since) startedWork = true;
   }
-  return { wakers: wakers.slice(0, WAKERS_MAX), ...(startedWork ? { startedWork: true } : {}) };
+  // A helper of its own that ended waiting on its reply keeps it open, as on a computer: it is neither done nor silent.
+  const owedHelpers = children.some(
+    (helper) => helper.parent_thread_id === thread.thread_id && (helper.status === "completed" || helper.status === "running") && waitOnStarter(helper) !== undefined,
+  );
+  return { wakers: wakers.slice(0, WAKERS_MAX), ...(startedWork ? { startedWork: true } : {}), ...(owedHelpers ? { owedHelpers: true } : {}) };
 };
 
 const notSwitchable = (what: string): RpcError =>
@@ -2221,7 +2413,7 @@ const switchAgentModel = async (
     );
   }
   const deviceId = resolveCurrentDeviceId(ctx.db, executor.deviceId);
-  const device = (await ctx.host.deviceDestinations()).find((candidate) => candidate.deviceId === deviceId);
+  const device = (await settledDestinations(ctx, deviceId)).find((candidate) => candidate.deviceId === deviceId);
   const name = device?.label?.trim() || "its computer";
   if (!device) throw new RpcError("NOT_FOUND", `${thread.thread_id}'s computer is no longer connected. Nothing was sent.`);
   if (!device.online) throw offlineRefusal(device, "Nothing was sent or queued.");
@@ -2402,6 +2594,42 @@ export const deliverScheduledMessage = async (
     source: `schedule:${args.scheduleId}`,
   });
 
+/**
+ * A cloud task's own background work (a code job or background command in its container) ended, or its container
+ * stopped under it: told to that task like any other message, once per event (`background-exit:` / `restart-shells:`
+ * ids are held while the task is stopped, as on a computer).
+ */
+export const deliverBackgroundWake = async (
+  ctx: OwnerContext,
+  args: { ownerGeneration: string; threadId: string; eventId: string; text: string },
+): Promise<AgentControlResult> =>
+  await deliverAgentMessage(ctx, {
+    ownerGeneration: args.ownerGeneration,
+    commandId: args.eventId,
+    to: args.threadId,
+    text: args.text,
+    framed: true,
+    from: { threadId: `background:${args.threadId}`, label: "your background work" },
+    kind: "message",
+    source: `background-exit:${args.threadId}`,
+  });
+
+/** A user's answer to a question a task already continued past, owed to that task like any other message. */
+export const deliverLateAskAnswer = async (
+  ctx: OwnerContext,
+  args: { askId: string; ownerGeneration: string; threadId: string; text: string },
+): Promise<AgentControlResult> =>
+  await deliverAgentMessage(ctx, {
+    ownerGeneration: args.ownerGeneration,
+    commandId: `ask-late:${args.askId}`,
+    to: args.threadId,
+    text: args.text,
+    framed: true,
+    from: { threadId: `ask:${args.askId}`, label: "the user" },
+    kind: "message",
+    source: `ask:${args.askId}`,
+  });
+
 type ControlKind = AgentControlCommand["kind"];
 
 type CommandRow = {
@@ -2414,8 +2642,13 @@ type CommandRow = {
   text: string;
   next_json: string | null;
   source: string;
-  state: "pending" | "delivered" | "failed" | "dropped" | "superseded";
+  /**
+   * offered: handed to a running cloud attempt that has not yet admitted it into its model's input. The obligation stays
+   * here until that attempt's receipt (agentThreads.admitted) or, failing that, its end, which offers it again.
+   */
+  state: "pending" | "offered" | "delivered" | "failed" | "dropped" | "superseded";
   outcome: string | null;
+  offered_attempt: number | null;
   result_json: string | null;
   attempts: number;
   created_at: number;
@@ -2441,8 +2674,28 @@ type ControlInput = {
 type CommandHold = "unreachable" | "timeout" | "between_runs" | "stopped";
 
 type Routed =
-  | { outcome: AgentControlOutcome; note?: string; waitingForDevice?: true }
+  | {
+      outcome: AgentControlOutcome;
+      note?: string;
+      waitingForDevice?: true;
+      offeredAttempt?: number;
+      /** The attempt the offer was recorded for before the steer left (offerBeforeSteer). */
+      offeredBefore?: number;
+      below?: StopBelow;
+    }
   | { hold: CommandHold };
+
+type StopBelow = Pick<AgentControlResult, "descendants" | "missed">;
+
+/** The agents below a stop a computer carried out, from its receipt, each with where it ran. */
+const receiptBelow = (receipt: AgentStopDeviceReceipt | undefined, here: string): StopBelow | undefined => {
+  if (!receipt) return undefined;
+  const descendants = receipt.descendants.map((below) => ({ threadId: below.threadId, outcome: below.outcome, where: below.where ?? here }));
+  return {
+    ...(descendants.length ? { descendants } : {}),
+    ...(receipt.missed.length ? { missed: receipt.missed } : {}),
+  };
+};
 
 const controlAgent = async (
   ctx: OwnerContext,
@@ -2451,6 +2704,13 @@ const controlAgent = async (
   const prior = readCommand(ctx.db, input.commandId);
   if (prior?.result_json && prior.state !== "failed") {
     return { result: JSON.parse(prior.result_json) as AgentControlResult, waitingForDevice: false };
+  }
+  if (prior?.state === "delivered") {
+    // Taken in after the call that sent it reported a failure: sending it again would repeat it.
+    return {
+      result: { threadId: prior.thread_id, command: prior.kind, outcome: (prior.outcome as AgentControlOutcome | null) ?? "steered" },
+      waitingForDevice: false,
+    };
   }
   const executor = threadExecutor(input.thread);
   const deviceId = executorDevice(ctx, executor);
@@ -2479,17 +2739,56 @@ const controlAgent = async (
   try {
     routed = (await coveredScheduleFire(ctx, input, deviceId)) ?? (await routeCommand(ctx, input, executor, deviceId));
   } catch (error) {
-    settleCommand(ctx, input.commandId, "failed", errorReason(error));
-    logCommand(ctx, input.thread.thread_id, "command_routed", `command_routed:${input.commandId}:${prior ? prior.attempts + 1 : 0}`, input.source, {
-      commandId: input.commandId,
-      command: input.kind,
-      executor: executor.kind,
-      ...(deviceId ? { deviceId } : {}),
-      outcome: "failed",
-      reason: errorReason(error),
-    });
-    throw error;
+    const standing = readCommand(ctx.db, input.commandId);
+    if (standing?.state === "delivered") {
+      // Its attempt took it in while the call that failed was on its way.
+      routed = { outcome: (standing.outcome as AgentControlOutcome | null) ?? "steered" };
+    } else if (
+      standing?.state === "pending" &&
+      (outboxRetries(ctx.db, input.commandId) ||
+        (executor.kind === "cloud" &&
+          (RETRY_REASONS.has(errorReason(error)) || (error instanceof RpcError && error.code === "UNAVAILABLE"))))
+    ) {
+      // The outbox owns it (an attempt's end put it back, or the failure is one that passes): it retries, never fails.
+      routed = { hold: "between_runs" };
+    } else {
+      failRouting(ctx, input, executor.kind, deviceId, prior, error);
+      throw error;
+    }
   }
+  return await finishRouting(ctx, input, executor, deviceId, prior, routed);
+};
+
+const outboxRetries = (db: OwnerDbReader, commandId: string): boolean =>
+  db.one<{ id: string }>("SELECT id FROM owner_jobs WHERE id = ?", commandJobId(commandId)) !== null;
+
+const failRouting = (
+  ctx: OwnerContext,
+  input: ControlInput,
+  executorKind: AgentControlExecutor,
+  deviceId: string | null,
+  prior: CommandRow | null,
+  error: unknown,
+): void => {
+  settleCommand(ctx, input.commandId, "failed", errorReason(error));
+  logCommand(ctx, input.thread.thread_id, "command_routed", `command_routed:${input.commandId}:${prior ? prior.attempts + 1 : 0}`, input.source, {
+    commandId: input.commandId,
+    command: input.kind,
+    executor: executorKind,
+    ...(deviceId ? { deviceId } : {}),
+    outcome: "failed",
+    reason: errorReason(error),
+  });
+};
+
+const finishRouting = async (
+  ctx: OwnerContext,
+  input: ControlInput,
+  executor: ReturnType<typeof threadExecutor>,
+  deviceId: string | null,
+  prior: CommandRow | null,
+  routed: Routed,
+): Promise<{ result: AgentControlResult; waitingForDevice: boolean }> => {
   // A stop that an input superseded while it was on its way (that input runs now) holds nothing after it, and stays
   // recorded as superseded.
   if (input.kind === "stop" && !stopSuperseded(ctx.db, input.commandId)) holdInputsForStop(ctx, input.thread.thread_id, input.commandId);
@@ -2498,17 +2797,30 @@ const controlAgent = async (
     holdCommand(ctx, input, deviceId, routed.hold);
   }
   ctx.db.run(
-    `UPDATE agent_commands SET state = CASE WHEN state = 'superseded' THEN state ELSE ? END, outcome = ?, result_json = ?,
-       updated_at = ?, delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END
-     WHERE command_id = ?`,
-    "hold" in routed ? "pending" : "delivered",
-    "hold" in routed && routed.hold === "stopped" ? STOP_HELD : result.outcome,
+    "UPDATE agent_commands SET result_json = ?, updated_at = ? WHERE command_id = ?",
     JSON.stringify(result),
-    ctx.now,
-    "hold" in routed ? "pending" : "delivered",
     ctx.now,
     input.commandId,
   );
+  if ("hold" in routed) {
+    ctx.db.run(
+      `UPDATE agent_commands SET state = 'pending', outcome = ?, offered_attempt = NULL
+        WHERE command_id = ? AND state = 'pending'`,
+      routed.hold === "stopped" ? HELD_WHILE_STOPPED : result.outcome,
+      input.commandId,
+    );
+  } else if (routed.offeredAttempt !== undefined) {
+    settleOffer(ctx, input.commandId, result.outcome, routed.offeredAttempt, routed.offeredBefore);
+  } else {
+    ctx.db.run(
+      `UPDATE agent_commands SET state = 'delivered', outcome = ?, offered_attempt = NULL, delivered_at = ?
+        WHERE command_id = ? AND state IN ('pending', 'offered')`,
+      result.outcome,
+      ctx.now,
+      input.commandId,
+    );
+  }
+  commandSettled(ctx, input.commandId);
   logCommand(ctx, input.thread.thread_id, "command_routed", `command_routed:${input.commandId}:${prior ? prior.attempts + 1 : 0}`, input.source, {
     commandId: input.commandId,
     command: input.kind,
@@ -2523,6 +2835,11 @@ const controlAgent = async (
   };
 };
 
+/**
+ * Hands a report (or note) to the agent it is for, as a message command. The command, not this call, owns delivery from
+ * here: held while the agent's computer is offline or the agent is between runs, offered to a cloud attempt until it
+ * takes it in. The report is settled with the command (agent-reports' reportCommandSettled), never on this return.
+ */
 export const deliverReportToAgent = async (
   ctx: OwnerContext,
   args: { reportId: string; parentThreadId: string; ownerGeneration: string; text: string; fromThreadId: string },
@@ -2535,7 +2852,7 @@ export const deliverReportToAgent = async (
     thread,
     ownerGeneration: args.ownerGeneration,
     text: args.text,
-    source: "owner:report-outbox",
+    source: REPORT_OUTBOX_SOURCE,
     detail: { from: args.fromThreadId, reportId: args.reportId },
     next: { clientMsgId: agentReportReceipt(args.reportId), fingerprint: "agent-report" },
   });
@@ -2543,6 +2860,154 @@ export const deliverReportToAgent = async (
 
 const readCommand = (db: OwnerDbReader, commandId: string): CommandRow | null =>
   db.one<CommandRow>("SELECT * FROM agent_commands WHERE command_id = ?", commandId);
+
+/** Where a report's message command stands: what agent-reports settles the report from. */
+export const reportCommandState = (
+  db: OwnerDbReader,
+  commandId: string,
+): { state: CommandRow["state"]; outcome: string | null } | null => {
+  const row = readCommand(db, commandId);
+  return row && row.source === REPORT_OUTBOX_SOURCE ? { state: row.state, outcome: row.outcome } : null;
+};
+
+/** A report's command reached an end (or an offer): its report follows, in the same write. */
+const commandSettled = (ctx: OwnerContext, commandId: string): void => {
+  const command = reportCommandState(ctx.db, commandId);
+  if (command) reportCommandSettled(ctx, commandId, command);
+};
+
+/**
+ * Records, before a steer leaves, that the message is offered to this attempt. The write lands before the steer does
+ * (a Durable Object holds outgoing requests until its writes are stored), so the attempt's end always finds the offer
+ * (reofferUnadmitted) even when the steer's reply comes back after it.
+ */
+const offerBeforeSteer = (ctx: OwnerContext, commandId: string, attemptGeneration: number): void => {
+  ctx.db.run(
+    `UPDATE agent_commands SET state = 'offered', offered_attempt = ?, updated_at = ?
+      WHERE command_id = ? AND state = 'pending'`,
+    attemptGeneration,
+    ctx.now,
+    commandId,
+  );
+};
+
+/** The steer didn't reach the attempt: the message is pending again, unless that attempt's end already put it back. */
+const withdrawOffer = (ctx: OwnerContext, commandId: string, attemptGeneration: number): void => {
+  ctx.db.run(
+    `UPDATE agent_commands SET state = 'pending', offered_attempt = NULL, updated_at = ?
+      WHERE command_id = ? AND state = 'offered' AND offered_attempt = ?`,
+    ctx.now,
+    commandId,
+    attemptGeneration,
+  );
+};
+
+/**
+ * The steer's reply: the message is in that attempt's inbox. It settles only the offer recorded before the steer left,
+ * and only while it stands. One the attempt already admitted stays delivered, and one its end already put back in the
+ * outbox stays there (with its retry), so a late reply never leaves a message offered to an attempt that is gone.
+ */
+const settleOffer = (
+  ctx: OwnerContext,
+  commandId: string,
+  outcome: AgentControlOutcome,
+  attemptGeneration: number,
+  offeredBefore: number | undefined,
+): void => {
+  ctx.db.run(
+    `UPDATE agent_commands SET outcome = ?, offered_attempt = ?, updated_at = ?
+      WHERE command_id = ? AND state = 'offered' AND offered_attempt IS ?`,
+    outcome,
+    attemptGeneration,
+    ctx.now,
+    commandId,
+    offeredBefore ?? attemptGeneration,
+  );
+  const row = readCommand(ctx.db, commandId);
+  if (row?.state === "offered" && row.offered_attempt !== null && row.offered_attempt !== (offeredBefore ?? attemptGeneration)) {
+    // The container's attempt was newer than the one recorded: if that attempt has already ended, offer it again now.
+    const thread = readThread(ctx.db, row.thread_id);
+    if (!thread || !ACTIVE_STATUSES.has(thread.status) || thread.attempt_generation > row.offered_attempt) {
+      ctx.db.run(
+        `UPDATE agent_commands SET state = 'pending', outcome = NULL, offered_attempt = NULL, updated_at = ?
+          WHERE command_id = ? AND state = 'offered'`,
+        ctx.now,
+        commandId,
+      );
+      ctx.jobs.schedule(COMMAND_JOB, ctx.now, { messageId: commandId }, { id: commandJobId(commandId) });
+    }
+  }
+};
+
+/**
+ * A cloud attempt took these messages into its model's input (its receipt, sent as each one is admitted and again with
+ * its result). Each is delivered now; one this attempt never admitted is offered again when the attempt ends.
+ */
+const admitCommands = (ctx: OwnerContext, raw: unknown): { admitted: number } => {
+  const args = object({
+    threadId: id(),
+    attemptGeneration: number({ int: true, min: 1 }),
+    messageIds: array(string({ min: 1, max: 256 }), { max: 200 }),
+  })(raw);
+  let admitted = 0;
+  for (const messageId of new Set(args.messageIds)) {
+    // Taken in by any attempt of this thread is delivered: also one a retry left pending (its steer had no clear
+    // answer) or offered to a later attempt, since the inbox takes each message id in only once.
+    const row = ctx.db.one<CommandRow>(
+      "SELECT * FROM agent_commands WHERE command_id = ? AND thread_id = ? AND state IN ('pending', 'offered', 'failed')",
+      messageId,
+      args.threadId,
+    );
+    if (!row) continue;
+    settleCommand(ctx, row.command_id, "delivered", row.outcome ?? "steered");
+    logCommand(ctx, row.thread_id, "command_delivered", `command_delivered:${row.command_id}`, "owner:command-outbox", {
+      commandId: row.command_id,
+      command: row.kind,
+      executor: row.executor,
+      outcome: row.outcome ?? "steered",
+      admittedBy: args.attemptGeneration,
+    });
+    admitted += 1;
+  }
+  return { admitted };
+};
+
+/**
+ * An attempt that ended (or gave way to a newer one) without admitting a message offered to it never gave it to its
+ * model: its container may have stopped between taking it from the inbox and writing it to the model. The message is
+ * owed again, so it goes back to the outbox, which steers it into the next attempt or starts one with it.
+ */
+const reofferUnadmitted = (db: OwnerDb, threadId: string, now: number, applied: AgentChangeApplied): void => {
+  const before = applied.threadBefore as Pick<ThreadRow, "status" | "attempt_generation"> | null;
+  const thread = applied.thread as Pick<ThreadRow, "status" | "attempt_generation"> | null;
+  if (!before || !ACTIVE_STATUSES.has(before.status)) return;
+  if (thread && ACTIVE_STATUSES.has(thread.status) && thread.attempt_generation === before.attempt_generation) return;
+  const offered = db.all<{ command_id: string }>(
+    `SELECT command_id FROM agent_commands
+      WHERE thread_id = ? AND state = 'offered' AND (offered_attempt IS NULL OR offered_attempt <= ?)
+      ORDER BY created_at ASC`,
+    threadId,
+    before.attempt_generation,
+  );
+  offered.forEach((row, index) => {
+    db.run(
+      `UPDATE agent_commands SET state = 'pending', outcome = NULL, offered_attempt = NULL, updated_at = ?
+        WHERE command_id = ? AND state = 'offered'`,
+      now,
+      row.command_id,
+    );
+    db.run(
+      `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, ?, 0)
+       ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, run_at = excluded.run_at, payload = excluded.payload, attempts = 0`,
+      commandJobId(row.command_id),
+      COMMAND_JOB,
+      now + index,
+      JSON.stringify({ messageId: row.command_id }),
+    );
+  });
+};
+
+agentChangeHooks.push(reofferUnadmitted);
 
 const executorDevice = (ctx: OwnerContext, executor: ThreadExecutor): string | null =>
   (executor.kind === "dispatch" || executor.kind === "local") && executor.deviceId
@@ -2555,7 +3020,7 @@ const recordCommand = (
   executor: AgentControlExecutor,
   deviceId: string | null,
 ): void => {
-  ctx.db.run("DELETE FROM agent_commands WHERE created_at < ? AND state <> 'pending'", ctx.now - COMMAND_TTL_MS);
+  ctx.db.run("DELETE FROM agent_commands WHERE created_at < ? AND state NOT IN ('pending', 'offered')", ctx.now - COMMAND_TTL_MS);
   ctx.db.run(
     `INSERT INTO agent_commands
        (command_id, thread_id, kind, executor, device_id, owner_generation, text, next_json, source,
@@ -2603,17 +3068,20 @@ const settleCommand = (
   state: Exclude<CommandRow["state"], "pending">,
   outcome: string,
 ): void => {
+  // A message its recipient took in stays delivered: a failure or drop that arrives after that never overwrites it.
   ctx.db.run(
     `UPDATE agent_commands SET state = ?, outcome = ?, updated_at = ?,
        delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END
-     WHERE command_id = ?`,
+     WHERE command_id = ? AND (state <> 'delivered' OR ? = 'delivered')`,
     state,
     outcome,
     ctx.now,
     state,
     ctx.now,
     commandId,
+    state,
   );
+  commandSettled(ctx, commandId);
 };
 
 const errorReason = (error: unknown): string =>
@@ -2672,7 +3140,6 @@ const supersedeHeldStops = (ctx: OwnerContext, threadId: string, commandId: stri
   }
 };
 
-const STOP_HELD = HELD_WHILE_STOPPED;
 const MAX_STOP_FOLLOWS = 3;
 
 /** A message (or a model switch) came after this stop and runs on: the stop is over, whatever it was still doing. */
@@ -2695,7 +3162,7 @@ const holdUndispatchedInput = (ctx: OwnerContext, thread: ThreadRow, turn: TurnR
   if (input) {
     ctx.db.run(
       "UPDATE agent_commands SET state = 'pending', outcome = ?, updated_at = ? WHERE command_id = ?",
-      STOP_HELD,
+      HELD_WHILE_STOPPED,
       ctx.now,
       input.command_id,
     );
@@ -2719,7 +3186,7 @@ const stopPending = (db: OwnerDbReader, threadId: string, except: string): boole
 
 // An input decided on a snapshot taken before its awaits: a stop that started or finished meanwhile is newer than it.
 const stopOvertook = (ctx: OwnerContext, input: ControlInput): boolean => {
-  if (readCommand(ctx.db, input.commandId)?.outcome === STOP_HELD) return true;
+  if (readCommand(ctx.db, input.commandId)?.outcome === HELD_WHILE_STOPPED) return true;
   if (stopPending(ctx.db, input.thread.thread_id, input.commandId)) return true;
   const current = readThread(ctx.db, input.thread.thread_id);
   return current !== null && stoppedByStop(current) && !stoppedByStop(input.thread);
@@ -2749,7 +3216,7 @@ const holdInputsForStop = (ctx: OwnerContext, threadId: string, stopCommandId: s
     ctx.jobs.cancel(commandJobId(row.command_id));
     ctx.db.run(
       "UPDATE agent_commands SET outcome = ?, updated_at = ? WHERE command_id = ? AND state = 'pending'",
-      STOP_HELD,
+      HELD_WHILE_STOPPED,
       ctx.now,
       row.command_id,
     );
@@ -2776,7 +3243,7 @@ const releaseInputsAfterStop = (ctx: OwnerContext, threadId: string, resumedBy: 
     "UPDATE agent_commands SET outcome = NULL, updated_at = ? WHERE thread_id = ? AND state = 'pending' AND outcome = ?",
     ctx.now,
     threadId,
-    STOP_HELD,
+    HELD_WHILE_STOPPED,
   );
   waiting.forEach((row, index) => {
     ctx.jobs.schedule(COMMAND_JOB, ctx.now + index, { messageId: row.command_id }, { id: commandJobId(row.command_id) });
@@ -2793,7 +3260,7 @@ const routeCommand = async (
   const stopped = stoppedByStop(input.thread);
   if (
     (stopped && input.kind === "message" && agentInputAction("stopped", inputSender(input)) === "hold") ||
-    readCommand(ctx.db, input.commandId)?.outcome === STOP_HELD
+    readCommand(ctx.db, input.commandId)?.outcome === HELD_WHILE_STOPPED
   ) {
     return { hold: "stopped" };
   }
@@ -2802,7 +3269,7 @@ const routeCommand = async (
     ctx.db.one<{ found: number }>(
       "SELECT 1 AS found FROM agent_commands WHERE thread_id = ? AND state = 'pending' AND outcome = ? LIMIT 1",
       input.thread.thread_id,
-      STOP_HELD,
+      HELD_WHILE_STOPPED,
     ) !== null;
   const routed = await routeInput(ctx, input, executor, deviceId);
   if (heldForStop && !("hold" in routed)) releaseInputsAfterStop(ctx, input.thread.thread_id, input.commandId);
@@ -2910,19 +3377,43 @@ const routeInput = async (
     }
     case "cloud": {
       if (ACTIVE_STATUSES.has(thread.status)) {
-        const steered = await ctx.host.steerAgentTurn({
-          threadId: thread.thread_id,
-          conversationId: thread.conversation_id,
-          ownerGeneration: input.ownerGeneration,
-          messageId: input.commandId,
-          text: input.text,
-        });
+        // The offer to this attempt is recorded before the message can reach its inbox (the write lands before the
+        // steer leaves), so an attempt that ends while the steer is on its way finds it and offers it again.
+        const turn = runningTurn(ctx.db, thread);
+        const offeredAttempt = thread.attempt_generation;
+        offerBeforeSteer(ctx, input.commandId, offeredAttempt);
+        let steered: Awaited<ReturnType<OwnerContext["host"]["steerAgentTurn"]>>;
+        try {
+          steered = await ctx.host.steerAgentTurn({
+            threadId: thread.thread_id,
+            conversationId: thread.conversation_id,
+            ownerGeneration: input.ownerGeneration,
+            messageId: input.commandId,
+            text: input.text,
+            // Only into the attempt it was offered to: a container that moved on refuses it.
+            ...(turn ? { expected: { turnId: turn.turn_id, attemptGeneration: offeredAttempt } } : {}),
+          });
+        } catch (error) {
+          // No clear answer (the container was busy, timed out, or the call failed on its way): the message may or may
+          // not be in that attempt's inbox. It stays owed and is steered again shortly under the same id, which the
+          // attempt's inbox takes in only once; a receipt for it settles it whatever state the retry left it in.
+          withdrawOffer(ctx, input.commandId, offeredAttempt);
+          console.log(
+            JSON.stringify({ event: "agent_steer_unconfirmed", threadId: thread.thread_id, commandId: input.commandId, reason: errorReason(error) }),
+          );
+          return { hold: "between_runs" };
+        }
+        if (!steered) withdrawOffer(ctx, input.commandId, offeredAttempt);
         if (steered) {
           recordSteered(ctx, thread.thread_id, runningTurn(ctx.db, thread)?.turn_id ?? null, input.commandId, input.source, {
             executor: "cloud",
             ...input.detail,
           });
-          return { outcome: "steered" };
+          // A container agent took it into its attempt's inbox, not yet into its model's input: it stays owed until
+          // that attempt's receipt, and is offered again if the attempt ends without one.
+          return steered.awaitsAdmission
+            ? { outcome: "steered", offeredAttempt: steered.attemptGeneration, offeredBefore: offeredAttempt }
+            : { outcome: "steered" };
         }
         const queued = ctx.db.one<{ turn_id: string }>(
           `SELECT t.turn_id FROM agent_turns t JOIN agent_dispatch_prompts p ON p.turn_id = t.turn_id
@@ -2965,12 +3456,19 @@ const tellComputerOfStop = async (
   input: ControlInput,
   executor: ThreadExecutor,
   deviceId: string | null,
-): Promise<"stopped" | "unreachable" | "timeout"> => {
-  if ((executor.kind !== "local" && executor.kind !== "dispatch") || !deviceId) return "stopped";
+): Promise<{ told: "stopped"; below?: StopBelow } | { told: "unreachable" | "timeout" }> => {
+  if ((executor.kind !== "local" && executor.kind !== "dispatch") || !deviceId) return { told: "stopped" };
   const sent = await ctx.host
     .stopLocalAgent({ deviceId, threadId: input.thread.thread_id, ownerGeneration: input.ownerGeneration, commandId: input.commandId })
     .catch(() => undefined);
-  return sent?.outcome === "unreachable" || sent?.outcome === "timeout" ? sent.outcome : "stopped";
+  if (sent?.outcome === "unreachable" || sent?.outcome === "timeout") return { told: sent.outcome };
+  if (sent?.outcome === "refused") {
+    throw new RpcError("CONFLICT", `${await deviceName(ctx, deviceId)} did not accept the stop for ${input.thread.thread_id}.`, {
+      reason: "stop_refused",
+    });
+  }
+  const below = receiptBelow(sent?.receipt, `on ${await deviceName(ctx, deviceId)}`);
+  return { told: "stopped", ...(below ? { below } : {}) };
 };
 
 const routeStop = async (
@@ -2987,11 +3485,11 @@ const routeStop = async (
   if (endedWaiting(thread)) {
     const told = await tellComputerOfStop(ctx, input, executor, deviceId);
     await markEndedWaitingStopped(ctx, thread, input.source, input.commandId);
-    return told === "stopped" ? { outcome: "stopped" } : { hold: told };
+    return told.told === "stopped" ? { outcome: "stopped", ...(told.below ? { below: told.below } : {}) } : { hold: told.told };
   }
   if (stoppedByStop(thread) && (readCommand(ctx.db, input.commandId)?.attempts ?? 0) > 0) {
     const told = await tellComputerOfStop(ctx, input, executor, deviceId);
-    return told === "stopped" ? { outcome: "stopped" } : { hold: told };
+    return told.told === "stopped" ? { outcome: "stopped", ...(told.below ? { below: told.below } : {}) } : { hold: told.told };
   }
   if (!ACTIVE_STATUSES.has(thread.status)) {
     return {
@@ -3041,7 +3539,7 @@ const routeStop = async (
       await stopDeviceAttempt(ctx, thread, input.commandId, input.source);
       if (!hosted) return { outcome: "stopped" };
       const told = await tellComputerOfStop(ctx, input, executor, deviceId);
-      return told === "stopped" ? { outcome: "stopped" } : { hold: told };
+      return told.told === "stopped" ? { outcome: "stopped", ...(told.below ? { below: told.below } : {}) } : { hold: told.told };
     }
     case "local": {
       if (!deviceId) throw noComputer(thread.thread_id);
@@ -3051,16 +3549,27 @@ const routeStop = async (
         ownerGeneration: input.ownerGeneration,
         commandId: input.commandId,
       });
+      const name = await deviceName(ctx, deviceId);
+      const below = receiptBelow(sent.receipt, `on ${name}`);
       switch (sent.outcome) {
         case "stopped":
         case "paused":
+          if (sent.receipt?.root === "held") {
+            // It had moved on from there, and where it runs now holds its stop until it can apply it.
+            return {
+              outcome: "held",
+              note: sent.receipt.note ?? `It had moved ${sent.receipt.where ?? "elsewhere"}; its stop is held there and applied once it can be.`,
+              ...(below ? { below } : {}),
+            };
+          }
           await markLocalThreadStopped(ctx, thread, input.source, input.commandId);
-          return { outcome: "stopped" };
+          return { outcome: "stopped", ...(below ? { below } : {}) };
         case "not_running":
         case "not_found":
           return {
             outcome: "not_running",
-            note: `${await deviceName(ctx, deviceId)} reports it is not running there now.`,
+            note: `${name} reports it is not running there now.`,
+            ...(below ? { below } : {}),
           };
         case "refused":
           throw new RpcError(
@@ -3127,6 +3636,7 @@ const commandResult = async (
     executor: executor.kind,
     where,
     ...(note ? { note } : {}),
+    ...("hold" in routed ? {} : (routed.below ?? {})),
   };
 };
 
@@ -3188,12 +3698,15 @@ const coveredScheduleFire = async (
 ): Promise<Routed | null> => {
   if (input.kind !== "message" || !input.source.startsWith("schedule:")) return null;
   const thread = input.thread;
+  // Only a fire carrying the same message is covered by an earlier one (a task's repeated tick); a watch's new
+  // finding or a different failure is its own obligation and is held on its own, never marked delivered here.
   const heldEarlier = ctx.db.one<{ command_id: string }>(
     `SELECT command_id FROM agent_commands
-      WHERE thread_id = ? AND source = ? AND command_id <> ? AND state = 'pending' LIMIT 1`,
+      WHERE thread_id = ? AND source = ? AND command_id <> ? AND state = 'pending' AND text = ? LIMIT 1`,
     thread.thread_id,
     input.source,
     input.commandId,
+    input.text,
   );
   let waiting = Boolean(heldEarlier);
   if (!waiting && ACTIVE_STATUSES.has(thread.status)) {
@@ -3204,11 +3717,12 @@ const coveredScheduleFire = async (
         ctx.db.one<{ command_id: string }>(
           `SELECT command_id FROM agent_commands
             WHERE thread_id = ? AND source = ? AND command_id <> ? AND created_at >= ?
-              AND state IN ('pending', 'delivered') LIMIT 1`,
+              AND state IN ('pending', 'offered', 'delivered') AND text = ? LIMIT 1`,
           thread.thread_id,
           input.source,
           input.commandId,
           turn.created_at,
+          input.text,
         ),
     );
   }
@@ -3222,6 +3736,10 @@ const coveredScheduleFire = async (
 
 const RETRY_REASONS = new Set(["thread_changed", "thread_starting", "thread_busy", "device_unreachable"]);
 
+/** A schedule's fire for a thread, from Stella's cloud (`schedule:<fireId>`) or a computer's scheduler (`schedule:<id>:<n>`). */
+const isScheduledFireCommand = (row: Pick<CommandRow, "kind" | "command_id" | "source">): boolean =>
+  row.kind === "message" && (row.source.startsWith("schedule:") || row.command_id.startsWith("schedule:"));
+
 const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): Promise<void> => {
   if (typeof payload?.messageId !== "string") return;
   const row = ctx.db.one<CommandRow>(
@@ -3229,10 +3747,15 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     payload.messageId,
   );
   if (!row) return;
-  if (ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
+  // A report or note for an agent never expires: it reaches the agent whenever its computer is back, however long
+  // that takes, or is dropped with its report only when the agent itself is gone. A schedule's fire is the same:
+  // its schedule counted it as handed over (a one-shot is already done), so it stays owed while the thread exists.
+  const neverExpires = row.source === REPORT_OUTBOX_SOURCE || isScheduledFireCommand(row);
+  if (!neverExpires && ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind]) {
     dropCommand(ctx, row, "expired");
     return;
   }
+  const overdue = ctx.now - row.created_at >= COMMAND_WAIT_MS[row.kind];
   const thread = readThread(ctx.db, row.thread_id);
   if (!thread || (thread.owner_generation !== null && thread.owner_generation !== row.owner_generation)) {
     dropCommand(ctx, row, "not_found");
@@ -3262,7 +3785,7 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
     if (RETRY_REASONS.has(reason) || (error instanceof RpcError && error.code === "UNAVAILABLE")) {
       ctx.jobs.schedule(
         COMMAND_JOB,
-        ctx.now + commandRetryDelay(reason === "device_unreachable" ? "unreachable" : "between_runs", row.attempts),
+        ctx.now + (overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(reason === "device_unreachable" ? "unreachable" : "between_runs", row.attempts)),
         { messageId: row.command_id },
         { id: commandJobId(row.command_id) },
       );
@@ -3273,17 +3796,23 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
   }
   if ("hold" in routed) {
     if (routed.hold === "stopped") {
-      ctx.db.run("UPDATE agent_commands SET outcome = ?, updated_at = ? WHERE command_id = ?", STOP_HELD, ctx.now, row.command_id);
+      ctx.db.run("UPDATE agent_commands SET outcome = ?, updated_at = ? WHERE command_id = ?", HELD_WHILE_STOPPED, ctx.now, row.command_id);
       return;
     }
     ctx.jobs.schedule(
       COMMAND_JOB,
-      ctx.now + commandRetryDelay(routed.hold, row.attempts),
+      ctx.now + (overdue ? OVERDUE_REPORT_RETRY_MS : commandRetryDelay(routed.hold, row.attempts)),
       { messageId: row.command_id },
       { id: commandJobId(row.command_id) },
     );
     return;
   }
+  if (routed.offeredAttempt !== undefined) {
+    settleOffer(ctx, row.command_id, routed.outcome, routed.offeredAttempt, routed.offeredBefore);
+    commandSettled(ctx, row.command_id);
+    return;
+  }
+  if (readCommand(ctx.db, row.command_id)?.state === "delivered") return;
   settleCommand(ctx, row.command_id, "delivered", routed.outcome);
   logCommand(ctx, row.thread_id, "command_delivered", `command_delivered:${row.command_id}`, "owner:command-outbox", {
     commandId: row.command_id,
@@ -3296,6 +3825,7 @@ const runCommand = async (ctx: OwnerContext, payload: { messageId?: unknown }): 
 };
 
 const dropCommand = (ctx: OwnerContext, row: CommandRow, reason: string): void => {
+  if (readCommand(ctx.db, row.command_id)?.state === "delivered") return;
   settleCommand(ctx, row.command_id, "dropped", reason);
   logCommand(ctx, row.thread_id, "command_dropped", `command_dropped:${row.command_id}`, "owner:command-outbox", {
     commandId: row.command_id,
@@ -3795,7 +4325,7 @@ const stoppableDescendants = (db: OwnerDbReader, threadId: string): ThreadRow[] 
           WHERE tree.depth < 16
        )
        SELECT t.*, EXISTS (SELECT 1 FROM agent_commands c
-                            WHERE c.thread_id = t.thread_id AND c.state = 'pending' AND c.kind IN ('message', 'resume')) AS pending_input
+                            WHERE c.thread_id = t.thread_id AND c.state IN ('pending', 'offered') AND c.kind IN ('message', 'resume')) AS pending_input
          FROM agent_threads t
          JOIN (SELECT thread_id, MAX(depth) AS depth FROM tree GROUP BY thread_id) below ON below.thread_id = t.thread_id
         ORDER BY below.depth DESC`,
@@ -3805,31 +4335,187 @@ const stoppableDescendants = (db: OwnerDbReader, threadId: string): ThreadRow[] 
     .filter((row) => LIVE_STATUSES.has(row.status) || endedWaiting(row) || row.pending_input > 0)
     .map(({ pending_input: _pending, ...row }) => row);
 
+const enrollStopMember = (db: OwnerDb, stopId: string, child: Pick<ThreadRow, "thread_id" | "parent_thread_id">, now: number): string => {
+  const commandId = `${stopId}>${child.thread_id}`;
+  db.run(
+    `INSERT INTO agent_stop_members (stop_id, thread_id, parent_thread_id, command_id, state, detail, created_at)
+     VALUES (?, ?, ?, ?, 'sent', NULL, ?) ON CONFLICT (stop_id, thread_id) DO NOTHING`,
+    stopId,
+    child.thread_id,
+    child.parent_thread_id,
+    commandId,
+    now,
+  );
+  return commandId;
+};
+
+const sendMemberStop = async (
+  ctx: OwnerContext,
+  input: Omit<ControlInput, "kind">,
+  child: ThreadRow,
+  commandId: string,
+): Promise<void> => {
+  try {
+    await controlAgent(ctx, {
+      ...input,
+      kind: "stop",
+      commandId,
+      thread: child,
+      detail: { ...input.detail, under: input.thread.thread_id },
+    });
+  } catch (error) {
+    ctx.db.run(
+      "UPDATE agent_stop_members SET state = 'refused', detail = ? WHERE stop_id = ? AND thread_id = ?",
+      error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500),
+      input.commandId,
+      child.thread_id,
+    );
+    logCommand(ctx, child.thread_id, "command_dropped", `command_dropped:${commandId}`, input.source, {
+      commandId,
+      command: "stop",
+      reason: errorReason(error),
+    });
+  }
+};
+
+/**
+ * Stops an agent and every agent below it. Its fence goes up before the tree is read, in the same synchronous step: from
+ * then on no request starts a new agent under it (see `assertNoStopAbove`), and an agent recorded below it while it is
+ * up (one a cloud harness started) is enrolled as a member as it is recorded (`enrollLateChild`), so the answer names
+ * every agent below, each a member before its stop is sent.
+ */
 const stopTree = async (
   ctx: OwnerContext,
   input: Omit<ControlInput, "kind">,
-): Promise<{ result: AgentControlResult; descendants: AgentControlResult[] }> => {
-  const descendants: AgentControlResult[] = [];
-  for (const child of stoppableDescendants(ctx.db, input.thread.thread_id)) {
-    try {
-      const { result } = await controlAgent(ctx, {
-        ...input,
-        kind: "stop",
-        commandId: `${input.commandId}>${child.thread_id}`,
-        thread: child,
-        detail: { ...input.detail, under: input.thread.thread_id },
-      });
-      descendants.push(result);
-    } catch (error) {
-      logCommand(ctx, child.thread_id, "command_dropped", `command_dropped:${input.commandId}>${child.thread_id}`, input.source, {
-        commandId: `${input.commandId}>${child.thread_id}`,
-        command: "stop",
-        reason: errorReason(error),
-      });
+): Promise<{ result: AgentControlResult }> => {
+  ctx.db.run("DELETE FROM agent_stop_members WHERE created_at < ?", ctx.now - COMMAND_TTL_MS);
+  ctx.db.run("DELETE FROM agent_stop_fences WHERE created_at < ?", ctx.now - COMMAND_TTL_MS);
+  ctx.db.run(
+    `INSERT INTO agent_stop_fences (stop_id, thread_id, created_at, closed_at) VALUES (?, ?, ?, NULL)
+     ON CONFLICT (stop_id) DO UPDATE SET created_at = excluded.created_at, closed_at = NULL`,
+    input.commandId,
+    input.thread.thread_id,
+    ctx.now,
+  );
+  try {
+    const sent = new Set<string>();
+    for (let pass = 0; pass < MAX_STOP_PASSES; pass += 1) {
+      const fresh = stoppableDescendants(ctx.db, input.thread.thread_id).filter((child) => !sent.has(child.thread_id));
+      const enrolled = ctx.db
+        .all<ThreadRow>(
+          `SELECT t.* FROM agent_stop_members m JOIN agent_threads t ON t.thread_id = m.thread_id
+            WHERE m.stop_id = ? AND m.state = 'sent'
+              AND NOT EXISTS (SELECT 1 FROM agent_commands c WHERE c.command_id = m.command_id)`,
+          input.commandId,
+        )
+        .filter((child) => !sent.has(child.thread_id) && !fresh.some((row) => row.thread_id === child.thread_id));
+      if (fresh.length === 0 && enrolled.length === 0) break;
+      // A member before its stop is sent: whatever becomes of the stop, the subtree's answer (and every replay of it)
+      // names this child, read from its member row and its own command, never found by its command id's prefix.
+      for (const child of [...fresh, ...enrolled]) {
+        sent.add(child.thread_id);
+        await sendMemberStop(ctx, input, child, enrollStopMember(ctx.db, input.commandId, child, ctx.now));
+      }
     }
+    const { result } = await controlAgent(ctx, { ...input, kind: "stop" });
+    for (const child of stoppableDescendants(ctx.db, input.thread.thread_id)) {
+      if (sent.has(child.thread_id)) continue;
+      sent.add(child.thread_id);
+      await sendMemberStop(ctx, input, child, enrollStopMember(ctx.db, input.commandId, child, ctx.now));
+    }
+    return { result };
+  } finally {
+    ctx.db.run("UPDATE agent_stop_fences SET closed_at = ? WHERE stop_id = ?", Date.now(), input.commandId);
   }
-  const { result } = await controlAgent(ctx, { ...input, kind: "stop" });
-  return { result, descendants };
+};
+
+/**
+ * The subtree stop a new agent under `parentThreadId` would fall under: one whose fence is up on its parent or any
+ * agent above it, or the stop that stopped its parent. A stop is newer than any request still on its way to start a
+ * helper, so such a request is refused, and a helper only recorded after it started is enrolled in that stop.
+ */
+const stopAbove = (ctx: Pick<OwnerContext, "db" | "now">, parentThreadId: string | null | undefined): { stopId: string | null } | null => {
+  if (!parentThreadId) return null;
+  const seen = new Set<string>();
+  for (let id: string | null = parentThreadId; id && !seen.has(id) && seen.size < 32; id = readThread(ctx.db, id)?.parent_thread_id ?? null) {
+    seen.add(id);
+    const open = ctx.db.one<{ stop_id: string }>(
+      `SELECT stop_id FROM agent_stop_fences WHERE thread_id = ? AND closed_at IS NULL AND created_at >= ?
+        ORDER BY created_at DESC LIMIT 1`,
+      id,
+      ctx.now - STOP_FENCE_MAX_MS,
+    );
+    if (open) return { stopId: open.stop_id };
+  }
+  const parent = readThread(ctx.db, parentThreadId);
+  if (!parent || !stoppedByStop(parent)) return null;
+  const stop = ctx.db.one<{ stop_id: string }>(
+    `SELECT stop_id FROM (
+       SELECT stop_id, created_at FROM agent_stop_fences WHERE thread_id = ?
+       UNION ALL SELECT stop_id, created_at FROM agent_stop_members WHERE thread_id = ?
+     ) ORDER BY created_at DESC LIMIT 1`,
+    parentThreadId,
+    parentThreadId,
+  );
+  return { stopId: stop?.stop_id ?? null };
+};
+
+const STOPPING_PARENT_TEXT = "The agent starting this one is being stopped, or was stopped, so nothing new starts under it.";
+
+const assertNoStopAbove = (ctx: OwnerContext, parentThreadId: string | null | undefined): void => {
+  if (stopAbove(ctx, parentThreadId)) {
+    throw new RpcError("CONFLICT", STOPPING_PARENT_TEXT, { reason: "thread_not_running" });
+  }
+};
+
+/**
+ * An agent a cloud harness reports it started under an agent being stopped (or already stopped) is already running:
+ * it becomes a member of that stop as it is recorded, and its stop is sent from a job, so the stop's answer and every
+ * replay of it name it.
+ */
+const enrollLateChild = (db: OwnerDb, jobs: OwnerJobs, child: ThreadRow, now: number): void => {
+  const above = stopAbove({ db, now }, child.parent_thread_id);
+  if (!above) return;
+  const stopId = above.stopId ?? `stop:late-${child.thread_id}`.slice(0, 128);
+  enrollStopMember(db, stopId, child, now);
+  jobs.schedule(LATE_STOP_JOB, now, { stopId, threadId: child.thread_id }, { id: `late-stop:${child.thread_id}` });
+  console.log(JSON.stringify({ event: "agent_late_child_enrolled", threadId: child.thread_id, stopId }));
+};
+
+const stopLateChild = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
+  const { stopId, threadId } = (payload ?? {}) as { stopId?: unknown; threadId?: unknown };
+  if (typeof stopId !== "string" || typeof threadId !== "string") return;
+  const member = ctx.db.one<{ command_id: string }>(
+    "SELECT command_id FROM agent_stop_members WHERE stop_id = ? AND thread_id = ?",
+    stopId,
+    threadId,
+  );
+  const child = readThread(ctx.db, threadId);
+  if (!member || !child || readCommand(ctx.db, member.command_id)) return;
+  const sending = ctx.db.one<{ found: number }>(
+    "SELECT 1 AS found FROM agent_stop_fences WHERE stop_id = ? AND closed_at IS NULL AND created_at >= ?",
+    stopId,
+    ctx.now - STOP_FENCE_MAX_MS,
+  );
+  if (sending) {
+    // The stop is still being sent: it sends this member's stop itself, or this job does once it is answered.
+    ctx.jobs.schedule(LATE_STOP_JOB, ctx.now + LATE_STOP_RECHECK_MS, { stopId, threadId }, { id: `late-stop:${threadId}` });
+    return;
+  }
+  const root = (child.parent_thread_id ? readThread(ctx.db, child.parent_thread_id) : null) ?? child;
+  await sendMemberStop(
+    ctx,
+    {
+      commandId: stopId,
+      thread: root,
+      ownerGeneration: child.owner_generation ?? (await ctx.host.snapshot()).ownerGeneration,
+      text: "",
+      source: "owner:late-stop",
+      detail: { requester: "stop" },
+    },
+    child,
+    member.command_id,
+  );
 };
 
 const startedBy = (db: OwnerDbReader, thread: ThreadRow, ancestor: string): boolean => {
@@ -3873,7 +4559,7 @@ const stopAgent = async (ctx: OwnerContext, args: StopArgs): Promise<StopResult>
     );
   }
   const source = `${ctx.caller ? "client" : "cloud"}:${args.conversationId}`;
-  const { result, descendants } = await stopTree(ctx, {
+  const { result } = await stopTree(ctx, {
     commandId,
     thread,
     ownerGeneration: args.ownerGeneration,
@@ -3892,12 +4578,7 @@ const stopAgent = async (ctx: OwnerContext, args: StopArgs): Promise<StopResult>
         : { threadId: args.conversationId, label: "Stella" },
     });
   }
-  return {
-    ...stopResult(result),
-    ...(descendants.length
-      ? { descendants: descendants.map((below) => { const { threadId, outcome, where } = stopResult(below); return { threadId, outcome, where }; }) }
-      : {}),
-  };
+  return withBelow(stopResult(result), stopsBelow(ctx.db, commandId));
 };
 
 const stopResult = (result: AgentControlResult): StopResult => ({
@@ -3905,12 +4586,94 @@ const stopResult = (result: AgentControlResult): StopResult => ({
   outcome: result.outcome === "held" || result.outcome === "not_running" ? result.outcome : "stopped",
   where: result.where ?? "in Stella's cloud",
   ...(result.note ? { note: result.note } : {}),
+  ...(result.descendants?.length ? { descendants: result.descendants } : {}),
+  ...(result.missed?.length ? { missed: result.missed } : {}),
 });
+
+/** A stop's own answer with the agents below it that its members' answers name. */
+const withBelow = (head: StopResult, below: Pick<StopResult, "descendants" | "missed">): StopResult => {
+  const descendants = [...(head.descendants ?? []), ...(below.descendants ?? [])];
+  const missed = [...(head.missed ?? []), ...(below.missed ?? [])];
+  const { descendants: _descendants, missed: _missed, ...rest } = head;
+  return { ...rest, ...(descendants.length ? { descendants } : {}), ...(missed.length ? { missed } : {}) };
+};
+
+/**
+ * What became of the stops a subtree stop sent its descendants, read from its member rows (agent_stop_members) joined
+ * to each member's own stop command, so a first answer and every replay report the same agents, each as it stands
+ * now: one whose stop a newer message or move took over, or whose stop has no outcome, is reported as such, never left
+ * out. Stops older than the member table that have no backfilled member read their dropped children from the log,
+ * by command kind.
+ */
+const stopsBelow = (db: OwnerDbReader, commandId: string): Pick<StopResult, "descendants" | "missed"> => {
+  const members = db.all<{
+    thread_id: string;
+    state: string;
+    detail: string | null;
+    command_state: CommandRow["state"] | null;
+    result_json: string | null;
+  }>(
+    `SELECT m.thread_id, m.state, m.detail, c.state AS command_state, c.result_json
+       FROM agent_stop_members m
+       LEFT JOIN agent_commands c ON c.command_id = m.command_id AND c.kind = 'stop' AND c.thread_id = m.thread_id
+      WHERE m.stop_id = ?
+      ORDER BY m.created_at, m.thread_id`,
+    commandId,
+  );
+  const descendants: NonNullable<StopResult["descendants"]> = [];
+  const missed: NonNullable<StopResult["missed"]> = [];
+  for (const member of members) {
+    const recorded = member.result_json ? stopResult(JSON.parse(member.result_json) as AgentControlResult) : undefined;
+    const where = recorded?.where ?? "in Stella's cloud";
+    switch (member.command_state) {
+      case null:
+        missed.push(
+          member.state === "refused"
+            ? { threadId: member.thread_id, sent: "refused", ...(member.detail ? { detail: member.detail } : {}) }
+            : { threadId: member.thread_id, sent: "pending" },
+        );
+        break;
+      case "superseded":
+        missed.push({ threadId: member.thread_id, sent: "superseded" });
+        break;
+      case "failed":
+      case "dropped":
+        missed.push({ threadId: member.thread_id, sent: "refused" });
+        break;
+      case "delivered":
+        descendants.push({ threadId: member.thread_id, outcome: recorded?.outcome === "not_running" ? "not_running" : "stopped", where });
+        break;
+      case "pending":
+      case "offered":
+        descendants.push({ threadId: member.thread_id, outcome: recorded?.outcome === "stopped" ? "stopped" : "held", where });
+        break;
+    }
+    if (member.command_state === "delivered" || member.command_state === "pending" || member.command_state === "offered") {
+      descendants.push(...(recorded?.descendants ?? []));
+      missed.push(...(recorded?.missed ?? []));
+    }
+  }
+  const known = new Set(members.map((member) => member.thread_id));
+  const droppedBefore = db.all<{ thread_id: string; detail: string | null }>(
+    "SELECT thread_id, detail FROM agent_events WHERE event_key > ? AND event_key < ? AND kind = 'command_dropped'",
+    `command_dropped:${commandId}>`,
+    `command_dropped:${commandId}?`,
+  );
+  for (const row of droppedBefore) {
+    if (known.has(row.thread_id)) continue;
+    const detail = row.detail ? (JSON.parse(row.detail) as { command?: unknown; commandId?: unknown }) : {};
+    // Only a child's own stop: a wake or message sent under the stop's id (`<stop>>wake`) is not a member.
+    if (detail.command !== "stop" || detail.commandId !== `${commandId}>${row.thread_id}`) continue;
+    known.add(row.thread_id);
+    missed.push({ threadId: row.thread_id, sent: "refused" });
+  }
+  return { ...(descendants.length ? { descendants } : {}), ...(missed.length ? { missed } : {}) };
+};
 
 const stopReplay = (db: OwnerDbReader, commandId: string): StopResult | null => {
   const command = readCommand(db, commandId);
   if (command?.result_json && command.state !== "failed") {
-    return stopResult(JSON.parse(command.result_json) as AgentControlResult);
+    return withBelow(stopResult(JSON.parse(command.result_json) as AgentControlResult), stopsBelow(db, commandId));
   }
   const receipt = db.one<{ result_json: string }>(
     "SELECT result_json FROM agent_cancel_receipts WHERE cancel_request_id = ?",
@@ -4487,6 +5250,9 @@ const startComputerThread = async (
   if (args.attemptGeneration !== 1) {
     throw rejectStart("initial_attempt_invalid", "A new agent starts at attempt 1.");
   }
+  if (stopAbove(ctx, args.parentThreadId)) {
+    throw rejectStart("attempt_stale", STOPPING_PARENT_TEXT);
+  }
   recordAgentChange(
     ctx.db,
     {
@@ -4592,7 +5358,12 @@ const completeComputerThread = async (
   if (row.attempt_generation === args.attemptGeneration && finishesWait(row, args, result)) {
     return await settleWaitFinished(ctx, row, `device:${args.originDeviceId}`);
   }
-  if (row.attempt_generation !== args.attemptGeneration || row.status !== "running") {
+  const late =
+    row.attempt_generation === args.attemptGeneration &&
+    row.status === "canceled" &&
+    row.error_message === INTERRUPTED_AGENT_REASON &&
+    args.status !== "canceled";
+  if (!late && (row.attempt_generation !== args.attemptGeneration || row.status !== "running")) {
     if (args.attemptGeneration < row.attempt_generation && args.status === "completed") {
       if (args.waitingFor === undefined && result !== undefined && !isPlaceholderAgentResult(JSON.stringify({ finalText: result }))) {
         fileEarlierAttemptReport(ctx.db, row.thread_id, args.attemptGeneration, result, ctx.now);
@@ -4663,6 +5434,7 @@ const completeComputerThread = async (
     row,
     waitingFor ? { kind: "waiting", waitingFor } : { kind: status, text: status === "completed" ? result : error },
   );
+  if (late) fileLateOutcome(ctx, row.thread_id);
   return { updated: true, status };
 };
 
@@ -5346,8 +6118,8 @@ export const applyAgentThreadEvent = (
             `INSERT INTO agent_threads
                (thread_id, conversation_id, owner_generation, parent_turn_id, parent_thread_id,
                 origin_device_id, origin_conversation_id, description, placement,
-                agent_type, execution_json, harness, attempt_generation, status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cloud', 'general', ?, ?, ?, 'running', ?, ?)`,
+                agent_type, execution_json, harness, workspace, attempt_generation, status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cloud', 'general', ?, ?, ?, ?, 'running', ?, ?)`,
             event.threadId,
             event.conversationId,
             event.ownerGeneration,
@@ -5358,13 +6130,17 @@ export const applyAgentThreadEvent = (
             clip(event.description, 1_000),
             JSON.stringify(event.execution),
             event.harness ?? null,
+            isAgentWorkspaceSize(event.workspace) ? event.workspace : null,
             event.attemptGeneration,
             event.createdAt,
             event.createdAt,
           ),
         );
         const spawned = readThread(db, event.threadId);
-        if (jobs && spawned) armLiveness(jobs, spawned, event.createdAt + LIVENESS_EVERY_MS);
+        if (jobs && spawned) {
+          armLiveness(jobs, spawned, event.createdAt + LIVENESS_EVERY_MS);
+          enrollLateChild(db, jobs, spawned, event.createdAt);
+        }
         return;
       }
       if (
@@ -5389,11 +6165,13 @@ export const applyAgentThreadEvent = (
         db.run(
           `UPDATE agent_threads SET
              status = 'running', attempt_generation = ?, execution_json = ?,
+             workspace = COALESCE(workspace, ?),
              origin_delivery_ack_at = NULL, result_json = NULL, error_message = NULL,
              updated_at = MAX(updated_at, ?)
            WHERE thread_id = ?`,
           event.attemptGeneration,
           JSON.stringify(event.execution),
+          isAgentWorkspaceSize(event.workspace) ? event.workspace : null,
           event.createdAt,
           thread.thread_id,
         ),
@@ -5566,11 +6344,24 @@ const conversationThreadRows = (
     .slice(0, limit);
 };
 
-const presentedSummary = (db: OwnerDbReader, row: ThreadRow, ownerId: string): AgentThreadSummary => {
+const presentedSummary = (
+  db: OwnerDbReader,
+  row: ThreadRow,
+  ownerId: string,
+  resolvedDevices?: Map<string, string>,
+): AgentThreadSummary => {
   const deviceId = threadDeviceId(row);
+  let runsOnDeviceId: string | undefined;
+  if (deviceId) {
+    runsOnDeviceId = resolvedDevices?.get(deviceId);
+    if (runsOnDeviceId === undefined) {
+      runsOnDeviceId = resolveCurrentDeviceId(db, deviceId);
+      resolvedDevices?.set(deviceId, runsOnDeviceId);
+    }
+  }
   const presented = {
     ...summary(row, ownerId),
-    ...(deviceId ? { runsOnDeviceId: resolveCurrentDeviceId(db, deviceId) } : {}),
+    ...(runsOnDeviceId ? { runsOnDeviceId } : {}),
   };
   return endedWaiting(row) ? { ...presented, status: "waiting" } : presented;
 };
@@ -5582,7 +6373,8 @@ const runningThreads = (db: OwnerDbReader, ownerId: string, conversationId: stri
     ` AND status IN ${LIVE_STATUSES_SQL}`,
     RUNNING_AGENT_THREADS_LIMIT,
   );
-  return live.map((row) => presentedSummary(db, row, ownerId));
+  const resolvedDevices = new Map<string, string>();
+  return live.map((row) => presentedSummary(db, row, ownerId, resolvedDevices));
 };
 
 const deviceThreads = (
@@ -5619,6 +6411,7 @@ const cloudHandoffParser = object({
   model: optional(string({ max: 256 })),
   cwd: optional(string({ max: 4_096 })),
 });
+const settleMoveParser = object({ ownerGeneration: generation, moveId: id(), threadId: id(256) });
 const moveParser = object({
   ownerGeneration: generation,
   moveId: id(),
@@ -5843,6 +6636,75 @@ export const agentThreadsDomain = {
            WHERE placement = 'computer' AND executor_device_id IS NULL AND status = 'running'`,
       ],
     },
+    {
+      id: "agent-threads.20-command-offers",
+      statements: [
+        "ALTER TABLE agent_commands ADD COLUMN offered_attempt INTEGER",
+        "CREATE INDEX agent_commands_offered ON agent_commands (thread_id) WHERE state = 'offered'",
+      ],
+    },
+    {
+      // A move id settled as never carried out (agentThreads.settleMove): no request under it moves anything after.
+      id: "agent-threads.21-move-fences",
+      // A worker older than the fence would carry out a move its id was settled against, so it refuses this owner.
+      writerFloor: 1,
+      statements: [
+        `CREATE TABLE agent_move_fences (
+           move_id TEXT PRIMARY KEY,
+           thread_id TEXT NOT NULL,
+           created_at INTEGER NOT NULL
+         )`,
+        "CREATE INDEX agent_move_fences_created ON agent_move_fences (created_at)",
+      ],
+    },
+    {
+      // Who a subtree stop sent a stop to, by (stop, child), with the child's parent and its own command: a replay
+      // reads members from here, never by command-id prefix. Stops sent before this keep their command rows, which
+      // the backfill turns into members (only rows of kind 'stop': a wake or message under the stop's id is no member).
+      id: "agent-threads.22-stop-members",
+      statements: [
+        `CREATE TABLE agent_stop_members (
+           stop_id TEXT NOT NULL,
+           thread_id TEXT NOT NULL,
+           parent_thread_id TEXT,
+           command_id TEXT NOT NULL,
+           state TEXT NOT NULL,
+           detail TEXT,
+           created_at INTEGER NOT NULL,
+           PRIMARY KEY (stop_id, thread_id)
+         )`,
+        `INSERT OR IGNORE INTO agent_stop_members (stop_id, thread_id, parent_thread_id, command_id, state, detail, created_at)
+           SELECT substr(c.command_id, 1, instr(c.command_id, '>') - 1), c.thread_id, t.parent_thread_id, c.command_id, 'sent', NULL, c.created_at
+             FROM agent_commands c LEFT JOIN agent_threads t ON t.thread_id = c.thread_id
+            WHERE c.kind = 'stop' AND instr(c.command_id, '>') > 0`,
+      ],
+    },
+    {
+      // A subtree stop's fence on the agent it was asked of, up from before its tree is read until it is answered.
+      id: "agent-threads.23-stop-fences",
+      statements: [
+        `CREATE TABLE agent_stop_fences (
+           stop_id TEXT PRIMARY KEY,
+           thread_id TEXT NOT NULL,
+           created_at INTEGER NOT NULL,
+           closed_at INTEGER
+         )`,
+        "CREATE INDEX agent_stop_fences_thread ON agent_stop_fences (thread_id, created_at)",
+      ],
+    },
+    {
+      // Input still on its way to an agent (`state IN ('pending', 'offered')`, as the subtree and idle checks ask).
+      id: "agent-threads.24-live-input",
+      statements: [
+        "CREATE INDEX IF NOT EXISTS agent_commands_live_input ON agent_commands (thread_id, kind) WHERE state IN ('pending', 'offered')",
+      ],
+    },
+    {
+      // The container size a cloud agent was started with, so every later run (a resume, a retry after a refused
+      // first one, a move back to the cloud) asks for it again.
+      id: "agent-threads.25-workspace",
+      statements: ["ALTER TABLE agent_threads ADD COLUMN workspace TEXT"],
+    },
   ],
   calls: {
     "agentThreads.directory": {
@@ -5886,7 +6748,7 @@ export const agentThreadsDomain = {
         targetDeviceId: optional(id(256)),
         model: optional(string({ max: 256 })),
         parentThreadId: optional(id()),
-        workspace: optional(literal("large")),
+        workspace: optional(literal(...AGENT_WORKSPACE_SIZES)),
       }),
       handler: spawnFromDesktop,
     },
@@ -5910,6 +6772,11 @@ export const agentThreadsDomain = {
       scope: "owner",
       parse: moveParser,
       handler: moveFromOutside,
+    },
+    "agentThreads.settleMove": {
+      scope: "owner",
+      parse: settleMoveParser,
+      handler: settleMove,
     },
     "agentThreads.cancel": {
       scope: "owner",
@@ -5959,7 +6826,7 @@ export const agentThreadsDomain = {
         result: optional(string({ max: AGENT_REPORT_MAX_CHARS + AGENT_REPORT_NOTE_MAX_CHARS })),
         error: optional(string({ max: AGENT_REPORT_MAX_CHARS + AGENT_REPORT_NOTE_MAX_CHARS })),
         waitingFor: optional(string({ max: 1_000 })),
-        wakers: optional(array(string({ max: 300 }), { max: WAKERS_MAX })),
+        wakers: optional(array(string({ max: WAKER_MAX_CHARS }), { max: WAKERS_MAX })),
         done: optional(literal(true)),
         finished: optional(literal(true)),
       }),
@@ -6044,6 +6911,9 @@ export const agentThreadsDomain = {
   views: {
     "agentThreads.running": {
       parse: object({ conversationId: id() }),
+      key: "threadId",
+      tables: ["agent_threads", "device_successors"],
+      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
       read: (ctx, args) => runningThreads(ctx.db, ctx.ownerId, args.conversationId),
     },
     "agentThreads.forConversation": {
@@ -6051,17 +6921,22 @@ export const agentThreadsDomain = {
         conversationId: id(),
         limit: optional(number({ int: true, min: 1, max: CONVERSATION_AGENT_THREADS_MAX })),
       }),
+      tables: ["agent_threads", "device_successors"],
+      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
       read: (ctx, args) => {
         const limit = args.limit ?? 30;
         const rows = conversationThreadRows(ctx.db, args.conversationId, "", limit + 1);
+        const resolvedDevices = new Map<string, string>();
         return {
-          threads: rows.slice(0, limit).map((row) => presentedSummary(ctx.db, row, ctx.ownerId)),
+          threads: rows.slice(0, limit).map((row) => presentedSummary(ctx.db, row, ctx.ownerId, resolvedDevices)),
           hasMore: rows.length > limit,
         };
       },
     },
     "agentThreads.get": {
       parse: object({ conversationId: id(), threadId: id() }),
+      tables: ["agent_threads", "device_successors"],
+      scopes: (args) => [{ table: "agent_threads", key: `conv:${args.conversationId}` }],
       read: (ctx, args) => {
         const row = readConversationThread(ctx.db, args.conversationId, args.threadId);
         return row &&
@@ -6076,6 +6951,9 @@ export const agentThreadsDomain = {
         ownerGeneration: generation,
         limit: optional(number({ int: true, min: 1, max: 100 })),
       }),
+      key: "threadId",
+      tables: ["agent_threads"],
+      scopes: (args) => [{ table: "agent_threads", key: `device:${args.originDeviceId}` }],
       read: (ctx, args) => deviceThreads(ctx.db, ctx.ownerId, args),
     },
   },
@@ -6087,11 +6965,14 @@ export const agentThreadsDomain = {
     "agentThreads.continueOnDevice": continueDeviceForCloud,
     "agentThreads.cancelOnDevice": cancelDeviceForCloud,
     "agentThreads.deviceSettled": deviceSettled,
+    "agentThreads.admitted": admitCommands,
+    "agentThreads.chatMessage": chatMessage,
     "agentThreads.switchOwnModel": switchOwnModel,
     "agentThreads.invariants": (ctx, raw) =>
       agentInvariants(ctx.db, ctx.now, object({ days: optional(number({ int: true, min: 1, max: 90 })) })(raw ?? {}).days ?? 7),
     "agentThreads.cloudHandoff": async (ctx, raw) =>
       await moveThread(ctx, { ...cloudHandoffParser(raw), from: { kind: "cloud" } }),
+    "agentThreads.cloudSettleMove": async (ctx, raw) => await settleMove(ctx, settleMoveParser(raw)),
     "agentThreads.directory": async (ctx, raw) =>
       await agentDirectory(
         ctx,
@@ -6124,6 +7005,16 @@ export const agentThreadsDomain = {
           turnId: optional(id(256)),
         })(raw),
       ),
+    "agentThreads.backgroundWake": async (ctx, raw) =>
+      await deliverBackgroundWake(
+        ctx,
+        object({
+          ownerGeneration: generation,
+          threadId: id(256),
+          eventId: id(256),
+          text: string({ max: AGENT_MESSAGE_MAX_CHARS * 2 }),
+        })(raw),
+      ),
     "agentThreads.move": async (ctx, raw) => await moveFromOutside(ctx, moveParser(raw)),
     "agentThreads.stop": async (ctx, raw) => await stopAgent(ctx, stopParser(raw)),
     "agentThreads.pause": async (ctx, raw) => await legacyPauseAgent(ctx, pauseParser(raw)),
@@ -6136,8 +7027,20 @@ export const agentThreadsDomain = {
         threadIds: array(id(256), { max: RUNNING_AGENT_THREADS_LIMIT }),
       })(raw);
       await assertGeneration(ctx, args.ownerGeneration);
+      // Narrow PK point lookups skip large result_json blobs and avoid SQLite IN-list ephemeral rowsRead doubling.
+      const seen = new Map<
+        string,
+        { status: string; attempt_generation: number; error_message: string | null } | null
+      >();
       return args.threadIds.flatMap((threadId) => {
-        const row = readThread(ctx.db, threadId);
+        let row = seen.get(threadId);
+        if (row === undefined) {
+          row = ctx.db.one<{ status: string; attempt_generation: number; error_message: string | null }>(
+            "SELECT status, attempt_generation, error_message FROM agent_threads WHERE thread_id = ?",
+            threadId,
+          );
+          seen.set(threadId, row);
+        }
         return row
           ? [
               {
@@ -6199,6 +7102,10 @@ export const agentThreadsDomain = {
     [LIVENESS_JOB]: {
       maxAttempts: 20,
       run: async (ctx, payload) => await checkLiveness(ctx, payload),
+    },
+    [LATE_STOP_JOB]: {
+      maxAttempts: 10,
+      run: async (ctx, payload) => await stopLateChild(ctx, payload),
     },
     [USAGE_LIMIT_AGENT_JOB]: {
       maxAttempts: 10,

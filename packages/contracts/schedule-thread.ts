@@ -4,7 +4,8 @@ export const SCHEDULE_THREAD_ID_MAX_CHARS = 128;
 
 export type ScheduledThreadFire =
   | { kind: "task"; prompt: string; note?: string }
-  | { kind: "finding"; found: string; instructions: string; once: boolean }
+  /** `listening`: the watch runs on events, not on a clock. */
+  | { kind: "finding"; found: string; instructions: string; once: boolean; listening?: boolean }
   | { kind: "failure"; error: string; instructions: string; repair: string };
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
@@ -19,7 +20,11 @@ const bodyOf = (name: string, fire: ScheduledThreadFire): string => {
         fire.found,
         "",
         `It was set up for: ${fire.instructions}`,
-        fire.once ? "It has done its job and stops checking now." : "It keeps checking on its schedule.",
+        fire.once
+          ? "It has done its job and stops checking now."
+          : fire.listening
+            ? "It keeps listening for its next event."
+            : "It keeps checking on its schedule.",
         "Handle the finding as it says.",
       ].join("\n");
     case "failure":

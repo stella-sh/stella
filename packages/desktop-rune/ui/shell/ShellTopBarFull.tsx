@@ -1,75 +1,119 @@
-import { memo, useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { getPlatform } from "@/platform/electron/platform";
+import { Surface, useLook } from "../looks/seams";
+import { memo, type ReactNode } from "react";
+import { getPlatform } from "@/platform/desktop/platform";
+import { platformCapabilities } from "@/platform/capabilities";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { NotificationBell } from "../features/notifications/NotificationBell";
 import { SHELL_TOPBAR_HEIGHT } from "./metrics";
-import { ShellTopBarActivity } from "./ShellTopBarActivity";
 import { ShellTopBarUpdatePill } from "./ShellTopBarUpdatePill";
-import { GlobalExecutionTargetControl } from "./GlobalExecutionTargetControl";
 import { GlobalModelsControl } from "./GlobalModelsControl";
 import { ShellTopBarAccount } from "./sidebar/ShellTopBarAccount";
 import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
-import { ShellTopBarTabs } from "./topbar/ShellTopBarTabs";
+import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
+import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
+import { chromeGlass, GlassSheen } from "./glass";
+import { layer, useTokens } from "../theme";
+import type { BoxProps } from "../../host/rune-jsx/props";
 
-const COLUMN_GAP = 8;
-const REACH_GAP = 12;
-const MARK_TRIGGER = 22 + 12;
-const TRIGGER_RELEASE_MS = 500;
+const CAPSULE_H = 32;
+// A browser tab has no window to close, expand or minimize.
+const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
+const CAPSULE_PAD = 3;
 
-/** `grid-template-columns: minmax(0,1fr) minmax(40px, min(30rem, max(40px, 40vw - 200px))) minmax(max-content,1fr)`. */
-function columns(width: number, rightContent: number) {
-  const middle = Math.max(40, Math.min(480, Math.max(40, width * 0.4 - 200)));
-  const free = Math.max(0, width - middle - COLUMN_GAP * 2);
-  const right = Math.max(rightContent, free / 2);
-  const left = Math.max(0, free - right);
-  return { left, middle, right };
-}
-
-/** desktop-ui's `useTabStripReach`: the tabs stop short of the measured activity trigger; room it gives back is held until its exit has played. */
-function useTriggerRoom(measured: number) {
-  const [held, setHeld] = useState(measured);
-  useEffect(() => {
-    if (measured >= held) {
-      if (measured > held) setHeld(measured);
-      return undefined;
-    }
-    const timer = window.setTimeout(() => setHeld(measured), TRIGGER_RELEASE_MS);
-    return () => window.clearTimeout(timer);
-  }, [measured, held]);
-  return Math.max(measured, held);
-}
-
-/** The right column's controls; memoized so a live window resize lays them out without rendering them. */
-const TopBarControls = memo(function TopBarControls({ isWin, onSignIn, onContent }: { isWin: boolean; onSignIn?: () => void; onContent: Dispatch<SetStateAction<number>> }) {
-  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
-  const pad = isWin ? 0 : 12;
+function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
+  const m = chromeGlass(useTokens()).controls;
   return (
-    <row gap={4} align="center" h="full" onSize={(r) => onContent((w) => (Math.abs(w - (r.w + pad)) < 0.5 ? w : r.w + pad))}>
+    <Surface slot="topbar.capsule" as="row" variant={variant} h={CAPSULE_H} radius={CAPSULE_H / 2} align="center" windowDrag {...props} fx={m.fx} fill={m.fill} border={m.border} shadows={m.shadows}>
+      <GlassSheen radius={CAPSULE_H / 2} />
+      {children}
+    </Surface>
+  );
+}
+
+/** Top-left Liquid Glass controls: macOS window button (left on macOS) + paired Notifications & Schedule pill + standalone Update button when available. */
+const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: boolean }) {
+  return (
+    <row gap={8} align="center" h="full">
+      {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
+      <Capsule variant="start" px={CAPSULE_PAD} gap={2}>
+        <NotificationBell align="start" />
+        <TopBarScheduleControl align="start" />
+      </Capsule>
       <ShellTopBarUpdatePill />
-      <GlobalExecutionTargetControl />
-      <NotificationBell />
-      <GlobalModelsControl placement="topbar" />
-      <ShellTopBarAccount onSignIn={onSignIn} />
-      {/* The signed-out settings button waits for the stored session too (ShellTopBarAccount). */}
-      {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
-      {isWin ? <WindowControls useWindowsIcons /> : null}
     </row>
   );
 });
 
-/** desktop-ui's `ShellTopBarFull`: tabs on the left, Stella's activity in the middle, controls on the right. */
+/** Top-right merged Liquid Glass pill (Engine · Account), plus Window controls on Windows & Linux. */
+const TopBarRightControls = memo(function TopBarRightControls({
+  isMac,
+  onSignIn,
+}: {
+  isMac: boolean;
+  onSignIn?: () => void;
+}) {
+  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
+  return (
+    <row gap={8} align="center" h="full">
+      <Capsule variant="end" px={CAPSULE_PAD} gap={2}>
+        <GlobalModelsControl placement="topbar" />
+        <ShellTopBarAccount onSignIn={onSignIn} />
+        {!hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null}
+      </Capsule>
+      {!isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="end" /> : null}
+    </row>
+  );
+});
+
+const ArrangedTopBar = memo(function ArrangedTopBar({
+  isMac,
+  onSignIn,
+}: {
+  isMac: boolean;
+  onSignIn?: () => void;
+}) {
+  const layout = useLook()?.layout;
+  const arrange = layout?.topBar;
+  const { hasConnectedAccount, isLoading: sessionIsLoading } = useAuthSessionState();
+  if (!arrange) return null;
+  const frame = layout?.topBarFrame ?? { absolute: { left: 0, top: 0, right: 0 }, h: SHELL_TOPBAR_HEIGHT, windowDrag: true };
+  return (
+    <row id="shell-topbar-full" raise={layer.chrome} {...frame}>
+      {arrange({
+        start: <TopBarLeftControls isMac={isMac} />,
+        center: <ShellTopBarStellaBubble />,
+        end: <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />,
+        controls: {
+          notifications: <NotificationBell align="start" />,
+          schedule: <TopBarScheduleControl align="start" />,
+          update: <ShellTopBarUpdatePill />,
+          stella: <ShellTopBarStellaBubble />,
+          models: <GlobalModelsControl placement="topbar" />,
+          account: <ShellTopBarAccount onSignIn={onSignIn} />,
+          settings: !hasConnectedAccount && !sessionIsLoading ? <SettingsMenuButton /> : null,
+          window: HAS_WINDOW_CONTROLS ? <WindowControls align={isMac ? "start" : "end"} /> : null,
+        },
+      })}
+    </row>
+  );
+});
+
+/**
+ * Full-window floating Liquid Glass top bar (`feat/liquid-glass-v66`):
+ * - Left: Window controls (macOS only) + paired Notifications & Schedule pill
+ * - Center: slightly larger circular Liquid Glass Stella bubble (icon only)
+ * - Right: merged Engine · Account pill + Window controls (Windows & Linux)
+ */
 export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onSignIn?: () => void }) {
   const platform = getPlatform();
   const isMac = platform === "darwin";
-  const isWin = platform === "win32";
-  const [width, setWidth] = useState(0);
-  const [rightContent, setRightContent] = useState(0);
-  const [trigger, setTrigger] = useState(MARK_TRIGGER);
-  const triggerRoom = useTriggerRoom(trigger);
-  const { left, middle, right } = columns(width, rightContent);
-  const reach = Math.max(0, Math.floor((middle - Math.min(middle, triggerRoom)) / 2 - REACH_GAP));
-  const padLeft = isMac ? 84 : 12;
+  const arrange = useLook()?.layout?.topBar;
+
+  // A look may arrange the bar its own way, by its three groups or control by control, and say where its container sits; the controls themselves are the same.
+  if (arrange) {
+    return <ArrangedTopBar isMac={isMac} onSignIn={onSignIn} />;
+  }
 
   return (
     <row
@@ -77,17 +121,20 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
       absolute={{ left: 0, top: 0, right: 0 }}
       h={SHELL_TOPBAR_HEIGHT}
       align="center"
-      gap={COLUMN_GAP}
-      raise={80}
+      justify="between"
+      raise={layer.chrome}
       windowDrag
-      onSize={(r) => setWidth((w) => (Math.abs(w - r.w) < 0.5 ? w : r.w))}
     >
-      <row id="shell-topbar-full-left" w={left + reach} mr={-reach} raise={1} h="full" align="center" gap={8} pl={padLeft} pr={12} minW={0} clip={0} windowDrag>
-        <ShellTopBarTabs room={left + reach - padLeft - 12} />
+      {/* The sides split the room equally but never below their controls: in a narrow window the
+          Stella bubble moves off-centre instead of a side running over it. */}
+      <row id="shell-topbar-full-left" grow={1} basis={0} h="full" align="center" justify="start" pl={16} pr={8} windowDrag>
+        <TopBarLeftControls isMac={isMac} />
       </row>
-      <ShellTopBarActivity width={middle} onTriggerWidth={setTrigger} />
-      <row id="shell-topbar-full-right" w={right} h="full" align="center" justify="end" pr={isWin ? 0 : 12} windowDrag>
-        <TopBarControls isWin={isWin} onSignIn={onSignIn} onContent={setRightContent} />
+      <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
+        <ShellTopBarStellaBubble />
+      </row>
+      <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
+        <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />
       </row>
     </row>
   );

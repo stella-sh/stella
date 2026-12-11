@@ -770,6 +770,7 @@ async fn run_socket_server(
             accept_result = listener.accept() => {
                 match accept_result {
                     Ok((stream, _)) => {
+                        let _ = stream.set_nodelay(true);
                         let state = state.clone();
                         let replay_cache = replay_cache.clone();
                         let reset_tx = reset_tx.clone();

@@ -14,7 +14,7 @@ import {
   USER_ASK_SCHEMA_VERSION,
   USER_ASK_SEAL_ALGORITHM,
   USER_ASK_STATES,
-  clampUrgency,
+  userAskTierOf,
   userAskAwaitsAnswer,
   type UserAsk,
   type UserAskAnswer,
@@ -176,7 +176,6 @@ export const normalizeUserAsk = (input: unknown): UserAsk | null => {
     : "pending";
   const createdAt = finiteNumber(source.createdAt) ?? Date.now();
   const deadlineAt = finiteNumber(source.deadlineAt);
-  const nextEscalationAt = finiteNumber(source.nextEscalationAt);
   const agentLabel = text(source.agentLabel);
   const recipientKey = normalizeRecipientKey(source.recipientKey);
   return {
@@ -189,8 +188,7 @@ export const normalizeUserAsk = (input: unknown): UserAsk | null => {
     originDeviceId: text(source.originDeviceId),
     revision: finiteNumber(source.revision) ?? 0,
     state: askState,
-    urgency: clampUrgency(source.urgency),
-    escalationLevel: clampUrgency(source.escalationLevel ?? source.urgency),
+    tier: userAskTierOf(source.tier ?? source.urgency),
     blocking: source.blocking === true,
     expiresAt: finiteNumber(source.expiresAt) ?? createdAt,
     createdAt,
@@ -198,7 +196,6 @@ export const normalizeUserAsk = (input: unknown): UserAsk | null => {
     detail,
     ...(agentLabel ? { agentLabel } : {}),
     ...(deadlineAt === null ? {} : { deadlineAt }),
-    ...(nextEscalationAt === null ? {} : { nextEscalationAt }),
     ...(recipientKey ? { recipientKey } : {}),
   };
 };
@@ -237,7 +234,7 @@ const sameAskList = (
       other.askId === ask.askId &&
       other.revision === ask.revision &&
       other.state === ask.state &&
-      other.escalationLevel === ask.escalationLevel &&
+      other.tier === ask.tier &&
       other.updatedAt === ask.updatedAt
     );
   });

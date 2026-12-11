@@ -4,7 +4,10 @@ import {
   type HostRuntimeAuthRefreshResult,
 } from "@stella/contracts/protocol";
 import { sweepStaleConnectorBridgeProcesses } from "../../../kernel/connectors/process-registry.js";
-import { setConnectorTokenStoreBroker } from "../../../kernel/connectors/token-store-broker.js";
+import {
+  createConnectorTokenStoreBroker,
+  setConnectorTokenStoreBroker,
+} from "../../../kernel/connectors/token-store-broker.js";
 import type {
   ConnectorTokenStoreRequest,
   ConnectorTokenStoreResult,
@@ -185,31 +188,9 @@ export const make = async (args: {
       request,
     );
 
-  setConnectorTokenStoreBroker({
-    load: async (tokenKey) => {
-      const result = await requestHostConnectorTokenStore({
-        operation: "load",
-        tokenKey,
-      });
-      if (!result.ok) throw new Error(result.reason ?? "token_load_failed");
-      return result.payload ?? null;
-    },
-    save: async (tokenKey, payload) => {
-      const result = await requestHostConnectorTokenStore({
-        operation: "save",
-        tokenKey,
-        payload,
-      });
-      if (!result.ok) throw new Error(result.reason ?? "token_save_failed");
-    },
-    delete: async (tokenKeys) => {
-      const result = await requestHostConnectorTokenStore({
-        operation: "delete",
-        tokenKeys,
-      });
-      if (!result.ok) throw new Error(result.reason ?? "token_delete_failed");
-    },
-  });
+  setConnectorTokenStoreBroker(
+    createConnectorTokenStoreBroker(requestHostConnectorTokenStore),
+  );
 
   const startBridge = () =>
     startCliBridgeServer({

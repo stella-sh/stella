@@ -13,6 +13,7 @@ export const SANDBOX_CODE_INSTALL = "/opt/stella/bin/stella-code-install";
 export const SANDBOX_EXECUTOR = "/opt/stella/bin/stella-executor";
 
 export const SANDBOX_PAGE_CACHE_WARM_COMMAND = `setsid ${SANDBOX_EXECUTOR} --warm </dev/null >/dev/null 2>&1 &`;
+export const SANDBOX_PAGE_CACHE_WARM_SYNC_COMMAND = `${SANDBOX_EXECUTOR} --warm </dev/null >/dev/null 2>&1`;
 
 const SHA256 = /^[0-9a-f]{64}$/u;
 

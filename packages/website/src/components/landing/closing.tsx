@@ -2,9 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
-import { APP_STORE_URL, DownloadButton, PLAY_STORE_URL, useDownloadHref } from "@/components/download-button";
-import { FooterLegalLinks } from "@/components/footer-legal-links";
-import { homeFooterGroups } from "@/components/site-footer-groups";
+import { APP_STORE_URL, DownloadButton, PLAY_STORE_URL, siteEvent, useDownloadHref } from "@/components/download-button";
 import { StellaMark } from "@/components/stella-mark";
 import { AuroraField } from "./aurora-field";
 import { useInViewOnce } from "./motion";
@@ -88,11 +86,11 @@ export function OpenSourceAct() {
       </h2>
       <a
         className={o.hot}
-        href="https://github.com/1missthesun/stella"
+        href="https://github.com/stella-sh/stella"
         target="_blank"
         rel="noopener noreferrer"
       >
-        github.com/1missthesun/stella
+        github.com/stella-sh/stella
       </a>
       <span className={o.license}>MIT</span>
     </section>
@@ -133,54 +131,15 @@ export function Finale({
         <span className={o.free}>{note}</span>
       </div>
       <div className={o.stores}>
-        <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+        <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => siteEvent("app-store")}>
           iPhone
         </a>
-        <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+        <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => siteEvent("play-store")}>
           Android
         </a>
         <Link href="/chat">Web</Link>
         <Link href={allDownloads}>All downloads</Link>
       </div>
     </section>
-  );
-}
-
-function FooterLink({ href, label }: { href: string; label: string }) {
-  const guided = useDownloadHref(href);
-  return <a href={href.startsWith("/download") ? guided : href}>{label}</a>;
-}
-
-export function LandingFooter() {
-  return (
-    <footer className={o.footer} data-tone="dark" data-bg="#060609">
-      <div className={o.footBrand}>
-        <StellaMark size={26} />
-        <span>Stella</span>
-      </div>
-      <nav className={o.footCols} aria-label="Footer">
-        {homeFooterGroups.map((group) => (
-          <div key={group.title}>
-            <h3>{group.title}</h3>
-            <ul>
-              {group.items.map((item) => (
-                <li key={item.label}>
-                  {item.external ? (
-                    <a href={item.href} target="_blank" rel="noopener noreferrer">
-                      {item.label}
-                    </a>
-                  ) : (
-                    <FooterLink href={item.href} label={item.label} />
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </nav>
-      <div className={o.legal}>
-        <FooterLegalLinks />
-      </div>
-    </footer>
   );
 }

@@ -1,65 +1,115 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Surface } from "../looks/seams";
+import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
-import { Icons } from "../kit";
-import { mixOklch, radius, useTokens, derive } from "../theme";
+import { DropdownMenu, Icons, MenuItem, withStroke, type IconData } from "../kit";
+import { useTokens } from "../theme";
+import { chromeGlass, GlassSheen } from "./glass";
 import { GroupIcon } from "./topbar/chrome";
 
 const MAXIMIZE_STATE_SYNC_DELAY_MS = 50;
+const BUTTON_SIZE = 32;
 
-/** desktop-ui's `WindowControls` (`.shell-topbar-window-controls`, `.shell-topbar-wc-btn`). */
-export function WindowControls({ useWindowsIcons }: { useWindowsIcons: boolean }) {
+/** Crisp rounded window-frame icon matching the top-bar Liquid Glass window button. */
+const WINDOW_MENU_ICON: IconData = {
+  name: "shell/window-menu",
+  view: 24,
+  body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><line x1="3.5" y1="9.5" x2="20.5" y2="9.5"/></g>`,
+};
+
+/**
+ * Single circular Liquid Glass window-controls button opening a menu for
+ * Close / Expand / Minimize. Placed on the left on macOS and on the right on Windows & Linux.
+ */
+export function WindowControls({ align = "start" }: { align?: "start" | "end"; useWindowsIcons?: boolean }) {
   const t = useT();
   const tk = useTokens();
+  const m = chromeGlass(tk).controls;
+  const [open, setOpen] = useState(false);
   const [isMaximized, setIsMaximized] = useState(false);
-  const look = derive(tk, "wc", (tk) => ({ hover: mixOklch(tk.c.foreground, 8, "transparent") }));
 
   const updateMaximizedState = useCallback(() => {
-    const promise = window.electronAPI?.window.isMaximized?.();
+    const promise = window.desktop?.window.isMaximized?.();
     if (!promise) return;
     void promise.then((maximized) => setIsMaximized(Boolean(maximized)));
   }, []);
 
   useEffect(() => updateMaximizedState(), [updateMaximizedState]);
 
-  const button = (id: string, label: string, onPress: () => void, glyph: ReactNode, close = false) => (
-    <box
-      id={id}
-      role="button"
-      label={label}
-      title={label}
-      titleSide="bottom"
-      focusable
-      noWindowDrag
-      w={24}
-      h={24}
-      center
-      radius={radius.xs}
-      hover={close ? tk.c.destructive : look.hover}
-      hoverGroup
-      focusRing={{ width: 2, offset: 0, color: tk.c.ring }}
-      motion={{ dur: 0.12 }}
-      onPress={onPress}
-    >
-      {glyph}
-    </box>
+  const handleOpenChange = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      if (next) updateMaximizedState();
+    },
+    [updateMaximizedState],
   );
-  const color = tk.c.textBase;
-  const strong = tk.c.textStrong;
-  const maxIcon = useWindowsIcons ? (isMaximized ? Icons.window.WindowsRestoreIcon : Icons.window.WindowsMaximizeIcon) : isMaximized ? Icons.stella.Square : Icons.stella.Maximize2;
 
   return (
-    <row id="shell-topbar-window-controls" h="full" align="center" gap={2} px={8} noWindowDrag>
-      {button("wc-minimize", t("shell.windowControls.minimize"), () => window.electronAPI?.window.minimize?.(), <GroupIcon icon={Icons.stella.Minus} size={13} strokeWidth={1.8} color={color} hoverColor={strong} />)}
-      {button(
-        "wc-maximize",
-        isMaximized ? t("shell.windowControls.restore") : t("shell.windowControls.maximize"),
-        () => {
-          window.electronAPI?.window.maximize?.();
-          window.setTimeout(updateMaximizedState, MAXIMIZE_STATE_SYNC_DELAY_MS);
-        },
-        <GroupIcon icon={maxIcon} size={useWindowsIcons ? 11 : isMaximized ? 11 : 12} strokeWidth={useWindowsIcons ? undefined : 1.8} color={color} hoverColor={strong} />,
+    <DropdownMenu
+      id="shell-topbar-window-controls"
+      open={open}
+      onOpenChange={handleOpenChange}
+      side="bottom"
+      align={align}
+      sideOffset={-BUTTON_SIZE}
+      replace
+      minW={164}
+      returnFocus={false}
+      trigger={(trigger) => (
+        <Surface slot="topbar.capsule" as="box" variant="window"
+          id={trigger.id}
+          role="button"
+          label="Window controls"
+          title="Window"
+          titleSide="bottom"
+          focusable
+          noWindowDrag
+          w={BUTTON_SIZE}
+          h={BUTTON_SIZE}
+          center
+          shrink={false}
+          radius={BUTTON_SIZE / 2}
+          fx={m.fx}
+          fill={m.fill}
+          border={m.border}
+          shadows={m.shadows}
+          hoverGroup
+          focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: BUTTON_SIZE / 2 }}
+          onPress={trigger.toggle}
+        >
+          <GlassSheen radius={BUTTON_SIZE / 2} />
+          <GroupIcon
+            icon={WINDOW_MENU_ICON}
+            size={15}
+            color={open ? tk.c.textStrong : tk.c.textBase}
+            hoverColor={tk.c.textStrong}
+          />
+        </Surface>
       )}
-      {button("wc-close", t("common.close"), () => window.electronAPI?.window.close?.(), <GroupIcon icon={Icons.stella.X} size={13} strokeWidth={1.8} color={color} hoverColor={tk.c.primaryForeground} />, true)}
-    </row>
+    >
+      <MenuItem
+        id="wc-close"
+        icon={withStroke(Icons.stella.X, 1.75)}
+        onSelect={() => window.desktop?.window.close?.()}
+      >
+        {t("common.close")}
+      </MenuItem>
+      <MenuItem
+        id="wc-maximize"
+        icon={withStroke(isMaximized ? Icons.stella.Square : Icons.stella.Maximize2, 1.75)}
+        onSelect={() => {
+          window.desktop?.window.maximize?.();
+          window.setTimeout(updateMaximizedState, MAXIMIZE_STATE_SYNC_DELAY_MS);
+        }}
+      >
+        {isMaximized ? t("shell.windowControls.restore") : "Expand"}
+      </MenuItem>
+      <MenuItem
+        id="wc-minimize"
+        icon={withStroke(Icons.stella.Minus, 1.75)}
+        onSelect={() => window.desktop?.window.minimize?.()}
+      >
+        {t("shell.windowControls.minimize")}
+      </MenuItem>
+    </DropdownMenu>
   );
 }

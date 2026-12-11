@@ -1,3 +1,5 @@
+import type { CostEndedBy, CostPlatform } from "./billing-cost-ending.js";
+
 export const TARIFF_VERSION = "2026-11-16.1";
 
 export const MICRO_CENTS_PER_USD = 100_000_000;
@@ -91,6 +93,18 @@ export type CostBasis = "actual" | "estimated";
 
 export type CostOutcome = "succeeded" | "failed" | "aborted" | "cancelled" | "expired";
 
+/**
+ * How an attempt ended (who, why, from which app) lives in billing-cost-ending.ts: it is not a rate,
+ * and this file's numbers are hashed per TARIFF_VERSION.
+ */
+export {
+  COST_ENDED_BY,
+  COST_PLATFORMS,
+  COST_REASON_PATTERN,
+  type CostEndedBy,
+  type CostPlatform,
+} from "./billing-cost-ending.js";
+
 export type CostEntry = {
   id: string;
   category: CostCategory;
@@ -100,6 +114,9 @@ export type CostEntry = {
   providerCostMicroCents: number;
   basis: CostBasis;
   outcome: CostOutcome;
+  endedBy?: CostEndedBy;
+  reason?: string;
+  platform?: CostPlatform;
   attempt?: number;
   requestId?: string;
   tariffVersion?: string;

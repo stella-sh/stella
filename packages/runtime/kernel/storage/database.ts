@@ -6,6 +6,7 @@ import {
   type DesktopDatabaseInitTiming,
 } from "@stella/node-shared/storage/database-init.js";
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
+import { checkpointConnectionOffThread } from "@stella/node-shared/storage/wal-checkpoints.js";
 
 type SqliteDatabaseCtor = new (filePath: string) => SqliteDriverDatabase;
 
@@ -54,9 +55,13 @@ export const createDesktopDatabase = (
   options?: { onTiming?: (timing: DesktopDatabaseOpenTiming) => void },
 ): SqliteConnection => {
   const startedAt = performance.now();
-  const db = openDatabase(getDesktopDatabasePath(stellaDataDir));
+  const databasePath = getDesktopDatabasePath(stellaDataDir);
+  const db = openDatabase(databasePath);
   const openMs = performance.now() - startedAt;
   const init = initializeDesktopDatabase(db);
+  // Tasks write here on every step (Claude Code session checkpoints, schedules, usage); the
+  // COMMIT that crosses the WAL threshold must not fsync on the runtime's only thread.
+  checkpointConnectionOffThread(db, databasePath);
   options?.onTiming?.({ ...init, openMs });
   return db;
 };

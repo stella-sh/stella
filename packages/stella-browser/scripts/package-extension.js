@@ -61,9 +61,9 @@ const copyRuntimeDirectory = (directory, extension) => {
 };
 
 try {
-  if (manifest.version !== "1.2.17") {
+  if (manifest.version !== "1.2.19") {
     throw new Error(
-      `Expected extension version 1.2.17, found ${manifest.version}.`,
+      `Expected extension version 1.2.19, found ${manifest.version}.`,
     );
   }
   for (const file of rootFiles) {

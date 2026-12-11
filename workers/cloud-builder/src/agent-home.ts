@@ -7,6 +7,7 @@ import {
 import {
   WORLD_PERSONALITY_FILE,
   readWorldStellaText,
+  readWorldStellaTexts,
   type MemoryEpochFence,
   type MemoryWorld,
 } from "./world-memory.js";
@@ -81,7 +82,47 @@ export class AgentHome {
     if (!cloud) return undefined;
     return async () => {
       const { preference } = await cloud.getMemoryContext();
+      if (!preference.memoryEnabled) {
+        throw new Error(
+          "memory: memory is turned off for this user; nothing was written.",
+        );
+      }
       return preference.memoryEpoch;
+    };
+  }
+
+  async readResidentContext(options?: {
+    legacyImportNeeded?: boolean;
+  }): Promise<{ memoryDocuments: MemoryDocument[]; personalityOverride: string | null }> {
+    if (!this.world) return { memoryDocuments: [], personalityOverride: null };
+    if (options?.legacyImportNeeded !== false) {
+      await this.importLegacyMemory();
+    } else {
+      legacyMemoryImported.add(this.ownerId);
+    }
+    const world = await this.world();
+    const docNames = RESIDENT_MEMORY_DISPLAY_PATHS.map((displayPath) =>
+      displayPath.slice(DISPLAY_PREFIX.length),
+    );
+    const contents = await readWorldStellaTexts(world, [
+      ...docNames,
+      WORLD_PERSONALITY_FILE,
+    ]);
+    const memoryDocuments: MemoryDocument[] = [];
+    for (let i = 0; i < RESIDENT_MEMORY_DISPLAY_PATHS.length; i += 1) {
+      const content = contents[i] ?? "";
+      if (content.trim()) {
+        memoryDocuments.push({
+          name: docNames[i]!,
+          displayPath: RESIDENT_MEMORY_DISPLAY_PATHS[i]!,
+          content,
+        });
+      }
+    }
+    const personality = contents[RESIDENT_MEMORY_DISPLAY_PATHS.length] ?? null;
+    return {
+      memoryDocuments,
+      personalityOverride: personality?.trim() ? personality : null,
     };
   }
 
@@ -89,17 +130,22 @@ export class AgentHome {
     if (!this.world) return [];
     await this.importLegacyMemory();
     const world = await this.world();
-    const documents = await Promise.all(
-      RESIDENT_MEMORY_DISPLAY_PATHS.map(async (displayPath) => {
-        const name = displayPath.slice(DISPLAY_PREFIX.length);
-        return {
-          name,
-          displayPath,
-          content: (await readWorldStellaText(world, name)) ?? "",
-        };
-      }),
+    const docNames = RESIDENT_MEMORY_DISPLAY_PATHS.map((displayPath) =>
+      displayPath.slice(DISPLAY_PREFIX.length),
     );
-    return documents.filter((document) => document.content.trim());
+    const contents = await readWorldStellaTexts(world, docNames);
+    const documents: MemoryDocument[] = [];
+    for (let i = 0; i < RESIDENT_MEMORY_DISPLAY_PATHS.length; i += 1) {
+      const content = contents[i] ?? "";
+      if (content.trim()) {
+        documents.push({
+          name: docNames[i]!,
+          displayPath: RESIDENT_MEMORY_DISPLAY_PATHS[i]!,
+          content,
+        });
+      }
+    }
+    return documents;
   }
 
   async readPersonality(): Promise<string | null> {

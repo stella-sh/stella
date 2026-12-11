@@ -28,9 +28,8 @@ STELLA_LAUNCHER_READY_TIMEOUT_SECONDS, STELLA_LAUNCHER_UPDATE_URL (check this
 launcher/stable/ instead, even for a local build or a test root),
 STELLA_LAUNCHER_UPDATE_DELAY_SECONDS, STELLA_LAUNCHER_UPDATE_REQUIREMENT (with
 STELLA_LAUNCHER_UPDATE_URL only: the code requirement an update must meet),
-STELLA_LAUNCHER_ENGINE=rune|electron or the file <root>/rune-engine or
-<root>/electron-engine (the engine; by default Rune wherever the source pins a
-stella-engine build for this platform), STELLA_LAUNCHER_ENGINE_BIN (a local
+STELLA_LAUNCHER_ENGINE=rune|electron (the engine; by default Rune wherever this
+Mac can run it), STELLA_LAUNCHER_ENGINE_BIN (a local
 stella-engine binary; implies rune), STELLA_LAUNCHER_BUNDLE_MANIFEST (a URL or path
 of the app bundle a first install opens from, instead of the one the backend's
 bootstrap offers).
@@ -81,19 +80,30 @@ func parseOptions() -> Options {
 
 let paths = LauncherPaths.resolve()
 try? FileManager.default.createDirectory(at: paths.logs, withIntermediateDirectories: true)
+for file in [paths.launcherLog, paths.electronLog, paths.installLog] { trimLog(file) }
 Logger.shared = Logger(url: paths.launcherLog)
 var options = parseOptions()
 // Holding Option while opening Stella opens the launcher's own window instead of starting it.
 if !options.selfTest, !options.startNow, NSEvent.modifierFlags.contains(.option) { options.recovery = true }
 
+LauncherTrial.adopt(lockFile: paths.lockFile)
+if !LauncherTrial.pending, let installed = InstalledCopy.of(Bundle.main.bundleURL) {
+    InstalledCopy.forward(to: installed)
+}
 if !InstanceLock.acquire(paths.lockFile, wait: options.startNow ? 10 : 0) {
     log("launcher: another launcher owns \(paths.root.path); exiting")
     exit(options.selfTest ? 1 : 0)
 }
+if options.recovery, !LauncherTrial.pending { TrialRecord.clearRefused(paths.root) }
 
 DownloadSource.handOver(root: paths.root)
 
 let launcher = Launcher(options: options, paths: paths)
+LauncherTrial.onReopen = { launcher.reopened() }
+LauncherTrial.onLink = { launcher.linkWaiting() }
+if !LauncherTrial.pending, !options.selfTest, InstalledCopy.registrable(Bundle.main.bundleURL) {
+    DispatchQueue.global().async { LauncherUpdater.registerLinks(Bundle.main.bundleURL) }
+}
 
 var signalSources: [DispatchSourceSignal] = []
 for sig in [SIGTERM, SIGINT, SIGHUP] {
@@ -123,6 +133,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         log("launcher: reopened")
         launcher.reopened()
         return false
+    }
+
+    /// stella:// links (Info.plist CFBundleURLTypes): the ones a cold launch was opened with come
+    /// before applicationDidFinishLaunching, later ones while the launcher runs.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        launcher.opened(links: urls.map(\.absoluteString))
     }
 }
 

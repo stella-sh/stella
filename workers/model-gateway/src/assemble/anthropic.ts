@@ -156,12 +156,14 @@ export const createAnthropicAssembler = (): Assembler => {
       return {
         ok: false,
         message: "The model provider stream ended before message_start.",
+        endedEarly: true,
       };
     }
     if (!stopped) {
       return {
         ok: false,
         message: "The model provider stream ended before message_stop.",
+        endedEarly: true,
       };
     }
     for (const index of Array.from(partialJson.keys())) finalizeInput(index);

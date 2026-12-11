@@ -84,16 +84,36 @@ export const collectElements = (body, args) => {
     if (style && (style.visibility === "hidden" || style.display === "none")) return false;
     return !element.closest('[aria-hidden="true"]');
   };
-  /** @param {string} selector */
-  const unique = (selector) => {
-    try {
-      return doc.querySelectorAll(selector).length === 1;
-    } catch {
-      return false;
+  /** @type {Map<string, number> | null} */
+  let idCounts = null;
+  /** @param {string} id */
+  const uniqueId = (id) => {
+    if (idCounts === null) {
+      idCounts = new Map();
+      for (const node of doc.querySelectorAll("[id]")) {
+        const key = node.getAttribute("id");
+        if (key) idCounts.set(key, (idCounts.get(key) || 0) + 1);
+      }
     }
+    return idCounts.get(id) === 1;
+  };
+  /** @type {Map<string, number> | null} */
+  let testIdCounts = null;
+  /** @param {string} testId */
+  const uniqueTestId = (testId) => {
+    if (testIdCounts === null) {
+      testIdCounts = new Map();
+      for (const node of doc.querySelectorAll("[data-testid]")) {
+        const key = node.getAttribute("data-testid");
+        if (key) testIdCounts.set(key, (testIdCounts.get(key) || 0) + 1);
+      }
+    }
+    return testIdCounts.get(testId) === 1;
   };
   /** @type {import("./collect-elements.page.js").RawElement[]} */
   const results = [];
+  /** @type {Array<[Element, string]>} */
+  const refAssignments = [];
   const candidates = doc.querySelectorAll(
     "a[href],button,input,select,textarea,summary,img[alt],h1,h2,h3,[role],[contenteditable]",
   );
@@ -103,7 +123,7 @@ export const collectElements = (body, args) => {
     const role = explicit || implicitRole(element);
     if (!roles.has(role) || !visible(element)) continue;
     const ref = "e" + (results.length + 1);
-    element.setAttribute(args.attribute, ref);
+    refAssignments.push([element, ref]);
     const tag = element.tagName.toLowerCase();
     const formControl =
       role === "textbox" || role === "searchbox" || role === "combobox" ||
@@ -116,8 +136,8 @@ export const collectElements = (body, args) => {
     const testId = element.getAttribute("data-testid") || "";
     /** @type {import("./collect-elements.page.js").RawElement} */
     const record = { ref, role, name: nameOf(element, role) };
-    if (/^[A-Za-z][A-Za-z0-9_-]*$/u.test(id) && unique("#" + id)) record.id = id;
-    if (/^[A-Za-z0-9_.:-]{1,96}$/u.test(testId) && unique('[data-testid="' + testId + '"]')) {
+    if (/^[A-Za-z][A-Za-z0-9_-]*$/u.test(id) && uniqueId(id)) record.id = id;
+    if (/^[A-Za-z0-9_.:-]{1,96}$/u.test(testId) && uniqueTestId(testId)) {
       record.testId = testId;
     }
     if (role === "link" && "href" in element && element.href) record.href = String(element.href);
@@ -134,6 +154,9 @@ export const collectElements = (body, args) => {
     }
     if (formControl && sensitive.test(descriptor)) record.sensitive = true;
     results.push(record);
+  }
+  for (const [element, ref] of refAssignments) {
+    element.setAttribute(args.attribute, ref);
   }
   return results;
 };

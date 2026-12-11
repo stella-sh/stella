@@ -24,6 +24,19 @@ export const AGENT_CONTAINER_SIZE_KEY = "agentContainerSize";
 /** The container a thread adopted as its owner's spare; every later turn of the thread runs there too. */
 export const AGENT_THREAD_SANDBOX_KEY = "agentThreadSandbox";
 
+/** The sandbox a thread last moved to because its own had no whole-Drive view: it never moves again from there. */
+export const AGENT_DRIVE_MOVE_KEY = "agentDriveViewMovedTo";
+
+/** Exact identity of the last durably accepted turn, kept across terminal cleanup for dispatch reconciliation. */
+export const LAST_ACCEPTED_TURN_KEY = "lastAcceptedTurn";
+
+export type LastAcceptedTurn = {
+  ownerId: string;
+  ownerGeneration: string;
+  turnId: string;
+  attemptGeneration: number;
+};
+
 export const CONTAINER_OOM_BASELINE_KEY = "containerOomBaseline";
 
 export const BUILD_SESSION_CONTAINER_SIZE_KEYS = {
@@ -125,10 +138,10 @@ export const turnDispatchIdentity = (
   turnBrokerRoute: turn.turnBrokerRoute,
 });
 
-export type StoredTurn = Omit<TurnRequest, "orchestratorCli">;
+export type StoredTurn = Omit<TurnRequest, "orchestratorCli" | "preclaimed">;
 
 export const durableTurnRecord = (turn: TurnRequest): StoredTurn => {
-  const { orchestratorCli: _spec, ...record } = turn;
+  const { orchestratorCli: _spec, preclaimed: _preclaimed, ...record } = turn;
   return record;
 };
 
@@ -334,10 +347,7 @@ export const HEADER_TURN_BROKER_ENDPOINT = "x-stella-turn-broker-endpoint";
 
 const FORK_WORKSPACE_ROOT = /^\/workspace\/forks\/fork-[0-9a-f-]{36}\/world$/u;
 
-export const normalizeToolWorkspaceRoot = async (
-  session: Pick<ExecutionSession, "exec">,
-  workspaceRoot: string,
-): Promise<void> => {
+export const normalizeToolWorkspaceRootLines = (workspaceRoot: string): string[] => {
   if (
     workspaceRoot !== WORLD_ROOT &&
     workspaceRoot !== APP_BUILD_ROOT &&
@@ -345,8 +355,7 @@ export const normalizeToolWorkspaceRoot = async (
   ) {
     throw new Error("Invalid cloud workspace mount path.");
   }
-  const command = [
-    "set -eux",
+  return [
     "test ! -L /workspace",
     'test "$(readlink -f /workspace)" = /workspace',
     "test \"$(stat -c '%u:%g:%a' /workspace)\" = 0:42424:750",
@@ -371,7 +380,14 @@ export const normalizeToolWorkspaceRoot = async (
     "test ! -L /home/stella-host-state",
     'test "$(readlink -f /home/stella-host-state)" = /home/stella-host-state',
     "test \"$(stat -c '%u:%g:%a' /home/stella-host-state)\" = 0:0:700",
-  ].join("; ");
+  ];
+};
+
+export const normalizeToolWorkspaceRoot = async (
+  session: Pick<ExecutionSession, "exec">,
+  workspaceRoot: string,
+): Promise<void> => {
+  const command = ["set -eux", ...normalizeToolWorkspaceRootLines(workspaceRoot)].join("; ");
   const result = await session.exec(command);
   if (!result.success) {
     log("error", "cloud_workspace_boundary_failed", {

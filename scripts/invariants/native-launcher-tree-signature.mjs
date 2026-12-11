@@ -5,7 +5,7 @@ const expectations = [
   ["launcher/linux/stella-launcher.c", 'xasprintf("stella-tree-v1\\n%s\\n", tree)', '#define NOTES_REF "stella-signed"'],
   ["launcher/macos/Sources/StellaLauncher/Signing.swift", 'Data("stella-tree-v1\\n\\(tree)\\n".utf8)', 'notesRef = "stella-signed"'],
   ["launcher/windows/stella-launcher.cpp", 'return "stella-tree-v1\\n" + tree + "\\n";', 'kNotesRef = "stella-signed"'],
-  ["packages/desktop/electron/launcher-client.ts", "Buffer.from(`stella-tree-v1\\n${tree}\\n`)", 'SIGNED_NOTES_REF = "stella-signed"'],
+  ["packages/desktop-rune/main/launcher-client.ts", "Buffer.from(`stella-tree-v1\\n${tree}\\n`)", 'SIGNED_NOTES_REF = "stella-signed"'],
 ];
 
 export async function check(root) {

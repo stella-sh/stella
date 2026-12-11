@@ -67,6 +67,7 @@ import { SavedLoginsChatCards } from "../../../src/components/SavedLoginsCards";
 import { UserAskCard } from "../../../src/components/UserAskCard";
 import { ChatIssueNotice } from "../../../src/components/ChatIssueNotice";
 import { ComposerNotice } from "../../../src/components/ComposerNotice";
+import { dismissComposerNotice, showComposerNotice } from "../../../src/lib/composer-notice";
 import { CloudBoundary } from "../../../src/components/CloudBoundary";
 import type { ChatArtifact } from "../../../src/types";
 import { useT } from "../../../src/i18n";
@@ -480,8 +481,29 @@ function ChatSurface(props: {
     computerModel,
   ]);
 
-  const sendReady = thread.composerGate.kind === "ready";
-  useChatSendQueue(thread.sendPrompt, sendReady);
+  const signedOutTrial = !session.isPending && !session.data?.user;
+  const heldSignedOutSendRef = useRef(false);
+  const submitSignedOutTrial = useCallback(() => {
+    const draft = thread.draftStore.get().trim();
+    if (!draft) return null;
+    heldSignedOutSendRef.current = true;
+    showComposerNotice({
+      id: "held-send",
+      conversationId: null,
+      kind: "sign-in",
+      title: t("chat.heldSend.title"),
+      description: t("chat.heldSend.description"),
+    });
+    return null;
+  }, [t, thread.draftStore]);
+  const sendReady = signedOutTrial || thread.composerGate.kind === "ready";
+  useEffect(() => {
+    if (signedOutTrial || !heldSignedOutSendRef.current || thread.composerGate.kind !== "ready") return;
+    heldSignedOutSendRef.current = false;
+    dismissComposerNotice("held-send");
+    if (thread.draftStore.get().trim()) sendRef.current();
+  }, [signedOutTrial, thread.composerGate.kind, thread.draftStore]);
+  useChatSendQueue(thread.sendPrompt, thread.composerGate.kind === "ready");
   const handoffSentRef = useRef(false);
   useEffect(() => {
     if (!handoffDraft?.send || handoffSentRef.current || !sendReady) return;
@@ -573,7 +595,7 @@ function ChatSurface(props: {
         composer={{
           draftStore: thread.draftStore,
           sendReady,
-          onSubmit: thread.send,
+          onSubmit: signedOutTrial ? submitSignedOutTrial : thread.send,
           onStop: thread.stop,
           placeholder: t("mobile.chat.composerPlaceholder"),
           intervention: composerIntervention,

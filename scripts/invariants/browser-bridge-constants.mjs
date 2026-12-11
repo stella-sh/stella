@@ -3,7 +3,7 @@ import path from "node:path";
 
 const PORT_SOURCES = [
   ["packages/node-shared/tools/stella-browser-bridge-config.ts", /export const STELLA_BROWSER_BRIDGE_PORT = "(\d+)";/],
-  ["packages/desktop/electron/services/stella-browser-bridge-namespace.ts", /const SHARED_EXTENSION_PORT = (\d+);/],
+  ["packages/desktop-rune/main/services/stella-browser-bridge-namespace.ts", /const SHARED_EXTENSION_PORT = (\d+);/],
   ["packages/stella-browser/cli/src/native/extension_bridge.rs", /const DEFAULT_EXT_PORT: u16 = (\d+);/],
   ["packages/stella-browser/cli/src/native/native_host.rs", /const DEFAULT_PORT: u16 = (\d+);/],
   ["packages/stella-browser/extension/lib/connection.js", /const BRIDGE_HEALTH_URL = "http:\/\/127\.0\.0\.1:(\d+)\/healthz";/],

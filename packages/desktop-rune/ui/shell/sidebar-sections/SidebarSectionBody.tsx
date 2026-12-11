@@ -1,24 +1,44 @@
-import type { ComponentType } from "react";
+import { memo, type ComponentType, type ReactNode } from "react";
 import { isDocumentTab, useActiveSidebarSection, useSidebarActiveTabId, useSidebarOpenTabs } from "@/features/workspace-display/sidebar-sections";
 import { FileSidebarTabExistenceReconciler } from "@/shell/sidebar-sections/FileSidebarTabExistenceReconciler";
 import { RetainedSurface } from "../../kit";
-import { mounted, Nothing } from "../../app/mount";
+import { DeferredDisplayContent } from "./DeferredDisplayContent";
+import { AppsSection } from "./AppsSection";
+import { BrowserSection } from "./BrowserSection";
+import { UpdatesSection } from "./UpdatesSection";
+import { EmailSection } from "./EmailSection";
+import { MusicSection } from "./MusicSection";
+import { ScheduleSection } from "./ScheduleSection";
+import { MeetingsSection } from "./MeetingsSection";
+import { FilesSection } from "./FilesSection";
+import { CloudBrowserTakeoverSection } from "./CloudBrowserTakeoverSection";
+import { TopInsetContext, useTopInset } from "../top-inset";
 
 type Located = ComponentType<{ location: string | null; active: boolean }>;
-type Activated = ComponentType<{ active: boolean }>;
-
-const AppsSection = mounted<object>(import.meta.glob("./AppsSection.tsx", { eager: true }), "AppsSection", Nothing);
-const BrowserSection = mounted<object>(import.meta.glob("./BrowserSection.tsx", { eager: true }), "BrowserSection", Nothing);
-const UpdatesSection = mounted<object>(import.meta.glob("./UpdatesSection.tsx", { eager: true }), "UpdatesSection", Nothing);
-const EmailSection = mounted<{ active: boolean }>(import.meta.glob("./EmailSection.tsx", { eager: true }), "EmailSection", Nothing) as Activated;
-const ScheduleSection = mounted<{ active: boolean }>(import.meta.glob("./ScheduleSection.tsx", { eager: true }), "ScheduleSection", Nothing) as Activated;
-const FilesSection = mounted<{ location: string | null; active: boolean }>(import.meta.glob("./FilesSection.tsx", { eager: true }), "FilesSection", Nothing) as Located;
-const CloudBrowserTakeoverSection = mounted<{ location: string | null; active: boolean }>(import.meta.glob("./CloudBrowserTakeoverSection.tsx", { eager: true }), "CloudBrowserTakeoverSection", Nothing) as Located;
 
 const PER_ITEM_BODIES: Record<string, Located> = { files: FilesSection, takeover: CloudBrowserTakeoverSection };
 
-/** desktop-ui's `SidebarSectionBody`: each section stays mounted on the stage, shown when its tab is. */
-export function SidebarSectionBody() {
+/** A section that doesn't scroll under the glass top bar starts below it. */
+function BelowGlass({ children }: { children: ReactNode }) {
+  const inset = useTopInset();
+  return (
+    <col grow={1} minH={0} w="full" pt={inset}>
+      <TopInsetContext.Provider value={0}>{children}</TopInsetContext.Provider>
+    </col>
+  );
+}
+
+const renderAppsSection = () => <AppsSection />;
+const renderBrowserSection = () => (
+  <BelowGlass>
+    <BrowserSection />
+  </BelowGlass>
+);
+const renderUpdatesSection = () => <UpdatesSection />;
+const renderMeetingsSection = () => <MeetingsSection />;
+
+/** Each sidebar section defers mounting until first opened, then stays retained on the stage. */
+export const SidebarSectionBody = memo(function SidebarSectionBody() {
   const tabs = useSidebarOpenTabs();
   const activeTabId = useSidebarActiveTabId();
   const activeSection = useActiveSidebarSection();
@@ -31,25 +51,45 @@ export function SidebarSectionBody() {
         const active = tab.id === activeTabId;
         return (
           <RetainedSurface key={tab.id} id={`sidebar-section-${tab.id}`} active={active} layered>
-            <Body location={tab.location} active={active} />
+            <BelowGlass>
+              <Body location={tab.location} active={active} />
+            </BelowGlass>
           </RetainedSurface>
         );
       })}
       <RetainedSurface id="sidebar-section-apps" active={activeSection === "apps"} layered>
-        <AppsSection />
+        <DeferredDisplayContent render={renderAppsSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-browser" active={activeSection === "browser"} layered>
-        <BrowserSection />
+        <DeferredDisplayContent render={renderBrowserSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-updates" active={activeSection === "updates"} layered>
-        <UpdatesSection />
+        <DeferredDisplayContent render={renderUpdatesSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-email" active={activeSection === "email"} layered>
-        <EmailSection active={activeSection === "email"} />
+        <DeferredDisplayContent
+          render={() => (
+            <BelowGlass>
+              <EmailSection active={activeSection === "email"} />
+            </BelowGlass>
+          )}
+        />
+      </RetainedSurface>
+      <RetainedSurface id="sidebar-section-music" active={activeSection === "music"} layered>
+        <DeferredDisplayContent
+          render={() => (
+            <BelowGlass>
+              <MusicSection active={activeSection === "music"} />
+            </BelowGlass>
+          )}
+        />
+      </RetainedSurface>
+      <RetainedSurface id="sidebar-section-meetings" active={activeSection === "meetings"} layered>
+        <DeferredDisplayContent render={renderMeetingsSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-schedule" active={activeSection === "schedule"} layered>
-        <ScheduleSection active={activeSection === "schedule"} />
+        <DeferredDisplayContent render={() => <ScheduleSection active={activeSection === "schedule"} />} />
       </RetainedSurface>
     </>
   );
-}
+});

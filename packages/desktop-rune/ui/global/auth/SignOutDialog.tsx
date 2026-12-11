@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, NativeCheckbox, T, showToast, tx } from "../../kit/compat";
+import { Button, Checkbox, showToast, Dialog, DialogBody, DialogHeader, DialogTitle } from "../../kit";
 import { useLocalMode } from "../local-mode/local-mode.styles";
 import { useState, useSyncExternalStore } from "react";
 import { useT } from "@/shared/i18n";
@@ -54,32 +54,28 @@ export function SignOutDialog() {
     }
   };
   return (
-    <Dialog open onOpenChange={(next) => !next && close()}>
-      <DialogContent fit {...s.signOutChoice}>
+    <Dialog id="sign-out-dialog" open onOpenChange={(next) => !next && close()} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{t("global.signOut.title")}</DialogTitle>
         </DialogHeader>
-        <DialogBody {...s.signOutChoiceBody}>
-          <DialogDescription {...s.signOutChoice_signOutChoiceText}>
+        <DialogBody><col w="full" {...s.signOutChoiceBody}>
+          <text w="full" {...s.signOutChoice_signOutChoiceText}>
             {t("global.signOut.body")}
-          </DialogDescription>
+          </text>
           <row {...s.signOutChoiceCheck} onPress={busy ? undefined : () => setRemove(!remove)}>
-            <NativeCheckbox {...s.signOutChoiceCheck_input} checked={remove} disabled={busy} onChange={setRemove} label={t("global.signOut.remove")} />
+            <box {...s.signOutChoiceCheck_input} shrink={false}>
+              <Checkbox id="sign-out-remove" checked={remove} disabled={busy} onCheckedChange={setRemove} label={t("global.signOut.remove")} hideLabel />
+            </box>
             <col grow={1} shrink minW={0}>
-              <T {...tx(s.signOutChoiceCheck)}>{t("global.signOut.remove")}</T>
-              <T {...tx(s.signOutChoiceCheck)} {...s.signOutChoiceCheck_small}>{t("global.signOut.removeNote")}</T>
+              <text {...s.signOutChoiceCheckText}>{t("global.signOut.remove")}</text>
+              <text {...s.signOutChoiceCheck_small}>{t("global.signOut.removeNote")}</text>
             </col>
           </row>
           <row {...s.localModeChoiceActions}>
-            <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" disabled={busy} onClick={close}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg" disabled={busy} onClick={() => void confirm()}>
-              {t("common.signOut")}
-            </Button>
+            <Button size="lg" disabled={busy} onPress={close}>{t("common.cancel")}</Button>
+            <Button variant="primary" size="lg" disabled={busy} onPress={() => void confirm()}>{t("common.signOut")}</Button>
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 }

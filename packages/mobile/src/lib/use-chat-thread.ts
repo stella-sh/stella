@@ -93,9 +93,11 @@ import { applyLiveAgentWorkState } from "./agent-work-live-state";
 import { collectConversationTasks } from "./mobile-task-merge";
 import { userFacingError } from "./user-facing-error";
 import { createChatDraftStore, type ChatDraftStore } from "./chat-draft-store";
+import { stellaRefusalText } from "@stella/contracts/stella-usage-limit";
 import {
   classifyComposerNotice,
   clearComposerNotices,
+  composerNoticeTextOf,
   showComposerNotice,
   showComposerNoticeForError,
 } from "./composer-notice";
@@ -163,9 +165,7 @@ const notSentMessage = (reason: NotSentReason, error?: unknown): string => {
 };
 
 const composerNoticeHandlesError = (error: unknown) =>
-  classifyComposerNotice(
-    error instanceof Error ? error.message : typeof error === "string" ? error : "",
-  ) !== null;
+  classifyComposerNotice(composerNoticeTextOf(error)) !== null;
 
 const waitForAutomaticRetry = (signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -1095,8 +1095,9 @@ export function useChatThread(opts: {
           renderReply(run.replyId, resultText, terminal.state === "canceled");
         } else removeReply(run.replyId);
         if (terminal.state === "failed" && terminal.errorMessage) {
+          // Stella's own plan refusal is known by its code alone, never by its words.
           showComposerNoticeForError(
-            terminal.errorMessage,
+            stellaRefusalText(terminal.errorCode, terminal.errorMessage),
             canonicalConversationId,
           );
         }
@@ -1399,7 +1400,11 @@ export function useChatThread(opts: {
 
       if (!hasAiConsent()) {
         // The draft stays in the composer and goes as soon as consent is given.
-        requestAiConsent(() => void submitRef.current?.(suppliedPrompt));
+        requestAiConsent(
+          () => void submitRef.current?.(suppliedPrompt),
+          undefined,
+          keepsFilesHereRef.current ? "computer" : "cloud",
+        );
         return null;
       }
 

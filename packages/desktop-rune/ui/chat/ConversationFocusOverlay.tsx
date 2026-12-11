@@ -11,6 +11,7 @@ import { EmptyState, Icon, Icons, withStroke } from "../kit";
 import { mix, useTokens } from "../theme";
 import { useChatScrollManagement } from "./use-chat-scroll-management";
 import type { LegendContentStyle } from "./ChatTimeline";
+import { BubblePressGuardContext } from "./bubble-press-guard";
 
 const FOCUS_CONTENT_STYLE: LegendContentStyle = { paddingTop: 16, paddingBottom: 16, paddingLeft: 24, paddingRight: 24 };
 const PANEL_MAX_W = 800;
@@ -21,14 +22,19 @@ type FocusRoot = NonNullable<ReturnType<typeof useConversationFocus>>["root"];
 
 const rootKey = (root: FocusRoot) => `${root.kind}:${root.kind === "message" ? root.id : root.threadId}`;
 
-/** desktop-ui's `ConversationFocusOverlay`: one message's or agent's lineage over the chat, closed by the round button or Escape. */
-export const ConversationFocusOverlay = memo(function ConversationFocusOverlay({ conversationId }: { conversationId: string | null | undefined }) {
+/**
+ * desktop-ui's `ConversationFocusOverlay`: one message's or agent's lineage over the chat, closed by the round
+ * button, Escape, or a press anywhere on the backdrop outside the message bubbles. `bottomClearance` is the
+ * height of the floating dock and composer over the column's bottom edge: the lineage and its close button
+ * stay above it.
+ */
+export const ConversationFocusOverlay = memo(function ConversationFocusOverlay({ conversationId, bottomClearance = 0 }: { conversationId: string | null | undefined; bottomClearance?: number }) {
   const focus = useConversationFocus(conversationId);
   if (!focus || !conversationId) return null;
-  return <FocusPanel key={rootKey(focus.root)} conversationId={conversationId} root={focus.root} title={focus.title} />;
+  return <FocusPanel key={rootKey(focus.root)} conversationId={conversationId} root={focus.root} title={focus.title} bottomClearance={bottomClearance} />;
 });
 
-function FocusPanel({ conversationId, root, title }: { conversationId: string; root: FocusRoot; title?: string }) {
+function FocusPanel({ conversationId, root, title, bottomClearance }: { conversationId: string; root: FocusRoot; title?: string; bottomClearance: number }) {
   const t = useT();
   const c = useTokens().c;
   const lineage = useLineageMessages(conversationId, root);
@@ -66,8 +72,18 @@ function FocusPanel({ conversationId, root, title }: { conversationId: string; r
       enter={{ opacity: 0, dur: 0.16, bounce: 0 }}
       keys={ESCAPE}
       onKey={closeConversationFocus}
+      onPress={closeConversationFocus}
     >
-      <col role="group" label={t("app.chat.focus.ariaLabel", { title: heading })} w="full" maxW={PANEL_MAX_W} minH={0} align="stretch">
+      <col
+        role="group"
+        label={t("app.chat.focus.ariaLabel", { title: heading })}
+        w="full"
+        maxW={PANEL_MAX_W}
+        minH={0}
+        align="stretch"
+        pb={Math.max(0, Math.round(bottomClearance))}
+      >
+        <BubblePressGuardContext.Provider value>
         <col grow={1} minH={0} align="stretch">
           {lineage.error ? (
             <col grow={1} minH={0} center>
@@ -89,6 +105,7 @@ function FocusPanel({ conversationId, root, title }: { conversationId: string; r
             />
           )}
         </col>
+        </BubblePressGuardContext.Provider>
         <row justify="center" pt={8} px={24} pb={12} shrink={false}>
           <box
             role="button"

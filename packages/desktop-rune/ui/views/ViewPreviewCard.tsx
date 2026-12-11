@@ -1,45 +1,151 @@
-// A `view` tool View as a card under its reply, the way the chat shows files: a still of the
-// view's first screen with its title under it, opening the whole view where the live card's
-// expand button opens it. The still is the view's own tree, drawn once at the live card's size and
-// scaled down: the card runs the view only until its first screen settles, keeps that tree, and
-// lets the run go, so a chat full of views costs what a chat full of pictures does. Views written
-// inside a reply (```view blocks, InlineView.tsx) stay live in the bubble.
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+// A `view` tool View as a tile in its reply's media row, the size of the images, videos and pages
+// beside it: a still of the view's first screen with its title under it, opening the whole view.
+// The still is the view's own tree, laid out at a narrow card's size and scaled down: the tile runs
+// the view only until its first screen settles, keeps that tree, and lets the run go, so a chat
+// full of views costs what a chat full of pictures does. While the view is open, its panel hands
+// each new screen here (noteViewScreen), so the tile shows what the user left it at rather than its
+// first screen. Views written inside a reply (```view blocks, InlineView.tsx) stay live in the bubble.
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ViewChild } from "@stella/views/protocol";
 import type { ViewRelease } from "@stella/views/session";
+import { viewLiveKey } from "@stella/views/paths";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons, useRetainedSurfaceActive, useSurfaceCovered, withStroke } from "../kit";
-import { derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
+import { EVIDENCE_TILE_WIDTH } from "@stella/contracts/chat-evidence";
+import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
+import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
 
-/** The card's widest; narrower where the chat is (a phone), the still keeping its 16:10. */
-export const VIEW_PREVIEW_W = 352;
-const ASPECT = 16 / 10;
-/** The still is a 640-wide card's first screen, at 16pt padding, scaled to the card. */
-const DESIGN_W = 640;
-const DESIGN_H = DESIGN_W / ASPECT;
+/** The tile is a page tile's size, so it sits in the reply's media row like one. */
+export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
+/** The still is a 400-wide card's first screen, at 16pt padding, scaled to the tile. */
+const DESIGN_W = 400;
+const DESIGN_H = (DESIGN_W * MEDIA_TILE_HEIGHT) / VIEW_TILE_W;
 const DESIGN_PAD = 16;
+const SCALE = VIEW_TILE_W / DESIGN_W;
 /** After a run's first tree, how long its later trees (data arriving, a first animation) still count. */
 const SETTLE_MS = 900;
 const STILLS_MAX = 96;
-const TITLE = look(fontSize.sm, 500, { lh: 1.35 });
 const NOOP = () => undefined;
+/** The still is a picture: nothing in it opens a dialog, takes focus or plays. */
+const STILL = { still: true } as const;
 
-/** Each view's still by version and theme: a card that scrolls back in draws it without a run. */
-const stills = new Map<string, ViewChild>();
-function keepStill(key: string, tree: ViewChild): void {
-  stills.delete(key);
-  stills.set(key, tree);
-  if (stills.size > STILLS_MAX) stills.delete(stills.keys().next().value!);
+/** The open view's newest screen reaches an on-screen card at most this often. */
+const FOLLOW_MS = 250;
+
+/**
+ * Each view's newest still by theme: a card that scrolls back in draws it without a run. `sourceHash`
+ * names the source that drew it (the run's snapshot says); `at` is when that source was written, found
+ * among the view's versions, or null when no version is known to hold it (an older host, a local edit).
+ */
+type Still = { tree: ViewChild; filePath: string; sourceHash: string | null; at: number | null };
+const stills = new Map<string, Still>();
+const stillListeners = new Map<string, Set<() => void>>();
+const stillKey = (filePath: string, dark: boolean) => `${filePath}\n${dark ? "dark" : "light"}`;
+const attemptKey = (key: string, version: number) => `${key}\n${version}`;
+/**
+ * Cards (by still key and version) that ran their view once, with the view's history revision when
+ * the run started: such a card keeps the still it got rather than run again, until a version arrives.
+ */
+const attempts = new Map<string, number>();
+
+/** Each view's history revision (by `viewLiveKey`, as history names views), bumped when a version arrives. */
+const historyRevs = new Map<string, number>();
+let historyRevAll = 0;
+const historyListeners = new Set<() => void>();
+const historyRev = (filePath: string) => historyRevAll + (historyRevs.get(viewLiveKey(filePath)) ?? 0);
+/** When each of a view's sources was last written, from its versions (an id is `<createdAt>-<sourceHash>`). Built once per history change. */
+const writtenAtByFile = new Map<string, Map<string, number>>();
+let historyWatched = false;
+function watchHistory(): void {
+  const views = globalThis.stella.views;
+  if (historyWatched || !views?.onHistory) return;
+  historyWatched = true;
+  views.onHistory((changed) => {
+    if (changed === "*") {
+      historyRevAll += 1;
+      writtenAtByFile.clear();
+    } else {
+      historyRevs.set(changed, (historyRevs.get(changed) ?? 0) + 1);
+      writtenAtByFile.delete(changed);
+    }
+    // A new version may name a still's source, or be newer than it.
+    for (const [key, still] of stills) {
+      if (changed !== "*" && viewLiveKey(still.filePath) !== changed) continue;
+      if (still.sourceHash !== null) still.at = writtenAt(still.filePath, still.sourceHash);
+      for (const listener of stillListeners.get(key) ?? []) listener();
+    }
+    for (const listener of historyListeners) listener();
+  });
 }
+function subscribeHistory(listener: () => void): () => void {
+  watchHistory();
+  historyListeners.add(listener);
+  return () => historyListeners.delete(listener);
+}
+/** The view's history revision, re-rendering when it moves. */
+const useHistoryRev = (filePath: string) => useSyncExternalStore(subscribeHistory, () => historyRev(filePath), () => 0);
+function writtenAt(filePath: string, sourceHash: string): number | null {
+  const views = globalThis.stella.views;
+  if (!views?.history) return null;
+  watchHistory();
+  const live = viewLiveKey(filePath);
+  let byHash = writtenAtByFile.get(live);
+  if (!byHash) {
+    byHash = new Map();
+    for (const version of views.history(filePath)) {
+      const dash = version.id.indexOf("-");
+      const hash = dash < 0 ? "" : version.id.slice(dash + 1);
+      if (hash) byHash.set(hash, Math.max(byHash.get(hash) ?? 0, version.createdAt));
+    }
+    writtenAtByFile.set(live, byHash);
+  }
+  return byHash.get(sourceHash) ?? null;
+}
+
+function keepStill(key: string, filePath: string, tree: ViewChild, sourceHash: string | null): void {
+  const prior = stills.get(key);
+  // The same source as the last still keeps its resolved time: an open view's every screen costs no lookup.
+  const at = prior && prior.sourceHash === sourceHash && sourceHash !== null ? prior.at : sourceHash ? writtenAt(filePath, sourceHash) : null;
+  stills.delete(key);
+  stills.set(key, { tree, filePath, sourceHash, at });
+  if (stills.size > STILLS_MAX) {
+    const evicted = stills.keys().next().value!;
+    const gone = stills.get(evicted)!.filePath;
+    stills.delete(evicted);
+    for (const tried of attempts.keys()) if (tried.startsWith(`${evicted}\n`)) attempts.delete(tried);
+    let kept = false;
+    for (const still of stills.values()) if (still.filePath === gone) kept = true;
+    if (!kept) writtenAtByFile.delete(viewLiveKey(gone));
+  }
+  for (const listener of stillListeners.get(key) ?? []) listener();
+}
+function onStill(key: string, listener: () => void): () => void {
+  let set = stillListeners.get(key);
+  if (!set) stillListeners.set(key, (set = new Set()));
+  set.add(listener);
+  return () => {
+    set.delete(listener);
+    if (set.size === 0) stillListeners.delete(key);
+  };
+}
+/** A screen of the live view from the surface showing it (with the snapshot's `sourceHash`), so its chat card keeps up. */
+export function noteViewScreen(filePath: string, dark: boolean, tree: ViewChild, sourceHash?: string): void {
+  keepStill(stillKey(filePath, dark), filePath, tree, sourceHash ?? null);
+}
+/**
+ * A still is current for a card only when its source is known to be at least the card's version.
+ * One whose source no version names still shows (a picture of the view, not proof of the newest one).
+ */
+const current = (still: Still | undefined, version: number): ViewChild | null => (still && still.at !== null && still.at >= version ? still.tree : null);
 
 export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, version, onOpen }: { filePath: string; title: string; version: number; onOpen: () => void }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views;
-  const key = `${filePath}\n${version}\n${tk.dark ? "dark" : "light"}`;
-  const [still, setStill] = useState<ViewChild | null>(() => stills.get(key) ?? null);
+  const key = stillKey(filePath, tk.dark);
+  const [still, setStill] = useState<ViewChild | null>(() => current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
   const [failed, setFailed] = useState(false);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
@@ -49,20 +155,50 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const covered = useSurfaceCovered();
   const inViewport = useChatRowVisible();
   const onScreen = active && !covered && inViewport;
-  const kept = stills.get(key) ?? null;
+  // Whether the card has what it needs without a run: a current still, or the one its own run left
+  // since the view's last new version (a version arriving gives each card one more run).
+  const rev = useHistoryRev(filePath);
+  const ranAt = attempts.get(attemptKey(key, version));
+  const ranThisRev = ranAt !== undefined && ranAt === rev;
+  const kept = current(stills.get(key), version) !== null || (ranThisRev && stills.has(key));
   useEffect(() => {
-    setStill(stills.get(key) ?? null);
+    setStill(current(stills.get(key), version) ?? stills.get(key)?.tree ?? null);
     setFailed(false);
-  }, [key]);
+  }, [key, version]);
+  useEffect(() => {
+    if (!onScreen) return;
+    let timer: number | null = null;
+    const show = () => {
+      timer = null;
+      const ran = attempts.has(attemptKey(key, version));
+      const latest = current(stills.get(key), version) ?? (ran ? (stills.get(key)?.tree ?? null) : null);
+      if (latest) setStill(latest);
+    };
+    show();
+    const stop = onStill(key, () => {
+      timer ??= window.setTimeout(show, FOLLOW_MS);
+    });
+    return () => {
+      stop();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [key, version, onScreen]);
   useEffect(() => {
     if (!views || kept || !onScreen) return;
     let firstAt: number | null = null;
     let last: ViewChild | null = null;
+    let lastHash: string | null = null;
+    // The history revision this run started at: a version arriving while it settles earns another run.
+    const startedAt = rev;
     let release: ViewRelease | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       timer = null;
-      if (last) keepStill(key, last);
+      if (last) {
+        keepStill(key, filePath, last, lastHash);
+        // Ran for this version: whatever its source resolves to, the card doesn't run again for it until a version arrives.
+        attempts.set(attemptKey(key, version), startedAt);
+      }
       release?.();
       release = null;
     };
@@ -74,41 +210,40 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         return;
       }
       last = snapshot.tree;
+      lastHash = snapshot.sourceHash ?? null;
       setStill(snapshot.tree);
       if (firstAt === null) {
         firstAt = Date.now();
         timer = setTimeout(finish, SETTLE_MS);
       }
-    });
+    }, { still: true });
     if (!running) views.viewport(filePath, DESIGN_W - DESIGN_PAD * 2, DESIGN_H - DESIGN_PAD * 2);
     return () => {
       if (timer) clearTimeout(timer);
       release?.();
     };
-  }, [views, filePath, key, kept, onScreen]);
+  }, [views, filePath, key, version, kept, onScreen, rev]);
 
-  const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 5, "transparent"), title: k.c.textStrong }));
-  const [width, setWidth] = useState(VIEW_PREVIEW_W);
-  const scale = width / DESIGN_W;
+  const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
   return (
-    <col w="full" maxW={VIEW_PREVIEW_W} minW={0} gap={7}>
-      <box w="full" aspect={ASPECT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} onSize={(r) => setWidth((w) => (Math.abs(w - r.w) < 0.5 ? w : r.w))}>
+    <col w={VIEW_TILE_W} gap={5}>
+      <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
         {still ? (
-          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={scale} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
-            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} />
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
+            <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} />
           </col>
         ) : (
           <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
-            <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={26} color={failed ? tk.c.textMuted : tk.c.border} />
+            <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={22} color={failed ? tk.c.textMuted : tk.c.border} />
           </box>
         )}
         <box
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           role="button"
           focusable
-          label={title ? `Open ${title}` : t("app.chat.endResource.openInPanel")}
+          label={title ? `Open ${title}` : t("common.open")}
           title={title}
           cursor="pointer"
           hoverFill={hover.hover}
@@ -117,7 +252,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
         />
         <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={tk.c.panelSurfaceBorder} inert />
       </box>
-      <text {...TITLE} px={2} color={hover.title} nowrap truncate>
+      <text size={fontSize.xs} lineHeight={fontSize.xs * 1.3} color={tk.c.mutedForeground} nowrap truncate>
         {title}
       </text>
     </col>

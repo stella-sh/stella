@@ -1,4 +1,12 @@
-import { copyR2ProxyObject, presignR2ProxyUrl, r2ProxySigner, type R2ProxySigner } from "./r2-proxy.js";
+import {
+  copyR2ProxyObject,
+  presignR2ProxyUrl,
+  R2CopyPreconditionError,
+  r2ProxySigner,
+  type R2ProxySigner,
+} from "./r2-proxy.js";
+
+export { R2CopyPreconditionError };
 
 export type R2S3Signer = {
   kind?: "s3";
@@ -20,10 +28,16 @@ const SERVICE = "s3";
 
 const encoder = new TextEncoder();
 
-const hex = (bytes: ArrayBuffer): string =>
-  Array.from(new Uint8Array(bytes), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join("");
+const HEX_BYTES = Array.from({ length: 256 }, (_, byte) =>
+  byte.toString(16).padStart(2, "0"),
+);
+
+const hex = (bytes: ArrayBuffer): string => {
+  const view = new Uint8Array(bytes);
+  let out = "";
+  for (let i = 0; i < view.length; i += 1) out += HEX_BYTES[view[i]!]!;
+  return out;
+};
 
 const sha256Hex = async (value: string): Promise<string> =>
   hex(await crypto.subtle.digest("SHA-256", encoder.encode(value)));
@@ -40,6 +54,37 @@ const hmac = async (
     ["sign"],
   );
   return await crypto.subtle.sign("HMAC", imported, encoder.encode(data));
+};
+
+const MAX_SIGNING_KEY_CACHE = 16;
+const signingCryptoKeyCache = new Map<string, Promise<CryptoKey>>();
+
+const cachedSigningCryptoKey = (
+  secretAccessKey: string,
+  dateStamp: string,
+): Promise<CryptoKey> => {
+  const cacheKey = `${dateStamp}\0${secretAccessKey}`;
+  const hit = signingCryptoKeyCache.get(cacheKey);
+  if (hit) return hit;
+  const promise = (async () => {
+    const raw = await signingKey(secretAccessKey, dateStamp);
+    return await crypto.subtle.importKey(
+      "raw",
+      raw,
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+  })().catch((error) => {
+    signingCryptoKeyCache.delete(cacheKey);
+    throw error;
+  });
+  if (signingCryptoKeyCache.size >= MAX_SIGNING_KEY_CACHE) {
+    const oldest = signingCryptoKeyCache.keys().next().value;
+    if (oldest !== undefined) signingCryptoKeyCache.delete(oldest);
+  }
+  signingCryptoKeyCache.set(cacheKey, promise);
+  return promise;
 };
 
 /** RFC 3986 encoding, as SigV4 canonicalization wants it. */
@@ -80,13 +125,22 @@ const encodeR2PathSegment = (value: string, label: string): string => {
   }
 };
 
-export const r2ObjectUrl = (
-  signer: Pick<R2S3Signer, "endpoint" | "bucket">,
-  key: string,
-): URL => {
+const MAX_ENDPOINT_CACHE = 32;
+const validatedEndpointCache = new Map<
+  string,
+  { origin: string; encodedBucket: string }
+>();
+
+const validatedEndpointAndBucket = (
+  endpointRaw: string,
+  bucket: string,
+): { origin: string; encodedBucket: string } => {
+  const cacheKey = `${endpointRaw}\0${bucket}`;
+  const hit = validatedEndpointCache.get(cacheKey);
+  if (hit) return hit;
   let endpoint: URL;
   try {
-    endpoint = new URL(signer.endpoint);
+    endpoint = new URL(endpointRaw);
   } catch {
     throw new Error("R2 endpoint is not a valid URL.");
   }
@@ -100,16 +154,33 @@ export const r2ObjectUrl = (
   ) {
     throw new Error("R2 endpoint must be an exact HTTPS origin.");
   }
-  const encodedBucket = encodeR2PathSegment(signer.bucket, "bucket");
+  const encodedBucket = encodeR2PathSegment(bucket, "bucket");
+  const entry = { origin: endpoint.origin, encodedBucket };
+  if (validatedEndpointCache.size >= MAX_ENDPOINT_CACHE) {
+    const oldest = validatedEndpointCache.keys().next().value;
+    if (oldest !== undefined) validatedEndpointCache.delete(oldest);
+  }
+  validatedEndpointCache.set(cacheKey, entry);
+  return entry;
+};
+
+export const r2ObjectUrl = (
+  signer: Pick<R2S3Signer, "endpoint" | "bucket">,
+  key: string,
+): URL => {
+  const { origin, encodedBucket } = validatedEndpointAndBucket(
+    signer.endpoint,
+    signer.bucket,
+  );
   const encodedKey = key
     .split("/")
     .map((segment) => encodeR2PathSegment(segment, "key"))
     .join("/");
   const expectedPathname = `/${encodedBucket}/${encodedKey}`;
-  const url = new URL(endpoint.origin);
+  const url = new URL(origin);
   url.pathname = expectedPathname;
   if (
-    url.origin !== endpoint.origin ||
+    url.origin !== origin ||
     url.pathname !== expectedPathname ||
     url.search ||
     url.hash
@@ -142,16 +213,20 @@ const signature = async (
 ): Promise<{ scope: string; signature: string }> => {
   const dateStamp = amzDate.slice(0, 8);
   const scope = `${dateStamp}/${REGION}/${SERVICE}/aws4_request`;
+  const [payloadDigest, cryptoKey] = await Promise.all([
+    sha256Hex(canonicalRequest),
+    cachedSigningCryptoKey(signer.secretAccessKey, dateStamp),
+  ]);
   const stringToSign = [
     "AWS4-HMAC-SHA256",
     amzDate,
     scope,
-    await sha256Hex(canonicalRequest),
+    payloadDigest,
   ].join("\n");
   return {
     scope,
     signature: hex(
-      await hmac(await signingKey(signer.secretAccessKey, dateStamp), stringToSign),
+      await crypto.subtle.sign("HMAC", cryptoKey, encoder.encode(stringToSign)),
     ),
   };
 };
@@ -262,18 +337,28 @@ export const r2Signer = (
 
 export const copyR2Object = async (
   signer: R2Signer,
-  args: { from: string; to: string; signal?: AbortSignal; fetchImpl?: typeof fetch },
+  args: {
+    from: string;
+    to: string;
+    ifSourceEtagMatches?: string;
+    contentType?: string;
+    signal?: AbortSignal;
+    fetchImpl?: typeof fetch;
+  },
 ): Promise<void> => {
   if (signer.kind === "proxy") return await copyR2ProxyObject(signer, args);
   const source = r2ObjectUrl(signer, args.from).pathname;
+  const headers: Record<string, string> = {
+    "x-amz-copy-source": source,
+    "x-amz-metadata-directive": args.contentType !== undefined ? "REPLACE" : "COPY",
+    ...(args.contentType !== undefined ? { "content-type": args.contentType } : {}),
+    ...(args.ifSourceEtagMatches ? { "x-amz-copy-source-if-match": args.ifSourceEtagMatches } : {}),
+  };
   const signed = await signR2Request(signer, {
     method: "PUT",
     key: args.to,
     payloadHash: EMPTY_PAYLOAD_SHA256,
-    headers: {
-      "x-amz-copy-source": source,
-      "x-amz-metadata-directive": "COPY",
-    },
+    headers,
   });
   const response = await (args.fetchImpl ?? fetch)(signed.url, {
     method: "PUT",
@@ -281,6 +366,9 @@ export const copyR2Object = async (
     signal: args.signal ?? AbortSignal.timeout(60_000),
   });
   const text = await response.text().catch(() => "");
+  if (response.status === 412 && args.ifSourceEtagMatches) {
+    throw new R2CopyPreconditionError();
+  }
   // S3 can answer a copy 200 and still report a failure in the body.
   if (!response.ok || !text.includes("CopyObjectResult")) {
     throw new Error(`R2 copy failed (${response.status}).`);

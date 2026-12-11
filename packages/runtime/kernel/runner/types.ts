@@ -188,12 +188,22 @@ export type RunnerContext = {
     browserTaskEnded: (agentId: string, keepTabs: boolean, report?: string) => void;
     registerExtensionTools: (tools: ToolDefinition[]) => void;
     unregisterExtensionTools: () => void;
+    replaceBuiltinTools: (
+      build: typeof import("../tools/defs/index.js").buildBuiltinTools,
+    ) => { tools: number };
     listUntoldTaskShells: (agentId: string) => import("../tools/shell.js").UntoldTaskShell[];
     claimShellExit: (
       sessionId: string,
     ) => import("../tools/shell.js").ShellExitSnapshot | null;
     releaseShellExit: (sessionId: string) => void;
+    watchShellIdle: (
+      sessionId: string,
+      onIdle: (notice: import("../shared/command-idle-watch.js").CommandIdleNotice) => void,
+    ) => () => void;
+    readRunningShell: (sessionId: string) => import("../tools/shell.js").RunningShellSnapshot | null;
+    ackShellExit: (sessionId: string) => void;
     listRunningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
+    listUntoldTaskExits: () => import("../tools/shell.js").ShellExitSnapshot[];
     onTaskShellsChanged: (listener: (() => void) | undefined) => void;
     killAllShells: () => Promise<void>;
     stopTaskShell: (sessionId: string) => Promise<void> | void;
@@ -299,9 +309,18 @@ export type RunnerPublicApi = {
   >;
   killAllShells: () => Promise<void>;
   runningTaskShells: () => import("../tools/shell.js").RunningTaskShell[];
+  /** Background commands and code jobs that ended without their task being told yet. */
+  untoldTaskExits: () => Promise<import("../tools/shell.js").ShellExitSnapshot[]>;
   onTaskShellsChanged: (listener: (() => void) | undefined) => void;
   piTools: import("./pi-tools.js").RunnerPiTools;
   agentHealthCheck: () => AgentHealth;
+  /** Applies a live edit to built-in tools in place, or says why the worker must restart. */
+  hotSwapTools: (
+    changedPaths: readonly string[],
+  ) => Promise<
+    | { swapped: true; tools: number; reloaded: number; ms: number }
+    | { swapped: false; reason: string }
+  >;
   warmModelCatalog: () => Promise<void>;
   resolveImageTarget: (
     agentType?: string,
@@ -340,7 +359,7 @@ export type RunnerPublicApi = {
     reconcile: (
       elsewhere: (
         threadId: string,
-      ) => Promise<import("./computer-agent-reconcile.js").ComputerAgentStanding | undefined>,
+      ) => Promise<import("./computer-agent-reconcile.js").ComputerAgentStanding | "missing" | undefined>,
     ) => Promise<{ settled: string[] }>;
   };
   agentThreads: {
@@ -364,6 +383,9 @@ export type RunnerPublicApi = {
     handoff: (
       args: Omit<AgentThreadCalls["agentThreads.handoff"]["args"], "ownerGeneration" | "fromDeviceId">,
     ) => Promise<AgentThreadCalls["agentThreads.handoff"]["result"]>;
+    settleMove: (
+      args: Omit<AgentThreadCalls["agentThreads.settleMove"]["args"], "ownerGeneration">,
+    ) => Promise<AgentThreadCalls["agentThreads.settleMove"]["result"]>;
     move: (
       args: Omit<AgentThreadCalls["agentThreads.move"]["args"], "ownerGeneration" | "execution">,
     ) => Promise<AgentThreadCalls["agentThreads.move"]["result"]>;

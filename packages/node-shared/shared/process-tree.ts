@@ -5,6 +5,8 @@
  */
 
 import { execFile } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { sleep } from "./effect-timers.js";
 import { logProcessSignal, readProcessCommand, readProcessIdentity } from "./process-identity.js";
 
 export type TerminateProcessTreeOptions = {
@@ -16,16 +18,11 @@ export type TerminateProcessTreeOptions = {
 
 type ProcessRow = { pid: number; ppid: number; pgid: number };
 
-const POLL_INTERVAL_MS = 50;
+const WAIT_POLL_DELAYS_MS = [2, 5, 10, 20, 50] as const;
 const SIGKILL_CONFIRM_MS = 500;
 const LIST_TIMEOUT_MS = 2_000;
 const WINDOWS_LIST_TIMEOUT_MS = 4_000;
 const TASKKILL_TIMEOUT_MS = 3_000;
-
-const sleep = async (ms: number): Promise<void> => {
-  const { sleep: effectSleep } = await import("./effect-timers.js");
-  await effectSleep(ms);
-};
 
 const signalTarget = (target: number, signal: NodeJS.Signals | 0) => {
   try {
@@ -71,7 +68,50 @@ const parseRows = (stdout: string, columns: number): number[][] =>
         fields.slice(0, columns).every((value) => Number.isInteger(value)),
     );
 
+const listLinuxProcesses = (): ProcessRow[] | null => {
+  let entries: string[];
+  try {
+    entries = readdirSync("/proc");
+  } catch {
+    return null;
+  }
+  const rows: ProcessRow[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    const first = entry.charCodeAt(0);
+    if (first < 48 || first > 57) continue;
+    const pid = Number(entry);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    try {
+      const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+      const close = stat.lastIndexOf(")");
+      if (close < 0) continue;
+      // After ") ": field[0]=state, field[1]=ppid, field[2]=pgid
+      let pos = close + 2;
+      const sp1 = stat.indexOf(" ", pos);
+      if (sp1 < 0) continue;
+      pos = sp1 + 1;
+      const sp2 = stat.indexOf(" ", pos);
+      if (sp2 < 0) continue;
+      const ppid = Number(stat.slice(pos, sp2));
+      pos = sp2 + 1;
+      const sp3 = stat.indexOf(" ", pos);
+      const pgid = Number(sp3 < 0 ? stat.slice(pos) : stat.slice(pos, sp3));
+      if (Number.isInteger(ppid) && Number.isInteger(pgid)) {
+        rows.push({ pid, ppid, pgid });
+      }
+    } catch {
+      // Process exited while scanning /proc
+    }
+  }
+  return rows;
+};
+
 const listPosixProcesses = async (): Promise<ProcessRow[] | null> => {
+  if (process.platform === "linux") {
+    const linuxRows = listLinuxProcesses();
+    if (linuxRows !== null) return linuxRows;
+  }
   const result = await execText(
     "ps",
     ["-A", "-o", "pid=", "-o", "ppid=", "-o", "pgid="],
@@ -206,9 +246,13 @@ const terminatePosixTree = async (
 
   const waitUntilGone = async (timeoutMs: number) => {
     const deadline = performance.now() + timeoutMs;
+    let pollStep = 0;
     while (anyAlive()) {
-      if (performance.now() >= deadline) return false;
-      await sleep(POLL_INTERVAL_MS);
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return false;
+      const delay = WAIT_POLL_DELAYS_MS[Math.min(pollStep, WAIT_POLL_DELAYS_MS.length - 1)]!;
+      pollStep += 1;
+      await sleep(Math.min(delay, remaining));
     }
     return true;
   };
@@ -249,9 +293,13 @@ const terminateWindowsTree = async (
 ) => {
   const waitForRootExit = async (timeoutMs: number) => {
     const deadline = performance.now() + timeoutMs;
+    let pollStep = 0;
     while (options.isRootRunning()) {
-      if (performance.now() >= deadline) return false;
-      await sleep(POLL_INTERVAL_MS);
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return false;
+      const delay = WAIT_POLL_DELAYS_MS[Math.min(pollStep, WAIT_POLL_DELAYS_MS.length - 1)]!;
+      pollStep += 1;
+      await sleep(Math.min(delay, remaining));
     }
     return true;
   };

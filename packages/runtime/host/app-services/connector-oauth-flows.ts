@@ -1,5 +1,6 @@
 import type { AppServiceContext } from "./index.js";
 import { createCancelableRegistry } from "./cancelable.js";
+import type { ConnectorTokenStoreResult } from "@stella/node-shared/connectors/token-store-service.js";
 
 const flows = createCancelableRegistry();
 
@@ -12,25 +13,11 @@ const ensureTokenStore = async (context: AppServiceContext) => {
   if (oauth.hasConnectorTokenStoreBroker()) return;
   const request = context.hostHandlers.requestConnectorTokenStore;
   if (!request) return;
-  const call = async (payload: Record<string, unknown>) => {
-    const result = (await request(payload)) as {
-      ok?: boolean;
-      reason?: string;
-      payload?: unknown;
-    };
-    if (!result?.ok) throw new Error(result?.reason ?? "token_store_failed");
-    return result;
-  };
-  oauth.setConnectorTokenStoreBroker({
-    load: async (tokenKey) =>
-      ((await call({ operation: "load", tokenKey })).payload ?? null) as never,
-    save: async (tokenKey, payload) => {
-      await call({ operation: "save", tokenKey, payload });
-    },
-    delete: async (tokenKeys) => {
-      await call({ operation: "delete", tokenKeys });
-    },
-  });
+  oauth.setConnectorTokenStoreBroker(
+    oauth.createConnectorTokenStoreBroker(
+      async (payload) => (await request(payload)) as ConnectorTokenStoreResult,
+    ),
+  );
 };
 
 export const beginConnectorDeviceOAuthForApp = async (

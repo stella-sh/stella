@@ -6,13 +6,14 @@ import {
   GOOGLE_STATE_KIND,
   GoogleApiError,
   buildGoogleAuthorizationUrl,
+  gmailFetcher,
   googleClient,
   googleServiceOf,
   parseGoogleScope,
   readGoogleIdentity,
   requestGoogleToken,
   revokeGoogleToken,
-  runGoogleAction,
+  type Fetcher,
 } from "../../integrations/google.js";
 import { signOAuthState } from "../../oauth-state.js";
 import { object, optional, string } from "../args.js";
@@ -39,8 +40,46 @@ export const GOOGLE_ACCOUNTS_MIGRATION = {
   ],
 };
 
+/** Each completed connection gets its own grant id, so a refresh started under an older grant can't touch a newer one. */
+export const GOOGLE_GRANT_ID_MIGRATION = {
+  id: "integrations.7-google-grant-id",
+  statements: [
+    "ALTER TABLE google_accounts ADD COLUMN grant_id TEXT",
+    "UPDATE google_accounts SET grant_id = lower(hex(randomblob(16))) WHERE grant_id IS NULL",
+  ],
+};
+
+/**
+ * Only a grant-aware writer may change a grant's tokens: it bumps `grant_writes` with every such write.
+ * An older writer (a rolled-back worker) relinks by address without a new grant and refreshes without
+ * checking which grant it started under, so its token writes are refused rather than letting a stale
+ * refresh overwrite a relinked account. An address it inserts still gets a grant of its own.
+ */
+export const GOOGLE_GRANT_GUARD_MIGRATION = {
+  id: "integrations.9-google-grant-guard",
+  writerFloor: 1,
+  statements: [
+    "ALTER TABLE google_accounts ADD COLUMN grant_writes INTEGER NOT NULL DEFAULT 0",
+    `CREATE TRIGGER google_accounts_grant_guard
+       BEFORE UPDATE OF access_token, refresh_token, scopes, access_token_expires_at, needs_reconnect, google_user_id, grant_id
+       ON google_accounts
+       WHEN NEW.grant_writes IS OLD.grant_writes
+     BEGIN
+       SELECT RAISE(ABORT, 'google_accounts: a writer without grant ids may not change a Google grant');
+     END`,
+    `CREATE TRIGGER google_accounts_grant_on_insert
+       AFTER INSERT ON google_accounts
+       WHEN NEW.grant_id IS NULL
+     BEGIN
+       UPDATE google_accounts SET grant_id = lower(hex(randomblob(16))), grant_writes = grant_writes + 1
+       WHERE email = NEW.email;
+     END`,
+  ],
+};
+
 type GoogleAccountRow = {
   email: string;
+  grant_id: string | null;
   google_user_id: string | null;
   access_token: string;
   refresh_token: string | null;
@@ -213,13 +252,14 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
   const first = !hasStellaGoogleAccounts(ctx.db);
   ctx.db.run(
     `INSERT INTO google_accounts (email, google_user_id, access_token, refresh_token, scopes,
-       access_token_expires_at, is_primary, needs_reconnect, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+       access_token_expires_at, is_primary, needs_reconnect, created_at, updated_at, grant_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
      ON CONFLICT (email) DO UPDATE SET google_user_id = excluded.google_user_id,
        access_token = excluded.access_token,
        refresh_token = COALESCE(excluded.refresh_token, google_accounts.refresh_token),
        scopes = excluded.scopes, access_token_expires_at = excluded.access_token_expires_at,
-       needs_reconnect = 0, updated_at = excluded.updated_at`,
+       needs_reconnect = 0, updated_at = excluded.updated_at, grant_id = excluded.grant_id,
+       grant_writes = google_accounts.grant_writes + 1`,
     email,
     text(claim.googleUserId),
     accessToken,
@@ -229,14 +269,29 @@ export const finishStellaGoogleConnect = (ctx: OwnerContext, connectCode: string
     first ? 1 : 0,
     now,
     now,
+    crypto.randomUUID(),
   );
   return { email };
 };
 
 const refreshing = new Map<string, Promise<string>>();
 
-const markNeedsReconnect = (ctx: OwnerContext, email: string) => {
-  ctx.db.run("UPDATE google_accounts SET needs_reconnect = 1, updated_at = ? WHERE email = ?", Date.now(), email);
+const markNeedsReconnect = (ctx: OwnerContext, row: GoogleAccountRow) => {
+  ctx.db.run(
+    "UPDATE google_accounts SET needs_reconnect = 1, grant_writes = grant_writes + 1, updated_at = ? WHERE email = ? AND grant_id IS ?",
+    Date.now(),
+    row.email,
+    row.grant_id,
+  );
+};
+
+const currentRow = (db: OwnerDbReader, email: string): GoogleAccountRow | null =>
+  db.one<GoogleAccountRow>("SELECT * FROM google_accounts WHERE email = ?", email);
+
+/** The address was relinked while this refresh ran: the outcome belongs to the old grant, so serve the new one. */
+const relinked = (ctx: OwnerContext, row: GoogleAccountRow): GoogleAccountRow | null => {
+  const current = currentRow(ctx.db, row.email);
+  return current && current.grant_id !== row.grant_id && current.needs_reconnect === 0 ? current : null;
 };
 
 const freshAccess = (row: GoogleAccountRow): string | null =>
@@ -248,13 +303,15 @@ const refreshAccess = async (ctx: OwnerContext, row: GoogleAccountRow): Promise<
   const client = googleClient(ctx.env);
   const expired = `${row.email} needs reconnecting to Google. Reconnect it in Stella.`;
   if (!client || !row.refresh_token) {
-    markNeedsReconnect(ctx, row.email);
+    markNeedsReconnect(ctx, row);
     throw new RpcError("CONFLICT", expired, { reason: "not_connected" });
   }
   const token = await requestGoogleToken(client, { grant_type: "refresh_token", refresh_token: row.refresh_token });
   const accessToken = text(token.body.access_token);
   if (!token.ok || !accessToken) {
-    if (text(token.body.error) === "invalid_grant") markNeedsReconnect(ctx, row.email);
+    const newer = relinked(ctx, row);
+    if (newer) return await accessTokenOf(ctx, newer);
+    if (text(token.body.error) === "invalid_grant") markNeedsReconnect(ctx, row);
     console.error(JSON.stringify({ event: "google_token_refresh_failed", status: token.status, error: text(token.body.error) }));
     throw new RpcError("CONFLICT", expired, { reason: "not_connected" });
   }
@@ -262,25 +319,42 @@ const refreshAccess = async (ctx: OwnerContext, row: GoogleAccountRow): Promise<
   const scopes = parseGoogleScope(token.body.scope);
   ctx.db.run(
     `UPDATE google_accounts SET access_token = ?, refresh_token = COALESCE(?, refresh_token),
-       scopes = COALESCE(?, scopes), access_token_expires_at = ?, needs_reconnect = 0, updated_at = ?
-     WHERE email = ?`,
+       scopes = COALESCE(?, scopes), access_token_expires_at = ?, needs_reconnect = 0, updated_at = ?,
+       grant_writes = grant_writes + 1
+     WHERE email = ? AND grant_id IS ?`,
     accessToken,
     text(token.body.refresh_token),
     scopes.length > 0 ? JSON.stringify(scopes) : null,
     expiresAtOf(token.body.expires_in, now),
     now,
     row.email,
+    row.grant_id,
   );
-  return accessToken;
+  const current = currentRow(ctx.db, row.email);
+  if (current && current.grant_id === row.grant_id) return accessToken;
+  const newer = relinked(ctx, row);
+  if (newer) return await accessTokenOf(ctx, newer);
+  throw new RpcError("CONFLICT", NOT_CONNECTED, { reason: "not_connected" });
 };
 
-const accessTokenOf = async (ctx: OwnerContext, row: GoogleAccountRow, force = false): Promise<string> => {
-  const fresh = force ? null : freshAccess(row);
+/**
+ * Reads the address's current grant rather than trusting the caller's row, which may predate a relink.
+ * `rejected` is a token Google just refused; it is refreshed only while it is still the stored one.
+ */
+const accessTokenOf = async (ctx: OwnerContext, row: GoogleAccountRow, rejected?: string): Promise<string> => {
+  const current = currentRow(ctx.db, row.email);
+  if (!current) throw new RpcError("CONFLICT", NOT_CONNECTED, { reason: "not_connected" });
+  if (current.needs_reconnect === 1) {
+    throw new RpcError("CONFLICT", `${current.email} needs reconnecting to Google. Reconnect it in Stella.`, {
+      reason: "not_connected",
+    });
+  }
+  const fresh = rejected !== undefined && rejected === current.access_token ? null : freshAccess(current);
   if (fresh) return fresh;
-  const key = `${ctx.ownerId}\0${row.email}`;
+  const key = `${ctx.ownerId}\0${current.email}\0${current.grant_id ?? ""}`;
   let run = refreshing.get(key);
   if (!run) {
-    run = refreshAccess(ctx, row).finally(() => refreshing.delete(key));
+    run = refreshAccess(ctx, current).finally(() => refreshing.delete(key));
     refreshing.set(key, run);
   }
   return await run;
@@ -301,26 +375,36 @@ const resolveRow = (ctx: OwnerContext, integrationId: string, account?: string):
   return found;
 };
 
-export const runStellaGoogleAction = async (
+/** The address a request for `account` (or the primary, when none is named) runs as right now. */
+export const resolveStellaGoogleEmail = (ctx: OwnerContext, integrationId: string, account?: string): string =>
+  resolveRow(ctx, integrationId, account).email;
+
+/**
+ * Runs `use` with a Google fetcher signed as the account, refreshing once when Google rejects the token.
+ * `use` may run twice (after a 401), so whatever it changes must be safe to repeat or checkpointed.
+ */
+export const withStellaGoogleFetcher = async <T>(
   ctx: OwnerContext,
   integrationId: string,
-  action: string,
-  input: Record<string, unknown>,
-  account?: string,
-): Promise<unknown> => {
+  account: string | undefined,
+  use: (get: Fetcher) => Promise<T>,
+): Promise<T> => {
   const row = resolveRow(ctx, integrationId, account);
   if (row.needs_reconnect === 1) {
     throw new RpcError("CONFLICT", `${row.email} needs reconnecting to Google. Reconnect it in Stella.`, {
       reason: "not_connected",
     });
   }
-  const attempt = async (force: boolean) =>
-    await runGoogleAction(await accessTokenOf(ctx, row, force), integrationId, action, input);
+  let used: string | undefined;
+  const attempt = async (rejected?: string) => {
+    used = await accessTokenOf(ctx, row, rejected);
+    return await use(gmailFetcher(used));
+  };
   try {
     try {
-      return await attempt(false);
+      return await attempt();
     } catch (error) {
-      if (error instanceof GoogleApiError && error.status === 401) return await attempt(true);
+      if (error instanceof GoogleApiError && error.status === 401 && used !== undefined) return await attempt(used);
       throw error;
     }
   } catch (error) {
@@ -328,14 +412,21 @@ export const runStellaGoogleAction = async (
   }
 };
 
+/** An RpcError for a Google answer that keeps Google's status, so a caller can tell a refusal from an unknown outcome. */
+export class GoogleRpcError extends RpcError {
+  readonly googleStatus: number;
+  constructor(error: GoogleApiError) {
+    super(
+      error.status === 404 ? "NOT_FOUND" : error.status === 429 ? "RATE_LIMITED" : "BAD_REQUEST",
+      `Google: ${error.message}`,
+      { retryable: error.status === 429 || error.status >= 500 },
+    );
+    this.googleStatus = error.status;
+  }
+}
+
 export const googleRpcError = (error: unknown): unknown =>
-  error instanceof GoogleApiError
-    ? new RpcError(
-        error.status === 404 ? "NOT_FOUND" : error.status === 429 ? "RATE_LIMITED" : "BAD_REQUEST",
-        `Google: ${error.message}`,
-        { retryable: error.status === 429 || error.status >= 500 },
-      )
-    : error;
+  error instanceof GoogleApiError ? new GoogleRpcError(error) : error;
 
 export const stellaGmailTokens = async (
   ctx: OwnerContext,

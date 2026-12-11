@@ -1,14 +1,12 @@
 import { useCallback, useState } from "react";
 import type { CloudBrowserDeviceCodeDetail, CloudBrowserInteractionDetail, CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
-import { showToast } from "@/ui/toast";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { openExternalUrl } from "@/platform/electron/open-external";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { useCloudBrowserActions, useCurrentConversationBrowserInteraction } from "@/features/cloud/use-cloud-browser-interactions";
 import { useT } from "@/shared/i18n";
-import { APP_TRACKING, Button } from "../kit/compat";
-import { Icon, Icons, type IconData } from "../kit";
-import { derive, fontSize, mixOklch, useTokens } from "../theme";
+import { showToast, Button, Icon, Icons, type IconData } from "../kit";
+import { APP_TRACKING, derive, fontSize, mixOklch, useTokens, radius } from "../theme";
 
 const publicVerificationUrl = (value: string): string | null => {
   try {
@@ -91,7 +89,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
   const iconLabel = (icon: IconData, label: string, color?: string) => (
     <row align="center" gap={5}>
       <Icon icon={icon} size={14} color={color} />
-      <text size={12} weight={500} color={color} nowrap>
+      <text size={fontSize.sm} weight={500} color={color} nowrap>
         {label}
       </text>
     </row>
@@ -109,11 +107,11 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
       py={(compact ? 9 : 8) + 1}
       px={10 + 1}
       border={tokens.c.borderWeak}
-      radius={12}
+      radius={radius.xl}
       fill={tokens.c.surfaceRaised}
       enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}
     >
-      <box w={26} h={26} radius={8} fill={look.tile} center shrink={false}>
+      <box w={26} h={26} radius={radius.md} fill={look.tile} center shrink={false}>
         <Icon icon={resuming ? Icons.stella.Check : Icons.stella.Lock} size={16} color={tokens.c.textStrong} />
       </box>
       <col grow={1} minW={Math.min(180, width)} w={wraps ? 180 : undefined}>
@@ -123,7 +121,7 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
         {summary.kind === "device_code" ? (
           device ? (
             <col align="start">
-              <box mt={6} py={5} px={8} radius={7} fill={look.code} label={t("cloudBrowser.deviceCode.codeLabel")}>
+              <box mt={6} py={5} px={8} radius={radius.sm} fill={look.code} label={t("cloudBrowser.deviceCode.codeLabel")}>
                 <text family="mono" size={fontSize.base} weight={600} tracking={fontSize.base * 0.08} color={tokens.c.textStrong} selectable>
                   {device.userCode}
                 </text>
@@ -139,22 +137,22 @@ export function CloudBrowserInterventionCard({ compact = false, conversationId }
       </col>
       {!resuming ? (
         <row align="center" justify="end" gap={6} wrap shrink={false} w={wraps && !compact ? "full" : undefined}>
-          <Button type="button" variant="ghost" className="pill-btn" disabled={Boolean(busyDecision)} onClick={() => void decideInteraction("cancel")}>
+          <Button variant="secondary" size="sm" disabled={Boolean(busyDecision)} onPress={() => void decideInteraction("cancel")}>
             {busyDecision === "cancel" ? t("cloudBrowser.actions.canceling") : t("common.cancel")}
           </Button>
           {summary.kind === "login_takeover" ? (
-            <Button type="button" variant="primary" className="pill-btn pill-btn--primary" onClick={() => sidebarSections.openLocation("takeover", summary.interactionId)}>
+            <Button variant="primary" size="sm" onPress={() => sidebarSections.openLocation("takeover", summary.interactionId)}>
               {t("common.continue")}
             </Button>
           ) : (
             <>
-              <Button type="button" variant="ghost" className="pill-btn" disabled={!device} onClick={() => void copyCode()}>
+              <Button variant="secondary" size="sm" disabled={!device} onPress={() => void copyCode()}>
                 {iconLabel(copied ? Icons.stella.Check : Icons.stella.Copy, copied ? t("cloudBrowser.deviceCode.copied") : t("cloudBrowser.deviceCode.copy"), tokens.c.textWeak)}
               </Button>
-              <Button type="button" variant="primary" className="pill-btn pill-btn--primary" disabled={!device} onClick={openVerification}>
+              <Button variant="primary" size="sm" disabled={!device} onPress={openVerification}>
                 {iconLabel(Icons.stella.ExternalLink, t("cloudBrowser.deviceCode.open"), tokens.c.interactiveForeground)}
               </Button>
-              <Button type="button" variant="ghost" className="pill-btn" disabled={Boolean(busyDecision) || !device} onClick={() => void decideInteraction("done")}>
+              <Button variant="secondary" size="sm" disabled={Boolean(busyDecision) || !device} onPress={() => void decideInteraction("done")}>
                 {busyDecision === "done" ? t("cloudBrowser.actions.finishing") : t("cloudBrowser.actions.done")}
               </Button>
             </>

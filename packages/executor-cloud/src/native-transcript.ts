@@ -66,6 +66,81 @@ const usageOf = (raw: unknown) => {
   };
 };
 
+type Message = AgentMessage & { role: string; content?: unknown };
+
+const sizeOf = (value: unknown): number => JSON.stringify(value).length;
+
+const clipParts = (content: unknown, max: number): unknown =>
+  Array.isArray(content)
+    ? content.map((part) => {
+        const block = asRecord(part);
+        return block?.type === "text" && typeof block.text === "string" && block.text.length > max
+          ? { ...block, text: clip(block.text, max) }
+          : part;
+      })
+    : content;
+
+/**
+ * Fits a turn into `max` characters of history without losing its shape: the oldest steps give up detail first (long
+ * tool output, then old thinking, then long tool arguments and replies), and only if that is still not enough are the
+ * oldest steps left out, with a note saying so. The prompt and the newest steps stay whole. A long run that hands off
+ * many times keeps its searchable work instead of being cut to its prompt and answer.
+ */
+export const fitTurnToHistory = (turn: AgentMessage[], max: number): AgentMessage[] => {
+  let total = sizeOf(turn);
+  if (total <= max) return turn;
+  const out = turn.map((message) => ({ ...message })) as Message[];
+  const lastAssistant = out.findLastIndex((message) => message.role === "assistant");
+  const shrink = (change: (message: Message, index: number) => Message | undefined): boolean => {
+    for (let index = 1; index < out.length && total > max; index += 1) {
+      const before = out[index]!;
+      const after = change(before, index);
+      if (!after) continue;
+      total += sizeOf(after) - sizeOf(before);
+      out[index] = after;
+    }
+    return total <= max;
+  };
+  const stages: Array<(message: Message, index: number) => Message | undefined> = [
+    (message) => (message.role === "toolResult" ? { ...message, content: clipParts(message.content, 2_000) } as Message : undefined),
+    (message, index) =>
+      message.role === "assistant" && index !== lastAssistant && Array.isArray(message.content)
+        ? ({ ...message, content: message.content.filter((part) => asRecord(part)?.type !== "thinking") } as Message)
+        : undefined,
+    (message) => {
+      if (message.role === "toolResult") return { ...message, content: clipParts(message.content, 300) } as Message;
+      if (message.role !== "assistant" || !Array.isArray(message.content)) return undefined;
+      return {
+        ...message,
+        content: (clipParts(message.content, 4_000) as unknown[]).map((part) => {
+          const block = asRecord(part);
+          if (block?.type !== "toolCall") return part;
+          const json = JSON.stringify(block.arguments ?? {});
+          return json.length > 2_000 ? { ...block, arguments: { truncated: clip(json, 500) } } : part;
+        }),
+      } as Message;
+    },
+  ];
+  for (const stage of stages) if (shrink(stage)) return out as AgentMessage[];
+  // Still too long: leave out the oldest steps whole (an answer with its tool results), keeping the prompt first.
+  let dropped = 0;
+  while (total > max && out.length > 2) {
+    let end = 2;
+    if (out[1]!.role === "assistant") while (end < out.length - 1 && out[end]!.role === "toolResult") end += 1;
+    for (const message of out.splice(1, end - 1)) {
+      total -= sizeOf(message) + 1;
+      dropped += 1;
+    }
+  }
+  if (dropped === 0) return out as AgentMessage[];
+  const note = {
+    role: "user",
+    content: [{ type: "text", text: `[${dropped} earlier messages of this long turn were left out of its history to fit.]` }],
+    timestamp: (out[1] as { timestamp?: number } | undefined)?.timestamp ?? Date.now(),
+  } as AgentMessage;
+  return [out[0] as AgentMessage, note, ...(out.slice(1) as AgentMessage[])];
+};
+
 type OpenAssistant = {
   id: string;
   message: AgentMessage & { role: "assistant"; content: Block[] };
@@ -73,7 +148,7 @@ type OpenAssistant = {
 
 export const createNativeTranscript = (args: {
   prompt: string;
-  inputPrompt: string;
+  inputPrompt: string | (() => string);
   execution: Execution;
   hidden?: (text: string) => boolean;
 }) => {
@@ -136,7 +211,11 @@ export const createNativeTranscript = (args: {
     if (event.isReplay === true) {
       const text = userText(content).trim();
       if (!text) return;
-      if (!promptEchoed && text === args.inputPrompt.trim()) {
+      const expectedPrompt =
+        typeof args.inputPrompt === "function"
+          ? args.inputPrompt()
+          : args.inputPrompt;
+      if (!promptEchoed && text === expectedPrompt.trim()) {
         promptEchoed = true;
         return;
       }
@@ -199,7 +278,7 @@ export const createNativeTranscript = (args: {
       } else if (last) {
         (last as { stopReason: string }).stopReason = "stop";
       }
-      return JSON.stringify(turn).length > TURN_MAX_CHARS ? undefined : turn;
+      return fitTurnToHistory(turn, TURN_MAX_CHARS - 1_000);
     },
   };
 };

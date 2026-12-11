@@ -18,7 +18,6 @@ import {
 } from "@earendil-works/pi-durable";
 import {
   CONTEXT_HANDOFF_NOTES_MAX_CHARS,
-  CONTEXT_SIZE_DIAGNOSTIC,
   contextHandoffNotesRequest,
   contextHandoffText,
   contextHandoffThreshold,
@@ -28,6 +27,7 @@ import {
 import { StellaAgentDoc } from "./agent-doc.ts";
 import { runningHelpers } from "./agents.ts";
 import { isPiCompactionBoundary } from "./handover.ts";
+import { CLI_WINDOW_FLOOR, contextSizeOf } from "./context-gauge.ts";
 
 /**
  * Self-written context handoffs, in the background.
@@ -41,7 +41,6 @@ import { isPiCompactionBoundary } from "./handover.ts";
  */
 export const STELLA_HANDOFF_EXTENSION = "stella-handoff";
 
-const CLI_WINDOW_FLOOR = 10_000_000;
 const ENTRY_SCAN_PAGE = 200;
 const TURN_SCAN_LIMIT = 2_000;
 /** The part a handoff would replace must be at least this share of the threshold, so a fresh context isn't handed on. */
@@ -56,15 +55,7 @@ export type StellaHandoffHost = {
   report?(error: unknown): void;
 };
 
-export const contextSizeOf = (message: AssistantMessage): { tokens: number; window?: number } | undefined => {
-  const details = message.diagnostics?.findLast((diagnostic) => diagnostic.type === CONTEXT_SIZE_DIAGNOSTIC)?.details;
-  const tokens = details?.tokens;
-  if (typeof tokens !== "number" || !(tokens > 0)) return undefined;
-  // Measured on a CLI session still holding context a newer boundary replaced: it says nothing about this one.
-  if (details?.stale === true) return undefined;
-  const window = details?.window;
-  return { tokens, ...(typeof window === "number" && window > 0 ? { window } : {}) };
-};
+export { contextSizeOf };
 
 const textOf = (message: Message | undefined): string => {
   if (!message || message.role === "assistant") return "";
@@ -78,12 +69,22 @@ const replyText = (message: AssistantMessage): string =>
 
 const lastBoundaryAt = (messages: readonly Message[]): number => messages.findLastIndex((message) => isPiCompactionBoundary(message));
 
+const frozenTokenEstimateCache = new WeakMap<Message, number>();
+
+const estimateTokensCached = (message: Message): number => {
+  const cached = frozenTokenEstimateCache.get(message);
+  if (cached !== undefined) return cached;
+  const tokens = estimateMessageTokens(message);
+  if (Object.isFrozen(message)) frozenTokenEstimateCache.set(message, tokens);
+  return tokens;
+};
+
 /**
  * The context's size: the newest measured answer plus estimates for what follows it. An answer from before the latest
  * boundary's placement (kept word for word by a background handoff) was measured on the old, larger context, so only
  * answers newer than the boundary count.
  */
-const measure = (messages: readonly Message[], cli: boolean): { tokens: number; window?: number } => {
+const measure = (messages: readonly Message[], cli: boolean): { tokens: number; window?: number; boundary: number } => {
   const boundary = lastBoundaryAt(messages);
   const placedAt = boundary < 0 ? undefined : messages[boundary]!.timestamp;
   let at = -1;
@@ -96,8 +97,10 @@ const measure = (messages: readonly Message[], cli: boolean): { tokens: number; 
     if (measured) at = index;
   }
   let tokens = measured?.tokens ?? 0;
-  for (const message of messages.slice(at + 1)) tokens += estimateMessageTokens(message);
-  return { tokens, ...(measured?.window !== undefined ? { window: measured.window } : {}) };
+  for (let index = at + 1; index < messages.length; index += 1) {
+    tokens += estimateTokensCached(messages[index]!);
+  }
+  return { tokens, boundary, ...(measured?.window !== undefined ? { window: measured.window } : {}) };
 };
 
 const entryText = (entry: EntryRecord): string => textOf(entry.model?.[0]);
@@ -134,7 +137,7 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
     const measured = measure(messages, cli);
     const window = measured.window ?? (cli ? 0 : (modelWindow ?? 0));
     const threshold = contextHandoffThreshold(window, host.atTokens);
-    return threshold === undefined ? undefined : { tokens: measured.tokens, threshold };
+    return threshold === undefined ? undefined : { tokens: measured.tokens, threshold, boundary: measured.boundary };
   };
 
   const userTexts = async (
@@ -287,15 +290,16 @@ export const stellaHandoffExtension = (host: StellaHandoffHost): StellaHandoff =
       const sized = await sizing(api, messages, context);
       if (!sized || sized.tokens < sized.threshold) return undefined;
       const cutoffAt = messages.findLastIndex((message) => message.role === "assistant");
-      const since = lastBoundaryAt(messages) + 1;
+      const since = sized.boundary + 1;
       if (cutoffAt < since) return undefined;
-      const replaced = messages.slice(since, cutoffAt);
-      if (!replaced.some((message) => message.role === "assistant")) return undefined;
-      const replacedTokens = replaced.reduce(
-        (sum, message) => sum + ((message.role as string) === "system" ? 0 : estimateMessageTokens(message)),
-        0,
-      );
-      if (replacedTokens < sized.threshold * MIN_PREFIX_FRACTION) return undefined;
+      let hasAssistant = false;
+      let replacedTokens = 0;
+      for (let idx = since; idx < cutoffAt; idx += 1) {
+        const message = messages[idx]!;
+        if (message.role === "assistant") hasAssistant = true;
+        if ((message.role as string) !== "system") replacedTokens += estimateTokensCached(message);
+      }
+      if (!hasAssistant || replacedTokens < sized.threshold * MIN_PREFIX_FRACTION) return undefined;
       const role = await api.snapshot(StellaAgentDoc, conversationId, context);
       const runFirst = (await api.snapshot(LiveDoc, conversationId, context))?.run?.first;
       const agent = role !== undefined && role.agentType !== "orchestrator";

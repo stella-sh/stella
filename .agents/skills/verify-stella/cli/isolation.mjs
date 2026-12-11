@@ -1,117 +1,11 @@
-import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  closeSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { recordProcess, signalRecordedProcess, stopRecordedProcess } from "./process-safety.mjs";
 
 const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const repoRoot = path.resolve(skillRoot, "../../..");
-
-const isAlive = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const spawnDetached = (command, args, { env, logPath, cwd }) => {
-  mkdirSync(path.dirname(logPath), { recursive: true });
-  const fd = openSync(logPath, "a");
-  const child = spawn(command, args, { cwd, env, detached: true, stdio: ["ignore", fd, fd] });
-  closeSync(fd);
-  child.on("error", (error) => writeFileSync(logPath, `[spawn error] ${error.message}\n`, { flag: "a" }));
-  child.unref();
-  return child;
-};
-
-/**
- * Stops a process the run recorded (and its group while it leads one), only
- * while it is still that process. `recorded` is `{ pid, identity,
- * commandIncludes? }`; a bare pid is never signalled.
- */
-export const killGroup = async (recorded, reason) => {
-  if (!recorded?.pid) return;
-  await stopRecordedProcess(recorded, { reason });
-};
-
-const SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "env", "timeout", "nohup"]);
-
-const processTable = () => {
-  const result = spawnSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" });
-  if (result.status !== 0) return [];
-  return result.stdout
-    .split("\n")
-    .map((line) => line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/))
-    .filter(Boolean)
-    .map(([, pid, ppid, command]) => ({ pid: Number(pid), ppid: Number(ppid), command }));
-};
-
-export const runOwnedProcesses = (runId) => {
-  const marker = `stella-verify-${runId}`;
-  const table = processTable();
-  const ancestors = new Set();
-  const byPid = new Map(table.map((entry) => [entry.pid, entry]));
-  for (let pid = process.pid; pid && !ancestors.has(pid); pid = byPid.get(pid)?.ppid) ancestors.add(pid);
-  return table.filter(({ pid, command }) => {
-    if (ancestors.has(pid) || !command.includes(marker)) return false;
-    const argv0 = path.basename(command.split(/\s+/)[0] ?? "");
-    if (SHELLS.has(argv0)) return false;
-    return /--listen\b|--user-data-dir=|--type=|stella-browser|crashpad/.test(command);
-  });
-};
-
-export const stopRunOwnedProcesses = async (runId) => {
-  const marker = `stella-verify-${runId}`;
-  const reason = `verify-stella: stopping run ${runId}'s marked processes`;
-  const owned = runOwnedProcesses(runId).map((entry) => ({ ...entry, recorded: recordProcess(entry.pid, [marker]) }));
-  for (const { recorded } of owned) signalRecordedProcess(recorded, "SIGTERM", { reason });
-  const deadline = Date.now() + 4_000;
-  while (Date.now() < deadline && owned.some(({ pid }) => isAlive(pid))) await delay(150);
-  for (const { pid, recorded } of owned) {
-    if (isAlive(pid)) signalRecordedProcess(recorded, "SIGKILL", { reason });
-  }
-  return owned.map(({ pid, command }) => ({ pid, command: command.slice(0, 160) }));
-};
-
-const xvfbCacheDir = () =>
-  path.join(process.env.XDG_CACHE_HOME?.trim() || path.join(os.homedir(), ".cache"), "stella-verify", "xvfb");
-
-export const resolveXvfb = () => {
-  const candidates = [process.env.STELLA_VERIFY_XVFB?.trim(), "/usr/bin/Xvfb", path.join(xvfbCacheDir(), "usr/bin/Xvfb")];
-  return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null;
-};
-
-const fetchXvfb = () => {
-  const script = path.join(skillRoot, "scripts/fetch-xvfb.sh");
-  const result = spawnSync(script, [], { encoding: "utf8", env: { ...process.env, STELLA_VERIFY_XVFB_DIR: xvfbCacheDir() } });
-  return { ok: result.status === 0, output: `${result.stdout ?? ""}${result.stderr ?? ""}`.trim().slice(-600) };
-};
-
-/** An Xvfb binary, unpacking one into the cache (scripts/fetch-xvfb.sh) when the system has none. */
-export const ensureXvfb = () => {
-  const found = resolveXvfb();
-  if (found) return { path: found };
-  const fetched = fetchXvfb();
-  return fetched.ok && resolveXvfb() ? { path: resolveXvfb() } : { path: null, output: fetched.output };
-};
 
 const swayCacheDir = () =>
   path.join(process.env.XDG_CACHE_HOME?.trim() || path.join(os.homedir(), ".cache"), "stella-verify", "sway");
@@ -162,170 +56,6 @@ export const installedAppSharingGit = (checkout) => {
   const ours = gitCommonDir(checkout);
   if (!ours) return null;
   return installedAppDirs().find((dir) => gitCommonDir(dir) === ours) ?? null;
-};
-
-const displayInUse = (n) =>
-  existsSync(`/tmp/.X${n}-lock`) || existsSync(`/tmp/.X11-unix/X${n}`);
-
-export const startXvfb = async ({ runDir }) => {
-  if (process.platform !== "linux") return { mode: "host", reason: "Only Linux runs a private display." };
-  let binary = resolveXvfb();
-  let fetched = null;
-  if (!binary) {
-    fetched = fetchXvfb();
-    binary = resolveXvfb();
-  }
-  if (!binary) {
-    return {
-      mode: "host",
-      reason: `No Xvfb (${fetched?.output || "scripts/fetch-xvfb.sh found none"}). The window opens on the real display; install xorg-server-xvfb to avoid that.`,
-    };
-  }
-  for (let n = 90; n < 160; n += 1) {
-    if (displayInUse(n)) continue;
-    const child = spawnDetached(binary, [`:${n}`, "-screen", "0", "1600x1000x24", "-nolisten", "tcp", "-noreset"], {
-      env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
-      logPath: path.join(runDir, "xvfb.log"),
-      cwd: runDir,
-    });
-    const recorded = recordProcess(child.pid, [binary, `:${n} `]);
-    const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline && isAlive(child.pid) && !existsSync(`/tmp/.X11-unix/X${n}`)) await delay(100);
-    if (isAlive(child.pid) && existsSync(`/tmp/.X11-unix/X${n}`)) {
-      return { mode: "xvfb", display: `:${n}`, pid: child.pid, identity: recorded.identity, binary };
-    }
-    await killGroup(recorded, "verify-stella: Xvfb did not come up on a free display");
-  }
-  return { mode: "host", reason: "No free X display between :90 and :159." };
-};
-
-export const ensureDisplay = async (run, requested) => {
-  if (requested === "host" || process.platform !== "linux") {
-    return { mode: "host", display: process.env.DISPLAY ?? null };
-  }
-  if (run.display?.mode === "xvfb" && isAlive(run.display.pid) && existsSync(`/tmp/.X11-unix/X${run.display.display.slice(1)}`)) {
-    return run.display;
-  }
-  const started = await startXvfb({ runDir: run.runDir });
-  return started.mode === "xvfb" ? started : { ...started, display: process.env.DISPLAY ?? null };
-};
-
-const CHROMIUM_CANDIDATES = () => {
-  const home = os.homedir();
-  const playwright = (base, tail) => {
-    try {
-      return readdirSync(base)
-        .filter((name) => /^chromium-\d+$/.test(name))
-        .sort()
-        .reverse()
-        .map((name) => path.join(base, name, tail));
-    } catch {
-      return [];
-    }
-  };
-  if (process.platform === "darwin") {
-    return [
-      "/Applications/Chromium.app/Contents/MacOS/Chromium",
-      path.join(home, "Applications/Chromium.app/Contents/MacOS/Chromium"),
-      ...playwright(path.join(home, "Library/Caches/ms-playwright"), "chrome-mac/Chromium.app/Contents/MacOS/Chromium"),
-      ...playwright(path.join(home, "Library/Caches/ms-playwright"), "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium"),
-    ];
-  }
-  return [
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/snap/bin/chromium",
-    ...playwright(path.join(home, ".cache/ms-playwright"), "chrome-linux/chrome"),
-    ...playwright(path.join(home, ".cache/ms-playwright"), "chrome-linux64/chrome"),
-  ];
-};
-
-export const resolveChromium = () =>
-  [process.env.STELLA_VERIFY_CHROMIUM?.trim(), ...CHROMIUM_CANDIDATES()].find((candidate) => candidate && existsSync(candidate)) ?? null;
-
-const stellaBrowserBinary = () => {
-  const key = (() => {
-    const arch = os.arch();
-    if (process.platform === "darwin") return arch === "arm64" ? "darwin-arm64" : "darwin-x64";
-    if (process.platform === "linux") return arch === "arm64" ? "linux-arm64" : "linux-x64";
-    return null;
-  })();
-  if (!key) return null;
-  const root = path.join(repoRoot, "packages/stella-browser");
-  return [path.join(root, "out", key, "stella-browser"), path.join(root, "bin", `stella-browser-${key}`)].find((candidate) => existsSync(candidate)) ?? null;
-};
-
-const NATIVE_HOST_NAME = "com.stella.browser_bridge";
-const BRIDGE_SESSION = "stella-app-bridge";
-
-const extensionId = () => {
-  const source = readFileSync(path.join(repoRoot, "packages/contracts/browser-extension.js"), "utf8");
-  return source.match(/STELLA_BROWSER_EXTENSION_ID\s*=\s*["']([a-p]{32})["']/)?.[1] ?? null;
-};
-
-export const prepareTestExtension = ({ runDir, socketDir, extPort }) => {
-  const binary = stellaBrowserBinary();
-  if (!binary) throw new Error("No stella-browser binary in packages/stella-browser/out; run `bun install` (it hydrates the binary).");
-  const id = extensionId();
-  if (!id) throw new Error("Could not read STELLA_BROWSER_EXTENSION_ID from the bridge config.");
-  const base = path.join(runDir, "browser-extension");
-  const extensionDir = path.join(base, "extension");
-  const profileDir = path.join(base, "chromium-profile");
-  rmSync(extensionDir, { recursive: true, force: true });
-  cpSync(path.join(repoRoot, "packages/stella-browser/extension"), extensionDir, {
-    recursive: true,
-    filter: (source) => !source.endsWith(".test.js"),
-  });
-  const connection = path.join(extensionDir, "lib/connection.js");
-  const original = readFileSync(connection, "utf8");
-  const patched = original.replace("http://127.0.0.1:39040/healthz", `http://127.0.0.1:${extPort}/healthz`);
-  if (patched === original) throw new Error("The extension's bridge health URL moved; update prepareTestExtension.");
-  writeFileSync(connection, patched);
-  const hostScript = path.join(base, "native-host.sh");
-  const quote = (value) => `'${value.replace(/'/g, `'"'"'`)}'`;
-  writeFileSync(
-    hostScript,
-    `#!/bin/sh\nexport STELLA_BROWSER_SESSION=${BRIDGE_SESSION}\nexport STELLA_BROWSER_SOCKET_DIR=${quote(socketDir)}\nexec ${quote(binary)} native-host "$@"\n`,
-  );
-  chmodSync(hostScript, 0o755);
-  const manifestDir = path.join(profileDir, "NativeMessagingHosts");
-  mkdirSync(manifestDir, { recursive: true });
-  writeFileSync(
-    path.join(manifestDir, `${NATIVE_HOST_NAME}.json`),
-    `${JSON.stringify({ name: NATIVE_HOST_NAME, description: "Stella verify-run bridge", path: hostScript, type: "stdio", allowed_origins: [`chrome-extension://${id}/`] }, null, 2)}\n`,
-  );
-  return { extensionDir, profileDir, extensionId: id, extPort, socketDir };
-};
-
-export const startTestBrowser = async ({ runDir, extension, display, softwareGl, muted = true }) => {
-  const chromium = resolveChromium();
-  if (!chromium) {
-    throw new Error(
-      "No Chromium for the test extension. Google Chrome ignores --load-extension; install Chromium (`pacman -S chromium`, `brew install --cask chromium`) or `bunx playwright install chromium`, or set STELLA_VERIFY_CHROMIUM.",
-    );
-  }
-  const args = [
-    `--user-data-dir=${extension.profileDir}`,
-    `--load-extension=${extension.extensionDir}`,
-    `--disable-extensions-except=${extension.extensionDir}`,
-    "--no-first-run",
-    "--no-default-browser-check",
-    "--disable-sync",
-    "--password-store=basic",
-    "--use-mock-keychain",
-    "--remote-debugging-port=0",
-    ...(muted ? ["--mute-audio"] : []),
-    ...(process.platform === "linux" ? ["--ozone-platform=x11"] : []),
-    ...(softwareGl ? ["--disable-gpu"] : []),
-    "about:blank",
-  ];
-  const env = { ...process.env, ...(display ? { DISPLAY: display } : {}) };
-  delete env.WAYLAND_DISPLAY;
-  const child = spawnDetached(chromium, args, { env, logPath: path.join(runDir, "browser-extension", "chromium.log"), cwd: runDir });
-  const identity = recordProcess(child.pid).identity;
-  await delay(1_500);
-  if (!isAlive(child.pid)) throw new Error(`The test Chromium exited at start; see ${path.join(runDir, "browser-extension", "chromium.log")}.`);
-  return { pid: child.pid, identity, chromium };
 };
 
 const claudeSourceDirs = () => [
@@ -450,4 +180,71 @@ export const removeBorrowedClaudeLogin = (claudeConfigDir) => {
   if (!existsSync(file)) return false;
   rmSync(file, { force: true });
   return true;
+};
+
+/**
+ * The real home of this OS user, from the password database rather than $HOME (which a test overrides).
+ * A keyring daemon or any XDG writer whose folders resolve in here writes the user's real data.
+ */
+export const realUserHome = () => {
+  try {
+    return os.userInfo().homedir || os.homedir();
+  } catch {
+    return os.homedir();
+  }
+};
+
+const resolveLoose = (p) => {
+  // realpath of the deepest existing ancestor, so a folder not made yet still resolves through symlinks.
+  let head = path.resolve(p);
+  const tail = [];
+  while (!existsSync(head) && path.dirname(head) !== head) {
+    tail.unshift(path.basename(head));
+    head = path.dirname(head);
+  }
+  try {
+    head = realpathSync(head);
+  } catch {}
+  return path.join(head, ...tail);
+};
+
+const within = (child, parent) => {
+  const rel = path.relative(resolveLoose(parent), resolveLoose(child));
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+};
+
+/**
+ * Every per-user folder a desktop program writes to, all under `home`: HOME and the five XDG base
+ * folders, plus XDG_RUNTIME_DIR when given (the session bus and daemons' sockets live there). Agent
+ * shells on Linux export XDG_DATA_HOME, XDG_CONFIG_HOME and the rest pointing at the real home, so a
+ * test that changes only HOME still writes there (a throwaway gnome-keyring once saved its "login"
+ * keyring into the real ~/.local/share/keyrings this way). Set them all, or start from `env -i`.
+ */
+export const isolatedXdgEnv = (home, runtimeDir) => ({
+  HOME: home,
+  XDG_DATA_HOME: path.join(home, ".local", "share"),
+  XDG_CONFIG_HOME: path.join(home, ".config"),
+  XDG_CACHE_HOME: path.join(home, ".cache"),
+  XDG_STATE_HOME: path.join(home, ".local", "state"),
+  ...(runtimeDir ? { XDG_RUNTIME_DIR: runtimeDir } : {}),
+});
+
+/**
+ * Why a keyring daemon (gnome-keyring-daemon, kwalletd) started with `env` would reach the user's real
+ * keyring, or null when it is isolated: its data folder (XDG_DATA_HOME, else HOME/.local/share) inside
+ * the real home, or the real runtime folder (/run/user/<uid>, where the real daemon's control socket
+ * and the real session bus are), or the real session bus. The same rule guards `gnome-keyring-daemon`
+ * in Stella's agent shells (packages/runtime/kernel/tools/keyring-guard.ts).
+ */
+export const keyringDaemonRefusal = (env = process.env) => {
+  if (process.platform !== "linux") return null;
+  const real = realUserHome();
+  const uid = process.getuid?.();
+  const dataHome = env.XDG_DATA_HOME?.startsWith("/") ? env.XDG_DATA_HOME : path.join(env.HOME || real, ".local", "share");
+  if (within(dataHome, real)) return `its data folder (${dataHome}) is inside the real home ${real}`;
+  const realRuntime = uid === undefined ? null : `/run/user/${uid}`;
+  if (realRuntime && env.XDG_RUNTIME_DIR && within(env.XDG_RUNTIME_DIR, realRuntime)) return `it would use the real runtime folder ${realRuntime}, where the user's keyring daemon listens`;
+  if (realRuntime && (env.DBUS_SESSION_BUS_ADDRESS ?? "").includes(`${realRuntime}/`)) return "it would register on the user's real session bus";
+  if (!env.DBUS_SESSION_BUS_ADDRESS) return "it has no private session bus (DBUS_SESSION_BUS_ADDRESS is unset)";
+  return null;
 };

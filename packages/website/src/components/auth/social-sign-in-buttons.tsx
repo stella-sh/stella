@@ -8,6 +8,7 @@ type SocialProvider = "apple" | "google";
 
 type SocialSignInButtonsProps = {
   callbackURL?: string;
+  onStart?: () => void;
 };
 
 type SocialSignInResult = {
@@ -22,7 +23,10 @@ const PROVIDER_LABEL: Record<SocialProvider, string> = {
   google: "Google",
 };
 
-export function SocialSignInButtons({ callbackURL }: SocialSignInButtonsProps) {
+export function SocialSignInButtons({
+  callbackURL,
+  onStart,
+}: SocialSignInButtonsProps) {
   const [pendingProvider, setPendingProvider] = useState<SocialProvider | null>(
     null,
   );
@@ -32,6 +36,7 @@ export function SocialSignInButtons({ callbackURL }: SocialSignInButtonsProps) {
     async (provider: SocialProvider) => {
       setError(null);
       setPendingProvider(provider);
+      onStart?.();
 
       try {
         const nextURL = new URL(
@@ -60,7 +65,7 @@ export function SocialSignInButtons({ callbackURL }: SocialSignInButtonsProps) {
         setPendingProvider(null);
       }
     },
-    [callbackURL],
+    [callbackURL, onStart],
   );
 
   const disabled = pendingProvider !== null;

@@ -15,6 +15,8 @@ export type DrawnMenu = {
   minWidth?: number;
   /** A web page's own menu, opened over it: the page stays live under it. */
   page?: boolean;
+  /** A text field's own menu: closing gives focus back to the field, so typing goes on there. */
+  returnFocus?: boolean;
 };
 
 type Open = DrawnMenu & { resolve: (picked: string | null) => void };

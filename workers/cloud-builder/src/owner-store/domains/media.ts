@@ -8,17 +8,20 @@ import type {
 } from "@stella/contracts/backend/media";
 import { buildCapabilityDenial, hasCapability, toCapabilityAudience } from "@stella/contracts/capabilities";
 import { TARIFF_VERSION, type CostOutcome } from "@stella/contracts/billing-tariffs";
-import { MEDIA_MODELS, mediaModel, type MediaModel } from "@stella/contracts/media-models";
+import { MEDIA_MODELS, mediaModel, primaryOutputFiles, storedMediaModel, storedMediaModelIds, type MediaModel, type MediaModelKind } from "@stella/contracts/media-models";
 import { sha256Hex } from "../../hash.js";
+import { constantTimeEqual, mintWebhookToken } from "../../media/fal.js";
+import { bluemetalOutcome } from "../../media/bluemetal.js";
+import { MediaProviderError } from "../../media/provider.js";
+import { mediaProvider, providerKey, type MediaProvider } from "../../media/providers.js";
 import {
-  cancelFal,
-  constantTimeEqual,
-  FalError,
-  falWebhookUrl,
-  mintWebhookToken,
-  pollFal,
-  submitFal,
-} from "../../media/fal.js";
+  declaredTypeOf,
+  deliveredArtifact,
+  resultNamesArtifact,
+  servedTypeOf,
+  SNIFF_BYTES,
+  type SavedMediaFile,
+} from "../../media/artifacts.js";
 import { mediaInputTypeError, sniffMediaInputType } from "../../media/input-sniff.js";
 import { presignR2Url, r2Signer, type R2Signer } from "../../r2-presign.js";
 import { json, literal, number, object, optional, string, type Parser } from "../args.js";
@@ -26,6 +29,7 @@ import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
 import { billingAccess, reserveSpend, settleSpend } from "./billing.js";
+import { costEnding, type CostEnding } from "../../billing/cost-ending.js";
 
 export const MEDIA_DOCS_URL = "https://stella.sh/docs/media";
 export const MEDIA_POLL_JOB = "media.poll";
@@ -36,8 +40,6 @@ const expireJobId = (jobId: string) => `media.expire:${jobId}`;
 const settleJobId = (jobId: string) => `media.settle:${jobId}`;
 const spendId = (jobId: string) => `media:${jobId}`;
 
-const FIRST_POLL_MS = 2 * 60_000;
-const MAX_POLL_MS = 10 * 60_000;
 const EXPIRE_MS = 30 * 60_000;
 const RATE_LIMIT = { count: 20, windowMs: 5 * 60_000 };
 // Static tariffs can undershoot what fal bills; hold a margin above the estimate.
@@ -59,6 +61,11 @@ const LOOKUP_URL_SECONDS = 60 * 60;
 const MAX_REQUEST_BYTES = 24 * 1024 * 1024;
 const MAX_WEBHOOK_RESULT_CHARS = 256 * 1024;
 const DEFAULT_LIST_LIMIT = 50;
+// Saving a finished job's output to R2 gets this many tries (each poll-job
+// retry is one) before the job fails as Stella's own fault: nothing charged.
+const OUTPUT_STORE_ATTEMPTS = 6;
+const OUTPUT_STORE_FAILED = "output_store_failed";
+const ARTIFACT_MISSING = "artifact_missing";
 const MAX_LIST_LIMIT = 100;
 const TERMINAL = new Set(["succeeded", "failed", "canceled"]);
 
@@ -205,7 +212,7 @@ const toJob = (row: JobRow, output?: unknown): MediaJob => {
   return {
     jobId: row.job_id,
     model: row.model,
-    kind: mediaModel(row.model)?.kind ?? "image",
+    kind: storedMediaModel(row.model)?.kind ?? "image",
     status: publicStatus(row.status),
     input: request?.input ?? {},
     ...(stored !== undefined ? { output: stored } : {}),
@@ -240,13 +247,13 @@ const putStream = async (
   body: ReadableStream<Uint8Array>,
   length: number | null,
   contentType: string,
-): Promise<void> => {
+): Promise<number> => {
   const httpMetadata = { contentType };
   if (length !== null && length > 0) {
-    if (length > MAX_OBJECT_BYTES) throw new Error("Media output is too large to store.");
+    if (length > MAX_OBJECT_BYTES) throw new OutputStoreError("Media output is too large to store.", true);
     const fixed = new FixedLengthStream(length);
     await Promise.all([body.pipeTo(fixed.writable), bucket.put(key, fixed.readable, { httpMetadata })]);
-    return;
+    return length;
   }
   const upload = await bucket.createMultipartUpload(key, { httpMetadata });
   const parts: R2UploadedPart[] = [];
@@ -259,7 +266,7 @@ const putStream = async (
       const { done, value } = await reader.read();
       if (done) break;
       total += value.byteLength;
-      if (total > MAX_OBJECT_BYTES) throw new Error("Media output is too large to store.");
+      if (total > MAX_OBJECT_BYTES) throw new OutputStoreError("Media output is too large to store.", true);
       pending.push(value);
       pendingBytes += value.byteLength;
       while (pendingBytes >= MULTIPART_PART_BYTES) {
@@ -274,6 +281,7 @@ const putStream = async (
       parts.push(await upload.uploadPart(parts.length + 1, concat(pending, pendingBytes)));
     }
     await upload.complete(parts);
+    return total;
   } catch (error) {
     await upload.abort().catch(() => undefined);
     throw error;
@@ -325,23 +333,93 @@ const withoutInlineSources = (value: unknown, depth = 0): unknown => {
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutInlineSources(entry, depth + 1)]));
 };
 
-const storeOutputs = async (ctx: OwnerContext, jobPrefix: string, payload: unknown): Promise<unknown> => {
+/** A failure to save an output; `definitive` ones won't succeed on a retry. */
+class OutputStoreError extends Error {
+  constructor(
+    message: string,
+    readonly definitive: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** A provider result copied into Stella's storage: the output to keep and the files saved for it. */
+type StoredOutputs = { output: unknown; saved: SavedMediaFile[] };
+
+const storeOutputs = async (
+  ctx: OwnerContext,
+  kind: MediaModelKind,
+  jobPrefix: string,
+  payload: unknown,
+): Promise<StoredOutputs> => {
   let index = 0;
   const now = Date.now();
+  const saved: SavedMediaFile[] = [];
   // A model can name one file under several keys (Tripo's `model_mesh` and
   // `model_urls.glb`); each source URL is copied once.
   const copies = new Map<string, Promise<{ url: string; r2Key: string }>>();
+  const primaryUrls = new Set(primaryOutputFiles(kind, payload).map((file) => file.url));
+  const copyInline = async (key: string, url: string, declaredType: unknown): Promise<Omit<SavedMediaFile, "primary">> => {
+    const { mimeType, bytes } = dataUriParts(url);
+    if (bytes.byteLength > MAX_OBJECT_BYTES) throw new OutputStoreError("Media output is too large to store.", true);
+    await bucketOf(ctx).put(key, bytes, { httpMetadata: { contentType: mimeType } });
+    return {
+      sourceUrl: "data:",
+      sizeBytes: bytes.byteLength,
+      servedType: servedTypeOf(mimeType),
+      declaredType: declaredTypeOf(declaredType),
+      head: bytes.slice(0, SNIFF_BYTES),
+    };
+  };
+  const download = async (key: string, url: string, declaredType: unknown): Promise<Omit<SavedMediaFile, "primary">> => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
+    if (!response.ok || !response.body) {
+      const status = response.status;
+      throw new OutputStoreError(
+        `Media output download failed (${status}).`,
+        status >= 400 && status < 500 && status !== 408 && status !== 429,
+      );
+    }
+    const declared = Number(response.headers.get("content-length"));
+    const servedType = response.headers.get("content-type");
+    const contentType =
+      servedType?.split(";")[0]?.trim() || (typeof declaredType === "string" ? declaredType : "application/octet-stream");
+    let head: Uint8Array = new Uint8Array(0);
+    const probe = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        if (head.byteLength < SNIFF_BYTES) {
+          const take = chunk.subarray(0, SNIFF_BYTES - head.byteLength);
+          head = concat([head, take], head.byteLength + take.byteLength);
+        }
+        controller.enqueue(chunk);
+      },
+    });
+    const sizeBytes = await putStream(
+      bucketOf(ctx),
+      key,
+      response.body.pipeThrough(probe),
+      Number.isSafeInteger(declared) && declared > 0 ? declared : null,
+      contentType,
+    );
+    return { sourceUrl: url, sizeBytes, servedType: servedTypeOf(servedType), declaredType: declaredTypeOf(declaredType), head };
+  };
   const copy = async (url: string, declaredType: unknown): Promise<{ url: string; r2Key: string }> => {
     const key = `${jobPrefix}${index++}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(10 * 60_000) });
-    if (!response.ok || !response.body) throw new Error(`Media output download failed (${response.status}).`);
-    const declared = Number(response.headers.get("content-length"));
-    const contentType =
-      response.headers.get("content-type")?.split(";")[0]?.trim() ||
-      (typeof declaredType === "string" ? declaredType : "application/octet-stream");
-    await putStream(bucketOf(ctx), key, response.body, Number.isSafeInteger(declared) && declared > 0 ? declared : null, contentType);
+    const file = isDataUri(url) ? await copyInline(key, url, declaredType) : await download(key, url, declaredType);
+    saved.push({ ...file, primary: primaryUrls.has(url) });
     return { url: await signGet(signerOf(ctx), key, OUTPUT_URL_SECONDS, now), r2Key: key };
   };
+  const copyable = (url: unknown): url is string =>
+    typeof url === "string" && (/^https?:\/\//i.test(url) || isDataUri(url));
+  // The model's primary outputs are copied first, so extras can't crowd them out of the file cap.
+  for (const file of primaryOutputFiles(kind, payload)) {
+    if (copyable(file.url) && !copies.has(file.url) && copies.size < MAX_OUTPUT_FILES) {
+      const copied = copy(file.url, file.content_type);
+      // Awaited by the walk below; this only keeps an early failure from going unhandled.
+      copied.catch(() => undefined);
+      copies.set(file.url, copied);
+    }
+  }
   const visit = async (value: unknown, depth: number): Promise<unknown> => {
     if (depth > 8) return value;
     if (Array.isArray(value)) return await Promise.all(value.map((entry) => visit(entry, depth + 1)));
@@ -349,13 +427,13 @@ const storeOutputs = async (ctx: OwnerContext, jobPrefix: string, payload: unkno
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) out[key] = await visit(entry, depth + 1);
     const url = value.url;
-    if (typeof url === "string" && /^https?:\/\//i.test(url) && (copies.has(url) || copies.size < MAX_OUTPUT_FILES)) {
+    if (copyable(url) && (copies.has(url) || copies.size < MAX_OUTPUT_FILES)) {
       if (!copies.has(url)) copies.set(url, copy(url, value.content_type));
       Object.assign(out, await copies.get(url)!);
     }
     return out;
   };
-  return await visit(payload, 0);
+  return { output: await visit(payload, 0), saved };
 };
 
 const resignOutputs = async (ctx: OwnerContext, output: unknown): Promise<unknown> => {
@@ -378,7 +456,10 @@ const clearJobs = (ctx: OwnerContext, jobId: string): void => {
   ctx.jobs.cancel(expireJobId(jobId));
 };
 
-const failJob = (ctx: OwnerContext, jobId: string, error: MediaJobError): void => {
+/** Terminalizes a live job; false when it was already terminal (nothing changed). */
+const failJob = (ctx: OwnerContext, jobId: string, error: MediaJobError): boolean => {
+  const current = getRow(ctx.db, jobId);
+  if (!current || TERMINAL.has(current.status)) return false;
   ctx.db.run(
     `UPDATE media_jobs SET status = 'failed', error_json = ?, updated_at = ?
      WHERE job_id = ? AND status NOT IN ('succeeded', 'failed', 'canceled')`,
@@ -387,6 +468,7 @@ const failJob = (ctx: OwnerContext, jobId: string, error: MediaJobError): void =
     jobId,
   );
   clearJobs(ctx, jobId);
+  return true;
 };
 
 const deleteJobObjects = async (ctx: OwnerContext, jobId: string): Promise<void> => {
@@ -397,13 +479,13 @@ const deleteJobObjects = async (ctx: OwnerContext, jobId: string): Promise<void>
 
 const errorOf = (error: unknown, fallback: string): MediaJobError => ({
   message: error instanceof Error && error.message ? error.message : fallback,
-  ...(error instanceof FalError && error.code ? { code: error.code } : {}),
+  ...(error instanceof MediaProviderError && error.code ? { code: error.code } : {}),
 });
 
 const microCents = (usd: number): number => Math.max(0, Math.round(usd * MICRO_CENTS_PER_USD));
 
 const jobCost = (row: JobRow, payload: unknown): number | null => {
-  const model = mediaModel(row.model);
+  const model = storedMediaModel(row.model);
   const input = parseJson<StoredRequest>(row.request_json)?.input ?? {};
   const usd = model ? model.price(input, payload) : null;
   return usd === null ? null : microCents(usd);
@@ -412,6 +494,10 @@ const jobCost = (row: JobRow, payload: unknown): number | null => {
 const estimatedCost = (row: JobRow): number =>
   jobCost(row, undefined) ?? Math.round(row.reserved_micro_cents / RESERVE_MARGIN);
 
+/** Stella failed to save a result the provider delivered: the provider cost is ours, not the customer's. */
+const outputStoreFailed = (row: Pick<JobRow, "error_json">): boolean =>
+  parseJson<MediaJobError>(row.error_json)?.code === OUTPUT_STORE_FAILED;
+
 const lateOutcome = (row: JobRow): CostOutcome =>
   row.status === "canceled"
     ? "cancelled"
@@ -419,14 +505,35 @@ const lateOutcome = (row: JobRow): CostOutcome =>
       ? "expired"
       : "failed";
 
+/** Who ended a media job and why, from its outcome and the error it recorded. */
+const mediaEnding = (row: Pick<JobRow, "error_json">, outcome: CostOutcome, reachedProvider: boolean): CostEnding => {
+  if (outcome === "succeeded") return { endedBy: "provider", reason: "completed" };
+  if (outcome === "cancelled") return { endedBy: "user", reason: "cancelled" };
+  const code = parseJson<MediaJobError>(row.error_json)?.code?.toLowerCase() ?? "";
+  if (outcome === "expired" || code === "timeout") return { endedBy: "stella", reason: "timeout" };
+  if (code === OUTPUT_STORE_FAILED || code === ARTIFACT_MISSING || code === "submission_lost") {
+    return { endedBy: "stella", reason: code };
+  }
+  if (/content_policy|moderation|nsfw|safety/.test(code)) return { endedBy: "provider", reason: "moderation_refused" };
+  if (code) return { endedBy: "provider", reason: code.replace(/[^a-z0-9_]/g, "_").slice(0, 48) };
+  return reachedProvider ? { endedBy: "provider", reason: "provider_error" } : { endedBy: "stella", reason: "not_submitted" };
+};
+
 const settleJob = (
   ctx: OwnerContext,
   jobId: string,
-  input: { chargeMicroCents: number; outcome: CostOutcome; reachedProvider: boolean },
+  input: {
+    chargeMicroCents: number;
+    outcome: CostOutcome;
+    reachedProvider: boolean;
+    /** What the provider billed Stella, when it differs from the customer charge. */
+    providerCostMicroCents?: number;
+  },
 ): void => {
   const row = getRow(ctx.db, jobId);
   if (!row || row.settled_at !== null) return;
   const charge = Math.max(0, Math.round(input.chargeMicroCents));
+  const providerCost = Math.max(0, Math.round(input.providerCostMicroCents ?? charge));
   const now = Date.now();
   settleSpend(
     { ...ctx, now },
@@ -435,23 +542,22 @@ const settleJob = (
       chargeMicroCents: charge,
       reservationId: spendId(jobId),
       release: true,
-      ...(input.reachedProvider
-        ? {
-            cost: {
-              id: spendId(jobId),
-              category: "media",
-              provider: "fal",
-              sku: row.model,
-              quantity: { jobs: 1 },
-              providerCostMicroCents: charge,
-              basis: "estimated",
-              outcome: input.outcome,
-              attempt: 1,
-              requestId: row.provider_request_id ?? jobId,
-              tariffVersion: TARIFF_VERSION,
-            },
-          }
-        : {}),
+      // Every job leaves a usage record, including one refused or lost before it reached the provider (at zero
+      // cost), so failure counts have both their numerator and their denominator.
+      cost: {
+        id: spendId(jobId),
+        category: "media",
+        provider: mediaProvider(row.model).id,
+        sku: row.model,
+        quantity: { jobs: 1 },
+        providerCostMicroCents: input.reachedProvider ? providerCost : 0,
+        basis: "estimated",
+        outcome: input.outcome,
+        ...costEnding(mediaEnding(row, input.outcome, input.reachedProvider)),
+        attempt: 1,
+        requestId: row.provider_request_id ?? jobId,
+        tariffVersion: TARIFF_VERSION,
+      },
     },
   );
   ctx.db.run(
@@ -469,29 +575,151 @@ const settleLater = (ctx: OwnerContext, jobId: string, delayMs = 30_000): void =
   ctx.jobs.schedule(MEDIA_SETTLE_JOB, Date.now() + delayMs, { jobId, check: 0 }, { id: settleJobId(jobId) });
 };
 
+const kindOf = (row: Pick<JobRow, "model">): MediaModelKind => storedMediaModel(row.model)?.kind ?? "image";
+
+const KIND_NOUN: Record<MediaModelKind, string> = {
+  image: "an image",
+  video: "a video",
+  music: "any audio",
+  speech: "any audio",
+  transcription: "a transcript",
+  "3d": "a 3D model",
+};
+
+/**
+ * A provider finished: save its outputs, then commit the saved outputs, the
+ * succeeded state and the customer's settlement in one synchronous step. The
+ * customer pays only when what was saved is what the model makes (a non-empty
+ * file of its kind, or a transcript). A result without one fails the job, and a
+ * save that keeps failing ends it failed too; neither is charged to the
+ * customer (the provider's cost is still recorded).
+ */
 const completeJob = async (ctx: OwnerContext, row: JobRow, payload: unknown): Promise<unknown> => {
   const before = getRow(ctx.db, row.job_id);
   if (!before) return undefined;
+  const kind = kindOf(before);
   const cost = jobCost(before, payload);
   if (cost === null) log("media_job_unpriced", { jobId: row.job_id, model: row.model });
   if (TERMINAL.has(before.status)) {
-    settleJob(ctx, row.job_id, { chargeMicroCents: cost ?? 0, outcome: lateOutcome(before), reachedProvider: true });
+    settleJob(ctx, row.job_id, lateSettlement(before, cost ?? 0, resultNamesArtifact(kind, payload)));
     return undefined;
   }
-  settleJob(ctx, row.job_id, { chargeMicroCents: cost ?? 0, outcome: "succeeded", reachedProvider: true });
   const prefix = `${await mediaOwnerPrefix(ctx.ownerId)}${row.job_id}/`;
-  const output = await storeOutputs(ctx, prefix, payload);
+  let stored: StoredOutputs;
+  try {
+    if (!isRecord(payload)) throw new OutputStoreError("The provider's result could not be read.", false);
+    stored = await storeOutputs(ctx, kind, prefix, payload);
+  } catch (error) {
+    await recordStoreFailure(ctx, row.job_id, error, cost ?? estimatedCost(before), resultNamesArtifact(kind, payload));
+    return undefined;
+  }
+  const delivered = deliveredArtifact(kind, stored.saved, payload);
+  // No await from here to the settlement: the saved output, the terminal row
+  // and the charge are one durable step.
   const current = getRow(ctx.db, row.job_id);
-  if (!current || TERMINAL.has(current.status)) return output;
+  if (!current) {
+    await deleteJobObjects(ctx, row.job_id).catch(() => undefined);
+    return undefined;
+  }
+  if (TERMINAL.has(current.status)) {
+    // Canceled or expired while saving: settle as a late result and drop the
+    // outputs nobody will reference.
+    settleJob(ctx, row.job_id, lateSettlement(current, cost ?? 0, delivered));
+    await deleteJobObjects(ctx, row.job_id).catch((error) =>
+      log("media_output_cleanup_failed", { jobId: row.job_id, message: String(error) }),
+    );
+    return undefined;
+  }
+  if (!delivered) {
+    failJob(ctx, row.job_id, {
+      code: ARTIFACT_MISSING,
+      message: `${storedMediaModel(current.model)?.name ?? current.model} finished without producing ${KIND_NOUN[kind]}.`,
+      details: { savedFiles: stored.saved.length },
+    });
+    settleJob(ctx, row.job_id, {
+      chargeMicroCents: 0,
+      outcome: "failed",
+      reachedProvider: true,
+      providerCostMicroCents: cost ?? estimatedCost(current),
+    });
+    log("media_job_artifact_missing", { jobId: row.job_id, model: row.model, kind, savedFiles: stored.saved.length });
+    await deleteJobObjects(ctx, row.job_id).catch((error) =>
+      log("media_output_cleanup_failed", { jobId: row.job_id, message: String(error) }),
+    );
+    return undefined;
+  }
   ctx.db.run(
     `UPDATE media_jobs SET status = 'succeeded', outputs_json = ?, error_json = NULL, updated_at = ? WHERE job_id = ?`,
-    JSON.stringify(output),
+    JSON.stringify(stored.output),
     Date.now(),
     row.job_id,
   );
   clearJobs(ctx, row.job_id);
+  settleJob(ctx, row.job_id, { chargeMicroCents: cost ?? 0, outcome: "succeeded", reachedProvider: true });
   log("media_job_succeeded", { jobId: row.job_id, model: row.model, costMicroCents: cost });
-  return output;
+  return stored.output;
+};
+
+/**
+ * Settlement for a provider result that arrived after the job was already
+ * terminal. A result without an output of the model's kind is never charged.
+ */
+const lateSettlement = (
+  row: JobRow,
+  providerCost: number,
+  delivered: boolean,
+): { chargeMicroCents: number; outcome: CostOutcome; reachedProvider: true; providerCostMicroCents: number } => ({
+  chargeMicroCents: outputStoreFailed(row) || !delivered ? 0 : providerCost,
+  outcome: lateOutcome(row),
+  reachedProvider: true,
+  providerCostMicroCents: providerCost,
+});
+
+/**
+ * Keeps the failure on the live row (so expiry knows Stella, not the provider,
+ * failed) and lets the job runner retry; a definitive failure, or the last
+ * try, fails the job with no customer charge and removes partial outputs.
+ */
+const recordStoreFailure = async (
+  ctx: OwnerContext,
+  jobId: string,
+  error: unknown,
+  providerCost: number,
+  namesArtifact: boolean,
+): Promise<void> => {
+  const current = getRow(ctx.db, jobId);
+  if (!current) return;
+  const prior = parseJson<MediaJobError>(current.error_json);
+  const priorAttempts = prior?.code === OUTPUT_STORE_FAILED ? Number(prior.details?.attempts) || 0 : 0;
+  const attempts = priorAttempts + 1;
+  const cause = error instanceof Error && error.message ? error.message : String(error);
+  const failure: MediaJobError = {
+    code: OUTPUT_STORE_FAILED,
+    message: "Stella could not save the generated output.",
+    details: { attempts, cause },
+  };
+  log("media_output_store_failed", { jobId, attempts, message: cause });
+  if (TERMINAL.has(current.status)) {
+    settleJob(ctx, jobId, lateSettlement(current, providerCost, namesArtifact));
+    await deleteJobObjects(ctx, jobId).catch(() => undefined);
+    return;
+  }
+  const definitive = error instanceof OutputStoreError && error.definitive;
+  if (definitive || attempts >= OUTPUT_STORE_ATTEMPTS) {
+    failJob(ctx, jobId, failure);
+    settleJob(ctx, jobId, {
+      chargeMicroCents: 0,
+      outcome: "failed",
+      reachedProvider: true,
+      providerCostMicroCents: providerCost,
+    });
+    await deleteJobObjects(ctx, jobId).catch((cleanup) =>
+      log("media_output_cleanup_failed", { jobId, message: String(cleanup) }),
+    );
+    return;
+  }
+  ctx.db.run("UPDATE media_jobs SET error_json = ?, updated_at = ? WHERE job_id = ?", JSON.stringify(failure), Date.now(), jobId);
+  throw error;
 };
 
 const admit = (ctx: OwnerContext, model: MediaModel, input: Record<string, unknown>, jobId: string): number => {
@@ -549,7 +777,8 @@ const startJob = async (
       return accepted(existing, true);
     }
   }
-  const apiKey = secret(ctx.env, "FAL_KEY");
+  const provider = mediaProvider(model.id);
+  const apiKey = providerKey(ctx.env, provider);
   const baseUrl = ctx.env.CLOUD_BUILDER_PUBLIC_URL;
   if (!apiKey || !baseUrl) throw unavailable();
   const jobId = crypto.randomUUID();
@@ -572,7 +801,7 @@ const startJob = async (
     now,
     now,
   );
-  ctx.jobs.schedule(MEDIA_POLL_JOB, now + FIRST_POLL_MS, { jobId, attempt: 0 }, { id: pollJobId(jobId) });
+  ctx.jobs.schedule(MEDIA_POLL_JOB, now + provider.firstPollMs, { jobId, attempt: 0 }, { id: pollJobId(jobId) });
   ctx.jobs.schedule(MEDIA_EXPIRE_JOB, now + EXPIRE_MS, { jobId }, { id: expireJobId(jobId) });
   log("media_job_started", { jobId, model: model.id });
 
@@ -593,11 +822,13 @@ const startJob = async (
       throw new RpcError("CONFLICT", "This media request was canceled.");
     }
     try {
-      const submitted = await submitFal({
+      const submitted = await provider.submit({
         apiKey,
+        jobId,
         endpointId: model.id,
         input: staged,
-        webhookUrl: falWebhookUrl({ baseUrl, ownerId: ctx.ownerId, jobId, token: webhookToken }),
+        webhook: { baseUrl, ownerId: ctx.ownerId, jobId, token: webhookToken },
+        env: ctx.env,
       });
       ctx.db.run(
         `UPDATE media_jobs SET provider_request_id = ?,
@@ -609,12 +840,15 @@ const startJob = async (
         jobId,
       );
       if (getRow(ctx.db, jobId)?.status === "canceled") {
-        await cancelFal(apiKey, model.id, submitted.requestId).catch(() => undefined);
+        await provider.cancel(apiKey, model.id, submitted.requestId).catch(() => undefined);
       }
     } catch (error) {
-      if (error instanceof FalError && error.definitive) {
+      if (error instanceof MediaProviderError && error.definitive) {
         failJob(ctx, jobId, errorOf(error, "Media generation failed upstream."));
         settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: false });
+        if (error.code === "busy") {
+          throw new RpcError("RATE_LIMITED", error.message, { retryAfterMs: 10_000, reason: "provider_busy" });
+        }
         throw new RpcError("BAD_REQUEST", `${model.id} refused the request: ${error.message} (see ${model.docsUrl})`);
       }
       ctx.db.run(
@@ -637,10 +871,11 @@ const findRow = (ctx: OwnerContext, args: { jobId?: string; clientRequestKey?: s
       ? ctx.db.one<JobRow>("SELECT * FROM media_jobs WHERE client_request_key = ?", args.clientRequestKey)
       : null;
 
-const cancelOnFal = async (ctx: OwnerContext, row: Pick<JobRow, "job_id" | "model" | "provider_request_id">) => {
-  const apiKey = secret(ctx.env, "FAL_KEY");
+const cancelOnProvider = async (ctx: OwnerContext, row: Pick<JobRow, "job_id" | "model" | "provider_request_id">) => {
+  const provider = mediaProvider(row.model);
+  const apiKey = providerKey(ctx.env, provider);
   if (!row.provider_request_id || !apiKey) return;
-  await cancelFal(apiKey, row.model, row.provider_request_id).catch((error) =>
+  await provider.cancel(apiKey, row.model, row.provider_request_id).catch((error) =>
     log("media_cancel_failed", { jobId: row.job_id, message: String(error) }),
   );
 };
@@ -655,7 +890,7 @@ const cancelJob = async (
   ctx.db.run("UPDATE media_jobs SET status = 'canceled', updated_at = ? WHERE job_id = ?", Date.now(), row.job_id);
   clearJobs(ctx, row.job_id);
   settleLater(ctx, row.job_id);
-  await cancelOnFal(ctx, row);
+  await cancelOnProvider(ctx, row);
   return { state: "canceled", jobId: row.job_id };
 };
 
@@ -664,6 +899,40 @@ const pollPayload = object({
   attempt: optional(number({ int: true, min: 0 })),
   result: optional(json({ maxBytes: MAX_WEBHOOK_RESULT_CHARS })),
 });
+
+const recoverSubmit = async (ctx: OwnerContext, provider: MediaProvider, row: JobRow): Promise<void> => {
+  const apiKey = providerKey(ctx.env, provider);
+  const baseUrl = ctx.env.CLOUD_BUILDER_PUBLIC_URL;
+  const input = parseJson<StoredRequest>(row.request_json)?.input;
+  if (!apiKey || !baseUrl || !input || !row.webhook_token) return;
+  try {
+    const submitted = await provider.submit({
+      apiKey,
+      jobId: row.job_id,
+      endpointId: row.model,
+      input,
+      webhook: { baseUrl, ownerId: ctx.ownerId, jobId: row.job_id, token: row.webhook_token },
+      env: ctx.env,
+    });
+    ctx.db.run(
+      `UPDATE media_jobs SET provider_request_id = ?,
+         status = CASE WHEN status = 'submitting' THEN 'running' ELSE status END, updated_at = ?
+       WHERE job_id = ? AND provider_request_id IS NULL`,
+      submitted.requestId,
+      Date.now(),
+      row.job_id,
+    );
+    log("media_submit_recovered", { jobId: row.job_id, model: row.model });
+  } catch (error) {
+    if (error instanceof MediaProviderError && error.definitive) {
+      if (failJob(ctx, row.job_id, errorOf(error, "Media generation failed upstream."))) {
+        settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome: "failed", reachedProvider: false });
+      }
+      return;
+    }
+    log("media_submit_recover_failed", { jobId: row.job_id, message: error instanceof Error ? error.message : String(error) });
+  }
+};
 
 const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const payload = pollPayload(raw);
@@ -674,15 +943,21 @@ const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     return;
   }
   const attempt = payload.attempt ?? 0;
+  const provider = mediaProvider(row.model);
   const later = () =>
     ctx.jobs.schedule(
       MEDIA_POLL_JOB,
-      Date.now() + Math.min(MAX_POLL_MS, FIRST_POLL_MS * 2 ** (attempt + 1)),
+      Date.now() + Math.min(provider.maxPollMs, provider.firstPollMs * 2 ** (attempt + 1)),
       { jobId: row.job_id, attempt: attempt + 1 },
       { id: pollJobId(row.job_id) },
     );
   if (!row.provider_request_id) {
     if (inFlight.has(row.job_id)) {
+      later();
+    } else if ((row.status === "running" || row.status === "submitting") && provider.idempotentSubmit) {
+      // The submit's answer was lost, or the worker stopped mid-submit: sending it again under the
+      // job's id returns the same request (or makes it now), never a second one.
+      await recoverSubmit(ctx, provider, row);
       later();
     } else if (row.status === "submitting") {
       failJob(ctx, row.job_id, {
@@ -693,17 +968,29 @@ const runPoll = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     }
     return;
   }
-  const apiKey = secret(ctx.env, "FAL_KEY");
+  const apiKey = providerKey(ctx.env, provider);
   if (!apiKey) return;
-  const outcome = await pollFal(apiKey, row.model, row.provider_request_id);
+  const outcome = await provider.poll(apiKey, row.model, row.provider_request_id);
+  // The row read before the provider call may be stale: a cancel, an error
+  // webhook or expiry can have ended the job meanwhile. Decide from the row now.
+  const current = getRow(ctx.db, row.job_id);
+  if (!current || TERMINAL.has(current.status)) {
+    if (current && outcome.state === "succeeded") await completeJob(ctx, current, outcome.payload);
+    return;
+  }
   if (outcome.state === "succeeded") {
-    await completeJob(ctx, row, outcome.payload);
+    await completeJob(ctx, current, outcome.payload);
   } else if (outcome.state === "failed") {
-    failJob(ctx, row.job_id, { message: outcome.message, ...(outcome.code ? { code: outcome.code } : {}) });
-    settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome: "failed", reachedProvider: true });
+    if (failJob(ctx, row.job_id, { message: outcome.message, ...(outcome.code ? { code: outcome.code } : {}) })) {
+      settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome: "failed", reachedProvider: true });
+    }
   } else {
-    if (outcome.running && row.status === "queued") {
-      ctx.db.run("UPDATE media_jobs SET status = 'running', updated_at = ? WHERE job_id = ?", Date.now(), row.job_id);
+    if (outcome.running && current.status === "queued") {
+      ctx.db.run(
+        "UPDATE media_jobs SET status = 'running', updated_at = ? WHERE job_id = ? AND status = 'queued'",
+        Date.now(),
+        row.job_id,
+      );
     }
     later();
   }
@@ -713,9 +1000,22 @@ const runExpire = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const { jobId } = object({ jobId: string({ max: 100 }) })(raw);
   const row = getRow(ctx.db, jobId);
   if (!row || TERMINAL.has(row.status)) return;
+  if (outputStoreFailed(row)) {
+    // The provider finished; Stella could not save its output in time. That
+    // failure, not a timeout, is what ends the job, and it is not charged.
+    failJob(ctx, jobId, parseJson<MediaJobError>(row.error_json)!);
+    settleJob(ctx, jobId, {
+      chargeMicroCents: 0,
+      outcome: "failed",
+      reachedProvider: true,
+      providerCostMicroCents: estimatedCost(row),
+    });
+    await deleteJobObjects(ctx, jobId).catch(() => undefined);
+    return;
+  }
   failJob(ctx, jobId, { code: "timeout", message: "Media generation took too long." });
   settleLater(ctx, jobId);
-  await cancelOnFal(ctx, row);
+  await cancelOnProvider(ctx, row);
 };
 
 const settlePayload = object({
@@ -730,8 +1030,16 @@ const runSettle = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const row = getRow(ctx.db, payload.jobId);
   if (!row || row.settled_at !== null) return;
   const outcome = lateOutcome(row);
+  if (outputStoreFailed(row)) {
+    settleJob(ctx, row.job_id, lateSettlement(row, estimatedCost(row), false));
+    return;
+  }
   if (payload.result !== undefined) {
-    settleJob(ctx, row.job_id, { chargeMicroCents: jobCost(row, payload.result) ?? estimatedCost(row), outcome, reachedProvider: true });
+    settleJob(
+      ctx,
+      row.job_id,
+      lateSettlement(row, jobCost(row, payload.result) ?? estimatedCost(row), resultNamesArtifact(kindOf(row), payload.result)),
+    );
     return;
   }
   if (payload.failed) {
@@ -751,20 +1059,27 @@ const runSettle = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome, reachedProvider: false });
     return;
   }
-  const apiKey = secret(ctx.env, "FAL_KEY");
-  const polled = apiKey ? await pollFal(apiKey, row.model, row.provider_request_id).catch(() => null) : null;
+  const provider = mediaProvider(row.model);
+  const apiKey = providerKey(ctx.env, provider);
+  const polled = apiKey ? await provider.poll(apiKey, row.model, row.provider_request_id).catch(() => null) : null;
   if (polled?.state === "succeeded") {
-    settleJob(ctx, row.job_id, {
-      chargeMicroCents: jobCost(row, polled.payload) ?? estimatedCost(row),
-      outcome,
-      reachedProvider: true,
-    });
+    settleJob(
+      ctx,
+      row.job_id,
+      lateSettlement(row, jobCost(row, polled.payload) ?? estimatedCost(row), resultNamesArtifact(kindOf(row), polled.payload)),
+    );
   } else if (polled?.state === "failed") {
     settleJob(ctx, row.job_id, { chargeMicroCents: 0, outcome, reachedProvider: true });
   } else if (check + 1 >= SETTLE_MAX_CHECKS) {
-    settleJob(ctx, row.job_id, { chargeMicroCents: estimatedCost(row), outcome, reachedProvider: true });
+    // Never learned whether it produced anything: the customer owes nothing, Stella keeps the provider's likely cost.
+    settleJob(ctx, row.job_id, {
+      chargeMicroCents: 0,
+      outcome,
+      reachedProvider: true,
+      providerCostMicroCents: estimatedCost(row),
+    });
   } else {
-    if (polled && !polled.running) await cancelOnFal(ctx, row);
+    if (polled && !polled.running) await cancelOnProvider(ctx, row);
     later();
   }
 };
@@ -846,12 +1161,54 @@ const falWebhook = (ctx: OwnerContext, raw: unknown): { received: true; discarde
             .join("; ")
         : "";
   const errorText = typeof event.error === "string" ? event.error : "";
-  failJob(ctx, jobId, {
-    message: detailText || errorText || "Media generation failed upstream.",
-    ...(typeof event.error_type === "string" ? { code: event.error_type } : {}),
-    ...(detail !== undefined ? { details: { detail } } : {}),
-  });
-  settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: true });
+  if (
+    failJob(ctx, jobId, {
+      message: detailText || errorText || "Media generation failed upstream.",
+      ...(typeof event.error_type === "string" ? { code: event.error_type } : {}),
+      ...(detail !== undefined ? { details: { detail } } : {}),
+    })
+  ) {
+    settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: true });
+  }
+  return { received: true };
+};
+
+/** BlueMetal's signed event for a finished song: `{type, data: generation}`. */
+const bluemetalWebhook = (ctx: OwnerContext, raw: unknown): { received: true; discarded?: string } => {
+  const { jobId, token, body } = webhookArgs(raw);
+  const row = getRow(ctx.db, jobId);
+  if (!row) return { received: true, discarded: "not_found" };
+  if (!row.webhook_token || !constantTimeEqual(row.webhook_token, token)) {
+    return { received: true, discarded: "bad_token" };
+  }
+  const data = isRecord(body) && isRecord(body.data) ? body.data : {};
+  const requestId = typeof data.id === "string" ? data.id : null;
+  if (!requestId) return { received: true, discarded: "no_generation" };
+  if (row.provider_request_id && requestId !== row.provider_request_id) {
+    return { received: true, discarded: "request_mismatch" };
+  }
+  if (TERMINAL.has(row.status) && row.settled_at !== null) return { received: true, discarded: "terminal" };
+  if (!row.provider_request_id) {
+    ctx.db.run("UPDATE media_jobs SET provider_request_id = ?, updated_at = ? WHERE job_id = ?", requestId, Date.now(), jobId);
+  }
+  const outcome = bluemetalOutcome(data);
+  if (outcome.state === "pending") return { received: true, discarded: "pending" };
+  if (TERMINAL.has(row.status)) {
+    ctx.jobs.schedule(
+      MEDIA_SETTLE_JOB,
+      Date.now(),
+      outcome.state === "succeeded" ? { jobId, result: outcome.payload } : { jobId, failed: true },
+      { id: settleJobId(jobId) },
+    );
+    return { received: true, discarded: "terminal" };
+  }
+  if (outcome.state === "succeeded") {
+    ctx.jobs.schedule(MEDIA_POLL_JOB, Date.now(), { jobId, result: outcome.payload }, { id: pollJobId(jobId) });
+    return { received: true };
+  }
+  if (failJob(ctx, jobId, { message: outcome.message, ...(outcome.code ? { code: outcome.code } : {}) })) {
+    settleJob(ctx, jobId, { chargeMicroCents: 0, outcome: "failed", reachedProvider: true });
+  }
   return { received: true };
 };
 
@@ -883,10 +1240,12 @@ const deleteJob = async (
   if (!row) return { deleted: false, kind: "media_job", id: jobId };
   await cancelJob(ctx, { jobId });
   clearJobs(ctx, jobId);
+  // A job deleted before it finished delivers nothing, so the customer owes nothing for it.
   settleJob(ctx, jobId, {
-    chargeMicroCents: row.status === "running" ? estimatedCost(row) : 0,
+    chargeMicroCents: 0,
     outcome: "cancelled",
     reachedProvider: row.provider_request_id !== null,
+    providerCostMicroCents: row.status === "running" ? estimatedCost(row) : 0,
   });
   ctx.db.run("DELETE FROM media_jobs WHERE job_id = ?", jobId);
   await deleteJobObjects(ctx, jobId);
@@ -899,7 +1258,7 @@ const purgeMedia = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   );
   for (const row of rows) {
     clearJobs(ctx, row.job_id);
-    if (!TERMINAL.has(row.status)) await cancelOnFal(ctx, row);
+    if (!TERMINAL.has(row.status)) await cancelOnProvider(ctx, row);
   }
   ctx.db.run("DELETE FROM media_jobs");
   const bucket = bucketOf(ctx);
@@ -930,6 +1289,13 @@ export const mediaDomain = {
       parse: lookupArgs,
       handler: cancelJob,
     },
+    // A finished job with links signed now: `media.job` keeps the week-long links made when it
+    // finished, so playing an older song (the Music app's library) asks for fresh ones.
+    "media.links": {
+      scope: "owner",
+      parse: object({ jobId: string({ min: 1, max: 100 }) }),
+      handler: (ctx: OwnerContext, args: { jobId: string }) => lookup(ctx, args),
+    },
   },
   views: {
     "media.job": {
@@ -943,24 +1309,28 @@ export const mediaDomain = {
       parse: object({
         since: number({ min: 0 }),
         status: optional(statusArg),
+        kind: optional(literal("image", "video", "music", "speech", "transcription", "3d")),
         limit: optional(number({ int: true, min: 1, max: MAX_LIST_LIMIT })),
       }),
       read: (ctx, args) => {
         const limit = args.limit ?? DEFAULT_LIST_LIMIT;
-        const rows = args.status
-          ? ctx.db.all<JobRow>(
-              `SELECT * FROM media_jobs WHERE updated_at >= ? AND status IN (?, ?)
-               ORDER BY updated_at DESC LIMIT ?`,
-              args.since,
-              args.status,
-              args.status === "queued" ? "submitting" : args.status,
-              limit,
-            )
-          : ctx.db.all<JobRow>(
-              "SELECT * FROM media_jobs WHERE updated_at >= ? ORDER BY updated_at DESC LIMIT ?",
-              args.since,
-              limit,
-            );
+        const where = ["updated_at >= ?"];
+        const params: Array<string | number> = [args.since];
+        if (args.status) {
+          where.push("status IN (?, ?)");
+          params.push(args.status, args.status === "queued" ? "submitting" : args.status);
+        }
+        if (args.kind) {
+          const models = storedMediaModelIds(args.kind);
+          if (models.length === 0) return [];
+          where.push(`model IN (${models.map(() => "?").join(", ")})`);
+          params.push(...models);
+        }
+        const rows = ctx.db.all<JobRow>(
+          `SELECT * FROM media_jobs WHERE ${where.join(" AND ")} ORDER BY updated_at DESC LIMIT ?`,
+          ...params,
+          limit,
+        );
         return rows.map((row) => toJob(row));
       },
     },
@@ -968,6 +1338,7 @@ export const mediaDomain = {
   internal: {
     "media.generateForTurn": generateForTurn,
     "media.falWebhook": falWebhook,
+    "media.bluemetalWebhook": bluemetalWebhook,
     "media.lookup": lookup,
     "media.cancelForTurn": (ctx: OwnerContext, raw: unknown) => cancelJob(ctx, lookupArgs(raw)),
     "media.deleteJob": deleteJob,

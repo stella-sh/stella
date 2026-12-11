@@ -41,7 +41,7 @@ import type {
   TurnStateCandidate,
   TurnStateWorkspaceHead,
 } from "../turn-state-registry.js";
-import { worldName } from "../workspace.js";
+import { turnSaveKey, worldName } from "../workspace.js";
 import {
   issueWorldCapability,
   WORLD_CAPABILITY_TTL_MS,
@@ -75,6 +75,7 @@ import {
 import { TURN_BROKER_RESPONSE_HEADERS } from "@stella/contracts/turn-credential-broker";
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { TURN_BROKER_DRIVE_PATHS } from "../turn-credential-broker.js";
+import { CLOUD_DRIVE_CALLS, type CloudDriveCallResponse } from "@stella/executor-cloud/cloud-drive-protocol";
 import type { DriveTurnFilesResult } from "../owner-store/domains/drive.js";
 import type {
   TurnBrokerTurnStateCheckpointReceipt,
@@ -384,6 +385,34 @@ export const abortUnpublishedTurnStateOperation = async (
   }
 };
 
+// How many broker calls a turn made, by target kind, logged when the turn finishes: shows on prod where a
+// running task's calls go without attaching a tail (which resets every Durable Object). In memory, per isolate:
+// a reset starts the counts over, and the finished line says how long they ran.
+const BROKER_CALL_COUNTS_MAX_TURNS = 256;
+const brokerCallCounts = new Map<string, { since: number; kinds: Record<string, number> }>();
+
+const countBrokerCall = (turnId: string, kind: string): void => {
+  let counts = brokerCallCounts.get(turnId);
+  if (!counts) {
+    if (brokerCallCounts.size >= BROKER_CALL_COUNTS_MAX_TURNS) {
+      const oldest = brokerCallCounts.keys().next().value;
+      if (oldest !== undefined) brokerCallCounts.delete(oldest);
+    }
+    counts = { since: Date.now(), kinds: {} };
+    brokerCallCounts.set(turnId, counts);
+  }
+  counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
+};
+
+/** The turn's broker calls by target kind since this isolate began counting them; clears them. */
+export const takeBrokerCallCounts = (
+  turnId: string,
+): { brokerCalls: Record<string, number>; brokerCallsForMs: number } | undefined => {
+  const counts = brokerCallCounts.get(turnId);
+  brokerCallCounts.delete(turnId);
+  return counts ? { brokerCalls: counts.kinds, brokerCallsForMs: Date.now() - counts.since } : undefined;
+};
+
 const brokerFailure = (status: number): Response => {
   return Response.json(
     { error: "Turn broker authority is unavailable." },
@@ -659,6 +688,10 @@ export const serveTurnDriveRequest = async (
         ? { name: "drive.turnStage", args: { turnId: turn.turnId, files: body.files } }
         : path === TURN_BROKER_DRIVE_PATHS.delete
           ? { name: "drive.turnDelete", args: { turnId: turn.turnId, files: body.files } }
+          : path === TURN_BROKER_DRIVE_PATHS.tree
+            ? { name: "drive.turnTree", args: { path: body.path, after: body.after, limit: body.limit, flat: body.flat } }
+            : path === TURN_BROKER_DRIVE_PATHS.locate
+            ? { name: "drive.turnLocate", args: { paths: body.paths } }
           : path === TURN_BROKER_DRIVE_PATHS.sync
             ? {
                 name: "drive.turnSync",
@@ -669,7 +702,14 @@ export const serveTurnDriveRequest = async (
                   have: body.have,
                 },
               }
-            : null;
+            : path === TURN_BROKER_DRIVE_PATHS.call &&
+                (CLOUD_DRIVE_CALLS as readonly unknown[]).includes(body.name) &&
+                body.args !== null &&
+                typeof body.args === "object" &&
+                !Array.isArray(body.args)
+              ? // A task's `drive` tool, as the orchestrator's cloud Drive tool calls it.
+                { name: body.name as string, args: body.args, tool: true }
+              : null;
   if (!call) return brokerFailure(403);
   const crew = await crewScopeForConversation(env, turn.conversationId ?? turn.originConversationId);
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -677,6 +717,14 @@ export const serveTurnDriveRequest = async (
     ownerGeneration: turn.ownerGeneration,
     ...(crew ? { crew } : {}),
   })) as RpcResponse;
+  if ("tool" in call) {
+    // The tool reads the call's own error, whatever went wrong.
+    return driveJson(
+      response.ok
+        ? ({ ok: true, value: response.value } satisfies CloudDriveCallResponse)
+        : ({ ok: false, error: response.error.message } satisfies CloudDriveCallResponse),
+    );
+  }
   if (!response.ok) {
     return driveJson(
       { error: response.error.message },
@@ -721,6 +769,10 @@ export const serveTurnSearchRequest = async (
   return driveJson(response.value);
 };
 
+export const userAskTurnAttempt = (
+  turn: Pick<TurnRequest, "turnId" | "attemptGeneration">,
+): string => `${turn.turnId}:${turn.attemptGeneration ?? 1}`;
+
 export const serveTurnUserAskRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES">,
   turn: Pick<
@@ -731,6 +783,8 @@ export const serveTurnUserAskRequest = async (
     | "originConversationId"
     | "threadId"
     | "description"
+    | "turnId"
+    | "attemptGeneration"
   >,
   body: Record<string, unknown>,
 ): Promise<Response> => {
@@ -738,6 +792,7 @@ export const serveTurnUserAskRequest = async (
   if (
     operation !== "register" &&
     operation !== "answer" &&
+    operation !== "resolve" &&
     operation !== "cancel" &&
     operation !== "release"
   ) {
@@ -785,7 +840,9 @@ export const serveTurnUserAskRequest = async (
       ? "userAsks.turnRegister"
       : operation === "answer"
         ? "userAsks.turnAnswer"
-        : "userAsks.turnCancel";
+        : operation === "resolve"
+          ? "userAsks.turnResolve"
+          : "userAsks.turnCancel";
   const args =
     operation === "register"
       ? {
@@ -797,7 +854,6 @@ export const serveTurnUserAskRequest = async (
           ...(turn.description
             ? { agentLabel: turn.description.slice(0, 96) }
             : {}),
-          urgency: body.urgency,
           blocking: body.blocking,
           ...(body.timeoutMs === undefined || body.timeoutMs === null
             ? {}
@@ -806,6 +862,7 @@ export const serveTurnUserAskRequest = async (
           ...(body.recipientKey === undefined || body.recipientKey === null
             ? {}
             : { recipientKey: body.recipientKey }),
+          turnAttempt: userAskTurnAttempt(turn),
         }
       : { askId: body.askId };
   const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
@@ -864,8 +921,36 @@ const forwardOrchestratorBrokerRequest = async (
     ) {
       return brokerFailure(400);
     }
+    let eventsBatch: CloudCliTurnToolForward["eventsBatch"];
+    if (body.eventsBatch !== undefined) {
+      if (
+        !isRecord(body.eventsBatch) ||
+        typeof body.eventsBatch.batchSeq !== "number" ||
+        !Number.isSafeInteger(body.eventsBatch.batchSeq) ||
+        body.eventsBatch.batchSeq < 1 ||
+        !Array.isArray(body.eventsBatch.events)
+      ) {
+        return brokerFailure(400);
+      }
+      const seq = body.eventsBatch.batchSeq;
+      const acknowledged =
+        (await host.ctx.storage.get<number>(orchestratorEventBatchSeqKey(turn))) ??
+        0;
+      if (seq > acknowledged + 1) return brokerFailure(409);
+      batchSeq = seq;
+      eventsBatch = {
+        batchSeq: seq,
+        events: body.eventsBatch.events as CloudCliTurnEventsForward["events"],
+      };
+    }
     path = CLOUD_CLI_TURN_DO_PATHS.tool;
-    forwarded = { ...identity, toolCallId, name, args };
+    forwarded = {
+      ...identity,
+      toolCallId,
+      name,
+      args,
+      ...(eventsBatch ? { eventsBatch } : {}),
+    };
   } else {
     const seq = body.batchSeq;
     if (
@@ -924,20 +1009,20 @@ const forwardOrchestratorBrokerRequest = async (
     });
     return brokerFailure(410);
   }
-  if (target.kind === "orchestrator-tool") {
-    if (!isRecord(decoded) || typeof decoded.ok !== "boolean") {
-      return orchestratorUnavailable();
-    }
-    return Response.json(decoded, {
-      headers: { "cache-control": "no-store" },
-    });
-  }
   if (batchSeq !== undefined) {
     const key = orchestratorEventBatchSeqKey(turn);
     await host.ctx.storage.transaction(async (txn) => {
       if ((((await txn.get<number>(key)) ?? 0) as number) < batchSeq!) {
         await txn.put(key, batchSeq!);
       }
+    });
+  }
+  if (target.kind === "orchestrator-tool") {
+    if (!isRecord(decoded) || typeof decoded.ok !== "boolean") {
+      return orchestratorUnavailable();
+    }
+    return Response.json(decoded, {
+      headers: { "cache-control": "no-store" },
     });
   }
   return Response.json(isRecord(decoded) ? decoded : { ok: true }, {
@@ -1009,6 +1094,8 @@ const handleBrokerLocalRequest = async (
     return brokerFailure(400);
   }
   const body = decoded as Record<string, unknown>;
+  // Only a Pi conversation serves its tools to its workers' code keepers; a container turn runs them itself.
+  if (target.kind === "agent-tool") return brokerFailure(403);
   try {
     if (target.kind === "search") {
       return await serveTurnSearchRequest(host.env, turn, body);
@@ -1064,6 +1151,7 @@ const handleBrokerLocalRequest = async (
           attemptGeneration: turn.attemptGeneration!,
           now: Date.now(),
           ttlMs: WORLD_CAPABILITY_TTL_MS,
+          view: turnSaveKey(turn),
         }),
       } satisfies CloudWorldCapabilityResponse);
     }
@@ -1263,6 +1351,7 @@ export const handleTurnBroker = async (
       bodySha256: requestFingerprint,
     });
     if (!claimed.ok) return { kind: "denied" as const, claimed };
+    countBrokerCall(turn.turnId, claimed.target.kind);
     const progress = livenessWrite(turn, claimed.target, livenessDeadline);
     if (claimed.disposition === "replay") {
       return {

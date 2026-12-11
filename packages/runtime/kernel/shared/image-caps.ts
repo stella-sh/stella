@@ -14,6 +14,8 @@ export interface ImageCapTarget {
   modelId?: string;
   imageCount?: number;
   detailOriginal?: boolean;
+  /** False for a model that takes no images: a picture with text of its own (`AuthorizedToolImage.alt`) reaches it as that text. */
+  acceptsImages?: boolean;
 }
 
 /** Anthropic's documented per-image base64 ceiling on the direct API; the wire rejects anything above it. */

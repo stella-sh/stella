@@ -7,29 +7,31 @@ import p from "./design-player.module.css";
 
 type Redesigns = typeof import("./redesigns");
 
-type Step = { look: string; ask: string; hold: number };
+type Step = { look: string; label: string; ask: string; hold: number };
 
+// 6 real onboarding looks (all except Sidebar/Studio) + 9 kept redesigns = 15 looks (6-for-6 swap).
 const STEPS: Step[] = [
-  { look: "tangerine", ask: "Make your accent tangerine.", hold: 700 },
-  { look: "paper", ask: "Light mode. Warm, like paper.", hold: 700 },
-  { look: "serif", ask: "Now set it in a serif.", hold: 700 },
-  { look: "letter", ask: "Lose the bubbles. Make it read like a letter.", hold: 900 },
-  { look: "pin", ask: "Stay on top. Fade when I'm not using you.", hold: 1700 },
-  { look: "pet", ask: "Make a little you that lives on my desktop.", hold: 2000 },
-  { look: "pen", ask: "Give me a pen so I can draw right on you.", hold: 1150 },
-  { look: "penReal", ask: "Make this real.", hold: 900 },
-  { look: "trail", ask: "I run trails. Make yourself my trail map.", hold: 1300 },
-  { look: "crayon", ask: "Make it look like my kid drew it.", hold: 1100 },
-  { look: "anime", ask: "Make it a 90s anime opening.", hold: 1100 },
-  { look: "nodes", ask: "Node graph, please.", hold: 1000 },
-  { look: "platformer", ask: "Make it a platformer.", hold: 1000 },
-  { look: "ops", ask: "Now a 90s anime command center.", hold: 1200 },
-  { look: "blocks", ask: "Build it out of blocks.", hold: 1700 },
+  { look: "horizon", label: "Horizon", ask: "Match the sky outside my window.", hold: 1600 },
+  { look: "blockWorld", label: "Block World", ask: "Build it out of blocks.", hold: 1800 },
+  { look: "sketchbook", label: "Sketchbook", ask: "Turn it into a spiral sketchbook.", hold: 1600 },
+  { look: "cozyIsland", label: "Cozy Island", ask: "Make it a cozy island getaway.", hold: 1700 },
+  { look: "spiritGarden", label: "Spirit Garden", ask: "Paint it like a quiet spirit garden.", hold: 1800 },
+  { look: "commandCenter", label: "Command Center", ask: "Now a 90s anime command center.", hold: 1700 },
+  { look: "tangerine", label: "Tangerine", ask: "Make your accent tangerine.", hold: 1200 },
+  { look: "paper", label: "Warm paper", ask: "Light mode. Warm, like paper.", hold: 1200 },
+  { look: "pin", label: "Always on top", ask: "Stay on top. Fade when I'm not using you.", hold: 1700 },
+  { look: "pet", label: "Desktop pet", ask: "Make a little you that lives on my desktop.", hold: 2000 },
+  { look: "pen", label: "Draw on screen", ask: "Give me a pen so I can draw right on you.", hold: 1400 },
+  { look: "penReal", label: "Make it real", ask: "Make this real.", hold: 1300 },
+  { look: "crayon", label: "Kid drawing", ask: "Make it look like my kid drew it.", hold: 1400 },
+  { look: "anime", label: "90s anime", ask: "Make it a 90s anime opening.", hold: 1500 },
+  { look: "platformer", label: "Platformer", ask: "Make it a platformer.", hold: 1500 },
 ];
 
 const SWAP_MS = 900;
 const SEND_MS = 1100;
 const LEAD_MS = SEND_MS - 50;
+const QUICK_LEAD_MS = 260;
 const durOf = (step: Step) => LEAD_MS + SWAP_MS + step.hold;
 const SKIN_T0 = 1.2;
 const STILL_T = 2.6;
@@ -130,7 +132,7 @@ type View = {
 };
 
 const IDLE: View = { step: -1, prevStep: null, shown: { id: 0, look: -1, still: STILL_T }, leaving: null, pending: null, nextId: 1 };
-const PREMOUNT_MS = 380;
+const PREMOUNT_MS = 220;
 
 export function DesignPlayer() {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -138,7 +140,8 @@ export function DesignPlayer() {
   const fillRef = useRef<HTMLSpanElement>(null);
   const [mod, setMod] = useState<Redesigns | null>(null);
   const [visible, setVisible] = useState(false);
-  const [held, setHeld] = useState(false);
+  // Start static at rest on Standard Stella (blue message bubbles), never auto-morphing on load.
+  const [touring, setTouring] = useState(false);
   const [view, setView] = useState<View>(IDLE);
   const [clock] = useState(createClock);
   const layout = useLayout();
@@ -148,15 +151,12 @@ export function DesignPlayer() {
   });
   const reduced = useReducedMotion();
 
-  const current: View = reduced && mod && view.step < 0 ? { ...IDLE, step: 0, shown: { id: 0, look: 0, still: STILL_T } } : view;
-  const viewRef = useRef(current);
+  const viewRef = useRef(view);
   useLayoutEffect(() => {
-    viewRef.current = current;
+    viewRef.current = view;
   });
-  const timeRef = useRef({ elapsed: 0, lookStart: 0, total: 0, swapping: false, premounted: false });
+  const timeRef = useRef({ elapsed: 0, lookStart: 0, total: 0, swapping: true, premounted: true, leadMs: LEAD_MS });
   const readyRef = useRef(new Set<string>());
-
-  const paused = held || !visible;
 
   useEffect(() => {
     const el = rootRef.current;
@@ -194,7 +194,7 @@ export function DesignPlayer() {
         if (on) start();
         setVisible(on);
       },
-      { threshold: 0.35 },
+      { threshold: 0.2 },
     );
     near.observe(el);
     seen.observe(el);
@@ -207,10 +207,11 @@ export function DesignPlayer() {
   }, []);
 
   const prepare = (i: number) => {
-    if (!mod) return;
-    const step = STEPS[(i + STEPS.length) % STEPS.length];
+    if (!mod || i < 0) return;
+    const step = STEPS[(i + STEPS.length) % STEPS.length]!;
     if (readyRef.current.has(step.look)) return;
     const look = mod.LOOKS[step.look];
+    if (!look) return;
     const { w, h } = DESIGN[layoutRef.current];
     const warmed = new Promise<void>((resolve) => {
       if (look.kind !== "drawn" || !look.warm) return resolve();
@@ -227,8 +228,8 @@ export function DesignPlayer() {
 
   useEffect(() => {
     if (!mod) return;
-    prepare(0);
-    prepare(1);
+    void mod.loadFonts(mod.START.fonts);
+    for (let i = 0; i < 6; i++) prepare(i);
   }, [mod]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
@@ -253,14 +254,34 @@ export function DesignPlayer() {
     return () => ro.disconnect();
   }, [layout]);
 
-  const say = (i: number, elapsed = 0) => {
+  const say = (i: number, leadMs = LEAD_MS) => {
     const v = viewRef.current;
     const step = (i + STEPS.length) % STEPS.length;
-    timeRef.current.elapsed = elapsed;
+    timeRef.current.elapsed = 0;
     timeRef.current.swapping = false;
     timeRef.current.premounted = false;
+    timeRef.current.leadMs = leadMs;
+    prepare(step);
     prepare(step + 1);
     setView({ ...v, step, prevStep: v.step >= 0 && v.step !== step ? v.step : null, leaving: null, pending: null });
+  };
+
+  const resetStandard = () => {
+    const v = viewRef.current;
+    setTouring(false);
+    if (v.shown.look === -1 && v.step === -1) return;
+    timeRef.current.elapsed = 0;
+    timeRef.current.swapping = true;
+    timeRef.current.premounted = true;
+    const leaving = { ...v.shown, still: clock.get() };
+    setView({
+      step: -1,
+      prevStep: v.step >= 0 ? v.step : null,
+      shown: { id: v.nextId, look: -1, still: STILL_T },
+      leaving,
+      pending: null,
+      nextId: v.nextId + 1,
+    });
   };
 
   const swap = () => {
@@ -287,10 +308,12 @@ export function DesignPlayer() {
     setView({ ...v, pending: { id: v.nextId, look: v.step, still: SKIN_T0 }, nextId: v.nextId + 1 });
   };
 
+  const needsClock = visible && !reduced && (touring || view.step >= 0);
+
   useEffect(() => {
-    if (!mod || reduced || paused) return;
+    if (!mod || !needsClock) return;
     const time = timeRef.current;
-    if (viewRef.current.step < 0) say(0);
+    if (touring && viewRef.current.step < 0) say(0, LEAD_MS);
     const fps = window.matchMedia("(pointer: coarse)").matches ? 30 : 60;
     let raf = 0;
     let last = performance.now();
@@ -299,45 +322,63 @@ export function DesignPlayer() {
       const dt = Math.min(100, now - last);
       last = now;
       const v = viewRef.current;
-      const step = STEPS[v.step];
-      const lead = LEAD_MS;
       time.total += dt;
-      time.elapsed += dt;
-      const ready = readyRef.current.has(step.look);
-      if (!time.premounted && !time.swapping && ready && time.elapsed >= lead - PREMOUNT_MS) premount();
-      if (!time.swapping && time.elapsed >= lead) {
-        if (ready) swap();
-        else time.elapsed = lead;
+      if (v.step >= 0) {
+        const step = STEPS[v.step]!;
+        const lead = time.leadMs;
+        time.elapsed += dt;
+        const ready = readyRef.current.has(step.look);
+        if (!time.premounted && !time.swapping && ready && time.elapsed >= Math.max(0, lead - PREMOUNT_MS)) premount();
+        if (!time.swapping && time.elapsed >= lead) {
+          if (ready) swap();
+          else time.elapsed = lead;
+        }
+        if (touring && time.elapsed >= durOf(step)) {
+          say(v.step + 1, LEAD_MS);
+        }
+        const fill = fillRef.current;
+        if (fill && touring) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
       }
-      if (time.elapsed >= durOf(step)) say(v.step + 1);
       const skinT = SKIN_T0 + (time.total - time.lookStart) / 1000;
       clock.set(Math.round(skinT * fps) / fps);
-      const fill = fillRef.current;
-      if (fill) fill.style.transform = `scaleX(${Math.min(1, time.elapsed / durOf(step)).toFixed(4)})`;
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [mod, reduced, paused]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mod, needsClock, touring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const go = (i: number) => {
+    if (!mod) {
+      void loadRedesigns().then((loaded) => {
+        setMod(loaded);
+      });
+    }
     const v = viewRef.current;
     if (i === v.shown.look && v.step === i) return;
+    setTouring(false);
     if (reduced) {
-      readyRef.current.add(STEPS[i].look);
+      readyRef.current.add(STEPS[i]!.look);
       prepare(i);
       setView({ step: i, prevStep: null, shown: { id: v.nextId, look: i, still: STILL_T }, leaving: v.shown, pending: null, nextId: v.nextId + 1 });
       return;
     }
-    setHeld(false);
-    say(i);
+    say(i, QUICK_LEAD_MS);
   };
 
-  const lookAt = (i: number): Look | null => (mod ? (i < 0 ? mod.START : mod.LOOKS[STEPS[i].look]) : null);
+  const toggleTour = () => {
+    if (reduced) return;
+    setTouring((t) => {
+      const next = !t;
+      if (next && viewRef.current.step < 0) say(0, LEAD_MS);
+      return next;
+    });
+  };
+
+  const lookAt = (i: number): Look | null => (mod ? (i < 0 ? mod.START : mod.LOOKS[STEPS[i]!.look] ?? mod.START) : null);
   const live = visible && !reduced;
   const layers = [
-    current.pending && { layer: current.pending, role: "pending" },
-    { layer: current.shown, role: current.leaving ? "enter" : "shown" },
-    current.leaving && { layer: current.leaving, role: "leaving" },
+    view.pending && { layer: view.pending, role: "pending" },
+    { layer: view.shown, role: view.leaving ? "enter" : "shown" },
+    view.leaving && { layer: view.leaving, role: "leaving" },
   ]
     .filter((x): x is { layer: Layer; role: string } => Boolean(x))
     .sort((a, b) => a.layer.id - b.layer.id);
@@ -348,50 +389,72 @@ export function DesignPlayer() {
       className={p.player}
       data-layout={layout}
       style={{ ["--send" as string]: `${SEND_MS}ms`, ["--swap" as string]: `${SWAP_MS}ms` }}
-      data-paused={paused && !reduced ? "1" : "0"}
+      data-paused={!touring && view.step < 0 ? "1" : "0"}
     >
-      <div ref={frameRef} className={p.frame} aria-hidden="true" onClick={() => !reduced && setHeld((h) => !h)}>
+      <div ref={frameRef} className={p.frame} aria-hidden="true">
         {layers.map(({ layer, role }) => {
           const look = lookAt(layer.look);
           const focused = role === "shown" || role === "enter";
           return (
             <div key={layer.id} className={p.look} data-role={role} data-live={live && focused ? "1" : "0"}>
-              {look ? <LookLayer look={look} layout={layout} clock={focused && !reduced ? clock : null} still={layer.still} /> : null}
+              {look ? <LookLayer look={look} layout={layout} clock={focused && needsClock ? clock : null} still={layer.still} /> : null}
             </div>
           );
         })}
         <div className={p.asks}>
-          {current.prevStep !== null ? (
-            <Bubble key={`a${current.prevStep}-out`} text={STEPS[current.prevStep].ask} leaving />
+          {view.prevStep !== null ? (
+            <Bubble key={`a${view.prevStep}-out`} text={STEPS[view.prevStep]!.ask} leaving />
           ) : null}
-          {current.step >= 0 ? (
-            <Bubble key={`a${current.step}`} text={STEPS[current.step].ask} follows={current.prevStep !== null} />
+          {view.step >= 0 ? (
+            <Bubble key={`a${view.step}`} text={STEPS[view.step]!.ask} follows={view.prevStep !== null} />
           ) : null}
         </div>
       </div>
+
       <div className={p.controls}>
-        <div className={p.steps} role="group" aria-label="Redesigns">
-          {STEPS.map((step, i) => (
-            <button
-              key={step.look}
-              type="button"
-              className={p.seg}
-              aria-label={step.ask}
-              aria-current={i === current.step ? "true" : undefined}
-              data-done={current.step >= 0 && i < current.step ? "1" : "0"}
-              onClick={() => go(i)}
-            >
-              {i === current.step && !reduced ? <span ref={fillRef} className={p.fill} /> : null}
-            </button>
-          ))}
-        </div>
-        {reduced ? null : (
-          <button type="button" className={p.pause} onClick={() => setHeld((h) => !h)} aria-pressed={held} aria-label={held ? "Play" : "Pause"}>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              {held ? <path d="M5 3.5v9l7.5-4.5z" /> : <path d="M5 3.5v9M11 3.5v9" />}
-            </svg>
+        <div className={p.picker} role="tablist" aria-label="Stella looks">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view.step === -1}
+            className={p.chip}
+            data-active={view.step === -1 ? "1" : "0"}
+            onClick={resetStandard}
+          >
+            Standard
           </button>
-        )}
+          {STEPS.map((step, i) => {
+            const active = i === view.step;
+            return (
+              <button
+                key={step.look}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={p.chip}
+                data-active={active ? "1" : "0"}
+                onClick={() => go(i)}
+              >
+                <span>{step.label}</span>
+                {active && touring && !reduced ? <span ref={fillRef} className={p.chipFill} aria-hidden="true" /> : null}
+              </button>
+            );
+          })}
+          {reduced ? null : (
+            <button
+              type="button"
+              className={p.tour}
+              onClick={toggleTour}
+              aria-pressed={touring}
+              aria-label={touring ? "Pause look tour" : "Play look tour"}
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                {touring ? <path d="M5 3.5v9M11 3.5v9" /> : <path d="M5 3.5v9l7.5-4.5z" />}
+              </svg>
+              <span>{touring ? "Pause" : "Play tour"}</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

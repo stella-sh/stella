@@ -329,7 +329,7 @@ const FIXTURE_PAYLOADS = (dir: string) => ({
   html: { kind: "canvas-html", filePath: `${dir}/page.html`, title: "page.html", createdAt: Date.now() },
   markdown: { kind: "markdown", filePath: `${dir}/notes.md`, title: "notes.md", createdAt: Date.now() },
 });
-const send = (payload: unknown) => evalHost(`const p=${JSON.stringify(payload)}; for (const w of electron.BrowserWindow.getAllWindows()) w.webContents.send("display:update", p); return 1`);
+const send = (payload: unknown) => evalHost(`const p=${JSON.stringify(payload)}; const ws = electron.BrowserWindow.getAllWindows(); if (typeof events !== "undefined") events.displayUpdate.broadcast(ws, p); else for (const w of ws) w.webContents.send("display:update", p); return 1`);
 const tabTargets = async () => (await elements()).filter((e) => /^topbar-tab-tab-.*-target$/.test(e.key ?? ""));
 
 /** Taps `el`; how long until the first commit after it and the watched mount reach the screen, and until the app settles. */

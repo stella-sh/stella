@@ -1,6 +1,9 @@
 import {
+  AGENT_LOG_APPEND_MAX_RECORDS,
+  AGENT_LOG_LARGE_LIMIT,
   AGENT_LOG_MOVED_REASON,
-  AGENT_LOG_RECORD_MAX_BYTES,
+  agentLogPayloadWithin,
+  agentLogWireBytes,
   type AgentLogCalls,
   type AgentLogRecordDraft,
 } from "@stella/contracts/backend/agent-logs";
@@ -22,7 +25,6 @@ const IMPORTED_SUMMARY_TURN = "agent-log-summary";
 const CLOUD_RECORD_PREFIX = "cloud:";
 
 const APPEND_BATCH_BYTES = 768 * 1024;
-const APPEND_BATCH_RECORDS = 200;
 const IMPORT_MAX_PAGES = 50;
 
 type Bridge = { ctx: DurableObjectState; env: Cloudflare.Env };
@@ -227,11 +229,12 @@ export const writeThreadToAgentLog = async (
   const drafts: AgentLogRecordDraft[] = [];
   for (const message of messages) {
     if (message.role !== "user" && message.role !== "assistant" && message.role !== "toolResult") continue;
-    if (message.payloadJson.length > AGENT_LOG_RECORD_MAX_BYTES) continue;
     drafts.push({
       key: `${CLOUD_RECORD_PREFIX}${turn.turnId}:${generation}:${message.ordinal}`,
       role: message.role,
-      payloadJson: message.payloadJson,
+      // Kept whole up to the large-record cap (without its images); the owner store keeps
+      // one over the inline cap beside the log. Before, a row over the inline cap was skipped.
+      payloadJson: agentLogPayloadWithin(message.payloadJson, message.role, AGENT_LOG_LARGE_LIMIT),
     });
   }
   const started = Date.now();
@@ -247,9 +250,10 @@ export const writeThreadToAgentLog = async (
       batchBytes = 0;
     };
     for (const draft of drafts) {
-      if (batch.length >= APPEND_BATCH_RECORDS || batchBytes + draft.payloadJson.length > APPEND_BATCH_BYTES) await send();
+      const size = agentLogWireBytes(draft.payloadJson);
+      if (batch.length >= AGENT_LOG_APPEND_MAX_RECORDS || (batch.length > 0 && batchBytes + size > APPEND_BATCH_BYTES)) await send();
       batch.push(draft);
-      batchBytes += draft.payloadJson.length;
+      batchBytes += size;
     }
     await send();
     log("info", "agent_log_appended", { threadId: turn.threadId, records: drafts.length, bytes, ms: Date.now() - started });

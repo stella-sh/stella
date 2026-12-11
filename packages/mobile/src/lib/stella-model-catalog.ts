@@ -1,4 +1,4 @@
-import type { ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
+import { reasoningEffortLadder, type ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import { backendOrigin, getJson } from "./http";
 
 export type ReasoningEffort = ReasoningEffortLevel;
@@ -18,6 +18,8 @@ export type StellaCatalogModel = {
   id: string;
   name: string;
   allowedForAudience: boolean;
+  /** The levels the gateway really sends this model at (others go to the nearest); unset when unknown. */
+  reasoningLevels?: ReasoningEffortLevel[];
 };
 
 export type StellaCatalog = {
@@ -43,6 +45,7 @@ type CatalogApiResponse = {
     name?: unknown;
     provider?: unknown;
     allowedForAudience?: unknown;
+    reasoningLevels?: unknown;
   }>;
   defaults?: Array<{ agentType?: unknown }>;
 };
@@ -65,6 +68,7 @@ export async function fetchStellaCatalog(
       id: typeof model.id === "string" ? model.id : "",
       name: typeof model.name === "string" ? model.name : "",
       allowedForAudience: model.allowedForAudience !== false,
+      ...(Array.isArray(model.reasoningLevels) ? { reasoningLevels: reasoningEffortLadder(model.reasoningLevels) } : {}),
     }))
     .filter((model) => model.id && model.name);
   const agentKeys = Array.from(

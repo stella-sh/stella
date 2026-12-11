@@ -7,25 +7,22 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useMemo,
+  useRef,
   useState,
 } from "react";
-import type { LegalDocument } from "@/global/legal/legal-text";
+import type { LegalDocument } from "@stella/contracts/legal-text";
 import { SettingsPanel } from "./SettingsPanel";
 import { SettingsSearch } from "./SettingsSearch";
 import { SettingsBarNav, SettingsRailNav } from "./SettingsNav";
 import { SettingsSearchResults } from "./SettingsSearchResults";
-import { AudioTab } from "./AudioTab";
 import {
   availableSettingsTabs,
   SETTINGS_TAB_KEYS,
   type SettingsTab,
 } from "@/global/settings/settings-tabs";
 import { useViewState } from "@/platform/view-state/view-state";
-import { AccountTab } from "./tabs/AccountTab";
-import { AiTab } from "./tabs/AiTab";
 import { GeneralTab } from "./tabs/GeneralTab";
-import { ShortcutsTab } from "./tabs/ShortcutsTab";
-import { PrivacyTab } from "./tabs/PrivacyTab";
 import type { ScoredSettingsSearchEntry } from "@/global/settings/lib/settings-search-index";
 import { useT } from "@/shared/i18n";
 import {
@@ -33,6 +30,23 @@ import {
   requestSettingsCard,
 } from "./settings-card-targets";
 import { platformCapabilities } from "@/platform/capabilities";
+import { useTopInset } from "../shell/top-inset";
+
+const AccountTab = lazy(() =>
+  import("./tabs/AccountTab").then((module) => ({ default: module.AccountTab })),
+);
+const AiTab = lazy(() =>
+  import("./tabs/AiTab").then((module) => ({ default: module.AiTab })),
+);
+const AudioTab = lazy(() =>
+  import("./AudioTab").then((module) => ({ default: module.AudioTab })),
+);
+const PrivacyTab = lazy(() =>
+  import("./tabs/PrivacyTab").then((module) => ({ default: module.PrivacyTab })),
+);
+const ShortcutsTab = lazy(() =>
+  import("./tabs/ShortcutsTab").then((module) => ({ default: module.ShortcutsTab })),
+);
 
 const SecureValuesCard = lazy(() =>
   import("./tabs/SecureValuesCard").then((module) => ({
@@ -79,6 +93,8 @@ export const SettingsScreen = ({
 
   const deferredQuery = useDeferredValue(searchQuery);
   const isSearching = deferredQuery.trim().length > 0;
+  const isSearchingRef = useRef(isSearching);
+  isSearchingRef.current = isSearching;
 
   const handleTabClick = useCallback(
     (next: SettingsTab) => {
@@ -87,7 +103,7 @@ export const SettingsScreen = ({
       }
       onActiveTabChange?.(next);
     },
-    [activeTabProp, onActiveTabChange],
+    [activeTabProp, onActiveTabChange, setSelectedTab],
   );
 
   const handleResultSelect = useCallback(
@@ -99,6 +115,10 @@ export const SettingsScreen = ({
     [handleTabClick],
   );
 
+  const handleClearSearch = useCallback(() => {
+    setSearchQuery("");
+  }, []);
+
   useEffect(() => clearPendingSettingsCard, []);
 
   const [narrow, setNarrow] = useState(embedded);
@@ -109,39 +129,40 @@ export const SettingsScreen = ({
     [embedded],
   );
 
-  const tabs = availableSettingsTabs(platformCapabilities.website);
+  const tabs = useMemo(
+    () => availableSettingsTabs(platformCapabilities.website),
+    [],
+  );
   const handleNavSelect = useCallback(
     (tab: SettingsTab) => {
-      if (isSearching) setSearchQuery("");
+      if (isSearchingRef.current) setSearchQuery("");
       clearPendingSettingsCard();
       handleTabClick(tab);
     },
-    [handleTabClick, isSearching],
+    [handleTabClick],
   );
-  const navProps = {
-    tabs,
-    activeTab: isSearching ? null : activeTab,
-    onSelect: handleNavSelect,
-    label: t("settings.title"),
-  };
+  const navActiveTab = isSearching ? null : activeTab;
+  const titleLabel = t("settings.title");
 
+  const inset = useTopInset();
+  const nav = narrow ? s.settingsLayoutBar_settingsNav : s.settingsLayoutRail_settingsNav;
   const Layout = narrow ? "col" : "row";
   return (
     <>
       <col {...s.settingsScreen} onLayout={measure}>
         <SettingsScreenScope.Provider value={true}>
         <Layout {...s.settingsLayout}>
-          <col {...(narrow ? s.settingsLayoutBar_settingsNav : s.settingsLayoutRail_settingsNav)}>
+          <col {...nav} pt={(nav.pt ?? 0) + inset}>
             <SettingsSearch value={searchQuery} onChange={setSearchQuery} />
             {narrow ? (
-              <SettingsBarNav {...navProps} />
+              <SettingsBarNav tabs={tabs} activeTab={navActiveTab} onSelect={handleNavSelect} label={titleLabel} />
             ) : (
-              <SettingsRailNav {...navProps} />
+              <SettingsRailNav tabs={tabs} activeTab={navActiveTab} onSelect={handleNavSelect} label={titleLabel} />
             )}
           </col>
-          <SettingsPanel narrow={narrow} scrollResetKey={isSearching ? "search" : activeTab}>
+          <SettingsPanel narrow={narrow} topInset={narrow ? 0 : inset} scrollResetKey={isSearching ? "search" : activeTab}>
             {isSearching ? (
-              <SettingsSearchResults query={deferredQuery} onSelect={handleResultSelect} onClear={() => setSearchQuery("")} />
+              <SettingsSearchResults query={deferredQuery} onSelect={handleResultSelect} onClear={handleClearSearch} />
             ) : (
               <col id={`settings-tabpanel-${activeTab}`} role="tabpanel" enter="none" exit="none">
                 <SettingsTabContent activeTab={activeTab} onSignOut={onSignOut} onOpenLegal={setActiveLegalDoc} />
@@ -151,11 +172,13 @@ export const SettingsScreen = ({
         </Layout>
         </SettingsScreenScope.Provider>
       </col>
-      <Suspense fallback={null}>
-        <LegalDialog document={activeLegalDoc} onOpenChange={(open) => {
-            if (!open) setActiveLegalDoc(null);
-          }} />
-      </Suspense>
+      {activeLegalDoc ? (
+        <Suspense fallback={null}>
+          <LegalDialog document={activeLegalDoc} onOpenChange={(open) => {
+              if (!open) setActiveLegalDoc(null);
+            }} />
+        </Suspense>
+      ) : null}
     </>
   );
 };
@@ -176,24 +199,26 @@ function SettingsTabContent({
     <col {...s.settingsPanelContent}>
       {activeTab === "general" ? (
         <GeneralTab />
-      ) : activeTab === "shortcuts" && platformCapabilities.shortcuts ? (
-        <ShortcutsTab />
-      ) : activeTab === "ai" ? (
-        <AiTab />
-      ) : activeTab === "account" ? (
-        <AccountTab onSignOut={onSignOut} onOpenLegal={onOpenLegal} />
-      ) : activeTab === "audio" ? (
-        <AudioTab />
-      ) : activeTab === "privacy" ? (
-        <PrivacyTab />
-      ) : activeTab === "savedValues" && platformCapabilities.nativeSettings ? (
-        <TabColumn>
-          <Suspense fallback={null}>
-            <SecureValuesCard />
-          </Suspense>
-        </TabColumn>
       ) : (
-        <GeneralTab />
+        <Suspense fallback={null}>
+          {activeTab === "shortcuts" && platformCapabilities.shortcuts ? (
+            <ShortcutsTab />
+          ) : activeTab === "ai" ? (
+            <AiTab />
+          ) : activeTab === "account" ? (
+            <AccountTab onSignOut={onSignOut} onOpenLegal={onOpenLegal} />
+          ) : activeTab === "audio" ? (
+            <AudioTab />
+          ) : activeTab === "privacy" ? (
+            <PrivacyTab />
+          ) : activeTab === "savedValues" && platformCapabilities.nativeSettings ? (
+            <TabColumn>
+              <SecureValuesCard />
+            </TabColumn>
+          ) : (
+            <GeneralTab />
+          )}
+        </Suspense>
       )}
     </col>
   );

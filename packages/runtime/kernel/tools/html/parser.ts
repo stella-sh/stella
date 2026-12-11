@@ -344,14 +344,23 @@ const NO_FORMATTING_RECONSTRUCTION = new Set([
 ]);
 
 const MAX_OPEN_ELEMENTS = 512;
+const LI_TAG_SET = setOf("li");
+const DD_DT_TAG_SET = setOf("dd", "dt");
 
-const TAG_NAME = /[^\t\n\f\r />]*/y;
-const END_TAG_NAME = /[A-Za-z][^\t\n\f\r />]*/y;
-const TAG_SPACE = /[\t\n\f\r /]*/y;
-const ATTRIBUTE =
-  /([^\t\n\f\r />][^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"([^"]*)"|'([^']*)'|([^\t\n\f\r >]*)))?/y;
 const WHITESPACE_ONLY = /^[\t\n\f\r ]*$/;
 const RAW_TEXT_END = new Map<string, RegExp>();
+
+const isTagSpaceOrSlash = (code: number): boolean =>
+  code === 32 || code === 9 || code === 10 || code === 12 || code === 13 || code === 47;
+
+const isTagSpace = (code: number): boolean =>
+  code === 32 || code === 9 || code === 10 || code === 12 || code === 13;
+
+const isTagNameEnd = (code: number): boolean =>
+  code === 62 || isTagSpaceOrSlash(code);
+
+const isAsciiAlpha = (code: number): boolean =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
 
 const rawTextEnd = (tag: string): RegExp => {
   let pattern = RAW_TEXT_END.get(tag);
@@ -380,7 +389,16 @@ const EMPTY_ATTRIBUTES: ReadonlyMap<string, string> = new Map();
 const appendText = (parent: HtmlElement, value: string, before?: HtmlNode) => {
   if (!value) return;
   const children = parent.children;
-  const index = before ? children.indexOf(before) : children.length;
+  if (before === undefined) {
+    const previous = children[children.length - 1];
+    if (previous?.type === "text") {
+      previous.value += value;
+      return;
+    }
+    children.push({ type: "text", value });
+    return;
+  }
+  const index = children.indexOf(before);
   const previous = children[index - 1];
   if (previous?.type === "text") {
     previous.value += value;
@@ -575,7 +593,7 @@ export const parseHtml = (input: string): HtmlElement => {
   };
 
   function reconstructFormatting() {
-    if (stack.length >= MAX_OPEN_ELEMENTS) return;
+    if (activeFormatting.length === 0 || stack.length >= MAX_OPEN_ELEMENTS) return;
     const last = activeFormatting.length - 1;
     const newest = activeFormatting[last];
     if (!newest || stack.includes(newest)) return;
@@ -774,10 +792,10 @@ export const parseHtml = (input: string): HtmlElement => {
     if (HEADINGS.has(tag)) {
       if (HEADINGS.has(current().tag)) stack.pop();
     } else if (tag === "li") {
-      closeListItem(setOf("li"));
+      closeListItem(LI_TAG_SET);
       closeParagraph();
     } else if (tag === "dd" || tag === "dt") {
-      closeListItem(setOf("dd", "dt"));
+      closeListItem(DD_DT_TAG_SET);
       closeParagraph();
     } else if (tag === "a") {
       const entryIndex = activeFormattingIndex("a");
@@ -875,28 +893,80 @@ export const parseHtml = (input: string): HtmlElement => {
 
   const readAttributes = (
     start: number,
-  ): { end: number; attributes: Map<string, string>; selfClosing: boolean } | null => {
-    const attributes = new Map<string, string>();
+    collect: boolean,
+  ): { end: number; attributes: ReadonlyMap<string, string>; selfClosing: boolean } | null => {
     let position = start;
+    if (position < length && html.charCodeAt(position) === 62) {
+      return { end: position + 1, attributes: EMPTY_ATTRIBUTES, selfClosing: false };
+    }
+    let attributes: Map<string, string> | null = null;
     let selfClosing = false;
     for (;;) {
-      TAG_SPACE.lastIndex = position;
-      TAG_SPACE.exec(html);
-      const spaceEnd = TAG_SPACE.lastIndex;
-      selfClosing = spaceEnd > position && html.charCodeAt(spaceEnd - 1) === 47;
-      position = spaceEnd;
+      const spaceStart = position;
+      while (position < length && isTagSpaceOrSlash(html.charCodeAt(position))) {
+        position += 1;
+      }
+      selfClosing = position > spaceStart && html.charCodeAt(position - 1) === 47;
       if (position >= length) return null;
       if (html.charCodeAt(position) === 62) {
-        return { end: position + 1, attributes, selfClosing };
+        return { end: position + 1, attributes: attributes ?? EMPTY_ATTRIBUTES, selfClosing };
       }
-      ATTRIBUTE.lastIndex = position;
-      const match = ATTRIBUTE.exec(html);
-      if (!match) return null;
-      position = ATTRIBUTE.lastIndex;
-      const name = match[1]!.toLowerCase();
-      if (!attributes.has(name)) {
-        const value = match[2] ?? match[3] ?? match[4] ?? "";
-        attributes.set(name, decodeCharacterReferences(value, true));
+      const nameStart = position;
+      let hasUpper = false;
+      let code = html.charCodeAt(position);
+      if (isTagNameEnd(code)) return null;
+      if (code >= 65 && code <= 90) hasUpper = true;
+      position += 1;
+      while (position < length) {
+        code = html.charCodeAt(position);
+        if (code === 61 || isTagNameEnd(code)) break;
+        if (code >= 65 && code <= 90) hasUpper = true;
+        position += 1;
+      }
+      const nameEnd = position;
+      let valStart = -1;
+      let valEnd = -1;
+      let probe = position;
+      while (probe < length && isTagSpace(html.charCodeAt(probe))) {
+        probe += 1;
+      }
+      if (probe < length && html.charCodeAt(probe) === 61) {
+        probe += 1;
+        while (probe < length && isTagSpace(html.charCodeAt(probe))) {
+          probe += 1;
+        }
+        const quoteCode = probe < length ? html.charCodeAt(probe) : 0;
+        if (quoteCode === 34 || quoteCode === 39) {
+          const closeQuote = html.indexOf(quoteCode === 34 ? '"' : "'", probe + 1);
+          if (closeQuote !== -1) {
+            valStart = probe + 1;
+            valEnd = closeQuote;
+            position = closeQuote + 1;
+          } else {
+            valStart = probe;
+            while (probe < length && html.charCodeAt(probe) !== 62 && !isTagSpace(html.charCodeAt(probe))) {
+              probe += 1;
+            }
+            valEnd = probe;
+            position = probe;
+          }
+        } else {
+          valStart = probe;
+          while (probe < length && html.charCodeAt(probe) !== 62 && !isTagSpace(html.charCodeAt(probe))) {
+            probe += 1;
+          }
+          valEnd = probe;
+          position = probe;
+        }
+      }
+      if (collect) {
+        if (!attributes) attributes = new Map<string, string>();
+        const rawName = html.slice(nameStart, nameEnd);
+        const name = hasUpper ? rawName.toLowerCase() : rawName;
+        if (!attributes.has(name)) {
+          const rawVal = valStart === -1 ? "" : html.slice(valStart, valEnd);
+          attributes.set(name, rawVal ? decodeCharacterReferences(rawVal, true) : "");
+        }
       }
     }
   };
@@ -938,30 +1008,48 @@ export const parseHtml = (input: string): HtmlElement => {
       continue;
     }
     if (next === 47) {
-      END_TAG_NAME.lastIndex = open + 2;
-      const nameMatch = END_TAG_NAME.exec(html);
-      if (!nameMatch) {
-        if (html.charCodeAt(open + 2) === 62) position = open + 3;
-        else if (open + 2 >= length) {
+      const nameStart = open + 2;
+      const firstCode = nameStart < length ? html.charCodeAt(nameStart) : 0;
+      if (!isAsciiAlpha(firstCode)) {
+        if (firstCode === 62) position = open + 3;
+        else if (nameStart >= length) {
           insertCharacters("</");
           position = length;
         } else {
-          const end = html.indexOf(">", open + 2);
+          const end = html.indexOf(">", nameStart);
           position = end === -1 ? length : end + 1;
         }
         continue;
       }
-      const tag = readAttributes(END_TAG_NAME.lastIndex);
+      let nameEnd = nameStart + 1;
+      let hasUpper = firstCode >= 65 && firstCode <= 90;
+      while (nameEnd < length) {
+        const code = html.charCodeAt(nameEnd);
+        if (isTagNameEnd(code)) break;
+        if (code >= 65 && code <= 90) hasUpper = true;
+        nameEnd += 1;
+      }
+      const tag = readAttributes(nameEnd, false);
       if (!tag) break;
       position = tag.end;
       skipNewline = false;
-      endTag(nameMatch[0].toLowerCase());
+      const rawName = html.slice(nameStart, nameEnd);
+      endTag(hasUpper ? rawName.toLowerCase() : rawName);
       continue;
     }
-    if ((next >= 65 && next <= 90) || (next >= 97 && next <= 122)) {
-      TAG_NAME.lastIndex = open + 1;
-      const name = TAG_NAME.exec(html)![0].toLowerCase();
-      const tag = readAttributes(TAG_NAME.lastIndex);
+    if (isAsciiAlpha(next)) {
+      const nameStart = open + 1;
+      let nameEnd = nameStart + 1;
+      let hasUpper = next >= 65 && next <= 90;
+      while (nameEnd < length) {
+        const code = html.charCodeAt(nameEnd);
+        if (isTagNameEnd(code)) break;
+        if (code >= 65 && code <= 90) hasUpper = true;
+        nameEnd += 1;
+      }
+      const rawName = html.slice(nameStart, nameEnd);
+      const name = hasUpper ? rawName.toLowerCase() : rawName;
+      const tag = readAttributes(nameEnd, true);
       if (!tag) break;
       position = tag.end;
       skipNewline = false;

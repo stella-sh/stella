@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Svg, { G, Image as SvgImage, Path, Text as SvgText } from "react-native-svg";
+import { isContainedSource } from "@stella/views/call-policy";
 import { decodeCanvasCommands } from "@stella/views/canvas";
 import type { Colors } from "../theme/colors";
 import { fonts } from "../theme/fonts";
@@ -213,7 +214,7 @@ function build(commands: unknown[], paint: Paint, colors: Colors) {
   return { items, background };
 }
 
-export function ViewCanvas({ p, colors, paint, onPointer }: { p: Record<string, unknown>; colors: Colors; paint: Paint; onPointer?: (v: unknown) => void }) {
+export function ViewCanvas({ p, colors, paint, onPointer, sealed = false }: { p: Record<string, unknown>; colors: Colors; paint: Paint; onPointer?: (v: unknown) => void; /** An inline view's: only images it carries (data: URIs). */ sealed?: boolean }) {
   const w = typeof p.width === "number" && p.width > 0 ? p.width : 300;
   const h = typeof p.height === "number" && p.height > 0 ? p.height : 150;
   const [shown, setShown] = useState(w);
@@ -242,6 +243,7 @@ export function ViewCanvas({ p, colors, paint, onPointer }: { p: Record<string, 
         const matrix = item.matrix;
         const transform = isIdentity(matrix) ? undefined : `matrix(${matrix.join(" ")})`;
         if (item.kind === "image") {
+          if (sealed && !isContainedSource(item.src)) return null;
           return (
             <G key={i} transform={transform}>
               <SvgImage href={{ uri: item.src }} x={item.x} y={item.y} width={item.w} height={item.h} preserveAspectRatio="xMidYMid slice" opacity={item.opacity} />

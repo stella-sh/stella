@@ -143,12 +143,20 @@ const probeSocketAlive = (socketPath: string): Promise<boolean> =>
     socket.once("error", () => finish(false));
   });
 
+/** Another process already serves this worker's socket (or named pipe). */
+export class RuntimeSocketInUseError extends Error {
+  constructor(readonly socketPath: string, options?: { cause?: unknown }) {
+    super(`Runtime socket is already in use: ${socketPath}`, options);
+    this.name = "RuntimeSocketInUseError";
+  }
+}
+
 const removeIfStaleSocket = async (socketPath: string) => {
   const usesFilesystem = runtimeIpcPathUsesFilesystem(socketPath);
   if (usesFilesystem && !existsSync(socketPath)) return;
   const liveSocket = await probeSocketAlive(socketPath);
   if (liveSocket) {
-    throw new Error(`Runtime socket is already in use: ${socketPath}`);
+    throw new RuntimeSocketInUseError(socketPath);
   }
   if (usesFilesystem) {
     await fsPromises.unlink(socketPath).catch(() => undefined);
@@ -284,9 +292,12 @@ const startIpcSocketTransport = async (
   });
 
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
+    const onListenError = (error: NodeJS.ErrnoException) => {
+      reject(error.code === "EADDRINUSE" ? new RuntimeSocketInUseError(socketPath, { cause: error }) : error);
+    };
+    server.once("error", onListenError);
     server.listen(socketPath, () => {
-      server.removeListener("error", reject);
+      server.removeListener("error", onListenError);
       resolve();
     });
   });

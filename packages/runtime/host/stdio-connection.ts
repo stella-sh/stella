@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { attachJsonRpcPeerToStreams } from "@stella/contracts/protocol/jsonl";
-import { resolveBunBinaryPath } from "./lifecycle.js";
+import { resolveBunBinaryPath } from "./lifecycle/spawn.js";
 import type { WorkerConnection } from "./worker-lifecycle.js";
 
 export type StdioWorkerConnectionFactoryOptions = {

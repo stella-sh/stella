@@ -122,30 +122,38 @@ const readRoster = (db: OwnerDbReader): SavedValuesRosterEntry[] =>
 const DECIDED_JOIN_VISIBLE_MS = 5 * 60_000;
 const MAX_OPEN_JOINS = 8;
 
-const readJoins = (db: OwnerDbReader, now: number): SavedValuesJoin[] =>
-  db
-    .all<{ data: string; expires_at: number }>("SELECT data, expires_at FROM saved_value_joins ORDER BY join_id")
-    .flatMap((row) => {
-      try {
-        const join = JSON.parse(row.data) as SavedValuesJoin;
-        return row.expires_at > now ? [join] : [];
-      } catch {
-        return [];
-      }
-    });
+const readJoins = (db: OwnerDbReader, nowOf: () => number): SavedValuesJoin[] => {
+  const rows = db.all<{ data: string; expires_at: number }>(
+    "SELECT data, expires_at FROM saved_value_joins ORDER BY join_id",
+  );
+  if (rows.length === 0) return [];
+  const now = nowOf();
+  return rows.flatMap((row) => {
+    try {
+      const join = JSON.parse(row.data) as SavedValuesJoin;
+      return row.expires_at > now ? [join] : [];
+    } catch {
+      return [];
+    }
+  });
+};
 
-const readState = (db: OwnerDbReader, now: number): SavedValuesState => ({
-  roster: readRoster(db),
-  joins: readJoins(db, now),
-  devices: db
-    .all<DeviceRow>("SELECT * FROM saved_value_devices ORDER BY device_id")
-    .map(deviceOf),
-  records: db
+const readState = (db: OwnerDbReader, nowOf: () => number): SavedValuesState => {
+  const records = db
     .all<RecordRow>(
       "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig FROM saved_value_records ORDER BY id",
     )
-    .map(headOf),
-});
+    .map(headOf);
+  db.memory?.set(RECORD_COUNT_CACHE_KEY, records.length);
+  return {
+    roster: readRoster(db),
+    joins: readJoins(db, nowOf),
+    devices: db
+      .all<DeviceRow>("SELECT * FROM saved_value_devices ORDER BY device_id")
+      .map(deviceOf),
+    records,
+  };
+};
 
 const isSeal = (value: unknown): value is SavedValueSeal => {
   if (!value || typeof value !== "object") return false;
@@ -224,6 +232,7 @@ const putDevice = (
       "DELETE FROM saved_value_devices WHERE device_id = (SELECT device_id FROM saved_value_devices ORDER BY updated_at LIMIT 1)",
     );
   }
+  const name = args.name?.slice(0, 120) ?? null;
   ctx.db.run(
     `INSERT INTO saved_value_devices (device_id, kind, public_key, name, updated_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (device_id) DO UPDATE SET kind = excluded.kind, public_key = excluded.public_key,
@@ -231,10 +240,26 @@ const putDevice = (
     args.deviceId,
     args.kind,
     args.publicKey,
-    args.name?.slice(0, 120) ?? null,
+    name,
     ctx.now,
   );
-  return deviceOf(ctx.db.one<DeviceRow>("SELECT * FROM saved_value_devices WHERE device_id = ?", args.deviceId)!);
+  return {
+    deviceId: args.deviceId,
+    kind: args.kind,
+    publicKey: args.publicKey,
+    ...(name ? { name } : {}),
+    updatedAt: ctx.now,
+  };
+};
+
+const RECORD_COUNT_CACHE_KEY = "savedValues.recordCount";
+
+const readRecordCount = (db: OwnerContext["db"]): number => {
+  const cached = db.memory?.get(RECORD_COUNT_CACHE_KEY);
+  if (typeof cached === "number") return cached;
+  const count = db.one<{ n: number }>("SELECT COUNT(*) AS n FROM saved_value_records")?.n ?? 0;
+  db.memory?.set(RECORD_COUNT_CACHE_KEY, count);
+  return count;
 };
 
 const putRecord = (
@@ -254,7 +279,10 @@ const putRecord = (
   }
   const sealed = args.deleted ? null : parseSealed(args.sealed);
   const recipients = sealed ? Object.keys(sealed).sort() : [];
-  const current = ctx.db.one<RecordRow>("SELECT * FROM saved_value_records WHERE id = ?", args.id);
+  const current = ctx.db.one<RecordRow>(
+    "SELECT id, updated_at, updated_by, deleted, recipients, NULL AS sealed, delete_sig FROM saved_value_records WHERE id = ?",
+    args.id,
+  );
   if (current) {
     const held = headOf(current);
     const newer = args.updatedAt > current.updated_at;
@@ -266,11 +294,11 @@ const putRecord = (
       recipients.length > held.recipients.length;
     if (!newer && !widened) return { accepted: false, head: held };
   } else {
-    const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM saved_value_records");
-    if ((count?.n ?? 0) >= SAVED_VALUES_MAX_RECORDS) {
+    if (readRecordCount(ctx.db) >= SAVED_VALUES_MAX_RECORDS) {
       throw new RpcError("CONFLICT", `At most ${SAVED_VALUES_MAX_RECORDS} saved values sync.`, { retryable: false });
     }
   }
+  const deleteSig = args.deleted ? args.deleteSig ?? null : null;
   ctx.db.run(
     `INSERT INTO saved_value_records (id, updated_at, updated_by, deleted, recipients, sealed, delete_sig) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at, updated_by = excluded.updated_by,
@@ -282,23 +310,50 @@ const putRecord = (
     args.deleted ? 1 : 0,
     JSON.stringify(recipients),
     sealed ? JSON.stringify(sealed) : null,
-    args.deleted ? args.deleteSig ?? null : null,
+    deleteSig,
   );
-  return { accepted: true, head: headOf(ctx.db.one<RecordRow>("SELECT * FROM saved_value_records WHERE id = ?", args.id)!) };
+  if (!current && ctx.db.memory) {
+    const cached = ctx.db.memory.get(RECORD_COUNT_CACHE_KEY);
+    if (typeof cached === "number") ctx.db.memory.set(RECORD_COUNT_CACHE_KEY, cached + 1);
+  }
+  return {
+    accepted: true,
+    head: {
+      id: args.id,
+      updatedAt: args.updatedAt,
+      updatedBy: args.updatedBy,
+      ...(args.deleted ? { deleted: true as const } : {}),
+      ...(args.deleted && deleteSig ? { deleteSig } : {}),
+      recipients,
+    },
+  };
 };
 
-const getRecords = (ctx: OwnerContext, ids: readonly string[]): SavedValueRecord[] =>
-  ids.flatMap((id) => {
-    const row = ctx.db.one<RecordRow>("SELECT * FROM saved_value_records WHERE id = ?", id);
-    if (!row) return [];
-    let sealed: Record<string, SavedValueSeal> | undefined;
-    try {
-      sealed = row.sealed ? (JSON.parse(row.sealed) as Record<string, SavedValueSeal>) : undefined;
-    } catch {
-      sealed = undefined;
+// Indexed PK point lookups read 1 row per id (avoiding SQLite's ephemeral IN-list B-tree doubling rowsRead);
+// deduplicate repeated ids in JS.
+const getRecords = (ctx: OwnerContext, ids: readonly string[]): SavedValueRecord[] => {
+  if (ids.length === 0) return [];
+  const cache = new Map<string, SavedValueRecord | null>();
+  return ids.flatMap((id) => {
+    let record = cache.get(id);
+    if (record === undefined) {
+      const row = ctx.db.one<RecordRow>("SELECT * FROM saved_value_records WHERE id = ?", id);
+      if (!row) {
+        cache.set(id, null);
+        return [];
+      }
+      let sealed: Record<string, SavedValueSeal> | undefined;
+      try {
+        sealed = row.sealed ? (JSON.parse(row.sealed) as Record<string, SavedValueSeal>) : undefined;
+      } catch {
+        sealed = undefined;
+      }
+      record = { ...headOf(row), ...(sealed ? { sealed } : {}) };
+      cache.set(id, record);
     }
-    return [{ ...headOf(row), ...(sealed ? { sealed } : {}) }];
+    return record ? [record] : [];
   });
+};
 
 const parseEntry = (value: unknown): SavedValuesRosterEntry => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -398,13 +453,16 @@ const joinStart = (
   ) {
     throw new RpcError("BAD_REQUEST", "A request to join needs the device's keys and a commitment.");
   }
-  for (const join of readJoins(ctx.db, ctx.now)) {
+  const liveJoins = readJoins(ctx.db, () => ctx.now);
+  let openCount = 0;
+  for (const join of liveJoins) {
     if (join.device.deviceId === device.deviceId) {
       ctx.db.run("DELETE FROM saved_value_joins WHERE join_id = ?", join.joinId);
+    } else if (join.state === "open") {
+      openCount += 1;
     }
   }
-  const open = readJoins(ctx.db, ctx.now).filter((join) => join.state === "open");
-  if (open.length >= MAX_OPEN_JOINS) {
+  if (openCount >= MAX_OPEN_JOINS) {
     throw new RpcError("RATE_LIMITED", "Too many devices are waiting to be added.");
   }
   return saveJoin(ctx, {
@@ -515,7 +573,9 @@ export const savedValuesDomain = {
   views: {
     "savedValues.state": {
       parse: object({}),
-      read: (ctx) => readState(ctx.db, ctx.now),
+      clock: true,
+      tables: ["saved_value_roster", "saved_value_joins", "saved_value_devices", "saved_value_records"],
+      read: (ctx) => readState(ctx.db, () => ctx.now),
     },
   },
   calls: {
@@ -625,6 +685,7 @@ export const savedValuesDomain = {
     ctx.db.run("DELETE FROM saved_value_devices");
     ctx.db.run("DELETE FROM saved_value_roster");
     ctx.db.run("DELETE FROM saved_value_joins");
+    ctx.db.memory?.delete(RECORD_COUNT_CACHE_KEY);
     return { pending: false };
   },
 } satisfies OwnerDomain;

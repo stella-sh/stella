@@ -30,8 +30,9 @@ if (screen) {
   };
 }
 
-const events = [];
-const off = stella.on("inputhook", (ev) => events.push({ type: ev.type, rawcode: ev.rawcode, x: ev.x, y: ev.y }));
+// Not `events`: /eval already passes that name in (the service→UI events).
+const hookEvents = [];
+const off = stella.on("inputhook", (ev) => hookEvents.push({ type: ev.type, rawcode: ev.rawcode, x: ev.x, y: ev.y }));
 try {
   result.hookStart = await e.inputHook.start();
   await new Promise((r) => setTimeout(r, 300));
@@ -84,7 +85,7 @@ public static class U {
   off();
 }
 const counts = {};
-for (const ev of events) counts[ev.type] = (counts[ev.type] ?? 0) + 1;
+for (const ev of hookEvents) counts[ev.type] = (counts[ev.type] ?? 0) + 1;
 result.hookEvents = counts;
-result.hookSample = events.filter((ev) => ev.type !== "mousemove").slice(0, 12).concat(events.filter((ev) => ev.type === "mousemove").slice(0, 3));
+result.hookSample = hookEvents.filter((ev) => ev.type !== "mousemove").slice(0, 12).concat(hookEvents.filter((ev) => ev.type === "mousemove").slice(0, 3));
 return result;

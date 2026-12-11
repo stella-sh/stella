@@ -1,0 +1,77 @@
+// The skills Stella ships, as every cloud agent has them: this worker release's own versions of
+// packages/home-seed/skills (but the desktop-only ones), as a desktop release seeds its own into
+// ~/.stella/skills. They come first in every cloud skill catalog and replace a mirrored copy of the
+// same skill from the user's computers, which may be an older release's. The user's own skills
+// still come from their computers.
+import { BUNDLED_SKILL_FILES } from "./bundled-skill-texts.js";
+import { sha256Hex } from "./hash.js";
+import type { CloudSkillCatalogEntry } from "./cloud-home-store.js";
+
+const BUILTIN_PREFIX = "builtin-";
+const encoder = new TextEncoder();
+
+/** The slugs of the skills Stella ships to cloud agents. */
+export const BUILTIN_SKILL_SLUGS: ReadonlySet<string> = new Set(Object.keys(BUNDLED_SKILL_FILES));
+
+const contentTypeOf = (path: string): string =>
+  path.endsWith(".md")
+    ? "text/markdown"
+    : path.endsWith(".svg")
+      ? "image/svg+xml"
+      : path.endsWith(".js")
+        ? "text/javascript"
+        : path.endsWith(".py")
+          ? "text/x-python"
+          : "text/plain";
+
+let built: Promise<readonly CloudSkillCatalogEntry[]> | undefined;
+
+/** Every skill Stella ships to cloud agents, as catalog entries (built once per isolate). */
+export const builtinSkills = (): Promise<readonly CloudSkillCatalogEntry[]> =>
+  (built ??= (async () => {
+    const entries: CloudSkillCatalogEntry[] = [];
+    for (const [slug, files] of Object.entries(BUNDLED_SKILL_FILES).sort(([a], [b]) => a.localeCompare(b))) {
+      const skill = files["SKILL.md"];
+      if (!skill) continue;
+      const described = await Promise.all(
+        Object.entries(files)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(async ([path, text]) => ({
+            path,
+            r2Key: `builtin:${slug}/${path}`,
+            sha256: await sha256Hex(text),
+            sizeBytes: encoder.encode(text).byteLength,
+            contentType: contentTypeOf(path),
+          })),
+      );
+      const tree = await sha256Hex(described.map((file) => `${file.path}\0${file.sha256}`).join("\n"));
+      entries.push({
+        skillId: `${BUILTIN_PREFIX}${slug}`,
+        slug,
+        name: skill.match(/^name:\s*(.+)$/mu)?.[1]?.trim() || slug,
+        description: skill.match(/^description:\s*(.+)$/mu)?.[1]?.trim() ?? slug,
+        source: "bundled",
+        availability: "both",
+        revision: 1,
+        versionId: tree,
+        manifestSha256: tree,
+        treeSha256: tree,
+        fileCount: described.length,
+        totalSizeBytes: described.reduce((sum, file) => sum + file.sizeBytes, 0),
+        updatedAt: 0,
+        files: described,
+      });
+    }
+    return Object.freeze(entries);
+  })());
+
+/** One version stamp for the whole set, so caches keyed on it renew with each release. */
+export const builtinSkillsVersion = async (): Promise<string> =>
+  await sha256Hex((await builtinSkills()).map((entry) => `${entry.slug}\0${entry.versionId}`).join("\n"));
+
+/** A file of a shipped skill (`skillId` from its catalog entry), or null for any other skill. */
+export const builtinSkillFile = (skillId: string, path: string): Uint8Array | null => {
+  if (!skillId.startsWith(BUILTIN_PREFIX)) return null;
+  const text = BUNDLED_SKILL_FILES[skillId.slice(BUILTIN_PREFIX.length)]?.[path];
+  return text === undefined ? null : encoder.encode(text);
+};

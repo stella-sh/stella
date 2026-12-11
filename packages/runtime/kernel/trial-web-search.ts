@@ -7,6 +7,7 @@ import type { WebSearchResult } from "@stella/contracts/backend/search";
 import { normalizeStellaSiteUrl } from "@stella/contracts/stella-api";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
 import { deviceKeyProofForSigner } from "./gateway-session.js";
+import { trialMachineId } from "./trial-machine.js";
 
 const SEARCH_TIMEOUT_MS = 100_000;
 
@@ -41,6 +42,7 @@ export const trialWebSearch = async (args: {
 }): Promise<WebSearchResult> => {
   const fetchImpl = args.fetchImpl ?? fetch;
   const url = `${normalizeStellaSiteUrl(args.backendUrl)}${ANON_TRIAL_SEARCH_PATH}`;
+  const machine = await trialMachineId();
   const send = async (now: number) => {
     const body: AnonTrialSearchRequest = {
       deviceKey: await deviceKeyProofForSigner({
@@ -49,6 +51,7 @@ export const trialWebSearch = async (args: {
         gatewayOrigin: new URL(url).origin,
         now,
       }),
+      ...(machine ? { machine } : {}),
       query: args.query,
       ...(args.category ? { category: args.category } : {}),
     };

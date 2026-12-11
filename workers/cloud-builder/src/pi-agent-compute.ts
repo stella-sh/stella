@@ -1,6 +1,9 @@
 import { builderServiceSecret } from "./secret-rotation.js";
+import { CODE_WAKE_PATH, type AgentBackgroundWork } from "@stella/executor-cloud/code-wake-protocol";
+import { issueCodeWakeCapability } from "./code-wake-capability.js";
 import type { SerializedAgentToolResult } from "@stella/executor-cloud/attached-tool-protocol";
 import {
+  ATTACHED_TOOL_MAX_LINKED_PATHS,
   ATTACHED_TOOL_PROTOCOL_VERSION,
   attachedToolFingerprint,
   attachedToolPathsForDirectory,
@@ -20,7 +23,15 @@ import {
   type AgentContainerPressure,
 } from "./agent-container.js";
 import { executorSessionEnvironment } from "./executor-session-env.js";
-import { normalizeToolWorkspaceRoot, turnBrokerCredentialsPath } from "./build-session/shared/keys.js";
+import { CloudHomeStore, gateHomeControl } from "./cloud-home-store.js";
+import {
+  materializeCloudSkillSnapshot,
+  materializedCloudSkillCatalogFor,
+  mirrorCloudSkillsIntoHome,
+  skillsCatalogDigest,
+} from "./cloud-skill-materializer.js";
+import { slackSkillCatalog } from "./slack/workspace.js";
+import { turnBrokerCredentialsPath } from "./build-session/shared/keys.js";
 import type { ExecutionSession, SandboxHandle } from "./sandbox-client.js";
 import {
   issueTurnBrokerCredential,
@@ -35,15 +46,17 @@ import { egressForConversation, prepareSlackEnvironment, slackEnvironmentsEnable
 import { isSlackConversationId } from "./slack/conversation-id.js";
 import { conversationWorldName } from "./slack/scope.js";
 import { startTurnExecution } from "./turn-cancellation.js";
-import { initialInstanceSize, type InstanceSize } from "./instance-size.js";
+import type { InstanceSize } from "./instance-size.js";
 import { issueWorldCapability } from "./world-capability.js";
-import { agentSandboxId, WORLD_ROOT, worldName } from "./workspace.js";
+import { agentSandboxId, turnSaveKey, WORLD_ROOT, worldName } from "./workspace.js";
+import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
+import { DRIVE_VIEW_MOUNTED_SCRIPT } from "./sandbox-drive-view.js";
 
 export type PiComputeEnv = Pick<
   Cloudflare.Env,
   "OWNER_GATES" | "WORLDS" | "BUILDER_SERVICE_SECRET"
 > &
-  Partial<Pick<Cloudflare.Env, "Sandbox" | "SANDBOX_IDLE_TIMEOUT_MS" | "CLOUD_BUILDER_PUBLIC_URL" | "DB" | "BETTER_AUTH_SECRET">>;
+  Partial<Pick<Cloudflare.Env, "AGENT_HOME" | "Sandbox" | "SANDBOX_IDLE_TIMEOUT_MS" | "CLOUD_BUILDER_PUBLIC_URL" | "DB" | "BETTER_AUTH_SECRET">>;
 
 export type PiComputeOwner = { ownerId: string; ownerGeneration: string; conversationId: string };
 
@@ -51,8 +64,14 @@ export type PiComputeHost = {
   env: PiComputeEnv;
   storage: DurableObjectStorage;
   log(event: string, fields: Record<string, unknown>): void;
-  /** Takes the owner's running spare agent container for a new agent thread, and starts booting the next one. */
-  claimAgentSpare?(owner: PiComputeOwner, threadId: string): Promise<string | null>;
+  /** Takes the owner's running spare agent container for a new agent thread when it fits, and boots the next one. */
+  claimAgentSpare?(
+    owner: PiComputeOwner,
+    threadId: string,
+    ask: { holder: string; size: InstanceSize; attempt: number },
+  ): Promise<{ sandboxId: string; slotAcquired?: boolean } | null>;
+  /** Called once a cold agent container slot is acquired: the owner just started a task. */
+  afterContainerSlotAcquired?(owner: PiComputeOwner, threadId: string): void;
 };
 
 export type PiComputeRecord = {
@@ -67,15 +86,32 @@ export type PiComputeRecord = {
   threadId?: string;
 };
 
-export type PiWorkspaceCall = { toolCallId: string; toolName: string; params: Record<string, unknown> };
+export type PiWorkspaceCall = {
+  toolCallId: string;
+  toolName: string;
+  params: Record<string, unknown>;
+  /** Sent again after this side restarted mid-call: the container answers from its record and never reruns it. */
+  resume?: boolean;
+};
 
 export type PiComputeLease = {
   readonly record: PiComputeRecord;
   readonly ready: Promise<void>;
   call(call: PiWorkspaceCall): Promise<SerializedAgentToolResult>;
-  quiesce(linkedPaths: readonly string[]): Promise<{ deliveredFiles: readonly string[] }>;
+  /**
+   * `settled: false` means calls may still be changing the workspace; release then discards it. `background` is the
+   * work the thread's code keeper carries on with past this run (it holds the container when released with it).
+   */
+  quiesce(linkedPaths: readonly string[]): Promise<{
+    deliveredFiles: readonly string[];
+    settled: boolean;
+    background?: AgentBackgroundWork;
+  }>;
+  /** What the thread's code keeper still runs, as wakers for the run's end; undefined when the workspace can't say. */
+  codeWakers(): Promise<readonly string[] | undefined>;
   probePressure(): Promise<AgentContainerPressure | undefined>;
-  release(options?: { warm?: boolean }): Promise<void>;
+  /** With `background`, the container stays up for that work (its hold ends when the work's last wake lands). */
+  release(options?: { warm?: boolean; background?: AgentBackgroundWork }): Promise<void>;
   readonly expiresAt: number;
   abort(reason?: unknown): void;
 };
@@ -88,6 +124,10 @@ export const piComputeKey = (agentConversationId: number) => `piCompute:${agentC
 
 const CREDENTIAL_TTL_MS = Math.min(TURN_BROKER_MAX_TTL_MS, 30 * 60_000);
 const COMMAND_TIMEOUT_MS = 15 * 60_000;
+// A duplicate delivery joins the original call for at most as long as that
+// call may run, polling its stored outcome.
+const PENDING_JOIN_MS = COMMAND_TIMEOUT_MS + 60_000;
+const PENDING_POLL_MS = 1_000;
 
 const hex = async (value: string): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))]
@@ -122,8 +162,22 @@ const piWorldName = async (host: PiComputeHost, owner: PiComputeOwner): Promise<
 export const releasePiCompute = async (
   host: PiComputeHost,
   record: PiComputeRecord,
-  options: { warm?: boolean } = {},
+  options: { warm?: boolean; snapshot?: boolean; background?: AgentBackgroundWork } = {},
 ) => {
+  const background =
+    options.background && record.threadId
+      ? {
+          ownerId: record.owner.ownerId,
+          ownerGeneration: record.owner.ownerGeneration,
+          threadId: record.threadId,
+          sandboxId: record.sandboxId,
+          holder: record.sessionId,
+          commands: options.background.commands,
+          restartEventId: options.background.restartEventId,
+          incarnation: options.background.incarnation,
+          revision: options.background.revision,
+        }
+      : undefined;
   await releaseAgentContainer({
     env: host.env,
     ownerId: record.owner.ownerId,
@@ -136,7 +190,11 @@ export const releasePiCompute = async (
     sandboxId: record.sandboxId,
     sessionId: record.sessionId,
     daemonDirectory: record.daemonDirectory,
-    release: { warm: options.warm === true },
+    release: {
+      warm: options.warm === true,
+      ...(options.snapshot === false ? { snapshot: false } : {}),
+      ...(background ? { background } : {}),
+    },
     holder: record.sessionId,
     log: piLog(host),
   });
@@ -146,25 +204,31 @@ export const releasePiCompute = async (
 };
 
 /**
- * The thread's container: the owner's spare it started in, else one named for the thread. Only a new thread's first
- * attempt at the spare's size takes the spare (a Slack conversation's agents use their crew's world instead), and it
+ * The thread's container: the owner's spare it started in, else one named for the thread. The owner gate decides
+ * whether the spare fits (a new thread's first attempt at the spare's size, in the owner's own world), and the thread
  * keeps it for every later run.
  */
 const piAgentSandboxId = async (
   host: PiComputeHost,
-  args: { owner: PiComputeOwner; threadId: string; attemptGeneration: number; size: InstanceSize },
-): Promise<{ sandboxId: string; spare: boolean }> => {
+  args: {
+    owner: PiComputeOwner;
+    threadId: string;
+    attemptGeneration: number;
+    size: InstanceSize;
+    holder: string;
+  },
+): Promise<{ sandboxId: string; spare: boolean; slotAcquired?: boolean }> => {
   const { owner, threadId } = args;
   const slack = isSlackConversationId(owner.conversationId);
   const pinnedKey = piAgentThreadSandboxKey(threadId);
   const pinned = await host.storage.get<string>(pinnedKey);
   if (pinned) return { sandboxId: pinned, spare: false };
-  if (host.claimAgentSpare && !slack && args.attemptGeneration === 1 && args.size === initialInstanceSize({})) {
-    const spare = await host.claimAgentSpare(owner, threadId).catch(() => null);
-    if (spare) {
-      await host.storage.put(pinnedKey, spare);
-      return { sandboxId: spare, spare: true };
-    }
+  const claimed = await host
+    .claimAgentSpare?.(owner, threadId, { holder: args.holder, size: args.size, attempt: args.attemptGeneration })
+    .catch(() => null);
+  if (claimed) {
+    await host.storage.put(pinnedKey, claimed.sandboxId);
+    return { sandboxId: claimed.sandboxId, spare: true, slotAcquired: Boolean(claimed.slotAcquired) };
   }
   return {
     sandboxId: await agentSandboxId(
@@ -173,6 +237,86 @@ const piAgentSandboxId = async (
     ),
     spare: false,
   };
+};
+
+/**
+ * A task runs only where the whole-Drive view is mounted (an empty drive folder would pass for an empty Drive). On a
+ * confirmed absence the thread moves to a fresh sandbox once, so its next turn boots there, and this turn fails; a probe
+ * that throws proves nothing and lets the turn on. Nothing on the VM is stopped: work already there drains.
+ */
+const requireDriveView = async (
+  host: PiComputeHost,
+  session: ExecutionSession,
+  args: { owner: PiComputeOwner; threadId: string; turnId: string; sandboxId: string },
+): Promise<void> => {
+  const probe = await session.exec(DRIVE_VIEW_MOUNTED_SCRIPT).catch(() => null);
+  if (probe?.exitCode !== 1) return;
+  const { owner, threadId, sandboxId } = args;
+  const movedKey = `piThreadDriveMovedTo:${threadId}`;
+  const pinnedKey = piAgentThreadSandboxKey(threadId);
+  let next: string | null = null;
+  if (!isSlackConversationId(owner.conversationId) && (await host.storage.get<string>(movedKey)) !== sandboxId) {
+    const fresh = await agentSandboxId(owner.ownerId, `pi:${owner.conversationId}:${threadId}:after-drive:${crypto.randomUUID()}`);
+    next = await host.storage.transaction(async (txn) => {
+      const pinned = await txn.get<string>(pinnedKey);
+      if (pinned !== undefined && pinned !== sandboxId) return null;
+      await txn.put(pinnedKey, fresh);
+      await txn.put(movedKey, fresh);
+      return fresh;
+    });
+  }
+  host.log("agent_drive_view_missing", {
+    turnId: args.turnId,
+    threadId,
+    role: "pi",
+    sandbox: sandboxId.slice(0, 16),
+    next: next ? next.slice(0, 16) : null,
+  });
+  throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
+};
+
+/**
+ * Puts the owner's skills in the task's ~/.stella/skills, as a desktop task has them: the skills
+ * this release ships, then the user's own mirrored from their computers. A container that already
+ * holds this exact set (a spare booted with it, or this thread's earlier attempt) is left alone.
+ */
+const materializePiSkills = async (
+  host: PiComputeHost,
+  owner: PiComputeOwner,
+  session: ExecutionSession,
+  assertActive: () => void,
+): Promise<void> => {
+  if (!host.env.AGENT_HOME) return;
+  const home = new CloudHomeStore(host.env.AGENT_HOME, {
+    ownerId: owner.ownerId,
+    ownerGeneration: owner.ownerGeneration,
+    control: gateHomeControl(host.env.OWNER_GATES, owner.ownerId),
+  });
+  const loaded = await home.loadSkillCatalog("general");
+  const snapshot = isSlackConversationId(owner.conversationId) ? slackSkillCatalog(loaded) : loaded;
+  const digest = skillsCatalogDigest(snapshot);
+  const stage = async () => {
+    assertActive();
+    const materialized = await materializeCloudSkillSnapshot({ home, snapshot, session, assertActive });
+    assertActive();
+    return materialized;
+  };
+  // The staged copy under /tmp is this container's: a spare booted with this exact set, or this
+  // thread's earlier attempt, skips refetching it. ~/.stella/skills is the task's to change, so
+  // it is re-synced every attempt (unchanged skills are left alone), restaged once if the staged
+  // copy has gone.
+  if (session.sessionHints?.skillsDigest === digest) {
+    const mirrored = await mirrorCloudSkillsIntoHome({
+      session,
+      catalog: await materializedCloudSkillCatalogFor(snapshot),
+    }).then(
+      () => true,
+      () => false,
+    );
+    if (mirrored) return;
+  }
+  await mirrorCloudSkillsIntoHome({ session, catalog: await stage() });
+  await session.markSkillsMaterialized?.(digest).catch(() => undefined);
 };
 
 export const openPiComputeLease = async (
@@ -184,10 +328,17 @@ export const openPiComputeLease = async (
   await host.storage.put(generationKey(agentConversationId), attemptGeneration);
   const identity = { turnId, attemptGeneration };
   const hash = (await hex(`${turnId}:${attemptGeneration}`)).slice(0, 32);
+  const sessionId = `pi-agent-${hash}`;
   const sizeKeys = piAgentContainerSizeKeys(threadId);
   const size = await agentContainerSize(host.storage, sizeKeys, "small");
   const leaseOpened = Date.now();
-  const container = await piAgentSandboxId(host, { owner, threadId, attemptGeneration, size });
+  const container = await piAgentSandboxId(host, {
+    owner,
+    threadId,
+    attemptGeneration,
+    size,
+    holder: sessionId,
+  });
   const record: PiComputeRecord = {
     version: 1,
     owner,
@@ -196,7 +347,7 @@ export const openPiComputeLease = async (
     size,
     threadId,
     sandboxId: container.sandboxId,
-    sessionId: `pi-agent-${hash}`,
+    sessionId,
     daemonDirectory: attachedToolPathsForDirectory(`/workspace/attached/pi-${hash}-${attemptGeneration}`).directory,
   };
   await host.storage.put(piComputeKey(agentConversationId), record);
@@ -217,13 +368,20 @@ export const openPiComputeLease = async (
   const expiresAt = Date.now() + CREDENTIAL_TTL_MS;
   let sandbox: SandboxHandle | undefined;
   let releaseWarm = false;
+  let releaseBackground: AgentBackgroundWork | undefined;
+  let unsettled = false;
   let workspaceEnv: Record<string, string> = {};
   let environmentNotice: string | undefined;
 
   const attachWorld = async (target: { sandboxId: string; sessionId: string }) => {
     const started = Date.now();
     // Held as this attempt's (its session), so an earlier attempt's late release leaves this one's hold in place.
-    await acquireAgentContainerSlot(host.env, owner.ownerId, target.sandboxId, target.sessionId);
+    const slotStarted = performance.now();
+    if (!container.slotAcquired) {
+      await acquireAgentContainerSlot(host.env, owner.ownerId, target.sandboxId, target.sessionId);
+      if (!container.spare) host.afterContainerSlotAcquired?.(owner, threadId);
+    }
+    const slotMs = Math.round(performance.now() - slotStarted);
     sandbox = sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId });
     if (isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)) {
       const egress = await egressForConversation(host.env as Cloudflare.Env, owner.conversationId);
@@ -236,31 +394,46 @@ export const openPiComputeLease = async (
       commandTimeoutMs: COMMAND_TIMEOUT_MS,
       env: executorSessionEnvironment(),
     };
+    const openSessionStarted = performance.now();
     const session: ExecutionSession = await openAgentSession(sandbox, options);
+    const openSessionMs = Math.round(performance.now() - openSessionStarted);
     context.assertActive();
+    await requireDriveView(host, session, { owner, threadId, turnId, sandboxId: target.sandboxId });
     const coldContainerStartMs = Date.now() - started;
     const restoring = Date.now();
-    await normalizeToolWorkspaceRoot(session, WORLD_ROOT);
-    const materialized = await materializeAgentWorld(session, {
-      secret: builderServiceSecret(host.env),
-      origin: publicOrigin(host),
-      worldRoot: WORLD_ROOT,
-      worldName: world,
-      turnId,
-      attemptGeneration,
-      ttlMs: CREDENTIAL_TTL_MS,
-      timeoutMs: COMMAND_TIMEOUT_MS,
-    });
-    if (!materialized.ok) {
-      host.log("pi_agent_world_materialize_failed", {
-        threadId,
+    // normalizeToolWorkspaceRootLines runs inside worldMaterializationCommand
+    // (or was already executed during spare pre-materialization).
+    const normalizeMs = 0;
+    const materializeStarted = performance.now();
+    let materializeDetail: Record<string, number> = {};
+    if (!session.sessionHints?.worldMaterialized) {
+      const materialized = await materializeAgentWorld(session, {
+        secret: builderServiceSecret(host.env),
+        origin: publicOrigin(host),
+        worldRoot: WORLD_ROOT,
+        worldName: world,
         turnId,
-        exitCode: materialized.result.exitCode,
-        stderr: materialized.result.stderr.trim().slice(-1500),
-        stdout: materialized.result.stdout.trim().slice(-500),
+        attemptGeneration,
+        ttlMs: CREDENTIAL_TTL_MS,
+        timeoutMs: COMMAND_TIMEOUT_MS,
+        view: turnSaveKey({ threadId }),
+        // The capability lasts CREDENTIAL_TTL_MS (30 min), far past any save's download.
+        background: true,
       });
-      throw new Error(materialized.message);
+      if (!materialized.ok) {
+        host.log("pi_agent_world_materialize_failed", {
+          threadId,
+          turnId,
+          exitCode: materialized.result.exitCode,
+          stderr: materialized.result.stderr.trim().slice(-1500),
+          stdout: materialized.result.stdout.trim().slice(-500),
+        });
+        throw new Error(materialized.message);
+      }
+      await session.markWorldMaterialized?.(world);
+      materializeDetail = materialized.timing;
     }
+    const materializeMs = Math.round(performance.now() - materializeStarted);
     const repoDir = await prepareSlackRepo(host.env, session, owner.conversationId, publicOrigin(host), host.log, expiresAt);
     await prepareSlackPreviews(host.env, session, owner.conversationId, publicOrigin(host), host.log);
     if (isSlackConversationId(owner.conversationId) && slackEnvironmentsEnabled(host.env)) {
@@ -275,11 +448,30 @@ export const openPiComputeLease = async (
       environmentNotice = prepared?.notice;
     }
     context.assertActive();
+    const skillsStarted = performance.now();
+    await materializePiSkills(host, owner, session, context.assertActive).catch((error: unknown) => {
+      if (context.signal.aborted || context.cancellation.aborted) throw error;
+      host.log("pi_agent_skills_failed", {
+        threadId,
+        turnId,
+        message: error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500),
+      });
+    });
+    const skillsMs = Math.round(performance.now() - skillsStarted);
+    context.assertActive();
     host.log("pi_agent_world_attached", {
+      conversationId: owner.conversationId,
       threadId,
       turnId,
       attemptGeneration,
+      sandbox: target.sandboxId.slice(0, 16),
       instanceSize: size,
+      slotMs,
+      openSessionMs,
+      normalizeMs,
+      materializeMs,
+      skillsMs,
+      ...materializeDetail,
       containerWaitMs: coldContainerStartMs,
       ...(container.spare ? { spare: true } : {}),
       ms: Date.now() - started,
@@ -287,7 +479,7 @@ export const openPiComputeLease = async (
     return { session, coldContainerStartMs, restoreMs: Date.now() - restoring };
   };
 
-  const prepareBrokerHandoff = async ({ session }: { session: ExecutionSession }) => {
+  const prepareBrokerHandoff = async () => {
     const brokerIdentity = {
       sessionId: piBrokerSessionId(owner.conversationId),
       ownerId: owner.ownerId,
@@ -296,35 +488,56 @@ export const openPiComputeLease = async (
       attemptGeneration,
     };
     const origin = publicOrigin(host);
-    const issued = await issueTurnBrokerCredential({
-      identity: brokerIdentity,
-      endpoint: `${origin}/sessions/${encodeURIComponent(brokerIdentity.sessionId)}/turn-broker`,
-      now: Date.now(),
-      ttlMs: Math.max(1, expiresAt - Date.now()),
-    });
+    const [issued, capability] = await Promise.all([
+      issueTurnBrokerCredential({
+        identity: brokerIdentity,
+        endpoint: `${origin}/sessions/${encodeURIComponent(brokerIdentity.sessionId)}/turn-broker`,
+        now: Date.now(),
+        ttlMs: Math.max(1, expiresAt - Date.now()),
+      }),
+      issueWorldCapability({
+        secret: builderServiceSecret(host.env),
+        worldName: world,
+        turnId,
+        attemptGeneration,
+        now: Date.now(),
+        ttlMs: Math.max(1, expiresAt - Date.now()),
+        view: turnSaveKey({ threadId }),
+      }),
+    ]);
     await host.storage.put(turnBrokerStorageKey(brokerIdentity), issued.record);
+    // The worker's code keeper wakes this thread through this when its background work ends after the run.
+    const codeWake = {
+      url: `${origin}${CODE_WAKE_PATH}`,
+      capability: await issueCodeWakeCapability({
+        secret: builderServiceSecret(host.env),
+        ownerId: owner.ownerId,
+        ownerGeneration: owner.ownerGeneration,
+        threadId,
+        sandboxId: record.sandboxId,
+        now: Date.now(),
+      }),
+    };
     const credentialsPath = turnBrokerCredentialsPath("/workspace");
-    await session.writeFile(credentialsPath, JSON.stringify(issued.handoff));
-    const protectedHandoff = await session.exec(`chmod 600 ${credentialsPath}`);
-    if (!protectedHandoff.success) throw new Error("Turn broker handoff could not be protected.");
     return {
-      turnId,
-      attemptGeneration,
-      threadId,
-      prompt: "",
-      workspaceRestored: true,
-      turnBroker: { credentialsPath },
-      world: {
-        origin,
-        name: world,
-        capability: await issueWorldCapability({
-          secret: builderServiceSecret(host.env),
-          worldName: world,
-          turnId,
-          attemptGeneration,
-          now: Date.now(),
-          ttlMs: Math.max(1, expiresAt - Date.now()),
-        }),
+      handoff: {
+        turnId,
+        attemptGeneration,
+        threadId,
+        prompt: "",
+        workspaceRestored: true,
+        turnBroker: { credentialsPath },
+        world: {
+          origin,
+          name: world,
+          capability,
+        },
+        conversationId: owner.conversationId,
+        codeWake,
+      },
+      credentialsFile: {
+        path: credentialsPath,
+        content: JSON.stringify(issued.handoff),
       },
     };
   };
@@ -342,7 +555,16 @@ export const openPiComputeLease = async (
         processId: options.processId,
       });
     },
-    release: async () => await releasePiCompute(host, record, { warm: releaseWarm }),
+    // An unsettled workspace is neither kept warm nor snapshotted: the container stops and the next lease starts
+    // from the world's last clean sync.
+    release: async () =>
+      await releasePiCompute(
+        host,
+        record,
+        unsettled
+          ? { warm: false, snapshot: false }
+          : { warm: releaseWarm, ...(releaseBackground ? { background: releaseBackground } : {}) },
+      ),
     destroy: async (target) => {
       await releaseAgentContainerSlot(host.env, owner.ownerId, target.sandboxId);
       await sandboxFor(host, { sandboxId: target.sandboxId, size, world, owner: owner.ownerId })
@@ -362,22 +584,31 @@ export const openPiComputeLease = async (
   const ready = (async () => {
     const booted = await attachment.boot(target);
     host.log("pi_agent_workspace_ready", {
+      conversationId: owner.conversationId,
       threadId,
       turnId,
       attemptGeneration,
+      sandbox: record.sandboxId.slice(0, 16),
       containerWaitMs: booted.coldStartMs,
+      restoreMs: booted.restoreMs,
+      dirMs: booted.dirMs ?? 0,
+      brokerMs: booted.brokerMs ?? 0,
+      inputMs: booted.inputMs ?? 0,
+      daemonStartMs: booted.daemonStartMs ?? 0,
+      daemonWaitMs: booted.daemonWaitMs ?? 0,
+      daemonWaitAttempts: booted.daemonWaitAttempts ?? 0,
+      httpBridge: Boolean(booted.httpBridge),
+      bootReportMs: 0,
       ...(container.spare ? { spare: true } : {}),
+      readyAt: Date.now(),
       readyMs: Date.now() - leaseOpened,
     });
-    const report = await attachment.control({ sandboxId: record.sandboxId, control: "boot_report", ...identity });
-    const notices = [
-      ...(environmentNotice ? [environmentNotice] : []),
-      ...(report.status === "boot_report" ? report.notices : []),
-    ];
-    if (notices.length > 0) bootNotice = notices.join(" ");
+    if (environmentNotice) bootNotice = environmentNotice;
   })();
   ready.catch(() => undefined);
-  let quiesced: Promise<{ deliveredFiles: readonly string[] }> | undefined;
+  let quiesced:
+    | Promise<{ deliveredFiles: readonly string[]; settled: boolean; background?: AgentBackgroundWork }>
+    | undefined;
   let releasing: Promise<void> | undefined;
 
   const failure = (message: string): SerializedAgentToolResult => ({
@@ -390,25 +621,47 @@ export const openPiComputeLease = async (
     record,
     ready,
     expiresAt,
-    async call({ toolCallId, toolName, params }) {
+    async call({ toolCallId, toolName, params, resume }) {
       if (!isAttachedToolName(toolName)) return failure(`${toolName} is not a tool the workspace can run.`);
       await ready;
       context.assertActive();
-      const response = await attachment.callTool({
-        sandboxId: record.sandboxId,
-        request: {
-          version: ATTACHED_TOOL_PROTOCOL_VERSION,
-          ...identity,
-          toolCallId,
-          fingerprint: await attachedToolFingerprint({ toolName, params }),
-          toolName,
-          params,
-        },
-      });
-      if (response.status === "pending") {
-        return failure("That command is still running in the workspace. Wait for it before trying again.");
+      const request = {
+        version: ATTACHED_TOOL_PROTOCOL_VERSION,
+        ...identity,
+        toolCallId,
+        fingerprint: await attachedToolFingerprint({ toolName, params }),
+        toolName,
+        params,
+        ...(resume ? { resume: true as const } : {}),
+      } as const;
+      let response = await attachment.callTool({ sandboxId: record.sandboxId, request });
+      // "pending" means this exact call (same id and fingerprint) was already
+      // delivered and is still running. Join it: asking again with the same key
+      // never starts it twice; the daemon answers pending until it finishes,
+      // then the stored result.
+      const joinUntil = Date.now() + PENDING_JOIN_MS;
+      // Every poll asks as a resume: about a call already confirmed running, never a fresh delivery that a full or
+      // fenced lane could refuse as "did not run".
+      const join = { ...request, resume: true as const };
+      let joined = false;
+      while (response.status === "pending") {
+        joined = true;
+        if (Date.now() >= joinUntil) {
+          return failure(
+            "That call is still running in the workspace from an earlier delivery and its result did not arrive in time. It was not run again; check its effects before repeating it.",
+          );
+        }
+        await context.cancellation.sleep(PENDING_POLL_MS);
+        context.assertActive();
+        response = await attachment.callTool({ sandboxId: record.sandboxId, request: join });
       }
-      if (response.status !== "completed") return failure(response.error);
+      if (response.status !== "completed") {
+        return failure(
+          joined
+            ? `That call was running in the workspace but its result could not be read back (${response.error}). It was not run again; check its effects before repeating it.`
+            : response.error,
+        );
+      }
       const result = response.result;
       if (!bootNotice || result.outcome.kind !== "ok") return result;
       const notice = bootNotice;
@@ -420,11 +673,25 @@ export const openPiComputeLease = async (
         const response = await attachment.control({
           sandboxId: record.sandboxId,
           control: "quiesce",
-          linkedPaths: [...linkedPaths],
+          // The links only name files to show on the report; past the frame's limit the workspace would refuse the
+          // whole quiesce, and with it the turn's Drive write-back, so a report with more links shows the first ones.
+          linkedPaths: linkedPaths.slice(0, ATTACHED_TOOL_MAX_LINKED_PATHS),
           ...identity,
         });
-        return { deliveredFiles: response.status === "quiesced" ? response.deliveredFiles : [] };
+        if (response.status === "unsettled") unsettled = true;
+        return {
+          deliveredFiles: response.status === "quiesced" ? response.deliveredFiles : [],
+          settled: response.status !== "unsettled",
+          ...(response.status === "quiesced" && response.background ? { background: response.background } : {}),
+        };
       })()),
+    codeWakers: async () => {
+      if (!(await ready.then(() => true, () => false))) return undefined;
+      const response = await attachment
+        .control({ sandboxId: record.sandboxId, control: "code_status", ...identity })
+        .catch(() => undefined);
+      return response?.status === "code_status" ? response.wakers : undefined;
+    },
     probePressure: async () => {
       if (!sandbox) return undefined;
       return await probeAgentContainerPressure({
@@ -437,7 +704,10 @@ export const openPiComputeLease = async (
       }).catch(() => undefined);
     },
     release: (options) => {
-      if (releasing === undefined) releaseWarm = options?.warm === true;
+      if (releasing === undefined) {
+        releaseWarm = options?.warm === true;
+        releaseBackground = options?.background;
+      }
       return (releasing ??= attachment.release(target));
     },
     abort: (reason) => {

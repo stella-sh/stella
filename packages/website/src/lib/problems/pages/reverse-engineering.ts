@@ -600,11 +600,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Save, spend some gold, save to a second slot, and compare both in a hex editor such as ImHex to find the value.",
       "If the game then calls the save corrupted, it checks a checksum: work out how it's made and update it too.",
     ],
-    related: [
-      "reverse-engineering/reverse-engineer-a-file-format",
-      "game-mods/turn-on-cheats-in-minecraft-world",
-      "game-mods/fix-corrupted-minecraft-world",
-    ],
+    related: ["reverse-engineering/reverse-engineer-a-file-format", "reverse-engineering/extract-electron-asar"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -768,7 +764,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       task: "Unpacking The Question",
       rows: ["Opening archive.rpa", "Turning the scripts back into text", "Putting it all in one folder"],
       reply:
-        "Done. **The Question - unpacked** is on your Desktop: 60 pictures, the music and 4 scripts. The story is in script.rpy, and any text editor opens it. Your game folder wasn't touched.",
+        "Done. **The Question - unpacked** is next to the game: 60 pictures and 4 scripts. The story is in script.rpy, and any text editor opens it. Your game folder wasn't touched.",
     },
     faq: [
       ["What's an RPA file?", "The one big file where a Ren'Py game keeps its pictures, sounds and story."],
@@ -879,7 +875,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Open it in [ImHex](https://imhex.werwolv.net/) and find a name you know. Amounts are often whole pennies just before it.",
       "Once one record makes sense, write a short script that reads them all and saves a CSV.",
     ],
-    related: ["reverse-engineering/edit-save-file", "pdf-excel/bank-statement-pdf-to-excel", "pdf-excel/fix-dates-in-excel"],
+    related: ["reverse-engineering/edit-save-file", "reverse-engineering/reverse-engineer-website-api"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -925,7 +921,6 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
     related: [
       "reverse-engineering/reverse-engineer-a-file-format",
       "reverse-engineering/edit-save-file",
-      "pdf-excel/bank-statement-pdf-to-excel",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",

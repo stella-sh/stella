@@ -115,6 +115,36 @@ function readBacktickCommand(
   return null;
 }
 
+let lastLexInput: string | undefined;
+let lastLexResult: LexedShell | undefined;
+
+function lexShellCached(input: string): LexedShell {
+  if (input === lastLexInput && lastLexResult !== undefined) {
+    return lastLexResult;
+  }
+  const result = lexShell(input);
+  lastLexInput = input;
+  lastLexResult = result;
+  return result;
+}
+
+function isSpaceOrTabOrCr(code: number): boolean {
+  return code === 32 || code === 9 || code === 13;
+}
+
+function isOperatorChar(code: number): boolean {
+  return (
+    code === 59 || // ;
+    code === 38 || // &
+    code === 124 || // |
+    code === 10 || // \n
+    code === 40 || // (
+    code === 41 || // )
+    code === 60 || // <
+    code === 62 // >
+  );
+}
+
 function lexShell(input: string): LexedShell {
   const tokens: ShellToken[] = [];
   const nestedCommands: string[] = [];
@@ -231,7 +261,8 @@ function lexShell(input: string): LexedShell {
       continue;
     }
 
-    if (!quote && /[ \t\r]/u.test(char)) {
+    const code = input.charCodeAt(index);
+    if (!quote && isSpaceOrTabOrCr(code)) {
       flushWord();
       continue;
     }
@@ -249,7 +280,7 @@ function lexShell(input: string): LexedShell {
         continue;
       }
     }
-    if (!quote && /[;&|\n()<>]/u.test(char)) {
+    if (!quote && isOperatorChar(code)) {
       flushWord();
       let operator = char;
       if (
@@ -339,6 +370,46 @@ function skipOptionSequence(
   return index;
 }
 
+const SUDO_OPTIONS_WITH_ARGS = new Set([
+  "-c",
+  "--close-from",
+  "-d",
+  "--chdir",
+  "-g",
+  "--group",
+  "-h",
+  "--host",
+  "-p",
+  "--prompt",
+  "-r",
+  "--role",
+  "-t",
+  "--type",
+  "-u",
+  "--user",
+]);
+const ENV_OPTIONS_WITH_ARGS = new Set(["-c", "--chdir", "-u", "--unset"]);
+const EMPTY_OPTIONS_WITH_ARGS = new Set<string>();
+const TIME_OPTIONS_WITH_ARGS = new Set(["-f", "--format", "-o", "--output"]);
+const NICE_OPTIONS_WITH_ARGS = new Set(["-n", "--adjustment"]);
+const PASSTHROUGH_WRAPPERS = new Set(["command", "exec", "nohup", "setsid"]);
+const XARGS_OPTIONS_WITH_ARGS = new Set([
+  "-a",
+  "--arg-file",
+  "-e",
+  "--eof",
+  "-i",
+  "--replace",
+  "-l",
+  "--max-lines",
+  "-n",
+  "--max-args",
+  "-p",
+  "--max-procs",
+  "-s",
+  "--max-chars",
+]);
+
 function unwrapCommand(
   words: string[],
 ): { name: string; args: string[] } | null {
@@ -349,58 +420,25 @@ function unwrapCommand(
   for (let wrappers = 0; wrappers < 12 && index < words.length; wrappers += 1) {
     const name = executableName(words[index]);
     if (name === "sudo") {
-      index = skipOptionSequence(
-        words,
-        index + 1,
-        new Set([
-          "-c",
-          "--close-from",
-          "-d",
-          "--chdir",
-          "-g",
-          "--group",
-          "-h",
-          "--host",
-          "-p",
-          "--prompt",
-          "-r",
-          "--role",
-          "-t",
-          "--type",
-          "-u",
-          "--user",
-        ]),
-      );
+      index = skipOptionSequence(words, index + 1, SUDO_OPTIONS_WITH_ARGS);
       continue;
     }
     if (name === "env") {
-      index = skipOptionSequence(
-        words,
-        index + 1,
-        new Set(["-c", "--chdir", "-u", "--unset"]),
-      );
+      index = skipOptionSequence(words, index + 1, ENV_OPTIONS_WITH_ARGS);
       while (index < words.length && ASSIGNMENT_PATTERN.test(words[index]))
         index += 1;
       continue;
     }
-    if (["command", "exec", "nohup", "setsid"].includes(name)) {
-      index = skipOptionSequence(words, index + 1, new Set());
+    if (PASSTHROUGH_WRAPPERS.has(name)) {
+      index = skipOptionSequence(words, index + 1, EMPTY_OPTIONS_WITH_ARGS);
       continue;
     }
     if (name === "time") {
-      index = skipOptionSequence(
-        words,
-        index + 1,
-        new Set(["-f", "--format", "-o", "--output"]),
-      );
+      index = skipOptionSequence(words, index + 1, TIME_OPTIONS_WITH_ARGS);
       continue;
     }
     if (name === "nice") {
-      index = skipOptionSequence(
-        words,
-        index + 1,
-        new Set(["-n", "--adjustment"]),
-      );
+      index = skipOptionSequence(words, index + 1, NICE_OPTIONS_WITH_ARGS);
       continue;
     }
     return { name, args: words.slice(index + 1) };
@@ -1070,24 +1108,7 @@ function inspectXargs(
   depth: number,
   pipedValue?: string | null,
 ): string | null {
-  let index = 0;
-  const optionsWithArguments = new Set([
-    "-a",
-    "--arg-file",
-    "-e",
-    "--eof",
-    "-i",
-    "--replace",
-    "-l",
-    "--max-lines",
-    "-n",
-    "--max-args",
-    "-p",
-    "--max-procs",
-    "-s",
-    "--max-chars",
-  ]);
-  index = skipOptionSequence(args, index, optionsWithArguments);
+  const index = skipOptionSequence(args, 0, XARGS_OPTIONS_WITH_ARGS);
   const nested = args.slice(index);
   if (pipedValue !== undefined && pipedValue !== null) nested.push(pipedValue);
   return nested.length > 0
@@ -1096,15 +1117,16 @@ function inspectXargs(
 }
 
 function inspectStaticPipelines(
-  lexed: LexedShell,
+  segments: readonly ShellCommandSegment[],
+  staticExpressions: Map<string, string>,
   state: AnalysisState,
   depth: number,
 ): string | null {
   let priorOutput: string | null = null;
-  for (const segment of splitCommandSegments(lexed.tokens)) {
+  for (const segment of segments) {
     const words = commandWords(segment.tokens);
     if (words.length === 0) continue;
-    recordSimpleAssignments(words, state, lexed.staticExpressions);
+    recordSimpleAssignments(words, state, staticExpressions);
     const commandInfo = unwrapCommand(words);
     if (!commandInfo) {
       priorOutput = null;
@@ -1125,7 +1147,7 @@ function inspectStaticPipelines(
         commandInfo.name,
         [...commandInfo.args, priorOutput],
         state,
-        lexed.staticExpressions,
+        staticExpressions,
       );
       if (reason) return reason;
     }
@@ -1134,7 +1156,7 @@ function inspectStaticPipelines(
         commandInfo.name,
         commandInfo.args,
         state,
-        lexed.staticExpressions,
+        staticExpressions,
       )
     ) {
       priorOutput = null;
@@ -1144,7 +1166,7 @@ function inspectStaticPipelines(
       commandInfo.name,
       commandInfo.args,
       state,
-      lexed.staticExpressions,
+      staticExpressions,
     );
   }
   return null;
@@ -1160,20 +1182,25 @@ function inspectCommand(
     return "fork bomb";
   }
 
-  const lexed = lexShell(command);
+  const lexed = depth === 0 ? lexShellCached(command) : lexShell(command);
   const state = suppliedState ?? createAnalysisState();
-  const pipelineReason = inspectStaticPipelines(
-    lexed,
-    cloneAnalysisState(state),
-    depth,
-  );
-  if (pipelineReason) return pipelineReason;
+  const segments = splitCommandSegments(lexed.tokens);
+  if (segments.some((segment) => segment.precedingOperator === "|")) {
+    const pipelineReason = inspectStaticPipelines(
+      segments,
+      lexed.staticExpressions,
+      cloneAnalysisState(state),
+      depth,
+    );
+    if (pipelineReason) return pipelineReason;
+  }
   for (const nested of lexed.nestedCommands) {
     const reason = inspectCommand(nested, depth + 1, cloneAnalysisState(state));
     if (reason) return reason;
   }
 
-  for (const tokens of splitCommands(lexed.tokens)) {
+  for (const segment of segments) {
+    const tokens = segment.tokens;
     const words = commandWords(tokens);
     if (words.length === 0) continue;
     recordSimpleAssignments(words, state, lexed.staticExpressions);
@@ -1310,7 +1337,7 @@ function unwrapXcrun(args: string[]): { name: string; args: string[] } | null {
 
 function inspectKeychainCommand(command: string, depth: number): string | null {
   if (depth > MAX_NESTED_COMMAND_DEPTH) return null;
-  const lexed = lexShell(command);
+  const lexed = depth === 0 ? lexShellCached(command) : lexShell(command);
   for (const nested of lexed.nestedCommands) {
     const reason = inspectKeychainCommand(nested, depth + 1);
     if (reason) return reason;

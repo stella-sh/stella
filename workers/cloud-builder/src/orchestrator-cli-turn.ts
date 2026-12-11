@@ -59,6 +59,27 @@ export const parseCliTurnIdentity = (
   return { conversationId, threadId, turnId, attemptGeneration };
 };
 
+const parseCliEventBatch = (
+  value: unknown,
+): { batchSeq: number; events: CloudOrchestratorEvent[] } | null => {
+  if (!isRecord(value)) return null;
+  const { batchSeq } = value;
+  if (
+    !nonNegativeInteger(batchSeq) ||
+    batchSeq < 1 ||
+    !Array.isArray(value.events)
+  ) {
+    return null;
+  }
+  const events: CloudOrchestratorEvent[] = [];
+  for (const raw of value.events) {
+    const event = parseCliEvent(raw);
+    if (!event) return null;
+    events.push(event);
+  }
+  return { batchSeq, events };
+};
+
 export const parseCliTurnToolForward = (
   value: unknown,
 ): CloudCliTurnToolForward | null => {
@@ -67,7 +88,19 @@ export const parseCliTurnToolForward = (
   const toolCallId = boundedString(value.toolCallId, 256);
   const name = boundedString(value.name, 64);
   if (!toolCallId || !name || !isRecord(value.args)) return null;
-  return { ...identity, toolCallId, name, args: value.args };
+  let eventsBatch: CloudCliTurnToolForward["eventsBatch"];
+  if (value.eventsBatch !== undefined) {
+    const parsedBatch = parseCliEventBatch(value.eventsBatch);
+    if (!parsedBatch) return null;
+    eventsBatch = parsedBatch;
+  }
+  return {
+    ...identity,
+    toolCallId,
+    name,
+    args: value.args,
+    ...(eventsBatch ? { eventsBatch } : {}),
+  };
 };
 
 const isUsage = (value: unknown): boolean =>
@@ -194,21 +227,9 @@ export const parseCliTurnEventsForward = (
 ): CloudCliTurnEventsForward | null => {
   const identity = parseCliTurnIdentity(value);
   if (!identity || !isRecord(value)) return null;
-  const { batchSeq } = value;
-  if (
-    !nonNegativeInteger(batchSeq) ||
-    batchSeq < 1 ||
-    !Array.isArray(value.events)
-  ) {
-    return null;
-  }
-  const events: CloudOrchestratorEvent[] = [];
-  for (const raw of value.events) {
-    const event = parseCliEvent(raw);
-    if (!event) return null;
-    events.push(event);
-  }
-  return { ...identity, batchSeq, events };
+  const batch = parseCliEventBatch(value);
+  if (!batch) return null;
+  return { ...identity, ...batch };
 };
 
 export const parseCliTurnTerminal = (
@@ -423,6 +444,9 @@ export const prewarmOrchestratorCli = async (args: {
   env: BuildSessionEnv;
   ownerId: string;
   conversationId: string;
+  forTurn?: boolean;
+  /** Wake only the chat's own container: this turn is not the user's, so it boots no spare. */
+  noSpare?: boolean;
 }): Promise<{
   ok: boolean;
   status?: number;
@@ -439,7 +463,13 @@ export const prewarmOrchestratorCli = async (args: {
           "content-type": "application/json",
           "x-stella-build-session-name": threadId,
         },
-        body: JSON.stringify({ ownerId: args.ownerId, threadId, conversationId: args.conversationId }),
+        body: JSON.stringify({
+          ownerId: args.ownerId,
+          threadId,
+          conversationId: args.conversationId,
+          ...(args.forTurn ? { turn: true } : {}),
+          ...(args.noSpare ? { noSpare: true } : {}),
+        }),
         signal: AbortSignal.timeout(60_000),
       },
     );
@@ -452,44 +482,6 @@ export const prewarmOrchestratorCli = async (args: {
         : {}),
       ...(isRecord(body) && typeof body.startMs === "number"
         ? { startMs: body.startMs }
-        : {}),
-    };
-  } catch {
-    return { ok: false };
-  }
-};
-
-/**
- * Asks the conversation's build session to boot the owner's spare agent container, for an orchestrator that runs
- * without a container of its own. `eligible: false` when the owner may not have a spare (plan, or no recent cloud
- * agent).
- */
-export const prepareOrchestratorAgentSpare = async (args: {
-  env: BuildSessionEnv;
-  ownerId: string;
-  conversationId: string;
-  source: "pi_composer" | "pi_turn" | "pi_claim";
-}): Promise<{ ok: boolean; status?: number; eligible?: boolean }> => {
-  const threadId = orchestratorCliThreadId(args.conversationId);
-  try {
-    const response = await buildSession(args.env, threadId).fetch(
-      "https://build-session/agent-spare/prepare",
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-stella-build-session-name": threadId,
-        },
-        body: JSON.stringify({ ownerId: args.ownerId, threadId, source: args.source }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    const body = (await response.json().catch(() => null)) as unknown;
-    return {
-      ok: response.ok,
-      status: response.status,
-      ...(isRecord(body) && typeof body.eligible === "boolean"
-        ? { eligible: body.eligible }
         : {}),
     };
   } catch {

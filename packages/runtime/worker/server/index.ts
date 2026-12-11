@@ -1,18 +1,102 @@
+import { METHOD_NAMES } from "@stella/contracts/protocol";
 import type { WorkerPeerLike } from "../peer-broker.js";
 import { forkDelayed, type WorkerTimerHandle } from "../effect-runtime.js";
 import * as HostBus from "./host-bus.js";
 import * as ModelCatalog from "./model-catalog.js";
 import * as RunnerModule from "./runner-module.js";
 import * as WorkerSessions from "./sessions.js";
-import { attachWorkerRpcHandlers, type WorkerRpcContext } from "./rpc.js";
+import {
+  attachWorkerRpcHandlers,
+  type WorkerRpcContext,
+  type WorkerRpcHandlers,
+} from "./rpc.js";
 import { lifecycleHandlers } from "./handlers/lifecycle.js";
-import { chatHandlers } from "./handlers/chat.js";
-import { runsHandlers } from "./handlers/runs.js";
-import { localChatHandlers } from "./handlers/local-chat.js";
-import { voiceHandlers } from "./handlers/voice.js";
-import { mcpHandlers } from "./handlers/mcp.js";
-import { runnerOpsHandlers } from "./handlers/runner-ops.js";
-import { piChatHandlers } from "./handlers/pi-chat.js";
+
+const lazyHandlerGroup = (
+  methods: readonly string[],
+  load: () => Promise<WorkerRpcHandlers>,
+): WorkerRpcHandlers => {
+  let pending: Promise<WorkerRpcHandlers> | undefined;
+  const get = () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined;
+      throw error;
+    }));
+  const group: WorkerRpcHandlers = {};
+  for (const method of methods) {
+    group[method] = async (params, ctx) => {
+      const handlers = await get();
+      const handler = handlers[method];
+      if (!handler) {
+        throw new Error(`Missing runtime worker handler for ${method}.`);
+      }
+      return await handler(params, ctx);
+    };
+  }
+  return group;
+};
+
+const lazyChatHandlers = lazyHandlerGroup(
+  [METHOD_NAMES.INTERNAL_WORKER_SEND_AGENT_INPUT],
+  async () => (await import("./handlers/chat.js")).chatHandlers,
+);
+
+const lazyRunsHandlers = lazyHandlerGroup(
+  [
+    METHOD_NAMES.INTERNAL_WORKER_RUN_AUTOMATION,
+    METHOD_NAMES.INTERNAL_WORKER_CANCEL_PLACEMENT_AUTOMATION,
+    METHOD_NAMES.INTERNAL_WORKER_RUN_BLOCKING_AGENT,
+    METHOD_NAMES.INTERNAL_WORKER_STEER_BLOCKING_AGENT,
+    METHOD_NAMES.INTERNAL_WORKER_DELIVER_AGENT_MESSAGE,
+    METHOD_NAMES.INTERNAL_WORKER_STOP_LOCAL_AGENT,
+    METHOD_NAMES.INTERNAL_WORKER_PLACEMENT_RECONCILED,
+    METHOD_NAMES.INTERNAL_WORKER_CANCEL_BLOCKING_AGENT,
+    METHOD_NAMES.INTERNAL_WORKER_CREATE_BACKGROUND_AGENT,
+    METHOD_NAMES.INTERNAL_WORKER_WEB_SEARCH,
+    METHOD_NAMES.INTERNAL_WORKER_ONE_SHOT_COMPLETION,
+  ],
+  async () => (await import("./handlers/runs.js")).runsHandlers,
+);
+
+const lazyLocalChatHandlers = lazyHandlerGroup(
+  [
+    METHOD_NAMES.INTERNAL_WORKER_LOCAL_CHAT_GET_OR_CREATE_DEFAULT,
+    METHOD_NAMES.INTERNAL_WORKER_LOCAL_CHAT_APPEND_EVENT,
+    METHOD_NAMES.INTERNAL_WORKER_LOCAL_CHAT_LIST_EVENTS,
+    METHOD_NAMES.INTERNAL_WORKER_LOCAL_CHAT_GET_EVENT_COUNT,
+  ],
+  async () => (await import("./handlers/local-chat.js")).localChatHandlers,
+);
+
+const lazyVoiceHandlers = lazyHandlerGroup(
+  [
+    METHOD_NAMES.INTERNAL_WORKER_VOICE_PERSIST_TRANSCRIPT,
+    METHOD_NAMES.INTERNAL_WORKER_VOICE_ORCHESTRATOR_CHAT,
+    METHOD_NAMES.INTERNAL_WORKER_VOICE_ORCHESTRATOR_CONFIG,
+    METHOD_NAMES.INTERNAL_WORKER_VOICE_EXECUTE_TOOL,
+  ],
+  async () => (await import("./handlers/voice.js")).voiceHandlers,
+);
+
+const lazyMcpHandlers = lazyHandlerGroup(
+  [METHOD_NAMES.INTERNAL_WORKER_MCP_DEVICE_REQUEST],
+  async () => (await import("./handlers/mcp.js")).mcpHandlers,
+);
+
+const lazyRunnerOpsHandlers = lazyHandlerGroup(
+  [
+    METHOD_NAMES.INTERNAL_WORKER_KILL_ALL_SHELLS,
+    METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_AUTH_STATUS,
+    METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_CONNECT,
+    METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_DISCONNECT,
+  ],
+  async () => (await import("./handlers/runner-ops.js")).runnerOpsHandlers,
+);
+
+const lazyPiChatHandlers = lazyHandlerGroup(
+  [METHOD_NAMES.INTERNAL_WORKER_PI_CHAT],
+  async () => (await import("./handlers/pi-chat.js")).piChatHandlers,
+);
 
 const BOOT_TRIM_DELAY_MS = 5_000;
 const IDLE_TRIM_DELAY_MS = 6_000;
@@ -82,13 +166,13 @@ export const createRuntimeWorkerServer = (
     ctx,
     {
       ...lifecycleHandlers,
-      ...chatHandlers,
-      ...runsHandlers,
-      ...localChatHandlers,
-      ...voiceHandlers,
-      ...mcpHandlers,
-      ...runnerOpsHandlers,
-      ...piChatHandlers,
+      ...lazyChatHandlers,
+      ...lazyRunsHandlers,
+      ...lazyLocalChatHandlers,
+      ...lazyVoiceHandlers,
+      ...lazyMcpHandlers,
+      ...lazyRunnerOpsHandlers,
+      ...lazyPiChatHandlers,
     },
     () => scheduleIdleTrim(),
   );

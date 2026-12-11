@@ -6,7 +6,8 @@
   --cta-h: 64px;
   position: relative;
   height: var(--h);
-  overflow: hidden;
+  /* Sideways only: the Linux install menu under the CTA opens past the hero's bottom edge. */
+  overflow-x: clip;
 }
 
 @property --aurora-solid {

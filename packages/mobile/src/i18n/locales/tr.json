@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Akıl yürütme düzeyi",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Model ayarları güncellenemedi"
+      },
+      "emotes": {
+        "report": "Emote'u bildir",
+        "reportFailed": "Emote bildirilemedi.",
+        "reported": "{name} bildirildi"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Kullanım",
         "oneTimeNote": "Tek seferlik, sıfırlanmaz",
+        "rolling": "{hours} saatlik limit",
+        "weekly": "Haftalık limit",
         "resets": "Sıfırlanma: {date}",
+        "startsNext": "Bir sonraki kullanımınla başlar",
         "credit": "Ek kredi",
         "outTitle": "Şimdilik kullanımın bitti",
-        "outBody": "Bütçen sıfırlanma tarihi: {date}. Hemen devam etmek için kredi ekle veya yükselt.",
+        "outBody": "{date} sıfırlanır. Hemen devam etmek için kredi ekleyin veya planınızı yükseltin.",
         "outBodyNoDate": "Hemen devam etmek için kredi ekle veya yükselt.",
         "freeOutTitle": "Ücretsiz kullanımını bitirdin",
         "freeOutBody": "Devam etmek için bir plan seç veya kredi ekle.",
         "creditTitle": "Ek krediyle çalışıyor",
         "creditBody": "Planının sınırı {date} tarihine kadar doldu. O zamana kadar Stella'nın yaptıklarını kredi karşılar.",
         "upgradeTo": "{plan} planına yükselt",
-        "percentUsed": "{percent} kullanıldı"
+        "percentUsed": "{percent} kullanıldı",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "{hours} saatlik limitinizin {percent} kadarını kullandınız, bu yüzden yeni sohbetler {date} tarihine kadar daha hafif modeli kullanır.",
+          "weekly": "Haftalık limitinizin {percent} kadarını kullandınız, bu yüzden yeni sohbetler {date} tarihine kadar daha hafif modeli kullanır.",
+          "monthly": "Bu ayki kullanım hakkınızın {percent} kadarını kullandınız, bu yüzden yeni sohbetler {date} tarihine kadar daha hafif modeli kullanır."
+        },
+        "outLimit": {
+          "rolling": "{hours} saatlik limitinizin tamamını kullandınız",
+          "weekly": "Haftalık limitinizin tamamını kullandınız",
+          "monthly": "Bu ayki kullanım hakkınızın tamamını kullandınız"
+        }
       },
       "plan": {
-        "lede": "Her planda aynı Stella. Büyük planlar daha fazla kullanım sunar.",
         "heading": "Planınızı seçin",
         "recommended": "Önerilen",
         "currentPlan": "Mevcut plan",
@@ -78,9 +97,16 @@
         "noCard": "Kart gerekmez"
       },
       "includes": {
-        "media": "Görsel, video, müzik ve 3D",
         "voice": "Dikte ve sesli okuma",
-        "byok": "Kendi modellerinizi ve anahtarlarınızı kullanın"
+        "byok": "Kendi modellerinizi ve anahtarlarınızı kullanın",
+        "models": "Stella modelleri dahil",
+        "liveVoice": "Canlı ses dahil",
+        "mediaIncluded": "Görsel, video, müzik ve 3D dahil",
+        "cloud": "Bulut dahil, böylece görevler bilgisayarınız kapalıyken de sürer",
+        "proUsage": "Plus'ın 2,5 katı kullanım",
+        "maxUsage": "Plus'ın 5 katı kullanım",
+        "manyTasks": "Aynı anda birçok görev çalıştırın",
+        "pooled": "Her şey için tek bütçe, istediğiniz karışımla. Pro ve Max bütçenin tamamını katlar."
       },
       "mobile": {
         "usageRow": "Bu ay",
@@ -109,6 +135,10 @@
       "sheetTitle": "Sohbete ekle",
       "tooManyBody": "Bir kerede en fazla {count} dosya ekleyebilirsin.",
       "tooManyTitle": "Çok fazla dosya"
+    },
+    "heldSend": {
+      "title": "Ücretsiz devam etmek için giriş yap",
+      "description": "Yapay zekâ aboneliği gerekmez. Giriş yaptığın anda mesajın gönderilir."
     },
     "turnHold": {
       "signIn": "{computer} üzerinde {provider} oturumu açmanız bekleniyor",
@@ -670,6 +700,11 @@
       "connectButton": "Bağlan",
       "connectOwn": "Kendi sunucunu bağla",
       "connectOwnHint": "Stella'yı kendi Cloudflare hesabında mı çalıştırıyorsun? Bu telefonu onunla eşleştir.",
+      "entry": "Kendin barındır",
+      "pairTitle": "Bilgisayarla eşle (P2P)",
+      "pairBody": "Ağın veya doğrudan bağlantı üzerinden bilgisayarındaki Stella'ya doğrudan bağlan. Bulut hesabı gerekmez.",
+      "serverTitle": "Kendi sunucun",
+      "serverBody": "Kendi Stella sunucuna eşleme koduyla veya bağlantısıyla bağlan.",
       "connecting": "Bağlanıyor…",
       "errorAttempts": "Bu kodla çok fazla deneme yapıldı. Sunucunda yeni bir kod oluştur.",
       "errorExpired": "Bu eşleştirme kodunun süresi doldu veya zaten kullanıldı. Sunucunda yeni bir kod oluştur.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Şu arka plan rengini kullan: {name}",
       "useBackgroundLabel": "Şu arka planı kullan: {name}",
       "useThemeLabel": "Şu temayı kullan: {name}",
-      "userAsk": {
-        "ceiling": "Ne kadar ileri gidebilir",
-        "ceilingSub": "Bir sorunun çıkabileceği en yüksek seviye.",
-        "level": {
-          "alert": "Uyarı",
-          "breakthrough": "Araya gir",
-          "chat": "Sohbet",
-          "notify": "Bildir"
-        },
-        "quietCeiling": "Sessiz saatlerde sınır",
-        "quietEnd": "Bitiş",
-        "quietHours": "Sessiz saatler",
-        "quietHoursSub": "{start} - {end}",
-        "quietStart": "Başlangıç",
-        "rateLimit": "Kesintiler",
-        "rateLimitSub": "Saatte en fazla bu kadar soru.",
-        "rateLimitValue": "{count}/sa",
-        "saveFailed": "Kaydedilemedi. Tekrar dene.",
-        "section": "Stella sana ihtiyaç duyduğunda",
-        "sound": "Ses",
-        "soundSub": "Bir soru geldiğinde ses çal.",
-        "stepDown": "{label} azalt",
-        "stepUp": "{label} artır",
-        "unavailable": "Bu ayarlar henüz kullanılamıyor."
-      },
       "voiceSection": "Ses"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Kullanım ve güvenilirlik verileri. Mesajlarınız veya dosyalarınız asla dahil değildir.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Kayıtlı anıları yanıtlarda kullan. Kapatmak onları silmez.",
       "title": "Bellek"
     },
+    "askNotifications": {
+      "title": "Stella bana ihtiyaç duyduğunda bildir"
+    },
     "reasoningEffort": {
       "high": "Yüksek",
       "low": "Düşük",
       "max": "En yüksek",
       "medium": "Orta",
       "xhigh": "Ekstra"
+    },
+    "tabs": {
+      "ai": "Yapay zekâ planları"
     },
     "voiceAgent": {
       "description": "Ses ve arama kontrollerini göster. Dikte her durumda çalışır.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Eklendi: {added}"
+    },
+    "emotes": {
+      "description": "Stella mesajlarında ve tepkilerinde emoji yerine hareketli emote'lar kullanır. Emote'lar 7TV ve BetterTTV'den.",
+      "title": "Emote'lar"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Ajan takipleri",
     "waiting": "Bilgisayarın bekleniyor",
     "edit": {
       "title": "Düzenle"
@@ -1226,6 +1247,9 @@
         "showLess": "Daha az göster"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Bağlantıyı kopyala"
   },
   "email": {
     "title": "E-posta",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "Bu kod eşleşmiyor. Kontrol edip bilgisayardan alacağınız yeni bir kodla yeniden deneyin.",
       "shortMismatch": "Bu kod eşleşmiyor. Kontrol edip yeniden deneyin.",
       "linkNotRunning": "Cihaz bağlantısı çalışmıyor.",
-      "pairingUnfinished": "Eşleştirme tamamlanmadı."
+      "pairingUnfinished": "Eşleştirme tamamlanmadı.",
+      "saveFailed": "Bu cihaza kaydedilemedi. Tekrar deneyin.",
+      "readFailed": "Bu cihazın eşleştirmeleri okunamadı. Tekrar deneyin."
     }
   }
 }

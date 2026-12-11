@@ -11,7 +11,17 @@ type PortListener = ((event: { data: unknown }) => void) | null;
 
 const STAND_IN = Symbol.for("stella.rune.pageAudio");
 
-const pcmOf = (data: string) => {
+const pcmOf = (data: string): Int16Array => {
+  if (typeof Buffer !== "undefined") {
+    const buf = Buffer.from(data, "base64");
+    const samples = buf.byteLength >> 1;
+    if ((buf.byteOffset & 1) === 0) {
+      return new Int16Array(buf.buffer, buf.byteOffset, samples);
+    }
+    const aligned = new Uint8Array(buf.byteLength);
+    aligned.set(buf);
+    return new Int16Array(aligned.buffer, 0, samples);
+  }
   const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
   return new Int16Array(bytes.buffer, 0, bytes.byteLength >> 1);
 };
@@ -55,8 +65,14 @@ class PageAudioContext {
 
   attach(node: PageAudioWorkletNode, stream: MediaStream) {
     if (!(stream instanceof PageMediaStream)) throw new Error("Only a microphone stream from the media page can feed this AudioContext.");
+    if (this.state === "closed") return;
     this.nodes.add(node);
-    void this.pipeline.then(({ object }) => object.call("connect", [stream.ref, node.processor, node.options])).catch((error: Error) => console.error("[page-audio] connect failed:", error.message));
+    void this.pipeline
+      .then(({ object }) => {
+        if (this.state === "closed" || !this.nodes.has(node)) return;
+        return object.call("connect", [stream.ref, node.processor, node.options]);
+      })
+      .catch((error: Error) => console.error("[page-audio] connect failed:", error.message));
   }
 
   detach(node: PageAudioWorkletNode) {

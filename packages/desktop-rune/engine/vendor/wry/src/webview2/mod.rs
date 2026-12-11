@@ -821,7 +821,10 @@ impl InnerWebView {
           };
 
           if let Some(new_window_req_handler) = &new_window_req_handler {
-            let webview = webview.unwrap();
+            // A page whose browser went away while it asked: nothing to open it from.
+            let Some(webview) = webview else {
+              return Ok(());
+            };
             let uri = {
               let mut uri = PWSTR::null();
               args.Uri(&mut uri)?;

@@ -3,17 +3,12 @@
 //
 // bun never removes what an earlier install left: packages a newer lockfile
 // dropped stay in node_modules/.bun, and their top-level links stay too. This
-// removes links no manifest asks for and every package nothing reaches. On a
-// Mac run by the launcher it also removes Electron's own binary: Stella runs
-// from the launcher's signed Stella.app, never from node_modules.
+// removes links no manifest asks for and every package nothing reaches. The
+// root package's dependencies are never wanted (lib/install-set.mjs).
 //
-// Under Rune (STELLA_LAUNCHER_ENGINE=rune, which the Rune host runs it with)
-// the root package's dependencies are not wanted either (lib/install-set.mjs):
-// an install that ran Electron before keeps Electron, its renderer toolchain
-// and UI libraries, and the renderer's build caches until this removes them,
-// along with the Mac launcher's signed Electron copies. `<launcher root>/
-// electron-engine` keeps all of it, and switching back to Electron reinstalls
-// and rebuilds it (the launcher's prepare, ensure-electron-binary.mjs).
+// An install that once ran Electron keeps Electron, its renderer toolchain and
+// UI libraries, and the renderer's build caches until this removes them, along
+// with the Mac launcher's signed Electron copies.
 //
 //   node tidy-packages.mjs [<app root>] [--dry-run] [--renderer-cache <dir>]
 //
@@ -24,23 +19,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { isEntryPoint } from "../../../scripts/lib/entry-point.mjs";
-import { installsForRune, launcherRootOf } from "./lib/install-set.mjs";
+import { launcherRootOf } from "./lib/install-set.mjs";
 
 const lstat = (file) => fs.lstatSync(file, { throwIfNoEntry: false });
-
-export const isLauncherInstall = (appRoot) => {
-  let dir = path.resolve(appRoot);
-  for (let up = 0; up < 3; up += 1) {
-    dir = path.dirname(dir);
-    if (fs.existsSync(path.join(dir, "launcher.lock")) && lstat(path.join(dir, "runtimes"))?.isDirectory()) return true;
-  }
-  return false;
-};
-
-export const usesSignedElectron = (appRoot) =>
-  process.platform === "darwin" &&
-  process.env.STELLA_LAUNCHER_UNSIGNED_ELECTRON?.trim() !== "1" &&
-  isLauncherInstall(appRoot);
 
 const readJson = (file) => {
   try {
@@ -65,6 +46,30 @@ const workspaceDirs = (root, manifest) => {
     }
   }
   return dirs.filter((dir) => fs.existsSync(path.join(root, dir, "package.json")));
+};
+
+/**
+ * Folders a workspace pattern covers that are no workspace any more (no package.json; the
+ * package went in an update, as packages/desktop-ui did) and hold nothing but the links an
+ * install put in their node_modules.
+ */
+const formerWorkspaces = (root, manifest) => {
+  const patterns = Array.isArray(manifest.workspaces) ? manifest.workspaces : (manifest.workspaces?.packages ?? []);
+  const found = [];
+  for (const pattern of patterns) {
+    if (!pattern.endsWith("/*")) continue;
+    const parent = path.join(root, pattern.slice(0, -2));
+    if (!lstat(parent)?.isDirectory()) continue;
+    for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(parent, entry.name);
+      if (lstat(path.join(dir, "package.json"))) continue;
+      const names = fs.readdirSync(dir);
+      if (names.length !== 1 || names[0] !== "node_modules") continue;
+      if (entriesOf(path.join(dir, "node_modules")).every((link) => link.link)) found.push(dir);
+    }
+  }
+  return found;
 };
 
 const installsDev = (root) => {
@@ -163,7 +168,7 @@ const sizeOf = (entry) => {
   return total;
 };
 
-const fingerprint = (root, dirs, rune) => {
+const fingerprint = (root, dirs) => {
   const hash = createHash("sha256");
   for (const file of ["bun.lock", "bunfig.toml", "package.json", ...dirs.map((dir) => path.join(dir, "package.json"))]) {
     hash.update(`${file}\0`);
@@ -173,18 +178,21 @@ const fingerprint = (root, dirs, rune) => {
       hash.update("missing");
     }
   }
-  hash.update(`signed-electron:${usesSignedElectron(root)}`);
-  hash.update(`rune:${rune}`);
+  hash.update("workspaces-only");
   return hash.digest("hex");
 };
 
-// What Electron leaves behind that a Rune install never uses or rebuilds:
-// the old desktop-ui web build's cache, the
+// What Electron left behind, which nothing uses or rebuilds any more:
+// the old web build's cache, the build output folder under its old name
+// (packages/desktop/dist-electron, now packages/desktop/dist), the
 // Electron renderer's module cache in userData (source/renderer-protocol.ts
 // rendererCacheDir) and, on a Mac, the launcher's signed Electron copies
 // (<launcher root>/bundles/electron-<version>).
 const electronLeftovers = (root, rendererCache) => {
-  const found = [path.join(root, "node_modules", ".cache", "stella-web-build")];
+  const found = [
+    path.join(root, "node_modules", ".cache", "stella-web-build"),
+    path.join(root, "packages", "desktop", "dist-electron"),
+  ];
   if (rendererCache) found.push(path.resolve(rendererCache));
   const launcher = launcherRootOf(root);
   const bundles = launcher && path.join(launcher, "bundles");
@@ -196,20 +204,17 @@ const electronLeftovers = (root, rendererCache) => {
   return found.filter((entry) => lstat(entry));
 };
 
-export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererCache = null, env = process.env } = {}) => {
-  // Run by Stella under Electron, whose fs treats an `.asar` file (Electron's
-  // default_app.asar) as a folder and can't delete it.
-  process.noAsar = true;
+export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererCache = null } = {}) => {
   const root = path.resolve(appRoot);
-  const rune = installsForRune(root, env);
-  const result = { links: 0, packages: 0, bytes: 0, electron: 0, leftovers: 0, rune, skipped: "" };
+  const result = { links: 0, packages: 0, bytes: 0, leftovers: 0, skipped: "" };
   const manifest = readJson(path.join(root, "package.json"));
   const store = path.join(root, "node_modules", ".bun");
   if (!manifest || !lstat(store)?.isDirectory()) return { ...result, skipped: "not an isolated bun install" };
   const dirs = workspaceDirs(root, manifest);
   const stamp = path.join(root, ".git", "stella-tidied-packages");
-  const print = fingerprint(root, dirs, rune);
-  if (!force && !dryRun) {
+  const print = fingerprint(root, dirs);
+  const former = formerWorkspaces(root, manifest);
+  if (!force && !dryRun && !former.length) {
     try {
       if (fs.readFileSync(stamp, "utf8").trim() === print) return { ...result, skipped: "already tidy" };
     } catch {}
@@ -220,8 +225,8 @@ export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererC
   for (const dir of ["", ...dirs]) {
     const own = dir ? readJson(path.join(root, dir, "package.json")) : manifest;
     if (!own) continue;
-    // Rune installs leave the root package out (lib/install-set.mjs).
-    const wanted = !dir && rune ? new Set() : wantedNames(own, withDev);
+    // Installs leave the root package out (lib/install-set.mjs).
+    const wanted = !dir ? new Set() : wantedNames(own, withDev);
     for (const entry of entriesOf(path.join(root, dir, "node_modules"))) {
       if (!entry.link) continue;
       if (wanted.has(entry.name)) roots.push(entry.file);
@@ -230,6 +235,11 @@ export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererC
         if (!dryRun) unlinkLink(entry.file);
       }
     }
+  }
+
+  for (const dir of former) {
+    result.links += entriesOf(path.join(dir, "node_modules")).length;
+    if (!dryRun) fs.rmSync(dir, { recursive: true, force: true });
   }
 
   const storeReal = fs.realpathSync(store);
@@ -279,30 +289,16 @@ export const tidyPackages = (appRoot, { dryRun = false, force = false, rendererC
     removeEmptyScopes(path.join(store, "node_modules"));
   }
 
-  // Under Rune Electron's package went with the others nothing reaches, and
-  // its leftovers outside node_modules go now.
-  if (rune) {
-    for (const entry of electronLeftovers(root, rendererCache)) {
-      const size = sizeOf(entry);
-      result.leftovers += size;
-      if (!dryRun) {
-        try {
-          removeWalk(entry);
-        } catch {}
-      }
+  // Electron's package went with the others nothing reaches, and its leftovers
+  // outside node_modules go now.
+  for (const entry of electronLeftovers(root, rendererCache)) {
+    const size = sizeOf(entry);
+    result.leftovers += size;
+    if (!dryRun) {
+      try {
+        removeWalk(entry);
+      } catch {}
     }
-  } else if (usesSignedElectron(root)) {
-    try {
-      const electron = fs.realpathSync(path.join(root, "node_modules", "electron"));
-      const dist = path.join(electron, "dist");
-      if (lstat(dist)) {
-        result.electron = sizeOf(dist);
-        if (!dryRun) {
-          removeWalk(dist);
-          fs.rmSync(path.join(electron, "path.txt"), { force: true });
-        }
-      }
-    } catch {}
   }
 
   if (!dryRun) {

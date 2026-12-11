@@ -1,12 +1,47 @@
-import { useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { showOpenPathError } from "@/features/chat/lib/open-local-path";
 import { DropdownMenu, Icon, Icons, MenuItem, MenuSeparator, withStroke } from "../kit";
-import { fontSize, useTokens } from "../theme";
+import { fontSize, useTokens, radius } from "../theme";
 
 type Opener = { id: string; label: string; kind: "app" | "default" | "reveal" };
 
-export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
+const OPENER_CACHE_TTL_MS = 60_000;
+const OPENER_CACHE_MAX = 128;
+const openerCache = new Map<string, { at: number; openers: Opener[] }>();
+
+const openerCacheKey = (filePath: string): string => {
+  const base = filePath.split(/[\\/]/).pop() ?? filePath;
+  const dot = base.lastIndexOf(".");
+  if (dot > 0 && dot < base.length - 1) return `ext:${base.slice(dot + 1).toLowerCase()}`;
+  return `path:${filePath}`;
+};
+
+const readCachedOpeners = (filePath: string): Opener[] | null => {
+  const key = openerCacheKey(filePath);
+  const hit = openerCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > OPENER_CACHE_TTL_MS) {
+    openerCache.delete(key);
+    return null;
+  }
+  openerCache.delete(key);
+  openerCache.set(key, hit);
+  return hit.openers;
+};
+
+const writeCachedOpeners = (filePath: string, openers: Opener[]) => {
+  const key = openerCacheKey(filePath);
+  openerCache.delete(key);
+  openerCache.set(key, { at: Date.now(), openers });
+  while (openerCache.size > OPENER_CACHE_MAX) {
+    const oldest = openerCache.keys().next().value;
+    if (oldest === undefined) break;
+    openerCache.delete(oldest);
+  }
+};
+
+export const OpenWithMenu = memo(function OpenWithMenu({ filePath }: { filePath: string }) {
   const t = useT();
   const tokens = useTokens();
   const id = `open-with:${useId()}`;
@@ -16,8 +51,13 @@ export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
 
   useEffect(() => {
     if (!open || openers) return;
+    const cached = readCachedOpeners(filePath);
+    if (cached) {
+      setOpenerResult({ filePath, openers: cached });
+      return;
+    }
     let cancelled = false;
-    const api = window.electronAPI?.system;
+    const api = window.desktop?.system;
     if (!api?.listExternalOpeners) {
       setOpenerResult({ filePath, openers: [] });
       return;
@@ -25,7 +65,9 @@ export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
     void api
       .listExternalOpeners(filePath)
       .then((result) => {
-        if (!cancelled) setOpenerResult({ filePath, openers: result?.openers ?? [] });
+        const next = result?.openers ?? [];
+        writeCachedOpeners(filePath, next);
+        if (!cancelled) setOpenerResult({ filePath, openers: next });
       })
       .catch(() => {
         if (!cancelled) setOpenerResult({ filePath, openers: [] });
@@ -36,7 +78,7 @@ export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
   }, [open, openers, filePath]);
 
   const select = (openerId: string) => {
-    const api = window.electronAPI?.system;
+    const api = window.desktop?.system;
     if (!api?.openWithExternal) return;
     void api
       .openWithExternal(filePath, openerId)
@@ -64,7 +106,7 @@ export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
           title={t("app.chat.openWith.otherWaysTitle")}
           label={t("app.chat.openWith.otherWaysLabel")}
           pad={2}
-          radius={4}
+          radius={radius.xs}
           center
           hoverGroup
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
@@ -97,4 +139,4 @@ export const OpenWithMenu = ({ filePath }: { filePath: string }) => {
       )}
     </DropdownMenu>
   );
-};
+});

@@ -1,5 +1,5 @@
 // Files for Stella Views on the phone: `stella.pickFile` / `pickFiles` (the photo library for
-// images, Files otherwise),
+// images, Files otherwise; previews shrunk with expo-image-manipulator where the build has it),
 // `file.read`, `saveFile` (text through the native save sheet, anything else through the share
 // sheet), `keepFile` / `removeFile` in the user's Drive, and `stella.sound` (a small WAV played
 // with expo-audio, silent with the ringer switch).
@@ -8,6 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import { Directory, File, Paths, UploadTask, UploadType } from "expo-file-system";
 import type { ViewCapabilities } from "@stella/views/session";
+import { uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 import {
   HeldFiles,
   VIEW_FILE_LIMITS,
@@ -238,10 +239,17 @@ export function phoneFileCapabilities(): ViewCapabilities {
         const sizeBytes = file.size ?? 0;
         if (sizeBytes > VIEW_FILE_LIMITS.keepBytes) throw new Error(`keepFile takes files up to ${VIEW_FILE_LIMITS.keepBytes / 1024 / 1024} MB`);
         const client = getBackendClient();
-        const prepared = await client.call("drive.prepareUpload", { path: keptFilePath(context.title, name, type), sizeBytes, contentType: type || "application/octet-stream" });
-        const upload = await new UploadTask(file, prepared.uploadUrl, { httpMethod: "PUT", uploadType: UploadType.BINARY_CONTENT, headers: { "Content-Type": prepared.contentType } }).uploadAsync();
-        if (upload.status < 200 || upload.status >= 300) throw new Error(`The upload to your Drive failed (${upload.status})`);
-        const done = await client.call("drive.finalizeUpload", { path: prepared.path, uploadId: prepared.uploadId, contentType: type || "application/octet-stream", source: "view" });
+        const keptType = type || "application/octet-stream";
+        // Each kept file is a new one: a path taken meanwhile means another name, never the other file.
+        const done = await uploadDriveFile(
+          client,
+          { path: keptFilePath(context.title, name, type), sizeBytes, contentType: keptType, finalizeContentType: keptType, source: "view" },
+          async (prepared) => {
+            const upload = await new UploadTask(file, prepared.uploadUrl, { httpMethod: "PUT", uploadType: UploadType.BINARY_CONTENT, headers: { "Content-Type": prepared.contentType } }).uploadAsync();
+            if (upload.status < 200 || upload.status >= 300) throw new Error(`The upload to your Drive failed (${upload.status})`);
+          },
+          { nextPath: () => keptFilePath(context.title, name, type) },
+        );
         const reply: KeptFileReply = {
           src: keptFileSrc(done.path),
           name: done.path.slice(done.path.lastIndexOf("/") + 1),

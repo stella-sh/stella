@@ -1,5 +1,6 @@
 import {
   PREVIEW_SESSION_CAPABILITY_PATH,
+  parseMinimumGrantHint,
   type GatewaySessionCapabilityResponse,
 } from "@stella/contracts/gateway/api";
 import { isDpopAlgorithm, verifyDeviceKeyProof } from "@stella/contracts/gateway/dpop";
@@ -63,6 +64,7 @@ export async function handlePreviewSessionCapabilityRoute(
     return refuse(400, "dpop_invalid");
   }
   const networkClass = parseNetworkClass(typeof body.networkClass === "string" ? body.networkClass : null);
+  const minimumMicroCents = parseMinimumGrantHint(body.minimumMicroCents);
   const ipHash = typeof body.ipHash === "string" && IP_HASH_PATTERN.test(body.ipHash) ? body.ipHash : null;
   const turnstileToken = body.turnstileToken;
   if (
@@ -96,6 +98,7 @@ export async function handlePreviewSessionCapabilityRoute(
       networkClass,
       deviceKeyHash: deviceProof.deviceKeyHash,
       ...(turnstileToken !== undefined ? { turnstileToken } : {}),
+      ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
     });
     return reply(200, result);
   } catch (error) {

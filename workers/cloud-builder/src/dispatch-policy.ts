@@ -114,7 +114,7 @@ export const failsOverToDevices = (row: {
   on_no_eligible_computer: string;
 }): boolean =>
   row.kind === "chat" &&
-  row.subject === "portable" &&
+  row.subject !== "computer" &&
   row.requested_target_mode === "device" &&
   Boolean(row.requested_executor_device_id) &&
   row.on_no_eligible_computer === "cloud";
@@ -148,6 +148,8 @@ export type DevicePresenceState = {
   antigravityModels?: string[];
   protocolVersion: number;
   lastSeenAt: number;
+  /** When its connection was marked gone (only while not connected). */
+  droppedAt?: number;
 };
 
 export type DeviceRegistration = {

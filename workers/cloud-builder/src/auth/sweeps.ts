@@ -18,7 +18,9 @@ export const sweepAuthTables = async (env: SweepEnv, now = Date.now()): Promise<
     db(env).prepare('DELETE FROM "session" WHERE "expiresAt" < ?').bind(nowIso),
     db(env).prepare('DELETE FROM "rateLimit" WHERE "lastRequest" < ?').bind(now - DAY_MS),
     db(env).prepare("DELETE FROM auth_link_requests WHERE expires_at < ?").bind(now),
+    db(env).prepare("DELETE FROM auth_link_request_tokens WHERE expires_at < ?").bind(now),
     db(env).prepare("DELETE FROM auth_browser_handoffs WHERE expires_at < ?").bind(now),
+    db(env).prepare("DELETE FROM auth_mail_admissions WHERE sent_at < ?").bind(now - DAY_MS),
     db(env).prepare("DELETE FROM integrity_nonces WHERE expires_at < ?").bind(now),
   ]);
 };

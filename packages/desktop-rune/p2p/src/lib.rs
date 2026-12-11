@@ -13,9 +13,15 @@
 //! `pair.nearby.cancel {id}`, `peers`, `device.revoke {id}`, `computer.forget {id}`,
 //! `computer.connect {id}`, `computer.disconnect {id}`, `computer.retry {id?}`,
 //! `request {id, body, timeoutMs?}`, `respond {req, ok, body?, error?}`, `emit {id?, body}`, `stop`.
+//! `pairing.create`, `pairing.short` and `pairing.cancel` take an optional `owner`: an increasing
+//! number per pairing dialog, so a dialog that closed can neither replace nor withdraw the code a
+//! newer one shows. `peers` answers with a `rev`, and `device`/`computer` events carry theirs: a
+//! snapshot older than an event already seen is older than that event's peer state.
 //! Events: `{kind:"request", req, from, body}`, `{kind:"event", from, body}`,
-//! `{kind:"device", id, state: paired|connected|disconnected|revoked|rejected, ...}`,
-//! `{kind:"computer", id, state: paired|connecting|online|offline|revoked|not_paired|forgotten, ...}`,
+//! `{kind:"device", id, state: accepted|paired|connected|disconnected|revoked|rejected, rev?, ...}`
+//! (`accepted`: a device redeemed a pairing code; `paired` once it then connected as a paired
+//! device, which it only does after saving this computer),
+//! `{kind:"computer", id, state: paired|connecting|online|offline|revoked|not_paired|forgotten, rev, ...}`,
 //! `{kind:"pairing", state: used|expired|withdrawn|short_ended|confirm|confirm_done, ...}` (`confirm`
 //! comes with `code: null` while the person has yet to allow the request, then again with the digits),
 //! `{kind:"nearby", id, state: found|lost|ended, ...}`.
@@ -24,6 +30,7 @@
 //! `localNetwork` (or `local.set {on: true}`) turns them on: a node that only pairs by QR or short
 //! code never probes the local network, so starting it never raises the OS's local network prompt.
 
+pub mod bulk;
 mod client;
 mod host;
 mod local;
@@ -44,11 +51,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use iroh::endpoint::{BindOpts, PortmapperConfig, QuicTransportConfig, presets};
+use iroh::endpoint::{BindOpts, PortmapperConfig, QuicTransportConfig, VarInt, presets};
 use iroh::{Endpoint, RelayMode, RelayUrl, SecretKey};
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot, watch};
 
+pub use bulk::BULK_ALPN;
 pub use store::{Computer, Device};
 
 pub const ALPN: &[u8] = b"stella/p2p/1";
@@ -124,6 +132,8 @@ struct DeviceLink {
 
 /// This device's link to one paired computer: wanted until `computer.disconnect`.
 struct ComputerLink {
+    /// Which link task this is: only the one installed now writes its state, connection and events.
+    generation: u64,
     stop: watch::Sender<bool>,
     retry: Arc<tokio::sync::Notify>,
     conn: Option<iroh::endpoint::Connection>,
@@ -143,12 +153,57 @@ pub(crate) struct Inner {
     computers: Mutex<HashMap<String, ComputerLink>>,
     local: local::LocalLookup,
     discoverable: bool,
+    relay_enabled: bool,
     rendezvous: Option<String>,
     confirming: Mutex<Option<nearby::Confirming>>,
     nearby: Mutex<nearby::Nearby>,
     asking: Mutex<HashMap<String, nearby::Asking>>,
     short: Mutex<Option<short::Slot>>,
     stopped: AtomicBool,
+    /// Orders peer changes against `peers` snapshots (see `next_rev`).
+    rev: AtomicU64,
+    next_link: AtomicU64,
+    /// Devices that redeemed a pairing code and haven't connected as paired yet, with when.
+    enrolling: Mutex<HashMap<String, std::time::Instant>>,
+    /// The pairing dialog the live offer belongs to (`pairing.* {owner}`).
+    offer_owner: Mutex<OfferOwner>,
+    /// `stella/bulk/1` tickets, served connections and this device's connection pools.
+    bulk: Mutex<bulk::Bulk>,
+}
+
+/// The newest pairing dialog to claim the offer, and the newest one that closed.
+#[derive(Default)]
+pub(crate) struct OfferOwner {
+    current: u64,
+    closed: u64,
+}
+
+impl OfferOwner {
+    /// Whether `owner` (none: a caller that doesn't say) may still show or change the offer.
+    pub(crate) fn holds(&self, owner: Option<u64>) -> bool {
+        owner.is_none_or(|o| o > self.closed && o >= self.current)
+    }
+}
+
+/// Makes `owner` the dialog the offer belongs to, unless a newer one took it or it closed.
+pub(crate) fn claim_offer(inner: &Inner, owner: Option<u64>) -> Result<(), String> {
+    let mut owners = lock(&inner.offer_owner);
+    if !owners.holds(owner) {
+        return Err(OFFER_CLOSED.into());
+    }
+    if let Some(o) = owner {
+        owners.current = o;
+    }
+    Ok(())
+}
+
+pub(crate) const OFFER_CLOSED: &str = "This pairing was closed.";
+
+/// The next peer revision. Taken in the same critical section (under the store, devices or
+/// computers lock) as the change it numbers, and `peers` reads the latest under all three: every
+/// change numbered at or below a snapshot's `rev` is in it, every one above came after it.
+pub(crate) fn next_rev(inner: &Inner) -> u64 {
+    inner.rev.fetch_add(1, Ordering::SeqCst) + 1
 }
 
 pub struct Node {
@@ -164,6 +219,11 @@ fn transport_config() -> QuicTransportConfig {
     QuicTransportConfig::builder()
         .keep_alive_interval(Duration::from_secs(2))
         .max_idle_timeout(Some(Duration::from_secs(8).try_into().expect("idle timeout fits")))
+        // 4 MiB per stream / 16 MiB connection windows saturate gigabit LAN & multi-chunk pipelines
+        // while keeping worst-case per-connection receive buffering strictly bounded.
+        .stream_receive_window(VarInt::from_u32(4 * 1024 * 1024))
+        .receive_window(VarInt::from_u32(16 * 1024 * 1024))
+        .send_window(16 * 1024 * 1024)
         .build()
 }
 
@@ -178,7 +238,7 @@ async fn bind(config: &Config, key: SecretKey, port: u16, local: &local::LocalLo
     };
     builder = builder
         .secret_key(key)
-        .alpns(vec![ALPN.to_vec(), PAIR_ALPN.to_vec()])
+        .alpns(vec![ALPN.to_vec(), PAIR_ALPN.to_vec(), BULK_ALPN.to_vec()])
         .transport_config(transport_config());
     builder = builder.address_lookup(local.clone());
     if !config.local_network {
@@ -198,7 +258,9 @@ async fn bind(config: &Config, key: SecretKey, port: u16, local: &local::LocalLo
 impl Node {
     pub fn start(config: Config, emit: Emit) -> Result<Node, String> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            // Bulk transfers encrypt on these threads (one connection's packets per task), so a
+            // fetch over several connections uses several cores; idle workers just park.
+            .worker_threads(std::env::var("STELLA_P2P_THREADS").ok().and_then(|v| v.parse().ok()).filter(|n: &usize| (1..=16).contains(n)).unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(2, 4)))
             .thread_name("stella-p2p")
             .enable_all()
             .build()
@@ -229,12 +291,18 @@ impl Node {
             computers: Mutex::new(HashMap::new()),
             local,
             discoverable: config.discoverable,
+            relay_enabled: !matches!(config.relay, Relay::Off),
             rendezvous: config.rendezvous.clone(),
             confirming: Mutex::new(None),
             nearby: Mutex::new(nearby::Nearby::default()),
             asking: Mutex::new(HashMap::new()),
             short: Mutex::new(None),
             stopped: AtomicBool::new(false),
+            rev: AtomicU64::new(0),
+            next_link: AtomicU64::new(1),
+            enrolling: Mutex::new(HashMap::new()),
+            offer_owner: Mutex::new(OfferOwner::default()),
+            bulk: Mutex::new(bulk::Bulk::default()),
         });
         let bound = inner.endpoint.bound_sockets().into_iter().find(|a| a.is_ipv4()).map(|a| a.port());
         {
@@ -259,16 +327,28 @@ impl Node {
 
     /// Runs one command; `done` gets its reply, on a runtime thread. `emit` and `respond` run right
     /// here instead, so a chat's events reach the device in the order they were emitted.
-    pub fn command(&self, cmd: &str, args: Value, done: impl FnOnce(Result<Value, String>) + Send + 'static) {
+    pub fn command(&self, cmd: &str, mut args: Value, done: impl FnOnce(Result<Value, String>) + Send + 'static) {
         if self.inner.stopped.load(Ordering::Acquire) {
             return done(Err("the device link stopped".into()));
         }
-        if let Some(result) = run_now(&self.inner, cmd, &args) {
+        if let Some(result) = run_now(&self.inner, cmd, &mut args) {
             return done(result);
         }
         let inner = self.inner.clone();
         let cmd = cmd.to_owned();
         self.runtime.spawn(async move { done(run(inner, &cmd, args).await) });
+    }
+
+    /// A ticket's range in order (see [`bulk`]): the receiver gets `Head`, the bytes, then `End`.
+    /// Dropping the receiver stops the fetch.
+    pub fn bulk_stream(&self, args: &Value) -> Result<mpsc::Receiver<bulk::Piece>, String> {
+        if self.inner.stopped.load(Ordering::Acquire) {
+            return Err("the device link stopped".into());
+        }
+        let fetch = bulk::Fetch::from_json(args)?;
+        let (tx, rx) = mpsc::channel(64);
+        self.runtime.spawn(bulk::fetch_to_stream(self.inner.clone(), fetch, tx));
+        Ok(rx)
     }
 
     pub fn command_blocking(&self, cmd: &str, args: Value) -> Result<Value, String> {
@@ -282,6 +362,9 @@ impl Node {
     pub fn shutdown(self) {
         let inner = self.inner.clone();
         inner.stopped.store(true, Ordering::Release);
+        // Drain any in-flight background metadata save so an old node can never write peers.json
+        // after shutdown returns (which would race with a replacement node opening the same dir).
+        drop(lock(&inner.store));
         short::withdraw(&inner);
         nearby::stop(&inner);
         self.runtime.block_on(async move {
@@ -294,34 +377,54 @@ impl Node {
     }
 }
 
+fn owner_arg(v: &Value) -> Option<u64> {
+    v.get("owner").and_then(|o| o.as_u64())
+}
+
 fn str_arg<'a>(v: &'a Value, k: &str) -> Result<&'a str, String> {
     v.get(k).and_then(|x| x.as_str()).filter(|x| !x.is_empty()).ok_or_else(|| format!("{k} is required"))
 }
 
+/// Takes a field out of a JSON object without cloning (falls back to `Value::Null`).
+fn take_field(v: &mut Value, k: &str) -> Value {
+    v.as_object_mut().and_then(|o| o.remove(k)).unwrap_or(Value::Null)
+}
+
 /// The commands that only hand something to a queue, run on the caller's thread.
-fn run_now(inner: &Arc<Inner>, cmd: &str, args: &Value) -> Option<Result<Value, String>> {
+fn run_now(inner: &Arc<Inner>, cmd: &str, args: &mut Value) -> Option<Result<Value, String>> {
     match cmd {
         "respond" => Some((|| {
             let rid = args.get("req").and_then(|r| r.as_u64()).ok_or("req is required")?;
             let Some(waiting) = lock(&inner.pending).remove(&rid) else { return Ok(json!(false)) };
             let ok = args.get("ok").and_then(|o| o.as_bool()).unwrap_or(true);
-            let result = if ok { Ok(args.get("body").cloned().unwrap_or(Value::Null)) } else { Err(args.get("error").and_then(|e| e.as_str()).unwrap_or("failed").to_owned()) };
+            let result = if ok { Ok(take_field(args, "body")) } else { Err(args.get("error").and_then(|e| e.as_str()).unwrap_or("failed").to_owned()) };
             Ok(json!(waiting.send(result).is_ok()))
         })()),
-        "emit" => Some(Ok(json!(host::emit(inner, args.get("id").and_then(|x| x.as_str()), args.get("body").cloned().unwrap_or(Value::Null))))),
+        "emit" => {
+            let id = args.get("id").and_then(|x| x.as_str()).map(str::to_owned);
+            let body = take_field(args, "body");
+            Some(Ok(json!(host::emit(inner, id.as_deref(), body))))
+        }
         _ => None,
     }
 }
 
-async fn run(inner: Arc<Inner>, cmd: &str, args: Value) -> Result<Value, String> {
+async fn run(inner: Arc<Inner>, cmd: &str, mut args: Value) -> Result<Value, String> {
     match cmd {
-        "status" => Ok(status(&inner).await),
+        "status" => {
+            let wait = args.get("wait").and_then(|w| w.as_bool()).unwrap_or(true);
+            Ok(status(&inner, wait).await)
+        }
         "rename" => {
             *lock(&inner.name) = str_arg(&args, "name")?.to_owned();
             Ok(Value::Null)
         }
-        "pairing.create" => host::create_offer(&inner, args.get("ttlMs").and_then(|t| t.as_u64())).await,
-        "pairing.short" => short::create(&inner).await,
+        "pairing.create" => {
+            let owner = owner_arg(&args);
+            claim_offer(&inner, owner)?;
+            host::create_offer(&inner, args.get("ttlMs").and_then(|t| t.as_u64()), owner).await
+        }
+        "pairing.short" => short::create(&inner, owner_arg(&args)).await,
         "pairing.allow" => Ok(json!(nearby::decide(&inner, args.get("request").and_then(|r| r.as_u64()).ok_or("request is required")?, true))),
         "pairing.deny" => Ok(json!(nearby::decide(&inner, args.get("request").and_then(|r| r.as_u64()).ok_or("request is required")?, false))),
         "pair.short" => short::pair(&inner, str_arg(&args, "code")?).await,
@@ -343,8 +446,17 @@ async fn run(inner: Arc<Inner>, cmd: &str, args: Value) -> Result<Value, String>
             Ok(Value::Null)
         }
         "pairing.cancel" => {
+            let mut owners = lock(&inner.offer_owner);
+            if let Some(o) = owner_arg(&args) {
+                // A dialog that closed after a newer one opened leaves the newer one's code alone.
+                if o < owners.current {
+                    return Ok(Value::Null);
+                }
+                owners.closed = owners.closed.max(o);
+            }
             short::withdraw(&inner);
             lock(&inner.offers).clear();
+            drop(owners);
             (inner.emit)(json!({ "kind": "pairing", "state": "withdrawn" }));
             Ok(Value::Null)
         }
@@ -361,11 +473,23 @@ async fn run(inner: Arc<Inner>, cmd: &str, args: Value) -> Result<Value, String>
         }
         "request" => {
             let timeout = Duration::from_millis(args.get("timeoutMs").and_then(|t| t.as_u64()).unwrap_or(60_000).clamp(1_000, 600_000));
-            client::request(&inner, str_arg(&args, "id")?, args.get("body").cloned().unwrap_or(Value::Null), timeout).await
+            let id = str_arg(&args, "id")?.to_owned();
+            let body = take_field(&mut args, "body");
+            client::request(&inner, &id, body, timeout).await
         }
-        "respond" | "emit" => run_now(&inner, cmd, &args).unwrap_or(Ok(Value::Null)),
+        "respond" | "emit" => run_now(&inner, cmd, &mut args).unwrap_or(Ok(Value::Null)),
+        "bulk.grant" => {
+            let device = str_arg(&args, "device")?.to_owned();
+            let path = str_arg(&args, "path")?.to_owned();
+            let grant_inner = inner.clone();
+            tokio::task::spawn_blocking(move || bulk::grant(&grant_inner, &device, &path)).await.map_err(|e| e.to_string())?
+        }
+        "bulk.revoke" => bulk::revoke(&inner, &args),
+        "bulk.stats" => Ok(bulk::stats(&inner)),
+        "bulk.fetch" => bulk::fetch_to_file(inner, args).await,
         "stop" => {
             inner.stopped.store(true, Ordering::Release);
+            drop(lock(&inner.store));
             short::withdraw(&inner);
             nearby::stop(&inner);
             for (_, link) in lock(&inner.computers).drain() {
@@ -395,8 +519,21 @@ fn reachable(inner: &Inner) -> (Option<String>, Vec<String>) {
     (relay, ips.into_iter().map(|a| a.to_string()).collect())
 }
 
-async fn status(inner: &Inner) -> Value {
+/// Waits briefly for a home relay URL only when relays are enabled and none is connected yet.
+pub(crate) async fn wait_relay_if_enabled(inner: &Inner) {
+    if !inner.relay_enabled {
+        return;
+    }
+    if inner.endpoint.addr().relay_urls().next().is_some() {
+        return;
+    }
     let _ = tokio::time::timeout(Duration::from_secs(3), inner.endpoint.online()).await;
+}
+
+async fn status(inner: &Inner, wait_online: bool) -> Value {
+    if wait_online {
+        wait_relay_if_enabled(inner).await;
+    }
     let (relay, addrs) = reachable(inner);
     json!({
         "id": inner.endpoint.id().to_string(),
@@ -413,6 +550,7 @@ fn peers(inner: &Inner) -> Value {
     let store = lock(&inner.store);
     let live = lock(&inner.devices);
     let links = lock(&inner.computers);
+    let rev = inner.rev.load(Ordering::SeqCst);
     let devices: Vec<Value> = store
         .peers
         .devices
@@ -433,5 +571,5 @@ fn peers(inner: &Inner) -> Value {
             v
         })
         .collect();
-    json!({ "devices": devices, "computers": computers })
+    json!({ "devices": devices, "computers": computers, "rev": rev })
 }

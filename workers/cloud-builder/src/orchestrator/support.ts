@@ -1,3 +1,4 @@
+import type { EmoteAccess } from "@stella/contracts/emotes";
 import type { SafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import { reportStatusOf, type AgentAttemptOutcome } from "@stella/contracts/agent-status";
 import type { DevicesResponse } from "@stella/contracts/turn-plane/placement";
@@ -70,6 +71,7 @@ export const mintOrchestratorTurnCapability = (
     execution,
     audience: turn.audience,
     budgetMicroCents: turn.budgetMicroCents,
+    ...(turn.lighterUntil !== undefined ? { lighterUntil: turn.lighterUntil } : {}),
     agentTypes: ["orchestrator"],
   });
 
@@ -80,6 +82,14 @@ export class CliTurnFailedError extends Error {
   ) {
     super(message);
     this.name = "CliTurnFailedError";
+  }
+}
+
+/** The pi run failed because no provider would serve its Stella model; `notice` is what the chat shows. */
+export class ModelUnavailableTurnError extends Error {
+  constructor(readonly notice: string) {
+    super("Stella could not answer this turn (model_unavailable).");
+    this.name = "ModelUnavailableTurnError";
   }
 }
 
@@ -94,12 +104,14 @@ export const cloudExecutionContext = (
   turn: Pick<ChatTurnRequest, "audience">,
   destinations: DevicesResponse | null,
   emailAccounts?: string[] | null,
+  emotes?: EmoteAccess | null,
 ): ExecutionContextSnapshot =>
   createExecutionContextSnapshot({
     devices: destinations?.devices ?? null,
     destination: { kind: "cloud" },
     media: { stella: mediaAccessForAudience(turn.audience) },
     ...(emailAccounts?.length ? { email: { accounts: emailAccounts } } : {}),
+    ...(emotes ? { emotes } : {}),
   });
 
 export const piModelSpec = (
@@ -286,3 +298,7 @@ export const previewArgs = (args: unknown): string => {
     return "";
   }
 };
+
+/** The owner gate answered and placed nothing: the message is free to run elsewhere. Any other error from placing
+ * leaves it unknown whether the gate placed it. */
+export class PiBrainPlacementRefused extends Error {}

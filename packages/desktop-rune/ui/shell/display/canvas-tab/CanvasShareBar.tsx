@@ -1,13 +1,14 @@
 import { useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { showToast } from "@/ui/toast";
-import { canvasLinkKey, useCanvasLink, useCanvasShare, useSharedCanvasLinks, useViewLink, type CanvasLinkVisibility, type SharedCanvasLink } from "@/features/canvas-share/canvas-share-context";
+import { showToast } from "@/kit";
+import { useCanvasShare, useDocumentLink, useSharedCanvasLinks, useViewLink, type CanvasLinkVisibility, type SharedCanvasLink } from "@/features/canvas-share/canvas-share-context";
+import { useCanvasShareDocument } from "./canvas-share-document";
 import type { CanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
 import { useT } from "@/shared/i18n";
 import { deviceFileMissingMessage } from "@stella/contracts/device-files";
 import { SHARE_MAX_HTML_BYTES } from "@stella/contracts/backend/shares";
 import { DisplayFileSourceContext, type DisplayFileSource } from "@/shared/hooks/display-file-source";
-import { Icon, Icons, Popover, withStroke, type IconData } from "../../../kit";
+import { Button, ConfirmDialog, FIELD_RADIUS, Icon, IconButton, Icons, Popover, fieldFocusRing } from "../../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../../theme";
 import type { ViewerShareTarget } from "../../workspace-stage/viewer-share";
 
@@ -15,7 +16,7 @@ const decoder = new TextDecoder("utf-8");
 
 const readCanvasHtml = async (filePath: string, source: DisplayFileSource | null): Promise<string> => {
   if (source) return decoder.decode((await source.read(filePath)).bytes);
-  const readFile = window.electronAPI?.display?.readFile;
+  const readFile = window.desktop?.display?.readFile;
   if (typeof readFile !== "function") throw new Error("Canvas file access requires the Stella desktop app.");
   const result = await readFile(filePath);
   if (result.missing) throw new Error(deviceFileMissingMessage(result.reason, filePath));
@@ -42,13 +43,15 @@ const publishFailureReason = (error: unknown): string | null => {
   return (code === "BAD_REQUEST" || code === "NOT_FOUND") && error instanceof Error ? error.message : null;
 };
 
+/** The account Drive page to publish by path (with the files beside it); any other page is shared by its HTML. */
 const drivePathOf = (item: CanvasHtmlItem, source: DisplayFileSource | null): string | null => {
+  if (source?.driveOwner || item.driveOwner) return null;
   const path = item.cloudDrivePath ?? source?.drivePath ?? (item.driveBacked ? item.filePath.replace(/^\/+/u, "") : null);
   return path && /\.html?$/iu.test(path) ? path : null;
 };
 
 const openInSystemBrowser = (url: string): void => {
-  window.electronAPI?.system.openExternal?.(url);
+  window.desktop?.system.openExternal?.(url);
 };
 
 const formatDate = (ms: number): string => {
@@ -61,27 +64,12 @@ const formatDate = (ms: number): string => {
 
 const isPublicLink = (link: SharedCanvasLink): boolean => link.visibility !== "private";
 
-const canvasKeyOf = (item: CanvasHtmlItem): string | null =>
-  canvasLinkKey(
-    item.slug ??
-      item.filePath
-        .split(/[\\/]/)
-        .pop()
-        ?.replace(/\.html?$/i, ""),
-  );
-
 const shareLook = (t: Tokens) =>
   derive(t, "canvas-share", (t) => ({
-    pillBorder: mixOklch(t.c.foreground, 12, "transparent"),
-    pillFill: mixOklch(t.c.background, 82, "transparent"),
-    pillHover: mixOklch(t.c.foreground, 10, "transparent"),
-    primaryBorder: mixOklch(t.vars["--primary"] ?? t.c.foreground, 40, "transparent"),
     fieldBorder: mixOklch(t.c.foreground, 14, "transparent"),
     fieldFill: mixOklch(t.c.foreground, 5, "transparent"),
-    iconHover: mixOklch(t.c.foreground, 8, "transparent"),
     rowHover: mixOklch(t.c.foreground, 5, "transparent"),
     error: mixOklch(t.c.destructive, 72, t.c.textBase),
-    danger: mixOklch(t.c.destructive, 76, t.c.textBase),
   }));
 
 const TEXT = look(fontSize.sm, 400);
@@ -108,89 +96,12 @@ const useCopyLink = () => {
   return { copied, copy };
 };
 
-function GlyphIcon({ icon, size, strokeWidth, color, hoverColor, spin }: { icon: IconData; size: number; strokeWidth: number; color: string; hoverColor: string; spin?: number }) {
-  const data = withStroke(icon, strokeWidth);
-  return <icon svg={data.body} name={data.name} view={data.view} size={size} color={color} hoverColor={hoverColor} spin={spin} />;
-}
-
-/** `.canvas-share__btn`: a frosted pill; `--primary` tints the border, `--icon` is a 28pt circle. */
-function PillButton({ id, icon, label, text, primary = false, iconOnly = false, open = false, disabled = false, busy = false, onPress }: { id: string; icon: IconData; label?: string; text?: string; primary?: boolean; iconOnly?: boolean; open?: boolean; disabled?: boolean; busy?: boolean; onPress: () => void }) {
-  const t = useTokens();
-  const l = shareLook(t);
-  const color = primary || open ? t.c.textStrong : t.c.textBase;
-  return (
-    <row
-      id={id}
-      role="button"
-      label={label ?? text}
-      title={iconOnly ? label : undefined}
-      expanded={open}
-      focusable={!disabled}
-      disabled={disabled}
-      minH={28}
-      w={iconOnly ? 28 : undefined}
-      px={iconOnly ? 0 : 11}
-      py={iconOnly ? 0 : 5}
-      gap={6}
-      align="center"
-      justify="center"
-      radius={999}
-      border={primary ? l.primaryBorder : l.pillBorder}
-      fill={open ? l.pillHover : l.pillFill}
-      hover={disabled ? undefined : l.pillHover}
-      backdropBlur={10}
-      opacity={disabled ? 0.6 : 1}
-      motion={{ dur: 0.12 }}
-      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: 999 }}
-      hoverGroup
-      noWindowDrag
-      onPress={disabled ? undefined : onPress}
-    >
-      <GlyphIcon icon={busy ? Icons.stella.LoaderCircle : icon} size={iconOnly ? 15 : 14} strokeWidth={1.6} color={color} hoverColor={t.c.textStrong} spin={busy ? 0.8 : undefined} />
-      {text ? (
-        <text {...TEXT_MEDIUM} color={color} hoverColor={t.c.textStrong} nowrap>
-          {text}
-        </text>
-      ) : null}
-    </row>
-  );
-}
-
-/** `.canvas-share__copy` / `.canvas-share__icon-btn`: a square outlined icon button. */
-function SquareButton({ id, icon, label, size = 30, iconSize = 14, danger = false, disabled = false, busy = false, onPress }: { id: string; icon: IconData; label: string; size?: number; iconSize?: number; danger?: boolean; disabled?: boolean; busy?: boolean; onPress: () => void }) {
-  const t = useTokens();
-  const l = shareLook(t);
-  return (
-    <box
-      id={id}
-      role="button"
-      label={label}
-      title={label}
-      focusable={!disabled}
-      disabled={disabled}
-      w={size}
-      h={size}
-      shrink={false}
-      center
-      radius={radius.md}
-      border={l.fieldBorder}
-      hover={disabled ? undefined : l.iconHover}
-      opacity={disabled ? 0.6 : 1}
-      motion={{ dur: 0.12 }}
-      hoverGroup
-      onPress={disabled ? undefined : onPress}
-    >
-      <GlyphIcon icon={busy ? Icons.stella.LoaderCircle : icon} size={iconSize} strokeWidth={busy ? 2 : 1.6} color={t.c.textBase} hoverColor={danger ? l.danger : t.c.textStrong} spin={busy ? 0.8 : undefined} />
-    </box>
-  );
-}
-
 function State({ error = false, children }: { error?: boolean; children: ReactNode }) {
   const t = useTokens();
   const l = shareLook(t);
   return (
     <row align="center" gap={8} py={4} px={2}>
-      {error ? null : <Icon icon={Icons.stella.LoaderCircle} size={15} strokeWidth={2} color={t.c.textWeak} spin={0.8} />}
+      {error ? null : <Icon icon={Icons.stella.LoaderCircle} size={15} strokeWidth={2} color={t.c.textMuted} spin={0.8} />}
       <text {...TEXT_POPOVER} color={error ? l.error : t.c.textWeak}>
         {children}
       </text>
@@ -205,10 +116,10 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
   const tk = useTokens();
   const share = useCanvasShare();
   const fileSource = useContext(DisplayFileSourceContext);
-  const canvas = canvasKeyOf(item);
-  const linkView = useCanvasLink(share ? canvas : null);
-  const [published, setPublished] = useState<SharedCanvasLink | null>(null);
-  const link = canvas ? linkView.value : published;
+  // The link is this page's own (whose it is and its full path), never one found by its file's name.
+  const document = useCanvasShareDocument(item, fileSource);
+  const linkView = useDocumentLink(share ? document : null);
+  const link = linkView.value;
   const [pending, setPending] = useState<Pending>(null);
   const [failed, setFailed] = useState<{ reason: string | null } | null>(null);
   const drivePath = drivePathOf(item, fileSource);
@@ -216,20 +127,16 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
 
   const setVisibility = useCallback(
     async (visibility: CanvasLinkVisibility) => {
-      if (!share) return;
+      if (!share || !document) return;
       setPending(visibility);
       setFailed(null);
       try {
         if (link) {
-          const saved = await share.setVisibility({ slug: link.slug, visibility });
-          if (!canvas) setPublished({ ...link, visibility: saved.visibility });
-        } else if (canvas && drivePath) {
-          await share.saveDriveDocument({ canvas, path: drivePath, title: item.title, visibility });
-        } else if (canvas) {
-          await share.save({ canvas, html: await readShareableHtml(item.filePath, fileSource), title: item.title, visibility });
+          await share.setVisibility({ slug: link.slug, visibility, document });
+        } else if (drivePath) {
+          await share.saveDriveDocument({ document, path: drivePath, title: item.title, visibility });
         } else {
-          const result = await share.publish({ html: await readShareableHtml(item.filePath, fileSource), title: item.title });
-          setPublished({ ...result, title: item.title, createdAt: Date.now(), visibility: "public", canvas: null });
+          await share.save({ document, html: await readShareableHtml(item.filePath, fileSource), title: item.title, visibility });
         }
         showToast(t(visibility === "public" ? "shell.display.canvasShare.toasts.madePublic" : "shell.display.canvasShare.toasts.madePrivate"));
       } catch (error) {
@@ -239,7 +146,7 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
         setPending(null);
       }
     },
-    [share, link, canvas, drivePath, fileSource, item.filePath, item.title, t],
+    [share, link, document, drivePath, fileSource, item.filePath, item.title, t],
   );
 
   const onOpen = useCallback(async () => {
@@ -254,7 +161,9 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
     }
   }, [share, link, t]);
 
-  if (canvas && link === undefined && linkView.status !== "error") return <State>{t("common.loading")}</State>;
+  if (document === undefined || (document && link === undefined && linkView.status !== "error")) return <State>{t("common.loading")}</State>;
+  // A paired computer's page whose computer isn't known here can't be named, so it isn't shared.
+  if (document === null) return <State error>{t("shell.display.canvasShare.publishFailed")}</State>;
 
   if (!link) {
     return (
@@ -264,7 +173,9 @@ function CanvasLinkPanel({ item }: { item: CanvasHtmlItem }) {
         </text>
         {failed ? <State error>{failed.reason ?? t("shell.display.canvasShare.publishFailed")}</State> : null}
         <row wrap align="center" gap={6}>
-          <PillButton id="canvas-share-make-public" icon={Icons.stella.Globe} text={t("shell.display.canvasShare.makePublic")} primary disabled={pending !== null} busy={pending === "public"} onPress={() => void setVisibility("public")} />
+          <Button id="canvas-share-make-public" variant="primary" icon={Icons.stella.Globe} disabled={pending !== null} busy={pending === "public"} onPress={() => void setVisibility("public")}>
+            {t("shell.display.canvasShare.makePublic")}
+          </Button>
         </row>
       </col>
     );
@@ -310,20 +221,16 @@ function LinkDetails({
         {t(isPublic ? "shell.display.canvasShare.publicHint" : "shell.display.canvasShare.privateHint")}
       </text>
       <row align="center" gap={6}>
-        <input id="canvas-share-url" grow={1} minW={0} h={30} px={11} radius={radius.md} border={l.fieldBorder} fill={l.fieldFill} {...TEXT} color={tk.c.textBase} value={link.url} readOnly selectOnFocus spellcheck={false} label={linkLabel} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} />
-        <SquareButton id="canvas-share-copy" icon={copied === link.url ? Icons.stella.Check : Icons.stella.Copy} label={t("shell.display.canvasShare.copyLink")} onPress={() => void copy(link.url)} />
+        <input id="canvas-share-url" grow={1} minW={0} h={30} px={11} radius={FIELD_RADIUS} border={l.fieldBorder} focusBorder={tk.c.interactive} fill={l.fieldFill} {...TEXT} color={tk.c.textBase} value={link.url} readOnly selectOnFocus spellcheck={false} label={linkLabel} focusRing={{ ...fieldFocusRing(tk), radius: FIELD_RADIUS }} />
+        <IconButton id="canvas-share-copy" icon={copied === link.url ? Icons.stella.Check : Icons.stella.Copy} label={t("shell.display.canvasShare.copyLink")} size="md" onPress={() => void copy(link.url)} />
       </row>
       <row wrap align="center" gap={6}>
-        <PillButton
-          id="canvas-share-visibility"
-          icon={isPublic ? Icons.stella.Lock : Icons.stella.Globe}
-          text={t(isPublic ? "shell.display.canvasShare.makePrivate" : "shell.display.canvasShare.makePublic")}
-          primary={!isPublic}
-          disabled={pending !== null}
-          busy={pending === "public" || pending === "private"}
-          onPress={() => void setVisibility(isPublic ? "private" : "public")}
-        />
-        <PillButton id="canvas-share-open" icon={Icons.stella.ExternalLink} text={t("shell.display.canvasShare.openInBrowser")} disabled={pending !== null} busy={pending === "open"} onPress={() => void onOpen()} />
+        <Button id="canvas-share-visibility" variant="primary" icon={isPublic ? Icons.stella.Lock : Icons.stella.Globe} disabled={pending !== null} busy={pending === "public" || pending === "private"} onPress={() => void setVisibility(isPublic ? "private" : "public")}>
+          {t(isPublic ? "shell.display.canvasShare.makePrivate" : "shell.display.canvasShare.makePublic")}
+        </Button>
+        <Button id="canvas-share-open" variant="secondary" icon={Icons.stella.ExternalLink} disabled={pending !== null} busy={pending === "open"} onPress={() => void onOpen()}>
+          {t("shell.display.canvasShare.openInBrowser")}
+        </Button>
       </row>
       {link.expiresAt ? (
         <text {...META} color={tk.c.textWeak}>
@@ -343,6 +250,7 @@ function SharedLinksPanel() {
   const links = live.value ? live.value.filter(isPublicLink) : null;
   const error = live.status === "error" && links === null;
   const [busy, setBusy] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<SharedCanvasLink | null>(null);
   const { copied, copy } = useCopyLink();
 
   const onTakeDown = useCallback(
@@ -350,15 +258,15 @@ function SharedLinksPanel() {
       if (!share) return;
       setBusy(link.slug);
       try {
-        if (link.canvas || link.view) {
-          await share.setVisibility({ slug: link.slug, visibility: "private" });
+        if (link.view || link.document) {
+          await share.setVisibility({ slug: link.slug, visibility: "private", ...(link.document ? { document: link.document } : {}) });
           showToast(t("shell.display.canvasShare.toasts.madePrivate"));
         } else {
           await share.revoke({ slug: link.slug });
           showToast(t("shell.display.canvasShare.toasts.revoked"));
         }
       } catch {
-        showToast(t(link.canvas || link.view ? "shell.display.canvasShare.toasts.visibilityFailed" : "shell.display.canvasShare.toasts.revokeFailed"));
+        showToast(t(link.view || link.document ? "shell.display.canvasShare.toasts.visibilityFailed" : "shell.display.canvasShare.toasts.revokeFailed"));
       } finally {
         setBusy(null);
       }
@@ -382,7 +290,8 @@ function SharedLinksPanel() {
       ) : (
         <col role="list" gap={4} maxH={320} scrollY>
           {links.map((link) => {
-            const keeps = Boolean(link.canvas || link.view);
+            // A page's or view's link is made private and kept; one saved before links carried their page is taken down.
+            const keeps = Boolean(link.view || link.document);
             const takeDown = t(keeps ? "shell.display.canvasShare.makePrivate" : "shell.display.canvasShare.revoke");
             return (
               <row key={link.slug} role="listitem" align="center" gap={8} pad={8} radius={radius.md} hover={l.rowHover}>
@@ -400,14 +309,25 @@ function SharedLinksPanel() {
                   </text>
                 </col>
                 <row shrink={false} align="center" gap={4}>
-                  <SquareButton id={`canvas-share-copy-${link.slug}`} icon={copied === link.url ? Icons.stella.Check : Icons.stella.Copy} iconSize={13} size={26} label={t("shell.display.canvasShare.copyLink")} onPress={() => void copy(link.url)} />
-                  <SquareButton id={`canvas-share-take-down-${link.slug}`} icon={keeps ? Icons.stella.Lock : Icons.stella.Trash2} iconSize={13} size={26} danger label={takeDown} disabled={busy === link.slug} busy={busy === link.slug} onPress={() => void onTakeDown(link)} />
+                  <IconButton id={`canvas-share-copy-${link.slug}`} icon={copied === link.url ? Icons.stella.Check : Icons.stella.Copy} label={t("shell.display.canvasShare.copyLink")} size="sm" onPress={() => void copy(link.url)} />
+                  <IconButton id={`canvas-share-take-down-${link.slug}`} icon={keeps ? Icons.stella.Lock : Icons.stella.Trash2} label={takeDown} size="sm" disabled={busy === link.slug} busy={busy === link.slug} onPress={() => (keeps ? void onTakeDown(link) : setRevoking(link))} />
                 </row>
               </row>
             );
           })}
         </col>
       )}
+      <ConfirmDialog
+        id="canvas-share-revoke-confirm"
+        open={revoking !== null}
+        onOpenChange={(open) => {
+          if (!open) setRevoking(null);
+        }}
+        title={t("shell.display.canvasShare.revokeConfirmTitle")}
+        body={t("shell.display.canvasShare.revokeConfirmBody")}
+        confirmLabel={t("shell.display.canvasShare.revoke")}
+        onConfirm={() => (revoking ? onTakeDown(revoking) : undefined)}
+      />
     </col>
   );
 }
@@ -416,8 +336,9 @@ function SharedLinksPanel() {
 export const CanvasShareBar = ({ item }: { item: CanvasHtmlItem }) => {
   const t = useT();
   const share = useCanvasShare();
-  const canvas = canvasKeyOf(item);
-  const link = useCanvasLink(share ? canvas : null).value;
+  const fileSource = useContext(DisplayFileSourceContext);
+  const document = useCanvasShareDocument(item, fileSource);
+  const link = useDocumentLink(share ? document : null).value;
   const [shareOpen, setShareOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
 
@@ -435,7 +356,9 @@ export const CanvasShareBar = ({ item }: { item: CanvasHtmlItem }) => {
         align="end"
         sideOffset={8}
         width={320}
-        trigger={({ id, open, toggle }) => <PillButton id={id} icon={Icons.stella.Globe} text={t(isPublic ? "shell.display.canvasShare.public" : "shell.display.canvasShare.share")} primary open={open} onPress={toggle} />}
+        trigger={({ id, open, toggle }) => <Button id={id} variant="secondary" icon={Icons.stella.Globe} expanded={open} noWindowDrag onPress={toggle}>
+          {t(isPublic ? "shell.display.canvasShare.public" : "shell.display.canvasShare.share")}
+        </Button>}
       >
         {shareOpen ? <CanvasLinkPanel item={item} /> : null}
       </Popover>
@@ -447,7 +370,7 @@ export const CanvasShareBar = ({ item }: { item: CanvasHtmlItem }) => {
         align="end"
         sideOffset={8}
         width={360}
-        trigger={({ id, open, toggle }) => <PillButton id={id} icon={Icons.stella.Link} label={t("shell.display.canvasShare.sharedLinks")} iconOnly open={open} onPress={toggle} />}
+        trigger={({ id, open, toggle }) => <IconButton id={id} variant="glass" icon={Icons.stella.Link} label={t("shell.display.canvasShare.sharedLinks")} active={open} expanded={open} noWindowDrag onPress={toggle} />}
       >
         {linksOpen ? <SharedLinksPanel /> : null}
       </Popover>
@@ -510,7 +433,7 @@ function ViewLinkPanel({ viewId }: { viewId: string | null }) {
     setPending("open");
     try {
       const url = await share.viewLink({ slug: link.slug });
-      if (window.electronAPI?.system.openExternal) openInSystemBrowser(url);
+      if (window.desktop?.system.openExternal) openInSystemBrowser(url);
       else window.open(url, "_blank", "noopener,noreferrer");
     } catch {
       showToast(t("shell.display.canvasShare.toasts.openFailed"));
@@ -529,8 +452,12 @@ function ViewLinkPanel({ viewId }: { viewId: string | null }) {
         </text>
         {failed ? <State error>{failed.reason ?? t("shell.display.canvasShare.publishFailed")}</State> : null}
         <row wrap align="center" gap={6}>
-          <PillButton id="view-share-make-public" icon={Icons.stella.Globe} text={t("shell.display.canvasShare.makePublic")} primary disabled={pending !== null} busy={pending === "public"} onPress={() => void setVisibility("public")} />
-          <PillButton id="view-share-make-private" icon={Icons.stella.Lock} text={t("shell.display.viewShare.makePrivateLink")} disabled={pending !== null} busy={pending === "private"} onPress={() => void setVisibility("private")} />
+          <Button id="view-share-make-public" variant="primary" icon={Icons.stella.Globe} disabled={pending !== null} busy={pending === "public"} onPress={() => void setVisibility("public")}>
+            {t("shell.display.canvasShare.makePublic")}
+          </Button>
+          <Button id="view-share-make-private" variant="secondary" icon={Icons.stella.Lock} disabled={pending !== null} busy={pending === "private"} onPress={() => void setVisibility("private")}>
+            {t("shell.display.viewShare.makePrivateLink")}
+          </Button>
         </row>
       </col>
     );
@@ -561,7 +488,9 @@ export const ViewShareBar = ({ filePath }: { filePath: string }) => {
         align="end"
         sideOffset={8}
         width={320}
-        trigger={({ id, open, toggle }) => <PillButton id={id} icon={Icons.stella.Globe} text={t(isPublic ? "shell.display.canvasShare.public" : "shell.display.canvasShare.share")} primary open={open} onPress={toggle} />}
+        trigger={({ id, open, toggle }) => <Button id={id} variant="secondary" icon={Icons.stella.Globe} expanded={open} noWindowDrag onPress={toggle}>
+          {t(isPublic ? "shell.display.canvasShare.public" : "shell.display.canvasShare.share")}
+        </Button>}
       >
         {shareOpen ? <ViewLinkPanel viewId={viewId} /> : null}
       </Popover>
@@ -573,7 +502,7 @@ export const ViewShareBar = ({ filePath }: { filePath: string }) => {
         align="end"
         sideOffset={8}
         width={360}
-        trigger={({ id, open, toggle }) => <PillButton id={id} icon={Icons.stella.Link} label={t("shell.display.canvasShare.sharedLinks")} iconOnly open={open} onPress={toggle} />}
+        trigger={({ id, open, toggle }) => <IconButton id={id} variant="glass" icon={Icons.stella.Link} label={t("shell.display.canvasShare.sharedLinks")} active={open} expanded={open} noWindowDrag onPress={toggle} />}
       >
         {linksOpen ? <SharedLinksPanel /> : null}
       </Popover>
@@ -604,7 +533,8 @@ function SharePopover({ id, open, onOpenChange, renderTrigger, isPublic, childre
 
 function CanvasSharePopover({ item, source, ...props }: SharePopoverProps & { item: CanvasHtmlItem; source: DisplayFileSource | null }) {
   const share = useCanvasShare();
-  const link = useCanvasLink(share ? canvasKeyOf(item) : null).value;
+  const document = useCanvasShareDocument(item, source);
+  const link = useDocumentLink(share ? document : null).value;
   if (!share) return null;
   return (
     <SharePopover {...props} isPublic={link ? isPublicLink(link) : false}>

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import { ANTHROPIC_DIRECT_MAX_IMAGE_BASE64_BYTES } from "../kernel/shared/image-caps.js";
+import { parseBase64DataUrl } from "../kernel/shared/image-payload.js";
 import type { RuntimeAttachmentRef } from "@stella/contracts/protocol";
 
 export const INLINE_IMAGE_ATTACHMENT_BUDGET_BYTES = 10 * 1024 * 1024;
@@ -14,7 +15,7 @@ export type SpilledImageAttachment = {
   attachmentIndex?: number;
 };
 
-const DATA_URL_RE = /^data:([^;,]+);base64,(.+)$/i;
+const SPILL_WRITE_CONCURRENCY = 4;
 
 const normalizeMimeType = (value: string | null | undefined): string =>
   value?.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -34,15 +35,15 @@ const imageExtensionFromMimeType = (mimeType: string): string => {
 };
 
 export const approximateDataUrlBytes = (url: string): number => {
-  const match = DATA_URL_RE.exec(url);
-  return Math.floor(((match?.[2]?.length ?? 0) * 3) / 4);
+  const parsed = parseBase64DataUrl(url);
+  return Math.floor(((parsed?.base64Length ?? 0) * 3) / 4);
 };
 
 export const MAX_INLINE_IMAGE_BASE64_BYTES =
   ANTHROPIC_DIRECT_MAX_IMAGE_BASE64_BYTES;
 
 export const dataUrlBase64Length = (url: string): number =>
-  DATA_URL_RE.exec(url)?.[2]?.length ?? 0;
+  parseBase64DataUrl(url)?.base64Length ?? 0;
 
 export const spillImageAttachmentsToDisk = async (args: {
   stellaDataDirPath: string;
@@ -57,26 +58,48 @@ export const spillImageAttachmentsToDisk = async (args: {
   );
   await fs.mkdir(dir, { recursive: true });
   const stamp = `${Date.now()}-${randomUUID()}`;
-  const spilled: SpilledImageAttachment[] = [];
+  const jobs: Array<{
+    index: number;
+    mimeType: string;
+    url: string;
+    base64Start: number;
+  }> = [];
   for (const [index, attachment] of args.attachments.entries()) {
-    const match = DATA_URL_RE.exec(attachment.url);
-    if (!match) continue;
+    const parsed = parseBase64DataUrl(attachment.url);
+    if (!parsed) continue;
     const mimeType =
-      normalizeMimeType(attachment.mimeType) || normalizeMimeType(match[1]);
-    const data = Buffer.from(match[2] ?? "", "base64");
-    const filePath = path.join(
-      dir,
-      `${stamp}-${index + 1}${imageExtensionFromMimeType(mimeType)}`,
-    );
-    await fs.writeFile(filePath, data);
-    spilled.push({
-      filePath,
+      normalizeMimeType(attachment.mimeType) || normalizeMimeType(parsed.mimeType);
+    jobs.push({
+      index,
       mimeType,
-      bytes: data.length,
-      attachmentIndex: index,
+      url: attachment.url,
+      base64Start: parsed.base64Start,
     });
   }
-  return spilled;
+  const results = new Array<SpilledImageAttachment>(jobs.length);
+  let cursor = 0;
+  const workerCount = Math.min(SPILL_WRITE_CONCURRENCY, jobs.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (cursor < jobs.length) {
+        const slot = cursor++;
+        const job = jobs[slot]!;
+        const data = Buffer.from(job.url.slice(job.base64Start), "base64");
+        const filePath = path.join(
+          dir,
+          `${stamp}-${job.index + 1}${imageExtensionFromMimeType(job.mimeType)}`,
+        );
+        await fs.writeFile(filePath, data);
+        results[slot] = {
+          filePath,
+          mimeType: job.mimeType,
+          bytes: data.length,
+          attachmentIndex: job.index,
+        };
+      }
+    }),
+  );
+  return results;
 };
 
 export const attachPersistedImagePaths = (

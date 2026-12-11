@@ -76,28 +76,25 @@ const RECORD_RATE = { count: 240, windowMs: 60_000 };
 const SLUG_PATTERN = /^[\w.-]{1,128}$/u;
 const CONVERSATION_PATTERN = /^[\w.:-]{1,160}$/u;
 
-type Row = {
+type ListRow = {
   id: string;
   conversation_id: string;
   slug: string;
   file_path: string;
   title: string;
   icon: string | null;
-  source: string;
-  data_json: string | null;
   version: number;
   created_at: number;
   updated_at: number;
-  removed_at: number | null;
   kind: string | null;
-  agent_kind: string | null;
-  data_at: number | null;
   conversation_title: string | null;
 };
 
+type SourceRow = ListRow & { source: string; data_json: string | null };
+
 const encoder = new TextEncoder();
 
-const toView = (row: Row): IndexedView => ({
+const toView = (row: ListRow): IndexedView => ({
   id: row.id,
   kind: indexedViewKind(row),
   conversationId: row.conversation_id,
@@ -111,17 +108,17 @@ const toView = (row: Row): IndexedView => ({
   conversationTitle: row.conversation_title?.trim() || null,
 });
 
+const META = `v.id, v.kind, v.conversation_id, v.slug, v.file_path, v.title, v.icon, v.version, v.created_at, v.updated_at, c.title AS conversation_title`;
 // A view whose chat was deleted leaves the list with it (the purge removes its row later).
-const SELECT = `SELECT v.*, c.title AS conversation_title
-  FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id
+const VISIBLE = `FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id
   WHERE v.removed_at IS NULL AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`;
 
 const listViews = (db: OwnerDbReader): IndexedView[] =>
-  db.all<Row>(`${SELECT} ORDER BY v.updated_at DESC LIMIT ?`, VIEW_INDEX_LIMITS.maxListed).map(toView);
+  db.all<ListRow>(`SELECT ${META} ${VISIBLE} ORDER BY v.updated_at DESC LIMIT ?`, VIEW_INDEX_LIMITS.maxListed).map(toView);
 
 /** One view with its newest source and data, or null when the account has no such view. */
 export const readIndexedView = (db: OwnerDbReader, id: string): IndexedViewSource | null => {
-  const row = db.one<Row>(`${SELECT} AND v.id = ?`, id);
+  const row = db.one<SourceRow>(`SELECT ${META}, v.source, v.data_json ${VISIBLE} AND v.id = ?`, id);
   if (!row) return null;
   let data: unknown;
   let hasData = false;

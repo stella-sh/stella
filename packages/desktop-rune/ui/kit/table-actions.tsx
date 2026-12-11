@@ -3,6 +3,8 @@ import type { TableAction } from "../../host/rune-jsx/props";
 import { derive, fontSize, layer, mix, type Tokens, useTokens } from "../theme";
 import { systemFontFamily } from "../theme/system-font";
 import { engine } from "./engine";
+import { useOverlayRaise } from "./overlay-floor";
+import { Lightbox } from "./Dialog";
 import { markdownStyle } from "./Markdown";
 import { tableWidthStyle } from "./markdown-table-width";
 import { STREAMDOWN_ICON as ICON } from "./streamdown-icons";
@@ -89,6 +91,7 @@ const downloadTable = (t: Table, f: Format) => engine.saveText(f === "csv" ? `ï»
 type Menu = { kind: "copy" | "download"; anchor: string; rect?: TableAction["rect"] };
 
 function FormatMenu({ id, menu, table, onClose, onCopied }: { id: string; menu: Menu; table: Table; onClose: () => void; onCopied: () => void }) {
+  const raise = useOverlayRaise(layer.menu);
   const t = useTokens();
   const c = t.c;
   const formats = menu.kind === "copy" ? COPY_FORMATS : DOWNLOAD_FORMATS;
@@ -103,7 +106,7 @@ function FormatMenu({ id, menu, table, onClose, onCopied }: { id: string; menu: 
         id={`${id}-menu`}
         role="menu"
         anchor={{ to: menu.anchor, side: "bottom", align: "end", gap: 4 }}
-        raise={layer.menu}
+        raise={raise}
         modal={{ clickOutside: true }}
         onDismiss={onClose}
         focusGroup
@@ -180,7 +183,7 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
   const sized = useMemo(() => (viewW > 0 ? { ...style, ...tableWidthStyle(t, viewW), tableFullWidth: true } : style), [t, style, viewW]);
   const align = (i: number) => ({ center: ":---:", end: "---:" })[table.align[i] as "center" | "end"] ?? "---";
   return (
-    <col id={id} role="dialog" label="View fullscreen" fixed inset={0} raise={layer.lightbox} fill={t.c.background} modal={{ clickOutside: false }} onDismiss={onClose}>
+    <Lightbox id={id} label="View fullscreen" onClose={onClose}>
       <row pad={16} justify="end" align="center" gap={4}>
         <ControlButton id={`${id}-copy`} label="Copy table" icon={copied ? ICON.check : ICON.copy} size={14} onPress={() => setMenu({ kind: "copy", anchor: `${id}-copy` })} />
         <ControlButton id={`${id}-download`} label="Download table" icon={ICON.download} size={16} onPress={() => setMenu({ kind: "download", anchor: `${id}-download` })} />
@@ -190,7 +193,7 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
         <markdown id={`${id}-table`} src={markdownTable(table, align)} mdStyle={sized} w="full" />
       </col>
       {menu ? <FormatMenu id={`${id}-fs`} menu={menu} table={table} onClose={() => setMenu(null)} onCopied={markCopied} /> : null}
-    </col>
+    </Lightbox>
   );
 }
 

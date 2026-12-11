@@ -1,29 +1,18 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { reportRendererError } from "@/platform/diagnostics/report-error";
-import { STELLA_BUILD_ERROR_CLEARED_EVENT, STELLA_BUILD_ERROR_EVENT, type StellaBuildErrorDetail } from "@/platform/dev/vite-error-recovery";
 import { CrashSurface } from "../shell/CrashSurface";
 import { ThemeProvider } from "../theme";
 
 type Props = { children: ReactNode; fallback?: (error: Error | null, componentStack: string | null) => ReactNode };
 
-type State = { hasError: boolean; caughtError: Error | null; componentStack: string | null; source: "react" | "build" };
+type State = { hasError: boolean; caughtError: Error | null; componentStack: string | null };
 
-/** desktop-ui's `ErrorBoundary`: a render error or a build error shows the crash surface. */
+/** A render error shows the crash surface. */
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, caughtError: null, componentStack: null, source: "react" };
+  state: State = { hasError: false, caughtError: null, componentStack: null };
 
   static getDerivedStateFromError(error: Error): Partial<State> {
-    return { hasError: true, caughtError: error, source: "react" };
-  }
-
-  componentDidMount() {
-    window.addEventListener(STELLA_BUILD_ERROR_EVENT, this.handleBuildError as EventListener);
-    window.addEventListener(STELLA_BUILD_ERROR_CLEARED_EVENT, this.handleBuildErrorCleared);
-  }
-
-  componentWillUnmount() {
-    window.removeEventListener(STELLA_BUILD_ERROR_EVENT, this.handleBuildError as EventListener);
-    window.removeEventListener(STELLA_BUILD_ERROR_CLEARED_EVENT, this.handleBuildErrorCleared);
+    return { hasError: true, caughtError: error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -34,19 +23,8 @@ export class ErrorBoundary extends Component<Props, State> {
       stack: error.stack,
       source: info.componentStack?.trim().split("\n")[0]?.trim(),
     });
-    this.setState({ caughtError: error, componentStack: info.componentStack ?? null, source: "react" });
+    this.setState({ caughtError: error, componentStack: info.componentStack ?? null });
   }
-
-  private handleBuildError = (event: CustomEvent<StellaBuildErrorDetail>) => {
-    const detail = event.detail;
-    if (!detail?.error) return;
-    this.setState({ hasError: true, caughtError: detail.error, componentStack: detail.frame ?? null, source: "build" });
-  };
-
-  private handleBuildErrorCleared = () => {
-    if (this.state.source !== "build" || !this.state.hasError) return;
-    this.setState({ hasError: false, caughtError: null, componentStack: null, source: "react" });
-  };
 
   render() {
     if (!this.state.hasError) return this.props.children;

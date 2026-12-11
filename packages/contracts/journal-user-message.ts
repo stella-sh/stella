@@ -1,4 +1,4 @@
-import { splitAttachmentPreamble } from "./chat-attachments.js";
+import { ATTACHED_FILES_ONLY_PROMPT, splitAttachmentPreamble } from "./chat-attachments.js";
 import { messageText } from "./conversation-protocol.js";
 import { PASTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
 
@@ -118,11 +118,6 @@ export const journalUserMessage = (
   const storedDisplayText = asRecord(payload.metadata)?.displayText;
   const displayText = typeof storedDisplayText === "string" ? storedDisplayText : undefined;
   const displayContext = displayContextOf(payload);
-  const text =
-    displayText ??
-    (prompt.text === PASTED_TEXT_ONLY_PROMPT && displayContext?.pastedTexts?.length
-      ? ""
-      : prompt.text);
   const drivePaths = [...new Set([...turnAttachmentPaths(payload), ...prompt.paths])];
   const blocks = blocksOf(payload);
   const inlineImages = blocks.flatMap((block) =>
@@ -134,6 +129,15 @@ export const journalUserMessage = (
       : [],
   );
   const declaredFiles = declaredFilesOf(payload);
+  const attachmentsOnly =
+    asRecord(asRecord(payload.metadata)?.context)?.attachmentsOnly === true &&
+    prompt.text.trim() === ATTACHED_FILES_ONLY_PROMPT;
+  const text =
+    displayText ??
+    ((prompt.text === PASTED_TEXT_ONLY_PROMPT && displayContext?.pastedTexts?.length) ||
+    attachmentsOnly
+      ? ""
+      : prompt.text);
   return {
     text,
     ...(displayText !== undefined ? { displayText } : {}),

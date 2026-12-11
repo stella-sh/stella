@@ -1,7 +1,10 @@
+import { Surface } from "../looks/seams";
 import { useState, useSyncExternalStore } from "react";
-import { fontSize, look, mix, radius, useTokens, derive } from "../theme";
+import { fontSize, layer, look, radius, useTokens, derive } from "../theme";
 import { useT } from "../i18n";
+import { Button, ButtonSpinner, IconButton } from "./Button";
 import { Icon, Icons } from "./icons";
+import { legibleGlass } from "./legible-glass";
 
 export type ToastAction = { label: string; onClick: () => void };
 export type ToastDetail = { label: string; text: string };
@@ -72,11 +75,11 @@ export function ToastRegion({ top = 48 }: { top?: number }) {
   const list = useSyncExternalStore(subscribe, () => toasts);
   if (list.length === 0) return null;
   return (
-    <col id="toast-region" fixed absolute={{ top, right: 16 }} raise={1000} w={400} maxW="100%" gap={8}>
+    <Surface slot="toast.region" as="col" id="toast-region" fixed absolute={{ top, right: 16 }} raise={layer.toast} w={400} maxW="100%" gap={8}>
       {list.map((t) => (
         <ToastItem key={t.id} toast={t} onClose={() => dismissToast(t.id)} />
       ))}
-    </col>
+    </Surface>
   );
 }
 
@@ -88,11 +91,10 @@ export function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => voi
   const tr = useT();
   const c = t.c;
   const [detailOpen, setDetailOpen] = useState(false);
-  const rail = toast.variant === "success" ? c.success : toast.variant === "error" ? c.destructive : toast.variant === "loading" ? c.textWeak : undefined;
-  const actionHover = derive(t, "toast-action", (t) => mix(t.c.foreground, 10, t.c.interactive));
+  const g = derive(t, "toast-glass", (t) => legibleGlass(t, t.shadow.overlay));
   const hasActions = toast.action || toast.secondaryAction;
   return (
-    <row
+    <Surface slot="toast" as="row" variant={toast.variant ?? "default"} about={{ id: toast.id, name: toast.title, detail: toast.description }}
       id={`toast-${toast.id}`}
       role="status"
       w="full"
@@ -101,16 +103,20 @@ export function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => voi
       px={16 + 1}
       py={14 + 1}
       radius={radius.lg}
-      border={c.borderBase}
-      fill={c.glassTop}
-      gradient={t.gradient.glass}
-      shadows={t.shadow.overlay}
+      border={g.border}
+      fx={g.fx}
+      fill={g.fill}
+      shadows={g.shadows}
       clip={radius.lg}
-      enter={{ opacity: 0, y: -12, dur: 0.15 }}
-      exit={{ opacity: 0, dur: 0.15 }}
+      enter={{ y: -12, scale: 0.98, dur: 0.18 }}
+      exit={{ scale: 0.96, dur: 0.12 }}
       layout={0.15}
     >
-      {rail ? <box absolute={{ left: 0, top: 8, bottom: 8 }} w={3} radius={3} fill={rail} /> : null}
+      {toast.variant === "success" || toast.variant === "error" || toast.variant === "loading" ? (
+        <box id="toast-status" w={16} h={20} center shrink={false} mr={-6}>
+          {toast.variant === "loading" ? <ButtonSpinner size={16} color={c.textWeak} /> : <Icon icon={toast.variant === "success" ? Icons.stella.CheckCircle2 : Icons.stella.AlertCircle} size={16} color={toast.variant === "success" ? c.success : c.destructive} />}
+        </box>
+      ) : null}
       <col grow={1} shrink minW={0} gap={2} pr={!toast.title && hasActions ? 28 : 0}>
         {toast.title ? (
           <text {...TITLE} color={c.textStrong} pr={22}>
@@ -125,43 +131,32 @@ export function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => voi
               </text>
             ) : null}
             {hasActions ? (
-              <row gap={12} align="center" shrink={false} ml={0}>
+              <row gap={6} align="center" shrink={false} my={-2}>
                 {toast.secondaryAction ? (
-                  <text
-                    {...DESC}
+                  <Button
                     id={`toast-${toast.id}-secondary`}
-                    role="button"
-                    focusable
-                    color={c.textWeak}
+                    variant="ghost"
+                    size="sm"
                     onPress={() => {
                       toast.secondaryAction!.onClick();
                       onClose();
                     }}
                   >
                     {toast.secondaryAction.label}
-                  </text>
+                  </Button>
                 ) : null}
                 {toast.action ? (
-                  <box
+                  <Button
                     id={`toast-${toast.id}-action`}
-                    role="button"
-                    focusable
-                    px={10}
-                    py={4}
-                    mt={-2}
-                    mb={-2}
-                    radius={radius.full}
-                    fill={c.interactive}
-                    hover={actionHover}
+                    variant="primary"
+                    size="sm"
                     onPress={() => {
                       toast.action!.onClick();
                       onClose();
                     }}
                   >
-                    <text {...look(fontSize.base, 500)} lineHeight={16} color={c.interactiveForeground}>
-                      {toast.action.label}
-                    </text>
-                  </box>
+                    {toast.action.label}
+                  </Button>
                 ) : null}
               </row>
             ) : null}
@@ -182,22 +177,9 @@ export function ToastItem({ toast, onClose }: { toast: Toast; onClose: () => voi
           </col>
         ) : null}
       </col>
-      <box
-        id={`toast-${toast.id}-close`}
-        role="button"
-        label={tr("common.close")}
-        focusable
-        absolute={{ top: 12, right: 13 }}
-        w={22}
-        h={22}
-        radius={radius.sm}
-        center
-        hover={c.menuHighlight}
-        hoverColor={c.textStrong}
-        onPress={onClose}
-      >
-        <Icon icon={Icons.stella.X} size={16} color={c.textWeak} />
+      <box absolute={{ top: 11, right: 11 }}>
+        <IconButton id={`toast-${toast.id}-close`} icon={Icons.stella.X} label={tr("common.close")} size="sm" onPress={onClose} />
       </box>
-    </row>
+    </Surface>
   );
 }

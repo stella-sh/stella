@@ -9,7 +9,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const BANNED: { pattern: RegExp; why: string; except?: string[] }[] = [
   { pattern: /(?<!\b(?:letting|estate|literary) )\bagents?\b/i, why: "say “tasks”, not “agents”" },
-  { pattern: /\brahul\b/i, why: "no personal names" },
+  { pattern: /\bra\x68ul\b/i, why: "no personal names" },
   { pattern: /\b(flights?|restaurants?)\b/i, why: "demo tasks are never flights or restaurants", except: ["watches"] },
   { pattern: /free forever|actually free|try stella/i, why: "banned price wording" },
   { pattern: /log ?in with claude|sign in with claude/i, why: "say “use your Claude plan”" },

@@ -27,9 +27,14 @@ import {
   purgeThreadTranscript,
 } from "../thread-transcript.js";
 import type { BuildSessionInternals } from "./host.js";
+import { ownerGateStub } from "../rpc-release.js";
+import type { RpcResponse } from "@stella/contracts/backend/protocol";
+import { userAskTurnAttempt } from "./turn-broker.js";
 import { retireLegacyAppTurn } from "./session-core.js";
 import {
   AGENT_WATCHDOG_DEADLINE_KEY,
+  LAST_ACCEPTED_TURN_KEY,
+  type LastAcceptedTurn,
   OWNER_PURGE_STALE_LEASE_GRACE_MS,
   callOrchestratorCliTurnRoute,
   errorMessage,
@@ -105,6 +110,20 @@ export const claimTerminalDecision = async (
   });
 };
 
+const retireTurnAsks = async (
+  host: Pick<TerminalDeliveryHost, "env">,
+  turn: TurnRequest,
+): Promise<void> => {
+  const response = (await ownerGateStub(host.env.OWNER_GATES, turn.ownerId).ownerInternal({
+    name: "userAsks.turnRetire",
+    args: { turnAttempt: userAskTurnAttempt(turn) },
+    ownerGeneration: turn.ownerGeneration,
+  })) as RpcResponse;
+  if (!response.ok && response.error.reason !== "owner_generation_stale") {
+    throw new Error(`The turn's open questions could not be closed: ${response.error.message}`);
+  }
+};
+
 export const deliverTerminal = async (
   host: TerminalDeliveryHost,
   turn: TurnRequest,
@@ -149,6 +168,7 @@ export const deliverTerminal = async (
     }
   }
   try {
+    await retireTurnAsks(host, turn);
     await host.event(
       turn,
       pending.eventSeq ?? "auto",
@@ -406,6 +426,70 @@ export const handleAgentAttemptState = async (
     return json({ state: "gone" });
   }
   return json({ state: terminal === true ? "finishing" : "running" });
+};
+
+export const handleDispatchReconcile = async (
+  host: TerminalDeliveryHost,
+  request: Request,
+): Promise<Response> => {
+  const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const ownerId = typeof raw?.ownerId === "string" ? raw.ownerId.trim() : "";
+  const ownerGeneration =
+    typeof raw?.ownerGeneration === "string" ? raw.ownerGeneration.trim() : "";
+  const turnId = typeof raw?.turnId === "string" ? raw.turnId.trim() : "";
+  const attemptGeneration = raw?.attemptGeneration;
+  if (
+    !ownerId ||
+    !ownerGeneration ||
+    !turnId ||
+    typeof attemptGeneration !== "number" ||
+    !Number.isSafeInteger(attemptGeneration) ||
+    attemptGeneration < 1
+  ) {
+    return json(
+      { error: "ownerId, ownerGeneration, turnId, and attemptGeneration are required." },
+      400,
+    );
+  }
+  const [stored, terminal, delivered, lastAccepted, cancellation] = await Promise.all([
+    host.ctx.storage.get<TurnRequest>("turn"),
+    host.ctx.storage.get<boolean>("terminal"),
+    host.ctx.storage.get<boolean>("terminalDelivered"),
+    host.ctx.storage.get<LastAcceptedTurn>(LAST_ACCEPTED_TURN_KEY),
+    host.exactTurnCancellations.matching({
+      turnId,
+      ownerId,
+      ownerGeneration,
+      attemptGeneration,
+    }),
+  ]);
+  if (
+    stored &&
+    stored.ownerId === ownerId &&
+    stored.ownerGeneration === ownerGeneration &&
+    stored.turnId === turnId &&
+    stored.attemptGeneration === attemptGeneration
+  ) {
+    return json({
+      status: "owned",
+      active: host.agentTurnExecutions.has(turnId),
+      terminal: terminal === true,
+      delivered: delivered === true,
+    });
+  }
+  if (
+    lastAccepted &&
+    lastAccepted.ownerId === ownerId &&
+    lastAccepted.ownerGeneration === ownerGeneration &&
+    lastAccepted.turnId === turnId &&
+    lastAccepted.attemptGeneration === attemptGeneration
+  ) {
+    return json({ status: "completed" });
+  }
+  if (cancellation) {
+    return json({ status: "canceled" });
+  }
+  return json({ status: "absent" });
 };
 
 export const deliverExecutorLossTerminal = async (

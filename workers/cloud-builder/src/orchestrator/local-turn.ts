@@ -2,6 +2,7 @@ import { parseSafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import {
   parsePiBrainClaim,
   isPiBrainClear,
+  parsePiBrainFailoverBasis,
   parsePiBrainHost,
   PI_BRAIN_ELSEWHERE_CODE,
   piBrainHostName,
@@ -10,10 +11,6 @@ import {
   type PiBrainRecord,
   type PiBrainResponse,
 } from "@stella/contracts/turn-plane/pi-brain";
-import {
-  parseClaudeUsageLimitCard,
-  type ClaudeUsageLimitCard,
-} from "@stella/contracts/claude-usage-limit";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import { OwnerGateSnapshotError } from "../owner-gate.js";
 import { CLOUD_HISTORY_TOKEN_BUDGET } from "@stella/executor-cloud/prune-history";
@@ -78,8 +75,6 @@ import {
   log,
 } from "./support.js";
 import { OrchestratorJournalWrites } from "./journal-writes.js";
-
-const USAGE_LIMIT_HOLD_SCAN = 200;
 
 export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
   protected localTurnCaller(request: Request): { ownerId: string } | Response {
@@ -268,7 +263,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       host.host === "device" &&
       (body as { failover?: unknown } | null)?.failover === true;
     const record = failover
-      ? await this.failOverPiBrainTo(owner.ownerId, host)
+      ? await this.failOverPiBrainTo(owner.ownerId, host, parsePiBrainFailoverBasis(body))
       : await this.setPiBrain(host);
     return json({ record } satisfies PiBrainResponse);
   }
@@ -293,45 +288,6 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
     } catch (error) {
       return json({ error: errorMessage(error) }, 400);
     }
-  }
-
-  protected usageLimitHolds(): Array<{
-    threadId?: string;
-    until?: number;
-    deviceId?: string;
-    monthly?: true;
-    createdAtMs: number;
-  }> {
-    const rows = this.ctx.storage.sql
-      .exec<{ seq: number; created_at: number; payload_json: string }>(
-        `SELECT seq, created_at, payload_json FROM journal
-          WHERE kind = 'card' AND payload_json LIKE '%"type":"usage-limit"%'
-          ORDER BY seq DESC LIMIT ?`,
-        USAGE_LIMIT_HOLD_SCAN,
-      )
-      .toArray();
-    const latest = new Map<string, { card: ClaudeUsageLimitCard; createdAtMs: number }>();
-    for (const row of rows) {
-      let card: ClaudeUsageLimitCard | null = null;
-      try {
-        card = parseClaudeUsageLimitCard(JSON.parse(row.payload_json));
-      } catch {
-        card = null;
-      }
-      if (!card) continue;
-      if (card.resume) break;
-      const key = card.threadId ?? "";
-      if (!latest.has(key)) latest.set(key, { card, createdAtMs: row.created_at });
-    }
-    return [...latest.values()]
-      .filter(({ card }) => card.state === "held")
-      .map(({ card, createdAtMs }) => ({
-        ...(card.threadId ? { threadId: card.threadId } : {}),
-        ...(card.until !== undefined ? { until: card.until } : {}),
-        ...(card.deviceId ? { deviceId: card.deviceId } : {}),
-        ...(card.monthly ? { monthly: true as const } : {}),
-        createdAtMs,
-      }));
   }
 
   private historyQueue: Promise<unknown> = Promise.resolve();
@@ -1648,6 +1604,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
     await this.storeLocalTurnReceipt(lease, receipt);
     this.live = null;
     this.hub.endTurn(turnId);
+    if (terminalPhase === "completed") await this.releaseSupersededReplyHold({ ...lease, turnId }, { deviceId });
     await this.unregisterOwnerTurn(lease);
     await this.releaseLocalLeaseAndResume(lease);
     await this.index

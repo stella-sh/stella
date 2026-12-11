@@ -1,5 +1,6 @@
 import { ownerFenceClient, type OwnerFenceClient } from "../owner-fence-client.js";
 import type { ExecutionSession } from "../sandbox-client.js";
+import type { AgentContainerState } from "../agent-container.js";
 import type {
   TurnBrokerTurnStateCheckpointReceipt,
   TurnBrokerTurnStateCheckpointRequest,
@@ -16,6 +17,7 @@ import {
   type ExactTurnCancellationRequest,
 } from "../execution-placement-turn-cancellation.js";
 import type { SandboxHandle } from "../sandbox-client.js";
+import type { SandboxBackgroundHold } from "../sandbox-container.js";
 import type { InstanceSize } from "../instance-size.js";
 import type { OwnerGate } from "../owner-gate.js";
 import type { SandboxTarget, SandboxWorkload } from "../sandbox-lifecycle.js";
@@ -53,6 +55,7 @@ import {
   runContainerAgentTurn,
 } from "./container-turn.js";
 import {
+  adoptPreclaimedBuildOwnerFenceLease,
   armOwnerFenceLeaseReconciliationAlarm,
   hasOwnerFenceLeaseRetirementDebt,
   ownerFenceLeaseSlotKey,
@@ -94,6 +97,7 @@ import {
   releaseAgentSessionResources,
   sandbox,
   sandboxContainerRunning,
+  sandboxContainerState,
   scheduleSandboxDestroyDebtAlarm,
   terminateCurrentAgentSession,
 } from "./session-sandbox.js";
@@ -254,6 +258,10 @@ export interface BuildSessionInternals {
     leaseId?: string;
     mutateTurn?: boolean;
   }): Promise<{ generation: string; expiresAt: number; leaseId: string }>;
+  adoptPreclaimedBuildOwnerFenceLease(args: {
+    turn: TurnRequest;
+    lease: { leaseId: string; generation: string; expiresAt: number };
+  }): Promise<string>;
   unregisterTurn(turn: TurnRequest): Promise<void>;
   unregisterTurnLease(
     turn: TurnRequest,
@@ -289,7 +297,10 @@ export interface BuildSessionInternals {
   sandboxContainerRunning(
     sandbox: ReturnType<BuildSessionInternals["sandbox"]>,
   ): Promise<boolean>;
-  destroySandboxDurably(target: SandboxTarget, event: string): Promise<void>;
+  sandboxContainerState(
+    sandbox: ReturnType<BuildSessionInternals["sandbox"]>,
+  ): Promise<AgentContainerState>;
+  destroySandboxDurably(target: SandboxTarget, event: string, keepSnapshot: boolean): Promise<void>;
   deliverExecutorLossTerminal(
     turn: TurnRequest,
     text: { message: string; threadError: string },
@@ -306,6 +317,7 @@ export interface BuildSessionInternals {
     sessionId: string;
     daemonDirectory: string;
     warm?: boolean;
+    background?: Omit<SandboxBackgroundHold, "sandboxId" | "holder">;
   }): Promise<void>;
   ownsExactTurn(turn: TurnRequest): Promise<boolean>;
   mutateExactTurn(
@@ -377,6 +389,8 @@ export interface BuildSessionInternals {
     execution: TurnExecutionContext;
     sandbox: ReturnType<BuildSessionInternals["sandbox"]>;
     size: InstanceSize;
+    ownerWorld?: string;
+    sessionPromise?: Promise<ExecutionSession>;
     turnStateWorkspaceRestore?: TurnStateWorkspaceHead;
     turnStateThreadRestore?: TurnStateCandidate;
     turnStateThreadRestoreConfirmationRequired: boolean;
@@ -385,16 +399,25 @@ export interface BuildSessionInternals {
     sessionId: string;
   }): Promise<{
     session: ExecutionSession;
+    ownerWorld: string;
     coldContainerStartMs: number;
     restoreMs: number;
     adoptedSession?: { sessionId: string; cliVersion: string; hydrated?: true };
     nativeRestored: boolean;
+    deferredClearStateRoot?: string;
+    consumedPrewarmedKeeper?: true;
   }>;
   runAgentAttempt(args: {
     turn: TurnRequest;
     execution: TurnExecutionContext;
     sandbox: ReturnType<BuildSessionInternals["sandbox"]>;
     size: InstanceSize;
+    ownerWorld?: string;
+    sessionPromise?: Promise<ExecutionSession>;
+    startedEvent?: Promise<number>;
+    claudeAccountPromise?: Promise<{ key: string; email: string } | null>;
+    testClaudeSeedPromise?: Promise<{ dir: string; path: string; content: string } | null>;
+    devicesAndRulesPromise?: Promise<[string | undefined, string | undefined]>;
     turnStateWorkspaceRestore?: TurnStateWorkspaceHead;
     turnStateThreadRestore?: TurnStateCandidate;
     turnStateThreadRestoreConfirmationRequired: boolean;
@@ -463,6 +486,7 @@ export const createBuildSessionHost = (
     armOwnerFenceLeaseReconciliationAlarm: bound(armOwnerFenceLeaseReconciliationAlarm),
     hasOwnerFenceLeaseRetirementDebt: bound(hasOwnerFenceLeaseRetirementDebt),
     registerBuildOwnerFenceLease: bound(registerBuildOwnerFenceLease),
+    adoptPreclaimedBuildOwnerFenceLease: bound(adoptPreclaimedBuildOwnerFenceLease),
     unregisterTurn: bound(unregisterTurn),
     unregisterTurnLease: bound(unregisterTurnLease),
     retireBuildOwnerFenceLease: bound(retireBuildOwnerFenceLease),
@@ -476,6 +500,7 @@ export const createBuildSessionHost = (
     assertAgentExecutionActive: bound(assertAgentExecutionActive),
     sandbox: bound(sandbox),
     sandboxContainerRunning: bound(sandboxContainerRunning),
+    sandboxContainerState: bound(sandboxContainerState),
     destroySandboxDurably: bound(destroySandboxDurably),
     deliverExecutorLossTerminal: bound(deliverExecutorLossTerminal),
     scheduleSandboxDestroyDebtAlarm: bound(scheduleSandboxDestroyDebtAlarm),

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { preconnect } from "react-dom";
+import { readBackendUrl } from "@/lib/backend-url";
 import { CanvasOpenView } from "./canvas-open-view";
 
 export const metadata: Metadata = {
@@ -8,8 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function CanvasOpenPage() {
+  const backend = readBackendUrl();
+  if (backend) preconnect(backend, { crossOrigin: "anonymous" });
   return (
-    <div className="stella-page">
+    <div className="stella-page" data-native-scroll="">
       <CanvasOpenView />
     </div>
   );

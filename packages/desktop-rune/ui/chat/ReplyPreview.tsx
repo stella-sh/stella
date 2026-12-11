@@ -7,11 +7,10 @@ import { useThreadActivityRecords } from "@/features/chat/hooks/use-thread-activ
 import { useAgentCard } from "@/features/cloud/use-agent-title";
 import type { AgentCompletionSection } from "@/features/chat/lib/agent-completion";
 import { Icon, Icons, type IconData } from "../kit";
-import { APP_TRACKING } from "../kit/compat";
-import { derive, mix, radius, useTokens } from "../theme";
+import { APP_TRACKING, derive, mix, radius, useTokens, fontSize } from "../theme";
 
 const MAX_STACKED_PREVIEWS = 3;
-const SMALL = { size: 12, lineHeight: 16.2, tracking: APP_TRACKING };
+const SMALL = { size: fontSize.sm, lineHeight: 16.2, tracking: APP_TRACKING };
 
 const STATUS_ICONS: Record<TaskLifecycleStatus, IconData> = {
   running: Icons.stella.CircleDot,
@@ -71,7 +70,7 @@ export const ReplyPreview = memo(function ReplyPreview({ refs, completions = [],
       })}
       {!expanded && overflow > 0 ? (
         <box py={7} px={10} radius={radius.full} role="button" focusable hoverGroup cursor="pointer" onPress={() => setExpanded(true)}>
-          <text size={11} lineHeight={14.85} color={tokens.c.mutedForeground} hoverColor={tokens.c.foreground}>
+          <text size={fontSize.xs} lineHeight={14.85} color={tokens.c.mutedForeground} hoverColor={tokens.c.foreground}>
             {t("app.chat.replyPreview.more", { count: overflow })}
           </text>
         </box>
@@ -106,7 +105,7 @@ function MessageReplyPreview({ reference, conversationId }: { reference: Extract
       motion={{ dur: 0.12, bounce: 0 }}
       onPress={open}
     >
-      <text size={11} weight={600} lineHeight={14.85} tracking={0.11} color={tokens.c.mutedForeground} opacity={0.85}>
+      <text size={fontSize.xs} weight={600} lineHeight={14.85} tracking={0.11} color={tokens.c.mutedForeground} opacity={0.85}>
         {reference.role === "user" ? t("app.chat.replyPreview.replyingToYou") : t("app.chat.replyPreview.replyingToStella")}
       </text>
       <text {...SMALL} color={tokens.c.foreground} opacity={0.8} maxLines={2} truncate="end">

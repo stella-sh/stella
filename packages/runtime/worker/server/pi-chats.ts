@@ -1,12 +1,14 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
-import { AGENT_REPORT_MAX_CHARS } from "@stella/contracts/backend/agent-reports";
+import { AGENT_REPORT_MAX_CHARS, agentReportBody } from "@stella/contracts/backend/agent-reports";
 import { AGENT_STOPPED_REASON, isAgentStopReason } from "@stella/contracts/agent-status";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { STELLA_UPDATES_FILE } from "@stella/contracts/stella-updates";
 import os from "node:os";
 import path from "node:path";
 import type { PiChatAgent, PiChatRequest, PiChatUsageRequest, PiJournalRequest } from "@stella/contracts/pi-chat";
+import type { P2pTurnWithdrawn } from "@stella/contracts/p2p";
 import {
   METHOD_NAMES,
   NOTIFICATION_NAMES,
@@ -31,10 +33,11 @@ import {
   type PlacementLocalExecutionKind,
 } from "../../kernel/runner/execution-placement-local-ownership.js";
 import type { PiReportDelivery, RunnerPublicApi } from "../../kernel/runner/types.js";
+import type { AgentRecord } from "@stella/agent/host/desktop-chats";
 import type { LocalCronJobRecord } from "@stella/contracts/scheduling";
 import { forkDelayed, sleepMs } from "../effect-runtime.js";
 import { scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stella/contracts/agent-waiting";
-import { pidIsAlive, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
+import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { prepareStoredLocalChatPayload } from "../../kernel/storage/local-chat-payload.js";
 import { prepareChatInput } from "./chat-input.js";
@@ -49,7 +52,6 @@ import {
   type StoppedClaudeCodeBackground,
 } from "./claude-code-background.js";
 import { clearClaudeCodeQuitting, markClaudeCodeQuitting } from "../../kernel/integrations/claude-code-quitting.js";
-import { piUserReminders } from "./pi-reminders.js";
 import { piModelUsage } from "./pi-usage.js";
 import {
   createRemoteDeviceSigner,
@@ -58,6 +60,7 @@ import {
 import type * as HostBus from "./host-bus.js";
 import { noteTaskStarted, type TaskStatusHere } from "../../kernel/upkeep/computer-cleanup.js";
 import type { OpenSession } from "./sessions.js";
+import { tokenSubject } from "../../kernel/runner/backend-session.js";
 
 type DesktopChats = import("@stella/agent/host/desktop-chats").DesktopChats;
 
@@ -271,6 +274,52 @@ const deviceAgentThreadsFor = (
 const HANDOFF_COMMAND_MAX_CHARS = 300;
 const handoffAtTokens = parseHandoffTokens(process.env.STELLA_HANDOFF_AT_TOKENS);
 
+/** The cloud record of how a task's attempt ended. */
+const computerAgentEnd = (record: AgentRecord) => {
+  switch (record.kind) {
+    case "waiting":
+      return {
+        status: "completed" as const,
+        waitingFor: record.waitingFor,
+        ...(record.wakers ? { wakers: record.wakers.map((waker) => waker.slice(0, 300)) } : {}),
+        ...(record.text.trim() ? { result: record.text.slice(0, AGENT_REPORT_MAX_CHARS) } : {}),
+      };
+    // The task had already finished, and this attempt adds nothing (no report, no wait). A backend from before this
+    // refuses `finished`, so the end is retried until it is live rather than filed as a report.
+    case "finished":
+      return { status: "completed" as const, finished: true as const };
+    case "ended":
+      return record.outcome === "completed"
+        ? { status: "completed" as const, ...(record.text ? { result: record.text.slice(0, AGENT_REPORT_MAX_CHARS) } : {}), done: true as const }
+        : record.outcome === "failed"
+          ? { status: "error" as const, error: (record.text || "The agent failed.").slice(0, 10_000) }
+          : { status: "canceled" as const, error: (record.text || AGENT_STOPPED_REASON).slice(0, 10_000) };
+    case "reported": {
+      const body = agentReportBody(record.report);
+      const status = record.status === "failed" ? ("error" as const) : record.status;
+      return {
+        status,
+        ...(body ? (status === "completed" ? { result: body } : { error: body }) : {}),
+        ...(status === "completed" ? { done: true as const } : {}),
+        fallback: { conversationId: record.conversationId, report: record.report },
+      };
+    }
+    case "stopped":
+      return { status: "canceled" as const, error: AGENT_STOPPED_REASON };
+  }
+};
+
+/** This device's cloud owner generation; `patient` looks it up again (backing off) until its cloud sign-in is ready. */
+const ownerGenerationOf = async (runner: RunnerPublicApi, patient: boolean): Promise<string> => {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      return await runner.cloudJournal.ownerGeneration();
+    } catch (error) {
+      if (!patient || tries >= 12) throw error;
+      await sleepMs(Math.min(2_000 * 2 ** tries, 60_000));
+    }
+  }
+};
 const chatsBySession = new WeakMap<OpenSession, Promise<DesktopChats>>();
 const loadedBySession = new WeakMap<OpenSession, DesktopChats>();
 
@@ -280,6 +329,7 @@ export const piChatsReplying = async (session: OpenSession): Promise<boolean> =>
   (await loadedBySession.get(session)?.replying().catch(() => false)) ?? false;
 
 export const closePiChats = async (session: OpenSession): Promise<void> => {
+  stopStellaUpdateWatch(session);
   const chats = chatsBySession.get(session);
   chatsBySession.delete(session);
   loadedBySession.delete(session);
@@ -289,9 +339,58 @@ export const closePiChats = async (session: OpenSession): Promise<void> => {
 const pausedShellsFile = (session: OpenSession) =>
   path.join(session.config.get().stellaDataDirPath, "agent", "stopped-shells.json");
 
-const taskShellsFile = (session: OpenSession) =>
+/** Where a worker from before per-worker ledgers recorded its commands: one file for every worker. */
+const legacyTaskShellsFile = (session: OpenSession) =>
   path.join(session.config.get().stellaDataDirPath, "agent", "task-shells.json");
+/** Each worker's own record of its running task commands, so runtimes sharing a data folder never touch another's. */
+const taskShellsDir = (session: OpenSession) =>
+  path.join(session.config.get().stellaDataDirPath, "agent", "task-shells");
 const SHELLS_WORKER = `${process.pid}:${Date.now()}`;
+const ownTaskShellsFile = (session: OpenSession) =>
+  path.join(taskShellsDir(session), `${SHELLS_WORKER.replace(":", "-")}.json`);
+/** This worker's process start identity, so another runtime can tell it is still alive (`shellsOwner`). */
+let shellsWorkerIdentity: string | null | undefined;
+const SHELLS_WORKER_IDENTITY = () => (shellsWorkerIdentity ??= readProcessIdentity(process.pid));
+
+type ShellsLedger = { worker?: string; workerIdentity?: string | null; at?: number; shells?: unknown[]; ended?: unknown[] };
+
+/** A background command or code job that ended before its task was told; a restart still reports how it ended. */
+type EndedUntold = { sessionId: string; command: string; cwd: string; exitCode: number | null; startedAt: number; completedAt: number; output: string; agentId: string };
+const ENDED_OUTPUT_CHARS = 1_500;
+const endedUntold = async (runner: Pick<RunnerPublicApi, "untoldTaskExits">): Promise<EndedUntold[]> =>
+  (await runner.untoldTaskExits())
+    .filter((exit) => exit.owner?.agentId && !exit.stoppedWithTask)
+    .map((exit) => ({
+      sessionId: exit.sessionId,
+      command: exit.command,
+      cwd: exit.cwd,
+      exitCode: exit.exitCode,
+      startedAt: exit.startedAt,
+      completedAt: exit.completedAt,
+      output: exit.output.length > ENDED_OUTPUT_CHARS ? `…${exit.output.slice(-ENDED_OUTPUT_CHARS)}` : exit.output,
+      agentId: exit.owner!.agentId!,
+    }));
+
+/** What a runtime worker's command line looks like: the bundled worker binary or the worker entry run by Bun. */
+const RUNTIME_WORKER_COMMAND = /runtime-aot[\\/]worker-|runtime[\\/]worker[\\/]entry\.ts/;
+
+/**
+ * Who a commands ledger belongs to. `dead`: its worker is gone (a crash), so its commands are this worker's to end and
+ * tell their tasks of. `live`: another runtime sharing this data folder still runs them. `unknown`: its pid is alive but
+ * can't be proven to be that worker or someone else (Windows has no start identity; a ledger from before identities
+ * were recorded): nothing is ended, removed or announced, as the commands may still report to a live worker.
+ */
+const shellsOwner = (ledger: ShellsLedger): "self" | "live" | "unknown" | "dead" => {
+  if (ledger.worker === SHELLS_WORKER) return "self";
+  const pid = Number(ledger.worker?.split(":")[0]);
+  // No owner can be running: a ledger with no worker, or one of an earlier worker whose pid this worker now has.
+  if (!Number.isInteger(pid) || pid <= 0 || pid === process.pid || !pidIsAlive(pid)) return "dead";
+  const identity = ledger.workerIdentity ? readProcessIdentity(pid) : null;
+  if (ledger.workerIdentity && identity) return identity === ledger.workerIdentity ? "live" : "dead";
+  const command = readProcessCommand(pid);
+  if (command !== null && !RUNTIME_WORKER_COMMAND.test(command)) return "dead";
+  return "unknown";
+};
 const quittingSessions = new WeakSet<OpenSession>();
 
 type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string };
@@ -336,36 +435,95 @@ const endCrashedShells = async (shells: readonly CrashedShell[]): Promise<Set<st
   return left;
 };
 
+/**
+ * Add stopped commands to the list their tasks are told of at the next resume, keeping what is listed already (another
+ * runtime's, or an earlier stop's not told yet) and its earliest stop time.
+ */
+const addPausedShells = (
+  session: OpenSession,
+  stoppedAt: number,
+  shells: readonly unknown[],
+  ended: readonly unknown[] = [],
+): void => {
+  if (shells.length === 0 && ended.length === 0) return;
+  const paused = pausedShellsFile(session);
+  const earlier = existsSync(paused)
+    ? (JSON.parse(readFileSync(paused, "utf8")) as { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] })
+    : undefined;
+  mkdirSync(path.dirname(paused), { recursive: true });
+  const tmp = `${paused}.${process.pid}.tmp`;
+  const fresh = (before: readonly unknown[] | undefined, next: readonly unknown[]) => {
+    const listed = new Set((before ?? []).map((item) => (item as { sessionId?: string }).sessionId));
+    return [...(before ?? []), ...next.filter((item) => !listed.has((item as { sessionId?: string }).sessionId))];
+  };
+  writeFileSync(
+    tmp,
+    JSON.stringify({
+      stoppedAt: earlier?.stoppedAt ?? stoppedAt,
+      shells: fresh(earlier?.shells, shells),
+      ended: fresh(earlier?.ended, ended),
+    }),
+  );
+  renameSync(tmp, paused);
+};
+
 export const trackTaskShells = (
   session: OpenSession,
-  runner: Pick<RunnerPublicApi, "runningTaskShells" | "onTaskShellsChanged">,
+  runner: Pick<RunnerPublicApi, "runningTaskShells" | "onTaskShellsChanged" | "untoldTaskExits">,
 ): void => {
-  const file = taskShellsFile(session);
+  const own = ownTaskShellsFile(session);
+  const ledgers: string[] = [legacyTaskShellsFile(session)];
   try {
-    const left = existsSync(file)
-      ? (JSON.parse(readFileSync(file, "utf8")) as { worker?: string; at?: number; shells?: unknown[] })
-      : undefined;
-    if (left && left.worker !== SHELLS_WORKER && Array.isArray(left.shells) && left.shells.length > 0) {
-      crashEndings.set(session, endCrashedShells(left.shells as CrashedShell[]));
-      const paused = pausedShellsFile(session);
-      const earlier = existsSync(paused)
-        ? (JSON.parse(readFileSync(paused, "utf8")) as { stoppedAt?: number; shells?: unknown[] })
-        : undefined;
-      mkdirSync(path.dirname(paused), { recursive: true });
-      writeFileSync(
-        paused,
-        JSON.stringify({
-          stoppedAt: earlier?.stoppedAt ?? left.at ?? Date.now(),
-          shells: [...(earlier?.shells ?? []), ...left.shells],
-        }),
-      );
+    for (const name of readdirSync(taskShellsDir(session))) {
+      if (name.endsWith(".json")) ledgers.push(path.join(taskShellsDir(session), name));
     }
-    if (left && left.worker !== SHELLS_WORKER) rmSync(file, { force: true });
-  } catch (error) {
-    console.warn("[pi-chat] reading the commands a crash stopped failed", error);
+  } catch {}
+  const crashed: CrashedShell[] = [];
+  const endedBeforeCrash: unknown[] = [];
+  const consumed: string[] = [];
+  let crashedAt: number | undefined;
+  for (const file of ledgers) {
+    try {
+      if (file === own || !existsSync(file)) continue;
+      const left = JSON.parse(readFileSync(file, "utf8")) as ShellsLedger;
+      const owner = shellsOwner(left);
+      if (owner === "live" || owner === "unknown" || owner === "self") {
+        if (owner !== "self") {
+          console.warn("[pi-chat] another Stella runtime may be running on this data folder; its background commands are left alone", {
+            worker: left.worker,
+            owner,
+          });
+        }
+        continue;
+      }
+      if (Array.isArray(left.shells) && left.shells.length > 0) {
+        crashed.push(...(left.shells as CrashedShell[]));
+        crashedAt = Math.min(crashedAt ?? Infinity, left.at ?? Date.now());
+      }
+      if (Array.isArray(left.ended) && left.ended.length > 0) {
+        endedBeforeCrash.push(...left.ended);
+        crashedAt = Math.min(crashedAt ?? Infinity, left.at ?? Date.now());
+      }
+      consumed.push(file);
+    } catch (error) {
+      console.warn("[pi-chat] reading the commands a crash stopped failed", error);
+    }
+  }
+  if (crashed.length > 0 || endedBeforeCrash.length > 0) {
+    try {
+      if (crashed.length > 0) crashEndings.set(session, endCrashedShells(crashed));
+      addPausedShells(session, crashedAt ?? Date.now(), crashed, endedBeforeCrash);
+      // Only now, with what they held recorded for the next resume, do the crashed runtimes' ledgers go.
+      for (const file of consumed) rmSync(file, { force: true });
+    } catch (error) {
+      console.warn("[pi-chat] recording the commands a crash stopped failed", error);
+    }
+  } else {
+    for (const file of consumed) rmSync(file, { force: true });
   }
   const identities = new Map<string, string | null>();
-  runner.onTaskShellsChanged(() => {
+  let writing: Promise<void> = Promise.resolve();
+  const record = async () => {
     if (quittingSessions.has(session)) return;
     try {
       const shells = runner.runningTaskShells().map((shell) => {
@@ -377,30 +535,39 @@ export const trackTaskShells = (
       });
       const live = new Set(shells.map((shell) => shell.sessionId));
       for (const id of identities.keys()) if (!live.has(id)) identities.delete(id);
-      if (shells.length === 0) {
-        rmSync(file, { force: true });
+      const ended = await endedUntold(runner);
+      if (quittingSessions.has(session)) return;
+      if (shells.length === 0 && ended.length === 0) {
+        rmSync(own, { force: true });
         return;
       }
-      mkdirSync(path.dirname(file), { recursive: true });
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ worker: SHELLS_WORKER, at: Date.now(), shells }));
-      renameSync(tmp, file);
+      mkdirSync(path.dirname(own), { recursive: true });
+      const tmp = `${own}.tmp`;
+      writeFileSync(
+        tmp,
+        JSON.stringify({ worker: SHELLS_WORKER, workerIdentity: SHELLS_WORKER_IDENTITY(), at: Date.now(), shells, ended }),
+      );
+      renameSync(tmp, own);
     } catch (error) {
       console.warn("[pi-chat] recording task commands failed", error);
     }
+  };
+  // One write at a time, in order, so an older snapshot never lands over a newer one.
+  runner.onTaskShellsChanged(() => {
+    writing = writing.then(record, record);
   });
 };
 
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
+  stopStellaUpdateWatch(session);
   markClaudeCodeQuitting();
   quittingSessions.add(session);
   try {
-    const shells = session.runnerCell.get()?.runningTaskShells() ?? [];
-    if (shells.length > 0) {
-      mkdirSync(path.dirname(pausedShellsFile(session)), { recursive: true });
-      writeFileSync(pausedShellsFile(session), JSON.stringify({ stoppedAt: Date.now(), shells }));
-    }
-    rmSync(taskShellsFile(session), { force: true });
+    const runner = session.runnerCell.get();
+    const shells = runner?.runningTaskShells() ?? [];
+    addPausedShells(session, Date.now(), shells, runner ? await endedUntold(runner) : []);
+    // Only this worker's own record: another runtime on this data folder keeps its own.
+    rmSync(ownTaskShellsFile(session), { force: true });
   } catch (error) {
     console.warn("[pi-chat] remembering stopped background commands failed", error);
   }
@@ -445,11 +612,18 @@ const computerCleanupAfter = (
       dataDir: session.config.get().stellaDataDirPath,
       now: () => Date.now(),
       ownPlanProblem: async () => await (await piChatsFor(session, hostBus)).ownPlanProblem(),
-      taskStatuses: async () => {
-        const { agents } = await (await piChatsFor(session, hostBus)).agents(agent.conversationId);
-        return new Map(
+      taskStatuses: async (threadIds) => {
+        const chats = await piChatsFor(session, hostBus);
+        const { agents } = await chats.agents(agent.conversationId);
+        const statuses = new Map<string, TaskStatusHere>(
           agents.map((task) => [task.threadId, task.waitingFor ? "waiting" : UPKEEP_STATUS[task.status]] as const),
         );
+        for (const threadId of threadIds) {
+          if (statuses.has(threadId)) continue;
+          const here = await chats.agentStatus(threadId).catch(() => undefined);
+          if (here) statuses.set(threadId, here.status === "running" || here.status === "waiting" ? here.status : "finished");
+        }
+        return statuses;
       },
       start: async (brief) =>
         await (await piChatsFor(session, hostBus)).startAgent(agent.conversationId, {
@@ -503,13 +677,6 @@ export const piChatsFor = (
       antigravityCliEngine: antigravity.engine,
       antigravityCliProblem: async () => antigravity.module.antigravityCliProblemFor(session),
       shellEnv: (target) => session.runnerCell.get()?.piTools.shellEnvironment(target),
-      userReminders: ({ text, sentAt, previousUserAt, timezone }) =>
-        piUserReminders(session.config.get().stellaDataDirPath, {
-          text,
-          sentAt,
-          ...(previousUserAt !== undefined ? { previousUserAt } : {}),
-          ...(timezone ? { timezone } : {}),
-        }),
       credentials: {
         apiKey: (provider) => getAccessibleLocalLlmApiKey(session.config.get().stellaDataDirPath, provider),
         oauthToken: (provider) => getAccessibleLocalLlmOAuthApiKey(session.config.get().stellaDataDirPath, provider),
@@ -594,6 +761,11 @@ export const piChatsFor = (
           if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to move agents to the cloud or your other computers.");
           return await runner.agentThreads.move(args);
         },
+        settleMove: async (args) => {
+          const runner = session.runnerCell.get();
+          if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to settle an agent's move.");
+          return await runner.agentThreads.settleMove(args);
+        },
       },
       usageLimits: {
         note: async (args) => {
@@ -623,7 +795,7 @@ export const piChatsFor = (
       },
       setStellaModel: (pick) => {
         const dataDir = session.config.get().stellaDataDirPath;
-        updateLocalModelPreferences(dataDir, conversationModelPatch(loadLocalPreferences(dataDir), pick));
+        updateLocalModelPreferences(dataDir, (current) => conversationModelPatch(current, pick));
       },
       agentLogs: {
         append: async (args) => {
@@ -642,8 +814,17 @@ export const piChatsFor = (
         if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to move agents to your other computers.");
         return await runner.agentThreads.handoff(args);
       },
+      agentSettleMove: async (args) => {
+        const runner = session.runnerCell.get();
+        if (!runner?.getStellaSiteAuth()) throw new Error("Sign in to Stella to settle an agent's move.");
+        return await runner.agentThreads.settleMove(args);
+      },
       flushClaudeSessions: async () => {
         await session.runnerCell.get()?.flushClaudeSessionSync(15_000);
+      },
+      account: () => {
+        const auth = session.runnerCell.get()?.getStellaSiteAuth();
+        return auth ? tokenSubject(auth.authToken) : null;
       },
       journal: (conversationId) =>
         conversationId.startsWith("local_")
@@ -705,103 +886,20 @@ export const piChatsFor = (
           });
         })().catch((error) => console.warn("[pi-chat] computer thread start failed", error));
       },
-      agentWaiting: (agent) => {
-        if (agent.conversationId.startsWith("local_")) return;
+      agentRecord: (record) => {
+        if (record.conversationId.startsWith("local_")) return;
         void (async () => {
           const runner = session.runnerCell.get();
           if (!runner) return;
           await runner.computerAgents.complete({
-            agentId: agent.threadId,
-            attemptGeneration: agent.attempt,
-            ownerGeneration: await runner.cloudJournal.ownerGeneration(),
-            status: "completed",
-            waitingFor: agent.waitingFor,
-            ...(agent.wakers ? { wakers: agent.wakers.map((waker) => waker.slice(0, 300)) } : {}),
-            ...(agent.text.trim() ? { result: agent.text.slice(0, AGENT_REPORT_MAX_CHARS) } : {}),
+            agentId: record.threadId,
+            attemptGeneration: record.attempt,
+            // A finished end can be settled as a chat opens, before this device's cloud sign-in is ready.
+            ownerGeneration: await ownerGenerationOf(runner, record.kind === "finished"),
+            ...computerAgentEnd(record),
           });
-        })().catch((error) => console.warn("[pi-chat] computer thread waiting record failed", error));
-      },
-      agentFinished: (agent) => {
-        if (agent.conversationId.startsWith("local_")) return;
-        void (async () => {
-          const runner = session.runnerCell.get();
-          if (!runner) return;
-          // The task had already finished, and this attempt adds nothing (no report, no wait). A backend from
-          // before this refuses `finished`, so the end is retried until it is live rather than filed as a report.
-          // Stale waits are settled as a chat opens, which can be before this device's cloud sign-in is ready:
-          // the owner is looked up again (backing off) until it is, and the queued end then retries on its own.
-          let ownerGeneration: string | undefined;
-          for (let tries = 0; ownerGeneration === undefined; tries += 1) {
-            try {
-              ownerGeneration = await runner.cloudJournal.ownerGeneration();
-            } catch (error) {
-              if (tries >= 12) throw error;
-              await sleepMs(Math.min(2_000 * 2 ** tries, 60_000));
-            }
-          }
-          await runner.computerAgents.complete({
-            agentId: agent.threadId,
-            attemptGeneration: agent.attempt,
-            ownerGeneration,
-            status: "completed",
-            finished: true,
-          });
-        })().catch((error) => console.warn("[pi-chat] computer thread finished record failed", error));
-      },
-      subagentEnded: (agent) => {
-        if (agent.conversationId.startsWith("local_")) return;
-        void (async () => {
-          const runner = session.runnerCell.get();
-          if (!runner) return;
-          await runner.computerAgents.complete({
-            agentId: agent.threadId,
-            attemptGeneration: agent.attempt,
-            ownerGeneration: await runner.cloudJournal.ownerGeneration(),
-            ...(agent.outcome === "completed"
-              ? {
-                  status: "completed" as const,
-                  ...(agent.text ? { result: agent.text.slice(0, AGENT_REPORT_MAX_CHARS) } : {}),
-                  done: true as const,
-                }
-              : agent.outcome === "failed"
-                ? { status: "error" as const, error: (agent.text || "The agent failed.").slice(0, 10_000) }
-                : { status: "canceled" as const, error: (agent.text || AGENT_STOPPED_REASON).slice(0, 10_000) }),
-          });
-        })().catch((error) => console.warn("[pi-chat] computer thread completion failed", error));
-      },
-      agentReported: (agent) => {
-        if (agent.conversationId.startsWith("local_")) return;
-        const body = /\n(?:result|error): ([\s\S]*?)(?=\n(?:agent_state|routing|presentation): |$)/.exec(agent.report)?.[1]?.trim();
-        void (async () => {
-          const runner = session.runnerCell.get();
-          if (!runner) return;
-          const status = agent.status === "failed" ? "error" : agent.status;
-          await runner.computerAgents.complete({
-            agentId: agent.threadId,
-            attemptGeneration: agent.attempt,
-            status,
-            ownerGeneration: await runner.cloudJournal.ownerGeneration(),
-            ...(body ? (status === "completed" ? { result: body } : { error: body }) : {}),
-            ...(status === "completed" ? { done: true as const } : {}),
-            fallback: { conversationId: agent.conversationId, report: agent.report },
-          });
-        })().catch((error) => console.warn("[pi-chat] computer thread completion failed", error));
-      },
-      agentStopped: (agent) => {
-        if (agent.conversationId.startsWith("local_")) return;
-        void (async () => {
-          const runner = session.runnerCell.get();
-          if (!runner) return;
-          await runner.computerAgents.complete({
-            agentId: agent.threadId,
-            attemptGeneration: agent.attempt,
-            status: "canceled",
-            error: AGENT_STOPPED_REASON,
-            ownerGeneration: await runner.cloudJournal.ownerGeneration(),
-          });
-        })().catch((error) => console.warn("[pi-chat] computer thread stop failed", error));
-      },
-      localLog: (conversationId) =>
+        })().catch((error) => console.warn(`[pi-chat] computer thread ${record.kind} record failed`, error));
+      },      localLog: (conversationId) =>
         conversationId.startsWith("local_") ? piLocalLog(session, conversationId) : undefined,
       emit: (payload) => {
         hostBus.notify(NOTIFICATION_NAMES.PI_CHAT_EVENTS, payload);
@@ -871,6 +969,60 @@ export const resumePiChats = async (
 };
 
 const RESTART_NOTE_WAIT_MS = 60_000;
+
+const STELLA_UPDATES_CHECK_MS = 15_000;
+/** Asked again this often while an update is news, for conversations whose turns moved elsewhere since. */
+const STELLA_UPDATES_RECHECK_MS = 5 * 60_000;
+const stellaUpdateWatches = new WeakMap<OpenSession, { cancel(): void }>();
+
+const stopStellaUpdateWatch = (session: OpenSession) => {
+  stellaUpdateWatches.get(session)?.cancel();
+  stellaUpdateWatches.delete(session);
+};
+
+/**
+ * Stella's updates on this computer (recorded by the host in `<data>/state/stella-updates.json`) reach the account's
+ * conversations whose turns run elsewhere as a hidden note: checked at start and whenever the record changes. Those
+ * whose turns run here get theirs with their next input, signed in or not.
+ */
+export const watchStellaUpdates = (session: OpenSession, hostBus: HostBus.Interface): void => {
+  if (stellaUpdateWatches.has(session)) return;
+  const file = path.join(session.config.get().stellaDataDirPath, "state", STELLA_UPDATES_FILE);
+  let told = "";
+  let toldAt = 0;
+  let timer: { cancel(): void } | undefined;
+  let stopped = false;
+  const check = async () => {
+    let signature: string;
+    try {
+      const info = statSync(file);
+      signature = `${info.mtimeMs}:${info.size}`;
+    } catch {
+      return;
+    }
+    if (signature === told && steadyNow() - toldAt < STELLA_UPDATES_RECHECK_MS) return;
+    if (!session.runnerCell.get()?.getStellaSiteAuth()) return;
+    const complete = await (await piChatsFor(session, hostBus)).noteStellaUpdates();
+    told = complete ? signature : "";
+    toldAt = steadyNow();
+  };
+  const next = (delayMs: number) => {
+    timer = forkDelayed(delayMs, () => {
+      void check()
+        .catch((error: unknown) => console.warn("[pi-chat] noting Stella's updates failed", error))
+        .finally(() => {
+          if (!stopped) next(STELLA_UPDATES_CHECK_MS);
+        });
+    });
+  };
+  stellaUpdateWatches.set(session, {
+    cancel: () => {
+      stopped = true;
+      timer?.cancel();
+    },
+  });
+  next(0);
+};
 const SIGN_IN_WAIT_MS = 10 * 60_000;
 
 const signedIn = async (session: OpenSession, maxMs: number): Promise<void> => {
@@ -889,17 +1041,35 @@ const tellTasksOfStoppedShells = async (
   const saved = JSON.parse(readFileSync(file, "utf8")) as {
     stoppedAt?: number;
     shells?: Array<{ sessionId: string; command: string; cwd: string; startedAt: number; agentId: string }>;
+    ended?: EndedUntold[];
   };
-  rmSync(file, { force: true });
   const ending = crashEndings.get(session);
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
   const byAgent = new Map<string, NonNullable<typeof saved.shells>>();
   for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
+  const endedByAgent = new Map<string, EndedUntold[]>();
+  // A command the quit itself ended is listed as stopped, not as finished.
+  const stopped = new Set((saved.shells ?? []).map((shell) => shell.sessionId));
+  for (const exit of saved.ended ?? []) {
+    if (stopped.has(exit.sessionId)) continue;
+    endedByAgent.set(exit.agentId, [...(endedByAgent.get(exit.agentId) ?? []), exit]);
+  }
+  for (const agentId of endedByAgent.keys()) if (!byAgent.has(agentId)) byAgent.set(agentId, []);
+  const describeEnded = (exit: EndedUntold) =>
+    [
+      `- \`${exit.command}\` (cwd: ${exit.cwd}) ${exit.exitCode === 0 ? "succeeded" : exit.exitCode === null ? "ended without an exit code" : `failed with exit code ${exit.exitCode}`} before the restart.`,
+      ...(exit.output.trim() ? ["", exit.output.trim(), ""] : []),
+    ].join("\n");
+  const told = new Set<string>();
   for (const [agentId, shells] of byAgent) {
+    const ended = endedByAgent.get(agentId) ?? [];
     const text = [
-      "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background commands you had started before they finished, so they will not report.]",
-      "",
+      shells.length > 0
+        ? "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had started before it finished, so it will not report.]"
+        : "[wake: Stella restarted on this computer (an update, restart, quit or crash) before you were told how background work you had started ended.]",
+      ...(ended.length > 0 ? ["", "Finished before the restart:", ...ended.map(describeEnded)] : []),
+      ...(shells.length > 0 ? ["", "Stopped by the restart, so it did not finish:"] : []),
       ...shells.map(
         (shell) =>
           `- \`${shell.command}\` (cwd: ${shell.cwd}, session ${shell.sessionId})${
@@ -909,11 +1079,37 @@ const tellTasksOfStoppedShells = async (
           }`,
       ),
       "",
-      "If you were working, you have picked up where you were. If you were waiting on one of them, check directly whether what it was for has happened. Start again any you still need; their earlier sessions and output are gone.",
+      shells.length > 0
+        ? "If you were working, you have picked up where you were. If you were waiting on one of them, check directly whether what it was for has happened. Start again any you still need (a code cell's variables are gone too); their earlier sessions and output are gone."
+        : "Carry on from these results.",
     ].join("\n");
-    await chats
-      .deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`)
-      .catch((error: unknown) => console.warn("[pi-chat] telling a task of its stopped commands failed", error));
+    await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
+      () => {
+        for (const shell of shells) told.add(shell.sessionId);
+        for (const exit of ended) told.add(exit.sessionId);
+      },
+      (error: unknown) => {
+        // Kept for the next resume (the same delivery id, so a task is told once), whoever runs it.
+        console.warn("[pi-chat] telling a task of its stopped commands failed", error);
+      },
+    );
+  }
+  // Drop only what reached its task, re-reading the record so anything added meanwhile stays.
+  try {
+    const now = existsSync(file) ? (JSON.parse(readFileSync(file, "utf8")) as typeof saved) : {};
+    const left = {
+      stoppedAt: now.stoppedAt ?? saved.stoppedAt,
+      shells: (now.shells ?? []).filter((shell) => !told.has(shell.sessionId)),
+      ended: (now.ended ?? []).filter((exit) => !told.has(exit.sessionId)),
+    };
+    if (left.shells.length === 0 && left.ended.length === 0) rmSync(file, { force: true });
+    else {
+      const tmp = `${file}.${process.pid}.tmp`;
+      writeFileSync(tmp, JSON.stringify(left));
+      renameSync(tmp, file);
+    }
+  } catch (error) {
+    console.warn("[pi-chat] updating the stopped commands record failed", error);
   }
 };
 const WAKE_SOURCE_LIST_MS = 15_000;
@@ -1057,25 +1253,24 @@ const piAgentStanding = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
   threadId: string,
-): Promise<import("../../kernel/runner/computer-agent-reconcile.js").ComputerAgentStanding | undefined> => {
+): Promise<import("../../kernel/runner/computer-agent-reconcile.js").ComputerAgentStanding | "missing" | undefined> => {
   const file = path.join(session.config.get().stellaDataDirPath, "agent", "threads.json");
-  if (!existsSync(file)) return undefined;
+  if (!existsSync(file)) return "missing";
   try {
     const index = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    if (typeof index[threadId] !== "string") return undefined;
+    if (typeof index[threadId] !== "string") return "missing";
   } catch {
     return undefined;
   }
   const status = await (await piChatsFor(session, hostBus)).agentStatus(threadId);
-  return (
-    status && {
-      status: status.status,
-      attempt: status.attempt,
-      ...(status.status === "canceled" ? { error: AGENT_STOPPED_REASON } : {}),
-      ...(status.lastText ? { lastText: status.lastText } : {}),
-      ...(status.waitingFor ? { waitingFor: status.waitingFor } : {}),
-    }
-  );
+  if (!status) return "missing";
+  return {
+    status: status.status,
+    attempt: status.attempt,
+    ...(status.status === "canceled" ? { error: AGENT_STOPPED_REASON } : status.status === "error" && status.error ? { error: status.error } : {}),
+    ...(status.lastText ? { lastText: status.lastText } : {}),
+    ...(status.waitingFor ? { waitingFor: status.waitingFor } : {}),
+  };
 };
 
 const reconciling = new WeakMap<OpenSession, Promise<void>>();
@@ -1157,6 +1352,34 @@ const placedContent = async (
   return content;
 };
 
+/**
+ * Paired devices' messages being taken now, per session, by chat and message id, and those a device
+ * withdrew while this runtime ran: an offer still being taken checks it last, right before submitting.
+ */
+type DeviceTurns = { admitting: Map<string, Promise<unknown>>; withdrawn: Set<string> };
+const deviceTurnsBySession = new WeakMap<OpenSession, DeviceTurns>();
+/** How many withdrawn ids are remembered: a withdrawal races an offer within moments, not days. */
+const DEVICE_TURN_MEMORY = 2_000;
+
+const deviceTurnsOf = (session: OpenSession): DeviceTurns => {
+  let known = deviceTurnsBySession.get(session);
+  if (!known) deviceTurnsBySession.set(session, (known = { admitting: new Map(), withdrawn: new Set() }));
+  return known;
+};
+
+const deviceTurnKey = (conversationId: string, clientMsgId: string) => `${conversationId}\0${clientMsgId}`;
+
+const rememberDeviceTurn = (set: Set<string>, key: string): void => {
+  set.delete(key);
+  set.add(key);
+  for (const oldest of set) {
+    if (set.size <= DEVICE_TURN_MEMORY) break;
+    set.delete(oldest);
+  }
+};
+
+const WITHDRAWN_TURN = "This message was withdrawn on the device that sent it.";
+
 /** A paired device's message into one of this computer's own chats: it runs here, as a cloud-placed one does. */
 export const piJournalTurn = async (
   session: OpenSession,
@@ -1165,23 +1388,60 @@ export const piJournalTurn = async (
 ) => {
   if (!turn.conversationId.startsWith("local_")) throw new Error("Only a chat kept on this computer takes messages over the device link.");
   if (!CLIENT_MSG_ID_PATTERN.test(turn.clientMsgId)) throw new Error("Bad message id.");
+  const turns = deviceTurnsOf(session);
+  const key = deviceTurnKey(turn.conversationId, turn.clientMsgId);
+  // One admission of a message at a time: an offer that comes again while the first is still being
+  // taken waits for it, then finds it taken, rather than both checking before either submits.
+  const earlier = turns.admitting.get(key);
+  const admission = (async () => {
+    await earlier?.catch(() => undefined);
+    const chats = await piChatsFor(session, hostBus);
+    const journaled = (await chats.request({ op: "journaled", conversationId: turn.conversationId, requestId: turn.clientMsgId })) as {
+      journaled?: boolean;
+    };
+    if (journaled.journaled) return { accepted: true as const, replayed: true };
+    const content = await placedContent(session, {
+      conversationId: turn.conversationId,
+      userPrompt: turn.prompt,
+      requestId: turn.clientMsgId,
+      ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
+      ...(turn.context ? { context: turn.context } : {}),
+    });
+    // Checked last, right before it's taken: a withdrawal that came in meanwhile wins.
+    if (turns.withdrawn.has(key)) throw new Error(WITHDRAWN_TURN);
+    const submitted = await chats.submit(turn.conversationId, turn.clientMsgId, content, {
+      ...(turn.locale ? { locale: turn.locale } : {}),
+      ...(turn.timezone ? { timezone: turn.timezone } : {}),
+    });
+    if ("withdrawn" in submitted) throw new Error(WITHDRAWN_TURN);
+    return { accepted: true as const, replayed: "replayed" in submitted };
+  })();
+  turns.admitting.set(key, admission);
+  try {
+    return await admission;
+  } finally {
+    if (turns.admitting.get(key) === admission) turns.admitting.delete(key);
+  }
+};
+
+/**
+ * A paired device stopped a message it offered without hearing back. Once any offer of it still being
+ * taken settles, the chat's own record of that message answers, and acts on exactly it: never taken
+ * (and now never will be), withdrawn from the queue, its turn stopped, or that turn had already ended.
+ */
+export const piJournalWithdraw = async (
+  session: OpenSession,
+  hostBus: HostBus.Interface,
+  request: Extract<PiJournalRequest, { op: "journal.withdraw" }>,
+): Promise<P2pTurnWithdrawn> => {
+  if (!request.conversationId.startsWith("local_")) throw new Error("Only a chat kept on this computer takes messages over the device link.");
+  if (!CLIENT_MSG_ID_PATTERN.test(request.clientMsgId)) throw new Error("Bad message id.");
+  const turns = deviceTurnsOf(session);
+  const key = deviceTurnKey(request.conversationId, request.clientMsgId);
+  rememberDeviceTurn(turns.withdrawn, key);
+  await turns.admitting.get(key)?.catch(() => undefined);
   const chats = await piChatsFor(session, hostBus);
-  const journaled = (await chats.request({ op: "journaled", conversationId: turn.conversationId, requestId: turn.clientMsgId })) as {
-    journaled?: boolean;
-  };
-  if (journaled.journaled) return { accepted: true, replayed: true };
-  const content = await placedContent(session, {
-    conversationId: turn.conversationId,
-    userPrompt: turn.prompt,
-    requestId: turn.clientMsgId,
-    ...(turn.attachments?.length ? { attachments: turn.attachments } : {}),
-    ...(turn.context ? { context: turn.context } : {}),
-  });
-  await chats.submit(turn.conversationId, turn.clientMsgId, content, {
-    ...(turn.locale ? { locale: turn.locale } : {}),
-    ...(turn.timezone ? { timezone: turn.timezone } : {}),
-  });
-  return { accepted: true, replayed: false };
+  return await chats.withdraw(request.conversationId, request.clientMsgId);
 };
 
 export const piPlacedChat = async (
@@ -1198,6 +1458,7 @@ export const piPlacedChat = async (
     handoff?: boolean;
     model?: string;
     failover?: boolean;
+    brainEpoch?: number;
   },
 ) => {
   const chats = await piChatsFor(session, hostBus);
@@ -1210,10 +1471,12 @@ export const piPlacedChat = async (
     prompt: run.userPrompt,
     content,
     visible: true,
+    ...(run.scheduled ? { background: true } : {}),
     ...(run.scheduled || run.handoff ? {} : { steers: true }),
     placementRunId: run.placementRunId,
     ...(run.handoff && run.model ? { model: run.model } : {}),
     ...(run.failover ? { failover: true } : {}),
+    ...(run.failover && run.brainEpoch !== undefined ? { brainEpoch: run.brainEpoch } : {}),
   });
 };
 
@@ -1224,8 +1487,8 @@ export const piDeliverAgentMessage = async (
 ) =>
   (await piChatsFor(session, hostBus)).deliverAgentMessage(message.threadId, message.text, message.messageId, message.sender);
 
-export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string) =>
-  await (await piChatsFor(session, hostBus)).stopAgent(threadId);
+export const piStopAgent = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, stopKey?: string) =>
+  await (await piChatsFor(session, hostBus)).stopAgent(threadId, stopKey);
 
 export const piAgentHistory = async (
   session: OpenSession,
@@ -1276,6 +1539,9 @@ export const cancelPiPlacedAgent = async (
   return true;
 };
 
+let p2pContractsModule: Promise<typeof import("@stella/contracts/p2p")> | undefined;
+const loadP2pContracts = () => (p2pContractsModule ??= import("@stella/contracts/p2p"));
+
 export const piChatRequest = async (
   session: OpenSession,
   hostBus: HostBus.Interface,
@@ -1284,6 +1550,7 @@ export const piChatRequest = async (
   if (request.op === "usage") return await piModelUsage(session.config.get().stellaDataDirPath, request);
   const chats = await piChatsFor(session, hostBus);
   if (request.op === "journal.turn") return await piJournalTurn(session, hostBus, request);
+  if (request.op === "journal.withdraw") return await piJournalWithdraw(session, hostBus, request);
   if (
     request.op === "journal.head" ||
     request.op === "journal.range" ||
@@ -1293,6 +1560,13 @@ export const piChatRequest = async (
     return await localJournalRequest(session, hostBus, chats, request);
   }
   if (request.op !== "submit" || !request.send) return await chats.request(request);
+  // A paired computer's chat (`local_p2p-…`) is only ever that computer's: one its device can no
+  // longer reach (forgotten, say) must not start running here under its id instead.
+  // Loaded here rather than at boot: the device link's contracts stay off the runtime's start path.
+  const { isRemoteConversationId } = await loadP2pContracts();
+  if (isRemoteConversationId(request.conversationId)) {
+    throw new Error("That chat is on another computer; it can't run on this one.");
+  }
   const payload: RuntimeChatPayload = {
     ...(request.send as Omit<RuntimeChatPayload, "conversationId" | "userPrompt">),
     conversationId: request.conversationId,

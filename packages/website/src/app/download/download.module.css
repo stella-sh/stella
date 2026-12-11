@@ -22,6 +22,9 @@
   padding: 0;
   list-style: none;
   border-top: 1px solid rgba(10, 10, 13, 0.1);
+  display: var(--download-list-display, block);
+  flex-direction: column;
+  reading-flow: flex-visual;
 }
 
 .row {
@@ -32,6 +35,7 @@
   padding: 18px 0;
   border-bottom: 1px solid rgba(10, 10, 13, 0.1);
   scroll-margin-top: 96px;
+  order: var(--download-row-order, 0);
 }
 
 .label {
@@ -88,7 +92,9 @@
   border-color: rgba(10, 10, 13, 0.45);
 }
 
-.row[data-current] .action {
+.row[data-current] .action,
+:global(html[data-download-phone="ios"]) .list[data-download-platform="pending"] :global(#iphone) .action,
+:global(html[data-download-phone="android"]) .list[data-download-platform="pending"] :global(#android) .action {
   border-color: #0a0a0d;
   background: #0a0a0d;
   color: #fff;
@@ -131,4 +137,37 @@
 
 .page > footer {
   background: #060609;
+}
+
+:global(html[data-download-phone]) .deviceView[data-download-platform="pending"],
+.deviceView[data-download-platform="ios"],
+.deviceView[data-download-platform="android"] {
+  --download-desktop-display: none;
+  --download-phone-display: contents;
+  --download-phone-text-display: inline;
+  --download-list-display: flex;
+}
+
+:global(html[data-download-phone="ios"]) .deviceView[data-download-platform="pending"],
+.deviceView[data-download-platform="ios"] {
+  --download-ios-display: contents;
+  --download-ios-badge-display: inline;
+}
+
+:global(html[data-download-phone="android"]) .deviceView[data-download-platform="pending"],
+.deviceView[data-download-platform="android"] {
+  --download-android-display: contents;
+  --download-android-badge-display: inline;
+}
+
+.desktopAction { display: var(--download-desktop-display, contents); }
+.phoneAction { display: var(--download-phone-display, none); }
+.later.phoneAction { display: var(--download-phone-text-display, none); }
+.iosOnly { display: var(--download-ios-display, none); }
+.androidOnly { display: var(--download-android-display, none); }
+.iosBadge { display: var(--download-ios-badge-display, none); }
+.androidBadge { display: var(--download-android-badge-display, none); }
+
+:global(html[data-download-phone]) .list[data-download-platform="pending"] .row[data-desktop] {
+  --download-row-order: 1;
 }

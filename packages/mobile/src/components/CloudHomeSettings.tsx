@@ -12,6 +12,7 @@ import { PanelPageHeader } from "./sidebar/PanelPageHeader";
 import type { CloudConversationIdentity } from "../lib/cloud-conversation-auth";
 import { useCloudMemoryPreference } from "../lib/use-cloud-memory-preference";
 import { useTelemetryPreference } from "../lib/use-telemetry-preference";
+import { useEmotesPreference } from "../lib/emotes";
 import { type Colors } from "../theme/colors";
 import { fonts } from "../theme/fonts";
 import { useColors } from "../theme/theme-context";
@@ -36,6 +37,7 @@ export function CloudHomeSettings({
   const inDrawer = onBack !== undefined;
   const memoryPreference = useCloudMemoryPreference(identity);
   const telemetry = useTelemetryPreference(identity);
+  const emotes = useEmotesPreference(identity);
 
   const header = onBack ? (
     <PanelPageHeader
@@ -119,6 +121,23 @@ export function CloudHomeSettings({
             />
           </View>
         </View>
+
+        {emotes.available ? (
+          <View style={settingsStyles.row}>
+            <View style={settingsStyles.rowCopy}>
+              <Text style={settingsStyles.rowLabel}>{t("settings.emotes.title")}</Text>
+              <Text style={settingsStyles.rowSub}>{t("settings.emotes.description")}</Text>
+            </View>
+            <View style={styles.controlWrap}>
+              <GlassToggle
+                value={emotes.enabled}
+                disabled={emotes.loading}
+                onValueChange={emotes.setEmotesEnabled}
+                accessibilityLabel={t("settings.emotes.title")}
+              />
+            </View>
+          </View>
+        ) : null}
       </View>
 
       {memoryPreference.issue ? (

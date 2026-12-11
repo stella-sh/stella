@@ -49,6 +49,18 @@ const numericReference = (codePoint: number): string => {
   return String.fromCodePoint(codePoint);
 };
 
+const COMMON_ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+  mdash: "\u2014",
+  ndash: "\u2013",
+  copy: "\u00a9",
+};
+
 const CHARACTER_REFERENCE =
   /&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]{0,40})(;?))/g;
 
@@ -70,6 +82,12 @@ export const decodeCharacterReferences = (
       if (hex) return numericReference(parseInt(hex, 16));
       if (decimal) return numericReference(parseInt(decimal, 10));
       if (!name) return match;
+      if (semicolon) {
+        const fast = Object.prototype.hasOwnProperty.call(COMMON_ENTITIES, name)
+          ? COMMON_ENTITIES[name]
+          : undefined;
+        if (fast !== undefined) return fast;
+      }
       const table = loadNamedReferences();
       if (semicolon) {
         const value = table.get(name);

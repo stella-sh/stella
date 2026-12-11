@@ -360,3 +360,12 @@
   flex: 1 1 0;
   background: rgba(82, 104, 134, 0.14);
 }
+
+.handbackCode {
+  margin: 0.35rem 0 0.15rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  user-select: all;
+}

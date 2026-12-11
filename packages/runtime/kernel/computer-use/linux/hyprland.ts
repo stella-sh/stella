@@ -57,6 +57,19 @@ type Dispatch = { lua: string; legacy: string };
 const REQUEST_TIMEOUT_MS = 1_500;
 const CAPTURE_TIMEOUT_MS = 5_000;
 const HIDDEN_CATCH_UP_MS = 300;
+/**
+ * Hyprland sends no frame callbacks to a window on a hidden special
+ * workspace (render_unfocused has no effect there), so such an app only
+ * paints when something captures it: the first capture after a quiet spell
+ * returns the frame from before it. Measured on Hyprland 0.56 (GTK 4 app
+ * that repaints itself while hidden): the first capture 1 s after the change
+ * showed the old frame 3 of 3 times, a capture right after it the new one 3 of
+ * 3 times; on a regular hidden workspace the first capture was current.
+ * Within this long of the previous capture no priming capture is taken: the
+ * picture is then at most this much older than the app (polling, and a
+ * coordinate action right after the observation it was picked from).
+ */
+const SPECIAL_WORKSPACE_FRESH_MS = 250;
 const RULE_REFRESH_TAG = "stella-computer-use";
 
 const luaString = (value: string) =>
@@ -492,7 +505,39 @@ export class HyprlandDesktop implements LinuxDesktop {
     };
   }
 
-  async captureWindow(window: LinuxWindow): Promise<LinuxCapture> {
+  private readonly capturedAt = new Map<string, number>();
+
+  /**
+   * Makes a window on a hidden special workspace paint its current state
+   * (a capture is what makes it draw there), unless it was captured moments
+   * ago; captureWindow does it first when needed. Callers that know a capture
+   * is coming can run it ahead, alongside other waiting.
+   */
+  async primeCapture(window: LinuxWindow, force = false): Promise<void> {
+    if (!window.offscreen || !window.workspace.startsWith("special:")) return;
+    const last = this.capturedAt.get(window.id);
+    if (
+      !force &&
+      last !== undefined &&
+      performance.now() - last <= SPECIAL_WORKSPACE_FRESH_MS
+    ) {
+      return;
+    }
+    const stableId = await this.stableIdOf(window);
+    const primed = await runCapture(
+      ["-t", "ppm", "-T", stableId, "-"],
+      this.waylandDisplay,
+    ).then(
+      () => true,
+      () => false,
+    );
+    if (primed) this.capturedAt.set(window.id, performance.now());
+  }
+
+  async captureWindow(
+    window: LinuxWindow,
+    options: { fresh?: boolean } = {},
+  ): Promise<LinuxCapture> {
     if (window.offscreen || window.minimized) {
       await this.prepareWindow(window).catch(() => undefined);
       const since = this.renderingSince.get(window.id);
@@ -502,9 +547,11 @@ export class HyprlandDesktop implements LinuxDesktop {
       }
     }
     const stableId = await this.stableIdOf(window);
+    await this.primeCapture(window, options.fresh === true);
     const ppm = decodePpm(
       await runCapture(["-t", "ppm", "-T", stableId, "-"], this.waylandDisplay),
     );
+    this.capturedAt.set(window.id, performance.now());
     const width = Math.max(1, Math.round(window.width));
     const height = Math.max(1, Math.round(window.height));
     const targetWidth = Math.min(width, ppm.width);
@@ -531,6 +578,7 @@ export class HyprlandDesktop implements LinuxDesktop {
         const props = this.propsSet.get(id) ?? new Set<string>();
         this.propsSet.delete(id);
         this.renderingSince.delete(id);
+        this.capturedAt.delete(id);
         const calls: Dispatch[] = [...props].map((prop) => ({
           lua: `hl.dsp.window.set_prop({ prop = '${prop}', value = 'unset', window = 'address:0x${id}' })`,
           legacy: `setprop address:0x${id} ${prop} unset`,

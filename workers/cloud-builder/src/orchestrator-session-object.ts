@@ -28,7 +28,9 @@ import {
   log,
 } from "./orchestrator/support.js";
 import { OrchestratorTurnStart } from "./orchestrator/turn-start.js";
+import { fallbackHost } from "./orchestrator/pi.js";
 import { AGENT_REPORT_TARGET_PATH } from "./agent-report-target.js";
+import { CONVERSATION_BACKGROUND_TURNS_PATH } from "./conversation-background-turns.js";
 import type { AgentReportTarget } from "./owner-store/registry.js";
 import type { PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import { PI_BRAIN_KEY } from "./orchestrator/constants.js";
@@ -171,6 +173,23 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     await this.finalizeTerminalTurn(turn);
   }
 
+  /** Stella's turns between `since` and `until` that the user didn't start, and how many posted something: what she held while they were away. */
+  private async handleBackgroundTurns(request: Request): Promise<Response> {
+    const ownerId = request.headers.get(HEADER_OWNER)?.trim() ?? "";
+    if (!ownerId || request.headers.get(HEADER_TURN_AUTH_KIND)?.trim() !== "service") {
+      return json({ error: "Service callers only." }, 403);
+    }
+    if (this.journal.isDeleted()) return json({ code: "deleted" }, 410);
+    const bound = this.journal.ownerId();
+    if (!bound) return json({ background: 0, posted: 0 });
+    if (bound !== ownerId) return json({ error: "Not this conversation's owner." }, 403);
+    const body = (await request.json().catch(() => null)) as { since?: unknown; until?: unknown } | null;
+    const since = typeof body?.since === "number" ? body.since : NaN;
+    const until = typeof body?.until === "number" ? body.until : NaN;
+    if (!Number.isFinite(since) || !Number.isFinite(until)) return json({ error: "since and until are times." }, 400);
+    return json(this.journal.backgroundTurnsBetween(since, until));
+  }
+
   private async handleAgentReportTarget(request: Request): Promise<Response> {
     const ownerId = request.headers.get(HEADER_OWNER)?.trim() ?? "";
     if (!ownerId || request.headers.get(HEADER_TURN_AUTH_KIND)?.trim() !== "service") {
@@ -178,25 +197,44 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     const home = await this.piBrainHome(ownerId);
     if (home) await this.bringPiBrainHome(home);
-    const brain = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
-    if (!brain) return json({ kind: "sender" } satisfies AgentReportTarget);
-    if (brain.host === "cloud") return json({ kind: "cloud" } satisfies AgentReportTarget);
-    const holder = await this.piBrainHolderState(ownerId, brain.deviceId);
-    const claim = await this.claimPiBrain({
-      claimant: { host: "cloud" },
-      claimEpoch: null,
-      holder: { forEpoch: brain.epoch, ...holder },
-    });
-    const target: AgentReportTarget =
-      claim.record?.host === "device" && claim.decision.kind === "elsewhere"
-        ? { kind: "device", deviceId: claim.record.deviceId, epoch: claim.record.epoch }
-        : { kind: "cloud" };
-    log("info", "agent_report_target", {
-      target: target.kind,
-      ...(target.kind === "device" ? { deviceId: target.deviceId, epoch: target.epoch } : {}),
-      takenOver: claim.takenOver,
-    });
-    return json(target);
+    // Each pass decides from where the chat is now; a pick or another move made while it looked for a computer
+    // fences its move off, and it decides again from there.
+    for (let pass = 0; ; pass += 1) {
+      const stored = (await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)) ?? null;
+      const left = await this.piBrainLeavesCloudFallback(ownerId, stored);
+      const brain = left === undefined ? stored : left;
+      if (!brain) return json({ kind: "sender" } satisfies AgentReportTarget);
+      if (brain.host === "cloud") return json({ kind: "cloud" } satisfies AgentReportTarget);
+      const holder = await this.piBrainHolderState(ownerId, brain.deviceId);
+      if (holder.gone || holder.refusal !== undefined) {
+        // Its computer is away: the report goes to the computer the user picked most recently that is online, before
+        // the cloud, and the chat moves there with it.
+        const fallback = await this.piBrainFallbackDevice(ownerId, brain.deviceId);
+        if (fallback) {
+          const moved = await this.failOverPiBrainFrom(ownerId, brain, fallbackHost(fallback));
+          if (moved?.host === "device" && moved.deviceId === fallback.deviceId && moved.epoch !== brain.epoch) {
+            log("info", "agent_report_target", { target: "device", deviceId: moved.deviceId, epoch: moved.epoch, failover: true });
+            return json({ kind: "device", deviceId: moved.deviceId, epoch: moved.epoch } satisfies AgentReportTarget);
+          }
+          if (pass < 2) continue;
+        }
+      }
+      const claim = await this.claimPiBrain({
+        claimant: { host: "cloud" },
+        claimEpoch: null,
+        holder: { forEpoch: brain.epoch, ...holder },
+      });
+      const target: AgentReportTarget =
+        claim.record?.host === "device" && claim.decision.kind === "elsewhere"
+          ? { kind: "device", deviceId: claim.record.deviceId, epoch: claim.record.epoch }
+          : { kind: "cloud" };
+      log("info", "agent_report_target", {
+        target: target.kind,
+        ...(target.kind === "device" ? { deviceId: target.deviceId, epoch: target.epoch } : {}),
+        takenOver: claim.takenOver,
+      });
+      return json(target);
+    }
   }
 
   private async handleSlackBind(request: Request): Promise<Response> {
@@ -330,6 +368,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
     }
     if (url.pathname === AGENT_REPORT_TARGET_PATH) {
       return this.handleAgentReportTarget(request);
+    }
+    if (url.pathname === CONVERSATION_BACKGROUND_TURNS_PATH) {
+      return this.handleBackgroundTurns(request);
     }
     if (url.pathname === "/pi-turn-broker") {
       if (

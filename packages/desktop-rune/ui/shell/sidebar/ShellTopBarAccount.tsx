@@ -8,19 +8,16 @@ import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
 import { useNickname } from "@/global/auth/hooks/use-nickname";
 import { openSignOutDialog } from "@/global/auth/SignOutDialog";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
-import { SIGN_IN_TOAST_ACTION } from "@/shared/lib/auth-cta";
-import { DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
-import { fontSize, look, useTokens } from "../../theme";
-import { GroupIcon, TopbarButton } from "../topbar/chrome";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { Button, DropdownMenu, Icons, MenuItem, MenuSeparator } from "../../kit";
+import { useTokens } from "../../theme";
 import { useSettingsMenu, type SettingsDestination } from "../topbar/use-settings-menu";
 import { useViewport } from "../../kit/viewport";
 
-const LABEL = look(fontSize.sm, 500, { lh: 1 });
-
 /** `.shell-topbar-nav-hint-dot` on an icon. */
-export function HintDot({ top = -3, right = -3, size = 6, ring }: { top?: number; right?: number; size?: number; ring: string }) {
+export function HintDot({ top = -3, right = -3, left, size = 6, ring }: { top?: number; right?: number; left?: number; size?: number; ring: string }) {
   const t = useTokens();
-  return <box absolute={{ top, right }} w={size} h={size} radius={size / 2} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
+  return <box absolute={left === undefined ? { top, right } : { top, left }} w={size} h={size} radius={size / 2} fill={t.c.destructive} shadows={[{ spread: 1.5, color: ring }]} inert />;
 }
 
 /** The settings menu's items (desktop-ui's `.shell-settings-menu`), with Plan & usage after Settings. */
@@ -35,7 +32,7 @@ export function SettingsMenuItems({ destinations, withPlan }: { destinations: Se
           </MenuItem>
           {index === 0 && withPlan ? (
             <MenuItem id="settings-menu-plan" icon={Icons.stella.CreditCard} onSelect={() => planUsageDialog.open()}>
-              Plan &amp; usage
+              {"Plan & usage"}
             </MenuItem>
           ) : null}
         </Fragment>
@@ -64,24 +61,21 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
 
   if (!hasConnectedAccount) {
     return (
-      <TopbarButton
+      <Button
         id="shell-topbar-account-signin"
-        label={t("sidebar.signIn")}
-        title={t("sidebar.signIn")}
-        icon={false}
+        slot="topbar.button"
+        about={{ id: "shell-topbar-account-signin" }}
+        variant="ghost"
+        icon={Icons.nav.CustomLogIn}
+        noWindowDrag
         onHover={(inside) => inside && preloadAuthDialog()}
         onPress={() => {
           preloadAuthDialog();
           onSignIn?.();
         }}
       >
-        {(color) => (
-          <>
-            <GroupIcon icon={Icons.nav.CustomLogIn} size={17} strokeWidth={1.55} color={color} hoverColor={tk.c.textStrong} />
-            <text {...LABEL} nowrap color={color} hoverColor={tk.c.textStrong}>{t("sidebar.signIn")}</text>
-          </>
-        )}
-      </TopbarButton>
+        {t("sidebar.signIn")}
+      </Button>
     );
   }
 
@@ -113,26 +107,32 @@ export const ShellTopBarAccount = ({ onSignIn }: { onSignIn?: () => void }) => {
         minW={212}
         returnFocus={false}
         trigger={(trigger) => (
-          <TopbarButton id={trigger.id} label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel} title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle} icon={false} active={open} onPress={trigger.toggle} onHover={(inside) => inside && preloadBillingScreen()}>
-            {(color) => (
-              <>
-                <box>
-                  <GroupIcon icon={Icons.stella.Settings} size={15} strokeWidth={1.75} color={color} hoverColor={tk.c.textStrong} />
-                  {connectHint.active ? <HintDot ring={tk.c.background} /> : null}
-                </box>
-                <row gap={6} align="end" minW={0} shrink inert>
-                  <text {...LABEL} nowrap truncate maxW={160} color={color} hoverColor={tk.c.textStrong}>{displayLabel}</text>
-                  {pausedLabel ? <text {...LABEL} nowrap color={tk.c.textWeak}>{pausedLabel}</text> : null}
-                </row>
-              </>
-            )}
-          </TopbarButton>
+          <box shrink minW={0}>
+            <Button
+              id={trigger.id}
+              slot="topbar.button"
+              about={{ id: trigger.id }}
+              variant="ghost"
+              icon={Icons.stella.Settings}
+              label={pausedLabel ? `${displayLabel}, ${pausedLabel}` : displayLabel}
+              title={pausedLabel ? `${nameTitle} · ${pausedLabel}` : nameTitle}
+              maxW={maxW}
+              expanded={open}
+              selected={open}
+              noWindowDrag
+              onPress={trigger.toggle}
+              onHover={(inside) => inside && preloadBillingScreen()}
+            >
+              {pausedLabel ? `${displayLabel} · ${pausedLabel}` : displayLabel}
+            </Button>
+            {connectHint.active ? <HintDot top={5} left={22} ring={tk.c.background} /> : null}
+          </box>
         )}
       >
         <SettingsMenuItems destinations={destinations} withPlan={!selfHosted} />
         <MenuSeparator />
         {sessionPaused ? (
-          <MenuItem id="settings-menu-sign-in" icon={Icons.nav.CustomLogIn} onSelect={SIGN_IN_TOAST_ACTION.onClick}>
+          <MenuItem id="settings-menu-sign-in" icon={Icons.nav.CustomLogIn} onSelect={() => openSignInDialogFrom("top_bar")}>
             {t("common.signIn")}
           </MenuItem>
         ) : null}

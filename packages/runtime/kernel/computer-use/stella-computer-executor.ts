@@ -799,7 +799,6 @@ const runCommand = async (
         initialHelperArgs.slice(1),
         sessionPaths,
       ),
-      sessionPaths.sessionId,
     );
   } catch (error) {
     emitError(

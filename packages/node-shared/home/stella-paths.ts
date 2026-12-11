@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import path from "path";
 import os from "os";
 
-type App = { getAppPath: () => string };
+/** What the app-dir lookup reads from the app object: the folder the app was started from. */
+export type AppPathSource = { getAppPath: () => string };
+type App = AppPathSource;
 
 const __dirname = import.meta.dirname;
 

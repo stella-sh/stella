@@ -24,6 +24,16 @@ export type PreparedSession = {
 
 export class DictationUsageError extends Error {}
 
+/** How a streamed dictation ended, who ended it and why (see CostEndedBy). */
+export type DictationEnding = {
+  outcome: "succeeded" | "failed" | "aborted" | "cancelled";
+  endedBy: "user" | "client" | "provider" | "stella";
+  reason: string;
+};
+
+const NOT_STARTED: DictationEnding = { outcome: "cancelled", endedBy: "user", reason: "cancelled_before_start" };
+const PROVIDER_UNAVAILABLE: DictationEnding = { outcome: "failed", endedBy: "provider", reason: "provider_unavailable" };
+
 export type MuseControl = {
   prepare(sessionId: string): Promise<PreparedSession>;
   extend(usage: { sessionId: string; audioBytes: number }): Promise<number>;
@@ -31,9 +41,13 @@ export type MuseControl = {
     sessionId: string;
     audioBytes: number;
     durationMs: number;
-    success: boolean;
+    ending: DictationEnding;
+    /** The app's id for the recording this stream carries; its backup transcription of the same audio names it too. */
+    recordingId?: string;
   }): Promise<void>;
 };
+
+const RECORDING_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 
 export const createMuseHandshake = (apiKey: string) => ({
   authorization: { accessToken: `Bearer ${apiKey}` },
@@ -120,7 +134,8 @@ type ProviderStart =
       reportUsage: (
         audioBytes: number,
         durationMs: number,
-        success: boolean,
+        ending: DictationEnding,
+        recordingId?: string,
       ) => Promise<void>;
       handshakeSentAt: number;
       early: EarlyUpstreamFrame[];
@@ -222,7 +237,8 @@ const startProvider = async (
   const reportUsage = async (
     audioBytes: number,
     durationMs: number,
-    success: boolean,
+    ending: DictationEnding,
+    recordingId?: string,
   ) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -230,7 +246,8 @@ const startProvider = async (
           sessionId: prepared.sessionId,
           audioBytes,
           durationMs,
-          success,
+          ending,
+          ...(recordingId ? { recordingId } : {}),
         });
         return;
       } catch {
@@ -242,7 +259,7 @@ const startProvider = async (
   if (!upstream || upstreamClosed) {
     if (upstream) closeSocket(upstream, 1011, "Muse transcription failed");
     else await upstreamResponse?.body?.cancel().catch(() => undefined);
-    args.waitUntil(reportUsage(0, 0, false));
+    args.waitUntil(reportUsage(0, 0, PROVIDER_UNAVAILABLE));
     return {
       ok: false,
       status: 502,
@@ -270,6 +287,7 @@ const bridge = (
   start: Extract<ProviderStart, { ok: true }>,
   timing: StartupTiming,
   pending: readonly (ArrayBuffer | string)[] = [],
+  recordingId?: string,
 ): void => {
   const { prepared, upstream, reportUsage } = start;
   let audioBytes = 0;
@@ -280,28 +298,41 @@ const bridge = (
   let sawFinalTranscript = false;
   let sawUpstreamError = false;
   const startedAt = Date.now();
-  const settle = (success: boolean): void => {
+  // The first side to end the session says why; the provider's close only settles it.
+  let ending: DictationEnding | null = null;
+  const endWith = (next: DictationEnding) => {
+    ending ??= next;
+  };
+  const settle = (fallback: DictationEnding): void => {
     if (settled) return;
     settled = true;
     cancelDeadline?.();
-    args.waitUntil(reportUsage(audioBytes, Date.now() - startedAt, success));
+    args.waitUntil(reportUsage(audioBytes, Date.now() - startedAt, ending ?? fallback, recordingId));
   };
 
-  const closeBoth = (code: number, reason: string) => {
+  const closeBoth = (code: number, reason: string, why: DictationEnding) => {
+    endWith(why);
     closing = true;
     closeSocket(upstream, code, reason);
     closeSocket(gateway, code, reason);
   };
+  const providerFailed = (reason: string): DictationEnding => ({ outcome: "failed", endedBy: "provider", reason });
+  const clientFailed = (reason: string): DictationEnding => ({ outcome: "failed", endedBy: "client", reason });
   const endInput = () => {
     if (inputEnded || closing || settled) return;
     inputEnded = true;
+    inputEndedAt = Date.now();
     cancelDeadline?.();
     if (!trySend(upstream, JSON.stringify({ type: "endStream" }))) {
-      closeBoth(1011, "Muse transcription failed");
+      closeBoth(1011, "Muse transcription failed", providerFailed("provider_send_failed"));
       return;
     }
     cancelDeadline = forkAbortTimer(10_000, () => {
-      closeBoth(1011, "Transcription took too long to finish");
+      closeBoth(1011, "Transcription took too long to finish", {
+        outcome: "failed",
+        endedBy: "stella",
+        reason: "finish_timeout",
+      });
     });
   };
   cancelDeadline = forkAbortTimer(
@@ -350,7 +381,7 @@ const bridge = (
     if (frame.byteLength > 0) {
       audioBytes += frame.byteLength;
       if (!trySend(upstream, frame)) {
-        closeBoth(1011, "Muse transcription failed");
+        closeBoth(1011, "Muse transcription failed", providerFailed("provider_send_failed"));
         return;
       }
     }
@@ -376,7 +407,7 @@ const bridge = (
     }
     if (data instanceof ArrayBuffer) {
       if (data.byteLength === 0 || data.byteLength > MAX_FRAME_BYTES) {
-        closeBoth(1008, "Invalid audio frame");
+        closeBoth(1008, "Invalid audio frame", clientFailed("invalid_audio_frame"));
         return;
       }
       if (waiting.length > 0) {
@@ -396,7 +427,7 @@ const bridge = (
       else endInput();
       return;
     }
-    closeBoth(1008, "Invalid transcription frame");
+    closeBoth(1008, "Invalid transcription frame", clientFailed("invalid_frame"));
   };
   gateway.addEventListener("message", (event) =>
     onClientFrame(event.data as ArrayBuffer | string),
@@ -410,6 +441,7 @@ const bridge = (
       log("info", "dictation_socket_timing", timing.fields);
     }
     if (settled || closing) return;
+    let isFinal = false;
     if (typeof data === "string") {
       try {
         const frame = JSON.parse(data) as {
@@ -417,31 +449,66 @@ const bridge = (
           final?: unknown;
         };
         if (frame.type === "error") sawUpstreamError = true;
-        if (frame.type === "transcript" && frame.final === true) {
-          sawFinalTranscript = true;
-        }
+        isFinal = frame.type === "transcript" && frame.final === true;
       } catch {
       }
     }
-    if (!trySend(gateway, data)) closeBoth(1001, "Client went away");
+    // A final counts only once the app has it: a final we failed to forward is not a delivered transcript.
+    if (trySend(gateway, data)) {
+      if (isFinal) sawFinalTranscript = true;
+    } else {
+      closeBoth(1001, "Client went away", {
+        outcome: sawFinalTranscript ? "succeeded" : "aborted",
+        endedBy: "client",
+        reason: "client_went_away",
+      });
+    }
   };
   start.detach();
   upstream.addEventListener("message", (event) =>
     onUpstreamFrame(event.data as ArrayBuffer | string),
   );
+  let inputEndedAt: number | null = null;
   upstream.addEventListener("close", (event) => {
+    log("info", "dictation_upstream_closed", {
+      code: event.code,
+      reason: event.reason.slice(0, 120),
+      sawFinal: sawFinalTranscript,
+      sawError: sawUpstreamError,
+      inputEnded,
+      closing,
+      endedBy: ending?.endedBy ?? null,
+      msAfterEnd: inputEndedAt === null ? null : Date.now() - inputEndedAt,
+      audioSeconds: Math.round(audioBytes / PCM_BYTES_PER_SECOND),
+    });
+    // Success is a delivered final transcript, not a clean close: the apps treat a stream that ends without a
+    // final as failed and transcribe the recording another way, so charging for it would charge twice.
     settle(
-      !closing &&
-        !sawUpstreamError &&
-        (event.code === 1000 || sawFinalTranscript),
+      sawFinalTranscript
+        ? { outcome: "succeeded", endedBy: "provider", reason: "completed" }
+        : sawUpstreamError
+          ? providerFailed("provider_error")
+          : providerFailed(inputEnded ? "provider_no_final" : "provider_closed_mid_stream"),
     );
-    closeSocket(gateway, event.code, event.reason);
+    // Meta drops some sessions with no close frame (1006) right after the end of the stream; say so plainly
+    // rather than passing the socket library's wording on to the app.
+    const dropped = event.code === 1005 || event.code === 1006 || event.code === 1015;
+    closeSocket(gateway, event.code, dropped ? "Transcription service ended without a transcript" : event.reason);
   });
   upstream.addEventListener("error", () => {
-    closeBoth(1011, "Muse transcription failed");
-    settle(false);
+    closeBoth(1011, "Muse transcription failed", providerFailed("provider_socket_error"));
+    settle(providerFailed("provider_socket_error"));
   });
   gateway.addEventListener("close", (event) => {
+    // The app closed first: after the final it simply finished; before the end of the recording the person
+    // cancelled it; after the end but before the final the app stopped waiting (its batch transcription won).
+    endWith(
+      sawFinalTranscript
+        ? { outcome: "succeeded", endedBy: "client", reason: "client_closed_after_final" }
+        : !inputEnded
+          ? { outcome: "cancelled", endedBy: "user", reason: "cancelled_while_recording" }
+          : { outcome: "aborted", endedBy: "client", reason: "client_closed_before_final" },
+    );
     closing = true;
     closeSocket(upstream, event.code, event.reason);
   });
@@ -469,13 +536,16 @@ const acceptClientSocket = () => {
 const DEFERRED_START_IDLE_MS = 60_000;
 const DEFERRED_START_MAX_PENDING_BYTES = 8 * PCM_BYTES_PER_SECOND;
 
-const isStartFrame = (value: unknown): boolean => {
-  if (typeof value !== "string") return false;
+/** `{type:"start"}`, optionally with the app's `recordingId`; null for anything else. */
+const parseStartFrame = (value: unknown): { recordingId?: string } | null => {
+  if (typeof value !== "string") return null;
   try {
-    const parsed = JSON.parse(value) as { type?: unknown };
-    return parsed.type === "start" && Object.keys(parsed).length === 1;
+    const { type, recordingId, ...rest } = JSON.parse(value) as { type?: unknown; recordingId?: unknown };
+    if (type !== "start" || Object.keys(rest).length > 0) return null;
+    if (recordingId === undefined) return {};
+    return typeof recordingId === "string" && RECORDING_ID.test(recordingId) ? { recordingId } : null;
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -487,6 +557,7 @@ const handleDeferredStart = (
   let phase: "idle" | "starting" | "live" | "closed" = "idle";
   const pending: (ArrayBuffer | string)[] = [];
   let pendingBytes = 0;
+  let recordingId: string | undefined;
   const cancelIdle = forkAbortTimer(DEFERRED_START_IDLE_MS, () => {
     if (phase === "idle") closeSocket(gateway, 1000, "Dictation idle");
   });
@@ -516,21 +587,23 @@ const handleDeferredStart = (
     }
     if (phase === "closed") {
       closeSocket(start.upstream, 1000, "Dictation cancelled");
-      args.waitUntil(start.reportUsage(0, 0, false));
+      args.waitUntil(start.reportUsage(0, 0, NOT_STARTED));
       return;
     }
     phase = "live";
     gateway.removeEventListener("message", onPreStartFrame);
-    bridge(args, gateway, start, timing, pending.splice(0));
+    bridge(args, gateway, start, timing, pending.splice(0), recordingId);
   };
 
   const onPreStartFrame = (event: MessageEvent) => {
     if (phase === "idle") {
-      if (!isStartFrame(event.data)) {
+      const startFrame = parseStartFrame(event.data);
+      if (!startFrame) {
         phase = "closed";
         closeSocket(gateway, 1008, "Send start first");
         return;
       }
+      recordingId = startFrame.recordingId;
       phase = "starting";
       cancelIdle();
       args.waitUntil(run());

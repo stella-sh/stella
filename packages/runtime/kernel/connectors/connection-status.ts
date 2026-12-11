@@ -4,7 +4,7 @@ import {
   type NativeConnectorCatalogEntry,
 } from "./native-integrations.js";
 import { getNativeOAuthProviderConfig } from "./native-oauth-provider-config.js";
-import { loadConnectorAccessToken } from "./oauth.js";
+import { hasConnectorAccessToken } from "./oauth.js";
 import { hasConnectorAccount } from "./accounts.js";
 import { GOOGLE_WORKSPACE_ACCOUNTS } from "../google-workspace/accounts.js";
 
@@ -31,7 +31,7 @@ export const nativeConnectorAuthStatus = async (
   }
   const config = entry.oauthConfig ?? getNativeOAuthProviderConfig(entry.id);
   if (!config?.tokenKey) return "unsupported";
-  return (await loadConnectorAccessToken(stellaDataDir, config.tokenKey))
+  return (await hasConnectorAccessToken(stellaDataDir, config.tokenKey))
     ? "connected"
     : "not_logged_in";
 };

@@ -6,7 +6,7 @@ export function SignInScreen() {
   return (
     <row {...s.authScreen}>
       <col {...s.authScreenCard}>
-        <AuthMethods />
+        <AuthMethods from="sign_in_screen" />
       </col>
     </row>
   );

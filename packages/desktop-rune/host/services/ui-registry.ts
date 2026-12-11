@@ -28,6 +28,9 @@ export type ModuleCode = string | Factory;
 export type RegistryBuild = {
   entry: string;
   graph: { [file: string]: ModuleNode };
+  delta?: boolean;
+  edgesChanged?: boolean;
+  removed?: string[];
   code: { [file: string]: ModuleCode };
   names: { [file: string]: string[] };
   exports?: { [file: string]: string[] };
@@ -51,6 +54,7 @@ type Instance = {
 type Entry = {
   file: string;
   hash: string;
+  imports: string[];
   code: ModuleCode | null;
   names: string[];
   /** Its declared export names, from the build (null: read them from its code). */
@@ -70,6 +74,10 @@ type Family = {
   epoch: number;
   standIn: any;
   kind: "function" | "memo" | "forwardRef";
+  version: number;
+  listeners: Set<() => void>;
+  subscribe: (listener: () => void) => () => void;
+  getVersion: () => number;
 };
 
 export type SwapResult = { kind: "boot" | "refresh" | "remount"; evaluated: number; changed: number; reason?: string };
@@ -93,7 +101,6 @@ export type UiRegistryOptions = {
 export function createUiRegistry(options: UiRegistryOptions) {
   const React = options.hostRequire("react") as React;
   const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE as { H: any } | undefined;
-  const RefreshContext = React.createContext(0);
   const entries = new Map<string, Entry>();
   let importers = new Map<string, Set<string>>();
   let entryFile = "";
@@ -101,8 +108,11 @@ export function createUiRegistry(options: UiRegistryOptions) {
   /** Bun's runtime helpers the factories share (ui-modules-build.ts `shareHelpers`). */
   let helpers: { hashes: { [name: string]: string }; value: object } | null = null;
   const depValues = new Map<string, unknown>();
-  let refreshEpoch = 0;
   let remountEpoch = 0;
+  let lastWrappedRemount = 0;
+  const dirtyFamilies = new Set<Family>();
+  let needsFullRefresh = false;
+  let postRenderFlushQueued = false;
   /** The family whose component is rendering now (effects and memos read its epoch). */
   let rendering: Family | null = null;
   const replaced: UiScope[] = [];
@@ -136,8 +146,75 @@ export function createUiRegistry(options: UiRegistryOptions) {
   /** Families whose next implementation gets a new stand-in: their hook calls changed, so they remount. */
   const resets = new Set<string>();
 
+  const notifyFamily = (family: Family) => {
+    for (const listener of family.listeners) listener();
+  };
+
+  const markDirty = (family: Family) => {
+    family.version++;
+    dirtyFamilies.add(family);
+    // An unexported React.memo local updated during render won't re-enter `wrap()`: notify all its
+    // subscribers after render so each instance compares its own snapshot (siblings that already
+    // rendered at `family.version` bail out at zero cost; skipped memo siblings re-render).
+    if (isRendering() && !postRenderFlushQueued) {
+      postRenderFlushQueued = true;
+      queueMicrotask(() => {
+        postRenderFlushQueued = false;
+        if (dirtyFamilies.size === 0) return;
+        for (const f of [...dirtyFamilies]) {
+          dirtyFamilies.delete(f);
+          if (f.listeners.size > 0) notifyFamily(f);
+        }
+      });
+    }
+  };
+
+  const flushDirty = () => {
+    if (needsFullRefresh) {
+      needsFullRefresh = false;
+      dirtyFamilies.clear();
+      for (const family of families.values()) {
+        if (family.listeners.size === 0) continue;
+        family.version++;
+        notifyFamily(family);
+      }
+      return;
+    }
+    if (dirtyFamilies.size === 0) return;
+    const toNotify = [...dirtyFamilies];
+    dirtyFamilies.clear();
+    for (const family of toNotify) {
+      if (family.listeners.size > 0) notifyFamily(family);
+    }
+  };
+
+  const createFamily = (id: string, current: any, kind: Family["kind"]): Family => {
+    const listeners = new Set<() => void>();
+    const family: Family = {
+      id,
+      current,
+      epoch: 0,
+      standIn: null,
+      kind,
+      version: 0,
+      listeners,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+      getVersion() {
+        return family.version;
+      },
+    };
+    return family;
+  };
+
   const callAs = (family: Family, impl: () => unknown) => {
-    if (isRendering()) React.use(RefreshContext);
+    if (isRendering()) {
+      React.useSyncExternalStore(family.subscribe, family.getVersion);
+    }
     const previous = rendering;
     rendering = family;
     try {
@@ -191,11 +268,16 @@ export function createUiRegistry(options: UiRegistryOptions) {
   function familyFor(id: string, value: any, inner = false): Family | null {
     const kind = inner ? (typeof value === "function" ? "function" : null) : componentKind(value, id.slice(id.lastIndexOf("#") + 1));
     if (!kind) return null;
-    let family = families.get(id);
-    if (family && (family.kind !== kind || (resets.has(id) && family.current !== value))) family = undefined;
+    const existing = families.get(id);
+    const identityChanged = Boolean(existing && (existing.kind !== kind || (resets.has(id) && existing.current !== value)));
+    let family = identityChanged ? undefined : existing;
     resets.delete(id);
+    if (identityChanged) {
+      // Consumers holding the old stand-in (e.g. memo <-> plain function or hook reset) must re-render to pick up the new one.
+      needsFullRefresh = true;
+    }
     if (!family) {
-      family = { id, current: value, epoch: 0, standIn: null, kind };
+      family = createFamily(id, value, kind);
       if (kind === "function") {
         family.standIn = functionStandIn(family, value.name || id.slice(id.lastIndexOf("#") + 1));
         forwardStatics(family.standIn, family);
@@ -204,7 +286,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
         value.type = inner.standIn;
         family.standIn = value;
       } else {
-        const inner: Family = { id: `${id}.render`, current: value.render, epoch: 0, standIn: null, kind: "function" };
+        const inner = createFamily(`${id}.render`, value.render, "function");
         inner.standIn = function (props: unknown, ref: unknown) {
           return callAs(inner, () => inner.current(props, ref));
         };
@@ -217,19 +299,24 @@ export function createUiRegistry(options: UiRegistryOptions) {
       return family;
     }
     if (family.current === value) return family;
+    const prevValue = family.current;
     family.current = value;
     if (kind === "function") {
       family.epoch++;
       forwardStatics(family.standIn, family);
+      markDirty(family);
     } else if (kind === "memo") {
       const inner = familyFor(`${id}.type`, value.type, true)!;
+      const compareChanged = family.standIn.compare !== value.compare;
       family.standIn.compare = value.compare;
       family.standIn.type = inner.standIn;
+      if (compareChanged && prevValue?.type === value.type) markDirty(inner);
     } else {
       const inner = families.get(`${id}.render`)!;
       if (inner.current !== value.render) {
         inner.current = value.render;
         inner.epoch++;
+        markDirty(inner);
       }
     }
     return family;
@@ -256,7 +343,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (!entry) {
       const facade = {};
       Object.defineProperty(facade, "__esModule", { value: true });
-      entry = { file, hash: "", code: null, names: [], exports: null, instance: null, pending: false, facade, families: new Map(), cjs: false };
+      entry = { file, hash: "", imports: [], code: null, names: [], exports: null, instance: null, pending: false, facade, families: new Map(), cjs: false };
       entries.set(file, entry);
     }
     return entry;
@@ -389,9 +476,9 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return instance;
   };
 
-  let txn: { touched: Map<Entry, { instance: Instance | null; code: ModuleCode | null; names: string[]; exports: string[] | null; hash: string; pending: boolean }>; evaluated: Set<Entry> } | null = null;
+  let txn: { touched: Map<Entry, { instance: Instance | null; code: ModuleCode | null; names: string[]; exports: string[] | null; hash: string; imports: string[]; pending: boolean }>; evaluated: Set<Entry> } | null = null;
   const touch = (entry: Entry) => {
-    if (txn && !txn.touched.has(entry)) txn.touched.set(entry, { instance: entry.instance, code: entry.code, names: entry.names, exports: entry.exports, hash: entry.hash, pending: entry.pending });
+    if (txn && !txn.touched.has(entry)) txn.touched.set(entry, { instance: entry.instance, code: entry.code, names: entry.names, exports: entry.exports, hash: entry.hash, imports: entry.imports, pending: entry.pending });
   };
 
   const ensure = (entry: Entry) => {
@@ -467,9 +554,39 @@ export function createUiRegistry(options: UiRegistryOptions) {
   }
 
   // ---------------------------------------------------------------- builds
+  const updateImportersFor = (file: string, prevImports: readonly string[], nextImports: readonly string[]) => {
+    for (const id of prevImports) {
+      if (id[0] !== "m" && id[0] !== "i") continue;
+      const set = importers.get(id.slice(2));
+      if (set) {
+        set.delete(file);
+        if (set.size === 0) importers.delete(id.slice(2));
+      }
+    }
+    for (const id of nextImports) {
+      if (id[0] !== "m" && id[0] !== "i") continue;
+      const target = id.slice(2);
+      let set = importers.get(target);
+      if (!set) importers.set(target, (set = new Set()));
+      set.add(file);
+    }
+  };
+
+  const dropFamiliesFor = (file: string) => {
+    const prefix = `${file}#`;
+    for (const [id, family] of families) {
+      if (id.startsWith(prefix)) {
+        dirtyFamilies.delete(family);
+        families.delete(id);
+      }
+    }
+  };
+
   const setGraph = (graph: { [file: string]: ModuleNode }) => {
     const next = new Map<string, Set<string>>();
     for (const [file, node] of Object.entries(graph)) {
+      const entry = entries.get(file);
+      if (entry) entry.imports = node.imports;
       for (const id of node.imports) {
         if (id[0] !== "m" && id[0] !== "i") continue;
         const target = id.slice(2);
@@ -525,11 +642,13 @@ export function createUiRegistry(options: UiRegistryOptions) {
     resets.clear();
     for (const [entry, old] of t.touched) {
       const fresh = entry.instance;
+      if (entry.imports !== old.imports) updateImportersFor(entry.file, entry.imports, old.imports);
       entry.instance = old.instance;
       entry.code = old.code;
       entry.names = old.names;
       entry.exports = old.exports;
       entry.hash = old.hash;
+      entry.imports = old.imports;
       entry.pending = old.pending;
       if (fresh && fresh !== old.instance) fresh.scope?.dispose();
     }
@@ -538,6 +657,8 @@ export function createUiRegistry(options: UiRegistryOptions) {
       syncFacade(entry);
       for (const key of Object.keys(entry.facade)) exported(entry, key);
     }
+    dirtyFamilies.clear();
+    needsFullRefresh = false;
   }
 
   return {
@@ -547,6 +668,9 @@ export function createUiRegistry(options: UiRegistryOptions) {
       // A module whose code is still in an unopened lazy file counts: the builder need not send it.
       for (const [file, entry] of entries) if (entry.hash) out[file] = entry.hash;
       return { have: out, deps: deps?.info.hash ?? null, helpers: helpers?.hashes ?? null };
+    },
+    depsHash(): string | null {
+      return deps?.info.hash ?? null;
     },
     /** Whether `build` can swap into this registry (its packages are the same). */
     accepts(build: RegistryBuild) {
@@ -576,16 +700,26 @@ export function createUiRegistry(options: UiRegistryOptions) {
       txn = booting ? null : { touched: new Map(), evaluated: new Set() };
       const t = txn;
       const changed: Entry[] = [];
+      const edgeUpdates: Array<{ entry: Entry; prev: string[]; next: string[] }> = [];
       for (const [file, node] of Object.entries(build.graph)) {
         const entry = entryOf(file);
         const code = build.code[file];
         if (code === undefined) {
           entry.hash ||= node.hash;
           if (entry.code === null && build.exports?.[file]) entry.exports = build.exports[file]!;
+          if (build.delta && build.edgesChanged && entry.imports !== node.imports) {
+            touch(entry);
+            edgeUpdates.push({ entry, prev: entry.imports, next: node.imports });
+            entry.imports = node.imports;
+          }
           continue;
         }
         if (entry.hash === node.hash && entry.code !== null) continue;
         touch(entry);
+        if (build.delta && build.edgesChanged) {
+          edgeUpdates.push({ entry, prev: entry.imports, next: node.imports });
+          entry.imports = node.imports;
+        }
         entry.hash = node.hash;
         entry.code = code;
         entry.names = build.names[file] ?? [];
@@ -595,13 +729,18 @@ export function createUiRegistry(options: UiRegistryOptions) {
           changed.push(entry);
         }
       }
-      setGraph(build.graph);
+      if (!build.delta) {
+        setGraph(build.graph);
+      } else if (build.edgesChanged) {
+        for (const u of edgeUpdates) updateImportersFor(u.entry.file, u.prev, u.next);
+      }
       entryFile = build.entry;
       if (booting || !t) {
         ensure(entries.get(entryFile)!);
         return { kind: "boot", evaluated: entries.size, changed: 0 };
       }
       let remount: string | undefined;
+      let hadResets = false;
       try {
         const queue = [...changed];
         const before = new Map<Entry, Instance>();
@@ -614,8 +753,16 @@ export function createUiRegistry(options: UiRegistryOptions) {
           if (hooksOf(was) !== hooksOf(entry.instance!)) {
             // Its components remount where they are; hooks others call remount the app.
             const ids = boundary ? changedHookFamilies(entry.file, was, entry.instance!) : null;
-            if (ids) for (const id of families.keys()) { if (ids.some((own) => id === own || id.startsWith(`${own}.`))) resets.add(id); }
-            else remount ??= `${path.basename(entry.file)} changed its hook calls`;
+            if (ids) {
+              for (const id of families.keys()) {
+                if (ids.some((own) => id === own || id.startsWith(`${own}.`))) {
+                  resets.add(id);
+                  hadResets = true;
+                }
+              }
+            } else {
+              remount ??= `${path.basename(entry.file)} changed its hook calls`;
+            }
           }
           if (boundary) continue;
           for (const file of importers.get(entry.file) ?? []) {
@@ -636,13 +783,27 @@ export function createUiRegistry(options: UiRegistryOptions) {
         throw error;
       }
       for (const [entry, old] of t.touched) if (old.instance && old.instance !== entry.instance) retireLater(old.instance);
-      for (const [file, entry] of entries) {
-        if (file in build.graph) continue;
-        if (entry.instance) retireLater(entry.instance);
-        entries.delete(file);
+      if (build.delta) {
+        if (build.removed) {
+          for (const file of build.removed) {
+            const entry = entries.get(file);
+            if (!entry) continue;
+            updateImportersFor(file, entry.imports, []);
+            if (entry.instance) retireLater(entry.instance);
+            dropFamiliesFor(file);
+            entries.delete(file);
+          }
+        }
+      } else {
+        for (const [file, entry] of entries) {
+          if (file in build.graph) continue;
+          if (entry.instance) retireLater(entry.instance);
+          dropFamiliesFor(file);
+          entries.delete(file);
+        }
       }
       txn = null;
-      refreshEpoch++;
+      if (hadResets) needsFullRefresh = true;
       if (remount) remountEpoch++;
       return { kind: remount ? "remount" : "refresh", evaluated: t.evaluated.size, changed: changed.length, reason: remount };
     },
@@ -653,9 +814,16 @@ export function createUiRegistry(options: UiRegistryOptions) {
       ensure(entry);
       return entry.cjs ? entry.instance!.module.exports : entry.facade;
     },
-    /** The app's tree under the refresh context, keyed by remounts. */
+    /** The app's tree under the refresh boundary, keyed by remounts; wakes only components whose implementation changed. */
     wrap(node: ReactNS.ReactNode): ReactNS.ReactElement {
-      return React.createElement(RefreshContext.Provider, { value: refreshEpoch }, React.createElement(React.Fragment, { key: `r${remountEpoch}` }, node));
+      if (remountEpoch !== lastWrappedRemount) {
+        lastWrappedRemount = remountEpoch;
+        dirtyFamilies.clear();
+        needsFullRefresh = false;
+      } else {
+        flushDirty();
+      }
+      return React.createElement(React.Fragment, { key: `r${remountEpoch}` }, node);
     },
     /** Undoes what replaced instances registered; call once the swap's tree has committed and its effects ran. */
     retireReplaced() {
@@ -669,6 +837,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
       for (const url of fileOwners.keys()) mapFileLines(url, null);
       fileOwners.clear();
       entries.clear();
+      importers.clear();
+      families.clear();
+      dirtyFamilies.clear();
+      needsFullRefresh = false;
       deps = null;
     },
     /** Generations of replaced instances that are still reachable: a leak once swaps settle. */

@@ -3,51 +3,6 @@ import type { ProblemPage } from "../types";
 
 export const CHATS_DATA_EXPORTS_PAGES: ProblemPage[] = [
   shortGuide({
-    slug: "export-whatsapp-chat-to-pdf",
-    niche: "chats-data-exports",
-    searchPhrases: [
-      "export whatsapp chat to pdf",
-      "whatsapp chat to pdf",
-      "export whatsapp chat",
-      "whatsapp chat to pdf with media",
-      "whatsapp chat export viewer",
-    ],
-    title: "Export a WhatsApp chat to PDF, with the photos in place",
-    description:
-      "Export a WhatsApp chat to PDF with the photos where they were posted and every name and date kept. Stella (stella.sh) builds it from your chat export.",
-    h1: "Export a WhatsApp chat to PDF with the photos",
-    short: "WhatsApp chat to PDF",
-    lede: "Keep a WhatsApp chat as a PDF, with the photos in place",
-    answer:
-      "Export the chat from WhatsApp with media, then ask Stella (stella.sh) to make it a PDF: every message in order, with names, dates and photos where they were sent.",
-    gets: ["A readable PDF of the whole chat", "A heading for each day", "Photos right where they were sent"],
-    prompt:
-      "I exported our hiking group's WhatsApp chat to my Downloads. Turn it into a nice PDF with the photos in it so we can keep it.",
-    demo: {
-      ack: "Lovely. Laying out the chat now.",
-      task: "Hiking group chat as a PDF",
-      rows: ["Reading the messages in order", "Adding the seven photos"],
-      reply:
-        "Done. It's a 7-page PDF next to the export, every message with its name and date, all 7 photos where they were posted.",
-      files: ["Trailblazers Hiking Club - WhatsApp chat.pdf"],
-    },
-    faq: [
-      ["How do I export a WhatsApp chat with photos?", "In the chat's menu choose Export chat, then Include media. You get a zip with the messages and photos."],
-    ],
-    byHand: [
-      "Android: open the chat, three dots, More, Export chat. iPhone: tap the chat name, then Export Chat.",
-      "For text only, open the .txt file and print it to PDF. Photos appear as file names.",
-      "With photos, paste the text into Word, insert each picture at its “file attached” line, then save as PDF.",
-    ],
-    related: [
-      "chats-data-exports/read-facebook-messages-from-data-download",
-      "contacts-calendar-email/convert-eml-to-pdf",
-      "photos-files/combine-photos-into-one-pdf",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "read-facebook-messages-from-data-download",
     niche: "chats-data-exports",
     searchPhrases: [
@@ -90,11 +45,7 @@ export const CHATS_DATA_EXPORTS_PAGES: ProblemPage[] = [
       "Unzip it and open your_facebook_activity/messages. your_messages.html or a chat's message_1.html opens in any browser.",
       "Print each page to PDF to keep it.",
     ],
-    related: [
-      "chats-data-exports/export-whatsapp-chat-to-pdf",
-      "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram",
-      "contacts-calendar-email/open-mbox-file",
-    ],
+    related: ["chats-data-exports/see-who-doesnt-follow-you-back-on-instagram", "chats-data-exports/see-your-spotify-listening-history"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -145,7 +96,6 @@ export const CHATS_DATA_EXPORTS_PAGES: ProblemPage[] = [
     related: [
       "chats-data-exports/read-facebook-messages-from-data-download",
       "chats-data-exports/see-your-spotify-listening-history",
-      "photos-files/fix-google-takeout-photo-dates",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-27",
@@ -195,7 +145,6 @@ export const CHATS_DATA_EXPORTS_PAGES: ProblemPage[] = [
     related: [
       "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram",
       "study/export-kindle-highlights",
-      "money-household/how-much-have-i-spent-on-amazon",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",

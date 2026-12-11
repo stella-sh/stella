@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Backdrop } from "@/components/landing/backdrop";
-import { Finale, LandingFooter } from "@/components/landing/closing";
+import { Finale } from "@/components/landing/closing";
+import { LandingFooter } from "@/components/landing/landing-footer";
 import { landingFontVars } from "@/components/landing/fonts";
 import { LandingHeader } from "@/components/landing/landing-header";
 import l from "@/components/landing/landing.module.css";
 import { HeroMascot } from "@/components/problems/hero-mascot";
 import h from "@/components/problems/how.module.css";
+import { HowFinder } from "@/components/problems/how-finder";
 import { GuideGrid, HeroCta, HowTitle } from "@/components/problems/how-ui";
 import { HOW_INDEX_PATH, nichePages, nichePath, problemPath, publishedNiches, publishedProblemPages } from "@/lib/problems";
 import { getSiteUrl } from "@/lib/site-url";
@@ -72,10 +74,21 @@ export default function HowIndex() {
             <HeroCta />
           </header>
 
+          <HowFinder
+            total={publishedProblemPages().length}
+            niches={niches.map((niche) => ({ slug: niche.slug, name: niche.name }))}
+          />
+
           {niches.map((niche) => {
             const pages = nichePages(niche.slug);
             return (
-              <section key={niche.slug} className={h.group} aria-labelledby={`niche-${niche.slug}`}>
+              <section
+                key={niche.slug}
+                className={h.group}
+                aria-labelledby={`niche-${niche.slug}`}
+                data-how-group={niche.slug}
+                data-find-name={niche.name.toLowerCase()}
+              >
                 <div className={h.groupHead}>
                   <h2 id={`niche-${niche.slug}`} className={h.h2}>
                     {niche.name}.
@@ -84,7 +97,7 @@ export default function HowIndex() {
                     {pages.length === 1 ? "Open the guide" : `All ${pages.length} guides`}
                   </Link>
                 </div>
-                <GuideGrid pages={pages} />
+                <GuideGrid pages={pages} findable />
               </section>
             );
           })}

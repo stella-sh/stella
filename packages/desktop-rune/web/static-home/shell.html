@@ -1,38 +1,43 @@
 <style>
   #stella-static-home { position: fixed; inset: 0; z-index: 2147483000; background: var(--sh-bg); font-family: "Manrope", "Manrope Fallback", system-ui, -apple-system, sans-serif; font-kerning: normal; }
   #stella-static-home:not([data-ready]) .sh-area { visibility: hidden; }
-  #stella-static-home[data-leaving] { opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+  #stella-static-home[data-leaving] { opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
   #stella-static-home .sh-area { position: absolute; inset: 38px 0 0; display: flex; flex-direction: column; justify-content: flex-end; }
-  #stella-static-home .sh-col { box-sizing: border-box; width: 100%; padding: 4px 24px 10px; display: flex; flex-direction: column; align-items: center; }
-  #stella-static-home .sh-shell { box-sizing: border-box; width: 100%; max-width: min(800px, 100% - 48px); min-height: 46px; padding: 1px; border-radius: 23px; background: var(--sh-panel); box-shadow: inset 0 0 0 1px var(--sh-border), inset 0 1px 0 0 var(--sh-hl); }
+  #stella-static-home .sh-col { box-sizing: border-box; width: 100%; padding: 4px 48px 14px; display: flex; flex-direction: column; align-items: center; }
+  #stella-static-home .sh-row { box-sizing: border-box; width: 100%; max-width: 800px; display: flex; align-items: flex-end; gap: 10px; }
+  #stella-static-home .sh-inbox-wrap { flex-shrink: 0; padding-bottom: 3px; }
+  #stella-static-home .sh-inbox { width: 40px; height: 40px; border-radius: 20px; background: var(--sh-panel); color: var(--sh-add-icon); box-shadow: inset 0 0 0 1px var(--sh-border), inset 0 1px 0 0 var(--sh-hl); }
+  #stella-static-home .sh-inbox svg { width: 16px; height: 16px; }
+  #stella-static-home .sh-shell { box-sizing: border-box; flex: 1 1 0%; min-width: 0; min-height: 46px; padding: 1px; border-radius: 23px; background: var(--sh-panel); box-shadow: inset 0 0 0 1px var(--sh-border), inset 0 1px 0 0 var(--sh-hl); }
   #stella-static-home .sh-shell:focus-within { box-shadow: inset 0 0 0 1px var(--sh-focus), inset 0 1px 0 0 var(--sh-hl); }
-  #stella-static-home form { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 6px 8px; }
+  #stella-static-home form { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 5px 8px; }
   #stella-static-home button { all: unset; box-sizing: border-box; flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 16px; }
   #stella-static-home button svg { display: block; width: 16px; height: 16px; overflow: visible; }
   #stella-static-home .sh-add { background: var(--sh-add); color: var(--sh-add-icon); }
-  #stella-static-home .sh-mic { color: var(--sh-mic); }
   #stella-static-home .sh-send { background: var(--sh-primary); color: var(--sh-on-primary); opacity: 0.4; transform: scale(0.92); }
   #stella-static-home .sh-field { flex: 1 1 0%; min-width: 0; box-sizing: border-box; padding: 3.5px 4px; }
   #stella-static-home textarea { display: block; box-sizing: border-box; width: 100%; height: 21px; margin: 0; padding: 0; border: 0; outline: none; background: transparent; resize: none; overflow: hidden; font-family: inherit; font-size: 14px; font-weight: 400; line-height: 21px; letter-spacing: -0.15px; color: var(--sh-text); caret-color: var(--sh-text); }
   #stella-static-home textarea::placeholder { color: var(--sh-ph); opacity: 1; }
   #stella-static-home .sh-right { display: flex; align-items: center; gap: 8px; }
-  @media (max-width: 647.98px) {
+  @media (max-width: 599.98px) {
     #stella-static-home .sh-col { padding-left: 8px; padding-right: 8px; }
-    #stella-static-home .sh-shell { max-width: none; }
+    #stella-static-home .sh-row { max-width: none; }
   }
 </style>
 <div id="stella-static-home" aria-label="Stella">
   <div class="sh-area">
     <div class="sh-col">
-      <div class="sh-shell">
-        <form>
-          <button type="button" tabindex="-1" class="sh-add" title="Add" aria-label="Add"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_PLUS__</svg></button>
-          <div class="sh-field"><textarea placeholder="Do anything" rows="1" aria-label="Do anything" spellcheck="true"></textarea></div>
-          <div class="sh-right">
-            <button type="button" tabindex="-1" class="sh-mic" title="Start dictation" aria-label="Start dictation"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_MIC__</svg></button>
-            <button type="submit" tabindex="-1" class="sh-send" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_SEND__</svg></button>
-          </div>
-        </form>
+      <div class="sh-row">
+        <div class="sh-inbox-wrap"><button type="button" tabindex="-1" class="sh-inbox" title="Inbox" aria-label="Inbox"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_INBOX__</svg></button></div>
+        <div class="sh-shell">
+          <form>
+            <button type="button" tabindex="-1" class="sh-add" title="Add" aria-label="Add"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_PLUS__</svg></button>
+            <div class="sh-field"><textarea placeholder="Do anything" rows="1" aria-label="Do anything" spellcheck="true"></textarea></div>
+            <div class="sh-right">
+              <button type="submit" tabindex="-1" class="sh-send" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true">__STELLA_ICON_SEND__</svg></button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </div>

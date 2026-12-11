@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { MemoryPreference, MemorySyncFile } from "@stella/contracts/backend/home";
 import { useT } from "@/shared/i18n";
-import { APP_TRACKING } from "../kit/compat";
-import { CHAT_TEXT_COMPACT, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, Markdown, Switch } from "../kit";
-import { font, fontSize, look, radius, useTokens } from "../theme";
+import { CHAT_TEXT_COMPACT, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, EmptyState, Icon, Icons, Markdown, Switch } from "../kit";
+import { APP_TRACKING, font, fontSize, look, radius, useTokens } from "../theme";
 
 /** Another computer's store, reached through one of its chats. */
 const ownerOf = (conversationId: string) => globalThis.stella?.host?.p2p?.conversations.owner(conversationId)?.client ?? null;
@@ -99,9 +98,7 @@ export function ComputerMemoryDialog({ conversationId, name, onClose }: { conver
           ) : null}
           <col w="full" gap={2} role="list">
             {files.status === "ready" && files.files.length === 0 ? (
-              <text {...look(fontSize.sm, font.sansWeight)} color={tokens.c.textWeak}>
-                {t("devices.chat.memoryEmpty")}
-              </text>
+              <EmptyState id="computer-memory-empty" motif="blank" size="compact" title={t("devices.chat.memoryEmpty")} />
             ) : null}
             {files.status === "ready"
               ? files.files.map((file) => {
@@ -123,8 +120,8 @@ export function ComputerMemoryDialog({ conversationId, name, onClose }: { conver
                         label={fileLabel(file.path)}
                         onPress={() => expand(file.path)}
                       >
-                        <Icon icon={expanded ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textWeak} />
-                        <text grow={1} shrink minW={0} size={13} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap truncate>
+                        <Icon icon={expanded ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tokens.c.textMuted} />
+                        <text grow={1} shrink minW={0} size={fontSize.base} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap truncate>
                           {fileLabel(file.path)}
                         </text>
                       </row>

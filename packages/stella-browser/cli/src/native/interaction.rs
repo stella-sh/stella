@@ -2,7 +2,9 @@ use serde_json::Value;
 
 use super::cdp::client::CdpClient;
 use super::cdp::types::*;
-use super::element::{ref_frame_scope, resolve_element_object_id, RefFrame, RefMap};
+use super::element::{
+    is_permanent_ref_error, ref_frame_scope, resolve_element_object_id, RefFrame, RefMap,
+};
 use super::human::{self, Point};
 
 #[derive(Debug, Clone)]
@@ -20,6 +22,7 @@ const ACTIONABILITY_POLL_MS: u64 = 150;
 
 const FILL_REPLACE_JS: &str = r#"async function(nextValue) {
     const el = this;
+    if (!el.isConnected) return { ok: false, reason: 'detached' };
     el.focus();
 
     const tag = (el.tagName || '').toLowerCase();
@@ -723,6 +726,9 @@ pub async fn wait_for_actionable(
         {
             Ok(Ok(point)) => return Ok(point),
             Ok(Err(not_actionable)) => last_error = not_actionable,
+            Err(resolve_error) if is_permanent_ref_error(&resolve_error) => {
+                return Err(resolve_error)
+            }
             Err(resolve_error) => last_error = resolve_error,
         }
 
@@ -794,19 +800,10 @@ pub async fn fill(
     let point = wait_for_actionable(client, session_id, ref_map, selector_or_ref, false).await?;
     let state = call_on(client, &point.session_id, &point.object_id, FOCUS_STATE_JS).await?;
     if state["typeable"].as_bool().unwrap_or(false) {
-        focus_by_click(client, session_id, ref_map, selector_or_ref, &point).await?;
-        let input_session = point.session_id.as_str();
-        let current = call_on(client, input_session, &point.object_id, FOCUS_STATE_JS).await?;
-        if current["value"].as_str() != Some(value) {
-            if !current["value"].as_str().unwrap_or("").is_empty() {
-                call_on(client, input_session, &point.object_id, SELECT_CONTENTS_JS).await?;
-                erase_selection(client, input_session).await?;
-            }
-            human::type_text(client, input_session, value, None).await?;
+        if !state["focused"].as_bool().unwrap_or(false) {
+            click_to_focus(client, session_id, ref_map, selector_or_ref, &point).await?;
         }
-        human::sleep_ms(40.0).await;
-        let typed = call_on(client, input_session, &point.object_id, FOCUS_STATE_JS).await?;
-        if typed["value"].as_str() == Some(value) {
+        if replace_by_insert(client, &point.session_id, &point.object_id, value).await? {
             return Ok(());
         }
     }
@@ -907,6 +904,17 @@ async fn focus_by_click(
     if state["focused"].as_bool().unwrap_or(false) {
         return Ok(true);
     }
+    click_to_focus(client, session_id, ref_map, selector_or_ref, point).await?;
+    Ok(false)
+}
+
+async fn click_to_focus(
+    client: &CdpClient,
+    session_id: &str,
+    ref_map: &RefMap,
+    selector_or_ref: &str,
+    point: &ActionablePoint,
+) -> Result<(), String> {
     if let Ok(hit) =
         actionability_check_once(client, session_id, ref_map, selector_or_ref, true).await?
     {
@@ -931,7 +939,123 @@ async fn focus_by_click(
         )
         .await?;
     }
+    Ok(())
+}
+
+// Selects the whole current value of the focused field so one trusted insert
+// replaces it. Refuses when the field lost focus or left the document, so the
+// insert can never land in a different element.
+const SELECT_FOR_REPLACE_JS: &str = r#"function(next) {
+    if (!this.isConnected) return { state: 'detached' };
+    const doc = this.ownerDocument;
+    const root = this.getRootNode ? this.getRootNode() : doc;
+    const active = (root && root.activeElement) || doc.activeElement;
+    const focused = !!active && (active === this || (this.contains && this.contains(active))
+        || (this.isContentEditable && active.contains && active.contains(this)));
+    if (!focused) return { state: 'unfocused' };
+    const current = this.isContentEditable ? (this.textContent || '') : String(this.value ?? '');
+    if (current === next) return { state: 'same' };
+    if (typeof this.select === 'function' && typeof this.value === 'string') {
+        this.select();
+    } else {
+        const selection = doc.defaultView.getSelection();
+        const range = doc.createRange();
+        range.selectNodeContents(this);
+        selection.removeAllRanges();
+        selection.addRange(range);
+    }
+    return { state: 'selected' };
+}"#;
+
+const READ_VALUE_JS: &str = r#"function() {
+    const doc = this.ownerDocument;
+    const root = this.getRootNode ? this.getRootNode() : doc;
+    const active = (root && root.activeElement) || doc.activeElement;
+    return {
+        value: this.isContentEditable ? (this.textContent || '') : String(this.value ?? ''),
+        focused: !!active && (active === this || (this.contains && this.contains(active))
+            || (this.isContentEditable && active.contains && active.contains(this))),
+    };
+}"#;
+
+// Replaces the focused field's value the way a paste does: select everything,
+// then one trusted Input.insertText (or a Backspace to empty it), so the page
+// gets real beforeinput/input events, Unicode intact, at any length. Returns
+// false when the field kept a different value, for the caller's fallback.
+async fn replace_by_insert(
+    client: &CdpClient,
+    session_id: &str,
+    object_id: &str,
+    value: &str,
+) -> Result<bool, String> {
+    let prepared = client
+        .send_command(
+            "Runtime.callFunctionOn",
+            Some(serde_json::json!({
+                "functionDeclaration": SELECT_FOR_REPLACE_JS,
+                "objectId": object_id,
+                "arguments": [{ "value": value }],
+                "returnByValue": true,
+            })),
+            Some(session_id),
+        )
+        .await?;
+    match prepared
+        .pointer("/result/value/state")
+        .and_then(Value::as_str)
+    {
+        Some("same") => return Ok(true),
+        Some("selected") => {}
+        _ => return Ok(false),
+    }
+    if value.is_empty() {
+        erase_selection_quickly(client, session_id).await?;
+    } else {
+        client
+            .send_command(
+                "Input.insertText",
+                Some(serde_json::json!({ "text": value })),
+                Some(session_id),
+            )
+            .await?;
+    }
+    human::mark_keys(session_id);
+    // Frameworks that reformat on input (masks, async state) may settle a
+    // moment later; give them a brief chance before falling back.
+    let mut focused = true;
+    for wait_ms in [0.0, 20.0, 60.0] {
+        human::sleep_ms(wait_ms).await;
+        let current = call_on(client, session_id, object_id, READ_VALUE_JS).await?;
+        if current["value"].as_str() == Some(value) {
+            return Ok(true);
+        }
+        focused = current["focused"].as_bool().unwrap_or(false);
+    }
+    if !focused {
+        // The page moved focus away before the insert landed, so the text may
+        // be in another field; writing this one by script would hide that.
+        return Err(
+            "Fill stopped: the page moved focus away from the field while it was being filled, so the text may have gone to another element. Check the page before retrying."
+                .to_string(),
+        );
+    }
     Ok(false)
+}
+
+async fn erase_selection_quickly(client: &CdpClient, session_id: &str) -> Result<(), String> {
+    for kind in ["rawKeyDown", "keyUp"] {
+        client
+            .send_command(
+                "Input.dispatchKeyEvent",
+                Some(serde_json::json!({ "type": kind, "key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8, "nativeVirtualKeyCode": 8 })),
+                Some(session_id),
+            )
+            .await?;
+        if kind == "rawKeyDown" {
+            human::sleep_ms(human::random(20.0, 45.0)).await;
+        }
+    }
+    Ok(())
 }
 
 const CARET_TO_END_JS: &str = r#"function() {

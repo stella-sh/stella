@@ -4,11 +4,13 @@ import { withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/conte
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import path from "node:path";
-import { AgentDoc, defineExtension, type Extension, type ToolRegistration, type Wrap, wrapTool } from "@earendil-works/pi-durable";
+import { AgentDoc, defineExtension, type Extension, type ToolRegistration, UsageDoc, type Wrap, wrapTool } from "@earendil-works/pi-durable";
+import { CODE_AGENT_TOOLS, registerCodeAgentToolBridge, workerCodeMode } from "@stella/contracts/worker-code-mode";
 import {
   needsProviderToolSchemaNormalization,
   normalizeProviderToolInputSchema,
 } from "@stella/runtime/kernel/tools/provider-tool-schema";
+import { getToolArgumentPreparer } from "@stella/runtime/kernel/tools/argument-preparers";
 import { toolCallHoldDetails, type ToolCallHold } from "@stella/contracts/long-tool-call";
 import { watchToolCallAbandonment } from "../engine/abandoned-calls.ts";
 import { StellaAgentDoc } from "./agent-doc.ts";
@@ -81,10 +83,54 @@ export interface StellaToolHost {
   run(call: StellaToolCall, context: Context, onHeld?: (held: boolean) => void): Promise<StellaToolOutcome>;
 }
 
+const cloneJsonValue = (
+  value: unknown,
+  seen?: Set<object>,
+): JsonValue | undefined => {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return value;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "bigint") {
+    throw new TypeError("BigInt cannot be serialized as JSON");
+  }
+  if (typeof value !== "object") return undefined;
+  if (typeof (value as { toJSON?: unknown }).toJSON === "function") {
+    const serialized = JSON.stringify(value);
+    return serialized === undefined ? undefined : (JSON.parse(serialized) as JsonValue);
+  }
+  const active = seen ?? new Set<object>();
+  if (active.has(value)) {
+    throw new TypeError("Circular structure");
+  }
+  active.add(value);
+  try {
+    if (Array.isArray(value)) {
+      const out: JsonValue[] = new Array(value.length);
+      for (let i = 0; i < value.length; i++) {
+        const entry = cloneJsonValue(value[i], active);
+        out[i] = entry === undefined ? null : entry;
+      }
+      return out;
+    }
+    const out: Record<string, JsonValue> = {};
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue;
+      const entry = cloneJsonValue((value as Record<string, unknown>)[key], active);
+      if (entry !== undefined) out[key] = entry;
+    }
+    return out;
+  } finally {
+    active.delete(value);
+  }
+};
+
 const jsonDetails = (details: unknown): JsonValue | undefined => {
   if (details === undefined) return undefined;
   try {
-    return JSON.parse(JSON.stringify(details)) as JsonValue;
+    return cloneJsonValue(details);
   } catch {
     return undefined;
   }
@@ -102,15 +148,54 @@ type ToolSchema = ToolRegistration["parameters"];
 const providerSchema = (
   spec: StellaToolSpec,
 ): Pick<ToolRegistration, "parameters" | "prepareArguments"> => {
+  // The tool's own repair of arguments models commonly get wrong (Bash's `command` for `cmd`),
+  // run before the call is checked against its schema.
+  const repair = getToolArgumentPreparer(spec.name);
   if (!needsProviderToolSchemaNormalization(spec.parameters)) {
-    return { parameters: spec.parameters as unknown as ToolSchema };
+    return {
+      parameters: spec.parameters as unknown as ToolSchema,
+      ...(repair ? { prepareArguments: (args: unknown) => repair(args) as never } : {}),
+    };
   }
   const original = { name: spec.name, description: spec.description, parameters: spec.parameters as unknown as ToolSchema };
   return {
     parameters: normalizeProviderToolInputSchema(spec.parameters) as unknown as ToolSchema,
     prepareArguments: (args) =>
-      validateToolArguments(original, { type: "toolCall", id: "", name: spec.name, arguments: (args ?? {}) as Parameters<typeof validateToolArguments>[1]["arguments"] }),
+      validateToolArguments(original, { type: "toolCall", id: "", name: spec.name, arguments: ((repair ? repair(args) : args) ?? {}) as Parameters<typeof validateToolArguments>[1]["arguments"] }),
   };
+};
+
+const meterStarts = new Map<string, { at: number; calls: number }>();
+
+const compact = (tokens: number): string =>
+  tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : tokens >= 1_000 ? `${Math.round(tokens / 1_000)}k` : String(tokens);
+
+/**
+ * A code-mode worker's meter: one line after a Stella tool's result (never in the cached prefix) with this task's
+ * calls, elapsed time and spend so far.
+ */
+const workerMeter = async (
+  api: Parameters<ToolRegistration["execute"]>[1],
+  context: Context,
+): Promise<string> => {
+  const key = String(api.conversationId);
+  const start = meterStarts.get(key) ?? { at: api.now(), calls: 0 };
+  start.calls += 1;
+  meterStarts.set(key, start);
+  const usage = await api.snapshot(UsageDoc, api.conversationId, context).catch(() => undefined);
+  let fresh = 0;
+  let cached = 0;
+  let output = 0;
+  let cost = 0;
+  for (const model of Object.values(usage?.models ?? {})) {
+    fresh += (model.input ?? 0) + (model.cacheWrite ?? 0);
+    cached += model.cacheRead ?? 0;
+    output += model.output ?? 0;
+    cost += model.cost?.total ?? 0;
+  }
+  const seconds = Math.max(0, Math.round((api.now() - start.at) / 1000));
+  const elapsed = seconds >= 60 ? `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, "0")}s` : `${seconds}s`;
+  return `[meter · call ${start.calls} · ${elapsed} · in ${compact(fresh + cached)} (${compact(cached)} cached) · out ${compact(output)}${cost > 0 ? ` · $${cost.toFixed(2)}` : ""}]`;
 };
 
 const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHost): ToolRegistration => ({
@@ -130,7 +215,10 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
         isError: true,
       };
     }
-    const withheld = provider ? WITHHELD_BY_PROVIDER[provider] : undefined;
+    const codeMode = workerCodeMode(role);
+    // A code-mode worker on a CLI engine runs with no built-ins, so it has no native search: Stella's own `web` stands in.
+    const nativeOff = codeMode && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
+    const withheld = provider && !nativeOff ? WITHHELD_BY_PROVIDER[provider] : undefined;
     // pi-durable cancels a call's context when the call ends. Work a tool
     // leaves running (a code cell that yielded) must outlive the call, so the
     // host's signal follows the context only while the call is in flight.
@@ -161,6 +249,22 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       holdTold = holdTold.then(() => api.details(details, context)).catch(() => undefined);
     };
     let outcome: StellaToolOutcome;
+    // Code mode: the agent tools a cell calls (`tools.spawn_agent(...)`) run as nested calls of this code call.
+    const releaseBridge =
+      codeMode && spec.name === STELLA_CODE_TOOL_NAME && agent?.threadId
+        ? registerCodeAgentToolBridge({ threadId: agent.threadId, callId: api.callId }, async (name, nestedArgs) => {
+            if (!CODE_AGENT_TOOLS.includes(name)) return { text: `${name} is not an agent tool.`, isError: true };
+            const nested = await api.executeTool(name, nestedArgs as never, context);
+            const value = nested.structuredOutput;
+            const text =
+              typeof value === "string"
+                ? value
+                : value === undefined
+                  ? nested.diagnostics.map((note) => note.message).join("\n") || (nested.isError ? `${name} failed.` : "")
+                  : JSON.stringify(value);
+            return { text, isError: nested.isError };
+          })
+        : undefined;
     try {
       const running = host.run(
         {
@@ -179,14 +283,17 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
       stopped.catch(() => undefined);
       outcome = await Promise.race([running, stopped]);
     } finally {
+      releaseBridge?.();
       parent?.removeEventListener("abort", fromParent);
       abandonment.signal.removeEventListener("abort", fromAbandonment);
       abandonment.release();
       await holdTold;
     }
     const details = jsonDetails(outcome.details);
+    const meter = codeMode ? await workerMeter(api, context).catch(() => undefined) : undefined;
+    const content = outcome.content.length > 0 ? outcome.content : [{ type: "text" as const, text: "(no output)" }];
     return {
-      output: outcome.content.length > 0 ? outcome.content : [{ type: "text", text: "(no output)" }],
+      output: meter ? [...content, { type: "text" as const, text: meter }] : content,
       ...(outcome.isError ? { isError: true } : {}),
       ...(details === undefined ? {} : { details }),
     };

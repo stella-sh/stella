@@ -50,6 +50,11 @@ export type P2pTurnStart = {
 };
 
 export type P2pTurnStarted = { accepted: true; replayed: boolean };
+/**
+ * What became of a message a device withdrew: `withdrawn`, the computer never took it and now never
+ * will; `stopped`, it took it and stopped the turn holding it; `finished`, that turn had already ended.
+ */
+export type P2pTurnWithdrawn = { state: "withdrawn" | "stopped" | "finished" };
 
 export type P2pRequest =
   | { m: "hello"; v?: number }
@@ -57,10 +62,21 @@ export type P2pRequest =
   | { m: "conv.send"; ch: string; data: string }
   | { m: "conv.close"; ch: string }
   | { m: "turn.start"; conversationId: string; turn: P2pTurnStart }
+  // A message offered with turn.start whose answer the device never heard, stopped by the person.
+  | { m: "turn.withdraw"; conversationId: string; clientMsgId: string }
   | { m: "file.read"; path: string; offset: number; length: number }
   // A file in the computer's own Drive (while no one is signed in there), by its Drive path; with
   // `preview`, the picture of that web page in that shape instead (what `drive.pagePreview` names).
-  | { m: "file.read"; drive: string; preview?: PagePreviewShape; offset: number; length: number }
+  // `version` (what `drive.fileUrl` / `drive.pagePreview` returned) pins the read to that version: a
+  // path that holds another one by now is refused, and every chunk echoes it, so one transfer never
+  // mixes two versions. Computers refuse a Drive read without it (devices from before it was sent);
+  // devices refuse a chunk without the echo (computers from before it was echoed).
+  | { m: "file.read"; drive: string; preview?: PagePreviewShape; version?: string; offset: number; length: number }
+  // The same file as `file.read` (path, or Drive path at `version`), as a ticket to read it raw over
+  // `stella/bulk/1` (P2pFileTicket); computers and engines from before it refuse, and devices fall
+  // back to `file.read`.
+  | { m: "file.open"; path: string }
+  | { m: "file.open"; drive: string; version: string }
   | { m: "file.put"; upload: string; name: string; mimeType?: string; offset: number; data: string; done: boolean }
   // The computer's own store, while no one is signed in there: the account backend's calls and live
   // views (`@stella/contracts/backend`), answered as its `/api/rpc` and live socket would.
@@ -79,8 +95,12 @@ export type P2pHello = {
   owner?: boolean;
 };
 
-export type P2pFileChunk = { data: string; size: number; offset: number; done: boolean; mimeType?: string };
+/** `version`: the Drive version a `drive` read came from (absent only from computers from before it was echoed, whose Drive reads devices refuse). */
+/** `mtimeMs`: when the file was last changed, with `size` its revision (computers from before it was sent leave it out). */
+export type P2pFileChunk = { data: string; size: number; offset: number; done: boolean; mimeType?: string; version?: string; mtimeMs?: number };
 export type P2pFilePut = { path: string } | { received: number };
+/** `file.open`'s answer: a ticket for this device only, the file's size, type and (Drive) version. */
+export type P2pFileTicket = { ticket: string; size: number; mimeType?: string; version?: string };
 
 /** What a computer pushes to a device: a frame of a conversation it opened, or that conversation's end. */
 export type P2pEvent =
@@ -148,14 +168,22 @@ export type P2pApi = {
   status(): Promise<P2pStatus>;
   peers(): P2pPeers;
   subscribe(listener: () => void): () => void;
-  /** A one-time code for this computer, good for 10 minutes; a new one withdraws the last. */
-  createPairing(): Promise<P2pPairing>;
-  cancelPairing(): Promise<void>;
-  /** Fires when a device pairs with the code on screen. */
+  /**
+   * A one-time code for this computer, good for 10 minutes; a new one withdraws the last. `owner`
+   * (from `pairingOwner()`, one per dialog) keeps a dialog that closed from replacing or
+   * withdrawing the code a newer one shows.
+   */
+  createPairing(owner?: number): Promise<P2pPairing>;
+  cancelPairing(owner?: number): Promise<void>;
+  /** A new owner for one pairing dialog's codes, newer than every one before. */
+  pairingOwner?(): number;
+  /** Fires when a device redeemed the code on screen; it isn't connected until `onPaired`. */
+  onAccepted?(listener: (device: P2pDevice) => void): () => void;
+  /** Fires when a device that paired with the code on screen saved this computer and connected. */
   onPaired(listener: (device: P2pDevice) => void): () => void;
   revokeDevice(id: string): Promise<void>;
   /** A short code for the code on screen (making one if none is), good for 5 minutes. */
-  createShortCode(): Promise<P2pShortCode>;
+  createShortCode(owner?: number): Promise<P2pShortCode>;
   /** Fires when the short code on screen stops working: a wrong guess spent it, or it expired. */
   onShortCodeEnded(listener: (reason: string) => void): () => void;
   /** Pairs this device to the computer whose code (full or short) this is; resolves with its chat. */
@@ -195,7 +223,10 @@ export type P2pConversations = {
   owns(conversationId: string | null | undefined): boolean;
   channel(conversationId: string): ConversationChannelOpener;
   /** Waits while the computer is away; `signal` withdraws a send that hasn't reached it yet. */
-  startTurn(conversationId: string, turn: ComputerTurn, signal?: AbortSignal): Promise<P2pTurnStarted>;
+  /** `onOffer` runs right before each turn.start leaves for the computer. */
+  startTurn(conversationId: string, turn: ComputerTurn, signal?: AbortSignal, onOffer?: () => void): Promise<P2pTurnStarted>;
+  /** Withdraws a message startTurn offered whose answer never came: what became of it, once the computer says. */
+  withdrawTurn(conversationId: string, clientMsgId: string, signal?: AbortSignal): Promise<P2pTurnWithdrawn>;
   /** A copy on this device of a file the computer's chat links to (an image it made), or null. */
   localCopy(conversationId: string, path: string): Promise<string | null>;
   /** The store of the computer a chat is on (its views' data and saved values), and the chat's id there. */
@@ -208,8 +239,9 @@ export type P2pConversations = {
 export type P2pNodeEvent =
   | { kind: "request"; req: number; from: string; body: unknown }
   | { kind: "event"; from: string; body: unknown }
-  | { kind: "device"; id: string; state: "paired" | "connected" | "disconnected" | "revoked" | "rejected"; device?: Omit<P2pDevice, "connected"> }
-  | ({ kind: "computer"; id: string; name?: string } & (P2pComputerState | { state: "paired" | "forgotten" }))
+  // `rev` orders peer changes against `peers` snapshots (engines from before it leave it out).
+  | { kind: "device"; id: string; state: "accepted" | "paired" | "connected" | "disconnected" | "revoked" | "rejected"; device?: Omit<P2pDevice, "connected">; rev?: number }
+  | ({ kind: "computer"; id: string; name?: string; rev?: number } & (P2pComputerState | { state: "paired" | "forgotten" }))
   | { kind: "pairing"; state: "used" | "expired" | "withdrawn" }
   | { kind: "pairing"; state: "short_ended"; reason: string }
   | ({ kind: "pairing"; state: "confirm" } & P2pConfirmRequest)

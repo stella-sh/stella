@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { preconnect } from "react-dom";
 import { landingFontVars } from "@/components/landing/fonts";
+import { readBackendUrl } from "@/lib/backend-url";
 import { SignInView } from "./sign-in-view";
 import styles from "./sign-in.module.css";
 
@@ -15,8 +17,13 @@ export const metadata: Metadata = {
 };
 
 export default function SignInPage() {
+  const backend = readBackendUrl();
+  if (backend) preconnect(backend, { crossOrigin: "anonymous" });
   return (
-    <div className={`stella-page ${landingFontVars} ${styles.root}`}>
+    <div
+      className={`stella-page ${landingFontVars} ${styles.root}`}
+      data-native-scroll=""
+    >
       <SignInView />
     </div>
   );

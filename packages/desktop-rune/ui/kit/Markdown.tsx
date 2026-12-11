@@ -203,7 +203,7 @@ export function Markdown({ id, text, streaming = false, chat = CHAT_TEXT, highli
   }, [t, style, tables.withFrame, code.withCopied, textWidth]);
   return (
     <>
-      <markdown id={id} src={text} streaming={streaming} selectable mdStyle={withActions} onLink={onLink} onCodeAction={code.onCodeAction} onTableAction={tables.onTableAction} w="full" onSize={hasTable ? (size) => setWidth(size.w) : undefined} />
+      <markdown id={id} src={text} streaming={streaming} selectable wrapAnywhere mdStyle={withActions} onLink={onLink} onCodeAction={code.onCodeAction} onTableAction={tables.onTableAction} w="full" onSize={hasTable ? (size) => setWidth(size.w) : undefined} />
       {tables.overlay}
     </>
   );

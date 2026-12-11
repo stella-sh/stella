@@ -164,6 +164,11 @@ export function useIsLiveView(file: string, messageId: string): boolean {
   return useSyncExternalStore(subscribeNewest, () => newest.get(viewLiveKey(file))?.messageId === messageId);
 }
 
+/** Of a reply's view files, those it is the newest reply to touch (newline-separated, for a stable snapshot). */
+export function useLiveViewFiles(files: readonly string[], messageId: string): string {
+  return useSyncExternalStore(subscribeNewest, () => files.filter((file) => newest.get(viewLiveKey(file))?.messageId === messageId).join("\n"));
+}
+
 export function useNewestView(file: string | null): ChatViewRef | null {
   return useSyncExternalStore(subscribeNewest, () => (file ? (newest.get(viewLiveKey(file))?.ref ?? null) : null));
 }

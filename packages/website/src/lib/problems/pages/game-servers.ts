@@ -143,7 +143,6 @@ export const GAME_SERVERS_PAGES: ProblemPage[] = [
     related: [
       "game-servers/make-a-modded-minecraft-server",
       "game-mods/minecraft-modpack-exit-code-1",
-      "game-mods/fix-corrupted-minecraft-world",
     ],
     lastChecked: "2026-11-24",
   }),

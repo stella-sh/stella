@@ -12,6 +12,8 @@ export type StellaMemory = {
   rules?: string;
 };
 
+export type StellaAccountState = "signed_in" | "signed_out";
+
 export type StellaContextSources = {
   readonly env: StellaPromptEnvironment;
   readonly homeFolders?: { readonly home: string; readonly stellaHome: string };
@@ -21,8 +23,10 @@ export type StellaContextSources = {
   rules?(context: Context): Promise<string | undefined>;
   skillsCatalog(context: Context): Promise<string | undefined>;
   executionContext(conversationId: ConversationId, context: Context): Promise<ExecutionContextSnapshot | undefined>;
+  /** Whether the user is signed in to a Stella account here; undefined when this host can't tell. */
+  account?(context: Context): Promise<StellaAccountState | undefined>;
   locale?(context: Context): Promise<string | undefined>;
   codeHistory?(agentType: StellaAgentRole["agentType"], context: Context): Promise<boolean>;
-  /** The conversation's board (`boardContextBlock`), for the orchestrator; undefined when it is empty. */
-  board?(context: Context): Promise<string | undefined>;
+  /** What a worker's prompt adds after the worker contract on this host (the cloud's workspace layout). */
+  workerGuidance?(context: Context): Promise<string | undefined>;
 };

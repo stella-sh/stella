@@ -12,7 +12,7 @@ export const composerModelPicker = (
   loading: settings.loading && !settings.execution,
   effortLabel: t(`settings.reasoningEffort.${settings.effort}`),
   effortOptions: settings.supportsEffortSelection
-    ? REASONING_OPTIONS.map((option) => ({
+    ? REASONING_OPTIONS.filter((option) => !settings.effortLevels || settings.effortLevels.includes(option.id)).map((option) => ({
         ...option,
         label: t(`settings.reasoningEffort.${option.id}`),
         selected: option.id === settings.effort,

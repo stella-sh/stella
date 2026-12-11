@@ -8,7 +8,7 @@ type CensusEntry = { path: string; bytes: number; at: number };
 const census: CensusEntry[] = [];
 if (env.STELLA_PERF_MODULE_CENSUS === "1") {
   // Intercept TypeScript sources via Bun.plugin. The precompiled CJS bytecode
-  // bundle under dist-electron/runtime-bytecode/ cannot be re-fed through onLoad
+  // bundle under desktop/dist/runtime-bytecode/ cannot be re-fed through onLoad
   // (returning JS text disables CJS/bytecode detection), so they are observed
   // from require.cache at snapshot time instead.
   const filter = new RegExp(
@@ -279,7 +279,7 @@ const snapshot = () => {
   if (env.STELLA_PERF_MODULE_CENSUS === "1") {
     const seen = new Set(allCensus.map((entry) => entry.path));
     for (const file of Object.keys(require.cache)) {
-      if (seen.has(file) || !file.includes("dist-electron/runtime-bytecode/")) continue;
+      if (seen.has(file) || !file.includes("desktop/dist/runtime-bytecode/")) continue;
       seen.add(file);
       let bytes = 0;
       try {

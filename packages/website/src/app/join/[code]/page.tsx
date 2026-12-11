@@ -24,7 +24,7 @@ export default async function JoinInvitePage({
     notFound();
   }
   return (
-    <div className="stella-page">
+    <div className="stella-page" data-native-scroll="">
       <InviteForwardView
         kind="join-community"
         value={normalized.replace(/-/g, "").toUpperCase()}

@@ -17,8 +17,24 @@ unsafe extern "C" {
     fn gtk_action_get_label(action: *mut c_void) -> *const c_char;
     fn gtk_action_get_sensitive(action: *mut c_void) -> i32;
     fn webkit_context_menu_item_get_gaction(item: *mut c_void) -> *mut c_void;
-    fn webkit_context_menu_item_get_gaction_target(item: *mut c_void) -> *mut c_void;
     fn g_action_activate(action: *mut c_void, parameter: *mut c_void);
+    fn g_action_get_parameter_type(action: *mut c_void) -> *const c_void;
+}
+
+/// WebKitGTK's `webkit_context_menu_item_get_gaction_target` (new in 2.52), looked up at run time:
+/// Ubuntu 22.04 and Debian 12 ship 2.50, and a link-time reference would stop the engine starting
+/// there at all. Without it an item's action has no target, which is what WebKit's own items use.
+fn gaction_target(item: *mut c_void) -> *mut c_void {
+    type Get = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
+    static GET: std::sync::OnceLock<Option<Get>> = std::sync::OnceLock::new();
+    let get = GET.get_or_init(|| {
+        // SAFETY: a lookup in the symbols already loaded (the engine links WebKitGTK).
+        let f = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"webkit_context_menu_item_get_gaction_target".as_ptr()) };
+        // SAFETY: `GVariant *webkit_context_menu_item_get_gaction_target(WebKitContextMenuItem *)`.
+        (!f.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, Get>(f) })
+    });
+    // SAFETY: a live WebKitContextMenuItem.
+    get.map_or(std::ptr::null_mut(), |get| unsafe { get(item) })
 }
 
 /// An item of the page's menu: its label, whether it's enabled, and what picking it does (`None`
@@ -48,8 +64,9 @@ pub fn native_context_menu(view: &WebView, show: impl Fn(Vec<Item>, (f64, f64), 
             }
             let ptr: *mut c_void = gtk::glib::object::ObjectType::as_ptr(&item).cast();
             // SAFETY: WebKit's item holds its actions as long as the item lives.
-            let (action, gaction, target) = unsafe { (webkit_context_menu_item_get_action(ptr), webkit_context_menu_item_get_gaction(ptr), webkit_context_menu_item_get_gaction_target(ptr)) };
-            if action.is_null() || gaction.is_null() {
+            let (action, gaction, target) = unsafe { (webkit_context_menu_item_get_action(ptr), webkit_context_menu_item_get_gaction(ptr), gaction_target(ptr)) };
+            // An action that takes a parameter can't be picked without its target (older WebKit).
+            if action.is_null() || gaction.is_null() || (target.is_null() && !unsafe { g_action_get_parameter_type(gaction) }.is_null()) {
                 menu.remove(&item);
                 continue;
             }
@@ -77,7 +94,7 @@ pub fn native_context_menu(view: &WebView, show: impl Fn(Vec<Item>, (f64, f64), 
             return true;
         }
         if let Some(top) = gtk_menu.toplevel().and_then(|t| t.downcast::<gtk::Window>().ok()) {
-            crate::webview_wayland::never_shown(&top);
+            crate::webhost::host::never_shown(&top);
         }
         // Closing WebKit's (unseen) menu once the pick has run ends its context menu.
         show(items, event.coords().unwrap_or((0.0, 0.0)), Box::new(move || gtk_menu.popdown()));

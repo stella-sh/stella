@@ -5,6 +5,7 @@ import {
   withDeadline,
 } from "../request-deadline.js";
 import { noteServerDate, noteServerTime, steadyNow } from "../server-clock.js";
+import { applyLivePatch } from "./live-patch.js";
 import { socketCredentialProtocol } from "../socket-ticket.js";
 import { backendCallBudget } from "./call-budgets.js";
 import type {
@@ -299,7 +300,7 @@ export class BackendClient {
       this.subscriptions.set(key, subscription);
       this.subscriptionsById.set(subscription.id, subscription);
       if (this.liveTransport) this.openOnTransport(subscription, this.liveTransport);
-      else this.sendFrame({ t: "sub", id: subscription.id, view, args });
+      else this.sendFrame({ t: "sub", id: subscription.id, view, args, patch: 1 });
     }
     const listener: Listener = {
       onValue: onValue as (value: unknown) => void,
@@ -599,6 +600,7 @@ export class BackendClient {
           id: subscription.id,
           view: subscription.view,
           args: subscription.args,
+          patch: 1,
         });
       }
       this.startPing();
@@ -655,6 +657,18 @@ export class BackendClient {
       const subscription = this.subscriptionsById.get(frame.id);
       if (!subscription) return;
       this.deliverValue(subscription, frame.value);
+      return;
+    }
+    if (frame.t === "patch") {
+      const subscription = this.subscriptionsById.get(frame.id);
+      if (!subscription) return;
+      const next = subscription.hasValue ? applyLivePatch(subscription.value, frame.patch) : null;
+      if (next) {
+        this.deliverValue(subscription, next);
+        return;
+      }
+      // Out of step with the server: subscribing again brings the whole value.
+      this.sendFrame({ t: "sub", id: subscription.id, view: subscription.view, args: subscription.args, patch: 1 });
       return;
     }
     if (frame.t === "error") {

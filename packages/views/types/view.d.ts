@@ -129,6 +129,11 @@ declare module "@stella/view" {
       fit?: "cover" | "contain";
       /** Opens full size on press, with pinch and scroll zoom. On by default, except inside a Pressable or below 96 pt; `false` turns it off. */
       zoomable?: boolean;
+      /**
+       * Sources this Image may show next (the other side of a before/after, the next slide, another tab's picture): loaded
+       * and decoded in the background, so moving `src` to one draws it at once. Up to 16.
+       */
+      preload?: string[];
     }
   >;
   /** One of Stella's icons (Lucide names: "search", "check", "chevron-right", "play", "plus", "x", …). */
@@ -458,6 +463,87 @@ declare module "@stella/view" {
     /** The whole file as base64 (up to 16 MB), while the view stays open. */
     base64(): Promise<string>;
   };
+  /** A file or folder inside a picked folder. */
+  export type FolderEntry = {
+    name: string;
+    /** Where it is in the folder, names joined by "/" ("2024/beach.jpg"): what the folder's methods take. */
+    path: string;
+    kind: "file" | "folder";
+    /** Bytes (0 for folders). */
+    size: number;
+    /** Last change and, where the system keeps it, creation, in epoch ms (`new Date(entry.modified)`). */
+    modified: number;
+    created?: number;
+    /** The MIME type its name implies ("image/jpeg"); "" for folders and unknown kinds. */
+    type: string;
+  };
+  /**
+   * A folder the user picked for the view (`stella.pickFolder()`). Its methods reach only inside it: every path is
+   * relative to the folder ("notes/todo.md"; "" is the folder itself), and ".." or absolute paths are refused.
+   * `id` and `name` are plain data; get the folder back after a restart with `stella.folders()`.
+   */
+  export type Folder = {
+    readonly id: string;
+    readonly name: string;
+    /** Where it is on this computer (desktop only), to show the user. */
+    readonly path?: string;
+    /** What a folder inside holds ("" or nothing: the folder itself). `recursive` walks every folder below (folders first, up to `max`, 5,000 by default); `hidden` includes dot files. */
+    list(path?: string, options?: { recursive?: boolean; max?: number; hidden?: boolean }): Promise<FolderEntry[]>;
+    list(options: { recursive?: boolean; max?: number; hidden?: boolean }): Promise<FolderEntry[]>;
+    /** One entry, or null when nothing is there. */
+    stat(path: string): Promise<FolderEntry | null>;
+    exists(path: string): Promise<boolean>;
+    /** A file's text (UTF-8, up to 16 MB). */
+    readText(path: string): Promise<string>;
+    /** A file's bytes (up to 16 MB). */
+    readBytes(path: string): Promise<Uint8Array>;
+    /** A file as a picked file: `dataUrl`, `width` and `height` for images (`imageSize` long edge), `text` for text; it works with <Image>, `ask`, `keepFile`, `saveFile` and `transcribe`. */
+    file(path: string, options?: { imageSize?: number }): Promise<PickedFile>;
+    /** Creates or replaces a file (and the folders it needs). */
+    writeText(path: string, text: string): Promise<FolderEntry>;
+    /** Creates or replaces a file with bytes, a data: URL, a picked file or a recording (any size). */
+    writeBytes(path: string, content: Uint8Array | PickedFile | RecordedAudio | string): Promise<FolderEntry>;
+    /** Makes a folder (and the ones above it). */
+    mkdir(path: string): Promise<FolderEntry>;
+    /** Moves or renames a file or folder inside the folder; refuses to replace one unless `overwrite`. */
+    move(from: string, to: string, options?: { overwrite?: boolean }): Promise<FolderEntry>;
+    /** The same as `move`. */
+    rename(from: string, to: string, options?: { overwrite?: boolean }): Promise<FolderEntry>;
+    copy(from: string, to: string, options?: { overwrite?: boolean }): Promise<FolderEntry>;
+    /** Moves a file or folder to the system's Trash (the user can put it back); not in a browser, which has no Trash. */
+    remove(path: string): Promise<void>;
+  };
+  /** A finished recording: a WAV file (16 kHz mono) for <Audio src>, `keepFile`, `saveFile`, a folder's `writeBytes` or `transcribe`. */
+  export type RecordedAudio = PickedFile & {
+    /** Plays in <Audio> while Stella runs; keep it (`keepFile` or a folder) to have it later. */
+    src: string;
+    /** Seconds. */
+    duration: number;
+    /** Why it ended early (the microphone went away); what was recorded until then is here. */
+    interrupted?: string;
+  };
+  export type Recorder = {
+    readonly state: "recording" | "paused" | "stopped";
+    /** Milliseconds recorded so far (pauses not counted). */
+    readonly ms: number;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
+    /** Ends it: resolves with the audio. */
+    stop(): Promise<RecordedAudio | null>;
+    /** Ends it and throws the audio away. */
+    cancel(): Promise<void>;
+    /** Resolves when it ends any way (`stop`, `cancel`, `maxSeconds`): the audio, or null after a cancel. */
+    readonly done: Promise<RecordedAudio | null>;
+  };
+  export type RecordOptions = {
+    /** The loudness, 0–1, about 20 times a second while it records: draw a waveform or level meter from it. */
+    onLevel?: (level: number, ms: number) => void;
+    onState?: (state: "recording" | "paused" | "stopped") => void;
+    /** Stops by itself after this long (4 hours at most). */
+    maxSeconds?: number;
+  };
+  /** What `transcribe` heard: the text, and segments timed in seconds from the start. */
+  export type Transcript = { text: string; segments: Array<{ start: number; end: number; text: string }> };
   export type PickFileOptions = {
     /** What may be picked: "image/*" (the photo library on phones), ".csv", "application/pdf", or a list. */
     accept?: string | string[];
@@ -517,8 +603,24 @@ declare module "@stella/view" {
       keys(): string[];
       clear(): Promise<void>;
     };
-    /** HTTPS straight from the device, without CORS. Public internet only. */
+    /** HTTPS straight from the device, without CORS. Public internet only, plus 127.0.0.1 in a desktop App with a helper. */
     fetch(url: string, init?: FetchInit): Promise<FetchResponse>;
+    /** A desktop App with a helper (the view tool's `helper`): its URL, `http://127.0.0.1:<port>`, once it listens. */
+    helper(): Promise<string>;
+    /**
+     * A folder the user picks (from a press; desktop and Chromium browsers), or null if cancelled: list, read,
+     * write, move and trash files inside it, and nowhere else. The view keeps it: `folders()` gives it back later.
+     */
+    pickFolder(): Promise<Folder | null>;
+    /** The folders the user already picked for this view, newest first (desktop keeps them across restarts). */
+    folders(): Promise<Folder[]>;
+    /**
+     * Records from the microphone (from a press): resolves once it records. `stop()` gives the audio.
+     * `onLevel` drives a live waveform. One recording at a time.
+     */
+    record(options?: RecordOptions): Promise<Recorder>;
+    /** Speech to text through Stella's own dictation (no setup): a recording, a picked or folder file, a kept file or its `src`, an https link, or bytes (WAV; MP3, M4A and others where the device can convert them). */
+    transcribe(audio: RecordedAudio | PickedFile | KeptFile | Uint8Array | ArrayBuffer | string): Promise<Transcript>;
     /** Both need the user's press in the view: `readText` within 10 s of it, `writeText` within a minute (a copy may wait on an `ask`). */
     clipboard: { writeText(text: string): Promise<void>; readText(): Promise<string> };
     /** Opens a web, mail or phone link: one per press, within 10 s of it. */

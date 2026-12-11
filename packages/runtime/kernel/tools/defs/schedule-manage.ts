@@ -44,9 +44,9 @@ export const createScheduleManageTools = (
     replay: "safe",
     agentTypes: SCHEDULE_AGENT_TYPES,
     demoted: { searchTerms: SCHEDULE_SEARCH_TERMS },
-    execute: async (_args, context) => {
+    execute: async (args, context) => {
       try {
-        return await handleScheduleList(options.scheduleApi, context);
+        return await handleScheduleList(options.scheduleApi, args, context);
       } catch (error) {
         return { error: (error as Error).message };
       }

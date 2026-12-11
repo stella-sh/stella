@@ -6,7 +6,7 @@
 import { existsSync, mkdirSync, promises as fs, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow } from "../platform/index.ts";
 import { APP_RELAUNCHING_EVENT } from "@stella/contracts/desktop/app-source";
 import { springEasing } from "@stella/contracts/desktop/spring";
 import { savedAgeMs } from "@stella/contracts/server-clock";
@@ -131,10 +131,10 @@ export class UpdateTransition {
   prewarm() {}
 
   async cover(): Promise<CoveredWindow | null> {
-    const win = this.visibleWindow();
-    if (!win) return null;
+    if (!this.visibleWindow()) return null;
     // The engine transitions only the parts the swap changed (engine/src/swapfx.rs).
     if (process.env.STELLA_RUNE_SWAP_FX !== "0") return { cancel: async () => {}, reveal: (swap) => swap() };
+    if (!(await this.capturableWindow())) return null;
     const started = performance.now();
     let before: string;
     try {
@@ -184,7 +184,7 @@ export class UpdateTransition {
   }
 
   async holdForRelaunch(): Promise<RelaunchHold | null> {
-    const win = this.visibleWindow();
+    const win = await this.capturableWindow();
     if (!win) return null;
     const since = Date.now();
     const split: string[] = [];
@@ -292,6 +292,19 @@ export class UpdateTransition {
     const win = this.options.getWindow();
     if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return null;
     return win;
+  }
+
+  /**
+   * The window when it is on screen to capture, asking the engine as well: a window minimised while
+   * its minimize event hasn't reached the host (on Windows, minimised from the taskbar while an
+   * update applies in the background) draws no frame, and its capture waits until it times out.
+   */
+  private async capturableWindow() {
+    const win = this.visibleWindow();
+    if (!win) return null;
+    // Unanswered counts as not on screen: the capture is only the transition's look.
+    const state = await timeout(engine.window.getBounds("main"), 500, "Reading the window").catch(() => null);
+    return state && !state.minimized ? win : null;
   }
 
   private uncover() {

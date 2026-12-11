@@ -143,19 +143,22 @@ export function generateBlobs(
 }
 
 const NOISE_SIZE = 64;
+const NOISE_MASK = NOISE_SIZE - 1;
 
-function generateBlueNoise(size: number): Float32Array {
-  const data = new Float32Array(size * size);
+function generateBlueNoiseDither(size: number): Float64Array {
+  const data = new Float64Array(size * size);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      data[y * size + x] =
-        (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1;
+      const noise = Math.fround(
+        (52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1)) % 1,
+      );
+      data[y * size + x] = (noise - 0.5) * (1.5 / 255) * 255;
     }
   }
   return data;
 }
 
-const blueNoise = generateBlueNoise(NOISE_SIZE);
+const blueNoiseDither = generateBlueNoiseDither(NOISE_SIZE);
 
 export function gradientBufferSize(
   width: number,
@@ -175,49 +178,87 @@ export function renderGradientPixels(
 ): void {
   if (w === 0 || h === 0) return;
   const maxDim = Math.max(w, h);
+  const aspect = maxDim / w;
+  const invW = 1 / w;
+  const invH = 1 / h;
+  const bgR = bg.r;
+  const bgG = bg.g;
+  const bgB = bg.b;
 
+  const nBlobs = blobs.length;
+  const bx = new Float64Array(nBlobs);
+  const by = new Float64Array(nBlobs);
+  const bRad = new Float64Array(nBlobs);
+  const bRad2 = new Float64Array(nBlobs);
+  const bInvRad = new Float64Array(nBlobs);
+  const bAlpha = new Float64Array(nBlobs);
+  const bR = new Float64Array(nBlobs);
+  const bG = new Float64Array(nBlobs);
+  const bB = new Float64Array(nBlobs);
+  for (let i = 0; i < nBlobs; i++) {
+    const blob = blobs[i]!;
+    const rad = blob.radius * aspect;
+    bx[i] = blob.x;
+    by[i] = blob.y;
+    bRad[i] = rad;
+    bRad2[i] = rad * rad;
+    bInvRad[i] = rad > 0 ? 1 / rad : 0;
+    bAlpha[i] = blob.alpha;
+    bR[i] = blob.color.r;
+    bG[i] = blob.color.g;
+    bB[i] = blob.color.b;
+  }
+
+  // Active blobs for the current scanline (skip blobs vertically outside radius).
+  const activeIdx = new Int32Array(nBlobs);
+  const activeDy2 = new Float64Array(nBlobs);
+
+  let idx = 0;
   for (let y = 0; y < h; y++) {
+    const yn = y * invH;
+    const noiseRow = (y & NOISE_MASK) * NOISE_SIZE;
+    let activeCount = 0;
+    for (let i = 0; i < nBlobs; i++) {
+      const dy = yn - by[i]!;
+      const dy2 = dy * dy;
+      if (dy2 < bRad2[i]!) {
+        activeIdx[activeCount] = i;
+        activeDy2[activeCount] = dy2;
+        activeCount++;
+      }
+    }
+
     for (let x = 0; x < w; x++) {
-      let r = bg.r;
-      let g = bg.g;
-      let b = bg.b;
+      const xn = x * invW;
+      let r = bgR;
+      let g = bgG;
+      let b = bgB;
 
-      for (let i = 0; i < blobs.length; i++) {
-        const blob = blobs[i];
-        const dx = x / w - blob.x;
-        const dy = y / h - blob.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const radius = blob.radius * (maxDim / w);
+      for (let a = 0; a < activeCount; a++) {
+        const i = activeIdx[a]!;
+        const dx = xn - bx[i]!;
+        const d2 = dx * dx + activeDy2[a]!;
+        if (d2 >= bRad2[i]!) continue;
 
-        if (dist >= radius) continue;
-
-        const t = dist / radius;
+        const t = Math.sqrt(d2) * bInvRad[i]!;
         const falloff = 1 - t * t * t * (t * (t * 6 - 15) + 10);
-        const strength = falloff * blob.alpha;
+        const strength = falloff * bAlpha[i]!;
 
-        r = r + (blob.color.r - r) * strength;
-        g = g + (blob.color.g - g) * strength;
-        b = b + (blob.color.b - b) * strength;
+        r += (bR[i]! - r) * strength;
+        g += (bG[i]! - g) * strength;
+        b += (bB[i]! - b) * strength;
       }
 
-      r = r + (bg.r - r) * overlayAlpha;
-      g = g + (bg.g - g) * overlayAlpha;
-      b = b + (bg.b - b) * overlayAlpha;
+      r += (bgR - r) * overlayAlpha;
+      g += (bgG - g) * overlayAlpha;
+      b += (bgB - b) * overlayAlpha;
 
-      const noise = blueNoise[(y % NOISE_SIZE) * NOISE_SIZE + (x % NOISE_SIZE)];
-      const dither = (noise - 0.5) * (1.5 / 255);
-
-      const idx = (y * w + x) * 4;
-      pixels[idx] = Math.max(0, Math.min(255, Math.round(r + dither * 255)));
-      pixels[idx + 1] = Math.max(
-        0,
-        Math.min(255, Math.round(g + dither * 255)),
-      );
-      pixels[idx + 2] = Math.max(
-        0,
-        Math.min(255, Math.round(b + dither * 255)),
-      );
+      const dither255 = blueNoiseDither[noiseRow + (x & NOISE_MASK)]!;
+      pixels[idx] = Math.round(r + dither255);
+      pixels[idx + 1] = Math.round(g + dither255);
+      pixels[idx + 2] = Math.round(b + dither255);
       pixels[idx + 3] = 255;
+      idx += 4;
     }
   }
 }

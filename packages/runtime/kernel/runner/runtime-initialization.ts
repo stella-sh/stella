@@ -68,10 +68,6 @@ export type RuntimeInitializationLifecycleOverrides = {
     signal: AbortSignal;
     stellaDataDir: string;
   }) => Promise<void>;
-  refreshModels?: (args: {
-    signal: AbortSignal;
-    stellaDataDir: string;
-  }) => Promise<void>;
   installLoadedExtensions?: (extensions: LoadedExtensions) => void;
   startWatchers?: () => void;
   stopWatchers?: () => void;
@@ -321,7 +317,6 @@ export const createRuntimeInitialization = (
           })
         : modelRuntime.initialize({
             stellaDataDir: context.stellaDataDir,
-            allowNetwork: false,
           }),
     ).pipe(timedBootStep("runnerModelsJson"));
 
@@ -341,38 +336,16 @@ export const createRuntimeInitialization = (
           return true;
         }),
       ),
-      Effect.flatMap((initialized) => {
-        if (!initialized) return Effect.void;
-        const refresh = interruptAndJoinPromise((signal) =>
-          lifecycle?.refreshModels
-            ? lifecycle.refreshModels({
-                signal,
-                stellaDataDir: context.stellaDataDir,
-              })
-            : modelRuntime.refresh({ allowNetwork: true, signal }),
-        ).pipe(
-          timedBootStep("catalogRefresh"),
-          Effect.tap(() =>
-            Effect.sync(() => {
-              if (!isCurrentGeneration()) return;
-              logger.info("model-runtime.catalog.ready", {
-                modelCount: modelRuntime.getModelCount(),
-              });
-            }),
-          ),
-          Effect.catch((error) =>
-            Effect.sync(() => {
-              if (!isCurrentGeneration()) return;
-              logger.warn("model-runtime.catalog.load-failed", {
-                error: error instanceof Error ? error.message : String(error),
-              });
-            }),
-          ),
-        );
-        return Effect.asVoid(
-          Effect.forkIn(refresh, scope, { startImmediately: true }),
-        );
-      }),
+      // The catalog is the bundled one plus the lists saved from earlier fetches: nothing is
+      // fetched at start. A provider's list is fetched when its model picker opens.
+      Effect.tap((initialized) =>
+        Effect.sync(() => {
+          if (!initialized || !isCurrentGeneration()) return;
+          logger.info("model-runtime.catalog.ready", {
+            modelCount: modelRuntime.getModelCount(),
+          });
+        }),
+      ),
     );
     const fiber = initRuntime.runSync(
       Effect.forkIn(startup, scope, { startImmediately: true }),

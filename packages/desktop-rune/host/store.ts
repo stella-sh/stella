@@ -24,6 +24,14 @@ export function createStore(initial: AppState) {
     get: () => state,
     set(patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) {
       const p = typeof patch === "function" ? patch(state) : patch;
+      let changed = false;
+      for (const k in p) {
+        if (!Object.is((state as Record<string, unknown>)[k], (p as Record<string, unknown>)[k])) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return;
       state = { ...state, ...p };
       for (const l of listeners) l();
     },

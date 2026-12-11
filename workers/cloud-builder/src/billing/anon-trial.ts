@@ -12,6 +12,7 @@ import {
   ANON_TRIAL_SPEND_ALERT_USD,
   ANON_TRIAL_SUBJECT_PREFIX,
   anonTrialJti,
+  isAnonTrialMachine,
   type AnonTrialRefusal,
   type AnonTrialRefusalBody,
 } from "@stella/contracts/anon-trial";
@@ -39,8 +40,10 @@ const USAGE_KEEP_MS = 60 * DAY_MS;
 const ALERT_MAX_ATTEMPTS = 8;
 const EMAIL_SHAPE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 
+/** A computer's trial; `device_key_hash` is its trial key, the device key that started it. */
 type TrialRow = {
   device_key_hash: string;
+  machine_hash: string | null;
   started_at: number;
   expires_at: number;
   spent_micro_cents: number;
@@ -65,7 +68,7 @@ export const anonTrialEnabled = (env: Cloudflare.Env): boolean => {
   return value !== "off" && value !== "0" && value !== "false" && !ownerModeEnabled(env) && Boolean(env.DB);
 };
 
-const alertInbox = (env: Cloudflare.Env): string | null => {
+export const alertInbox = (env: Cloudflare.Env): string | null => {
   const value = envValue(env, "STELLA_ALERTS_TO") ?? envValue(env, "STELLA_FEEDBACK_TO");
   return value && EMAIL_SHAPE.test(value) ? value : null;
 };
@@ -86,7 +89,7 @@ const refuse = (reason: AnonTrialRefusal): Response => {
 const badRequest = (code: "bad_request" | "dpop_invalid"): Response =>
   json(400, { error: { code, message: code === "dpop_invalid" ? "The device key proof is invalid." : "Bad request." } });
 
-const hashIp = async (env: Cloudflare.Env, ip: string): Promise<string> => {
+const keyedHash = async (env: Cloudflare.Env, value: string): Promise<string> => {
   const secret = envValue(env, "BETTER_AUTH_SECRET") ?? "stella-anon-trial";
   const key = await crypto.subtle.importKey(
     "raw",
@@ -95,17 +98,26 @@ const hashIp = async (env: Cloudflare.Env, ip: string): Promise<string> => {
     false,
     ["sign"],
   );
-  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`anon-trial-ip:${rateKeyForIp(ip)}`));
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return Array.from(new Uint8Array(mac).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+const hashIp = async (env: Cloudflare.Env, ip: string): Promise<string> =>
+  await keyedHash(env, `anon-trial-ip:${rateKeyForIp(ip)}`);
+
+/** The trial a device key spends from: its own, or its computer's when it joined one. */
 const readTrial = async (db: D1Database, deviceKeyHash: string): Promise<TrialRow | null> =>
   await db
     .prepare(
-      "SELECT device_key_hash, started_at, expires_at, spent_micro_cents, requests FROM anon_trials WHERE device_key_hash = ?",
+      `SELECT device_key_hash, machine_hash, started_at, expires_at, spent_micro_cents, requests FROM anon_trials
+       WHERE device_key_hash = COALESCE((SELECT trial_key FROM anon_trial_devices WHERE device_key_hash = ?1), ?1)`,
     )
     .bind(deviceKeyHash)
     .first<TrialRow>();
+
+/** New device keys (trials and joins) one network may add in a day; ?1 is its ip hash, ?2 the day's start. */
+const NETWORK_ADMITS = `(SELECT COUNT(*) FROM anon_trials WHERE ip_hash = ?1 AND started_at > ?2)
+  + (SELECT COUNT(*) FROM anon_trial_devices WHERE ip_hash = ?1 AND created_at > ?2) < ?3`;
 
 const finished = (row: TrialRow, now: number): boolean =>
   row.expires_at <= now ||
@@ -114,37 +126,80 @@ const finished = (row: TrialRow, now: number): boolean =>
 const startTrial = async (
   env: Cloudflare.Env,
   db: D1Database,
-  args: { deviceKeyHash: string; request: Request; now: number },
+  args: { deviceKeyHash: string; machineHash: string | null; request: Request; now: number },
 ): Promise<TrialRow | AnonTrialRefusal> => {
   const networkClass = await classifyNetwork(args.request, env.ASN_POLICY);
   if (networkClass === "hosting") return "unavailable";
   const ipHash = await hashIp(env, clientIp(args.request));
-  // The per-network count and the insert are one statement, so parallel starts
-  // from one address (device keys cost nothing to make) can't all pass the
-  // count before any of them is inserted.
+  // Each statement checks the network's count and the computer's trial as it
+  // inserts, so parallel starts (device keys cost nothing to make) can't all
+  // pass the count, and two installs of one computer can't both start a trial.
   const inserted = await db
     .prepare(
-      `INSERT INTO anon_trials (device_key_hash, started_at, expires_at, ip_hash, network_class)
-       SELECT ?, ?, ?, ?, ?
-       WHERE (SELECT COUNT(*) FROM anon_trials WHERE ip_hash = ? AND started_at > ?) < ?
-       ON CONFLICT(device_key_hash) DO NOTHING`,
+      `INSERT INTO anon_trials (device_key_hash, started_at, expires_at, ip_hash, network_class, machine_hash)
+       SELECT ?4, ?5, ?6, ?1, ?7, ?8
+       WHERE ${NETWORK_ADMITS}
+         AND NOT EXISTS (SELECT 1 FROM anon_trial_devices WHERE device_key_hash = ?4)
+         AND (?8 IS NULL OR NOT EXISTS (SELECT 1 FROM anon_trials WHERE machine_hash = ?8))
+       ON CONFLICT DO NOTHING`,
     )
     .bind(
-      args.deviceKeyHash,
-      args.now,
-      args.now + ANON_TRIAL_LIFETIME_MS,
-      ipHash,
-      networkClass,
       ipHash,
       args.now - DAY_MS,
       ANON_TRIAL_NEW_PER_IP_PER_DAY,
+      args.deviceKeyHash,
+      args.now,
+      args.now + ANON_TRIAL_LIFETIME_MS,
+      networkClass,
+      args.machineHash,
     )
     .run();
   if (inserted.meta.changes > 0) {
     await db.prepare("UPDATE anon_trial_totals SET trials = trials + 1 WHERE id = 1").run();
     console.log(JSON.stringify({ event: "anon_trial_started", networkClass }));
+  } else if (args.machineHash) {
+    // A reinstall (a new device key) joins its computer's trial and spends
+    // from it, instead of starting another allowance.
+    const joined = await db
+      .prepare(
+        `INSERT INTO anon_trial_devices (device_key_hash, trial_key, ip_hash, created_at)
+         SELECT ?4, t.device_key_hash, ?1, ?5 FROM anon_trials t
+         WHERE t.machine_hash = ?6 AND t.device_key_hash <> ?4 AND ${NETWORK_ADMITS}
+           AND NOT EXISTS (SELECT 1 FROM anon_trials WHERE device_key_hash = ?4)
+         ON CONFLICT(device_key_hash) DO NOTHING`,
+      )
+      .bind(ipHash, args.now - DAY_MS, ANON_TRIAL_NEW_PER_IP_PER_DAY, args.deviceKeyHash, args.now, args.machineHash)
+      .run();
+    if (joined.meta.changes > 0) console.log(JSON.stringify({ event: "anon_trial_joined", networkClass }));
   }
   return (await readTrial(db, args.deviceKeyHash)) ?? "unavailable";
+};
+
+/**
+ * The trial for a device key: the one it spends from, else a new one (or its
+ * computer's, on a reinstall). A trial started before its desktop sent a
+ * machine id takes on the computer's id, so a later reinstall joins it.
+ */
+const trialFor = async (
+  env: Cloudflare.Env,
+  db: D1Database,
+  args: { deviceKeyHash: string; machine: unknown; request: Request; now: number },
+): Promise<TrialRow | AnonTrialRefusal> => {
+  const machineHash = isAnonTrialMachine(args.machine)
+    ? await keyedHash(env, `anon-trial-machine:${args.machine}`)
+    : null;
+  const existing = await readTrial(db, args.deviceKeyHash);
+  if (!existing) return await startTrial(env, db, { ...args, machineHash });
+  if (machineHash && existing.machine_hash === null && existing.device_key_hash === args.deviceKeyHash) {
+    await db
+      .prepare(
+        `UPDATE anon_trials SET machine_hash = ?1 WHERE device_key_hash = ?2 AND machine_hash IS NULL
+           AND NOT EXISTS (SELECT 1 FROM anon_trials WHERE machine_hash = ?1)`,
+      )
+      .bind(machineHash, args.deviceKeyHash)
+      .run();
+  }
+  return existing;
 };
 
 const readBody = async (request: Request): Promise<Record<string, unknown> | null> => {
@@ -176,9 +231,11 @@ const parseProof = (value: unknown): GatewayDeviceKeyProof | null => {
 
 /**
  * `POST /api/stella/trial/capability`: a gateway session capability for a
- * signed-out device. Every exchange for one trial names the same jti, so the
- * gateway's ledger for it carries spend and requests across exchanges; when
- * that ledger lapses, the next one starts from what usage reported here.
+ * signed-out device. Every exchange for one trial, from any of its computer's
+ * device keys, names the trial's subject and jti, so the gateway keeps one
+ * ledger for it across exchanges and installs; the device key only binds the
+ * capability to its holder. When that ledger lapses, the next one starts from
+ * what usage reported here.
  */
 export async function handleAnonTrialCapabilityRoute(
   request: Request,
@@ -203,8 +260,7 @@ export async function handleAnonTrialCapabilityRoute(
 
   const db = env.DB;
   try {
-    const existing = await readTrial(db, verified.deviceKeyHash);
-    const trial = existing ?? (await startTrial(env, db, { deviceKeyHash: verified.deviceKeyHash, request, now }));
+    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
     if (finished(trial, now)) return refuse("finished");
 
@@ -212,8 +268,8 @@ export async function handleAnonTrialCapabilityRoute(
     const signed = await signCapability(
       {
         iss: GATEWAY_CAPABILITY_ISSUERS.cloudBuilder,
-        sub: `${ANON_TRIAL_SUBJECT_PREFIX}${verified.deviceKeyHash}`,
-        jti: anonTrialJti(verified.deviceKeyHash, trial.started_at),
+        sub: `${ANON_TRIAL_SUBJECT_PREFIX}${trial.device_key_hash}`,
+        jti: anonTrialJti(trial.device_key_hash, trial.started_at),
         gen: "trial",
         dpk: verified.deviceKeyHash,
         kind: "session",
@@ -248,7 +304,8 @@ export async function handleAnonTrialCapabilityRoute(
  * from its trial allowance like its chats. The search is charged here, while
  * the gateway's ledger for the trial only learns of it on its next ledger, so
  * a trial can spend up to its searches over the allowance on models; searches
- * themselves stop at the allowance.
+ * themselves stop at the allowance, each holding its most it can cost from the
+ * trial while it runs.
  */
 export async function handleAnonTrialSearchRoute(
   request: Request,
@@ -275,24 +332,43 @@ export async function handleAnonTrialSearchRoute(
 
   const db = env.DB;
   try {
-    const existing = await readTrial(db, verified.deviceKeyHash);
-    const trial = existing ?? (await startTrial(env, db, { deviceKeyHash: verified.deviceKeyHash, request, now }));
+    const trial = await trialFor(env, db, { deviceKeyHash: verified.deviceKeyHash, machine: body.machine, request, now });
     if (typeof trial === "string") return refuse(trial);
-    if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < webSearchMaxCostMicroCents(env)) {
+    const maxCost = webSearchMaxCostMicroCents(env);
+    if (finished(trial, now) || BUDGET_MICRO_CENTS - trial.spent_micro_cents < maxCost) {
       return refuse("finished");
     }
+    const trialKey = trial.device_key_hash;
     const recent = await db
       .prepare("SELECT COUNT(*) AS n FROM anon_trial_usage WHERE device_key_hash = ? AND model = ? AND created_at > ?")
-      .bind(verified.deviceKeyHash, SEARCH_MODEL, now - 60_000)
+      .bind(trialKey, SEARCH_MODEL, now - 60_000)
       .first<{ n: number }>();
     if ((recent?.n ?? 0) >= ANON_TRIAL_SEARCHES_PER_MINUTE) {
       return json(429, { error: { code: "rate_limited", message: "Too many web searches. Wait a moment and try again." } });
     }
-    const outcome = await searchWeb(env, {
-      query,
-      ...(category ? { category } : {}),
-      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
-    });
+    const held = await db
+      .prepare(
+        `UPDATE anon_trials SET spent_micro_cents = spent_micro_cents + ?1, last_used_at = ?2
+         WHERE device_key_hash = ?3 AND expires_at > ?2 AND ?4 - spent_micro_cents >= ?1
+         RETURNING spent_micro_cents`,
+      )
+      .bind(maxCost, now, trialKey, BUDGET_MICRO_CENTS)
+      .first<{ spent_micro_cents: number }>();
+    if (!held) return refuse("finished");
+    let outcome: Awaited<ReturnType<typeof searchWeb>>;
+    try {
+      outcome = await searchWeb(env, {
+        query,
+        ...(category ? { category } : {}),
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      });
+    } catch (error) {
+      await db
+        .prepare("UPDATE anon_trials SET spent_micro_cents = MAX(0, spent_micro_cents - ?) WHERE device_key_hash = ?")
+        .bind(maxCost, trialKey)
+        .run();
+      throw error;
+    }
     const charged = microCents(outcome.costMicroCents);
     const at = Date.now();
     await db.batch([
@@ -301,10 +377,12 @@ export async function handleAnonTrialSearchRoute(
           `INSERT INTO anon_trial_usage (id, device_key_hash, charged_micro_cents, provider_cost_micro_cents, model, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
         )
-        .bind(`search:${crypto.randomUUID()}`, verified.deviceKeyHash, charged, charged, SEARCH_MODEL, at),
+        .bind(`search:${crypto.randomUUID()}`, trialKey, charged, charged, SEARCH_MODEL, at),
       db
-        .prepare("UPDATE anon_trials SET spent_micro_cents = spent_micro_cents + ?, last_used_at = ? WHERE device_key_hash = ?")
-        .bind(charged, at, verified.deviceKeyHash),
+        .prepare(
+          "UPDATE anon_trials SET spent_micro_cents = MAX(0, spent_micro_cents - ? + ?), last_used_at = ? WHERE device_key_hash = ?",
+        )
+        .bind(maxCost, charged, at, trialKey),
       db
         .prepare("UPDATE anon_trial_totals SET provider_cost_micro_cents = provider_cost_micro_cents + ? WHERE id = 1")
         .bind(charged),
@@ -390,7 +468,7 @@ export const ingestAnonTrialUsage = async (
   if (!db) throw new Error("The DB binding is missing.");
   const now = Date.now();
   for (const event of events) {
-    const deviceKeyHash = event.ownerId.slice(ANON_TRIAL_SUBJECT_PREFIX.length);
+    const trialKey = event.ownerId.slice(ANON_TRIAL_SUBJECT_PREFIX.length);
     const charged = event.billable ? microCents(event.chargedMicroCents) : 0;
     const providerCost = event.billable
       ? microCents(event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents)
@@ -402,13 +480,13 @@ export const ingestAnonTrialUsage = async (
           `INSERT INTO anon_trial_usage (id, device_key_hash, charged_micro_cents, provider_cost_micro_cents, model, created_at)
            VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
         )
-        .bind(usageId(event), deviceKeyHash, charged, providerCost, event.resolvedModel || event.requestedModel, now),
+        .bind(usageId(event), trialKey, charged, providerCost, event.resolvedModel || event.requestedModel, now),
       db
         .prepare(
           `UPDATE anon_trials SET spent_micro_cents = spent_micro_cents + ?, requests = requests + ?, last_used_at = ?
            WHERE device_key_hash = ? AND changes() > 0`,
         )
-        .bind(charged, counted, now, deviceKeyHash),
+        .bind(charged, counted, now, trialKey),
       db
         .prepare(
           "UPDATE anon_trial_totals SET provider_cost_micro_cents = provider_cost_micro_cents + ? WHERE id = 1 AND changes() > 0",

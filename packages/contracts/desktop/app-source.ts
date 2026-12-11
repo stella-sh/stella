@@ -19,15 +19,11 @@ export type AppSourceWaiting =
       draft?: string;
       agentId?: string;
       conflicts?: AppSourceConflicts;
-    }
-  | {
-      kind: "other-computer";
-      key: string;
-      adding: boolean;
-      device: string;
-      summary: string;
-      draft?: string;
-      agentId?: string;
+      /**
+       * Stella is merging this version in by itself (an automatic update whose changes clash with this computer's):
+       * nothing is shown for it until the merge is done and it is ready to go in.
+       */
+      byItself?: true;
     }
   | {
       kind: "draft";
@@ -42,6 +38,8 @@ export type AppSourceWaiting =
       restart: boolean;
       interfaceOnly: boolean;
       problem?: string;
+      /** Made for an Undo the user asked for: it goes in only when they press Update, never by itself. */
+      userApplies?: boolean;
     };
 
 export type AppSourceDraftOffer = Extract<AppSourceWaiting, { kind: "draft" }>;
@@ -49,6 +47,9 @@ export type AppSourceDraftOffer = Extract<AppSourceWaiting, { kind: "draft" }>;
 export const isUpdateDraft = (name: string) => /^update-[0-9a-f]{12}$/.test(name);
 
 export const isRemoteMergeDraft = (name: string) => /^merge-[0-9a-f]{12}$/.test(name);
+
+/** The draft an Undo task makes when the change can't be taken out mechanically (`undo-<sha12>` of the change). */
+export const isUndoDraft = (name: string) => /^undo-[0-9a-f]{12}$/.test(name);
 
 export const isStellaDraft = (name: string) =>
   isUpdateDraft(name) || isRemoteMergeDraft(name);
@@ -65,6 +66,8 @@ export type AppSourcePreparing = {
   since: number;
   started: number;
   expectMs: number;
+  /** This preparation merges changes that clash with this computer's. */
+  merge?: true;
 };
 
 /** How far `preparing` is at `now`, 0–1: inside its step, never reaching the step's end. */
@@ -74,6 +77,10 @@ export const preparingProgress = (preparing: AppSourcePreparing, now: number) =>
   return Math.min(1, Math.max(0, preparing.from + (preparing.to - preparing.from) * share));
 };
 
+/**
+ * One account is one Stella on every computer. `remote` is the account's own Stella (the fork every computer
+ * shares) when it holds changes this computer hasn't taken yet: they come in by themselves, never offered.
+ */
 export type AppSourceState = {
   remote: { status: "none" | "ahead" | "diverged"; count: number };
   upstream: {
@@ -88,14 +95,18 @@ export type AppSourceState = {
   developerCheckout: boolean;
   notShared?: "conflict" | "build";
   waiting: AppSourceWaiting[];
+  /** Drafts dismissed here (only a draft can be skipped: versions and the account's changes reach every computer). */
   skipped: AppSourceWaiting[];
   busy: boolean;
+  /** The account's choice (every computer follows it), or this computer's while signed out. */
   autoUpdate: boolean;
   heldForRecording?: boolean;
   heldForReply?: boolean;
   arrived?: {
     sha: string;
     from: string | null;
+    /** A change made on another of the account's computers (its subject), rather than a new version. */
+    change?: string;
     date: number;
     undone: boolean;
     flip: string;
@@ -110,6 +121,7 @@ export type AppSourceFailure =
   | "gone"
   | "would-not-start"
   | "taken-back"
+  | "take-back-incomplete"
   | "unexpected";
 
 export type AppSourceActionResult =

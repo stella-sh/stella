@@ -92,6 +92,13 @@ export class ChatGptError extends Error {
 }
 
 export const CHATGPT_USAGE_LIMIT_CODE = "subscription_sharing_usage_limit_exceeded";
+
+/**
+ * Appended to the error of a turn that ran on a ChatGPT plan (at the end, so
+ * patterns anchored at the start of the provider's text still match), so the
+ * app can name ChatGPT and record where the error came from.
+ */
+export const CHATGPT_PLAN_ERROR_MARK = "[chatgpt/plan]";
 export const CHATGPT_USAGE_UNAVAILABLE_CODE = "subscription_sharing_usage_unavailable";
 
 export const CHATGPT_UNUSABLE_REFRESH_CODES: ReadonlySet<string> = new Set([

@@ -32,13 +32,13 @@ export function AppIcon({ name, size, strokeWidth = 2, fill }: { name: AppIconNa
   );
 }
 
-function Inline({ parts }: { parts: DemoInline[] }) {
+function Inline({ parts, links }: { parts: DemoInline[]; links?: boolean }) {
   return parts.map((part, i) => {
     if (part.bold) return <strong key={i}>{part.text}</strong>;
     if (part.code) return <code key={i}>{part.text}</code>;
     if (part.href)
       return (
-        <a key={i} href={part.href} tabIndex={-1}>
+        <a key={i} href={part.href} tabIndex={links ? undefined : -1}>
           {part.text}
         </a>
       );
@@ -46,19 +46,20 @@ function Inline({ parts }: { parts: DemoInline[] }) {
   });
 }
 
-export function Rich({ text }: { text: string }) {
+/** Markdown as the app's chat draws it. `links`: the links work (a live chat), not a demo's decoration. */
+export function Rich({ text, links }: { text: string; links?: boolean }) {
   return (
     <div className="markdown">
       {parseBlocks(text).map((block, i) =>
         block.kind === "p" ? (
           <p key={i}>
-            <Inline parts={block.parts} />
+            <Inline parts={block.parts} links={links} />
           </p>
         ) : (
           <ul key={i}>
             {block.items.map((item, j) => (
               <li key={j}>
-                <Inline parts={item} />
+                <Inline parts={item} links={links} />
               </li>
             ))}
           </ul>

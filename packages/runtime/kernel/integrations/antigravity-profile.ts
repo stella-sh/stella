@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ANTIGRAVITY_GATED_TOOLS } from "./antigravity-native-tools.js";
+import { bunExecutable } from "../shared/bun-executable.js";
 
 export const ANTIGRAVITY_MCP_SERVER_NAME = "stella";
 export const ANTIGRAVITY_MCP_SOCKET_ENV = "STELLA_AGY_MCP_SOCKET";
@@ -92,7 +93,7 @@ export const createAntigravityProfile = (home: () => string) => {
           {
             mcpServers: {
               [ANTIGRAVITY_MCP_SERVER_NAME]: {
-                command: process.execPath,
+                command: bunExecutable(),
                 args: [bridge],
                 env: bunEnv,
                 timeoutSeconds: -1,
@@ -112,7 +113,7 @@ export const createAntigravityProfile = (home: () => string) => {
               PreToolUse: [
                 {
                   matcher: ANTIGRAVITY_GATED_TOOLS.join("|"),
-                  hooks: [{ type: "command", command: `${quoted(process.execPath)} ${quoted(hook)}`, timeout: 20 }],
+                  hooks: [{ type: "command", command: `${quoted(bunExecutable())} ${quoted(hook)}`, timeout: 20 }],
                 },
               ],
             },

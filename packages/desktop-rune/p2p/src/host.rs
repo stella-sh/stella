@@ -26,6 +26,8 @@ pub async fn accept_loop(inner: Arc<Inner>) {
                 pair_incoming(inner, conn).await;
             } else if conn.alpn() == ALPN {
                 device_incoming(inner, conn).await;
+            } else if conn.alpn() == crate::BULK_ALPN {
+                crate::bulk::incoming(inner, conn).await;
             } else {
                 conn.close(400u32.into(), b"unknown protocol");
             }
@@ -33,17 +35,24 @@ pub async fn accept_loop(inner: Arc<Inner>) {
     }
 }
 
-pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>) -> Result<Value, String> {
+/// A new one-time code, replacing the last. `owner` is the dialog asking (crate::claim_offer): it is
+/// checked again when the code is put in place, after the waits, so a dialog that closed meanwhile
+/// never replaces the code a newer one shows.
+pub async fn create_offer(inner: &Inner, ttl_ms: Option<u64>, owner: Option<u64>) -> Result<Value, String> {
     let ttl = ttl_ms.map(Duration::from_millis).unwrap_or(pairing::DEFAULT_TTL).clamp(Duration::from_secs(30), Duration::from_secs(60 * 60));
-    let _ = tokio::time::timeout(Duration::from_secs(3), inner.endpoint.online()).await;
+    crate::wait_relay_if_enabled(inner).await;
     let (relay, mut addrs) = crate::reachable(inner);
     // A shorter code makes a QR code a phone reads at a glance; the rest arrive with the first hello.
     addrs.truncate(4);
     let secret = pairing::random_secret();
     let expires_at_ms = now_ms() + ttl.as_millis() as u64;
     let code = Code { host: inner.endpoint.id(), secret, relay, addrs }.encode();
-    crate::short::withdraw(inner);
     {
+        let owners = lock(&inner.offer_owner);
+        if !owners.holds(owner) {
+            return Err(crate::OFFER_CLOSED.into());
+        }
+        crate::short::withdraw(inner);
         let mut offers = lock(&inner.offers);
         // One live code at a time: showing a new one withdraws the last.
         offers.clear();
@@ -133,21 +142,31 @@ async fn pair_incoming(inner: Arc<Inner>, conn: Connection) {
     let _ = wire::write(&mut send, &json!({ "ok": true, "name": name, "platform": inner.platform })).await;
     let _ = send.finish();
     (inner.emit)(json!({ "kind": "pairing", "state": "used", "device": device }));
-    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "paired", "device": device }));
     let _ = tokio::time::timeout(Duration::from_secs(5), conn.closed()).await;
 }
 
-/// Trusts a device from now on, named as its pairing request named it.
+/// Trusts a device from now on, named as its pairing request named it. The device has only
+/// redeemed a code so far (`accepted`): it is `paired` once it connects as a paired device, which
+/// it does only after saving this computer (`device_incoming`). Until then nothing says it's connected.
 pub(crate) fn keep_device(inner: &Inner, device_id: &str, hello: &Value) -> Result<Device, String> {
     let text = |k: &str, fallback: &str| hello.get(k).and_then(|x| x.as_str()).map(|x| x.chars().take(80).collect::<String>()).filter(|x| !x.is_empty()).unwrap_or_else(|| fallback.to_owned());
     let device = Device { id: device_id.to_owned(), name: text("name", "Device"), platform: text("platform", "unknown"), paired_at: now_ms(), last_seen_at: Some(now_ms()) };
-    let mut store = lock(&inner.store);
-    store.put_device(device.clone());
-    store.save()?;
+    let rev = {
+        let mut store = lock(&inner.store);
+        store.commit(|peers| {
+            peers.devices.retain(|d| d.id != device.id);
+            peers.devices.push(device.clone());
+        })?;
+        // Before the reply goes out, so the device's first link after it is this enrollment's.
+        lock(&inner.enrolling).insert(device_id.to_owned(), Instant::now());
+        crate::next_rev(inner)
+    };
+    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "accepted", "device": device, "rev": rev }));
     Ok(device)
 }
 
 async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
+    let arrived = Instant::now();
     let device_id = conn.remote_id().to_string();
     if lock(&inner.store).device(&device_id).is_none() {
         (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "rejected", "reason": "not_paired" }));
@@ -165,7 +184,7 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
     let (events, mut queue) = mpsc::unbounded_channel::<Value>();
     // The pairing is checked again and the link goes live under the store's lock, which `revoke`
     // holds while it closes live links: a device revoked during the handshake is never served.
-    let previous = {
+    let (previous, rev, needs_save) = {
         let mut store = lock(&inner.store);
         let Some(mut device) = store.device(&device_id).cloned() else {
             drop(store);
@@ -173,16 +192,29 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
             conn.close(CLOSE_REVOKED.into(), b"unpaired");
             return;
         };
+        let mut changed = false;
         if let Some(name) = hello.get("name").and_then(|n| n.as_str()).filter(|n| !n.is_empty()) {
-            device.name = name.chars().take(80).collect();
+            let trimmed: String = name.chars().take(80).collect();
+            if device.name != trimmed {
+                device.name = trimmed;
+                changed = true;
+            }
         }
-        device.last_seen_at = Some(now_ms());
+        let now = now_ms();
+        if device.last_seen_at.is_none_or(|t| now.saturating_sub(t) >= 60_000) {
+            changed = true;
+        }
+        device.last_seen_at = Some(now);
         store.put_device(device);
-        let _ = store.save();
-        lock(&inner.devices).insert(device_id.clone(), DeviceLink { conn: conn.clone(), events })
+        let mut devices = lock(&inner.devices);
+        let previous = devices.insert(device_id.clone(), DeviceLink { conn: conn.clone(), events });
+        (previous, crate::next_rev(&inner), changed)
     };
     if let Some(previous) = previous {
         previous.conn.close(CLOSE_REPLACED.into(), b"replaced by a newer connection");
+        // The old link's bulk tickets and connections end with it (its teardown no longer can:
+        // the device's entry is the new link's by then).
+        crate::bulk::forget_device(&inner, &device_id);
     }
     let (relay, addrs) = crate::reachable(&inner);
     let name = lock(&inner.name).clone();
@@ -190,8 +222,34 @@ async fn device_incoming(inner: Arc<Inner>, conn: Connection) {
         drop_link(&inner, &device_id, conn.stable_id());
         return;
     }
+    if needs_save {
+        let save_inner = inner.clone();
+        tokio::task::spawn_blocking(move || {
+            let store = lock(&save_inner.store);
+            if save_inner.stopped.load(Ordering::Acquire) {
+                return;
+            }
+            let _ = store.save();
+        });
+    }
     let stable = conn.stable_id();
-    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "connected", "path": path_of(&conn) }));
+    (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "connected", "path": path_of(&conn), "rev": rev }));
+    // A device that just redeemed a code is paired once it is here as a paired device: it saved
+    // this computer first. Only a link that began after that redemption counts.
+    let enrolled = {
+        let mut enrolling = lock(&inner.enrolling);
+        let ours = enrolling.get(&device_id).is_some_and(|at| arrived >= *at);
+        if ours {
+            enrolling.remove(&device_id);
+        }
+        ours
+    };
+    if enrolled {
+        let device = lock(&inner.store).device(&device_id).cloned();
+        if let Some(device) = device {
+            (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "paired", "device": device, "rev": crate::next_rev(&inner) }));
+        }
+    }
 
     let writer = tokio::spawn(async move {
         while let Some(event) = queue.recv().await {
@@ -219,8 +277,10 @@ fn drop_link(inner: &Inner, device_id: &str, stable: usize) {
     let mut devices = lock(&inner.devices);
     if devices.get(device_id).is_some_and(|l| l.conn.stable_id() == stable) {
         devices.remove(device_id);
+        let rev = crate::next_rev(inner);
         drop(devices);
-        (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "disconnected" }));
+        crate::bulk::forget_device(inner, device_id);
+        (inner.emit)(json!({ "kind": "device", "id": device_id, "state": "disconnected", "rev": rev }));
     }
 }
 
@@ -259,23 +319,28 @@ async fn answer(inner: Arc<Inner>, device_id: String, stable: usize, mut send: S
     }
 }
 
+/// Unpairs a device: true once it is gone from `peers.json`, false when it wasn't paired. The list
+/// without it is written first and only then goes live, so a failed write is an error with the
+/// device still paired in memory and on disk alike, and trying again writes it again.
 pub fn revoke(inner: &Inner, id: &str) -> Result<Value, String> {
-    let removed = {
+    let rev = {
         let mut store = lock(&inner.store);
-        let before = store.peers.devices.len();
-        store.peers.devices.retain(|d| d.id != id);
-        let removed = store.peers.devices.len() < before;
-        let saved = if removed { store.save() } else { Ok(()) };
-        if let Some(link) = lock(&inner.devices).remove(id) {
-            link.conn.close(CLOSE_REVOKED.into(), b"unpaired");
+        if store.device(id).is_none() {
+            None
+        } else {
+            store.commit(|peers| peers.devices.retain(|d| d.id != id))?;
+            lock(&inner.enrolling).remove(id);
+            if let Some(link) = lock(&inner.devices).remove(id) {
+                link.conn.close(CLOSE_REVOKED.into(), b"unpaired");
+            }
+            Some(crate::next_rev(inner))
         }
-        saved?;
-        removed
     };
-    if removed {
-        (inner.emit)(json!({ "kind": "device", "id": id, "state": "revoked" }));
+    crate::bulk::forget_device(inner, id);
+    if let Some(rev) = rev {
+        (inner.emit)(json!({ "kind": "device", "id": id, "state": "revoked", "rev": rev }));
     }
-    Ok(json!(removed))
+    Ok(json!(rev.is_some()))
 }
 
 /// Queues `body` for one connected device, or every one; the number it reached.
@@ -284,15 +349,30 @@ pub fn emit(inner: &Inner, id: Option<&str>, body: Value) -> usize {
     let frame = json!({ "t": "event", "body": body });
     match id {
         Some(id) => devices.get(id).map_or(0, |l| usize::from(l.events.send(frame).is_ok())),
-        None => devices.values().filter(|l| l.events.send(frame.clone()).is_ok()).count(),
+        None => {
+            let mut iter = devices.values();
+            if devices.len() == 1 {
+                iter.next().map_or(0, |l| usize::from(l.events.send(frame).is_ok()))
+            } else {
+                iter.filter(|l| l.events.send(frame.clone()).is_ok()).count()
+            }
+        }
+    }
+}
+
+pub fn path_is_relay(conn: &Connection) -> Option<bool> {
+    let paths = conn.paths();
+    paths.iter().find(|p| p.is_selected()).map(|p| p.is_relay())
+}
+
+pub fn path_value(is_relay: Option<bool>) -> Value {
+    match is_relay {
+        Some(true) => json!({ "kind": "relay" }),
+        Some(false) => json!({ "kind": "direct" }),
+        None => Value::Null,
     }
 }
 
 pub fn path_of(conn: &Connection) -> Value {
-    let paths = conn.paths();
-    let selected = paths.iter().find(|p| p.is_selected());
-    match selected {
-        Some(p) => json!({ "kind": if p.is_relay() { "relay" } else { "direct" } }),
-        None => Value::Null,
-    }
+    path_value(path_is_relay(conn))
 }

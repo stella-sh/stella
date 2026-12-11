@@ -3,14 +3,15 @@
 // launchers start this source on Rune. Publish the build first (workflow "Publish Rune Engine"
 // with publish on), then:
 //   node scripts/pin-rune-engine.mjs [--version <v>] [--base <url>] [--manifest <file>] [--no-verify]
-// --version defaults to the git tree of packages/desktop-rune/engine at HEAD (the version CI
-// publishes). Every asset is downloaded and checked against the manifest's sha256 unless
+// --version defaults to HEAD's engine key (scripts/engine-version.mjs: packages/desktop-rune/engine
+// plus ../p2p; the version CI publishes). Every asset is downloaded and checked against the manifest's sha256 unless
 // --no-verify. --manifest pins a local manifest (for a self-test against a local server).
 
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { engineKeyOf } from "./lib/release-approval.mjs";
 
 const PLATFORMS = ["linux-x64", "linux-arm64", "darwin-arm64", "darwin-x64", "win-x64", "win-arm64"];
 const root = path.resolve(import.meta.dirname, "..");
@@ -24,7 +25,7 @@ const option = (name) => {
 const base = (option("--base") ?? `${process.env.STELLA_RELEASES_URL || "https://dl.stella.sh"}/runtimes/stella-engine`).replace(/\/+$/, "");
 const version =
   option("--version") ??
-  execFileSync("git", ["rev-parse", "HEAD:packages/desktop-rune/engine"], { cwd: root, encoding: "utf8" }).trim().slice(0, 12);
+  (engineKeyOf(root, "HEAD") ?? "").slice(0, 12);
 const verify = !args.includes("--no-verify");
 
 const fail = (message) => {

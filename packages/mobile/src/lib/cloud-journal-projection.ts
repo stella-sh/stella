@@ -1,16 +1,10 @@
 import { VIEW_TOOL, viewFromToolEvent } from "@stella/views/conversation";
 import { VIEW_FILE_RE, viewFileName, viewTitle } from "@stella/views/paths";
 import { viewResultHasProblems } from "@stella/views/history";
-import { parseViewCard, viewCardQuiet, VIEW_RESTORE_AUTHOR, type ViewCard } from "@stella/contracts/view-card";
+import { viewCardQuiet, VIEW_RESTORE_AUTHOR, type ViewCard } from "@stella/contracts/view-card";
 import { reminderMarkOf } from "@stella/contracts/reminders";
-import { WELCOME_CARD_TYPE, WELCOME_TEXT, welcomeMarkOf } from "@stella/contracts/welcome-message";
-import { SCHEDULE_NOTICE_CARD_TYPE } from "@stella/contracts/schedule-notice";
-import { EMAIL_CARD_TYPE } from "@stella/contracts/email-card";
-import {
-  parseSafeguardCard,
-  safeguardCardLabel,
-  withoutSafeguardRemoved,
-} from "@stella/contracts/safeguard-block";
+import { WELCOME_TEXT, welcomeMarkOf } from "@stella/contracts/welcome-message";
+import { withoutSafeguardRemoved } from "@stella/contracts/safeguard-block";
 import { parseAskUserToolResult, type UserAskRecord } from "@stella/contracts/user-ask-deck";
 import { projectMobileLifecycle, type ProjectedTurn } from "./mobile-reply-context";
 import {
@@ -18,20 +12,24 @@ import {
   type JournalIndex,
   type JournalTurn,
   type JournalView,
-} from "./journal-index";
+} from "@stella/contracts/journal-index";
+import {
+  journalLeadingTurnCut,
+  journalToolCalls,
+  projectJournal,
+  type JournalRowRef,
+  type JournalToolCall,
+  type JournalTurnRows,
+} from "@stella/contracts/journal-projection";
 import { cloudFileArtifact } from "./cloud-file-payload";
 import type { ChatArtifact, ChatMessage, ChatViewRef } from "../types";
-import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import type { ReplyRef } from "@stella/contracts/reply-refs";
 import {
   journalMessageTimestamp as timestampOf,
-  journalRecordReactions,
-  journalTerminalNotice,
-  resolveJournalReplyRefs,
   storedJournalReplyRefs,
 } from "@stella/contracts/conversation-journal-projection";
 import { isMapRouteArtifact } from "@stella/contracts/map-artifact";
-import { withCodeShownCalls } from "@stella/contracts/code-nested-tools";
-import { isPiAgentText, isPiAskFirstText, piEntryOf } from "@stella/contracts/pi-chat";
+import { piEntryOf } from "@stella/contracts/pi-chat";
 import type { ToolStep } from "./tool-activity";
 import {
   type JournalMessageRecord,
@@ -39,10 +37,7 @@ import {
 } from "@stella/contracts/conversation-protocol";
 import type { LiveTurn } from "./cloud-conversation-store";
 import { chatAttachmentDisplayName } from "@stella/contracts/chat-attachments";
-import {
-  journalUserMessage,
-  type JournalUserMessage,
-} from "@stella/contracts/journal-user-message";
+import type { JournalUserMessage } from "@stella/contracts/journal-user-message";
 import {
   keepRepliesBelowQueuedRows,
   placeUnrecordedRows,
@@ -95,31 +90,17 @@ const userPresentation = (message: JournalUserMessage) => {
   };
 };
 
-const toolCalls = (
-  record: JournalMessageRecord,
-): { id: string; name: string; args?: Record<string, string> }[] => {
-  if (!Array.isArray(record.payload.content)) return [];
-  return record.payload.content.flatMap((value, index) => {
-    const block = asRecord(value);
-    if (!block || block.type !== "toolCall") return [];
-    const name = typeof block.name === "string" ? block.name : "tool";
-    const id =
-      typeof block.id === "string" && block.id
-        ? block.id
-        : `cloud:${record.turnId}:tool:${record.seq}:${index}`;
-    const rawArgs = asRecord(block.arguments);
-    const args = rawArgs
-      ? Object.fromEntries(
-          Object.entries(rawArgs).flatMap(([key, raw]) =>
-            typeof raw === "string" ? [[key, raw]] : [],
-          ),
-        )
-      : undefined;
-    return [
-      { id, name, ...(args && Object.keys(args).length ? { args } : {}) },
-    ];
-  });
+type ToolCall = { id: string; name: string; args?: Record<string, string> };
+
+/** A call with the arguments the chat shows: the text ones. */
+const stringArgs = (call: JournalToolCall): ToolCall => {
+  const args = call.args
+    ? Object.fromEntries(Object.entries(call.args).flatMap(([key, raw]) => (typeof raw === "string" ? [[key, raw]] : [])))
+    : undefined;
+  return { id: call.id, name: call.name, ...(args && Object.keys(args).length ? { args } : {}) };
 };
+
+const toolCalls = (record: JournalMessageRecord): ToolCall[] => journalToolCalls(record).map(stringArgs);
 
 /** Who made a task's view card: the task, or the user's restore. */
 const cardAuthor = (card: ViewCard): NonNullable<ChatViewRef["by"]> =>
@@ -187,6 +168,7 @@ const stringList = (value: unknown): string[] =>
 
 const generatedImageArtifacts = (args: {
   record: JournalMessageRecord;
+  calls: readonly ToolCall[];
   conversationId: string;
   toolResults: ReadonlyMap<
     string,
@@ -196,7 +178,7 @@ const generatedImageArtifacts = (args: {
   createdAt: number;
 }): ChatArtifact[] => {
   const artifacts: ChatArtifact[] = [];
-  for (const call of toolCalls(args.record)) {
+  for (const call of args.calls) {
     if (call.name.split("__").at(-1) !== "image_gen") continue;
     const result = args.toolResults.get(call.id);
     const details =
@@ -249,6 +231,7 @@ const MAX_MAP_CARDS_PER_TURN = 3;
 
 const mapRouteArtifacts = (args: {
   record: JournalMessageRecord;
+  calls: readonly ToolCall[];
   conversationId: string;
   toolResults: ReadonlyMap<
     string,
@@ -257,7 +240,7 @@ const mapRouteArtifacts = (args: {
   createdAt: number;
 }): ChatArtifact[] => {
   const artifacts: ChatArtifact[] = [];
-  for (const call of toolCalls(args.record)) {
+  for (const call of args.calls) {
     if (call.name !== "map" && call.name !== "code") continue;
     const result = args.toolResults.get(call.id);
     if (!result || result.error) continue;
@@ -316,57 +299,39 @@ export const latestDestinationSwitch = (
 };
 
 const projectTurn = (
-  turnId: string,
-  recorded: readonly JournalRecord[],
-  context: {
-    conversationId?: string;
-    recordsBySeq: () => Pick<ReadonlyMap<number, JournalRecord>, "get">;
-    reactions: ReadonlyMap<number, { emoji: string; at: number }>;
-  },
+  { turnId, records: turn, rows }: JournalTurnRows,
+  conversationId: string,
 ): ChatMessage[] => {
-  const turn = withCodeShownCalls(recorded);
-  const { recordsBySeq, reactions } = context;
-  const args = { conversationId: context.conversationId };
   const out: ChatMessage[] = [];
-  const welcomeRecord = turn.find(
-    (record): record is Extract<JournalRecord, { kind: "card" }> =>
-      record.kind === "card" && record.card.type === WELCOME_CARD_TYPE,
-  );
-  if (welcomeRecord && welcomeRecord.card.type === WELCOME_CARD_TYPE) {
+  const welcome = rows.find((row) => row.kind === "welcome");
+  if (welcome) {
     out.push({
-      id: `cloud:${turnId}:welcome:${welcomeRecord.seq}`,
+      id: `cloud:${turnId}:welcome:${welcome.record.seq}`,
       role: "assistant",
       text: WELCOME_TEXT,
-      createdAt: welcomeRecord.createdAtMs,
-      canonicalCreatedAt: welcomeRecord.createdAtMs,
-      sequence: welcomeRecord.seq,
-      welcome: welcomeMarkOf(welcomeRecord.card),
+      createdAt: welcome.record.createdAtMs,
+      canonicalCreatedAt: welcome.record.createdAtMs,
+      sequence: welcome.record.seq,
+      welcome: welcomeMarkOf(welcome.card),
     });
     return out;
   }
-  const reminderRecord = turn.find(
-    (record): record is Extract<JournalRecord, { kind: "card" }> =>
-      record.kind === "card" && record.card.type === "reminder",
-  );
-  if (reminderRecord && reminderRecord.card.type === "reminder") {
-    const card = reminderRecord.card;
+  const reminder = rows.find((row) => row.kind === "reminder");
+  if (reminder) {
     out.push({
-      id: `cloud:${turnId}:reminder:${reminderRecord.seq}`,
+      id: `cloud:${turnId}:reminder:${reminder.record.seq}`,
       role: "assistant",
-      text: card.text,
-      createdAt: reminderRecord.createdAtMs,
-      canonicalCreatedAt: reminderRecord.createdAtMs,
-      sequence: reminderRecord.seq,
-      reminder: reminderMarkOf(card),
+      text: reminder.card.text,
+      createdAt: reminder.record.createdAtMs,
+      canonicalCreatedAt: reminder.record.createdAtMs,
+      sequence: reminder.record.seq,
+      reminder: reminderMarkOf(reminder.card),
     });
     return out;
   }
   // A task's view: its versions feed the view's history, but no row shows it (the chat shows it only
   // where Stella shows it in a reply). A restore is a row of its own, where it happened.
-  const viewCards = turn.flatMap((record) => {
-    const card = record.kind === "card" ? parseViewCard(record.card) : null;
-    return card ? [{ record, card }] : [];
-  });
+  const viewCards = rows.flatMap((row) => (row.kind === "view" ? [row] : []));
   if (viewCards.length > 0) {
     const first = viewCards[0]!.record;
     const byFile = new Map<string, ChatViewRef>();
@@ -399,88 +364,69 @@ const projectTurn = (
     });
     return out;
   }
-  for (const record of turn) {
-    if (record.kind !== "card" || record.card.type !== SCHEDULE_NOTICE_CARD_TYPE) continue;
+  for (const row of rows) {
+    if (row.kind !== "schedule-notice") continue;
     out.push({
-      id: `cloud:${turnId}:schedule-notice:${record.seq}`,
+      id: `cloud:${turnId}:schedule-notice:${row.record.seq}`,
       role: "assistant",
       text: "",
-      createdAt: record.createdAtMs,
-      canonicalCreatedAt: record.createdAtMs,
-      sequence: record.seq,
-      scheduleNotice: record.card,
+      createdAt: row.record.createdAtMs,
+      canonicalCreatedAt: row.record.createdAtMs,
+      sequence: row.record.seq,
+      scheduleNotice: row.card,
     });
   }
-  for (const record of turn) {
-    const safeguard = record.kind === "card" ? parseSafeguardCard(record.card) : null;
-    const label = safeguard ? safeguardCardLabel(safeguard) : null;
-    if (!label) continue;
+  for (const row of rows) {
+    if (row.kind !== "safeguard") continue;
     out.push({
-      id: `cloud:${turnId}:safeguard:${record.seq}`,
+      id: `cloud:${turnId}:safeguard:${row.record.seq}`,
       role: "assistant",
-      text: label,
-      createdAt: record.createdAtMs,
-      canonicalCreatedAt: record.createdAtMs,
-      sequence: record.seq,
+      text: row.label,
+      createdAt: row.record.createdAtMs,
+      canonicalCreatedAt: row.record.createdAtMs,
+      sequence: row.record.seq,
     });
   }
   if (out.length > 0) return out;
   let userMessageId = `cloud:${turnId}:user`;
-  let turnUserRecord: JournalMessageRecord | undefined;
-  let quiet = false;
   let terminal: Extract<JournalRecord, { kind: "turn" }> | undefined;
-  const toolResults = new Map<
-    string,
-    { error: boolean; payload: Record<string, unknown> }
-  >();
   for (const record of turn) {
-    if (record.kind === "turn" && record.phase !== "started") {
-      terminal = record;
-    }
-    if (record.kind === "message" && record.role === "toolResult") {
-      const id =
-        typeof record.payload.toolCallId === "string"
-          ? record.payload.toolCallId
-          : "";
-      if (id) {
-        toolResults.set(id, {
-          error: record.payload.isError === true,
-          payload: record.payload,
-        });
-      }
+    if (record.kind === "turn" && record.phase !== "started") terminal = record;
+  }
+  const toolResults = new Map<string, { error: boolean; payload: Record<string, unknown> }>();
+  for (const row of rows) {
+    if (row.kind !== "result") continue;
+    const id = row.record.payload.toolCallId;
+    if (typeof id === "string" && id) {
+      toolResults.set(id, { error: row.record.payload.isError === true, payload: row.record.payload });
     }
   }
 
-  for (const record of turn) {
-    if (record.kind !== "message") continue;
-    const createdAt = timestampOf(record, turnUserRecord);
-    if (record.role === "user") {
-      turnUserRecord = record;
+  for (const row of rows) {
+    if (row.kind === "user") {
+      const { record } = row;
       userMessageId = projectedMessageId(record);
-      const message = journalUserMessage(record.payload);
-      quiet = isPiAskFirstText(message.text);
-      if (record.hidden || message.blank || isPiAgentText(message.text)) {
-        continue;
-      }
-      const reaction = reactions.get(record.seq);
+      if (!row.shown) continue;
       out.push({
         id: userMessageId,
         canonicalId: `cloud:${turnId}:message:${record.seq}`,
         role: "user",
-        ...userPresentation(message),
-        ...(reaction ? { reaction: reaction.emoji, reactionAt: reaction.at } : {}),
-        createdAt,
+        ...userPresentation(row.message),
+        ...(row.reaction ? { reaction: row.reaction.emoji, reactionAt: row.reaction.at } : {}),
+        createdAt: row.at,
         canonicalCreatedAt: record.createdAtMs,
         sequence: record.seq,
         ...queuedPlaceOf(record.payload),
       });
       continue;
     }
-    if (record.role !== "assistant" || record.hidden || quiet) continue;
+    if (row.kind !== "reply" || row.record.hidden || row.quiet) continue;
+    const { record, at: createdAt } = row;
+    const calls = row.calls.map(stringArgs);
     const spawnedThreadIds: string[] = [];
     const startedThreadIds: string[] = [];
     const spawnedDescriptions: string[] = [];
-    const tools: ToolStep[] = toolCalls(record).flatMap((call) => {
+    const tools: ToolStep[] = calls.flatMap((call) => {
       const result = toolResults.get(call.id);
       if (!result) return [];
       if (call.name === "spawn_agent" || call.name === "send_message") {
@@ -505,36 +451,15 @@ const projectTurn = (
         },
       ];
     });
-    const split = splitMessageReplyRefs(record.payload);
-    const value = split.text;
+    const value = row.text;
     const storedRefs = storedJournalReplyRefs(record.payload);
-    const replyRefs = storedRefs.length
-      ? storedRefs
-      : !value.trim()
-        ? []
-        : resolveJournalReplyRefs({
-          raw: split.refs,
-          recordsBySeq: { get: (seq) => recordsBySeq().get(seq) },
-          turnUserRecord,
-          messageId: projectedMessageId,
-        });
+    const replyRefs = storedRefs.length ? storedRefs : !value.trim() ? [] : row.refs.map(replyRefOf);
     const artifacts = [
-      ...mapRouteArtifacts({
-        record,
-        conversationId: args.conversationId ?? "",
-        toolResults,
-        createdAt,
-      }),
-      ...generatedImageArtifacts({
-        record,
-        conversationId: args.conversationId ?? "",
-        toolResults,
-        terminal,
-        createdAt,
-      }),
+      ...mapRouteArtifacts({ record, calls, conversationId, toolResults, createdAt }),
+      ...generatedImageArtifacts({ record, calls, conversationId, toolResults, terminal, createdAt }),
     ];
     const viewed = viewRefs(record, toolResults, createdAt);
-    const askRecords = toolCalls(record).flatMap((call): UserAskRecord[] => {
+    const askRecords = calls.flatMap((call): UserAskRecord[] => {
       if (call.name !== "ask_user" && call.name !== "request_secure_input") return [];
       const result = toolResults.get(call.id);
       if (!result || result.error) return [];
@@ -583,16 +508,13 @@ const projectTurn = (
       htmlOutputs.set(details.filePath, details);
     }
   }
-  const files = turn.flatMap((record) =>
-    record.kind === "card" && record.card.type === "files"
-      ? record.card.files.filter((file) => htmlOutputs.has(file.path))
-      : [],
+  const files = rows.flatMap((row) =>
+    row.kind === "files" ? row.files.filter((file) => htmlOutputs.has(file.path)) : [],
   );
   const carded = new Set(files.map((file) => file.path));
   const canvases = [...htmlOutputs].filter(([filePath]) => !carded.has(filePath));
   if (files.length || canvases.length) {
     const createdAt = turn.at(-1)?.createdAtMs ?? 0;
-    const conversationId = args.conversationId ?? "";
     const artifacts: ChatArtifact[] = [
       ...files.map((file) => cloudFileArtifact(file, conversationId, createdAt)),
       ...canvases.map(([filePath, details]): ChatArtifact => ({
@@ -631,152 +553,41 @@ const projectTurn = (
     }
   }
 
-  const notice = journalTerminalNotice(turn);
-  if (notice) {
+  const notice = rows.at(-1);
+  if (notice?.kind === "notice") {
     out.push({
-      id: `cloud:${turnId}:notice:${notice.seq}`,
+      id: `cloud:${turnId}:notice:${notice.record.seq}`,
       requestId: userMessageId,
       role: "assistant",
-      text: notice.notice,
-      createdAt: notice.createdAtMs,
-      canonicalCreatedAt: notice.createdAtMs,
-      sequence: notice.seq,
-      ...(notice.phase === "canceled" ? { stopped: true } : {}),
+      text: notice.record.notice,
+      createdAt: notice.record.createdAtMs,
+      canonicalCreatedAt: notice.record.createdAtMs,
+      sequence: notice.record.seq,
+      ...(notice.record.phase === "canceled" ? { stopped: true } : {}),
     });
   }
   return out;
 };
 
-type TurnProjection = ProjectedTurn & {
-  reactionsKey: string;
-  lookups: readonly (readonly [number, JournalRecord | undefined])[];
-};
+const replyRefOf = (ref: JournalRowRef): ReplyRef =>
+  ref.kind === "agent"
+    ? ref
+    : { kind: "message", sequence: ref.sequence, id: projectedMessageId(ref.record), role: ref.role, preview: ref.preview };
 
-const REACTORS: JournalView = {
-  id: "reactors",
-  test: (record) =>
-    record.kind === "message" &&
-    record.role === "assistant" &&
-    !record.hidden &&
-    journalRecordReactions(record).length > 0,
-};
+type TurnProjection = ProjectedTurn & { rows: JournalTurnRows };
 
-type WindowReactions = {
-  bySeq: Map<number, { emoji: string; at: number }>;
-  keyByTurn: Map<string, string>;
-};
+type ProjectionMemo = { projection?: TurnProjection; prior?: { projection?: TurnProjection } };
 
-const NO_REACTIONS: WindowReactions = { bySeq: new Map(), keyByTurn: new Map() };
-
-const reactionsByView = new WeakMap<
-  readonly JournalRecord[],
-  { first: JournalRecord | undefined; reactions: WindowReactions }
->();
-
-const windowReactions = (index: JournalIndex): WindowReactions => {
-  const reactors = index.view(REACTORS);
-  if (!reactors.length) return NO_REACTIONS;
-  const cached = reactionsByView.get(reactors);
-  if (cached && cached.first === index.records[0]) return cached.reactions;
-  const reactions = collectWindowReactions(index, reactors);
-  reactionsByView.set(reactors, { first: index.records[0], reactions });
-  return reactions;
-};
-
-const collectWindowReactions = (
-  index: JournalIndex,
-  reactors: readonly JournalRecord[],
-): WindowReactions => {
-  const bySeq = new Map<number, { emoji: string; at: number }>();
-  for (const record of reactors) {
-    if (record.kind !== "message") continue;
-    for (const reaction of journalRecordReactions(record)) {
-      const target = index.recordAt(reaction.sequence);
-      if (
-        !target ||
-        target.kind !== "message" ||
-        target.role !== "user" ||
-        target.hidden ||
-        target.seq >= record.seq
-      ) {
-        continue;
-      }
-      bySeq.set(reaction.sequence, {
-        emoji: reaction.emoji,
-        at: timestampOf(record),
-      });
-    }
-  }
-  const keyByTurn = new Map<string, string>();
-  for (const seq of [...bySeq.keys()].sort((a, b) => a - b)) {
-    const reaction = bySeq.get(seq)!;
-    const turnId = index.recordAt(seq)!.turnId;
-    keyByTurn.set(
-      turnId,
-      `${keyByTurn.get(turnId) ?? ""}${seq}:${reaction.emoji}:${reaction.at};`,
-    );
-  }
-  return { bySeq, keyByTurn };
-};
-
-const leadingTurnLacksPrompt = (turn: JournalTurn): boolean =>
-  !turn.records.some(
-    (record) =>
-      (record.kind === "message" && record.role === "user") ||
-      (record.kind === "card" &&
-        (record.card.type === "reminder" ||
-          record.card.type === WELCOME_CARD_TYPE ||
-          record.card.type === SCHEDULE_NOTICE_CARD_TYPE ||
-          record.card.type === EMAIL_CARD_TYPE)),
-  );
-
-const cutLeadingTurn = (
-  index: JournalIndex,
-  hasOlder: boolean,
-): JournalTurn | undefined => {
-  const first = index.records[0];
-  const turn = hasOlder && first ? index.turn(first.turnId) : undefined;
-  return turn && leadingTurnLacksPrompt(turn) ? turn : undefined;
-};
-
-const projectionOf = (
-  turn: JournalTurn,
-  index: JournalIndex,
-  conversationId: string | undefined,
-  reactions: WindowReactions,
-): TurnProjection => {
-  const reactionsKey = reactions.keyByTurn.get(turn.turnId) ?? "";
-  const cached = turn.memo.projection as TurnProjection | undefined;
-  if (
-    cached &&
-    cached.reactionsKey === reactionsKey &&
-    cached.lookups.every(([seq, record]) => index.recordAt(seq) === record)
-  ) {
-    return cached;
-  }
-  const lookups: (readonly [number, JournalRecord | undefined])[] = [];
-  const tracked = {
-    get: (seq: number) => {
-      const record = index.recordAt(seq);
-      lookups.push([seq, record]);
-      return record;
-    },
-  };
-  const messages = projectTurn(turn.turnId, turn.records, {
-    conversationId,
-    recordsBySeq: () => tracked,
-    reactions: reactions.bySeq,
-  });
-  const memo = turn.memo as {
-    projection?: TurnProjection;
-    prior?: { projection?: TurnProjection };
-  };
+const projectionOf = (rows: JournalTurnRows, conversationId: string): TurnProjection => {
+  const memo = rows.turn.memo as ProjectionMemo;
+  const cached = memo.projection;
+  if (cached?.rows === rows) return cached;
+  const messages = projectTurn(rows, conversationId);
   const before = (cached ?? memo.prior?.projection)?.messages;
   delete memo.prior;
   const projection: TurnProjection = {
-    turnId: turn.turnId,
-    reactionsKey,
-    lookups,
+    turnId: rows.turnId,
+    rows,
     messages: before ? shareUnchanged(before, messages) : messages,
   };
   memo.projection = projection;
@@ -797,27 +608,17 @@ export const projectCloudConversationMessages = (args: {
   records: readonly JournalRecord[];
   hasOlder?: boolean;
 }): ChatMessage[] => {
+  const conversationId = args.conversationId ?? "";
   const shown = withoutSafeguardRemoved(args.records);
-  const index = journalIndex(
-    shown === args.records ? (args.conversationId ?? "") : `${args.conversationId ?? ""}:shown`,
-    shown,
-  );
-  const reactions = windowReactions(index);
-  const dropped = cutLeadingTurn(index, args.hasOlder === true);
-  const displayed = dropped
-    ? index.turns.filter((turn) => turn !== dropped)
-    : index.turns;
-  const turns: ProjectedTurn[] = displayed.map((turn) =>
-    projectionOf(turn, index, args.conversationId, reactions));
-  const messages = projectMobileLifecycle(turns, index, args.conversationId ?? "", (turnId) => {
+  const index = journalIndex(shown === args.records ? conversationId : `${conversationId}:shown`, shown);
+  const hasOlder = args.hasOlder === true;
+  const turns = projectJournal(index, { hasOlder }).map((rows) => projectionOf(rows, conversationId));
+  const cut = journalLeadingTurnCut(index, hasOlder);
+  return projectMobileLifecycle(turns, index, conversationId, (turnId) => {
     const turn = index.turn(turnId);
-    return turn && turn !== dropped
-      ? (turn.memo as { projection?: TurnProjection }).projection
-      : undefined;
+    return turn && turn !== cut ? (turn.memo as ProjectionMemo).projection : undefined;
   });
-  return messages;
 };
-
 type TurnPhases = { last?: string; firstAt: number; failed: boolean };
 
 const turnPhases = (turn: JournalTurn): TurnPhases => {

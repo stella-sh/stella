@@ -2,6 +2,7 @@
 // with text and images laid over as Rune elements. Pointer input comes back in canvas points.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isCompactCanvasCommands } from "@stella/views/canvas";
+import { isContainedSource } from "@stella/views/call-policy";
 import type { ViewCanvasListener } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
 import { font, useTokens } from "../theme";
@@ -13,6 +14,15 @@ type Overlay = { kind: "text"; text: string; x: number; y: number; style: Record
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
+const ELLIPSE_SEGMENTS = 40;
+const COS40 = new Float64Array(ELLIPSE_SEGMENTS);
+const SIN40 = new Float64Array(ELLIPSE_SEGMENTS);
+for (let i = 0; i < ELLIPSE_SEGMENTS; i++) {
+  const t = (i / ELLIPSE_SEGMENTS) * Math.PI * 2;
+  COS40[i] = Math.cos(t);
+  SIN40[i] = Math.sin(t);
+}
+
 const PATH_TOKEN_RE = /[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gu;
 const pathTokenCache = new Map<string, string[]>();
 
@@ -20,7 +30,7 @@ function tokenizePath(d: string): string[] {
   let tokens = pathTokenCache.get(d);
   if (!tokens) {
     tokens = d.match(PATH_TOKEN_RE) ?? [];
-    if (pathTokenCache.size >= 256) pathTokenCache.clear();
+    if (pathTokenCache.size >= 256) pathTokenCache.delete(pathTokenCache.keys().next().value!);
     pathTokenCache.set(d, tokens);
   }
   return tokens;
@@ -58,17 +68,15 @@ function ellipsePath(m0: number, m1: number, m2: number, m3: number, m4: number,
       return `M${r1(x - r)} ${r1(y)}a${rr} ${rr} 0 1 0 ${r2} 0a${rr} ${rr} 0 1 0 ${-r2} 0Z`;
     }
   }
-  const n = 40;
-  let d = "";
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    const px = cx + rx * Math.cos(t);
-    const py = cy + ry * Math.sin(t);
+  const parts = new Array<string>(ELLIPSE_SEGMENTS);
+  for (let i = 0; i < ELLIPSE_SEGMENTS; i++) {
+    const px = cx + rx * COS40[i]!;
+    const py = cy + ry * SIN40[i]!;
     const x = m0 * px + m2 * py + m4;
     const y = m1 * px + m3 * py + m5;
-    d += `${i ? "L" : "M"}${r1(x)} ${r1(y)}`;
+    parts[i] = `${i ? "L" : "M"}${r1(x)} ${r1(y)}`;
   }
-  return `${d}Z`;
+  return `${parts.join("")}Z`;
 }
 
 /** Applies affine matrix `(m0..m5)` to SVG path data (M L H V C S Q T A Z, upper or lower case). */
@@ -149,12 +157,48 @@ function transformPath(d: string, m0: number, m1: number, m2: number, m3: number
   return out;
 }
 
-function rectPath(x: number, y: number, rw: number, rh: number, radius: number): string {
+function transformedRectPath(
+  x: number,
+  y: number,
+  rw: number,
+  rh: number,
+  radius: number,
+  m0: number,
+  m1: number,
+  m2: number,
+  m3: number,
+  m4: number,
+  m5: number,
+  ident: boolean,
+): string {
   const r = Math.min(radius, rw / 2, rh / 2);
-  if (r > 0) {
-    return `M${x + r} ${y}H${x + rw - r}A${r} ${r} 0 0 1 ${x + rw} ${y + r}V${y + rh - r}A${r} ${r} 0 0 1 ${x + rw - r} ${y + rh}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + rh - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  if (ident) {
+    if (r > 0) {
+      return `M${x + r} ${y}H${x + rw - r}A${r} ${r} 0 0 1 ${x + rw} ${y + r}V${y + rh - r}A${r} ${r} 0 0 1 ${x + rw - r} ${y + rh}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + rh - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+    }
+    return `M${x} ${y}H${x + rw}V${y + rh}H${x}Z`;
   }
-  return `M${x} ${y}H${x + rw}V${y + rh}H${x}Z`;
+  if (m1 === 0 && m2 === 0 && m0 >= 0 && m3 >= 0) {
+    const lx = m0 * x + m4;
+    const ly = m3 * y + m5;
+    const lw = m0 * rw;
+    const lh = m3 * rh;
+    if (r > 0) {
+      const s = Math.sqrt(Math.abs(m0 * m3));
+      const rs = r1(r * s);
+      const rx = r * m0;
+      const ry = r * m3;
+      return `M${r1(lx + rx)} ${r1(ly)}L${r1(lx + lw - rx)} ${r1(ly)}A${rs} ${rs} 0 0 1 ${r1(lx + lw)} ${r1(ly + ry)}L${r1(lx + lw)} ${r1(ly + lh - ry)}A${rs} ${rs} 0 0 1 ${r1(lx + lw - rx)} ${r1(ly + lh)}L${r1(lx + rx)} ${r1(ly + lh)}A${rs} ${rs} 0 0 1 ${r1(lx)} ${r1(ly + lh - ry)}L${r1(lx)} ${r1(ly + ry)}A${rs} ${rs} 0 0 1 ${r1(lx + rx)} ${r1(ly)}Z`;
+    }
+    return `M${r1(lx)} ${r1(ly)}L${r1(lx + lw)} ${r1(ly)}L${r1(lx + lw)} ${r1(ly + lh)}L${r1(lx)} ${r1(ly + lh)}Z`;
+  }
+  const tp = (px: number, py: number) => `${r1(m0 * px + m2 * py + m4)} ${r1(m1 * px + m3 * py + m5)}`;
+  if (r <= 0) {
+    return `M${tp(x, y)}L${tp(x + rw, y)}L${tp(x + rw, y + rh)}L${tp(x, y + rh)}Z`;
+  }
+  const rs = r1(r * Math.sqrt(Math.abs(m0 * m3 - m1 * m2)));
+  const p0 = tp(x + r, y);
+  return `M${p0}L${tp(x + rw - r, y)}A${rs} ${rs} 0 0 1 ${tp(x + rw, y + r)}L${tp(x + rw, y + rh - r)}A${rs} ${rs} 0 0 1 ${tp(x + rw - r, y + rh)}L${tp(x + r, y + rh)}A${rs} ${rs} 0 0 1 ${tp(x, y + rh - r)}L${tp(x, y + r)}A${rs} ${rs} 0 0 1 ${p0}Z`;
 }
 
 function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
@@ -168,31 +212,47 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
 
   const scaleOf = () => (ident ? 1 : Math.sqrt(Math.abs(m0 * m3 - m1 * m2)));
 
+  const textColor = paint("text");
+
   // Keep each shape as its own tight-bbox path so Rune's vector rasterizer culls per shape.
   const pushFill = (d: string, fill: string, opacity: number) => {
     paths.push(opacity < 1 ? { d, fill, opacity } : { d, fill });
   };
 
-  const emit = (d: string, style: Style | null | undefined) => {
+  type ResolvedStyle = { fill?: string; stroke?: string; width: number; opacity: number; cap: "round" | "butt"; radius: number };
+  const resolveStyle = (style: Style, defaultStroke?: string): ResolvedStyle => ({
+    fill: paint(style.fill),
+    stroke: paint(style.stroke) ?? defaultStroke,
+    width: typeof style.width === "number" ? style.width : 1,
+    opacity: typeof style.opacity === "number" ? style.opacity : 1,
+    cap: style.cap === "round" ? "round" : "butt",
+    radius: typeof style.radius === "number" ? style.radius : 0,
+  });
+
+  const emitResolved = (d: string, rs: ResolvedStyle) => {
+    const opacity = rs.opacity * alpha;
+    if (!rs.fill && !rs.stroke) {
+      if (textColor) pushFill(d, textColor, opacity);
+      return;
+    }
+    if (rs.fill) pushFill(d, rs.fill, opacity);
+    if (rs.stroke) {
+      const strokeWidth = rs.width * scaleOf();
+      paths.push(opacity < 1 ? { d, stroke: rs.stroke, strokeWidth, cap: rs.cap, opacity } : { d, stroke: rs.stroke, strokeWidth, cap: rs.cap });
+    }
+  };
+
+  const emit = (d: string, style: Style | null | undefined, defaultStroke?: string) => {
     if (!style) {
-      const fill = paint("text");
-      if (fill) pushFill(d, fill, alpha);
+      if (defaultStroke) {
+        const strokeWidth = scaleOf();
+        paths.push(alpha < 1 ? { d, stroke: defaultStroke, strokeWidth, cap: "butt", opacity: alpha } : { d, stroke: defaultStroke, strokeWidth, cap: "butt" });
+      } else if (textColor) {
+        pushFill(d, textColor, alpha);
+      }
       return;
     }
-    const opacity = (typeof style.opacity === "number" ? style.opacity : 1) * alpha;
-    const fill = paint(style.fill);
-    const stroke = paint(style.stroke);
-    if (!fill && !stroke) {
-      const fallback = paint("text");
-      if (fallback) pushFill(d, fallback, opacity);
-      return;
-    }
-    if (fill) pushFill(d, fill, opacity);
-    if (stroke) {
-      const strokeWidth = (typeof style.width === "number" ? style.width : 1) * scaleOf();
-      const cap = style.cap === "round" ? "round" : "butt";
-      paths.push(opacity < 1 ? { d, stroke, strokeWidth, cap, opacity } : { d, stroke, strokeWidth, cap });
-    }
+    emitResolved(d, resolveStyle(style, defaultStroke));
   };
 
   const pt = (x: number, y: number) => (ident ? `${r1(x)} ${r1(y)}` : `${r1(m0 * x + m2 * y + m4)} ${r1(m1 * x + m3 * y + m5)}`);
@@ -212,6 +272,8 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
     const a = commands.a;
     const pool = Array.isArray(commands.p) ? commands.p : null;
     const paintedPool = pool ? new Array<string | undefined>(pool.length) : null;
+    const resolvedStyles = pool ? new Array<ResolvedStyle | null | undefined>(pool.length) : null;
+    const resolvedLineStyles = pool ? new Array<ResolvedStyle | null | undefined>(pool.length) : null;
     const colorAt = (idx: number): string | undefined => {
       if (!pool || idx < 0 || idx >= pool.length) return undefined;
       let c = paintedPool![idx];
@@ -223,6 +285,17 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
     };
     const styleAt = (idx: number): Style | null =>
       pool && idx >= 0 && idx < pool.length && pool[idx] && typeof pool[idx] === "object" ? (pool[idx] as Style) : null;
+    const resolvedAt = (idx: number, defaultStroke?: string): ResolvedStyle | null => {
+      if (!pool || idx < 0 || idx >= pool.length) return null;
+      const cache = defaultStroke ? resolvedLineStyles! : resolvedStyles!;
+      let rs = cache[idx];
+      if (rs === undefined) {
+        const raw = pool[idx];
+        rs = raw && typeof raw === "object" ? resolveStyle(raw as Style, defaultStroke) : null;
+        cache[idx] = rs;
+      }
+      return rs;
+    };
     const strAt = (idx: number): string => (pool && idx >= 0 && idx < pool.length ? String(pool[idx] ?? "") : "");
     const len = a.length;
     let i = 0;
@@ -239,22 +312,26 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
         }
         case 2 /* CIRCLE */: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rad = a[i++]! * 0.01;
-          emit(ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rad, rad), styleAt(a[i++]!));
+          const rs = resolvedAt(a[i++]!);
+          const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rad, rad);
+          if (rs) emitResolved(pd, rs);
+          else emit(pd, null);
           break;
         }
         case 3 /* RECT_FILL */: {
           const x = a[i++]! * 0.01, y = a[i++]! * 0.01, rw = a[i++]! * 0.01, rh = a[i++]! * 0.01;
           const fill = colorAt(a[i++]!);
-          const pd = transformPath(rectPath(x, y, rw, rh, 0), m0, m1, m2, m3, m4, m5, ident);
+          const pd = transformedRectPath(x, y, rw, rh, 0, m0, m1, m2, m3, m4, m5, ident);
           if (fill) pushFill(pd, fill, alpha);
           else emit(pd, null);
           break;
         }
         case 4 /* RECT */: {
           const x = a[i++]! * 0.01, y = a[i++]! * 0.01, rw = a[i++]! * 0.01, rh = a[i++]! * 0.01;
-          const style = styleAt(a[i++]!);
-          const rad = style && typeof style.radius === "number" ? style.radius : 0;
-          emit(transformPath(rectPath(x, y, rw, rh, rad), m0, m1, m2, m3, m4, m5, ident), style);
+          const rs = resolvedAt(a[i++]!);
+          const pd = transformedRectPath(x, y, rw, rh, rs ? rs.radius : 0, m0, m1, m2, m3, m4, m5, ident);
+          if (rs) emitResolved(pd, rs);
+          else emit(pd, null);
           break;
         }
         case 5 /* ELLIPSE_FILL */: {
@@ -267,29 +344,40 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
         }
         case 6 /* ELLIPSE */: {
           const cx = a[i++]! * 0.01, cy = a[i++]! * 0.01, rx = a[i++]! * 0.01, ry = a[i++]! * 0.01;
-          emit(ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rx, ry), styleAt(a[i++]!));
+          const rs = resolvedAt(a[i++]!);
+          const pd = ellipsePath(m0, m1, m2, m3, m4, m5, ident, cx, cy, rx, ry);
+          if (rs) emitResolved(pd, rs);
+          else emit(pd, null);
           break;
         }
         case 7 /* LINE */: {
           const x1 = a[i++]! * 0.01, y1 = a[i++]! * 0.01, x2 = a[i++]! * 0.01, y2 = a[i++]! * 0.01;
-          const style = styleAt(a[i++]!);
-          emit(`M${pt(x1, y1)}L${pt(x2, y2)}`, style ? { stroke: "text", ...style } : { stroke: "text" });
+          const rs = resolvedAt(a[i++]!, textColor);
+          const pd = `M${pt(x1, y1)}L${pt(x2, y2)}`;
+          if (rs) emitResolved(pd, rs);
+          else emit(pd, null, textColor);
           break;
         }
         case 8 /* PATH */: {
           const pd = strAt(a[i++]!);
-          emit(transformPath(pd, m0, m1, m2, m3, m4, m5, ident), styleAt(a[i++]!));
+          const rs = resolvedAt(a[i++]!);
+          const tpd = transformPath(pd, m0, m1, m2, m3, m4, m5, ident);
+          if (rs) emitResolved(tpd, rs);
+          else emit(tpd, null);
           break;
         }
         case 9 /* POLY */: {
-          const style = styleAt(a[i++]!);
+          const rs = resolvedAt(a[i++]!, textColor);
           const count = a[i++]!;
           let pd = "";
           for (let j = 0; j + 1 < count; j += 2) {
             pd += `${j ? "L" : "M"}${pt(a[i + j]! * 0.01, a[i + j + 1]! * 0.01)}`;
           }
           i += count;
-          if (pd) emit(pd, style ? { stroke: "text", ...style } : { stroke: "text" });
+          if (pd) {
+            if (rs) emitResolved(pd, rs);
+            else emit(pd, null, textColor);
+          }
           break;
         }
         case 10 /* TEXT */: {
@@ -372,7 +460,7 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
         const x = n(1), y = n(2), rw = n(3), rh = n(4);
         const style = (raw[5] ?? null) as Style | null;
         const rad = style && typeof style.radius === "number" ? style.radius : 0;
-        emit(transformPath(rectPath(x, y, rw, rh, rad), m0, m1, m2, m3, m4, m5, ident), style);
+        emit(transformedRectPath(x, y, rw, rh, rad, m0, m1, m2, m3, m4, m5, ident), style);
         break;
       }
       case "circle":
@@ -382,18 +470,14 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
         emit(ellipsePath(m0, m1, m2, m3, m4, m5, ident, n(1), n(2), n(3), n(4)), raw[5] as Style | undefined);
         break;
       case "line": {
-        const style = raw[5] as Style | undefined;
-        emit(`M${pt(n(1), n(2))}L${pt(n(3), n(4))}`, style ? { stroke: "text", ...style } : { stroke: "text" });
+        emit(`M${pt(n(1), n(2))}L${pt(n(3), n(4))}`, raw[5] as Style | undefined, textColor);
         break;
       }
       case "poly": {
         const pts = Array.isArray(raw[1]) ? (raw[1] as number[]) : [];
         let pd = "";
         for (let i = 0; i + 1 < pts.length; i += 2) pd += `${i ? "L" : "M"}${pt(pts[i]!, pts[i + 1]!)}`;
-        if (pd) {
-          const style = raw[2] as Style | undefined;
-          emit(pd, style ? { stroke: "text", ...style } : { stroke: "text" });
-        }
+        if (pd) emit(pd, raw[2] as Style | undefined, textColor);
         break;
       }
       case "path":
@@ -458,11 +542,14 @@ export function ViewCanvas({
   paint,
   onPointer,
   subscribeCanvas,
+  sealed = false,
 }: {
   p: Record<string, unknown>;
   paint: Paint;
   onPointer?: (v: unknown) => void;
   subscribeCanvas?: SubscribeCanvas;
+  /** An inline view's canvas: it draws only images it carries (data: URIs). */
+  sealed?: boolean;
 }) {
   const t = useTokens();
   const w = typeof p.width === "number" ? p.width : 300;
@@ -527,7 +614,7 @@ export function ViewCanvas({
     >
       <vector ref={vecRef} w={w * scale} h={h * scale} viewBox={[w, h]} paths={scene.paths} inert />
       {scene.overlays.map((o, i) => {
-        if (o.kind === "image") return <image key={i} src={o.src} referrer="none" absolute={{ left: o.x * scale, top: o.y * scale }} w={o.w * scale} h={o.h * scale} fit="cover" opacity={o.alpha} inert />;
+        if (o.kind === "image") return sealed && !isContainedSource(o.src) ? null : <image key={i} src={o.src} referrer="none" absolute={{ left: o.x * scale, top: o.y * scale }} w={o.w * scale} h={o.h * scale} fit="cover" opacity={o.alpha} inert />;
         const size = (typeof o.style.size === "number" ? o.style.size : 13) * scale;
         const align = o.style.align;
         const box = 400 * scale;

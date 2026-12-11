@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import {
   isWorldDrivePath,
   WORLD_DRIVE_DIR,
@@ -52,14 +53,8 @@ export const contentTypeForName = (name: string): string => {
   );
 };
 
-const toBase64 = (bytes: Uint8Array): string => {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let offset = 0; offset < bytes.byteLength; offset += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunk));
-  }
-  return btoa(binary);
-};
+const toBase64 = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 
 const isNotFound = (error: unknown): boolean =>
   typeof error === "object" &&
@@ -140,7 +135,7 @@ export const createDriveFileSession = (options: {
           ...(readOptions.length !== undefined ? { length: readOptions.length } : {}),
         })) as DriveRow & { bytes: Uint8Array };
         noteRow(answer);
-        return new Uint8Array(answer.bytes);
+        return answer.bytes instanceof Uint8Array ? answer.bytes : new Uint8Array(answer.bytes);
       } catch (error) {
         if (isNotFound(error)) return null;
         throw error;
@@ -264,21 +259,61 @@ export const createWorldFilesWithDrive = (
   };
 };
 
-const driveOnlyWorld = (drive: WorldToolFileApi): WorldToolFileApi => ({
-  ...drive,
-  stat: async (path) =>
-    path === ""
-      ? { path: "", kind: "dir", mode: 0o755, mtime: 0, size: 0 }
-      : isWorldDrivePath(path)
-        ? await drive.stat(path)
-        : null,
-  list: async (prefix, options) =>
-    prefix === ""
-      ? await drive.list(WORLD_DRIVE_DIR, options)
-      : isWorldDrivePath(prefix)
-        ? await drive.list(prefix, options)
-        : { entries: [] },
-});
+const DRIVE_LIST_PREFETCH_LIMIT = 500;
+
+const driveOnlyWorld = (drive: WorldToolFileApi): WorldToolFileApi => {
+  let buffer: {
+    prefix: string;
+    cursor: string;
+    entries: WorldEntry[];
+    offset: number;
+    hasMore: boolean;
+  } | null = null;
+  return {
+    ...drive,
+    stat: async (path) =>
+      path === ""
+        ? { path: "", kind: "dir", mode: 0o755, mtime: 0, size: 0 }
+        : isWorldDrivePath(path)
+          ? await drive.stat(path)
+          : null,
+    list: async (prefix, options = {}) => {
+      const target =
+        prefix === "" ? WORLD_DRIVE_DIR : isWorldDrivePath(prefix) ? prefix : null;
+      if (!target) return { entries: [] };
+      const limit = options.limit;
+      const cursor = options.cursor ?? "";
+      if (limit === undefined || limit >= DRIVE_LIST_PREFETCH_LIMIT) {
+        return await drive.list(target, options);
+      }
+      if (!buffer || buffer.prefix !== target || buffer.cursor !== cursor) {
+        const fetched = await drive.list(target, {
+          ...(cursor ? { cursor } : {}),
+          limit: DRIVE_LIST_PREFETCH_LIMIT,
+        });
+        buffer = {
+          prefix: target,
+          cursor,
+          entries: fetched.entries,
+          offset: 0,
+          hasMore: Boolean(fetched.cursor),
+        };
+      }
+      const end = Math.min(buffer.offset + limit, buffer.entries.length);
+      const entries = buffer.entries.slice(buffer.offset, end);
+      buffer.offset = end;
+      const moreInBuffer = buffer.offset < buffer.entries.length;
+      const hasMore = moreInBuffer || buffer.hasMore;
+      const nextCursor = hasMore ? entries.at(-1)?.path : undefined;
+      if (moreInBuffer && nextCursor) {
+        buffer.cursor = nextCursor;
+      } else {
+        buffer = null;
+      }
+      return { entries, ...(nextCursor ? { cursor: nextCursor } : {}) };
+    },
+  };
+};
 
 type WorldToolReach = "world" | "drive" | "both";
 
@@ -324,9 +359,11 @@ export const runWorldToolWithDrive = async (
   const reach = worldToolReach(call);
   if (reach === "world") return await world.tool(call);
   if (call.name === "Grep" || call.name === "glob") {
-    const fromDrive = await executeWorldTool(driveOnlyWorld(drive), call, WORLD_ROOT);
-    if (reach === "drive") return fromDrive;
-    const fromWorld = await world.tool(call);
+    if (reach === "drive") return await executeWorldTool(driveOnlyWorld(drive), call, WORLD_ROOT);
+    const [fromWorld, fromDrive] = await Promise.all([
+      world.tool(call),
+      executeWorldTool(driveOnlyWorld(drive), call, WORLD_ROOT),
+    ]);
     return mergeSearchResults(call.name, fromWorld, fromDrive);
   }
   const result = await executeWorldTool(

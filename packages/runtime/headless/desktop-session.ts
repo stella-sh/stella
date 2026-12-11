@@ -11,7 +11,7 @@ import {
   unprotectValue,
 } from "@stella/node-shared/shared/protected-storage.js";
 
-// Mirrors packages/desktop/electron/services/auth-service.ts.
+// Mirrors packages/desktop-rune/main/services/auth-service.ts.
 const AUTH_STORAGE_SCOPE = "desktop-better-auth-storage";
 const AUTH_STORAGE_FILE = "better-auth-storage.json";
 const TOKEN_KEY = "better-auth_session_token";

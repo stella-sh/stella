@@ -1,10 +1,13 @@
 import type { Socket } from "node:net";
-import { promises as fsPromises } from "node:fs";
+import { promises as fsPromises, watch as fsWatch, type FSWatcher } from "node:fs";
+import path from "node:path";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import {
   ensureRuntimeIpcDir,
   resolveRuntimePaths,
+  runtimeIpcPathUsesFilesystem,
   type RuntimePaths,
 } from "@stella/node-shared/worker/runtime-paths.js";
 import {
@@ -23,7 +26,7 @@ import {
 import { acquireHostLock } from "./lock.js";
 import { pollWithDeadline } from "./poll.js";
 import { connectReadySocket } from "./socket.js";
-import { spawnAdoptedWorker } from "./spawn.js";
+import { failWhenWorkerEndsEarly, spawnAdoptedWorker } from "./spawn.js";
 import { findSameRootWorkerPids, killWorkerProcess, stopPids } from "./kill.js";
 import {
   defaultLifecycleBudgets,
@@ -46,6 +49,72 @@ const hostExecutableMatches = (
     }
   });
 
+const SOCKET_READY_RAMP_MS = [5, 10, 20, 50] as const;
+
+const acquireIpcDirWake = (
+  paths: RuntimePaths,
+): Effect.Effect<
+  {
+    readonly markAttempt: () => number;
+    readonly waitForEventOrDelay: (sinceSeq: number, delayMs: number) => Effect.Effect<void>;
+  } | null,
+  never,
+  Scope.Scope
+> =>
+  !runtimeIpcPathUsesFilesystem(paths.socketPath)
+    ? Effect.succeed(null)
+    : Effect.acquireRelease(
+        Effect.sync(() => {
+          const socketName = path.basename(paths.socketPath);
+          let seq = 0;
+          let waiter: Deferred.Deferred<void> | null = null;
+          const notify = () => {
+            seq += 1;
+            const current = waiter;
+            waiter = null;
+            if (current) Deferred.doneUnsafe(current, Effect.void);
+          };
+          let watcher: FSWatcher | null = null;
+          try {
+            watcher = fsWatch(paths.ipcDir, (_eventType, filename) => {
+              if (!filename || filename === socketName) {
+                notify();
+              }
+            });
+            watcher.on("error", () => undefined);
+          } catch {
+            watcher = null;
+          }
+          return {
+            watcher,
+            markAttempt: () => seq,
+            waitForEventOrDelay: (sinceSeq: number, delayMs: number): Effect.Effect<void> =>
+              Effect.suspend(() => {
+                if (seq !== sinceSeq) return Effect.void;
+                const d = Deferred.makeUnsafe<void>();
+                waiter = d;
+                return Effect.raceFirst(Deferred.await(d), Effect.sleep(delayMs)).pipe(
+                  Effect.ensuring(
+                    Effect.sync(() => {
+                      if (waiter === d) waiter = null;
+                    }),
+                  ),
+                  Effect.asVoid,
+                );
+              }),
+          };
+        }),
+        (handle) =>
+          Effect.sync(() => {
+            try {
+              handle.watcher?.close();
+            } catch {
+            }
+          }),
+      ).pipe(
+        Effect.map((handle) => (handle.watcher ? handle : null)),
+      );
+
 export const pollForWorkerReady = (
   paths: RuntimePaths,
   authKey: Buffer,
@@ -59,50 +128,68 @@ export const pollForWorkerReady = (
   WorkerProtocolMismatchError | WorkerReadyTimeoutError,
   Scope.Scope
 > =>
-  pollWithDeadline({
-    timeoutMs,
-    intervalMs: budgets.startPollIntervalMs,
-    attempt: connectReadySocket(
-      paths.socketPath,
-      budgets.socketConnectTimeoutMs,
-      authKey,
-      expectedProtocolVersion,
-      expectedIdentity,
-    ).pipe(
-      Effect.flatMap(
-        (
-          result,
-        ): Effect.Effect<
-          Socket,
-          WorkerNotReadyError | WorkerProtocolMismatchError
-        > =>
-          result.status === "ready"
-            ? Effect.sync(() => {
-                onReadyIdentity?.(result.identity);
-                return result.socket;
-              })
-            : result.status === "version-mismatch" ||
-                result.status === "identity-mismatch"
-              ? Effect.fail(
-                  new WorkerProtocolMismatchError({
-                    socketPath: paths.socketPath,
-                  }),
-                )
-              : Effect.fail(
-                  new WorkerNotReadyError({ socketPath: paths.socketPath }),
-                ),
+  Effect.gen(function* () {
+    const dirWake = yield* acquireIpcDirWake(paths);
+    let lastAttemptSeq = 0;
+    const ramp =
+      budgets.startPollIntervalMs < 50
+        ? [budgets.startPollIntervalMs]
+        : SOCKET_READY_RAMP_MS;
+    return yield* pollWithDeadline({
+      timeoutMs,
+      intervalMs: budgets.startPollIntervalMs,
+      intervalsMs: ramp,
+      ...(dirWake
+        ? {
+            waitNext: (delayMs) =>
+              dirWake.waitForEventOrDelay(lastAttemptSeq, delayMs),
+          }
+        : {}),
+      attempt: Effect.suspend(() => {
+        if (dirWake) lastAttemptSeq = dirWake.markAttempt();
+        return connectReadySocket(
+          paths.socketPath,
+          budgets.socketConnectTimeoutMs,
+          authKey,
+          expectedProtocolVersion,
+          expectedIdentity,
+        );
+      }).pipe(
+        Effect.flatMap(
+          (
+            result,
+          ): Effect.Effect<
+            Socket,
+            WorkerNotReadyError | WorkerProtocolMismatchError
+          > =>
+            result.status === "ready"
+              ? Effect.sync(() => {
+                  onReadyIdentity?.(result.identity);
+                  return result.socket;
+                })
+              : result.status === "version-mismatch" ||
+                  result.status === "identity-mismatch"
+                ? Effect.fail(
+                    new WorkerProtocolMismatchError({
+                      socketPath: paths.socketPath,
+                    }),
+                  )
+                : Effect.fail(
+                    new WorkerNotReadyError({ socketPath: paths.socketPath }),
+                  ),
+        ),
       ),
-    ),
-    retryWhile: (error) => error instanceof WorkerNotReadyError,
-    onDeadline: () =>
-      new WorkerReadyTimeoutError({ socketPath: paths.socketPath }),
-  }).pipe(
-    Effect.mapError((error) =>
-      error instanceof WorkerNotReadyError
-        ? new WorkerReadyTimeoutError({ socketPath: paths.socketPath })
-        : error,
-    ),
-  );
+      retryWhile: (error) => error instanceof WorkerNotReadyError,
+      onDeadline: () =>
+        new WorkerReadyTimeoutError({ socketPath: paths.socketPath }),
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof WorkerNotReadyError
+          ? new WorkerReadyTimeoutError({ socketPath: paths.socketPath })
+          : error,
+      ),
+    );
+  });
 
 const expectedIdentityFor = (
   options: LifecycleStartOptions,
@@ -265,21 +352,28 @@ export const startOrAttachWorkerEffect = (
       return existing;
     }
 
-    yield* spawnAdoptedWorker(options, paths);
+    const spawned = yield* spawnAdoptedWorker(options, paths);
     const expectedIdentity = expectedIdentityFor(options, paths, undefined);
-    let spawnedIdentity: LifecycleConnection["identity"] = null;
-    const socket = yield* pollForWorkerReady(
-      paths,
-      authKey,
-      budgets.startTimeoutMs,
-      budgets,
-      options.expectedProtocolVersion,
-      expectedIdentity,
-      (identity) => {
-        spawnedIdentity = identity;
-      },
+    let spawnedIdentity = null as LifecycleConnection["identity"];
+    // A worker that ends before it is ready fails the attach at once rather
+    // than when the poll times out (a broken AOT build is marked failed by
+    // then, for the caller to retry without it).
+    const socket = yield* Effect.raceFirst(
+      pollForWorkerReady(
+        paths,
+        authKey,
+        budgets.startTimeoutMs,
+        budgets,
+        options.expectedProtocolVersion,
+        expectedIdentity,
+        (identity) => {
+          spawnedIdentity = identity;
+        },
+      ),
+      failWhenWorkerEndsEarly(spawned),
     );
     const newPid =
+      spawnedIdentity?.pid ??
       (yield* Effect.promise(() => probeRunningWorker(options.stellaAppDir))) ??
       0;
     return {

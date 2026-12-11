@@ -24,9 +24,26 @@ export type ViewImport = {
 
 const IMPORT_RE = /^[ \t]*import\s+(type\s+)?([\w$*{}\s,]*?)\s*from\s*["']([^"']+)["']/gmu;
 
+/** Advances a monotonic line counter from `(lastIndex, lastLine)` to `index` in O(delta) with zero allocations. */
+const lineCounter = (source: string) => {
+  let at = 0;
+  let line = 1;
+  return (index: number): number => {
+    while (at < index) {
+      const nl = source.indexOf("\n", at);
+      if (nl < 0 || nl >= index) break;
+      line++;
+      at = nl + 1;
+    }
+    at = index;
+    return line;
+  };
+};
+
 /** The view's `import … from "…"` declarations (side-effect imports aside). */
 export function viewImports(source: string): ViewImport[] {
   const out: ViewImport[] = [];
+  const lineAt = lineCounter(source);
   for (const match of source.matchAll(IMPORT_RE)) {
     const [, typeOnly, clause = "", from = ""] = match;
     const named: ViewImport["named"] = [];
@@ -40,13 +57,13 @@ export function viewImports(source: string): ViewImport[] {
     }
     const outside = clause.replace(/\{[\s\S]*\}/u, "").replace(/,/gu, " ").trim();
     const whole = /^(?:\*\s*as\s+)?([A-Za-z_$][\w$]*)$/u.exec(outside)?.[1] ?? null;
-    out.push({ from, typeOnly: Boolean(typeOnly), named, whole, line: source.slice(0, match.index ?? 0).split("\n").length });
+    out.push({ from, typeOnly: Boolean(typeOnly), named, whole, line: lineAt(match.index ?? 0) });
   }
   return out;
 }
 
 /** The lucide-react icon components a view uses: each named import, and each `Icons.Name` of a whole-module import. */
-export function lucideIconImports(source: string): Array<{ name: string; line: number }> {
+export function lucideIconImports(source: string, parsedImports?: readonly ViewImport[]): Array<{ name: string; line: number }> {
   const out: Array<{ name: string; line: number }> = [];
   const seen = new Set<string>();
   const add = (name: string, line: number) => {
@@ -54,14 +71,15 @@ export function lucideIconImports(source: string): Array<{ name: string; line: n
     seen.add(name);
     out.push({ name, line });
   };
-  for (const imp of viewImports(source)) {
+  for (const imp of parsedImports ?? viewImports(source)) {
     if (!LUCIDE_MODULES.has(imp.from) || imp.typeOnly) continue;
     for (const spec of imp.named) {
       if (!spec.typeOnly && /^[A-Z]/u.test(spec.name) && spec.name !== "LucideIcon" && spec.name !== "LucideProps" && spec.name !== "Icon") add(spec.name, imp.line);
     }
     if (imp.whole) {
+      const lineAt = lineCounter(source);
       const member = new RegExp(`(?:^|[^\\w$.])${imp.whole.replace(/\$/gu, "\\$")}\\.([A-Z][\\w$]*)`, "gu");
-      for (const use of source.matchAll(member)) add(use[1]!, source.slice(0, use.index ?? 0).split("\n").length);
+      for (const use of source.matchAll(member)) add(use[1]!, lineAt(use.index ?? 0));
     }
   }
   return out;

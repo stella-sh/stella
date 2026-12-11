@@ -87,10 +87,65 @@ const RETRY_MAX_MS = 30_000;
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const json = (v: unknown): string => JSON.stringify(v ?? null) ?? "null";
 const encoder = typeof TextEncoder === "undefined" ? null : new TextEncoder();
-const sizeOf = (key: string, value: unknown): number => {
-  const text = key + json(value);
-  return encoder ? encoder.encode(text).length : text.length;
+const utf8Bytes = (text: string): number => {
+  for (let i = 0; i < text.length; i++) {
+    if (text.charCodeAt(i) >= 128) return encoder ? encoder.encode(text).length : text.length;
+  }
+  return text.length;
 };
+const sizeOf = (key: string, value: unknown): number => utf8Bytes(key) + utf8Bytes(json(value));
+const hasOwn = Object.prototype.hasOwnProperty;
+const isJsonOmitted = (v: unknown): boolean => v === undefined || typeof v === "function" || typeof v === "symbol";
+const isPlainJsonObject = (v: object): boolean => {
+  const proto = Object.getPrototypeOf(v);
+  return (proto === Object.prototype || proto === null) && typeof (v as { toJSON?: unknown }).toJSON !== "function";
+};
+const sameJsonValue = (a: unknown, b: unknown, depth: number): boolean => {
+  if (a === b) return true;
+  if (depth > 64) return json(a) === json(b);
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+    if ((typeof a === "number" && !Number.isFinite(a)) || (typeof b === "number" && !Number.isFinite(b))) return json(a) === json(b);
+    if (typeof a === "function" || typeof b === "function" || typeof a === "symbol" || typeof b === "symbol" || typeof a === "bigint" || typeof b === "bigint") {
+      return json(a) === json(b);
+    }
+    return false;
+  }
+  const aArr = Array.isArray(a);
+  if (aArr !== Array.isArray(b)) {
+    if (typeof (a as { toJSON?: unknown }).toJSON === "function" || typeof (b as { toJSON?: unknown }).toJSON === "function") return json(a) === json(b);
+    return false;
+  }
+  if (aArr) {
+    if (typeof (a as { toJSON?: unknown }).toJSON === "function" || typeof (b as { toJSON?: unknown }).toJSON === "function") return json(a) === json(b);
+    const aa = a as unknown[];
+    const ba = b as unknown[];
+    if (aa.length !== ba.length) return false;
+    for (let i = 0; i < aa.length; i++) {
+      const av = isJsonOmitted(aa[i]) ? null : aa[i];
+      const bv = isJsonOmitted(ba[i]) ? null : ba[i];
+      if (!sameJsonValue(av, bv, depth + 1)) return false;
+    }
+    return true;
+  }
+  if (!isPlainJsonObject(a) || !isPlainJsonObject(b)) return json(a) === json(b);
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const ak = Object.keys(ao);
+  const bk = Object.keys(bo);
+  let ia = 0;
+  let ib = 0;
+  for (;;) {
+    while (ia < ak.length && isJsonOmitted(ao[ak[ia]!])) ia++;
+    while (ib < bk.length && isJsonOmitted(bo[bk[ib]!])) ib++;
+    if (ia === ak.length || ib === bk.length) return ia === ak.length && ib === bk.length;
+    const k = ak[ia]!;
+    if (k !== bk[ib]!) return false;
+    if (!sameJsonValue(ao[k], bo[k], depth + 1)) return false;
+    ia++;
+    ib++;
+  }
+};
+const sameJson = (a: unknown, b: unknown): boolean => sameJsonValue(a ?? null, b ?? null, 0);
 const isFatal = (error: unknown): boolean => {
   const code = (error as { code?: unknown } | null)?.code;
   return code === "BAD_REQUEST" || code === "FORBIDDEN" || code === "NOT_FOUND";
@@ -195,9 +250,9 @@ export class SyncedViewStorage implements ViewStorage {
     const size = sizeOf(key, value);
     const bytes = this.bytes - (this.sizes.get(key) ?? 0) + size;
     if (bytes > VIEW_STORAGE_LIMITS.maxViewBytes) throw new Error(`This view's storage is full: a view keeps at most ${VIEW_STORAGE_LIMITS.maxViewBytes / 1024} KB.`);
-    if (!(key in this.values) && this.sizes.size >= VIEW_STORAGE_LIMITS.maxKeys) throw new Error(`A view keeps at most ${VIEW_STORAGE_LIMITS.maxKeys} storage keys.`);
+    if (!hasOwn.call(this.values, key) && this.sizes.size >= VIEW_STORAGE_LIMITS.maxKeys) throw new Error(`A view keeps at most ${VIEW_STORAGE_LIMITS.maxKeys} storage keys.`);
     this.values[key] = value;
-    this.sized(key, value);
+    this.sized(key, value, size);
     this.pending.set(key, value);
     this.changedHere();
   }
@@ -317,22 +372,26 @@ export class SyncedViewStorage implements ViewStorage {
       this.confirmed = 0;
     } else if (state.seq < this.confirmed) return;
     const next: Record<string, unknown> = this.clearing ? {} : { ...state.values };
-    if (this.seed) for (const [key, value] of Object.entries(this.seed)) if (!(key in next)) next[key] = value;
+    if (this.seed) for (const [key, value] of Object.entries(this.seed)) if (!hasOwn.call(next, key)) next[key] = value;
     for (const [key, value] of this.pending) {
       if (value === null) delete next[key];
       else next[key] = value;
     }
     const changed: string[] = [];
-    for (const key of new Set([...Object.keys(this.values), ...Object.keys(next)])) {
-      if (json(this.values[key]) !== json(next[key])) changed.push(key);
+    for (const key of Object.keys(this.values)) {
+      const nextVal = hasOwn.call(next, key) ? next[key] : undefined;
+      if (!sameJson(this.values[key], nextVal)) changed.push(key);
+    }
+    for (const key of Object.keys(next)) {
+      if (!hasOwn.call(this.values, key) && !sameJson(undefined, next[key])) changed.push(key);
     }
     const seqMoved = state.seq !== this.seq;
     this.seq = state.seq;
     this.values = next;
     this.reconciling = false;
     if (changed.length > 0) {
-      for (const key of changed) this.sized(key, next[key]);
-      for (const key of changed) for (const listener of this.listeners) listener(key, key in next ? next[key] : null);
+      for (const key of changed) this.sized(key, hasOwn.call(next, key) ? next[key] : undefined);
+      for (const key of changed) for (const listener of this.listeners) listener(key, hasOwn.call(next, key) ? next[key] : null);
     }
     if (changed.length > 0 || seqMoved) this.save();
     // Hearing from the server again (a reconnect) is the moment to replay what's still queued.
@@ -433,11 +492,11 @@ export class SyncedViewStorage implements ViewStorage {
     this.save();
   }
 
-  private sized(key: string, value: unknown) {
+  private sized(key: string, value: unknown, precomputedSize?: number) {
     this.bytes -= this.sizes.get(key) ?? 0;
     if (value === undefined || value === null) this.sizes.delete(key);
     else {
-      const size = sizeOf(key, value);
+      const size = precomputedSize ?? sizeOf(key, value);
       this.sizes.set(key, size);
       this.bytes += size;
     }
@@ -608,10 +667,15 @@ export class MovableViewStorage implements ViewStorage {
       const after = await next.load().catch(() => ({}) as Record<string, unknown>);
       this.current = next;
       this.follow();
-      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (json(before[key]) === json(after[key])) continue;
-        const value = key in after ? after[key] : null;
+      for (const key of Object.keys(before)) {
+        const afterVal = hasOwn.call(after, key) ? after[key] : undefined;
+        if (sameJson(before[key], afterVal)) continue;
+        const value = hasOwn.call(after, key) ? after[key] : null;
         for (const listener of this.listeners) listener(key, value);
+      }
+      for (const key of Object.keys(after)) {
+        if (hasOwn.call(before, key) || sameJson(undefined, after[key])) continue;
+        for (const listener of this.listeners) listener(key, after[key]);
       }
     });
     return this.moving;

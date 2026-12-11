@@ -17,6 +17,7 @@ import {
   GATEWAY_VALIDATED_RELAY_PREFIX,
   type GatewayProtocol,
   type GatewayResolveRequest,
+  parseMinimumGrantHint,
 } from "@stella/contracts/gateway/api";
 import {
   isDpopAlgorithm,
@@ -86,47 +87,6 @@ export type LocalOwnerRelay = {
       | { canceled: false; key: string; signal: AbortSignal };
     release(key: string): void;
   };
-};
-
-const releaseAfterBody = (
-  response: Response,
-  release: () => void,
-): Response => {
-  if (!response.body) {
-    release();
-    return response;
-  }
-  const reader = response.body.getReader();
-  let released = false;
-  const finish = (): void => {
-    if (released) return;
-    released = true;
-    release();
-  };
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const part = await reader.read();
-        if (part.done) {
-          finish();
-          controller.close();
-        } else {
-          controller.enqueue(part.value);
-        }
-      } catch (error) {
-        finish();
-        controller.error(error);
-      }
-    },
-    async cancel(reason) {
-      try {
-        await reader.cancel(reason);
-      } finally {
-        finish();
-      }
-    },
-  });
-  return new Response(body, response);
 };
 
 const AGENT_TYPE_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/u;
@@ -238,6 +198,7 @@ const handleSessionCapability = async (
       "turnstileToken must be a string of at most 4096 characters.",
     );
   }
+  const minimumMicroCents = parseMinimumGrantHint(body.minimumMicroCents);
   const ownerId = verified.token.ownerId;
   const deviceProof = await verifyDeviceKeyProof({
     proof: deviceKey,
@@ -296,6 +257,7 @@ const handleSessionCapability = async (
             deviceKey,
             ipHash,
             networkClass,
+            ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
             ...(rawTurnstileToken !== undefined
               ? { turnstileToken: rawTurnstileToken }
               : {}),
@@ -310,6 +272,7 @@ const handleSessionCapability = async (
           ipHash,
           networkClass,
           deviceKeyHash: deviceProof.deviceKeyHash,
+          ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
           ...(rawTurnstileToken !== undefined
             ? { turnstileToken: rawTurnstileToken }
             : {}),
@@ -556,9 +519,7 @@ const handleRelay = async (
     if (cancellationKey && localOwner?.cancellation) {
       const key = cancellationKey;
       cancellationKey = undefined;
-      return releaseAfterBody(response, () =>
-        localOwner.cancellation?.release(key),
-      );
+      localOwner.cancellation?.release(key);
     }
     return response;
   } catch (error) {

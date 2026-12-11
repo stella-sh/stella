@@ -1,4 +1,4 @@
-import { describeScheduleTiming } from "./schedule-format.js";
+import { describeTriggerTiming } from "./schedule-format.js";
 import {
   scheduleNoticeTitleKey,
   scheduleTimingText,
@@ -150,13 +150,13 @@ export const scheduleNoticeWhenText = (
   nowMs: number,
 ): string | null => {
   if (card.action === "waiting") return i18n.t("schedule.notice.whenBack");
-  if (card.action === "removed" || !card.schedule) return null;
-  const timing = describeScheduleTiming(card.schedule, {
+  if (card.action === "removed") return null;
+  const timing = describeTriggerTiming(card, {
     nowMs,
     ...(card.nextRunAt !== undefined ? { nextRunAtMs: card.nextRunAt } : {}),
     ...(card.zone ? { zone: card.zone } : {}),
   });
-  return scheduleTimingText(timing, i18n);
+  return timing ? scheduleTimingText(timing, i18n) : null;
 };
 
 export const scheduleNoticeStatusText = (

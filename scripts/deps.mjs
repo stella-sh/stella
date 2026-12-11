@@ -5,7 +5,7 @@ import { ensurePatchedDeps } from "./check-patched-deps.mjs";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 
-const desktop = ["./", "@stella/desktop", "@stella/desktop-ui", "@stella/desktop-rune", "@stella/owner-store"];
+const desktop = ["./", "@stella/desktop", "@stella/desktop-rune", "@stella/owner-store"];
 // Every kind installs peers: bun names a package's store copy by how its peers
 // resolve, so mixing `--omit peer` installs with peer installs in one checkout
 // links two copies of a package (two pi-durable copies in one bundle fail every
@@ -14,10 +14,10 @@ const desktop = ["./", "@stella/desktop", "@stella/desktop-ui", "@stella/desktop
 const KINDS = {
   runtime: { filters: ["@stella/runtime", "@stella/agent"] },
   backend: { filters: ["./workers/*", "@stella/executor-cloud", "@stella/model-catalog", "@stella/owner-store"] },
-  desktop: { filters: desktop, electron: true },
+  desktop: { filters: desktop },
   mobile: { filters: ["stella-mobile"] },
-  website: { filters: [...desktop, "stella-website"], electron: true },
-  full: { filters: null, electron: true },
+  website: { filters: [...desktop, "stella-website"] },
+  full: { filters: null },
 };
 
 const argv = process.argv.slice(2);
@@ -43,7 +43,6 @@ if (!full) {
 args.push(...extra);
 
 const env = { ...process.env };
-if (!chosen.some((kind) => kind.electron)) env.ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
 
 console.log(`[deps] bun ${args.join(" ")}`);
 const result = spawnSync("bun", args, { cwd: repoRoot, env, stdio: "inherit" });

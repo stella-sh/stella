@@ -9,6 +9,7 @@ import { getStellaComputerSessionId } from "../stella-computer-session.js";
 import { stellaAgentShellEnvironment } from "../stella-agent-env.js";
 import type { ShellState } from "./sessions.js";
 import { isStellaShellShim, isStellaShellShimDir } from "./shims.js";
+import { bunExecutable } from "../../shared/bun-executable.js";
 
 const DEFERRED_DELETE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -53,7 +54,21 @@ export const resolveShellNodeBinary = (
   const hostExecutable = env.STELLA_HOST_EXECUTABLE_PATH?.trim();
   if (hostExecutable && existsSync(hostExecutable)) return hostExecutable;
 
-  return process.execPath;
+  return bunExecutable();
+};
+
+const DETERMINISTIC_PIPE_ENV: NodeJS.ProcessEnv = {
+  NO_COLOR: "1",
+  CLICOLOR: "0",
+  FORCE_COLOR: "0",
+  TERM: "dumb",
+  COLORTERM: "",
+  LANG: "C.UTF-8",
+  LC_ALL: "C.UTF-8",
+  LC_CTYPE: "C.UTF-8",
+  PAGER: "cat",
+  GIT_PAGER: "cat",
+  GH_PAGER: "cat",
 };
 
 export const buildShellEnv = (
@@ -71,96 +86,73 @@ export const buildShellEnv = (
   },
   tty = false,
 ) => {
-  const deterministicPipeEnv: NodeJS.ProcessEnv = tty
-    ? {}
-    : {
-        NO_COLOR: "1",
-        CLICOLOR: "0",
-        FORCE_COLOR: "0",
-        TERM: "dumb",
-        COLORTERM: "",
-        LANG: "C.UTF-8",
-        LC_ALL: "C.UTF-8",
-        LC_CTYPE: "C.UTF-8",
-        PAGER: "cat",
-        GIT_PAGER: "cat",
-        GH_PAGER: "cat",
-      };
-  const mergedEnv: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...deterministicPipeEnv,
-    ...(envOverrides ?? {}),
-    STELLA_NODE_BIN: resolveShellNodeBinary(
-      envOverrides ? { ...process.env, ...envOverrides } : process.env,
-    ),
-    STELLA_BUN_PATH:
-      process.env.STELLA_BUN_PATH?.trim() ||
-      (process.versions.bun ? process.execPath : "bun"),
-    STELLA_RUNTIME_WORKER_PID: String(process.pid),
-    ...(options?.secretStateRoot
-      ? { STELLA_DATA_DIR: options.secretStateRoot }
-      : {}),
-    ...(options?.stellaOfficeBinPath
-      ? { STELLA_OFFICE_BIN: options.stellaOfficeBinPath }
-      : {}),
-    ...(options?.stellaComputerCliPath
-      ? { STELLA_COMPUTER_CLI: options.stellaComputerCliPath }
-      : {}),
-    ...(options?.stellaMediaCliPath
-      ? { STELLA_MEDIA_CLI: options.stellaMediaCliPath }
-      : {}),
-    ...(options?.stellaXApiCliPath
-      ? { STELLA_X_API_CLI: options.stellaXApiCliPath }
-      : {}),
-    ...(options?.cliBridgeSocketPath
-      ? { STELLA_CLI_BRIDGE_SOCK: options.cliBridgeSocketPath }
-      : {}),
-  };
+  const mergedEnv: NodeJS.ProcessEnv = tty
+    ? { ...process.env, ...(envOverrides ?? {}) }
+    : { ...process.env, ...DETERMINISTIC_PIPE_ENV, ...(envOverrides ?? {}) };
+  mergedEnv.STELLA_NODE_BIN = resolveShellNodeBinary(mergedEnv);
+  mergedEnv.STELLA_BUN_PATH =
+    process.env.STELLA_BUN_PATH?.trim() ||
+    (process.versions.bun ? bunExecutable() : "bun");
+  mergedEnv.STELLA_RUNTIME_WORKER_PID = String(process.pid);
+  if (options?.secretStateRoot) mergedEnv.STELLA_DATA_DIR = options.secretStateRoot;
+  if (options?.stellaOfficeBinPath) mergedEnv.STELLA_OFFICE_BIN = options.stellaOfficeBinPath;
+  if (options?.stellaComputerCliPath) mergedEnv.STELLA_COMPUTER_CLI = options.stellaComputerCliPath;
+  if (options?.stellaMediaCliPath) mergedEnv.STELLA_MEDIA_CLI = options.stellaMediaCliPath;
+  if (options?.stellaXApiCliPath) mergedEnv.STELLA_X_API_CLI = options.stellaXApiCliPath;
+  if (options?.cliBridgeSocketPath) mergedEnv.STELLA_CLI_BRIDGE_SOCK = options.cliBridgeSocketPath;
   delete mergedEnv.STELLA_SITE_AUTH_TOKEN;
   delete mergedEnv.STELLA_NATIVE_OAUTH_BACKEND_AUTH_TOKEN;
   delete mergedEnv.STELLA_LLM_PROXY_TOKEN;
   delete mergedEnv.STELLA_AUTH_TOKEN;
 
-  const shellShimDirs = [options?.nodeShimDir, options?.windowsCliShimDir]
-    .filter((value): value is string => Boolean(value))
-    .filter((value, index, values) => values.indexOf(value) === index);
+  const shellShimDirs: string[] = [];
+  if (options?.nodeShimDir) shellShimDirs.push(options.nodeShimDir);
+  if (options?.windowsCliShimDir && options.windowsCliShimDir !== options.nodeShimDir) {
+    shellShimDirs.push(options.windowsCliShimDir);
+  }
   if (shellShimDirs.length > 0) {
     const pathKey =
-      Object.keys(mergedEnv).find((key) => key.toLowerCase() === "path") ??
-      "PATH";
-    const existingPath = (
-      typeof mergedEnv[pathKey] === "string" ? mergedEnv[pathKey] : ""
-    )
-      .split(path.delimiter)
-      .filter(
-        (entry) =>
+      process.platform !== "win32" && typeof mergedEnv.PATH === "string"
+        ? "PATH"
+        : (Object.keys(mergedEnv).find((key) => key.toLowerCase() === "path") ??
+          "PATH");
+    const rawPath = typeof mergedEnv[pathKey] === "string" ? mergedEnv[pathKey] : "";
+    const filteredParts: string[] = [];
+    if (rawPath) {
+      for (const entry of rawPath.split(path.delimiter)) {
+        if (
           entry &&
           !shellShimDirs.includes(entry) &&
-          !isStellaShellShimDir(entry),
-      )
-      .join(path.delimiter);
+          !isStellaShellShimDir(entry)
+        ) {
+          filteredParts.push(entry);
+        }
+      }
+    }
+    const existingPath = filteredParts.join(path.delimiter);
     if (process.platform !== "win32" && options?.nodeShimDir) {
       const isGit = (candidate: string) =>
         existsSync(candidate) && !isStellaShellShim(candidate);
       const configuredGit = mergedEnv.STELLA_GIT_BIN?.trim();
       const validConfiguredGit =
         configuredGit && isGit(configuredGit) ? configuredGit : undefined;
-      const realGit =
-        validConfiguredGit ??
-        findOnPath(
-          "git",
-          process.platform,
-          { [pathKey]: existingPath },
-          isGit,
-        ) ??
-        "";
+      let realGit = validConfiguredGit;
+      if (!realGit) {
+        for (const directory of filteredParts) {
+          const candidate = path.posix.join(directory, "git");
+          if (isGit(candidate)) {
+            realGit = candidate;
+            break;
+          }
+        }
+      }
       if (!validConfiguredGit) delete mergedEnv.STELLA_GIT_BIN;
       if (realGit) mergedEnv.STELLA_REAL_GIT_BIN = realGit;
       else delete mergedEnv.STELLA_REAL_GIT_BIN;
     }
-    mergedEnv[pathKey] = [...shellShimDirs, existingPath]
-      .filter(Boolean)
-      .join(path.delimiter);
+    mergedEnv[pathKey] = existingPath
+      ? `${shellShimDirs.join(path.delimiter)}${path.delimiter}${existingPath}`
+      : shellShimDirs.join(path.delimiter);
     if (options?.nodeShimDir) {
       mergedEnv.STELLA_NODE_SHIM_DIR = options.nodeShimDir;
     }
@@ -179,12 +171,15 @@ export type ShellDetectionOptions = {
   executableExists?: (candidate: string) => boolean;
 };
 
+let cachedUserLoginShell: string | null | undefined;
 const resolveUserLoginShell = (): string | null => {
+  if (cachedUserLoginShell !== undefined) return cachedUserLoginShell;
   try {
-    return os.userInfo().shell?.trim() || null;
+    cachedUserLoginShell = os.userInfo().shell?.trim() || null;
   } catch {
-    return null;
+    cachedUserLoginShell = null;
   }
+  return cachedUserLoginShell;
 };
 
 const shellKind = (
@@ -540,9 +535,13 @@ const resolveStellaShellEnvOverrides = (
   cwd: string,
   context?: ToolContext,
   command?: string,
+  resolvedIdentity?: ToolProcessIdentity,
 ): Record<string, string> => {
   const envOverrides: Record<string, string> = {};
-  const processIdentity = resolveToolProcessIdentity(context);
+  const processIdentity =
+    resolvedIdentity !== undefined
+      ? resolvedIdentity
+      : resolveToolProcessIdentity(context);
   if (processIdentity) {
     envOverrides.HOME = processIdentity.home;
     envOverrides.USER = processIdentity.user;
@@ -683,6 +682,7 @@ export const resolveManagedShellCommand = (
     cwd,
     context,
     command,
+    processIdentity,
   );
 
   const requestedShell =

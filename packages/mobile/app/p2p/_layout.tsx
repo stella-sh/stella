@@ -24,7 +24,7 @@ export default function P2pLayout() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false }} />
-      <AiConsentModal visible={consentVisible} onAccept={onAccept} onDecline={onDecline} />
+      <AiConsentModal visible={consentVisible} route="computer" onAccept={onAccept} onDecline={onDecline} />
     </>
   );
 }

@@ -27,7 +27,8 @@ try {
     const kind = await remote; await new Promise((r) => setTimeout(r, 2500));
     let inbound = null; (await b.getStats()).forEach((s) => { if (s.type === "inbound-rtp" && s.kind === "audio") inbound = { bytes: s.bytesReceived, packets: s.packetsReceived }; });
     let devices = []; try { devices = (await navigator.mediaDevices.enumerateDevices()).map((d) => d.kind + ":" + d.label); } catch {}
-    let mic = "unknown"; try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); mic = "granted"; } catch (err) { mic = String(err && err.name || err); }
+    // An older WebView2 (157) never settles getUserMedia on a runner without a microphone; bound it so the loop result still posts.
+    let mic = "unknown"; try { const gum = navigator.mediaDevices.getUserMedia({ audio: true }); gum.then((s) => s.getTracks().forEach((t) => t.stop()), () => {}); await Promise.race([gum, new Promise((_, reject) => setTimeout(() => reject(new Error("no answer in 5 s")), 5000))]); mic = "granted"; } catch (err) { mic = String(err && (err.name === "Error" ? err.message : err.name) || err); }
     window.__stellaBridge.post({ t: "ciLoop", result: { kind, candidates, state: b.connectionState, inbound, devices, mic } });
     a.close(); b.close(); ctx.close();
   })().catch((err) => window.__stellaBridge.post({ t: "ciLoop", result: { error: String(err && err.message || err) } }));`);

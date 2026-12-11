@@ -147,6 +147,19 @@ export function responseToSse(response: unknown): string {
     }
     frames.push(frame("response.output_item.done", { output_index: outputIndex, item }));
   });
-  frames.push(frame("response.completed", { response }));
+  frames.push(frame(responseTerminalEvent(response.status), { response }));
   return sse(frames);
 }
+
+/** A stored response ends the way it ended: only a completed one replays as completed. */
+const responseTerminalEvent = (status: unknown): string => {
+  switch (status) {
+    case undefined:
+    case "completed":
+      return "response.completed";
+    case "incomplete":
+      return "response.incomplete";
+    default:
+      return "response.failed";
+  }
+};

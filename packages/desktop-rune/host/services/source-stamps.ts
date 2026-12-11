@@ -10,37 +10,121 @@
 // behind it. A folder's stamp is the names in it, not its mtime and size: those differ between
 // file systems and change with what is installed or built beside the sources, which is also why
 // the names leave out node_modules, .git, .cache and build output folders (out, dist,
-// dist-electron: the launcher's install builds some, such as packages/stella-browser/out). For the same reason the app folder itself is not stamped.
+// and dist-electron, dist's old name: the launcher's install builds some, such as packages/stella-browser/out). For the same reason the app folder itself is not stamped.
 
-import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 
+const VERIFIED_HEAD_SYM = Symbol.for("stella.launcher.verifiedHead");
+
+function readBootVerifiedHead(): string {
+  const g = globalThis as Record<symbol, unknown>;
+  if (typeof g[VERIFIED_HEAD_SYM] === "string") return g[VERIFIED_HEAD_SYM] as string;
+  const raw = process.env.STELLA_LAUNCHER_VERIFIED_HEAD?.trim() || "";
+  if (raw) {
+    delete process.env.STELLA_LAUNCHER_VERIFIED_HEAD;
+    g[VERIFIED_HEAD_SYM] = raw;
+  } else {
+    g[VERIFIED_HEAD_SYM] = "";
+  }
+  return g[VERIFIED_HEAD_SYM] as string;
+}
+
+export function invalidateBootVerifiedHead(): void {
+  (globalThis as Record<symbol, unknown>)[VERIFIED_HEAD_SYM] = "";
+  if (process.env.STELLA_LAUNCHER_VERIFIED_HEAD) delete process.env.STELLA_LAUNCHER_VERIFIED_HEAD;
+}
+
+const VERIFIED_SIDECAR = "verified-head.json";
+type VerifiedSidecar = { file: string; key: string; gitHead: string };
+
+const isHexSha = (s: string) => (s.length === 40 || s.length === 64) && /^[0-9a-f]+$/i.test(s);
+
+const readCurrentGitHeadSync = (): string | null => {
+  try {
+    let gitDir = path.join(REPO_ROOT, ".git");
+    if (!statSync(gitDir).isDirectory()) {
+      const line = readFileSync(gitDir, "utf8").trim();
+      if (!line.startsWith("gitdir:")) return null;
+      const target = line.slice(7).trim();
+      gitDir = path.isAbsolute(target) ? target : path.resolve(REPO_ROOT, target);
+    }
+    const head = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+    if (isHexSha(head)) return head;
+    if (!head.startsWith("ref:")) return null;
+    const ref = head.slice(4).trim();
+    try {
+      const loose = readFileSync(path.join(gitDir, ...ref.split("/")), "utf8").trim();
+      if (isHexSha(loose)) return loose;
+    } catch {}
+    const packed = readFileSync(path.join(gitDir, "packed-refs"), "utf8");
+    for (const raw of packed.split(/\r?\n/)) {
+      if (!raw || raw.startsWith("#") || raw.startsWith("^")) continue;
+      const sp = raw.indexOf(" ");
+      if (sp > 0 && raw.slice(sp + 1).trim() === ref) {
+        const sha = raw.slice(0, sp);
+        if (isHexSha(sha)) return sha;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+
 export type BuildManifest = { key: string; file: string; stamps: Record<string, string> };
 
 const UNSTAMPED_ENTRIES = new Set(["node_modules", ".git", ".cache", "out", "dist", "dist-electron"]);
+
+const hashNames = (names: string[]): string => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(names.join("\0"));
+  return `d:${hasher.digest("hex").slice(0, 32)}`;
+};
+
+export const stampOfSync = (file: string): string | null => {
+  try {
+    const s = statSync(file);
+    if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
+    const names = readdirSync(file).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    return hashNames(names);
+  } catch {
+    return null;
+  }
+};
 
 export const stampOf = async (file: string): Promise<string | null> => {
   try {
     const s = await stat(file);
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
     const names = (await readdir(file)).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
-    return `d:${createHash("sha256").update(names.join("\0")).digest("hex").slice(0, 32)}`;
+    return hashNames(names);
+  } catch {
+    return null;
+  }
+};
+
+/** The names a folder's stamp is taken from; null when it can't be read. */
+export const stampedNamesSync = (dir: string): string[] | null => {
+  try {
+    return readdirSync(dir).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
   } catch {
     return null;
   }
 };
 
 const LOCKFILE = path.join(REPO_ROOT, "bun.lock");
-const inPackages = (file: string) => file.split(path.sep).includes("node_modules");
+const inPackages = (file: string) => file.includes(`${path.sep}node_modules${path.sep}`) || file.endsWith(`${path.sep}node_modules`);
 const keyOf = (file: string) => {
   const relative = path.relative(REPO_ROOT, file);
   return relative.startsWith("..") || path.isAbsolute(relative) ? file : relative.split(path.sep).join("/");
 };
-const pathOf = (key: string) => path.resolve(REPO_ROOT, key);
+/** The file or folder a stamp's key names, in this app folder. */
+export const pathOf = (key: string) => (path.isAbsolute(key) ? key : path.join(REPO_ROOT, key));
 
 /** Stamps of the files, every folder holding one (below the repo) and `extra`; null when one is missing. */
 export async function stampAll(files: string[], extra: string[] = []): Promise<Record<string, string> | null> {
@@ -64,13 +148,46 @@ export async function stampAll(files: string[], extra: string[] = []): Promise<R
 export async function currentBuild(dir: string): Promise<BuildManifest | null> {
   let manifest: BuildManifest;
   try {
-    manifest = JSON.parse(await readFile(path.join(dir, "current.json"), "utf8")) as BuildManifest;
+    manifest = JSON.parse(readFileSync(path.join(dir, "current.json"), "utf8")) as BuildManifest;
   } catch {
     return null;
   }
+  if (
+    !manifest ||
+    typeof manifest !== "object" ||
+    typeof manifest.key !== "string" ||
+    typeof manifest.file !== "string" ||
+    manifest.file.length === 0 ||
+    !manifest.stamps ||
+    typeof manifest.stamps !== "object" ||
+    Array.isArray(manifest.stamps)
+  ) {
+    return null;
+  }
+  const verifiedHead = readBootVerifiedHead();
+  const sidecarPath = path.join(dir, VERIFIED_SIDECAR);
+  if (verifiedHead && readCurrentGitHeadSync() === verifiedHead) {
+    try {
+      const sidecar = JSON.parse(readFileSync(sidecarPath, "utf8")) as Partial<VerifiedSidecar>;
+      if (sidecar.gitHead === verifiedHead && sidecar.file === manifest.file && sidecar.key === manifest.key) {
+        return { ...manifest, file: path.join(dir, manifest.file) };
+      }
+    } catch {}
+  }
   const keys = Object.keys(manifest.stamps);
-  const now = await Promise.all(keys.map((key) => stampOf(pathOf(key))));
-  for (let i = 0; i < keys.length; i++) if (now[i] !== manifest.stamps[keys[i]!]) return null;
+  if (keys.length === 0) return null;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!;
+    const expected = manifest.stamps[key];
+    if (typeof expected !== "string" || expected.length === 0) return null;
+    if (stampOfSync(pathOf(key)) !== expected) return null;
+  }
+  if (verifiedHead && readCurrentGitHeadSync() === verifiedHead) {
+    // Record verified sidecar (bound to manifest.file + manifest.key + gitHead) without mutating current.json.
+    const sidecar: VerifiedSidecar = { file: manifest.file, key: manifest.key, gitHead: verifiedHead };
+    const temp = `${sidecarPath}.${process.pid}.tmp`;
+    void writeFile(temp, JSON.stringify(sidecar)).then(() => rename(temp, sidecarPath)).catch(() => {});
+  }
   return { ...manifest, file: path.join(dir, manifest.file) };
 }
 
@@ -109,7 +226,7 @@ export async function recordBuild(dir: string, folder: string, file: string, key
   await writeFile(temp, JSON.stringify({ key, file: `${folder}/${file}`, stamps } satisfies BuildManifest));
   await rename(temp, current);
   for (const entry of await readdir(dir).catch(() => [] as string[])) {
-    if (entry === folder || entry === "current.json" || entry.endsWith(".tmp")) continue;
+    if (entry === folder || entry === "current.json" || entry === VERIFIED_SIDECAR || entry.endsWith(".tmp")) continue;
     if (await heldByLiveProcess(path.join(dir, entry))) continue;
     await rm(path.join(dir, entry), { recursive: true, force: true }).catch(() => {});
   }

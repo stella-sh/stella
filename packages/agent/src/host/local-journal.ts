@@ -21,12 +21,15 @@ type Stored = JournalRecord & Extra;
 type Unsequenced<T> = T extends unknown ? Omit<T, "seq" | "createdAtMs"> : never;
 type Draft = Unsequenced<JournalMessageRecord | JournalTurnRecord> & Extra & { createdAtMs?: number };
 
+type TurnEntry = { turnId: string; leaseToken: string; promptSeq?: number; ended: boolean };
+
 type Book = {
   file: string;
   epoch: number;
   records: Stored[];
   appendIds: Set<string>;
-  turns: Map<string, { turnId: string; leaseToken: string; promptSeq?: number; ended: boolean }>;
+  turns: Map<string, TurnEntry>;
+  activeTurnsByTurnId: Map<string, { localTurnId: string; turn: TurnEntry }>;
   live: Map<string, LiveTurnSnapshot>;
   fresh: boolean;
   /** The file's length after its last whole line: a write that fails part-way is cut back to it. */
@@ -73,7 +76,17 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
     if (known) return known;
     mkdirSync(options.dir, { recursive: true, mode: 0o700 });
     const file = join(options.dir, `${encodeURIComponent(conversationId)}.jsonl`);
-    const opened: Book = { file, epoch: 0, records: [], appendIds: new Set(), turns: new Map(), live: new Map(), fresh: false, bytes: 0 };
+    const opened: Book = {
+      file,
+      epoch: 0,
+      records: [],
+      appendIds: new Set(),
+      turns: new Map(),
+      activeTurnsByTurnId: new Map(),
+      live: new Map(),
+      fresh: false,
+      bytes: 0,
+    };
     let raw = Buffer.alloc(0);
     try {
       raw = readFileSync(file);
@@ -136,7 +149,12 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
         opened.fresh = opened.records.length === 0;
       }
     }
-    for (const turn of opened.turns.values()) if (!turn.ended) opened.live.set(turn.turnId, { turnId: turn.turnId, tools: [] });
+    for (const [localTurnId, turn] of opened.turns) {
+      if (!turn.ended) {
+        opened.live.set(turn.turnId, { turnId: turn.turnId, tools: [] });
+        opened.activeTurnsByTurnId.set(turn.turnId, { localTurnId, turn });
+      }
+    }
     if (!opened.epoch) {
       opened.epoch = Date.now();
       opened.fresh = true;
@@ -179,7 +197,21 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
       start: async () => ({ contextStartSeq: (book(conversationId).records.at(-1)?.seq ?? 0) + 1 }),
       publishCheckpoint: async () => undefined,
       read: async (afterSeq) => {
-        const records = book(conversationId).records.filter((record) => record.seq > afterSeq).slice(0, READ_PAGE);
+        const all = book(conversationId).records;
+        let records: Stored[];
+        if (all.length === 0) {
+          records = [];
+        } else {
+          const firstSeq = all[0]!.seq;
+          const start = Math.max(0, afterSeq - firstSeq + 1);
+          if (start >= all.length) {
+            records = [];
+          } else if (all[start]!.seq > afterSeq && (start === 0 || all[start - 1]!.seq <= afterSeq)) {
+            records = all.slice(start, start + READ_PAGE);
+          } else {
+            records = all.filter((record) => record.seq > afterSeq).slice(0, READ_PAGE);
+          }
+        }
         return {
           records: records.map((record) => publicRecord(record) as JournalReadRecord),
           complete: records.length < READ_PAGE,
@@ -208,7 +240,9 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
           { kind: "turn", turnId, phase: "started", lane: "chat", source: "desktop" },
         ]);
         const promptSeq = turn.hidden ? undefined : prompt!.seq;
-        opened.turns.set(turn.localTurnId, { turnId, leaseToken, ...(promptSeq ? { promptSeq } : {}), ended: false });
+        const turnEntry: TurnEntry = { turnId, leaseToken, ...(promptSeq ? { promptSeq } : {}), ended: false };
+        opened.turns.set(turn.localTurnId, turnEntry);
+        opened.activeTurnsByTurnId.set(turnId, { localTurnId: turn.localTurnId, turn: turnEntry });
         opened.live.set(turnId, { turnId, tools: [] });
         return { leaseToken, ownerGeneration: LOCAL_GENERATION, ...(promptSeq ? { promptSeq } : {}) };
       },
@@ -216,8 +250,9 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
         const opened = book(conversationId);
         const known = opened.turns.get(turn.localTurnId);
         if (!known || known.ended || known.leaseToken !== turn.leaseToken) return;
-        known.ended = true;
-        opened.live.delete(known.turnId);
+        // The answer and its terminal are written first; only then is the turn over here. A write
+        // that fails leaves it live and unended, so finishing it again writes it again (and a
+        // restart rebuilds it the same way from the file).
         append(conversationId, [
           ...turn.records.map((record) => ({
             kind: "message" as const,
@@ -235,6 +270,9 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
             localTurnId: turn.localTurnId,
           },
         ]);
+        known.ended = true;
+        opened.live.delete(known.turnId);
+        opened.activeTurnsByTurnId.delete(known.turnId);
       },
       finishOutcome: () => ({ s: "delivered" }),
       tools: (update) => {
@@ -319,7 +357,9 @@ export function localJournals(options: { dir: string; deviceId: string; report(e
     },
     /** The turn a device asked to stop, as this computer knows it. */
     turnOf(conversationId: string, turnId: string) {
-      return [...book(conversationId).turns.values()].find((turn) => turn.turnId === turnId && !turn.ended) ?? null;
+      const active = book(conversationId).activeTurnsByTurnId.get(turnId);
+      if (active && !active.turn.ended) return { ...active.turn, localTurnId: active.localTurnId };
+      return null;
     },
     subscribe(listener: (change: LocalJournalChange) => void) {
       listeners.add(listener);

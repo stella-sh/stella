@@ -8,7 +8,7 @@
     "jsxImportSource": "rune-jsx",
     "paths": {
       "rune-jsx/*": ["./host/rune-jsx/*"],
-      "@/*": ["../desktop-ui/src/*"]
+      "@/*": ["./ui/*"]
     },
     "strict": true,
     "skipLibCheck": true,
@@ -17,7 +17,7 @@
     "noEmit": true,
     "types": ["bun"]
   },
-  "files": ["host/vite-env.d.ts"],
+  "files": ["host/build-env.d.ts"],
   "include": [
     "host/**/*.ts",
     "host/**/*.tsx",
@@ -28,7 +28,8 @@
     "scripts/**/*.ts",
     "web/**/*.ts",
     "web/**/*.tsx",
-    "../desktop-ui/src/shared/types/electron.d.ts"
+    "main/**/*.ts",
+    "main/**/*.js"
   ],
-  "exclude": ["node_modules", ".hot", "**/*.view.tsx"]
+  "exclude": ["node_modules", ".hot", "**/*.view.tsx", "reference"]
 }

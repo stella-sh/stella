@@ -1,7 +1,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type { ModelThinkingLevel, Models } from "@earendil-works/pi-ai";
 import type { AgentLineage } from "@stella/contracts/agent-depth";
-import type { AgentStopResult } from "@stella/contracts/backend/agent-threads";
+import type { AgentStopMiss, AgentStopResult } from "@stella/contracts/backend/agent-threads";
 import {
   createRegistry,
   Harness,
@@ -19,6 +19,7 @@ import {
   stellaAgents,
   STELLA_AGENT_WAITING_EXTENSION,
   type AgentOrigin,
+  type AgentSubtreeStop,
   type PlacedAgentResult,
   type PlacedAgentRun,
   type StellaAgentRecord,
@@ -26,7 +27,7 @@ import {
 } from "./stella/agents.ts";
 import { STELLA_CODING_EXTENSION, StellaCoding, StellaCodingFiles } from "./stella/coding.ts";
 import type { StellaContextSources } from "./stella/context.ts";
-import { STELLA_AGENT_TOOLS, stellaToolExtensions, type StellaToolHost } from "./stella/host-tools.ts";
+import { STELLA_AGENT_TOOLS, stellaToolExtensions, type StellaToolHost, type StellaToolSpec } from "./stella/host-tools.ts";
 import { stellaHandoffExtension } from "./stella/handoff.ts";
 import { createImageBudget } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
@@ -103,7 +104,8 @@ export type OpenStellaHarness = {
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }>;
   markCatchUp(threadId: string, context: Context): Promise<void>;
-  stopAgent(threadId: string, context: Context): Promise<{ local: string[]; elsewhere: AgentStopResult[] } | undefined>;
+  /** `stopKey` names this stop: every stop it sends on is named from it, so a stop asked again sends the same ones. */
+  stopAgent(threadId: string, context: Context, stopKey?: string): Promise<AgentSubtreeStop | undefined>;
   agentStanding(
     threadId: string,
     context: Context,
@@ -115,6 +117,7 @@ export type OpenStellaHarness = {
         attempt: number;
         lastText?: string;
         waitingFor?: string;
+        error?: string;
       }
     | undefined
   >;
@@ -155,8 +158,69 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     report,
   });
   registry.install(handoff.extension);
+  const schemaJsonCache = new WeakMap<object, string>();
+  const schemaJsonOf = (value: Record<string, unknown>): string => {
+    let cached = schemaJsonCache.get(value);
+    if (cached === undefined) {
+      cached = JSON.stringify(value);
+      schemaJsonCache.set(value, cached);
+    }
+    return cached;
+  };
+  const sameSpecs = (a: readonly StellaToolSpec[] | undefined, b: readonly StellaToolSpec[]): boolean => {
+    if (a === b) return true;
+    if (!a || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i += 1) {
+      const left = a[i]!;
+      const right = b[i]!;
+      if (left === right) continue;
+      if (
+        left.name !== right.name ||
+        left.description !== right.description ||
+        left.replay !== right.replay ||
+        Boolean(left.codeOnly) !== Boolean(right.codeOnly)
+      ) {
+        return false;
+      }
+      if (left.parameters !== right.parameters && schemaJsonOf(left.parameters) !== schemaJsonOf(right.parameters)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  let installedTools = false;
+  let lastOrchSpecs: readonly StellaToolSpec[] | undefined;
+  let lastGenSpecs: readonly StellaToolSpec[] | undefined;
+  let lastReadsImages: boolean | undefined;
   const refreshTools = () => {
-    for (const extension of stellaToolExtensions(options.tools)) registry.install(extension);
+    const host = options.tools;
+    if (!host) {
+      if (installedTools) return;
+      installedTools = true;
+      for (const extension of stellaToolExtensions(undefined)) registry.install(extension);
+      return;
+    }
+    const orchSpecs = host.specs("orchestrator");
+    const genSpecs = host.specs("general");
+    const readsImages = host.readsImages;
+    if (
+      installedTools &&
+      lastReadsImages === readsImages &&
+      sameSpecs(lastOrchSpecs, orchSpecs) &&
+      sameSpecs(lastGenSpecs, genSpecs)
+    ) {
+      return;
+    }
+    installedTools = true;
+    lastOrchSpecs = orchSpecs;
+    lastGenSpecs = genSpecs;
+    lastReadsImages = readsImages;
+    const cachedHost: StellaToolHost = {
+      specs: (role) => (role === "orchestrator" ? orchSpecs : genSpecs),
+      ...(readsImages !== undefined ? { readsImages } : {}),
+      run: (call, runContext, onHeld) => host.run(call, runContext, onHeld),
+    };
+    for (const extension of stellaToolExtensions(cachedHost)) registry.install(extension);
   };
   refreshTools();
   for (const extension of options.extensions ?? []) registry.install(extension);
@@ -197,7 +261,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     startAgent: (args, startContext) => agents.startAgent(harness, args, startContext),
     agentRecords: (recordsContext) => agents.agentRecords(harness, recordsContext),
     messageAgent: (args, messageContext) => agents.messageAgent(harness, args, messageContext),
-    stopAgent: (threadId, stopContext) => agents.stopAgentByThread(harness, threadId, stopContext),
+    stopAgent: (threadId, stopContext, stopKey) => agents.stopAgentByThread(harness, threadId, stopContext, stopKey),
     agentStanding: (threadId, standingContext) => agents.agentStanding(harness, threadId, standingContext),
     recheckWaiting: (threadId, recheckContext) => agents.recheckWaiting(harness, threadId, recheckContext),
     runPlacedAgent: (args, runContext) => agents.runPlacedAgent(harness, args, runContext),

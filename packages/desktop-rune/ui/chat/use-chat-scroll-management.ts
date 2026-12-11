@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createChatScrollFlags, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
-import type { LegendListRef } from "@legendapp/list/react";
-import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX, shouldFollowSend } from "@/shell/chat-follow-target";
+import { AT_BOTTOM_TOLERANCE_PX, NEAR_END_PX } from "@/shell/chat-follow-target";
 import {
   ChatHistoryPaginationGate,
   emitChatHistoryPaginationDebug,
@@ -17,19 +16,32 @@ const SCROLL_BUTTON_THRESHOLD = 180;
 const THUMB_MIN_HEIGHT = 24;
 const THUMB_FADE_MS = 1200;
 const MANUAL_SCROLL_SETTLE_MS = 140;
-const FOLLOW_REARM_THRESHOLD_PX = 24;
 const GESTURE_IDLE_MS = 160;
 const PROGRAMMATIC_MS = 700;
-const AT_END_PX = 1;
+/** Within this of the end, a reader's own scroll counts as being back at the latest message. */
+const AT_END_PX = 2;
 
 let nextListId = 0;
+
+/**
+ * Each chat's follow gate, by its `paginationKey`, outliving the hook. A live UI swap re-runs this module
+ * and remounts the chat while the engine keeps the reader's place; a gate that came back on there pinned
+ * the next reply's commit to the end and threw a reader far up the history to the bottom. On `globalThis`
+ * because the swap replaces this module's own state too.
+ */
+const followMemory: Map<string, boolean> = ((globalThis as { __stellaChatFollow?: Map<string, boolean> }).__stellaChatFollow ??= new Map());
+const rememberedFollow = (key: string | null): boolean => (key == null ? true : followMemory.get(key) ?? true);
 
 export type ChatScrollThumb = { top: number; height: number; visible: boolean };
 export type ChatScrollThumbHandle = (thumb: ChatScrollThumb) => void;
 
 /** A row the list can bring into view without it being built: `scroll_key_to` in the engine. */
-export type ChatListRef = LegendListRef & {
+export type ChatListRef = {
+  getState: () => { scroll: number; scrollLength: number; contentLength: number; isAtEnd: boolean };
+  scrollToEnd: (options?: { animated?: boolean }) => Promise<void>;
+  scrollToOffset: (options: { offset: number; animated?: boolean }) => Promise<void>;
   scrollToKey: (key: string, viewPosition?: number) => void;
+  getScrollableNode: () => null;
 };
 
 /**
@@ -45,6 +57,29 @@ export type ChatListBinding = {
   scrollId: string;
   flags: ChatScrollFlagStore;
   onViewport: (pos: ScrollPos) => void;
+  /**
+   * Set by the timeline while the list itself holds the reader at the top of what came in unseen as it
+   * followed (its `followStop`). The reader's own navigation (a wheel or finger scroll, the scrollbar, a
+   * jump) takes the list back: `released` tells the timeline, which counts what came in as seen.
+   */
+  unseenHeld: { current: boolean };
+  released: { subscribe: (listener: () => void) => () => void };
+  /** A jump to the latest is loading its page: the rows that replace the window are where the reader asked to go, not arrivals. */
+  jumpingToLatest: { current: boolean };
+  /** Glides the list to `y` and stops following its end there: the reader is taken to read from that place. */
+  glideTo: (y: number) => void;
+  /**
+   * Stops following and leaves the list at rest where it is, at its end, once its box no longer sticks
+   * there (`stickBottom` off): resolves when the engine has it at rest, so rows added then are laid
+   * out around where the reader is, not windowed as pinned to the new end.
+   */
+  restAtEnd: () => Promise<void>;
+  /** Follows the end again from where the list rests at it (after a stop at what came in unseen let go). */
+  followEnd: () => void;
+  /** The engine's own report of whether the box shows its end (`onAtBottom`), content that grew under a still offset included. */
+  onAtBottom: (atBottom: boolean) => void;
+  /** The last `onAtBottom`, and a subscription to its changes. */
+  atBottom: { get: () => boolean; subscribe: (listener: () => void) => () => void };
 };
 
 type ChatScrollManagementOptions = {
@@ -54,7 +89,8 @@ type ChatScrollManagementOptions = {
   hasNewerEvents?: boolean;
   isLoadingNewer?: boolean;
   onLoadNewer?: () => boolean | void | Promise<boolean>;
-  onLoadLatest?: () => boolean | void | Promise<boolean>;
+  /** `"busy"`: another read is running; the jump stays pending and is tried again once it ends. */
+  onLoadLatest?: () => boolean | "busy" | void | Promise<boolean>;
   paginationKey?: string | null;
   surface?: "full" | "compact";
 };
@@ -62,7 +98,7 @@ type ChatScrollManagementOptions = {
 type Metrics = { y: number; maxY: number; viewport: number };
 
 const settleLoad = (
-  run: (() => boolean | void | Promise<boolean>) | undefined,
+  run: (() => boolean | "busy" | void | Promise<boolean>) | undefined,
   onRejected: () => void,
   onSettled?: () => void,
 ) => {
@@ -112,14 +148,40 @@ export function useChatScrollManagement({
   historyOptionsRef.current = { hasOlderEvents, isLoadingOlder, onLoadOlder, hasNewerEvents, isLoadingNewer, onLoadNewer, onLoadLatest };
 
   // Flags flip while the user scrolls: a store, so whoever holds this hook doesn't render with them.
-  const [flags] = useState(createChatScrollFlags);
+  const [flags] = useState(() => {
+    const store = createChatScrollFlags();
+    store.set({ isFollowingLatest: rememberedFollow(paginationKey) });
+    return store;
+  });
   const hasNewerEventsRef = useRef(hasNewerEvents);
+  const unseenHeldRef = useRef(false);
+  const [releaseListeners] = useState(() => new Set<() => void>());
+  const released = useMemo(
+    () => ({
+      subscribe: (listener: () => void) => {
+        releaseListeners.add(listener);
+        return () => {
+          releaseListeners.delete(listener);
+        };
+      },
+    }),
+    [releaseListeners],
+  );
   const showScrollButtonRef = useRef(false);
   const isUserScrollingRef = useRef(false);
   const manualScrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const followRef = useRef(true);
-  const followRearmBlockedRef = useRef(false);
+  // THE follow gate: the one answer to "may anything move this list toward its end?". The engine's
+  // `stickBottom` mirrors it (FollowingScrollBox), arrivals that grow the list glide only while it holds,
+  // a send goes down only while it holds, and nothing else turns it on. It starts on (a chat opens at its
+  // latest message); the user's own scroll up past `NEAR_END_PX` turns it off; it comes back only when
+  // the user scrolls back to the end, taps the jump button or the reply peek, or opens another chat.
+  // A remount of the same chat (a live UI swap) picks it up where it was: see `followMemory`.
+  const followRef = useRef(rememberedFollow(paginationKey));
+  const followKeyRef = useRef(paginationKey);
+  // Our own scrolls, so their motion isn't read as the hand's. A glide to the end only ever moves down:
+  // anything moving up while one runs is the user, and turns following off at once.
   const programmaticUntilRef = useRef(0);
+  const programmaticToEndRef = useRef(false);
   const gestureRef = useRef<{ id: number; direction: HistoryScrollDirection; at: number } | null>(null);
   const actionIdRef = useRef(0);
 
@@ -155,17 +217,36 @@ export function useChatScrollManagement({
   }, [flags]);
 
   const setFollow = useCallback((following: boolean) => {
-    if (following) followRearmBlockedRef.current = false;
+    const key = followKeyRef.current;
+    if (key != null) followMemory.set(key, following);
     if (followRef.current === following) return;
     followRef.current = following;
     flags.set({ isFollowingLatest: following });
   }, [flags]);
+  // The reader navigated: a hold at what came in unseen is theirs to leave. `following` is where they
+  // left it (at the end, the list follows it again; anywhere else, it stays where they are).
+  const releaseHold = useCallback((following?: boolean) => {
+    if (!unseenHeldRef.current) return;
+    unseenHeldRef.current = false;
+    if (following !== undefined) setFollow(following);
+    for (const listener of releaseListeners) listener();
+  }, [releaseListeners, setFollow]);
+
+  // Every glide to the end goes through here, and only callers that passed the gate call it.
+  const glideToEnd = useCallback(() => {
+    programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+    programmaticToEndRef.current = true;
+    void engine().scroll.to(scrollId, "end", { animate: true });
+  }, [scrollId]);
 
   useEffect(() => {
     paginationGateRef.current = new ChatHistoryPaginationGate();
     newerPaginationGateRef.current = new ChatHistoryPaginationGate("end");
     jumpToLatestPendingRef.current = false;
     metricsRef.current = null;
+    // Another chat opens at its latest message. The same chat mounting again keeps its gate.
+    if (followKeyRef.current === paginationKey) return;
+    followKeyRef.current = paginationKey;
     setFollow(true);
   }, [paginationKey, setFollow]);
 
@@ -231,21 +312,19 @@ export function useChatScrollManagement({
     [surface],
   );
 
-  // Content grew below and the view stayed put: the engine wasn't following. A reader near the end
-  // (resting a little short of it) glides down to it and follows again; one reading higher up stays.
-  const pullToEndIfNear = useCallback(
+  // Content grew below a following list and the view stayed put: the engine let go of its end (the
+  // reader nudged it a little up, still within `NEAR_END_PX`, so following held). It glides down to
+  // the end, as the engine would have. A list that isn't following never moves here, however close.
+  const keepFollowing = useCallback(
     (prev: Metrics, next: Metrics) => {
       const grew = next.maxY - prev.maxY;
       if (grew <= 0.5 || next.y - prev.y >= grew - 0.5) return;
-      const before = prev.maxY - prev.y;
-      if (before > NEAR_END_PX) return;
-      if (followRef.current && before <= 0.5) return;
-      if (isUserScrollingRef.current || hasNewerEventsRef.current) return;
-      setFollow(true);
-      programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
-      void engine().scroll.to(scrollId, "end", { animate: true });
+      if (!followRef.current || prev.maxY - prev.y <= 0.5) return;
+      // Stopped at the top of what came in unseen on purpose (ChatTimeline's `followStop`).
+      if (isUserScrollingRef.current || hasNewerEventsRef.current || unseenHeldRef.current) return;
+      glideToEnd();
     },
-    [scrollId, setFollow],
+    [glideToEnd],
   );
 
   // The viewport grew taller (the composer below it shrank: dictation's bar went away, an attachment was
@@ -255,11 +334,11 @@ export function useChatScrollManagement({
     (prev: Metrics, next: Metrics) => {
       if (next.viewport <= prev.viewport + 0.5 || next.y <= next.maxY + 0.5) return;
       if (isUserScrollingRef.current) return;
+      // Past the end is at the end: the reader is there already, so following holds.
       setFollow(true);
-      programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
-      void engine().scroll.to(scrollId, "end", { animate: true });
+      glideToEnd();
     },
-    [scrollId, setFollow],
+    [glideToEnd, setFollow],
   );
 
   const handleScroll = useCallback(
@@ -271,18 +350,20 @@ export function useChatScrollManagement({
       const distFromEnd = Math.max(0, next.maxY - next.y);
       const atEnd = distFromEnd <= AT_END_PX;
       const nearBottom = atEnd || distFromEnd <= AT_BOTTOM_TOLERANCE_PX;
-      const showButton = distFromEnd > SCROLL_BUTTON_THRESHOLD;
-      showScrollButtonRef.current = showButton;
-      flags.set({ isAtBottom: atEnd, isNearBottom: nearBottom, showScrollButton: showButton || hasNewerEventsRef.current });
       if (prev) {
         const moved = next.y - prev.y;
         const shifted = next.maxY - prev.maxY;
         const byContent = Math.abs(moved - shifted) < 0.5 && shifted !== 0;
         // A viewport that changed height (the composer below it grew or shrank) moved it, not the hand.
         const resized = Math.abs(next.viewport - prev.viewport) > 0.5;
-        const byUser = !byContent && !resized && Math.abs(moved) > 0.5 && performance.now() > programmaticUntilRef.current;
+        const ours = performance.now() <= programmaticUntilRef.current && !(programmaticToEndRef.current && moved < 0);
+        const byUser = !byContent && !resized && Math.abs(moved) > 0.5 && !ours;
         if (moved !== 0 || shifted !== 0) updateThumb(next);
+        // Only the engine's word that a wheel or finger moved it (`byHand`) takes a hold back: its own
+        // eased follow reads as the hand's to the heuristic below.
+        if (pos.byHand) releaseHold(atEnd && !hasNewerEventsRef.current);
         if (byUser) {
+          programmaticUntilRef.current = 0;
           noteManualScroll();
           jumpToLatestPendingRef.current = false;
           const direction: HistoryScrollDirection = moved < 0 ? "up" : "down";
@@ -291,49 +372,54 @@ export function useChatScrollManagement({
           const gesture = g && g.direction === direction && now - g.at <= GESTURE_IDLE_MS ? g : { id: ++actionIdRef.current, direction, at: now };
           gesture.at = now;
           gestureRef.current = gesture;
-          if (direction === "up") {
-            followRearmBlockedRef.current = true;
-            setFollow(false);
-            attemptHistoryLoad(gesture.id, "up", "older");
-          } else {
-            followRearmBlockedRef.current = false;
-            attemptHistoryLoad(gesture.id, "down", "newer");
-          }
+          // The gate's only user-driven transitions: up past the near-end distance lets go, back at the end follows.
+          if (direction === "up" && distFromEnd > NEAR_END_PX) setFollow(false);
+          if (atEnd && !hasNewerEventsRef.current) setFollow(true);
+          attemptHistoryLoad(gesture.id, direction, direction === "up" ? "older" : "newer");
         }
       }
-      if (!followRearmBlockedRef.current && (atEnd || distFromEnd <= FOLLOW_REARM_THRESHOLD_PX)) setFollow(true);
-      if (prev) pullToEndIfNear(prev, next);
+      // Not following and short of the end: what's below waits behind the jump button instead of moving the view.
+      const showButton = distFromEnd > SCROLL_BUTTON_THRESHOLD || (!followRef.current && !atEnd);
+      showScrollButtonRef.current = showButton;
+      flags.set({ isAtBottom: atEnd, isNearBottom: nearBottom, showScrollButton: showButton || hasNewerEventsRef.current });
+      if (prev) keepFollowing(prev, next);
       if (prev) settleOverscrolledEnd(prev, next);
     },
-    [attemptHistoryLoad, flags, noteManualScroll, pullToEndIfNear, setFollow, settleOverscrolledEnd, updateThumb],
+    [attemptHistoryLoad, flags, keepFollowing, noteManualScroll, releaseHold, setFollow, settleOverscrolledEnd, updateThumb],
   );
 
-  const markProgrammatic = () => {
+  const markProgrammatic = (toEnd = false) => {
     programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+    programmaticToEndRef.current = toEnd;
   };
 
   const listRef = useMemo(() => {
     const ref: ChatListRef = {
       getState: () => {
         const m = metricsRef.current ?? { y: 0, maxY: 0, viewport: 0 };
-        return { scroll: m.y, scrollLength: m.viewport, contentLength: m.maxY + m.viewport, isAtEnd: m.maxY - m.y <= AT_END_PX } as ReturnType<LegendListRef["getState"]>;
+        return { scroll: m.y, scrollLength: m.viewport, contentLength: m.maxY + m.viewport, isAtEnd: m.maxY - m.y <= AT_END_PX };
       },
       scrollToEnd: async ({ animated = true } = {}) => {
-        markProgrammatic();
+        markProgrammatic(true);
         await engine().scroll.to(scrollId, "end", { animate: animated });
       },
+      // The overlay scrollbar's drag (and the welcome chat's start): the hand's scroll, so its motion goes
+      // through the gate like a wheel's: dragged up past the near-end distance lets go, to the end follows.
       scrollToOffset: async ({ offset, animated = false }: { offset: number; animated?: boolean }) => {
-        markProgrammatic();
+        releaseHold(false);
         await engine().scroll.to(scrollId, offset, { animate: animated });
       },
+      // Jumping to a message is reading there: the list stops following its end.
       scrollToKey: (key: string, viewPosition = 0.2) => {
+        releaseHold();
+        setFollow(false);
         markProgrammatic();
         void engine().scroll.toKey(scrollId, key, (metricsRef.current?.viewport ?? 0) * viewPosition);
       },
       getScrollableNode: () => null,
-    } as unknown as ChatListRef;
+    };
     return { current: ref as ChatListRef | null };
-  }, [scrollId]);
+  }, [releaseHold, scrollId, setFollow]);
 
   const dataKey = paginationKey ?? undefined;
   const dataKeyRef = useRef(dataKey);
@@ -347,13 +433,61 @@ export function useChatScrollManagement({
     flags.set({ showScrollButton: showScrollButtonRef.current || hasNewerEvents });
   }, [flags, hasNewerEvents]);
 
+  const glideTo = useCallback(
+    (y: number) => {
+      setFollow(false);
+      programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+      programmaticToEndRef.current = false;
+      void engine().scroll.to(scrollId, Math.max(0, y), { animate: true });
+    },
+    [scrollId, setFollow],
+  );
+
+  // A jump past the end lands at the end, and lands at rest where the box doesn't stick to it: the
+  // engine keeps a viewport pinned after `stickBottom` turns off until something moves it.
+  const restAtEnd = useCallback(async () => {
+    setFollow(false);
+    programmaticUntilRef.current = performance.now() + PROGRAMMATIC_MS;
+    programmaticToEndRef.current = false;
+    await engine().scroll.to(scrollId, Number.MAX_SAFE_INTEGER, { animate: false });
+  }, [scrollId, setFollow]);
+
+  // The engine pins a viewport landing at its end only while its box sticks there, so the request
+  // goes once the follow has reached the box (`stickBottom`), a frame later.
+  const followEnd = useCallback(() => {
+    setFollow(true);
+    requestAnimationFrame(() => {
+      if (followRef.current) glideToEnd();
+    });
+  }, [glideToEnd, setFollow]);
+
+  const [atBottom] = useState(() => {
+    let value = true;
+    const listeners = new Set<() => void>();
+    return {
+      get: () => value,
+      set: (next: boolean) => {
+        if (next === value) return;
+        value = next;
+        for (const listener of listeners) listener();
+      },
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    };
+  });
+
   const list = useMemo<ChatListBinding>(
-    () => ({ ref: listRef, dataKey, onScroll: handleScroll, onReady: handleListReady, scrollId, flags, onViewport: handleScroll }),
-    [dataKey, flags, handleListReady, handleScroll, listRef, scrollId],
+    () => ({ ref: listRef, dataKey, onScroll: handleScroll, onReady: handleListReady, scrollId, flags, onViewport: handleScroll, unseenHeld: unseenHeldRef, released, jumpingToLatest: jumpToLatestPendingRef, glideTo, restAtEnd, followEnd, onAtBottom: atBottom.set, atBottom }),
+    [atBottom, dataKey, flags, followEnd, glideTo, handleListReady, handleScroll, listRef, released, restAtEnd, scrollId],
   );
 
   const scrollToBottom = useCallback(
     (behavior: "instant" | "smooth" = "smooth") => {
+      releaseHold();
       setFollow(true);
       const history = historyOptionsRef.current;
       if (history.hasNewerEvents) {
@@ -366,7 +500,7 @@ export function useChatScrollManagement({
       }
       void listRef.current?.scrollToEnd({ animated: behavior !== "instant" });
     },
-    [listRef, setFollow],
+    [listRef, releaseHold, setFollow],
   );
 
   const getIsFollowing = useCallback(() => followRef.current, []);
@@ -374,10 +508,8 @@ export function useChatScrollManagement({
     const m = metricsRef.current;
     return m ? Math.max(0, m.maxY - m.y) : null;
   };
-  const getShouldFollowSend = useCallback(() => {
-    const d = distanceFromBottom();
-    return d === null ? followRef.current : shouldFollowSend({ distanceFromBottomPx: d, isFollowingLatest: followRef.current });
-  }, []);
+  // Resting where a stop at what came in unseen left it is still the list's own place, not the reader's.
+  const getShouldFollowSend = useCallback(() => followRef.current || unseenHeldRef.current, []);
   const getIsEffectivelyAtBottom = useCallback(() => {
     const d = distanceFromBottom();
     return d === null ? flags.get().isNearBottom : d <= AT_BOTTOM_TOLERANCE_PX;
@@ -406,15 +538,15 @@ export function useChatScrollManagement({
   }, [listRef, hasNewerEvents, hasOlderEvents, isLoadingNewer, isLoadingOlder]);
 
   const releaseFollow = useCallback(() => {
-    followRearmBlockedRef.current = true;
     setFollow(false);
   }, [setFollow]);
 
+  // A send goes down with the person when `getShouldFollowSend()` (the gate) said so as it was sent,
+  // or the chat held only Stella's welcome; one reading higher up stays put.
   const followAfterSend = useCallback(() => {
     setFollow(true);
-    markProgrammatic();
-    void engine().scroll.to(scrollId, "end", { animate: true });
-  }, [scrollId, setFollow]);
+    glideToEnd();
+  }, [glideToEnd, setFollow]);
 
   return {
     list,

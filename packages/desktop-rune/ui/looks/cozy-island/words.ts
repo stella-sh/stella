@@ -1,0 +1,33 @@
+type Words = { morning: string; day: string; evening: string; ask: string };
+
+/** The greeting in the empty chat, by the hour. */
+export const WORDS: { en: Words } & Record<string, Words> = {
+  en: { morning: "Good morning!", day: "Hello there!", evening: "Good evening!", ask: "What shall we do today?" },
+  ar: { morning: "صباح الخير!", day: "أهلاً بك!", evening: "مساء الخير!", ask: "ماذا سنفعل اليوم؟" },
+  cs: { morning: "Dobré ráno!", day: "Ahoj!", evening: "Dobrý večer!", ask: "Co dnes podnikneme?" },
+  da: { morning: "Godmorgen!", day: "Hej med dig!", evening: "Godaften!", ask: "Hvad skal vi lave i dag?" },
+  de: { morning: "Guten Morgen!", day: "Hallo!", evening: "Guten Abend!", ask: "Was machen wir heute?" },
+  el: { morning: "Καλημέρα!", day: "Γεια σου!", evening: "Καλησπέρα!", ask: "Τι θα κάνουμε σήμερα;" },
+  es: { morning: "¡Buenos días!", day: "¡Hola!", evening: "¡Buenas noches!", ask: "¿Qué hacemos hoy?" },
+  fi: { morning: "Hyvää huomenta!", day: "Hei!", evening: "Hyvää iltaa!", ask: "Mitä tehdään tänään?" },
+  fr: { morning: "Bonjour !", day: "Coucou !", evening: "Bonsoir !", ask: "Qu'est-ce qu'on fait aujourd'hui ?" },
+  he: { morning: "בוקר טוב!", day: "שלום!", evening: "ערב טוב!", ask: "מה נעשה היום?" },
+  hi: { morning: "सुप्रभात!", day: "नमस्ते!", evening: "शुभ संध्या!", ask: "आज क्या करें?" },
+  hu: { morning: "Jó reggelt!", day: "Szia!", evening: "Jó estét!", ask: "Mit csináljunk ma?" },
+  id: { morning: "Selamat pagi!", day: "Halo!", evening: "Selamat malam!", ask: "Apa yang kita lakukan hari ini?" },
+  it: { morning: "Buongiorno!", day: "Ciao!", evening: "Buonasera!", ask: "Cosa facciamo oggi?" },
+  ja: { morning: "おはよう！", day: "こんにちは！", evening: "こんばんは！", ask: "今日は何をしましょうか？" },
+  ko: { morning: "좋은 아침이에요!", day: "안녕하세요!", evening: "좋은 저녁이에요!", ask: "오늘은 무엇을 할까요?" },
+  nb: { morning: "God morgen!", day: "Hei på deg!", evening: "God kveld!", ask: "Hva skal vi gjøre i dag?" },
+  nl: { morning: "Goedemorgen!", day: "Hallo!", evening: "Goedenavond!", ask: "Wat gaan we vandaag doen?" },
+  pl: { morning: "Dzień dobry!", day: "Cześć!", evening: "Dobry wieczór!", ask: "Co dziś robimy?" },
+  pt: { morning: "Bom dia!", day: "Olá!", evening: "Boa noite!", ask: "O que vamos fazer hoje?" },
+  ro: { morning: "Bună dimineața!", day: "Salut!", evening: "Bună seara!", ask: "Ce facem azi?" },
+  ru: { morning: "Доброе утро!", day: "Привет!", evening: "Добрый вечер!", ask: "Чем займёмся сегодня?" },
+  sv: { morning: "God morgon!", day: "Hej på dig!", evening: "God kväll!", ask: "Vad ska vi göra idag?" },
+  th: { morning: "อรุณสวัสดิ์!", day: "สวัสดี!", evening: "สวัสดีตอนเย็น!", ask: "วันนี้เราจะทำอะไรกันดี" },
+  tr: { morning: "Günaydın!", day: "Merhaba!", evening: "İyi akşamlar!", ask: "Bugün ne yapalım?" },
+  vi: { morning: "Chào buổi sáng!", day: "Xin chào!", evening: "Chào buổi tối!", ask: "Hôm nay mình làm gì nhỉ?" },
+  "zh-Hans": { morning: "早上好！", day: "你好！", evening: "晚上好！", ask: "今天想做点什么？" },
+  "zh-Hant": { morning: "早安！", day: "你好！", evening: "晚上好！", ask: "今天想做點什麼？" },
+};

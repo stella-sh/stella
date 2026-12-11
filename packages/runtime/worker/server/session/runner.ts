@@ -147,10 +147,10 @@ export const make = (args: {
     },
     getDeviceSigner,
     scheduleApi: {
-      listCronJobs: async () =>
+      listCronJobs: async (options) =>
         await hostBus.request(
           METHOD_NAMES.INTERNAL_SCHEDULE_LIST_CRON_JOBS,
-          undefined,
+          options,
           { retryOnDisconnect: true },
         ),
       listHeartbeats: async () =>

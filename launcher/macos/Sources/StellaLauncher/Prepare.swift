@@ -16,8 +16,9 @@ enum Prepare {
         progress: (String) -> Void
     ) throws -> ElectronIdentity.Resolved {
         let app = paths.app
+        // Hydration runs beside a Stella that is already up: what it owes is its own to settle.
         try packages(paths: paths, bunBin: runtimes.bunBin, env: env, rune: rune, state: state,
-                     hydration: hydration, progress: progress)
+                     hydration: hydration, git: hydration == nil ? runtimes.git : nil, progress: progress)
 
         let head = try runtimes.git.run(["rev-parse", "HEAD"], cwd: app)
         let script = app.appendingPathComponent("packages/desktop/scripts/prepare-install.mjs")
@@ -48,14 +49,22 @@ enum Prepare {
         rune: Bool,
         state: StateStore,
         hydration: URL? = nil,
+        git: GitTool? = nil,
         progress: (String) -> Void
     ) throws {
         let app = paths.app
         let lockHash = try sha256File(app.appendingPathComponent("bun.lock"))
         let electronPackage = app.appendingPathComponent("node_modules/electron/package.json")
+        let debt = git.map { DepsDebt.read(git: $0, app: app) }
+        var head: String?
+        if let debt, debt.owed {
+            log("prepare: packages are owed (\(debt.why)); installing them before Stella starts")
+            head = try? git?.run(["rev-parse", "HEAD"], cwd: app)
+        }
         // Rune installs leave Electron out (install-deps.mjs), so only Electron's
         // own runs reinstall for a missing Electron package: switching back to it.
         guard state.current.bunLockHash != lockHash || (!rune && !FileManager.default.fileExists(atPath: electronPackage.path))
+                || debt?.owed == true
         else { return }
         progress("Installing Stella's dependencies…")
         // install-deps.mjs (newer app sources) starts bun's cache from a
@@ -80,19 +89,177 @@ enum Prepare {
             installEnv["GIT_CEILING_DIRECTORIES"] = app.deletingLastPathComponent().path
         }
         state.forgetDeps(paths)
+        let logBefore = fileSize(paths.installLog)
         let result = try Shell.run(bunBin.path,
                                    seeded ? [installDeps.path] : ["install", "--frozen-lockfile"],
                                    cwd: app, env: installEnv, outputFile: paths.installLog,
                                    timeout: 30 * 60)
         guard result.code == 0 else {
-            throw LauncherError("bun install failed (exit \(result.code)):\n\(lastLines(result.stderr, 20))")
+            let message = "bun install failed (exit \(result.code)):\n\(lastLines(result.stderr, 20))"
+            // The packages come from the network too: one the connection cut off is waited out
+            // like a download. Read from this run's own output only; the log keeps earlier runs'.
+            if Net.outputTransient(ownOutput(paths.installLog, since: logBefore)) {
+                throw RetryableError(kind: .network, description: message)
+            }
+            throw LauncherError(message)
         }
         log("prepare: bun install finished in \(Int(Date().timeIntervalSince(started)))s")
         state.update(paths) { $0.bunLockHash = lockHash }
+        // A full install at HEAD: what was owed is in. A failed one (above) keeps the record and
+        // HEAD for the next start, Stella's settle, or Return.
+        // One another writer overtook starts nothing on packages from before it: the next start installs again.
+        if let debt, let git, debt.discharge(git: git, app: app, head: head) == .superseded {
+            state.forgetDeps(paths)
+            throw LauncherError("Stella's files changed while it was setting up. Start it again to finish.")
+        }
+    }
+
+    private static func fileSize(_ url: URL) -> UInt64 {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
+    }
+
+    /// What was written to log after its first `since` bytes, at most its last 64 KB. A log trimmed
+    /// meanwhile (shorter than before) gives nothing rather than another run's lines.
+    private static func ownOutput(_ log: URL, since: UInt64) -> String {
+        let size = fileSize(log)
+        guard size > since, let handle = try? FileHandle(forReadingFrom: log) else { return "" }
+        defer { try? handle.close() }
+        let from = max(since, size > 65_536 ? size - 65_536 : 0)
+        guard (try? handle.seek(toOffset: from)) != nil, let data = try? handle.readToEnd() else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 
     static func lastLines(_ text: String, _ count: Int) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false).suffix(count).joined(separator: "\n")
+    }
+}
+
+/// `<checkout's own git dir>/stella-deps-repair.json` (app-source-service.ts DEPS_REPAIR_FILE; the
+/// Kernel's rollback writes it too) says node_modules may not hold what HEAD's manifests ask for: an
+/// apply arms it before it installs anything, and it stays until the move is kept on those packages
+/// or a full install at HEAD succeeds. bun.lock need not move for that (a put-back to the same
+/// version, an install cut short), so the lock hash the state remembers says nothing about it: while
+/// the record is there, the launcher installs before Stella starts, and Stella's own settle never gets
+/// the chance when a package its start needs is the one missing. Per worktree (--absolute-git-dir,
+/// never the common dir): node_modules belongs to one checkout.
+struct DepsDebt {
+    static let fileName = "stella-deps-repair.json"
+    static let claimPrefix = fileName + ".launcher-"
+
+    let owed: Bool
+    /// nil: where it is couldn't be told, so it is owed and never cleared here.
+    let url: URL?
+    /// Its bytes as read; nil when it couldn't be read.
+    let record: Data?
+    let why: String
+
+    /// Anything but a record known to be absent counts as owed.
+    static func read(git: GitTool, app: URL) -> DepsDebt {
+        // Not a checkout yet (hydration places .git last): nothing an apply could owe.
+        guard FileManager.default.fileExists(atPath: app.appendingPathComponent(".git").path) else {
+            return DepsDebt(owed: false, url: nil, record: nil, why: "")
+        }
+        guard let dir = try? git.run(["rev-parse", "--absolute-git-dir"], cwd: app), dir.hasPrefix("/") else {
+            return DepsDebt(owed: true, url: nil, record: nil, why: "its git dir can't be found")
+        }
+        let gitDir = URL(fileURLWithPath: dir)
+        if !recoverClaims(gitDir) {
+            // Still aside: owed, and nothing here may clear it.
+            return DepsDebt(owed: true, url: nil, record: nil, why: "a record left aside can't be put back")
+        }
+        let url = gitDir.appendingPathComponent(fileName)
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            if isMissing(error) { return DepsDebt(owed: false, url: url, record: nil, why: "") }
+            return DepsDebt(owed: true, url: url, record: nil, why: "its record can't be read: \(error.localizedDescription)")
+        }
+        // Half a record is still a record: what it owes is the same install.
+        let why = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["why"] as? String ?? ""
+        return DepsDebt(owed: true, url: url, record: data, why: why.isEmpty ? "unknown" : why)
+    }
+
+    /// A record a launcher took aside to judge it (`discharge`) and stopped before it removed or put it
+    /// back: owed until judged again, so it goes back first (never over a record at the path). False
+    /// when one is still aside.
+    private static func recoverClaims(_ gitDir: URL) -> Bool {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: gitDir.path) else { return true }
+        var clear = true
+        for name in names where name.hasPrefix(claimPrefix) {
+            let claimed = gitDir.appendingPathComponent(name).path
+            if putBack(claimed, to: gitDir.appendingPathComponent(fileName).path) {
+                log("prepare: put back the packages owed record an earlier start left aside")
+            } else {
+                log("prepare: could not put \(claimed) back: \(String(cString: strerror(errno)))")
+                clear = false
+            }
+        }
+        return clear
+    }
+
+    /// Back at `path` unless a newer record is already there (then this one goes). link(2) never
+    /// replaces; rename(2) is the fallback where links aren't made.
+    private static func putBack(_ claimed: String, to path: String) -> Bool {
+        if link(claimed, path) == 0 || errno == EEXIST {
+            unlink(claimed)
+            return true
+        }
+        return rename(claimed, path) == 0
+    }
+
+    enum Outcome { case clear, superseded }
+
+    /// After an install at `head` that succeeded. `.clear`: the record went, or stays for Stella's
+    /// settle (it couldn't be told what it holds now; the packages are in either way). `.superseded`:
+    /// HEAD moved or the record was written again during the install, so what was installed is not
+    /// what this HEAD owes now: nothing may start on it. The record is taken aside (an atomic rename)
+    /// before it is judged, so a record written meanwhile either lands after that, at its own path, and
+    /// stays, or is the one taken aside, read and put back. The put-back never replaces a record at the
+    /// path: one there is newer still.
+    func discharge(git: GitTool, app: URL, head: String?) -> Outcome {
+        guard owed else { return .clear }
+        guard let url, let record, let head else {
+            log("prepare: installed, but the packages owed stay recorded for Stella (\(why))")
+            return .clear
+        }
+        guard let now = try? git.run(["rev-parse", "HEAD"], cwd: app), !now.isEmpty else {
+            log("prepare: HEAD can't be read after the install; the packages owed stay recorded")
+            return .clear
+        }
+        guard now == head else {
+            log("prepare: HEAD moved from \(head.prefix(12)) to \(now.prefix(12)) during the install")
+            return .superseded
+        }
+        let claimed = url.path + ".launcher-\(getpid())"
+        guard rename(url.path, claimed) == 0 else {
+            if errno != ENOENT {
+                log("prepare: could not take up \(url.path): \(String(cString: strerror(errno))); Stella installs again")
+            }
+            return .clear
+        }
+        let again = try? Data(contentsOf: URL(fileURLWithPath: claimed))
+        if again == record {
+            if unlink(claimed) != 0 { log("prepare: could not remove \(claimed): \(String(cString: strerror(errno)))") }
+            log("prepare: the packages owed (\(why)) are in at \(head.prefix(12))")
+            return .clear
+        }
+        if !DepsDebt.putBack(claimed, to: url.path) {
+            log("prepare: could not put \(url.path) back: \(String(cString: strerror(errno)))")
+        }
+        guard again != nil else {
+            log("prepare: the packages owed record can't be read again; it stays for Stella")
+            return .clear
+        }
+        log("prepare: the packages owed were recorded again during the install")
+        return .superseded
+    }
+
+    private static func isMissing(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain, ns.code == NSFileReadNoSuchFileError || ns.code == NSFileNoSuchFileError { return true }
+        if let posix = ns.userInfo[NSUnderlyingErrorKey] as? NSError, posix.domain == NSPOSIXErrorDomain, posix.code == Int(ENOENT) { return true }
+        return ns.domain == NSPOSIXErrorDomain && ns.code == Int(ENOENT)
     }
 }
 

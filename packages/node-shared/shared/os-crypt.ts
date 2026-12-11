@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 // safeStorage with Chromium os_crypt's formats, so values Electron Stella encrypted stay readable
 // outside Electron (Rune's host, the launcher's Repair runner):
 // Linux "v11" (AES-128-CBC, key from the Secret Service item "<app> Safe Storage"),
@@ -6,8 +7,10 @@
 
 import { spawnSync } from "node:child_process";
 import { createCipheriv, createDecipheriv, pbkdf2Sync, randomBytes } from "node:crypto";
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { SECRET_SERVICE_NOT_FOUND } from "./os-crypt-secret-service";
 
 const SALT = "saltysalt";
 const CBC_IV = Buffer.alloc(16, 0x20);
@@ -68,26 +71,67 @@ const cbc = (key: Buffer): Omit<Backend, "prefix"> => ({
   },
 });
 
-const linuxBackend = (name: string): Backend | null => {
-  const attrs = ["xdg:schema", LIBSECRET_SCHEMA, "application", name];
-  const lookup = () => run(["secret-tool", "lookup", ...attrs]);
-  const found = lookup();
-  const existing = found.ok ? found.out.replace(/\n$/, "") : "";
-  let password = existing;
-  if (!password) {
+type KeyRead = { key: string } | "none" | "failed";
+type LinuxKeyStore = { read(): KeyRead; store(key: string): boolean };
+
+const onPath = (command: string) =>
+  (process.env.PATH ?? "").split(path.delimiter).some((dir) => {
+    if (!dir) return false;
+    try {
+      accessSync(path.join(dir, command), constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+/** libsecret's `secret-tool`, which also serves KWallet and KeePassXC's Secret Service and their prompts. */
+const secretTool = (label: string, attrs: string[]): LinuxKeyStore => ({
+  read() {
+    const found = run(["secret-tool", "lookup", ...attrs]);
+    const key = found.ok ? found.out.replace(/\n$/, "") : "";
+    if (key) return { key };
     // `secret-tool lookup` exits 1 both when nothing matches and when the Secret Service fails;
     // only the failure prints an error. A locked item (an unlock prompt dismissed) reads as
     // nothing found, so a search, which lists locked items too, has to come back empty as well.
-    if (found.status !== 0 && (found.status !== 1 || found.err)) return null;
+    if (found.status !== 0 && (found.status !== 1 || found.err)) return "failed";
     const search = run(["secret-tool", "search", ...attrs]);
-    if (search.status === null || search.err || /^\[\//m.test(search.out)) return null;
-    password = randomBytes(16).toString("base64");
-    const stored = run(["secret-tool", "store", `--label=${name} Safe Storage`, ...attrs], password);
-    if (!stored.ok) return null;
-    const check = lookup();
-    if (!check.ok || check.out.replace(/\n$/, "") !== password) return null;
+    return search.status === null || search.err || /^\[\//m.test(search.out) ? "failed" : "none";
+  },
+  store: (key) => run(["secret-tool", "store", `--label=${label}`, ...attrs], key).ok,
+});
+
+/**
+ * The Secret Service over D-Bus (os-crypt-secret-service.ts), for desktops with a keyring but no
+ * `secret-tool` (stock Ubuntu). Run by Bun, which runs its TypeScript as it is.
+ */
+const secretServiceHelper = (label: string, attrs: string[]): LinuxKeyStore => {
+  const bun = process.versions.bun ? process.execPath : "bun";
+  const helper = fileURLToPath(new URL("./os-crypt-secret-service.ts", import.meta.url));
+  return {
+    read() {
+      const found = run([bun, helper, "lookup", label, ...attrs]);
+      if (found.ok && found.out) return { key: found.out };
+      return found.status === SECRET_SERVICE_NOT_FOUND ? "none" : "failed";
+    },
+    store: (key) => run([bun, helper, "store", label, ...attrs], key).ok,
+  };
+};
+
+const linuxBackend = (name: string): Backend | null => {
+  const label = `${name} Safe Storage`;
+  const attrs = ["xdg:schema", LIBSECRET_SCHEMA, "application", name];
+  const keys = onPath("secret-tool") ? secretTool(label, attrs) : secretServiceHelper(label, attrs);
+  const found = keys.read();
+  if (found === "failed") return null;
+  let key = found === "none" ? "" : found.key;
+  if (!key) {
+    key = randomBytes(16).toString("base64");
+    if (!keys.store(key)) return null;
+    const check = keys.read();
+    if (check === "failed" || check === "none" || check.key !== key) return null;
   }
-  return { prefix: "v11", ...cbc(pbkdf2Sync(password, SALT, 1, 16, "sha1")) };
+  return { prefix: "v11", ...cbc(pbkdf2Sync(key, SALT, 1, 16, "sha1")) };
 };
 
 /**
@@ -123,7 +167,72 @@ const macBackend = (name: string): Backend | null => {
   return { prefix: "v10", ...cbc(pbkdf2Sync(password, SALT, 1003, 16, "sha1")) };
 };
 
+type DpapiFfi = {
+  protect: (data: Buffer) => Buffer | null;
+  unprotect: (data: Buffer) => Buffer | null;
+};
+
+let cachedDpapiFfi: DpapiFfi | null | undefined;
+
+const loadDpapiFfi = (): DpapiFfi | null => {
+  if (cachedDpapiFfi !== undefined) return cachedDpapiFfi;
+  if (process.platform !== "win32" || process.arch === "ia32" || typeof (globalThis as Record<string, unknown>).Bun === "undefined") {
+    cachedDpapiFfi = null;
+    return null;
+  }
+  try {
+    // Dynamic require so Node.js / non-Bun runtimes never choke on bun:ffi.
+    const req = createRequire(import.meta.url);
+    const ffi = req("bun:ffi") as {
+      dlopen: (path: string, symbols: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...args: unknown[]) => unknown> };
+      ptr: (buf: ArrayBufferView) => number;
+      toBuffer: (pointer: number, byteOffset: number, byteLength: number) => Buffer;
+    };
+    const crypt32 = ffi.dlopen("crypt32.dll", {
+      CryptProtectData: { args: ["ptr", "ptr", "ptr", "ptr", "ptr", "u32", "ptr"], returns: "i32" },
+      CryptUnprotectData: { args: ["ptr", "ptr", "ptr", "ptr", "ptr", "u32", "ptr"], returns: "i32" },
+    });
+    const kernel32 = ffi.dlopen("kernel32.dll", {
+      LocalFree: { args: ["ptr"], returns: "ptr" },
+    });
+    const CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+    const call = (fn: (...args: unknown[]) => unknown, data: Buffer): Buffer | null => {
+      // Win64 DATA_BLOB: { u32 cbData; u32 pad; u64 pbData } = 16 bytes.
+      const inBlob = new Uint8Array(16);
+      const inView = new DataView(inBlob.buffer);
+      const inputBuf = data.length > 0 ? data : Buffer.alloc(1);
+      inView.setUint32(0, data.length, true);
+      inView.setBigUint64(8, data.length > 0 ? BigInt(ffi.ptr(inputBuf)) : 0n, true);
+      const outBlob = new Uint8Array(16);
+      const ok = fn(ffi.ptr(inBlob), 0, 0, 0, 0, CRYPTPROTECT_UI_FORBIDDEN, ffi.ptr(outBlob)) as number;
+      if (!ok) return null;
+      const outView = new DataView(outBlob.buffer);
+      const outLen = outView.getUint32(0, true);
+      const outPtr = outView.getBigUint64(8, true);
+      if (outPtr === 0n) return outLen === 0 ? Buffer.alloc(0) : null;
+      const outAddr = Number(outPtr);
+      try {
+        return outLen === 0 ? Buffer.alloc(0) : Buffer.from(ffi.toBuffer(outAddr, 0, outLen));
+      } finally {
+        kernel32.symbols.LocalFree!(outAddr);
+      }
+    };
+    cachedDpapiFfi = {
+      protect: (data) => call(crypt32.symbols.CryptProtectData!, data),
+      unprotect: (data) => call(crypt32.symbols.CryptUnprotectData!, data),
+    };
+    return cachedDpapiFfi;
+  } catch {
+    cachedDpapiFfi = null;
+    return null;
+  }
+};
+
 const dpapi = (mode: "Protect" | "Unprotect", data: Buffer): Buffer | null => {
+  const native = loadDpapiFfi();
+  if (native) {
+    return mode === "Protect" ? native.protect(data) : native.unprotect(data);
+  }
   const script = `Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd()); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${mode}($b,$null,'CurrentUser'))`;
   const result = run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], data.toString("base64"));
   return result.ok ? Buffer.from(result.out.trim(), "base64") : null;

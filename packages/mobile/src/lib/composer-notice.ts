@@ -1,7 +1,15 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+import {
+  createComposerNoticeStore,
+  selectComposerNotice,
+  type ComposerNoticeBase,
+  type ComposerNoticeInputOf,
+} from "@stella/contracts/composer-notice";
 import {
   STELLA_USAGE_LIMIT_DESCRIPTIONS,
+  STELLA_USAGE_LIMIT_CODE,
   STELLA_USAGE_LIMIT_TITLES,
+  stellaRefusalText,
   stellaUsageLimitOf,
 } from "@stella/contracts/stella-usage-limit";
 import {
@@ -12,6 +20,7 @@ import {
   detectLlmRouteFailure,
   type LlmRouteFailureKind,
 } from "@stella/contracts/llm-route-failure";
+import { CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
 import { openDrawer } from "./drawer";
 
 export type ComposerNoticeKind =
@@ -22,9 +31,7 @@ export type ComposerNoticeKind =
   | "server"
   | "send-failed";
 
-export type ComposerNotice = {
-  id: string;
-  conversationId: string | null;
+export type ComposerNotice = ComposerNoticeBase & {
   kind: ComposerNoticeKind;
   title: string;
   description?: string;
@@ -32,70 +39,22 @@ export type ComposerNotice = {
   connectPlan?: boolean;
 };
 
-export type ComposerNoticeInput = Omit<ComposerNotice, "id"> & { id?: string };
+export type ComposerNoticeInput = ComposerNoticeInputOf<ComposerNotice>;
 
-let notices: ComposerNotice[] = [];
-const listeners = new Set<() => void>();
-let nextId = 0;
+const store = createComposerNoticeStore<ComposerNotice>();
 
-const emit = () => {
-  for (const listener of listeners) listener();
-};
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-const getSnapshot = () => notices;
-
-export function showComposerNotice(input: ComposerNoticeInput): string {
-  const id = input.id ?? `composer-notice-${++nextId}`;
-  notices = [
-    ...notices.filter((entry) => entry.conversationId !== input.conversationId),
-    { ...input, id },
-  ];
-  emit();
-  return id;
-}
-
-export function dismissComposerNotice(id: string): void {
-  if (!notices.some((entry) => entry.id === id)) return;
-  notices = notices.filter((entry) => entry.id !== id);
-  emit();
-}
-
-export function clearComposerNotices(
-  conversationId: string | null | undefined,
-): void {
-  const remaining = notices.filter(
-    (entry) =>
-      entry.conversationId !== null &&
-      entry.conversationId !== (conversationId ?? null),
-  );
-  if (remaining.length === notices.length) return;
-  notices = remaining;
-  emit();
-}
-
-export function selectComposerNotice(
-  entries: readonly ComposerNotice[],
-  conversationId: string | null | undefined,
-): ComposerNotice | null {
-  const scoped = conversationId
-    ? entries.find((entry) => entry.conversationId === conversationId)
-    : undefined;
-  if (scoped) return scoped;
-  return entries.find((entry) => entry.conversationId === null) ?? null;
-}
+export const showComposerNotice = store.show;
+export const dismissComposerNotice = store.dismiss;
+export const clearComposerNotices = store.clear;
 
 export function useComposerNotice(
   conversationId: string | null | undefined,
 ): ComposerNotice | null {
-  const entries = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  return selectComposerNotice(entries, conversationId);
+  const getScopedSnapshot = useCallback(
+    () => selectComposerNotice(store.snapshot(), conversationId),
+    [conversationId],
+  );
+  return useSyncExternalStore(store.subscribe, getScopedSnapshot, getScopedSnapshot);
 }
 
 type NoticeCopy = Omit<ComposerNoticeInput, "conversationId">;
@@ -116,39 +75,61 @@ const SIGN_IN_MATCHERS = [
   "session revoked",
 ] as const;
 
-const FREE_ALLOWANCE_MATCHERS = [
-  "free_allowance_exhausted",
-  "lifetime_limit_reached",
-  "free allowance",
-  "lifetime allowance",
-  "lifetime usage limit",
-] as const;
-
-const CAPABILITY_MATCHERS = [
-  "capability_required",
-  "capability_not_available",
-  "capability_denied",
-  "paid_plan_required",
-  "requires a stella subscription",
-  "[capability/",
-] as const;
-
-const PLAN_LIMIT_MATCHERS = [
-  "usage limit reached",
-  "managed-model limits reached",
-] as const;
+// Stella's own paid-feature refusal (packages/contracts/capabilities.ts): only
+// its marker says so, never a provider's wording.
+const STELLA_CAPABILITY_MARK = "[capability/";
 
 const MODEL_RESTRICTION_MATCHERS = [
   "unsupported stella model selection",
   "invalid stella model selection",
   "model not available",
   "model is not available",
+  "model not found",
+  "unknown model",
+  "model_not_found",
+  "does not exist or you do not have access",
+] as const;
+
+// A ChatGPT plan's own refusals (Sign in with ChatGPT); the ChatGPT provider
+// marks its errors with CHATGPT_PLAN_ERROR_MARK.
+const CHATGPT_USAGE_LIMIT_CODES = [
+  "subscription_sharing_usage_limit_exceeded",
+  "subscription_sharing_workplace_individual_usage_limit_exceeded",
+] as const;
+
+const CHATGPT_PLAN_UNAVAILABLE_CODES = [
+  "subscription_sharing_user_not_eligible",
+  "subscription_sharing_route_not_supported",
+  "chatpass_v2_scope_not_authorized",
+  "chatpass_v2_invalid_authorization_context",
+] as const;
+
+const CHATGPT_SIGN_IN_REFUSED_MATCHERS = [
+  "subscription_sharing_invalid_user",
+  "no api key for provider",
+  "incorrect api key",
+  "invalid_api_key",
+  "token_expired",
 ] as const;
 
 const RATE_LIMIT_MATCHERS = [
   "rate limit exceeded",
   "too many requests",
-  "chatgpt usage limit",
+] as const;
+
+// Another provider's limit (a Claude, ChatGPT or Gemini plan, an own key's
+// quota or credits): named as that provider's, with "Choose model".
+const PROVIDER_LIMIT_MATCHERS = [
+  "usage limit reached",
+  "usage_limit_reached",
+  "hit your usage limit",
+  "exhausted your quota",
+  "insufficient_quota",
+  "exceeded your current quota",
+  "quota exceeded",
+  "resource_exhausted",
+  "credit balance is too low",
+  "insufficient credits",
 ] as const;
 
 const PROVIDER_MATCHERS = [
@@ -194,9 +175,11 @@ const ROUTE_FAILURE_NOTICES: Record<LlmRouteFailureKind, NoticeCopy> = {
 };
 
 const statusCodeOf = (normalized: string): number | null => {
-  const match = normalized.match(
-    /\b(?:http(?: status)?|status(?: code)?|error(?: code)?|code)\s*[:=]?\s*([45]\d{2})\b/i,
-  );
+  const match =
+    normalized.match(/\bapi error \(([45]\d{2})\)/) ??
+    normalized.match(
+      /\b(?:http(?: status)?|status(?: code)?|error(?: code)?|code)\s*[:=]?\s*([45]\d{2})\b/i,
+    );
   if (!match?.[1]) return null;
   const status = Number(match[1]);
   return Number.isFinite(status) ? status : null;
@@ -228,9 +211,11 @@ export function classifyComposerNotice(
     };
   }
 
-  const usageLimit = includesAny(normalized, FREE_ALLOWANCE_MATCHERS)
-    ? "free_allowance"
-    : stellaUsageLimitOf(normalized);
+  // The one rule for every Stella plan offer below: it is made only for a turn
+  // Stella's own hosted model ran and Stella's own plan refused, known by the
+  // `[stella/…]` mark Stella's own path adds (or `[capability/…]` for a paid
+  // feature), never by a provider's "usage limit", "quota", 402 or 429.
+  const usageLimit = stellaUsageLimitOf(normalized);
   if (usageLimit === "free_allowance" && CONNECT_PLAN_OFFER_MOBILE_ENABLED) {
     return {
       kind: "upgrade",
@@ -239,6 +224,11 @@ export function classifyComposerNotice(
       connectPlan: true,
     };
   }
+  if (usageLimit === "free_allowance") {
+    // The phone has no connect button, so the card doesn't offer connecting; its title and
+    // "Choose a plan" button say the rest.
+    return { kind: "upgrade", title: STELLA_USAGE_LIMIT_TITLES.free_allowance, description: "" };
+  }
   if (usageLimit) {
     return {
       kind: "upgrade",
@@ -246,26 +236,106 @@ export function classifyComposerNotice(
       description: STELLA_USAGE_LIMIT_DESCRIPTIONS[usageLimit],
     };
   }
-  if (includesAny(normalized, CAPABILITY_MATCHERS)) {
+  if (normalized.includes(STELLA_CAPABILITY_MARK)) {
     return {
       kind: "upgrade",
       title: "That's on a higher plan",
       description: "Upgrade to unlock this feature.",
     };
   }
-  if (includesAny(normalized, PLAN_LIMIT_MATCHERS)) {
+  if (normalized.includes("[claude-code/usage-limit]")) {
     return {
-      kind: "upgrade",
-      title: STELLA_USAGE_LIMIT_TITLES.plan_limit,
-      description: STELLA_USAGE_LIMIT_DESCRIPTIONS.plan_limit,
+      kind: "limit",
+      title: "Claude usage limit reached",
+      description:
+        "Your Claude plan has reached its usage limit. Choose another model or wait for it to reset.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (normalized.includes("[antigravity/usage-limit]")) {
+    return {
+      kind: "limit",
+      title: "Gemini usage limit reached",
+      description:
+        "Your Gemini plan has reached its usage limit. Choose another model or wait for it to reset.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (normalized.includes("[antigravity/login-required]")) {
+    return {
+      kind: "provider",
+      title: "Gemini sign-in needed",
+      description: "Sign in to Gemini again on your computer, or choose another model.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (
+    normalized.includes("chatgpt usage limit") ||
+    includesAny(normalized, CHATGPT_USAGE_LIMIT_CODES) ||
+    (/(?:^|\s)codex\s+error\b/.test(normalized) && normalized.includes("usage_limit_reached"))
+  ) {
+    return {
+      kind: "limit",
+      title: "ChatGPT usage limit reached",
+      description:
+        "Your ChatGPT plan has reached its usage limit. Choose another model or wait for it to reset.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  const onChatGptPlan = normalized.includes(CHATGPT_PLAN_ERROR_MARK);
+  if (
+    includesAny(normalized, CHATGPT_PLAN_UNAVAILABLE_CODES) ||
+    (onChatGptPlan && status === 403)
+  ) {
+    return {
+      kind: "provider",
+      title: "ChatGPT won't run Stella on this account",
+      description:
+        "ChatGPT says this account or workspace can't use its plan in other apps. Connect a ChatGPT account whose plan includes Codex, or choose another model.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (onChatGptPlan && includesAny(normalized, ["model_not_found", "does not exist or you do not have access"])) {
+    return {
+      kind: "provider",
+      title: "This model isn't on your ChatGPT plan",
+      description: "ChatGPT doesn't offer the selected model to this account. Choose one of your plan's models.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (onChatGptPlan && (status === 401 || includesAny(normalized, CHATGPT_SIGN_IN_REFUSED_MATCHERS))) {
+    return {
+      kind: "provider",
+      title: "Reconnect ChatGPT",
+      description: "The ChatGPT sign-in on that computer stopped working. Sign in to ChatGPT there again, or choose another model.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (includesAny(normalized, ["claude usage limit reached", "claude ai usage limit reached"])) {
+    return {
+      kind: "limit",
+      title: "Claude usage limit reached",
+      description:
+        "Your Claude plan has reached its usage limit. Choose another model or wait for it to reset.",
+      action: CHOOSE_MODEL_ACTION,
+    };
+  }
+  if (includesAny(normalized, PROVIDER_LIMIT_MATCHERS)) {
+    return {
+      kind: "limit",
+      title: "Your model provider's limit was reached",
+      description:
+        "The selected model's provider says your plan, quota or credits ran out. Choose another model to continue.",
+      action: CHOOSE_MODEL_ACTION,
     };
   }
   if (includesAny(normalized, MODEL_RESTRICTION_MATCHERS)) {
     return {
-      kind: "upgrade",
-      title: "Model not available on your plan",
+      kind: "provider",
+      title: "Model unavailable",
       description:
-        "Stella will use the recommended model for your plan. Upgrade to switch models.",
+        "Stella couldn't use the selected model with its provider. Choose another model to continue.",
+      action: CHOOSE_MODEL_ACTION,
     };
   }
   if (includesAny(normalized, RATE_LIMIT_MATCHERS) || status === 429) {
@@ -296,16 +366,26 @@ export function classifyComposerNotice(
   return null;
 }
 
-export function showComposerNoticeForError(
-  error: unknown,
-  conversationId: string | null | undefined,
-): boolean {
+/** An error's text, marked when Stella's own backend refused it with its `usage_limit` code. */
+export const composerNoticeTextOf = (error: unknown): string => {
   const message =
     error instanceof Error
       ? error.message
       : typeof error === "string"
         ? error
         : "";
+  const code =
+    error instanceof Error && "code" in error && typeof error.code === "string"
+      ? error.code
+      : null;
+  return code === STELLA_USAGE_LIMIT_CODE ? (stellaRefusalText(code, message) ?? message) : message;
+};
+
+export function showComposerNoticeForError(
+  error: unknown,
+  conversationId: string | null | undefined,
+): boolean {
+  const message = composerNoticeTextOf(error);
   const copy = classifyComposerNotice(message);
   if (!copy) return false;
   showComposerNotice({ ...copy, conversationId: conversationId ?? null });

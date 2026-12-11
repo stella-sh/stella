@@ -13,7 +13,7 @@ Use `var` for reusable REPL bindings: `let`/`const` names can't be declared agai
 
 Pick the browser at the start of the task:
 
-- **The user's own browser**, `browser.use("external")`, the default while the Stella Browser extension is connected: their real browser (Chrome, Brave, Edge or Arc), signed in exactly as the user is, so their email, GitHub, bank, shopping, social and work tools just work. Your tabs open in the background, in a tab group labeled "Stella". Nothing is copied, so a session never goes stale.
+- **The user's own browser**, `browser.use("external")`, the default while the Stella Browser extension is connected: their real browser (Chrome, Brave, Edge or Arc), signed in exactly as the user is, so their email, GitHub, bank, shopping, social and work tools just work. Your tabs open in the background as ordinary tabs, and close by themselves after you finish. Nothing is copied, so a session never goes stale.
 - **Stella's browser**, `browser.use("in-app")`: when the extension isn't connected, or for work that should stay out of the user's browser (throwaway or test sessions, anything that would disturb their tabs or sign them out). It has its own profile and is signed in only where someone signed in inside it (the user in Stella's Browser panel, or a sign-in the user completed in your tab).
 
 Without a `browser.use()` call, the first browser call picks the user's browser if the extension is connected, else Stella's. `await browser.use()` (no argument) resolves that default and returns `{ backend }`; read it instead of `browser.backend`, which only reflects an explicit choice.
@@ -248,7 +248,7 @@ Whenever your report points the user at a tab ("it's open in your browser", a pa
 await tab.leaveForUser();
 ```
 
-Stella never closes that tab. You can keep using it until you finish; when your other tabs close, it moves out of the Stella group instead and is the user's from then on. As a safety net, a tab whose address or title your final report mentions is kept the same way, but don't rely on that. `markHandoff()` and `markDeliverable()` do the same as `leaveForUser()`.
+Stella never closes that tab. You can keep using it until you finish; when your other tabs close, it stays open and is the user's from then on. As a safety net, a tab whose address or title your final report mentions is kept the same way, but don't rely on that. `markHandoff()` and `markDeliverable()` do the same as `leaveForUser()`.
 
 `browser.tabs.finalize()` remains the explicit authoritative cleanup operation. List only tabs intentionally retained; unlisted task-owned tabs are closed even if previously marked.
 

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import type { ScheduleRow } from "@stella/contracts/backend/schedules";
 import {
+  cloudEventSourceOf,
   cronJobOfScheduleRow as toCronJob,
   scheduleKindOf as kindFor,
   schedulePromptOf as promptFor,
@@ -22,7 +23,9 @@ export const isCloudSchedulePayload = (
 ): boolean =>
   payload.kind === "notify" ||
   payload.kind === "task" ||
-  (payload.kind === "watch" && Boolean(payload.script) && !payload.scriptPath);
+  (payload.kind === "watch" &&
+    !payload.scriptPath &&
+    (Boolean(payload.script) || cloudEventSourceOf(payload) !== undefined));
 
 const LIST_TIMEOUT_MS = 15_000;
 
@@ -55,12 +58,78 @@ const readSchedules = async (client: BackendClient): Promise<ScheduleRow[]> => {
   }
 };
 
+const sampleFoundOf = (
+  row: { check?: { ok: boolean; found?: string } },
+  testEvent: unknown,
+): { sampleFound?: string } =>
+  testEvent !== undefined && row.check?.ok ? { sampleFound: row.check.found ?? "" } : {};
+
 export type CloudSchedules = ReturnType<typeof createCloudSchedules>;
 
 export const createCloudSchedules = (options: {
   getClient: () => BackendClient | null;
   getDeviceId: () => string | undefined;
 }) => {
+  // Shares one live schedules.list subscription and caches its latest snapshot so list()
+  // does not open and tear down a brand-new backend watch on every read.
+  // Every cached snapshot, pending read, and RYOW update is fenced by a monotonic `generation`
+  // (bumped on every subscribe/detach/account switch) and `snapshotSeq` (bumped on every
+  // authoritative live snapshot), preventing cross-account leakage and late-HTTP overwrites.
+  type LiveWatchState = {
+    generation: number;
+    client: BackendClient;
+    unsubscribe: () => void;
+    listeners: Set<() => void>;
+    rows: ScheduleRow[] | null;
+    jobs: LocalCronJobRecord[] | null;
+    snapshotSeq: number;
+    ryowPending: boolean;
+    errored: boolean;
+    initialWaiters: Array<{
+      resolve: (rows: ScheduleRow[]) => void;
+      reject: (error: Error) => void;
+    }>;
+  };
+  let generation = 0;
+  let live: LiveWatchState | null = null;
+  let inFlightRead: {
+    generation: number;
+    client: BackendClient;
+    promise: Promise<ScheduleRow[]>;
+  } | null = null;
+
+  type MutationFence = {
+    generation: number;
+    state: LiveWatchState | null;
+    snapshotSeq: number;
+  };
+
+  const captureFence = (backend: BackendClient): MutationFence => {
+    const state = live && live.client === backend ? live : null;
+    return {
+      generation,
+      state,
+      snapshotSeq: state ? state.snapshotSeq : -1,
+    };
+  };
+
+  const canApplyRyow = (backend: BackendClient, fence: MutationFence): LiveWatchState | null => {
+    if (
+      !fence.state ||
+      !live ||
+      live !== fence.state ||
+      live.client !== backend ||
+      live.generation !== fence.generation ||
+      generation !== fence.generation ||
+      live.errored ||
+      live.rows === null ||
+      live.snapshotSeq !== fence.snapshotSeq
+    ) {
+      return null;
+    }
+    return live;
+  };
+
   const client = (): BackendClient => {
     const backend = options.getClient();
     if (!backend) {
@@ -69,53 +138,187 @@ export const createCloudSchedules = (options: {
     return backend;
   };
 
+  const upsertCachedRow = (backend: BackendClient, fence: MutationFence, row: ScheduleRow) => {
+    const target = canApplyRyow(backend, fence);
+    if (!target || target.rows === null) return;
+    const next = target.rows.slice();
+    const index = next.findIndex((entry) => entry.scheduleId === row.scheduleId);
+    if (index >= 0) next[index] = row;
+    else next.push(row);
+    target.rows = next;
+    target.jobs = null;
+    target.ryowPending = true;
+  };
+
+  const removeCachedRow = (backend: BackendClient, fence: MutationFence, scheduleId: string) => {
+    const target = canApplyRyow(backend, fence);
+    if (!target || target.rows === null) return;
+    const next = target.rows.filter((entry) => entry.scheduleId !== scheduleId);
+    if (next.length !== target.rows.length) {
+      target.rows = next;
+      target.jobs = null;
+      target.ryowPending = true;
+    }
+  };
+
+  const cachedJobsOf = (state: LiveWatchState): LocalCronJobRecord[] => {
+    if (!state.jobs) {
+      state.jobs = (state.rows ?? []).map(toCronJob);
+    }
+    return state.jobs.slice();
+  };
+
+  const waitForInitialLiveSnapshot = (state: LiveWatchState): Promise<ScheduleRow[]> =>
+    Effect.runPromise(
+      Effect.callback<ScheduleRow[], Error>((resume) => {
+        if (state.rows !== null && !state.errored) {
+          resume(Effect.succeed(state.rows));
+          return;
+        }
+        const waiter = {
+          resolve: (rows: ScheduleRow[]) => resume(Effect.succeed(rows)),
+          reject: (error: Error) => resume(Effect.fail(error)),
+        };
+        state.initialWaiters.push(waiter);
+        return Effect.sync(() => {
+          const idx = state.initialWaiters.indexOf(waiter);
+          if (idx >= 0) state.initialWaiters.splice(idx, 1);
+        });
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: LIST_TIMEOUT_MS,
+          orElse: () => Effect.fail(new Error("Schedules took too long to load.")),
+        }),
+      ),
+    );
+
   const list = async (): Promise<LocalCronJobRecord[]> => {
     const backend = options.getClient();
     if (!backend) return [];
-    return (await readSchedules(backend)).map(toCronJob);
+    const readGen = generation;
+    if (live && live.client === backend && !live.errored) {
+      if (live.rows !== null) {
+        // When BackendClient.read() is available and no local RYOW mutation is pending, delegate to
+        // BackendClient.read(): it resolves immediately from the live subscription when connected,
+        // and automatically waits for a fresh snapshot if BackendClient cleared values on reconnect.
+        if (!live.ryowPending && typeof backend.read === "function") {
+          const currentLive = live;
+          const rows = await backend.read("schedules.list", {}, {
+            timeoutMs: LIST_TIMEOUT_MS,
+            timeoutMessage: "Schedules took too long to load.",
+          });
+          if (
+            live === currentLive &&
+            generation === readGen &&
+            !currentLive.errored &&
+            currentLive.rows === rows
+          ) {
+            return cachedJobsOf(currentLive);
+          }
+          return rows.map(toCronJob);
+        }
+        return cachedJobsOf(live);
+      }
+      const currentLive = live;
+      try {
+        const rows = await waitForInitialLiveSnapshot(currentLive);
+        return live === currentLive &&
+          generation === readGen &&
+          !currentLive.errored &&
+          currentLive.rows === rows
+          ? cachedJobsOf(currentLive)
+          : rows.map(toCronJob);
+      } catch {
+        // Fall through to a direct one-shot read if the live watch closed or errored.
+      }
+    }
+    if (inFlightRead && inFlightRead.client === backend && inFlightRead.generation === generation) {
+      return (await inFlightRead.promise).map(toCronJob);
+    }
+    const directGen = generation;
+    const promise = (
+      typeof backend.read === "function"
+        ? backend.read("schedules.list", {}, {
+            timeoutMs: LIST_TIMEOUT_MS,
+            timeoutMessage: "Schedules took too long to load.",
+          })
+        : readSchedules(backend)
+    ).finally(() => {
+      if (inFlightRead?.promise === promise) inFlightRead = null;
+    });
+    inFlightRead = { generation: directGen, client: backend, promise };
+    return (await promise).map(toCronJob);
   };
 
   const add = async (
     input: LocalCronJobCreateInput,
   ): Promise<LocalCronJobRecord> => {
+    const backend = client();
+    const fence = captureFence(backend);
     const prompt = promptFor(input.payload);
     const deviceId = options.getDeviceId();
+    // The cloud's `description` is the name; `about` is the one-line description.
     const description = input.name || input.description;
-    const row = await client().call("schedules.create", {
+    const about = input.name ? input.description?.trim() : undefined;
+    const row = await backend.call("schedules.create", {
       requestId: `desk-${randomUUID()}`,
       kind: kindFor(input.payload),
       ...watchFields(input.payload),
       prompt,
-      schedule: input.schedule,
+      ...(cloudEventSourceOf(input.payload) ? {} : { schedule: input.schedule }),
       ...(description ? { description } : {}),
+      ...(about ? { about } : {}),
       ...(input.conversationId ? { conversationId: input.conversationId } : {}),
       ...(deviceId ? { targetDeviceId: deviceId } : {}),
       ...(input.createdByThreadId ? { createdByThreadId: input.createdByThreadId } : {}),
+      ...(input.testEvent !== undefined ? { testEvent: input.testEvent } : {}),
     });
+    upsertCachedRow(backend, fence, row);
+    // A secret Stella made for the sender, and what the script found in a sample, are on this answer only.
+    const made = { ...(row.secret ? { secret: row.secret } : {}), ...sampleFoundOf(row, input.testEvent) };
     if (input.enabled === false) {
-      return (await update(row.scheduleId, { enabled: false })) ?? toCronJob(row);
+      return { ...((await update(row.scheduleId, { enabled: false })) ?? toCronJob(row)), ...made };
     }
-    return toCronJob(row);
+    return { ...toCronJob(row), ...made };
   };
 
   const update = async (
     jobId: string,
     patch: LocalCronJobUpdatePatch,
   ): Promise<LocalCronJobRecord | null> => {
+    const backend = client();
+    const fence = captureFence(backend);
     const args = scheduleUpdateArgsOf(jobId, patch);
-    const row = await client().call("schedules.update", {
+    const row = await backend.call("schedules.update", {
       requestId: requestIdFor("update", args, Date.now()),
       ...args,
+      ...(patch.testEvent !== undefined ? { testEvent: patch.testEvent } : {}),
     });
-    return toCronJob(row);
+    upsertCachedRow(backend, fence, row);
+    return {
+      ...toCronJob(row),
+      ...(row.secret ? { secret: row.secret } : {}),
+      ...sampleFoundOf(row, patch.testEvent),
+    };
   };
 
   const remove = async (jobId: string): Promise<boolean> => {
-    await client().call("schedules.remove", {
+    const backend = client();
+    const fence = captureFence(backend);
+    await backend.call("schedules.remove", {
       requestId: requestIdFor("remove", jobId),
       scheduleId: jobId,
     });
+    removeCachedRow(backend, fence, jobId);
     return true;
+  };
+
+  /** One by id, including one that already ran, which the list leaves out. */
+  const get = async (jobId: string): Promise<LocalCronJobRecord | null> => {
+    const backend = options.getClient();
+    if (!backend) return null;
+    const row = await backend.call("schedules.get", { scheduleId: jobId });
+    return row ? toCronJob(row) : null;
   };
 
   const runNow = async (jobId: string): Promise<boolean> => {
@@ -123,13 +326,87 @@ export const createCloudSchedules = (options: {
     return true;
   };
 
+  const detachLive = (state: LiveWatchState) => {
+    if (live === state) {
+      live = null;
+      generation += 1;
+      inFlightRead = null;
+    }
+    state.rows = null;
+    state.jobs = null;
+    state.ryowPending = false;
+    state.errored = true;
+    const waiters = state.initialWaiters.splice(0, state.initialWaiters.length);
+    for (const waiter of waiters) {
+      waiter.reject(new Error("Schedule subscription closed."));
+    }
+    state.unsubscribe();
+  };
+
   const subscribe = (onChange: () => void): (() => void) => {
     const backend = options.getClient();
     if (!backend) return () => {};
-    return backend.watch("schedules.list", {}, () => {
-      onChange();
-    });
+    if (live && live.client === backend && !live.errored) {
+      const shared = live;
+      shared.listeners.add(onChange);
+      return () => {
+        shared.listeners.delete(onChange);
+        if (shared.listeners.size === 0) detachLive(shared);
+      };
+    }
+    if (live) detachLive(live);
+    generation += 1;
+    inFlightRead = null;
+    const state: LiveWatchState = {
+      generation,
+      client: backend,
+      unsubscribe: () => {},
+      listeners: new Set([onChange]),
+      rows: null,
+      jobs: null,
+      snapshotSeq: 0,
+      ryowPending: false,
+      errored: false,
+      initialWaiters: [],
+    };
+    live = state;
+    state.unsubscribe = backend.watch(
+      "schedules.list",
+      {},
+      (rows) => {
+        if (live !== state) return;
+        state.errored = false;
+        state.ryowPending = false;
+        state.snapshotSeq += 1;
+        state.rows = rows;
+        state.jobs = null;
+        if (state.initialWaiters.length > 0) {
+          const waiters = state.initialWaiters.splice(0, state.initialWaiters.length);
+          for (const waiter of waiters) waiter.resolve(rows);
+        }
+        for (const listener of [...state.listeners]) {
+          listener();
+        }
+      },
+      (error) => {
+        if (live !== state) return;
+        state.errored = true;
+        state.ryowPending = false;
+        state.snapshotSeq += 1;
+        state.rows = null;
+        state.jobs = null;
+        inFlightRead = null;
+        if (state.initialWaiters.length > 0) {
+          const waiters = state.initialWaiters.splice(0, state.initialWaiters.length);
+          for (const waiter of waiters) waiter.reject(error);
+        }
+      },
+    );
+    return () => {
+      state.listeners.delete(onChange);
+      if (state.listeners.size === 0) detachLive(state);
+    };
   };
 
-  return { list, add, update, remove, runNow, subscribe };
+  return { list, get, add, update, remove, runNow, subscribe };
 };

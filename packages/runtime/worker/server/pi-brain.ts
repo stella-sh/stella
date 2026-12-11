@@ -1,5 +1,6 @@
 import type { DesktopBrain } from "@stella/agent/host/desktop-execution";
 import { BackendClient } from "@stella/contracts/backend/client";
+import { ConversationGoneError, conversationGoneStatus } from "@stella/contracts/conversation-gone";
 import { METHOD_NAMES } from "@stella/contracts/protocol";
 import { piBrainPath, type PiBrainRecord, type PiBrainResponse } from "@stella/contracts/turn-plane/pi-brain";
 import type * as HostBus from "./host-bus.js";
@@ -21,6 +22,8 @@ export const brainFor = (
       headers: { authorization: `Bearer ${auth.authToken}`, "content-type": "application/json" },
       signal: AbortSignal.timeout(BRAIN_TIMEOUT_MS),
     });
+    const gone = conversationGoneStatus(response.status);
+    if (gone) throw new ConversationGoneError(`Where Stella runs could not be read (${response.status}).`, gone);
     const body = (await response.json().catch(() => null)) as (PiBrainResponse & { error?: string }) | null;
     if (!response.ok || !body) throw new Error(body?.error ?? `Where Stella runs could not be read (${response.status}).`);
     session.runnerCell.get()?.brainLeases.note(conversationId, body.record);
@@ -31,7 +34,11 @@ export const brainFor = (
     set: async (host, options) => {
       const record = await call({
         method: "POST",
-        body: JSON.stringify(options?.failover ? { ...host, failover: true } : host),
+        body: JSON.stringify(
+          options?.failover
+            ? { ...host, failover: true, ...(options.seenEpoch !== undefined ? { seenEpoch: options.seenEpoch } : {}) }
+            : host,
+        ),
       });
       if (!record) throw new Error("The cloud did not record where Stella runs.");
       return record;

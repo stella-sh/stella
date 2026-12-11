@@ -60,9 +60,14 @@ const EMOJI_CHAR_RE =
   /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2300}-\u{23FF}\u{2B00}-\u{2BFF}\u{2190}-\u{21FF}\u{3030}\u{303D}\u{3297}\u{3299}\u{00A9}\u{00AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{20E3}]/u;
 const MAX_REACTION_CHARS = 32;
 
+const EMOTE_REACTION_RE = /^:?([A-Za-z0-9_]{2,32}):?$/;
+
+/** An emoji, or an emote as its `:name:` shortcode (a bare name is taken as one). */
 const normalizeReactionEmoji = (value: string): string | null => {
   const emoji = value.trim().replace(/^[`'"]+|[`'"]+$/g, "");
   if (!emoji || emoji.length > MAX_REACTION_CHARS) return null;
+  const emote = EMOTE_REACTION_RE.exec(emoji);
+  if (emote && /[A-Za-z]/.test(emote[1]!)) return `:${emote[1]}:`;
   if (!EMOJI_CHAR_RE.test(emoji) || /[A-Za-z]/.test(emoji)) return null;
   return emoji;
 };

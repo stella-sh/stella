@@ -1,12 +1,20 @@
 import type { JsonObject, Tool } from "@earendil-works/pi-ai";
 import type { HookEmitter } from "../extensions/hook-emitter.js";
+import { TOOL_RESULT_SANITIZED } from "./safety.js";
 import type { ToolContext, ToolResult } from "./types.js";
 
-let toolValidationModule:
-  | Promise<typeof import("@earendil-works/pi-ai/utils/validation")>
-  | undefined;
-const loadToolValidation = () =>
-  (toolValidationModule ??= import("@earendil-works/pi-ai/utils/validation"));
+type ValidateToolArgumentsFn =
+  (typeof import("@earendil-works/pi-ai/utils/validation"))["validateToolArguments"];
+
+let cachedValidateToolArguments: ValidateToolArgumentsFn | undefined;
+let toolValidationModule: Promise<ValidateToolArgumentsFn> | undefined;
+const loadToolValidation = (): Promise<ValidateToolArgumentsFn> =>
+  (toolValidationModule ??= import("@earendil-works/pi-ai/utils/validation").then(
+    (mod) => {
+      cachedValidateToolArguments = mod.validateToolArguments;
+      return mod.validateToolArguments;
+    },
+  ));
 
 /**
  * A tool's schema as plain JSON Schema, once per schema. pi-ai's validator
@@ -39,8 +47,9 @@ const nullBooleansAsFalse = (
     | undefined;
   if (!properties) return args;
   let coerced: Record<string, unknown> | undefined;
-  for (const [key, value] of Object.entries(args)) {
-    if (value === null && properties[key]?.type === "boolean") {
+  for (const key in args) {
+    if (!Object.hasOwn(args, key)) continue;
+    if (args[key] === null && properties[key]?.type === "boolean") {
       coerced ??= { ...args };
       coerced[key] = false;
     }
@@ -52,7 +61,7 @@ export type ToolCallPipelineArgs = {
   toolName: string;
   args: Record<string, unknown>;
   context: ToolContext;
-  hookEmitter?: Pick<HookEmitter, "emit">;
+  hookEmitter?: Pick<HookEmitter, "emit"> & Partial<Pick<HookEmitter, "has">>;
   agentType?: string;
   parameters?: Record<string, unknown>;
   prepareArguments?: (args: unknown) => unknown;
@@ -70,7 +79,8 @@ export const runToolCallPipeline = async (
     }
   }
   if (call.parameters) {
-    const { validateToolArguments } = await loadToolValidation();
+    const validateToolArguments =
+      cachedValidateToolArguments ?? (await loadToolValidation());
     try {
       effectiveArgs = validateToolArguments(
         {
@@ -118,18 +128,38 @@ export const runToolCallPipeline = async (
   let toolResult = await call.execute(effectiveArgs);
 
   if (call.hookEmitter) {
-    const hookResult = await call.hookEmitter.emit(
-      "after_tool",
-      {
-        tool: call.toolName,
-        args: effectiveArgs,
-        result: toolResult,
-        context: call.context,
-      },
-      filter,
-    );
-    if (hookResult?.result) {
-      toolResult = hookResult.result;
+    const mayHaveAfterHook =
+      typeof call.hookEmitter.has !== "function" ||
+      call.hookEmitter.has("after_tool");
+    if (mayHaveAfterHook) {
+      const hookResult = await call.hookEmitter.emit(
+        "after_tool",
+        {
+          tool: call.toolName,
+          args: effectiveArgs,
+          result: toolResult,
+          context: call.context,
+        },
+        filter,
+      );
+      if (hookResult?.result) {
+        toolResult = hookResult.result;
+      }
+      // Any after_tool hook may mutate toolResult.result/details in place or return a new object;
+      // clear TOOL_RESULT_SANITIZED so downstream formatting re-sanitizes the post-hook snapshot.
+      if (
+        toolResult &&
+        typeof toolResult === "object" &&
+        Object.hasOwn(toolResult, TOOL_RESULT_SANITIZED)
+      ) {
+        try {
+          delete (toolResult as Record<PropertyKey, unknown>)[
+            TOOL_RESULT_SANITIZED
+          ];
+        } catch {
+          toolResult = { ...toolResult };
+        }
+      }
     }
   }
 

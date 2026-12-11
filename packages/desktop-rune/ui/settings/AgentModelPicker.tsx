@@ -1,4 +1,4 @@
-import { Lightbulb, Press, Switch, T, showToast, tx } from "../kit/compat";
+import { Button, Icon, Icons, Notice, Segmented, Switch, showToast, withStroke } from "../kit";
 import { useAgentModelPicker } from "./AgentModelPicker.styles";
 import { useEnginePlace } from "../global/execution-placement/engine-place.styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -7,7 +7,7 @@ import { EngineScopedModelList } from "./EngineScopedModelList";
 import { InAgentModelPicker } from "./model-picker-scope";
 import { ProviderOnlyPicker, type ProviderOption, } from "./ProviderOnlyPicker";
 import { VoiceCatalogPicker } from "./VoiceCatalogPicker";
-import { useRealtimeVoiceVisible } from "@/shared/lib/realtime-voice-visibility";
+import { useRealtimeVoiceVisible, useStellaLiveVoicePlan } from "@/shared/lib/realtime-voice-visibility";
 import { coerceRealtimeVoiceProvider, resolveReadAloudProvider, type ReadAloudVoiceProvider, type RealtimeVoicePreferences, type RealtimeVoiceUnderlyingProvider, } from "@stella/contracts/local-preferences";
 import { useStellaModelsSignIn } from "@/global/auth/hooks/use-stella-models-sign-in";
 import { saveModelSelection } from "@/global/settings/lib/save-model-selection";
@@ -15,10 +15,13 @@ import { rediscoverLocalModels, useModelCatalog } from "@/global/settings/hooks/
 import { useClaudeCodeModelCatalog } from "@/global/settings/hooks/use-claude-code-model-catalog";
 import { getStellaResolvedModelName } from "@/global/settings/lib/model-catalog";
 import { buildModelDefaultsMap, buildResolvedModelDefaultsMap, getConfigurableAgents, getDefaultModelOptionLabel, getModelPickerDisplayLabel, getLocalModelDefaults, normalizeModelOverrides, } from "@/global/settings/lib/model-defaults";
-import { listReasoningEffortOptions, type ReasoningEffortOptionId, } from "@/global/settings/lib/reasoning-effort-options";
-import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
+import { listReasoningEffortOptions, reasoningLevelsForModel, type ReasoningEffortOptionId, } from "@/global/settings/lib/reasoning-effort-options";
+import { useAntigravity } from "@/features/antigravity/use-antigravity";
+import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/contracts/reasoning-effort";
 import { recordRecentModel } from "@/global/settings/lib/recent-models";
 import { getPlanLabel, isRestrictedModelOverrideAudience, } from "@/global/billing/audience";
+import { useAuthState } from "@/global/auth/BackendAuthProvider";
+import { isSelfHostedServer } from "@/platform/backend/server-discovery";
 import { EnginePlace, enginePlaceBadge } from "../global/execution-placement/EnginePlace";
 import { modelBlockedAt, planSignedInAt, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import { AntigravityModelSection } from "../global/antigravity/AntigravityModelSection";
@@ -30,7 +33,22 @@ import { buildEngineReasoningPatch, buildEngineRoutingPatch, buildEngineTransiti
 import { isWebsiteHost } from "@/platform/capabilities";
 import { WebsiteModelPicker } from "./WebsiteModelPicker";
 import { settingsPlace } from "@/global/settings/settings-place";
-import { modelPreferences } from "./model-preferences";
+import { steadyNow } from "@stella/contracts/server-clock";
+import { readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
+import {
+    beginModelMutation,
+    captureModelScope,
+    endModelMutation,
+    isModelMutationCurrent,
+    isModelScopeCurrent,
+    isModelTargetKeyCurrent,
+    modelPreferences,
+    readCachedModelPreferences,
+    useModelMutationPending,
+    writeCachedModelPreferences,
+    type ModelScope,
+} from "./model-preferences";
+import type { LocalModelPreferences } from "@stella/contracts/desktop/desktop-types";
 import { useChatComputerLabel, useChatComputerModels } from "@/features/execution-placement/chat-computer";
 
 type ImageGenerationProvider = "stella" | "openai" | "openrouter" | "fal";
@@ -39,25 +57,6 @@ type ImageGenerationPreferences = {
     model?: string;
 };
 type ReasoningEffort = ReasoningEffortOptionId;
-type LocalModelPreferences = {
-    defaultModels: Record<string, string>;
-    modelOverrides: Record<string, string>;
-    assistantPropagatedAgents: string[];
-    reasoningEfforts: Record<string, ReasoningEffort>;
-    stellaConversationModelOverrides: Record<string, string>;
-    stellaConversationReasoningEfforts: Record<string, ReasoningEffort>;
-    agentRuntimeEngine: ModelPickerEngine;
-    codexModel: string;
-    codexModelExplicit: boolean;
-    codexReasoningEffort: ReasoningEffort;
-    codexServiceTier: "standard" | "fast";
-    claudeCodeModel: string;
-    claudeCodeReasoningEffort: ReasoningEffort;
-    useNativeClaudeCodeRuntime?: boolean;
-    maxAgentConcurrency: number;
-    imageGeneration: ImageGenerationPreferences;
-    realtimeVoice: RealtimeVoicePreferences;
-};
 
 interface AgentModelPickerProps {
     active?: boolean;
@@ -117,18 +116,40 @@ const VOICE_PROVIDER_OPTIONS: readonly ProviderOption[] = [
     { key: "openai", label: "OpenAI" },
     { key: "xai", label: "xAI" },
 ];
-// @reloadable the preferences are a cache of what the host holds
-let cachedLocalPreferences: LocalModelPreferences | null = null;
+const CHATGPT_MODELS_FRESH_MS = 60_000;
+// Account- and profile-scoped cache of ChatGPT account models with bounded revalidation.
+let cachedChatGptAccountModels: {
+    epoch: number;
+    profileId: string | null;
+    models: Array<{ id: string; name: string }>;
+    fetchedAt: number;
+} | null = null;
+let chatGptModelsGeneration = 0;
+subscribeBackendAccount(() => {
+    chatGptModelsGeneration += 1;
+    cachedChatGptAccountModels = null;
+});
+
+const readValidChatGptAccountModels = (profileId: string | null): {
+    models: Array<{ id: string; name: string }>;
+    fresh: boolean;
+} | null => {
+    if (!cachedChatGptAccountModels ||
+        cachedChatGptAccountModels.epoch !== readBackendAccountEpoch() ||
+        cachedChatGptAccountModels.profileId !== profileId) {
+        return null;
+    }
+    return {
+        models: cachedChatGptAccountModels.models,
+        fresh: steadyNow() - cachedChatGptAccountModels.fetchedAt < CHATGPT_MODELS_FRESH_MS,
+    };
+};
+
 export function warmAgentModelPickerCache() {
-    if (cachedLocalPreferences)
+    if (readCachedModelPreferences())
         return;
-    void modelPreferences
-        .get()
-        .then((next) => {
-        if (next)
-            cachedLocalPreferences = next;
-    })
-        .catch(() => undefined);
+    const scope = captureModelScope();
+    void modelPreferences.get(scope).catch(() => undefined);
 }
 function useByokProviderOptions(options: readonly ProviderOption[]): ProviderOption[] {
     const t = useT();
@@ -145,20 +166,27 @@ export function AgentModelPicker(props: AgentModelPickerProps) {
     return isWebsiteHost() ? <WebsiteModelPicker {...props} /> : <DesktopAgentModelPicker {...props} />;
 }
 
-function DesktopAgentModelPicker({ active = true, onSelected, className, surface = "sidebar", focusSection = null, }: AgentModelPickerProps) {
+function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar", focusSection = null, }: AgentModelPickerProps) {
   const s = useAgentModelPicker();
   const sEnginePlace = useEnginePlace();
     const t = useT();
     const { destination, computers } = useModelDestination();
+    const antigravityHere = useAntigravity().status;
     const runsElsewhere = destination.kind !== "here";
     const askToSignInForStella = useStellaModelsSignIn();
     const imageProviderOptions = useByokProviderOptions(IMAGE_PROVIDER_OPTIONS);
-    const voiceProviderOptions = useByokProviderOptions(VOICE_PROVIDER_OPTIONS);
+    const stellaLiveVoice = useStellaLiveVoicePlan();
+    const voiceProviderChoices = useByokProviderOptions(VOICE_PROVIDER_OPTIONS);
+    // Stella's own live voice is on paid plans only; Free can still talk on its own key.
+    const voiceProviderOptions = useMemo(
+        () => stellaLiveVoice ? voiceProviderChoices : voiceProviderChoices.filter((option) => option.key !== "stella"),
+        [stellaLiveVoice, voiceProviderChoices],
+    );
     const voiceVisible = useRealtimeVoiceVisible();
     const { allModels, defaults: stellaDefaultModels, groups, refresh, refreshing, audience, error: catalogError, } = useModelCatalog();
     useEffect(() => rediscoverLocalModels(), []);
-    const [preferences, setPreferencesRaw] = useState<LocalModelPreferences | null>(() => cachedLocalPreferences);
-    const [pendingAgent, setPendingAgent] = useState<string | null>(null);
+    const [preferences, setPreferencesRaw] = useState<LocalModelPreferences | null>(() => readCachedModelPreferences());
+    const pendingAgent = useModelMutationPending();
     const [error, setError] = useState<string | null>(null);
     const [claudeCodeSectionOpen, setClaudeCodeSectionOpen] = useState(false);
     const committedEngine = preferences?.agentRuntimeEngine ?? "default";
@@ -178,48 +206,116 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
             : chatGptProfiles.usable
                 ? "connected"
                 : "disconnected";
-    const [ownChatGptAccountModels, setChatGptAccountModels] = useState<Array<{ id: string; name: string }> | null>(null);
+    const activeChatGptProfileId = chatGptProfiles.profiles.find((profile) => profile.active)?.id ?? null;
+    const [ownChatGptAccountModels, setChatGptAccountModels] = useState<Array<{ id: string; name: string }> | null>(
+        () => readValidChatGptAccountModels(activeChatGptProfileId)?.models ?? null,
+    );
     const chatGptAccountModels = onComputer
         ? computerModels?.chatGpt.length ? computerModels.chatGpt : null
         : ownChatGptAccountModels;
-    const activeChatGptProfileId = chatGptProfiles.profiles.find((profile) => profile.active)?.id ?? null;
+    const mountedRef = useRef(true);
     useEffect(() => {
-        setChatGptAccountModels(null);
-        if (onComputer || chatGptConnection !== "connected")
-            return;
-        let cancelled = false;
-        void window.electronAPI?.system?.listChatGptModels?.()
-            .then((result) => {
-                if (!cancelled && result.source === "account")
-                    setChatGptAccountModels(result.models);
-            })
-            .catch(() => undefined);
+        mountedRef.current = true;
         return () => {
-            cancelled = true;
+            mountedRef.current = false;
         };
-    }, [activeChatGptProfileId, chatGptConnection, onComputer]);
+    }, []);
+    const chatGptModelsReqSeqRef = useRef(0);
+    const refreshChatGptAccountModels = useCallback(async (options?: { force?: boolean; profileId?: string | null }): Promise<Array<{ id: string; name: string }> | null> => {
+        const targetProfileId = options && "profileId" in options ? (options.profileId ?? null) : activeChatGptProfileId;
+        const cached = options?.force ? null : readValidChatGptAccountModels(targetProfileId);
+        if (cached?.fresh) {
+            if (mountedRef.current)
+                setChatGptAccountModels(cached.models);
+            return cached.models;
+        }
+        if (options?.force) {
+            chatGptModelsGeneration += 1;
+            cachedChatGptAccountModels = null;
+        }
+        const epoch = readBackendAccountEpoch();
+        const gen = chatGptModelsGeneration;
+        const seq = ++chatGptModelsReqSeqRef.current;
+        try {
+            const result = await window.desktop?.system?.listChatGptModels?.();
+            if (!result || epoch !== readBackendAccountEpoch() || gen !== chatGptModelsGeneration) {
+                return null;
+            }
+            if (result.source === "account") {
+                cachedChatGptAccountModels = {
+                    epoch,
+                    profileId: targetProfileId,
+                    models: result.models,
+                    fetchedAt: steadyNow(),
+                };
+                if (mountedRef.current && seq === chatGptModelsReqSeqRef.current) {
+                    setChatGptAccountModels(result.models);
+                }
+                return result.models;
+            }
+            cachedChatGptAccountModels = null;
+            if (mountedRef.current && seq === chatGptModelsReqSeqRef.current) {
+                setChatGptAccountModels(null);
+            }
+            return null;
+        }
+        catch {
+            return null;
+        }
+    }, [activeChatGptProfileId]);
+    useEffect(() => {
+        if (onComputer || chatGptConnection !== "connected") {
+            if (chatGptConnection === "disconnected") {
+                chatGptModelsGeneration += 1;
+                cachedChatGptAccountModels = null;
+            }
+            chatGptModelsReqSeqRef.current += 1;
+            setChatGptAccountModels(null);
+            return;
+        }
+        const cached = readValidChatGptAccountModels(activeChatGptProfileId);
+        if (cached) {
+            setChatGptAccountModels(cached.models);
+            if (cached.fresh)
+                return;
+        }
+        else {
+            setChatGptAccountModels(null);
+        }
+        if (!active)
+            return;
+        void refreshChatGptAccountModels({ profileId: activeChatGptProfileId });
+    }, [active, activeChatGptProfileId, chatGptConnection, onComputer, refreshChatGptAccountModels]);
     const [chatGptRoutedNotice, setChatGptRoutedNotice] = useState<string | null>(null);
-    const setPreferences = useCallback((updater: LocalModelPreferences | null | ((previous: LocalModelPreferences | null) => LocalModelPreferences | null)) => {
+    const setPreferences = useCallback((updater: LocalModelPreferences | null | ((previous: LocalModelPreferences | null) => LocalModelPreferences | null), scope?: ModelScope) => {
+        if (scope && !isModelScopeCurrent(scope))
+            return;
         setPreferencesRaw((current) => {
+            if (scope && !isModelScopeCurrent(scope))
+                return current;
             const next = typeof updater === "function" ? updater(current) : updater;
             if (next)
-                cachedLocalPreferences = next;
+                writeCachedModelPreferences(next, scope);
             return next;
         });
     }, []);
+    const loadSeqRef = useRef(0);
     useEffect(() => {
         let cancelled = false;
         const load = async () => {
+            const seq = ++loadSeqRef.current;
+            const scope = captureModelScope();
             try {
-                const next = await modelPreferences.get();
-                if (!cancelled && (next || modelPreferences.remote())) {
-                    cachedLocalPreferences = next;
-                    setPreferences(next);
+                const next = await modelPreferences.get(scope);
+                if (cancelled || seq !== loadSeqRef.current || !isModelScopeCurrent(scope))
+                    return;
+                if (next || modelPreferences.remote()) {
+                    setPreferences(next, scope);
                     setError(null);
                 }
             }
             catch (caught) {
-                if (!cancelled) {
+                if (!cancelled && seq === loadSeqRef.current && isModelScopeCurrent(scope)) {
                     setError(caught instanceof Error
                         ? caught.message
                         : t("settings.agentModelPicker.errors.loadPreferences"));
@@ -254,29 +350,23 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
         return next;
     }, [allModels]);
     const chatGptCatalogModels = useMemo(() => listChatGptCatalogModels(allModels), [allModels]);
+    const chatGptRegistryIds = useMemo(() => chatGptCatalogModels.map((model) => model.modelId), [chatGptCatalogModels]);
+    const chatGptRegistryOptions = useMemo(() => chatGptCatalogModels.map((model) => ({
+        id: model.modelId,
+        label: model.name || model.modelId,
+    })), [chatGptCatalogModels]);
     const chatGptModels = useMemo(() => chatGptAccountModels
         ? chatGptAccountModels.map((model) => ({
             id: model.id,
             label: model.name || model.id,
-            description: model.id,
         }))
-        : chatGptCatalogModels.map((model) => ({
-            id: model.modelId,
-            label: model.name || model.modelId,
-            description: model.modelId,
-        })), [chatGptAccountModels, chatGptCatalogModels]);
-    const chatGptRegistryIds = useMemo(() => listChatGptCatalogModels(allModels).map((model) => model.modelId), [allModels]);
+        : chatGptRegistryOptions, [chatGptAccountModels, chatGptRegistryOptions]);
     const savedChatGptOverride = preferences
         ? fromChatGptModelId(preferences.modelOverrides.orchestrator ??
             preferences.modelOverrides.general ??
             "")
         : null;
     const selectedChatGptModel = savedChatGptOverride ?? preferences?.codexModel ?? DEFAULT_CHATGPT_MODEL;
-    const chatGptRegistryOptions = useMemo(() => listChatGptCatalogModels(allModels).map((model) => ({
-        id: model.modelId,
-        label: model.name || model.modelId,
-        description: model.modelId,
-    })), [allModels]);
     const chatGptDisplayModels = chatGptModels.length > 0
         ? chatGptModels
         : chatGptRegistryOptions;
@@ -304,26 +394,33 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
         const migrationKey = `${selectedChatGptModel}:${preferences.modelOverrides.orchestrator ?? ""}:${preferences.modelOverrides.general ?? ""}`;
         if (migrationAttemptedRef.current === migrationKey)
             return;
+        const scope = captureModelScope();
+        const lock = beginModelMutation(ENGINE_PENDING_TARGET);
+        if (lock === null)
+            return;
         migrationAttemptedRef.current = migrationKey;
-        setPendingAgent(ENGINE_PENDING_TARGET);
         const patch = {
             ...buildEngineRoutingPatch(preferences, "codex_cli", selectedChatGptModel),
             ...buildEngineTransitionReasoningPatch(preferences, "codex_cli"),
         };
         void (async () => {
             try {
-                const saved = await modelPreferences.set(patch);
+                const saved = await modelPreferences.set(patch, scope);
+                if (!isModelMutationCurrent(lock, scope))
+                    return;
                 if (saved)
-                    setPreferences(saved);
+                    setPreferences(saved, scope);
                 window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
             }
             catch (caught) {
-                setError(caught instanceof Error
-                    ? caught.message
-                    : t("settings.agentModelPicker.errors.chatGptMigration"));
+                if (isModelMutationCurrent(lock, scope)) {
+                    setError(caught instanceof Error
+                        ? caught.message
+                        : t("settings.agentModelPicker.errors.chatGptMigration"));
+                }
             }
             finally {
-                setPendingAgent(null);
+                endModelMutation(lock);
             }
         })();
     }, [
@@ -412,17 +509,26 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                 configurableAgentKeys: configurableAgents.map((agent) => agent.key),
             }
             : { agentKey: activeAgent };
-        if (!modelPreferences.remote() && isStellaModelId(value) && askToSignInForStella(() => void saveModelSelection(value, selectionTarget)))
+        const scope = captureModelScope();
+        if (!modelPreferences.remote() && isStellaModelId(value) && askToSignInForStella(() => {
+            if (!isModelTargetKeyCurrent(scope.targetKey))
+                return;
+            void saveModelSelection(value, selectionTarget);
+        }))
+            return;
+        const lock = beginModelMutation(activeAgent);
+        if (lock === null)
             return;
         if (preferences.agentRuntimeEngine !== "default")
             migrationAttemptedRef.current = null;
         const patch = buildModelSelectionPatch(preferences, value, selectionTarget);
-        setPendingAgent(activeAgent);
-        setPreferences({ ...preferences, ...patch });
+        setPreferences({ ...preferences, ...patch }, scope);
         try {
-            const saved = await modelPreferences.set(patch);
+            const saved = await modelPreferences.set(patch, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
             if (value)
                 recordRecentModel(value);
@@ -430,13 +536,15 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
             onSelected?.();
         }
         catch (caught) {
-            setPreferences(preferences);
-            setError(caught instanceof Error
-                ? caught.message
-                : t("settings.agentModelPicker.errors.updateModel"));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences(preferences, scope);
+                setError(caught instanceof Error
+                    ? caught.message
+                    : t("settings.agentModelPicker.errors.updateModel"));
+            }
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [
         activeAgent,
@@ -452,9 +560,12 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
     const commitEngineSelection = useCallback(async (engine: ModelPickerEngine, modelId?: string, options?: { explicit?: boolean }): Promise<boolean> => {
         if (!preferences || pendingAgent)
             return false;
+        const scope = captureModelScope();
+        const lock = beginModelMutation(ENGINE_PENDING_TARGET);
+        if (lock === null)
+            return false;
         migrationAttemptedRef.current = null;
         const previous = preferences;
-        setPendingAgent(ENGINE_PENDING_TARGET);
         setError(null);
         setChatGptRoutedNotice(null);
         let effectiveModelId = modelId;
@@ -462,9 +573,12 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
         try {
             if (engine === "codex_cli") {
                 const selectedModel = modelId?.trim() || preferences.codexModel;
+                let availableChatGptModelIds = chatGptModels.map((model) => model.id);
                 if (chatGptConnection !== "connected" && !runsElsewhere) {
                     setOauthPendingProvider(CHATGPT_PROVIDER);
                     const profile = await signInChatGpt().finally(() => setOauthPendingProvider(null));
+                    if (!isModelMutationCurrent(lock, scope))
+                        return false;
                     if (!profile) {
                         connectCancelled = true;
                         throw new Error(t("settings.agentModelPicker.errors.chatGptNotConnected"));
@@ -473,8 +587,14 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                         throw new Error(t("settings.agentModelPicker.errors.chatGptPlanUsageOff", { place: settingsPlace(t, "settings.tabs.ai") }));
                     }
                     announceChatGptPlanUse();
+                    const freshAccountModels = await refreshChatGptAccountModels({ force: true, profileId: profile.id });
+                    if (!isModelMutationCurrent(lock, scope))
+                        return false;
+                    if (freshAccountModels && freshAccountModels.length > 0) {
+                        availableChatGptModelIds = freshAccountModels.map((model) => model.id);
+                    }
                 }
-                const resolution = resolveChatGptEngineModel(selectedModel, chatGptModels.map((model) => model.id), chatGptRegistryIds, DEFAULT_CHATGPT_MODEL);
+                const resolution = resolveChatGptEngineModel(selectedModel, availableChatGptModelIds, chatGptRegistryIds, DEFAULT_CHATGPT_MODEL);
                 if (resolution.kind === "unavailable") {
                     throw new Error(t("settings.agentModelPicker.errors.chatGptNoModels"));
                 }
@@ -485,6 +605,8 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                     }));
                 }
             }
+            if (!isModelMutationCurrent(lock, scope))
+                return false;
             const patch: Partial<LocalModelPreferences> = {
                 ...buildEngineRoutingPatch(preferences, engine, effectiveModelId),
                 ...buildEngineTransitionReasoningPatch(preferences, engine),
@@ -493,10 +615,12 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                     : {}),
             };
             const optimistic = { ...preferences, ...patch };
-            setPreferences(optimistic);
-            const saved = await modelPreferences.set(patch);
+            setPreferences(optimistic, scope);
+            const saved = await modelPreferences.set(patch, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return false;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
             const committed = saved ?? optimistic;
             const recentEngineId = formatRecentEngineModelId(engine, engine === "codex_cli"
@@ -507,18 +631,20 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
             return true;
         }
         catch (caught) {
-            setPreferences(previous);
-            if (!connectCancelled) {
-                setError(caught instanceof Error && caught.message.trim()
-                    ? caught.message
-                    : engine === "codex_cli"
-                        ? t("settings.agentModelPicker.errors.connectChatGpt")
-                        : t("settings.agentModelPicker.errors.updateEngine"));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences(previous, scope);
+                if (!connectCancelled) {
+                    setError(caught instanceof Error && caught.message.trim()
+                        ? caught.message
+                        : engine === "codex_cli"
+                            ? t("settings.agentModelPicker.errors.connectChatGpt")
+                            : t("settings.agentModelPicker.errors.updateEngine"));
+                }
             }
             return false;
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [
         chatGptConnection,
@@ -527,6 +653,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
         signInChatGpt,
         pendingAgent,
         preferences,
+        refreshChatGptAccountModels,
         runsElsewhere,
         setPreferences,
         t,
@@ -551,49 +678,64 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                 : providerKey === "fal"
                     ? { provider: "fal" }
                     : { provider: "stella" };
+        const scope = captureModelScope();
         if (nextImageGeneration.provider === "stella" &&
-            askToSignInForStella(() => void modelPreferences.set({ imageGeneration: nextImageGeneration })))
+            askToSignInForStella(() => {
+                if (!isModelTargetKeyCurrent(scope.targetKey))
+                    return;
+                void modelPreferences.set({ imageGeneration: nextImageGeneration });
+            }))
             return;
-        setPendingAgent(IMAGE_TARGET);
+        const lock = beginModelMutation(IMAGE_TARGET);
+        if (lock === null)
+            return;
         setPreferences({
             ...preferences,
             imageGeneration: nextImageGeneration,
-        });
+        }, scope);
         try {
             const saved = await modelPreferences.set({
                 imageGeneration: nextImageGeneration,
-            });
+            }, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             setError(null);
             onSelected?.();
         }
         catch (caught) {
-            setPreferences((current) => current
-                ? { ...current, imageGeneration: previousImageGeneration }
-                : current);
-            setError(caught instanceof Error
-                ? caught.message
-                : t("settings.agentModelPicker.errors.updateImage"));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences((current) => current
+                    ? { ...current, imageGeneration: previousImageGeneration }
+                    : current, scope);
+                setError(caught instanceof Error
+                    ? caught.message
+                    : t("settings.agentModelPicker.errors.updateImage"));
+            }
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [askToSignInForStella, onSelected, pendingAgent, preferences, setPreferences, t]);
     const patchRealtimeVoice = useCallback(async (next: RealtimeVoicePreferences, errorLabel: string) => {
         if (!preferences)
             return;
+        const scope = captureModelScope();
         const previous = preferences.realtimeVoice ?? DEFAULT_REALTIME_VOICE;
-        setPreferences({ ...preferences, realtimeVoice: next });
+        setPreferences({ ...preferences, realtimeVoice: next }, scope);
         try {
             await modelPreferences.set({
                 realtimeVoice: next,
-            });
-            setError(null);
+            }, scope);
+            if (isModelScopeCurrent(scope))
+                setError(null);
         }
         catch (caught) {
-            setPreferences((current) => current ? { ...current, realtimeVoice: previous } : current);
-            setError(caught instanceof Error ? caught.message : errorLabel);
+            if (isModelScopeCurrent(scope)) {
+                setPreferences((current) => current ? { ...current, realtimeVoice: previous } : current, scope);
+                setError(caught instanceof Error ? caught.message : errorLabel);
+            }
         }
     }, [preferences, setPreferences]);
     const handleVoiceSelect = useCallback((underlyingProvider: RealtimeVoiceUnderlyingProvider, voiceId: string) => {
@@ -632,32 +774,47 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                 ? { readAloudProvider: previous.readAloudProvider }
                 : {}),
         };
+        const scope = captureModelScope();
         if (next.provider === "stella" &&
-            askToSignInForStella(() => void modelPreferences.set({ realtimeVoice: next })))
+            askToSignInForStella(() => {
+                if (!isModelTargetKeyCurrent(scope.targetKey))
+                    return;
+                void modelPreferences.set({ realtimeVoice: next });
+            }))
             return;
-        setPendingAgent(VOICE_TARGET);
-        setPreferences({ ...preferences, realtimeVoice: next });
+        const lock = beginModelMutation(VOICE_TARGET);
+        if (lock === null)
+            return;
+        setPreferences({ ...preferences, realtimeVoice: next }, scope);
         try {
             const saved = await modelPreferences.set({
                 realtimeVoice: next,
-            });
+            }, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             setError(null);
             onSelected?.();
         }
         catch (caught) {
-            setPreferences((current) => current ? { ...current, realtimeVoice: previous } : current);
-            setError(caught instanceof Error
-                ? caught.message
-                : t("settings.agentModelPicker.errors.updateVoice"));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences((current) => current ? { ...current, realtimeVoice: previous } : current, scope);
+                setError(caught instanceof Error
+                    ? caught.message
+                    : t("settings.agentModelPicker.errors.updateVoice"));
+            }
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [askToSignInForStella, onSelected, pendingAgent, preferences, setPreferences, t]);
     const handleReasoningEffortSelect = useCallback(async (effort: ReasoningEffort) => {
         if (!preferences || pendingAgent)
+            return;
+        const scope = captureModelScope();
+        const lock = beginModelMutation(activeAgent);
+        if (lock === null)
             return;
         migrationAttemptedRef.current = null;
         const selectedEngine = preferences.agentRuntimeEngine;
@@ -666,34 +823,37 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
             ...(preferences.reasoningEfforts ?? {}),
         };
         const patch = buildEngineReasoningPatch(preferences, selectedEngine, effort, writeKeys);
-        setPendingAgent(activeAgent);
         setPreferences({
             ...preferences,
             ...patch,
-        });
+        }, scope);
         try {
-            const saved = await modelPreferences.set(patch);
+            const saved = await modelPreferences.set(patch, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
             setError(null);
             onSelected?.();
         }
         catch (caught) {
-            setPreferences((current) => current
-                ? {
-                    ...current,
-                    reasoningEfforts: previousReasoningEfforts,
-                    codexReasoningEffort: preferences.codexReasoningEffort,
-                    claudeCodeReasoningEffort: preferences.claudeCodeReasoningEffort,
-                }
-                : current);
-            setError(caught instanceof Error
-                ? caught.message
-                : t("settings.agentModelPicker.errors.updateReasoning"));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences((current) => current
+                    ? {
+                        ...current,
+                        reasoningEfforts: previousReasoningEfforts,
+                        codexReasoningEffort: preferences.codexReasoningEffort,
+                        claudeCodeReasoningEffort: preferences.claudeCodeReasoningEffort,
+                    }
+                    : current, scope);
+                setError(caught instanceof Error
+                    ? caught.message
+                    : t("settings.agentModelPicker.errors.updateReasoning"));
+            }
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [
         activeAgent,
@@ -708,27 +868,34 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
     const handleNativeClaudeCodeRuntimeChange = useCallback(async (enabled: boolean) => {
         if (!preferences || pendingAgent)
             return;
+        const scope = captureModelScope();
+        const lock = beginModelMutation(NATIVE_CLAUDE_CODE_RUNTIME_PENDING_TARGET);
+        if (lock === null)
+            return;
         const previous = preferences.useNativeClaudeCodeRuntime === true;
-        setPendingAgent(NATIVE_CLAUDE_CODE_RUNTIME_PENDING_TARGET);
         setError(null);
         const patch = { useNativeClaudeCodeRuntime: enabled };
-        setPreferences({ ...preferences, ...patch });
+        setPreferences({ ...preferences, ...patch }, scope);
         try {
-            const saved = await modelPreferences.set(patch);
+            const saved = await modelPreferences.set(patch, scope);
+            if (!isModelMutationCurrent(lock, scope))
+                return;
             if (saved)
-                setPreferences(saved);
+                setPreferences(saved, scope);
             window.dispatchEvent(new CustomEvent("stella:local-model-preferences-changed"));
         }
         catch (caught) {
-            setPreferences((current) => current ? { ...current, useNativeClaudeCodeRuntime: previous } : current);
-            setError(caught instanceof Error
-                ? caught.message
-                : t("settings.agentModelPicker.errors.updateDirectRuntime", {
-                    runtime: "Claude Code",
-                }));
+            if (isModelMutationCurrent(lock, scope)) {
+                setPreferences((current) => current ? { ...current, useNativeClaudeCodeRuntime: previous } : current, scope);
+                setError(caught instanceof Error
+                    ? caught.message
+                    : t("settings.agentModelPicker.errors.updateDirectRuntime", {
+                        runtime: "Claude Code",
+                    }));
+            }
         }
         finally {
-            setPendingAgent(null);
+            endModelMutation(lock);
         }
     }, [pendingAgent, preferences, setPreferences, t]);
     const ready = preferences !== null &&
@@ -785,15 +952,22 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
             },
         ];
     }, [claudeCodeModels, selectedClaudeCodeModel, t]);
-    const currentReasoningEffort = normalizeReasoningEffortLevel(committedEngine === "codex_cli"
+    // Only the levels the selected model really runs at, the saved one shown as the level it runs at there.
+    const reasoningLevels = reasoningLevelsForModel({
+        engine: engineGovernsActiveTab ? committedEngine : "default",
+        modelId: current,
+        models: allModels,
+        antigravityModels: destination.kind === "here" ? antigravityHere?.models : destination.antigravityModels,
+    });
+    const currentReasoningEffort = reasoningEffortRunsAt(normalizeReasoningEffortLevel(committedEngine === "codex_cli"
         ? preferences?.codexReasoningEffort
         : committedEngine === "claude_code_local"
             ? preferences?.claudeCodeReasoningEffort
             : activeAssistant
                 ? (preferences?.reasoningEfforts?.orchestrator ??
                     preferences?.reasoningEfforts?.general)
-                : preferences?.reasoningEfforts?.[activeAgent]);
-    const reasoningEffortOptions = listReasoningEffortOptions();
+                : preferences?.reasoningEfforts?.[activeAgent]), reasoningLevels);
+    const reasoningEffortOptions = listReasoningEffortOptions(reasoningLevels);
     const reasoningDisabled = pendingAgent !== null ||
         (committedEngine === "codex_cli" &&
             chatGptConnection !== "connected" &&
@@ -801,18 +975,14 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
     const currentBlock = modelBlockedAt(destination, current);
     const currentAnsweredElsewhere = currentBlock === "only-here" ||
         (currentBlock !== undefined && destination.kind === "cloud" && current.startsWith(`${ANTIGRAVITY_SECTION_KEY}/`));
-    const reasoningControl = (<row {...s.agentModelPickerReasoning}>
-        <Lightbulb size={14} strokeWidth={1.75} {...s.agentModelPickerReasoningIcon} color={s.agentModelPickerReasoningIcon.color} />
-        <row {...s.agentModelPickerReasoningOptions} role="radiogroup" label={t("settings.modelPicker.reasoning.label")}>
-          {reasoningEffortOptions.map((option) => (<Press {...s.agentModelPickerReasoningOptions_button} {...(currentReasoningEffort === option.id ? s.agentModelPickerReasoningOptions_buttonActive : null)} {...(reasoningDisabled ? s.agentModelPickerReasoningOptions_buttonDisabled : null)} text={tx(s.agentModelPickerReasoning)} key={option.id} role="radio" checked={currentReasoningEffort === option.id} disabled={reasoningDisabled} onPress={() => void handleReasoningEffortSelect(option.id)}>
-              {t(option.labelKey)}
-            </Press>))}
-        </row>
+    const reasoningControl = reasoningEffortOptions.length === 0 ? null : (<row {...s.agentModelPickerReasoning}>
+        <Icon icon={withStroke(Icons.stella.Lightbulb, 1.75)} size={14} color={s.agentModelPickerReasoningIcon.color} />
+        <Segmented id="agent-model-reasoning" size="sm" w="full" label={t("settings.modelPicker.reasoning.label")} value={currentReasoningEffort} disabled={reasoningDisabled} items={reasoningEffortOptions.map((option) => ({ value: option.id, label: t(option.labelKey) }))} onValueChange={(value) => void handleReasoningEffortSelect(value as typeof currentReasoningEffort)} />
       </row>);
     const claudeCodeSelectionControls = (<col {...s.agentModelPickerSelectedControls}>
         {reasoningControl}
         <row {...s.agentModelPickerEngineOptions}>
-          <Switch {...s.agentModelPickerEngineOption} labelStyle={s.agentModelPickerEngineOption_switchLabel} label="Use Claude Code instead" title="Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness." checked={preferences?.useNativeClaudeCodeRuntime === true} disabled={!preferences || pendingAgent !== null} onCheckedChange={(checked) => void handleNativeClaudeCodeRuntimeChange(checked)} />
+          <row title="Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness."><Switch id="agent-model-native-claude-code" label="Use Claude Code instead" checked={preferences?.useNativeClaudeCodeRuntime === true} disabled={!preferences || pendingAgent !== null} onCheckedChange={(checked) => void handleNativeClaudeCodeRuntimeChange(checked)} /></row>
         </row>
       </col>);
     const chatGptSelectionControls = (<col {...s.agentModelPickerSelectedControls}>
@@ -830,70 +1000,67 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
     }, [cancelPendingOAuth, oauthPendingProvider]);
     const handleCatalogRefresh = useCallback(() => {
         migrationAttemptedRef.current = null;
+        rediscoverLocalModels({ force: true });
         const jobs: Promise<unknown>[] = [refresh()];
         if (claudeCodeSectionOpen || committedEngine === "claude_code_local")
             jobs.push(claudeCodeCatalog.refresh());
+        if (!onComputer && chatGptConnection === "connected")
+            jobs.push(refreshChatGptAccountModels({ force: true }));
         void Promise.all(jobs);
-    }, [claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, refresh]);
+    }, [chatGptConnection, claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, onComputer, refresh, refreshChatGptAccountModels]);
     const restrictedStellaPicks = isRestrictedModelOverrideAudience(audience);
     const restrictedPlanLabel = audience ? getPlanLabel(audience) : null;
-    const tabButton = (key: string, label: string, title: string, isActive: boolean) => (<Press {...s.agentModelPickerToggleBtn} {...(surface === "settings" ? s.agentModelPickerToggleSurfaceSettings_agentModelPickerToggleBtn : null)} key={key} role="tab" selected={isActive} onPress={() => {
-            if (oauthPendingProvider) {
-                void cancelPendingOAuth();
-            }
-            setActiveAgent(key);
-        }} disabled={pendingAgent !== null && !oauthPendingProvider} title={title} {...((isActive || undefined) ? s.agentModelPickerToggleBtnActive : null)} {...((pendingAgent !== null && !oauthPendingProvider) ? s.agentModelPickerToggleBtnDisabled : null)}>
-      {label}
-    </Press>);
-    const engineCatalogError = (onRetry: () => void) => (<row w="full" {...s.agentModelPickerLoadError} role="status">
-        <T {...tx(s.agentModelPickerLoadError)}>{t("settings.modelPicker.loadFailed")}</T>
-        <Press text={tx(s.agentModelPickerLoadError)} {...s.agentModelPickerLoadErrorRetry} onPress={onRetry} disabled={pendingAgent !== null} {...((pendingAgent !== null) ? s.agentModelPickerLoadErrorRetryDisabled : null)}>
-          {t("settings.modelPicker.retry")}
-        </Press>
+    // Free accounts and signed-out trials run on Stella's starter models; a paid plan's own pick isn't "Starter".
+    const { isAuthenticated } = useAuthState();
+    const starterTier = restrictedStellaPicks || (!isAuthenticated && !isSelfHostedServer());
+    const tabItem = (key: string, label: string, title: string, isActive: boolean) => ({ value: key, label, title, isActive });
+    const pickTab = (key: string) => {
+        if (oauthPendingProvider) {
+            void cancelPendingOAuth();
+        }
+        setActiveAgent(key);
+    };
+    const engineCatalogError = (onRetry: () => void) => (<row w="full" {...s.agentModelPickerLoadError}>
+        <Notice size="sm" actions={[{ label: t("settings.modelPicker.retry"), onPress: onRetry, disabled: pendingAgent !== null }]}>{t("settings.modelPicker.loadFailed")}</Notice>
       </row>);
     return (<col {...s.agentModelPicker}>
       <row {...s.agentModelPickerHeader}>
-          <row {...s.agentModelPickerToggle} {...(surface === "settings" ? s.agentModelPickerToggleSurfaceSettings : null)} role="tablist" label={t("settings.agentModelPicker.surfaceAriaLabel")}>
-            {surface === "settings"
+          {(() => {
+            const tabs = surface === "settings"
             ? [
-                ...configurableAgents.map((agent) => tabButton(agent.key, agent.label, agent.desc, agent.key === activeAgent)),
-                tabButton(IMAGE_TARGET, t("settings.agentModelPicker.tabs.image"), t("settings.agentModelPicker.tabs.imageTitle"), activeImage),
+                ...configurableAgents.map((agent) => tabItem(agent.key, agent.label, agent.desc, agent.key === activeAgent)),
+                tabItem(IMAGE_TARGET, t("settings.agentModelPicker.tabs.image"), t("settings.agentModelPicker.tabs.imageTitle"), activeImage),
                 ...(voiceVisible
-                    ? [tabButton(VOICE_TARGET, t("settings.agentModelPicker.tabs.voice"), t("settings.agentModelPicker.tabs.voiceTitle"), activeVoice)]
+                    ? [tabItem(VOICE_TARGET, t("settings.agentModelPicker.tabs.voice"), t("settings.agentModelPicker.tabs.voiceTitle"), activeVoice)]
                     : []),
             ]
             : [
-                tabButton(ASSISTANT_TARGET, t("settings.agentModelPicker.tabs.assistant"), t("settings.agentModelPicker.tabs.assistantTitle"), activeAssistant),
-                tabButton(IMAGE_TARGET, t("settings.agentModelPicker.tabs.image"), t("settings.agentModelPicker.tabs.imageTitle"), activeImage),
+                tabItem(ASSISTANT_TARGET, t("settings.agentModelPicker.tabs.assistant"), t("settings.agentModelPicker.tabs.assistantTitle"), activeAssistant),
+                tabItem(IMAGE_TARGET, t("settings.agentModelPicker.tabs.image"), t("settings.agentModelPicker.tabs.imageTitle"), activeImage),
                 ...(voiceVisible
-                    ? [tabButton(VOICE_TARGET, t("settings.agentModelPicker.tabs.voice"), t("settings.agentModelPicker.tabs.voiceTitle"), activeVoice)]
+                    ? [tabItem(VOICE_TARGET, t("settings.agentModelPicker.tabs.voice"), t("settings.agentModelPicker.tabs.voiceTitle"), activeVoice)]
                     : []),
-            ]}
-          </row>
+            ];
+            return <Segmented id="agent-model-picker-surface" role="tablist" size="sm" w={surface === "settings" ? undefined : "full"} label={t("settings.agentModelPicker.surfaceAriaLabel")} value={tabs.find((tab) => tab.isActive)?.value ?? ""} items={tabs.map(({ value, label, title }) => ({ value, label, title }))} disabled={pendingAgent !== null && !oauthPendingProvider} onValueChange={pickTab} />;
+          })()}
         </row>
 
       <InAgentModelPicker.Provider value>
       <col {...s.agentModelPickerBody} scrollY={activeImage || activeVoice}>
-        {pendingAgent === ENGINE_PENDING_TARGET && oauthPendingProvider ? (<T w="full" {...s.agentModelPickerConnection} role="status">
-            {t("settings.agentModelPicker.waitingForChatGpt")}{" "}
-            <Press text={tx(s.agentModelPickerConnection)} onPress={() => void cancelPendingOAuth()}>
-              {t("common.cancel")}
-            </Press>
-          </T>) : null}
+        {pendingAgent === ENGINE_PENDING_TARGET && oauthPendingProvider ? (<row w="full" {...s.agentModelPickerConnectionRow} role="status">
+            <text {...s.agentModelPickerConnection} pt={0} pb={0} px={0} shrink minW={0}>{t("settings.agentModelPicker.waitingForChatGpt")}</text>
+            <Button variant="ghost" size="sm" onPress={() => void cancelPendingOAuth()}>{t("common.cancel")}</Button>
+          </row>) : null}
 
         {activeImage ? (<ProviderOnlyPicker providers={imageProviderOptions} value={current || "stella"} onSelect={(key) => void handleImageProviderSelect(key)} disabled={!preferences || pendingAgent !== null} ariaLabel={t("settings.agentModelPicker.imageProviderAriaLabel")} />) : activeVoice ? (<>
             <ProviderOnlyPicker providers={voiceProviderOptions} value={current || "stella"} onSelect={(key) => void handleVoiceProviderSelect(key)} disabled={!preferences || pendingAgent !== null} ariaLabel={t("settings.agentModelPicker.voiceProviderAriaLabel")} />
             <VoiceCatalogPicker voiceProvider={voicePreferences.provider} selectedVoices={voicePreferences.voices} readAloudProvider={voicePreferences.readAloudProvider} onSelectVoice={(underlyingProvider, voiceId) => void handleVoiceSelect(underlyingProvider, voiceId)} onSelectReadAloudProvider={(provider) => void handleReadAloudProviderSelect(provider)} onSelectReadAloudVoice={(voiceId) => void handleReadAloudVoiceSelect(voiceId)} disabled={!preferences || pendingAgent !== null} />
           </>) : (<>
-            {destination.kind === "here" ? null : (<T w="full" {...sEnginePlace.enginePlaceLine} role="note">
-                {destination.kind === "cloud"
-                    ? t("settings.modelPlace.runsInCloud")
-                    : t("settings.modelPlace.runsOn", { place: destination.place })}
-                {currentAnsweredElsewhere
-                    ? ` ${t("settings.modelPlace.currentElsewhere", { place: destination.placeStart })}`
-                    : ""}
-              </T>)}
-            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={HIDDEN_CATALOG_PROVIDERS} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing ||
+            {/* Where Stella works sits right above the picker, so only a note it can't show earns a line here. */}
+            {destination.kind !== "here" && currentAnsweredElsewhere ? (<text w="full" {...sEnginePlace.enginePlaceLine} role="note">
+                {t("settings.modelPlace.currentElsewhere", { place: destination.placeStart })}
+              </text>) : null}
+            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} stellaNote={starterTier ? t("settings.modelPicker.starterNote") : null} plansLead={starterTier ? t("settings.modelPicker.plansLead") : null} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={HIDDEN_CATALOG_PROVIDERS} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing ||
                 ((claudeCodeSectionOpen || committedEngine === "claude_code_local") &&
                     claudeCodeModelsLoading)} extraSections={[
                 {
@@ -927,11 +1094,11 @@ function DesktopAgentModelPicker({ active = true, onSelected, className, surface
                     badge: enginePlaceBadge(t, destination, "chatgpt"),
                     selected: committedEngine === "codex_cli",
                     content: () => (<EnginePlace destination={destination} plan="chatgpt" selected={committedEngine === "codex_cli"}>
-                        {chatGptDisplayModels.length === 0 ? (<T w="full" {...s.agentModelPickerConnection} role="status">
+                        {chatGptDisplayModels.length === 0 ? (<text w="full" {...s.agentModelPickerConnection} role="status">
                             {t("settings.agentModelPicker.noChatGptModels")}
-                          </T>) : chatGptRoutedNotice ? (<T w="full" {...s.agentModelPickerConnection} role="status">
+                          </text>) : chatGptRoutedNotice ? (<text w="full" {...s.agentModelPickerConnection} role="status">
                             {chatGptRoutedNotice}
-                          </T>) : null}
+                          </text>) : null}
                         <EngineScopedModelList engineLabel="ChatGPT" hideHead selectedRowExtra={chatGptSelectionControls} models={chatGptDisplayModels} value={committedEngine === "codex_cli" ? selectedChatGptModel : ""} onSelect={(modelId) => void handleEngineModelSelect("codex_cli", modelId)} emptyMessage={null} disabled={!preferences ||
                             pendingAgent !== null}/>
                       </EnginePlace>),

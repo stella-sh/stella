@@ -34,7 +34,7 @@ const resolveConnectorUrl = (baseUrl: string, path: string) => {
 
 const buildAuthHeader = async (stellaAppDir: string, api: ApiConnectorConfig) => {
   if (!api.auth || api.auth.type === "none") return {};
-  const token = await loadConnectorAccessToken(stellaAppDir, api.auth.tokenKey);
+  const token = await loadConnectorAccessToken(stellaAppDir, api.auth.tokenKey, api);
   if (!token) {
     throw new ConnectorAuthError(
       0,

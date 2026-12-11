@@ -1,4 +1,4 @@
-import { StellaCharacter as DomStellaCharacter } from "../../../../../desktop-ui/src/ui/stella-character/StellaCharacter";
+import { StellaCharacter as DomStellaCharacter } from "../../../dom/ui/stella-character/StellaCharacter";
 import type { StellaCharacterProps } from "../../../../ui/kit/StellaCharacter";
 
 export type { StellaCharacterProps };

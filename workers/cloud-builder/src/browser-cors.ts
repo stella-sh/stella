@@ -1,15 +1,25 @@
 import { SOCKET_TICKET_PATH } from "@stella/contracts/socket-ticket";
+import { APP_SOURCE_RELEASES_PATH } from "@stella/contracts/backend/app-source";
 import {
   SLACK_INSTALL_FINISH_PATH,
   SLACK_INSTALL_START_PATH,
   SLACK_WORKSPACES_PATH,
 } from "@stella/contracts/slack-workspace";
+import {
+  SITE_GUIDE_COMPLETIONS_PATH,
+  SITE_GUIDE_WARM_PATH,
+  SITE_GUIDE_CONVERSATION_HEADER,
+  SITE_GUIDE_PAGE_HEADER,
+} from "@stella/contracts/site-guide";
 import { browserClientOrigins } from "./auth/config.js";
 const ALLOWED_HEADERS = new Set([
   "authorization",
   "content-type",
   "x-stella-expected-subject",
   "x-stella-voice-lease",
+  "x-stella-dictation-recording",
+  SITE_GUIDE_CONVERSATION_HEADER,
+  SITE_GUIDE_PAGE_HEADER,
 ]);
 
 const isUserAsksRoute = (path: string): boolean =>
@@ -22,6 +32,7 @@ const isBrowserRoute = (path: string): boolean =>
   /^\/owners\/me\/(devices|dispatches|apps)(\/|$)/u.test(path) ||
   path.startsWith("/cloud-home/") ||
   path === SOCKET_TICKET_PATH ||
+  path === APP_SOURCE_RELEASES_PATH ||
   path.startsWith("/api/rpc/") ||
   path.startsWith("/api/media/v1/") ||
   path.startsWith("/api/voice/") ||
@@ -30,7 +41,9 @@ const isBrowserRoute = (path: string): boolean =>
   isUserAsksRoute(path) ||
   path.startsWith(SLACK_WORKSPACES_PATH) ||
   path === SLACK_INSTALL_START_PATH ||
-  path === SLACK_INSTALL_FINISH_PATH;
+  path === SLACK_INSTALL_FINISH_PATH ||
+  path === SITE_GUIDE_COMPLETIONS_PATH ||
+  path === SITE_GUIDE_WARM_PATH;
 
 const isBrowserClientOrigin = (env: unknown, origin: string): boolean =>
   browserClientOrigins(env).some((trusted) => {

@@ -1,14 +1,46 @@
 import type { NextConfig } from "next";
 import path from "path";
-import { loadEnv } from "vite";
+import { readFileSync } from "fs";
 import { MOVED_ANSWER_SLUGS } from "./src/lib/moved-answers";
 import { MOVED_FIX_PAGES } from "./src/lib/problems/moved-fix";
+import { MERGED_PAGES, REMOVED_FIX_PAGES, REMOVED_GUIDES, REMOVED_HUBS } from "./src/lib/problems/removed-pages";
 
-const desktopPublicEnv = loadEnv(
-  process.env.NODE_ENV || "production",
-  path.resolve(__dirname, "../desktop-ui"),
-  "VITE_",
+// Removed guides answer 410 Gone from app/gone, one rule per hub: the guide itself, its
+// subpaths (opengraph image, start.json) and its .md copy.
+const removedByHub = Object.entries(
+  REMOVED_GUIDES.reduce<Record<string, string[]>>((hubs, id) => {
+    const [hub, guide] = id.split("/");
+    (hubs[hub] ??= []).push(guide);
+    return hubs;
+  }, {}),
 );
+const GONE_REWRITES = [
+  ...REMOVED_HUBS.map((hub) => ({ source: `/how/${hub}/:rest+`, destination: "/gone" })),
+  ...removedByHub.flatMap(([hub, guides]) => [
+    { source: `/how/${hub}/:guide(${guides.join("|")})/:rest*`, destination: "/gone" },
+    { source: `/how/${hub}/:guide(${guides.join("|")}).md`, destination: "/gone" },
+  ]),
+  { source: `/fix/:page(${REMOVED_FIX_PAGES.join("|")})`, destination: "/gone" },
+];
+
+// The desktop app's public VITE_* settings (packages/desktop-rune/.env and its mode/local files).
+const desktopPublicEnv = ((dir: string, mode: string) => {
+  const env: Record<string, string> = {};
+  for (const name of [".env", ".env.local", `.env.${mode}`, `.env.${mode}.local`]) {
+    let text = "";
+    try {
+      text = readFileSync(path.join(dir, name), "utf8");
+    } catch {
+      continue;
+    }
+    for (const line of text.split(/\r?\n/)) {
+      const match = /^\s*(?:export\s+)?(VITE_[\w.]*)\s*=\s*(.*?)\s*$/.exec(line);
+      if (match) env[match[1]!] = match[2]!.replace(/^(["'`])(.*)\1$/, "$2");
+    }
+  }
+  for (const [key, value] of Object.entries(process.env)) if (key.startsWith("VITE_") && value !== undefined) env[key] = value;
+  return env;
+})(path.resolve(__dirname, "../desktop-rune"), process.env.NODE_ENV || "production");
 const stellaBackendUrl = (
   process.env.NEXT_PUBLIC_STELLA_BACKEND_URL ||
   desktopPublicEnv.VITE_STELLA_BACKEND_URL ||
@@ -22,6 +54,9 @@ const publicTurnstileSiteKey =
 
 const REVALIDATING_ASSET_CACHE =
   "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
+const REVALIDATING_FONT_CACHE =
+  "public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800";
+const IMMUTABLE_ASSET_CACHE = "public, max-age=31536000, immutable";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -73,24 +108,36 @@ const nextConfig: NextConfig = {
         destination: to,
         permanent: true,
       })),
+      { source: "/fix", destination: "/how", permanent: true },
+      ...REMOVED_HUBS.flatMap((hub) => [
+        { source: `/how/${hub}`, destination: "/how", permanent: true },
+        { source: `/how/${hub}.md`, destination: "/how.md", permanent: true },
+      ]),
+      ...Object.entries(MERGED_PAGES).flatMap(([from, to]) => [
+        { source: from, destination: to, permanent: true },
+        ...(from.startsWith("/how/") ? [{ source: `${from}.md`, destination: `${to}.md`, permanent: true }] : []),
+      ]),
     ];
   },
   async rewrites() {
-    return [
-      { source: "/ai/:slug([a-z0-9-]+).md", destination: "/ai-md/:slug" },
-      { source: "/docs/:topic([a-z0-9-]+).md", destination: "/docs-md/:topic" },
-      { source: "/how/:niche([a-z0-9-]+)/:problem([a-z0-9-]+).md", destination: "/how-md/:niche/:problem" },
-      { source: "/how/:niche([a-z0-9-]+)/:problem([a-z0-9-]+)/start.json", destination: "/how-start/:niche/:problem" },
-      { source: "/how/:niche([a-z0-9-]+).md", destination: "/how-md/:niche" },
-      ...(stellaBackendUrl
-        ? [
-            {
-              source: "/chat-app/u/:fork/:tree/:path*",
-              destination: `${stellaBackendUrl}/web-renderer/:fork/:tree/:path*`,
-            },
-          ]
-        : []),
-    ];
+    return {
+      beforeFiles: GONE_REWRITES,
+      afterFiles: [
+        { source: "/ai/:slug([a-z0-9-]+).md", destination: "/ai-md/:slug" },
+        { source: "/docs/:topic([a-z0-9-]+).md", destination: "/docs-md/:topic" },
+        { source: "/how/:niche([a-z0-9-]+)/:problem([a-z0-9-]+).md", destination: "/how-md/:niche/:problem" },
+        { source: "/how/:niche([a-z0-9-]+)/:problem([a-z0-9-]+)/start.json", destination: "/how-start/:niche/:problem" },
+        { source: "/how/:niche([a-z0-9-]+).md", destination: "/how-md/:niche" },
+        ...(stellaBackendUrl
+          ? [
+              {
+                source: "/chat-app/u/:fork/:tree/:path*",
+                destination: `${stellaBackendUrl}/web-renderer/:fork/:tree/:path*`,
+              },
+            ]
+          : []),
+      ],
+    };
   },
   async headers() {
     return [
@@ -136,13 +183,33 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
       },
       {
-        source: "/:asset(icon|apple-icon).png",
+        source: "/:asset(icon|apple-icon|og).png",
+        headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
+      },
+      {
+        source: "/favicon.ico",
         headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
       },
       {
         source:
           "/:folder(mock-app-icons|app-mocks|demos)/:path*.:ext(png|jpg|jpeg|webp|avif|svg)",
         headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
+      },
+      {
+        source: "/:folder(og|clips|proof|landing)/:path*",
+        headers: [{ key: "Cache-Control", value: REVALIDATING_ASSET_CACHE }],
+      },
+      {
+        source: "/landing/redesign-fonts/:path*",
+        headers: [{ key: "Cache-Control", value: REVALIDATING_FONT_CACHE }],
+      },
+      {
+        source: "/whats-new/demos/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=600" }],
+      },
+      {
+        source: "/whats-new/demos/:file.js",
+        headers: [{ key: "Cache-Control", value: IMMUTABLE_ASSET_CACHE }],
       },
     ];
   },

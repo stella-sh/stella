@@ -1,5 +1,4 @@
-// The build desktop-ui runs as: production under a launcher, as Electron's renderer is built there,
-// else development; STELLA_RUNE_UI_MODE overrides. React, one external shared by the host's
+// The build the UI runs as: production under a launcher, else development; STELLA_RUNE_UI_MODE overrides. React, one external shared by the host's
 // reconciler and the UI bundle, follows it: its packages pick their build from NODE_ENV when first
 // required, and a launcher leaves NODE_ENV unset.
 

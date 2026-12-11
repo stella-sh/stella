@@ -13,7 +13,7 @@ import { importPKCS8, SignJWT } from "jose";
 type IntegrityEnv = Pick<Cloudflare.Env, "DB">;
 
 export type AuthProofResult =
-  | { ok: true }
+  | { ok: true; delivery: "verified" | "deferred" | "unconfigured" }
   | { ok: false; code: AppIntegrityErrorCode };
 
 type VerificationResult =
@@ -47,8 +47,6 @@ const db = (env: IntegrityEnv): D1Database => {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-let loggedOff = false;
 
 export const integrityMode = (env: unknown): "enforce" | "off" => {
   const mode = configured(env, "STELLA_APP_INTEGRITY_MODE");
@@ -124,8 +122,7 @@ const consumeNonce = async (env: IntegrityEnv, nonce: string, purpose: AppIntegr
 
 export const verifyTurnstile = async (env: unknown, token: string, remoteIp?: string): Promise<boolean> => {
   const secret = turnstileSecret(env);
-  if (!secret) return true;
-  if (!token.trim()) return false;
+  if (!secret || !token.trim() || token.length > 2048) return false;
   try {
     const response = await fetch(TURNSTILE_SITEVERIFY_URL, {
       method: "POST",
@@ -140,60 +137,35 @@ export const verifyTurnstile = async (env: unknown, token: string, remoteIp?: st
   }
 };
 
-export const isBrowserBorneRequest = (request: Request): boolean => {
-  const origin = request.headers.get("origin")?.trim() ?? "";
-  if (!origin) return false;
-  if (origin === "null") return true;
-  try {
-    const { protocol } = new URL(origin);
-    return protocol === "http:" || protocol === "https:" || protocol === "stella-app:";
-  } catch {
-    return true;
-  }
-};
-
 export const verifyAuthRequestProof = async (args: {
   env: IntegrityEnv;
   request: Request;
   purpose: AppIntegrityPurpose;
+  mayDefer: boolean;
 }): Promise<AuthProofResult> => {
   const { env, request, purpose } = args;
   const mode = integrityMode(env);
-  if (mode === "off" && !loggedOff) {
-    loggedOff = true;
-    console.warn("[auth] App integrity is OFF; native sign-in proofs are not verified");
+  const turnstileEnabled = Boolean(turnstileSecret(env));
+  if (mode === "off" && !turnstileEnabled) return { ok: true, delivery: "unconfigured" };
+  const captcha = request.headers.get(AUTH_CAPTCHA_HEADER)?.trim();
+  if (turnstileEnabled && captcha && await verifyTurnstile(env, captcha, request.headers.get("cf-connecting-ip") ?? undefined)) {
+    return { ok: true, delivery: "verified" };
   }
-  const turnstileEnabled = turnstileSecret(env) !== undefined;
-  const browser = isBrowserBorneRequest(request);
-  const turnstileRequired = turnstileEnabled && browser;
-  const captcha = request.headers.get(AUTH_CAPTCHA_HEADER)?.trim() ?? "";
-  const integrityHeader = request.headers.get(APP_INTEGRITY_HEADER)?.trim() ?? "";
-  let sawInvalidProof = false;
-
-  if (turnstileEnabled && captcha) {
-    if (await verifyTurnstile(env, captcha, request.headers.get("cf-connecting-ip") ?? undefined)) {
-      return { ok: true };
-    }
-    sawInvalidProof = true;
-  }
-
-  if (integrityHeader) {
-    const proof = decodeAppIntegrityProof(integrityHeader);
-    if (!proof || proof.purpose !== purpose) {
-      sawInvalidProof = true;
-    } else if (mode === "off") {
-      if (!turnstileRequired) return { ok: true };
-      sawInvalidProof = true;
-    } else if (!(await consumeNonce(env, proof.nonce, purpose, Date.now()))) {
-      sawInvalidProof = true;
-    } else {
-      return await verifyIntegrityProof(env, proof);
+  const header = request.headers.get(APP_INTEGRITY_HEADER)?.trim();
+  if (header) {
+    const proof = decodeAppIntegrityProof(header);
+    if (!proof || proof.purpose !== purpose) return { ok: false, code: "integrity_invalid" };
+    if (mode === "enforce") {
+      if (!await consumeNonce(env, proof.nonce, purpose, Date.now())) return { ok: false, code: "integrity_invalid" };
+      const result = await verifyIntegrityProof(env, proof);
+      return result.ok ? { ok: true, delivery: "verified" } : result;
     }
   }
-
-  if (mode === "off" && !turnstileRequired && !sawInvalidProof) return { ok: true };
-  if (mode === "off" && !turnstileEnabled) return { ok: true };
-  return { ok: false, code: sawInvalidProof ? "integrity_invalid" : "integrity_required" };
+  if (turnstileEnabled && captcha) return { ok: false, code: "integrity_invalid" };
+  // An old app may have no configured verifier. Its emailed handoff still has to pass
+  // the browser check before it reveals a usable sign-in link.
+  if (args.mayDefer && mode === "off" && turnstileEnabled) return { ok: true, delivery: "deferred" };
+  return { ok: false, code: "integrity_required" };
 };
 
 const verifyIntegrityProof = async (env: IntegrityEnv, proof: AppIntegrityProof): Promise<VerificationResult> => {

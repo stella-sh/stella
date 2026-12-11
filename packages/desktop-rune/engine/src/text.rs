@@ -73,6 +73,10 @@ pub fn apply(mut e: El, p: &Props, content_len: usize) -> El {
         _ if p.balance => e = e.wrap().wrap_balance(),
         _ => e = e.wrap(),
     }
+    // Only text that wraps: a single-line truncation or `nowrap` stays on its one line.
+    if p.wrap_anywhere && e.wraps() {
+        e = e.wrap_anywhere();
+    }
     match p.text_align.as_deref() {
         Some("center") => e = e.align(Align::Center),
         Some("end") | Some("right") => e = e.align(Align::End),

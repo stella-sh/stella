@@ -1,7 +1,9 @@
 import { helperWait, helperWaitsOnYouText, INPUT_ON_ITS_WAY_WAKER, resultFinishedAgain } from "@stella/contracts/agent-messaging";
+import { AGENT_MESSAGE_MAX_CHARS } from "@stella/contracts/agent-directory";
 import {
   AGENT_REPORT_OFFER_MS,
   agentReportId,
+  agentReportNoteId,
   agentReportReceipt,
   type AgentReportOutcome,
   type DeviceAgentReport,
@@ -21,10 +23,11 @@ import {
 import { runsAsPiAgent } from "../../cloud-agent-dispatch.js";
 import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent } from "./agent-events.js";
-import { deliverReportToAgent } from "./agent-threads.js";
+import { deliverReportToAgent, reportCommandState } from "./agent-threads.js";
 import { resolveCurrentDeviceId } from "./devices.js";
 import { object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
+import { log } from "../../build-session/shared/keys.js";
 import type {
   OwnerContext,
   OwnerDb,
@@ -33,6 +36,8 @@ import type {
 } from "../registry.js";
 
 export const AGENT_REPORT_JOB = "agentReports.deliver";
+export const TEAMMATE_WAITERS_JOB = "agentReports.wakeTeammateWaiters";
+export const TEAMMATE_WAITS_INDEX_JOB = "agentReports.indexTeammateWaits";
 export const AGENT_REPORT_AUDIT_JOB = "agentReports.audit";
 const REPORT_AUDIT_FIRST_MS = 3 * 60_000;
 const REPORT_AUDIT_MAX_MS = 60 * 60_000;
@@ -158,7 +163,7 @@ export const liveDescendants = (db: OwnerDbReader, threadId: string): string[] =
        SELECT DISTINCT t.thread_id FROM tree CROSS JOIN agent_threads t ON t.thread_id = tree.thread_id
         WHERE t.status IN ${WORKING_STATUSES_SQL}
            OR EXISTS (SELECT 1 FROM agent_commands c
-                       WHERE c.thread_id = t.thread_id AND c.state = 'pending' AND c.kind IN ('message', 'resume')
+                       WHERE c.thread_id = t.thread_id AND c.state IN ('pending', 'offered') AND c.kind IN ('message', 'resume')
                          AND COALESCE(c.outcome, '') <> '${HELD_WHILE_STOPPED}')
            OR EXISTS (SELECT 1 FROM agent_report_outbox o
                        WHERE o.requester_kind = 'agent' AND o.requester_id = t.thread_id
@@ -321,6 +326,52 @@ export const fileEarlierAttemptReport = (
   fileReport(db, { ...thread, attempt_generation: attemptGeneration, status: "completed" }, reportId, "completed", boundReportText(text.trim(), thread.thread_id), now);
 };
 
+/**
+ * The real outcome of an attempt its computer had settled as interrupted (it couldn't find the task, yet the task ran
+ * on): the requester already has that attempt's canceled report under its id, so this one goes to it as a note.
+ */
+export const fileLateOutcome = (ctx: Pick<OwnerContext, "db" | "now">, threadId: string): void => {
+  const thread = readThread(ctx.db, threadId);
+  if (!thread?.owner_generation) return;
+  const heading = `${thread.description.trim() || thread.thread_id} (thread ${thread.thread_id})`;
+  const waiting = endedWaiting(thread);
+  const waitingFor = waiting ? resultWaitingFor(thread.result_json) : undefined;
+  let text: string;
+  if (waiting) {
+    text = `[Agent not canceled] ${heading}\n\nIt was still at work on its computer and is now waiting${waitingFor ? ` for ${waitingFor}` : ""}.`;
+  } else if (thread.status === "completed" || thread.status === "failed") {
+    text = `${reportHeading(thread.status)} ${heading}\n\n${reportText(thread, thread.status)}`;
+  } else {
+    return;
+  }
+  // A note wakes its requester like a message, so its id and text stay within a message's limits; a longer report
+  // points to the thread, where the whole result is.
+  if (text.length > AGENT_MESSAGE_MAX_CHARS) {
+    const shortened = `\n\n[Report shortened: the whole result is on thread_id ${thread.thread_id}.]`;
+    text = `${text.slice(0, AGENT_MESSAGE_MAX_CHARS - shortened.length)}${shortened}`;
+  }
+  const noteId = agentReportNoteId("note:late", agentReportId(thread.thread_id, thread.attempt_generation));
+  const requester = requesterOf(ctx.db, thread);
+  if (requester.kind === "agent") {
+    queueAgentNote(ctx, {
+      noteId,
+      parentThreadId: requester.threadId,
+      conversationId: thread.conversation_id,
+      ownerGeneration: thread.owner_generation,
+      fromThreadId: thread.thread_id,
+      text,
+    });
+  } else {
+    queueStellaNote(ctx, {
+      noteId,
+      conversationId: requester.conversationId,
+      ownerGeneration: thread.owner_generation,
+      fromThreadId: thread.thread_id,
+      text,
+    });
+  }
+};
+
 const VIEWS_TOLD_EVENT = "views_told";
 
 const slugsOf = (rows: readonly { detail: string | null }[], key: "slug" | "slugs"): string[] => {
@@ -481,7 +532,7 @@ export const waitOf = (row: ThreadRow): RecordedWait | undefined => {
   }
 };
 
-const waitOnStarter = (row: ThreadRow): RecordedWait | undefined => {
+export const waitOnStarter = (row: ThreadRow): RecordedWait | undefined => {
   const wait = waitOf(row);
   return wait && helperWait(wait).onStarter ? wait : undefined;
 };
@@ -494,7 +545,7 @@ const leadIdle = (db: OwnerDbReader, lead: ThreadRow): boolean => {
     return false;
   }
   return !db.one(
-    `SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM agent_commands WHERE thread_id = ? AND state = 'pending' AND kind IN ('message', 'resume')
+    `SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM agent_commands WHERE thread_id = ? AND state IN ('pending', 'offered') AND kind IN ('message', 'resume')
                                       AND COALESCE(outcome, '') <> '${HELD_WHILE_STOPPED}')
         OR EXISTS (SELECT 1 FROM agent_report_outbox WHERE requester_kind = 'agent' AND requester_id = ? AND state IN ('pending', 'offered'))`,
     lead.thread_id,
@@ -561,7 +612,105 @@ const teammateWait = (row: ThreadRow): { key: string; teammates: string[] } | un
   return { key: wait.key, teammates: [...new Set(teammates as string[])] };
 };
 
-const TEAMMATE_WAIT_LOOKBACK_MS = 30 * 24 * 60 * 60_000;
+const TEAMMATE_WAITERS_PAGE = 50;
+const TEAMMATE_WAITS_INDEX_PAGE = 200;
+
+/** Records the teammates a task's wait depends on, so the last one leaving work finds every task waiting on it. */
+const indexTeammateWait = (db: OwnerDb, threadId: string, thread: ThreadRow | null): void => {
+  db.run("DELETE FROM agent_teammate_waits WHERE waiter_thread_id = ?", threadId);
+  const wait = thread ? teammateWait(thread) : undefined;
+  if (!wait) return;
+  for (const teammate of wait.teammates) {
+    db.run(
+      "INSERT OR IGNORE INTO agent_teammate_waits (teammate_thread_id, waiter_thread_id, wait_key) VALUES (?, ?, ?)",
+      teammate,
+      threadId,
+      wait.key,
+    );
+  }
+};
+
+const scheduleOnce = (db: OwnerDb, id: string, kind: string, payload: unknown, runAt: number): void => {
+  db.run(
+    `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, ?, 0)
+     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, run_at = excluded.run_at,
+       payload = excluded.payload, attempts = 0`,
+    id,
+    kind,
+    Math.max(0, Math.floor(runAt)),
+    JSON.stringify(payload),
+  );
+};
+
+/** One page of the tasks whose wait names this teammate, after `after`; a full page queues the next. */
+const wakeTeammateWaiters = (db: OwnerDb, teammateThreadId: string, after: string, now: number): void => {
+  const page = db.all<{ waiter_thread_id: string }>(
+    `SELECT waiter_thread_id FROM agent_teammate_waits
+      WHERE teammate_thread_id = ? AND waiter_thread_id > ?
+      ORDER BY waiter_thread_id LIMIT ?`,
+    teammateThreadId,
+    after,
+    TEAMMATE_WAITERS_PAGE,
+  );
+  for (const { waiter_thread_id } of page) {
+    const waiter = readThread(db, waiter_thread_id);
+    if (waiter) wakeIfNoTeammateAtWork(db, waiter, now);
+    else db.run("DELETE FROM agent_teammate_waits WHERE waiter_thread_id = ?", waiter_thread_id);
+  }
+  if (page.length === TEAMMATE_WAITERS_PAGE) {
+    scheduleOnce(
+      db,
+      `teammate-waiters:${teammateThreadId}`,
+      TEAMMATE_WAITERS_JOB,
+      { teammateThreadId, after: page[page.length - 1]!.waiter_thread_id },
+      now,
+    );
+  }
+};
+
+const runTeammateWaiters = (ctx: OwnerContext, payload: unknown): void => {
+  const { teammateThreadId, after } = (payload ?? {}) as { teammateThreadId?: unknown; after?: unknown };
+  if (typeof teammateThreadId !== "string" || !teammateThreadId || typeof after !== "string") return;
+  wakeTeammateWaiters(ctx.db, teammateThreadId, after, ctx.now);
+};
+
+/**
+ * Indexes the waits recorded before the index existed, a page at a time. A wait whose teammates have all left work
+ * already is woken here, as it would have been had the index existed when the last of them left.
+ */
+const runTeammateWaitsIndex = (ctx: OwnerContext, payload: unknown): void => {
+  const after = typeof (payload as { after?: unknown } | null)?.after === "string" ? (payload as { after: string }).after : "";
+  const rows = ctx.db.all<ThreadRow>(
+    "SELECT * FROM agent_threads WHERE thread_id > ? ORDER BY thread_id LIMIT ?",
+    after,
+    TEAMMATE_WAITS_INDEX_PAGE,
+  );
+  for (const row of rows) {
+    indexTeammateWait(ctx.db, row.thread_id, row);
+    wakeIfNoTeammateAtWork(ctx.db, row, ctx.now);
+  }
+  if (rows.length === TEAMMATE_WAITS_INDEX_PAGE) {
+    scheduleOnce(ctx.db, TEAMMATE_WAITS_INDEX_JOB_ID, TEAMMATE_WAITS_INDEX_JOB, { after: rows[rows.length - 1]!.thread_id }, ctx.now);
+  }
+};
+
+const TEAMMATE_WAITS_INDEX_JOB_ID = "agent-teammate-waits:index";
+
+export const AGENT_REPORTS_TEAMMATE_WAITS_MIGRATION = {
+  id: "agent-reports.4-teammate-waits",
+  statements: [
+    `CREATE TABLE agent_teammate_waits (
+       teammate_thread_id TEXT NOT NULL,
+       waiter_thread_id TEXT NOT NULL,
+       wait_key TEXT NOT NULL,
+       PRIMARY KEY (teammate_thread_id, waiter_thread_id)
+     )`,
+    "CREATE INDEX agent_teammate_waits_waiter ON agent_teammate_waits (waiter_thread_id)",
+    `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)
+       VALUES ('${TEAMMATE_WAITS_INDEX_JOB_ID}', '${TEAMMATE_WAITS_INDEX_JOB}', 0, json_object('after', ''), 0)
+       ON CONFLICT (id) DO NOTHING`,
+  ],
+};
 
 const wakeIfNoTeammateAtWork = (db: OwnerDb, waiter: ThreadRow, now: number): void => {
   const wait = teammateWait(waiter);
@@ -591,25 +740,12 @@ const wakeIfNoTeammateAtWork = (db: OwnerDb, waiter: ThreadRow, now: number): vo
  */
 const wakeTasksPastTheirTeammates = (db: OwnerDb, threadId: string, now: number, applied: AgentChangeApplied): void => {
   const thread = readThread(db, threadId);
+  indexTeammateWait(db, threadId, thread);
   if (!thread) return;
   wakeIfNoTeammateAtWork(db, thread, now);
   const before = applied.threadBefore as ThreadRow | null;
   if (!before || !atWork(before) || atWork(thread)) return;
-  // It just left work: tasks waiting on its reply. Their wakers name its thread. instr, not LIKE: the owner store's
-  // SQLite refuses LIKE patterns over 50 bytes ("pattern too complex"), which would roll back this thread's change.
-  const named = `(thread_id: ${threadId})`;
-  for (const waiter of db.all<ThreadRow>(
-    `SELECT * FROM agent_threads
-      WHERE updated_at >= ? AND thread_id <> ?
-        AND ((status = 'completed' AND instr(result_json, ?) > 0) OR (status = 'running' AND instr(idle_json, ?) > 0))
-      LIMIT 50`,
-    now - TEAMMATE_WAIT_LOOKBACK_MS,
-    threadId,
-    named,
-    named,
-  )) {
-    if (teammateWait(waiter)?.teammates.includes(threadId)) wakeIfNoTeammateAtWork(db, waiter, now);
-  }
+  wakeTeammateWaiters(db, threadId, "", now);
 };
 
 agentChangeHooks.push(wakeTasksPastTheirTeammates);
@@ -620,7 +756,15 @@ const settle = (
   state: "delivered" | "dropped",
   via: string,
   detail?: Record<string, unknown>,
+  /** Why it was dropped, as a fixed token: `detail.reason` may carry an error's text. */
+  reasonCode?: "conversation_gone" | "requester_not_delivered" | "delivery_attempts_exhausted",
 ): void => {
+  log("info", "agent_report_settled", {
+    state,
+    via,
+    ...(state === "dropped" ? { reason: reasonCode ?? "unknown" } : {}),
+    ageMs: ctx.now - row.created_at,
+  });
   ctx.db.run(
     `UPDATE agent_report_outbox SET state = ?, delivered_via = ?, updated_at = ?,
        delivered_at = CASE WHEN ? = 'delivered' THEN ? ELSE delivered_at END
@@ -746,7 +890,7 @@ const deliverToConversation = async (
   if (!conversationExists(ctx.db, row.requester_id)) {
     settle(ctx, row, "dropped", "owner:report-outbox", {
       reason: "conversation_gone",
-    });
+    }, "conversation_gone");
     return;
   }
   const sender =
@@ -786,6 +930,53 @@ const deliverToConversation = async (
   settle(ctx, row, "delivered", "cloud");
 };
 
+/**
+ * The message command carrying a report or note to an agent moved: the report follows it. Delivered when the agent has
+ * it, dropped (and so audited, and surfaced to Stella) when the command was dropped, and otherwise offered: the
+ * command outbox owns delivery from there, through any absence, and this outbox no longer retries on its own.
+ */
+export const reportCommandSettled = (
+  ctx: OwnerContext,
+  reportId: string,
+  command: { state: string; outcome: string | null },
+): void => {
+  const row = readOutbox(ctx.db, reportId);
+  if (!row || row.requester_kind !== "agent" || (row.state !== "pending" && row.state !== "offered")) return;
+  switch (command.state) {
+    case "delivered":
+      settle(ctx, row, "delivered", `agent:${row.requester_id}`);
+      return;
+    case "dropped":
+    case "superseded":
+      settle(ctx, row, "dropped", "owner:command-outbox", { reason: `not delivered to ${row.requester_id}: ${command.outcome ?? command.state}` }, "requester_not_delivered");
+      return;
+    case "pending":
+    case "offered":
+      if (row.state === "pending") {
+        ctx.db.run(
+          "UPDATE agent_report_outbox SET state = 'offered', target_device_id = NULL, attempts = attempts + 1, updated_at = ? WHERE report_id = ? AND state = 'pending'",
+          ctx.now,
+          row.report_id,
+        );
+        appendAgentEvent(ctx.db, {
+          key: `report_offered:${row.report_id}:agent`,
+          kind: "report_offered",
+          source: "owner:command-outbox",
+          threadId: row.kind === "report" ? row.thread_id : null,
+          conversationId: row.conversation_id,
+          attemptGeneration: row.kind === "report" ? row.attempt_generation : null,
+          detail: { reportId: row.report_id, kind: row.kind, requester: row.requester_id, command: command.state },
+          createdAt: ctx.now,
+        });
+      }
+      ctx.jobs.cancel(deliveryJobId(row.report_id));
+      return;
+    default:
+      // failed: routing threw, and deliver() retries it.
+      return;
+  }
+};
+
 const route = async (ctx: OwnerContext, row: OutboxRow): Promise<void> => {
   const thread =
     row.kind === "report" ? readThread(ctx.db, row.thread_id) : null;
@@ -806,7 +997,11 @@ const route = async (ctx: OwnerContext, row: OutboxRow): Promise<void> => {
           : `${reportHeading(row.outcome)} ${row.description.trim() || row.thread_id} (thread ${row.thread_id})\n\n${row.text}`,
       fromThreadId: row.thread_id,
     });
-    settle(ctx, row, "delivered", `agent:${parent.thread_id}`);
+    // Delivered only once the agent has it: a command held for an offline computer or offered to a cloud attempt
+    // keeps the report offered, and settles it when it lands or is dropped (reportCommandSettled).
+    const command = reportCommandState(ctx.db, row.report_id);
+    if (!command) throw new Error(`The message carrying ${row.report_id} to ${parent.thread_id} was not recorded.`);
+    reportCommandSettled(ctx, row.report_id, command);
     return;
   }
   await deliverToConversation(ctx, row, thread);
@@ -846,7 +1041,7 @@ const deliver = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
       current &&
       (current.state === "pending" || current.state === "offered")
     ) {
-      settle(ctx, current, "dropped", "owner:report-outbox", { reason });
+      settle(ctx, current, "dropped", "owner:report-outbox", { reason }, "delivery_attempts_exhausted");
       return;
     }
     throw error;
@@ -871,10 +1066,12 @@ const missingReportNote = (
     detail: { reason },
     createdAt: ctx.now,
   });
-  if (requester.kind !== "conversation" || !conversationExists(ctx.db, requester.conversationId)) return;
+  // A report for an agent that could not take it goes to the chat's Stella instead, so it is never lost unseen.
+  const conversationId = requester.kind === "conversation" ? requester.conversationId : conversationOf(thread);
+  if (!conversationExists(ctx.db, conversationId)) return;
   queueStellaNote(ctx, {
-    noteId: `missing:${agentReportReceipt(agentReportId(thread.thread_id, thread.attempt_generation))}`,
-    conversationId: requester.conversationId,
+    noteId: agentReportNoteId("missing", agentReportId(thread.thread_id, thread.attempt_generation)),
+    conversationId,
     ownerGeneration: thread.owner_generation ?? "",
     fromThreadId: thread.thread_id,
     text: [
@@ -882,7 +1079,9 @@ const missingReportNote = (
       `description: ${thread.description}`,
       `thread_id: ${thread.thread_id}`,
       `status: ${thread.status}`,
-      `problem: it finished, but its report could not be delivered (${reason}).`,
+      requester.kind === "agent"
+        ? `problem: it finished, but its report could not be delivered to ${requester.threadId}, the agent that started it (${reason}).`
+        : `problem: it finished, but its report could not be delivered (${reason}).`,
       `${report.outcome === "completed" ? "result" : "error"}: ${report.text}`,
     ].join("\n"),
   });
@@ -1044,6 +1243,13 @@ export const deleteConversationAgentReports = (
     jobs.cancel(deliveryJobId(report_id));
     db.run("DELETE FROM agent_report_outbox WHERE report_id = ?", report_id);
   }
+  db.run(
+    `DELETE FROM agent_teammate_waits
+      WHERE waiter_thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)
+         OR teammate_thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)`,
+    conversationId,
+    conversationId,
+  );
 };
 
 const id = (max = 256) => string({ min: 1, max });
@@ -1098,7 +1304,12 @@ export const AGENT_REPORTS_CARRY_MIGRATION = {
 
 export const agentReportsDomain = {
   name: "agent-reports",
-  migrations: [AGENT_REPORTS_MIGRATION, AGENT_REPORTS_STOP_MIGRATION, AGENT_REPORTS_CARRY_MIGRATION],
+  migrations: [
+    AGENT_REPORTS_MIGRATION,
+    AGENT_REPORTS_STOP_MIGRATION,
+    AGENT_REPORTS_CARRY_MIGRATION,
+    AGENT_REPORTS_TEAMMATE_WAITS_MIGRATION,
+  ],
   calls: {
     "agentReports.note": {
       scope: "owner",
@@ -1118,6 +1329,9 @@ export const agentReportsDomain = {
   views: {
     "agentReports.forDevice": {
       parse: object({ deviceId: id(), ownerGeneration: id(512) }),
+      key: "reportId",
+      tables: ["agent_report_outbox", "device_successors", "agent_events"],
+      scopes: () => [{ table: "agent_events", key: "views_told" }],
       read: (ctx, args) => deviceReports(ctx.db, args),
     },
   },
@@ -1133,5 +1347,7 @@ export const agentReportsDomain = {
       run: auditReport,
       maxAttempts: 3,
     },
+    [TEAMMATE_WAITERS_JOB]: { run: runTeammateWaiters },
+    [TEAMMATE_WAITS_INDEX_JOB]: { run: runTeammateWaitsIndex },
   },
 } satisfies OwnerDomain;

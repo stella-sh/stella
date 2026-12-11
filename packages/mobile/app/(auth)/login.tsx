@@ -18,11 +18,25 @@ import { useRouter } from "expo-router";
 import Svg, { Path } from "react-native-svg";
 import { authClient } from "../../src/lib/auth-client";
 import {
-  claimSessionToken,
   generateClaimSecret,
   hashClaimSecret,
 } from "../../src/lib/claim-secret";
-import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
+import {
+  isTransientRequestError,
+  REQUEST_BUDGET_MS,
+} from "@stella/contracts/request-deadline";
+import {
+  MAX_TRACKED_SIGN_IN_ATTEMPTS,
+  readSignInHandoffStart,
+  signInAttemptDeadline,
+  watchSignInAttempts,
+  type SignInAttempt,
+} from "@stella/contracts/auth-handoff";
+import { steadyNow } from "@stella/contracts/server-clock";
+import {
+  createSignInAttemptId,
+  signInHandoffIo,
+} from "../../src/lib/sign-in-handoff-io";
 import { env } from "../../src/config/env";
 import { fetchWithinDeadline } from "../../src/lib/cloud-request";
 import { userFacingError } from "../../src/lib/user-facing-error";
@@ -38,15 +52,15 @@ import {
 import { useT } from "../../src/i18n";
 import { selfHostServersAvailable } from "../../src/lib/native-capabilities";
 import { stellaP2pAvailable } from "../../src/lib/p2p/link";
+import { SelfHostSheet } from "../../src/components/self-host/SelfHostSheet";
 import { buildMagicLinkHeaders } from "../../src/lib/auth-integrity-headers";
 import {
-  isIntegrityKeyUnknown,
+  integrityRejectionOf,
   requestWithAppIntegrity,
 } from "../../src/lib/app-integrity";
 
 type LegalDoc = "terms" | "privacy" | null;
 
-const POLL_INTERVAL_MS = 2500;
 const RESEND_GRACE_MS = 15_000;
 
 type SubmitState =
@@ -54,7 +68,7 @@ type SubmitState =
   | { type: "sending" }
   | { type: "google" }
   | { type: "apple" }
-  | { type: "sent"; requestId: string }
+  | { type: "sent" }
   | { type: "verifying" }
   | { type: "error"; message: string };
 
@@ -73,21 +87,10 @@ type MagicLinkSendResult = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const readMagicLinkSendBody = (value: unknown) => {
-  if (!isRecord(value)) {
-    return { requestId: null, error: null };
-  }
-  return {
-    requestId:
-      typeof value.requestId === "string" && value.requestId.trim()
-        ? value.requestId.trim()
-        : null,
-    error:
-      typeof value.error === "string" && value.error.trim()
-        ? value.error.trim()
-        : null,
-  };
-};
+const readMagicLinkSendError = (value: unknown): string | null =>
+  isRecord(value) && typeof value.error === "string" && value.error.trim()
+    ? value.error.trim()
+    : null;
 
 export default function LoginScreen() {
   const colors = useColors();
@@ -98,7 +101,27 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [submitState, setSubmitState] = useState<SubmitState>({ type: "idle" });
   const [activeLegal, setActiveLegal] = useState<LegalDoc>(null);
-  const claimSecretRef = useRef<string | null>(null);
+  const [selfHostOpen, setSelfHostOpen] = useState(false);
+  // Every attempt this screen still waits on. A resend adds one and keeps the earlier ones, so
+  // whichever emailed link the person opens signs the app in.
+  const attemptsRef = useRef<SignInAttempt[]>([]);
+  const [watchGeneration, setWatchGeneration] = useState(0);
+  const watchingRef = useRef(false);
+  const submitTypeRef = useRef(submitState.type);
+  submitTypeRef.current = submitState.type;
+
+  const dropAttempt = (requestId: string) => {
+    attemptsRef.current = attemptsRef.current.filter(
+      (attempt) => attempt.requestId !== requestId,
+    );
+  };
+
+  const trackAttempt = (attempt: SignInAttempt) => {
+    attemptsRef.current = [...attemptsRef.current, attempt].slice(
+      -MAX_TRACKED_SIGN_IN_ATTEMPTS,
+    );
+    if (!watchingRef.current) setWatchGeneration((value) => value + 1);
+  };
   const loginScrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
@@ -121,10 +144,20 @@ export default function LoginScreen() {
 
     setSubmitState({ type: "sending" });
 
+    let attemptId: string | null = null;
     try {
       const claimSecret = generateClaimSecret();
-      claimSecretRef.current = claimSecret;
       const claimHash = await hashClaimSecret(claimSecret);
+      const newAttemptId = createSignInAttemptId();
+      attemptId = newAttemptId;
+      // Watched from before the request goes out: if the reply is lost, the email may still
+      // arrive and its link still finishes here.
+      trackAttempt({
+        requestId: newAttemptId,
+        claimSecret,
+        deadline: signInAttemptDeadline({}, steadyNow()),
+        unconfirmed: true,
+      });
       const { response, body } =
         await requestWithAppIntegrity<MagicLinkSendResult>({
           purpose: "magic-link",
@@ -134,7 +167,7 @@ export default function LoginScreen() {
               {
                 method: "POST",
                 headers: buildMagicLinkHeaders(proof),
-                body: JSON.stringify({ email: trimmed, claimHash }),
+                body: JSON.stringify({ email: trimmed, claimHash, attemptId: newAttemptId }),
               },
               { label: "Sending your sign-in link", timeoutMs: REQUEST_BUDGET_MS.call },
             );
@@ -143,14 +176,23 @@ export default function LoginScreen() {
               body: await response.json().catch(() => null),
             };
           },
-          isIntegrityKeyUnknown: (result) => isIntegrityKeyUnknown(result.body),
+          isAccepted: (result) => result.response.ok,
+          integrityRejection: (result) => integrityRejectionOf(result.body),
         });
-      const result = readMagicLinkSendBody(body);
-      if (!response.ok || !result.requestId) {
-        throw new Error(result.error || t("mobile.login.sendFailed"));
+      const started = readSignInHandoffStart(body);
+      if (!response.ok || !started) {
+        dropAttempt(newAttemptId);
+        throw new Error(readMagicLinkSendError(body) || t("mobile.login.sendFailed"));
       }
-      setSubmitState({ type: "sent", requestId: result.requestId });
+      const deadline = signInAttemptDeadline(started, steadyNow());
+      attemptsRef.current = attemptsRef.current.map((tracked) =>
+        tracked.requestId === newAttemptId
+          ? { requestId: started.requestId, claimSecret, deadline }
+          : tracked,
+      );
+      setSubmitState({ type: "sent" });
     } catch (error) {
+      if (attemptId && !isTransientRequestError(error)) dropAttempt(attemptId);
       setSubmitState({ type: "error", message: userFacingError(error) });
     }
   };
@@ -277,63 +319,54 @@ export default function LoginScreen() {
   };
 
   useEffect(() => {
-    if (submitState.type !== "sent") return;
-    const { requestId } = submitState;
-    let cancelled = false;
+    if (watchGeneration === 0 || attemptsRef.current.length === 0) return;
+    const controller = new AbortController();
+    const { io, dispose } = signInHandoffIo();
+    watchingRef.current = true;
 
-    const poll = async () => {
-      while (!cancelled) {
-        await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-        if (cancelled) return;
-
-        try {
-          const res = await fetchWithinDeadline(
-            `${env.backendUrl}/api/auth/link/status?requestId=${encodeURIComponent(requestId)}`,
-            undefined,
-            { label: "Checking your sign-in link", timeoutMs: REQUEST_BUDGET_MS.lookup },
+    const watch = async () => {
+      const outcome = await watchSignInAttempts({
+        io,
+        backendUrl: env.backendUrl,
+        attempts: () => attemptsRef.current,
+        dropAttempt: (requestId) => {
+          attemptsRef.current = attemptsRef.current.filter(
+            (attempt) => attempt.requestId !== requestId,
           );
-          if (!res.ok) continue;
-          const data = (await res.json()) as { status: string };
-
-          if (data.status === "completed") {
-            if (cancelled) return;
-            setSubmitState({ type: "verifying" });
-            try {
-              const secret = claimSecretRef.current;
-              const token = secret
-                ? await claimSessionToken(env.backendUrl, requestId, secret)
-                : null;
-              if (!token) {
-                throw new Error("Handoff could not be claimed.");
-              }
-              await authClient.adoptSessionToken(token);
-              claimSecretRef.current = null;
-            } catch {
-              setSubmitState({
-                type: "error",
-                message: t("mobile.login.finishFailed"),
-              });
-            }
-            return;
-          }
-
-          if (data.status === "expired") {
-            if (cancelled) return;
-            setSubmitState({
-              type: "error",
-              message: t("mobile.login.linkExpired"),
-            });
-            return;
-          }
-        } catch {}
+        },
+        signal: controller.signal,
+      });
+      watchingRef.current = false;
+      if (controller.signal.aborted || outcome.kind === "canceled") return;
+      attemptsRef.current = [];
+      if (outcome.kind === "token") {
+        setSubmitState({ type: "verifying" });
+        try {
+          await authClient.adoptSessionToken(outcome.token);
+        } catch {
+          setSubmitState({ type: "error", message: t("mobile.login.finishFailed") });
+        }
+        return;
       }
+      // Attempts can outlive what the screen shows (a send that failed, an address edited since);
+      // only a screen still waiting on them hears that they ended.
+      if (submitTypeRef.current !== "sent") return;
+      setSubmitState({
+        type: "error",
+        message:
+          outcome.kind === "expired"
+            ? t("mobile.login.linkExpired")
+            : t("mobile.login.finishFailed"),
+      });
     };
 
-    void poll();
+    void watch();
     return () => {
-      cancelled = true;
+      controller.abort();
+      watchingRef.current = false;
+      dispose();
     };
-  }, [submitState, t]);
+  }, [watchGeneration, t]);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -541,22 +574,6 @@ export default function LoginScreen() {
               </Text>
             ) : null}
 
-            {stellaP2pAvailable && !selfHostServersAvailable ? (
-              <Pressable
-                onPress={() => router.push("/p2p")}
-                accessibilityRole="button"
-                accessibilityLabel={t("mobile.p2p.title")}
-                testID="login-use-computer"
-                style={({ pressed }) => [
-                  styles.inlineLink,
-                  { alignSelf: "center" },
-                  pressed && styles.inlineLinkPressed,
-                ]}
-              >
-                <Text style={styles.inlineLinkText}>{t("mobile.p2p.title")}</Text>
-              </Pressable>
-            ) : null}
-
             <Text style={styles.legalFooter}>
               {t("mobile.login.legalPrefix")}
               <Text
@@ -577,11 +594,49 @@ export default function LoginScreen() {
               {t("mobile.login.legalSuffix")}
             </Text>
 
+            {stellaP2pAvailable || selfHostServersAvailable ? (
+              <Pressable
+                onPress={() => setSelfHostOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t("mobile.selfHost.entry")}
+                testID="login-self-host"
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.serverLink,
+                  pressed && styles.inlineLinkPressed,
+                ]}
+              >
+                <Text style={styles.serverLinkText}>
+                  {t("mobile.selfHost.entry")}
+                </Text>
+              </Pressable>
+            ) : null}
+
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
       <LegalSheet document={activeLegal} onClose={() => setActiveLegal(null)} />
+      <SelfHostSheet
+        visible={selfHostOpen}
+        onClose={() => setSelfHostOpen(false)}
+        onPairDesktop={
+          stellaP2pAvailable
+            ? () => {
+                setSelfHostOpen(false);
+                router.push("/p2p");
+              }
+            : null
+        }
+        onSelfHostedServer={
+          selfHostServersAvailable
+            ? () => {
+                setSelfHostOpen(false);
+                router.push("/connect-server");
+              }
+            : null
+        }
+      />
     </SafeAreaView>
   );
 }
@@ -782,5 +837,15 @@ const makeStyles = (colors: Colors) =>
     },
     legalLink: {
       textDecorationLine: "underline",
+    },
+    serverLink: {
+      alignSelf: "center",
+      marginTop: 8,
+      paddingVertical: 6,
+    },
+    serverLinkText: {
+      color: colors.textMuted,
+      fontFamily: fonts.sans.medium,
+      fontSize: 13,
     },
   } as const);

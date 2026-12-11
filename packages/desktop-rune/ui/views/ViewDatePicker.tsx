@@ -104,7 +104,7 @@ export function ViewDatePicker({ id, p, onChange, fill }: { id: string; p: Recor
             opacity={disabled ? 0.5 : 1}
             {...(disabled ? {} : { onPress: trig.toggle })}
           >
-            <Icon icon={iconNamed("calendar") ?? Icons.stella.Clock} size={14} color={t.c.textWeak} />
+            <Icon icon={iconNamed("calendar") ?? Icons.stella.Clock} size={14} color={t.c.textMuted} />
             <text {...TEXT} color={text ? t.c.foreground : t.c.textWeak} grow={1} nowrap truncate>
               {text || placeholder}
             </text>
@@ -128,16 +128,31 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
   useEffect(() => setMonth({ y: anchor.y, m: anchor.m }), [anchorKey]);
   const first = useMemo(() => weekStart(), []);
   const names = useMemo(() => weekdayNames(first), [first]);
-  const grid = monthGrid(month.y, month.m, first);
+  const grid = useMemo(() => monthGrid(month.y, month.m, first), [month.y, month.m, first]);
+  const dayLabels = useMemo(() => grid.map(({ date }) => dateLabel(date, false, 0, 0)), [grid]);
+  const titleText = useMemo(() => monthTitle(month.y, month.m), [month.y, month.m]);
+  const slots = useMemo(() => (pane === "times" ? timeSlots(p.minuteStep) : []), [pane, p.minuteStep]);
   const time = Boolean(p.time) && !p.range;
   const accent = t.c.interactive;
   const onAccent = t.c.primaryForeground;
+  const calColors = useMemo(
+    () => ({
+      btnHover: mix(t.c.foreground, 6, "transparent"),
+      dayHover: mix(t.c.foreground, 7, "transparent"),
+      blockedText: mix(t.c.foreground, 28, t.c.background),
+      bandFill: mix(accent, 16, "transparent"),
+      todayBorder: mix(accent, 45, "transparent"),
+      timeFill: mix(t.c.foreground, 5, "transparent"),
+      timeHover: mix(t.c.foreground, 8, "transparent"),
+    }),
+    [t, accent],
+  );
   // While a range has only its start, the days up to the pointer show as the range it would make.
   const rangeEnd = p.range && state.start && !state.end && hover && compareYmd(hover, state.start) >= 0 ? hover : state.end;
   const inRange = (d: Ymd) => !!p.range && !!state.start && !!rangeEnd && compareYmd(d, state.start) > 0 && compareYmd(d, rangeEnd) < 0;
   const nav = (by: number) => setMonth(addMonths(month.y, month.m, by));
   const button = (key: string, icon: IconData, label: string, onPress: () => void) => (
-    <box id={`${id}-${key}`} w={28} h={28} radius={radii.md} center cursor="pointer" role="button" label={label} hoverFill={mix(t.c.foreground, 6, "transparent")} onPress={onPress}>
+    <box id={`${id}-${key}`} w={28} h={28} radius={radii.md} center cursor="pointer" role="button" label={label} hoverFill={calColors.btnHover} onPress={onPress}>
       <Icon icon={icon} size={14} color={t.c.foreground} />
     </box>
   );
@@ -145,13 +160,12 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
   useEffect(() => {
     if (pane !== "times") return;
     const want = state.hour * 60 + state.minute;
-    const slots = timeSlots(p.minuteStep);
+    const list = timeSlots(p.minuteStep);
     let at = 0;
-    slots.forEach((s, i) => { if (Math.abs(s.hour * 60 + s.minute - want) < Math.abs(slots[at]!.hour * 60 + slots[at]!.minute - want)) at = i; });
+    list.forEach((s, i) => { if (Math.abs(s.hour * 60 + s.minute - want) < Math.abs(list[at]!.hour * 60 + list[at]!.minute - want)) at = i; });
     if (at > 2) void stella.engine.scroll.to(`${id}-times`, (at - 2) * TIME_ROW, { spring: 0 });
   }, [pane]);
   if (pane === "times") {
-    const slots = timeSlots(p.minuteStep);
     return (
       <col gap={8} w={7 * CELL}>
         <row align="center" gap={6}>
@@ -171,7 +185,7 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
                 radius={radii.md}
                 cursor="pointer"
                 fill={on ? accent : undefined}
-                hoverFill={on ? undefined : mix(t.c.foreground, 6, "transparent")}
+                hoverFill={on ? undefined : calColors.btnHover}
                 role="option"
                 selected={on}
                 onPress={() => {
@@ -190,9 +204,9 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
   return (
     <col gap={6} w={7 * CELL} opacity={disabled ? 0.5 : 1} inert={disabled}>
       <row align="center" gap={2}>
-        <text {...HEAD} color={t.c.foreground} grow={1} nowrap>{monthTitle(month.y, month.m)}</text>
+        <text {...HEAD} color={t.c.foreground} grow={1} nowrap>{titleText}</text>
         {month.y !== today.y || month.m !== today.m ? (
-          <box id={`${id}-today`} h={28} px={8} radius={radii.md} center cursor="pointer" role="button" hoverFill={mix(t.c.foreground, 6, "transparent")} onPress={() => setMonth({ y: today.y, m: today.m })}>
+          <box id={`${id}-today`} h={28} px={8} radius={radii.md} center cursor="pointer" role="button" hoverFill={calColors.btnHover} onPress={() => setMonth({ y: today.y, m: today.m })}>
             <text {...LABEL} color={t.c.textWeak}>Today</text>
           </box>
         ) : null}
@@ -205,19 +219,19 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
         ))}
       </row>
       <col columns={7} w={7 * CELL} rowGap={2} {...(p.range ? { onHover: (inside: boolean) => (!inside ? setHover(null) : undefined) } : {})}>
-        {grid.map(({ date, inMonth }) => {
+        {grid.map(({ date, inMonth }, idx) => {
           const blocked = dayBlocked(date, p.min, p.max);
           const isStart = sameDay(date, state.start);
           const isEnd = sameDay(date, rangeEnd ?? null);
           const chosen = isStart || isEnd;
           const between = inRange(date);
           const isToday = sameDay(date, today);
-          const color = chosen ? onAccent : blocked ? mix(t.c.foreground, 28, t.c.background) : !inMonth ? t.c.textWeak : isToday ? accent : t.c.foreground;
+          const color = chosen ? onAccent : blocked ? calColors.blockedText : !inMonth ? t.c.textWeak : isToday ? accent : t.c.foreground;
           // A range's ends and the days between join into one band.
           const band = p.range && state.start && rangeEnd && !sameDay(state.start, rangeEnd) && (between || chosen);
           const corners: [number, number, number, number] | undefined = band ? (isStart ? [CELL / 2, 0, 0, CELL / 2] : isEnd ? [0, CELL / 2, CELL / 2, 0] : [0, 0, 0, 0]) : undefined;
           return (
-            <box key={ymdKey(date)} w={CELL} h={CELL - 2} {...(band ? { fill: mix(accent, 16, "transparent"), corners } : {})}>
+            <box key={ymdKey(date)} w={CELL} h={CELL - 2} {...(band ? { fill: calColors.bandFill, corners } : {})}>
               <box
                 id={`${id}-d${ymdKey(date)}`}
                 w={CELL}
@@ -225,15 +239,15 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
                 radius={(CELL - 2) / 2}
                 center
                 role="button"
-                label={dateLabel(date, false, 0, 0)}
+                label={dayLabels[idx]}
                 selected={chosen}
                 fill={chosen ? accent : undefined}
-                border={isToday && !chosen ? mix(accent, 45, "transparent") : undefined}
+                border={isToday && !chosen ? calColors.todayBorder : undefined}
                 {...(blocked
                   ? { cursor: "default" as const }
                   : {
                       cursor: "pointer" as const,
-                      hoverFill: chosen ? undefined : mix(t.c.foreground, 7, "transparent"),
+                      hoverFill: chosen ? undefined : calColors.dayHover,
                       onPress: () => {
                         const next = pickDay(date, p, state);
                         if (time && !next.done) setPane("times");
@@ -249,11 +263,11 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
         })}
       </col>
       {time ? (
-        <row id={`${id}-time`} h={32} mt={4} px={10} align="center" justify="between" radius={radii.md} fill={mix(t.c.foreground, 5, "transparent")} cursor="pointer" role="button" hoverFill={mix(t.c.foreground, 8, "transparent")} onPress={() => setPane("times")}>
+        <row id={`${id}-time`} h={32} mt={4} px={10} align="center" justify="between" radius={radii.md} fill={calColors.timeFill} cursor="pointer" role="button" hoverFill={calColors.timeHover} onPress={() => setPane("times")}>
           <text {...LABEL} color={t.c.textWeak}>Time</text>
           <row gap={4} align="center">
             <text {...TEXT} color={t.c.foreground}>{timeLabel(state.hour, state.minute)}</text>
-            <Icon icon={Icons.stella.ChevronRight} size={12} color={t.c.textWeak} />
+            <Icon icon={Icons.stella.ChevronRight} size={12} color={t.c.textMuted} />
           </row>
         </row>
       ) : null}

@@ -41,37 +41,68 @@ pub fn note(s: &Win, tx: &Tx) {
     if !cfg!(target_os = "macos") {
         return;
     }
-    let field = tx.focused().and_then(|key| {
+    let Some(key) = tx.focused() else {
+        FIELDS.with(|f| {
+            f.borrow_mut().remove(&s.node);
+        });
+        return;
+    };
+    enum Update {
+        Unchanged,
+        Clear,
+        Set(Field),
+    }
+    let update = FIELDS.with(|f| {
+        let prev = f.borrow();
+        let prev_field = prev.get(&s.node);
         engine::read(|e| {
-            s.inputs.iter().find_map(|(n, st)| {
+            let Some((_, st, props)) = s.inputs.iter().find_map(|(n, st)| {
                 let props = &e.tree.get(*n)?.props;
-                (crate::view::rune_key(*n, props) == key).then(|| {
-                    let editable = !props.read_only && !props.disabled && !props.secure;
-                    let checking = match (editable, props.spellcheck != Some(false)) {
-                        (false, _) => 0,
-                        (true, true) => REPLACEMENT | QUOTE | DASH,
-                        (true, false) => REPLACEMENT,
-                    };
-                    let (a, b) = (st.edit.anchor.min(st.edit.focus), st.edit.anchor.max(st.edit.focus));
-                    let selected = st.edit.text.get(a..b).filter(|t| !t.is_empty() && !props.secure).map(str::to_owned);
-                    let text = if props.secure { String::new() } else { st.edit.text.clone() };
-                    Field { checking, selected, key: key.to_string(), text, range: if props.secure { (0, 0) } else { (a, b) } }
-                })
+                (crate::view::rune_key(*n, props) == key).then_some((*n, st, props))
+            }) else {
+                return if prev_field.is_some() { Update::Clear } else { Update::Unchanged };
+            };
+            let editable = !props.read_only && !props.disabled && !props.secure;
+            let checking = match (editable, props.spellcheck != Some(false)) {
+                (false, _) => 0,
+                (true, true) => REPLACEMENT | QUOTE | DASH,
+                (true, false) => REPLACEMENT,
+            };
+            let (a, b) = (st.edit.anchor.min(st.edit.focus), st.edit.anchor.max(st.edit.focus));
+            let range = if props.secure { (0, 0) } else { (a, b) };
+            let text_str = if props.secure { "" } else { st.edit.text.as_str() };
+            let sel_str = if props.secure { None } else { st.edit.text.get(a..b).filter(|t| !t.is_empty()) };
+            if let Some(p) = prev_field
+                && p.checking == checking
+                && p.range == range
+                && p.key == key
+                && p.text == text_str
+                && p.selected.as_deref() == sel_str
+            {
+                return Update::Unchanged;
+            }
+            Update::Set(Field {
+                checking,
+                selected: sel_str.map(str::to_owned),
+                key: key.to_string(),
+                text: text_str.to_owned(),
+                range,
             })
         })
     });
-    FIELDS.with(|f| {
-        let mut f = f.borrow_mut();
-        match field {
-            Some(field) if f.get(&s.node) != Some(&field) => {
-                f.insert(s.node, field);
-            }
-            None => {
-                f.remove(&s.node);
-            }
-            _ => {}
+    match update {
+        Update::Unchanged => {}
+        Update::Clear => {
+            FIELDS.with(|f| {
+                f.borrow_mut().remove(&s.node);
+            });
         }
-    });
+        Update::Set(field) => {
+            FIELDS.with(|f| {
+                f.borrow_mut().insert(s.node, field);
+            });
+        }
+    }
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

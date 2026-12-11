@@ -35,10 +35,26 @@ chmod +x "$tmp/launcher"
 said="$("$tmp/launcher" --version 2>/dev/null || true)"
 [ -z "$said" ] || [ "$said" = "$version" ] || { echo "the launcher says $said, not $version" >&2; exit 1; }
 
+# Arch's openssl is 4.x; OpenSSL 3's libcrypto.so.3 comes from openssl-3. Make
+# sure depends names whichever one this launcher links.
+if command -v readelf >/dev/null; then
+  crypto="$(readelf -d "$tmp/launcher" | sed -n 's/.*Shared library: \[\(libcrypto\.so[.0-9]*\)\].*/\1/p')"
+  case "$crypto" in
+    '') want="" ;;
+    libcrypto.so.3) want=openssl-3 ;;
+    libcrypto.so.4) want=openssl ;;
+    *) echo "the launcher links $crypto: put its package in depends (PKGBUILD) and here" >&2; exit 1 ;;
+  esac
+  if [ -n "$want" ] && ! (. "$pkg/PKGBUILD" && printf '%s\n' "${depends[@]}") | grep -qx "$want"; then
+    echo "the launcher links $crypto, but PKGBUILD's depends lacks '$want'" >&2
+    exit 1
+  fi
+fi
+
 repo="$(git -C "$here" rev-parse --show-toplevel)"
 git -C "$repo" fetch -q origin master
 commit="$(git -C "$repo" rev-parse origin/master)"
-raw="https://raw.githubusercontent.com/1missthesun/stella/$commit"
+raw="https://raw.githubusercontent.com/stella-sh/stella/$commit"
 curl -fsSL "$raw/packages/desktop/build/icon.png" -o "$tmp/icon.png"
 curl -fsSL "$raw/LICENSE" -o "$tmp/LICENSE"
 icon="$(sha256sum "$tmp/icon.png" | cut -d' ' -f1)"

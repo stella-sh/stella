@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Ræsonneringsindsats",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Kunne ikke opdatere modelindstillinger"
+      },
+      "emotes": {
+        "report": "Rapportér emote",
+        "reportFailed": "Kunne ikke rapportere emoten.",
+        "reported": "{name} rapporteret"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Forbrug",
         "oneTimeNote": "Engangs, nulstilles ikke",
+        "rolling": "{hours}-timersgrænse",
+        "weekly": "Ugentlig grænse",
         "resets": "Nulstilles {date}",
+        "startsNext": "Starter ved din næste brug",
         "credit": "Ekstra kredit",
         "outTitle": "Dit forbrug er opbrugt for nu",
-        "outBody": "Dit budget nulstilles {date}. Tilføj kredit eller opgrader for at fortsætte nu.",
+        "outBody": "Den nulstilles {date}. Tilføj kredit eller opgrader for at fortsætte nu.",
         "outBodyNoDate": "Tilføj kredit eller opgrader for at fortsætte nu.",
         "freeOutTitle": "Du har brugt dit gratis forbrug",
         "freeOutBody": "Vælg et abonnement eller tilføj kredit for at fortsætte.",
         "creditTitle": "Kører på ekstra kredit",
         "creditBody": "Dit abonnements grænse er opbrugt indtil {date}. Kreditten dækker, hvad Stella laver indtil da.",
         "upgradeTo": "Opgrader til {plan}",
-        "percentUsed": "{percent} brugt"
+        "percentUsed": "{percent} brugt",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Du har brugt {percent} af din {hours}-timersgrænse, så nye chats bruger den lettere model indtil {date}.",
+          "weekly": "Du har brugt {percent} af din ugentlige grænse, så nye chats bruger den lettere model indtil {date}.",
+          "monthly": "Du har brugt {percent} af denne måneds forbrug, så nye chats bruger den lettere model indtil {date}."
+        },
+        "outLimit": {
+          "rolling": "Du har brugt hele din {hours}-timersgrænse",
+          "weekly": "Du har brugt hele din ugentlige grænse",
+          "monthly": "Du har brugt hele denne måneds forbrug"
+        }
       },
       "plan": {
-        "lede": "Den samme Stella på alle abonnementer. Større abonnementer giver mere forbrug.",
         "heading": "Vælg dit abonnement",
         "recommended": "Anbefalet",
         "currentPlan": "Nuværende abonnement",
@@ -78,9 +97,16 @@
         "noCard": "Intet kort nødvendigt"
       },
       "includes": {
-        "media": "Billede, video, musik og 3D",
         "voice": "Diktering og oplæsning",
-        "byok": "Brug dine egne modeller og nøgler"
+        "byok": "Brug dine egne modeller og nøgler",
+        "models": "Stellas modeller inkluderet",
+        "liveVoice": "Live-stemme inkluderet",
+        "mediaIncluded": "Billeder, video, musik og 3D inkluderet",
+        "cloud": "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+        "proUsage": "2,5x forbruget i Plus",
+        "maxUsage": "5x forbruget i Plus",
+        "manyTasks": "Kør mange opgaver på én gang",
+        "pooled": "Ét budget til alt, i enhver blanding. Pro og Max ganger hele budgettet."
       },
       "mobile": {
         "usageRow": "Denne måned",
@@ -109,6 +135,10 @@
       "sheetTitle": "Føj til chat",
       "tooManyBody": "Du kan vedhæfte op til {count} filer ad gangen.",
       "tooManyTitle": "For mange filer"
+    },
+    "heldSend": {
+      "title": "Log ind for at fortsætte gratis",
+      "description": "Du behøver ikke et AI-abonnement. Din besked sendes, så snart du er logget ind."
     },
     "turnHold": {
       "signIn": "Venter på, at du logger ind på {provider} på {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Forbind",
       "connectOwn": "Forbind din egen server",
       "connectOwnHint": "Kører du Stella på din egen Cloudflare-konto? Par denne telefon med den.",
+      "entry": "Selvhosting",
+      "pairTitle": "Par med computer (P2P)",
+      "pairBody": "Forbind direkte til Stella på din computer via dit netværk eller et direkte link. Ingen cloudkonto.",
+      "serverTitle": "Selvhostet server",
+      "serverBody": "Forbind til din egen Stella-server med dens parringskode eller link.",
       "connecting": "Forbinder…",
       "errorAttempts": "For mange forsøg med denne kode. Lav en ny på din server.",
       "errorExpired": "Parringskoden er udløbet eller allerede brugt. Lav en ny på din server.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Brug baggrundsfarven {name}",
       "useBackgroundLabel": "Brug baggrunden {name}",
       "useThemeLabel": "Brug temaet {name}",
-      "userAsk": {
-        "ceiling": "Hvor langt den må gå",
-        "ceilingSub": "Det højeste et spørgsmål må nå.",
-        "level": {
-          "alert": "Alarm",
-          "breakthrough": "Bryd ind",
-          "chat": "Chat",
-          "notify": "Notifikation"
-        },
-        "quietCeiling": "Grænse i stilletimer",
-        "quietEnd": "Slutter",
-        "quietHours": "Stilletimer",
-        "quietHoursSub": "{start} til {end}",
-        "quietStart": "Starter",
-        "rateLimit": "Afbrydelser",
-        "rateLimitSub": "Højst så mange spørgsmål i timen.",
-        "rateLimitValue": "{count}/t",
-        "saveFailed": "Kunne ikke gemme. Prøv igen.",
-        "section": "Når Stella har brug for dig",
-        "sound": "Lyd",
-        "soundSub": "Spil en lyd, når et spørgsmål kommer.",
-        "stepDown": "Sænk {label}",
-        "stepUp": "Hæv {label}",
-        "unavailable": "Disse indstillinger er ikke tilgængelige endnu."
-      },
       "voiceSection": "Stemme"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Brugs- og pålidelighedsdata. Aldrig dine beskeder eller filer.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Brug gemte minder i svar. Slås det fra, slettes de ikke.",
       "title": "Hukommelse"
     },
+    "askNotifications": {
+      "title": "Giv mig besked, når Stella har brug for mig"
+    },
     "reasoningEffort": {
       "high": "Høj",
       "low": "Lav",
       "max": "Maks.",
       "medium": "Mellem",
       "xhigh": "Ekstra"
+    },
+    "tabs": {
+      "ai": "AI-abonnementer"
     },
     "voiceAgent": {
       "description": "Vis stemme- og opkaldsknapper. Diktering virker uanset hvad.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Tilføjet {added}"
+    },
+    "emotes": {
+      "description": "Stella bruger animerede emotes i stedet for emoji, i beskeder og reaktioner. Emotes fra 7TV og BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Agenters opfølgninger",
     "waiting": "Venter på din computer",
     "edit": {
       "title": "Rediger"
@@ -1226,6 +1247,9 @@
         "showLess": "Vis færre"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Kopiér link"
   },
   "email": {
     "title": "E-mail",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "Koden passer ikke. Tjek den, og prøv igen med en ny kode fra computeren.",
       "shortMismatch": "Koden passer ikke. Tjek den, og prøv igen.",
       "linkNotRunning": "Enhedsforbindelsen kører ikke.",
-      "pairingUnfinished": "Parringen blev ikke fuldført."
+      "pairingUnfinished": "Parringen blev ikke fuldført.",
+      "saveFailed": "Det kunne ikke gemmes på denne enhed. Prøv igen.",
+      "readFailed": "Denne enheds parringer kunne ikke læses. Prøv igen."
     }
   }
 }

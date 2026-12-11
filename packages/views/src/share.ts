@@ -11,37 +11,90 @@ const keyOf = (child: unknown): string | number | undefined => (isObject(child) 
 
 /** `next`'s items, each shared with the item of `prev` it continues: the same key, else the same place. */
 function shareArray(prev: readonly unknown[], next: unknown[]): unknown[] {
-  let byKey: Map<string | number, unknown> | null = null;
-  for (const item of prev) {
-    const k = keyOf(item);
-    if (k !== undefined) (byKey ??= new Map()).set(k, item);
+  const nLen = next.length;
+  const pLen = prev.length;
+  // Fast path for flat primitive arrays (e.g. compact canvas integer streams, rowKeys): zero allocations when equal.
+  if (nLen === pLen && nLen > 0 && typeof prev[0] !== "object" && typeof next[0] !== "object") {
+    let i = 0;
+    for (; i < nLen; i++) {
+      const a = prev[i];
+      const b = next[i];
+      if (a === b) continue;
+      if (typeof a === "object" || typeof b === "object") break;
+      // Primitive mismatch — still need to check if later elements are objects, or return `next` directly.
+      let anyObj = false;
+      for (let j = i + 1; j < nLen; j++) {
+        if (typeof prev[j] === "object" || typeof next[j] === "object") {
+          anyObj = true;
+          break;
+        }
+      }
+      if (!anyObj) return next;
+      break;
+    }
+    if (i === nLen) return prev as unknown[];
   }
-  let same = prev.length === next.length;
-  const out = new Array<unknown>(next.length);
-  for (let i = 0; i < next.length; i++) {
+  let byKey: Map<string | number, unknown> | null = null;
+  for (let i = 0; i < pLen; i++) {
+    const item = prev[i];
+    if (typeof item === "object" && item !== null && !Array.isArray(item)) {
+      const k = (item as ViewNode).k;
+      if (k !== undefined) (byKey ??= new Map()).set(k, item);
+    }
+  }
+  let out: unknown[] | null = pLen === nLen ? null : new Array<unknown>(nLen);
+  for (let i = 0; i < nLen; i++) {
     const item = next[i];
     const k = keyOf(item);
-    const before = k !== undefined ? byKey?.get(k) : keyOf(prev[i]) === undefined ? prev[i] : undefined;
+    const prevAt = i < pLen ? prev[i] : undefined;
+    const before = k !== undefined ? byKey?.get(k) : keyOf(prevAt) === undefined ? prevAt : undefined;
     const shared = before === undefined ? item : share(before, item);
-    out[i] = shared;
-    if (shared !== prev[i]) same = false;
+    if (out !== null) {
+      out[i] = shared;
+    } else if (shared !== prevAt) {
+      out = new Array<unknown>(nLen);
+      for (let j = 0; j < i; j++) out[j] = prev[j];
+      out[i] = shared;
+    }
   }
-  return same ? (prev as unknown[]) : out;
+  return out === null ? (prev as unknown[]) : out;
 }
 
 function shareObject(prev: Record<string, unknown>, next: Record<string, unknown>): Record<string, unknown> {
-  let same = true;
+  let out: Record<string, unknown> | null = null;
   let count = 0;
-  const out: Record<string, unknown> = {};
   for (const key in next) {
     count++;
-    const shared = key in prev ? share(prev[key], next[key]) : next[key];
-    out[key] = shared;
-    if (shared !== prev[key] || !(key in prev)) same = false;
+    const nextVal = next[key];
+    if (key in prev) {
+      const prevVal = prev[key];
+      const shared = prevVal === nextVal ? prevVal : share(prevVal, nextVal);
+      if (out !== null) {
+        out[key] = shared;
+      } else if (shared !== prevVal) {
+        out = {};
+        for (const prior in next) {
+          if (prior === key) break;
+          out[prior] = prev[prior];
+        }
+        out[key] = shared;
+      }
+    } else {
+      if (out === null) {
+        out = {};
+        for (const prior in next) {
+          if (prior === key) break;
+          out[prior] = prev[prior];
+        }
+      }
+      out[key] = nextVal;
+    }
   }
-  if (same) {
+  if (out === null) {
     for (const _ in prev) count--;
     if (count === 0) return prev;
+    out = {};
+    for (const key in next) out[key] = prev[key];
   }
   return out;
 }

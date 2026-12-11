@@ -28,6 +28,32 @@ export class WorkerReadyTimeoutError extends Data.TaggedError(
   }
 }
 
+/**
+ * A worker this host spawned ended (or could not be launched) before it was
+ * ready. `aotQuarantined` says it ran an AOT build now marked failed, so an
+ * attach that resolves its entry again starts the worker without it.
+ */
+export class WorkerStartFailedError extends Data.TaggedError(
+  "@stella/runtime/host/WorkerStartFailedError",
+)<{
+  readonly program: string;
+  readonly ending: "failed" | "unavailable" | "stopped";
+  readonly detail: string;
+  readonly aotQuarantined: boolean;
+}> {
+  override get message() {
+    const what =
+      this.ending === "stopped"
+        ? "was stopped before it was ready"
+        : this.ending === "unavailable"
+          ? "could not be launched"
+          : "failed before it was ready";
+    return `Stella's runtime worker at ${this.program} ${what} (${this.detail})${
+      this.aotQuarantined ? "; its AOT build is not used again" : ""
+    }.`;
+  }
+}
+
 export class HostLockBusyError extends Data.TaggedError(
   "@stella/runtime/host/HostLockBusyError",
 )<{ readonly lockFile: string }> {}

@@ -18,8 +18,6 @@ export const TRAILING_TIME_TAG_RE = new RegExp(
   "i",
 );
 
-export const THIRTY_MINUTES_MS = 30 * 60 * 1000;
-
 export const formatDateTimeReminder = (
   timestamp: number,
   timezone?: string,

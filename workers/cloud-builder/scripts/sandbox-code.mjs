@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
+import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { builtinModules, createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -31,49 +33,27 @@ export const sandboxCodeAssetsDirectory = path.join(
 );
 export const SANDBOX_CODE_ASSET_PREFIX = "sandbox-code";
 
-const isExcluded = (relative) => {
-  const segments = relative.split("/");
-  return (
-    segments.includes("node_modules") ||
-    segments.includes(".git") ||
-    segments.includes("test-fixtures") ||
-    segments[0] === "tests" ||
-    /\.test\.[cm]?[jt]sx?$/u.test(relative)
-  );
-};
+const EXECUTOR_ENTRYPOINTS = [
+  "packages/executor-cloud/src/cli.ts",
+  "packages/executor-cloud/src/claude-keeper.ts",
+  "packages/executor-cloud/src/code-keeper.ts",
+  "packages/executor-cloud/src/claude-post-tool-use-hook.ts",
+  "packages/executor-cloud/src/world-tree-cli.ts",
+  "packages/runtime/kernel/tools/identity-file-write-cli.ts",
+];
 
-const collect = async (packageName) => {
-  const root = path.join(repoRoot, "packages", packageName);
-  const entries = [];
-  const walk = async (relative) => {
-    const absolute = path.join(root, relative);
-    for (const entry of await readdir(absolute, { withFileTypes: true })) {
-      const child = relative ? `${relative}/${entry.name}` : entry.name;
-      if (isExcluded(child)) continue;
-      if (entry.isDirectory()) {
-        entries.push({ kind: "directory", path: child });
-        await walk(child);
-      } else if (entry.isFile()) {
-        const info = await lstat(path.join(root, child));
-        entries.push({
-          kind: "file",
-          path: child,
-          executable: (info.mode & 0o111) !== 0,
-          bytes: await readFile(path.join(root, child)),
-        });
-      } else {
-        throw new Error(
-          `packages/${packageName}/${child} is neither a file nor a directory; the sandbox code bundle ships only plain files.`,
-        );
-      }
-    }
-  };
-  await walk("");
-  return entries.map((entry) => ({
-    ...entry,
-    path: `packages/${packageName}/${entry.path}`,
-  }));
-};
+// Native, binary, optional, or large cold-path packages stay external and resolve
+// from `/opt/stella/node_modules` (symlinked by `stella-code-install`).
+const SANDBOX_EXTERNAL = [
+  "node:*",
+  ...builtinModules,
+  "@anthropic-ai/claude-code",
+  "@silvia-odwyer/photon-node",
+  "sucrase",
+  "typescript",
+  "undici",
+  "yaml",
+];
 
 const encoder = new TextEncoder();
 
@@ -155,13 +135,73 @@ const tar = (entries) => {
   return Buffer.concat(chunks);
 };
 
+const lazySucrasePlugin = {
+  name: "lazy-sucrase",
+  setup(buildApi) {
+    buildApi.onLoad(
+      { filter: /packages[/\\]views[/\\]src[/\\]sucrase-loader\.ts$/ },
+      () => ({
+        contents:
+          'import { createRequire } from "node:module";\nlet _fn;\nexport const loadSucraseTransform = () => (_fn ??= createRequire(import.meta.url)("sucrase").transform);\n',
+        loader: "js",
+      }),
+    );
+  },
+};
+
+// TypeScript stays external, but the view type checker's ES5 lib (packages/views/src/kit-texts.js) is
+// a text import of one of its files: left external, the sandbox's runtime loads that .d.ts as a module
+// ("Missing 'default' export"), so every cloud task's `view` call failed. Inline it as text.
+const typescriptLibTextPlugin = {
+  name: "typescript-lib-text",
+  setup(buildApi) {
+    const require = createRequire(path.join(repoRoot, "packages/views/package.json"));
+    buildApi.onResolve({ filter: /^typescript\/lib\/[\w.]+\.d\.ts$/ }, (args) => ({
+      path: require.resolve(args.path),
+      namespace: "typescript-lib-text",
+    }));
+    buildApi.onLoad({ filter: /.*/, namespace: "typescript-lib-text" }, async (args) => ({
+      contents: await readFile(args.path, "utf8"),
+      loader: "text",
+    }));
+  },
+};
+
 export const buildSandboxCode = async ({
   assetsDirectory = sandboxCodeAssetsDirectory,
 } = {}) => {
+  const virtualOutdir = path.join(repoRoot, "packages/executor-cloud/src");
+  const bundled = await build({
+    absWorkingDir: repoRoot,
+    entryPoints: EXECUTOR_ENTRYPOINTS,
+    outdir: virtualOutdir,
+    outExtension: { ".js": ".ts" },
+    entryNames: "[name]",
+    chunkNames: "[name]-[hash]",
+    bundle: true,
+    splitting: true,
+    format: "esm",
+    platform: "node",
+    target: "es2022",
+    loader: { ".md": "text", ".txt": "text" },
+    conditions: ["bun", "node", "import"],
+    external: SANDBOX_EXTERNAL,
+    // Whitespace and syntax only: the code kernel runs functions' own source (`Function.prototype.toString`) in its
+    // worker, and that source calls keepNames' `__name` helper by name, which a renamed identifier would break.
+    minifyWhitespace: true,
+    minifySyntax: true,
+    keepNames: true,
+    sourcemap: false,
+    write: false,
+    logLevel: "warning",
+    plugins: [lazySucrasePlugin, typescriptLibTextPlugin],
+  });
+
   const entries = [
     { kind: "directory", path: "node_modules" },
-    { kind: "directory", path: "node_modules/@stella" },
     { kind: "directory", path: "packages" },
+    { kind: "directory", path: "packages/executor-cloud" },
+    { kind: "directory", path: "packages/executor-cloud/src" },
     {
       kind: "file",
       path: "package.json",
@@ -180,28 +220,22 @@ export const buildSandboxCode = async ({
       target: "/opt/stella/packages/stella-office",
     },
   ];
-  for (const packageName of SANDBOX_CODE_PACKAGES) {
-    const manifest = JSON.parse(
-      await readFile(
-        path.join(repoRoot, "packages", packageName, "package.json"),
-        "utf8",
-      ),
-    );
-    if (manifest.name !== `@stella/${packageName}`) {
-      throw new Error(
-        `packages/${packageName} is ${manifest.name}, not @stella/${packageName}.`,
-      );
+
+  for (const output of bundled.outputFiles) {
+    const relative = path
+      .relative(repoRoot, output.path)
+      .replaceAll(path.sep, "/");
+    if (relative.startsWith("..") || path.isAbsolute(relative)) {
+      throw new Error(`Sandbox code bundle escaped repo root: ${relative}`);
     }
-    entries.push(
-      { kind: "directory", path: `packages/${packageName}` },
-      {
-        kind: "symlink",
-        path: `node_modules/@stella/${packageName}`,
-        target: `../../packages/${packageName}`,
-      },
-      ...(await collect(packageName)),
-    );
+    entries.push({
+      kind: "file",
+      path: relative,
+      executable: false,
+      bytes: Buffer.from(output.contents),
+    });
   }
+
   entries.sort((left, right) =>
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
   );

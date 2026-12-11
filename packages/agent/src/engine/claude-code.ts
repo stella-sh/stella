@@ -1,4 +1,5 @@
 import type { Context } from "@earendil-works/chord/context";
+import { engineFailureMarkOf } from "@stella/contracts/engine-failure-marks";
 import {
   createAssistantMessageEventStream,
   getCurrentSystemPrompt,
@@ -43,7 +44,7 @@ import { ANTIGRAVITY_MODEL_IDS } from "@stella/contracts/engine-model-catalog";
 import { isPiAgentInput, type PiUserMessage } from "@stella/contracts/pi-chat";
 import { isSafeguardBlockText, markSafeguardBlock } from "@stella/contracts/safeguard-block";
 import {
-  CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW,
+  claudeCodeAutoCompactWindow,
   CONTEXT_SIZE_DIAGNOSTIC,
   isContextHandoffNotesRequest,
   isContextHandoffNudge,
@@ -367,7 +368,32 @@ const asRecord = (value: unknown): Record<string, any> | undefined =>
 const errorText = (error: unknown): string =>
   error instanceof Error && error.message.trim() ? error.message.trim() : String(error ?? "Claude Code failed.");
 
-const markedError = (error: unknown): string => {
+/**
+ * Why the CLI failed, for failures with no mark of their own (the runtime's
+ * error codes, claude-code-session-runtime.ts), so a failed turn's count
+ * always names a cause.
+ */
+const CLI_FAILURE_MARKS: Readonly<Record<string, string>> = {
+  CLAUDE_CODE_SPAWN_FAILED: "spawn-failed",
+  CLAUDE_CODE_PROCESS_ENDED: "process-ended",
+  CLAUDE_CODE_RESULT_ERROR: "result-error",
+  CLAUDE_CODE_EMPTY_RESULT: "empty-result",
+  CLAUDE_CODE_COMPACTION_LOOP: "compaction-loop",
+  CLAUDE_CODE_IDLE_TIMEOUT: "idle-timeout",
+  CLAUDE_CODE_SESSION_LOST: "session-lost",
+};
+
+const markedError = (error: unknown, flavor: CliEngineFlavor = CLAUDE_CODE_FLAVOR): string => {
+  const marked = knownMarkedError(error);
+  // Already carries one of Stella's own marks (from the code above, or the
+  // runtime's); a look-alike in the CLI's or a provider's text doesn't count.
+  if (engineFailureMarkOf(marked)) return marked;
+  const code = (error as { code?: unknown })?.code;
+  const reason = (typeof code === "string" && CLI_FAILURE_MARKS[code]) || "failed";
+  return `[${flavor === ANTIGRAVITY_CLI_FLAVOR ? "antigravity" : "claude-code"}/${reason}] ${marked}`;
+};
+
+const knownMarkedError = (error: unknown): string => {
   const code = (error as { code?: unknown })?.code;
   const message = errorText(error);
   if (code === "CLAUDE_CODE_AUTH_REAUTH_REQUIRED") return `[claude-code/login-required] ${message}`;
@@ -375,6 +401,8 @@ const markedError = (error: unknown): string => {
   if (code === "CLAUDE_CODE_USAGE_LIMIT") return `[claude-code/usage-limit] ${message}`;
   if (/Claude Code CLI executable was not found/i.test(message)) return `[claude-code/not-installed] ${message}`;
   if (code === "CLAUDE_CODE_CLI_UNUSABLE") return `[claude-code/cli-unusable] ${message}`;
+  if (code === "ANTIGRAVITY_CLI_LOGIN_REQUIRED") return `[antigravity/login-required] ${message}`;
+  if (code === "ANTIGRAVITY_CLI_USAGE_LIMIT") return `[antigravity/usage-limit] ${message}`;
   if (code === "CLAUDE_CODE_SAFEGUARD_BLOCK" || isSafeguardBlockText(message)) return markSafeguardBlock("claude-code", message);
   return message;
 };
@@ -424,7 +452,17 @@ const messageKey = (message: Message): string | undefined => {
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}\n[...truncated]` : text);
 
 const backgroundWakeText = (wake: ClaudeCodeBackgroundWake): string =>
-  wake.tasks.every((task) => task.status === "stopped")
+  wake.tasks.every((task) => task.status === "stuck")
+    ? [
+        wake.tasks.length === 1
+          ? "[wake: a command you left running in the background looks stuck.]"
+          : `[wake: ${wake.tasks.length} commands you left running in the background look stuck.]`,
+        "",
+        ...wake.tasks.map((task) => `- ${task.summary}${task.outputFile ? `\n  Output: ${task.outputFile}` : ""}`),
+        "",
+        "You were resumed for this. Look at it, stop it or leave it running, and carry on with the work.",
+      ].join("\n")
+    : wake.tasks.every((task) => task.status === "stopped")
     ? [
         "[wake: background work you left running was stopped before it finished, so it will not report.]",
         "",
@@ -707,10 +745,13 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
   const handoffRebuildMax = (id: string): number =>
     Math.max(REBUILD_MAX_CHARS, Math.min(REBUILD_HANDOFF_MAX_CHARS, windowOf(id) * 2));
 
-  const compactionWindowOf = (session: ClaudeCodeSessionRef, id: string): number => {
+  /** The window the CLI compacts at for `role`: Claude Code runs with Stella's window for it, other engines with the model's. */
+  const roleWindowOf = (role: ClaudeCodeRole, id: string): number => {
     const window = windowOf(id);
-    return flavor === CLAUDE_CODE_FLAVOR && session.role === "worker" ? Math.min(window, CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW) : window;
+    return flavor === CLAUDE_CODE_FLAVOR ? Math.min(window, claudeCodeAutoCompactWindow(role)) : window;
   };
+
+  const compactionWindowOf = (session: ClaudeCodeSessionRef, id: string): number => roleWindowOf(session.role, id);
 
   const settleNative = (toolUseId: string, result: NativeResult) => {
     const call = calls.get(toolUseId);
@@ -1087,6 +1128,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       catalog,
       builtinsOff: binding.builtinsOff,
     });
+    // A worker in code mode runs with no built-ins: everything goes through `code`.
+    if (binding.session.role === "worker") return { tools: set.tools, nativeTools: [] };
     const nativeTools = flavor === CLAUDE_CODE_FLAVOR ? set.nativeTools.filter((name) => offered.has(name)) : set.nativeTools;
     return { tools: set.tools, nativeTools };
   };
@@ -1095,6 +1138,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     session: Session,
     request: TurnRequest,
     relaunched = false,
+    /** The generation's own signal: a Stop that lands while the turn is prepared reaches the turn before dispatch. */
+    signal?: AbortSignal,
   ): Promise<Turn> => {
     const binding = session.binding;
     await options.transport.preflight?.(binding.session);
@@ -1278,6 +1323,13 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       void saveRecord(session);
     };
     const fitted = fitCodeDescriptionForClaudeCode(request.tools, request.systemPrompt);
+    if (signal?.aborted) {
+      // Stopped while the session was being prepared: the prompt is never sent.
+      abort.abort(new Error("Stopped."));
+      finish(turn, { ok: false, error: new Error("Stopped.") });
+      return turn;
+    }
+    signal?.addEventListener("abort", () => abortTurn(turn, "Stopped."), { once: true });
     void options.transport
       .runTurn({
         session: binding.session,
@@ -1483,7 +1535,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
       out.push({ type: "error", reason, error: output });
       out.end(output);
     };
-    const stop = (reason: "stop" | "toolUse") => {
+    const stop = (reason: "stop" | "length" | "toolUse") => {
       finalUsage();
       markContext();
       output.stopReason = reason;
@@ -1531,16 +1583,16 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             record.seen = [];
             await saveRecord(turn.session);
             try {
-              turn = await startTurn(turn.session, lostRequest, true);
+              turn = await startTurn(turn.session, lostRequest, true, signal);
             } catch (error) {
-              fail("error", markedError(error));
+              fail("error", markedError(error, flavor));
               return;
             }
             continue;
           }
           if (!outcome || !outcome.ok) {
             if (signal?.aborted || turn.abort.signal.aborted) fail("aborted", "Stopped.");
-            else fail("error", markedError(outcome?.error));
+            else fail("error", markedError(outcome?.error, flavor));
             return;
           }
           const request = turn.session.request;
@@ -1548,9 +1600,9 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
           if (owed.length > 0 && request) {
             const steer = userPrompt(owed);
             try {
-              turn = await startTurn(turn.session, { ...request, prompt: steer, steered: owed });
+              turn = await startTurn(turn.session, { ...request, prompt: steer, steered: owed }, false, signal);
             } catch (error) {
-              fail("error", markedError(error));
+              fail("error", markedError(error, flavor));
               return;
             }
             continue;
@@ -1562,7 +1614,12 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             out.push({ type: "text_delta", contentIndex: index, delta: outcome.text, partial: output });
             out.push({ type: "text_end", contentIndex: index, content: outcome.text, partial: output });
           }
-          stop("stop");
+          // Gemini's last stop reason is the turn's end state: a refusal is a blocked reply, a cut-off one a length stop.
+          if (flavor === ANTIGRAVITY_CLI_FLAVOR && messageStop === "refusal") {
+            fail("error", 'The model refused to complete the request (stop_reason "refusal").');
+            return;
+          }
+          stop(flavor === ANTIGRAVITY_CLI_FLAVOR && messageStop === "max_tokens" ? "length" : "stop");
           return;
         }
         const event = item.event;
@@ -1747,7 +1804,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         out.push({ type: "done", reason: "stop", message: output });
         out.end(output);
       } catch (error) {
-        fail(markedError(error));
+        fail(markedError(error, flavor));
       }
       return;
     }
@@ -1858,9 +1915,9 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         clearTimeout(timer);
       }
       try {
-        turn = await startTurn(session, request);
+        turn = await startTurn(session, request, false, streamOptions?.signal);
       } catch (error) {
-        fail(markedError(error));
+        fail(markedError(error, flavor));
         return;
       }
     }
@@ -1997,9 +2054,10 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     /**
      * The window a conversation's context has to fit before it moves onto this engine. A transport that writes sessions
      * hands the engine the whole context; one that can't (Antigravity) starts from a prompt rebuilt within
-     * `rebuildPrompt`'s caps, which always fit, so the move needs no compaction first: 0.
+     * `rebuildPrompt`'s caps, which always fit, so the move needs no compaction first: 0. It is the window the CLI
+     * compacts at for that role, not the model's, so a moved context never starts past the CLI's own compaction.
      */
-    handoverWindow: (id: string): number => (options.transport.hydrate ? windowOf(id) : 0),
+    handoverWindow: (id: string, role: ClaudeCodeRole): number => (options.transport.hydrate ? roleWindowOf(role, id) : 0),
     extension(conversationId: string): Extension {
       return defineExtension({
         name: flavor.extensionName,
@@ -2091,6 +2149,17 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
         if (scope.threadId !== undefined ? ref.threadId !== scope.threadId : ref.threadId !== undefined && !scope.agents) continue;
         abortTurn(session.turn, "Stopped.");
       }
+    },
+    /** The root turns in flight now, to stop later without reaching a turn started after this. */
+    rootTurns(conversationId: string): () => void {
+      const turns: Turn[] = [];
+      for (const session of sessions.values()) {
+        const ref = session.binding.session;
+        if (ref.conversationId === conversationId && ref.threadId === undefined && session.turn && !session.turn.done) turns.push(session.turn);
+      }
+      return () => {
+        for (const turn of turns) abortTurn(turn, "Stopped.");
+      };
     },
     stop(conversationId: string, threadId: string) {
       for (const [id, session] of sessions) {

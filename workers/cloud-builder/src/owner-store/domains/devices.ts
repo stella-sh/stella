@@ -4,6 +4,7 @@ import type {
   DeviceCalls,
 } from "@stella/contracts/backend/devices";
 import { sha256Hex, type PairingHmacKey } from "@stella/contracts/turn-plane/pairing-proof";
+import { DEVICE_REQUEST_CLOUD_ASKER, deviceRequesterLabel } from "@stella/contracts/turn-plane/device-requests";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import {
   CLOUD_CAPABILITIES,
@@ -172,6 +173,12 @@ export const DEVICES_BRAIN_HOME_MIGRATION = {
   statements: [`ALTER TABLE devices ADD COLUMN brain_home INTEGER NOT NULL DEFAULT 0`],
 };
 
+/** When the user last picked each computer for Stella: the most recent first is where a chat goes while its own computer is away. */
+export const DEVICES_SELECTED_AT_MIGRATION = {
+  id: "devices.10-selected-at",
+  statements: [`ALTER TABLE devices ADD COLUMN selected_at INTEGER`],
+};
+
 export const DEVICES_SIGN_IN_ALERTS_MIGRATION = {
   id: "devices.9-sign-in-alerts",
   statements: [
@@ -190,6 +197,7 @@ type DeviceRow = {
   name: string | null;
   platform: string | null;
   brain_home?: number;
+  selected_at?: number | null;
   remote_execution_enabled: number;
   remote_execution_state: string;
   remote_execution_asked_at: number | null;
@@ -377,9 +385,13 @@ const setBrainHome = (
 ): DeviceCalls["devices.setBrainHome"]["result"] => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "devices.setBrainHome", { count: 60, windowMs: 60_000 }, "Too many changes to where Stella runs. Please wait a minute and try again.");
   const deviceId = args.deviceId === null ? null : requireDevice(ctx, args.deviceId).device_id;
+  // The picked computer is stamped now; the home it replaces keeps its stamp, or, picked before stamps existed,
+  // gets 1, so it still ranks above computers never picked.
   ctx.db.run(
-    "UPDATE devices SET brain_home = CASE WHEN device_id = ? THEN 1 ELSE 0 END, updated_at = ? WHERE brain_home = 1 OR device_id = ?",
+    "UPDATE devices SET brain_home = CASE WHEN device_id = ? THEN 1 ELSE 0 END, selected_at = CASE WHEN device_id = ? THEN ? ELSE COALESCE(selected_at, 1) END, updated_at = ? WHERE brain_home = 1 OR device_id = ?",
     deviceId,
+    deviceId,
+    ctx.now,
     ctx.now,
     deviceId,
   );
@@ -399,6 +411,15 @@ const requestRemoteExecution = (
   return { deviceId: row.device_id, remoteExecution: "asking" };
 };
 
+/**
+ * Moves what a regenerated identity's predecessor had (paired phones, remote
+ * work consent, being where Stella works) to its successor, and records the
+ * succession only with that done: the successor must be registered first, so
+ * a claim that arrives before it is answered as retryable rather than taken
+ * with nothing moved. Every step is idempotent, so a repeated claim also
+ * completes a succession an older store recorded before its successor
+ * registered.
+ */
 const adoptSuccession = (
   ctx: OwnerContext,
   args: DeviceCalls["devices.adoptSuccession"]["args"],
@@ -411,15 +432,18 @@ const adoptSuccession = (
     "SELECT device_id FROM device_successors WHERE previous_device_id = ?",
     args.previousDeviceId,
   );
-  if (existing) {
-    if (existing.device_id === args.deviceId) {
-      return {
-        ok: true,
-        migratedPairings: 0,
-        migratedRemoteExecution: false,
-      };
-    }
+  if (existing && existing.device_id !== args.deviceId) {
     throw new RpcError("CONFLICT", "This device id has already been succeeded.");
+  }
+  const successor = ctx.db.one<DeviceRow>(
+    "SELECT * FROM devices WHERE device_id = ? AND public_key IS NOT NULL",
+    args.deviceId,
+  );
+  if (!successor) {
+    throw new RpcError("UNAVAILABLE", "This device hasn't registered yet; claim its predecessor once it has.", {
+      retryable: true,
+      reason: "successor_unregistered",
+    });
   }
   const phones = ctx.db.all<{ mobile_device_id: string }>(
     "SELECT mobile_device_id FROM paired_phones WHERE desktop_device_id = ?",
@@ -452,31 +476,28 @@ const adoptSuccession = (
     "SELECT * FROM devices WHERE device_id = ?",
     args.previousDeviceId,
   );
-  const successor = ctx.db.one<DeviceRow>(
-    "SELECT * FROM devices WHERE device_id = ?",
-    args.deviceId,
-  );
   const inherited = retired ? remoteExecutionOf(retired) : "unconfigured";
-  const migratedRemoteExecution = Boolean(
-    successor &&
-      inherited !== "unconfigured" &&
-      remoteExecutionOf(successor) === "unconfigured",
-  );
+  const migratedRemoteExecution = inherited !== "unconfigured" && remoteExecutionOf(successor) === "unconfigured";
   if (migratedRemoteExecution && inherited === "declined") {
     writeRemoteExecution(ctx, args.deviceId, "declined", null);
   } else if (migratedRemoteExecution) {
     writeRemoteExecution(ctx, args.deviceId, "asking", ctx.now);
     ctx.host.askDeviceConsent({ deviceId: args.deviceId, requestedAt: ctx.now });
   }
-  if (retired?.brain_home === 1 && successor) {
+  if (retired?.brain_home === 1) {
     ctx.db.run("UPDATE devices SET brain_home = CASE WHEN device_id = ? THEN 1 ELSE 0 END", args.deviceId);
   }
-  ctx.db.run(
-    "INSERT INTO device_successors (previous_device_id, device_id, rotated_at) VALUES (?, ?, ?)",
-    args.previousDeviceId,
-    args.deviceId,
-    ctx.now,
-  );
+  if (retired?.selected_at) {
+    ctx.db.run("UPDATE devices SET selected_at = MAX(COALESCE(selected_at, 0), ?) WHERE device_id = ?", retired.selected_at, args.deviceId);
+  }
+  if (!existing) {
+    ctx.db.run(
+      "INSERT INTO device_successors (previous_device_id, device_id, rotated_at) VALUES (?, ?, ?)",
+      args.previousDeviceId,
+      args.deviceId,
+      ctx.now,
+    );
+  }
   return {
     ok: true,
     migratedPairings,
@@ -501,6 +522,7 @@ export const snapshotDevices = (
           ? { remoteExecutionAskedAt: row.remote_execution_asked_at }
           : {}),
         ...(row.brain_home === 1 ? { brainHome: true as const } : {}),
+        ...(row.selected_at ? { selectedAt: row.selected_at } : {}),
         ...(row.name?.trim() ? { label: row.name.trim() } : {}),
         ...(capabilities.length > 0 ? { capabilities } : {}),
       };
@@ -514,7 +536,7 @@ export const snapshotDevices = (
     })),
 });
 
-const devicesList = (db: OwnerDbReader): DevicesResponse => {
+const devicesList = (db: OwnerDbReader, now: number): DevicesResponse => {
   const presence = new Map(
     db
       .all<PresenceRow>(
@@ -525,10 +547,8 @@ const devicesList = (db: OwnerDbReader): DevicesResponse => {
   return {
     protocol: PLACEMENT_PROTOCOL,
     devices: (snapshotDevices(db).devices ?? []).map((device) => {
-      const state = presence.get(device.deviceId);
-      const online = Boolean(state?.connected);
-      const destination = deviceDestination(device, state, online);
-      if (!online) return destination;
+      const destination = deviceDestination(device, presence.get(device.deviceId), now);
+      if (!destination.online || destination.reconnecting) return destination;
       const { lastSeenAt: _lastSeenAt, ...rest } = destination;
       return rest;
     }),
@@ -888,31 +908,61 @@ const notifySignIn = async (
   return { sent };
 };
 
-export const sendPushMessages = async (
+/**
+ * Per message: `accepted` once Expo took it (not proof the phone showed it), `failed` when it may succeed later,
+ * `rejected` or `unregistered` when it never will for that device, `misconfigured` when the push service's own
+ * credentials were refused (every device is affected, none is at fault), `disabled` when this server sends no push.
+ */
+export type PushOutcome = "accepted" | "failed" | "rejected" | "unregistered" | "misconfigured" | "disabled";
+
+const PERMANENT_TICKET_ERRORS = new Set(["MessageTooBig", "InvalidProviderToken"]);
+
+export const sendPushTickets = async (
   ctx: OwnerContext,
   tokens: readonly LivePushToken[],
   messages: readonly Record<string, unknown>[],
-): Promise<boolean> => {
-  if (messages.length === 0 || !expoPushEnabled(ctx.env)) return true;
+): Promise<{ delivered: boolean; outcomes: PushOutcome[]; replyLost?: boolean }> => {
+  if (messages.length === 0) return { delivered: true, outcomes: [] };
+  if (!expoPushEnabled(ctx.env)) return { delivered: true, outcomes: messages.map(() => "disabled") };
   const response = await fetch(EXPO_PUSH_ENDPOINT, {
     method: "POST",
     headers: expoPushHeaders(ctx.env),
     body: JSON.stringify(messages),
     signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
-  if (!response?.ok) return false;
+  // No reply at all (timeout, reset) leaves it unknown whether Expo took the batch; an HTTP error is a refusal.
+  if (!response) return { delivered: false, outcomes: messages.map(() => "failed"), replyLost: true };
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    return { delivered: false, outcomes: messages.map(() => "failed") };
+  }
   const parsed = (await response.json().catch(() => null)) as {
     data?: Array<{ status?: string; details?: { error?: string } }>;
   } | null;
-  (parsed?.data ?? []).forEach((ticket, index) => {
+  if (!parsed) return { delivered: true, outcomes: messages.map(() => "failed"), replyLost: true };
+  const tickets = parsed?.data ?? [];
+  const outcomes = messages.map((_message, index): PushOutcome => {
+    const ticket = tickets[index];
+    if (ticket?.status === "ok") return "accepted";
     const error = ticket?.details?.error;
     const token = tokens[index]?.token;
-    if (token && ticket?.status === "error" && (error === "DeviceNotRegistered" || error === "InvalidCredentials")) {
-      ctx.db.run("DELETE FROM push_tokens WHERE token = ?", token);
+    if (ticket?.status === "error" && error === "DeviceNotRegistered") {
+      if (token) ctx.db.run("DELETE FROM push_tokens WHERE token = ?", token);
+      return "unregistered";
     }
+    // A provider-wide credential problem (Expo's APNs/FCM keys) says nothing about this device: keep its registration.
+    if (ticket?.status === "error" && (error === "InvalidCredentials" || error === "MismatchSenderId")) return "misconfigured";
+    if (ticket?.status === "error" && error && PERMANENT_TICKET_ERRORS.has(error)) return "rejected";
+    return "failed";
   });
-  return true;
+  return { delivered: true, outcomes };
 };
+
+export const sendPushMessages = async (
+  ctx: OwnerContext,
+  tokens: readonly LivePushToken[],
+  messages: readonly Record<string, unknown>[],
+): Promise<boolean> => (await sendPushTickets(ctx, tokens, messages)).delivered;
 
 const sendPush = async (
   ctx: OwnerContext,
@@ -993,6 +1043,10 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
       if (!desktopDeviceId || !mobileDeviceId) {
         return error(400, "desktopDeviceId and mobileDeviceId are required");
       }
+      // Ids a computer reads as Stella's cloud or another computer are never a phone's.
+      if (mobileDeviceId === DEVICE_REQUEST_CLOUD_ASKER || mobileDeviceId.startsWith(deviceRequesterLabel(""))) {
+        return error(400, "That phone id is reserved.");
+      }
       const displayName = optionalText(body.displayName, 64);
       const platform = optionalText(body.platform, 64);
       try {
@@ -1029,6 +1083,7 @@ export const devicesDomain = {
     DEVICES_PUSH_CAPABILITIES_MIGRATION,
     DEVICES_BRAIN_HOME_MIGRATION,
     DEVICES_SIGN_IN_ALERTS_MIGRATION,
+    DEVICES_SELECTED_AT_MIGRATION,
   ],
   calls: {
     "devices.identity": {
@@ -1111,7 +1166,7 @@ export const devicesDomain = {
   views: {
     "devices.list": {
       parse: empty(),
-      read: (ctx) => devicesList(ctx.db),
+      read: (ctx) => devicesList(ctx.db, ctx.now),
     },
   },
   jobs: {

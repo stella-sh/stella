@@ -122,6 +122,15 @@ export const claudeCliHasOption = async (
   given?: SelectedCli | null,
 ): Promise<boolean> => (await claudeCliHelp(given)).split(/[\s,]+/).includes(option);
 
+/**
+ * `--system-prompt-file` is a print-mode option `--help` names only inside
+ * another option's text ("--system-prompt[-file]").
+ */
+export const claudeCliTakesSystemPromptFile = async (given?: SelectedCli | null): Promise<boolean> => {
+  const help = await claudeCliHelp(given);
+  return help.includes("--system-prompt-file") || help.includes("--system-prompt[-file]");
+};
+
 export const compareClaudeCliVersions = (left: string, right: string): number => {
   const parse = (value: string) =>
     (/^(\d+)\.(\d+)\.(\d+)/.exec(value) ?? []).slice(1, 4).map(Number);

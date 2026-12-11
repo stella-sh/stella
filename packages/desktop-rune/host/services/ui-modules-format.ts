@@ -11,10 +11,22 @@ export type DepsInfo = { hash: string; entries: Record<string, { name: string; c
 /** Bun's runtime helpers every factory would declare again (`__export`, `__toESM`...), shared once per registry: each one's hash, and their code. */
 export type HelpersInfo = { hashes: Record<string, string>; code?: string };
 /** What the host has: each module's hash, the packages bundle's, and its shared helpers' (null: send them). */
-export type ModulesRequest = { have: Record<string, string>; deps: string | null; helpers?: Record<string, string> | null };
+export type ModulesRequest = {
+  have: Record<string, string>;
+  deps: string | null;
+  helpers?: Record<string, string> | null;
+  /** Last sync token confirmed applied from the same builder child; lets the host omit `have` and receive a delta graph. */
+  syncToken?: string | null;
+};
 export type ModulesBuild = {
   entry: string;
   graph: Record<string, ModuleNode>;
+  /** When true, `graph` carries only changed/added nodes and `removed` names deleted modules. */
+  delta?: boolean;
+  /** When `delta` is true, whether any module's import edges or membership changed since the synced build. */
+  edgesChanged?: boolean;
+  removed?: string[];
+  syncToken?: string;
   /** Factories of the modules whose hash the host doesn't have. */
   code: Record<string, string>;
   /** Their top-level components (rendered through `require.component`, ui-registry.ts). */

@@ -85,12 +85,66 @@ fn primary_is_ctrl() -> bool {
     !cfg!(target_os = "macos")
 }
 
-fn chord_of(ev: &KeyEvent) -> Option<Chord> {
+fn mods_of(ev: &KeyEvent) -> [bool; 4] {
     let m: Mods = ev.mods;
-    let key = normalize(&name(&ev.key)?.to_lowercase());
     let ctrl = if primary_is_ctrl() { false } else { m.ctrl };
-    // A typed capital already says Shift; match "shift+a" and "A" alike by the lower-case key.
-    Some(Chord { mods: [m.cmd, m.shift, m.alt, ctrl], key })
+    [m.cmd, m.shift, m.alt, ctrl]
+}
+
+fn key_matches(key: &Key, want: &str) -> bool {
+    match key {
+        Key::Text(t) => {
+            if t.len() <= 1 && t.is_ascii() {
+                t.eq_ignore_ascii_case(want)
+            } else {
+                normalize(&t.to_lowercase()) == want
+            }
+        }
+        Key::Command(c) => {
+            let mut buf = [0u8; 4];
+            let s = c.encode_utf8(&mut buf);
+            if s.is_ascii() {
+                s.eq_ignore_ascii_case(want)
+            } else {
+                s.to_lowercase() == want
+            }
+        }
+        Key::Enter => want == "enter",
+        Key::Backspace => want == "backspace",
+        Key::Delete => want == "delete",
+        Key::Left => want == "arrowleft",
+        Key::Right => want == "arrowright",
+        Key::Up => want == "arrowup",
+        Key::Down => want == "arrowdown",
+        Key::Home => want == "home",
+        Key::End => want == "end",
+        Key::PageUp => want == "pageup",
+        Key::PageDown => want == "pagedown",
+        Key::Escape => want == "escape",
+        Key::Tab => want == "tab",
+        Key::Insert => want == "insert",
+        Key::ContextMenu => want == "contextmenu",
+        Key::Function(n) => {
+            let mut buf = [0u8; 4];
+            buf[0] = b'f';
+            let n = *n;
+            let len = if n >= 100 {
+                buf[1] = b'0' + (n / 100);
+                buf[2] = b'0' + ((n / 10) % 10);
+                buf[3] = b'0' + (n % 10);
+                4
+            } else if n >= 10 {
+                buf[1] = b'0' + (n / 10);
+                buf[2] = b'0' + (n % 10);
+                3
+            } else {
+                buf[1] = b'0' + n;
+                2
+            };
+            want.as_bytes() == &buf[..len]
+        }
+        _ => false,
+    }
 }
 
 pub fn mods_json(m: Mods) -> serde_json::Value {
@@ -154,6 +208,7 @@ impl ModifierTaps {
     }
 }
 
+#[derive(Default)]
 pub struct Chords(Vec<(String, Chord)>);
 
 impl Chords {
@@ -163,8 +218,14 @@ impl Chords {
 
     /// The chord string `ev` matches, if any.
     pub fn matching(&self, ev: &KeyEvent) -> Option<&str> {
-        let c = chord_of(ev)?;
-        self.0.iter().find(|(_, want)| *want == c).map(|(s, _)| s.as_str())
+        if self.0.is_empty() {
+            return None;
+        }
+        let mods = mods_of(ev);
+        self.0
+            .iter()
+            .find(|(_, want)| want.mods == mods && key_matches(&ev.key, &want.key))
+            .map(|(s, _)| s.as_str())
     }
 
     /// Reports a matching key as `key` on node `n` and consumes it.

@@ -1,7 +1,14 @@
-import type { Api, Model } from "@earendil-works/pi-ai";
+import {
+  createAssistantMessageEventStream,
+  type Api,
+  type AssistantMessage,
+  type AssistantMessageEventStream,
+  type Model,
+} from "@earendil-works/pi-ai";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
+import { CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
 import { siblingModel } from "@stella/contracts/provider-live-models";
 
 export const CHATGPT_PROVIDER_ID = "chatgpt";
@@ -59,6 +66,51 @@ const withPlanWebSearch = (payload: unknown): unknown => {
   return { ...body, input, tools: [...(Array.isArray(tools) ? tools : []), { type: "web_search" }] };
 };
 
+// A failed turn names where it ran, so the app can say "ChatGPT" and record the cause.
+const markedError = (message: AssistantMessage): AssistantMessage =>
+  message.stopReason === "error" && !message.errorMessage?.includes(CHATGPT_PLAN_ERROR_MARK)
+    ? {
+        ...message,
+        errorMessage: `${message.errorMessage?.trim() || "ChatGPT didn't answer."} ${CHATGPT_PLAN_ERROR_MARK}`,
+      }
+    : message;
+
+const marked = (model: Model<Api>, inner: AssistantMessageEventStream): AssistantMessageEventStream => {
+  const out = createAssistantMessageEventStream();
+  void (async () => {
+    for await (const event of inner) {
+      out.push(event.type === "error" ? { ...event, error: markedError(event.error) } : event);
+    }
+    out.end(markedError(await inner.result()));
+  })().catch(async (error: unknown) => {
+    out.end(
+      markedError(
+        await inner.result().catch(
+          (): AssistantMessage => ({
+            role: "assistant",
+            content: [],
+            api: model.api,
+            provider: model.provider,
+            model: model.id,
+            usage: {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 0,
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+            },
+            stopReason: "error",
+            errorMessage: error instanceof Error ? error.message : String(error),
+            timestamp: Date.now(),
+          }),
+        ),
+      ),
+    );
+  });
+  return out;
+};
+
 export function chatGptProvider(options: {
   models: readonly Model<"openai-responses">[];
   transport?: ChatGptTransport;
@@ -101,9 +153,10 @@ export function chatGptProvider(options: {
     models: [...options.models],
     api: {
       "openai-responses": {
-        stream: (model, context, streamOptions) => responses.stream(asOpenAI(model), context, sent(streamOptions)),
+        stream: (model, context, streamOptions) =>
+          marked(model, responses.stream(asOpenAI(model), context, sent(streamOptions))),
         streamSimple: (model, context, streamOptions) =>
-          responses.streamSimple(asOpenAI(model), context, sent(streamOptions)),
+          marked(model, responses.streamSimple(asOpenAI(model), context, sent(streamOptions))),
       },
     },
   });

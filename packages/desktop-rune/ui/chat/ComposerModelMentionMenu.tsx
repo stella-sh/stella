@@ -1,9 +1,5 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useState, type ForwardedRef } from "react";
 import { readRecentModels, recordRecentModel } from "@/global/settings/lib/recent-models";
-import { useAntigravity } from "@/features/antigravity/use-antigravity";
-import { useChatGptProfiles } from "@/features/chatgpt/use-chatgpt-profiles";
-import { useClaudeLocalAccounts } from "@/features/claude/use-claude-local-accounts";
-import { planSignedInAt, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import {
   COMPOSER_ENGINE_MENTION_OPTIONS,
   filterComposerModelMentionOptions,
@@ -13,37 +9,46 @@ import {
   type ComposerModelMentionTrigger,
 } from "@/app/chat/ComposerModelMentionMenu";
 import { useT } from "@/shared/i18n";
-import { BrandIcon } from "../kit/compat";
-import { derive, fontSize, layer, mixOklch, useTokens, weight } from "../theme";
-import { panelSurface } from "./surfaces";
+import { BrandIcon } from "@/kit";
+import { MENU_GLASS_RADIUS, menuGlass } from "../kit/menu-glass";
+import { Surface } from "../looks/seams";
+import { AppModeScope, fontSize, layer, look, useTokens } from "../theme";
 
 type EngineMentionPreferences = { agentRuntimeEngine: "default" | "claude_code_local" | "codex_cli"; modelOverrides: Record<string, string> };
 
 let cachedEngineMentionPreferences: EngineMentionPreferences | null = null;
+let mentionPreferencesSubscribed = false;
+const preferenceListeners = new Set<() => void>();
+
+const sameEngineMentionCurrent = (
+  a: EngineMentionPreferences | null,
+  b: EngineMentionPreferences | null,
+) => resolveCurrentModelMentionValue(a) === resolveCurrentModelMentionValue(b);
+
+const refreshCachedEngineMentionPreferences = async () => {
+  const next = await window.desktop?.system?.getLocalModelPreferences?.();
+  if (!next) return;
+  const changed = !sameEngineMentionCurrent(cachedEngineMentionPreferences, next);
+  cachedEngineMentionPreferences = next;
+  if (changed) {
+    for (const listener of preferenceListeners) listener();
+  }
+};
+
+const ensureMentionPreferencesSubscription = () => {
+  if (mentionPreferencesSubscribed || typeof window === "undefined") return;
+  mentionPreferencesSubscribed = true;
+  window.addEventListener("stella:local-model-preferences-changed", () => {
+    void refreshCachedEngineMentionPreferences().catch(() => undefined);
+  });
+};
 
 const MENU_W = 300;
 const MENU_MAX_H = 360;
-
-function useEnginePlaceNotes(): (option: ComposerModelMentionOption) => string | undefined {
-  const t = useT();
-  const { destination, computers } = useModelDestination();
-  const antigravity = useAntigravity().status?.signedIn;
-  const chatGpt = useChatGptProfiles();
-  const claude = useClaudeLocalAccounts();
-  return (option) => {
-    const plan = option.value === "stella" || option.value === "xai" ? undefined : option.value;
-    if (!plan) return undefined;
-    const here = plan === "antigravity" ? antigravity : plan === "chatgpt" ? !chatGpt.loaded || chatGpt.usable : !claude.loaded || claude.signedIn;
-    if (destination.kind === "here" && here !== false) return undefined;
-    const usedOn = (places: string) => t("settings.engineAccounts.claude.usedOn", { places });
-    if (destination.kind !== "here" && planSignedInAt(destination, plan)) return destination.kind === "device" ? usedOn(destination.place) : undefined;
-    if (destination.kind !== "here" && planSignedInAt(destination, plan) === undefined) return undefined;
-    const others = computers.filter((computer) => computer.signedIn.includes(plan)).map((computer) => computer.label);
-    if (destination.kind !== "here" && here) others.unshift(t("settings.engineAccounts.claude.thisComputerInline"));
-    if (others.length > 0) return usedOn(others.join(", "));
-    return destination.kind === "here" ? undefined : t("settings.engineAccounts.claude.notSignedIn");
-  };
-}
+/** The menu's inset, so its rows are pills concentric with its corner, as every dropdown menu. */
+const MENU_PAD = 6 + 1;
+const ITEM_RADIUS = MENU_GLASS_RADIUS - 7;
+const ITEM_TEXT = look(fontSize.base, 500, { lh: 1.3 });
 
 type ComposerModelMentionMenuProps = {
   trigger: ComposerModelMentionTrigger;
@@ -54,34 +59,37 @@ type ComposerModelMentionMenuProps = {
 };
 
 /** desktop-ui's `ComposerModelMentionMenu`: the engines an `@` mention can pick, above the composer input; the composer forwards its arrow, Enter, Tab and Escape keys. */
-export const ComposerModelMentionMenu = forwardRef<ComposerModelMentionMenuHandle, ComposerModelMentionMenuProps>(function ComposerModelMentionMenu({ trigger, anchorTo, onSelect, onDismiss }, ref) {
+export const ComposerModelMentionMenu = memo(forwardRef<ComposerModelMentionMenuHandle, ComposerModelMentionMenuProps>(function ComposerModelMentionMenu(props, ref) {
+  return (
+    <AppModeScope>
+      <MentionMenuGlass {...props} handle={ref} />
+    </AppModeScope>
+  );
+}));
+
+/** The menu in Stella's dropdown material (`menuGlass`, legible Liquid Glass, opaque under Reduce Transparency), so chat text behind it never reads through. */
+function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref }: ComposerModelMentionMenuProps & { handle: ForwardedRef<ComposerModelMentionMenuHandle> }) {
   const t = useT();
   const tokens = useTokens();
   const c = tokens.c;
-  const panel = panelSurface(tokens);
-  const activeFill = derive(tokens, "chat:model-mention-active", (k) => mixOklch(k.c.foreground, 6, "transparent"));
+  const glass = menuGlass(tokens);
   const [preferences, setPreferences] = useState<EngineMentionPreferences | null>(cachedEngineMentionPreferences);
   const [recentValues, setRecentValues] = useState(() => readRecentModels());
-  const [activeIndex, setActiveIndex] = useState(0);
+  // Keyed by the query + option list so activeIndex resets synchronously during render without a post-commit effect cascade.
+  const [selectionState, setSelectionState] = useState<{ key: string; index: number }>({ key: "", index: 0 });
 
   useEffect(() => {
-    let cancelled = false;
-    const loadPreferences = async () => {
-      const next = await window.electronAPI?.system?.getLocalModelPreferences?.();
-      if (cancelled || !next) return;
-      cachedEngineMentionPreferences = next;
-      setPreferences(next);
-    };
-    void loadPreferences().catch(() => undefined);
-    const handlePreferencesChanged = () => void loadPreferences().catch(() => undefined);
-    window.addEventListener("stella:local-model-preferences-changed", handlePreferencesChanged);
+    ensureMentionPreferencesSubscription();
+    const sync = () => setPreferences(cachedEngineMentionPreferences);
+    preferenceListeners.add(sync);
+    if (cachedEngineMentionPreferences === null) {
+      void refreshCachedEngineMentionPreferences().catch(() => undefined);
+    }
     return () => {
-      cancelled = true;
-      window.removeEventListener("stella:local-model-preferences-changed", handlePreferencesChanged);
+      preferenceListeners.delete(sync);
     };
   }, []);
 
-  const placeNote = useEnginePlaceNotes();
   const currentValue = resolveCurrentModelMentionValue(preferences);
   const filteredOptions = useMemo(() => filterComposerModelMentionOptions(COMPOSER_ENGINE_MENTION_OPTIONS, trigger.query, { currentValue, recentValues }), [currentValue, recentValues, trigger.query]);
   const selectOption = useCallback(
@@ -91,10 +99,16 @@ export const ComposerModelMentionMenu = forwardRef<ComposerModelMentionMenuHandl
     },
     [onSelect],
   );
-  const filteredOptionSignature = filteredOptions.map((option) => option.value).join("\u0000");
-
-  useEffect(() => setActiveIndex(0), [filteredOptionSignature, trigger.query]);
-  useEffect(() => setActiveIndex((current) => Math.min(current, Math.max(0, filteredOptions.length - 1))), [filteredOptions.length]);
+  const selectionKey = `${trigger.query}\u0000${filteredOptions.map((option) => option.value).join("\u0000")}`;
+  // Reset any non-zero highlight synchronously when the query/list changes so Backspace back to a
+  // previous query never resurrects an earlier ArrowDown index (zero post-commit effect cascade).
+  if (selectionState.key !== selectionKey && selectionState.index !== 0) {
+    setSelectionState({ key: selectionKey, index: 0 });
+  }
+  const activeIndex =
+    selectionState.key === selectionKey
+      ? Math.min(selectionState.index, Math.max(0, filteredOptions.length - 1))
+      : 0;
 
   useImperativeHandle(
     ref,
@@ -102,12 +116,22 @@ export const ComposerModelMentionMenu = forwardRef<ComposerModelMentionMenuHandl
       handleKeyDown(event) {
         if (event.key === "ArrowDown") {
           event.preventDefault();
-          if (filteredOptions.length > 0) setActiveIndex((current) => (current + 1) % filteredOptions.length);
+          if (filteredOptions.length > 0) {
+            setSelectionState((prev) => {
+              const current = prev.key === selectionKey ? Math.min(prev.index, filteredOptions.length - 1) : 0;
+              return { key: selectionKey, index: (current + 1) % filteredOptions.length };
+            });
+          }
           return true;
         }
         if (event.key === "ArrowUp") {
           event.preventDefault();
-          if (filteredOptions.length > 0) setActiveIndex((current) => (current - 1 + filteredOptions.length) % filteredOptions.length);
+          if (filteredOptions.length > 0) {
+            setSelectionState((prev) => {
+              const current = prev.key === selectionKey ? Math.min(prev.index, filteredOptions.length - 1) : 0;
+              return { key: selectionKey, index: (current - 1 + filteredOptions.length) % filteredOptions.length };
+            });
+          }
           return true;
         }
         if (event.key === "Escape") {
@@ -123,11 +147,11 @@ export const ComposerModelMentionMenu = forwardRef<ComposerModelMentionMenuHandl
         return false;
       },
     }),
-    [activeIndex, filteredOptions, onDismiss, selectOption],
+    [activeIndex, filteredOptions, onDismiss, selectOption, selectionKey],
   );
 
   return (
-    <col
+    <Surface slot="menu" as="col"
       id="composer-model-mention-options"
       role="listbox"
       label={t("app.chat.modelMention.enginesLabel")}
@@ -135,55 +159,47 @@ export const ComposerModelMentionMenu = forwardRef<ComposerModelMentionMenuHandl
       raise={layer.menu}
       w={MENU_W}
       maxH={MENU_MAX_H}
-      radius={11}
-      clip={11}
-      border={panel.border}
-      fill={c.panelSurfaceBg}
-      backdropBlur={22}
-      shadows={[...tokens.shadow.lg, ...panel.shadows]}
+      pad={MENU_PAD}
+      radius={MENU_GLASS_RADIUS}
+      border={glass.border}
+      fx={glass.fx}
+      fill={glass.fill}
+      shadows={glass.shadows}
+      enter={glass.enter}
     >
-      <col w="full" minH={0} scrollY pad={4 + 1} align="stretch">
-        {filteredOptions.map((option, index) => {
-          const note = placeNote(option);
-          return (
-            <row
-              key={option.value}
-              id={`composer-model-mention-${index}`}
-              role="option"
-              selected={index === activeIndex}
-              label={option.label}
-              w="full"
-              minH={34}
-              align="center"
-              gap={7}
-              py={4}
-              px={6}
-              radius={7}
-              fill={index === activeIndex ? activeFill : undefined}
-              hoverFill={activeFill}
-              onHover={(inside) => inside && setActiveIndex(index)}
-              onPress={() => selectOption(option)}
-            >
-              <box w={18} h={18} center shrink={false}>
-                <BrandIcon brand={option.brand} size={14} />
-              </box>
-              <text maxW="60%" minW={0} shrink={false} size={12} weight={weight.medium} color={c.textStrong} nowrap truncate>
-                {option.label}
-              </text>
-              {note ? (
-                <text minW={0} grow={1} shrink textAlign="end" size={fontSize["2xs"]} color={c.textWeak} nowrap truncate title={note}>
-                  {note}
-                </text>
-              ) : null}
-            </row>
-          );
-        })}
+      <col w="full" minH={0} shrink scrollY align="stretch">
+        {filteredOptions.map((option, index) => (
+          <Surface slot="menu.item" as="row"
+            key={option.value}
+            id={`composer-model-mention-${index}`}
+            role="option"
+            selected={index === activeIndex}
+            label={option.label}
+            w="full"
+            align="center"
+            gap={10}
+            px={12}
+            py={8}
+            radius={ITEM_RADIUS}
+            fill={index === activeIndex ? glass.pill : undefined}
+            motion={{ dur: 0.12 }}
+            onHover={(inside) => inside && setSelectionState({ key: selectionKey, index })}
+            onPress={() => selectOption(option)}
+          >
+            <box w={16} h={16} center shrink={false}>
+              <BrandIcon brand={option.brand} size={16} />
+            </box>
+            <text {...ITEM_TEXT} color={index === activeIndex ? c.textStrong : c.textBase} grow={1} shrink minW={0} nowrap truncate>
+              {option.label}
+            </text>
+          </Surface>
+        ))}
         {filteredOptions.length === 0 ? (
-          <text py={10} px={12} size={12} color={c.textWeak}>
+          <text {...ITEM_TEXT} py={8} px={12} color={c.textWeak}>
             {t("app.chat.modelMention.noMatch")}
           </text>
         ) : null}
       </col>
-    </col>
+    </Surface>
   );
-});
+}

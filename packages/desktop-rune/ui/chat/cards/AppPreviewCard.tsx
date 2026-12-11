@@ -35,7 +35,7 @@ export const AppPreviewCard = memo(function AppPreviewCard({ slug }: { slug: str
       <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.7)} size={18} color={tokens.c.textMuted} />
     );
   return (
-    <box w="full" maxW={440} radius={20} clip={20} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} border={tokens.c.border}>
+    <box w="full" maxW={440} radius={radius["3xl"]} clip={radius["3xl"]} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} border={tokens.c.border}>
       <col
         role="button"
         focusable={Boolean(app)}
@@ -46,7 +46,7 @@ export const AppPreviewCard = memo(function AppPreviewCard({ slug }: { slug: str
         cursor={app ? "pointer" : "default"}
         onPress={app ? open : undefined}
       >
-        <box w="full" aspect={16 / 10} radius={16} clip={16} fill={tokens.c.surfaceInset}>
+        <box w="full" aspect={16 / 10} radius={radius["2xl"]} clip={radius["2xl"]} fill={tokens.c.surfaceInset}>
           <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center>
             {icon(40)}
           </box>
@@ -57,7 +57,7 @@ export const AppPreviewCard = memo(function AppPreviewCard({ slug }: { slug: str
             {icon(21)}
           </box>
           <col minW={0}>
-            <text size={15} weight={500} lineHeight={21.75} color={tokens.c.textStrong} nowrap truncate>
+            <text size={fontSize.lg} weight={500} lineHeight={21.75} color={tokens.c.textStrong} nowrap truncate>
               {app?.title ?? ""}
             </text>
             <text size={fontSize.sm} color={tokens.c.textMuted}>

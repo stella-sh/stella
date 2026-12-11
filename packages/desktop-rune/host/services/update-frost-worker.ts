@@ -22,7 +22,7 @@ const TINT_LIGHT: [number, number, number, number] = [255, 255, 255, 0.46];
 const TINT_DARK: [number, number, number, number] = [28, 28, 30, 0.4];
 
 const photon = (): Photon =>
-  createRequire(path.join(import.meta.dir, "../../../desktop/package.json"))("@silvia-odwyer/photon-node") as Photon;
+  createRequire(path.join(import.meta.dir, "../../package.json"))("@silvia-odwyer/photon-node") as Photon;
 
 self.onmessage = (e: MessageEvent<{ file: string; scale: number }>) => {
   try {

@@ -1,4 +1,12 @@
+import {
+  BACKGROUND_WORK_COMMAND_CHARS,
+  BACKGROUND_WORK_COMMANDS_MAX,
+  type AgentBackgroundWork,
+} from "./code-wake-protocol.js";
+
 export const SHELL_COMMAND_TOOL_NAME = "Bash";
+/** A code-mode worker's `code`: run by the thread's code keeper in the container (`code-keeper.ts`). */
+export const ATTACHED_CODE_TOOL_NAME = "code";
 export const LEGACY_SHELL_COMMAND_TOOL_NAME = "exec_command";
 
 export const isShellCommandToolName = (value: unknown): boolean =>
@@ -13,6 +21,7 @@ export const ATTACHED_TOOL_NAMES = [
   "Edit",
   "Grep",
   "apply_patch",
+  ATTACHED_CODE_TOOL_NAME,
 ] as const;
 
 export type AttachedToolName = (typeof ATTACHED_TOOL_NAMES)[number];
@@ -79,6 +88,45 @@ export const attachedToolPathsForDirectory = (
   };
 };
 
+export type AttachedToolExchangePaths = Readonly<{
+  request: string;
+  result: string;
+}>;
+
+const ATTACHED_TOOL_EXCHANGE_ID = /^[A-Za-z0-9-]{8,64}$/u;
+
+/**
+ * One request/result pair per bridge exchange. Every call (and every control
+ * frame) gets its own files inside the root-only daemon directory, so calls
+ * that run at the same time can never read each other's request or result.
+ * The shared `paths.request`/`paths.result` names are kept only for older
+ * builders that still use them.
+ */
+export const attachedToolExchangePaths = (
+  paths: AttachedToolPaths,
+  exchangeId: string,
+): AttachedToolExchangePaths => {
+  if (!ATTACHED_TOOL_EXCHANGE_ID.test(exchangeId)) {
+    throw new TypeError("Attached tool exchange id must be exact.");
+  }
+  return {
+    request: `${paths.directory}/exchange-${exchangeId}.request.json`,
+    result: `${paths.directory}/exchange-${exchangeId}.result.json`,
+  };
+};
+
+/**
+ * A response belongs to a request only when both its call id and the
+ * fingerprint of the exact tool name + params match. Anything else is another
+ * call's answer and must never be delivered as this call's result.
+ */
+export const attachedToolResponseMatches = (
+  request: Pick<AttachedToolRequest, "toolCallId" | "fingerprint">,
+  response: Pick<AttachedToolResponse, "toolCallId" | "fingerprint">,
+): boolean =>
+  response.toolCallId === request.toolCallId &&
+  response.fingerprint === request.fingerprint;
+
 export const ATTACHED_TOOL_REQUEST_MAX_BYTES = 1024 * 1024;
 
 export const ATTACHED_TOOL_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
@@ -121,6 +169,11 @@ export type AttachedToolRequest = Readonly<{
   fingerprint: string;
   toolName: AttachedToolName;
   params: Readonly<Record<string, unknown>>;
+  /**
+   * Sent again after the agent's side restarted mid-call: answered from the call's record in this container (its
+   * result, or "pending" while the earlier daemon still runs it), never by running it a second time.
+   */
+  resume?: true;
 }>;
 
 export type AttachedToolResponse =
@@ -158,6 +211,13 @@ export type AttachedToolControlRequest =
       attemptGeneration: number;
       control: "quiesce";
       linkedPaths: readonly string[];
+    }>
+  | Readonly<{
+      // What background work the thread's code keeper still has (its wakers), for the run's end.
+      version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
+      turnId: string;
+      attemptGeneration: number;
+      control: "code_status";
     }>;
 
 export type WorldSyncTiming = {
@@ -213,6 +273,22 @@ export type AttachedToolControlResponse =
       status: "quiesced";
       deliveredFiles: readonly string[];
       worldSync?: WorldSyncTiming;
+      /** Background work the code keeper carries on with after this run: it holds the container until it ends. */
+      background?: AgentBackgroundWork;
+    }>
+  | Readonly<{
+      version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
+      status: "code_status";
+      wakers: readonly string[];
+    }>
+  | Readonly<{
+      // Quiesce stopped admitting calls and canceled the running ones, but
+      // `running` of them had not settled in time, so nothing was synced back
+      // and the workspace must not be kept or reused.
+      version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
+      status: "unsettled";
+      running: number;
+      error: string;
     }>
   | Readonly<{
       version: typeof ATTACHED_TOOL_PROTOCOL_VERSION;
@@ -383,9 +459,13 @@ export const parseAttachedToolRequest = (
       "fingerprint",
       "toolName",
       "params",
+      "resume",
     ],
     "request",
   );
+  if (row.resume !== undefined && row.resume !== true) {
+    throw new AttachedToolProtocolError("resume");
+  }
   if (!isAttachedToolName(row.toolName)) {
     throw new AttachedToolProtocolError("toolName");
   }
@@ -397,6 +477,7 @@ export const parseAttachedToolRequest = (
     fingerprint: fingerprintOf(row.fingerprint, "fingerprint"),
     toolName: row.toolName,
     params: record(row.params, "params"),
+    ...(row.resume === true ? { resume: true as const } : {}),
   };
 };
 
@@ -463,6 +544,19 @@ export const parseAttachedToolControlRequest = (
       control: "boot_report",
     };
   }
+  if (row.control === "code_status") {
+    exactKeys(
+      row,
+      ["version", "turnId", "attemptGeneration", "control"],
+      "control",
+    );
+    return {
+      version: versionOf(row.version),
+      turnId: boundedId(row.turnId, "turnId"),
+      attemptGeneration: attemptGenerationOf(row.attemptGeneration),
+      control: "code_status",
+    };
+  }
   if (row.control === "quiesce") {
     exactKeys(
       row,
@@ -505,7 +599,7 @@ export const parseAttachedToolControlResponse = (
   if (row.status === "quiesced") {
     exactKeys(
       row,
-      ["version", "status", "deliveredFiles", "worldSync"],
+      ["version", "status", "deliveredFiles", "worldSync", "background"],
       "control",
     );
     return {
@@ -519,6 +613,29 @@ export const parseAttachedToolControlResponse = (
       ...(row.worldSync === undefined
         ? {}
         : { worldSync: worldSyncTimingOf(row.worldSync) }),
+      ...(row.background === undefined
+        ? {}
+        : { background: backgroundWorkOf(row.background) }),
+    };
+  }
+  if (row.status === "code_status") {
+    exactKeys(row, ["version", "status", "wakers"], "control");
+    return {
+      version,
+      status: "code_status",
+      wakers: boundedStrings(row.wakers, "wakers", 64, 512),
+    };
+  }
+  if (row.status === "unsettled") {
+    exactKeys(row, ["version", "status", "running", "error"], "control");
+    if (!Number.isSafeInteger(row.running) || (row.running as number) < 1) {
+      throw new AttachedToolProtocolError("running");
+    }
+    return {
+      version,
+      status: "unsettled",
+      running: row.running as number,
+      error: boundedError(row.error, "error"),
     };
   }
   if (row.status === "failed") {
@@ -531,6 +648,81 @@ export const parseAttachedToolControlResponse = (
   }
   throw new AttachedToolProtocolError("status");
 };
+
+const boundedStrings = (
+  value: unknown,
+  field: string,
+  maxEntries: number,
+  maxLength: number,
+): string[] => {
+  if (
+    !Array.isArray(value) ||
+    value.length > maxEntries ||
+    !value.every(
+      (entry) => typeof entry === "string" && entry.length <= maxLength,
+    )
+  ) {
+    throw new AttachedToolProtocolError(field);
+  }
+  return [...(value as string[])];
+};
+
+const backgroundWorkOf = (value: unknown): AgentBackgroundWork => {
+  const row = record(value, "background");
+  exactKeys(
+    row,
+    ["running", "commands", "restartEventId", "incarnation", "revision"],
+    "background",
+  );
+  if (!Number.isSafeInteger(row.running) || (row.running as number) < 1) {
+    throw new AttachedToolProtocolError("background");
+  }
+  if (!Number.isSafeInteger(row.revision) || (row.revision as number) < 0) {
+    throw new AttachedToolProtocolError("background");
+  }
+  return {
+    running: row.running as number,
+    commands: boundedStrings(
+      row.commands,
+      "background",
+      BACKGROUND_WORK_COMMANDS_MAX,
+      BACKGROUND_WORK_COMMAND_CHARS,
+    ),
+    restartEventId: boundedId(row.restartEventId, "background"),
+    incarnation: boundedId(row.incarnation, "background"),
+    revision: row.revision as number,
+  };
+};
+
+/**
+ * The route a Pi worker's code keeper reaches its conversation through (the turn broker serves it in the Pi
+ * conversation): the agent tools a cell calls (`tools.send_message(...)`, run as nested calls of that code call) and
+ * the conversation's own tools (`op: "list"` names them; the keeper offers them as `tools.<name>`).
+ */
+export const PI_AGENT_TOOL_PATH = "/api/cloud/agent-tool";
+
+export type PiRemoteToolSpec = Readonly<{
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+}>;
+
+export type PiAgentToolRequest =
+  | Readonly<{ turnId: string; op: "list" }>
+  | Readonly<{
+      turnId: string;
+      op: "call";
+      /** `agent`: an agent tool, run as a nested call of the code call `callId`; `remote`: one of the listed tools. */
+      kind: "agent" | "remote";
+      callId: string;
+      name: string;
+      args: Record<string, unknown>;
+    }>;
+
+export type PiAgentToolResponse =
+  | Readonly<{ ok: true; tools: readonly PiRemoteToolSpec[] }>
+  | Readonly<{ ok: true; text: string; isError: boolean }>
+  | Readonly<{ ok: false; error: string }>;
 
 export const attachedToolFingerprint = async (args: {
   toolName: AttachedToolName;

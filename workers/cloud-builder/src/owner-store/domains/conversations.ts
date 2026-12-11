@@ -40,6 +40,7 @@ import {
   scheduleConversationPurge,
 } from "../purge.js";
 import type { JobDef, OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
+import { withWriteScope } from "../store.js";
 import {
   isSlackConversationId,
   NOT_SLACK_CONVERSATION_SQL,
@@ -416,26 +417,33 @@ export const applyConversationEvent = (
       ) {
         return;
       }
-      db.run(
-        `UPDATE conversations SET
-           epoch = ?, last_seq = ?, updated_at = MAX(updated_at, ?),
-           allow_empty = CASE WHEN ? >= 0 THEN 0 ELSE allow_empty END,
-           last_preview = COALESCE(?, last_preview),
-           last_role = COALESCE(?, last_role),
-           activity = COALESCE(?, activity),
-           title = CASE WHEN TRIM(title) = '' AND ? <> '' THEN ? ELSE title END
-         WHERE conversation_id = ?`,
-        event.epoch,
-        event.lastSeq,
-        event.updatedAt,
-        event.lastSeq,
-        event.lastPreview !== undefined ? clip(event.lastPreview, CONVERSATION_PREVIEW_MAX) : null,
-        event.lastRole ?? null,
-        event.activity ?? null,
-        event.title?.trim() ?? "",
-        clip(event.title?.trim() ?? "", CONVERSATION_TITLE_MAX),
-        event.conversationId,
-      );
+      const nextTitle = event.title?.trim() ?? "";
+      const titleChanges = row.title.trim() === "" && nextTitle !== "";
+      const scopes = titleChanges
+        ? ["list", "meta", `conv:${event.conversationId}`]
+        : ["list", `conv:${event.conversationId}`];
+      withWriteScope(db, [{ table: "conversations", keys: scopes }], () => {
+        db.run(
+          `UPDATE conversations SET
+             epoch = ?, last_seq = ?, updated_at = MAX(updated_at, ?),
+             allow_empty = CASE WHEN ? >= 0 THEN 0 ELSE allow_empty END,
+             last_preview = COALESCE(?, last_preview),
+             last_role = COALESCE(?, last_role),
+             activity = COALESCE(?, activity),
+             title = CASE WHEN TRIM(title) = '' AND ? <> '' THEN ? ELSE title END
+           WHERE conversation_id = ?`,
+          event.epoch,
+          event.lastSeq,
+          event.updatedAt,
+          event.lastSeq,
+          event.lastPreview !== undefined ? clip(event.lastPreview, CONVERSATION_PREVIEW_MAX) : null,
+          event.lastRole ?? null,
+          event.activity ?? null,
+          nextTitle,
+          clip(nextTitle, CONVERSATION_TITLE_MAX),
+          event.conversationId,
+        );
+      });
       return;
     }
     case "conversation.deleted": {
@@ -461,15 +469,18 @@ export const applyConversationEvent = (
     }
     case "turn.started": {
       if (!row || row.deleted_at !== null) return;
-      db.run(
-        `UPDATE conversations SET
-           updated_at = MAX(updated_at, ?), allow_empty = 0,
-           execution_json = COALESCE(execution_json, ?)
-         WHERE conversation_id = ?`,
-        event.createdAt,
-        JSON.stringify(event.execution),
-        event.conversationId,
-      );
+      if (row.updated_at >= event.createdAt && row.allow_empty === 0 && row.execution_json !== null) return;
+      withWriteScope(db, [{ table: "conversations", keys: ["list", `conv:${event.conversationId}`] }], () => {
+        db.run(
+          `UPDATE conversations SET
+             updated_at = MAX(updated_at, ?), allow_empty = 0,
+             execution_json = COALESCE(execution_json, ?)
+           WHERE conversation_id = ?`,
+          event.createdAt,
+          JSON.stringify(event.execution),
+          event.conversationId,
+        );
+      });
       return;
     }
   }
@@ -605,10 +616,15 @@ export const conversationsDomain = {
   views: {
   "conversations.recent": {
     parse: empty(),
+    key: "conversationId",
+    tables: ["conversations"],
+    scopes: () => [{ table: "conversations", key: "list" }],
     read: (ctx: { db: OwnerDbReader; ownerId: string }) => recentConversations(ctx.db, ctx.ownerId),
   },
   "conversations.get": {
     parse: object({ conversationId: conversationIdArg }),
+    tables: ["conversations"],
+    scopes: (args: { conversationId: string }) => [{ table: "conversations", key: `conv:${args.conversationId}` }],
     read: (ctx: { db: OwnerDbReader; ownerId: string }, args: { conversationId: string }) =>
       liveConversation(ctx.db, ctx.ownerId, args.conversationId),
   },

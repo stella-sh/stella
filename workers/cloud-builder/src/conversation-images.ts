@@ -17,7 +17,7 @@ import {
 } from "@stella/runtime/kernel/shared/image-ref.js";
 import { fitImageWithImagesBinding } from "./cloud-image-fit.js";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
-import { presignR2Url, r2Signer, type R2Signer } from "./r2-presign.js";
+import { copyR2Object, presignR2Url, r2Signer, type R2Signer } from "./r2-presign.js";
 import { sweepR2Prefix } from "./build-session/shared/keys.js";
 
 export const CONVERSATION_IMAGES_ROOT = "conversation-images/";
@@ -44,8 +44,30 @@ export type ConversationImagesEnv = Pick<
   "DRIVE" | "R2_DRIVE_BUCKET" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "R2_S3_ENDPOINT"
 > & { IMAGES?: Cloudflare.Env["IMAGES"] };
 
-export const ownerConversationImagesPrefix = async (ownerId: string): Promise<string> =>
-  `${CONVERSATION_IMAGES_ROOT}${await sha256Hex(ownerId)}/`;
+const MAX_OWNER_PREFIX_CACHE = 256;
+const ownerPrefixCache = new Map<string, Promise<string>>();
+
+export const ownerConversationImagesPrefix = (ownerId: string): Promise<string> => {
+  const hit = ownerPrefixCache.get(ownerId);
+  if (hit) return hit;
+  const promise = sha256Hex(ownerId)
+    .then((hash) => `${CONVERSATION_IMAGES_ROOT}${hash}/`)
+    .catch((error) => {
+      ownerPrefixCache.delete(ownerId);
+      throw error;
+    });
+  if (ownerPrefixCache.size >= MAX_OWNER_PREFIX_CACHE) {
+    const oldest = ownerPrefixCache.keys().next().value;
+    if (oldest !== undefined) ownerPrefixCache.delete(oldest);
+  }
+  ownerPrefixCache.set(ownerId, promise);
+  return promise;
+};
+
+const DATA_URL_REF = /^data:([^;,]+);base64,(stella-r2-image:.+)$/su;
+const MAX_KNOWN_KEYS = 512;
+const MAX_ADOPTED_CACHE = 256;
+const MAX_SIGNED_URL_CACHE = 512;
 
 const withTimeout = <T>(work: Promise<T>, label: string): Promise<T> =>
   Effect.runPromise(
@@ -73,6 +95,9 @@ export class ConversationImages {
   readonly #log: (event: string, fields: Record<string, unknown>) => void;
   #signer: R2Signer | null | undefined;
   #prefixes?: { scope: string; owner: string; conversation: string };
+  readonly #knownKeys = new Set<string>();
+  readonly #adopted = new Map<string, { key: string; mimeType: string }>();
+  readonly #signedUrls = new Map<string, { window: number; url: string }>();
 
   constructor(options: {
     env: ConversationImagesEnv;
@@ -88,12 +113,36 @@ export class ConversationImages {
     return Boolean(this.#env.DRIVE && this.#scope());
   }
 
+  #clearSessionCaches(): void {
+    this.#knownKeys.clear();
+    this.#adopted.clear();
+    this.#signedUrls.clear();
+  }
+
+  #rememberKnownKey(key: string): void {
+    if (this.#knownKeys.size >= MAX_KNOWN_KEYS && !this.#knownKeys.has(key)) {
+      const oldest = this.#knownKeys.values().next().value;
+      if (oldest !== undefined) this.#knownKeys.delete(oldest);
+    }
+    this.#knownKeys.add(key);
+  }
+
+  #rememberAdopted(cacheKey: string, value: { key: string; mimeType: string }): void {
+    if (this.#adopted.size >= MAX_ADOPTED_CACHE && !this.#adopted.has(cacheKey)) {
+      const oldest = this.#adopted.keys().next().value;
+      if (oldest !== undefined) this.#adopted.delete(oldest);
+    }
+    this.#adopted.set(cacheKey, value);
+    this.#rememberKnownKey(value.key);
+  }
+
   async #prefix(): Promise<{ owner: string; conversation: string } | null> {
     const scope = this.#scope();
     if (!scope) return null;
     const id = `${scope.ownerId}\0${scope.conversationId}`;
     if (this.#prefixes?.scope !== id) {
       const owner = await ownerConversationImagesPrefix(scope.ownerId);
+      this.#clearSessionCaches();
       this.#prefixes = { scope: id, owner, conversation: `${owner}${scope.conversationId}/` };
     }
     return this.#prefixes;
@@ -138,10 +187,14 @@ export class ConversationImages {
     const prefix = await this.#prefix();
     if (!bucket || !prefix) return { type: "image", mimeType, data: Buffer.from(bytes).toString("base64") };
     const key = `${prefix.conversation}${await sha256BytesHex(bytes)}.${EXTENSIONS[mimeType] ?? "bin"}`;
+    if (this.#knownKeys.has(key)) {
+      return { type: "image", mimeType, data: imageRef(key) };
+    }
     try {
       if (!(await withTimeout(bucket.head(key), "Image lookup"))) {
         await withTimeout(bucket.put(key, bytes, { httpMetadata: { contentType: mimeType } }), "Image write");
       }
+      this.#rememberKnownKey(key);
     } catch (error) {
       this.#log("conversation_image_store_failed", {
         bytes: bytes.byteLength,
@@ -156,22 +209,41 @@ export class ConversationImages {
     if (!this.available || !content.some((part) => part.type === "image" && refOf(part) === undefined)) {
       return content;
     }
-    const out: T[] = [];
-    for (const part of content) {
-      out.push(
+    return await Promise.all(
+      content.map((part) =>
         isInlineImage(part)
-          ? ((await this.store(part as unknown as ImageContent)) as unknown as T)
+          ? (this.store(part as unknown as ImageContent) as unknown as Promise<T>)
           : part,
-      );
-    }
-    return out;
+      ),
+    );
   }
 
   async adopt(sourceKey: string, name: string): Promise<ImageContent | "missing" | null> {
     const bucket = this.#env.DRIVE;
     const prefix = await this.#prefix();
     if (!bucket || !prefix || !sourceKey.startsWith(prefix.owner)) return null;
+    const cacheKey = `${sourceKey}\0${name}`;
+    const cached = this.#adopted.get(cacheKey);
+    if (cached) {
+      return { type: "image", mimeType: cached.mimeType, data: imageRef(cached.key) };
+    }
     try {
+      const signer = this.#signerOf();
+      if (signer && signer.kind !== "proxy") {
+        const head = await withTimeout(bucket.head(sourceKey), "Image lookup");
+        if (!head) return "missing";
+        const mimeType = head.httpMetadata?.contentType ?? "";
+        const extension = EXTENSIONS[mimeType];
+        if (!extension) return null;
+        const key = `${prefix.conversation}${name}.${extension}`;
+        try {
+          await withTimeout(copyR2Object(signer, { from: sourceKey, to: key }), "Image copy");
+          this.#rememberAdopted(cacheKey, { key, mimeType });
+          return { type: "image", mimeType, data: imageRef(key) };
+        } catch {
+          // Fall through to streaming copy via R2 binding.
+        }
+      }
       const object = await withTimeout(bucket.get(sourceKey), "Image read");
       if (!object) return "missing";
       const mimeType = object.httpMetadata?.contentType ?? "";
@@ -182,6 +254,7 @@ export class ConversationImages {
       }
       const key = `${prefix.conversation}${name}.${extension}`;
       await withTimeout(bucket.put(key, object.body, { httpMetadata: { contentType: mimeType } }), "Image write");
+      this.#rememberAdopted(cacheKey, { key, mimeType });
       return { type: "image", mimeType, data: imageRef(key) };
     } catch (error) {
       this.#log("conversation_image_adopt_failed", {
@@ -194,6 +267,7 @@ export class ConversationImages {
   async purge(): Promise<{ deleted: number; done: boolean }> {
     const bucket = this.#env.DRIVE;
     const prefix = await this.#prefix();
+    this.#clearSessionCaches();
     if (!bucket || !prefix) return { deleted: 0, done: true };
     return await sweepR2Prefix(bucket, prefix.conversation);
   }
@@ -202,12 +276,21 @@ export class ConversationImages {
     const key = await this.#ownedKey(data);
     const signer = this.#signerOf();
     if (!key || !signer) return null;
-    return await presignR2Url(signer, {
+    const windowStart = Math.floor(now / URL_WINDOW_MS) * URL_WINDOW_MS;
+    const cached = this.#signedUrls.get(key);
+    if (cached && cached.window === windowStart) return cached.url;
+    const url = await presignR2Url(signer, {
       method: "GET",
       key,
       expiresInSeconds: URL_LIFETIME_SECONDS,
-      now: Math.floor(now / URL_WINDOW_MS) * URL_WINDOW_MS,
+      now: windowStart,
     });
+    if (this.#signedUrls.size >= MAX_SIGNED_URL_CACHE && !this.#signedUrls.has(key)) {
+      const oldest = this.#signedUrls.keys().next().value;
+      if (oldest !== undefined) this.#signedUrls.delete(oldest);
+    }
+    this.#signedUrls.set(key, { window: windowStart, url });
+    return url;
   }
 
   async bytesBase64(data: string): Promise<string | null> {
@@ -227,15 +310,25 @@ export class ConversationImages {
 
   async inlineContent<T extends Block>(content: readonly T[]): Promise<readonly T[]> {
     if (!content.some((part) => refOf(part) !== undefined)) return content;
-    const out: T[] = [];
-    for (const part of content) {
-      out.push(
-        refOf(part) !== undefined
-          ? ((await this.inline(part as unknown as ImageContent)) as unknown as T)
-          : part,
-      );
-    }
-    return out;
+    const inFlight = new Map<string, Promise<string | null>>();
+    const loadRef = (ref: string): Promise<string | null> => {
+      let pending = inFlight.get(ref);
+      if (!pending) {
+        pending = this.bytesBase64(ref);
+        inFlight.set(ref, pending);
+      }
+      return pending;
+    };
+    return await Promise.all(
+      content.map(async (part) => {
+        const ref = refOf(part);
+        if (ref === undefined) return part;
+        const data = await loadRef(ref);
+        return (data === null
+          ? { type: "text", text: MISSING_IMAGE_NOTE }
+          : { ...(part as unknown as ImageContent), data }) as unknown as T;
+      }),
+    );
   }
 
   async rewriteRequest(request: Request): Promise<Request> {
@@ -255,58 +348,128 @@ export class ConversationImages {
     } catch {
       return rebuilt(text);
     }
-    const now = Date.now();
-    let urls = 0;
-    let inlined = 0;
-    let missing = 0;
-    const resolve = async (data: string): Promise<{ url: string } | { base64: string } | null> => {
-      const url = await this.signedUrl(data, now);
-      if (url) {
-        urls += 1;
-        return { url };
-      }
-      const base64 = await this.bytesBase64(data);
-      if (base64 !== null) {
-        inlined += 1;
-        return { base64 };
-      }
-      missing += 1;
-      return null;
-    };
-    const DATA_URL_REF = /^data:([^;,]+);base64,(stella-r2-image:.+)$/su;
-    const walk = async (value: unknown): Promise<unknown> => {
+    const bareRefs = new Set<string>();
+    const urlRefs = new Set<string>();
+    const collect = (value: unknown): void => {
       if (typeof value === "string") {
+        const str = value;
         if (isImageRef(value)) {
-          inlined += 1;
-          return (await this.bytesBase64(value)) ?? BLANK_GIF;
+          bareRefs.add(value);
+          return;
         }
-        const match = DATA_URL_REF.exec(value);
-        if (!match) return value;
-        const resolved = await resolve(match[2]!);
-        if (!resolved) return `data:image/gif;base64,${BLANK_GIF}`;
-        return "url" in resolved ? resolved.url : `data:${match[1]};base64,${resolved.base64}`;
+        if (str.includes(IMAGE_REF_PREFIX)) {
+          const match = DATA_URL_REF.exec(str);
+          if (match) urlRefs.add(match[2]!);
+        }
+        return;
       }
       if (Array.isArray(value)) {
-        const out: unknown[] = [];
-        for (const item of value) out.push(await walk(item));
-        return out;
+        for (let i = 0; i < value.length; i += 1) collect(value[i]);
+        return;
       }
       if (value && typeof value === "object") {
         const record = value as Record<string, unknown>;
         if (record.type === "base64" && isImageRef(record.data)) {
-          const resolved = await resolve(record.data);
-          if (!resolved) return { type: "base64", media_type: "image/gif", data: BLANK_GIF };
-          return "url" in resolved
-            ? { type: "url", url: resolved.url }
-            : { ...record, data: resolved.base64 };
+          urlRefs.add(record.data);
+          return;
         }
+        for (const item of Object.values(record)) collect(item);
+      }
+    };
+    collect(json);
+    if (bareRefs.size === 0 && urlRefs.size === 0) return rebuilt(text);
+
+    const now = Date.now();
+    const resolvedUrlOrBase64 = new Map<string, { url: string } | { base64: string } | null>();
+    const resolvedBare = new Map<string, string | null>();
+    const base64Promises = new Map<string, Promise<string | null>>();
+    const loadBase64 = (ref: string): Promise<string | null> => {
+      let pending = base64Promises.get(ref);
+      if (!pending) {
+        pending = this.bytesBase64(ref);
+        base64Promises.set(ref, pending);
+      }
+      return pending;
+    };
+
+    await Promise.all([
+      ...[...urlRefs].map(async (ref) => {
+        const url = await this.signedUrl(ref, now);
+        if (url) {
+          resolvedUrlOrBase64.set(ref, { url });
+          return;
+        }
+        const base64 = await loadBase64(ref);
+        resolvedUrlOrBase64.set(ref, base64 !== null ? { base64 } : null);
+      }),
+      ...[...bareRefs].map(async (ref) => {
+        resolvedBare.set(ref, await loadBase64(ref));
+      }),
+    ]);
+
+    let urls = 0;
+    let inlined = 0;
+    let missing = 0;
+    const apply = (value: unknown): unknown => {
+      if (typeof value === "string") {
+        const str = value;
+        if (isImageRef(value)) {
+          inlined += 1;
+          return resolvedBare.get(value) ?? BLANK_GIF;
+        }
+        if (!str.includes(IMAGE_REF_PREFIX)) return str;
+        const match = DATA_URL_REF.exec(str);
+        if (!match) return str;
+        const resolved = resolvedUrlOrBase64.get(match[2]!);
+        if (!resolved) {
+          missing += 1;
+          return `data:image/gif;base64,${BLANK_GIF}`;
+        }
+        if ("url" in resolved) {
+          urls += 1;
+          return resolved.url;
+        }
+        inlined += 1;
+        return `data:${match[1]};base64,${resolved.base64}`;
+      }
+      if (Array.isArray(value)) {
+        let changed = false;
+        const out = new Array<unknown>(value.length);
+        for (let i = 0; i < value.length; i += 1) {
+          const item = value[i];
+          const next = apply(item);
+          if (next !== item) changed = true;
+          out[i] = next;
+        }
+        return changed ? out : value;
+      }
+      if (value && typeof value === "object") {
+        const record = value as Record<string, unknown>;
+        if (record.type === "base64" && isImageRef(record.data)) {
+          const resolved = resolvedUrlOrBase64.get(record.data);
+          if (!resolved) {
+            missing += 1;
+            return { type: "base64", media_type: "image/gif", data: BLANK_GIF };
+          }
+          if ("url" in resolved) {
+            urls += 1;
+            return { type: "url", url: resolved.url };
+          }
+          inlined += 1;
+          return { ...record, data: resolved.base64 };
+        }
+        let changed = false;
         const out: Record<string, unknown> = {};
-        for (const [key, item] of Object.entries(record)) out[key] = await walk(item);
-        return out;
+        for (const [key, item] of Object.entries(record)) {
+          const next = apply(item);
+          if (next !== item) changed = true;
+          out[key] = next;
+        }
+        return changed ? out : value;
       }
       return value;
     };
-    const body = JSON.stringify(await walk(json));
+    const body = JSON.stringify(apply(json));
     if (inlined > 0 || missing > 0) {
       this.#log("conversation_image_request_fallback", { urls, inlined, missing });
     }

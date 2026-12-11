@@ -114,7 +114,6 @@ export const WEBSITES_PAGES: ProblemPage[] = [
     ],
     related: [
       "websites/connect-a-domain-to-your-website",
-      "photos-files/add-watermark-to-photos",
       "photos-files/resize-images-in-bulk",
     ],
     lastChecked: "2026-11-24",
@@ -172,11 +171,7 @@ export const WEBSITES_PAGES: ProblemPage[] = [
       "For your own design, embed a Google Form for RSVPs; answers collect in a Google Sheet.",
       "Make a QR code of the site's link for the save-the-dates.",
     ],
-    related: [
-      "weddings-events/count-wedding-rsvps",
-      "weddings-events/make-wedding-seating-chart",
-      "websites/connect-a-domain-to-your-website",
-    ],
+    related: ["websites/connect-a-domain-to-your-website", "websites/make-a-website-without-coding"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

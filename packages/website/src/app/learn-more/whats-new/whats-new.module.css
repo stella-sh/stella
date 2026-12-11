@@ -11,31 +11,29 @@
   padding: 0 var(--l-margin) clamp(110px, 16svh, 180px);
 }
 
-.log ol {
+.log > ol {
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid rgba(10, 10, 13, 0.12);
 }
 
-.entry {
+/* One day: its date on the left (sticky while its releases scroll by), the day's releases on the right. */
+.day {
   display: grid;
   grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
   gap: clamp(24px, 5vw, 100px);
   padding: clamp(36px, 6svh, 64px) 0;
   border-bottom: 1px solid rgba(10, 10, 13, 0.12);
+  scroll-margin-top: 72px;
 }
 
-.meta {
+/* Two classes: the landing's `:where(h1..h6) { font-weight: inherit }` beats a single class. */
+.log .dayTitle {
   position: sticky;
   top: 96px;
   align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.release {
+  margin: 0;
   font-size: clamp(28px, 3vw, 52px);
   font-weight: 800;
   line-height: 0.95;
@@ -43,20 +41,114 @@
   color: #0a0a0d;
 }
 
-.date {
+.releases {
+  display: grid;
+  gap: clamp(30px, 4svh, 44px);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Each demo's frame turns square where its scene lays out the narrow window (page.tsx). */
+  container-type: inline-size;
+}
+
+.entry {
+  min-width: 0;
+  scroll-margin-top: 96px;
+}
+
+/* A short, light hairline between a day's releases: they read apart without a full-width rule. */
+.entry + .entry::before {
+  content: "";
+  display: block;
+  width: 72px;
+  height: 1px;
+  margin-bottom: clamp(30px, 4svh, 44px);
+  background: rgba(10, 10, 13, 0.16);
+}
+
+.entryHead {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+
+.entry .release {
+  margin: 0;
+  font-size: clamp(22px, 1.9vw, 30px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  color: #0a0a0d;
+  text-wrap: balance;
+}
+
+.time {
   font-family: var(--l-sans);
   font-size: 15px;
   font-weight: 500;
   letter-spacing: -0.01em;
-  color: rgba(10, 10, 13, 0.55);
+  color: rgba(10, 10, 13, 0.5);
 }
 
-.tags {
-  color: rgba(10, 10, 13, 0.4);
+/* A release demo (public/whats-new/demos): a product shot of the real app, playing while on screen.
+   Its first frame (a poster) sits under the page until the page paints that same frame over it. */
+.demo {
+  position: relative;
+  margin: 0 0 clamp(28px, 4svh, 40px);
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1c1c1e;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.09), 0 50px 120px -30px rgba(10, 20, 60, 0.55);
 }
 
-.body {
-  min-width: 0;
+.demo iframe {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+
+/* Only the poster this frame shows is displayed, so only it loads (they're lazy). The square,
+   narrow-window ones are switched in per scene (page.tsx). */
+.poster {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: center / cover no-repeat;
+  user-select: none;
+}
+
+.wide.full {
+  display: block;
+}
+
+.phone {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wide.full {
+    display: none;
+  }
+
+  .wide.reduce {
+    display: block;
+  }
+}
+
+@media (max-width: 600px) {
+  .demo {
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.09), 0 30px 70px -24px rgba(10, 20, 60, 0.5);
+  }
 }
 
 .highlights,
@@ -197,14 +289,13 @@
 }
 
 @media (max-width: 860px) {
-  .entry {
+  .day {
     grid-template-columns: 1fr;
-    gap: 18px;
+    gap: 28px;
   }
 
-  .meta {
+  .log .dayTitle {
     position: static;
-    gap: 8px;
   }
 }
 

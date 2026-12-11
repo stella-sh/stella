@@ -24,6 +24,9 @@ import { AssistantMarkdownTable } from "./AssistantMarkdownTable";
 import { SideScroller } from "./SideScroller";
 import { Text } from "./Text";
 import { useT } from "../i18n";
+import { Image } from "expo-image";
+import { EMOTE_SHORTCODE_RE, emoteImageUrl, plainEmoteText, type EmoteLookup } from "@stella/contracts/emotes";
+import { useEmoteLookup } from "../lib/emotes";
 
 const BASE_FONT_SIZE = 17;
 
@@ -137,6 +140,39 @@ function buildNodeStyles(colors: Colors): NodeStyleOverrides {
 
 const containsImage = (node: MarkdownNode): boolean => node.type === "image" || Boolean(node.children?.some(containsImage));
 
+const EMOTE_HEIGHT = Math.round(BASE_FONT_SIZE * 1.2);
+
+const hasShownEmote = (text: string, lookup: EmoteLookup): boolean =>
+  lookup.shown.size > 0 && text.includes(":") && [...text.matchAll(EMOTE_SHORTCODE_RE)].some((m) => lookup.shown.has(m[1]!));
+
+/** A paragraph with a picture (an image, or an emote drawn inline) renders as React Native text rather than the native selectable run. */
+const drawsPicture = (node: MarkdownNode, lookup: EmoteLookup): boolean => containsImage(node) || hasShownEmote(getTextContent(node), lookup);
+
+/** Text with its `:name:` emotes drawn one line tall in place, animated ones playing. */
+function EmoteText({ text, lookup }: { text: string; lookup: EmoteLookup }) {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(EMOTE_SHORTCODE_RE)) {
+    const emote = lookup.shown.get(m[1]!);
+    if (!emote) continue;
+    if (m.index! > at) parts.push(text.slice(at, m.index));
+    parts.push(
+      <Image
+        key={m.index}
+        source={{ uri: emoteImageUrl(emote) }}
+        style={{ height: EMOTE_HEIGHT, width: Math.round((EMOTE_HEIGHT * emote.w) / emote.h) }}
+        contentFit="contain"
+        cachePolicy="disk"
+        autoplay
+        accessibilityLabel={emote.name}
+      />,
+    );
+    at = m.index! + m[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return <Text>{parts}</Text>;
+}
+
 const PARSER_OPTIONS = { gfm: true, math: false, html: false } as const;
 const codeStyles = StyleSheet.create({
   content: { paddingHorizontal: 12 },
@@ -181,6 +217,8 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
   const theme = useMemo(() => buildTheme(colors), [colors]);
   const nodeStyles = useMemo(() => buildNodeStyles(colors), [colors]);
   const t = useT();
+  const emoteLookup = useEmoteLookup();
+  const source = useMemo(() => plainEmoteText(text, emoteLookup), [text, emoteLookup]);
 
   const onLinkPress = useCallback(
     (url: string): boolean => {
@@ -227,7 +265,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
                 } else inline.push(child);
               }
               flush();
-              const body = groups.map((group, groupIndex) => group.type === "paragraph" && !containsImage(group)
+              const body = groups.map((group, groupIndex) => group.type === "paragraph" && !drawsPicture(group, emoteLookup)
                 ? <SelectableMarkdownText onAskStella={onAskStella} key={groupIndex} node={group} colors={colors} onLinkPress={onLinkPress} />
                 : <Renderer key={groupIndex} node={group} depth={1} inListItem />);
               return item.type === "task_list_item"
@@ -236,12 +274,12 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             })}
           </List>
         ),
-        paragraph: ({ node }: CustomRendererProps) => containsImage(node) ? undefined : (
+        paragraph: ({ node }: CustomRendererProps) => drawsPicture(node, emoteLookup) ? undefined : (
           <View style={{ marginBottom: 10 }}>
             <SelectableMarkdownText onAskStella={onAskStella} node={node} colors={colors} onLinkPress={onLinkPress} />
           </View>
         ),
-        heading: ({ node, level }: CustomRendererProps) => (
+        heading: ({ node, level }: CustomRendererProps) => drawsPicture(node, emoteLookup) ? undefined : (
           <View style={{ marginTop: 12, marginBottom: 6 }}>
             <SelectableMarkdownText onAskStella={onAskStella} node={node} colors={colors} onLinkPress={onLinkPress}
               textStyle={{ fontFamily: fonts.sans.semiBold, color: colors.textStrong, fontSize: [22, 20, 18, 17, 15, 14][(level ?? 1) - 1] }} />
@@ -258,6 +296,11 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             ))}
           </List>
         ),
+      } : {}),
+      ...(emoteLookup.shown.size > 0 ? {
+        text: ({ node }: CustomRendererProps) => hasShownEmote(node.content ?? "", emoteLookup)
+          ? <EmoteText text={node.content ?? ""} lookup={emoteLookup} />
+          : undefined,
       } : {}),
       code_block: ({ node }: CustomRendererProps) => (
         <View style={nodeStyles.code_block}>
@@ -285,7 +328,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
         />
       ),
     }),
-    [colors, selectable, nodeStyles, onLinkPress, onAskStella, listItemFooter],
+    [colors, selectable, nodeStyles, onLinkPress, onAskStella, listItemFooter, emoteLookup],
   );
 
   const content: ReactNode = (
@@ -299,7 +342,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
       selectable={selectable}
       {...(embeddedImages ? { imageOptions: EMBEDDED_IMAGE_OPTIONS } : {})}
     >
-      {text}
+      {source}
     </Markdown>
   );
 

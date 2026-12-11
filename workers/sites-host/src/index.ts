@@ -15,7 +15,7 @@ a { color: #0a58ca; }
 <main>
 <h1>stellasites.app</h1>
 <p>Sites on this domain are published by people using <a href="https://stella.sh/">Stella</a>, an AI assistant made by FromYou, LLC. Each site lives on its own subdomain and is created by its workspace, not by FromYou.</p>
-<p>To report phishing, malware or other abuse on a stellasites.app site, email <a href="mailto:contact@fromyou.ai?subject=Abuse%20report%20for%20stellasites.app">contact@fromyou.ai</a> with the full link. We review reports and take sites down.</p>
+<p>To report phishing, malware or other abuse on a stellasites.app site, email <a href="mailto:contact@stella.sh?subject=Abuse%20report%20for%20stellasites.app">contact@stella.sh</a> with the full link. We review reports and take sites down.</p>
 </main>
 </body>
 </html>

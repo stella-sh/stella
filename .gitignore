@@ -12,6 +12,14 @@ docs/
 !.codex/config.toml
 DEV-CONTEXT.md
 
+# git's copies of a file's three sides while a merge driver runs (deleted when it ends; left if git is killed
+# mid-merge). Never anyone's work, so they never read as changes made outside Stella. The app and the launchers
+# also put this line in .git/info/exclude, for checkouts on a version from before it was here.
+/.merge_file_??????
+
+# Tool caches at the repo root (CI keeps Bun's package cache in .cache/bun-install).
+/.cache/
+
 /state/logs/
 **/state/logs/
 
@@ -30,9 +38,9 @@ DEV-CONTEXT.md
 /packages/desktop/.low-resource-build-cache.json
 /packages/desktop/.dev-electron-bundle-fingerprint.json
 /packages/desktop/.electron-dev-app.pid
-/packages/desktop/dist-electron/
-# Its new name on the branch that removes Electron; ignored ahead of it so undoing that update leaves no untracked folder.
 /packages/desktop/dist/
+# The old name of packages/desktop/dist, until tidy-packages removes it.
+/packages/desktop/dist-electron/
 /packages/desktop/release/
 /packages/desktop/resources/bun/current/
 /packages/desktop/resources/git/current/
@@ -79,6 +87,7 @@ DEV-CONTEXT.md
 /.stella-desktop-download.tar.zst
 /.stella-native-helpers-download.tar.zst
 /.stella-native-helpers-extract-*/
+/.stella-native-helpers-files-*/
 /claude-code-resolved-models.json
 /launch.sh
 /stella-install.json

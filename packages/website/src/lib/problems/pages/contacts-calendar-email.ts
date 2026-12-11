@@ -40,50 +40,7 @@ export const CONTACTS_CALENDAR_EMAIL_PAGES: ProblemPage[] = [
       "At contacts.google.com, click Import and choose the CSV.",
       "Select the imported contacts, click Export and choose vCard. Open the .vcf on your phone.",
     ],
-    related: [
-      "contacts-calendar-email/convert-vcf-to-excel",
-      "contacts-calendar-email/merge-duplicate-contacts",
-      "pdf-excel/combine-excel-files-into-one-sheet",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-vcf-to-excel",
-    niche: "contacts-calendar-email",
-    searchPhrases: ["vcf to excel", "convert vcf to excel", "vcf to csv", "vcard to csv", "how to open vcf file in excel"],
-    title: "Convert a VCF to Excel: one row per contact, names readable",
-    description:
-      "Convert a VCF contacts file to Excel with one row per person, readable names, and every phone number and email in its own column. Stella (stella.sh) does it.",
-    h1: "Convert a VCF contacts file to Excel",
-    short: "Convert VCF to Excel",
-    lede: "See your phone's contacts in a spreadsheet, one row per person",
-    answer:
-      "Give Stella (stella.sh) the VCF your phone exported. It makes an Excel sheet with one row per person, names readable, each phone number and email in its own column.",
-    gets: ["One row per person, sorted by last name", "A column for each kind of number", "Scrambled accents fixed"],
-    prompt:
-      "My old phone exported my contacts as a .vcf file in my Downloads. Put them in an Excel spreadsheet, one row per person, with name, phone numbers and email.",
-    demo: {
-      ack: "Sure. Opening your contacts file.",
-      task: "Contacts into Excel",
-      rows: ["Reading 85 contacts", "Fixing 11 scrambled names", "Leaving the photos out"],
-      reply:
-        "**Contacts.xlsx** is in Downloads, 85 people sorted by last name, with mobile, home and work numbers in their own columns.",
-      files: ["Contacts.xlsx"],
-    },
-    faq: [
-      ["How do I open a VCF file in Excel?", "Opened directly, Excel shows one line per detail, not per person. Convert it first, through Google Contacts or Stella."],
-    ],
-    byHand: [
-      "At contacts.google.com, click Import and choose the .vcf.",
-      "Select the imported contacts, click Export and choose Google CSV.",
-      "In Excel, use Data, From Text/CSV to open it, then delete the columns you don't need.",
-    ],
-    related: [
-      "contacts-calendar-email/convert-csv-to-vcf",
-      "contacts-calendar-email/merge-duplicate-contacts",
-      "contacts-calendar-email/convert-ics-to-excel",
-    ],
+    related: ["contacts-calendar-email/merge-duplicate-contacts", "contacts-calendar-email/convert-ics-to-excel"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -124,11 +81,7 @@ export const CONTACTS_CALENDAR_EMAIL_PAGES: ProblemPage[] = [
       "Google: click Merge & fix and review each suggestion. Mac Contacts: Card, Look for Duplicates.",
       "Search a few surnames and numbers you know were on both lists to catch leftovers.",
     ],
-    related: [
-      "contacts-calendar-email/convert-vcf-to-excel",
-      "contacts-calendar-email/convert-csv-to-vcf",
-      "pdf-excel/compare-two-excel-files",
-    ],
+    related: ["contacts-calendar-email/convert-csv-to-vcf", "contacts-calendar-email/convert-ics-to-excel"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -174,103 +127,7 @@ export const CONTACTS_CALENDAR_EMAIL_PAGES: ProblemPage[] = [
       "Then File, Open & Export, Import/Export, Export to a file, Comma Separated Values, and pick a date range.",
       "Open the CSV in Excel. Google Calendar and Apple Calendar can't export to a spreadsheet.",
     ],
-    related: [
-      "contacts-calendar-email/convert-vcf-to-excel",
-      "contacts-calendar-email/convert-eml-to-pdf",
-      "pdf-excel/combine-excel-files-into-one-sheet",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-eml-to-pdf",
-    niche: "contacts-calendar-email",
-    searchPhrases: ["eml to pdf", "convert eml to pdf", "how to open eml file", "save emails as one pdf", "mbox to pdf"],
-    title: "Convert EML to PDF: one person's emails in one PDF, by date",
-    description:
-      "Convert EML files to one PDF, oldest first: every email from one sender, with dates and photos in place. Stella (stella.sh) picks them out of your saved emails.",
-    h1: "Convert EML files to one PDF, oldest first",
-    short: "Convert EML to PDF",
-    lede: "One person's emails in a single PDF, oldest first",
-    answer:
-      "Tell Stella (stella.sh) whose emails you need and where they're saved. It picks out every email from that person and makes one PDF, oldest first, with dates, full text and attached photos.",
-    gets: [
-      "One PDF of everything they sent",
-      "Oldest first, with a contents page",
-      "Photos after the email they came with",
-    ],
-    prompt:
-      "For a deposit dispute I need every email my landlord Gareth Pemberton sent me in one PDF, oldest first. They're saved in the Flat emails folder in Documents.",
-    demo: {
-      ack: "Sure. Finding Gareth's emails.",
-      task: "Landlord's emails as one PDF",
-      rows: ["Reading 36 saved emails", "Picking out 11 from Gareth"],
-      reply:
-        "Done. All 11 of Gareth's emails, from both his addresses, are in one PDF, oldest first. One of them replies to an email that isn't in the folder.",
-    },
-    faq: [
-      ["How do I open an .eml file?", "Double-click it. It opens in Mail on a Mac and in Outlook or the Mail app on Windows."],
-    ],
-    byHand: [
-      "Open each .eml and note the sender and date.",
-      "Mac: File, Export as PDF. Windows: Print, Microsoft Print to PDF. Start each name with the date.",
-      "Combine them in date order, in Preview on a Mac or a free PDF tool on Windows.",
-    ],
-    related: [
-      "files-folders/find-files-containing-text",
-      "pdf-excel/redact-pdf",
-      "contacts-calendar-email/convert-ics-to-excel",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "open-mbox-file",
-    niche: "contacts-calendar-email",
-    searchPhrases: [
-      "how to open mbox file",
-      "mbox viewer",
-      "open mbox file google takeout",
-      "mbox to csv",
-      "extract attachments from mbox",
-      "thunderbird export emails",
-    ],
-    title: "Open an mbox file: every email listed, every attachment saved",
-    description:
-      "Open an mbox file from Google Takeout without a mail program: a list of every email and a folder of all the attachments. Stella (stella.sh) sorts it out.",
-    h1: "How to open an mbox file",
-    short: "Open an mbox file",
-    lede: "Read an old mailbox download and get every attachment out",
-    answer:
-      "An mbox holds a whole mailbox in one file, like the Gmail download from Google Takeout. Stella (stella.sh) opens it for you: a spreadsheet of every email and a folder with all the attachments.",
-    gets: [
-      "A list of every email: date, sender, subject",
-      "Every attachment saved in one folder",
-      "Two files with one name both kept",
-    ],
-    prompt:
-      "I downloaded my old email from Google and got a zip with an mbox file I can't open. List every email with date, sender and subject, and save all the attachments in one folder.",
-    demo: {
-      ack: "Sure. Opening your old mailbox.",
-      task: "Old Gmail, listed and unpacked",
-      rows: ["Finding the mbox in the zip", "Listing all 45 emails"],
-      reply:
-        "Done. Your email list and an Attachments folder are in a new **Old Gmail export** folder. The two different invoice.pdf files are both there.",
-      files: ["Old Gmail export"],
-    },
-    faq: [
-      ["What is an mbox file?", "One text file holding a whole mail folder, email after email. Google Takeout, Thunderbird and Apple Mail use it for exports."],
-    ],
-    byHand: [
-      "Unzip the Takeout download; Gmail is in Takeout/Mail as a .mbox file.",
-      "Mac: in Mail, File, Import Mailboxes, Files in mbox format.",
-      "Anywhere: install the free Thunderbird and its ImportExportTools NG add-on, then right-click Local Folders to import the mbox.",
-    ],
-    related: [
-      "contacts-calendar-email/convert-eml-to-pdf",
-      "chats-data-exports/read-facebook-messages-from-data-download",
-      "files-folders/find-files-containing-text",
-    ],
+    related: ["contacts-calendar-email/convert-csv-to-vcf", "contacts-calendar-email/merge-duplicate-contacts"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

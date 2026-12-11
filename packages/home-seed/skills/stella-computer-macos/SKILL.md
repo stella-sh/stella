@@ -21,7 +21,7 @@ if (state.screenshot) await codeRuntime.emitImage(state.screenshot.url);
 - Every state has an opaque `state_id`, an immutable `observation_id`, `is_diff` and, for a diff, `base_state_id`; a screenshot adds `visual_state_id`. A diff is valid only on top of the full state its `base_state_id` names; pass `disable_diff: true` when that base is unavailable or you need the complete tree.
 - `list_apps()` only when an app name doesn't resolve. When the app runs more than once or has several windows (two Chrome profiles, several simulators), pass `window_id` from `list_windows()`.
 - A hidden or minimized app, or one with no window on the current Space, fails observation saying so; `raise: true` unhides it and brings it on screen, so use it only when the task needs that app. An app with no windows at all (the Dock, a menu-bar app) returns its app-level elements.
-- Stella's own app and password or system-security apps are always refused. To look at Stella's UI, use the verify-stella skill's isolated instance.
+- Stella's own app and password or system-security apps are always refused. To look at a change you are making to Stella's UI, open the draft's live preview (the modify-stella skill).
 - Chromium/Electron apps can briefly expose a sparse tree. Don't add sleeps: `get_app_state` settles adaptively.
 
 ## Act

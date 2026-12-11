@@ -30,7 +30,22 @@ export const serveAgentMessageRequest = async (
       starter: false,
       wakers: response.value.wakers,
       ...(response.value.startedWork ? { startedWork: true as const } : {}),
+      ...(response.value.owedHelpers ? { owedHelpers: true as const } : {}),
     });
+  }
+  if (Array.isArray(body.admitted)) {
+    // A receipt for messages this attempt's model took in. The owner settles only ones it offered to this attempt.
+    const messageIds = body.admitted
+      .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 256)
+      .slice(0, 200);
+    if (!Number.isSafeInteger(turn.attemptGeneration)) return reply({ ok: false, error: "This turn has no attempt." });
+    const response = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "agentThreads.admitted",
+      args: { threadId: turn.threadId, attemptGeneration: turn.attemptGeneration, messageIds },
+      ownerGeneration: turn.ownerGeneration,
+    })) as RpcResponse<{ admitted: number }>;
+    if (!response.ok) return reply({ ok: false, error: response.error.message });
+    return reply({ ok: true, text: "", starter: false });
   }
   const to = typeof body.to === "string" ? body.to.trim() : "";
   const callId = typeof body.callId === "string" ? body.callId : "";

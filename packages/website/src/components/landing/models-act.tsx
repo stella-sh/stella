@@ -5,7 +5,7 @@ import { prefersReducedMotion } from "./motion";
 import f from "./models-act.module.css";
 
 const LEADS = [
-  { name: "Claude Code", logo: "/landing/logos/claude-code.svg", tile: "claude", glow: "rgba(217, 119, 87, 0.55)" },
+  { name: "Claude", logo: "/landing/logos/claude-code.svg", tile: "claude", glow: "rgba(217, 119, 87, 0.55)" },
   { name: "ChatGPT", logo: "/landing/logos/chatgpt.svg", tile: "chatgpt", glow: "rgba(255, 255, 255, 0.35)" },
   { name: "Gemini", logo: "/landing/logos/gemini-color.svg", tile: "gemini", glow: "rgba(120, 130, 240, 0.5)" },
 ];
@@ -50,7 +50,7 @@ export function ModelsAct() {
   return (
     <section ref={sectionRef} className={f.act} data-tone="dark" data-bg="#000000" aria-labelledby="models-title">
       <h2 id="models-title" className={f.title}>
-        Any <span>model.</span>
+        Your <span>plan.</span>
       </h2>
       <ul className={f.leads}>
         {LEADS.map((lead, i) => (

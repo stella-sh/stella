@@ -1,3 +1,4 @@
+import { stripStellaUsageLimitMark } from "@stella/contracts/stella-usage-limit";
 import { codeShownCalls } from "@stella/contracts/code-nested-tools";
 import { safeguardCardLabel } from "@stella/contracts/safeguard-block";
 import { SAFEGUARD_ENTRY_KIND, type SafeguardEntryData } from "../stella/safeguard.ts";
@@ -321,26 +322,35 @@ export async function localLogMirror(args: {
   const mirrorOnce = async () => {
     const state = await doc();
     let replyTo = state.replyTo;
-    let mirrored = state.mirrored ?? 0;
+    const initialMirrored = state.mirrored ?? 0;
+    const initialReplyTo = state.replyTo;
+    let mirrored = initialMirrored;
     let held = false;
+    // Track the most recent pi.user or assistant reply seen in this mirror pass so relayedReport
+    // avoids a separate SQLite commit/scan on every assistant reply.
+    let lastPreceding: { kind: "user"; ended: LocalLogWrite | undefined } | { kind: "reply" } | undefined;
     for (;;) {
       const page = await harness.commit(
         async (tx) =>
           (await tx.scanEntries({ conversationId: root.id, minEntryId: (mirrored + 1) as EntryId, order: "ascending" }, PAGE)).items,
         context,
       );
+      if (page.length === 0) break;
       for (const entry of page) {
         const message = entry.model?.[0];
         if (entry.kind === SAFEGUARD_ENTRY_KIND && !fromLog(entry)) {
           const choice = entry.data as SafeguardEntryData;
           const label = safeguardCardLabel(choice);
           if (choice.state === "removed") {
-            const clientMsgIds: string[] = [];
-            for (const target of choice.targets) {
-              const removed = (await harness.commit((tx) => tx.entry(target as EntryId), context))?.model?.[0];
-              const clientMsgId = removed?.role === "user" ? piJournalUserMessage(removed as PiUserMessage).clientMsgId : undefined;
-              if (clientMsgId) clientMsgIds.push(clientMsgId);
-            }
+            const clientMsgIds = await harness.commit(async (tx) => {
+              const ids: string[] = [];
+              for (const target of choice.targets) {
+                const removed = (await tx.entry(target as EntryId))?.model?.[0];
+                const clientMsgId = removed?.role === "user" ? piJournalUserMessage(removed as PiUserMessage).clientMsgId : undefined;
+                if (clientMsgId) ids.push(clientMsgId);
+              }
+              return ids;
+            }, context);
             await log.hide({ keys: choice.targets.map((target) => `${root.id}:${target}`), clientMsgIds });
           } else if (label) {
             await log.write({
@@ -382,6 +392,7 @@ export async function localLogMirror(args: {
               replyTo = row.id;
               if (clientMsgId) await recordMessageId(harness, root.id, clientMsgId, row.seq ?? NO_MESSAGE_ID, context);
             }
+            lastPreceding = { kind: "user", ended };
           } else if (entry.kind === "pi.assistant" && message.role === "assistant") {
             const split = splitMessageReplyRefs(message);
             const text = split.text.trim();
@@ -406,8 +417,14 @@ export async function localLogMirror(args: {
                 ...(calls.length > 0 ? { followedByToolCall: true } : {}),
                 ...(welcome ? { welcome } : {}),
               });
-              const relayed = await relayedReport(entry.id);
+              const relayed =
+                lastPreceding !== undefined
+                  ? lastPreceding.kind === "user"
+                    ? lastPreceding.ended
+                    : undefined
+                  : await relayedReport(entry.id);
               if (relayed) await log.write({ ...relayed, timestamp: Math.max(relayed.timestamp, message.timestamp + 1) });
+              lastPreceding = { kind: "reply" };
             }
             for (const [index, call] of calls.entries()) {
               const description = (call.arguments as { description?: unknown } | undefined)?.description;
@@ -431,7 +448,7 @@ export async function localLogMirror(args: {
               await log.write({
                 key: `${key}:notice`,
                 role: "assistant",
-                text: terminal.notice,
+                text: stripStellaUsageLimitMark(terminal.notice),
                 timestamp: message.timestamp + calls.length + 1,
                 ...(replyTo ? { replyTo } : {}),
                 notice: true,
@@ -489,15 +506,21 @@ export async function localLogMirror(args: {
               });
             }
           }
+        } else if (entry.kind === "pi.user") {
+          lastPreceding = { kind: "user", ended: taskEnded(entry) };
+        } else if (isReply(entry)) {
+          lastPreceding = { kind: "reply" };
         }
         mirrored = entry.id;
       }
       const through = mirrored;
       const reply = replyTo;
-      await save((current) => {
-        current.mirrored = Math.max(current.mirrored ?? 0, through);
-        if (reply) current.replyTo = reply;
-      });
+      if (through > initialMirrored || reply !== initialReplyTo) {
+        await save((current) => {
+          current.mirrored = Math.max(current.mirrored ?? 0, through);
+          if (reply) current.replyTo = reply;
+        });
+      }
       if (held || page.length < PAGE) break;
     }
   };

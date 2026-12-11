@@ -20,21 +20,21 @@ import Animated, {
 import { Text } from "./Text";
 import { useRouter } from "expo-router";
 import { resolveThemeColors } from "@stella/theme";
-import { USER_ASK_URGENCY_NAMES } from "@stella/contracts/user-ask";
 import { GlassToggle } from "./glass";
 import { Icon } from "./Icon";
 import {
   SubscriptionSection,
   SubscriptionSummaryCard,
 } from "./SubscriptionSection";
+import { EngineAccountsSections } from "./EngineAccountsSettings";
 import { FeedbackSheet } from "./FeedbackSheet";
 import { Dot, Hairline, SectionLabel } from "./chat-settings/kit";
 import { AppearanceSubView } from "./settings/AppearanceSubView";
 import { SettingsScroll } from "./settings/SettingsScroll";
+import { useAskNotifications } from "../lib/ask-notifications";
 import { PanelPageHeader } from "./sidebar/PanelPageHeader";
 import { SIDEBAR_BRAND_ROW } from "./sidebar/SidebarPanel";
 import { drawerProgress } from "../lib/drawer";
-import { UserAskEscalationSection } from "./settings/UserAskEscalationSection";
 import { SavedLoginsSection } from "./settings/SavedLoginsSection";
 import { ServerSection } from "./settings/ServerSection";
 import { makeSettingsStyles } from "./settings/settings-styles";
@@ -69,8 +69,8 @@ import {
   useSavedValuesTrust,
 } from "../lib/saved-values-trust";
 import { useServerFeatures } from "../lib/server-features";
+import { useLiveVoicePlan } from "../lib/live-voice-plan";
 import { isSelfHostedLaunch, launchServer } from "../lib/server-registry";
-import { useUserAskEscalationPolicy } from "../lib/user-ask-policy";
 import { userFacingError } from "../lib/user-facing-error";
 import {
   getVoiceEnabled,
@@ -84,6 +84,7 @@ import { useT } from "../i18n";
 
 type AccountSubpage =
   | "subscription"
+  | "ai-plans"
   | "appearance"
   | "notifications"
   | "saved-logins"
@@ -143,6 +144,7 @@ export function SettingsContent({
   const scrollRef = useRef<ScrollView>(null);
   const session = authClient.useSession();
   const features = useServerFeatures();
+  const livePlanVoice = useLiveVoicePlan();
   const savedLoginsTrust = useSavedValuesTrust();
   const [subpage, setSubpage] = useState<AccountSubpage | null>(null);
   const [moved, setMoved] = useState(false);
@@ -169,9 +171,9 @@ export function SettingsContent({
   const userName = user?.name?.trim() ?? "";
 
   const isSignedIn = Boolean(user);
+  const askNotifications = useAskNotifications(isSignedIn, user?.id ?? null);
   const showFeedback = isSignedIn && !isSelfHostedLaunch;
   const showLoadingHeader = session.isPending && !user;
-  const escalation = useUserAskEscalationPolicy(isSignedIn, active);
 
   useEffect(() => {
     if (!active) {
@@ -349,13 +351,6 @@ export function SettingsContent({
     : null;
 
   const appearanceValue = t(`mobile.settings.appearance.${preference}`);
-  const notificationsValue =
-    isSignedIn && escalation.available
-      ? t(
-          `mobile.settings.userAsk.level.${USER_ASK_URGENCY_NAMES[escalation.policy.ceiling - 1]}`,
-        )
-      : undefined;
-
   const showSavedLogins = isSignedIn && savedLoginsTrust.standing !== "off";
   const savedLoginsAttention = savedValuesNeedsAnswer(savedLoginsTrust);
   const savedLoginsValue =
@@ -375,6 +370,8 @@ export function SettingsContent({
     const subpageTitle =
       subpage === "subscription"
         ? t("billing.mobile.sectionTitle")
+        : subpage === "ai-plans"
+          ? t("settings.tabs.ai")
         : subpage === "appearance"
           ? t("mobile.settings.appearanceSection")
           : subpage === "notifications"
@@ -412,6 +409,8 @@ export function SettingsContent({
 
           {subpage === "subscription" ? <SubscriptionSection embedded /> : null}
 
+          {subpage === "ai-plans" ? <EngineAccountsSections /> : null}
+
           {subpage === "appearance" ? (
             <AppearanceSubView styles={settingsStyles} />
           ) : null}
@@ -435,13 +434,20 @@ export function SettingsContent({
                   />
                 </View>
               ) : null}
-              <UserAskEscalationSection
-                enabled={isSignedIn}
-                active={active}
-                styles={settingsStyles}
-                embedded
-                view={escalation}
-              />
+              {isSignedIn && askNotifications.enabled !== null ? (
+                <View style={settingsStyles.row}>
+                  <View style={settingsStyles.rowCopy}>
+                    <Text style={settingsStyles.rowLabel}>
+                      {t("settings.askNotifications.title")}
+                    </Text>
+                  </View>
+                  <GlassToggle
+                    value={askNotifications.enabled}
+                    onValueChange={askNotifications.update}
+                    accessibilityLabel={t("settings.askNotifications.title")}
+                  />
+                </View>
+              ) : null}
             </>
           ) : null}
 
@@ -562,6 +568,23 @@ export function SettingsContent({
           </StartRise>
         ) : null}
 
+        {isSignedIn ? (
+          <StartRise i={riseIndex++} animated={inDrawer}>
+            <Hairline space={18} />
+            <View style={styles.navList}>
+              <AiryNavRow
+                testID="account-ai-plans-row"
+                label={t("settings.tabs.ai")}
+                trailing="Claude, ChatGPT"
+                accessibilityLabel={t("settings.tabs.ai")}
+                styles={styles}
+                colors={colors}
+                onPress={() => openSubpage("ai-plans")}
+              />
+            </View>
+          </StartRise>
+        ) : null}
+
         <StartRise i={riseIndex++} animated={inDrawer}>
           <Hairline space={20} />
           <SectionLabel>{t("settings.groups.app")}</SectionLabel>
@@ -590,19 +613,14 @@ export function SettingsContent({
               <AiryNavRow
                 testID="account-notifications-row"
                 label={t("mobile.settings.notificationsSection")}
-                trailing={notificationsValue}
-                accessibilityLabel={
-                  notificationsValue
-                    ? `${t("mobile.settings.notificationsSection")}, ${notificationsValue}`
-                    : t("mobile.settings.notificationsSection")
-                }
+                accessibilityLabel={t("mobile.settings.notificationsSection")}
                 styles={styles}
                 colors={colors}
                 onPress={() => openSubpage("notifications")}
               />
             ) : null}
 
-            {features.realtimeVoice ? (
+            {features.realtimeVoice && livePlanVoice ? (
               <View style={styles.toggleRow}>
                 <View style={settingsStyles.rowCopy}>
                   <Text

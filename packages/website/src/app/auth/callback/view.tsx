@@ -1,20 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { reportGoogleAdsSignup } from "@/components/google-ads-tag";
 import styles from "./view.module.css";
 
 export function AuthCallbackView() {
   const searchParams = useSearchParams();
   const isDone = searchParams.get("done") === "true";
-
-  useEffect(() => {
-    if (isDone) {
-      reportGoogleAdsSignup();
-    }
-  }, [isDone]);
 
   return (
     <main className={styles.page}>

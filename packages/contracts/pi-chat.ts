@@ -1,3 +1,4 @@
+import { modelUnavailableNotice } from "./gateway/model-unavailable.js";
 import type { InstallGuide } from "./install-source.js";
 import type { AgentStatus } from "./agent-status.js";
 import type { LocalAgentPause } from "./agent-pause.js";
@@ -8,6 +9,7 @@ import { drivePathFromSignedDriveUrl } from "./attachment-content-type.js";
 import { isSafeguardBlock, SAFEGUARD_TERMINAL_NOTICE, type SafeguardAction, type SafeguardNotice } from "./safeguard-block.js";
 import { stellaUsageLimitText } from "./stella-usage-limit.js";
 import { workingToolName } from "./working-status.js";
+import { pastedTextsInContext } from "./pasted-text.js";
 
 export type PiPartMarks = {
   hidden?: true;
@@ -109,7 +111,7 @@ export type PiChatEvent =
   | {
       type: "snapshot";
       entries: PiEntry[];
-      run?: { inputs: number[] };
+      run?: { inputs: number[]; first?: number };
       generation?: { attempt: number; message?: PiAssistantMessage; retry?: { at: number; error: string } };
       tools: PiToolSlot[];
       inbox: { id: number; mode: string }[];
@@ -119,7 +121,7 @@ export type PiChatEvent =
       records?: import("./conversation-protocol.js").JournalRecord[];
       frame?: Extract<import("./conversation-protocol.js").ServerFrame, { type: "tool" | "agents" | "hold" }>;
     }
-  | { type: "run_start"; inputs: number[] }
+  | { type: "run_start"; inputs: number[]; first?: number }
   | { type: "run_end"; inputs: number[] }
   | { type: "turn_start" }
   | { type: "turn_end" }
@@ -148,6 +150,12 @@ export type PiChatEvent =
       text: string;
       until?: number;
       paused?: import("./claude-usage-limit.js").UsageLimitSummary;
+      /**
+       * This computer's own engine just hit the limit (a new pause, not one
+       * shown again or held by the cloud or another computer): only this
+       * event counts the paused turn, once, on the computer that ran it.
+       */
+      here?: true;
     }
   | { type: "engine_status"; state: "usage-limit-end"; text: string; resumed: boolean }
   | { type: "engine_status"; state: "login-required"; text: string; email?: string; cause?: "keychain" }
@@ -158,7 +166,9 @@ export type PiChatEvent =
   | { type: "send_failed"; requestId: string; message: string }
   | { type: "send_moved"; requestId: string; userMessageId: string }
   /** Stella put this conversation on another model (switch_to); the app's model picker follows. */
-  | { type: "model_picked"; pick: string };
+  | { type: "model_picked"; pick: string }
+  /** Something about the chat's agents changed (a transcript, run state, task or the list itself): ask for them again. */
+  | { type: "agents_changed" };
 
 export type PiRemoteTurn = {
   turnId: string;
@@ -198,7 +208,8 @@ export type PiChatPlacedResult = {
 
 export type PiChatRequest =
   | { op: "submit"; conversationId: string; requestId: string; text: string; send?: PiChatSend }
-  | { op: "abort"; conversationId: string; dispatchIds?: string[] }
+  /** `localTurnId` stops only that turn of this computer's journal, and nothing once it has ended. */
+  | { op: "abort"; conversationId: string; dispatchIds?: string[]; localTurnId?: string }
   | { op: "watch"; conversationId: string }
   | { op: "unwatch"; conversationId: string }
   | { op: "older"; conversationId: string; beforeEntryId: number }
@@ -225,6 +236,11 @@ export type PiJournalRequest =
   | { op: "journal.head"; conversationId: string }
   | { op: "journal.range"; conversationId: string; fromSeq: number; toSeq: number; limit: number }
   | { op: "journal.cancel"; conversationId: string; turnId: string }
+  /**
+   * A device stopped a message it offered (`journal.turn`) without hearing back: one not taken yet
+   * never will be, one taken is stopped. Answers which (`P2pTurnWithdrawn`).
+   */
+  | { op: "journal.withdraw"; conversationId: string; clientMsgId: string }
   /** A device's stream of this chat opened (`on`) or closed: its journal's changes go out only while one is open. */
   | { op: "journal.watch"; conversationId: string; watcher: string; on: boolean }
   | {
@@ -290,6 +306,12 @@ export type PiChatState = {
   entries: PiEntry[];
   hasOlder: boolean;
   running: boolean;
+  /**
+   * The running run's first entry (pi `run.first`): its own replies come after it. One run can end and the next
+   * start in the same commit (a message that came in while the last reply was being written), so `running` stays
+   * true across them and a reply from the run that ended lands while the next one runs.
+   */
+  runFirst?: number;
   streaming?: PiAssistantMessage;
   tools: Record<string, { name: string; status: PiToolSlot["status"]; output?: string; activity?: string }>;
   requestIds: Record<number, string>;
@@ -376,6 +398,7 @@ const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
         ...state,
         entries: mergePiEntries(state.entries, event.entries),
         running: !idle,
+        runFirst: event.run?.first,
         ...(idle && event.inbox.length === 0 ? { queued: [] } : {}),
         ...(idle ? { compacting: false, engineStatus: undefined } : {}),
         ...(event.generation?.message ? { streaming: event.generation.message } : { streaming: undefined }),
@@ -384,9 +407,9 @@ const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
       };
     }
     case "run_start":
-      return { ...state, running: true, failure: undefined, tools: {} };
+      return { ...state, running: true, runFirst: event.first, failure: undefined, tools: {} };
     case "run_end":
-      return { ...state, running: false, streaming: undefined, retry: undefined, compacting: false, engineStatus: undefined };
+      return { ...state, running: false, runFirst: undefined, streaming: undefined, retry: undefined, compacting: false, engineStatus: undefined };
     case "message_start":
       return event.message.role === "assistant" ? { ...state, streaming: event.message } : state;
     case "message_update": {
@@ -491,30 +514,41 @@ export const piMessageText = (message: PiMessage | undefined): string => {
   return message.content.map((block) => (block.type === "text" ? block.text : "")).join("");
 };
 
+/** The answer stands as far as it got; the turn completed, but not the answer. */
+export const OUTPUT_LIMIT_NOTICE = "Stella's answer was cut off at the model's output limit.";
+
 export const piTerminalNotice = (message: {
   stopReason?: string;
   errorMessage?: string;
   rawStopReason?: string;
-}): { phase: "failed" | "canceled"; notice: string } | undefined =>
-  message.stopReason === "error"
-    ? {
-        phase: "failed",
-        notice:
-          (isSafeguardBlock(message) ? SAFEGUARD_TERMINAL_NOTICE : null) ??
-          stellaUsageLimitText(message.errorMessage) ??
-          (message.errorMessage?.trimStart().startsWith("[claude-code/not-installed]")
-            ? "Stella couldn't answer: Claude Code isn't installed on this computer."
-            : null) ??
-          (/^\s*\[(?:claude-code\/(?:login-required|keychain-unreachable)|local-model\/(?:unreachable|missing))\]/.test(message.errorMessage ?? "")
-            ? (message.errorMessage ?? "").replace(ENGINE_ERROR_MARK, "").trim()
-            : null) ??
-          `Stella couldn't answer: ${message.errorMessage?.replace(ENGINE_ERROR_MARK, "").trim() || "the model request failed."}`,
-      }
-    : message.stopReason === "aborted"
-      ? { phase: "canceled", notice: "Stopped." }
-      : undefined;
+}): { phase: "completed" | "failed" | "canceled"; notice: string } | undefined =>
+  message.stopReason === "length"
+    ? { phase: "completed", notice: OUTPUT_LIMIT_NOTICE }
+    : message.stopReason === "error"
+      ? {
+          phase: "failed",
+          notice:
+            (isSafeguardBlock(message) ? SAFEGUARD_TERMINAL_NOTICE : null) ??
+            (message.errorMessage?.trimStart().startsWith("[antigravity/usage-limit]")
+              ? `Stella couldn't answer: your Google account reached its Gemini usage limit (${message.errorMessage.replace(ENGINE_ERROR_MARK, "").trim().replace(/\.$/, "")}).`
+              : null) ??
+            stellaUsageLimitText(message.errorMessage) ??
+            modelUnavailableNotice(message.errorMessage) ??
+            (message.errorMessage?.trimStart().startsWith("[claude-code/not-installed]")
+              ? "Stella couldn't answer: Claude Code isn't installed on this computer."
+              : null) ??
+            (/^\s*\[(?:claude-code\/(?:login-required|keychain-unreachable)|antigravity\/login-required|local-model\/(?:unreachable|missing))\]/.test(message.errorMessage ?? "")
+              ? (message.errorMessage ?? "").replace(ENGINE_ERROR_MARK, "").trim()
+              : null) ??
+            `Stella couldn't answer: ${message.errorMessage?.replace(ENGINE_ERROR_MARK, "").replace(TRAILING_ENGINE_ERROR_MARK, "").trim() || "the model request failed."}`,
+        }
+      : message.stopReason === "aborted"
+        ? { phase: "canceled", notice: "Stopped." }
+        : undefined;
 
 const ENGINE_ERROR_MARK = /^\s*\[[a-z-]+\/[a-z-]+\]\s*/;
+// Where a turn ran, marked after the provider's own text (CHATGPT_PLAN_ERROR_MARK).
+const TRAILING_ENGINE_ERROR_MARK = /\s*\[[a-z-]+\/[a-z-]+\]\s*$/;
 const ENGINE_WORKING_TEXT = "Working";
 
 export const PI_REPORT_RE = /^\[(Agent completed|Task failed|Task canceled|Subagent paused)\]/;
@@ -604,6 +638,16 @@ export const piJournalUserMessage = (
   const providerAttachments = [
     ...new Set([...piProviderAttachmentPaths(message), ...drivePaths]),
   ];
+  const pastedTexts =
+    hidden || typeof message.content === "string"
+      ? []
+      : message.content.flatMap((part) =>
+          part.type === "text" && part.stella?.hidden ? pastedTextsInContext(part.text) : [],
+        );
+  const metadata = {
+    ...(display?.context ? { context: display.context } : {}),
+    ...(pastedTexts.length > 0 ? { pastedTexts } : {}),
+  };
   return {
     hidden,
     ...(clientMsgId ? { clientMsgId } : {}),
@@ -619,7 +663,7 @@ export const piJournalUserMessage = (
       ...(message.voiceSession ? { voiceSession: message.voiceSession } : {}),
       ...(files.length > 0 ? { attachments: files } : {}),
       ...(providerAttachments.length > 0 ? { providerContext: { attachments: providerAttachments } } : {}),
-      ...(display?.context ? { metadata: { context: display.context } } : {}),
+      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
       ...(agentReport ? { agentReport } : {}),
       ...(sentAfterEntry !== undefined ? { sentAfterEntry } : {}),
     },

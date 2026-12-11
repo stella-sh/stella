@@ -215,12 +215,13 @@ const modify = (db: OwnerDb, row: Row, add: string[], remove: string[]): void =>
   db.run("UPDATE email_fake_messages SET labels = ?, history_id = ? WHERE id = ?", JSON.stringify([...labels]), historyId, row.id);
 };
 
-const searchable = (row: Row): { labels: string[]; from: string; to: string; subject: string; text: string } => {
+const searchable = (row: Row): { labels: string[]; from: string; to: string; subject: string; text: string; messageId: string } => {
   const part = parsePart(row.raw);
+  const messageId = headerValue(part, "Message-ID").replace(/^<|>$/gu, "").toLowerCase();
   const from = headerValue(part, "From").toLowerCase();
   const to = `${headerValue(part, "To")} ${headerValue(part, "Cc")}`.toLowerCase();
   const subject = headerValue(part, "Subject").toLowerCase();
-  return { labels: labelsOf(row), from, to, subject, text: `${from} ${to} ${subject} ${plainOf(part).toLowerCase()}` };
+  return { labels: labelsOf(row), from, to, subject, messageId, text: `${from} ${to} ${subject} ${plainOf(part).toLowerCase()}` };
 };
 
 const matches = (row: Row, query: string, now: number): boolean => {
@@ -233,7 +234,8 @@ const matches = (row: Row, query: string, now: number): boolean => {
     const colon = /^(\w+):(.*)$/u.exec(body);
     const unquote = (value: string) => value.replace(/^["(]|[")]$/gu, "").toLowerCase();
     let result: boolean;
-    if (!colon) result = fields.text.includes(unquote(body));
+    if (body.startsWith("(") && body.endsWith(")")) result = matches(row, body.slice(1, -1), now);
+    else if (!colon) result = fields.text.includes(unquote(body));
     else {
       const [, key, rawValue] = colon;
       const value = unquote(rawValue!);
@@ -258,12 +260,22 @@ const matches = (row: Row, query: string, now: number): boolean => {
         case "subject":
           result = alternatives.some((entry) => fields.subject.includes(entry));
           break;
+        case "rfc822msgid":
+          result = fields.messageId === value.replace(/^<|>$/gu, "");
+          break;
         case "newer_than":
         case "older_than": {
           const amount = /^(\d+)([dhmy])$/u.exec(value);
           const unit = amount ? { h: 3_600_000, d: 86_400_000, m: 30 * 86_400_000, y: 365 * 86_400_000 }[amount[2] as "h"] : 0;
           const edge = now - (amount ? Number(amount[1]) * unit : 0);
           result = key === "newer_than" ? row.internal_date >= edge : row.internal_date < edge;
+          break;
+        }
+        case "after":
+        case "before": {
+          // Epoch seconds, or a date (2026/12/01).
+          const at = /^\d{9,}$/u.test(value) ? Number(value) * 1000 : Date.parse(value.replace(/\//gu, "-"));
+          result = Number.isFinite(at) && (key === "after" ? row.internal_date >= at : row.internal_date < at);
           break;
         }
         default:
@@ -311,27 +323,42 @@ export const fakeGmailFetcher = (db: OwnerDb, inbox: string, clock: () => number
     if (path === "/stop") return {};
     if (path === "/history") {
       const start = Number(parsed.searchParams.get("startHistoryId") ?? 0);
+      const max = Math.min(Number(parsed.searchParams.get("maxResults") ?? 100) || 100, 500);
+      const offset = Number(parsed.searchParams.get("pageToken") ?? 0);
+      if (!Number.isInteger(offset) || offset < 0) throw new GoogleApiError(400, "Invalid pageToken.");
       const rows = db.all<Row>(
         "SELECT * FROM email_fake_messages WHERE inbox = ? AND history_id > ? ORDER BY history_id",
         inbox,
         start,
       );
+      const page = rows.slice(offset, offset + max);
+      // Like Gmail's own records, these carry only ids: the message's labels have to be read separately.
       return {
         historyId: historyNow(),
-        history: rows.map((entry) => ({
+        history: page.map((entry) => ({
           id: String(entry.history_id),
-          messagesAdded: [{ message: { id: entry.id, threadId: entry.thread_id, labelIds: labelsOf(entry) } }],
+          messagesAdded: [{ message: { id: entry.id, threadId: entry.thread_id } }],
         })),
+        ...(offset + max < rows.length ? { nextPageToken: String(offset + max) } : {}),
       };
     }
     if (path === "/messages" && method === "GET") {
       const q = parsed.searchParams.get("q") ?? "";
+      // Test hook: a search naming `stellatest:unavailable-until-<epoch ms>` fails like a Gmail outage until then.
+      const outage = /stellatest:unavailable-until-(\d+)/u.exec(q);
+      if (outage && now < Number(outage[1])) throw new GoogleApiError(503, "The fake Gmail search is unavailable (test hook).");
       const max = Math.min(Number(parsed.searchParams.get("maxResults") ?? 100) || 100, 500);
-      const found = db
+      const offset = Number(parsed.searchParams.get("pageToken") ?? 0);
+      if (!Number.isInteger(offset) || offset < 0) throw new GoogleApiError(400, "Invalid pageToken.");
+      const all = db
         .all<Row>("SELECT * FROM email_fake_messages WHERE inbox = ? ORDER BY internal_date DESC", inbox)
-        .filter((entry) => matches(entry, q, now))
-        .slice(0, max);
-      return { messages: found.map((entry) => ({ id: entry.id, threadId: entry.thread_id })), resultSizeEstimate: found.length };
+        .filter((entry) => matches(entry, q, now));
+      const found = all.slice(offset, offset + max);
+      return {
+        messages: found.map((entry) => ({ id: entry.id, threadId: entry.thread_id })),
+        resultSizeEstimate: all.length,
+        ...(offset + max < all.length ? { nextPageToken: String(offset + max) } : {}),
+      };
     }
     if (path === "/messages/import" || (path === "/messages" && method === "POST")) {
       const body = bodyOf(init);
@@ -358,6 +385,12 @@ export const fakeGmailFetcher = (db: OwnerDb, inbox: string, clock: () => number
       const body = bodyOf(init);
       const target = row(match[1]!);
       modify(db, target, strings(body.addLabelIds), strings(body.removeLabelIds));
+      return messageJson(row(match[1]!), "minimal");
+    }
+    if ((match = /^\/messages\/([^/]+)\/(trash|untrash)$/u.exec(path)) && method === "POST") {
+      const target = row(match[1]!);
+      if (match[2] === "trash") modify(db, target, ["TRASH"], ["INBOX", "UNREAD"]);
+      else modify(db, target, [], ["TRASH"]);
       return messageJson(row(match[1]!), "minimal");
     }
     if ((match = /^\/messages\/([^/]+)\/attachments\/[^/]+$/u.exec(path))) return notFound("Attachment");
@@ -391,6 +424,22 @@ export const fakeGmailFetcher = (db: OwnerDb, inbox: string, clock: () => number
         draftId,
       );
       return { id: draftId, message: { id: draft.id, threadId: draft.thread_id, labelIds: labelsOf(draft) } };
+    }
+    if (path === "/drafts/send" && method === "POST") {
+      const id = String(bodyOf(init).id ?? "");
+      const draft = db.one<Row>("SELECT * FROM email_fake_messages WHERE inbox = ? AND draft_id = ?", inbox, id) ?? notFound("Draft");
+      db.run(
+        "UPDATE email_fake_messages SET labels = ?, draft_id = NULL, history_id = ? WHERE id = ?",
+        JSON.stringify(["SENT"]),
+        bumpHistory(db, inbox),
+        draft.id,
+      );
+      return { id: draft.id, threadId: draft.thread_id, labelIds: ["SENT"] };
+    }
+    if ((match = /^\/drafts\/([^/]+)$/u.exec(path)) && method === "GET") {
+      const id = decodeURIComponent(match[1]!);
+      const draft = db.one<Row>("SELECT * FROM email_fake_messages WHERE inbox = ? AND draft_id = ?", inbox, id) ?? notFound("Draft");
+      return { id, message: messageJson(draft, parsed.searchParams.get("format") ?? "full") };
     }
     if ((match = /^\/drafts\/([^/]+)$/u.exec(path)) && method === "DELETE") {
       const id = decodeURIComponent(match[1]!);

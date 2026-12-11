@@ -23,10 +23,10 @@ export function HowTitle({ text, id }: { text: string; id?: string }) {
   );
 }
 
-export function HeroCta({ guide }: { guide?: string } = {}) {
+export function HeroCta({ guide, desktopOnly = false }: { guide?: string; desktopOnly?: boolean } = {}) {
   return (
     <div className={`${o.cta} ${h.heroCta}`}>
-      <DownloadButton {...(guide ? { guide } : {})} />
+      <DownloadButton {...(guide ? { guide } : {})} desktopOnly={desktopOnly} />
       <span className={o.free}>{FREE_LINE}</span>
     </div>
   );
@@ -75,11 +75,15 @@ export function GuideCard({ page, level = 3 }: { page: ProblemPage; level?: 2 | 
   );
 }
 
-export function GuideGrid({ pages }: { pages: ProblemPage[] }) {
+/** `findable`: tag each card with its search text for the /how finder (how-finder.tsx). */
+export function GuideGrid({ pages, findable = false }: { pages: ProblemPage[]; findable?: boolean }) {
   return (
     <ul className={h.cards}>
       {pages.map((page) => (
-        <li key={problemPath(page)}>
+        <li
+          key={problemPath(page)}
+          {...(findable ? { "data-find": [page.h1, ...page.searchPhrases].join(" ").toLowerCase() } : {})}
+        >
           <GuideCard page={page} />
         </li>
       ))}

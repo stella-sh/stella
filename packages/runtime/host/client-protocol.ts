@@ -50,6 +50,7 @@ export const RUNTIME_HOST_CALLS = [
   "configure",
   "ensureWorkerStarted",
   "requestRuntimeRestart",
+  "applyRuntimeChanges",
   "listModels",
   "sendAgentInput",
   "piChat",

@@ -3,13 +3,23 @@
 // (the launcher's first stage; see packages/node-shared/integrations/app-hydration.ts): the
 // published tree's files plus what Stella's first start would otherwise build or install first.
 // That is the Rune host and UI boot bundles (packages/desktop-rune/.cache, HOST.md "Boot
-// bundles"), the runtime worker's bytecode build (packages/desktop/dist-electron/runtime-bytecode)
-// and the few packages the host loads before its bundle (React). It has no .git and no other
+// bundles"), the runtime worker's bytecode build (where the tree's own runtime-bytecode.ts puts
+// it) and the few packages the host loads before its bundle (React). It has no .git and no other
 // node_modules: the launcher checks the same commit out in place and installs the packages behind
 // the open window.
 //
 //   bun scripts/build-app-bundle.mjs --tree <app-source tree> --out <dir> --backend <url>
-//       [--commit <sha>] [--base-url <url>] [--unpinned]
+//       [--commit <sha>] [--engine-tree <git tree>] [--base-url <url>] [--unpinned]
+//
+// The builder may come from another checkout than the tree (publish-app-bundles.yml runs the
+// dispatch ref's scripts for either upstream branch), so everything that differs between source
+// lines is read from the tree itself: its install set (packages/desktop/scripts/lib/install-set.mjs)
+// and its runtime bytecode folder (packages/runtime/kernel/shared/runtime-bytecode.ts).
+//
+// The bundle names the stella-engine build launchers fetch with it, which must be the one built
+// from this tree's engine source, packages/desktop-rune/engine and ../p2p (its engine key,
+// scripts/lib/release-approval.mjs): --engine-tree passes that key when the tree has no .git
+// (publish-app-bundle.mjs does).
 //
 // Writes <out>/<commit>/app-<platform>.tar.gz and <out>/<commit>/app-bundle.json:
 //
@@ -20,12 +30,13 @@
 // to, so build each platform's bundle on that platform, with the Bun the launcher installs
 // (packages/desktop/launcher.json), for the backend its launchers use.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { RUNE_INSTALL_FILTER } from "../packages/desktop/scripts/lib/install-set.mjs";
+import { pathToFileURL } from "node:url";
+import { ENGINE_SOURCE_DIRS, engineKeyOf, enginePinProblems } from "./lib/release-approval.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback = "") => {
@@ -36,6 +47,9 @@ const log = (message) => console.log(`[app-bundle] ${message}`);
 const fail = (message) => {
   console.error(`[app-bundle] ${message}`);
   process.exit(1);
+};
+const abort = (message) => {
+  throw new Error(message);
 };
 
 const tree = path.resolve(option("tree") || fail("Pass --tree <app-source tree>."));
@@ -61,14 +75,36 @@ if (launcher.bun.version !== Bun.version) {
 if (!fs.existsSync(path.join(tree, "packages", "desktop-rune", "host", "main.tsx"))) {
   fail("This tree has no Rune host (packages/desktop-rune/host/main.tsx).");
 }
-// A launcher opens a bundle on Rune only where launcher.json pins a stella-engine build for the
-// platform (engine_available in the launchers); elsewhere it starts Electron, which needs the
-// packages first, so a bundle would not open faster. --unpinned is for local checks with
-// --engine-bin.
+// A launcher opens a bundle only where launcher.json pins a stella-engine build for the platform
+// (engine_available in the launchers); this source runs nowhere else. --unpinned is for local
+// checks with --engine-bin.
 const engineAsset = launcher.stellaEngine?.assets?.[platform];
 if (!(launcher.stellaEngine?.version && engineAsset?.url && engineAsset?.sha256) && !args.includes("--unpinned")) {
-  fail(`launcher.json pins no stella-engine build for ${platform}, so launchers start Electron there.`);
+  fail(`launcher.json pins no stella-engine build for ${platform}, so this source can't run there.`);
 }
+// The pinned engine is the one built from this tree's engine source.
+if (!args.includes("--unpinned")) {
+  const engineTree =
+    option("engine-tree") ||
+    (() => { try { return engineKeyOf(tree, commit); } catch { return null; } })() ||
+    fail(`Pass --engine-tree <engine key of ${ENGINE_SOURCE_DIRS.join(" + ")}> (scripts/engine-version.mjs --full): the tree has no git objects for it.`);
+  if (!/^[0-9a-f]{40}$/.test(engineTree)) fail(`--engine-tree takes a full git tree id, got ${engineTree}.`);
+  const problems = enginePinProblems(launcher, engineTree, { platforms: [platform] });
+  if (problems.length) fail(problems.join("\n"));
+}
+
+// What differs between source lines comes from the tree, not from this script's checkout.
+const treeModule = async (relative) => {
+  const file = path.join(tree, relative);
+  return fs.existsSync(file) ? import(pathToFileURL(file).href) : null;
+};
+const installSet = await treeModule("packages/desktop/scripts/lib/install-set.mjs");
+const installFilter = installSet?.installSetArgs?.(tree) ?? installSet?.RUNE_INSTALL_FILTER;
+if (!Array.isArray(installFilter)) fail("The tree's packages/desktop/scripts/lib/install-set.mjs names no install set.");
+const bytecodeModule = await treeModule("packages/runtime/kernel/shared/runtime-bytecode.ts");
+const BYTECODE_PARTS = bytecodeModule?.RUNTIME_BYTECODE_DIR_PARTS;
+if (!Array.isArray(BYTECODE_PARTS) || BYTECODE_PARTS.length < 2) fail("The tree's runtime-bytecode.ts names no bytecode folder.");
+const BYTECODE_REL = BYTECODE_PARTS.join("/");
 
 // The environment Stella runs with under a launcher: production UI, the launcher's backend, and
 // none of this shell's VITE_ values (the UI boot bundle's key holds them).
@@ -81,13 +117,68 @@ const appEnv = () => ({
 const run = (command, commandArgs, cwd, env = {}) => {
   const started = performance.now();
   const result = spawnSync(command, commandArgs, { cwd, stdio: "inherit", env: { ...appEnv(), ...env } });
-  if (result.status !== 0) fail(`${path.basename(command)} ${commandArgs.join(" ")} exited ${result.status}`);
+  if (result.status !== 0) abort(`${path.basename(command)} ${commandArgs.join(" ")} exited ${result.status}`);
   return seconds(started);
+};
+const runParallel = async (tasks) => {
+  const controller = new AbortController();
+  const children = new Set();
+  let firstError = null;
+  const stopSiblings = () => {
+    if (controller.signal.aborted) return;
+    controller.abort();
+    for (const child of children) {
+      try {
+        child.kill();
+      } catch {}
+    }
+  };
+  const settled = await Promise.allSettled(
+    tasks.map(
+      ([command, commandArgs, cwd, env = {}]) =>
+        new Promise((resolve, reject) => {
+          const started = performance.now();
+          const child = spawn(command, commandArgs, { cwd, stdio: "inherit", env: { ...appEnv(), ...env } });
+          children.add(child);
+          let done = false;
+          const finish = (error) => {
+            if (done) return;
+            done = true;
+            children.delete(child);
+            if (error) {
+              firstError ??= error;
+              stopSiblings();
+              reject(error);
+            } else {
+              resolve(seconds(started));
+            }
+          };
+          if (controller.signal.aborted) {
+            try {
+              child.kill();
+            } catch {}
+          }
+          child.once("error", (error) =>
+            finish(new Error(`${path.basename(command)} ${commandArgs.join(" ")} failed: ${error.message}`)),
+          );
+          child.once("close", (status, signal) => {
+            if (status !== 0) {
+              finish(new Error(`${path.basename(command)} ${commandArgs.join(" ")} exited ${status ?? signal}`));
+            } else {
+              finish(null);
+            }
+          });
+        }),
+    ),
+  );
+  if (firstError) throw firstError;
+  return settled.map((entry) => entry.value);
 };
 
 // The published files, without git, packages or build outputs.
 const SKIPPED = new Set([".git", "node_modules", ".cache"]);
-const OUTPUT_DIRS = ["packages/desktop/dist-electron"];
+// The bytecode's build-output folder (packages/desktop/dist-electron, or dist after Electron).
+const OUTPUT_DIRS = [BYTECODE_PARTS.slice(0, -1).join("/")];
 const treeFiles = [];
 const walk = (dir) => {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -103,11 +194,20 @@ walk(tree);
 treeFiles.sort();
 
 // Packages the host requires before its bundle (host/services/ui-mode.ts pinReactBuild) and the
-// bundles keep external; shipped as plain folders, which the install later replaces.
-const EARLY_PACKAGES = ["react", "react-reconciler", "scheduler"];
+// bundles keep external; shipped as plain folders, which the install later replaces. photon-node
+// (pure JS + WASM, no dependencies) is what host/platform/native-image.ts loads for any resize or
+// re-encode, which a first start does before hydration (the Windows tray icon): without it every
+// Windows first start from a bundle failed with "Cannot find module '@silvia-odwyer/photon-node'".
+const EARLY_PACKAGES = ["react", "react-reconciler", "scheduler", "@silvia-odwyer/photon-node"];
+// Bun 1.4.4 `bun install` keeps plain workspace directories instead of replacing them with .bun
+// symlinks, so keep every runtime JS entrypoint/variant (including development builds) and skip
+// only docs and type declarations.
+const EARLY_SKIP = /(?:^|\/)README\.md$|\.d\.ts$/;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-"));
 const app = path.join(work, "app");
+let archiveTmp = "";
+let failedMessage = "";
 try {
   log(`commit ${commit.slice(0, 12)}, ${treeFiles.length} files, ${platform}, backend ${backend}`);
   for (const relative of treeFiles) {
@@ -123,13 +223,13 @@ try {
       fs.cpSync(from, to, { verbatimSymlinks: true });
     }
   }
-  // The Rune install set (packages/desktop/scripts/lib/install-set.mjs): every boot bundle builds
-  // from what a Rune install has, nothing Electron's renderer or main process alone uses.
-  const installArgs = ["install", "--frozen-lockfile", "--ignore-scripts", ...RUNE_INSTALL_FILTER];
+  // The install set (packages/desktop/scripts/lib/install-set.mjs): every boot bundle builds from
+  // what an install has, nothing only the developer workspace has.
+  const installArgs = ["install", "--frozen-lockfile", "--ignore-scripts", ...installFilter];
   log(`installed packages in ${run(process.execPath, installArgs, app, { STELLA_SKIP_DESKTOP_POSTINSTALL: "1" })}s`);
   // Output folders made before any build.
   for (const dir of ["host", "ui"]) fs.mkdirSync(path.join(app, "packages", "desktop-rune", ".cache", dir), { recursive: true });
-  fs.mkdirSync(path.join(app, "packages", "desktop", "dist-electron", "runtime-bytecode"), { recursive: true });
+  fs.mkdirSync(path.join(app, ...BYTECODE_PARTS), { recursive: true });
 
   // Whole seconds on every file: a tar keeps them, and the boot bundles and the runtime
   // bytecode are checked against them.
@@ -139,19 +239,23 @@ try {
     if (!fs.lstatSync(file).isSymbolicLink()) fs.utimesSync(file, mtime, mtime);
   }
 
-  log(
-    `built the runtime bytecode in ${run(process.execPath, ["packages/runtime/scripts/build-worker-bytecode.mjs", "--force"], app, { STELLA_BUN_PATH: process.execPath })}s`,
-  );
-  log(`built the Rune boot bundles in ${run(process.execPath, ["packages/desktop-rune/scripts/build-boot-bundles.ts"], app)}s`);
+  // Runtime bytecode (packages/desktop/dist/runtime-bytecode) and Rune boot bundles
+  // (packages/desktop-rune/.cache/{host,ui}) have disjoint outputs, so build them together.
+  const [bytecodeSecs, bootSecs] = await runParallel([
+    // Bytecode only: an install builds the AOT worker for its own computer, in place.
+    [process.execPath, ["packages/runtime/scripts/build-worker-bytecode.mjs", "--force", "--no-aot"], app, { STELLA_BUN_PATH: process.execPath }],
+    [process.execPath, ["packages/desktop-rune/scripts/build-boot-bundles.ts"], app],
+  ]);
+  log(`built the runtime bytecode in ${bytecodeSecs}s and the Rune boot bundles in ${bootSecs}s`);
 
   // The bytecode is good for this Bun binary wherever it is installed.
-  const bytecodeDir = path.join(app, "packages", "desktop", "dist-electron", "runtime-bytecode");
+  const bytecodeDir = path.join(app, ...BYTECODE_PARTS);
   const currentFile = path.join(bytecodeDir, "current.json");
   const current = readJson(currentFile);
   const { computeRuntimeSourceStamp } = await import(
     path.join(app, "packages", "runtime", "kernel", "shared", "runtime-bytecode.ts")
   );
-  if (current.stamp !== computeRuntimeSourceStamp(app)) fail("The runtime bytecode does not match the tree it was built from.");
+  if (current.stamp !== computeRuntimeSourceStamp(app)) abort("The runtime bytecode does not match the tree it was built from.");
   current.portable = { bunSha256: sha256File(process.execPath) };
   fs.writeFileSync(currentFile, `${JSON.stringify(current, null, 2)}\n`);
 
@@ -173,7 +277,7 @@ try {
       ],
       { cwd: app, encoding: "utf8", env: { ...process.env, GIT_INDEX_FILE: indexFile } },
     );
-    if (refreshed.status !== 0) fail(`The git index does not match the bundle's files:\n${refreshed.stdout}${refreshed.stderr}`);
+    if (refreshed.status !== 0) abort(`The git index does not match the bundle's files:\n${refreshed.stdout}${refreshed.stderr}`);
     log("refreshed the git index against the bundle's files");
   }
 
@@ -183,14 +287,14 @@ try {
     if (!fs.existsSync(full)) return;
     if (fs.statSync(full).isDirectory()) {
       for (const name of fs.readdirSync(full)) collect(`${relative}/${name}`);
-    } else if (!path.basename(relative).startsWith(".held-")) {
+    } else if (!path.basename(relative).startsWith(".held-") && !relative.endsWith(".map.offline")) {
       outputs.push(relative);
     }
   };
   collect("packages/desktop-rune/.cache");
   for (const name of fs.readdirSync(bytecodeDir)) {
     if (name === "entry.js" || name === "current.json" || name === current.file || name === `${current.file}.jsc`) {
-      outputs.push(`packages/desktop/dist-electron/runtime-bytecode/${name}`);
+      outputs.push(`${BYTECODE_REL}/${name}`);
     }
   }
   // The build's lazy chunks (provider catalogues and SDKs, sucrase, ajv): a build whose
@@ -198,9 +302,9 @@ try {
   // sources, which a first start has no packages for yet.
   if (current.chunksDir !== undefined) {
     if (typeof current.chunksDir !== "string" || !/^chunks-[0-9a-f]+$/.test(current.chunksDir) || !fs.existsSync(path.join(bytecodeDir, current.chunksDir))) {
-      fail(`The runtime bytecode names chunks ${JSON.stringify(current.chunksDir)} that it didn't build.`);
+      abort(`The runtime bytecode names chunks ${JSON.stringify(current.chunksDir)} that it didn't build.`);
     }
-    collect(`packages/desktop/dist-electron/runtime-bytecode/${current.chunksDir}`);
+    collect(`${BYTECODE_REL}/${current.chunksDir}`);
   }
 
   // The early packages as plain folders in the Rune package's node_modules, where the host and
@@ -218,43 +322,77 @@ try {
         return false;
       }
     });
-    if (!from) fail(`${name} does not resolve from the Rune host.`);
+    if (!from) abort(`${name} does not resolve from the Rune host.`);
     const real = path.dirname(fs.realpathSync(Bun.resolveSync(`${name}/package.json`, from)));
     resolved.set(name, real);
     const to = path.join(staging, "packages", "desktop-rune", "node_modules", name);
-    fs.cpSync(real, to, { recursive: true, dereference: true });
+    fs.cpSync(real, to, {
+      recursive: true,
+      dereference: true,
+      filter: (src) => {
+        const rel = toPosix(path.relative(real, src));
+        return !rel || !EARLY_SKIP.test(rel);
+      },
+    });
     for (const file of fs.readdirSync(to, { recursive: true })) {
       if (fs.statSync(path.join(to, file)).isFile()) early.push(toPosix(path.join("packages", "desktop-rune", "node_modules", name, file)));
     }
   }
 
+  // Builds and index refresh are finished: swap the Rune workspace's node_modules links for the
+  // staged early packages so one tar stream packs everything directly into gzip without writing an
+  // uncompressed intermediate archive (~110+ MB peak temp disk).
+  const runeModules = path.join(app, "packages", "desktop-rune", "node_modules");
+  fs.rmSync(runeModules, { recursive: true, force: true });
+  fs.renameSync(path.join(staging, "packages", "desktop-rune", "node_modules"), runeModules);
+
   const outDir = path.join(outRoot, commit);
   fs.mkdirSync(outDir, { recursive: true });
   const listFile = path.join(work, "files.txt");
-  const earlyList = path.join(work, "early.txt");
-  fs.writeFileSync(listFile, `${[...treeFiles, ...outputs.sort()].join("\n")}\n`);
-  fs.writeFileSync(earlyList, `${early.sort().join("\n")}\n`);
+  fs.writeFileSync(listFile, `${[...treeFiles, ...outputs.sort(), ...early.sort()].join("\n")}\n`);
   const file = `app-${platform}.tar.gz`;
   const archive = path.join(outDir, file);
+  archiveTmp = path.join(outDir, `.${file}.${process.pid}.tmp`);
   const started = performance.now();
-  // One list per tar call: bsdtar (macOS, Windows) reads only the last -T of a command line, so
-  // the early packages are appended to an uncompressed tar and the whole is gzipped after.
   // COPYFILE_DISABLE keeps macOS's tar from adding AppleDouble (._*) files.
-  const plain = path.join(work, "app.tar");
   const tarEnv = { ...process.env, COPYFILE_DISABLE: "1" };
   // Windows packs with its own bsdtar: the GNU tar Git Bash puts first on PATH reads "C:\…" as a
   // remote host.
   const tarBin = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
-  for (const [mode, dir, list] of [
-    ["-cf", app, listFile],
-    ["-rf", staging, earlyList],
-  ]) {
-    const tar = spawnSync(tarBin, [mode, plain, "-C", dir, "-T", list], { stdio: "inherit", env: tarEnv });
-    if (tar.status !== 0) fail(`tar ${mode} exited ${tar.status}`);
-  }
   const { pipeline } = await import("node:stream/promises");
   const zlib = await import("node:zlib");
-  await pipeline(fs.createReadStream(plain), zlib.createGzip({ level: 6 }), fs.createWriteStream(archive));
+  const tarProc = spawn(tarBin, ["-cf", "-", "-C", app, "-T", listFile], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: tarEnv,
+  });
+  const tarDone = new Promise((resolve) => {
+    let settled = false;
+    const finish = (outcome) => {
+      if (settled) return;
+      settled = true;
+      resolve(outcome);
+    };
+    tarProc.once("error", (error) => {
+      tarProc.stdout?.destroy(error);
+      finish({ code: null, signal: null, error });
+    });
+    tarProc.once("close", (code, signal) => finish({ code, signal, error: null }));
+  });
+  const pipeErr = await pipeline(tarProc.stdout, zlib.createGzip({ level: 9 }), fs.createWriteStream(archiveTmp)).then(
+    () => null,
+    (error) => {
+      try {
+        tarProc.kill();
+      } catch {}
+      return error;
+    },
+  );
+  const tarExit = await tarDone;
+  if (tarExit.error) abort(`tar -cf failed: ${tarExit.error.message}`);
+  if (tarExit.code !== 0) abort(`tar -cf exited ${tarExit.code ?? tarExit.signal}`);
+  if (pipeErr) abort(`compressing ${file} failed: ${pipeErr instanceof Error ? pipeErr.message : String(pipeErr)}`);
+  fs.renameSync(archiveTmp, archive);
+  archiveTmp = "";
   const bytes = fs.statSync(archive).size;
   const count = treeFiles.length + outputs.length + early.length;
   const manifestFile = path.join(outDir, "app-bundle.json");
@@ -272,6 +410,10 @@ try {
   fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
   log(`${file}: ${(bytes / 1e6).toFixed(1)} MB, ${count} files, packed in ${seconds(started)}s`);
   log(`wrote ${manifestFile}`);
+} catch (error) {
+  failedMessage = error instanceof Error ? error.message : String(error);
 } finally {
+  if (archiveTmp) fs.rmSync(archiveTmp, { force: true });
   fs.rmSync(work, { recursive: true, force: true });
 }
+if (failedMessage) fail(failedMessage);

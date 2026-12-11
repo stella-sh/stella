@@ -26,7 +26,6 @@ import { RpcError } from "../errors.js";
 import { ownerKekFor, ownerKeks, type OwnerKekTag } from "../../secret-rotation.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
-import { resetExecutionForProvider } from "./engines.js";
 
 export const PROVIDERS_MIGRATION = {
   id: "providers.1-init",
@@ -403,7 +402,6 @@ const removeCredential = (ctx: OwnerContext, args: ProviderCalls["providers.remo
       flows.delete(key);
     }
   }
-  resetExecutionForProvider(ctx, provider);
   return null;
 };
 

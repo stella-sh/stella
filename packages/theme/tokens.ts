@@ -111,11 +111,25 @@ function bubbleGate(l: number): number {
   return Math.max(0, Math.min(1, (l - 0.65) * 10000));
 }
 
+const DERIVE_CACHE_MAX = 64;
+const deriveCache = new Map<string, Readonly<ThemeTokens>>();
+
+function deriveCacheKey(colors: ThemeColors, isDark: boolean, flat: boolean): string {
+  return `${isDark ? 1 : 0}|${flat ? 1 : 0}|${colors.background}|${colors.backgroundStrong}|${colors.foreground}|${colors.card}|${colors.cardForeground}|${colors.primary}|${colors.primaryForeground}|${colors.muted}|${colors.mutedForeground}|${colors.accent}|${colors.accentForeground}|${colors.error}|${colors.border}|${colors.interactive}|${colors.success}|${colors.warning}|${colors.info}`;
+}
+
 export function deriveTokens(
   colors: ThemeColors,
   isDark: boolean,
   { flat }: DeriveTokensOptions,
 ): ThemeTokens {
+  const key = deriveCacheKey(colors, isDark, flat);
+  const hit = deriveCache.get(key);
+  if (hit) {
+    deriveCache.delete(key);
+    deriveCache.set(key, hit);
+    return hit as ThemeTokens;
+  }
   const r = isDark ? RATIOS.dark : RATIOS.light;
   const { background: bg, foreground: fg, card, border, primary } = colors;
 
@@ -152,7 +166,7 @@ export function deriveTokens(
     }),
   );
 
-  return {
+  const result: Readonly<ThemeTokens> = Object.freeze({
     background: bg,
     backgroundStrong: colors.backgroundStrong,
     foreground: fg,
@@ -207,5 +221,12 @@ export function deriveTokens(
     chatAssistantBubbleFillTop: flat ? colors.muted : panelSurfaceBgTop,
     chatAssistantBubbleFillBottom: flat ? colors.muted : panelSurfaceBgBottom,
     chatAssistantBubbleText: fg,
-  };
+  });
+
+  if (deriveCache.size >= DERIVE_CACHE_MAX) {
+    const oldest = deriveCache.keys().next().value;
+    if (oldest !== undefined) deriveCache.delete(oldest);
+  }
+  deriveCache.set(key, result);
+  return result as ThemeTokens;
 }

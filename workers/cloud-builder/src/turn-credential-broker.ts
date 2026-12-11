@@ -1,11 +1,13 @@
 import { CLOUD_AGENT_MOVE_PATH } from "@stella/executor-cloud/cloud-agent-move-protocol";
 import { CLOUD_AGENT_MESSAGE_PATH } from "@stella/executor-cloud/cloud-agent-message-protocol";
 import { CLOUD_VIEW_PATH } from "@stella/executor-cloud/cloud-view-protocol";
+import { CLOUD_DRIVE_CALL_PATH } from "@stella/executor-cloud/cloud-drive-protocol";
 import { CLOUD_ACTIVITY_PATH } from "@stella/executor-cloud/cloud-activity-protocol";
 import { CLOUD_WORLD_CAPABILITY_PATH } from "@stella/executor-cloud/cloud-world-capability-protocol";
 import { CLOUD_CODE_CONNECT_PATH } from "@stella/executor-cloud/cloud-code-connect-protocol";
 import { CLOUD_BROWSER_BROKER_PATH } from "@stella/executor-cloud/cloud-browser-broker-protocol";
 import { CLOUD_CLAUDE_LOGIN_BROKER_PATH } from "@stella/executor-cloud/claude-login-protocol";
+import { PI_AGENT_TOOL_PATH } from "@stella/executor-cloud/attached-tool-protocol";
 import {
   TURN_BROKER_AUTH_SCHEME,
   TURN_BROKER_HEADERS,
@@ -38,7 +40,14 @@ export const TURN_BROKER_DRIVE_PATHS = {
   files: "/api/cloud/drive/files",
   stage: "/api/cloud/drive/stage",
   delete: "/api/cloud/drive/delete",
+  /** Only executors from before the Drive view was required call this; deleted with drive.turnSync (drive.ts). */
   sync: "/api/cloud/drive/sync",
+  /** A task's Drive view (the container's `stella-saves-fs drive` mount): one folder of the Drive. */
+  tree: "/api/cloud/drive/tree",
+  /** A task's Drive view: signed links to read files by path. */
+  locate: "/api/cloud/drive/locate",
+  /** A task's `drive` tool: one owner Drive call (list, fetch, delete, Recently deleted, restore). */
+  call: CLOUD_DRIVE_CALL_PATH,
 } as const;
 const DRIVE_PATHS = new Set<string>(Object.values(TURN_BROKER_DRIVE_PATHS));
 
@@ -107,6 +116,7 @@ export type TurnBrokerTarget = {
     | "agent-message"
     | "code-connect"
     | "cloud-browser"
+    | "agent-tool"
     | "orchestrator-tool"
     | "orchestrator-events"
     | "claude-login"
@@ -137,6 +147,8 @@ export type TurnBrokerClaimFailure = {
     | "limit_exceeded"
     | "target_denied"
     | "body_too_large";
+  /** On "replay" and "out_of_order": the sequence this broker expects next. */
+  nextSequence?: number;
 };
 
 export type TurnBrokerClaimResult =
@@ -161,6 +173,13 @@ const failure = (
   status: TurnBrokerClaimFailure["status"],
   code: TurnBrokerClaimFailure["code"],
 ): TurnBrokerClaimFailure => ({ ok: false, status, code });
+
+// A call out of sequence is refused before it runs; the broker says where it is so the client
+// can resend it there instead of giving up on the turn.
+const sequenceFailure = (
+  code: "replay" | "out_of_order",
+  record: Pick<TurnBrokerRecord, "nextSequence">,
+): TurnBrokerClaimFailure => ({ ...failure(409, code), nextSequence: record.nextSequence });
 
 const boundedIdentityPart = (value: unknown, max = 512): value is string =>
   typeof value === "string" &&
@@ -486,6 +505,14 @@ export const validateTurnBrokerTarget = (
       maxBodyBytes: MAX_CONTROL_BODY_BYTES,
     };
   }
+  if (parsed.pathname === PI_AGENT_TOOL_PATH) {
+    return {
+      kind: "agent-tool",
+      method: "POST",
+      path: parsed.pathname,
+      maxBodyBytes: MAX_CALLBACK_BODY_BYTES,
+    };
+  }
   if (parsed.pathname === TURN_BROKER_CLOUD_BROWSER_PATH) {
     return {
       kind: "cloud-browser",
@@ -556,6 +583,8 @@ export const turnBrokerTargetMatchesEngine = (
   ) {
     return engine === "anthropic";
   }
+  // A Pi conversation's worker reaches its conversation's tools this way; a container turn runs them itself.
+  if (target.kind === "agent-tool") return engine !== "anthropic";
   return true;
 };
 
@@ -609,7 +638,7 @@ export const preflightTurnBrokerRequest = async (args: {
     headers.get(TURN_BROKER_HEADERS.targetPath),
   );
   if (!target) return failure(403, "target_denied");
-  if (sequence > record.nextSequence) return failure(409, "out_of_order");
+  if (sequence > record.nextSequence) return sequenceFailure("out_of_order", record);
   if (
     sequence < record.nextSequence &&
     !(
@@ -621,7 +650,7 @@ export const preflightTurnBrokerRequest = async (args: {
       record.lastClaim.targetPath === target.path
     )
   ) {
-    return failure(409, "replay");
+    return sequenceFailure("replay", record);
   }
   return { ok: true, target, sequence, requestId };
 };
@@ -699,9 +728,9 @@ export const claimTurnBrokerRequest = async (args: {
       record.lastClaim.bodySha256 === args.bodySha256;
     return exactReplay
       ? { ok: true, disposition: "replay", record, target }
-      : failure(409, "replay");
+      : sequenceFailure("replay", record);
   }
-  if (sequence > record.nextSequence) return failure(409, "out_of_order");
+  if (sequence > record.nextSequence) return sequenceFailure("out_of_order", record);
   if (
     record.requestCount - (record.windowRequestBase ?? 0) >=
     TURN_BROKER_MAX_REQUESTS
@@ -786,6 +815,9 @@ export const turnBrokerDenialResponse = (
       headers: {
         "cache-control": "no-store",
         [TURN_BROKER_RESPONSE_HEADERS.denial]: "1",
+        ...(denied.status === 409 && Number.isSafeInteger(denied.nextSequence)
+          ? { [TURN_BROKER_RESPONSE_HEADERS.nextSequence]: String(denied.nextSequence) }
+          : {}),
       },
     },
   );

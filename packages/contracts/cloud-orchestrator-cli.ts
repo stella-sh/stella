@@ -77,7 +77,13 @@ const parseAdoptedSession = (
 };
 
 export type CloudCliTurnRoleInput =
-  | { role: "agent"; systemPrompt: string; toolCatalog?: never }
+  | {
+      role: "agent";
+      systemPrompt: string;
+      /** What changes between turns (online computers), sent with the prompt so the warm CLI process stays reusable. */
+      turnContext?: string;
+      toolCatalog?: never;
+    }
   | ({ role: "orchestrator" } & CloudOrchestratorCliTurnSpec);
 
 export const CLOUD_ORCHESTRATOR_SYSTEM_PROMPT_MAX_CHARS = 512 * 1024;
@@ -178,6 +184,8 @@ export type CloudOrchestratorToolCallRequest = {
   toolCallId: string;
   name: string;
   args: Record<string, unknown>;
+  /** Pending orchestrator events piggybacked on this tool call to avoid a serial flush round-trip. */
+  eventsBatch?: CloudOrchestratorEventBatch;
 };
 
 export type CloudCliTurnToolForward = CloudCliTurnIdentity &

@@ -1,28 +1,34 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ShowStellaReviewAction, ShowStellaReviewState } from "@stella/contracts/desktop/show-stella";
 import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
 import { systemFontFamily } from "../../theme/system-font";
 import { useAuxWindow } from "../aux-window";
+import { radius, fixed, alpha, fontSize } from "../../theme";
 
 const KEEP_AFTER_MS = 20_000;
 const HOVER_HOLD_MAX_MS = 60_000;
 const CARD_WIDTH = 360;
 const CARD_TOP = 14;
 
-const INK = "#f4f2ec";
-const MUTED = "#a9a7a0";
-const RED = "#e5372b";
+const INK = fixed.recorder.ink;
+const MUTED = fixed.recorder.muted;
+const RED = fixed.recorder.red;
+const CARD_SHADOWS = [
+  { x: 0, y: 0, blur: 0, spread: 1, color: fixed.light(0.06) },
+  { x: 0, y: 10, blur: 32, color: fixed.shade(0.28) },
+];
+const CARD_ENTER = { opacity: 0, y: -6, dur: 0.18, bounce: 0 } as const;
 
 const clock = (ms: number) => {
   const seconds = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
 
-export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaReviewState; onHover: (hovered: boolean) => void }) {
+export const ShowStellaReviewCard = memo(function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaReviewState; onHover: (hovered: boolean) => void }) {
   const t = useT();
   const { api } = useAuxWindow();
-  const family = systemFontFamily();
+  const family = useMemo(() => systemFontFamily(), []);
   const [note, setNote] = useState("");
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -57,8 +63,8 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
   const top = Math.max(state.display.y, 0) + CARD_TOP;
   const left = state.display.x + state.display.width / 2 - CARD_WIDTH / 2;
   const send = () => answer({ captureId: state.captureId, action: "send", note });
-  const text = { family, size: 12.5, weight: 500, lineHeight: 12.5 * 1.3 };
-  const buttonText = { family, size: 12.5, weight: 600, lineHeight: 12.5 };
+  const text = useMemo(() => ({ family, size: fontSize.sm, weight: 500, lineHeight: 12.5 * 1.3 }), [family]);
+  const buttonText = useMemo(() => ({ family, size: fontSize.sm, weight: 600, lineHeight: 12.5 }), [family]);
 
   return (
     <col
@@ -66,15 +72,12 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
       w={CARD_WIDTH}
       gap={10}
       pad={10}
-      radius={12}
-      fill="#16161af5"
-      shadows={[
-        { x: 0, y: 0, blur: 0, spread: 1, color: "#ffffff0f" },
-        { x: 0, y: 10, blur: 32, color: "#00000047" },
-      ]}
-      enter={{ opacity: 0, y: -6, dur: 0.18, bounce: 0 }}
+      radius={radius.xl}
+      fill={alpha(fixed.recorder.panel, 0.96)}
+      shadows={CARD_SHADOWS}
+      enter={CARD_ENTER}
       onHover={(inside) => {
-        setHovered(inside);
+        setHovered((prev) => (prev === inside ? prev : inside));
         onHover(inside);
         if (inside && !madeFocusable.current) {
           madeFocusable.current = true;
@@ -83,7 +86,7 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
       }}
     >
       <row align="center" gap={10}>
-        <box w={88} h={56} shrink={false} radius={6} clip={6} fill="#ffffff0f">
+        <box w={88} h={56} shrink={false} radius={radius.sm} clip={radius.sm} fill={fixed.light(0.06)}>
           {state.preview ? <image src={state.preview} w={88} h={56} fit="cover" label={t("app.chat.contextChips.showCapture.alt")} /> : null}
         </box>
         <col grow={1} minW={0} gap={3}>
@@ -113,8 +116,8 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
           shrink={false}
           selfAlign="start"
           center
-          radius={6}
-          hoverFill="#ffffff14"
+          radius={radius.sm}
+          hoverFill={fixed.light(0.08)}
           hoverGroup
           cursor="pointer"
           onPress={() => answer({ captureId: state.captureId, action: "discard" })}
@@ -125,22 +128,22 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
       <input
         value={note}
         placeholder={t("features.showStella.review.note")}
-        placeholderColor="#7d7b75"
+        placeholderColor={fixed.recorder.hint}
         {...text}
         color={INK}
         caretColor={INK}
         w="full"
         h={32}
         px={10 + 1}
-        radius={8}
-        border={focused ? "#ffffff47" : "#ffffff1f"}
-        fill="#ffffff0a"
+        radius={radius.md}
+        border={focused ? fixed.light(0.28) : fixed.light(0.12)}
+        fill={fixed.light(0.04)}
         onInput={setNote}
         onFocus={(on) => setFocused(on)}
         onSubmit={send}
       />
       <row justify="end" gap={6}>
-        <box role="button" h={28} px={12 + 1} center radius={8} border="#ffffff24" hoverFill="#ffffff0f" cursor="pointer" onPress={() => answer({ captureId: state.captureId, action: "open" })}>
+        <box role="button" h={28} px={12 + 1} center radius={radius.md} border={fixed.light(0.14)} hoverFill={fixed.light(0.06)} cursor="pointer" onPress={() => answer({ captureId: state.captureId, action: "open" })}>
           <text {...buttonText} color={INK}>
             {t("features.showStella.review.open")}
           </text>
@@ -151,20 +154,20 @@ export function ShowStellaReviewCard({ state, onHover }: { state: ShowStellaRevi
           px={12}
           gap={6}
           center
-          radius={8}
+          radius={radius.md}
           fill={INK}
-          hoverFill="#ffffff"
+          hoverFill={fixed.white}
           disabled={state.status === "failed"}
           opacity={state.status === "failed" ? 0.4 : 1}
           cursor={state.status === "failed" ? "default" : "pointer"}
           onPress={state.status === "failed" ? undefined : send}
         >
-          <text {...buttonText} color="#16161a">
+          <text {...buttonText} color={fixed.recorder.panel}>
             {t("features.showStella.review.send")}
           </text>
-          <Icon icon={Icons.stella.ArrowUp} size={13} strokeWidth={2.25} color="#16161a" />
+          <Icon icon={Icons.stella.ArrowUp} size={13} strokeWidth={2.25} color={fixed.recorder.panel} />
         </box>
       </row>
     </col>
   );
-}
+});

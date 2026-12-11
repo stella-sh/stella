@@ -34,6 +34,10 @@ export class FileLogger {
   crash(event: string, error: unknown, fields?: LogFields): void {
     this.logger.crash(event, error, fields);
   }
+
+  close(): void {
+    this.logger.close();
+  }
 }
 
 let sharedLogger: FileLogger | null = null;

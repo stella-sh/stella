@@ -1,8 +1,8 @@
-"""Converts desktop-ui's bundled woff2 fonts to TTF for the engine, under the CSS family names.
+"""Converts the bundled woff2 fonts (ui/assets/fonts) to TTF for the engine, under the CSS family names.
 
 Rune reads TTF/OTF only, and these files carry other family names (Nerd Font builds, a variable
-font named after its default instance), so the families are renamed to what desktop-ui's
-fonts.css calls them. A variable face reports the top of its weight axis: Rune adds synthetic
+font named after its default instance), so the families are renamed to what
+ui/shared/styles/fonts.css calls them. A variable face reports the top of its weight axis: Rune adds synthetic
 bold to weights more than 200 above a face's weight class, which the axis already covers. Needs fontTools + brotli: `python -m pip install fonttools brotli`.
 """
 import pathlib
@@ -11,7 +11,7 @@ import sys
 from fontTools.ttLib import TTFont
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = ROOT.parent / "desktop-ui" / "src" / "assets" / "fonts"
+SRC = ROOT / "ui" / "assets" / "fonts"
 OUT = ROOT / "ui" / "theme" / "fonts"
 
 FONTS = [

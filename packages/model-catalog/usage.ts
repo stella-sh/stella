@@ -10,6 +10,8 @@ export type RelayUsage = {
   reasoningTokens?: number;
   costMicroCents?: number;
   model?: string;
+  /** The host that served it behind a router (OpenRouter's `provider`, e.g. "DeepInfra"). */
+  host?: string;
 };
 
 export type RelayUsageParser = {
@@ -305,6 +307,12 @@ export function createRelayUsageParser(
             ? response.model
             : typeof event.model === "string"
               ? event.model
+              : undefined,
+        host:
+          typeof response?.provider === "string"
+            ? response.provider
+            : typeof event.provider === "string"
+              ? event.provider
               : undefined,
         ...(usage?.input_tokens !== undefined
           ? parseResponsesUsage(usage)

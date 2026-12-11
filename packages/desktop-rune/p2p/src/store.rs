@@ -37,7 +37,7 @@ pub struct Computer {
     pub last_seen_at: Option<u64>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Peers {
     #[serde(default)]
@@ -130,14 +130,34 @@ impl Store {
                     Peers::default()
                 }
             },
-            Err(_) => Peers::default(),
+            // Only a missing file is a first run. Any other failure to read it (a locked or
+            // unreadable file, an I/O error) must not look like an empty list: the next save
+            // would replace every pairing on disk with it. Starting fails instead, to be retried.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Peers::default(),
+            Err(e) => return Err(format!("can't read paired devices ({}): {e}", peers_path.display())),
         };
         Ok((Store { dir: dir.to_owned(), peers }, key))
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let bytes = serde_json::to_vec_pretty(&self.peers).map_err(|e| e.to_string())?;
-        write_private(&self.dir.join("peers.json"), &bytes).map_err(|e| format!("can't save paired devices: {e}"))
+        Self::write(&self.dir, &self.peers)
+    }
+
+    fn write(dir: &Path, peers: &Peers) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(peers).map_err(|e| e.to_string())?;
+        write_private(&dir.join("peers.json"), &bytes).map_err(|e| format!("can't save paired devices: {e}"))
+    }
+
+    /// Changes who is trusted durably first: the change is made to a copy, the copy replaces
+    /// `peers.json`, and only then does it become what this node goes by. A failed write leaves
+    /// memory and disk agreeing on the old list, so retrying the same change does it again
+    /// (rather than finding it already done in memory and never writing it).
+    pub fn commit<T>(&mut self, change: impl FnOnce(&mut Peers) -> T) -> Result<T, String> {
+        let mut next = self.peers.clone();
+        let out = change(&mut next);
+        Self::write(&self.dir, &next)?;
+        self.peers = next;
+        Ok(out)
     }
 
     pub fn device(&self, id: &str) -> Option<&Device> {

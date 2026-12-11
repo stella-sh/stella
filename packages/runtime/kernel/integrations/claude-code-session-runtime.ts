@@ -3,6 +3,7 @@ import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { spawn } from "child_process";
 import { claudeCodeQuitting, claudeCodeResumed, markClaudeCodeQuitting } from "./claude-code-quitting.js";
 import { signalOwnChild } from "@stella/node-shared/shared/process-identity.js";
+import { ensurePrivateDirSync } from "@stella/node-shared/shared/private-fs.js";
 import {
   claudeUsageLimitOf,
   formatClaudeUsageLimitReset,
@@ -12,6 +13,8 @@ import {
 import type { ChildProcess, ChildProcessByStdio } from "child_process";
 import type { Readable, Writable } from "stream";
 import { StringDecoder } from "node:string_decoder";
+import { commandIdleWakeLines, createCommandIdleWatch, type CommandIdleWatch } from "../shared/command-idle-watch.js";
+import { findProcessWritingTo } from "../shared/process-liveness.js";
 import crypto from "crypto";
 import fs from "fs";
 import os from "os";
@@ -38,11 +41,12 @@ import {
   CLAUDE_CODE_MODEL_ALIASES,
   formatClaudeCodeResolvedModel,
   readClaudeCodeResolvedModels,
+  readClaudeCodeContextWindows,
   recordClaudeCodeContextWindows,
   recordClaudeCodeResolvedModel,
 } from "./claude-code-resolved-models.js";
 import { buildExternalCliChildEnv } from "@stella/node-shared/integrations/external-cli-resolution.js";
-import { CLAUDE_CODE_GUARDED_SHELL_TOOLS } from "./claude-code-output-redaction.js";
+import { CLAUDE_CODE_GUARDED_SHELL_TOOLS, redactClaudeCodeToolOutput } from "./claude-code-output-redaction.js";
 import {
   CLAUDE_CLI_UNUSABLE_CODE,
   noteClaudeCliLaunchFailed,
@@ -63,6 +67,7 @@ import { getClaudeCodeConfig } from "../storage/local-llm-credential-access.js";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
 import {
   claudeCliHasOption,
+  claudeCliTakesSystemPromptFile,
   claudeCliResumesAtMessage,
   claudeSessionProjectDir,
   resolveClaudeWorkingFolder,
@@ -73,6 +78,7 @@ import type {
   ToolResult,
   ToolUpdateCallback,
 } from "../tools/types.js";
+import { bunExecutable } from "../shared/bun-executable.js";
 
 export type ClaudeStreamEvent = Record<string, any>;
 type ClaudeToolArgs = Record<string, any>;
@@ -155,6 +161,8 @@ export type ClaudeCodeTurnRequest = {
   allowEmptyFinal?: boolean;
   quietFinal?: boolean;
   autoCompactWindowTokens?: number;
+  /** A task's turn: Claude Code's own tool results end with a line on how full its context is and how long it has run. */
+  contextGauge?: boolean;
   abortSignal?: AbortSignal;
   holdOnUsageLimit?: boolean;
   holdOnLoginRequired?: boolean;
@@ -225,6 +233,7 @@ export type ClaudeCodeToolSetChange = {
 const MAX_TOOL_SET_CHANGES_PER_TURN = 4;
 
 export { CLAUDE_CODE_AGENT_AUTO_COMPACT_WINDOW } from "@stella/contracts/context-handoff";
+import { contextGaugeLine } from "@stella/contracts/context-handoff";
 type ClaudeCodeInjection = {
   consumed: boolean;
   answered?: boolean;
@@ -270,7 +279,8 @@ type ClaudeCodeProcessState = {
   pending: PendingStep[];
   closed: boolean;
   compacting: boolean;
-  compactionCount: number;
+  /** Compactions since the model last answered: work compacts as often as it needs, a CLI that only compacts is stuck. */
+  stalledCompactions: number;
   launchConfig: string;
   cliIdentity: string | null;
   claudeConfigDir: string | null;
@@ -302,6 +312,8 @@ type ClaudeCodeProcessState = {
   foregroundTasks?: Set<string>;
   endReason?: string;
   backgroundTold?: true;
+  /** Watches its background commands for ones that look stuck (output and process tree both idle). */
+  idle?: { watch: CommandIdleWatch; tasks: Map<string, () => void> };
 };
 type BackgroundTask = ClaudeCodeBackgroundWake["tasks"][number] & {
   id?: string;
@@ -412,6 +424,8 @@ type ClaudeCodeSession = {
   mcpHost?: ClaudeCodeToolMcpHost;
   mcpToolCatalogKey?: string;
   settingsPath?: string;
+  /** The system prompt file the last launch passed (`--system-prompt-file`). */
+  systemPromptPath?: string;
   settingsText?: string;
   activeMcpTurn?: ClaudeCodeToolMcpActiveTurn;
   activeNativeToolUseCorrelator?: ClaudeNativeToolUseCorrelator;
@@ -421,6 +435,8 @@ type ClaudeCodeSession = {
   consumedSteeringTexts?: string[];
   toolSetChanges?: number;
   backgroundTasks?: number;
+  /** The context gauge's latest reading, while a task's turn wants it. */
+  gauge?: { tokens: number; window?: number; since: number };
   onBackgroundWake?: (wake: ClaudeCodeBackgroundWake) => void;
   onBackgroundTasks?: (tasks: ClaudeCodeBackgroundTaskInfo[]) => void;
   mcpTurnWaiters?: Set<(turn: ClaudeCodeToolMcpActiveTurn | undefined) => void>;
@@ -583,7 +599,7 @@ const activeMcpTurnFor = (
 const CLAUDE_CODE_COMPACTING_TEXT = "Compacting context";
 const CLAUDE_CODE_RUNNING_TEXT = "Working";
 const CLAUDE_CLI_REPAIRING_TEXT = "Repairing Claude Code on this computer";
-export const MAX_COMPACTIONS_PER_TURN = 3;
+export const MAX_STALLED_COMPACTIONS = 3;
 const CLAUDE_CODE_COMPACTION_LOOP_MESSAGE =
   "Claude Code entered a compaction loop.";
 const MAX_STEP_RECOVERIES_PER_TURN = 2;
@@ -618,6 +634,8 @@ const summarizeMcpLedgerValue = (value: unknown, maxChars: number) => {
     : serialized;
 };
 export class ClaudeCodeProcessEndedError extends Error {
+  code = "CLAUDE_CODE_PROCESS_ENDED";
+
   exitCode: number | null;
 
   mcpCalls: McpCallRecord[];
@@ -653,6 +671,8 @@ export class ClaudeCodeSafeguardBlockError extends Error {
   }
 }
 export class ClaudeCodeMalformedResultError extends Error {
+  code: string;
+
   kind: "result_error" | "empty_result";
 
   mcpCalls: McpCallRecord[];
@@ -664,10 +684,13 @@ export class ClaudeCodeMalformedResultError extends Error {
     super(message);
     this.name = "ClaudeCodeMalformedResultError";
     this.kind = kind;
+    this.code = kind === "result_error" ? "CLAUDE_CODE_RESULT_ERROR" : "CLAUDE_CODE_EMPTY_RESULT";
     this.mcpCalls = mcpCalls;
   }
 }
 export class ClaudeCodeCompactionLoopError extends Error {
+  code = "CLAUDE_CODE_COMPACTION_LOOP";
+
   mcpCalls: McpCallRecord[];
   constructor(mcpCalls: McpCallRecord[] = []) {
     super(CLAUDE_CODE_COMPACTION_LOOP_MESSAGE);
@@ -833,7 +856,10 @@ const withStepRecoveryExhausted = (error: unknown) => {
       ? `${normalizeErrorMessage(error)} Stella started it ${MAX_STEP_RECOVERIES_PER_TURN + 1} times and it ended before starting each time. Check that \`${program} --version\` runs in a terminal on this computer, or reinstall Claude Code.`
       : `${normalizeErrorMessage(error)} Stella retried ${MAX_STEP_RECOVERIES_PER_TURN} time(s) but Claude Code kept ending the step without a usable result. Try the request again; if it keeps failing, check that \`claude --version\` runs on this computer.`,
   );
+  // The failure's own code goes with it, so its cause is still counted.
+  const code = (error as { code?: unknown } | null)?.code;
   if (program) failure.code = CLAUDE_CLI_UNUSABLE_CODE;
+  else if (typeof code === "string") failure.code = code;
   return failure;
 };
 const describeClaudeUsageLimit = (limit: ClaudeUsageLimit) =>
@@ -894,8 +920,19 @@ const startsBackgroundShell = (line: unknown): boolean => {
     return block?.type === "tool_use" && asObject(block.input)?.run_in_background === true;
   });
 };
+/**
+ * Claude Code stops a background command at a deadline (30 minutes unless the call asked for more, 2 hours at most).
+ * Stella tells the task itself when one ends or sits stuck, so the deadline goes out to the longest timer Claude Code
+ * keeps. A command still running after its foreground wait (10 minutes at most) moves to the background, where it
+ * runs for as long as it needs.
+ */
+export const CLAUDE_CODE_LONG_RUN_ENV: Readonly<Record<string, string>> = {
+  BASH_DEFAULT_TIMEOUT_MS: "2147483647",
+  BASH_MAX_TIMEOUT_MS: "2147483647",
+  CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "600000",
+};
 const buildClaudeCodeHookSettingsObject = () => {
-  const command = `"${process.execPath}" -e ""`;
+  const command = `"${bunExecutable()}" -e ""`;
   return {
     workflowKeywordTriggerEnabled: false,
     disableWorkflows: true,
@@ -913,7 +950,7 @@ export const claudeCodeNativeToolMatcher = (stellaToolNames: readonly string[]) 
   stellaToolNames.length > 0
     ? `^(?!mcp__|(?:${stellaToolNames.map(escapeRegExp).join("|")})$).*`
     : "^(?!mcp__).*";
-const DENY_TOOLS_HOOK_COMMAND = `"${process.execPath}" -e "process.stderr.write('No tools run in this side request; answer with text only.');process.exit(2)"`;
+const DENY_TOOLS_HOOK_COMMAND = `"${bunExecutable()}" -e "process.stderr.write('No tools run in this side request; answer with text only.');process.exit(2)"`;
 const buildClaudeCodeRedactingSettings = (
   hook: ClaudeCodeToolMcpHost["postToolUseHook"],
   stellaToolNames: readonly string[],
@@ -924,7 +961,7 @@ const buildClaudeCodeRedactingSettings = (
     settings.hooks.PreToolUse = [
       { matcher: ".*", hooks: [{ type: "command", command: DENY_TOOLS_HOOK_COMMAND }] },
     ];
-  } else if (process.platform === "darwin") {
+  } else {
     settings.hooks.PreToolUse = [
       {
         matcher: CLAUDE_CODE_GUARDED_SHELL_TOOLS,
@@ -1418,15 +1455,58 @@ const parseDataUrlAttachment = (attachment: {
 // Each session object gets its own folder: several can carry the same Claude
 // session id (a handoff fork, a replaced session), and one closing must not
 // remove the files another one's process is launched with.
+//
+// They hold the user's attachments and Stella's whole prompt (rules, memories),
+// so they live where only this user can open them: Stella's data folder
+// (private, user-only on Windows too), or else a fresh private folder of this
+// process's own in the temp folder, never a shared fixed path there. Folders
+// are named `<pid>-…`: this process removes its own when it exits, and the
+// next one to start removes those of a process that is gone (a crash), never
+// another live worker's.
+let artifactRootPath: string | undefined;
+const processAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+const artifactRoot = (): string => {
+  if (artifactRootPath && fs.existsSync(artifactRootPath)) return artifactRootPath;
+  const dataDir = process.env.STELLA_DATA_DIR?.trim();
+  if (dataDir) {
+    const root = path.join(dataDir, "cache", "claude-code-sessions");
+    ensurePrivateDirSync(root);
+    for (const name of fs.readdirSync(root)) {
+      const pid = Number(/^(\d+)-/.exec(name)?.[1]);
+      if (pid > 0 && pid !== process.pid && !processAlive(pid)) {
+        fs.rmSync(path.join(root, name), { recursive: true, force: true });
+      }
+    }
+    artifactRootPath = root;
+  } else {
+    artifactRootPath = fs.mkdtempSync(path.join(os.tmpdir(), "stella-claude-code-"));
+    ensurePrivateDirSync(artifactRootPath);
+  }
+  const root = artifactRootPath;
+  const own = `${process.pid}-`;
+  process.once("exit", () => {
+    try {
+      if (!dataDir) fs.rmSync(root, { recursive: true, force: true });
+      else for (const name of fs.readdirSync(root)) if (name.startsWith(own)) fs.rmSync(path.join(root, name), { recursive: true, force: true });
+    } catch {}
+  });
+  return root;
+};
 const ensureArtifactDir = (session: ClaudeCodeSession) => {
   if (!session.artifactDir) {
     session.artifactDir = path.join(
-      os.tmpdir(),
-      "stella-claude-code",
-      `${session.sessionId}-${crypto.randomUUID().slice(0, 8)}`,
+      artifactRoot(),
+      `${process.pid}-${session.sessionId}-${crypto.randomUUID().slice(0, 8)}`,
     );
   }
-  fs.mkdirSync(session.artifactDir, { recursive: true });
+  fs.mkdirSync(session.artifactDir, { recursive: true, mode: 0o700 });
   return session.artifactDir;
 };
 const materializeAttachments = (
@@ -1913,6 +1993,24 @@ const writeSessionSettings = (session: ClaudeCodeSession) => {
   session.settingsPath = settingsPath;
 };
 /**
+ * Writes the system prompt a launch passes as `--system-prompt-file`, named by
+ * its content so a retry reuses it, and removes the one an earlier launch of
+ * this session wrote (its process is gone by now: a new prompt restarts it).
+ */
+const writeSessionSystemPrompt = (session: ClaudeCodeSession, prompt: string): string => {
+  const hash = crypto.createHash("sha256").update(prompt).digest("hex").slice(0, 16);
+  const promptPath = path.join(ensureArtifactDir(session), `claude-code-system-prompt-${hash}.md`);
+  if (session.systemPromptPath !== promptPath || !fs.existsSync(promptPath)) {
+    fs.writeFileSync(promptPath, prompt, { encoding: "utf8", mode: 0o600 });
+    fs.chmodSync(promptPath, 0o600);
+  }
+  if (session.systemPromptPath && session.systemPromptPath !== promptPath) {
+    fs.rmSync(session.systemPromptPath, { force: true });
+  }
+  session.systemPromptPath = promptPath;
+  return promptPath;
+};
+/**
  * What keeps a session's process open right now: a turn, Claude Code's own background commands or monitors (which
  * wake the task when they end, and end with the process), or a wake it is answering.
  */
@@ -1942,10 +2040,139 @@ const resetSessionMcpClients = (
 ) => {
   void session.mcpHost?.resetClientSessions(reason).catch(() => {});
 };
+/** How much context an assistant line was answered on: everything sent (cached or not) plus what it wrote. */
+const claudeCodeContextTokensOf = (line: ClaudeStreamEvent): number => {
+  const usage = asObject(asObject(line.message)?.usage);
+  if (!usage) return 0;
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0);
+  return (
+    count(usage.input_tokens) +
+    count(usage.cache_read_input_tokens) +
+    count(usage.cache_creation_input_tokens) +
+    count(usage.output_tokens)
+  );
+};
+
+const BACKGROUND_COMMAND_KIND = "local_bash";
+const IDLE_TAIL_BYTES = 4_096;
+const IDLE_TAIL_LINES = 15;
+const IDLE_TAIL_CHARS = 1_500;
+const FIND_TASK_PROCESS_TRIES = 3;
+const FIND_TASK_PROCESS_RETRY_MS = 2_000;
+
+const outputTail = async (file: string): Promise<string> => {
+  const handle = await fs.promises.open(file, "r").catch(() => undefined);
+  if (!handle) return "";
+  try {
+    const { size } = await handle.stat();
+    const length = Math.min(size, IDLE_TAIL_BYTES);
+    const buffer = Buffer.alloc(length);
+    await handle.read(buffer, 0, length, size - length);
+    const lines = buffer.toString("utf8").replace(/\s+$/u, "").split("\n").slice(-IDLE_TAIL_LINES).join("\n");
+    return lines.length > IDLE_TAIL_CHARS ? lines.slice(-IDLE_TAIL_CHARS) : lines;
+  } finally {
+    await handle.close().catch(() => {});
+  }
+};
+
+const stopBackgroundIdle = (processState: ClaudeCodeProcessState) => {
+  const idle = processState.idle;
+  processState.idle = undefined;
+  if (!idle) return;
+  for (const stop of idle.tasks.values()) stop();
+  idle.watch.dispose();
+};
+
+/**
+ * Keeps one idle watch per background command Claude Code runs for this process (monitors are quiet by design and
+ * are left alone). A command whose output and whole process tree have both been idle for a while wakes the task with
+ * its last lines of output; one that is quietly working stays silent until Claude Code reports that it ended.
+ */
+const syncBackgroundIdle = (session: ClaudeCodeSession, processState: ClaudeCodeProcessState) => {
+  const root = processState.child.pid;
+  if (processState.closed || root === undefined || claudeCodeQuitting()) {
+    stopBackgroundIdle(processState);
+    return;
+  }
+  const commands = (processState.background ?? []).filter((task) => (task.kind ?? BACKGROUND_COMMAND_KIND) === BACKGROUND_COMMAND_KIND);
+  if (commands.length === 0 && !processState.idle) return;
+  const idle = (processState.idle ??= { watch: createCommandIdleWatch(), tasks: new Map() });
+  for (const [id, stop] of idle.tasks) {
+    if (commands.some((task) => task.id === id)) continue;
+    stop();
+    idle.tasks.delete(id);
+  }
+  for (const task of commands) {
+    if (idle.tasks.has(task.id)) continue;
+    let stopped = false;
+    let unwatch: (() => void) | undefined;
+    idle.tasks.set(task.id, () => {
+      stopped = true;
+      unwatch?.();
+    });
+    const startedAt = Date.now();
+    const attach = async (tries: number): Promise<void> => {
+      const found = await findProcessWritingTo(root, `/tasks/${task.id}.output`);
+      if (stopped || processState.idle !== idle) return;
+      if (!found) {
+        if (tries > 1) forkCancelableTimeout(FIND_TASK_PROCESS_RETRY_MS, () => void attach(tries - 1));
+        return;
+      }
+      let size = 0;
+      const pollSize = () =>
+        void fs.promises.stat(found.path).then(
+          (stat) => {
+            size = stat.size;
+          },
+          () => {},
+        );
+      unwatch = idle.watch.watch(
+        {
+          key: task.id,
+          pid: () => {
+            pollSize();
+            return found.pid;
+          },
+          outputMark: () => size,
+          // Only while the task waits: a busy task would take a wake as an extra turn after the one it is in.
+          ready: () => processState.pending.length === 0 && !processState.adrift,
+        },
+        (notice) =>
+          void (async () => {
+            const tail = await outputTail(found.path);
+            if (stopped || processState.closed || claudeCodeQuitting()) return;
+            const summaryOf = (lastOutput: string | undefined) =>
+              [
+                `"${task.description}" (task ${task.id}) has run in the background for ${Math.max(1, Math.round((Date.now() - startedAt) / 60_000))} min.`,
+                ...commandIdleWakeLines(notice, `stop it with TaskStop (task_id ${task.id})`),
+                ...(lastOutput === undefined
+                  ? ["Its last output is in the output file."]
+                  : lastOutput
+                    ? ["Last output:", lastOutput]
+                    : ["It has printed nothing."]),
+              ].join("\n  ");
+            // The same safeguards as its tool output: secure values and secret patterns are masked, or the output is left out.
+            const summary = await redactClaudeCodeToolOutput(CLAUDE_CODE_GUARDED_SHELL_TOOLS, summaryOf(tail)).then(
+              ({ output }) => (typeof output === "string" ? output : summaryOf(undefined)),
+              () => summaryOf(undefined),
+            );
+            try {
+              session.onBackgroundWake?.({
+                id: `idle:${task.id}:${notice.quietSince}:${notice.wake}`,
+                tasks: [{ summary, status: "stuck", outputFile: found.path }],
+              });
+            } catch {}
+          })(),
+      );
+    };
+    void attach(FIND_TASK_PROCESS_TRIES).catch(() => {});
+  }
+};
 const cleanupSessionProcess = (session: ClaudeCodeSession) => {
   if (!session.process) {
     return;
   }
+  stopBackgroundIdle(session.process);
   resetSessionMcpClients(
     session,
     new Error("Claude Code session process was closed."),
@@ -2245,7 +2472,7 @@ class ClaudeCodeSessionRuntime {
     session.toolSetChanges = 0;
     if (session.process) {
       session.process.compacting = false;
-      session.process.compactionCount = 0;
+      session.process.stalledCompactions = 0;
     }
     if (!request.vanilla) {
       session.onBackgroundWake = request.onBackgroundWake;
@@ -2904,6 +3131,7 @@ class ClaudeCodeSessionRuntime {
     useResume: boolean,
     mcpHost: ClaudeCodeToolMcpHost | undefined,
     cliHasSystemPromptSnapshot = false,
+    systemPromptFile?: string,
   ) {
     const modelName =
       session.modelOverride ?? parseClaudeCodeModel(request.modelId);
@@ -2940,9 +3168,12 @@ class ClaudeCodeSessionRuntime {
       args.push("--setting-sources", request.settingSources.join(","));
     }
     if (effectiveSystemPrompt.trim()) {
+      // From a file when the CLI takes one: Windows caps a whole command line
+      // at 32,767 characters, and Stella's prompt alone comes close to that.
       args.push(
-        "--system-prompt",
-        effectiveSystemPrompt.trim(),
+        ...(systemPromptFile
+          ? ["--system-prompt-file", systemPromptFile]
+          : ["--system-prompt", effectiveSystemPrompt.trim()]),
       );
       if (cliHasSystemPromptSnapshot) {
         args.push("--system-prompt-snapshot", "off");
@@ -3007,6 +3238,10 @@ class ClaudeCodeSessionRuntime {
       tools: request.tools,
       identityScope: request.sessionKey,
       getActiveTurn: () => activeMcpTurnFor(session),
+      postToolUseNote: () =>
+        session.gauge
+          ? contextGaugeLine({ tokens: session.gauge.tokens, window: session.gauge.window, elapsedMs: Date.now() - session.gauge.since })
+          : undefined,
     });
     session.mcpToolCatalogKey = catalogKey;
     session.settingsText = buildClaudeCodeRedactingSettings(
@@ -3109,6 +3344,7 @@ class ClaudeCodeSessionRuntime {
     if (effortLevel) {
       childEnv.CLAUDE_CODE_EFFORT_LEVEL = effortLevel;
     }
+    Object.assign(childEnv, CLAUDE_CODE_LONG_RUN_ENV);
     childEnv.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT = String(
       CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT_MS,
     );
@@ -3130,38 +3366,62 @@ class ClaudeCodeSessionRuntime {
       "--system-prompt-snapshot",
       selected,
     );
+    const systemPromptFile =
+      effectiveSystemPrompt.trim() && (await claudeCliTakesSystemPromptFile(selected))
+        ? writeSessionSystemPrompt(session, effectiveSystemPrompt.trim())
+        : undefined;
     const resumeAt =
       useResume && session.resumeAtNextSpawn && (await claudeCliResumesAtMessage(selected))
         ? session.resumeAtNextSpawn
         : undefined;
     session.resumeAtNextSpawn = undefined;
-    const child = spawn(
-      executablePath,
-      [
-        ...this.buildClaudeCodeArgs(
-          session,
-          request,
-          effectiveSystemPrompt,
-          useResume,
-          mcpHost,
-          cliHasSystemPromptSnapshot,
-        ),
-        ...(resumeAt ? ["--resume-session-at", resumeAt] : []),
-      ],
-      {
-        stdio: hostLogin?.stdio ?? ["pipe", "pipe", "pipe"],
-        detached: process.platform !== "win32",
-        windowsHide: true,
-        cwd: request.cwd,
-        env: childEnv,
-      },
-    ) as ClaudeCodeChild;
+    let child: ClaudeCodeChild;
+    try {
+      child = spawn(
+        executablePath,
+        [
+          ...this.buildClaudeCodeArgs(
+            session,
+            request,
+            effectiveSystemPrompt,
+            useResume,
+            mcpHost,
+            cliHasSystemPromptSnapshot,
+            systemPromptFile,
+          ),
+          ...(resumeAt ? ["--resume-session-at", resumeAt] : []),
+        ],
+        {
+          stdio: hostLogin?.stdio ?? ["pipe", "pipe", "pipe"],
+          detached: process.platform !== "win32",
+          windowsHide: true,
+          cwd: request.cwd,
+          env: childEnv,
+        },
+      ) as ClaudeCodeChild;
+    } catch (error) {
+      // Some launch failures throw here instead of arriving as an 'error'
+      // event (Windows: a command line over 32,767 characters, ENAMETOOLONG).
+      hostLogin?.close();
+      const failure: ClaudeCodeError = new Error(
+        `Failed to start Claude Code (${executablePath}): ${normalizeErrorMessage(error)}`,
+      );
+      failure.code = "CLAUDE_CODE_SPAWN_FAILED";
+      throw failure;
+    }
     // Its own memory scope (Linux) / job (Windows): a runaway command it runs
     // is OOM-killed there instead of taking Stella's own cgroup down with it.
     const containment = createTaskContainment("claude-code");
     adoptContainedProcess(containment, child.pid);
     child.once("exit", () => releaseContainment(containment));
     hostLogin?.handOver(child.stdio[CLAUDE_HOST_LOGIN_FD] as Writable | null | undefined);
+    // Claude Code reads its prompt file once, at launch: the file goes as soon
+    // as it prints, or when it ends without printing (a relaunch writes it again).
+    if (systemPromptFile) {
+      const dropPromptFile = () => fs.rm(systemPromptFile, { force: true }, () => undefined);
+      child.stdout?.once("data", dropPromptFile);
+      child.once("exit", dropPromptFile);
+    }
     watchChildStdio(child, `claude-code ${request.sessionKey}`);
     trackAgentProcess(child, `claude-code ${request.sessionKey}`, {
       processGroup: process.platform !== "win32",
@@ -3176,7 +3436,7 @@ class ClaudeCodeSessionRuntime {
       pending: [],
       closed: false,
       compacting: false,
-      compactionCount: 0,
+      stalledCompactions: 0,
       launchConfig,
       claudeConfigDir,
       cliIdentity,
@@ -3298,13 +3558,23 @@ class ClaudeCodeSessionRuntime {
           parseClaudeCodeModel(request.modelId) ?? "default",
           parsedLine.model,
         );
+        // Claude Code compacts at the smaller of the model's window and the one it was given.
+        const modelWindow = readClaudeCodeContextWindows(request.stellaAppDir)[parsedLine.model];
+        if (session.gauge && modelWindow) {
+          session.gauge.window = Math.min(modelWindow, request.autoCompactWindowTokens ?? modelWindow);
+        }
+      }
+      if (parsedLine.type === "assistant" && parsedLine.parent_tool_use_id == null) {
+        processState.stalledCompactions = 0;
+        const tokens = claudeCodeContextTokensOf(parsedLine);
+        if (session.gauge && tokens > 0) session.gauge.tokens = tokens;
       }
       const status = getClaudeCodeStatusChangeFromStreamEvent(parsedLine);
       if (status) {
         if (status.state === "compacting" && !processState.compacting) {
           processState.compacting = true;
-          processState.compactionCount += 1;
-          if (processState.compactionCount > MAX_COMPACTIONS_PER_TURN) {
+          processState.stalledCompactions += 1;
+          if (processState.stalledCompactions > MAX_STALLED_COMPACTIONS) {
             this.failCompactionLoop(request.sessionKey, session, processState);
             return "stop";
           }
@@ -3493,6 +3763,7 @@ class ClaudeCodeSessionRuntime {
       );
       if (!processState.printed) noteClaudeCliLaunchFailed(executablePath);
       processState.closed = true;
+      stopBackgroundIdle(processState);
       processState.toolChannel?.close();
       processState.hostLogin?.close();
       const ownsSessionProcess = session.process === processState;
@@ -3518,6 +3789,7 @@ class ClaudeCodeSessionRuntime {
     child.once("close", (code) => {
       consumeStdout(true);
       processState.closed = true;
+      stopBackgroundIdle(processState);
       endAdrift(processState);
       if (session.process === processState) releaseMcpTurnWaiters(session);
       processState.toolChannel?.close();
@@ -3704,6 +3976,13 @@ class ClaudeCodeSessionRuntime {
           });
         }
       }
+      session.gauge = request.contextGauge
+        ? {
+            tokens: session.gauge?.tokens ?? 0,
+            ...(request.autoCompactWindowTokens ? { window: request.autoCompactWindowTokens } : {}),
+            since: processState.pending.length > 0 && session.gauge ? session.gauge.since : Date.now(),
+          }
+        : undefined;
       processState.pending.push(pending);
       const held = endAdrift(processState);
       const adrift = held?.woke ? held : undefined;
@@ -3774,6 +4053,7 @@ class ClaudeCodeSessionRuntime {
     if (backgroundList) {
       session.backgroundTasks = backgroundList.length;
       processState.background = backgroundList;
+      syncBackgroundIdle(session, processState);
       if (!claudeCodeQuitting()) try {
         session.onBackgroundTasks?.(backgroundList);
       } catch {}
@@ -4036,13 +4316,13 @@ class ClaudeCodeSessionRuntime {
       }
       this.detachAbortListener(pending);
       abortProcess(processState.child);
-      pending.reject(
-        new Error(
-          toolsInFlight
-            ? `Claude Code produced no output for ${Math.round(timeoutMs / 1000)}s with ${pending.activeNativeToolUseIds.size} native tool call(s) still unresolved.`
-            : `Claude Code did not produce output for ${Math.round(timeoutMs / 1000)}s.`,
-        ),
+      const failure: ClaudeCodeError = new Error(
+        toolsInFlight
+          ? `Claude Code produced no output for ${Math.round(timeoutMs / 1000)}s with ${pending.activeNativeToolUseIds.size} native tool call(s) still unresolved.`
+          : `Claude Code did not produce output for ${Math.round(timeoutMs / 1000)}s.`,
       );
+      failure.code = "CLAUDE_CODE_IDLE_TIMEOUT";
+      pending.reject(failure);
     }, timeoutMs);
     pending.idleTimer.unref?.();
   }

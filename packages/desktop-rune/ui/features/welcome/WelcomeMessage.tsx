@@ -1,13 +1,14 @@
-import { useContext } from "react";
+import { memo, useContext } from "react";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
-import { MEET_STELLA_GUIDE_TITLE, welcomeText, type WelcomeMark } from "@stella/contracts/welcome-message";
+import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/welcome-message";
+import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
 import { STELLA_SEND_MESSAGE_EVENT } from "@/shared/lib/stella-send-message";
 import { Markdown } from "../../chat/Markdown";
 import { FilePillButton } from "../../chat/FilePills";
 import { ConnectPlanChoices } from "../connect-plan/ConnectPlanChoices";
 import { Icons } from "../../kit";
-import { derive, mixOklch, radius, useTokens } from "../../theme";
+import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 
 function useStarterLook() {
   const t = useTokens();
@@ -41,7 +42,7 @@ function GuideStarter({ prompt }: { prompt: string }) {
       cursor="pointer"
       onPress={() => window.dispatchEvent(new CustomEvent(STELLA_SEND_MESSAGE_EVENT, { detail: { text: prompt } }))}
     >
-      <text grow={1} minW={0} size={13} lineHeight={18} color={tokens.c.textStrong}>
+      <text grow={1} minW={0} size={fontSize.base} lineHeight={18} color={tokens.c.textStrong}>
         {prompt}
       </text>
       <icon svg={Icons.stella.ArrowUp.body} name={Icons.stella.ArrowUp.name} view={Icons.stella.ArrowUp.view} size={15} color={tokens.c.textWeak} />
@@ -55,11 +56,11 @@ function GuideStarter({ prompt }: { prompt: string }) {
  * request one tap away; otherwise the two-line welcome with the Meet Stella
  * guide under it as a file pill.
  */
-export function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
+export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
   const guide = mark?.guide;
   return (
     <col w="full" gap={0} id="welcome-message">
-      <Markdown text={welcomeText(mark)} cacheKey={guide ? `welcome:${guide.id}` : "welcome"} hideHorizontalRules />
+      <Markdown text={welcomeTextHere(mark)} cacheKey={guide ? `welcome:${guide.id}` : "welcome"} hideHorizontalRules />
       {guide ? (
         <col w="full" gap={8} mt={12} mb={4}>
           {guide.needsTopModel ? (
@@ -74,4 +75,4 @@ export function WelcomeMessage({ mark, conversationId = null }: { mark?: Welcome
       )}
     </col>
   );
-}
+});

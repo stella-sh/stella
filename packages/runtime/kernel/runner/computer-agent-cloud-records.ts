@@ -1,10 +1,9 @@
-import { savedWaitMs } from "@stella/contracts/server-clock";
+import { backoff } from "@stella/contracts/backoff";
+import { deliveryVerdict } from "@stella/contracts/delivery-verdict";
 import type { RuntimeStore } from "../storage/runtime-store.js";
 import type { AgentToolSnapshot } from "../tools/types.js";
-import {
-  forkDelayedCall,
-  raceWithTimeoutError,
-} from "./cloud-effect-runtime.js";
+import { raceWithTimeoutError } from "./cloud-effect-runtime.js";
+import { createOutboxDrain, firstDue } from "./cloud-outbox.js";
 import { resolveJwtOwnerScope } from "@stella/node-shared/shared/jwt-owner-scope.js";
 
 const CLOUD_RECORD_TIMEOUT_MS = 30_000;
@@ -189,9 +188,6 @@ const outboxId = (
     kind,
   ])}`;
 
-const retryDelay = (attempts: number): number =>
-  Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempts, 7));
-
 const errorMessage = (error: unknown): string =>
   error instanceof Error && error.message.trim()
     ? error.message.trim()
@@ -199,10 +195,6 @@ const errorMessage = (error: unknown): string =>
 
 const parsePayload = <T>(payloadJson: string): T =>
   JSON.parse(payloadJson) as T;
-
-const isOwnerGenerationStale = (error: unknown): boolean =>
-  asRecord(error)?.reason === "owner_generation_stale" ||
-  errorMessage(error).includes("OWNER_DATA_GENERATION_STALE");
 
 const START_REJECTION_REASONS = new Set([
   "conversation_not_found",
@@ -252,9 +244,6 @@ type StartAdmissionWaiter = {
 export const createComputerAgentCloudRecords = (
   options: ComputerAgentCloudRecordOptions,
 ): ComputerAgentCloudRecords => {
-  let cancelRetryDelay: (() => void) | null = null;
-  let activeDrainPromise: Promise<void> | null = null;
-  let stopped = false;
   let lastKnownOwnerScope = resolveJwtOwnerScope(options.getAuthToken());
   const startAdmissionWaiters = new Map<string, Set<StartAdmissionWaiter>>();
 
@@ -278,6 +267,11 @@ export const createComputerAgentCloudRecords = (
     message: string;
   }): CloudAgentStartAdmissionError =>
     new CloudAgentStartAdmissionError(args);
+
+  /** A start's waiters hear it was refused (`retryable`: its acknowledgement may still come); other kinds have none. */
+  const rejectStart = (entry: { id: string; kind: string }, code: string, retryable: boolean, message: string): void => {
+    if (entry.kind === "start") settleStartAdmission(entry.id, "rejected", admissionError({ code, retryable, message }));
+  };
 
   const currentOwnerScope = (): string | null => {
     const scope = resolveJwtOwnerScope(options.getAuthToken());
@@ -346,15 +340,6 @@ export const createComputerAgentCloudRecords = (
     }
   };
 
-  const scheduleDrain = (delayMs = 0): void => {
-    if (stopped) return;
-    if (cancelRetryDelay) cancelRetryDelay();
-    cancelRetryDelay = forkDelayedCall(Math.max(0, delayMs), () => {
-      cancelRetryDelay = null;
-      void drain();
-    });
-  };
-
   const deliver = async (
     entry: ReturnType<
       ComputerAgentCloudOutboxStore["listComputerAgentCloudOutbox"]
@@ -421,31 +406,22 @@ export const createComputerAgentCloudRecords = (
     );
   };
 
-  const runDrain = async (): Promise<void> => {
-    while (!stopped) {
-      const ownerScope = currentOwnerScope();
-      if (!ownerScope) {
-        scheduleDrain(NO_AUTH_RETRY_MS);
-        return;
-      }
+  /** Sends each thread's oldest row in turn, as the signed-in account (`ownerScope`) only. */
+  const pass = async (ownerScope: string): Promise<number | null> => {
+    while (!outbox.stopped) {
+      // Signed out, or in to another account, since the pass began: the next pass sends as whoever it is now.
+      if (currentOwnerScope() !== ownerScope) return 0;
       const lanes = new Set<string>();
-      const heads = options.store
-        .listComputerAgentCloudOutbox(ownerScope)
-        .filter((candidate) => {
+      const due = firstDue(
+        options.store.listComputerAgentCloudOutbox(ownerScope).filter((candidate) => {
           if (lanes.has(candidate.threadId)) return false;
           lanes.add(candidate.threadId);
           return true;
-        });
-      if (heads.length === 0) return;
-      const now = Date.now();
-      const waits = heads.map((head) =>
-        savedWaitMs(head.nextAttemptAt, MAX_RETRY_MS, now),
+        }),
+        MAX_RETRY_MS,
       );
-      const entry = heads[waits.indexOf(0)];
-      if (!entry) {
-        scheduleDrain(Math.min(...waits));
-        return;
-      }
+      if (!due || "waitMs" in due) return due?.waitMs ?? null;
+      const entry = due.row;
       const authority = options.store.getComputerAgentCloudThreadAuthority(
         entry.threadId,
       );
@@ -455,18 +431,7 @@ export const createComputerAgentCloudRecords = (
         authority.ownerScope !== ownerScope ||
         authority.ownerGeneration !== entry.ownerGeneration
       ) {
-        if (entry.kind === "start") {
-          settleStartAdmission(
-            entry.id,
-            "rejected",
-            admissionError({
-              code: "OWNER_DATA_GENERATION_STALE",
-              retryable: false,
-              message:
-                "OWNER_DATA_GENERATION_STALE: computer-agent start was rejected for a retired or mismatched owner generation.",
-            }),
-          );
-        }
+        rejectStart(entry, "OWNER_DATA_GENERATION_STALE", false, "OWNER_DATA_GENERATION_STALE: computer-agent start was rejected for a retired or mismatched owner generation.");
         unrecorded(entry);
         if (entry.ownerGeneration) {
           options.store.retireComputerAgentCloudGeneration({
@@ -481,7 +446,7 @@ export const createComputerAgentCloudRecords = (
       }
       try {
         await deliver(entry);
-        if (stopped) return;
+        if (outbox.stopped) return null;
         const ownerScopeAfterDelivery = currentOwnerScope();
         const authorityAfterDelivery =
           options.store.getComputerAgentCloudThreadAuthority(entry.threadId);
@@ -490,18 +455,7 @@ export const createComputerAgentCloudRecords = (
           authorityAfterDelivery.ownerScope !== ownerScope ||
           authorityAfterDelivery.ownerGeneration !== entry.ownerGeneration
         ) {
-          if (entry.kind === "start") {
-            settleStartAdmission(
-              entry.id,
-              "rejected",
-              admissionError({
-                code: "OWNER_DATA_GENERATION_STALE",
-                retryable: false,
-                message:
-                  "OWNER_DATA_GENERATION_STALE: computer-agent ownership changed before the exact start acknowledgement was durable locally.",
-              }),
-            );
-          }
+          rejectStart(entry, "OWNER_DATA_GENERATION_STALE", false, "OWNER_DATA_GENERATION_STALE: computer-agent ownership changed before the exact start acknowledgement was durable locally.");
           if (entry.ownerGeneration) {
             options.store.retireComputerAgentCloudGeneration({
               threadId: entry.threadId,
@@ -517,39 +471,18 @@ export const createComputerAgentCloudRecords = (
             error: "auth_identity_changed_during_delivery",
             nextAttemptAt: Date.now() + BASE_RETRY_MS,
           });
-          if (entry.kind === "start") {
-            settleStartAdmission(
-              entry.id,
-              "rejected",
-              admissionError({
-                code: "COMPUTER_AGENT_START_ACK_PENDING",
-                retryable: true,
-                message:
-                  "Computer-agent start may have reached the cloud, but authentication changed before its exact acknowledgement was durable locally.",
-              }),
-            );
-          }
-          scheduleDrain(0);
-          return;
+          rejectStart(entry, "COMPUTER_AGENT_START_ACK_PENDING", true, "Computer-agent start may have reached the cloud, but authentication changed before its exact acknowledgement was durable locally.");
+          return 0;
         }
         options.store.deleteSentComputerAgentCloudOutbox(entry.id, entry.payloadJson);
         if (entry.kind === "start") {
           settleStartAdmission(entry.id, "acknowledged");
         }
       } catch (error) {
-        if (stopped) return;
-        if (isOwnerGenerationStale(error) && entry.ownerGeneration) {
-          if (entry.kind === "start") {
-            settleStartAdmission(
-              entry.id,
-              "rejected",
-              admissionError({
-                code: "OWNER_DATA_GENERATION_STALE",
-                retryable: false,
-                message: errorMessage(error),
-              }),
-            );
-          }
+        if (outbox.stopped) return null;
+        const verdict = deliveryVerdict(error);
+        if (verdict === "stale" && entry.ownerGeneration) {
+          rejectStart(entry, "OWNER_DATA_GENERATION_STALE", false, errorMessage(error));
           options.store.retireComputerAgentCloudGeneration({
             threadId: entry.threadId,
             ownerScope,
@@ -578,42 +511,41 @@ export const createComputerAgentCloudRecords = (
           options.store.deleteSentComputerAgentCloudOutbox(entry.id, entry.payloadJson);
           continue;
         }
+        // Only the RPC's own NOT_FOUND (the thread isn't there for this account): a bare 404 status can come from the way
+        // there and is retried.
         if (entry.kind !== "start" && asRecord(error)?.code === "NOT_FOUND") {
           unrecorded(entry);
           options.store.deleteComputerAgentCloudOutbox(entry.id);
           continue;
         }
-        const delayMs = retryDelay(entry.attempts);
+        if (verdict === "refused") {
+          // Not this account's, or a record the cloud will never take: sending it again gets the same answer.
+          console.warn("[computer-agent-cloud-records] dropping a record the cloud refused for good", entry.kind, entry.threadId, errorMessage(error));
+          rejectStart(entry, "COMPUTER_AGENT_START_REJECTED", false, errorMessage(error));
+          unrecorded(entry);
+          options.store.deleteComputerAgentCloudOutbox(entry.id);
+          continue;
+        }
+        const delayMs = backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS);
         options.store.markComputerAgentCloudOutboxRetry({
           id: entry.id,
           error: errorMessage(error),
           nextAttemptAt: Date.now() + delayMs,
         });
-        if (entry.kind === "start") {
-          settleStartAdmission(
-            entry.id,
-            "rejected",
-            admissionError({
-              code: "COMPUTER_AGENT_START_ACK_PENDING",
-              retryable: true,
-              message: errorMessage(error),
-            }),
-          );
-        }
+        rejectStart(entry, "COMPUTER_AGENT_START_ACK_PENDING", true, errorMessage(error));
         continue;
       }
     }
+    return null;
   };
 
-  const drain = (): Promise<void> => {
-    if (stopped) return Promise.resolve();
-    if (activeDrainPromise) return activeDrainPromise;
-    const pending = runDrain().finally(() => {
-      if (activeDrainPromise === pending) activeDrainPromise = null;
-    });
-    activeDrainPromise = pending;
-    return pending;
-  };
+  const outbox = createOutboxDrain<string>({
+    account: currentOwnerScope,
+    signedOutWaitMs: NO_AUTH_RETRY_MS,
+    pending: () => options.store.countComputerAgentCloudOutbox() > 0,
+    pass,
+    onError: (error) => console.warn("[computer-agent-cloud-records] drain failed", errorMessage(error)),
+  });
 
   const enqueue = async (args: {
     kind: "start" | "terminal" | "cancel";
@@ -671,9 +603,7 @@ export const createComputerAgentCloudRecords = (
         ownerGeneration: args.ownerGeneration,
         payloadJson: JSON.stringify(args.payload),
       });
-      const joinedExistingDrain = activeDrainPromise !== null;
-      await drain();
-      if (joinedExistingDrain && !stopped) await drain();
+      await outbox.drain();
       if (
         authority &&
         options.store.isComputerAgentCloudGenerationRetired({
@@ -773,7 +703,7 @@ export const createComputerAgentCloudRecords = (
           ),
         );
       } catch (error) {
-        if (isOwnerGenerationStale(error)) {
+        if (deliveryVerdict(error) === "stale") {
           options.store.retireComputerAgentCloudGeneration({
             threadId: agentId,
             ownerScope: authority.ownerScope,
@@ -820,19 +750,14 @@ export const createComputerAgentCloudRecords = (
       return dropped;
     },
     resume: () => {
-      stopped = false;
       const ownerScope = currentOwnerScope();
       if (ownerScope) {
         options.store.resumeComputerAgentCloudOutbox(ownerScope);
       }
-      scheduleDrain(0);
+      outbox.resume();
     },
     stop: () => {
-      stopped = true;
-      if (cancelRetryDelay) {
-        cancelRetryDelay();
-        cancelRetryDelay = null;
-      }
+      outbox.stop();
       const error = admissionError({
         code: "COMPUTER_AGENT_START_ACK_PENDING",
         retryable: true,

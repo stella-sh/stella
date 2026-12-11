@@ -750,6 +750,10 @@ pub async fn before_key(session_id: &str) {
     with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
 }
 
+pub fn mark_keys(session_id: &str) {
+    with_state(session_id, |s| s.last_key_at = Some(Instant::now()));
+}
+
 pub async fn key_hold() {
     sleep_ms(random(55.0, 110.0)).await;
 }

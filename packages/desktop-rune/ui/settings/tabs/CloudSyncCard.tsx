@@ -1,8 +1,9 @@
 import { SettingsCard, SettingsRow } from "../parts";
-import { Button, T } from "../../kit/compat";
+import { Button } from "../../kit";
 import { useSettings } from "../settings.styles";
 import { SettingsCardTitle } from "../settings-card-targets";
 import { useCallback, useState, useSyncExternalStore } from "react";
+import { getCachedDateTimeFormat } from "@/app/usage/format";
 import { useLocale, useT } from "@/shared/i18n";
 import type { MemorySyncStatus } from "@stella/contracts/desktop/memory-sync";
 import {
@@ -43,12 +44,14 @@ const memorySyncSummary = (
   }
 };
 
+const SYNC_TIME_OPTS: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const SYNC_DATE_TIME_OPTS: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
+
 const syncedAtLabel = (locale: string, at: number): string => {
   const sameDay = new Date(at).toDateString() === new Date().toDateString();
-  return new Intl.DateTimeFormat(
-    locale,
-    sameDay ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" },
-  ).format(at);
+  return sameDay
+    ? getCachedDateTimeFormat(locale, "sync:time", SYNC_TIME_OPTS).format(at)
+    : getCachedDateTimeFormat(locale, "sync:dateTime", SYNC_DATE_TIME_OPTS).format(at);
 };
 
 export function CloudSyncCard() {
@@ -84,7 +87,7 @@ export function CloudSyncCard() {
       setIsConfirmingCloudHome(true);
       try {
         const confirmed =
-          await window.electronAPI?.cloudHome.confirmImportOwnership(
+          await window.desktop?.cloudHome.confirmImportOwnership(
             accountScope,
           );
         if (!confirmed) return;
@@ -101,7 +104,7 @@ export function CloudSyncCard() {
       ? t("settings.account.cloudHome.summary.current", {
           skillCount: cloudHomeStatus.skillsUploaded,
         })
-      : cloudHomeStatus.phase === "attention"
+      : cloudHomeStatus.phase === "attention" && !cloudHomeNeedsConfirmation
         ? t("settings.account.cloudHome.summary.attention")
         : cloudHomeStatus.phase === "unavailable"
           ? t("settings.account.cloudHome.summary.unavailable")
@@ -112,10 +115,10 @@ export function CloudSyncCard() {
       <SettingsCardTitle titleKey="settings.account.cloudHome.title" />
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.memory.title")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel} role="status">
+          </text>
+          <text w="full" {...s.settingsRowSublabel} role="status">
             {memorySync?.phase === "synced" &&
             memorySync.merging === 0 &&
             memorySync.lastSyncedAt
@@ -123,9 +126,9 @@ export function CloudSyncCard() {
                   time: syncedAtLabel(locale, memorySync.lastSyncedAt),
                 })
               : memorySyncSummary(t, memorySync)}
-          </T>
+          </text>
           {memorySync?.phase === "error" && memorySync.failure ? (
-            <T w="full" {...s.settingsRowSublabel} role="alert">
+            <text w="full" {...s.settingsRowSublabel} role="alert">
               {[
                 memorySync.failure.files.length > 0
                   ? t("settings.account.cloudHome.memory.failedFiles", {
@@ -141,45 +144,48 @@ export function CloudSyncCard() {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-            </T>
+            </text>
           ) : null}
           {memorySync && memorySync.refused.length > 0 ? (
-            <T w="full" {...s.settingsRowSublabel} role="alert">
+            <text w="full" {...s.settingsRowSublabel} role="alert">
               {t("settings.account.cloudHome.memory.refused", {
                 files: memorySync.refused.join(", "),
               })}
-            </T>
+            </text>
           ) : null}
         </col>
       </SettingsRow>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.account.cloudHome.skillsLabel")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel} role="status">
+          </text>
+          <text w="full" {...s.settingsRowSublabel} role="status">
             {cloudHomeSummary}
-          </T>
-          {cloudHomeStatus.issues.slice(0, 4).map((issue, index) => (
-            <T w="full" {...s.settingsRowSublabel} role="alert" key={`${issue.code}:${issue.item ?? "general"}:${index}`}>
-              {issue.item ? `${issue.item}: ` : ""}
-              {issue.message}
-            </T>
-          ))}
+          </text>
+          {cloudHomeStatus.issues
+            // Waiting for the person to pick this account is what the Import button says; nothing differs yet.
+            .filter((issue) => issue.code !== "import_confirmation_required")
+            .slice(0, 4)
+            .map((issue, index) => (
+              <text w="full" {...s.settingsRowSublabel} role="alert" key={`${issue.code}:${issue.item ?? "general"}:${index}`}>
+                {issue.item ? `${issue.item}: ` : ""}
+                {issue.message}
+              </text>
+            ))}
           {cloudHomeStatus.warnings.slice(0, 3).map((warning, index) => (
-            <T w="full" {...s.settingsRowSublabel} key={`${warning.code}:${warning.path}:${index}`}>
+            <text w="full" {...s.settingsRowSublabel} key={`${warning.code}:${warning.path}:${index}`}>
               {warning.path}: {warning.message}
-            </T>
+            </text>
           ))}
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" onClick={() => void handleCloudHomeAction()} disabled={
+          <Button size="sm" onPress={() => void handleCloudHomeAction()} disabled={
               cloudHomeBusy ||
               isConfirmingCloudHome ||
               cloudHomeOwnerMismatch ||
               cloudHomeOwnerInvalid
-            }>
-            {cloudHomeBusy || isConfirmingCloudHome
+            }>{cloudHomeBusy || isConfirmingCloudHome
               ? t("settings.account.cloudHome.actions.syncing")
               : cloudHomeNeedsConfirmation
                 ? t("settings.account.cloudHome.actions.import")
@@ -187,8 +193,7 @@ export function CloudSyncCard() {
                   ? t("settings.account.cloudHome.actions.boundElsewhere")
                   : cloudHomeOwnerInvalid
                     ? t("settings.account.cloudHome.actions.blocked")
-                    : t("settings.account.cloudHome.actions.sync")}
-          </Button>
+                    : t("settings.account.cloudHome.actions.sync")}</Button>
         </row>
       </SettingsRow>
     </SettingsCard>

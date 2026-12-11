@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Node code Electron main, the Desktop Rune host and the runtime share: Stella's home paths, preferences, credential stores, chat storage, logging, process helpers, app checkout git/draft plumbing and renderer origin/env. It never imports @stella/runtime or @stella/agent.",
+  "description": "Node code the desktop app's UI host and the runtime share: Stella's home paths, preferences, credential stores, chat storage, logging, process helpers, app checkout git/draft plumbing, image orientation and the UI env. It never imports @stella/runtime or @stella/agent.",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --pretty false --noEmit"
   },
@@ -12,6 +12,7 @@
     "./*": "./*.ts"
   },
   "dependencies": {
+    "@silvia-odwyer/photon-node": "0.3.4",
     "@stella/contracts": "workspace:*",
     "effect": "4.0.0",
     "undici": "^8.11.2"

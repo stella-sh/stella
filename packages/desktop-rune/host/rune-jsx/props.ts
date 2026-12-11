@@ -7,7 +7,7 @@ export type Color = string;
 export type Size = number | "full" | "fit" | `${number}%`;
 export type Run = {
   t: string; w?: number; c?: Color; m?: boolean; bg?: Color; i?: boolean; u?: Color; s?: number; st?: boolean;
-  /** A link: pressing it calls the text's `onLink(href)`. */
+  /** A link: pressing it calls the text's `onLink` with the link's id, `l<n>` for the n-th run with an `href` (not the href itself). */
   href?: string;
   /** Draws `bg` as a CSS inline background: the font's content area, with `pad` (padding-inline) and `margin` (margin-inline) taking room in the line. */
   box?: { pad?: number; margin?: number; radius?: number };
@@ -26,6 +26,10 @@ export type Loop = {
   low?: number; high?: number; from?: number | [number, number]; to?: number | [number, number]; frames?: Frame[]; origin?: [number, number];
   /** Each `sequence` segment's timing, like CSS `animation-timing-function`; `easeInOut` by default. `linear` for frames sampled from a curve; `step` holds each frame's values until the next frame (CSS `step-end`), for flip-books. */
   ease?: "linear" | "ease" | "easeIn" | "easeOut" | "easeInOut" | "step";
+  /** A status indicator (working dots, a spinner, a progress bar, Stella's mark): keeps playing when the system asks for reduced motion, as the system's own spinners do. Only Stella's Reduce motion set to On stills it. */
+  essential?: boolean;
+  /** `sequence`: starts on the animation clock's next multiple of this many seconds, so sequences on the same beat change on the same frames (one frame for all, not one each). */
+  beat?: number;
 };
 export type Cursor =
   | "default" | "pointer" | "text" | "grab" | "grabbing" | "notAllowed" | "move"
@@ -35,10 +39,15 @@ export type Cursor =
 export type KeyEvent = { key: string; chord: string; mods: Mods };
 export type InputKeyEvent = KeyEvent & { value: string; start: number; end: number; length: number };
 export type Layout = { x: number; y: number; w: number; h: number };
-export type ScrollPos = { x: number; y: number; maxX: number; maxY: number; viewport: [number, number] };
+export type PressCurve = { dur?: number; bounce?: number; ease?: [number, number, number, number]; delay?: number; stiffness?: number; damping?: number; mass?: number };
+/** `byHand`: a finger or the wheel moved it, not momentum or the app. */
+export type ScrollPos = { x: number; y: number; maxX: number; maxY: number; viewport: [number, number]; byHand?: boolean };
 /** `onBackdrop`: perceptual (sRGB) luminance behind a glass element and its standard deviation, 0..1. */
 export type Backdrop = { lum: number; contrast: number };
 export type Drag = { phase: "start" | "move" | "end"; dx: number; dy: number; x: number; y: number };
+export type EdgeDrag = Drag & { edge: "left" | "right"; cancelled: boolean };
+/** A two-finger pinch (or a trackpad pinch, or Ctrl + wheel when `wheel`): scale by `1 + delta` about `x`, `y`, the fingers' midpoint in the element's own points. */
+export type Magnify = { phase: "start" | "move" | "end"; delta: number; x: number; y: number; wheel: boolean };
 
 /** A Liquid Glass lens: refracts and lenses what is painted behind the element, with a bevelled rim catching the light. */
 export type Glass = {
@@ -58,12 +67,18 @@ export type Glass = {
   saturation?: number;
   /** Apply `saturation` and `veil` to sRGB-encoded values, as UIKit composites its glass (false: linear light), so tints measured from iOS carry over as is. */
   perceptual?: boolean;
+  /** Apple's continuous corner curve (default true); `false` keeps circular corners. */
+  continuous?: boolean;
   /** A second shape the glass flows into (a gooey merge), in the element's points; `unionK` is the merge radius (22), `morph` 0..1 moves toward it alone. */
   merge?: { x: number; y: number; w: number; h: number; radius?: number }; unionK?: number; morph?: number;
   /** Glass elements with the same `group` in a window draw as one surface (Apple's `GlassEffectContainer`): shapes within `spacing` points (`unionK`, 22) bridge into each other and pinch apart as they separate. The first member's glass settings apply to all. */
   group?: string; spacing?: number;
-  /** Grows out of the element with this `id` (`true`: the `anchor`'s) when it mounts, and goes back into it when removed, the source's glass hidden meanwhile. `morphMotion` is the spring (dur 0.5, bounce 0.18). */
-  morphFrom?: string | true; morphMotion?: { dur?: number; bounce?: number };
+  /** Disjoint sibling glass surfaces on the same floating `plane` share one backdrop pass split instead of splitting the frame pass for each other. */
+  plane?: string;
+  /** Grows out of the element with this `id` (`true`: the `anchor`'s) when it mounts, and goes back into it when removed. `morphUnified` forces or disables unified single-view morphing (default: automatic for standalone glass triggers). `morphMotion` is the spring. */
+  morphFrom?: string | true; morphMotion?: { dur?: number; bounce?: number }; morphUnified?: boolean;
+  /** Interactive pointer-press jelly ripple (Apple `.interactive()`): tactile specular highlight bloom + elastic swell centered on the press point. Default: enabled automatically on elements with `onPress` or `onDrag`. */
+  interactive?: boolean;
 };
 type FxLayerBase = {
   /** `under` (default): painted after the element's own fill and before its children. `over`: painted over the children. */
@@ -98,6 +113,8 @@ export type Lit = { raised?: number; floating?: [number, number]; bevel?: [numbe
 export type BoxProps = {
   /** Stable identity: Rune key, memo id, anchor target and command target. */
   id?: string;
+  /** Drawn as written under any look: the look's element styler (`ui/looks`) skips it. Not inherited by children. */
+  noLook?: boolean;
   children?: React.ReactNode;
   // Layout
   w?: Size; h?: Size; minW?: Size; maxW?: Size; minH?: Size; maxH?: Size;
@@ -145,11 +162,17 @@ export type BoxProps = {
   /** This element's colour while its nearest hover group is hovered. */
   hoverColor?: Color; hoverOpacity?: [number, number]; hoverGroup?: boolean;
   pressScale?: number;
+  /** The curves `pressScale` sinks on (`down`) and comes back on (`up`): a tween when `ease` is given, a stiffness/damping spring when `stiffness` is, else a `dur`/`bounce` spring; `delay` in seconds. */
+  pressMotion?: { down: PressCurve; up: PressCurve };
+  /** Seconds a finger held still on this element (or a descendant) takes to become a long press (`onContextMenu`); the platform's 0.5 s otherwise. Phone only. */
+  holdAfter?: number;
   focusRing?: { width?: number; offset?: number; color: Color; radius?: number };
   focusFill?: Color; focusBorder?: Color;
   disabled?: boolean;
   /** Laid out but not drawn, hit-tested or announced (visibility:hidden). */
   hidden?: boolean;
+  /** Cache this settled subtree as a GPU bitmap tile across scrolls and repaints. */
+  cache?: boolean;
   // Transform and motion
   x?: number; y?: number; scale?: number; origin?: [number, number];
   /** Radians, clockwise; `Frame.rotate` too. */
@@ -158,10 +181,34 @@ export type BoxProps = {
   motion?: { dur?: number; bounce?: number };
   /** Animate layout changes on a spring of this duration (s). */
   layout?: number;
+  /**
+   * Rides the phone's keyboard, applied by the engine on every display frame (no TS round trip).
+   * With `kb` the keyboard's overlap with the window: `lift` moves it up by `max(0, kb - lift)`,
+   * `pad` = `[min, add]` sets its bottom padding to `max(kb, min) + add`, `fade` fades it out over
+   * the keyboard's first `fade` points. No effect on desktops.
+   */
+  keyboard?: { lift?: number; slack?: number; pad?: [number, number]; fade?: number };
+  /**
+   * Zones (points in from the window's left and right edges) where a finger that first moves
+   * away from that edge drives `onEdgeDrag`, ahead of the scroll view under it (a phone's swipe
+   * to open a drawer). A row that scrolls sideways keeps its own pan.
+   */
+  edgeDrag?: { left?: number; right?: number };
+  /**
+   * Rides the phone's drawer stage, applied by the engine on every display frame as the drawer's
+   * progress `v` (0 shut, 1 open) follows a finger or a spring: each track is `[v, value]` points,
+   * linear between them and carried on past the ends, and replaces the prop. `signed` mirrors `x`
+   * and `rotate` for the end drawer; `hideAbove` hides it from that progress on. No effect on desktops.
+   */
+  stage?: { x?: [number, number][]; y?: [number, number][]; scale?: [number, number][]; opacity?: [number, number][]; rotate?: [number, number][]; radius?: [number, number][]; /** `backdropBlur`'s sigma (points). */ blur?: [number, number][]; /** Scales the fill's alpha. */ tint?: [number, number][]; signed?: boolean; hideAbove?: number };
+  /** `"open"` with `edgeDrag`, `"close"` with `onDrag`: the finger drives the phone's drawer stage in the engine instead of the handler, which hears nothing. */
+  stageDrag?: "open" | "close";
   enter?: Presence; exit?: Presence;
   loop?: Loop;
   /** Changes inside land at once (search results). */
   instant?: boolean;
+  /** Its opacity fades each paint beneath it rather than the subtree as one layer, so Liquid Glass inside fades with its glyphs (a layer has no scene behind it for the glass to read). */
+  fadeThrough?: boolean;
   /** Shared-element motion: mounting in the commit that removes another element with this id, it starts where that one was drawn and springs (on `motion`) to its own place. A selection pill rendered only in the selected segment slides between them. */
   matched?: string;
   /** The `matched` element moves in its destination's paint order and clips (under the labels drawn after it) rather than above the window. */
@@ -192,11 +239,21 @@ export type BoxProps = {
   scrollFade?: { top?: FadeEdge; bottom?: FadeEdge };
   /** Opts a viewport, list or row out of scroll anchoring (CSS `overflow-anchor: none`). */
   noScrollAnchor?: boolean;
+  /** Inside a `stickBottom` viewport: following its end stops once this box's top would rise above this many points below the viewport's top. */
+  followStop?: number;
   /** Distance from the bottom past which `onFarFromBottom(true)` fires (default 180). */
   farFromBottom?: number;
   /** A list row whose content arrives complete (a sent message): its height glides on the growth spring alone. */
   arrivesWhole?: boolean;
   sticky?: "top" | "bottom"; stickyInset?: number;
+  /**
+   * A scroll indicator for the scroll box whose `id` is `of`, as UIScrollView's: a bar of `width`
+   * at this box's left edge, in a track `top` below its top and `bottom` above its bottom, at
+   * least `min` long and squeezed down to `squeezed` by a pull past an end. It shows while that
+   * box scrolls (not while content grows it) and fades on `fade` `hold` seconds after it rests.
+   * The engine moves it from the scroll itself, frame by frame, with no scroll events or commits.
+   */
+  scrollIndicator?: { of: string; top: number; bottom: number; width: number; min: number; squeezed: number; hold: number; fade: { dur?: number; bounce?: number }; fill: string };
   /** Selectable texts inside select as one (drag across paragraphs, Cmd+A). */
   selectionGroup?: boolean;
   // Accessibility
@@ -207,7 +264,10 @@ export type BoxProps = {
   modal?: { clickOutside?: boolean; wheelOutside?: boolean; /** `false`: closing leaves nothing focused (a Radix `onCloseAutoFocus` that prevents the return). */ returnFocus?: boolean; /** Native pages under it stay live and take their own presses, as under a non-modal Radix popover. */ livePages?: boolean };
   // Events
   onPress?: () => void;
-  onDoublePress?: () => void;
+  /** A menu trigger: the mouse's primary button presses it as it goes down, not on release (as native menus and Radix/Kobalte triggers open). Keys, touch and assistive tech still press on the click. Set for you on every element a menu registers as its trigger (`useMenuTriggerPress`). */
+  pressOnDown?: boolean;
+  /** Where the second press landed, in the element's own points (NaN when a press has no point). */
+  onDoublePress?: (at: { x: number; y: number }) => void;
   onContextMenu?: (at: { x: number; y: number }) => void;
   onHover?: (inside: boolean) => void;
   onFocus?: (focused: boolean, keyboard: boolean) => void;
@@ -225,6 +285,10 @@ export type BoxProps = {
   onDropFiles?: (paths: string[]) => void;
   onDropHover?: (over: boolean) => void;
   onDrag?: (d: Drag) => void;
+  /** A swipe from an `edgeDrag` zone: `edge` is the edge it moves away from. */
+  onEdgeDrag?: (d: EdgeDrag) => void;
+  /** A pinch over this element; while one runs it stays with this element. */
+  onMagnify?: (m: Magnify) => void;
   /** A ref gives the host instance (`HostElement`): `nodeId(ref)` is its engine node, and `ref.current.set({...})` changes props without a React render. */
   ref?: React.Ref<unknown>;
 };
@@ -244,8 +308,12 @@ export type TextProps = BoxProps & {
   maxLines?: number; truncate?: boolean | "end" | "middle" | "head" | "fade"; nowrap?: boolean;
   /** CSS `text-wrap: balance` (Chromium's): 2 to 6 wrapped lines break at the narrowest width that keeps their count; they still align in the element's width. */
   balance?: boolean;
+  /** CSS `overflow-wrap: anywhere`: a word wider than the line (a URL, hash or token) breaks inside itself instead of running past the edge. Wrapping text only. */
+  wrapAnywhere?: boolean;
   textAlign?: "start" | "center" | "end"; textCase?: "upper" | "lower";
   onLink?: (href: string) => void;
+  /** Right-click (control-click) on a link run, at window points: `href` is the link's id, as `onLink` gets it. It takes the press from the menus around the text. */
+  onLinkContextMenu?: (e: { href: string; x: number; y: number }) => void;
 };
 
 export type InputProps = Omit<TextProps, "onKey"> & {
@@ -278,8 +346,16 @@ export type ImageProps = BoxProps & {
   /** A path, file:// URL, blob:<id>, data: URL or http(s) URL. SVG works too. */
   src: string;
   fit?: "cover" | "contain" | "stretch";
+  /** Longest displayed side, with zoom, in points. Bounds static JPEG/PNG blob decoding without changing layout or the source. */
+  maxRasterPt?: number;
+  /** For square local-file filmstrip cells only: its file identity for a device-pixel cover thumb. */
+  localThumbnailRevision?: string;
   tint?: Color;
   /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none";
+  /** Once its source has loaded: the size it draws at (0 × 0 when its header doesn't say). */
+  onLoad?: (e: { src: string; w: number; h: number }) => void;
+  /** Loads and decodes the source without drawing it, so an `<image>` given it later draws it at once. Give it `w={0} h={0}`. */
+  preload?: boolean;
 };
 
 /** One SVG path of a `<vector>`. Transforms and gradients aren't drawn: bake transforms into `d`. */
@@ -288,6 +364,8 @@ export type VectorPath = { d: string; fill?: string; stroke?: string; strokeWidt
 /** SVG paths drawn as shapes, for drawing that changes every frame (nothing is cached per body). */
 export type VectorProps = BoxProps & {
   viewBox?: [number, number]; paths?: VectorPath[];
+  /** Draw `paths` once into a texture and show that until they change: for a drawing that holds still. One that changes every frame is cheaper without it. */
+  cache?: boolean;
   /** A whole `<svg>` document (gradients, clipPath, transforms), rasterized at 2x into this element on each change, replaced in place. Takes precedence over `paths`. */
   svg?: string;
 };
@@ -325,6 +403,8 @@ export type TableAction = {
 
 export type MarkdownProps = BoxProps & {
   src: string; streaming?: boolean; selectable?: boolean;
+  /** CSS `overflow-wrap: anywhere` for its prose, headings, table cells and wrapped code: a word wider than the line (a URL, hash or token) breaks inside itself. */
+  wrapAnywhere?: boolean;
   /** MarkdownStyle builders by camelCase name, plus `codeFrame` and `tableFrame` (host/ELEMENTS.md). */
   mdStyle?: Record<string, unknown>;
   onLink?: (href: string) => void;
@@ -334,16 +414,22 @@ export type MarkdownProps = BoxProps & {
   onTableAction?: (a: TableAction) => void;
   /** Right-click (control-click) on a link, at window points. */
   onLinkContextMenu?: (e: { href: string; x: number; y: number }) => void;
+  /** Right-click (control-click) on a code block outside its links (needs `mdStyle.codeFrame`), at window points. It takes the press from the menus around the Markdown. */
+  onCodeContextMenu?: (e: { index: number; language: string | null; source: string; x: number; y: number }) => void;
+  /** Right-click (control-click) on an image, with its source as written, at window points. */
+  onImageContextMenu?: (e: { src: string; alt: string; x: number; y: number }) => void;
   /** Looks for links whose href starts with `prefix`; the first match wins. */
   linkStyles?: LinkStyle[];
   /** Image sources as written → what to load (path, `file://`, `blob:N`). Sources not listed load as written. */
   images?: Record<string, string>;
+  /** `:name:` shortcodes in prose drawn as pictures one line tall (custom emoji): name → image URL. Others stay text. */
+  emotes?: Record<string, string>;
   imageRadius?: number;
   /** A shown image was pressed. */
   onImage?: (e: { src: string; alt: string }) => void;
 };
 
-export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none" };
+export type MediaProps = BoxProps & { src: string; fit?: "cover" | "contain"; autoplay?: boolean; muted?: boolean; loopMedia?: boolean; /** 0–1, default 1. */ volume?: number; /** `"none"`: fetched with no Referer, for media a site hotlinks (web; the desktop engine never sends one). */ referrer?: "none"; /** `<audio>`: what the system's media controls (lock screen, Control Center, notification) show for it; see ui/shell/media-session.ts. Desktop ignores it. */ nowPlaying?: { title: string; artist?: string; album?: string; artwork?: string } };
 
 export type LinkPaint = { color?: string; bg?: string; underline?: string; ring?: [string, number] };
 export type LinkStyle = { prefix: string; color?: string; weight?: number; bg?: string; pad?: number; underline?: string; ring?: [string, number]; hover?: LinkPaint; help?: string };
@@ -379,6 +465,14 @@ export type WebviewProps = BoxProps & {
   onRequest?: (r: WebviewRequest) => void;
   onReady?: () => void;
   onError?: (error: string) => void;
+  /**
+   * The page stopped: its web process ended (`crashed`, `memory`, `killed`, `ended`), or on Linux
+   * the web host holding it ended or stopped answering (`host`). The app goes on; the element
+   * shows that the page stopped, with a Reload button (`engine.webview.reload` does the same).
+   */
+  onCrashed?: (e: { reason: string }) => void;
+  /** The page's web process stopped or started answering again (Linux). */
+  onResponsive?: (e: { responsive: boolean }) => void;
 };
 
 export type WindowProps = {
@@ -394,6 +488,8 @@ export type WindowProps = {
   /** A click-through window still hears the pointer move over it (Electron's `setIgnoreMouseEvents(true, { forward: true })`). Windows only; macOS and Linux deliver no moves to it. */
   forwardMouse?: boolean;
   visible?: boolean;
+  /** Whether a show (`visible` turning true) takes the focus; false leaves it where it is (Electron's `showInactive`). Default true. */
+  activate?: boolean;
   /** Leaves the window out of screen captures and recordings (macOS sharingType none, Windows WDA_EXCLUDEFROMCAPTURE; Linux has none). */
   contentProtection?: boolean;
   /** The window's element keys are its own: a command that names a key without naming this window never reaches inside it, so another window (the draft preview's copy of the app) can hold the same keys. */
@@ -402,6 +498,8 @@ export type WindowProps = {
   bg?: Color; fill?: Color; gradient?: Gradient;
   /** Custom titlebar height: the app draws it, the window keeps its controls over it. */
   titlebar?: number;
+  /** Whether the OS draws its own caption controls (traffic lights on macOS, caption buttons on Windows). */
+  titlebarControls?: boolean;
   trafficLights?: [number, number];
   /** Native chrome colour scheme; unset follows the system. */
   dark?: boolean;

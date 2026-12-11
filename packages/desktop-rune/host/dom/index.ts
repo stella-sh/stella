@@ -1,11 +1,11 @@
-// Browser globals for desktop-ui's logic modules running in the Bun host: window, document
+// Browser globals for the UI's logic modules running in the Bun host: window, document
 // (documentElement with classList/dataset/style), matchMedia, storage, animation frames,
 // navigator.clipboard, location/history, observers. Nothing here renders; the engine draws.
 
 import { createDomDocument, DomCanvasElement, DomElement, type DomDocument } from "./document";
 import { createMatchMedia, type MediaEnvironment } from "./media";
 import { MemoryStorage, UiStateStorage, type UiStateBackend } from "./storage";
-import { audioDevices } from "../electron/audio-player";
+import { audioHooks } from "../kernel/platform-vault";
 import { installIntlGlue } from "./intl";
 import { installMediaElements } from "./media-element";
 import { scopeCallbackScheduler } from "../services/ui-scope";
@@ -192,7 +192,13 @@ function installAnimationFrames(g: Record<string, any>) {
     }
     return handle;
   };
-  g.cancelAnimationFrame = (handle: number) => { frameCallbacks.delete(handle); };
+  g.cancelAnimationFrame = (handle: number) => {
+    frameCallbacks.delete(handle);
+    if (frameCallbacks.size === 0 && frameTimer) {
+      nativeClearTimeout(frameTimer);
+      frameTimer = null;
+    }
+  };
 
   const idle = new Map<number, ReturnType<typeof setTimeout>>();
   g.requestIdleCallback = (cb: (deadline: { didTimeout: boolean; timeRemaining(): number }) => void, opts?: { timeout?: number }) => {
@@ -271,7 +277,7 @@ function installNavigator(g: Record<string, any>, options: DomHostOptions) {
   });
   define("permissions", { query: async () => ({ state: "prompt", addEventListener() {}, removeEventListener() {} }) });
   define("mediaDevices", {
-    enumerateDevices: async () => (await audioDevices()).map((device) => ({ ...device, toJSON: () => device })),
+    enumerateDevices: async () => (await audioHooks.audioDevices()).map((device) => ({ ...device, toJSON: () => device })),
     getUserMedia: async () => { throw new DOMException("Media capture runs in the on-demand media WebView.", "NotSupportedError"); },
     getDisplayMedia: async () => { throw new DOMException("Screen capture runs in the on-demand media WebView.", "NotSupportedError"); },
     addEventListener() {},

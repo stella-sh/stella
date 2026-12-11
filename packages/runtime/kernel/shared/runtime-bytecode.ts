@@ -40,7 +40,7 @@ import path from "node:path";
 export const RUNTIME_BYTECODE_DIR_PARTS = [
   "packages",
   "desktop",
-  "dist-electron",
+  "dist",
   "runtime-bytecode",
 ] as const;
 
@@ -57,6 +57,7 @@ const STAMP_EXTRA_FILES = [
   "bun.lock",
   "package.json",
   "packages/runtime/scripts/build-worker-bytecode.mjs",
+  "packages/runtime/scripts/build-worker-aot.mjs",
   "scripts/lib/module-paths.mjs",
 ];
 
@@ -68,7 +69,6 @@ const SKIPPED_DIR_NAMES = new Set([
   "tests",
   "scripts",
   "dist",
-  "dist-electron",
   "browser-data",
   "bun-transpiler-cache",
 ]);
@@ -93,7 +93,11 @@ export const runtimeBytecodeLoaderPath = (stellaRoot: string): string =>
 export const runtimeSourceEntryPath = (stellaRoot: string): string =>
   path.join(stellaRoot, "packages", "runtime", "worker", "entry.ts");
 
-/** Both command lines a worker of this Stella root can have. */
+/**
+ * Every command line a worker of this Stella root can have: the source, the
+ * bytecode loader, or an executable of its AOT build (named by stamp, so
+ * matched by the folder and name prefix; see runtime-aot.ts).
+ */
 export const runtimeWorkerEntryVariants = (workerEntryPath: string): string[] => {
   const root = stellaRootOfWorkerEntry(workerEntryPath);
   if (!root) return [workerEntryPath];
@@ -101,6 +105,7 @@ export const runtimeWorkerEntryVariants = (workerEntryPath: string): string[] =>
     workerEntryPath,
     runtimeSourceEntryPath(root),
     runtimeBytecodeLoaderPath(root),
+    path.join(root, "packages", "desktop", "dist", "runtime-aot", "worker-"),
   ];
   return variants.filter((entry, index) => variants.indexOf(entry) === index);
 };
@@ -291,6 +296,7 @@ const sameFile = (a: string, b: string): boolean => {
 export const checkRuntimeBytecode = (
   stellaRoot: string,
   bunBinaryPath?: string,
+  sourceStamp?: string,
 ): RuntimeBytecodeVerdict => {
   if (process.env.STELLA_RUNTIME_FROM_SOURCE === "1") {
     return { usable: false, reason: "disabled", stamp: null };
@@ -326,7 +332,7 @@ export const checkRuntimeBytecode = (
   } catch {
     return { usable: false, reason: "bun-missing", stamp: build.stamp };
   }
-  if (build.stamp !== computeRuntimeSourceStamp(stellaRoot)) {
+  if (build.stamp !== (sourceStamp ?? computeRuntimeSourceStamp(stellaRoot))) {
     return { usable: false, reason: "source-changed", stamp: build.stamp };
   }
   return { usable: true, loaderPath, stamp: build.stamp };

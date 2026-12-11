@@ -6,6 +6,7 @@ import {
   runningRuntimeBytecodeStamp,
   stellaRootOfWorkerEntry,
 } from "../kernel/shared/runtime-bytecode.js";
+import { runningRuntimeAotStamp } from "../kernel/shared/runtime-aot.js";
 
 export const RUNTIME_BUILD_STAMP_UNAVAILABLE = "unavailable";
 
@@ -92,9 +93,10 @@ export const computeRuntimeBuildStamp = (workerEntryPath: string): string => {
 };
 
 /**
- * Stamp of the code this worker process loaded: a bytecode worker reports
- * the build it runs (the tree may have moved on since it was built); a
+ * Stamp of the code this worker process loaded: an AOT or bytecode worker
+ * reports the build it runs (the tree may have moved on since it was built); a
  * source worker stamps the tree as it boots.
  */
 export const computeLoadedRuntimeBuildStamp = (workerEntryPath: string): string =>
-  runningRuntimeBytecodeStamp()?.slice(0, 32) ?? computeRuntimeBuildStamp(workerEntryPath);
+  (runningRuntimeAotStamp() ?? runningRuntimeBytecodeStamp())?.slice(0, 32) ??
+  computeRuntimeBuildStamp(workerEntryPath);

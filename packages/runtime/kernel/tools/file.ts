@@ -2,6 +2,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_MEMORY_READ,
   type ToolContext,
   type ToolResult,
 } from "./types.js";
@@ -21,10 +22,20 @@ import {
   type AnchoredEditResult,
 } from "./hashline.js";
 import { isBlockedPath } from "./command-safety.js";
+import { writeWorkspaceFileAsIdentity } from "./identity-file-write.js";
 import { sanitizeToolVisibleText } from "./safety.js";
 import { replaceFileText, withFileWriteLock } from "./file-write-lock.js";
+import {
+  assertMemoryRewriteFresh,
+  assertMemoryWithinLimit,
+  assertMemoryWriter,
+  recordMemoryAbsent,
+  recordMemoryRead,
+  recordMemoryWrite,
+} from "./memory-read-ledger.js";
 import { memorySyncNoteForFile } from "../memory/memory-sync-note.js";
 import {
+  detectImageMimeTypeFromBytes,
   imageMimeTypeFromPath,
   resolveImageMimeType,
 } from "../shared/image-mime.js";
@@ -91,23 +102,36 @@ export const resolveFilePath = (
   return resolvedPath;
 };
 
+/** Whether the file is written as the task's user (a folder in `toolIdentityWriteRoots`: the cloud Drive view). */
+const writesAsIdentity = (filePath: string, context: ToolContext | undefined): boolean =>
+  Boolean(
+    context?.toolWorkspaceRoot?.trim() &&
+      context.toolProcessIdentity &&
+      context.toolIdentityWriteRoots?.some((root) => isPathInsideRoot(filePath, root)),
+  );
+
 const writeToolFile = async (
   filePath: string,
   content: string,
   context: ToolContext | undefined,
   expected: string | null,
 ): Promise<void> => {
+  assertMemoryWriter(context, filePath);
+  assertMemoryWithinLimit(context, filePath, expected, content);
   const scopedRoot = context?.toolWorkspaceRoot?.trim();
-  if (scopedRoot) {
+  if (scopedRoot && writesAsIdentity(filePath, context)) {
+    await writeWorkspaceFileAsIdentity(filePath, scopedRoot, content, context!.toolProcessIdentity!);
+  } else if (scopedRoot) {
     await writeWorkspaceFileNoFollow(
       filePath,
       scopedRoot,
       content,
       context?.toolProcessIdentity ? { owner: context.toolProcessIdentity } : {},
     );
-    return;
+  } else {
+    await replaceFileText(filePath, content, { expected });
   }
-  await replaceFileText(filePath, content, { expected });
+  recordMemoryWrite(context, filePath, expected, content);
 };
 
 export const writeTextFile = async (
@@ -123,11 +147,19 @@ export const writeTextFile = async (
 
   return withFileWriteLock(filePath, async () => {
     let previous: string | null = null;
-    try {
-      previous = await fs.readFile(filePath, "utf-8");
-    } catch {
-      previous = null;
+    let existed = false;
+    if (writesAsIdentity(filePath, context)) {
+      // Not read: on the Drive view a read counts as the task having seen the file, and a Write over an upload the
+      // task never read is saved beside it, not over it.
+      existed = await fs.lstat(filePath).then(() => true, () => false);
+    } else {
+      try {
+        previous = await fs.readFile(filePath, "utf-8");
+      } catch {
+        previous = null;
+      }
     }
+    assertMemoryRewriteFresh(context, filePath, previous);
 
     const finalContent =
       previous === null
@@ -139,7 +171,7 @@ export const writeTextFile = async (
 
     await writeToolFile(filePath, finalContent, context, previous);
 
-    return { path: filePath, created: previous === null };
+    return { path: filePath, created: previous === null && !existed };
   });
 };
 
@@ -320,19 +352,64 @@ const readImageResult = async (
   };
 };
 
+const READ_CHUNK_BYTES = 256 * 1024;
+
+/**
+ * One open of a file outside a scoped workspace, read to its end but never past the budget its
+ * first bytes choose: a file that grows, is replaced, or reports size 0 (procfs) can't make Read
+ * hold more than that.
+ */
+const readFileWithinBudget = async (
+  filePath: string,
+  budget: (head: Uint8Array) => number,
+) => {
+  const handle = await fs.open(filePath, "r");
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) {
+      throw new Error(`Path is not a file: ${filePath}`);
+    }
+    const tooLarge = (size: number, limit: number) =>
+      new Error(`File too large to read safely (${size} bytes, limit ${limit}): ${filePath}`);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let limit = 0;
+    for (;;) {
+      const room = total === 0 ? READ_CHUNK_BYTES : Math.min(READ_CHUNK_BYTES, limit + 1 - total);
+      const chunk = Buffer.alloc(room);
+      const { bytesRead } = await handle.read(chunk, 0, room, total);
+      if (total === 0) {
+        limit = budget(chunk.subarray(0, Math.min(bytesRead, 16)));
+        if (stat.size > limit) throw tooLarge(stat.size, limit);
+      }
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      total += bytesRead;
+      if (total > limit) throw tooLarge(total, limit);
+    }
+    return { path: filePath, bytes: Buffer.concat(chunks, total), stat };
+  } finally {
+    await handle.close();
+  }
+};
+
 export const handleRead = async (
   args: Record<string, unknown>,
   context?: ToolContext,
 ): Promise<ToolResult> => {
+  let filePath: string | null = null;
   try {
-    const filePath = resolveFilePath(args.file_path, context);
+    filePath = resolveFilePath(args.file_path, context);
     const pathBlock = isBlockedPath(filePath, context);
     if (pathBlock) {
       throw new Error(pathBlock);
     }
-    const readBudget = imageMimeTypeFromPath(filePath)
-      ? READ_IMAGE_MAX_SOURCE_BYTES
-      : MAX_FILE_BYTES;
+    // A file's first bytes say whether it is an image (a pasted one saved as `01` has no
+    // extension), and so how many bytes it may have; nothing past that is ever read.
+    const readBudget = (head: Uint8Array): number =>
+      imageMimeTypeFromPath(filePath!) || detectImageMimeTypeFromBytes(head)
+        ? READ_IMAGE_MAX_SOURCE_BYTES
+        : MAX_FILE_BYTES;
     const scopedRoot = context?.toolWorkspaceRoot?.trim();
     const opened = scopedRoot
       ? await readWorkspaceFileNoFollow(
@@ -343,22 +420,7 @@ export const handleRead = async (
             ? { owner: context.toolProcessIdentity }
             : undefined,
         )
-      : await (async () => {
-          const stat = await fs.stat(filePath);
-          if (!stat.isFile()) {
-            throw new Error(`Path is not a file: ${filePath}`);
-          }
-          if (stat.size > readBudget) {
-            throw new Error(
-              `File too large to read safely (${stat.size} bytes, limit ${readBudget}): ${filePath}`,
-            );
-          }
-          return {
-            path: filePath,
-            bytes: await fs.readFile(filePath),
-            stat,
-          };
-        })();
+      : await readFileWithinBudget(filePath, readBudget);
     const stat = opened.stat;
     const header = opened.bytes.subarray(0, 12);
     const imageMimeType = resolveImageMimeType(opened.path, header);
@@ -383,23 +445,51 @@ export const handleRead = async (
     const content = opened.bytes.toString("utf8");
     const offset = Number(args.offset ?? 1);
     const limit = Number(args.limit ?? 2000);
-    const rawLines = normalizeToLF(content).split("\n");
-    const displayLines = normalizeToLF(
-      sanitizeToolVisibleText(content, { codeFile: true }),
-    ).split("\n");
+    const hasCr = content.indexOf("\r") !== -1;
+    const rawNormalized = hasCr ? normalizeToLF(content) : content;
+    const rawLines = rawNormalized.split("\n");
+    const sanitized = sanitizeToolVisibleText(content, { codeFile: true });
+    const sanitizedSame = sanitized === content;
+    const displayLines = sanitizedSame
+      ? rawLines
+      : normalizeToLF(sanitized).split("\n");
     const formatted = formatWithHashLines(
       rawLines,
       displayLines,
       offset,
       limit,
     );
-    const totalLines = content.split("\n").length;
     const startLine = Math.max(1, Number.isFinite(offset) ? offset : 1);
     const safeLimit = Math.max(0, Number.isFinite(limit) ? limit : 2000);
-    const servedEveryLine =
-      startLine === 1 &&
-      safeLimit >= totalLines &&
-      !content.split("\n").some((line) => line.length > 2000);
+    let servedEveryLine = false;
+    if (startLine === 1) {
+      if (!hasCr) {
+        if (safeLimit >= rawLines.length) {
+          servedEveryLine = true;
+          for (let i = 0; i < rawLines.length; i++) {
+            if (rawLines[i]!.length > 2000) {
+              servedEveryLine = false;
+              break;
+            }
+          }
+        }
+      } else {
+        const contentLines = content.split("\n");
+        if (safeLimit >= contentLines.length) {
+          servedEveryLine = !contentLines.some((line) => line.length > 2000);
+        }
+      }
+    }
+    const linesEqual =
+      sanitizedSame ||
+      (rawLines.length === displayLines.length &&
+        rawLines.every((line, index) => line === displayLines[index]));
+    const grantWholeRead = recordMemoryRead(
+      context,
+      textFilePath,
+      content,
+      servedEveryLine && linesEqual ? formatted.body : null,
+    );
     if (isSkillInstructionPath(textFilePath) && servedEveryLine) {
       recordFullSkillRead({
         filePath: textFilePath,
@@ -409,8 +499,12 @@ export const handleRead = async (
     }
     return {
       result: `File: ${textFilePath}\n${formatted.header}\n\n${formatted.body}`,
+      ...(grantWholeRead ? { [TOOL_RESULT_MEMORY_READ]: grantWholeRead } : {}),
     };
   } catch (error) {
+    if (filePath && (error as NodeJS.ErrnoException).code === "ENOENT") {
+      recordMemoryAbsent(context, filePath);
+    }
     return { error: `Error reading file: ${(error as Error).message}` };
   }
 };

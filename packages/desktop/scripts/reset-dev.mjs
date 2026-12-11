@@ -1,11 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import {
   clearPaths,
-  desktopGeneratedPaths,
-  formatStoppedProcessLines,
   stellaStatePath,
   stellaStateRuntimePaths,
-  stopDevProcesses,
 } from './lib/dev-reset.mjs';
 
 const macPermissionBundleIds = ['com.stella.app.dev', 'com.stella.app'];
@@ -43,11 +40,9 @@ const resetMacPermissions = () => {
 
 const main = async () => {
   const includePermissions = process.argv.slice(2).includes('--with-permissions');
-  const stopped = await stopDevProcesses();
 
   await clearPaths([
     ...stellaStateRuntimePaths,
-    ...desktopGeneratedPaths,
   ]);
 
   const resetPairs = includePermissions ? resetMacPermissions() : [];
@@ -61,7 +56,6 @@ const main = async () => {
           ? `Reset macOS TCC permissions for ${resetPairs.join(', ')}`
           : `Attempted macOS TCC reset for ${macPermissionServices.join(', ')} on ${macPermissionBundleIds.join(', ')}`
         : '',
-      ...formatStoppedProcessLines(stopped),
     ].filter(Boolean).join('\n'),
   );
 };

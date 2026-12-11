@@ -1,6 +1,6 @@
 // Where a view's files live, shared by every process that touches one: the host that runs it (it
 // writes the live status) and the agent tool that writes it (it reads that status back). Node only.
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
@@ -78,6 +78,72 @@ export async function awaitViewStatus(filePath: string, source: string, waitMs: 
   }
   return null;
 }
+
+/**
+ * A picture of a view's first screen, asked of the views host on this device (the `view` tool and
+ * scripts/check.ts ask; the host's window draws it, ui/views/ViewShots.tsx). One folder per data dir,
+ * so two Stellas on one computer (a test copy beside the user's) each draw only their own views.
+ */
+export const viewShotDir = (dataDir: string): string => join(tmpdir(), `stella-views-${user}`, `shots-${viewKey(dataDir)}`);
+
+export type ViewShotRequest = {
+  id: string;
+  filePath: string;
+  /** `viewSourceHash` of the source to draw: the host waits until the view runs it. */
+  source: string;
+  /** Where the host writes the picture (JPEG). */
+  out: string;
+  at: number;
+};
+
+export type ViewShotAnswer =
+  | {
+      id: string;
+      ok: true;
+      out: string;
+      mimeType: "image/jpeg" | "image/png";
+      pixelWidth: number;
+      pixelHeight: number;
+      contentHeight: number | null;
+      dark: boolean;
+      problem: { phase: string; message: string; line?: number } | null;
+      alt: string;
+    }
+  | { id: string; ok: false; error: string };
+
+export const viewShotRequestPath = (dataDir: string, id: string): string => join(viewShotDir(dataDir), `${id}.req.json`);
+export const viewShotAnswerPath = (dataDir: string, id: string): string => join(viewShotDir(dataDir), `${id}.res.json`);
+
+/**
+ * Asks this device's views host for a picture of the view at `filePath` running `source`; resolves
+ * with its answer, or null when no host answers within `waitMs` (none running, or no window to draw in).
+ */
+export async function requestViewShot(dataDir: string, filePath: string, source: string, out: string, waitMs: number): Promise<ViewShotAnswer | null> {
+  const id = `${Date.now().toString(36)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+  const request: ViewShotRequest = { id, filePath, source: viewSourceHash(source), out, at: Date.now() };
+  const requestPath = viewShotRequestPath(dataDir, id);
+  const answerPath = viewShotAnswerPath(dataDir, id);
+  await mkdir(viewShotDir(dataDir), { recursive: true, mode: 0o700 });
+  await writeAtomic(requestPath, JSON.stringify(request));
+  const deadline = Date.now() + waitMs;
+  try {
+    while (Date.now() < deadline) {
+      try {
+        const answer = JSON.parse(await readFile(answerPath, "utf8")) as ViewShotAnswer;
+        if (answer?.id === id) return answer;
+      } catch {
+        // Not answered yet.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    return null;
+  } finally {
+    await Promise.all([rm(requestPath, { force: true }), rm(answerPath, { force: true })]).catch(() => undefined);
+  }
+}
+
+/** Writes the host's answer beside the request (atomic, so the asker never reads half of it). */
+export const answerViewShot = (dataDir: string, answer: ViewShotAnswer): Promise<void> => writeAtomic(viewShotAnswerPath(dataDir, answer.id), JSON.stringify(answer));
 
 /** Which synced view (`<conversationId>/<slug>`) each view file on this device is, as its host learned it (kept by the desktop's views host). */
 export const viewIdentityIndexPath = (dataDir: string): string => join(dataDir, "views", "identity.json");

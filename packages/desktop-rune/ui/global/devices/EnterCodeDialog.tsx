@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Form, Input, Monitor, T } from "../../kit/compat";
+import { Button, Dialog, DialogHeader, DialogTitle, TextField, Icon, Icons } from "../../kit";
 import { useSelfHost } from "../self-host/self-host.styles";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useT, useTPlural } from "@/shared/i18n";
@@ -106,97 +106,68 @@ export function EnterCodeDialog({ initialCode, onClose, onPaired }: { initialCod
   };
 
   return (
-    <Dialog open onOpenChange={(open) => (!open && (!busy || waitingOn) ? close() : undefined)}>
-      <DialogContent fit {...s.dialog_selfHostDialog}>
-        <DialogHeader {...s.selfHostDialog_dialogHeader}>
+    <Dialog id="enter-code-dialog" open onOpenChange={(open) => (!open && (!busy || waitingOn) ? close() : undefined)} fit>
+        <DialogHeader>
           <DialogTitle>{asking ? t("devices.nearby.digitsTitle", { name: asking.name }) : t("devices.enter.title")}</DialogTitle>
         </DialogHeader>
         {asking ? (
-          <Form
-            {...s.selfHostDialogBody}
-            onSubmit={(event) => {
-              event.preventDefault();
-              confirm();
-            }}
-          >
-            <DialogDescription {...s.selfHostDialogDescription}>{t("devices.nearby.digitsIntro", { name: asking.name })}</DialogDescription>
-            <Input
-              {...d.digitsInput}
-              value={digits}
-              spellCheck={false}
-              autoFocus
-              placeholder="000000"
-              label={t("devices.nearby.digitsLabel")}
-              onChange={(event) => setDigits(event.target.value.replace(/\D/g, "").slice(0, 6))}
-              disabled={busy !== null}
-            />
+          <col {...s.selfHostDialogBody}>
+            <text w="full" {...s.selfHostDialogDescription}>{t("devices.nearby.digitsIntro", { name: asking.name })}</text>
+            <TextField id="enter-code-digits" code value={digits} spellcheck={false} autoFocus placeholder="000000" label={t("devices.nearby.digitsLabel")} hideLabel onValueChange={(next) => setDigits(next.replace(/\D/g, "").slice(0, 6))} onSubmit={() => { if (busy === null && digits.length === 6) confirm(); }} disabled={busy !== null} />
             {error ? (
-              <T w="full" {...s.selfHostDialogError} role="alert">
+              <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
-              </T>
+              </text>
             ) : null}
             <row {...s.selfHostDialogActions}>
-              <Button variant="ghost" className="pill-btn" onClick={back} disabled={busy !== null}>
-                {t("common.back")}
-              </Button>
-              <Button type="submit" variant="primary" className="pill-btn" disabled={busy !== null || digits.length !== 6}>
+              <Button size="lg" onPress={back} disabled={busy !== null}>{t("common.back")}</Button>
+              <Button variant="primary" size="lg" onPress={confirm} disabled={busy !== null || digits.length !== 6}>
                 {busy ? t("devices.enter.connecting") : t("devices.enter.connect")}
               </Button>
             </row>
-          </Form>
+          </col>
         ) : (
-          <Form
-            {...s.selfHostDialogBody}
-            onSubmit={(event) => {
-              event.preventDefault();
-              pairWithCode();
-            }}
-          >
+          <col {...s.selfHostDialogBody}>
             {localNetwork ? (
             <col w="full" gap={4}>
-              <T {...d.sectionLabel}>{t("devices.nearby.title")}</T>
+              <text {...d.sectionLabel}>{t("devices.nearby.title")}</text>
               {unpaired.length ? (
                 <col w="full" {...d.nearbyList} role="list">
                   {unpaired.map((computer) => (
                     <row key={computer.id} w="full" {...d.nearbyRow} role="listitem">
-                      <Monitor size={18} {...s.serverListIcon} />
-                      <T {...d.nearbyName}>{computer.name}</T>
-                      <Button variant="ghost" size="small" className="pill-btn" label={t("devices.nearby.connectTo", { name: computer.name })} onClick={() => ask(computer)} disabled={busy !== null}>
-                        {busy === computer.id ? t("devices.enter.connecting") : t("devices.enter.connect")}
-                      </Button>
+                      <Icon icon={Icons.stella.Monitor} size={18} color={s.serverListIcon.color} />
+                      <text {...d.nearbyName}>{computer.name}</text>
+                      <Button size="sm" label={t("devices.nearby.connectTo", { name: computer.name })} onPress={() => ask(computer)} disabled={busy !== null}>{busy === computer.id ? t("devices.enter.connecting") : t("devices.enter.connect")}</Button>
                     </row>
                   ))}
                 </col>
               ) : (
-                <T w="full" {...d.nearbyEmpty}>
+                <text w="full" {...d.nearbyEmpty}>
                   {t("devices.nearby.looking")}
-                </T>
+                </text>
               )}
               {waitingOn ? (
-                <T w="full" {...d.nearbyEmpty} role="status">
+                <text w="full" {...d.nearbyEmpty} role="status">
                   {t("devices.nearby.waiting", { name: waitingOn.name })}
-                </T>
+                </text>
               ) : null}
             </col>
             ) : null}
-            <DialogDescription {...s.selfHostDialogDescription}>{t(localNetwork ? "devices.enter.introAfterNearby" : "devices.enter.intro")}</DialogDescription>
-            <Input {...s.selfHostDialogInput} value={text} spellCheck={false} placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} onChange={(event) => setText(event.target.value)} disabled={busy !== null} />
+            <text w="full" {...s.selfHostDialogDescription}>{t(localNetwork ? "devices.enter.introAfterNearby" : "devices.enter.intro")}</text>
+            <TextField id="enter-code-text" code value={text} spellcheck={false} placeholder="K7M-Q2X-49P" label={t("devices.enter.label")} hideLabel onValueChange={setText} onSubmit={() => { if (busy === null && text.trim()) pairWithCode(); }} disabled={busy !== null} />
             {error ? (
-              <T w="full" {...s.selfHostDialogError} role="alert">
+              <text w="full" {...s.selfHostDialogError} role="alert">
                 {error}
-              </T>
+              </text>
             ) : null}
             <row {...s.selfHostDialogActions}>
-              <Button variant="ghost" className="pill-btn" onClick={waitingOn ? stopWaiting : close} disabled={busy !== null && !waitingOn}>
-                {t("common.cancel")}
-              </Button>
-              <Button type="submit" variant="primary" className="pill-btn" disabled={busy !== null || !text.trim()}>
+              <Button size="lg" onPress={waitingOn ? stopWaiting : close} disabled={busy !== null && !waitingOn}>{t("common.cancel")}</Button>
+              <Button variant="primary" size="lg" onPress={pairWithCode} disabled={busy !== null || !text.trim()}>
                 {busy === "code" ? t("devices.enter.connecting") : t("devices.enter.connect")}
               </Button>
             </row>
-          </Form>
+          </col>
         )}
-      </DialogContent>
     </Dialog>
   );
 }

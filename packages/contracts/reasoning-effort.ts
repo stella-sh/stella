@@ -1,3 +1,5 @@
+import { STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL } from "./stella-api";
+
 export const REASONING_EFFORT_LEVELS = [
   "low",
   "medium",
@@ -9,6 +11,29 @@ export const REASONING_EFFORT_LEVELS = [
 export type ReasoningEffortLevel = (typeof REASONING_EFFORT_LEVELS)[number];
 
 export const DEFAULT_REASONING_EFFORT: ReasoningEffortLevel = "medium";
+
+/** The effort a model picked by name starts at. DeepSeek runs medium as high, so it starts at low. */
+export const pickedModelDefaultReasoningEffort = (
+  modelId: string | undefined,
+): ReasoningEffortLevel =>
+  modelId === `stella/${STELLA_DEEPSEEK_V4_FLASH_UPSTREAM_MODEL}`
+    ? "low"
+    : DEFAULT_REASONING_EFFORT;
+
+/**
+ * The effort after picking another model: one still at the left model's
+ * starting effort moves to the picked model's, one the user changed stays.
+ */
+export const reasoningEffortAfterModelPick = (
+  current: ReasoningEffortLevel | undefined,
+  fromModelId: string | undefined,
+  toModelId: string | undefined,
+): ReasoningEffortLevel => {
+  const effort = current ?? DEFAULT_REASONING_EFFORT;
+  return effort === pickedModelDefaultReasoningEffort(fromModelId)
+    ? pickedModelDefaultReasoningEffort(toModelId)
+    : effort;
+};
 
 export const isReasoningEffortLevel = (
   value: unknown,
@@ -52,6 +77,28 @@ export const nearestReasoningEffortLevel = <T extends ReasoningEffortLevel>(
   return nearest;
 };
 
+/**
+ * The level a run really takes when `requested` is asked of a model that offers
+ * only `supported`: the nearest it offers, ties going up. Every route maps this
+ * way, and pickers show it, so the level shown is the level that runs. Unknown
+ * support (`undefined`) runs as asked.
+ */
+export const reasoningEffortRunsAt = (
+  requested: ReasoningEffortLevel,
+  supported: readonly ReasoningEffortLevel[] | undefined,
+): ReasoningEffortLevel =>
+  supported && supported.length > 0
+    ? (nearestReasoningEffortLevel(requested, supported) ?? requested)
+    : requested;
+
+/** `levels` in ladder order, without repeats or unknown names. */
+export const reasoningEffortLadder = (
+  levels: readonly unknown[],
+): ReasoningEffortLevel[] =>
+  REASONING_EFFORT_LEVELS.filter((level) =>
+    levels.some((candidate) => parseReasoningEffortLevel(candidate) === level),
+  );
+
 export const REASONING_EFFORT_PASSTHROUGH: Readonly<
   Record<ReasoningEffortLevel, ReasoningEffortLevel>
 > = {
@@ -80,10 +127,11 @@ export const REASONING_EFFORT_MIN_OUTPUT_TOKENS: Readonly<
 export const reasoningEffortForOutputCeiling = (
   requested: ReasoningEffortLevel,
   outputCeiling: number,
+  minimums: Readonly<Record<ReasoningEffortLevel, number>> = REASONING_EFFORT_MIN_OUTPUT_TOKENS,
 ): ReasoningEffortLevel => {
   for (let index = REASONING_EFFORT_LEVELS.indexOf(requested); index > 0; index -= 1) {
     const level = REASONING_EFFORT_LEVELS[index]!;
-    if (outputCeiling >= REASONING_EFFORT_MIN_OUTPUT_TOKENS[level]) return level;
+    if (outputCeiling >= minimums[level]) return level;
   }
   return "low";
 };

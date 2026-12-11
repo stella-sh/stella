@@ -1,7 +1,8 @@
 //! `control.input` events aimed at a shown native webview on Linux: Rune's injected input never
 //! reaches an OS view, so pointer events on a view's shown area, and keys while an injected press
-//! last landed in one, go to the view itself as the compositor would deliver them, without moving
-//! the real pointer or taking the system's focus. Everything else goes on to Rune.
+//! last landed in one, go to the view's page through its display as the compositor would deliver
+//! them, without moving the real pointer or taking the system's focus. Keys are a US layout's.
+//! Everything else goes on to Rune.
 
 use std::cell::Cell;
 
@@ -16,7 +17,7 @@ enum Ev {
     Down(f32, f32, u32),
     Up(f32, f32, u32),
     Wheel(f32, f32, f32, f32),
-    Key { name: String, text: Option<String>, mods: Mods, press: bool },
+    Key { name: String, mods: Mods, press: bool },
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -150,17 +151,16 @@ pub fn route(window: u32, events: Vec<Value>) -> Vec<Value> {
                     for (k, c) in e["text"].as_str().unwrap_or("").chars().enumerate() {
                         let at = t + every * k as f64;
                         let name = c.to_string();
-                        push(at, n, Ev::Key { name: name.clone(), text: Some(name.clone()), mods: Mods::default(), press: true });
-                        push(at, n, Ev::Key { name, text: None, mods: Mods::default(), press: false });
+                        push(at, n, Ev::Key { name: name.clone(), mods: Mods::default(), press: true });
+                        push(at, n, Ev::Key { name, mods: Mods::default(), press: false });
                     }
                 } else {
                     let name = e["name"].as_str().unwrap_or("").to_owned();
                     let m = mods(&e);
-                    let text = (name.chars().count() == 1 && !m.ctrl && !m.alt).then(|| name.clone());
                     if ty == "key" {
-                        push(t, n, Ev::Key { name: name.clone(), text, mods: m, press: true });
+                        push(t, n, Ev::Key { name: name.clone(), mods: m, press: true });
                     }
-                    push(t, n, Ev::Key { name, text: None, mods: m, press: false });
+                    push(t, n, Ev::Key { name, mods: m, press: false });
                 }
             }
             _ => {
@@ -193,192 +193,126 @@ pub fn forget(n: u32) {
 }
 
 mod platform {
-    //! GDK events handed to GTK's own dispatch (`gtk_main_do_event`), so WebKitGTK takes them as
-    //! the compositor's: trusted DOM events, click counts, focus and the input method.
-    use std::time::Duration;
+    //! Seat events from the web host's display (`crate::nest`), as the compositor would send
+    //! them to the page's surface: trusted DOM events, click counts, focus and keys.
+    use std::time::{Duration, Instant};
 
-    use gtk::gdk;
-    use gtk::glib;
-    use gtk::prelude::*;
-    use wry::WebViewExtUnix;
+    use crate::nest::Inject;
 
-    use super::{Ev, Mods, Step};
+    use super::{Ev, Step};
 
     pub fn send(steps: Vec<Step>) {
+        let now = Instant::now();
         for (k, step) in steps.into_iter().enumerate() {
             // Steps due together keep their order.
-            let due = Duration::from_secs_f64(step.t.max(0.0) + k as f64 * 1e-6);
-            glib::timeout_add_local_once(due, move || deliver(step.view, &step.ev));
-        }
-    }
-
-    fn time() -> u32 {
-        (glib::monotonic_time() / 1000) as u32
-    }
-
-    fn state(m: Mods, buttons: u32) -> gdk::ffi::GdkModifierType {
-        let mut s = 0;
-        if m.shift {
-            s |= gdk::ffi::GDK_SHIFT_MASK;
-        }
-        if m.ctrl {
-            s |= gdk::ffi::GDK_CONTROL_MASK;
-        }
-        if m.alt {
-            s |= gdk::ffi::GDK_MOD1_MASK;
-        }
-        if buttons & 1 != 0 {
-            s |= gdk::ffi::GDK_BUTTON1_MASK;
-        }
-        s
-    }
-
-    thread_local! {
-        static HELD: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-    }
-
-    fn deliver(n: u32, ev: &Ev) {
-        let target = crate::webview::with_native(n, |view, z| (view.webview(), z));
-        let Some((web, to_gdk)) = target else { return };
-        let Some(window) = web.window() else { return };
-        let (ox, oy) = if web.has_window() { (0.0, 0.0) } else { (f64::from(web.allocation().x()), f64::from(web.allocation().y())) };
-        let at = |x: f32, y: f32| (f64::from(x * to_gdk) + ox, f64::from(y * to_gdk) + oy);
-        let display = window.display();
-        let seat = display.default_seat();
-        let pointer = seat.as_ref().and_then(|s| s.pointer());
-        let keyboard = seat.as_ref().and_then(|s| s.keyboard());
-        // SAFETY: each event is made here, filled with live GDK objects (the window is referenced
-        // for the event, which unrefs it when freed), dispatched synchronously on GTK's thread
-        // and freed after.
-        unsafe {
-            use glib::translate::ToGlibPtr;
-            let win: *mut gdk::ffi::GdkWindow = window.to_glib_full();
-            let ev_ptr = match ev {
+            let due = now + Duration::from_secs_f64(step.t.max(0.0) + k as f64 * 1e-6);
+            let z = crate::webview::zoom_of(step.view);
+            let at = |x: f32, y: f32| (f64::from(x * z), f64::from(y * z));
+            let ev = match &step.ev {
                 Ev::Move(x, y) => {
-                    let e = gdk::ffi::gdk_event_new(gdk::ffi::GDK_MOTION_NOTIFY);
-                    let m = &mut (*e).motion;
                     let (x, y) = at(*x, *y);
-                    m.window = win;
-                    m.time = time();
-                    (m.x, m.y, m.x_root, m.y_root) = (x, y, x, y);
-                    m.state = state(Mods::default(), HELD.get());
-                    e
+                    Inject::Move(x, y)
                 }
-                Ev::Down(x, y, b) | Ev::Up(x, y, b) => {
-                    let down = matches!(ev, Ev::Down(..));
-                    let e = gdk::ffi::gdk_event_new(if down { gdk::ffi::GDK_BUTTON_PRESS } else { gdk::ffi::GDK_BUTTON_RELEASE });
-                    let m = &mut (*e).button;
+                Ev::Down(x, y, b) => {
                     let (x, y) = at(*x, *y);
-                    m.window = win;
-                    m.time = time();
-                    (m.x, m.y, m.x_root, m.y_root) = (x, y, x, y);
-                    m.button = *b;
-                    m.state = state(Mods::default(), HELD.get());
-                    HELD.set(if down { HELD.get() | (1 << (b - 1)) } else { HELD.get() & !(1 << (b - 1)) });
-                    if down {
-                        focus_in(&web);
-                    }
-                    e
+                    Inject::Down(x, y, *b)
+                }
+                Ev::Up(x, y, b) => {
+                    let (x, y) = at(*x, *y);
+                    Inject::Up(x, y, *b)
                 }
                 Ev::Wheel(x, y, dx, dy) => {
-                    let e = gdk::ffi::gdk_event_new(gdk::ffi::GDK_SCROLL);
-                    let m = &mut (*e).scroll;
                     let (x, y) = at(*x, *y);
-                    m.window = win;
-                    m.time = time();
-                    (m.x, m.y, m.x_root, m.y_root) = (x, y, x, y);
-                    m.direction = gdk::ffi::GDK_SCROLL_SMOOTH;
-                    // WebKitGTK scrolls 50 CSS px per smooth delta of 1; a script's positive
-                    // delta scrolls toward the start, as Rune's wheel does.
-                    m.delta_x = f64::from(-*dx / 50.0);
-                    m.delta_y = f64::from(-*dy / 50.0);
-                    e
+                    Inject::Wheel(x, y, f64::from(*dx), f64::from(*dy))
                 }
-                Ev::Key { name, text, mods, press } => {
-                    let Some(keyval) = keyval(name) else {
-                        glib::gobject_ffi::g_object_unref(win.cast());
-                        return;
-                    };
-                    let e = gdk::ffi::gdk_event_new(if *press { gdk::ffi::GDK_KEY_PRESS } else { gdk::ffi::GDK_KEY_RELEASE });
-                    let m = &mut (*e).key;
-                    m.window = win;
-                    m.time = time();
-                    m.state = state(*mods, HELD.get());
-                    m.keyval = keyval;
-                    let s = text.clone().unwrap_or_default();
-                    m.length = s.len() as i32;
-                    m.string = glib::ffi::g_strndup(s.as_ptr().cast(), s.len());
-                    if let Some(entry) = gdk::Keymap::for_display(&display).and_then(|km| km.entries_for_keyval(keyval).into_iter().next()) {
-                        m.hardware_keycode = entry.keycode() as u16;
-                        m.group = entry.group() as u8;
-                    }
-                    if *press {
-                        focus_in(&web);
-                    }
-                    e
+                Ev::Key { name, mods, press, .. } => {
+                    let Some((code, shifted)) = key(name) else { continue };
+                    Inject::Key { code, press: *press, shift: mods.shift || shifted, ctrl: mods.ctrl, alt: mods.alt }
                 }
             };
-            let device = if matches!(ev, Ev::Key { .. }) { keyboard.as_ref() } else { pointer.as_ref() };
-            if let Some(d) = device {
-                gdk::ffi::gdk_event_set_device(ev_ptr, d.to_glib_none().0);
-                gdk::ffi::gdk_event_set_source_device(ev_ptr, d.to_glib_none().0);
-            }
-            gtk::ffi::gtk_main_do_event(ev_ptr);
-            gdk::ffi::gdk_event_free(ev_ptr);
+            crate::webview::inject(step.view, due, ev);
         }
     }
 
-    /// Makes the view's GTK toplevel the active window inside GTK (as a focus-in from the X
-    /// server would) and focuses the page, so it takes keys; the system's focus doesn't move.
-    fn focus_in(web: &webkit2gtk::WebView) {
-        if let Some(top) = web.toplevel().and_then(|t| t.downcast::<gtk::Window>().ok())
-            && !top.is_active()
-            && let Some(win) = top.window()
-        {
-            // SAFETY: as in `deliver`; a focus-change event on the toplevel's own window.
-            unsafe {
-                use glib::translate::ToGlibPtr;
-                let e = gdk::ffi::gdk_event_new(gdk::ffi::GDK_FOCUS_CHANGE);
-                let f = &mut (*e).focus_change;
-                f.window = win.to_glib_full();
-                f.in_ = 1;
-                gtk::ffi::gtk_main_do_event(e);
-                gdk::ffi::gdk_event_free(e);
-            }
-        }
-        if !web.has_focus() {
-            web.grab_focus();
-        }
-    }
-
-    /// The GDK keyval for a script key name (DOM names, or one character).
-    fn keyval(name: &str) -> Option<u32> {
-        use gdk::keys::constants as k;
+    /// The evdev code for a script key name (DOM names, or one character on a US layout), and
+    /// whether it takes Shift.
+    fn key(name: &str) -> Option<(u32, bool)> {
         let named = match name {
-            "Enter" | "Return" => k::Return,
-            "Tab" => k::Tab,
-            "Escape" => k::Escape,
-            "Backspace" => k::BackSpace,
-            "Delete" => k::Delete,
-            "ArrowLeft" | "Left" => k::Left,
-            "ArrowRight" | "Right" => k::Right,
-            "ArrowUp" | "Up" => k::Up,
-            "ArrowDown" | "Down" => k::Down,
-            "Home" => k::Home,
-            "End" => k::End,
-            "PageUp" => k::Page_Up,
-            "PageDown" => k::Page_Down,
-            "Space" | " " => k::space,
+            "Enter" | "Return" => 28,
+            "Tab" => 15,
+            "Escape" => 1,
+            "Backspace" => 14,
+            "Delete" => 111,
+            "ArrowLeft" | "Left" => 105,
+            "ArrowRight" | "Right" => 106,
+            "ArrowUp" | "Up" => 103,
+            "ArrowDown" | "Down" => 108,
+            "Home" => 102,
+            "End" => 107,
+            "PageUp" => 104,
+            "PageDown" => 109,
+            "Space" | " " => 57,
             _ => {
                 let mut chars = name.chars();
                 let c = chars.next()?;
                 if chars.next().is_some() {
                     return None;
                 }
-                // SAFETY: a pure table lookup.
-                return Some(unsafe { gdk::ffi::gdk_unicode_to_keyval(c as u32) });
+                return char_key(c);
             }
         };
-        Some(*named)
+        Some((named, false))
+    }
+
+    fn char_key(c: char) -> Option<(u32, bool)> {
+        const LETTERS: [u32; 26] = [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44];
+        const DIGITS: [u32; 10] = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        if c.is_ascii_lowercase() {
+            return Some((LETTERS[(c as u8 - b'a') as usize], false));
+        }
+        if c.is_ascii_uppercase() {
+            return Some((LETTERS[(c as u8 - b'A') as usize], true));
+        }
+        if c.is_ascii_digit() {
+            return Some((DIGITS[(c as u8 - b'0') as usize], false));
+        }
+        Some(match c {
+            '`' => (41, false),
+            '-' => (12, false),
+            '=' => (13, false),
+            '[' => (26, false),
+            ']' => (27, false),
+            '\\' => (43, false),
+            ';' => (39, false),
+            '\'' => (40, false),
+            ',' => (51, false),
+            '.' => (52, false),
+            '/' => (53, false),
+            ' ' => (57, false),
+            '\n' => (28, false),
+            '\t' => (15, false),
+            '~' => (41, true),
+            '!' => (2, true),
+            '@' => (3, true),
+            '#' => (4, true),
+            '$' => (5, true),
+            '%' => (6, true),
+            '^' => (7, true),
+            '&' => (8, true),
+            '*' => (9, true),
+            '(' => (10, true),
+            ')' => (11, true),
+            '_' => (12, true),
+            '+' => (13, true),
+            '{' => (26, true),
+            '}' => (27, true),
+            '|' => (43, true),
+            ':' => (39, true),
+            '"' => (40, true),
+            '<' => (51, true),
+            '>' => (52, true),
+            '?' => (53, true),
+            _ => return None,
+        })
     }
 }

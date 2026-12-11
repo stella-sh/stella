@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Reasoning effort",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Couldn't update model settings"
+      },
+      "emotes": {
+        "report": "Report emote",
+        "reportFailed": "Couldn't report the emote.",
+        "reported": "Reported {name}"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Usage",
         "oneTimeNote": "One-time, doesn't reset",
+        "rolling": "{hours}-hour limit",
+        "weekly": "Weekly limit",
         "resets": "Resets {date}",
+        "startsNext": "Starts with your next use",
         "credit": "Extra credit",
-        "outTitle": "You're out of usage for now",
-        "outBody": "Your budget resets {date}. Add credit or upgrade to keep going now.",
+        "outTitle": "You've reached your limit for now",
+        "outBody": "It resets {date}. Add credit or upgrade to keep going now.",
         "outBodyNoDate": "Add credit or upgrade to keep going now.",
         "freeOutTitle": "You've used your free usage",
         "freeOutBody": "Choose a plan or add credit to keep going.",
         "creditTitle": "Running on extra credit",
         "creditBody": "Your plan's limit is used up until {date}. Credit covers what Stella does until then.",
         "upgradeTo": "Upgrade to {plan}",
-        "percentUsed": "{percent} used"
+        "percentUsed": "{percent} used",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "You've used {percent} of your {hours}-hour limit, so new chats use the lighter model until {date}.",
+          "weekly": "You've used {percent} of your weekly limit, so new chats use the lighter model until {date}.",
+          "monthly": "You've used {percent} of this month's allowance, so new chats use the lighter model until {date}."
+        },
+        "outLimit": {
+          "rolling": "You've used all of your {hours}-hour limit",
+          "weekly": "You've used all of your weekly limit",
+          "monthly": "You've used all of this month's allowance"
+        }
       },
       "plan": {
-        "lede": "Same Stella on every plan. Bigger plans give you more usage.",
         "heading": "Choose your plan",
         "recommended": "Recommended",
         "currentPlan": "Current plan",
@@ -78,9 +97,16 @@
         "noCard": "No card needed"
       },
       "includes": {
-        "media": "Image, video, music and 3D",
         "voice": "Dictation and read-aloud",
-        "byok": "Bring your own models and keys"
+        "byok": "Bring your own models and keys",
+        "models": "Stella's models included",
+        "liveVoice": "Live voice included",
+        "mediaIncluded": "Image, video, music and 3D included",
+        "cloud": "Cloud included, so tasks keep running with your computer off",
+        "proUsage": "2.5x the usage of Plus",
+        "maxUsage": "5x the usage of Plus",
+        "manyTasks": "Run many tasks at once",
+        "pooled": "One budget for everything, in any mix. Pro and Max multiply the whole budget."
       },
       "mobile": {
         "usageRow": "This month",
@@ -88,9 +114,9 @@
       },
       "tagline": {
         "free": "Try Stella",
-        "plus": "More usage",
-        "pro": "Higher usage",
-        "max": "Highest usage"
+        "plus": "Smarter Stella",
+        "pro": "Smarter Stella, more use",
+        "max": "Smarter Stella, highest use"
       }
     }
   },
@@ -109,6 +135,10 @@
       "sheetTitle": "Add to chat",
       "tooManyBody": "You can attach up to {count} files at a time.",
       "tooManyTitle": "Too many files"
+    },
+    "heldSend": {
+      "title": "Sign in to keep going for free",
+      "description": "No AI subscription needed. Your message sends as soon as you're in."
     },
     "turnHold": {
       "signIn": "Waiting for you to sign in to {provider} on {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Connect",
       "connectOwn": "Connect your own server",
       "connectOwnHint": "Running Stella on your own Cloudflare account? Pair this phone with it.",
+      "entry": "Self-host",
+      "pairTitle": "Pair with desktop (P2P)",
+      "pairBody": "Connect straight to Stella on your computer over your network or a direct link. No cloud account.",
+      "serverTitle": "Self-hosted server",
+      "serverBody": "Connect to your own Stella backend with its pairing code or link.",
       "connecting": "Connecting…",
       "errorAttempts": "Too many tries with this code. Make a new one on your server.",
       "errorExpired": "This pairing code has expired or was already used. Make a new one on your server.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Use {name} background color",
       "useBackgroundLabel": "Use {name} background",
       "useThemeLabel": "Use {name} theme",
-      "userAsk": {
-        "ceiling": "How far it can go",
-        "ceilingSub": "The loudest a question is allowed to get.",
-        "level": {
-          "alert": "Alert",
-          "breakthrough": "Break in",
-          "chat": "Chat",
-          "notify": "Notify"
-        },
-        "quietCeiling": "Limit while quiet",
-        "quietEnd": "Ends",
-        "quietHours": "Quiet hours",
-        "quietHoursSub": "{start} to {end}",
-        "quietStart": "Starts",
-        "rateLimit": "Interruptions",
-        "rateLimitSub": "At most this many questions an hour.",
-        "rateLimitValue": "{count}/hr",
-        "saveFailed": "Couldn't save that. Try again.",
-        "section": "When Stella needs you",
-        "sound": "Sound",
-        "soundSub": "Play a sound when a question arrives.",
-        "stepDown": "Decrease {label}",
-        "stepUp": "Increase {label}",
-        "unavailable": "These settings aren't available yet."
-      },
       "voiceSection": "Voice"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Usage and reliability data. Never your messages or files.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Use saved memories in replies. Turning off doesn’t delete them.",
       "title": "Memory"
     },
+    "askNotifications": {
+      "title": "Notify me when Stella needs me"
+    },
     "reasoningEffort": {
       "high": "High",
       "low": "Low",
       "max": "Max",
       "medium": "Medium",
       "xhigh": "XHigh"
+    },
+    "tabs": {
+      "ai": "AI plans"
     },
     "voiceAgent": {
       "description": "Show voice and call controls. Dictation works either way.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Added {added}"
+    },
+    "emotes": {
+      "description": "Stella uses animated emotes instead of emoji, in her messages and reactions. Emotes from 7TV and BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Agent follow-ups",
     "waiting": "Waiting for your computer",
     "edit": {
       "title": "Edit"
@@ -1226,6 +1247,9 @@
         "showLess": "Show less"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Copy link"
   },
   "email": {
     "title": "Email",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "That code doesn't match. Check it and try again, with a new code from the computer.",
       "shortMismatch": "That code doesn't match. Check it and try again.",
       "linkNotRunning": "The device link isn't running.",
-      "pairingUnfinished": "Pairing didn't finish."
+      "pairingUnfinished": "Pairing didn't finish.",
+      "saveFailed": "Couldn't save that on this device. Try again.",
+      "readFailed": "Couldn't read this device's pairings. Try again."
     }
   }
 }

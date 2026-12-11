@@ -15,18 +15,24 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 let host: WebViewsHost | null = null;
 let loading: Promise<WebViewsHost> | null = null;
 
-const load = (): Promise<WebViewsHost> =>
-  (loading ??= import("./views-host").then(
-    (m) => {
-      host = m.createWebViewsHost({ relayFetch, drive: () => (backend && account ? drive : null) });
-      if (account !== undefined) host.connectBackend(backend, account);
-      return host;
-    },
-    (error: unknown) => {
-      loading = null;
-      throw error;
-    },
-  ));
+const load = (): Promise<WebViewsHost> => {
+  if (!loading) {
+    // Overlap WASM fetch + compile and worker startup with downloading the views-host bundle.
+    void import("./wasm-vm").then((m) => m.preloadViews(), () => undefined);
+    loading = import("./views-host").then(
+      (m) => {
+        host = m.createWebViewsHost({ relayFetch, drive: () => (backend && account ? drive : null) });
+        if (account !== undefined) host.connectBackend(backend, account);
+        return host;
+      },
+      (error: unknown) => {
+        loading = null;
+        throw error;
+      },
+    );
+  }
+  return loading;
+};
 
 // Whether a turn ran the `view` tool (the source itself may be in the call rather than the result).
 const carriesView = (messages: readonly Message[]) =>

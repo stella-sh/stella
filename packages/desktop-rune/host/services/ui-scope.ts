@@ -14,7 +14,8 @@ type Generation = {
   disposers: Set<Disposer>;
   /** Timeouts it had due soon when it was replaced, run once it is (see RETIRED_TIMEOUT_GRACE_MS). */
   due: { at: number; run: () => void }[];
-  listeners: ListenerRecord[];
+  listeners: Map<string, ListenerRecord[]>;
+  listenerCount: number;
   sweepAt: number;
   /** What its callbacks handed to host methods stand in for (see `handOver`), dropped when it is replaced. */
   handed: { standIns: WeakMap<Function, Function>; targets: WeakMap<Function, Function> } | null;
@@ -23,12 +24,91 @@ type Generation = {
 type ListenerRecord = { target: WeakRef<object>; listener: WeakRef<object>; type: string; capture: boolean; dispose: Disposer };
 
 const generations = new Map<number, Generation>();
+/**
+ * Compressed sorted inclusive intervals `[lo, hi]` of retired generation IDs.
+ * Contiguous swap IDs coalesce into one interval so retirement tracking stays O(live) / O(1) across arbitrarily many swaps.
+ */
+const retiredIntervals: Array<[number, number]> = [];
+const RETIRED_GENERATION: Generation = {
+  id: -1,
+  retired: true,
+  disposers: new Set(),
+  due: [],
+  listeners: new Map(),
+  listenerCount: 0,
+  sweepAt: 0,
+  handed: null,
+};
+
+function isRetiredGenerationId(id: number): boolean {
+  let lo = 0;
+  let hi = retiredIntervals.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const interval = retiredIntervals[mid]!;
+    if (id < interval[0]) hi = mid - 1;
+    else if (id > interval[1]) lo = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+function recordRetiredGenerationId(id: number): void {
+  const n = retiredIntervals.length;
+  // Fast path: monotonically increasing generation IDs append to / extend the last interval in O(1).
+  if (n > 0) {
+    const last = retiredIntervals[n - 1]!;
+    if (id === last[1] + 1) {
+      last[1] = id;
+      return;
+    }
+    if (id > last[1] + 1) {
+      retiredIntervals.push([id, id]);
+      return;
+    }
+  } else {
+    retiredIntervals.push([id, id]);
+    return;
+  }
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (retiredIntervals[mid]![0] < id) lo = mid + 1;
+    else hi = mid;
+  }
+  const prev = lo > 0 ? retiredIntervals[lo - 1]! : null;
+  const next = lo < n ? retiredIntervals[lo]! : null;
+  if ((prev && id <= prev[1]) || (next && id >= next[0])) return;
+  const mergePrev = prev !== null && prev[1] + 1 === id;
+  const mergeNext = next !== null && id + 1 === next[0];
+  if (mergePrev && mergeNext) {
+    prev[1] = next[1];
+    retiredIntervals.splice(lo, 1);
+  } else if (mergePrev) {
+    prev[1] = id;
+  } else if (mergeNext) {
+    next[0] = id;
+  } else {
+    retiredIntervals.splice(lo, 0, [id, id]);
+  }
+}
+const INERT_TIMER = (() => {
+  const handle = {
+    ref() { return handle; },
+    unref() { return handle; },
+    refresh() { return handle; },
+    hasRef() { return false; },
+    [Symbol.toPrimitive]() { return 0; },
+  };
+  return handle;
+})();
 const GENERATION_FRAME = /\?swap=(\d+)/;
 /** A file of many modules (the UI's boot file, ui-registry.ts): which generation a line's code belongs to. */
 const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const fileLines = new Map<string, (line: number) => number | undefined>();
-/** Host files the UI reaches a registration through (DOM stand-ins, its electronAPI and renderer IPC, this file); the frame past them decides. */
-const TRANSPARENT_FRAME = /[/\\]host[/\\](dom[/\\]|services[/\\](ui-scope|renderer-api)\.|electron[/\\]ipc\.)|[/\\]contracts[/\\]desktop[/\\]electron-api\.|\(native|at native|\[native code\]/;
+/** Host files the UI reaches a registration through (DOM stand-ins, kernel facades, its desktop API and UI event listeners, this file); the frame past them decides. */
+const TRANSPARENT_FRAME = /[/\\]host[/\\](dom[/\\]|kernel[/\\]|services[/\\](ui-scope|desktop-api)\.|platform[/\\]ui-events\.)|[/\\]main[/\\]api[/\\]define\.|\(native|at native|\[native code\]/;
 const NATIVE_FRAME = /\(native|at native|\[native code\]/;
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
 type HostBundleTransparent = { file: string; transparent: Record<string, Array<[number, number]>> };
@@ -57,9 +137,12 @@ const holder: { stack?: string } = {};
  */
 const RETIRED_TIMEOUT_GRACE_MS = 5000;
 
+const lookupGeneration = (id: number): Generation | null =>
+  generations.get(id) ?? (isRetiredGenerationId(id) ? RETIRED_GENERATION : null);
+
 /** The live or replaced generation whose code called `fn`, or null when host code did. */
 function callerGeneration(fn: Function): Generation | null {
-  if (generations.size === 0) return null;
+  if (generations.size === 0 && retiredIntervals.length === 0) return null;
   const limit = Error.stackTraceLimit;
   const prepare = (Error as { prepareStackTrace?: unknown }).prepareStackTrace;
   Error.stackTraceLimit = 8;
@@ -77,11 +160,11 @@ function callerGeneration(fn: Function): Generation | null {
     const end = stack.indexOf("\n", start + 1);
     const line = stack.slice(start + 1, end < 0 ? undefined : end);
     const owner = GENERATION_FRAME.exec(line);
-    if (owner) return generations.get(Number(owner[1])) ?? null;
+    if (owner) return lookupGeneration(Number(owner[1]));
     const inFile = fileLines.size > 0 ? FILE_FRAME.exec(line) : null;
     if (inFile) {
       const id = fileLines.get(inFile[1]!)?.(Number(inFile[2]));
-      return id === undefined ? null : generations.get(id) ?? null;
+      return id === undefined ? null : lookupGeneration(id);
     }
     if (!isTransparentFrame(line)) return null;
     start = end;
@@ -95,15 +178,29 @@ const own = (generation: Generation, dispose: Disposer): Disposer => {
 };
 
 const captureOf = (options?: boolean | EventListenerOptions) => (typeof options === "boolean" ? options : !!options?.capture);
+const listenerBucketKey = (type: string, capture: boolean) => (capture ? `1:${type}` : `0:${type}`);
 
 /** Forgets records whose listener is gone (a fired `once`, a removed closure), so a live generation's records stay bounded. */
 function sweepListeners(generation: Generation) {
-  generation.listeners = generation.listeners.filter((record) => {
-    if (record.listener.deref() && record.target.deref()) return true;
-    generation.disposers.delete(record.dispose);
-    return false;
-  });
-  generation.sweepAt = Math.max(256, generation.listeners.length * 2);
+  let kept = 0;
+  for (const [key, list] of generation.listeners) {
+    let write = 0;
+    for (let i = 0; i < list.length; i++) {
+      const record = list[i]!;
+      if (record.listener.deref() && record.target.deref()) {
+        list[write++] = record;
+      } else {
+        generation.disposers.delete(record.dispose);
+      }
+    }
+    if (write === 0) generation.listeners.delete(key);
+    else {
+      list.length = write;
+      kept += write;
+    }
+  }
+  generation.listenerCount = kept;
+  generation.sweepAt = Math.max(256, kept * 2);
 }
 
 let installed = false;
@@ -121,7 +218,16 @@ function install() {
     addEventListener.call(this, type, listener, options);
     if (!generation || !listener) return;
     const capture = captureOf(options);
-    if (generation.listeners.some((r) => r.listener.deref() === listener && r.target.deref() === this && r.type === type && r.capture === capture)) return;
+    const key = listenerBucketKey(type, capture);
+    let bucket = generation.listeners.get(key);
+    if (bucket) {
+      for (let i = 0; i < bucket.length; i++) {
+        const r = bucket[i]!;
+        if (r.listener.deref() === listener && r.target.deref() === this) return;
+      }
+    } else {
+      generation.listeners.set(key, (bucket = []));
+    }
     const target = new WeakRef(this);
     const listenerRef = new WeakRef(listener as object);
     const dispose = () => {
@@ -130,10 +236,31 @@ function install() {
       if (t && l) removeEventListener.call(t, type, l as EventListenerOrEventListenerObject, { capture });
     };
     generation.disposers.add(dispose);
-    generation.listeners.push({ target, listener: listenerRef, type, capture, dispose });
-    if (generation.listeners.length > generation.sweepAt) sweepListeners(generation);
+    bucket.push({ target, listener: listenerRef, type, capture, dispose });
+    generation.listenerCount++;
+    if (generation.listenerCount > generation.sweepAt) sweepListeners(generation);
+  };
+  const remove = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+    removeEventListener.call(this, type, listener, options);
+    if (!listener || generations.size === 0) return;
+    const generation = callerGeneration(remove);
+    if (!generation || generation.retired) return;
+    const key = listenerBucketKey(type, captureOf(options));
+    const bucket = generation.listeners.get(key);
+    if (!bucket) return;
+    for (let i = bucket.length - 1; i >= 0; i--) {
+      const r = bucket[i]!;
+      if (r.listener.deref() === listener && r.target.deref() === this) {
+        generation.disposers.delete(r.dispose);
+        bucket.splice(i, 1);
+        generation.listenerCount--;
+        if (bucket.length === 0) generation.listeners.delete(key);
+        break;
+      }
+    }
   };
   proto.addEventListener = add;
+  proto.removeEventListener = remove;
 
   const g = globalThis as unknown as EventTarget;
   const globalAdd = g.addEventListener;
@@ -161,7 +288,7 @@ function install() {
   const scopedSetTimeout = function (this: unknown, callback: unknown, ...rest: unknown[]) {
     const generation = typeof callback === "function" ? callerGeneration(scopedSetTimeout) : null;
     if (!generation) return setTimeoutNative.call(this, callback, ...rest);
-    if (generation.retired) return setTimeoutNative.call(this, () => {}, 0);
+    if (generation.retired) return INERT_TIMER;
     let forget: Disposer = () => {};
     const due = performance.now() + (Number(rest[0]) || 0);
     const timer = setTimeoutNative.call(this, function (this: unknown, ...args: unknown[]) {
@@ -179,7 +306,7 @@ function install() {
   const scopedSetInterval = function (this: unknown, callback: unknown, ...rest: unknown[]) {
     const generation = typeof callback === "function" ? callerGeneration(scopedSetInterval) : null;
     if (!generation) return setIntervalNative.call(this, callback, ...rest);
-    if (generation.retired) return setTimeoutNative.call(this, () => {}, 0);
+    if (generation.retired) return INERT_TIMER;
     const timer = setIntervalNative.call(this, callback, ...rest);
     const key = timerKey(timer);
     const forget = own(generation, () => clearIntervalNative(timer));
@@ -226,8 +353,8 @@ const scopedSurfaces = new WeakSet<object>();
 
 /**
  * Scopes every subscription on `surface` (an `on…` method returning its unsubscribe, as all of
- * `window.electronAPI`'s are) and on its nested objects to the generation that calls it. The
- * renderer IPC's own `on` is scoped too, but only when every frame between it and the UI is a
+ * `window.desktop`'s are) and on its nested objects to the generation that calls it. The
+ * UI event listeners' own `on` is scoped too, but only when every frame between it and the UI is a
  * transparent one; host code layered over the API (the device link's chat routing, which keeps
  * listener sets of its own) is not, and what the UI subscribed through it would outlive its
  * generation and pin all of that generation's code.
@@ -362,7 +489,11 @@ function scopeCall(original: Function): Function {
   if (scopedCalls.has(original)) return original;
   const scoped = function (this: unknown, ...args: unknown[]) {
     const generation = callerGeneration(scoped);
-    if (generation) args = args.map((arg) => (typeof arg === "function" ? handOver(generation, arg) : arg));
+    if (generation) {
+      for (let i = 0; i < args.length; i++) {
+        if (typeof args[i] === "function") args[i] = handOver(generation, args[i] as Function);
+      }
+    }
     const result = original.apply(this, args);
     if (!generation) return result;
     if (result !== null && (typeof result === "object" || typeof result === "function") && typeof (result as PromiseLike<unknown>).then === "function") {
@@ -428,15 +559,17 @@ export function mapFileLines(url: string, owner: ((line: number) => number | und
 /** Opens generation `id` (the `?swap=<id>` in its code's sourceURL) and runs `evaluate`; the scope undoes everything it registers. */
 export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; scope: UiScope } {
   install();
-  const generation: Generation = { id, retired: false, disposers: new Set(), due: [], listeners: [], sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };
+  const generation: Generation = { id, retired: false, disposers: new Set(), due: [], listeners: new Map(), listenerCount: 0, sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };
   generations.set(id, generation);
   const scope: UiScope = {
     dispose() {
+      if (generation.retired) return;
       generation.retired = true;
       generation.handed = null;
       const disposers = [...generation.disposers];
       generation.disposers.clear();
-      generation.listeners = [];
+      generation.listeners.clear();
+      generation.listenerCount = 0;
       for (const dispose of disposers) {
         try { dispose(); } catch {}
       }
@@ -444,6 +577,8 @@ export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; s
       for (const timeout of due) {
         try { timeout.run(); } catch (error) { console.error("[ui] a replaced UI's timeout failed:", error); }
       }
+      generations.delete(id);
+      recordRetiredGenerationId(id);
     },
   };
   try {

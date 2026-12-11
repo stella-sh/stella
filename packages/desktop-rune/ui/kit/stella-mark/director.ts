@@ -1,9 +1,9 @@
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { AMBIENT_WINDOW_MS, EYE_INTRO_MS, MarkSim, TIMING, TRANSITION_MS } from "./sim";
-import { burstLayer, eyeIntro, eyeLoop, fpsFor, perScale, steadyLayers, stillLayers, transitionLayers, type EyeSource, type MarkConfig, type MarkScene } from "./scene";
+import { burstLayer, eyeIntro, eyeLoop, fpsFor, perMotion, steadyLayers, stillLayers, transitionLayers, type EyeSource, type MarkConfig, type MarkScene } from "./scene";
 
-/** A resumed or reshaped loop picks up at the nearest of these steps of its activity's loop. */
-const PHASE_STEPS = 4;
+/** A resumed or reshaped loop picks up at the nearest of these steps of its activity's loop so the steady cache stays compact. */
+const ACTIVITY_PHASE_MS = 120;
 const AMBIENT_PHASE_MS = 2000;
 const COMMIT_SLACK_MS = 20;
 
@@ -42,7 +42,7 @@ export class MarkDirector {
     if (paused || reduced) this.showStill();
     else if (this.sim.activity) {
       this.sim.enter(t);
-      this.showTransition();
+      this.showTransition(t);
     } else this.showSteady();
   }
 
@@ -105,11 +105,10 @@ export class MarkDirector {
     this.scene = { layers: stillLayers(this.cfg, this.sim, ++this.epoch), eyes: null, burst: this.scene.burst };
   }
 
-  private showTransition() {
+  private showTransition(t = this.now()) {
     this.steady = false;
     this.cancel(this.eyeTimer);
     this.eyeTimer = null;
-    const t = this.now();
     this.sim.advance(t);
     this.settleAt = t + TRANSITION_MS;
     this.sim.eyes = { ...this.sim.eyes, loopAt: this.settleAt };
@@ -131,8 +130,7 @@ export class MarkDirector {
     const s = this.sim;
     if (s.activity) {
       const m = TIMING[s.activity].period;
-      const q = this.stepMs * PHASE_STEPS;
-      const clock = TRANSITION_MS + mod(Math.round((t - s.activityStart - TRANSITION_MS) / q) * q, m);
+      const clock = TRANSITION_MS + mod(Math.round((t - s.activityStart - TRANSITION_MS) / ACTIVITY_PHASE_MS) * ACTIVITY_PHASE_MS, m);
       const shift = t - clock - s.activityStart;
       s.activityStart += shift;
       if (s.bounceStart !== null) s.bounceStart += shift;
@@ -157,14 +155,14 @@ export class MarkDirector {
 
   private loopEyes(): EyeSource {
     const s = this.sim;
-    const { state, shapeName, activity, eyes } = s;
-    return perScale((k) => eyeLoop(this.cfg, state, shapeName, activity, eyes.loop, k));
+    const { state, shapeName, activity } = s;
+    return perMotion((motion) => eyeLoop(this.cfg, state, shapeName, activity, motion));
   }
 
   private introEyes(): EyeSource {
     const sim = this.sim.clone();
     const epoch = ++this.epoch;
-    return perScale((k) => eyeIntro(this.cfg, sim, epoch, k));
+    return perMotion(() => eyeIntro(this.cfg, sim, epoch));
   }
 
   private armEyes(ms: number) {

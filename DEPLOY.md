@@ -46,7 +46,7 @@ cd workers/cloud-builder
 env -u CLOUDFLARE_API_TOKEN bun run preview -- up --name <short-name>   # ~1 min; rerun to update
 export STELLA_BACKEND_URL=https://<short-name>-stella-v2-cloud-builder-preview.fromyou.workers.dev
 node ../../.agents/skills/verify-stella/cloud-turn.mjs --prompt "Reply with exactly: ok"
-node ../../.agents/skills/verify-stella/control-stella.mjs session launch --account pro
+(cd ../../packages/desktop-rune && bun scripts/session.ts start --account pro)
 env -u CLOUDFLARE_API_TOKEN bun run preview -- down --name <short-name>  # when finished
 ```
 
@@ -137,7 +137,7 @@ secrets only reach Previews created afterwards.
 
 | You changed | Ship it with | Users get it |
 |---|---|---|
-| Desktop UI, Electron shell, runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused) or on Update |
+| Desktop app (interface, host, main services) and runtime (`packages/desktop*`, `packages/runtime`, …) | `app-source:publish` to `stella-app-dev` / `stella-app-prod` | Update pill; applies itself (restarts only while Stella is unfocused) or on Update |
 | Backend, including prompts (`workers/cloud-builder`) | cloud-builder deploy | Immediately (desktops refetch prompts on their next turn) |
 | Other workers | That worker's deploy | Immediately |
 | Mobile JS/TS | OTA (`publish-ota.sh`) | Downloaded on launch, applied on the next cold start |
@@ -146,7 +146,6 @@ secrets only reach Previews created afterwards.
 | `launcher/` | `build-launchers.yml` with `publish=true` | Installed launchers self-update; new downloads |
 | `packages/native/` | Push to master (workflow publishes to R2) | Next launcher prepare (see below) |
 | `packages/stella-browser/cli` | Push to master (dev channel), then `promote-stella-browser.yml` | Next launcher prepare after promotion |
-| Electron version (`package.json`) | Push (signed identity) + app-source publish | Update installs it and relaunches (see below) |
 | Website / web chat (`packages/website`) | `deploy-stella.sh` to the website Worker | Immediately |
 | Self-hosted servers | Prod backend deploy + its `server-*` tag (see "Release tags") | When the owner runs `bun scripts/selfhost.mjs update` |
 
@@ -162,6 +161,7 @@ a git checkout run from source by the native launchers.
 | GitHub App `stella-agent-cloud` (one app; only prod has its secrets) | callback `https://auth-dev.stella.sh/api/cloud/projects/github/callback` | callback/setup `https://auth.stella.sh/api/cloud/projects/github/callback`, webhook `https://auth.stella.sh/api/cloud/projects/github/webhook` |
 | Model gateway | `stella-v2-model-gateway-dev` | `stella-v2-model-gateway` |
 | D1 | `stella-v2-dev` | `stella-v2-prod` |
+| D1 counts ledger (telemetry worker; anonymous counts only, never joined to accounts) | `stella-v2-counts-dev` | `stella-v2-counts` |
 | App source (Artifacts) | `stella-app-dev` | `stella-app-prod` |
 | Website + web chat | Worker `stella-website-dev` (`stella-website-dev.fromyou.workers.dev`) | Worker `stella-website-prod` on `stella.sh` (Vercel kept as fallback, see the cutover below) |
 | Mobile OTA channel | `preview` | `production` |
@@ -225,6 +225,8 @@ cd ../cloud-builder && bunx wrangler d1 migrations apply stella-v2-dev --remote
 env -u CLOUDFLARE_API_TOKEN bun run deploy:dev            # cloud-builder
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:dev
 # then telemetry, browser-gateway, apps-host: bun run deploy:dev
+#   telemetry's counts ledger first, from workers/telemetry:
+#   bunx wrangler d1 migrations apply stella-v2-counts-dev --remote
 
 # prod
 cd workers/app-compiler && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
@@ -232,6 +234,8 @@ cd ../cloud-builder && bunx wrangler d1 migrations apply stella-v2-prod --env pr
 env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 cd ../model-gateway && env -u CLOUDFLARE_API_TOKEN bun run deploy:production
 # then telemetry, browser-gateway, apps-host: bun run deploy:production
+#   telemetry's counts ledger first, from workers/telemetry:
+#   bunx wrangler d1 migrations apply stella-v2-counts --env production --remote
 # canvas-share (only when it changed): bun run deploy
 ```
 
@@ -288,6 +292,26 @@ Each conversation then drops its copy the next time it opens
 (`pi_tables_copy_dropped`) and none takes a new one. After that a 1.1.0 build
 can't open an upgraded conversation, so never deploy one again.
 
+### Pi 1.8's storage change (desktop and cloud)
+
+pi-durable 1.8 moves pi's SQLite schema from 2 to 3 the first time it opens a
+store (each desktop chat file under `~/.stella/agent/`, each cloud
+conversation's Durable Object): task kinds, request IDs and document kinds and
+keys become plain text instead of JSON literals. pi-durable 1.5–1.7 refuse a
+schema 3 store, so **a build released before the Pi 1.8 bump cannot open a
+store 1.8 has opened**: rolling back to one fails every chat on that computer
+or conversation.
+
+The way back is the inverse of that migration, not a copy
+(`packages/agent/src/storage/pi-way-back.ts`, run by `openBunSqliteStorage`
+and the cloud's `stepBackPiTables` before pi opens a store). It runs only in a
+build whose pi-durable stops at schema 2 and keeps everything written since
+the upgrade. So a rollback must be a build that has this code with the Pi pin
+put back (revert the Pi 1.8 commit, not the way-back commit); cloud logs
+`pi_tables_stepped_back`, desktop logs `[pi] … stepped back`. Ship the
+way-back commit in a release before the Pi 1.8 bump and plain rollbacks to
+that release work too.
+
 ### Sandbox image and code bundle (cloud-builder)
 
 The sandbox image (`workers/cloud-builder/Dockerfile`) holds the OS, tools,
@@ -339,7 +363,7 @@ logs `claude_cli_refreshed`, `claude_cli_refresh_failed` or
 `claude_cli_image_fallback`; `cat /opt/stella/claude-cli/refresh.json` in a
 container shows its last check.
 
-Which code a container runs: `bunx wrangler tail --format json` shows
+Which code a container runs: the stored logs (`scripts/worker-logs.mjs`, below) show
 `sandbox_container_started` with `source` (`snapshot` or `image`, plus
 `snapshotSkipped: "image_changed"` when the image moved), `codeBundle` (the
 bundle's sha256) and `codeSource` (`fetched`, or `cached` when a snapshot
@@ -432,7 +456,10 @@ owner writes the new token.
 
 ### Reading Worker logs
 
-`wrangler tail` samples, needs a live shell, and doesn't show Durable Object
+Never `wrangler tail` prod: attaching a tail to cloud-builder resets every one of its Durable
+Objects ("code was updated"), so running tasks lose their sessions. On dev it does the same to dev's.
+
+`wrangler tail` also samples, needs a live shell, and doesn't show Durable Object
 logs (the owner store, BuildSession), and Wrangler's OAuth login has no scope
 for stored logs. Query the stored ones instead:
 `node scripts/worker-logs.mjs --worker stella-v2-cloud-builder-dev --minutes 30 --search <event or text>`
@@ -471,12 +498,12 @@ Scripts send the service token from `STELLA_CF_ACCESS_CLIENT_ID` and
 `STELLA_CF_ACCESS_CLIENT_SECRET` when they are set. On the owner's Mac they are in the
 keychain (services `stella-prod-cf-access-client-id` and
 `stella-prod-cf-access-client-secret`, and the prod admin bearer under
-`stella-prod-admin-api-secret`, all under the same keychain account, as below):
+`stella-prod-admin-api-secret`):
 
 ```bash
-export STELLA_CF_ACCESS_CLIENT_ID="$(security find-generic-password -s stella-prod-cf-access-client-id -a rahul -w)"
-export STELLA_CF_ACCESS_CLIENT_SECRET="$(security find-generic-password -s stella-prod-cf-access-client-secret -a rahul -w)"
-export STELLA_ADMIN_API_SECRET="$(security find-generic-password -s stella-prod-admin-api-secret -a rahul -w)"
+export STELLA_CF_ACCESS_CLIENT_ID="$(security find-generic-password -s stella-prod-cf-access-client-id -w)"
+export STELLA_CF_ACCESS_CLIENT_SECRET="$(security find-generic-password -s stella-prod-cf-access-client-secret -w)"
+export STELLA_ADMIN_API_SECRET="$(security find-generic-password -s stella-prod-admin-api-secret -w)"
 curl -s -H "CF-Access-Client-Id: $STELLA_CF_ACCESS_CLIENT_ID" -H "CF-Access-Client-Secret: $STELLA_CF_ACCESS_CLIENT_SECRET" \
   -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" "https://auth.stella.sh/api/admin/owners/top?limit=5"
 ```
@@ -654,7 +681,12 @@ Learn More teaser) and the desktop's post-update bell line and What's new
 window all read it. Put a new entry at the top (or add a line to today's
 entry): `date` (ISO, `from` for a range), `title`, `summary` (one plain line,
 the bell shows it truncated), `highlights` and `more` (`{ text, product:
-"Mobile" }` for phone-only notes). Plain words a user would say: no internal
+"Mobile" }` for phone-only notes), and `release` (the `--release <n>` number
+it ships as). Its `at` (publish time) is only known once it's live: the
+backend records the moment each release number's commit becomes a tip and
+What's New in the app and on stella.sh fill a missing `at` from that, so the
+next release only needs to write the recorded time in (`GET
+/api/app-source/releases`). Plain words a user would say: no internal
 names, commit hashes, branch names or people's names. The desktop shows it
 after the app-source publish; stella.sh after the website deploy.
 
@@ -663,11 +695,66 @@ after the app-source publish; stella.sh after the website deploy.
    (and `stella-app-prod` for prod, with `--release <n>`: the release number
    goes into the published commit as `Stella-Release: <n>`, which is how
    install counts name a release). It publishes `HEAD` by default
-   (`--ref` to choose). An unchanged tree publishes nothing. It then tells
+   (`--ref` to choose). An unchanged tree publishes nothing.
+   **Production releases are staged** (`--stage`), so the version, its
+   bundles and the release notice go live together and a first install
+   never opens the previous version (or clones) while bundles build:
+   ```
+   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-source.mjs --namespace stella-app-prod --release <n> --stage
+   # every platform's bundle of the staged commit (see App bundles below: build --staged, workflow commit=staged)
+   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod --branch rune --promote
+   ```
+   `--stage` pushes the commit to `refs/stella/staged/<branch>` on top of the
+   branch's tip (no backend, launcher or desktop reads that ref) and sends no
+   notice. `assemble --promote` refuses until the staged commit has every
+   platform the live manifest offers, then fast-forwards the branch to it
+   (a lease on the tip it was staged on: a branch that moved meanwhile
+   refuses, stage again), moves the manifest a second later and sends the
+   release notice. Rerunning it after a failure finishes the same steps
+   (`--commit <sha>` once the staged ref is gone). An unstaged publish (dev,
+   hotfixes in a hurry) still goes live at once, before its bundles.
+   **Production needs an approval** (`scripts/lib/release-approval.mjs`):
+   `stella-app-prod` publishes only a source commit approved with
+   `node scripts/approve-release.mjs --release <n> --ref <commit> [--label <label>] [--branch rune|main]`,
+   run by the release task once the release is reviewed and has its go. It
+   pushes an annotated tag `release-approval/<label>` (label defaults to the
+   release number; a hotfix takes its own, e.g. `61f2`) for that exact
+   commit, recording its tree, its stella-engine pin and its upstream branch;
+   the commit must already be on an origin branch, and an existing approval
+   is never moved. The publisher finds the approval naming the commit
+   (`--approval <label>` picks one) and refuses on any mismatch: another
+   commit or tree, another engine pin, another branch, another `--release`
+   (which defaults to the approved one). Pushing to `master` is not
+   approval: master holds work that isn't released.
+   **Engine pin:** both publication paths refuse a source whose
+   `launcher.json` `stellaEngine.version` isn't its own engine key
+   (`node scripts/engine-version.mjs <commit>`: one git tree of
+   `packages/desktop-rune/engine` and the `../p2p` crate it links, the name
+   `publish-rune-engine.yml` gives the build, so a p2p change is a new
+   engine), or whose pin lacks a
+   platform, a matching URL or a sha256; `approve-release.mjs` also checks
+   the pin against the published build's `manifest.json`. In production this
+   is fatal; dev and `--out` only warn. Fix a mismatch by publishing the
+   engine for the new key and pinning it (`scripts/pin-rune-engine.mjs`),
+   never by approving around it. It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.
    For a Preview bound to a test namespace, pass `--backend <preview URL>`.
+   **Upstream branches** (`packages/contracts/app-source-channel.ts`): the
+   upstream repo's `main` carries only trees with the Electron app
+   (`packages/desktop/electron/start.mjs`) and stops at the last one; every
+   tree without it goes to `rune`, which starts from main's tip. The
+   publish picks the branch from the tree (`--branch` overrides, but never
+   puts a tree without Electron on `main`). Every launcher and Stella from
+   before the split fetches `main`, so each of them only ever gets a
+   version it can run. Launchers from the split on clone and fetch `rune`
+   (`main` in a namespace without one) and tell Stella so in
+   `STELLA_LAUNCHER_UPSTREAM_BRANCH=rune`; Stella under an older launcher
+   stays on `main`, refuses a version without Electron ("needs a newer
+   Stella launcher") and moves to a newer launcher through `launcher.json`'s
+   `minimumLauncher` and the launcher handover. The release channel reports
+   each branch in `versions`.
    **Order:** deploy the environment's backend (cloud-builder) before, or
    together with, publishing desktop code. Desktops learn of updates only
    through the backend's release channel (`/api/app-source/releases`, added
@@ -692,26 +779,53 @@ after the app-source publish; stella.sh after the website deploy.
    and installs the packages behind the open window. Without one it clones
    and installs before the window, as before. The backend offers
    `APP_BUNDLE_MANIFEST_URL` (wrangler vars:
-   `https://dl.stella.sh/app-bundles/<namespace>/app-bundle.json`); a missing
-   manifest or platform just means the clone path. Each bundle is built from
+   `https://dl.stella.sh/app-bundles/<namespace>/app-bundle.json`, main's) and
+   `APP_BUNDLE_MANIFEST_URL_RUNE` (`app-bundle-rune.json`, as
+   `channels.rune.bundle`, which launchers from the channel split read
+   first); a missing manifest or platform just means the clone path. Pass
+   `--branch rune` to `build` and `assemble` for rune's bundles (the
+   workflow's `branch` input defaults to rune); `main`'s manifest stays on
+   the last Electron release for the older launchers that read it. Each bundle is built from
    the namespace's upstream commit on its own platform, with the Bun
    `launcher.json` pins there (`scripts/publish-app-bundle.mjs` downloads and
    checks it; the runtime bytecode is only taken by that exact Bun binary):
    ```
    # on each machine (omarchy linux-x64, the Mac darwin-arm64, the Gram win-x64)
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs build --namespace stella-app-prod --upload
+   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs build --namespace stella-app-prod --branch rune --upload
    # the platforms no machine here builds (linux-arm64, darwin-x64, win-arm64)
-   gh workflow run publish-app-bundles.yml --ref master -f namespace=stella-app-prod -f platforms=linux-arm64,darwin-x64,win-arm64 -f publish=true
+   gh workflow run publish-app-bundles.yml --ref master -f namespace=stella-app-prod -f branch=rune -f platforms=linux-arm64,darwin-x64,win-arm64 -f publish=true
    # once every platform is up (the workflow's publish job also assembles)
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod
+   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod --branch rune
    ```
    Pass the same `--commit <upstream sha>` everywhere if the upstream may
    move while you build; `assemble` refuses a commit that isn't the tip
-   (first installs would open an old Stella and update at once). Archives go
+   (first installs would open an old Stella and update at once) or the
+   staged one. For a staged release use `build --staged` on each machine and
+   the workflow with `-f commit=staged`; `assemble` of the staged commit
+   (the workflow's publish job) publishes only its catalog, and
+   `assemble --promote` puts it live (see App source above).
+   In production (`stella-app-prod` without `--out`) `build` and
+   `assemble` need an explicit `--branch`, and `assemble` writes a
+   manifest only for a commit in that branch's history (a tree with Electron
+   for `main`) whose `Stella-Source` has a release approval for that branch
+   and whose every platform entry carries the approved engine.
+   `--force` waives only the tip check (a rollback to an earlier published
+   commit of the same branch); it never moves a branch's manifest to another
+   branch's commit. `build` refuses a tree whose engine pin isn't its own
+   engine tree (`--unpinned` only for local experiments) and takes the
+   install filter and bytecode folder from the checked-out tree's own
+   `install-set.mjs` and `runtime-bytecode.ts`, not from the dispatching
+   checkout. Archives go
    to `app-bundles/<namespace>/<commit>/app-<platform>-<sha256>.tar.gz`
    (immutable, named by content), each platform's entry beside them
    (`app-<platform>.json`), and `assemble` writes `<commit>/app-bundle.json`
-   and moves `app-bundles/<namespace>/app-bundle.json` (60 s) to it. A
+   and moves `app-bundles/<namespace>/app-bundle.json` (`no-cache`) to it, but only
+   once the commit has every platform the live manifest offers: a platform's
+   live bundle is only ever replaced by a finished, verified one, never by the
+   clone path while its build runs. Until then `assemble` publishes the
+   commit's catalog, leaves the manifest on the last complete commit and says
+   which platforms it waits on; run it again after their uploads
+   (`--withdraw <platform>` drops one on purpose). A
    manifest left on an older commit still installs: the app then offers the
    newer version as an update. `assemble` also publishes the commit's git
    history as one pack (`<commit>/history-<sha256>.pack`, `history.json`
@@ -735,13 +849,13 @@ after the app-source publish; stella.sh after the website deploy.
    `LINUX_LAUNCHER_SIGNING_KEY` secret (Ed25519; Linux launchers refuse an
    update without it), and uploads them with `VERSION` to `launcher/stable/`.
    Installed launchers update themselves from `VERSION`.
-   **Runtime mirror:** GitHub release downloads (Bun, PortableGit, Electron)
+   **Runtime mirror:** GitHub release downloads (Bun, PortableGit)
    answer 502/504 or time out for minutes at a time, which failed every
-   self-test on 2026-11-08. Launchers and `ensure-electron-binary.mjs` fetch
+   self-test on 2026-11-08. Launchers fetch
    each GitHub asset from `<releases>/runtimes/github/<github path>` first,
    then from GitHub, retrying for about a minute; the pinned sha256 checks
    either copy. After changing a pinned Bun or PortableGit URL in `launcher/`,
-   or the Electron version, run
+   run
    `env -u CLOUDFLARE_API_TOKEN node scripts/mirror-runtimes.mjs` (skips what
    is already mirrored). A missing mirror only costs the GitHub fallback.
    The Windows launcher installs PortableGit from Stella's repack of the
@@ -776,15 +890,10 @@ after the app-source publish; stella.sh after the website deploy.
    (`deps-seed/<lock>/deps-seed.json`,
    `electron-identity/<version>/Stella-darwin-<arch>.current.sha256`, 300 s),
    which the edge then keeps.
-3. **Electron version bump**: the push of `package.json` runs
-   `build-electron-identity.yml`, which publishes the Developer ID-signed
-   `Stella.app` for that Electron version. Let it finish before publishing app
-   source, or macOS launchers fall back to an ad-hoc copy and prompt for the
-   Keychain. Each build goes under its own checksum
-   (`electron-identity/<version>/<sha256>/`) with a 5-minute pointer to it, so
-   a forced rebuild (`force`, e.g. for a new icon) never rewrites a cached URL;
-   the first build's `Stella-darwin-<arch>.zip(.sha256)` pair stays for
-   launchers from before and is never overwritten.
+3. **Electron identity** (`electron-identity/` on R2): frozen. The desktop app
+   has no Electron any more, so nothing builds it; the published Developer
+   ID-signed `Stella.app` builds stay for installs still on an older source,
+   whose macOS launchers download them. Never delete the prefix.
 4. **Native helpers** (`packages/native/`): the push runs
    `build-native-helpers.yml`, which uploads to R2 and moves `current.json`
    only when the commit is still master's head. **stella-browser**
@@ -816,22 +925,32 @@ what 629c44402 did on 2026-11-21. Recipe (about 15 minutes, Mac or omarchy):
    `bun run app-source:publish -- --namespace <ns> --backend <preview> --ref <sha>`.
 3. Clone the namespace's `upstream` (read token from
    `wrangler artifacts repos issue-token upstream --namespace <ns> --scope read`,
-   passed as `http.extraHeader`, never printed) into a sandbox, `bun install
-   --frozen-lockfile`, copy `.agents/skills/verify-stella` and
-   `workers/cloud-builder/.dev.vars` in and list both in `.git/info/exclude`.
-4. Launch it as an install: `STELLA_BACKEND_URL=<preview>
-   STELLA_APP_SOURCE_INSTALLED=1 STELLA_RENDERER_MODE=production
-   control-stella.mjs session launch --account pro` (PATH with `/usr/bin`
-   first, without Stella's `shell-shims` and `runtimes/git-*`).
-5. Publish the release to the namespace, press **Update**, and read the run's
-   `process-*.txt` for `app-source.applied` / `app-source.prebuild` (not
-   `apply-build-failed`). After the relaunch the harness still holds the old
-   pid: write the new main's pid, start time and CDP port into
-   `.run/current-<name>.json` and `run.json`, then check a turn, the new
-   feature and `session relaunch`.
+   passed as `http.extraHeader`, never printed) into a sandbox outside
+   `~/.stella` and install it as a Rune launcher does:
+   `STELLA_LAUNCHER_ENGINE=rune bun packages/desktop/scripts/install-deps.mjs`
+   (only the Rune install set; a full `bun install` hides packages the update
+   check can't find). If the old source's `session.ts` needs
+   `.agents/skills/verify-stella`, copy it from that commit and list it in
+   `.git/info/exclude`.
+4. Launch it as an install, from the sandbox's `packages/desktop-rune`:
+   `STELLA_BACKEND_URL=<preview> STELLA_RUNE_UI_MODE=production bun
+   scripts/session.ts start --installed --account pro --name <name>` (PATH with
+   `/usr/bin` first, without Stella's `shell-shims` and `runtimes/git-*`).
+5. Publish the release to the namespace. An unfocused test copy takes it by
+   itself (`app-source.auto-update`); otherwise press **Update**. Read the run's
+   `process-*.txt` for `app-source.applied` (not `apply-build-failed`). A
+   version that relaunches quits the app: with no launcher behind the test
+   copy nothing starts it again, so do what the launcher would (run
+   `install-deps.mjs` as in step 3, then `session.ts stop` and
+   `session.ts start --installed --keep-data` with the same flags), and check
+   `startup.deferred-startup.trigger trigger=update-relaunch`, a turn, the new
+   feature and `session.ts restart`. Tidying the packages
+   (`packages/desktop/scripts/tidy-packages.mjs <sandbox>`) also runs only
+   under a launcher.
 
-Then `preview -- down`, stop the sandbox with `cleanup apply`, and delete it
-(it holds `.dev.vars`).
+Then `preview -- down`, `wrangler artifacts repos delete` each repo in the
+namespace (`upstream` and the `u-*` one the test account made), stop the
+sandbox with `session.ts stop`, and delete it.
 
 What users are actually on: each publish is one commit on that namespace's
 `upstream` repo carrying a `Stella-Source: <monorepo sha>` trailer, so reading
@@ -844,15 +963,14 @@ namespace can be many commits behind master.
 Applying an update fast-forwards the checkout, then
 (`app-source-service.ts`): runs `bun install` and relaunches through the
 launcher if `bun.lock` or a `package.json` changed, relaunches if
-`packages/desktop/electron/` changed, restarts the runtime if
-`packages/runtime/` or `packages/contracts/` changed, and otherwise hot-swaps
-the renderer.
+`packages/desktop-rune/main/` or `packages/desktop-rune/host/` changed, restarts
+the runtime if `packages/runtime/` or `packages/contracts/` changed, and
+otherwise hot-swaps the interface.
 
-Nothing runs `electron-rebuild`, and nothing needs to: the native addons
-Electron loads (`uiohook-napi`, `mac-screen-capture-permissions`) are N-API
-only, so one build loads in any Electron. Before adding a native dependency,
-check it is N-API (no `nan`, no `v8.h`); one that isn't would fail to load
-after an Electron bump until something rebuilds it.
+Nothing rebuilds native addons, and nothing needs to: the ones the host loads
+(`uiohook-napi`, `mac-screen-capture-permissions`) are N-API only, so one build
+loads in any Bun. Before adding a native dependency, check it is N-API (no
+`nan`, no `v8.h`); one that isn't would fail to load after a Bun bump.
 
 ## Website and web chat
 
@@ -1080,4 +1198,4 @@ The two engines take different paths through the deployed bundle, so one
 passing doesn't prove the other. If either fails, redeploy the previous
 release's tag (or fix forward) before shipping desktop or mobile.
 
-Desktop against a given backend: `STELLA_BACKEND_URL=<backend> TMPDIR=/tmp node .agents/skills/verify-stella/control-stella.mjs session launch`.
+Desktop against a given backend: `STELLA_BACKEND_URL=<backend> bun packages/desktop-rune/scripts/session.ts start`.

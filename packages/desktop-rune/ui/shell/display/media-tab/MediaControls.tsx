@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { Insets, KeyEvent, SurfacePointer } from "../../../../host/rune-jsx/props";
 import { useT } from "@/shared/i18n";
-import { Icon, Icons } from "../../../kit";
-import { alpha, look, radius, useTokens } from "../../../theme";
+import { Icon, IconButton, Icons, useRetainedSurfaceActive, type IconData } from "../../../kit";
+import { alpha, look, radius, useTokens, fontSize, fixed } from "../../../theme";
 import { systemFontFamily } from "../../../theme/system-font";
+import { usePlayableAudio } from "./playable-audio";
 
 const PLAYING_POLL_MS = 33;
 const IDLE_POLL_MS = 250;
+const PAUSED_SETTLED_POLL_MS = 500;
+const HIDDEN_CONTROLS_POLL_MS = 500;
 const VIDEO_CONTROLS_IDLE_MS = 2500;
 const EASE = { dur: 0.18, bounce: 0 };
 
@@ -31,28 +34,93 @@ type Clock = { playing: boolean; current: number; duration: number; buffered: [n
 
 const sameRanges = (a: [number, number][], b: [number, number][]) => a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]);
 
-/** The engine player's position, read often while it plays and rarely while it rests. */
-function useMediaClock(id: string): [Clock, (next: Partial<Clock>) => void] {
+type MediaClockOptions = {
+  /** False when this media tab lives in a hidden retained surface: pause polling completely. */
+  active: boolean;
+  /** True when the component renders interactive playback controls (timeline/time). */
+  hasControls: boolean;
+  /** True when controls are currently visible during playback (hover/awake/scrubbing, or always for AudioPlayer). */
+  controlsVisibleWhenPlaying: boolean;
+  /** True when the caller needs error notifications even without controls. */
+  needsErrors: boolean;
+};
+
+/** The engine player's position: fast while visible controls play, quiet when controls are faded out, silent when hidden. */
+function useMediaClock(
+  id: string,
+  options: MediaClockOptions,
+): readonly [Clock, (next: Partial<Clock>) => void, () => Promise<number>, () => void, () => number] {
   const [clock, setClock] = useState<Clock>({ playing: false, current: 0, duration: 0, buffered: [], error: null });
   const playingRef = useRef(false);
+  const durationRef = useRef(0);
   const zeroReads = useRef(0);
+  const latestTimeRef = useRef(0);
+  const actionEpochRef = useRef(0);
+  const optsRef = useRef(options);
+  optsRef.current = options;
+  const triggerReadRef = useRef<(() => void) | null>(null);
+  const pollEnabled = options.active && (options.hasControls || options.needsErrors);
+
   useEffect(() => {
+    if (!pollEnabled) {
+      triggerReadRef.current = null;
+      return;
+    }
     let live = true;
+    let inFlight = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (!live) return;
+      if (timer) clearTimeout(timer);
+      const o = optsRef.current;
+      const delay = playingRef.current
+        ? o.hasControls && o.controlsVisibleWhenPlaying
+          ? PLAYING_POLL_MS
+          : HIDDEN_CONTROLS_POLL_MS
+        : durationRef.current > 0
+          ? PAUSED_SETTLED_POLL_MS
+          : IDLE_POLL_MS;
+      timer = setTimeout(read, delay);
+    };
     const read = () => {
+      if (!live || inFlight) return;
+      inFlight = true;
+      const readEpoch = actionEpochRef.current;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
       void stella.engine.media
         .state(id)
         .then((state) => {
-          if (!live) return;
+          if (!live || readEpoch !== actionEpochRef.current) return;
           playingRef.current = state.playing;
+          if (state.duration) durationRef.current = state.duration;
           // A player that has just paused can answer 0 for a moment while it settles (GStreamer
           // loses its position for a read): hold the last time unless 0 is still there next read.
           zeroReads.current = state.time === 0 ? zeroReads.current + 1 : 0;
+          const settledTime =
+            state.time === 0 && !state.playing && latestTimeRef.current > 0.5 && zeroReads.current < 3
+              ? latestTimeRef.current
+              : state.time;
+          latestTimeRef.current = settledTime;
+
+          const o = optsRef.current;
+          const showTimeline = o.hasControls && (!state.playing || o.controlsVisibleWhenPlaying);
           setClock((prev) => {
             const duration = state.duration ?? prev.duration;
+            const nextError = state.error ?? null;
+            if (!showTimeline) {
+              // Controls are faded out (or controls=false): avoid React commits on time/buffer ticks,
+              // updating only if play state, error, or initial duration changed.
+              if (prev.playing === state.playing && prev.error === nextError && prev.duration === duration) {
+                return prev;
+              }
+              return { ...prev, playing: state.playing, duration, error: nextError };
+            }
             const buffered = sameRanges(prev.buffered, state.buffered ?? []) ? prev.buffered : (state.buffered ?? []);
             const time = state.time === 0 && !state.playing && prev.current > 0.5 && zeroReads.current < 3 ? prev.current : state.time;
-            const next = { playing: state.playing, current: time, duration, buffered, error: state.error ?? null };
+            const next = { playing: state.playing, current: time, duration, buffered, error: nextError };
             return prev.playing === next.playing && prev.current === next.current && prev.duration === next.duration && prev.buffered === next.buffered && prev.error === next.error
               ? prev
               : next;
@@ -60,54 +128,123 @@ function useMediaClock(id: string): [Clock, (next: Partial<Clock>) => void] {
         })
         .catch(() => undefined)
         .finally(() => {
-          if (live) timer = setTimeout(read, playingRef.current ? PLAYING_POLL_MS : IDLE_POLL_MS);
+          inFlight = false;
+          schedule();
         });
     };
+    triggerReadRef.current = read;
     read();
     return () => {
       live = false;
+      triggerReadRef.current = null;
       if (timer) clearTimeout(timer);
     };
-  }, [id]);
+  }, [id, pollEnabled]);
+
+  // Snap playhead/time immediately when faded controls wake up.
+  useEffect(() => {
+    if (options.active && options.hasControls && options.controlsVisibleWhenPlaying) {
+      triggerReadRef.current?.();
+    }
+  }, [options.active, options.hasControls, options.controlsVisibleWhenPlaying]);
+
+  const bumpEpoch = useCallback(() => {
+    actionEpochRef.current += 1;
+  }, []);
+
   const patch = useCallback((next: Partial<Clock>) => {
+    actionEpochRef.current += 1;
     if (next.playing !== undefined) playingRef.current = next.playing;
+    if (next.current !== undefined) latestTimeRef.current = next.current;
     setClock((prev) => ({ ...prev, ...next }));
   }, []);
-  return [clock, patch];
+
+  /** Authoritative playback position from the engine (handles looping wraps, pauses and faded controls). */
+  const readCurrentTime = useCallback(async (): Promise<number> => {
+    try {
+      const state = await stella.engine.media.state(id);
+      if (state.duration) durationRef.current = state.duration;
+      const time =
+        state.time === 0 && !state.playing && latestTimeRef.current > 0.5
+          ? latestTimeRef.current
+          : state.time;
+      latestTimeRef.current = time;
+      return time;
+    } catch {
+      return latestTimeRef.current;
+    }
+  }, [id]);
+
+  const getLastKnownTime = useCallback(() => latestTimeRef.current, []);
+
+  return [clock, patch, readCurrentTime, bumpEpoch, getLastKnownTime] as const;
 }
 
 /** The engine player's transport; `onError` hears once why a clip can't play. */
-function useTransport(id: string, onError?: (message: string) => void) {
-  const [clock, patch] = useMediaClock(id);
+function useTransport(
+  id: string,
+  options: MediaClockOptions,
+  onError?: (message: string) => void,
+) {
+  const [clock, patch, readCurrentTime, bumpEpoch, getLastKnownTime] = useMediaClock(id, options);
   const reported = useRef<string | null>(null);
+  const actionSeq = useRef(0);
   useEffect(() => {
     if (!clock.error || reported.current === clock.error) return;
     reported.current = clock.error;
     onError?.(clock.error);
   }, [clock.error, onError]);
   const toggle = useCallback(() => {
+    const seq = ++actionSeq.current;
     if (clock.playing) {
       patch({ playing: false });
-      void stella.engine.media.pause(id).catch(() => undefined);
+      void stella.engine.media
+        .pause(id)
+        .then(() => readCurrentTime())
+        .then((time) => {
+          if (actionSeq.current === seq) patch({ current: time });
+        })
+        .catch(() => undefined);
     } else {
-      const restart = clock.duration > 0 && clock.current >= clock.duration - 0.05;
-      patch({ playing: true, ...(restart ? { current: 0 } : {}) });
-      void (restart ? stella.engine.media.seek(id, 0) : Promise.resolve())
-        .then(() => stella.engine.media.play(id))
-        .catch(() => patch({ playing: false }));
+      bumpEpoch();
+      void readCurrentTime().then((now) => {
+        if (actionSeq.current !== seq) return;
+        const restart = clock.duration > 0 && now >= clock.duration - 0.05;
+        patch({ playing: true, ...(restart ? { current: 0 } : { current: now }) });
+        void (restart ? stella.engine.media.seek(id, 0) : Promise.resolve())
+          .then(() => stella.engine.media.play(id))
+          .catch(() => {
+            if (actionSeq.current === seq) patch({ playing: false });
+          });
+      });
     }
-  }, [clock, id, patch]);
+  }, [bumpEpoch, clock.duration, clock.playing, id, patch, readCurrentTime]);
   const seekTo = useCallback(
     (seconds: number) => {
       if (clock.duration <= 0) return;
+      actionSeq.current += 1;
       const time = Math.min(clock.duration, Math.max(0, seconds));
       patch({ current: time });
       void stella.engine.media.seek(id, time).catch(() => undefined);
     },
     [clock.duration, id, patch],
   );
+  const seekBy = useCallback(
+    (deltaSeconds: number) => {
+      if (clock.duration <= 0) return;
+      const seq = ++actionSeq.current;
+      bumpEpoch();
+      void readCurrentTime().then((now) => {
+        if (actionSeq.current !== seq) return;
+        const time = Math.min(clock.duration, Math.max(0, now + deltaSeconds));
+        patch({ current: time });
+        void stella.engine.media.seek(id, time).catch(() => undefined);
+      });
+    },
+    [bumpEpoch, clock.duration, id, patch, readCurrentTime],
+  );
   const seekRatio = useCallback((ratio: number) => seekTo(Math.min(1, Math.max(0, ratio)) * clock.duration), [clock.duration, seekTo]);
-  return { clock, toggle, seekTo, seekRatio };
+  return { clock, readCurrentTime, getLastKnownTime, toggle, seekTo, seekBy, seekRatio };
 }
 
 /** Mute and volume, as the player's own state: the engine takes them as props. */
@@ -134,14 +271,14 @@ const PLAYER_KEYS = ["Space", "k", "ArrowLeft", "ArrowRight", "j", "l", "ArrowUp
 
 function playerKey(
   key: string,
-  { clock, toggle, seekTo, volume, onFullSize }: { clock: Clock; toggle: () => void; seekTo: (seconds: number) => void; volume: Volume; onFullSize?: () => void },
+  { clock, toggle, seekTo, seekBy, volume, onFullSize }: { clock: Clock; toggle: () => void; seekTo: (seconds: number) => void; seekBy: (deltaSeconds: number) => void; volume: Volume; onFullSize?: () => void },
 ) {
   key = key === " " || key === "Spacebar" ? "Space" : key.length === 1 ? key.toLowerCase() : key;
   if (key === "Space" || key === "k") toggle();
-  else if (key === "ArrowLeft") seekTo(clock.current - 5);
-  else if (key === "ArrowRight") seekTo(clock.current + 5);
-  else if (key === "j") seekTo(clock.current - 10);
-  else if (key === "l") seekTo(clock.current + 10);
+  else if (key === "ArrowLeft") seekBy(-5);
+  else if (key === "ArrowRight") seekBy(5);
+  else if (key === "j") seekBy(-10);
+  else if (key === "l") seekBy(10);
   else if (key === "ArrowUp") volume.nudge(0.1);
   else if (key === "ArrowDown") volume.nudge(-0.1);
   else if (key === "m") volume.toggleMute();
@@ -182,7 +319,7 @@ function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, pha
 }
 
 /** A mute button that grows a volume slider while the pointer is over it, as Chromium's does. */
-function VolumeControl({ id, volume, color, track, size = 40, iconSize = 21 }: { id: string; volume: Volume; color: string; track: string; size?: number; iconSize?: number }) {
+const VolumeControl = memo(function VolumeControl({ id, volume, color, track, size = 40, iconSize = 21 }: { id: string; volume: Volume; color: string; track: string; size?: number; iconSize?: number }) {
   const t = useT();
   const [hover, setHover] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -216,7 +353,7 @@ function VolumeControl({ id, volume, color, track, size = 40, iconSize = 21 }: {
       </col>
     </row>
   );
-}
+});
 
 export type AudioPlayerProps = {
   id: string;
@@ -235,11 +372,21 @@ export type AudioPlayerProps = {
 export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: startMuted = false, referrer }: AudioPlayerProps) {
   const t = useT();
   const tk = useTokens();
-  const { clock, toggle, seekTo, seekRatio } = useTransport(id, onError);
+  const surfaceActive = useRetainedSurfaceActive();
+  const { clock, toggle, seekTo, seekBy, seekRatio } = useTransport(
+    id,
+    { active: surfaceActive, hasControls: true, controlsVisibleWhenPlaying: true, needsErrors: Boolean(onError) },
+    onError,
+  );
   const volume = useVolume(startMuted);
   const [hover, setHover] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const trackW = useRef(0);
+  // Null while the copy Linux plays is being made (playable-audio.ts): play pressed meanwhile starts it once it is here.
+  const playable = usePlayableAudio(src);
+  const [playWhenReady, setPlayWhenReady] = useState(false);
+  const press = playable === null ? () => setPlayWhenReady((was) => !was) : toggle;
+  const playing = clock.playing || (playable === null && playWhenReady);
   const progress = clock.duration > 0 ? Math.min(1, clock.current / clock.duration) : 0;
   const remaining = Math.max(0, clock.duration - clock.current);
   const lifted = hover || scrubbing;
@@ -251,16 +398,18 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
       pl={18}
       pr={10}
       py={16}
-      radius={16}
+      radius={radius["2xl"]}
       fill={alpha(tk.c.foreground, 0.04)}
       keys={PLAYER_KEYS}
-      onKey={({ key }: KeyEvent) => playerKey(key, { clock, toggle, seekTo, volume })}
+      onKey={({ key }: KeyEvent) => playerKey(key, { clock, toggle: press, seekTo, seekBy, volume })}
     >
-      <audio id={id} src={src} {...(referrer ? { referrer } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
+      {playable !== null ? (
+        <audio key={playable} id={id} src={playable} {...(referrer ? { referrer } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay || playWhenReady ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
+      ) : null}
       <box
         role="button"
         focusable
-        label={clock.playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")}
+        label={playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")}
         shrink={false}
         w={42}
         h={42}
@@ -270,13 +419,13 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
         hoverFill={alpha(tk.c.foreground, 0.14)}
         pressScale={0.93}
         motion={EASE}
-        onPress={toggle}
+        onPress={press}
       >
-        {clock.playing ? <Icon icon={Icons.stella.Pause} size={17} color={tk.c.textStrong} /> : <icon svg={PLAY_FILLED} view={24} size={17} color={tk.c.textStrong} />}
+        {playing ? <Icon icon={Icons.stella.Pause} size={17} color={tk.c.textStrong} /> : <icon svg={PLAY_FILLED} view={24} size={17} color={tk.c.textStrong} />}
       </box>
       <col grow={1} minW={0} gap={9}>
         {title ? (
-          <text {...look(13, 500)} color={tk.c.textStrong} truncate>
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} truncate>
             {title}
           </text>
         ) : null}
@@ -314,10 +463,10 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
           />
         </box>
         <row justify="between">
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             {formatTime(clock.current)}
           </text>
-          <text {...look(11, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
+          <text {...look(fontSize.xs, 400, { em: 0.01 })} features="'tnum' 1" color={tk.c.textWeak}>
             -{formatTime(remaining)}
           </text>
         </row>
@@ -327,7 +476,7 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
   );
 }
 
-const CHROME_LABEL = look(13.2, 400, { family: systemFontFamily() });
+const CHROME_LABEL = look(fontSize.base, 400, { family: systemFontFamily() });
 const CHROME_THUMB_RADIUS = 6;
 const CENTER_PLAY = 56;
 
@@ -349,13 +498,14 @@ function timelineSegments({ current, duration, playing, buffered }: Clock, width
   return { played, loadedLeft, loadedWidth };
 }
 
-function ChromeButton({ id, svg, size, label, onPress }: { id?: string; svg: string; size: number; label: string; onPress: () => void }) {
-  return (
-    <box id={id} role="button" label={label} focusable shrink={false} w={40} h={40} center radius={radius.full} onPress={onPress}>
-      <icon svg={svg} view={24} size={size} color="#ffffff" />
-    </box>
-  );
-}
+/** A video-chrome control: the kit icon button, white over the video's dark scrim. */
+const chromeIcon = (name: string, body: string): IconData => ({ name: `media-chrome/${name}`, view: 24, body });
+const ICON_PLAY = chromeIcon("play", CHROME_PLAY);
+const ICON_PAUSE = chromeIcon("pause", CHROME_PAUSE);
+const ICON_FULLSCREEN = chromeIcon("fullscreen", CHROME_FULLSCREEN);
+const ICON_FULLSCREEN_EXIT = chromeIcon("fullscreen-exit", CHROME_FULLSCREEN_EXIT);
+const ICON_MORE = chromeIcon("more", CHROME_MORE);
+const CHROME_INK = fixed.white;
 
 export type VideoPlayerProps = {
   id: string;
@@ -388,13 +538,23 @@ export type VideoPlayerProps = {
  */
 export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, autoplay, loop = true, muted: startMuted = false, fit = "contain", controls = true, frame, referrer }: VideoPlayerProps) {
   const t = useT();
-  const { clock, toggle, seekTo, seekRatio } = useTransport(id, onError);
-  const volume = useVolume(startMuted);
+  const surfaceActive = useRetainedSurfaceActive();
   const [hover, setHover] = useState(false);
   const [awake, setAwake] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const [touched, setTouched] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const { clock, readCurrentTime, getLastKnownTime, toggle, seekTo, seekBy, seekRatio } = useTransport(
+    id,
+    {
+      active: surfaceActive,
+      hasControls: controls,
+      controlsVisibleWhenPlaying: hover || awake || scrubbing,
+      needsErrors: Boolean(onError),
+    },
+    onError,
+  );
+  const volume = useVolume(startMuted);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wake = useCallback(() => {
     setAwake(true);
@@ -413,26 +573,34 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
   // Moving the player into or out of a full-screen layer can make a new picture element (the web
   // portals a top layer): carry the position and play state over, so it goes on where it was.
   const layered = Boolean(frame?.fixed);
-  const lastClock = useRef(clock);
-  lastClock.current = clock;
+  const lastPlaying = useRef(clock.playing);
+  lastPlaying.current = clock.playing;
   const firstLayer = useRef(true);
   useEffect(() => {
     if (firstLayer.current) {
       firstLayer.current = false;
       return;
     }
-    const saved = lastClock.current;
+    let cancelled = false;
+    const savedPlaying = lastPlaying.current;
+    const preTransitionTime = getLastKnownTime();
+    const capturedTime = readCurrentTime().then((t) =>
+      t <= 0.5 && preTransitionTime > 0.75 ? preTransitionTime : t,
+    );
     const timer = setTimeout(() => {
-      void stella.engine.media
-        .state(id)
-        .then((now) => {
-          if (Math.abs(now.time - saved.current) > 0.75) void stella.engine.media.seek(id, saved.current).catch(() => undefined);
-          if (saved.playing && !now.playing) void stella.engine.media.play(id).catch(() => undefined);
+      void Promise.all([capturedTime, stella.engine.media.state(id)])
+        .then(([savedCurrent, now]) => {
+          if (cancelled) return;
+          if (Math.abs(now.time - savedCurrent) > 0.75) void stella.engine.media.seek(id, savedCurrent).catch(() => undefined);
+          if (savedPlaying && !now.playing) void stella.engine.media.play(id).catch(() => undefined);
         })
         .catch(() => undefined);
     }, 120);
-    return () => clearTimeout(timer);
-  }, [layered, id]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [layered, id, getLastKnownTime, readCurrentTime]);
   const shown = controls && (!clock.playing || hover || awake || scrubbing);
   // An autoplaying clip shows no big play button while it starts; once it has played or been touched, it does whenever it rests.
   const centrePlay = controls && !clock.playing && !scrubbing && !clock.error && (!autoplay || touched) && box.w >= 120 && box.h >= 90;
@@ -445,7 +613,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
       id={`${id}-player`}
       role="group"
       label={t("shell.audioPlayer.video")}
-      {...(frame ?? { grow: 1, minH: 0, w: "full", radius: 8, clip: 8 })}
+      {...(frame ?? { grow: 1, minH: 0, w: "full", radius: radius.md, clip: 8 })}
       onSize={(r: { w: number; h: number }) => setBox((b) => (b.w === r.w && b.h === r.h ? b : { w: r.w, h: r.h }))}
       {...(controls
         ? {
@@ -454,7 +622,7 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             onKey: ({ key }: KeyEvent) => {
               wake();
               setTouched(true);
-              playerKey(key, { clock, toggle, seekTo, volume, ...(onFullSize ? { onFullSize } : {}) });
+              playerKey(key, { clock, toggle, seekTo, seekBy, volume, ...(onFullSize ? { onFullSize } : {}) });
             },
             onHover: (inside: boolean) => {
               setHover(inside);
@@ -485,15 +653,15 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
           h={CENTER_PLAY}
           center
           radius={radius.full}
-          fill="rgba(0,0,0,0.55)"
-          hoverFill="rgba(0,0,0,0.7)"
+          fill={fixed.shade(0.55)}
+          hoverFill={fixed.shade(0.7)}
           pressScale={0.94}
           motion={EASE}
           enter="fade"
           exit="fade"
           onPress={press}
         >
-          <icon svg={PLAY_FILLED} view={24} size={26} color="#ffffff" x={1.5} />
+          <icon svg={PLAY_FILLED} view={24} size={26} color={CHROME_INK} x={1.5} />
         </box>
       ) : null}
       {controls ? (
@@ -501,28 +669,28 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
           <box
             absolute={{ left: 0, right: 0, top: 0, bottom: 0 }}
             inert
-            gradient={{ angle: 180, stops: [[0, "rgba(0,0,0,0)"], [0.43, "rgba(0,0,0,0.45)"], [0.62, "rgba(0,0,0,0.74)"], [0.81, "rgba(0,0,0,0.94)"], [1, "rgba(0,0,0,0.99)"]] }}
+            gradient={{ angle: 180, stops: [[0, fixed.clear], [0.43, fixed.shade(0.45)], [0.62, fixed.shade(0.74)], [0.81, fixed.shade(0.94)], [1, fixed.shade(0.99)]] }}
           />
           <box grow={1} />
           <row h={40} align="center" pl={5} pr={4}>
-            <ChromeButton id={`${id}-play`} svg={clock.playing ? CHROME_PAUSE : CHROME_PLAY} size={22} label={clock.playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")} onPress={press} />
+            <IconButton id={`${id}-play`} size="lg" color={CHROME_INK} icon={clock.playing ? ICON_PAUSE : ICON_PLAY} label={clock.playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")} onPress={press} />
             {roomy ? (
-              <text {...CHROME_LABEL} color="#ffffff" features="'tnum' 1" ml={3} nowrap>
+              <text {...CHROME_LABEL} color={CHROME_INK} features="'tnum' 1" ml={3} nowrap>
                 {`${formatTime(clock.current)} / ${formatTime(clock.duration)}`}
               </text>
             ) : null}
             <box grow={1} />
-            <VolumeControl id={id} volume={volume} color="#ffffff" track="rgba(255,255,255,0.3)" />
+            <VolumeControl id={id} volume={volume} color={CHROME_INK} track={fixed.light(0.3)} />
             {onFullSize ? (
               <>
                 <box w={4} />
-                <ChromeButton id={`${id}-fullscreen`} svg={fullSized ? CHROME_FULLSCREEN_EXIT : CHROME_FULLSCREEN} size={fullSized ? 21 : 19} label={fullSized ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onFullSize} />
+                <IconButton id={`${id}-fullscreen`} size="lg" color={CHROME_INK} icon={fullSized ? ICON_FULLSCREEN_EXIT : ICON_FULLSCREEN} label={fullSized ? t("shell.audioPlayer.exitFullScreen") : t("shell.audioPlayer.fullScreen")} onPress={onFullSize} />
               </>
             ) : null}
             {onMore ? (
               <>
                 <box w={4} />
-                <ChromeButton svg={CHROME_MORE} size={21} label="More options" onPress={onMore} />
+                <IconButton id={`${id}-more`} size="lg" color={CHROME_INK} icon={ICON_MORE} label="More options" onPress={onMore} />
               </>
             ) : null}
           </row>
@@ -535,12 +703,12 @@ export function VideoPlayer({ id, src, onFullSize, fullSized, onMore, onError, a
             mb={compact ? 14 : 20}
             h={4}
             radius={radius.full}
-            fill="rgba(255,255,255,0.3)"
-            onSize={(r) => setBarWidth(r.w)}
+            fill={fixed.light(0.3)}
+            onSize={(r) => setBarWidth((prev) => (prev === r.w ? prev : r.w))}
           >
-            <box absolute={{ left: Math.max(0, loadedLeft * barWidth - 2), top: 0, bottom: 0 }} w={loadedWidth * barWidth + Math.min(2, loadedLeft * barWidth)} corners={loadedLeft * barWidth > 2 ? [0, 2, 2, 0] : [2, 2, 2, 2]} fill="rgba(255,255,255,0.54)" instant />
-            <box absolute={{ left: 0, top: 0, bottom: 0 }} w={`${played * 100}%`} radius={radius.full} fill="#ffffff" instant />
-            <box absolute={{ left: 0, top: -4 }} x={played * barWidth - CHROME_THUMB_RADIUS} w={CHROME_THUMB_RADIUS * 2} h={CHROME_THUMB_RADIUS * 2} radius={radius.full} fill="#ffffff" instant />
+            <box absolute={{ left: Math.max(0, loadedLeft * barWidth - 2), top: 0, bottom: 0 }} w={loadedWidth * barWidth + Math.min(2, loadedLeft * barWidth)} corners={loadedLeft * barWidth > 2 ? [0, 2, 2, 0] : [2, 2, 2, 2]} fill={fixed.light(0.54)} instant />
+            <box absolute={{ left: 0, top: 0, bottom: 0 }} w={`${played * 100}%`} radius={radius.full} fill={CHROME_INK} instant />
+            <box absolute={{ left: 0, top: -4 }} x={played * barWidth - CHROME_THUMB_RADIUS} w={CHROME_THUMB_RADIUS * 2} h={CHROME_THUMB_RADIUS * 2} radius={radius.full} fill={CHROME_INK} instant />
             <ScrubArea
               inset={{ left: 0, right: 0, top: -12, bottom: -12 }}
               onScrub={(x, phase) => {

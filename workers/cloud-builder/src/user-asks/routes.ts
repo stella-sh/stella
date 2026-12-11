@@ -53,9 +53,9 @@ const resolve = (method: string, path: string): Resolved | null => {
     if (method === "POST") return { route: "POST ask", askId: "" };
     return null;
   }
-  if (segments.length === 1 && segments[0] === "policy") {
-    if (method === "GET") return { route: "GET policy", askId: "" };
-    if (method === "PUT") return { route: "PUT policy", askId: "" };
+  if (segments.length === 1 && segments[0] === "notifications") {
+    if (method === "GET") return { route: "GET notifications", askId: "" };
+    if (method === "PUT") return { route: "PUT notifications", askId: "" };
     return null;
   }
   if (segments.length !== 2) return null;

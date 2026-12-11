@@ -85,6 +85,38 @@ const renderSchema = (schema: unknown, depth: number): string => {
     : Array.isArray(record.oneOf)
       ? record.oneOf
       : null;
+  // An object whose variants only pick required fields (web: exactly one of query or url) renders as one
+  // object type per variant, each with the shared properties and that variant's required and forbidden keys.
+  if (variants && record.properties && typeof record.properties === "object") {
+    const { anyOf: _anyOf, oneOf: _oneOf, ...base } = record;
+    const baseProperties = record.properties as Record<string, unknown>;
+    const baseRequired = Array.isArray(record.required) ? record.required : [];
+    return dedupeUnion(
+      variants.map((variant) => {
+        const part =
+          variant && typeof variant === "object" && !Array.isArray(variant)
+            ? (variant as Record<string, unknown>)
+            : {};
+        const not = part.not as { required?: unknown } | undefined;
+        const forbidden = new Set(Array.isArray(not?.required) ? not.required : []);
+        const properties = Object.fromEntries(
+          Object.entries({
+            ...baseProperties,
+            ...((part.properties as Record<string, unknown> | undefined) ?? {}),
+          }).filter(([key]) => !forbidden.has(key)),
+        );
+        return schemaToTs(
+          {
+            ...base,
+            type: "object",
+            properties,
+            required: [...baseRequired, ...(Array.isArray(part.required) ? part.required : [])],
+          },
+          depth + 1,
+        );
+      }),
+    );
+  }
   if (variants) {
     return dedupeUnion(
       variants.map((variant) => schemaToTs(variant, depth + 1)),
@@ -138,7 +170,20 @@ const renderSchema = (schema: unknown, depth: number): string => {
   }
 };
 
+const schemaToTsCache = new WeakMap<object, string>();
+
 export const schemaToTs = (schema: unknown, depth = 0): string => {
+  if (depth === 0 && schema !== null && typeof schema === "object") {
+    const cached = schemaToTsCache.get(schema);
+    if (cached !== undefined) return cached;
+    try {
+      const rendered = renderSchema(schema, 0);
+      schemaToTsCache.set(schema, rendered);
+      return rendered;
+    } catch {
+      return "unknown";
+    }
+  }
   try {
     return renderSchema(schema, depth);
   } catch {
@@ -174,18 +219,46 @@ const namespaceOf = (tool: DemotedToolCatalogEntry): string => {
   return head && head.length > 0 ? head : tool.name;
 };
 
-type CatalogBlock = {
-  tool: DemotedToolCatalogEntry;
-  text: string;
-  cost: number;
+/**
+ * The few code-only tools whose signature is always shown, picked by how often Stella and her tasks call them
+ * (30 days of code cells on one install, 2026-12-02: drive_download 216, view 194, drive_upload 139, schedule_list
+ * 127, schedule_add 70 from Stella; the same five lead for tasks). Every other one is listed by name and one line,
+ * and tools.$describe(name) gives its schema and guidance, as Anthropic's and OpenAI's tool search defer tools.
+ */
+export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
+  "drive_download",
+  "drive_upload",
+  "schedule_add",
+  "schedule_list",
+  "view",
+]);
+
+/** Families of deferred tools that read best as one line. */
+const GROUP_LINES: Readonly<Record<string, string>> = {
+  schedule: "change or delete a reminder, task or watch by its jobId",
 };
 
-const renderToolBlock = (tool: DemotedToolCatalogEntry): CatalogBlock => {
+const DEFERRED_LINE_CHARS = 100;
+const GROUP_NAMES_SHOWN = 12;
+
+const renderToolBlock = (tool: DemotedToolCatalogEntry): string => {
   const comment = firstDescriptionLine(tool.description);
-  const lines = comment ? [`// ${comment}`] : [];
-  lines.push(renderToolSignature(tool));
-  const text = lines.join("\n");
-  return { tool, text, cost: estimateTokens(`${text}\n`) };
+  return [...(comment ? [`// ${comment}`] : []), renderToolSignature(tool)].join("\n");
+};
+
+const deferredLines = (namespace: string, tools: readonly DemotedToolCatalogEntry[]): string[] => {
+  const names = tools.map((tool) => tool.name);
+  const group = GROUP_LINES[namespace];
+  if (tools.length > 1 && group) return [`- ${names.join(", ")}: ${group}`];
+  if (tools.length > 1 && tools.some((tool) => tool.demoted?.requiredConnectorProvider)) {
+    const shown = names.slice(0, GROUP_NAMES_SHOWN).join(", ");
+    const more = names.length > GROUP_NAMES_SHOWN ? `, +${names.length - GROUP_NAMES_SHOWN} more (tools.$search)` : "";
+    return [`- ${namespace} (${names.length}): ${shown}${more}`];
+  }
+  return tools.map((tool) => {
+    const line = firstDescriptionLine(tool.description, DEFERRED_LINE_CHARS);
+    return `- ${tool.name}${line ? `: ${line}` : ""}`;
+  });
 };
 
 export const buildCatalogSection = (
@@ -198,82 +271,36 @@ export const buildCatalogSection = (
         Boolean(tool) && typeof tool.name === "string" && tool.name.length > 0,
     );
     if (valid.length === 0) return "";
-
-    const namespaces = new Map<string, CatalogBlock[]>();
+    const byName = (left: DemotedToolCatalogEntry, right: DemotedToolCatalogEntry) =>
+      left.name.localeCompare(right.name);
+    const signed = valid.filter((tool) => CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)).sort(byName);
+    const namespaces = new Map<string, DemotedToolCatalogEntry[]>();
     for (const tool of valid) {
+      if (CODE_CATALOG_SIGNATURE_TOOLS.has(tool.name)) continue;
       const namespace = namespaceOf(tool);
-      const queue = namespaces.get(namespace) ?? [];
-      queue.push(renderToolBlock(tool));
-      namespaces.set(namespace, queue);
-    }
-    for (const queue of namespaces.values()) {
-      queue.sort(
-        (left, right) =>
-          left.cost - right.cost ||
-          left.tool.name.localeCompare(right.tool.name),
-      );
-    }
-
-    const namespaceNames = [...namespaces.keys()].sort((left, right) =>
-      left.localeCompare(right),
-    );
-    const shown = new Map<string, CatalogBlock[]>(
-      namespaceNames.map((name) => [name, []]),
-    );
-    let remaining = Number.isFinite(budgetTokens)
-      ? Math.max(0, budgetTokens)
-      : DEFAULT_CATALOG_TOKEN_BUDGET;
-    for (const name of namespaceNames) {
-      const total = namespaces.get(name)?.length ?? 0;
-      const stubEstimate = estimateTokens(
-        `- ${name} (${total} tool${total === 1 ? "" : "s"}, ${total} shown)\n`,
-      );
-      remaining = Math.max(0, remaining - stubEstimate);
-    }
-    const rotation = namespaceNames.filter(
-      (name) => (namespaces.get(name)?.length ?? 0) > 0,
-    );
-    const cursors = new Map<string, number>(rotation.map((name) => [name, 0]));
-    let active = [...rotation];
-    while (active.length > 0) {
-      const next: string[] = [];
-      for (const name of active) {
-        const queue = namespaces.get(name) ?? [];
-        const cursor = cursors.get(name) ?? 0;
-        const block = queue[cursor];
-        if (!block) continue;
-        if (block.cost > remaining) {
-          continue;
-        }
-        remaining -= block.cost;
-        shown.get(name)?.push(block);
-        cursors.set(name, cursor + 1);
-        if (cursor + 1 < queue.length) next.push(name);
+      let group = namespaces.get(namespace);
+      if (!group) {
+        group = [];
+        namespaces.set(namespace, group);
       }
-      active = next;
+      group.push(tool);
     }
-
-    const shownCount = [...shown.values()].reduce(
-      (sum, blocks) => sum + blocks.length,
-      0,
-    );
-    const total = valid.length;
-    const header =
-      shownCount === total
-        ? `## Demoted tools (COMPLETE — all ${total} shown; call via tools.<name> inside code)`
-        : `## Demoted tools (PARTIAL — ${shownCount} of ${total} shown; find the rest with await tools.$search({ query }))`;
-
-    const lines: string[] = [header];
-    for (const name of namespaceNames) {
-      const totalInNamespace = namespaces.get(name)?.length ?? 0;
-      const shownBlocks = [...(shown.get(name) ?? [])].sort((left, right) =>
-        left.tool.name.localeCompare(right.tool.name),
-      );
-      lines.push(
-        `- ${name} (${totalInNamespace} tool${totalInNamespace === 1 ? "" : "s"}, ${shownBlocks.length} shown)`,
-      );
-      for (const block of shownBlocks) lines.push(block.text);
+    const lines = [`## Tools in code (all ${valid.length})`, ...signed.map(renderToolBlock)];
+    let remaining = Number.isFinite(budgetTokens) ? Math.max(0, budgetTokens) : DEFAULT_CATALOG_TOKEN_BUDGET;
+    remaining -= estimateTokens(lines.join("\n"));
+    let left = 0;
+    for (const namespace of [...namespaces.keys()].sort((a, b) => a.localeCompare(b))) {
+      const tools = (namespaces.get(namespace) ?? []).sort(byName);
+      const block = deferredLines(namespace, tools);
+      const cost = estimateTokens(`${block.join("\n")}\n`);
+      if (cost > remaining) {
+        left += tools.length;
+        continue;
+      }
+      remaining -= cost;
+      lines.push(...block);
     }
+    if (left > 0) lines.push(`- ${left} more: find them with await tools.$search({ query })`);
     return lines.join("\n");
   } catch {
     return "";
@@ -345,7 +372,7 @@ export const describeToolCatalogEntry = (
 });
 
 export const DEMOTED_WORKFLOW_TEXT =
-  'Some tools are callable only here, as tools.<name>(args); they are listed below. Do not guess tool names.';
+  "Some tools are callable only here, as tools.<name>(args); all of them are listed below. Call one shown with its signature as shown. For any other, read its schema and guidance first with await tools.$describe(name). Do not guess tool names.";
 
 export const buildDemotedCodeSuffix = (
   demotedTools: readonly DemotedToolCatalogEntry[],

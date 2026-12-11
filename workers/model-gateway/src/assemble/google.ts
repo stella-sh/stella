@@ -120,6 +120,7 @@ export const createGoogleAssembler = (): Assembler => {
       return {
         ok: false,
         message: "The model provider stream carried no content.",
+        endedEarly: true,
       };
     }
     const ordered = Array.from(candidates.values()).sort(
@@ -142,6 +143,7 @@ export const createGoogleAssembler = (): Assembler => {
         ok: false,
         message:
           "The model provider stream ended before the candidate finished.",
+        endedEarly: true,
       };
     }
     const body: Record<string, unknown> = {};

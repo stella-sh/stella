@@ -1,6 +1,7 @@
 export const CLAUDE_KEEPER_DIRECTORY = "/home/stella-host-state/claude-keepers";
 
 export const CLAUDE_KEEPER_IDLE_MS = 120_000;
+export const CLAUDE_KEEPER_PREWARM_IDLE_MS = 210_000;
 
 export type ClaudeKeeperState = {
   mac: string;
@@ -12,6 +13,13 @@ export type ClaudeKeeperState = {
    * the same contents) is one it can no longer see.
    */
   folders: string;
+  /**
+   * True when the parked Claude CLI was pre-booted in a spare container with
+   * deferred credentials before any turn ran. Reuse verifies `key`, `files`,
+   * and `folders` without requiring a sealed prior session MAC or credentials
+   * hash from prewarm time.
+   */
+  prewarmed?: true;
 };
 
 export type ClaudeKeeperSpawn = {
@@ -27,7 +35,8 @@ export type ClaudeKeeperRequest =
       key: string;
       reusable: boolean;
       state: ClaudeKeeperState | null;
-      spawn: ClaudeKeeperSpawn;
+      /** Omitted to probe whether an already-parked process can be reused before spawning a fresh one. */
+      spawn?: ClaudeKeeperSpawn;
     }
   | { t: "write"; data: string }
   | { t: "park"; stateRoot: string }
@@ -47,6 +56,7 @@ export type ClaudeKeeperEvent =
       reused: boolean;
       fresh: ClaudeKeeperFreshReason;
       differs?: string[];
+      prewarmed?: true;
     }
   | { t: "line"; line: string }
   | { t: "exit"; code: number | null; signal: string | null; stderr: string }

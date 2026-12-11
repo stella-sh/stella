@@ -385,11 +385,16 @@ export const cachedThread = async (
 ): Promise<CachedSlackMessage[]> => {
   const rows = await d1(env)
     .prepare(
-      `SELECT ts, thread_ts, user_id, is_bot, text, files_json FROM slack_messages
-      WHERE team_id = ? AND channel_id = ? AND (ts = ? OR thread_ts = ?)
+      `SELECT ts, thread_ts, user_id, is_bot, text, files_json FROM (
+         SELECT ts, thread_ts, user_id, is_bot, text, files_json FROM slack_messages
+          WHERE team_id = ? AND channel_id = ? AND ts = ?
+         UNION ALL
+         SELECT ts, thread_ts, user_id, is_bot, text, files_json FROM slack_messages
+          WHERE team_id = ? AND channel_id = ? AND thread_ts = ? AND ts <> ?
+       )
       ORDER BY CAST(ts AS REAL) DESC LIMIT ?`,
     )
-    .bind(teamId, channelId, threadTs, threadTs, limit)
+    .bind(teamId, channelId, threadTs, teamId, channelId, threadTs, threadTs, limit)
     .all<Parameters<typeof toCached>[0]>();
   return rows.results.map(toCached).reverse();
 };

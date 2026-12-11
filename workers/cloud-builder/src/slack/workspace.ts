@@ -13,6 +13,8 @@ export {
   isSlackConversationId,
   SLACK_CONVERSATION_PREFIX,
 } from "./conversation-id.js";
+import { driveBatchKey } from "@stella/contracts/backend/drive";
+
 export const SLACK_MEMORY_TOOL_NAME = "slack_memory";
 export const SLACK_REPO_ROOT = "/workspace/repos";
 export const SLACK_TOOL_UID = TOOL_UID;
@@ -407,7 +409,7 @@ export const createSlackMemoryTool = (options: {
       turnId: options.turnId,
       hydratesDrive: false,
       source: "slack",
-      batchKey: toolCallId,
+      batchKey: driveBatchKey(toolCallId),
       files: [
         {
           path,

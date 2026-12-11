@@ -96,18 +96,24 @@ export function RealtimeVoiceOverlay({
       return;
     }
     if (!conversationId) return;
+    // A session this effect has let go of (closed, or replaced by a retry)
+    // can still finish an await and publish; its snapshots never reach the UI.
+    let current = true;
     const session = new MobileRealtimeVoiceSession({
       conversationId,
       messages: messagesRef.current,
       execution,
       desktopAccess,
-      onSnapshot: setSnapshot,
+      onSnapshot: (next) => {
+        if (current) setSnapshot(next);
+      },
       onPerformAction: (request) => performActionRef.current(request),
       onEndRequested: () => closeRef.current(),
     });
     sessionRef.current = session;
     void session.start();
     return () => {
+      current = false;
       if (sessionRef.current === session) sessionRef.current = null;
       void session.stop("ended");
     };

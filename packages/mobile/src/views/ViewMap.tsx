@@ -37,7 +37,8 @@ import { mix, radiusOf, sizeOf, type Paint } from "./view-style";
 type Fire = (name: string) => ((value?: unknown) => void) | undefined;
 const YOU = "#2f80ed";
 
-export function ViewMap({ p, colors, paint, dark, fire }: { p: Record<string, unknown>; colors: Colors; paint: Paint; dark: boolean; fire: Fire }) {
+/** `tiles={false}` (an inline view, which loads nothing from outside): the map's paper with its route and pins, no Esri tiles. */
+export function ViewMap({ p, colors, paint, dark, fire, tiles: withTiles = true }: { p: Record<string, unknown>; colors: Colors; paint: Paint; dark: boolean; fire: Fire; tiles?: boolean }) {
   const height = typeof p.height === "number" ? p.height : 280;
   const [box, setBox] = useState({ w: 0, h: height });
   const { w, h } = box;
@@ -167,8 +168,8 @@ export function ViewMap({ p, colors, paint, dark, fire }: { p: Record<string, un
   const accent = colors.accent;
   const routeColor = paint(p.routeColor) ?? accent;
   const ring = dark ? "#0d0f12" : "#ffffff";
-  const tiles = cam ? mapTiles(cam, w, h, basemap) : [];
-  const back = cam ? mapTiles(cam, w, h, basemap, Math.max(0, Math.round(cam.zoom) - 1), false) : [];
+  const tiles = cam && withTiles ? mapTiles(cam, w, h, basemap) : [];
+  const back = cam && withTiles ? mapTiles(cam, w, h, basemap, Math.max(0, Math.round(cam.zoom) - 1), false) : [];
   const tile = (key: string, url: string, t: { left: number; top: number; size: number }) => (
     <Image key={key} source={{ uri: url }} cachePolicy="memory-disk" transition={120} recyclingKey={key} style={{ position: "absolute", left: t.left, top: t.top, width: t.size + 0.5, height: t.size + 0.5 }} />
   );
@@ -244,9 +245,9 @@ export function ViewMap({ p, colors, paint, dark, fire }: { p: Record<string, un
           <ViewIcon name="minus" size={16} color={colors.text} />
         </Pressable>
       </View>
-      <View pointerEvents="none" style={{ position: "absolute", right: 0, bottom: 0, paddingHorizontal: 5, paddingVertical: 1, borderTopLeftRadius: 4, backgroundColor: mix(colors.background, 70, "transparent") }}>
+      {withTiles ? (<View pointerEvents="none" style={{ position: "absolute", right: 0, bottom: 0, paddingHorizontal: 5, paddingVertical: 1, borderTopLeftRadius: 4, backgroundColor: mix(colors.background, 70, "transparent") }}>
         <Text style={{ fontFamily: fonts.sans.regular, fontSize: 9, lineHeight: 12, color: colors.textMuted }}>{MAP_ATTRIBUTION}</Text>
-      </View>
+      </View>) : null}
     </View>
   );
 }

@@ -3,7 +3,7 @@ import {
   IDLE_WORKING_ACTIVITY,
   type WorkingIndicatorState,
 } from "../components/working-indicator-state";
-import type { JournalIndex } from "./journal-index";
+import type { JournalIndex } from "@stella/contracts/journal-index";
 import type { LiveTurn } from "./cloud-conversation-store";
 import { activeCloudTurnId, cloudTurnActivity } from "./cloud-journal-projection";
 

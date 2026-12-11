@@ -1,6 +1,6 @@
 {
   "files": [],
   "references": [
-    { "path": "./packages/desktop-ui" }
+    { "path": "./packages/desktop-rune" }
   ]
 }

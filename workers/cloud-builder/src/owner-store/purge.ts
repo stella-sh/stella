@@ -1,7 +1,12 @@
 import { USAGE_LIMIT_AGENT_JOB, USAGE_LIMIT_CONVERSATION_JOB } from "./domains/agent-threads.js";
 import { deleteConversationAgentEvents } from "./domains/agent-events.js";
 import { deleteConversationAgentLogs } from "./domains/agent-logs.js";
-import { AGENT_REPORT_JOB, deleteConversationAgentReports } from "./domains/agent-reports.js";
+import {
+  AGENT_REPORT_JOB,
+  deleteConversationAgentReports,
+  TEAMMATE_WAITERS_JOB,
+  TEAMMATE_WAITS_INDEX_JOB,
+} from "./domains/agent-reports.js";
 import { deleteConversationViewStorage } from "./domains/view-storage.js";
 import { deleteConversationViewIndex } from "./domains/view-index.js";
 import { deleteConversationActivity } from "./domains/activity.js";
@@ -139,6 +144,8 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     USAGE_LIMIT_AGENT_JOB,
     USAGE_LIMIT_CONVERSATION_JOB,
     AGENT_REPORT_JOB,
+    TEAMMATE_WAITERS_JOB,
+    TEAMMATE_WAITS_INDEX_JOB,
     CONVERSATION_PURGE_JOB,
   ]) {
     for (const { id } of ctx.db.all<{ id: string }>(
@@ -157,6 +164,7 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_device_messages",
     "agent_commands",
     "agent_report_outbox",
+    "agent_teammate_waits",
     "agent_events",
     "usage_limit_backoff",
     "usage_limit_pauses",

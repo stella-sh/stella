@@ -28,8 +28,8 @@ const isEffectBearingCloudImport = (specifier) =>
 const isDesktopPackageImport = (specifier) =>
   specifier === "@stella/desktop" ||
   specifier.startsWith("@stella/desktop/") ||
-  specifier === "@stella/desktop-ui" ||
-  specifier.startsWith("@stella/desktop-ui/");
+  specifier === "@stella/desktop-rune" ||
+  specifier.startsWith("@stella/desktop-rune/");
 // pi-ai's browser sign-in helpers answer the OAuth redirect with Pi's own
 // branded page; Stella's sign-ins use @stella/contracts/sign-in-page.
 const isPiSignInPageImport = (specifier) =>
@@ -53,7 +53,8 @@ const runtimeEffectFencedPrefixes = [
 const ignoredDirectories = new Set([
   "node_modules",
   "dist",
-  "dist-electron",
+  "engine",
+  "reference",
   "coverage",
   "release",
 ]);
@@ -118,19 +119,10 @@ export const checkBoundaries = async (repoRoot) => {
   await inspect(
     path.join(repoRoot, "packages", "runtime"),
     (specifier, file) => {
-      if (
-        specifier === "@stella/desktop" ||
-        specifier.startsWith("@stella/desktop/")
-      ) {
-        return "runtime must not depend on desktop";
+      if (isDesktopPackageImport(specifier)) {
+        return "runtime must not depend on desktop packages";
       }
-      if (
-        specifier === "@stella/desktop-ui" ||
-        specifier.startsWith("@stella/desktop-ui/")
-      ) {
-        return "runtime must not depend on desktop-ui";
-      }
-      if (/\.\.\/.*(?:desktop|desktop-ui)\//.test(specifier)) {
+      if (/\.\.\/.*(?:desktop|desktop-rune)\//.test(specifier)) {
         return "runtime must not reach into desktop packages by relative path";
       }
       if (
@@ -165,7 +157,7 @@ export const checkBoundaries = async (repoRoot) => {
       if (isDesktopPackageImport(specifier)) {
         return "node-shared must not depend on desktop packages";
       }
-      if (/\.\.\/.*(?:runtime|agent|desktop|desktop-ui)\//.test(specifier)) {
+      if (/\.\.\/.*(?:runtime|agent|desktop|desktop-rune)\//.test(specifier)) {
         return "node-shared must not reach into other packages by relative path";
       }
       if (specifier === "node:sqlite") return BUN_SQLITE_REASON;
@@ -201,63 +193,25 @@ export const checkBoundaries = async (repoRoot) => {
   );
 
   await inspect(
-    path.join(repoRoot, "packages", "desktop-ui"),
+    path.join(repoRoot, "packages", "desktop-rune"),
     (specifier, file) => {
       if (isEffectImport(specifier)) {
-        return "Effect is fenced from desktop-ui";
+        return "Effect is fenced from the desktop app";
       }
       if (isEffectBearingRuntimeImport(specifier)) {
         return "Effect-bearing runtime internals are fenced inside packages/runtime";
       }
       if (isEffectBearingCloudImport(specifier)) {
-        return "Effect-bearing cloud packages are fenced from desktop-ui";
+        return "Effect-bearing cloud packages are fenced from the desktop app";
       }
-      if (!file.startsWith("packages/desktop-ui/src/")) {
-        return null;
+      if (/\.\.\/.*(?:runtime|agent|node-shared|contracts)\//.test(specifier)) {
+        return "the desktop app must use workspace exports, not relative paths into other packages";
       }
-      if (
-        specifier.startsWith("@stella/") &&
-        specifier !== "@stella/contracts" &&
-        !specifier.startsWith("@stella/contracts/") &&
-        specifier !== "@stella/theme" &&
-        !specifier.startsWith("@stella/theme/")
-      ) {
-        return "renderer may import only @stella/contracts and @stella/theme workspace modules";
+      if (isAgentImport(specifier)) {
+        return "the UI host must not load the agent; it runs in the runtime process";
       }
-      if (/\.\.\/.*(?:runtime|desktop|contracts)\//.test(specifier)) {
-        return "renderer must use the contracts workspace boundary";
-      }
-      return null;
-    },
-  );
-
-  await inspect(
-    path.join(repoRoot, "packages", "desktop"),
-    (specifier, file) => {
-      if (isEffectImport(specifier)) {
-        return "Effect is fenced from desktop";
-      }
-      if (isEffectBearingRuntimeImport(specifier)) {
-        return "Effect-bearing runtime internals are fenced inside packages/runtime";
-      }
-      if (isEffectBearingCloudImport(specifier)) {
-        return "Effect-bearing cloud packages are fenced from desktop";
-      }
-      if (
-        file.startsWith("packages/desktop/electron/") &&
-        /\.\.\/.*(?:runtime|agent|node-shared)\//.test(specifier)
-      ) {
-        return "Electron must use workspace exports, not relative paths into other packages";
-      }
-      if (file.startsWith("packages/desktop/electron/") && isAgentImport(specifier)) {
-        return "Electron main must not load the agent; it runs in the runtime process";
-      }
-      if (
-        file.startsWith("packages/desktop/electron/") &&
-        isRuntimeImport(specifier) &&
-        !MAIN_RUNTIME_IMPORTS.has(specifier)
-      ) {
-        return "Electron main reaches the runtime only through its bridge client (@stella/runtime/host/remote): run the work in the runtime behind a host call (RUNTIME_APP_SERVICE_CALLS), or move code both processes need to @stella/node-shared";
+      if (isRuntimeImport(specifier) && !MAIN_RUNTIME_IMPORTS.has(specifier)) {
+        return "the UI host reaches the runtime only through its bridge client (@stella/runtime/host/remote): run the work in the runtime behind a host call (RUNTIME_APP_SERVICE_CALLS), or move code both processes need to @stella/node-shared";
       }
       return null;
     },
@@ -301,8 +255,7 @@ export const checkBoundaries = async (repoRoot) => {
     "agent",
     "node-shared",
     "runtime",
-    "desktop",
-    "desktop-ui",
+    "desktop-rune",
     "executor-cloud",
   ]) {
     await inspect(path.join(repoRoot, "packages", pkg), (specifier) =>

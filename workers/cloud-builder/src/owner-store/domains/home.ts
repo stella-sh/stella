@@ -41,6 +41,7 @@ import { RpcError } from "../errors.js";
 import {
   MEMORY_UPKEEP_JOB,
   MEMORY_UPKEEP_MIGRATION,
+  MEMORY_UPKEEP_PENDING_MIGRATION,
   MEMORY_UPKEEP_TABLES,
   noteMemoryActivity,
   runMemoryUpkeepCheck,
@@ -341,6 +342,7 @@ const readState = (db: OwnerDbReader): StateRow => stateRow(db) ?? DEFAULT_STATE
 
 const writeState = (db: OwnerDb, ownerGeneration: string, patch: Partial<StateRow>): StateRow => {
   const next: StateRow = { ...readState(db), ...patch, owner_generation: ownerGeneration };
+  // sql-binds: one value per home_state column
   db.run(
     `INSERT INTO home_state (id, ${STATE_COLUMNS.join(", ")})
        VALUES (1, ${STATE_COLUMNS.map(() => "?").join(", ")})
@@ -873,14 +875,8 @@ const beginSkillWrite = async (ctx: OwnerContext, raw: unknown) => {
   if (calculatedTree !== treeSha256) throw badRequest("Skill tree digest does not match its file manifest.");
   const skillId = await skillIdOf(ctx.ownerId, slug);
   const versionId = await skillVersionId(ctx.ownerId, skillId, idempotencyKey, treeSha256);
-  const versionRoot = `${await generationPrefix(ctx.ownerId, args.ownerGeneration)}skills/${skillId}/${versionId}/`;
-  const files: SkillFile[] = inputs.map((file) => ({
-    path: file.path,
-    r2Key: `${versionRoot}files/${file.path}`,
-    sha256: file.sha256,
-    sizeBytes: file.sizeBytes,
-    contentType: file.contentType,
-  }));
+  const genPrefix = await generationPrefix(ctx.ownerId, args.ownerGeneration);
+  const versionRoot = `${genPrefix}skills/${skillId}/${versionId}/`;
 
   const replay = skillIntent(ctx.db, "idempotency_key", idempotencyKey);
   if (replay) {
@@ -894,13 +890,13 @@ const beginSkillWrite = async (ctx: OwnerContext, raw: unknown) => {
       replay.base_revision !== args.expectedRevision ||
       replay.manifest_sha256 !== manifestSha256 ||
       replay.tree_sha256 !== treeSha256 ||
-      replayFiles.length !== files.length ||
+      replayFiles.length !== inputs.length ||
       replayFiles.some(
         (file, index) =>
-          file.path !== files[index]!.path ||
-          file.sha256 !== files[index]!.sha256 ||
-          file.sizeBytes !== files[index]!.sizeBytes ||
-          file.contentType !== files[index]!.contentType,
+          file.path !== inputs[index]!.path ||
+          file.sha256 !== inputs[index]!.sha256 ||
+          file.sizeBytes !== inputs[index]!.sizeBytes ||
+          file.contentType !== inputs[index]!.contentType,
       )
     ) {
       throw conflict("CLOUD_SKILL_IDEMPOTENCY_CONFLICT", "That skill idempotency key names a different package.");
@@ -916,6 +912,30 @@ const beginSkillWrite = async (ctx: OwnerContext, raw: unknown) => {
     const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM skills WHERE deleted_at IS NULL")?.n ?? 0;
     if (count >= MAX_SKILLS) throw badRequest(`Cloud Skills supports at most ${MAX_SKILLS} installed skills.`);
   }
+  const reusableKeys = new Map<string, string>();
+  if (live?.version_id) {
+    const liveVersion = skillVersion(ctx.db, live.version_id);
+    if (liveVersion?.owner_generation === args.ownerGeneration) {
+      const priorFiles = ctx.db.all<{ r2_key: string; sha256: string; size_bytes: number; content_type: string }>(
+        "SELECT r2_key, sha256, size_bytes, content_type FROM skill_files WHERE version_id = ?",
+        live.version_id,
+      );
+      for (const prior of priorFiles) {
+        if (prior.r2_key.startsWith(genPrefix)) {
+          reusableKeys.set(`${prior.sha256}\0${prior.size_bytes}\0${prior.content_type}`, prior.r2_key);
+        }
+      }
+    }
+  }
+  const files: SkillFile[] = inputs.map((file) => ({
+    path: file.path,
+    r2Key:
+      reusableKeys.get(`${file.sha256}\0${file.sizeBytes}\0${file.contentType}`) ??
+      `${versionRoot}files/${file.path}`,
+    sha256: file.sha256,
+    sizeBytes: file.sizeBytes,
+    contentType: file.contentType,
+  }));
   const intentId = `skillintent-${crypto.randomUUID()}`;
   ctx.db.run(
     `INSERT INTO skill_write_intents
@@ -1073,53 +1093,100 @@ const commitSkillWrite = async (ctx: OwnerContext, raw: unknown) => {
   return skillReceipt(committed);
 };
 
-const liveSkills = (db: OwnerDbReader): SkillRow[] =>
-  db.all<SkillRow>("SELECT * FROM skills WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT ?", MAX_SKILLS);
-
 const skillVersion = (db: OwnerDbReader, versionId: string | null): SkillVersionRow | null =>
   versionId ? db.one<SkillVersionRow>("SELECT * FROM skill_versions WHERE version_id = ?", versionId) : null;
 
-const skillCatalog = (db: OwnerDbReader, agentType: "orchestrator" | "general") =>
-  liveSkills(db).flatMap((skill) => {
-    if (skill.availability !== "both" && skill.availability !== agentType) return [];
-    const version = skillVersion(db, skill.version_id);
-    if (!version) return [];
-    const files = db.all<{ path: string; r2_key: string; sha256: string; size_bytes: number; content_type: string }>(
-      "SELECT path, r2_key, sha256, size_bytes, content_type FROM skill_files WHERE version_id = ? ORDER BY path",
-      version.version_id,
-    );
-    return [
-      {
-        skillId: skill.skill_id,
-        slug: skill.slug,
-        name: skill.name,
-        description: skill.description,
-        source: skill.source,
-        availability: skill.availability,
-        revision: skill.revision,
-        versionId: version.version_id,
-        manifestSha256: version.manifest_sha256,
-        treeSha256: version.tree_sha256,
-        fileCount: version.file_count,
-        totalSizeBytes: version.total_size_bytes,
-        files: files.map((file) => ({
-          path: file.path,
-          r2Key: file.r2_key,
-          sha256: file.sha256,
-          sizeBytes: file.size_bytes,
-          contentType: file.content_type,
-        })),
-        updatedAt: skill.updated_at,
-      },
-    ];
-  });
+type SkillWithVersionRow = SkillRow & {
+  owner_generation: string | null;
+  manifest_sha256: string | null;
+  tree_sha256: string | null;
+  file_count: number | null;
+  total_size_bytes: number | null;
+};
 
-const skillHeads = (db: OwnerDbReader): CloudSkillHead[] =>
-  liveSkills(db).map((skill) => {
-    const version = skillVersion(db, skill.version_id);
+const skillCatalog = (db: OwnerDbReader, agentType: "orchestrator" | "general") => {
+  const rows = db.all<SkillWithVersionRow>(
+    `SELECT s.*, v.owner_generation, v.manifest_sha256, v.tree_sha256, v.file_count, v.total_size_bytes
+       FROM skills s
+       JOIN skill_versions v ON v.version_id = s.version_id
+      WHERE s.deleted_at IS NULL
+        AND (s.availability = 'both' OR s.availability = ?)
+      ORDER BY s.updated_at DESC
+      LIMIT ?`,
+    agentType,
+    MAX_SKILLS,
+  );
+  if (rows.length === 0) return [];
+  const versionIds = rows.map((row) => row.version_id!);
+  // sql-binds: at most MAX_SKILLS (50) versions, the LIMIT of the query above
+  const placeholders = versionIds.map(() => "?").join(", ");
+  const allFiles = db.all<{
+    version_id: string;
+    path: string;
+    r2_key: string;
+    sha256: string;
+    size_bytes: number;
+    content_type: string;
+  }>(
+    `SELECT version_id, path, r2_key, sha256, size_bytes, content_type
+       FROM skill_files
+      WHERE version_id IN (${placeholders})
+      ORDER BY version_id, path`,
+    ...versionIds,
+  );
+  const filesByVersion = new Map<
+    string,
+    Array<{ path: string; r2Key: string; sha256: string; sizeBytes: number; contentType: string }>
+  >();
+  for (const file of allFiles) {
+    let list = filesByVersion.get(file.version_id);
+    if (!list) {
+      list = [];
+      filesByVersion.set(file.version_id, list);
+    }
+    list.push({
+      path: file.path,
+      r2Key: file.r2_key,
+      sha256: file.sha256,
+      sizeBytes: file.size_bytes,
+      contentType: file.content_type,
+    });
+  }
+  return rows.map((skill) => ({
+    skillId: skill.skill_id,
+    slug: skill.slug,
+    name: skill.name,
+    description: skill.description,
+    source: skill.source,
+    availability: skill.availability,
+    revision: skill.revision,
+    versionId: skill.version_id!,
+    manifestSha256: skill.manifest_sha256!,
+    treeSha256: skill.tree_sha256!,
+    fileCount: skill.file_count!,
+    totalSizeBytes: skill.total_size_bytes!,
+    files: filesByVersion.get(skill.version_id!) ?? [],
+    updatedAt: skill.updated_at,
+  }));
+};
+
+const skillHeads = (db: OwnerDbReader): CloudSkillHead[] => {
+  const rows = db.all<SkillWithVersionRow>(
+    `SELECT s.*, v.owner_generation, v.manifest_sha256, v.tree_sha256, v.file_count, v.total_size_bytes
+       FROM skills s
+       LEFT JOIN skill_versions v ON v.version_id = s.version_id
+      WHERE s.deleted_at IS NULL
+      ORDER BY s.updated_at DESC
+      LIMIT ?`,
+    MAX_SKILLS,
+  );
+  let fallbackGeneration: string | undefined;
+  return rows.map((skill) => {
+    const ownerGeneration =
+      skill.owner_generation ?? (fallbackGeneration ??= readState(db).owner_generation);
     return {
       skillId: skill.skill_id,
-      ownerGeneration: version?.owner_generation ?? readState(db).owner_generation,
+      ownerGeneration,
       slug: skill.slug,
       name: skill.name,
       description: skill.description,
@@ -1127,17 +1194,18 @@ const skillHeads = (db: OwnerDbReader): CloudSkillHead[] =>
       availability: skill.availability as SkillAvailability,
       revision: skill.revision,
       ...(skill.version_id ? { versionId: skill.version_id } : {}),
-      ...(version
+      ...(skill.manifest_sha256 !== null
         ? {
-            manifestSha256: version.manifest_sha256,
-            treeSha256: version.tree_sha256,
-            fileCount: version.file_count,
-            totalSizeBytes: version.total_size_bytes,
+            manifestSha256: skill.manifest_sha256,
+            treeSha256: skill.tree_sha256!,
+            fileCount: skill.file_count!,
+            totalSizeBytes: skill.total_size_bytes!,
           }
         : {}),
       updatedAt: skill.updated_at,
     };
   });
+};
 
 const deleteMirroredSkill = async (
   ctx: OwnerContext,
@@ -1255,7 +1323,10 @@ const internal: Record<string, InternalDef> = {
   "memory.context": (ctx, raw) => {
     const args = generationOnly(raw);
     assertMemoryOpen(ctx.db);
-    return readMemoryPolicy(ctx.db, args.ownerGeneration);
+    return {
+      ...readMemoryPolicy(ctx.db, args.ownerGeneration),
+      legacyMemoryPending: hasLegacyMemory(ctx.db) && !legacyImportDone(ctx.db),
+    };
   },
   "memory.legacyImport": async (ctx, raw) => {
     generationOnly(raw);
@@ -1283,7 +1354,7 @@ const epochRequest = object({
 
 export const homeDomain = {
   name: "home",
-  migrations: [HOME_MIGRATION, HOME_CONNECTOR_SKILL_SWEEP_MIGRATION, MEMORY_UPKEEP_MIGRATION],
+  migrations: [HOME_MIGRATION, HOME_CONNECTOR_SKILL_SWEEP_MIGRATION, MEMORY_UPKEEP_MIGRATION, MEMORY_UPKEEP_PENDING_MIGRATION],
   calls: {
     "memory.setEnabled": {
       scope: "owner",

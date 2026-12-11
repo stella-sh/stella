@@ -18,6 +18,7 @@ import { DeviceRequestRelay } from "../device-request-relay.js";
 import type {
   AgentMessageDeviceOutcome,
   AgentStopDeviceOutcome,
+  AgentStopDeviceReceipt,
 } from "@stella/contracts/turn-plane/placement";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import {
@@ -55,6 +56,8 @@ import {
   OWNER_MODEL_GRANT_FREEZE_TIMEOUT_MS,
   CLOUD_CHAT_READER_PREPARE_TIMEOUT_MS,
   CLOUD_CHAT_READER_PREPARE_CACHE_MAX,
+  GATEWAY_PREPARE_TIMEOUT_MS,
+  WORLD_MEMORY_EMPTY_KEY,
 } from "./constants.js";
 import {
   DDL,
@@ -63,7 +66,6 @@ import {
   dispatchesTableDdl,
 } from "./schema.js";
 import { withTimeout, log } from "./support.js";
-import { OwnerGateIoProbe } from "./io-probe.js";
 
 export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected schemaReady = false;
@@ -77,7 +79,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   >();
   protected readonly localAgentStopAcks = new Map<
     string,
-    (outcome: AgentStopDeviceOutcome) => void
+    (outcome: AgentStopDeviceOutcome, receipt?: AgentStopDeviceReceipt) => void
   >();
   protected deviceRequestRelayState?: DeviceRequestRelay;
   protected ownerStoreState?: OwnerStore;
@@ -92,17 +94,17 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected cloudChatReaderPreparationState?: Map<string, Promise<void>>;
   protected cloudChatReaderPreparedState?: Set<string>;
 
-  /** TEMPORARY one-day residency diagnostic; see io-probe.ts. */
-  protected readonly ioProbe: OwnerGateIoProbe;
-
   constructor(ctx: DurableObjectState, env: OwnerGateEnv) {
-    const ioProbe = new OwnerGateIoProbe(
-      () => ctx.id.name ?? "",
-      (event, fields) => log("info", event, fields),
-    );
-    super(ctx, ioProbe.env(env));
-    this.ioProbe = ioProbe;
-    ioProbe.watchWaitUntil(ctx);
+    super(ctx, env);
+    if (ctx.storage.kv.get<number>(WORLD_MEMORY_EMPTY_KEY) === undefined) {
+      const hasTables =
+        ctx.storage.sql
+          .exec<{ present: number }>(
+            "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' LIMIT 1",
+          )
+          .toArray().length > 0;
+      ctx.storage.kv.put(WORLD_MEMORY_EMPTY_KEY, hasTables ? 0 : 1);
+    }
     try {
       ctx.setWebSocketAutoResponse(
         new WebSocketRequestResponsePair(
@@ -116,6 +118,16 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       });
     }
   }
+  protected isWorldMemoryEmpty(): boolean {
+    return this.ctx.storage.kv.get<number>(WORLD_MEMORY_EMPTY_KEY) === 1;
+  }
+
+  protected clearWorldMemoryEmpty(): void {
+    if (this.ctx.storage.kv.get<number>(WORLD_MEMORY_EMPTY_KEY) === 1) {
+      this.ctx.storage.kv.put(WORLD_MEMORY_EMPTY_KEY, 0);
+    }
+  }
+
   protected backendRegistry(): OwnerRegistry {
     return ownerRegistry;
   }
@@ -128,7 +140,9 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       return await write(store.context(null));
     } finally {
       store.flush();
-      await this.scheduleAlarm(Date.now());
+      if (store.consumeDeadlinesDirty()) {
+        await this.scheduleAlarm(Date.now());
+      }
     }
   }
 
@@ -400,15 +414,20 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     const control = this.env.MODEL_GATEWAY_CONTROL;
     if (!control) return;
     const ownerId = this.ownerId();
-    const preparation = Promise.resolve()
-      .then(() =>
+    const preparation = withTimeout(
+      Promise.resolve().then(() =>
         (control as ModelGatewayControl & Fetcher).prepareOwner({ ownerId }),
-      )
-      .catch((error) => {
-        log("error", "owner_gateway_preparation_failed", {
-          message: error instanceof Error ? error.message : String(error),
-        });
+      ),
+      GATEWAY_PREPARE_TIMEOUT_MS,
+      "Model gateway owner preparation timed out.",
+    ).catch((error) => {
+      if (this.gatewayOwnerPreparation === preparation) {
+        this.gatewayOwnerPreparation = undefined;
+      }
+      log("error", "owner_gateway_preparation_failed", {
+        message: error instanceof Error ? error.message : String(error),
       });
+    });
     this.gatewayOwnerPreparation = preparation;
     this.ctx.waitUntil(preparation);
   }
@@ -417,13 +436,24 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
     if (this.schemaReady) return;
     const startedAt = performance.now();
     const sql = this.ctx.storage.sql;
-    sql.exec(
-      "CREATE TABLE IF NOT EXISTS gate_schema_state (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
-    );
-    const currentVersion =
-      sql.exec<{ version: number }>("SELECT version FROM gate_schema_state WHERE id = 1").toArray()[0]
-        ?.version ?? 0;
+    let currentVersion = 0;
+    try {
+      currentVersion =
+        sql
+          .exec<{ version: number }>(
+            "SELECT version FROM gate_schema_state WHERE id = 1",
+          )
+          .toArray()[0]?.version ?? 0;
+    } catch {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS gate_schema_state (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
+      );
+      currentVersion = 0;
+    }
     if (currentVersion < 1) {
+      sql.exec(
+        "CREATE TABLE IF NOT EXISTS gate_schema_state (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)",
+      );
       for (const statement of DDL) sql.exec(statement);
       const dispatchColumns = sql
         .exec<{ name: string }>("PRAGMA table_info(dispatches)")
@@ -453,6 +483,16 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       }
       sql.exec(
         "INSERT INTO gate_schema_state (id, version) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
+      );
+    }
+    if (currentVersion < 3) {
+      sql.exec(
+        `CREATE INDEX IF NOT EXISTS dispatches_cloud_turn
+           ON dispatches(cloud_turn_id)
+           WHERE cloud_turn_id IS NOT NULL`,
+      );
+      sql.exec(
+        "INSERT INTO gate_schema_state (id, version) VALUES (1, 3) ON CONFLICT (id) DO UPDATE SET version = excluded.version",
       );
     }
     this.schemaReady = true;
@@ -564,10 +604,82 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
         return { ok: true as const, result };
       } catch (error) {
         return { ok: false as const, error };
+      } finally {
+        this.invalidateAlarmAndPendingCaches();
       }
     });
     if (!outcome.ok) throw outcome.error;
     return outcome.result;
+  }
+
+  protected invalidateAlarmAndPendingCaches(): void {}
+
+  private dueJobsDrain: Promise<void> | null = null;
+  private pendingSoonDrain: Promise<void> | null = null;
+  private pendingSoonRerun = false;
+
+  /**
+   * Serializes every `OwnerStore` due-job drain (`alarm()`, `runDueJobsNow()`, `closeOwner()`)
+   * on this Durable Object so two `runDueJobs()` batch loops never overlap and execute a
+   * snapshotted job twice.
+   */
+  protected async drainDueJobsSerialized<T>(run: () => Promise<T>): Promise<T> {
+    const prior = this.dueJobsDrain;
+    let release!: () => void;
+    const mine = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prior ? prior.then(() => mine) : mine;
+    this.dueJobsDrain = tail;
+    if (prior) await prior;
+    try {
+      return await run();
+    } finally {
+      release();
+      if (this.dueJobsDrain === tail) this.dueJobsDrain = null;
+    }
+  }
+
+  protected runDueJobsNow(name: string): Promise<void> {
+    if (this.pendingSoonDrain) {
+      this.pendingSoonRerun = true;
+      return this.pendingSoonDrain;
+    }
+    let task: Promise<void> | null = null;
+    task = (async () => {
+      try {
+        do {
+          this.pendingSoonRerun = false;
+          await this.drainDueJobsSerialized(async () => {
+            await this.ownerStore().runDueJobs();
+          });
+        } while (this.pendingSoonRerun);
+      } catch (error) {
+        log("error", "owner_jobs_soon_failed", {
+          name,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      } finally {
+        if (this.pendingSoonDrain === task) this.pendingSoonDrain = null;
+        await this.scheduleAlarm(Date.now());
+      }
+    })();
+    this.pendingSoonDrain = task;
+    return task;
+  }
+
+  protected async flushScheduledJobs(
+    name: string,
+    now = Date.now(),
+  ): Promise<void> {
+    const store = this.ownerStore();
+    const wantedSoon = store.consumeJobsWantedSoon();
+    if (store.consumeDeadlinesDirty() || wantedSoon) {
+      await this.scheduleAlarm(now);
+    }
+    if (wantedSoon) {
+      this.ctx.waitUntil(this.runDueJobsNow(name));
+    }
   }
 
   abstract ownerStore(): OwnerStore;

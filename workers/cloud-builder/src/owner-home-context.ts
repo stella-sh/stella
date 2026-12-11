@@ -4,6 +4,7 @@ import type { MemoryPolicy } from "@stella/contracts/turn-plane/memory-policy";
 export type OwnerHomeContext = {
   revision: number;
   builtins?: string;
+  worldMemoryEmpty?: boolean;
   memory: Awaited<ReturnType<CloudHomeStore["getMemoryContext"]>>;
   skills: Awaited<ReturnType<CloudHomeStore["loadSkillCatalog"]>>;
 };

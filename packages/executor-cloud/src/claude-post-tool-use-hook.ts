@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
-import { claudeCodePostToolUseHookResponse } from "@stella/runtime/kernel/integrations/claude-code-output-redaction.js";
+import {
+  claudeCodePostToolUseHookResponse,
+  claudeCodePreToolUseHookResponse,
+} from "@stella/runtime/kernel/integrations/claude-code-output-redaction.js";
 import { setSecureValueFingerprintSource } from "@stella/runtime/kernel/shared/secure-value-redaction.js";
 import {
   SANDBOX_FINGERPRINTS_ENV,
@@ -32,7 +35,9 @@ const fingerprints = fingerprintsPath
   : null;
 let response: Record<string, unknown>;
 const body = event as { hook_event_name?: unknown; tool_response?: unknown } | null;
-if (
+if (body?.hook_event_name === "PreToolUse") {
+  response = claudeCodePreToolUseHookResponse(event);
+} else if (
   fingerprintsPath &&
   !fingerprints &&
   body?.hook_event_name === "PostToolUse" &&

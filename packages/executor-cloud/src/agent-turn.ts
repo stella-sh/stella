@@ -1,16 +1,12 @@
 import type { CloudTurnAttemptPaths } from "@stella/contracts/cloud-turn-attempt";
-import { claudeTaskStepIngester, resolveClaudeCodeToolSet } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
-import { constants as fsConstants, existsSync } from "node:fs";
+import { claudeTaskStepIngester } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
 import {
-  chown,
   readFile,
   mkdir,
-  open,
   rm,
 } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import {
   extractDriveLinkPaths,
@@ -21,7 +17,6 @@ import {
   parseCloudAgentSystemPrompt,
   type CloudCliTurnRoleInput,
 } from "@stella/contracts/cloud-orchestrator-cli";
-import { createToolHost } from "@stella/runtime/kernel/tools/host.js";
 import type { ToolContext } from "@stella/runtime/kernel/tools/host.js";
 import {
   createClaudeCodeToolMcpHost,
@@ -34,20 +29,22 @@ import {
   type ToolUpdateCallback,
 } from "@stella/runtime/kernel/tools/types.js";
 import { openAgentInbox } from "./agent-inbox.js";
-import { createCloudUserAskHost } from "./cloud-user-ask.js";
-import { createCloudSecureValueStore } from "./cloud-secure-values.js";
-import { ensureFingerprints, storeFingerprints } from "./secure-value-fingerprints.js";
 import {
-  materializeDriveFiles,
-  type DriveSyncResult,
-} from "./drive-sync.js";
+  CLOUD_AGENT_MESSAGE_PATH,
+  type CloudAgentMessageRequest,
+  type CloudAgentMessageResponse,
+} from "./cloud-agent-message-protocol.js";
 import { toDriveFile, type ProducedFileReport } from "./produced-files.js";
-import { snapshotDriveTree, writeBackDrive } from "./drive-writeback.js";
+import { writeBackDrive } from "./drive-writeback.js";
 import {
   buildGeneralAgentPrompt,
   type GeneralAgentPromptSkills,
 } from "./general-agent-prompt.js";
+import type { DriveViewLink } from "./drive-view.js";
 import { cloudGeneralToolNames } from "./cloud-general-tools.js";
+import { CLOUD_ACTIVITY_PATH, type CloudStepsRequest } from "./cloud-activity-protocol.js";
+import { cloudCatalogToolHost, resolveCloudAgentToolCatalog, withCodePrompt } from "./cloud-agent-tools-catalog.js";
+import { attachCodeKeeper, type CodeKeeperClient } from "./code-keeper-client.js";
 import {
   CLOUD_VIEW_PATH,
   type CloudViewDataRequest,
@@ -56,25 +53,19 @@ import {
   type CloudViewLookupResponse,
   type CloudViewRequest,
   type CloudViewResponse,
+  type CloudViewShotRequest,
+  type CloudViewShotResponse,
 } from "./cloud-view-protocol.js";
-import { CLOUD_ACTIVITY_PATH, type CloudStepsRequest, type CloudStepsResponse } from "./cloud-activity-protocol.js";
-import { createBrokerConnectClient } from "./cloud-code-services.js";
-import { createBrokerCloudBrowser } from "./cloud-browser-client.js";
-import { CODE_TOOL_CLOUD_AGENT_DESCRIPTION } from "@stella/runtime/kernel/tools/defs/code-def.js";
-import {
-  REQUEST_SECURE_INPUT_CLOUD_DESCRIPTION,
-  USE_SECURE_VALUE_CLOUD_DESCRIPTION,
-  USE_SECURE_VALUE_CLOUD_PARAMETERS,
-} from "@stella/runtime/kernel/tools/defs/secure-input.js";
-import { CLOUD_AGENT_MOVE_TOOL, cloudAgentMoveTool, runCloudAgentMove } from "./cloud-agent-move.js";
-import { cloudAgentBrief, cloudAgentHandoffTool, createCloudAgentHandoff } from "./cloud-agent-handoff.js";
+import type { AgentBackgroundWork } from "./code-wake-protocol.js";
+import { backgroundWakers, backgroundWorkOf, type AgentToolReply, type CodeKeeperRpc, type KeeperBackground, type PostReply } from "./code-keeper-protocol.js";
+import { CLOUD_AGENT_MOVE_TOOL, runCloudAgentMove } from "./cloud-agent-move.js";
+import { cloudAgentBrief, createCloudAgentHandoff } from "./cloud-agent-handoff.js";
 import { CONTEXT_HANDOFF_TOOL } from "@stella/contracts/context-handoff";
 import {
   CLOUD_AGENT_MESSAGE_TOOL,
-  cloudAgentMessageTool,
   createCloudAgentMessenger,
 } from "./cloud-agent-message.js";
-import { WAKERS_MAX, isTeammateWaker, starterMessageSender, unansweredTeammates } from "@stella/contracts/agent-waiting";
+import { WAKERS_MAX, isTeammateWaker, quietEndVerdict, starterMessageSender, unansweredTeammates } from "@stella/contracts/agent-waiting";
 import {
   finishedBefore,
   IDLE_STOP_NUDGE,
@@ -90,6 +81,7 @@ import {
 import {
   pullWorldProjection,
   pushWorldProjection,
+  notSavedNotice,
   renewableWorldAccess,
   type WorldSyncAccess,
 } from "./world-sync.js";
@@ -107,7 +99,22 @@ import {
   runNativeAgentTurn,
   type CloudClaudeAccountInput,
 } from "./native-agent-turn.js";
-import { runOrchestratorTurn } from "./orchestrator-turn.js";
+import {
+  commitTurnStateBeforeTranscript,
+  createBuilderFallbackAgentTurnResult,
+  previousNativeStateIntegrityKeys,
+  type AgentTurnInput,
+  type AgentTurnResult,
+  type AgentTurnTerminalResult,
+} from "./turn-state-helpers.js";
+export {
+  commitTurnStateBeforeTranscript,
+  createBuilderFallbackAgentTurnResult,
+  previousNativeStateIntegrityKeys,
+  type AgentTurnInput,
+  type AgentTurnResult,
+  type AgentTurnTerminalResult,
+};
 import {
   parseAuthoritativeAgentHistory,
   type AgentHistoryRow,
@@ -133,236 +140,51 @@ import { cloudAgentToolContext } from "./cloud-tool-context.js";
 import { markTurnStep } from "./turn-timing.js";
 import { openClaudeKeeper } from "./claude-keeper-client.js";
 
-export type AgentTurnInput = CloudCliTurnRoleInput & {
-  kind: "agent";
-  ownerId: string;
-  ownerGeneration: string;
-  conversationId: string;
-  threadId: string;
-  turnId: string;
-  attemptGeneration: number;
-  prompt: string;
-  workspaceRestored: boolean;
-  nativeStateIntegrityKey: string;
-  nativeStatePreviousIntegrityKeys?: string[];
-  rebuildNativeSession?: boolean;
-  adoptedNativeSession?: { sessionId: string; cliVersion: string; hydrated?: true };
-  turnBroker: TurnBrokerInput;
-  world: WorldSyncAccess;
-  claudeAccount?: CloudClaudeAccountInput;
-  handoffAtTokens?: number;
-  /**
-   * Optional result fields the Worker that wrote this input accepts. An older Worker rejects a result with a field it
-   * doesn't know, so after a Worker-only rollback a newer executor still running in a container must not send one.
-   */
-  resultFields?: string[];
-  history?: AgentHistoryRow[];
-  execution: CloudExecutionSelection;
-  skills?: GeneralAgentPromptSkills;
+/** As many admitted message ids as the owner settles from one receipt. */
+const ADMITTED_RESULT_MAX = 200;
+
+import {
+  prepareCloudToolFilesystem,
+  prepareTurnDrive,
+  resolveOfficeBinPath,
+  type TurnDrive,
+} from "./cloud-tool-workspace.js";
+export {
+  prepareCloudToolFilesystem,
+  resolveOfficeBinPath,
 };
-
-export type AgentTurnTerminalResult = {
-  outcome?: "completed";
-  ok: boolean;
-  finalText: string;
-  error?: string;
-  waitingFor?: string;
-  /**
-   * What can wake it while it waits (its `waitingFor`, as the list it was written from), so the account can tell a
-   * wait only on teammates' possible replies and wake it once none is at work. Sent only to a Worker that lists it.
-   */
-  wakers?: string[];
-  /** A finished task's quiet later turn: it stays finished and no report is filed (`finishedAgainResultJson`). */
-  finished?: true;
-  checkpointPolicy?: "preserve_prior" | "builder_fallback";
-  usage: { inputTokens: number; outputTokens: number; llmCalls: number };
-  checkpointMs?: number;
-  turnStateCheckpoint?: TurnBrokerTurnStateCheckpointReceipt;
-  builderFallback?: {
-    historyCursor: string;
-    messages: Array<{ ordinal: number; role: string; payloadJson: string }>;
-    nativeCheckpoint?: Awaited<
-      ReturnType<typeof runNativeAgentTurn>
-    >["nativeStateCheckpoint"];
-  };
-};
-
-export type AgentTurnResult = AgentTurnTerminalResult;
-
 export { cloudGeneralToolNames };
-
-export const createBuilderFallbackAgentTurnResult = (args: {
-  finalText: string;
-  notice?: string;
-  error?: string;
-  waitingFor?: string;
-  finished?: true;
-  usage: AgentTurnTerminalResult["usage"];
-  historyCursor: string;
-  messages: NonNullable<AgentTurnTerminalResult["builderFallback"]>["messages"];
-  nativeCheckpoint?: NonNullable<
-    AgentTurnTerminalResult["builderFallback"]
-  >["nativeCheckpoint"];
-}): AgentTurnTerminalResult => ({
-  ok: !args.error,
-  finalText:
-    `${args.finalText || (args.error || args.waitingFor || args.finished ? "" : "The agent finished without a report.")}${args.waitingFor || args.finished ? "" : (args.notice ?? "")}`.trim(),
-  ...(args.error ? { error: args.error } : {}),
-  ...(!args.error && args.waitingFor ? { waitingFor: args.waitingFor } : {}),
-  ...(!args.error && args.finished ? { finished: true as const } : {}),
-  checkpointPolicy: "builder_fallback",
-  usage: args.usage,
-  builderFallback: {
-    historyCursor: args.historyCursor,
-    messages: args.messages,
-    ...(args.nativeCheckpoint
-      ? { nativeCheckpoint: args.nativeCheckpoint }
-      : {}),
-  },
-});
-
-export const prepareCloudToolFilesystem = async (args: {
-  workspaceRoot: string;
-  workspaceStateDir?: string;
-  driveStateDir?: string;
-  toolHome: string;
-}): Promise<void> => {
-  await assertCloudMountedDirectoryBoundary({
-    workspaceRoot: args.workspaceRoot,
-  });
-  const ensureToolDirectory = async (target: string): Promise<void> => {
-    let created = false;
-    try {
-      await mkdir(target, { mode: 0o700 });
-      created = true;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-    const handle = await open(
-      target,
-      fsConstants.O_RDONLY |
-        (fsConstants.O_DIRECTORY ?? 0) |
-        (fsConstants.O_NOFOLLOW ?? 0),
-    );
-    try {
-      const details = await handle.stat();
-      if (!details.isDirectory()) {
-        throw new Error("Cloud tool state must be a real directory.");
-      }
-      if (created) {
-        await handle.chown(
-          CLOUD_TOOL_PROCESS_IDENTITY.uid,
-          CLOUD_TOOL_PROCESS_IDENTITY.gid,
-        );
-        await handle.chmod(0o700);
-      } else if (
-        details.uid === CLOUD_TOOL_PROCESS_IDENTITY.uid &&
-        details.gid === CLOUD_TOOL_PROCESS_IDENTITY.gid
-      ) {
-        await handle.chmod(0o700);
-      }
-    } finally {
-      await handle.close();
-    }
-    await assertToolOwnedDirectory(target, 0o700);
-  };
-  if (args.driveStateDir) {
-    const driveRoot = path.dirname(args.driveStateDir);
-    try {
-      await mkdir(driveRoot, { mode: 0o750 });
-      await chown(
-        driveRoot,
-        CLOUD_TOOL_PROCESS_IDENTITY.uid,
-        CLOUD_TOOL_PROCESS_IDENTITY.gid,
-      );
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    }
-  }
-  await ensureToolDirectory(args.toolHome);
-  for (const target of new Set(
-    [args.workspaceStateDir, args.driveStateDir].filter(
-      (candidate): candidate is string =>
-        typeof candidate === "string" && candidate !== args.toolHome,
-    ),
-  )) {
-    await ensureToolDirectory(target);
-  }
-  await proveStrictCloudProcessIsolation();
-};
-
-export const commitTurnStateBeforeTranscript = async (args: {
-  historyCursor: string;
-  nativeCheckpoint?: Awaited<
-    ReturnType<typeof runNativeAgentTurn>
-  >["nativeStateCheckpoint"];
-  broker: Pick<TurnCredentialBrokerClient, "commitTurnStateCheckpoint">;
-  appendTranscript: () => Promise<void>;
-}): Promise<TurnBrokerTurnStateCheckpointReceipt> => {
-  const receipt = await args.broker.commitTurnStateCheckpoint({
-    historyCursor: args.historyCursor,
-    ...(args.nativeCheckpoint
-      ? { nativeCheckpoint: args.nativeCheckpoint }
-      : {}),
-  });
-  markTurnStep("turnStateCommitted");
-  await args.appendTranscript();
-  return receipt;
-};
-
-export const resolveOfficeBinPath = (): string | undefined => {
-  const candidate =
-    process.env.STELLA_OFFICE_BIN?.trim() ||
-    fileURLToPath(
-      new URL("../../stella-office/bin/stella-office.js", import.meta.url),
-    );
-  return existsSync(candidate) ? candidate : undefined;
-};
 
 export const CLOUD_GENERAL_PROMPT = (options: {
   body: string;
   threadId?: string;
-  drive?: DriveSyncResult;
   skills?: GeneralAgentPromptSkills;
 }): string =>
   buildGeneralAgentPrompt(options.body, {
-    workspace: "materialized",
     ...(options.threadId ? { threadId: options.threadId } : {}),
-    ...(options.drive ? { drive: options.drive } : {}),
     ...(options.skills ? { skills: options.skills } : {}),
   });
 
 const asError = (error: unknown): Error =>
   error instanceof Error ? error : new Error(String(error));
 
-export const hydrateDriveForAgentTurn = async (
-  options: Parameters<typeof materializeDriveFiles>[0],
-  materialize: typeof materializeDriveFiles = materializeDriveFiles,
-): Promise<DriveSyncResult> => {
-  try {
-    return await materialize(options);
-  } catch (error) {
-    throw new Error(
-      `Drive hydration could not establish an authoritative workspace; refusing to run the agent against stale or incomplete files: ${asError(error).message}`,
-      { cause: error },
-    );
-  }
-};
-
 export const runAgentTurn = (
   attempt: CloudTurnAttemptPaths,
+  preloadedInput?: AgentTurnInput,
 ): Effect.Effect<AgentTurnResult, Error> =>
   Effect.scoped(
     Effect.gen(function* () {
-      const input = yield* Effect.tryPromise({
-        try: async () => {
-          const raw = await readFile(attempt.input, "utf8");
-          await rm(attempt.input, { force: true });
-          markTurnStep("inputRead");
-          return JSON.parse(raw) as AgentTurnInput;
-        },
-        catch: asError,
-      });
+      const input =
+        preloadedInput ??
+        (yield* Effect.tryPromise({
+          try: async () => {
+            const raw = await readFile(attempt.input, "utf8");
+            await rm(attempt.input, { force: true });
+            markTurnStep("inputRead");
+            return JSON.parse(raw) as AgentTurnInput;
+          },
+          catch: asError,
+        }));
       const broker = yield* Effect.acquireRelease(
         Effect.tryPromise({
           try: async () =>
@@ -375,9 +197,14 @@ export const runAgentTurn = (
       );
       markTurnStep("brokerReady");
       if (input.role === "orchestrator") {
-        return yield* Effect.promise(() =>
-          runOrchestratorTurn({ input, broker, inbox: attempt.inbox }),
-        );
+        return yield* Effect.promise(async () => {
+          const { runOrchestratorTurn } = await import("./orchestrator-turn.js");
+          return await runOrchestratorTurn({
+            input,
+            broker,
+            inbox: attempt.inbox,
+          });
+        });
       }
       const promptBody = parseCloudAgentSystemPrompt(input.systemPrompt);
       if (!promptBody) {
@@ -451,6 +278,9 @@ export const runAgentTurn = (
       const workspaceRoot = WORLD_ROOT;
       const workspaceStateDir = toolStateDir(workspaceRoot);
       const driveWorkspace = worldDriveWorkspace(workspaceRoot);
+      // The whole-Drive view answers through this turn until it ends.
+      let driveViewLink: DriveViewLink | undefined;
+      yield* Effect.addFinalizer(() => Effect.sync(() => driveViewLink?.close()));
       const toolHome = CLOUD_TOOL_HOME;
       const world = renewableWorldAccess(input.world, async () => {
         const response = await broker.postJson(CLOUD_WORLD_CAPABILITY_PATH, {
@@ -465,70 +295,10 @@ export const runAgentTurn = (
         }
         return body.capability;
       });
-      markTurnStep("worldPullStarted");
-      yield* Effect.tryPromise({
-        try: () =>
-          pullWorldProjection({ root: workspaceRoot, access: input.world }),
-        catch: asError,
-      });
-      markTurnStep("worldPulled");
-      yield* Effect.tryPromise({
-        try: () =>
-          prepareCloudToolFilesystem({
-            workspaceRoot,
-            workspaceStateDir,
-            driveStateDir: driveWorkspace.stateDir,
-            toolHome,
-          }),
-        catch: asError,
-      });
-      markTurnStep("toolFilesystemPrepared");
       const postJson = async (
         route: string,
         body: unknown,
       ): Promise<Response> => await broker.postJson(route, body);
-
-      const fingerprintsKey = cloudClaudeRoleProfile({
-        role: "agent",
-        threadId: input.threadId,
-        conversationId: input.conversationId,
-      }).sessionKey;
-      const secureValues = yield* Effect.tryPromise({
-        try: () =>
-          createCloudSecureValueStore({
-            load: async () => (await ensureFingerprints(fingerprintsKey)).fingerprints,
-            persist: (fingerprints) => storeFingerprints(fingerprintsKey, fingerprints),
-          }),
-        catch: asError,
-      });
-      markTurnStep("secureValuesReady");
-      const cloudBrowser = createBrokerCloudBrowser({
-        post: postJson,
-        turnId: input.turnId,
-      });
-      const userAsks = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          createCloudUserAskHost({
-            post: postJson,
-            turnId: input.turnId,
-            conversationId: input.conversationId,
-            threadId: input.threadId,
-            secureValues,
-            commandScope: {
-              identity: { ...CLOUD_TOOL_PROCESS_IDENTITY, home: workspaceRoot },
-              workspaceRoot,
-              toolHome,
-            },
-            browser: cloudBrowser,
-          }),
-        ),
-        (host) =>
-          Effect.promise(async () => {
-            await host.cancelOpenAsks(
-              "This agent stopped before you answered, so the question was withdrawn.",
-            );
-          }),
-      );
 
       let eventChain: Promise<unknown> = Promise.resolve();
       const emitEvent = (kind: string, payload: unknown): void => {
@@ -548,161 +318,74 @@ export const runAgentTurn = (
           });
       };
 
-      const hydration = yield* Effect.promise(async () => {
+      // Overlap world sync and drive hydration with Claude CLI startup and MCP
+      // tool registration; both finish in `beforePrompt` before the user prompt
+      // is ever sent to the model.
+      markTurnStep("worldPullStarted");
+      const worldPullPromise: Promise<{ ok: true } | { ok: false; error: Error }> =
+        pullWorldProjection({ root: workspaceRoot, access: input.world }).then(
+          () => {
+            markTurnStep("worldPulled");
+            return { ok: true as const };
+          },
+          (error: unknown) => ({ ok: false as const, error: asError(error) }),
+        );
+      const toolFsAndDrivePromise: Promise<
+        { ok: true; turnDrive: TurnDrive } | { ok: false; error: Error }
+      > = (async () => {
         try {
-          return {
-            ok: true as const,
-            value: await hydrateDriveForAgentTurn({
-              turnId: input.turnId,
-              prompt: input.prompt,
-              workspaceRoot: driveWorkspace.root,
-              workspaceRestored: input.workspaceRestored,
-              stateDir: driveWorkspace.stateDir,
-              owner: CLOUD_TOOL_PROCESS_IDENTITY,
-              post: postJson,
-              onProgress: (message) => emitEvent("progress", { message }),
-            }),
-          };
+          const prepared = await prepareTurnDrive({
+            turnId: input.turnId,
+            workspaceRoot,
+            workspaceStateDir,
+            toolHome,
+            post: postJson,
+          });
+          driveViewLink = prepared.view.link;
+          markTurnStep("driveSnapshotted");
+          return { ok: true as const, turnDrive: prepared };
         } catch (error) {
           return { ok: false as const, error: asError(error) };
         }
-      });
-      if (!hydration.ok) {
-        return {
-          ok: false,
-          finalText: "",
-          error: hydration.error.message,
-          usage: { inputTokens: 0, outputTokens: 0, llmCalls: 0 },
-          checkpointPolicy: "preserve_prior",
-        };
-      }
-      const driveSync = hydration.value;
-      markTurnStep("driveHydrated");
-      const driveBefore = yield* Effect.promise(() =>
-        snapshotDriveTree(driveWorkspace.root).catch(() => new Map()),
-      );
-      markTurnStep("driveSnapshotted");
+      })();
+      let workspacePreparationError: Error | undefined;
+      let turnDrive: TurnDrive | undefined;
+      const awaitWorkspacePreparation = async (): Promise<string | undefined> => {
+        const [pulled, hydrated] = await Promise.all([
+          worldPullPromise,
+          toolFsAndDrivePromise,
+        ]);
+        if (!pulled.ok) {
+          workspacePreparationError = pulled.error;
+          throw pulled.error;
+        }
+        if (!hydrated.ok) {
+          workspacePreparationError = hydrated.error;
+          throw hydrated.error;
+        }
+        turnDrive = hydrated.turnDrive;
+        return turnDrive.notice || undefined;
+      };
 
-      const officeBinPath = resolveOfficeBinPath();
       const cloudSystemPrompt = CLOUD_GENERAL_PROMPT({
         body: promptBody,
         threadId: input.threadId,
         ...(input.skills ? { skills: input.skills } : {}),
-        drive: driveSync,
       });
-      const toolHost = yield* Effect.acquireRelease(
-        Effect.sync(() =>
-          createToolHost({
-            stellaAppDir: workspaceRoot,
-            stellaDataDir: CLOUD_HOST_STATE,
-            recoverStaleSecrets: false,
-            enableShellShims: false,
-            allowCloudCode: true,
-            cloudBrowser,
-            codeConnectClient: createBrokerConnectClient({
-              post: postJson,
-              turnId: input.turnId,
-            }),
-            ...(officeBinPath ? { stellaOfficeBinPath: officeBinPath } : {}),
-            askUser: userAsks.handlers.askUser,
-            requestSecureInput: userAsks.handlers.requestSecureInput,
-            useSecureValue: userAsks.handlers.useSecureValue,
-            // A task's views go into the user's conversation (out of sight until Stella shows them) through the turn broker,
-            // named for that chat rather than this task's own thread.
-            viewConversationId: input.conversationId,
-            publishView: async (view) => {
-              const request: CloudViewRequest = { turnId: input.turnId, ...view };
-              const response = await postJson(CLOUD_VIEW_PATH, request);
-              const body = (await response.json().catch(() => null)) as CloudViewResponse | null;
-              if (!body) return { error: `the chat didn't answer (${response.status})` };
-              return body.ok ? { posted: body.posted } : { error: body.error };
-            },
-            // New data alone for a view: the turn broker puts it into the account's view index.
-            setViewData: async ({ slug, data, createdAt }) => {
-              const request: CloudViewDataRequest = { turnId: input.turnId, dataOnly: true, slug, data, createdAt };
-              const response = await postJson(CLOUD_VIEW_PATH, request);
-              const body = (await response.json().catch(() => null)) as CloudViewDataResponse | null;
-              if (!body) throw new Error(`the chat didn't answer (${response.status})`);
-              if (!body.ok) throw new Error(body.error);
-              return { updated: body.updated, id: "", filePath: body.filePath, title: body.title, dataAt: body.dataAt };
-            },
-            // A view's newest version (its edits apply to it): the turn broker reads the account's view index.
-            lookupView: async (_conversationId, slug) => {
-              const request: CloudViewLookupRequest = { turnId: input.turnId, lookup: true, slug };
-              const response = await postJson(CLOUD_VIEW_PATH, request);
-              const body = (await response.json().catch(() => null)) as CloudViewLookupResponse | null;
-              if (!body) throw new Error(`the chat didn't answer (${response.status})`);
-              if (!body.ok) throw new Error(body.error);
-              return body.view;
-            },
-            // A task's step checklist goes into the account (every device shows it) through the turn broker.
-            // Its orchestrator-only `board` never runs here.
-            activityWriter: {
-              steps: async ({ ops }) => {
-                const request: CloudStepsRequest = { turnId: input.turnId, ops };
-                const response = await postJson(CLOUD_ACTIVITY_PATH, request);
-                const body = (await response.json().catch(() => null)) as CloudStepsResponse | null;
-                if (!body) throw new Error(`the chat didn't answer (${response.status})`);
-                if (!body.ok) throw new Error(body.error);
-                return { steps: body.steps };
-              },
-              board: async () => {
-                throw new Error("The board is Stella's.");
-              },
-            },
-            agentHistoryQuery: async (args) => {
-              const response = await postJson("/api/cloud/history", { turnId: input.turnId, args });
-              const body = (await response.json().catch(() => null)) as { ok?: boolean; result?: unknown; error?: string } | null;
-              if (!response.ok || !body?.ok) {
-                throw new Error(body?.error ?? `Your history is unavailable right now (${response.status}).`);
-              }
-              return body.result;
-            },
-            webSearch: async (query, options) => {
-              const response = await postJson("/api/cloud/web-search", {
-                query,
-                category: options?.category,
-              });
-              if (!response.ok) {
-                return { text: `WebSearch failed (${response.status}).` };
-              }
-              return (await response.json()) as {
-                text: string;
-                results?: Array<{
-                  title: string;
-                  url: string;
-                  snippet: string;
-                }>;
-              };
-            },
-          }),
-        ),
-        (host) =>
-          Effect.tryPromise({
-            try: () => host.shutdown(),
-            catch: asError,
-          }).pipe(Effect.orDie),
+      const turnContext = input.turnContext?.trim() ?? "";
+      // Only for the tool catalog: the worker's tools run in its code keeper.
+      const catalogHost = yield* Effect.acquireRelease(
+        Effect.sync(() => cloudCatalogToolHost(input.conversationId)),
+        (host) => Effect.promise(() => host.shutdown().catch(() => undefined)),
       );
-
-      markTurnStep("toolHostCreated");
-      const byName = new Map(
-        toolHost
-          .getToolCatalog("general", { agentEngine: "claude_code_local" })
-          .map((tool) => [tool.name, tool]),
-      );
-      const claudeToolSet = resolveClaudeCodeToolSet({
-        role: "worker",
-        catalog: cloudGeneralToolNames()
-          .map((name) => byName.get(name))
-          .filter((tool): tool is ToolMetadata => Boolean(tool)),
-        builtinsOff: false,
-      });
+      const { claudeToolSet, cloudToolMetadata, codeToolNames, codePrompt } =
+        resolveCloudAgentToolCatalog(catalogHost);
       const context: ToolContext = cloudAgentToolContext({
         threadId: input.threadId,
         workspaceRoot,
         workspaceStateDir,
         toolHome,
-        allowedToolNames: claudeToolSet.tools.map((tool) => tool.name),
+        allowedToolNames: [...codeToolNames],
       });
       const turnInputs: string[] = [input.prompt];
       // This turn's inputs and messages to other agents, in order, for finding unanswered teammates.
@@ -718,7 +401,11 @@ export const runAgentTurn = (
           }
         });
       let nudged = false;
+      let backstop = false;
       let wakers: string[] = [];
+      // The last waker lookup failed: what can wake it is unknown, so it is never done or a silent end on that.
+      let wakersUnknown = false;
+      let owedHelpers = false;
       let finishedAgain = false;
       const handoff = createCloudAgentHandoff({
         model: nativeExecution.model,
@@ -726,24 +413,57 @@ export const runAgentTurn = (
       });
       const history = input.history ?? [];
       const brief = cloudAgentBrief(history, input.prompt, history[0]?.seq === 1);
-      const cloudToolMetadata = [
-        ...claudeToolSet.tools.map((tool) =>
-          tool.name === "code"
-            ? { ...tool, description: CODE_TOOL_CLOUD_AGENT_DESCRIPTION }
-            : tool.name === "request_secure_input"
-              ? { ...tool, description: REQUEST_SECURE_INPUT_CLOUD_DESCRIPTION }
-              : tool.name === "use_secure_value"
-                ? {
-                    ...tool,
-                    description: USE_SECURE_VALUE_CLOUD_DESCRIPTION,
-                    parameters: USE_SECURE_VALUE_CLOUD_PARAMETERS as ToolMetadata["parameters"],
-                  }
-                : tool,
-        ),
-        cloudAgentMoveTool,
-        cloudAgentMessageTool,
-        cloudAgentHandoffTool,
-      ];
+      // The agent tools a cell calls (`tools.send_message(...)`, `tools.switch_to(...)`) run here, in this turn.
+      const nestedSends = new Map<string, number>();
+      const agentTool = async (rpc: Extract<CodeKeeperRpc, { op: "agent-tool" }>): Promise<AgentToolReply> => {
+        const replyOf = (result: Awaited<ReturnType<typeof messenger.run>>): AgentToolReply =>
+          result.error !== undefined
+            ? { text: result.error, isError: true }
+            : {
+                text: typeof result.result === "string" ? result.result : JSON.stringify(result.result ?? ""),
+                isError: false,
+              };
+        if (rpc.name === CONTEXT_HANDOFF_TOOL) return replyOf(handoff.run(rpc.args));
+        if (handoff.pending()) {
+          return { text: "You handed off, so nothing more runs in this context; end this turn now with no reply.", isError: true };
+        }
+        if (rpc.name === CLOUD_AGENT_MESSAGE_TOOL) {
+          const sent = (nestedSends.get(rpc.callId) ?? 0) + 1;
+          nestedSends.set(rpc.callId, sent);
+          return replyOf(await messenger.run(`${rpc.callId}#${sent}`, rpc.args));
+        }
+        if (rpc.name === CLOUD_AGENT_MOVE_TOOL) return replyOf(await runCloudAgentMove(postJson, input.turnId, rpc.args));
+        return {
+          text: `${rpc.name} isn't available to a task running in Stella's cloud; ask your starter with send_message.`,
+          isError: true,
+        };
+      };
+      const keeper: CodeKeeperClient = yield* Effect.acquireRelease(
+        Effect.tryPromise({
+          try: () =>
+            attachCodeKeeper({
+              threadId: input.threadId,
+              conversationId: input.conversationId,
+              turnId: input.turnId,
+              ...(input.codeWake ? { wake: input.codeWake } : {}),
+              answer: async (rpc) => {
+                if (rpc.op === "post") {
+                  const response = await postJson(rpc.route, rpc.body);
+                  return { status: response.status, text: await response.text() } satisfies PostReply;
+                }
+                if (rpc.op === "remote-tool") {
+                  return { text: `${rpc.name} isn't available here.`, isError: true } satisfies AgentToolReply;
+                }
+                return await agentTool(rpc);
+              },
+            }),
+          catch: asError,
+        }),
+        (client) => Effect.sync(() => client.close()),
+      );
+      markTurnStep("toolHostCreated");
+      const keeperStatus = async (): Promise<KeeperBackground> =>
+        await keeper.status().catch(() => ({ running: [], ended: [] }));
       const executeCloudTool = async (
         toolCallId: string,
         name: string,
@@ -762,14 +482,7 @@ export const runAgentTurn = (
         if (name === CLOUD_AGENT_MESSAGE_TOOL) {
           return await messenger.run(toolCallId, params);
         }
-        const result = await toolHost.executeTool(
-          name,
-          params,
-          { ...context, requestId: toolCallId },
-          signal,
-          onUpdate,
-        );
-        return result;
+        return await keeper.call(toolCallId, name, params, { ...context, requestId: toolCallId }, signal, onUpdate);
       };
       const claudeToolMcpHost: ClaudeCodeToolMcpHost =
         yield* Effect.acquireRelease(
@@ -813,6 +526,36 @@ export const runAgentTurn = (
       );
 
       markTurnStep("inboxOpened");
+      // Receipts for messages the model took in: the owner holds each steered message until its receipt, and offers it
+      // again if this attempt ends without one. Each is sent as it lands and all are confirmed before the result.
+      const admitted = new Set<string>();
+      const unconfirmed = new Set<string>();
+      let backgroundWork: AgentBackgroundWork | undefined;
+      const receipted = <T extends AgentTurnResult>(result: T): T => {
+        const withAdmitted =
+          admitted.size > 0 && input.resultFields?.includes("admitted") === true
+            ? { ...result, admitted: [...admitted].slice(-ADMITTED_RESULT_MAX) }
+            : result;
+        return backgroundWork && input.resultFields?.includes("backgroundWork") === true
+          ? { ...withAdmitted, backgroundWork }
+          : withAdmitted;
+      };
+      let receipt: Promise<void> = Promise.resolve();
+      const sendReceipts = (): Promise<void> => {
+        receipt = receipt.then(async () => {
+          const messageIds = [...unconfirmed];
+          if (messageIds.length === 0) return;
+          const request: CloudAgentMessageRequest = { turnId: input.turnId, admitted: messageIds };
+          try {
+            const response = await postJson(CLOUD_AGENT_MESSAGE_PATH, request);
+            const body = (await response.json().catch(() => null)) as CloudAgentMessageResponse | null;
+            if (response.ok && body?.ok) for (const id of messageIds) unconfirmed.delete(id);
+          } catch (error) {
+            console.error(`agent message receipt failed: ${asError(error).message}`);
+          }
+        });
+        return receipt;
+      };
       let llmCalls = 0;
       let inputTokens = 0;
       let outputTokens = 0;
@@ -838,8 +581,9 @@ export const runAgentTurn = (
                 nativeTools: claudeToolSet.nativeTools,
               }),
               prompt: input.prompt,
+              ...(turnContext ? { turnContext } : {}),
               systemPrompt: buildClaudeCodeNativeToolRuntimePrompt(
-                cloudSystemPrompt,
+                withCodePrompt(cloudSystemPrompt, codePrompt),
                 claudeToolSet.nativeTools,
               ),
               execution: nativeExecution,
@@ -871,17 +615,23 @@ export const runAgentTurn = (
               inbox: {
                 take: async () => {
                   const taken = await inbox.take();
-                  turnInputs.push(...taken);
-                  turnLog.push(...taken.map((text) => ({ role: "user", content: text })));
+                  turnInputs.push(...taken.map(({ text }) => text));
+                  turnLog.push(...taken.map(({ text }) => ({ role: "user", content: text })));
                   return taken;
                 },
                 close: async () => {
                   const late = await inbox.close();
-                  turnInputs.push(...late);
-                  turnLog.push(...late.map((text) => ({ role: "user", content: text })));
+                  turnInputs.push(...late.map(({ text }) => text));
+                  turnLog.push(...late.map(({ text }) => ({ role: "user", content: text })));
                   return late;
                 },
                 reopen: () => inbox.reopen(),
+                admit: ({ messageId }) => {
+                  if (!messageId || admitted.has(messageId)) return;
+                  admitted.add(messageId);
+                  unconfirmed.add(messageId);
+                  void sendReceipts();
+                },
               },
               quietEnd: {
                 done: () => messenger.report() !== undefined,
@@ -889,54 +639,84 @@ export const runAgentTurn = (
                   if (messenger.report() !== undefined || messenger.sentToStarter()) return undefined;
                   const teammates = () => unansweredTeammates([...turnLog].reverse().concat(earlierHistory()));
                   // Reminded once already: what can still wake it now decides between waiting and a silent end.
+                  // Its background work (code jobs, background commands) wakes it when it ends, as on a computer.
+                  const ownWork = async () => backgroundWakers(await keeperStatus());
+                  const lookup = async () => {
+                    const standing = await messenger.wakers(teammates());
+                    const working = await ownWork();
+                    wakers = [...(standing.wakers ?? []), ...working];
+                    wakersUnknown = standing.wakers === undefined;
+                    owedHelpers = standing.owedHelpers;
+                    return { standing, working };
+                  };
                   if (nudged) {
-                    if (!live) wakers = (await messenger.wakers(teammates())).wakers;
+                    if (!live) await lookup();
                     return undefined;
                   }
                   if (live && !starterMessageSender(turnInputs)) return undefined;
-                  const standing = await messenger.wakers(teammates());
-                  wakers = standing.wakers;
-                  // Already finished (its report is in) and nothing from its starter or the user this run (a teammate's
-                  // note woke it): a quiet end owes nothing, and it stays finished, as on a computer. Unless this run
-                  // started a helper or a schedule aimed at itself: that is a promised follow-up it waits for.
-                  if (
-                    !live &&
-                    !standing.startedWork &&
-                    input.resultFields?.includes("finished") === true &&
-                    finishedBefore([...turnLog].reverse().concat(earlierHistory()))
-                  ) {
+                  const { standing, working } = await lookup();
+                  // Its finished report was in, or it was reminded and still sent nothing; a reminded turn that waited on
+                  // its own helpers or schedules didn't finish, so those still live mean it is waiting, not done.
+                  const prior =
+                    !live && !standing.startedWork && working.length === 0 && input.resultFields?.includes("finished") === true
+                      ? finishedBefore([...turnLog].reverse().concat(earlierHistory()))
+                      : undefined;
+                  const verdict = quietEndVerdict({
+                    quiet: true,
+                    owesStarter: starterMessageSender(turnInputs) !== undefined,
+                    nudged: false,
+                    backstop: false,
+                    // Already finished (its report is in) and nothing from its starter or the user this run (a teammate's
+                    // note woke it). Unless this run started a helper or a schedule aimed at itself, or has background work
+                    // of its own: that is a promised follow-up it waits for.
+                    finished:
+                      prior === "report" ||
+                      (prior === "reminded" && standing.wakers !== undefined && !standing.wakers.some((waker) => !isTeammateWaker(waker))),
+                    wakers: wakersUnknown ? undefined : wakers,
+                    owedHelpers,
+                  });
+                  if (verdict.kind === "finished") {
                     finishedAgain = true;
                     return undefined;
                   }
-                  // A helper of its own or a schedule aimed at it wakes it with their result: that is waiting, not a
-                  // silent end, so no reminder. A teammate it messaged may answer too, but owes it nothing, so that
-                  // possible reply doesn't stand in for the reminder.
-                  if (wakers.some((waker) => !isTeammateWaker(waker))) return undefined;
+                  if (verdict.kind !== "remind") return undefined;
                   nudged = true;
+                  backstop = verdict.backstop;
                   return IDLE_STOP_NUDGE;
                 },
               },
+              beforePrompt: awaitWorkspacePreparation,
               handoff: {
                 controller: handoff,
                 ...(brief ? { task: brief } : {}),
                 turn: () => turnInputs.filter((text) => text !== brief),
               },
-              ...(await claudeKeeper.then((client) =>
-                client
-                  ? {
-                      keeper: {
-                        client,
-                        toolCatalogHash: claudeToolMcpHost.toolCatalogHash,
-                      },
-                    }
-                  : {},
-              )),
+              keeper: {
+                client: claudeKeeper,
+                toolCatalogHash: claudeToolMcpHost.toolCatalogHash,
+              },
             }),
           };
         } catch (error) {
           return { ok: false as const, error: asError(error) };
         }
       });
+      if (workspacePreparationError) {
+        yield* Effect.promise(() => inbox.close().catch(() => []));
+        return {
+          ok: false,
+          finalText: "",
+          error: workspacePreparationError.message,
+          usage: { inputTokens: 0, outputTokens: 0, llmCalls: 0 },
+          checkpointPolicy: "preserve_prior",
+        };
+      }
+      if (!turnDrive) {
+        const [, hydrated] = yield* Effect.promise(() =>
+          Promise.all([worldPullPromise, toolFsAndDrivePromise]),
+        );
+        if (hydrated.ok) turnDrive = hydrated.turnDrive;
+      }
       if (!nativeOutcome.ok) {
         forceBuilderFallback = true;
         execution = {
@@ -969,14 +749,24 @@ export const runAgentTurn = (
         produced = native.messages;
         nativeStateCheckpoint = native.nativeStateCheckpoint;
       }
+      // Messages still in the inbox were never given to the model: without a receipt the owner offers them again.
       yield* Effect.promise(() => inbox.close().catch(() => []));
+      yield* Effect.promise(async () => {
+        // A receipt that failed is retried once; one still missing makes the owner offer that message again, which
+        // can repeat it but never loses it.
+        await sendReceipts();
+        if (unconfirmed.size > 0) await sendReceipts();
+      });
       markTurnStep("worldPushStarted");
+      // Files left out of the save for their size, named in the task's result so its starter sees them.
+      const unsaved = new Set<string>();
       const executorBoundaryPushFailure = yield* Effect.promise(async () => {
         try {
-          await pushWorldProjection({
+          const pushed = await pushWorldProjection({
             root: workspaceRoot,
             access: await world.fresh(),
           });
+          for (const file of pushed.notSaved ?? []) unsaved.add(file);
           return undefined;
         } catch (error) {
           return asError(error);
@@ -1050,13 +840,13 @@ export const runAgentTurn = (
           notice: string;
         }> => {
           try {
+            if (!turnDrive) {
+              return { files: [], stored: new Set<string>(), notice: "" };
+            }
             const writeBack = await writeBackDrive({
               turnId: input.turnId,
-              driveRoot: driveWorkspace.root,
-              stateDir: driveWorkspace.stateDir,
+              view: turnDrive.view,
               identity: { ...CLOUD_TOOL_PROCESS_IDENTITY, home: workspaceRoot },
-              sync: driveSync,
-              before: driveBefore,
               linked: messenger.sent().flatMap((text) => [
                 ...extractLocalFileLinkPaths(text),
                 ...extractDriveLinkPaths(text).map((drivePath) =>
@@ -1113,20 +903,25 @@ export const runAgentTurn = (
         payloadJson: JSON.stringify(message),
       }));
 
+      // The turn's own tools stop here; background work it started carries on in the keeper and wakes it when it ends.
       const shutdownFailures = yield* Effect.promise(async () => {
-        await cloudBrowser.checkpoint().catch(() => undefined);
         const results = await Promise.allSettled([
-          toolHost.shutdown(),
+          keeper.detach().then((work) => {
+            // Outstanding work holds the container: still running, or ended with its wake not yet accepted.
+            backgroundWork = backgroundWorkOf(work);
+          }),
           claudeToolMcpHost?.close() ?? Promise.resolve(),
-          world.fresh().then((access) =>
-            pushWorldProjection({ root: workspaceRoot, access }),
-          ),
+          world.fresh().then(async (access) => {
+            const pushed = await pushWorldProjection({ root: workspaceRoot, access });
+            for (const file of pushed.notSaved ?? []) unsaved.add(file);
+          }),
         ]);
         return results.flatMap((result) =>
           result.status === "rejected" ? [asError(result.reason)] : [],
         );
       });
 
+      const savedNotice = (): string => (unsaved.size > 0 ? `\n\n${notSavedNotice([...unsaved])}` : "");
       const ending = (): { finalText: string; waitingFor?: string; wakers?: string[]; finished?: true } =>
         execution.errorMessage
           ? { finalText: execution.finalText }
@@ -1134,8 +929,12 @@ export const runAgentTurn = (
               report: messenger.report(),
               finishedAgain,
               nudged,
+              backstop,
+              canFinish: input.resultFields?.includes("finished") === true,
               sentToStarter: messenger.sentToStarter(),
               wakers,
+              wakersUnknown,
+              owedHelpers,
               lastWords: lastAssistantText(produced) || execution.finalText,
             });
       if (forceBuilderFallback || shutdownFailures.length > 0) {
@@ -1144,9 +943,9 @@ export const runAgentTurn = (
           execution.errorMessage ||
           shutdownReason ||
           "The executor could not prove that every workspace writer stopped.";
-        return createBuilderFallbackAgentTurnResult({
+        return receipted(createBuilderFallbackAgentTurnResult({
           finalText: execution.finalText,
-          notice: outputs.notice,
+          notice: `${outputs.notice}${savedNotice()}`,
           error,
           usage: { inputTokens, outputTokens, llmCalls },
           historyCursor,
@@ -1154,7 +953,7 @@ export const runAgentTurn = (
           ...(nativeStateCheckpoint
             ? { nativeCheckpoint: nativeStateCheckpoint }
             : {}),
-        });
+        }));
       }
 
       {
@@ -1195,9 +994,9 @@ export const runAgentTurn = (
         });
         checkpointMs = Math.round(performance.now() - checkpointStarted);
         if ("error" in checkpointAttempt) {
-          return createBuilderFallbackAgentTurnResult({
+          return receipted(createBuilderFallbackAgentTurnResult({
             ...ending(),
-            notice: outputs.notice,
+            notice: `${outputs.notice}${savedNotice()}`,
             ...(execution.errorMessage
               ? { error: execution.errorMessage }
               : {}),
@@ -1207,16 +1006,16 @@ export const runAgentTurn = (
             ...(nativeStateCheckpoint
               ? { nativeCheckpoint: nativeStateCheckpoint }
               : {}),
-          });
+          }));
         }
         turnStateCheckpoint = checkpointAttempt.receipt;
       }
 
       const error = execution.errorMessage;
       const ended = ending();
-      return {
+      return receipted({
         ok: !error,
-        finalText: `${ended.finalText}${ended.waitingFor || ended.finished ? "" : outputs.notice}`.trim(),
+        finalText: `${ended.finalText}${ended.waitingFor || ended.finished ? "" : outputs.notice}${savedNotice()}`.trim(),
         ...(error ? { error } : {}),
         ...(ended.waitingFor ? { waitingFor: ended.waitingFor } : {}),
         ...(ended.waitingFor && ended.wakers?.length && ended.wakers.length <= WAKERS_MAX && input.resultFields?.includes("wakers") === true ? { wakers: ended.wakers } : {}),
@@ -1224,7 +1023,7 @@ export const runAgentTurn = (
         usage: { inputTokens, outputTokens, llmCalls },
         checkpointMs,
         ...(turnStateCheckpoint ? { turnStateCheckpoint } : {}),
-      } satisfies AgentTurnResult;
+      } satisfies AgentTurnResult);
     }),
   );
 
@@ -1233,14 +1032,33 @@ export const explicitEnding = (turn: {
   /** It had finished before this run, and this run's quiet end owes nothing: it stays finished, with no new report. */
   finishedAgain?: boolean;
   nudged: boolean;
+  /** Its one reminder came when it owed its starter nothing. */
+  backstop?: boolean;
+  /** The worker files a finished turn with no new report (older workers only know a silent end). */
+  canFinish?: boolean;
   sentToStarter: boolean;
   wakers?: readonly string[];
+  /** The last lookup of what can wake it failed. */
+  wakersUnknown?: boolean;
+  /** A helper of its own waits on its reply. */
+  owedHelpers?: boolean;
   lastWords: string;
 }): { finalText: string; waitingFor?: string; wakers?: string[]; finished?: true } => {
   if (turn.report !== undefined) return { finalText: turn.report };
   if (turn.finishedAgain) return { finalText: "", finished: true };
-  // Reminded, it still sent nothing, and nothing can wake it (a teammate it is waiting on can): a silent end.
-  if (turn.nudged && !turn.sentToStarter && (turn.wakers?.length ?? 0) === 0) return { finalText: silentEndReport(turn.lastWords) };
+  // Reminded, it still sent nothing and nothing can wake it (a teammate it is waiting on can): a silent end, or done
+  // when that reminder answered its starter's message. A reminder it never got (the turn ended first) leaves it waiting.
+  const verdict = quietEndVerdict({
+    quiet: !turn.sentToStarter,
+    owesStarter: false,
+    nudged: turn.nudged,
+    backstop: turn.backstop ?? true,
+    finished: false,
+    wakers: turn.wakersUnknown ? undefined : (turn.wakers ?? []),
+    owedHelpers: turn.owedHelpers === true,
+  });
+  if (verdict.kind === "finished" && turn.canFinish) return { finalText: "", finished: true };
+  if (verdict.kind === "silent-end" || verdict.kind === "finished") return { finalText: silentEndReport(turn.lastWords) };
   const wakers = [...(turn.sentToStarter ? [STARTER_REPLY_WAKER] : []), ...(turn.wakers ?? [])];
   return { finalText: turn.lastWords, waitingFor: idleWaitingFor(wakers), wakers };
 };
@@ -1259,12 +1077,4 @@ const lastAssistantText = (messages: readonly AgentMessage[]): string => {
   return "";
 };
 
-export const previousNativeStateIntegrityKeys = (input: {
-  nativeStatePreviousIntegrityKeys?: unknown;
-}): string[] =>
-  Array.isArray(input.nativeStatePreviousIntegrityKeys)
-    ? input.nativeStatePreviousIntegrityKeys.filter(
-        (key): key is string =>
-          typeof key === "string" && /^[0-9a-f]{64}$/.test(key),
-      )
-    : [];
+

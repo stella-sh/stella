@@ -1,4 +1,4 @@
-import type { WindowSnapshot } from "../../../../host/electron/browser-window";
+import type { WindowSnapshot } from "../../../../host/platform/browser-window";
 
 /**
  * The page is the web's only window: web/entry.ts gives the UI no `stella.host`, so ui/app/Root.tsx

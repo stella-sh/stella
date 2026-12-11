@@ -139,6 +139,7 @@ export class SessionStore {
   private readonly journalOutbox: OutboxRepo<CloudJournalOutboxRecord>;
   private readonly computerAgentOutbox: OutboxRepo<ComputerAgentCloudOutboxRecord>;
   private inTransaction = false;
+  private lastReceiptPruneAt = 0;
   constructor(db: SqliteConnection) {
     this.db = db;
     this.cached = db.statements;
@@ -396,12 +397,15 @@ export class SessionStore {
           now,
           now,
         );
-      this.cached
-        .prepare(
-          `DELETE FROM cloud_journal_admission_receipts
-            WHERE created_at < ?`,
-        )
-        .run(now - 30 * 24 * 60 * 60_000);
+      if (now - this.lastReceiptPruneAt >= 60_000) {
+        this.lastReceiptPruneAt = now;
+        this.cached
+          .prepare(
+            `DELETE FROM cloud_journal_admission_receipts
+              WHERE created_at < ?`,
+          )
+          .run(now - 30 * 24 * 60 * 60_000);
+      }
       return { replayed: false };
     });
   }

@@ -31,6 +31,11 @@
         "reasoningEffortLabel": "Impegno di ragionamento",
         "triggerLabel": "Modello: {model}",
         "updateFailedTitle": "Impossibile aggiornare le impostazioni dei modelli"
+      },
+      "emotes": {
+        "report": "Segnala emote",
+        "reportFailed": "Impossibile segnalare l'emote.",
+        "reported": "{name} segnalata"
       }
     }
   },
@@ -55,21 +60,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Utilizzo",
         "oneTimeNote": "Una tantum, non si rinnova",
+        "rolling": "Limite di {hours} ore",
+        "weekly": "Limite settimanale",
         "resets": "Si azzera: {date}",
+        "startsNext": "Inizia al tuo prossimo utilizzo",
         "credit": "Credito extra",
         "outTitle": "Per ora hai esaurito l'utilizzo",
-        "outBody": "Il tuo budget si azzera: {date}. Aggiungi credito o passa a un piano superiore per continuare subito.",
+        "outBody": "Si azzera {date}. Aggiungi credito o passa a un piano superiore per continuare subito.",
         "outBodyNoDate": "Aggiungi credito o passa a un piano superiore per continuare subito.",
         "freeOutTitle": "Hai usato il tuo utilizzo gratuito",
         "freeOutBody": "Scegli un piano o aggiungi credito per continuare.",
         "creditTitle": "In uso il credito extra",
         "creditBody": "Il limite del tuo piano è esaurito fino a {date}. Il credito copre ciò che fa Stella fino ad allora.",
         "upgradeTo": "Passa a {plan}",
-        "percentUsed": "{percent} usato"
+        "percentUsed": "{percent} usato",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Hai usato il {percent} del limite di {hours} ore, quindi le nuove chat usano il modello più leggero fino a {date}.",
+          "weekly": "Hai usato il {percent} del limite settimanale, quindi le nuove chat usano il modello più leggero fino a {date}.",
+          "monthly": "Hai usato il {percent} della quota di questo mese, quindi le nuove chat usano il modello più leggero fino a {date}."
+        },
+        "outLimit": {
+          "rolling": "Hai usato tutto il limite di {hours} ore",
+          "weekly": "Hai usato tutto il limite settimanale",
+          "monthly": "Hai usato tutta la quota di questo mese"
+        }
       },
       "plan": {
-        "lede": "Lo stesso Stella in ogni piano. I piani più grandi danno più utilizzo.",
         "heading": "Scegli il tuo piano",
         "recommended": "Consigliato",
         "currentPlan": "Piano attuale",
@@ -79,9 +98,16 @@
         "noCard": "Nessuna carta richiesta"
       },
       "includes": {
-        "media": "Immagini, video, musica e 3D",
         "voice": "Dettatura e lettura ad alta voce",
-        "byok": "Usa i tuoi modelli e le tue chiavi"
+        "byok": "Usa i tuoi modelli e le tue chiavi",
+        "models": "Modelli di Stella inclusi",
+        "liveVoice": "Voce dal vivo inclusa",
+        "mediaIncluded": "Immagini, video, musica e 3D inclusi",
+        "cloud": "Cloud incluso, così le attività continuano a computer spento",
+        "proUsage": "2,5 volte l'utilizzo di Plus",
+        "maxUsage": "5 volte l'utilizzo di Plus",
+        "manyTasks": "Esegui molte attività insieme",
+        "pooled": "Un solo budget per tutto, in qualsiasi combinazione. Pro e Max moltiplicano l'intero budget."
       },
       "mobile": {
         "usageRow": "Questo mese",
@@ -110,6 +136,10 @@
       "sheetTitle": "Aggiungi alla chat",
       "tooManyBody": "Puoi allegare fino a {count} file alla volta.",
       "tooManyTitle": "Troppi file"
+    },
+    "heldSend": {
+      "title": "Accedi per continuare gratis",
+      "description": "Non serve nessun abbonamento IA. Il tuo messaggio parte appena accedi."
     },
     "turnHold": {
       "signIn": "In attesa che tu acceda a {provider} su {computer}",
@@ -671,6 +701,11 @@
       "connectButton": "Collega",
       "connectOwn": "Collega il tuo server",
       "connectOwnHint": "Usi Stella sul tuo account Cloudflare? Abbina questo telefono.",
+      "entry": "Self-hosting",
+      "pairTitle": "Abbina al computer (P2P)",
+      "pairBody": "Collegati direttamente a Stella sul tuo computer tramite la tua rete o un collegamento diretto. Nessun account cloud.",
+      "serverTitle": "Server self-hosted",
+      "serverBody": "Collegati al tuo server Stella con il suo codice o link di abbinamento.",
       "connecting": "Collegamento…",
       "errorAttempts": "Troppi tentativi con questo codice. Creane uno nuovo sul tuo server.",
       "errorExpired": "Questo codice di abbinamento è scaduto o è già stato usato. Creane uno nuovo sul tuo server.",
@@ -780,31 +815,6 @@
       "useBackgroundColorLabel": "Usa il colore di sfondo {name}",
       "useBackgroundLabel": "Usa lo sfondo {name}",
       "useThemeLabel": "Usa il tema {name}",
-      "userAsk": {
-        "ceiling": "Fino a dove può arrivare",
-        "ceilingSub": "Il livello massimo che una domanda può raggiungere.",
-        "level": {
-          "alert": "Allerta",
-          "breakthrough": "Interrompi",
-          "chat": "Chat",
-          "notify": "Notifica"
-        },
-        "quietCeiling": "Limite nelle ore di silenzio",
-        "quietEnd": "Fine",
-        "quietHours": "Ore di silenzio",
-        "quietHoursSub": "Dalle {start} alle {end}",
-        "quietStart": "Inizio",
-        "rateLimit": "Interruzioni",
-        "rateLimitSub": "Al massimo queste domande all'ora.",
-        "rateLimitValue": "{count}/ora",
-        "saveFailed": "Impossibile salvare. Riprova.",
-        "section": "Quando Stella ha bisogno di te",
-        "sound": "Suono",
-        "soundSub": "Riproduci un suono all'arrivo di una domanda.",
-        "stepDown": "Riduci {label}",
-        "stepUp": "Aumenta {label}",
-        "unavailable": "Queste impostazioni non sono ancora disponibili."
-      },
       "voiceSection": "Voce"
     },
     "sidebar": {
@@ -914,7 +924,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Dati di utilizzo e affidabilità. Mai i tuoi messaggi o file.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -981,12 +991,18 @@
       "description": "Usa i ricordi salvati nelle risposte. Disattivarlo non li elimina.",
       "title": "Memoria"
     },
+    "askNotifications": {
+      "title": "Avvisami quando Stella ha bisogno di me"
+    },
     "reasoningEffort": {
       "high": "Alto",
       "low": "Basso",
       "max": "Massimo",
       "medium": "Medio",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "Piani IA"
     },
     "voiceAgent": {
       "description": "Mostra i controlli di voce e chiamata. La dettatura funziona comunque.",
@@ -997,6 +1013,10 @@
     },
     "secureValues": {
       "added": "Aggiunto il {added}"
+    },
+    "emotes": {
+      "description": "Stella usa emote animate al posto delle emoji, nei messaggi e nelle reazioni. Emote da 7TV e BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1108,6 +1128,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Follow-up degli agenti",
     "waiting": "In attesa del tuo computer",
     "edit": {
       "title": "Modifica"
@@ -1242,6 +1263,9 @@
         "showLess": "Mostra meno"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Copia link"
   },
   "email": {
     "title": "Email",
@@ -1448,7 +1472,9 @@
       "shortMismatchNew": "Il codice non corrisponde. Controllalo e riprova con un nuovo codice dal computer.",
       "shortMismatch": "Il codice non corrisponde. Controllalo e riprova.",
       "linkNotRunning": "Il collegamento tra dispositivi non è attivo.",
-      "pairingUnfinished": "L’abbinamento non è stato completato."
+      "pairingUnfinished": "L’abbinamento non è stato completato.",
+      "saveFailed": "Impossibile salvarlo su questo dispositivo. Riprova.",
+      "readFailed": "Impossibile leggere gli abbinamenti di questo dispositivo. Riprova."
     }
   }
 }

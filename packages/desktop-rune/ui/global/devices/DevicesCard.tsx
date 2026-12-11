@@ -1,13 +1,14 @@
 import { SettingsCard, SettingsCardHeader, SettingsRow } from "../../settings/parts";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Monitor, MoreHorizontal, Plus, Press, Smartphone, Switch, T, tx } from "../../kit/compat";
-import { DropdownMenu, MenuItem } from "../../kit";
+import { Button, DropdownMenu, IconButton, Icons, MenuItem, Dialog, DialogDescription, DialogHeader, DialogTitle, Icon, Switch } from "../../kit";
 import { useSelfHost } from "../self-host/self-host.styles";
 import { useSettings } from "../../settings/settings.styles";
 import { SettingsCardTitle } from "../../settings/settings-card-targets";
 import { useState } from "react";
 import { useNavigate } from "../../app/route-store";
 import type { P2pComputer, P2pDevice } from "@stella/contracts/p2p";
-import { useLocale, useT } from "@/shared/i18n";
+import { getCachedRelativeTimeFormat } from "@/app/usage/format";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
+import { localizeP2pError } from "@stella/contracts/p2p-errors";
 import { settingsDialog } from "@/shell/settings-dialog-store";
 import { useChatStorageMode } from "@/features/chat/services/chat-storage-preference";
 import { EnterCodeDialog } from "./EnterCodeDialog";
@@ -20,9 +21,11 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["minute", 60_000],
 ];
 
+const RELATIVE_TIME_OPTS: Intl.RelativeTimeFormatOptions = { numeric: "auto" };
+
 const ago = (at: number, locale: string) => {
   const elapsed = Date.now() - at;
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const format = getCachedRelativeTimeFormat(locale, "devices:ago", RELATIVE_TIME_OPTS);
   for (const [unit, ms] of UNITS) if (elapsed >= ms) return format.format(-Math.floor(elapsed / ms), unit);
   return format.format(0, "minute");
 };
@@ -34,6 +37,7 @@ export function DevicesCard() {
   const s = useSelfHost();
   const sSettings = useSettings();
   const t = useT();
+  const tPlural = useTPlural();
   const locale = useLocale();
   const navigate = useNavigate();
   const storage = useChatStorageMode();
@@ -43,6 +47,8 @@ export function DevicesCard() {
   const [menu, setMenu] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Why the last unpair or forget didn't happen: the row stays, and so does the dialog. */
+  const [failure, setFailure] = useState<string | null>(null);
 
   if (!p2p()) return null;
 
@@ -78,16 +84,25 @@ export function DevicesCard() {
     }
   };
 
+  const ask = (next: Pending | null) => {
+    setFailure(null);
+    setPending(next);
+  };
+
+  // Closes only once it's done for good (saved on this computer); a failure stays on screen.
   const confirm = async () => {
     if (!pending) return;
     const api = p2p()!;
     setBusy(true);
+    setFailure(null);
     try {
       if (pending.kind === "unpair") await api.revokeDevice(pending.device.id);
       else await api.forgetComputer(pending.computer.id);
+      setPending(null);
+    } catch (error) {
+      setFailure(localizeP2pError(error, { t, tPlural }));
     } finally {
       setBusy(false);
-      setPending(null);
     }
   };
 
@@ -97,11 +112,7 @@ export function DevicesCard() {
       open={menu === id}
       onOpenChange={(open) => setMenu(open ? id : null)}
       align="end"
-      trigger={(trigger) => (
-        <Press id={trigger.id} {...s.serverListRemove} label={t("devices.more", { name })} title={t("devices.more", { name })} onPress={trigger.toggle}>
-          <MoreHorizontal size={16} color={s.serverListRemove.color} />
-        </Press>
-      )}
+      trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.MoreHorizontal} size="sm" label={t("devices.more", { name })} expanded={trigger.open} onPress={trigger.toggle} />}
     >
       <MenuItem onSelect={item.onSelect}>{item.label}</MenuItem>
     </DropdownMenu>
@@ -111,64 +122,59 @@ export function DevicesCard() {
     <SettingsCard>
       <SettingsCardHeader>
         <SettingsCardTitle titleKey="devices.title" />
-        <Button variant="ghost" className="pill-btn" onClick={() => setDialog("pair")}>
-          {t("selfHost.device.title")}
-        </Button>
+        <Button size="sm" onPress={() => setDialog("pair")}>{t("selfHost.device.title")}</Button>
       </SettingsCardHeader>
       <col role="list">
         {devices.map((device) => {
-          const Icon = isPhone(device.platform) ? Smartphone : Monitor;
+          const deviceIcon = isPhone(device.platform) ? Icons.stella.Smartphone : Icons.stella.Monitor;
           return (
             <row {...s.serverListRow} key={device.id} role="listitem">
               <row {...s.serverListMain} {...s.serverListMainDisabled}>
-                <Icon size={18} {...s.serverListIcon} />
+                <Icon icon={deviceIcon} size={18} color={s.serverListIcon.color} />
                 <col {...s.serverListCopy}>
-                  <T {...s.serverListName}>{device.name}</T>
-                  <T {...s.serverListHost}>{deviceStatus(device)}</T>
+                  <text {...s.serverListName}>{device.name}</text>
+                  <text {...s.serverListHost}>{deviceStatus(device)}</text>
                 </col>
               </row>
-              {more(device.id, device.name, { label: t("devices.unpair"), onSelect: () => setPending({ kind: "unpair", device }) })}
+              {more(device.id, device.name, { label: t("devices.unpair"), onSelect: () => ask({ kind: "unpair", device }) })}
             </row>
           );
         })}
         {computers.map((computer) => {
-          const Icon = isPhone(computer.platform) ? Smartphone : Monitor;
+          const deviceIcon = isPhone(computer.platform) ? Icons.stella.Smartphone : Icons.stella.Monitor;
           const canOpen = storage === "local" && computer.link.state !== "revoked" && computer.link.state !== "not_paired";
           return (
             <row {...s.serverListRow} key={computer.id} role="listitem">
-              <Press {...s.serverListMain} disabled={!canOpen} onPress={() => void openComputer(computer)} {...(canOpen ? null : s.serverListMainDisabled)}>
-                <Icon size={18} {...s.serverListIcon} />
+              <row role="button" focusable={canOpen} {...s.serverListMain} disabled={!canOpen} onPress={canOpen ? () => void openComputer(computer) : undefined} {...(canOpen ? null : s.serverListMainDisabled)}>
+                <Icon icon={deviceIcon} size={18} color={s.serverListIcon.color} />
                 <col {...s.serverListCopy}>
-                  <T {...tx(s.serverListMain)} {...s.serverListName} {...(canOpen ? s.serverListNameHover : null)}>
+                  <text {...s.serverListName} {...(canOpen ? s.serverListNameHover : null)}>
                     {t("devices.computerChat", { name: computer.name })}
-                  </T>
-                  <T {...tx(s.serverListMain)} {...s.serverListHost}>{computerStatus(computer)}</T>
+                  </text>
+                  <text {...s.serverListHost}>{computerStatus(computer)}</text>
                 </col>
-              </Press>
-              {more(computer.id, computer.name, { label: t("devices.forget"), onSelect: () => setPending({ kind: "forget", computer }) })}
+              </row>
+              {more(computer.id, computer.name, { label: t("devices.forget"), onSelect: () => ask({ kind: "forget", computer }) })}
             </row>
           );
         })}
-        <row {...s.serverListRow} role="listitem">
-          <Press {...s.serverListMain} {...s.serverListMainAdd} onPress={() => setDialog("enter")}>
-            <Plus size={18} {...s.serverListIcon} {...s.serverListMainAdd_serverListIcon} color={s.serverListMainAdd_serverListIcon.color} />
-            <T {...tx(s.serverListMain)} {...s.serverListName} {...s.serverListMainAdd_serverListName} {...s.serverListNameHover}>
-              {t("devices.enter.title")}
-            </T>
-          </Press>
+        <row pt={6} pb={16} role="listitem">
+          <Button id="devices-use-another" size="sm" icon={Icons.stella.Plus} onPress={() => setDialog("enter")}>
+            {t("devices.enter.title")}
+          </Button>
         </row>
       </col>
       <SettingsRow>
         <col {...sSettings.settingsRowInfo}>
-          <T w="full" {...sSettings.settingsRowLabel}>
+          <text w="full" {...sSettings.settingsRowLabel}>
             {t("devices.local.label")}
-          </T>
-          <T w="full" {...sSettings.settingsRowSublabel}>
+          </text>
+          <text w="full" {...sSettings.settingsRowSublabel}>
             {t("devices.local.description")}
-          </T>
+          </text>
         </col>
         <row {...sSettings.settingsRowControl}>
-          <Switch checked={localNetwork} onCheckedChange={(on: boolean) => void p2p()!.setLocalNetwork(on)} aria-label={t("devices.local.label")} hideLabel />
+          <Switch id="devices-local-network" checked={localNetwork} onCheckedChange={(on: boolean) => void p2p()!.setLocalNetwork(on)} label={t("devices.local.label")} hideLabel />
         </row>
       </SettingsRow>
 
@@ -183,11 +189,10 @@ export function DevicesCard() {
         />
       ) : null}
 
-      <Dialog open={pending !== null} onOpenChange={(open) => {
-          if (!open && !busy) setPending(null);
-        }}>
-        <DialogContent fit {...sSettings.settingsConfirmDialog}>
-          <DialogHeader {...sSettings.settingsConfirmDialog_dialogHeader}>
+      <Dialog id="devices-card" open={pending !== null} onOpenChange={(open) => {
+          if (!open && !busy) ask(null);
+        }} fit>
+          <DialogHeader>
             <DialogTitle>
               {pending?.kind === "unpair"
                 ? t("devices.unpairTitle", { name: pending.device.name })
@@ -197,15 +202,15 @@ export function DevicesCard() {
             </DialogTitle>
           </DialogHeader>
           <DialogDescription>{pending?.kind === "unpair" ? t("devices.unpairBody") : t("devices.forgetBody")}</DialogDescription>
+          {failure ? (
+            <text w="full" px={24} mt={12} {...s.selfHostDialogError} role="alert">
+              {failure}
+            </text>
+          ) : null}
           <row {...sSettings.settingsConfirmActions}>
-            <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" onClick={() => setPending(null)} disabled={busy}>
-              {t("common.cancel")}
-            </Button>
-            <Button variant="primary" size="large" data-tone="destructive" className="pill-btn pill-btn--danger pill-btn--lg" onClick={() => void confirm()} disabled={busy}>
-              {pending?.kind === "unpair" ? t("devices.unpair") : t("devices.forget")}
-            </Button>
+            <Button size="lg" onPress={() => ask(null)} disabled={busy}>{t("common.cancel")}</Button>
+            <Button variant="destructive" size="lg" onPress={() => void confirm()} disabled={busy}>{pending?.kind === "unpair" ? t("devices.unpair") : t("devices.forget")}</Button>
           </row>
-        </DialogContent>
       </Dialog>
     </SettingsCard>
   );

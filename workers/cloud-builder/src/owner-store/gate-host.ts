@@ -33,6 +33,7 @@ import { RpcError } from "./errors.js";
 import { DispatchError, type AgentTurnDispatch, type OwnerHost } from "./registry.js";
 import { startScheduledTurn } from "./scheduled-turn.js";
 import { AGENT_REPORT_TARGET_PATH, parseAgentReportTarget } from "../agent-report-target.js";
+import { CONVERSATION_BACKGROUND_TURNS_PATH } from "../conversation-background-turns.js";
 
 export const DEVICE_AGENT_DISPATCH_PREFIX = "agent-thread:";
 
@@ -166,6 +167,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
       threadId: input.threadId,
       messageId: input.messageId.slice(0, 256),
       text: input.text,
+      ...(input.expected ? { expected: input.expected } : {}),
     });
     if (!steered.accepted && steered.reason === "busy") {
       throw new RpcError(
@@ -174,7 +176,9 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
         { retryable: true, reason: "thread_busy" },
       );
     }
-    return steered.accepted;
+    return steered.accepted
+      ? { attemptGeneration: steered.attemptGeneration, awaitsAdmission: steered.via === "container" }
+      : null;
   },
 
   async controlHarnessAgent(input) {
@@ -291,6 +295,32 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
       `The conversation did not take the note (${response.status}${typeof body?.code === "string" ? ` ${body.code}` : ""}).`,
       { retryable: true },
     );
+  },
+
+  async conversationBackgroundTurns(input) {
+    const response = await deps.env.ORCHESTRATOR_SESSIONS.getByName(input.conversationId).fetch(
+      `${ORCHESTRATOR_INTERNAL_ORIGIN}${CONVERSATION_BACKGROUND_TURNS_PATH}`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          [HEADER_OWNER]: deps.ownerId(),
+          [HEADER_TURN_AUTH_KIND]: "service",
+          [HEADER_CONVERSATION_ID]: input.conversationId,
+          [TURN_OWNER_GENERATION_HEADER]: input.ownerGeneration,
+        },
+        body: JSON.stringify({ since: input.since, until: input.until }),
+      },
+    );
+    if (response.status === 404 || response.status === 410) {
+      await response.body?.cancel().catch(() => undefined);
+      return { background: 0, posted: 0 };
+    }
+    const body = (await response.json().catch(() => null)) as { background?: unknown; posted?: unknown } | null;
+    if (!response.ok || typeof body?.background !== "number" || typeof body.posted !== "number") {
+      throw new RpcError("UNAVAILABLE", `The conversation did not say what it held (${response.status}).`, { retryable: true });
+    }
+    return { background: body.background, posted: body.posted };
   },
 
   async startAgentMessageTurn(input) {

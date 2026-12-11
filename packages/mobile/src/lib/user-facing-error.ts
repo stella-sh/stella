@@ -1,3 +1,4 @@
+import { stripStellaUsageLimitMark } from "@stella/contracts/stella-usage-limit";
 import { isRawJsonParseErrorMessage } from "./raw-json-error";
 
 export function userFacingError(error: unknown): string {
@@ -8,7 +9,7 @@ export function userFacingError(error: unknown): string {
 }
 
 function mapMessage(raw: string): string {
-  const t = raw.trim();
+  const t = stripStellaUsageLimitMark(raw);
   if (!t) {
     return "Something went wrong. Please try again.";
   }

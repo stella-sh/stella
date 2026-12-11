@@ -80,7 +80,7 @@ const CODE_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 const cloudCodeToolDescription = (browser: boolean): string =>
-  `Run JavaScript with top-level await in Stella's cloud code runtime — a fresh isolated sandbox per call. Call the immutable globals directly: connect, history, tools${browser ? ", and browser" : ""}. End with an expression to return its value; console.log lines come back in a [console] section. Bindings do not persist between calls and there is no cell_id, codeRuntime, or sky${browser ? "" : ", or browser"} in this session, so do the whole computation in one call and return a structured-cloneable value. The sandbox has no network and no secrets of its own; reach the outside world only through tools${browser ? ", connect, and browser" : " and connect"}. ${browser ? `${CLOUD_CODE_BROWSER_SENTENCE} ` : ""}tools exposes allowed Stella tools. Use tools.$list() for exact names/access expressions; non-identifier names require bracket notation such as tools[\"mcp.server/tool\"](...). Use tools.$search({ query: \"<capability>\" }) for ranked signatures, and tools.$describe(name) for a complete unfamiliar schema. Use Promise.all for independent calls. Nested tools retain permissions, cancellation, and route artifacts, and a failing nested call rejects with the tool's own error so you can catch it; tools requiring explicit approval are unavailable inside code and must be called directly. Every action of a connected service is a tool here too, named <service>_<action> (tools.gmail_send_email) and found with tools.$search; connect manages the connections themselves (connect.documentation()). ` +
+  `Run JavaScript with top-level await in Stella's cloud code runtime — a fresh isolated sandbox per call. Call the immutable globals directly: connect, history, tools${browser ? ", and browser" : ""}. End with an expression to return its value; console.log lines come back in a [console] section. Bindings do not persist between calls and there is no cell_id, codeRuntime, or sky${browser ? "" : ", or browser"} in this session, so do the whole computation in one call and return a structured-cloneable value. The sandbox has no network and no secrets of its own; reach the outside world only through tools${browser ? ", connect, and browser" : " and connect"}. ${browser ? `${CLOUD_CODE_BROWSER_SENTENCE} ` : ""}tools exposes allowed Stella tools. tools.$list() returns every exact name (ALL_TOOLS holds each with its access expression); non-identifier names require bracket notation such as tools[\"mcp.server/tool\"](...). A wrong name fails with the closest real ones. Use tools.$search({ query: \"<capability>\" }) for ranked signatures, and tools.$describe(name) for a complete unfamiliar schema. Use Promise.all for independent calls. Nested tools retain permissions, cancellation, and route artifacts, and a failing nested call rejects with the tool's own error so you can catch it; tools requiring explicit approval are unavailable inside code and must be called directly. Every action of a connected service is a tool here too, named <service>_<action> (tools.gmail_send_email) and found with tools.$search; connect manages the connections themselves (connect.documentation()). ` +
   `${CODE_TOOL_HISTORY_SENTENCE} ` +
   `One execution may make at most ${CLOUD_CODE_MAX_TOOL_CALLS} nested tool calls, with at most ${CLOUD_CODE_MAX_CONCURRENT_TOOL_CALLS} running concurrently, and runs for at most ${Math.round(CLOUD_CODE_MAX_TIMEOUT_MS / 1000)} seconds.`;
 
@@ -226,11 +226,16 @@ const nestedValueForCode = (
   result: AgentToolResult<unknown>,
 ): unknown => {
   if (result.isError) {
+    // Its text is the error; a picture with it (what a broken view showed) rides with the code call's
+    // result like any other.
     throw new CloudCodeNestedToolError(
-      textOfContent(result.content) ?? `Nested tool "${rawName}" failed.`,
+      textOfContent(result.content.filter((block) => block.type === "text")) ?? `Nested tool "${rawName}" failed.`,
     );
   }
-  const text = textOfContent(result.content);
+  // Pictures a tool returned ride with the code call's result as images (definitionForAgentTool lifts
+  // them), so the value the code sees is the tool's text alone.
+  const pictured = result.content.some((block) => block.type === "image");
+  const text = textOfContent(pictured ? result.content.filter((block) => block.type === "text") : result.content);
   const value = cloneBoundedJsonValue(
     text === null ? { content: result.content } : structuredText(text),
     NESTED_RESULT_LIMITS,
@@ -267,8 +272,11 @@ const loadTypeBoxValue = (): Promise<TypeBoxValueModule> =>
     (module) => module.Value,
   ));
 
-/** What one `code` execution lifts out of its nested calls for the chat: map cards and chat-shown calls. */
-type LiftedArtifacts = { maps: MapRouteArtifact[]; shownCalls: CodeShownCall[] };
+/**
+ * What one `code` execution lifts out of its nested calls: map cards and chat-shown calls for the chat,
+ * and pictures a nested tool returned (the view tool's first screen) for the model.
+ */
+type LiftedArtifacts = { maps: MapRouteArtifact[]; shownCalls: CodeShownCall[]; pictures: { data: string; mimeType: string }[] };
 
 const definitionForAgentTool = (
   tool: CloudCodeSourceAgentTool,
@@ -301,6 +309,9 @@ const definitionForAgentTool = (
     const sink = lifted.get(context.executionId);
     if (sink) {
       collectLiftedMaps(result.details, sink.maps);
+      for (const block of result.content) {
+        if (block.type === "image" && sink.pictures.length < MAX_LIFTED_SCREENSHOTS) sink.pictures.push({ data: block.data, mimeType: block.mimeType });
+      }
       if (CHAT_SHOWN_TOOLS.has(tool.name)) {
         const shown = shownCallParts(tool.name, asRecord(input), result.details);
         sink.shownCalls.push({
@@ -596,13 +607,15 @@ export const createCloudCodeAgentTool = async (
       const executionId = `code:${await sha256Hex(
         `${options.executionScope}\0${toolCallId}`,
       )}`;
-      const sink: LiftedArtifacts = { maps: [], shownCalls: [] };
+      const sink: LiftedArtifacts = { maps: [], shownCalls: [], pictures: [] };
       lifted.set(executionId, sink);
       const screenshots: LiftedScreenshot[] = [];
       liftedScreenshots.set(executionId, screenshots);
-      const connectorTools = connect
-        ? await connect.tools(reservedNames).catch(() => [])
-        : [];
+      // Each call is a fresh sandbox, so code that never names tools can't reach a connected service's tools.
+      const connectorTools =
+        connect && /\btools\b|\bALL_TOOLS\b/u.test(args.code)
+          ? await connect.tools(reservedNames).catch(() => [])
+          : [];
       const liveCatalog = [
         ...catalog.filter((entry) => !withheld.has(entry.name)),
         ...connectorTools,
@@ -646,7 +659,7 @@ export const createCloudCodeAgentTool = async (
       return {
         content: [
           { type: "text", text },
-          ...screenshots.map((image) => ({
+          ...[...screenshots, ...sink.pictures].map((image) => ({
             type: "image" as const,
             data: image.data,
             mimeType: image.mimeType,

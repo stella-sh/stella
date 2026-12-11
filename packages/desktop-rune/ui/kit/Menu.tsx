@@ -1,7 +1,13 @@
-import { createContext, isValidElement, useContext, useState, type ReactNode } from "react";
+import { Surface } from "../looks/seams";
+import { createContext, isValidElement, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { DismissLayer } from "./dismiss-layer";
-import { derive, font, fontSize, layer, look, mix, radius, type Tokens, useTokens } from "../theme";
+import { OverlayFloor, useOverlayRaise } from "./overlay-floor";
+import { MenuSwitchTargets, useMenuAnchor, useMenuTriggerPress } from "./menu-switch";
+import { AppModeScope, derive, font, fontSize, layer, look, mix, type Tokens, useTokens } from "../theme";
+import { MENU_GLASS_RADIUS, menuGlass, POPOVER_GLASS_RADIUS } from "./menu-glass";
 import { Icon, Icons, type IconData } from "./icons";
+import { DISABLED_OPACITY } from "./Button";
+import { FIELD_RADIUS, fieldFocusRing, fieldLook } from "./TextField";
 
 type Side = "top" | "bottom" | "left" | "right";
 type Align = "start" | "center" | "end";
@@ -13,15 +19,21 @@ const MenuClose = createContext<() => void>(() => {});
 /** Closes the menu the caller sits in (an item that opens a dialog, say). */
 export const useMenuClose = () => useContext(MenuClose);
 
-/** `--glass-bg` surface with desktop-ui's dropdown chrome (`[data-component="dropdown-menu-content"]`). */
-export function menuSurface(t: Tokens) {
-  return {
-    radius: radius.lg,
-    border: t.c.borderBase,
-    gradient: t.gradient.glass,
-    fill: t.c.glassTop,
-    shadows: t.shadow.overlay,
-  } as const;
+const MOTION_120 = { dur: 0.12 } as const;
+const POPOVER_MODAL = { clickOutside: true, livePages: true } as const;
+const MENU_LABEL_TEXT = look(fontSize["2xs"], 600, { em: 0.08 });
+const SELECT_LABEL_TEXT = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
+const SELECT_TEXT = { md: look(fontSize.base, 500, { lh: 1.45 }), sm: look(fontSize.base, 500, { lh: 1.45 }) } as const;
+const SELECT_H = { md: 32, sm: 28 } as const;
+const POPOVER_TITLE_TEXT = look(fontSize.base, 600, { lh: 1.3, em: -0.01 });
+
+/** desktop-ui's dropdown chrome (`[data-component="dropdown-menu-content"]`) as Liquid Glass (`menuGlass`). */
+export function menuSurface(t: Tokens, replace = false) {
+  return derive(t, replace ? "menu-surface:1" : "menu-surface:0", (t) => {
+    const g = menuGlass(t);
+    const fx = replace ? g.morphReplace : g.morph;
+    return { radius: MENU_GLASS_RADIUS, border: g.border, fx, fill: g.fill, shadows: g.shadows, enter: fx ? undefined : g.enter } as const;
+  });
 }
 
 /**
@@ -52,19 +64,31 @@ export type DropdownMenuProps = {
   anchorTo?: string;
   /** Web pages under it stay live (a page's own menu, opened over it) rather than shown as a still. */
   livePages?: boolean;
+  /** Unified replace-morph (`morphUnified: true`): standalone single button transforms in place into the menu. */
+  replace?: boolean;
+  /** The layer it draws at (a `layer` value) instead of `layer.menu`, or above the overlay it sits in. */
+  layer?: number;
   children: ReactNode;
 };
 
 /** desktop-ui's `DropdownMenu` (Radix): a trigger and an anchored, modal menu that closes on choice, Escape or outside click. Radix lays menu content left to right unless a DirectionProvider says otherwise, and desktop-ui has none. */
-export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages, children }: DropdownMenuProps) {
+export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom", align = "start", sideOffset = 4, minW = 180, maxW, maxH, matchTriggerWidth, returnFocus, anchorTo, livePages, replace, layer: base, children }: DropdownMenuProps) {
   const triggerId = `${id}-trigger`;
-  const close = () => onOpenChange(false);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const close = useCallback(() => onOpenChangeRef.current(false), []);
+  const openMenu = useCallback(() => onOpenChangeRef.current(true), []);
+  const toggle = useCallback(() => onOpenChangeRef.current(!openRef.current), []);
+  useMenuAnchor(triggerId);
+  useMenuTriggerPress(triggerId, openMenu);
   return (
     <>
-      {trigger({ id: triggerId, open, toggle: () => onOpenChange(!open) })}
+      {trigger({ id: triggerId, open, toggle })}
       {open ? (
         <MenuClose.Provider value={close}>
-          <MenuPanel id={id} triggerId={anchorTo ?? triggerId} side={side} align={align} sideOffset={sideOffset} minW={minW} maxW={maxW} maxH={maxH} matchTriggerWidth={matchTriggerWidth} returnFocus={returnFocus} livePages={livePages} close={close}>
+          <MenuPanel id={id} triggerId={anchorTo ?? triggerId} side={side} align={align} sideOffset={sideOffset} minW={minW} maxW={maxW} maxH={maxH} matchTriggerWidth={matchTriggerWidth} returnFocus={returnFocus} livePages={livePages} replace={replace} layer={base} close={close}>
             {children}
           </MenuPanel>
         </MenuClose.Provider>
@@ -73,16 +97,27 @@ export function DropdownMenu({ id, open, onOpenChange, trigger, side = "bottom",
   );
 }
 
-function MenuPanel({ id, triggerId, side, align, sideOffset, minW, maxW, maxH, matchTriggerWidth, returnFocus, livePages, close, children }: Omit<DropdownMenuProps, "open" | "onOpenChange" | "trigger"> & { triggerId: string; close: () => void }) {
+type MenuPanelProps = Omit<DropdownMenuProps, "open" | "onOpenChange" | "trigger"> & { triggerId: string; close: () => void };
+
+function MenuPanel(props: MenuPanelProps) {
+  return (
+    <AppModeScope>
+      <MenuPanelGlass {...props} />
+    </AppModeScope>
+  );
+}
+
+function MenuPanelGlass({ id, triggerId, side, align, sideOffset, minW, maxW, maxH, matchTriggerWidth, returnFocus, livePages, replace, layer: base = layer.menu, close, children }: MenuPanelProps) {
   const t = useTokens();
   const entry = useMenuEntryFocus();
+  const raise = useOverlayRaise(base);
   return (
-    <col
+    <Surface slot="menu" as="col"
       id={`${id}-content`}
       role="menu"
       dir="ltr"
       anchor={{ to: triggerId, side, align, gap: sideOffset, fit: matchTriggerWidth }}
-      raise={layer.menu}
+      raise={raise}
       modal={{ clickOutside: true, returnFocus, livePages }}
       onDismiss={close}
       focusGroup
@@ -90,12 +125,16 @@ function MenuPanel({ id, triggerId, side, align, sideOffset, minW, maxW, maxH, m
       minW={minW}
       maxW={maxW}
       maxH={maxH}
-      scrollY
       pad={6 + 1}
-      {...menuSurface(t)}
+      {...menuSurface(t, replace)}
     >
-      <DismissLayer.Provider value={close}>{children}</DismissLayer.Provider>
-    </col>
+      <MenuSwitchTargets self={triggerId} close={close} />
+      <col w="full" minH={0} shrink scrollY>
+        <OverlayFloor.Provider value={raise}>
+          <DismissLayer.Provider value={close}>{children}</DismissLayer.Provider>
+        </OverlayFloor.Provider>
+      </col>
+    </Surface>
   );
 }
 
@@ -112,37 +151,41 @@ function itemLook(t: Tokens, destructive: boolean): ItemLook {
       hiIcon: mix(c.textStrong, 25, c.destructive),
     };
   }
-  return { text: c.textBase, icon: c.textWeak, hi: c.menuHighlight, hiText: c.textStrong, hiIcon: c.textStrong };
+  return { text: c.textBase, icon: c.textMuted, hi: menuGlass(t).pill, hiText: c.textStrong, hiIcon: c.textStrong };
 }
+
+/** Concentric with the menu: its corner less the 7 pt padding. */
+const ITEM_RADIUS = MENU_GLASS_RADIUS - 7;
 
 const ITEM_TEXT = look(fontSize.base, 500, { lh: 1.3 });
 
-type ItemBase = { id?: string; disabled?: boolean; keepOpen?: boolean; trailing?: ReactNode; centered?: boolean; strong?: boolean; children: ReactNode };
+type ItemBase = { id?: string; label?: string; disabled?: boolean; keepOpen?: boolean; trailing?: ReactNode; centered?: boolean; strong?: boolean; children: ReactNode };
 
 const isLayoutNode = (node: ReactNode) => isValidElement(node) && typeof node.type === "string" && node.type !== "text";
 
-function ItemRow({ id, disabled, destructive = false, lead, trailing, role, checked, onSelect, keepOpen, centered, strong, children }: ItemBase & { destructive?: boolean; lead?: ReactNode; role: string; checked?: boolean; onSelect?: () => void }) {
+function ItemRow({ id, label, disabled, destructive = false, lead, trailing, role, checked, onSelect, keepOpen, centered, strong, children }: ItemBase & { destructive?: boolean; lead?: ReactNode; role: string; checked?: boolean; onSelect?: () => void }) {
   const t = useTokens();
   const close = useMenuClose();
   const l = derive(t, `menu-item:${destructive}`, (t) => itemLook(t, destructive));
   return (
-    <row
+    <Surface slot="menu.item" as="row" variant={destructive ? "destructive" : "default"}
       id={id}
       role={role}
+      label={label ?? (typeof children === "string" ? children : undefined)}
       checked={checked}
       disabled={disabled}
       focusable={!disabled}
       w="full"
       gap={10}
-      px={10}
+      px={12}
       py={8}
       align="center"
       justify={centered ? "center" : undefined}
-      radius={radius.sm}
+      radius={ITEM_RADIUS}
       hover={disabled ? undefined : l.hi}
       hoverColor={disabled ? undefined : l.hiText}
       opacity={disabled ? 0.55 : undefined}
-      motion={{ dur: 0.12 }}
+      motion={MOTION_120}
       onPress={
         disabled
           ? undefined
@@ -163,7 +206,7 @@ function ItemRow({ id, disabled, destructive = false, lead, trailing, role, chec
         </text>
       )}
       {trailing}
-    </row>
+    </Surface>
   );
 }
 
@@ -198,11 +241,12 @@ export function MenuCheckboxItem({ checked, onCheckedChange, ...rest }: ItemBase
 
 export function MenuRadioItem({ checked, onSelect, ...rest }: ItemBase & { checked: boolean; onSelect: () => void }) {
   const t = useTokens();
-  const lead = checked ? (
+  // The dot's place is kept on every row, so the labels line up whichever one is picked.
+  const lead = (
     <box w={16} h={16} center>
-      <box w={6} h={6} radius={3} fill={t.c.textBase} />
+      {checked ? <box w={6} h={6} radius={3} fill={t.c.textBase} /> : null}
     </box>
-  ) : undefined;
+  );
   return <ItemRow {...rest} role="menuitemradio" checked={checked} lead={lead} onSelect={onSelect} />;
 }
 
@@ -214,7 +258,7 @@ export function MenuSeparator() {
 export function MenuLabel({ children }: { children: ReactNode }) {
   const t = useTokens();
   return (
-    <text {...look(fontSize["2xs"], 600, { em: 0.08 })} textCase="upper" color={t.c.textWeaker} px={10} pt={6} pb={4}>
+    <text {...MENU_LABEL_TEXT} textCase="upper" color={t.c.textWeaker} px={10} pt={6} pb={4}>
       {children}
     </text>
   );
@@ -227,12 +271,15 @@ export type SelectProps<T extends string = string> = {
   value: T;
   onValueChange?: (value: T) => void;
   options: ReadonlyArray<SelectOption<T>>;
+  /** Leave out to let the select keep its own open state; pass it (with `onOpenChange`) to control it. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
   placeholder?: string;
   label?: string;
   hideLabel?: boolean;
+  /** 32 tall (`md`, default) or 28 (`sm`, in Settings rows and toolbars). */
+  size?: "sm" | "md";
   w?: number | "full" | "fit";
   minW?: number;
   maxW?: number;
@@ -241,24 +288,34 @@ export type SelectProps<T extends string = string> = {
   trigger?: { h?: number; fill?: string; px?: number; pl?: number; pr?: number; hover?: string; color?: string; hoverColor?: string; border?: string; size?: number; weight?: number; tracking?: number };
 };
 
-/** desktop-ui's `Select`: a 32pt field-like trigger with a chevron, opening a radio menu at least as wide as itself. */
-export function Select<T extends string = string>({ id, value, onValueChange, options, open = false, onOpenChange, disabled = false, placeholder, label, hideLabel, w = "full", minW, maxW, radius: triggerRadius = radius.md, trigger: triggerStyle }: SelectProps<T>) {
+/** Stella's one select: boxed like a text field (10 corner, 32 tall or 28 at `sm`), the chevron at the right, opening a radio menu at least as wide as itself. */
+export function Select<T extends string = string>({ id, value, onValueChange, options, open: openProp, onOpenChange, disabled = false, placeholder, label, hideLabel, size = "md", w = "full", minW, maxW, radius: triggerRadius = FIELD_RADIUS, trigger: triggerStyle }: SelectProps<T>) {
   const t = useTokens();
   const c = t.c;
-  const sel = derive(t, "select", (t) => ({ hover: mix(t.c.foreground, 7, t.c.background), open: mix(t.c.foreground, 9, t.c.background) }));
+  const f = fieldLook(t);
+  const sel = derive(t, "select", (t) => ({
+    hover: mix(t.c.foreground, 4, t.c.background),
+    focusRing: fieldFocusRing(t),
+  }));
+  // Uncontrolled unless the caller passes `open`: then it owns the state and hears every change.
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    if (openProp === undefined) setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const selected = options.find((o) => o.value === value);
-  const text = look(fontSize.sm, font.emphasisWeight, { lh: 1.5 });
   return (
     <col w={w} minW={minW} maxW={maxW} gap={4}>
       {label && !hideLabel ? (
-        <text {...text} color={c.mutedForeground}>
+        <text {...SELECT_LABEL_TEXT} color={c.mutedForeground}>
           {label}
         </text>
       ) : null}
       <DropdownMenu
         id={id}
         open={open && !disabled}
-        onOpenChange={(next) => onOpenChange?.(next)}
+        onOpenChange={setOpen}
         matchTriggerWidth
         maxW={360}
         maxH={320}
@@ -270,30 +327,33 @@ export function Select<T extends string = string>({ id, value, onValueChange, op
             expanded={trig.open}
             disabled={disabled}
             focusable={!disabled}
-            focusRing={{ width: 2, offset: 2, color: c.ring }}
+            focusRing={sel.focusRing}
+            focusBorder={triggerStyle?.border ? undefined : f.focusEdge}
             w={w === "fit" ? "fit" : "full"}
             minW={w === "fit" ? minW : undefined}
             maxW={w === "fit" ? maxW : undefined}
-            h={triggerStyle?.h ?? 32}
-            px={triggerStyle?.px ?? 10 + 1}
+            h={triggerStyle?.h ?? SELECT_H[size]}
+            px={triggerStyle?.px ?? (size === "sm" ? 10 : 12)}
             pl={triggerStyle?.pl}
             pr={triggerStyle?.pr}
             gap={8}
             align="center"
             justify="between"
             radius={triggerRadius}
-            border={triggerStyle?.border ?? c.border}
-            fill={trig.open ? sel.open : (triggerStyle?.fill ?? c.background)}
+            border={triggerStyle?.border ?? (trig.open ? f.focusEdge : f.edge)}
+            shadows={trig.open && !triggerStyle?.border ? f.focusHalo : undefined}
+            hoverBorder={disabled || trig.open || triggerStyle?.border ? undefined : f.hoverEdge}
+            fill={triggerStyle?.fill ?? f.fill}
             hoverColor={disabled ? undefined : triggerStyle?.hoverColor}
             hover={disabled ? undefined : (triggerStyle?.hover ?? sel.hover)}
-            opacity={disabled ? 0.5 : undefined}
-            motion={{ dur: 0.12 }}
+            opacity={disabled ? DISABLED_OPACITY : undefined}
+            motion={MOTION_120}
             onPress={disabled ? undefined : trig.toggle}
           >
-            <text {...text} {...(triggerStyle?.size !== undefined ? { size: triggerStyle.size, lineHeight: Math.round(triggerStyle.size * 1.5) } : null)} {...(triggerStyle?.weight !== undefined ? { weight: triggerStyle.weight } : null)} {...(triggerStyle?.tracking !== undefined ? { tracking: triggerStyle.tracking } : null)} color={triggerStyle?.color ?? c.foreground} grow={1} shrink={w !== "fit"} truncate={w !== "fit"} nowrap>
+            <text {...SELECT_TEXT[size]} {...(triggerStyle?.size !== undefined ? { size: triggerStyle.size, lineHeight: Math.round(triggerStyle.size * 1.5) } : null)} {...(triggerStyle?.weight !== undefined ? { weight: triggerStyle.weight } : null)} {...(triggerStyle?.tracking !== undefined ? { tracking: triggerStyle.tracking } : null)} color={triggerStyle?.color ?? (selected ? c.textStrong : c.textWeaker)} grow={1} shrink={w !== "fit"} truncate={w !== "fit"} nowrap>
               {selected?.label ?? placeholder ?? ""}
             </text>
-            <Icon icon={Icons.stella.ChevronDown} size={14} color={c.mutedForeground} />
+            <Icon icon={Icons.stella.ChevronDown} size={14} color={c.textMuted} />
           </row>
         )}
       >
@@ -311,46 +371,98 @@ export type PopoverProps = {
   id: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  trigger: (t: MenuTrigger) => ReactNode;
+  /** Draws the control that opens it; leave it out with `anchorTo`. */
+  trigger?: (t: MenuTrigger) => ReactNode;
+  /** Hang the popover from an element that already exists (a menu row) instead of a trigger of its own. */
+  anchorTo?: string;
   side?: Side;
   align?: Align;
   sideOffset?: number;
   width?: number;
+  maxH?: number;
   padded?: boolean;
+  /** The panel's inner padding when neither default fits (overrides `padded`). */
+  pad?: number;
+  /** Accessible name of the panel. */
+  label?: string;
   children: ReactNode;
 };
 
 /** desktop-ui's `Popover`: an anchored overlay-surface panel (200–320pt, or `width`), `padded` = `Popover.Body`. */
-export function Popover({ id, open, onOpenChange, trigger, side = "bottom", align = "center", sideOffset = 4, width, padded = true, children }: PopoverProps) {
-  const t = useTokens();
-  const triggerId = `${id}-trigger`;
-  const close = () => onOpenChange(false);
+export function Popover({ id, open, onOpenChange, trigger, anchorTo, side = "bottom", align = "center", sideOffset = 4, width, maxH, padded = true, pad, label, children }: PopoverProps) {
+  const triggerId = anchorTo ?? `${id}-trigger`;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const openRef = useRef(open);
+  openRef.current = open;
+  const close = useCallback(() => onOpenChangeRef.current(false), []);
+  const openPopover = useCallback(() => onOpenChangeRef.current(true), []);
+  const toggle = useCallback(() => onOpenChangeRef.current(!openRef.current), []);
+  useMenuAnchor(triggerId);
+  // A popover hung from someone else's element (`anchorTo`, no trigger of its own) only takes its
+  // place from it: presses on that element stay with whoever draws it (a dropdown, a button).
+  useMenuTriggerPress(trigger ? triggerId : undefined, trigger ? openPopover : undefined);
   return (
     <>
-      {trigger({ id: triggerId, open, toggle: () => onOpenChange(!open) })}
+      {trigger?.({ id: triggerId, open, toggle })}
       {open ? (
         <MenuClose.Provider value={close}>
-          <col
-            id={`${id}-content`}
-            role="dialog"
-            anchor={{ to: triggerId, side, align, gap: sideOffset }}
-            raise={layer.popover}
-            modal={{ clickOutside: true, livePages: true }}
-            onDismiss={close}
-            w={width}
-            minW={width ?? 200}
-            maxW={width ?? 320}
-            radius={radius.lg}
-            border={t.c.borderBase}
-            fill={t.c.overlayTop}
-            gradient={t.gradient.overlay}
-            shadows={t.shadow.overlay}
-            pad={padded ? 12 + 1 : 1}
-          >
-            <DismissLayer.Provider value={close}>{children}</DismissLayer.Provider>
-          </col>
+          <AppModeScope>
+            <PopoverGlass id={id} triggerId={triggerId} ownTrigger={!!trigger} side={side} align={align} sideOffset={sideOffset} width={width} maxH={maxH} padded={padded} pad={pad} label={label} close={close}>
+              {children}
+            </PopoverGlass>
+          </AppModeScope>
         </MenuClose.Provider>
       ) : null}
     </>
+  );
+}
+
+function PopoverGlass({ id, triggerId, ownTrigger, side, align, sideOffset, width, maxH, padded, pad, label, close, children }: { id: string; triggerId: string; ownTrigger: boolean; side: Side; align: Align; sideOffset: number; width?: number; maxH?: number; padded: boolean; pad?: number; label?: string; close: () => void; children: ReactNode }) {
+  const g = menuGlass(useTokens());
+  const raise = useOverlayRaise(layer.popover);
+  return (
+    <Surface slot="popover" as="col"
+      id={`${id}-content`}
+      role="dialog"
+      label={label}
+      anchor={{ to: triggerId, side, align, gap: sideOffset }}
+      raise={raise}
+      modal={POPOVER_MODAL}
+      onDismiss={close}
+      w={width}
+      minW={width ?? 200}
+      maxW={width ?? 320}
+      maxH={maxH}
+      radius={POPOVER_GLASS_RADIUS}
+      border={g.border}
+      fx={g.morph}
+      fill={g.fill}
+      enter={g.morph ? undefined : g.enter}
+      shadows={g.shadows}
+      pad={pad ?? (padded ? 12 + 1 : 1)}
+    >
+      {/* Hung from another menu's trigger, a press on that trigger switches to its menu. */}
+      <MenuSwitchTargets self={ownTrigger ? triggerId : id} close={close} />
+      <OverlayFloor.Provider value={raise}>
+        <DismissLayer.Provider value={close}>{children}</DismissLayer.Provider>
+      </OverlayFloor.Provider>
+    </Surface>
+  );
+}
+
+/**
+ * Stella's one popover header: the title at the left (13/600) and at most one control at the right
+ * (an `IconButton` ghost sm, or a `Button` ghost sm).
+ */
+export function PopoverHeader({ id, title, trailing }: { id?: string; title: string; trailing?: ReactNode }) {
+  const t = useTokens();
+  return (
+    <row id={id} w="full" minH={28} gap={8} align="center" justify="between">
+      <text {...POPOVER_TITLE_TEXT} color={t.c.textStrong} role="heading" grow={1} shrink minW={0} truncate>
+        {title}
+      </text>
+      {trailing}
+    </row>
   );
 }

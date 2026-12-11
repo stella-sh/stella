@@ -2,7 +2,7 @@ import { savedAgeMs } from "@stella/contracts/server-clock";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { antigravityModelsOf } from "@stella/contracts/engine-model-catalog";
+import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 
 /**
@@ -129,6 +129,20 @@ export const isAntigravityAuthRequired = (error: unknown): boolean => {
   return Number(code) === AUTH_REQUIRED || /authentication required/iu.test(String(message ?? ""));
 };
 
+/**
+ * The Google account's own Gemini limit stopped the turn: its plan quota is used up and its AI credits can't cover
+ * more (HTTP 402 Payment Required), or Google refused for quota (RESOURCE_EXHAUSTED) after the CLI's own retries.
+ * Not a model's passing capacity shortage, which the CLI retries and reports differently.
+ */
+const ANTIGRAVITY_USAGE_LIMIT_TEXT =
+  /exhausted your quota|individual quota|quota (?:is )?(?:reached|exhausted|exceeded|used up)|credits balance|out of credits|prepaid balance|payment required|resource_exhausted|\(code 402\)|\bhttp 402\b|usage limit reached/iu;
+
+export const isAntigravityUsageLimit = (error: unknown): boolean => {
+  const { message, data } = (error ?? {}) as { message?: unknown; data?: unknown };
+  const detail = data === undefined ? "" : typeof data === "string" ? data : JSON.stringify(data);
+  return ANTIGRAVITY_USAGE_LIMIT_TEXT.test(`${String(message ?? "")} ${detail}`);
+};
+
 export const askAntigravityCli = async (
   executable: string,
   home: string,
@@ -194,7 +208,7 @@ const readModels = (home: string): ModelsRecord => {
   try {
     const parsed = JSON.parse(readFileSync(modelsFile(home), "utf8")) as Partial<ModelsRecord>;
     return {
-      models: antigravityModelsOf(parsed?.models),
+      models: antigravityReportedOf(parsed?.models),
       told: Array.isArray(parsed?.told) ? parsed.told.filter((id): id is string => typeof id === "string") : [],
     };
   } catch {
@@ -204,8 +218,9 @@ const readModels = (home: string): ModelsRecord => {
 
 export const knownAntigravityModels = (home: string): string[] => readModels(home).models;
 
+/** `agy`'s models with their thinking tiers (`gemini-4-neon-xhigh`), which say what each level runs at. */
 export const noteAntigravityModels = (home: string, reported: readonly string[]): void => {
-  const models = antigravityModelsOf(reported);
+  const models = antigravityReportedOf(reported);
   const last = readModels(home);
   if (models.length === 0 || models.join() === last.models.join()) return;
   writeJson(modelsFile(home), { ...last, models });

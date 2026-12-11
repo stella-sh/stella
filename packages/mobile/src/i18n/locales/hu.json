@@ -30,6 +30,11 @@
         "reasoningEffortLabel": "Gondolkodási erőfeszítés",
         "triggerLabel": "Modell: {model}",
         "updateFailedTitle": "Nem sikerült frissíteni a modellbeállításokat"
+      },
+      "emotes": {
+        "report": "Emote jelentése",
+        "reportFailed": "Nem sikerült jelenteni az emote-ot.",
+        "reported": "{name} jelentve"
       }
     }
   },
@@ -54,21 +59,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Használat",
         "oneTimeNote": "Egyszeri, nem újul meg",
+        "rolling": "{hours} órás korlát",
+        "weekly": "Heti korlát",
         "resets": "Megújul: {date}",
+        "startsNext": "A következő használattal indul",
         "credit": "Extra kredit",
         "outTitle": "Egyelőre elfogyott a kereted",
-        "outBody": "A kereted megújul: {date}. Adj hozzá kreditet vagy válts nagyobb csomagra, hogy most folytathasd.",
+        "outBody": "{date} nullázódik. Adj hozzá kreditet vagy válts nagyobb csomagra, hogy most folytathasd.",
         "outBodyNoDate": "Adj hozzá kreditet vagy válts nagyobb csomagra, hogy most folytathasd.",
         "freeOutTitle": "Elhasználtad az ingyenes keretet",
         "freeOutBody": "Válassz csomagot vagy adj hozzá kreditet a folytatáshoz.",
         "creditTitle": "Extra kreditből fut",
         "creditBody": "A csomagod korlátja {date}-ig elfogyott. Addig a kredit fedezi, amit a Stella csinál.",
         "upgradeTo": "Váltás erre: {plan}",
-        "percentUsed": "{percent} felhasználva"
+        "percentUsed": "{percent} felhasználva",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "A {hours} órás korlátod {percent}-át felhasználtad, ezért az új csevegések {date}-ig a könnyebb modellt használják.",
+          "weekly": "A heti korlátod {percent}-át felhasználtad, ezért az új csevegések {date}-ig a könnyebb modellt használják.",
+          "monthly": "Az e havi keret {percent}-át felhasználtad, ezért az új csevegések {date}-ig a könnyebb modellt használják."
+        },
+        "outLimit": {
+          "rolling": "Felhasználtad a teljes {hours} órás korlátodat",
+          "weekly": "Felhasználtad a teljes heti korlátodat",
+          "monthly": "Felhasználtad a teljes e havi keretet"
+        }
       },
       "plan": {
-        "lede": "Ugyanaz a Stella minden csomagban. A nagyobb csomagok több használatot adnak.",
         "heading": "Válassz csomagot",
         "recommended": "Ajánlott",
         "currentPlan": "Jelenlegi csomag",
@@ -78,9 +97,16 @@
         "noCard": "Nem kell kártya"
       },
       "includes": {
-        "media": "Kép, videó, zene és 3D",
         "voice": "Diktálás és felolvasás",
-        "byok": "Saját modellek és kulcsok"
+        "byok": "Saját modellek és kulcsok",
+        "models": "Stella modelljei benne vannak",
+        "liveVoice": "Élő hang benne van",
+        "mediaIncluded": "Kép, videó, zene és 3D benne van",
+        "cloud": "Felhő benne van, így a feladatok kikapcsolt géppel is futnak tovább",
+        "proUsage": "A Plus használatának 2,5-szöröse",
+        "maxUsage": "A Plus használatának 5-szöröse",
+        "manyTasks": "Sok feladat futtatása egyszerre",
+        "pooled": "Egy keret mindenre, bármilyen arányban. A Pro és a Max a teljes keretet sokszorozza."
       },
       "mobile": {
         "usageRow": "Ebben a hónapban",
@@ -109,6 +135,10 @@
       "sheetTitle": "Hozzáadás a csevegéshez",
       "tooManyBody": "Egyszerre legfeljebb {count} fájlt csatolhatsz.",
       "tooManyTitle": "Túl sok fájl"
+    },
+    "heldSend": {
+      "title": "Jelentkezz be, és folytasd ingyen",
+      "description": "Nincs szükség MI-előfizetésre. Az üzeneted elmegy, amint bejelentkeztél."
     },
     "turnHold": {
       "signIn": "Várakozás a(z) {provider}-bejelentkezésedre ezen: {computer}",
@@ -670,6 +700,11 @@
       "connectButton": "Csatlakozás",
       "connectOwn": "Saját szerver csatlakoztatása",
       "connectOwnHint": "A saját Cloudflare-fiókodon futtatod a Stellát? Párosítsd vele ezt a telefont.",
+      "entry": "Saját üzemeltetés",
+      "pairTitle": "Párosítás számítógéppel (P2P)",
+      "pairBody": "Csatlakozz közvetlenül a számítógépeden futó Stellához a hálózaton vagy közvetlen kapcsolaton át. Felhőfiók nélkül.",
+      "serverTitle": "Saját szerver",
+      "serverBody": "Csatlakozz a saját Stella-szerveredhez a párosítókódjával vagy linkjével.",
       "connecting": "Csatlakozás…",
       "errorAttempts": "Túl sok próbálkozás ezzel a kóddal. Készíts újat a szervereden.",
       "errorExpired": "Ez a párosítókód lejárt vagy már felhasználták. Készíts újat a szervereden.",
@@ -779,31 +814,6 @@
       "useBackgroundColorLabel": "Háttérszín használata: {name}",
       "useBackgroundLabel": "Háttér használata: {name}",
       "useThemeLabel": "Téma használata: {name}",
-      "userAsk": {
-        "ceiling": "Meddig mehet el",
-        "ceilingSub": "A legmagasabb szint, ameddig egy kérdés eljuthat.",
-        "level": {
-          "alert": "Figyelmeztetés",
-          "breakthrough": "Áttörés",
-          "chat": "Csevegés",
-          "notify": "Értesítés"
-        },
-        "quietCeiling": "Korlát csendes órákban",
-        "quietEnd": "Vége",
-        "quietHours": "Csendes órák",
-        "quietHoursSub": "{start}–{end}",
-        "quietStart": "Kezdés",
-        "rateLimit": "Megszakítások",
-        "rateLimitSub": "Legfeljebb ennyi kérdés óránként.",
-        "rateLimitValue": "{count}/óra",
-        "saveFailed": "Nem sikerült mentani. Próbáld újra.",
-        "section": "Amikor Stellának kellesz",
-        "sound": "Hang",
-        "soundSub": "Hang lejátszása, amikor kérdés érkezik.",
-        "stepDown": "{label} csökkentése",
-        "stepUp": "{label} növelése",
-        "unavailable": "Ezek a beállítások még nem elérhetők."
-      },
       "voiceSection": "Hang"
     },
     "sidebar": {
@@ -913,7 +923,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Használati és megbízhatósági adatok. Soha nem az üzeneteid vagy fájljaid.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -980,12 +990,18 @@
       "description": "Mentett emlékek használata a válaszokban. A kikapcsolás nem törli őket.",
       "title": "Memória"
     },
+    "askNotifications": {
+      "title": "Értesítsen, ha Stellának szüksége van rám"
+    },
     "reasoningEffort": {
       "high": "Magas",
       "low": "Alacsony",
       "max": "Max",
       "medium": "Közepes",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "AI-csomagok"
     },
     "voiceAgent": {
       "description": "Hang- és hívásvezérlők megjelenítése. A diktálás mindenképp működik.",
@@ -996,6 +1012,10 @@
     },
     "secureValues": {
       "added": "Hozzáadva: {added}"
+    },
+    "emotes": {
+      "description": "Stella emojik helyett animált emote-okat használ az üzeneteiben és reakcióiban. Emote-ok a 7TV-ről és a BetterTTV-ről.",
+      "title": "Emote-ok"
     }
   },
   "shell": {
@@ -1106,6 +1126,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Ügynökök követő feladatai",
     "waiting": "Várakozás a számítógépedre",
     "edit": {
       "title": "Szerkesztés"
@@ -1226,6 +1247,9 @@
         "showLess": "Kevesebb"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Hivatkozás másolása"
   },
   "email": {
     "title": "E-mail",
@@ -1425,7 +1449,9 @@
       "shortMismatchNew": "A kód nem egyezik. Ellenőrizd, és próbáld újra egy új kóddal a számítógépről.",
       "shortMismatch": "A kód nem egyezik. Ellenőrizd, és próbáld újra.",
       "linkNotRunning": "Az eszközkapcsolat nem fut.",
-      "pairingUnfinished": "A párosítás nem fejeződött be."
+      "pairingUnfinished": "A párosítás nem fejeződött be.",
+      "saveFailed": "Ezt nem sikerült menteni ezen az eszközön. Próbáld újra.",
+      "readFailed": "Nem sikerült beolvasni az eszköz párosításait. Próbáld újra."
     }
   }
 }

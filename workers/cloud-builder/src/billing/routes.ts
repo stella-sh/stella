@@ -25,8 +25,27 @@ const ownerForEvent = async (env: Cloudflare.Env, event: StripeEvent): Promise<s
     ) ??
     metadataOwner((object.subscription_details as { metadata?: unknown } | undefined)?.metadata);
   if (direct) return direct;
-  const customer =
+  let customer =
     object.object === "customer" ? null : typeof object.customer === "string" ? object.customer : null;
+  if (!customer && object.object === "dispute") {
+    // A dispute names only its charge and PaymentIntent; the PaymentIntent carries the owner
+    // (credit checkouts set it) or the customer.
+    const paymentIntent = typeof object.payment_intent === "string" ? object.payment_intent : null;
+    if (!paymentIntent) return null;
+    try {
+      const intent = await stripeRequest<{ metadata?: unknown; customer?: unknown }>(
+        env,
+        "GET",
+        `/payment_intents/${encodeURIComponent(paymentIntent)}`,
+      );
+      const owner = metadataOwner(intent.metadata);
+      if (owner) return owner;
+      customer = typeof intent.customer === "string" ? intent.customer : null;
+    } catch (error) {
+      if (error instanceof StripeError && error.status === 404) return null;
+      throw error;
+    }
+  }
   if (!customer) return null;
   try {
     const record = await stripeRequest<{ metadata?: unknown; deleted?: boolean }>(

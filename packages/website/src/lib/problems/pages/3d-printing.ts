@@ -474,7 +474,7 @@ export const PRINTING_3D_PAGES: ProblemPage[] = [
       "Trace a picture in [Inkscape](https://inkscape.org) with Path, Trace Bitmap.",
       "Set cut lines to a thin red stroke and engraving to filled black.",
     ],
-    related: ["3d-printing/make-a-name-keychain-stl", "design/make-a-logo", "photos-files/remove-background-from-photos"],
+    related: ["3d-printing/make-a-name-keychain-stl", "design/make-a-logo"],
     lastChecked: "2026-11-24",
   }),
 ];

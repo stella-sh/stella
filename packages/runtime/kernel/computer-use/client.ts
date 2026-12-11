@@ -454,7 +454,7 @@ export const createSkyClient = (options: CreateSkyClientOptions): SkyClient => {
     if (policy.decision === "forbidden") {
       throw new Error(
         policy.bundleIdentifier.toLocaleLowerCase().startsWith("com.stella.")
-          ? `${policy.displayName} (${policy.bundleIdentifier}) is Stella's own app, which computer use never controls (an agent must not drive its own app). To see or test Stella's UI, launch an isolated instance with the verify-stella skill and drive that; to read this conversation, use your own history.`
+          ? `${policy.displayName} (${policy.bundleIdentifier}) is Stella's own app, which computer use never controls (an agent must not drive its own app). To see a change you are making to Stella's UI, open the draft's live preview (the modify-stella skill); to read this conversation, use your own history.`
           : `${policy.displayName} (${policy.bundleIdentifier}) is protected from computer use because it holds passwords or system security settings. Ask the user to make the change there, or get what you need another way.`,
       );
     }

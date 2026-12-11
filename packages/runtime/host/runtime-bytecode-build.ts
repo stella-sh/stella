@@ -9,12 +9,13 @@ import {
   computeRuntimeSourceStamp,
   runtimeBytecodeDir,
 } from "../kernel/shared/runtime-bytecode.js";
+import { checkRuntimeAot, launcherPlatformKey, readRuntimeAotPin } from "../kernel/shared/runtime-aot.js";
 import { forkDelayed } from "./effect-runtime.js";
 import { BASH, CLOSE_INHERITED_THEN_EXEC, onPath } from "./lifecycle/spawn.js";
 
 /** After a spawn that ran source: let startup finish before building. */
 const BUILD_DELAY_MS = 45_000;
-const BUILD_TIMEOUT_MS = 10 * 60_000;
+const BUILD_TIMEOUT_MS = 25 * 60_000;
 
 let pending: { stellaRoot: string } | null = null;
 let running = false;
@@ -26,9 +27,24 @@ const builderScript = (stellaRoot: string) =>
 /** `STELLA_RUNTIME_BYTECODE=0` turns building off (spawns then run source). */
 const enabled = (): boolean => process.env.STELLA_RUNTIME_BYTECODE?.trim() !== "0";
 
+/**
+ * Nothing to build: the AOT build is fresh, or it cannot be had here (turned
+ * off, failed for this tree, or no compiler pinned for this computer) and the
+ * bytecode build is fresh or turned off.
+ */
+const upToDate = (stellaRoot: string, bunBinaryPath: string): boolean => {
+  const aot = checkRuntimeAot(stellaRoot);
+  if (aot.usable) return true;
+  const aotPossible =
+    !["disabled", "failed"].includes(aot.reason) &&
+    Boolean(readRuntimeAotPin(stellaRoot)?.assets[launcherPlatformKey()]);
+  if (aotPossible) return false;
+  const bytecode = checkRuntimeBytecode(stellaRoot, bunBinaryPath);
+  return bytecode.usable || bytecode.reason === "disabled";
+};
+
 const runBuild = (stellaRoot: string, bunBinaryPath: string): void => {
-  const verdict = checkRuntimeBytecode(stellaRoot, bunBinaryPath);
-  if (verdict.usable || verdict.reason === "disabled") return;
+  if (upToDate(stellaRoot, bunBinaryPath)) return;
   const script = builderScript(stellaRoot);
   if (!existsSync(script)) return;
   const dir = runtimeBytecodeDir(stellaRoot);
@@ -75,13 +91,15 @@ const runBuild = (stellaRoot: string, bunBinaryPath: string): void => {
   child.once("exit", (code, signal) => {
     timeout.cancel();
     running = false;
-    const after = checkRuntimeBytecode(stellaRoot, bunBinaryPath);
+    const aot = checkRuntimeAot(stellaRoot);
+    const after = aot.usable ? aot : checkRuntimeBytecode(stellaRoot, bunBinaryPath);
     // A tree this Bun cannot build is not retried until it changes.
     if (code !== 0) failedStamps.add(sourceStamp);
     getFileLogger()?.process(code === 0 ? "runtime-bytecode.built" : "runtime-bytecode.build-failed", {
       code,
       signal,
       ms: Date.now() - startedAt,
+      kind: aot.usable ? "aot" : "bytecode",
       usable: after.usable,
       ...(after.usable ? {} : { reason: after.reason }),
     });

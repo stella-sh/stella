@@ -147,10 +147,112 @@
   color: #0a0a0d;
 }
 
+.menuWrap {
+  display: none;
+}
+
+.menuButton {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  margin: -2px -4px -2px -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.menuButton span,
+.menuButton span::before {
+  position: absolute;
+  left: 11px;
+  width: 16px;
+  height: 1.75px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: transform 240ms var(--ease);
+}
+
+.menuButton span {
+  top: 16px;
+}
+
+.menuButton span::before {
+  content: "";
+  left: 0;
+  top: 6px;
+}
+
+.menuButton span[data-open="1"] {
+  transform: translateY(3px) rotate(45deg);
+}
+
+.menuButton span[data-open="1"]::before {
+  transform: translateY(-6px) rotate(-90deg);
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: grid;
+  padding: 8px 20px;
+  border-radius: 22px;
+  background: #fff;
+  color: #0a0a0d;
+  box-shadow:
+    0 0 0 1px rgba(10, 10, 20, 0.07),
+    0 24px 60px -20px rgba(20, 20, 60, 0.35);
+  animation: menu-in 220ms var(--ease) both;
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu a {
+  padding: 15px 0;
+  font-size: 22px;
+  font-weight: 640;
+  letter-spacing: -0.03em;
+}
+
+.menu a + a {
+  border-top: 1px solid rgba(10, 10, 13, 0.08);
+}
+
+.header[data-tone="dark"] .menu {
+  background: #16161c;
+  color: #fff;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 24px 60px -20px rgba(0, 0, 0, 0.7);
+}
+
+.header[data-tone="dark"] .menu a + a {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .header,
-  .header::before {
+  .header::before,
+  .menuButton span,
+  .menuButton span::before {
     transition: none;
+  }
+
+  .menu {
+    animation: none;
   }
 }
 
@@ -173,6 +275,21 @@
 
   .nav > a:not(.get) {
     display: none;
+  }
+
+  .menuWrap {
+    display: block;
+    position: static;
+  }
+
+  .menu {
+    left: var(--l-margin);
+    right: var(--l-margin);
+  }
+
+  .header[data-scrolled="1"] .menu {
+    left: 0;
+    right: 0;
   }
 
   .word {

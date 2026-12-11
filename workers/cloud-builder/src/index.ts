@@ -20,6 +20,7 @@ export class SitesHost extends WorkerEntrypoint<Cloudflare.Env> {
 }
 
 export { Sandbox, SandboxCode, SandboxEgress } from "./sandbox-container.js";
+export { SandboxSaves } from "./sandbox-saves.js";
 
 export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 
@@ -51,6 +52,18 @@ export class BuildSession extends DurableObject<Env> {
 
   async alarm(): Promise<void> {
     await (await this.loadImplementation()).alarm();
+  }
+
+  /** Test accounts only (admin session-restart): resets this session as a deploy would. */
+  async restartForVerification(ownerId: string): Promise<{ restartScheduled: true } | null> {
+    const turn = await this.ctx.storage.get<{ ownerId?: string }>("turn");
+    if (!turn || turn.ownerId !== ownerId) return null;
+    this.ctx.waitUntil(
+      scheduler.wait(50).then(() => {
+        this.ctx.abort("dev verification restart");
+      }),
+    );
+    return { restartScheduled: true };
   }
 }
 

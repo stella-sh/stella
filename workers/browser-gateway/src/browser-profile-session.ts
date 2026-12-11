@@ -42,10 +42,14 @@ const boundedConfigInteger = (
   return parsed;
 };
 
+const AGENT_IDLE_TIMEOUT_MS = 90_000;
+
 export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
   private readonly core: BrowserProfileSessionCore;
   private readonly meter: BrowserSessionMeter;
   private readonly durableState: DurableObjectState;
+  private readonly now: () => number;
+  private knownAlarmAt: number | null | undefined = undefined;
   private tail: Promise<void> = Promise.resolve();
 
   constructor(
@@ -55,8 +59,10 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
   ) {
     super(ctx, env);
     this.durableState = ctx;
+    this.now = dependencies.now ?? Date.now;
     const store = dependencies.store ?? new SqliteProfileStore(ctx.storage);
     const keepAliveMs = boundedConfigInteger(env.BROWSER_KEEP_ALIVE_MS, 10_000, 600_000);
+    const agentIdleTimeoutMs = Math.min(keepAliveMs, AGENT_IDLE_TIMEOUT_MS);
     const browser =
       dependencies.browser ?? new CloudflarePlaywrightProvider(env.BROWSER, keepAliveMs);
     this.meter = new BrowserSessionMeter(
@@ -64,6 +70,8 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
       env.COMPUTE_BILLING as unknown as BrowserBilling | undefined,
       env.BROWSER,
       keepAliveMs,
+      () => this.syncAlarm(),
+      this.now,
     );
     if (
       (env.DEVICE_CODE_FIXTURE === undefined) !==
@@ -77,7 +85,7 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
         ? new CloudflareDeviceCodeFixtureClient(
             env.DEVICE_CODE_FIXTURE,
             env.DEVICE_CODE_FIXTURE_ORIGIN,
-            dependencies.now ?? Date.now,
+            this.now,
           )
         : undefined);
     this.core = new BrowserProfileSessionCore({
@@ -95,27 +103,46 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
         60_000,
         30 * 60_000,
       ),
+      keepAliveMs,
+      agentIdleTimeoutMs,
       ...(deviceCodeFixture ? { deviceCodeFixture } : {}),
       meter: this.meter,
-      ...(dependencies.now ? { now: dependencies.now } : {}),
+      now: this.now,
       ...(dependencies.randomUuid
         ? { randomUuid: dependencies.randomUuid }
         : {}),
     });
   }
 
-  private async armCleanupAlarm(): Promise<void> {
-    if (!this.core.hasActiveCleanupDebt()) return;
-    if ((await this.durableState.storage.getAlarm()) === null) {
-      await this.durableState.storage.setAlarm(Date.now() + 30_000);
+  private async syncAlarm(
+    options: Readonly<{ forceExact?: boolean; extraDeadline?: number }> = {},
+  ): Promise<void> {
+    let due: number | null = null;
+    const consider = (ts: number | null | undefined): void => {
+      if (ts === null || ts === undefined) return;
+      if (due === null || ts < due) due = ts;
+    };
+    consider(this.core.nextAlarmAt());
+    consider(this.meter.nextDue());
+    consider(options.extraDeadline);
+    if (this.knownAlarmAt === undefined) {
+      this.knownAlarmAt = await this.durableState.storage.getAlarm();
     }
-  }
-
-  private async armMeterAlarm(): Promise<void> {
-    const due = this.meter.nextDue();
-    if (due === null) return;
-    const alarm = await this.durableState.storage.getAlarm();
-    if (alarm === null || alarm > due) await this.durableState.storage.setAlarm(due);
+    if (due === null) {
+      if (this.knownAlarmAt !== null) {
+        await this.durableState.storage.deleteAlarm();
+        this.knownAlarmAt = null;
+      }
+      return;
+    }
+    if (
+      this.knownAlarmAt === null ||
+      due < this.knownAlarmAt ||
+      (options.forceExact && this.knownAlarmAt !== due)
+    ) {
+      await this.durableState.storage.setAlarm(due);
+      this.knownAlarmAt = due;
+    }
   }
 
   private exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -136,12 +163,10 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
         if (path === "/internal/turn/command") {
           const envelope = parseTurnCommand(body);
           this.meter.forOwner(envelope.authority.ownerId);
+          let expiresAt: number | undefined;
           try {
             const result = await this.core.turn(envelope);
-            const expiresAt = suspensionAlarmDeadline(result);
-            if (expiresAt !== undefined) {
-              await this.durableState.storage.setAlarm(expiresAt);
-            }
+            expiresAt = suspensionAlarmDeadline(result);
             return jsonNoStore(result);
           } catch (error) {
             const safe =
@@ -162,9 +187,13 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
                 : {}),
             });
           } finally {
-            this.meter.used(this.core.currentSessionId());
-            await this.armCleanupAlarm();
-            await this.armMeterAlarm();
+            const sessionId = this.core.currentSessionId();
+            this.meter.used(sessionId);
+            await this.meter.flushClosed().catch(() => undefined);
+            await this.syncAlarm({
+              ...(expiresAt !== undefined ? { extraDeadline: expiresAt } : {}),
+              forceExact: sessionId === undefined || expiresAt !== undefined,
+            });
           }
         }
         if (path === "/internal/interactions/status") {
@@ -173,11 +202,14 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
           );
         }
         if (path === "/internal/interactions/live-view") {
-          return jsonNoStore(
-            await this.core.liveView(
-              parseInteraction(body, { allowViewport: true }),
-            ),
-          );
+          const envelope = parseInteraction(body, { allowViewport: true });
+          this.meter.forOwner(envelope.authority.ownerId);
+          try {
+            return jsonNoStore(await this.core.liveView(envelope));
+          } finally {
+            this.meter.used(this.core.currentSessionId());
+            await this.syncAlarm();
+          }
         }
         if (path === "/internal/interactions/session-transfer-capability") {
           return jsonNoStore(
@@ -185,36 +217,34 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
           );
         }
         if (path === "/internal/interactions/session-transfer") {
-          return jsonNoStore(
-            await this.core.importSessionTransfer(
-              parseInteraction(body, {
-                requireSessionTransfer: true,
-              }),
-            ),
-          );
+          const envelope = parseInteraction(body, {
+            requireSessionTransfer: true,
+          });
+          this.meter.forOwner(envelope.authority.ownerId);
+          return jsonNoStore(await this.core.importSessionTransfer(envelope));
         }
         if (path === "/internal/interactions/decision") {
-          const result = await this.core.decide(
-            parseInteraction(body, { requireDecision: true }),
-          );
-          if (this.core.hasActiveCleanupDebt()) {
-            await this.armCleanupAlarm();
-          } else {
-            await this.durableState.storage.deleteAlarm();
+          const envelope = parseInteraction(body, { requireDecision: true });
+          this.meter.forOwner(envelope.authority.ownerId);
+          try {
+            return jsonNoStore(await this.core.decide(envelope));
+          } finally {
+            this.meter.used(this.core.currentSessionId());
+            await this.meter.flushClosed().catch(() => undefined);
+            await this.syncAlarm({ forceExact: true });
           }
-          await this.armMeterAlarm();
-          return jsonNoStore(result);
         }
         if (path === "/internal/owners/profile/reset") {
           const result = await this.core.reset(parseProfileReset(body));
-          await this.durableState.storage.deleteAlarm();
-          await this.armCleanupAlarm();
-          await this.armMeterAlarm();
+          await this.meter.flushClosed().catch(() => undefined);
+          await this.syncAlarm({ forceExact: true });
           return jsonNoStore(result);
         }
         if (path === "/internal/owners/purge") {
           await this.durableState.storage.deleteAlarm();
+          this.knownAlarmAt = null;
           const result = await this.core.purge(parseOwnerPurge(body));
+          this.meter.resetSchemaCache();
           return jsonNoStore(result);
         }
         throw new GatewayError("not_found", 404);
@@ -233,35 +263,46 @@ export class BrowserProfileSession extends DurableObject<BrowserGatewayEnv> {
   }
 
   async alarm(alarmInfo?: AlarmInvocationInfo): Promise<void> {
-    await this.exclusive(() => this.meter.tick((sessionId) => this.core.closeForBudget(sessionId))).catch(
-      (error: unknown) => {
-        console.error(
-          JSON.stringify({
-            service: "browser-gateway",
-            event: "browser_meter_tick_failed",
-            code: safeErrorCode(error),
-          }),
-        );
-      },
-    );
-    await this.armMeterAlarm();
-    try {
-      await this.exclusive(() => this.core.expireActive());
-    } catch (error) {
-      // Cloudflare stops retrying a failing alarm after six attempts.
-      if ((alarmInfo?.retryCount ?? 0) >= 5) {
-        console.error(
-          JSON.stringify({
-            service: "browser-gateway",
-            event: "human_control_cleanup_deferred",
-            code: safeErrorCode(error),
-            retryCount: alarmInfo?.retryCount ?? 0,
-          }),
-        );
-        await this.durableState.storage.setAlarm(Date.now() + 30_000);
-        return;
+    await this.exclusive(async () => {
+      this.knownAlarmAt = null;
+      let expireError: unknown;
+      try {
+        await this.core.expireActive();
+      } catch (error) {
+        expireError = error;
       }
-      throw error;
-    }
+      await this.meter
+        .tick((sessionId) => this.core.closeForBudget(sessionId))
+        .catch((error: unknown) => {
+          console.error(
+            JSON.stringify({
+              service: "browser-gateway",
+              event: "browser_meter_tick_failed",
+              code: safeErrorCode(error),
+            }),
+          );
+        });
+      if (expireError !== undefined) {
+        // Cloudflare stops retrying a failing alarm after six attempts.
+        if ((alarmInfo?.retryCount ?? 0) >= 5) {
+          console.error(
+            JSON.stringify({
+              service: "browser-gateway",
+              event: "human_control_cleanup_deferred",
+              code: safeErrorCode(expireError),
+              retryCount: alarmInfo?.retryCount ?? 0,
+            }),
+          );
+          await this.syncAlarm({
+            forceExact: true,
+            extraDeadline: this.now() + 30_000,
+          });
+          return;
+        }
+        await this.syncAlarm({ forceExact: true });
+        throw expireError;
+      }
+      await this.syncAlarm({ forceExact: true });
+    });
   }
 }

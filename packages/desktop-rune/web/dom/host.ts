@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { BoxProps, Effect, FadeEdge } from "../../host/rune-jsx/props";
 import { registerAll } from "./files";
@@ -92,15 +92,19 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
   let far: boolean | null = null;
   let pinned = true;
   let programmatic = false;
+  let lastMask = "";
   const report = () => {
     const p = get();
     // Pinned, the end leads: the browser's scroll anchoring would carry the view part of the way down
     // to content added below before the glide starts. Reading above the end, anchoring holds the view.
     const anchor = p.stickBottom && pinned ? "none" : "";
     if (el.style.overflowAnchor !== anchor) el.style.overflowAnchor = anchor;
-    const max = el.scrollHeight - el.clientHeight;
-    const distance = max - el.scrollTop;
-    if (p.onScroll) p.onScroll({ x: el.scrollLeft, y: el.scrollTop, maxX: el.scrollWidth - el.clientWidth, maxY: Math.max(0, max), viewport: [el.clientWidth, el.clientHeight] });
+    const scrollH = el.scrollHeight;
+    const clientH = el.clientHeight;
+    const scrollT = el.scrollTop;
+    const max = scrollH - clientH;
+    const distance = max - scrollT;
+    if (p.onScroll) p.onScroll({ x: el.scrollLeft, y: scrollT, maxX: el.scrollWidth - el.clientWidth, maxY: Math.max(0, max), viewport: [el.clientWidth, clientH] });
     const nowAt = distance <= AT_BOTTOM_PX;
     if (nowAt !== atBottom) {
       atBottom = nowAt;
@@ -113,14 +117,31 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
     }
     if (p.scrollFade || p.edgeFade) {
       const mask = maskFor(el, p);
-      el.style.maskImage = mask;
-      el.style.webkitMaskImage = mask;
+      if (mask !== lastMask) {
+        lastMask = mask;
+        el.style.maskImage = mask;
+        el.style.webkitMaskImage = mask;
+      }
+    } else if (lastMask) {
+      lastMask = "";
+      el.style.maskImage = "";
+      el.style.webkitMaskImage = "";
+    }
+  };
+  let scrollFrame = 0;
+  const scheduleReport = () => {
+    if (!scrollFrame) {
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        report();
+      });
     }
   };
   const onScroll = () => {
     if (!programmatic) pinned = el.scrollHeight - el.clientHeight - el.scrollTop <= AT_BOTTOM_PX;
     programmatic = false;
-    report();
+    if (get().onScroll) report();
+    else scheduleReport();
   };
   const setTop = (top: number) => {
     programmatic = true;
@@ -137,6 +158,10 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
   let mark: { node: Element; y: number } | null = null;
   const contentY = (node: Element) => node.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
   const markTop = () => {
+    if (!get().stickBottom) {
+      mark = null;
+      return;
+    }
     const r = el.getBoundingClientRect();
     const hit = r.height > 0 ? document.elementFromPoint(r.left + r.width / 2, r.top + 1) : null;
     mark = hit && hit !== el && el.contains(hit) ? { node: hit, y: contentY(hit) } : null;
@@ -181,35 +206,62 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
     asked = true;
     if (!glide) glide = requestAnimationFrame(step);
   };
-  const follow = () => {
+  let followFrame = 0;
+  const runFollow = () => {
+    followFrame = 0;
     const resized = el.clientHeight !== viewH;
     viewH = el.clientHeight;
-    if (get().stickBottom && pinned) {
+    const p = get();
+    if (p.stickBottom && pinned) {
       const max = el.scrollHeight - el.clientHeight;
       const behind = max - el.scrollTop;
       if (behind > 0.5 && !glide) {
         if (resized || reducedMotion() || behind > GLIDE_REACH * el.clientHeight || aboveChanged()) setTop(max);
         else glide = requestAnimationFrame(step);
       }
+      if (!glide) markTop();
     }
-    if (!glide) markTop();
     report();
   };
+  const scheduleFollow = () => {
+    if (!followFrame) followFrame = requestAnimationFrame(runFollow);
+  };
   el.addEventListener("scroll", onScroll, { passive: true });
-  const ro = new ResizeObserver(follow);
+  const observed = new WeakSet<Element>();
+  // ResizeObserver already runs coalesced once per frame right before paint; running follow directly
+  // avoids pushing maskImage / scroll-state updates into a second layout/paint frame.
+  const ro = new ResizeObserver(() => {
+    if (followFrame) {
+      cancelAnimationFrame(followFrame);
+      followFrame = 0;
+    }
+    runFollow();
+  });
   ro.observe(el);
-  const observeChildren = () => { for (const c of el.children) ro.observe(c); };
+  const observeChildren = () => {
+    for (let i = 0; i < el.children.length; i++) {
+      const c = el.children[i]!;
+      if (!observed.has(c)) {
+        observed.add(c);
+        ro.observe(c);
+      }
+    }
+  };
   observeChildren();
-  const mo = new MutationObserver(() => { observeChildren(); follow(); });
-  mo.observe(el, { childList: true, subtree: true, characterData: true });
+  const initialStick = !!get().stickBottom;
+  const mo = new MutationObserver(() => {
+    observeChildren();
+    scheduleFollow();
+  });
+  mo.observe(el, initialStick ? { childList: true, subtree: true, characterData: true } : { childList: true });
   const userScroll = () => { pinned = el.scrollHeight - el.clientHeight - el.scrollTop <= AT_BOTTOM_PX; };
   el.addEventListener("wheel", userScroll, { passive: true });
   el.addEventListener("touchmove", userScroll, { passive: true });
-  if (get().stickBottom) {
+  if (initialStick) {
     programmatic = true;
     el.scrollTop = el.scrollHeight;
   }
-  requestAnimationFrame(() => {
+  const initFrame = requestAnimationFrame(() => {
     markTop();
     report();
   });
@@ -225,6 +277,9 @@ function wireScroll(el: HTMLElement, get: () => BoxProps): () => void {
   };
   return () => {
     stopGlide();
+    cancelAnimationFrame(initFrame);
+    if (followFrame) cancelAnimationFrame(followFrame);
+    if (scrollFrame) cancelAnimationFrame(scrollFrame);
     el.removeEventListener("scroll", onScroll);
     el.removeEventListener("wheel", userScroll);
     el.removeEventListener("touchmove", userScroll);
@@ -264,13 +319,59 @@ function moveFocusInGroup(group: HTMLElement, e: React.KeyboardEvent, typed: { t
 
 export type Host = { props: DomProps; wrap: (node: ReactNode) => ReactNode; el: React.RefObject<HTMLElement | null> };
 
+type HostState = {
+  el: { current: HTMLElement | null };
+  latest: BoxProps;
+  id: string | undefined;
+  ref: (node: HTMLElement | null) => void;
+  get: () => BoxProps;
+  typed: { text: string; at: number } | null;
+  dropDepth: number;
+  drag: { x: number; y: number; started: boolean; id: number } | null;
+  suppressClick: boolean;
+  layoutWatch: { update(fn?: (r: { x: number; y: number; w: number; h: number }) => void, needsPos?: boolean): void; stop(): void } | null;
+  stopScroll: (() => void) | null;
+  stopAnchor: (() => void) | null;
+  anchorTo: string | undefined;
+  stopModal: (() => void) | null;
+};
+
 /** Everything a host element shares (host/ELEMENTS.md, "Common props"): layout, paint, states, motion, events, scroll, overlays. */
 export function useHost(p: BoxProps, base: string): Host {
-  const el = useRef<HTMLElement | null>(null);
-  const latest = useRef(p);
-  latest.current = p;
-  const get = useCallback(() => latest.current, []);
-  const id = p.id;
+  const stateRef = useRef<HostState | null>(null);
+  let st = stateRef.current;
+  if (!st) {
+    const elBox = { current: null as HTMLElement | null };
+    const created: HostState = {
+      el: elBox,
+      latest: p,
+      id: p.id,
+      ref: (node: HTMLElement | null) => {
+        if (elBox.current && elBox.current !== node && created.id) unregister(created.id, elBox.current);
+        elBox.current = node;
+        if (node && created.id) register(created.id, node);
+      },
+      get: () => created.latest,
+      typed: null,
+      dropDepth: 0,
+      drag: null,
+      suppressClick: false,
+      layoutWatch: null,
+      stopScroll: null,
+      stopAnchor: null,
+      anchorTo: undefined,
+      stopModal: null,
+    };
+    stateRef.current = st = created;
+  } else {
+    st.latest = p;
+    if (st.id !== p.id) {
+      if (st.el.current && st.id) unregister(st.id, st.el.current);
+      st.id = p.id;
+      if (st.el.current && p.id) register(p.id, st.el.current);
+    }
+  }
+
   const { className, style } = boxStyle(p, base);
   const layer = p.fixed || p.anchor;
   if (layer) style.pointerEvents = p.inert ? "none" : "auto";
@@ -281,70 +382,83 @@ export function useHost(p: BoxProps, base: string): Host {
     if (p.scrollY) style.overflowY = "auto";
   }
 
-  const ref = useCallback((node: HTMLElement | null) => {
-    if (el.current && el.current !== node && id) unregister(id, el.current);
-    el.current = node;
-    if (node && id) register(id, node);
-  }, [id]);
-
+  // Single mount/unmount effect for presence, autoFocus, tooltip cleanup, and active feature teardown.
   useLayoutEffect(() => {
-    const node = el.current;
+    const node = st.el.current;
     if (!node) return;
-    const p0 = latest.current;
+    const p0 = st.latest;
     if (p0.enter && !p0.instant) playPresence(node, p0, "enter");
     if (p0.autoFocus) node.focus({ preventScroll: true });
     return () => {
-      const p1 = latest.current;
+      st.layoutWatch?.stop();
+      st.layoutWatch = null;
+      st.stopScroll?.();
+      st.stopScroll = null;
+      st.stopAnchor?.();
+      st.stopAnchor = null;
+      st.anchorTo = undefined;
+      st.stopModal?.();
+      st.stopModal = null;
+      const p1 = st.latest;
       if (p1.exit && !p1.instant) playExit(node, p1);
       hideTip(node);
     };
   }, []);
 
   const wantsLayout = !!(p.onLayout || p.onSize);
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (!node || !wantsLayout) return;
-    let sized: { w: number; h: number } | undefined;
-    const w = watchLayout(node, (r) => {
-      latest.current.onLayout?.(r);
-      if (!latest.current.onSize) return;
-      // The engine reports the size layout gives the element, before its own x/y/scale; the client rect includes them.
-      const size = node.style.transform ? { w: node.offsetWidth, h: node.offsetHeight } : { w: r.w, h: r.h };
-      if (sized && sized.w === size.w && sized.h === size.h) return;
-      sized = size;
-      latest.current.onSize(sized);
-    });
-    return () => w.stop();
-  }, [wantsLayout]);
-
+  const needsPos = !!p.onLayout;
   const scrolls = !!(p.scrollY || p.scrollX);
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (!node || !scrolls) return;
-    return wireScroll(node, get);
-  }, [scrolls, get]);
-
   const anchorTo = p.anchor?.to;
-  useLayoutEffect(() => {
-    const node = el.current;
-    if (!node || !anchorTo) return;
-    return trackAnchor(node, () => latest.current.anchor ?? { to: anchorTo });
-  }, [anchorTo]);
-
   const modal = !!p.modal;
+
+  // Consolidated optional feature effect: manages layout, scroll, anchor, and modal independently
+  // so toggling one never tears down another, while keeping hook count tiny on every box/text.
   useLayoutEffect(() => {
-    const node = el.current;
-    if (!node || !modal) return;
-    return pushModal(node, () => ({ modal: latest.current.modal ?? {}, onDismiss: latest.current.onDismiss }));
-  }, [modal]);
+    const node = st.el.current;
+    if (!node) return;
 
-  const typed = useRef({ text: "", at: 0 });
-  const dropDepth = useRef(0);
-  /** A drag in progress, from where it started (viewport points). `onDrag`'s x/y are in the element's own points from its top left as drawn, as the engine reports them. */
-  const drag = useRef<{ x: number; y: number; started: boolean; id: number } | null>(null);
-  const suppressClick = useRef(false);
+    if (wantsLayout && !st.layoutWatch) {
+      let sized: { w: number; h: number } | undefined;
+      const onRect = (r: { x: number; y: number; w: number; h: number }) => {
+        st.latest.onLayout?.(r);
+        if (!st.latest.onSize) return;
+        // The engine reports the size layout gives the element, before its own x/y/scale; the client rect includes them.
+        const size = node.style.transform ? { w: node.offsetWidth, h: node.offsetHeight } : { w: r.w, h: r.h };
+        if (sized && sized.w === size.w && sized.h === size.h) return;
+        sized = size;
+        st.latest.onSize(sized);
+      };
+      st.layoutWatch = watchLayout(node, onRect, needsPos);
+    } else if (wantsLayout && st.layoutWatch) {
+      st.layoutWatch.update(undefined, needsPos);
+    } else if (!wantsLayout && st.layoutWatch) {
+      st.layoutWatch.stop();
+      st.layoutWatch = null;
+    }
 
-  const d: DomProps = { className, style, ref };
+    if (scrolls && !st.stopScroll) {
+      st.stopScroll = wireScroll(node, st.get);
+    } else if (!scrolls && st.stopScroll) {
+      st.stopScroll();
+      st.stopScroll = null;
+    }
+
+    if (anchorTo !== st.anchorTo) {
+      st.stopAnchor?.();
+      st.stopAnchor = null;
+      st.anchorTo = anchorTo;
+      if (anchorTo) st.stopAnchor = trackAnchor(node, () => st.latest.anchor ?? { to: anchorTo });
+    }
+
+    if (modal && !st.stopModal) {
+      st.stopModal = pushModal(node, () => ({ modal: st.latest.modal ?? {}, onDismiss: st.latest.onDismiss }));
+    } else if (!modal && st.stopModal) {
+      st.stopModal();
+      st.stopModal = null;
+    }
+  }, [wantsLayout, needsPos, scrolls, anchorTo, modal]);
+
+  const d: DomProps = { className, style, ref: st.ref };
   if (p.dir) d.dir = p.dir;
   if (p.role) d.role = p.role;
   if (p.label) d["aria-label"] = p.label;
@@ -362,11 +476,11 @@ export function useHost(p: BoxProps, base: string): Host {
 
   if (p.onPress || p.onDoublePress) {
     d.onClick = (e: React.MouseEvent) => {
-      if (suppressClick.current) {
-        suppressClick.current = false;
+      if (st.suppressClick) {
+        st.suppressClick = false;
         return;
       }
-      const q = latest.current;
+      const q = st.latest;
       if (!q.onPress || q.disabled) return;
       e.stopPropagation();
       pressFrom(e.detail === 0, q.onPress);
@@ -374,46 +488,47 @@ export function useHost(p: BoxProps, base: string): Host {
   }
   if (p.onDoublePress) {
     d.onDoubleClick = (e: React.MouseEvent) => {
-      const q = latest.current;
+      const q = st.latest;
       if (q.disabled) return;
       e.stopPropagation();
-      q.onDoublePress?.();
+      const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      q.onDoublePress?.({ x: e.clientX - box.left, y: e.clientY - box.top });
     };
   }
   if (p.onContextMenu) {
     d.onContextMenu = (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      latest.current.onContextMenu?.({ x: e.clientX, y: e.clientY });
+      st.latest.onContextMenu?.({ x: e.clientX, y: e.clientY });
     };
   }
   if (p.onHover || p.title) {
     d.onPointerEnter = (e: React.PointerEvent) => {
-      const q = latest.current;
+      const q = st.latest;
       q.onHover?.(true);
       if (q.title && e.pointerType !== "touch") showTip(e.currentTarget as HTMLElement, q.title, q.titleSide);
     };
     d.onPointerLeave = (e: React.PointerEvent) => {
-      latest.current.onHover?.(false);
+      st.latest.onHover?.(false);
       hideTip(e.currentTarget as HTMLElement);
     };
   }
   if (p.title) d["aria-description"] = p.title;
   if (p.onFocus || p.onFocusWithin) {
     d.onFocus = (e: React.FocusEvent) => {
-      const q = latest.current;
+      const q = st.latest;
       if (e.target === e.currentTarget) q.onFocus?.(true, focusIsKeyboard());
       if (q.onFocusWithin && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) q.onFocusWithin(true);
     };
     d.onBlur = (e: React.FocusEvent) => {
-      const q = latest.current;
+      const q = st.latest;
       if (e.target === e.currentTarget) q.onFocus?.(false, false);
       if (q.onFocusWithin && !(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) q.onFocusWithin(false);
     };
   }
   if (p.keys?.length || p.focusGroup || (p.onPress && tabIndex !== undefined)) {
     d.onKeyDown = (e: React.KeyboardEvent) => {
-      const q = latest.current;
+      const q = st.latest;
       const chord = matchChord(q.keys, e.nativeEvent);
       if (chord) {
         e.preventDefault();
@@ -427,13 +542,16 @@ export function useHost(p: BoxProps, base: string): Host {
         pressFrom(true, q.onPress);
         return;
       }
-      if (q.focusGroup && el.current) moveFocusInGroup(el.current, e, typed.current);
+      if (q.focusGroup && st.el.current) {
+        st.typed ??= { text: "", at: 0 };
+        moveFocusInGroup(st.el.current, e, st.typed);
+      }
     };
   }
   if (p.dragOut?.text || p.dragOut?.paths?.length) {
     d.draggable = true;
     d.onDragStart = (e: React.DragEvent) => {
-      const out = latest.current.dragOut;
+      const out = st.latest.dragOut;
       if (out?.text) e.dataTransfer.setData("text/plain", out.text);
       else if (out?.paths?.length) e.dataTransfer.setData("text/plain", out.paths.join("\n"));
       e.dataTransfer.effectAllowed = "copy";
@@ -444,7 +562,7 @@ export function useHost(p: BoxProps, base: string): Host {
     d.onDragEnter = (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
-      if (dropDepth.current++ === 0) latest.current.onDropHover?.(true);
+      if (st.dropDepth++ === 0) st.latest.onDropHover?.(true);
     };
     d.onDragOver = (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
@@ -453,17 +571,17 @@ export function useHost(p: BoxProps, base: string): Host {
     };
     d.onDragLeave = (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
-      if (--dropDepth.current <= 0) {
-        dropDepth.current = 0;
-        latest.current.onDropHover?.(false);
+      if (--st.dropDepth <= 0) {
+        st.dropDepth = 0;
+        st.latest.onDropHover?.(false);
       }
     };
     d.onDrop = (e: React.DragEvent) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      dropDepth.current = 0;
-      const q = latest.current;
+      st.dropDepth = 0;
+      const q = st.latest;
       q.onDropHover?.(false);
       const paths = registerAll(e.dataTransfer.files, q.dropExts);
       if (paths.length) q.onDropFiles?.(paths);
@@ -476,10 +594,10 @@ export function useHost(p: BoxProps, base: string): Host {
     };
     d.onPointerDown = (e: React.PointerEvent) => {
       if (e.button !== 0) return;
-      drag.current = { x: e.clientX, y: e.clientY, started: false, id: e.pointerId };
+      st.drag = { x: e.clientX, y: e.clientY, started: false, id: e.pointerId };
     };
     d.onPointerMove = (e: React.PointerEvent) => {
-      const s = drag.current;
+      const s = st.drag;
       if (!s || s.id !== e.pointerId) return;
       const dx = e.clientX - s.x;
       const dy = e.clientY - s.y;
@@ -487,23 +605,23 @@ export function useHost(p: BoxProps, base: string): Host {
         if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
         s.started = true;
         (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-        latest.current.onDrag?.({ phase: "start", dx: 0, dy: 0, ...local(e, s.x, s.y) });
+        st.latest.onDrag?.({ phase: "start", dx: 0, dy: 0, ...local(e, s.x, s.y) });
       }
       e.stopPropagation();
-      latest.current.onDrag?.({ phase: "move", dx, dy, ...local(e, e.clientX, e.clientY) });
+      st.latest.onDrag?.({ phase: "move", dx, dy, ...local(e, e.clientX, e.clientY) });
     };
     const end = (e: React.PointerEvent) => {
-      const s = drag.current;
-      drag.current = null;
+      const s = st.drag;
+      st.drag = null;
       if (!s || !s.started) return;
-      suppressClick.current = true;
-      setTimeout(() => { suppressClick.current = false; }, 0);
-      latest.current.onDrag?.({ phase: "end", dx: e.clientX - s.x, dy: e.clientY - s.y, ...local(e, e.clientX, e.clientY) });
+      st.suppressClick = true;
+      setTimeout(() => { st.suppressClick = false; }, 0);
+      st.latest.onDrag?.({ phase: "end", dx: e.clientX - s.x, dy: e.clientY - s.y, ...local(e, e.clientX, e.clientY) });
     };
     d.onPointerUp = end;
     d.onPointerCancel = end;
   }
 
   const wrap = (node: ReactNode) => (layer ? createPortal(node, topLayerRoot()) : node);
-  return { props: d, wrap, el };
+  return { props: d, wrap, el: st.el };
 }

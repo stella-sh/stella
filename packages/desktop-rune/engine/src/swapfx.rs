@@ -60,6 +60,8 @@ const FOLLOW_SECONDS: f64 = 0.35;
 const MIPS: u32 = 7;
 /// Bytes per record in the shader's `Rec`.
 const REC_BYTES: usize = 64;
+/// Bytes of the shader's `U`.
+const UNIFORM_BYTES: usize = 48;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
@@ -835,6 +837,47 @@ fn outcome(old: &[Prim], new: &[Prim], d: &Diff, scale: f32, size: (u32, u32)) -
     Outcome::Local(recs)
 }
 
+/// Where a run's records draw (device pixels `[x0, y0, x1, y1]`: every shape where it starts
+/// and ends, a morph's path between, the index's pixel of slack and the edge's antialiasing), and
+/// what drawing them reads of the before and the live frame: that, grown by what a blur samples
+/// around it (its offsets and the mip texels they filter), on the grid of the coarsest mip so each
+/// level made of it holds what the whole window's would. Without a blur, a sample's bilinear
+/// neighbours.
+fn reach_of(recs: &[Rec], blurs: bool, scale: f32, size: (u32, u32)) -> ([f32; 4], [u32; 4]) {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for r in recs {
+        // `MORPH_SPRING` overshoots its end by about 0.3%: each edge may pass b by 1% of its travel.
+        let (ea, eb) = ([r.a[0], r.a[1], r.a[0] + r.a[2], r.a[1] + r.a[3]], [r.b[0], r.b[1], r.b[0] + r.b[2], r.b[1] + r.b[3]]);
+        let over = |k: usize| 0.01 * (eb[k] - ea[k]).abs();
+        b = [b[0].min(ea[0].min(eb[0]) - over(0)), b[1].min(ea[1].min(eb[1]) - over(1)), b[2].max(ea[2].max(eb[2]) + over(2)), b[3].max(ea[3].max(eb[3]) + over(3))];
+    }
+    let paint = [(b[0] - 2.0).floor().clamp(0.0, w), (b[1] - 2.0).floor().clamp(0.0, h), (b[2] + 2.0).ceil().clamp(0.0, w), (b[3] + 2.0).ceil().clamp(0.0, h)];
+    let region = if blurs {
+        // `blur` samples 0.75 r away at a level of at most log2(r) - 0.6, trilinearly: a texel and
+        // its neighbour there, each 2^level pixels wide, stay within 3.5 r of the pixel drawn.
+        let r = OUT_END_BLUR_PT.max(IN_BLUR_PT) * scale;
+        let m = (3.5 * r).ceil() + 2.0;
+        let grid = (1u32 << (MIPS - 1)) as f32;
+        [((paint[0] - m) / grid).floor().max(0.0) * grid, ((paint[1] - m) / grid).floor().max(0.0) * grid, (((paint[2] + m) / grid).ceil() * grid).min(w), (((paint[3] + m) / grid).ceil() * grid).min(h)]
+    } else {
+        [(paint[0] - 2.0).max(0.0), (paint[1] - 2.0).max(0.0), (paint[2] + 2.0).min(w), (paint[3] + 2.0).min(h)]
+    };
+    (paint, region.map(|v| v as u32))
+}
+
+/// What a frame tells Rune about the swap slot (`fx.rs`).
+pub struct Word {
+    /// The slot's backdrop read, when not what its element asks (the whole window): `Some(None)`
+    /// reads nothing.
+    pub read: Option<Option<[f32; 4]>>,
+    /// Where it paints, when only part of the window.
+    pub paint: Option<[f32; 4]>,
+    /// Whether a partial frame may draw the slot, and if so whether it draws differently: `None`
+    /// draws the window whole.
+    pub vouch: Option<bool>,
+}
+
 /// The transition's values at `t` seconds: the old picture's opacity and blur, and the new
 /// one's blur, each 0..1 of its full amount; and the shape morph's progress.
 fn timeline(t: f32) -> (f32, f32, f32, f32, bool) {
@@ -873,9 +916,25 @@ pub struct Swap {
     whole: bool,
     /// Records, and their GPU copy with the bind groups reading it.
     recs: usize,
+    /// Whether any record uses `blur(...)` (`FADE` or `MORPH`) or moves (`SLIDE`, `SLIDE_OLD`, `MORPH`).
+    has_blur_recs: bool,
+    has_moving_recs: bool,
+    /// True until `before`'s mip pyramid has been generated for the current kept snapshot.
+    before_mips_dirty: bool,
+    /// True until the bound index has been rasterized for static (`!has_moving_recs`) records.
+    index_dirty: bool,
     bound: Option<Bound>,
+    /// A run of some shapes (not the whole window): where its records draw, device pixels
+    /// `[x0, y0, x1, y1]` (`set_effect_paints`), and what it reads of the live frame and the
+    /// before to draw them (their blur's reach, on the mip grid when it blurs). The slot covers
+    /// the window, but a frame redraws, copies and presents only this.
+    paint: Option<[f32; 4]>,
+    region: Option<[u32; 4]>,
+    /// Frames of the run so far: its first redraws all the window may have changed under the
+    /// cover (a scroll, a caret), the rest only `paint`.
+    run_frames: u32,
     t0: f64,
-    uniform: [f32; 8],
+    uniform: [f32; 12],
     /// What the hook does this frame.
     plan: Plan,
 }
@@ -990,17 +1049,20 @@ struct Res {
     format: wgpu::TextureFormat,
     before: Mipped,
     live: Mipped,
-    index: wgpu::TextureView,
     comp: wgpu::BindGroup,
 }
 
-/// Bind groups over one swap's records.
+/// Bind groups over one swap's records, and each pixel's record over where they draw.
 struct Bound {
     index: wgpu::BindGroup,
     comp: wgpu::BindGroup,
+    index_view: wgpu::TextureView,
+    /// Where `index_view` sits in the window: x, y, width, height.
+    origin: [f32; 4],
 }
 
 struct Mipped {
+    tex: wgpu::Texture,
     full: wgpu::TextureView,
     levels: Vec<wgpu::TextureView>,
     downs: Vec<wgpu::BindGroup>,
@@ -1008,7 +1070,30 @@ struct Mipped {
 
 impl Default for Swap {
     fn default() -> Swap {
-        Swap { gpu: None, res: None, old: Vec::new(), old_views: HashMap::new(), prev: Vec::new(), prev_at: Instant::now(), lively: Vec::new(), land_at: None, judged_at: Instant::now(), whole: false, recs: 0, bound: None, t0: 0.0, uniform: [0.0; 8], plan: Plan::Nothing }
+        Swap {
+            gpu: None,
+            res: None,
+            old: Vec::new(),
+            old_views: HashMap::new(),
+            prev: Vec::new(),
+            prev_at: Instant::now(),
+            lively: Vec::new(),
+            land_at: None,
+            judged_at: Instant::now(),
+            whole: false,
+            recs: 0,
+            has_blur_recs: false,
+            has_moving_recs: false,
+            before_mips_dirty: false,
+            index_dirty: false,
+            bound: None,
+            paint: None,
+            region: None,
+            run_frames: 0,
+            t0: 0.0,
+            uniform: [0.0; 12],
+            plan: Plan::Nothing,
+        }
     }
 }
 
@@ -1022,6 +1107,27 @@ impl Swap {
         matches!(stage(), Some(Stage::Land | Stage::Run))
     }
 
+    /// What this frame tells Rune about the slot, once `prepare` has run: keeping the before
+    /// reads and draws the window whole; the cover draws the before as it was on screen, pixel
+    /// for pixel, reading nothing, so only what changed under it is redrawn; a run of some shapes
+    /// redraws, reads and presents only where they are, but on its first frame, which shows the
+    /// live window again wherever it changed under the cover.
+    pub fn word(&self) -> Word {
+        let whole = Word { read: None, paint: None, vouch: None };
+        if !active() {
+            return Word { read: None, paint: None, vouch: Some(false) };
+        }
+        match self.plan {
+            Plan::Cover => Word { read: Some(None), paint: None, vouch: Some(false) },
+            Plan::Run if !self.whole && self.bound.is_some() => Word {
+                read: self.region.map(|r| Some(r.map(|v| v as f32))),
+                paint: self.paint.filter(|_| self.run_frames > 1),
+                vouch: Some(true),
+            },
+            _ => whole,
+        }
+    }
+
     /// After a swap: the pictures and shapes it kept go.
     pub fn settle(&mut self) {
         if self.res.is_some() || !self.old.is_empty() || !self.prev.is_empty() || self.bound.is_some() {
@@ -1032,7 +1138,14 @@ impl Swap {
             self.lively = Vec::new();
             self.bound = None;
             self.recs = 0;
+            self.has_blur_recs = false;
+            self.has_moving_recs = false;
+            self.before_mips_dirty = false;
+            self.index_dirty = false;
             self.land_at = None;
+            self.paint = None;
+            self.region = None;
+            self.run_frames = 0;
             crate::trim::schedule();
         }
     }
@@ -1085,7 +1198,10 @@ impl Swap {
                     Plan::Keep
                 }
             }
-            Some(Stage::Land) if self.res.is_none() => {
+            // The cover reads nothing below it, so the hook that checks the snapshot against the
+            // window doesn't run: a window resized or reformatted since ends the swap here.
+            Some(Stage::Land) if self.res.as_ref().is_none_or(|r| r.size != (size.0.max(1), size.1.max(1)) || r.format != f.format) => {
+                self.res = None;
                 set(None);
                 Plan::Nothing
             }
@@ -1112,11 +1228,13 @@ impl Swap {
             }
         };
         match self.plan {
-            Plan::Cover => self.uniform = [size.0 as f32, size.1 as f32, (MIPS - 1) as f32, 2.0, 1.0, 0.0, 0.0, 0.0],
+            Plan::Cover => self.uniform = [size.0 as f32, size.1 as f32, (MIPS - 1) as f32, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             Plan::Run => {
+                self.run_frames += 1;
                 let t = (f.rt.t - self.t0) as f32;
-                let (a_out, b_out, b_in, morph, done) = timeline(if f.rt.system_reduced_motion() { 10.0 } else { t });
-                self.uniform = [size.0 as f32, size.1 as f32, (MIPS - 1) as f32, if self.whole { 1.0 } else { 0.0 }, a_out, b_out * OUT_END_BLUR_PT * scale, b_in * IN_BLUR_PT * scale, morph];
+                let (a_out, b_out, b_in, morph, done) = timeline(if crate::motion::reduced(f.rt.system_reduced_motion()) { 10.0 } else { t });
+                let o = self.bound.as_ref().map_or([0.0; 4], |b| b.origin);
+                self.uniform = [size.0 as f32, size.1 as f32, (MIPS - 1) as f32, if self.whole { 1.0 } else { 0.0 }, a_out, b_out * OUT_END_BLUR_PT * scale, b_in * IN_BLUR_PT * scale, morph, o[0], o[1], o[2], o[3]];
                 if done {
                     set(None);
                     crate::engine::with(touch_main);
@@ -1127,7 +1245,10 @@ impl Swap {
         if let Some(g) = &self.gpu
             && matches!(self.plan, Plan::Cover | Plan::Run)
         {
-            let bytes: Vec<u8> = self.uniform.iter().flat_map(|x| x.to_le_bytes()).collect();
+            let mut bytes = [0u8; UNIFORM_BYTES];
+            for (i, x) in self.uniform.iter().enumerate() {
+                bytes[i * 4..i * 4 + 4].copy_from_slice(&x.to_le_bytes());
+            }
             f.write_buffer(&g.uniform, 0, &bytes);
         }
     }
@@ -1170,7 +1291,8 @@ impl Swap {
         let out = outcome(&self.old, &new, &d, scale, size);
         let cost = t.elapsed();
         let count = |fates: &[Fate], m: fn(&Fate) -> bool| fates.iter().filter(|f| m(f)).count();
-        let summary = format!(
+        // What the swap moved, for `STELLA_RUNE_SWAP_FX_DEBUG` runs only.
+        let summary = debug().is_some().then(|| format!(
             "{} → {} shapes: same {}, moved {} in {} group(s), past a clip's edge {}, scrolled {}, gone {}, new {}, morphed {} (diff {:.1} ms)",
             self.old.len(),
             new.len(),
@@ -1183,7 +1305,7 @@ impl Swap {
             count(&d.new, |f| *f == Fate::New),
             count(&d.new, |f| matches!(f, Fate::Morph(_))),
             cost.as_secs_f64() * 1000.0
-        );
+        ));
         if let Some(dir) = debug() {
             let dump = |name: &str, list: &[Prim], fates: &[Fate]| {
                 let rows: Vec<String> = list
@@ -1199,25 +1321,39 @@ impl Swap {
         }
         self.whole = false;
         self.recs = 0;
+        self.has_blur_recs = false;
+        self.has_moving_recs = false;
+        self.index_dirty = false;
         self.bound = None;
+        self.paint = None;
+        self.region = None;
+        self.run_frames = 0;
         self.t0 = f.rt.t;
         self.land_at = None;
         let verdict = match out {
             Outcome::Nothing => "nothing changed".to_string(),
             Outcome::Whole(why) => {
                 self.whole = true;
+                self.has_blur_recs = true;
                 format!("whole window ({why})")
             }
             Outcome::Local(recs) => {
                 self.recs = recs.len();
-                if let (Some(g), Some(res)) = (&self.gpu, &self.res) {
-                    self.bound = Some(g.bind(f.device, res, &recs));
+                self.has_blur_recs = recs.iter().any(|r| r.p[2] == FADE || r.p[2] == MORPH);
+                self.has_moving_recs = recs.iter().any(|r| r.p[2] == SLIDE || r.p[2] == SLIDE_OLD || r.p[2] == MORPH);
+                self.index_dirty = true;
+                let (paint, region) = reach_of(&recs, self.has_blur_recs, scale, size);
+                (self.paint, self.region) = (Some(paint), Some(region));
+                if let (Some(g), Some(res), Some(paint)) = (&self.gpu, &self.res, self.paint) {
+                    self.bound = Some(g.bind(f.device, res, &recs, paint));
                 }
                 format!("{} shapes", recs.len())
             }
         };
-        eprintln!("stella-engine: swapfx: {verdict} after {:.1} ms; {summary}", waited.as_secs_f64() * 1000.0);
-        if !self.lively.is_empty() {
+        if let Some(summary) = &summary {
+            eprintln!("stella-engine: swapfx: {verdict} after {:.1} ms; {summary}; draws in {:?}, reads {:?}", waited.as_secs_f64() * 1000.0, self.paint, self.region);
+        }
+        if summary.is_some() && !self.lively.is_empty() {
             eprintln!("stella-engine: swapfx: live, not the swap: {}", self.lively.iter().map(|l| format!("{:.0},{:.0} {:.0}x{:.0}", l[0], l[1], l[2] - l[0], l[3] - l[1])).collect::<Vec<_>>().join(" | "));
         }
         self.judged_at = Instant::now();
@@ -1248,9 +1384,22 @@ impl Swap {
         match outcome(&self.old, &new, &d, scale, f.size) {
             Outcome::Local(recs) if recs.len() < self.recs => {
                 if let (Some(g), Some(res)) = (&self.gpu, &self.res) {
-                    eprintln!("stella-engine: swapfx: settled to {} shapes", recs.len());
+                    if debug().is_some() {
+                        eprintln!("stella-engine: swapfx: settled to {} shapes", recs.len());
+                    }
                     self.recs = recs.len();
-                    self.bound = Some(g.bind(f.device, res, &recs));
+                    self.has_blur_recs = recs.iter().any(|r| r.p[2] == FADE || r.p[2] == MORPH);
+                    self.has_moving_recs = recs.iter().any(|r| r.p[2] == SLIDE || r.p[2] == SLIDE_OLD || r.p[2] == MORPH);
+                    self.index_dirty = true;
+                    // Never less than the run drew so far: what it drew there goes back to the live frame.
+                    let (p, r) = reach_of(&recs, self.has_blur_recs, scale, f.size);
+                    let paint = self.paint.map_or(p, |a| [a[0].min(p[0]), a[1].min(p[1]), a[2].max(p[2]), a[3].max(p[3])]);
+                    let region = self.region.map_or(r, |a| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])]);
+                    if self.region != Some(region) {
+                        self.before_mips_dirty = true;
+                    }
+                    (self.paint, self.region) = (Some(paint), Some(region));
+                    self.bound = Some(g.bind(f.device, res, &recs, paint));
                 }
                 Plan::Run
             }
@@ -1282,16 +1431,40 @@ impl Swap {
                 };
                 match self.plan {
                     Plan::Keep => {
-                        gpu.copy(device, enc, bd, &res.before, s.format);
+                        // Only capture mip 0 while waiting for the swap commit; mip levels are
+                        // generated once when `Plan::Run` actually needs to blur `before`.
+                        gpu.copy_base(device, enc, bd, &res.before, s.format, size, None);
+                        self.before_mips_dirty = true;
                         if stage() == Some(Stage::Want) {
                             set(Some(Stage::Have));
                             crate::windows::wake_all();
                         }
                     }
                     Plan::Run => {
-                        gpu.copy(device, enc, bd, &res.live, s.format);
-                        if let Some(b) = &self.bound {
-                            gpu.index(enc, &res.index, &b.index, self.recs as u32);
+                        let need_blur = self.whole || self.has_blur_recs;
+                        // A run of some shapes reads only around them (`reach_of`); the whole window's, all of it.
+                        let region = if self.whole { None } else { self.region };
+                        if self.before_mips_dirty && need_blur && self.uniform[4] > 0.0 {
+                            let before_mips = needed_mips(self.uniform[5], res.before.downs.len());
+                            if before_mips > 0 {
+                                // Build up to the peak out-blur mip count once for the whole run.
+                                let peak = needed_mips(OUT_END_BLUR_PT * s.scale.max(0.5), res.before.downs.len()).max(before_mips);
+                                gpu.build_mips(enc, &res.before, s.format, peak, region);
+                                self.before_mips_dirty = false;
+                            }
+                        }
+                        gpu.copy_base(device, enc, bd, &res.live, s.format, size, region);
+                        if need_blur {
+                            let live_mips = needed_mips(self.uniform[6], res.live.downs.len());
+                            if live_mips > 0 {
+                                gpu.build_mips(enc, &res.live, s.format, live_mips, region);
+                            }
+                        }
+                        if let Some(b) = &self.bound
+                            && (self.has_moving_recs || self.index_dirty)
+                        {
+                            gpu.index(enc, &b.index_view, &b.index, self.recs as u32);
+                            self.index_dirty = false;
                         }
                     }
                     Plan::Cover | Plan::Nothing => {}
@@ -1307,8 +1480,19 @@ impl Swap {
                 pass.set_bind_group(0, self.bound.as_ref().map_or(&res.comp, |b| &b.comp), &[]);
                 pass.draw(0..3, 0..1);
             }
+            EffectPhase::BackdropsDone(_) => {}
         }
     }
+}
+
+/// Highest mip level `blur()` in WGSL will sample for radius `r` (device px), accounting for
+/// trilinear filtering between `floor(lod)` and `ceil(lod)`.
+fn needed_mips(r: f32, max_downs: usize) -> usize {
+    if r < 0.75 || max_downs == 0 {
+        return 0;
+    }
+    let lod = (r.log2() - 0.6).clamp(0.0, max_downs as f32);
+    (lod.ceil() as usize).min(max_downs)
 }
 
 /// The text caret's neighbourhood (device pixels): its blink is not a change.
@@ -1319,8 +1503,8 @@ fn caret(ime: Option<[f32; 4]>, scale: f32) -> Option<[f32; 4]> {
 const WGSL: &str = r#"
 struct Rec { a: vec4f, b: vec4f, p: vec4f, c: vec4f }
 // size: w, h, max lod, mode (0 shapes, 1 whole window, 2 cover); t: old opacity, old blur,
-// new blur (px), morph progress.
-struct U { size: vec4f, t: vec4f }
+// new blur (px), morph progress; o: where the index texture sits in the window (x, y, w, h).
+struct U { size: vec4f, t: vec4f, o: vec4f }
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(5) var<storage, read> recs: array<Rec>;
 
@@ -1377,15 +1561,15 @@ struct VOut { @builtin(position) pos: vec4f, @location(0) @interpolate(flat) k: 
     lo -= vec2f(1.);
     hi += vec2f(1.);
     let corner = array(vec2f(0., 0.), vec2f(1., 0.), vec2f(0., 1.), vec2f(0., 1.), vec2f(1., 0.), vec2f(1., 1.));
-    let p = mix(lo, hi, corner[v]);
+    let p = mix(lo, hi, corner[v]) - u.o.xy;
     var o: VOut;
-    o.pos = vec4f(p.x / u.size.x * 2. - 1., 1. - p.y / u.size.y * 2., 0., 1.);
+    o.pos = vec4f(p.x / u.o.z * 2. - 1., 1. - p.y / u.o.w * 2., 0., 1.);
     o.k = k;
     return o;
 }
 @fragment fn index(i: VOut) -> @location(0) vec4u {
     let r = recs[i.k];
-    let p = i.pos.xy;
+    let p = i.pos.xy + u.o.xy;
     if (any(p < r.c.xy) || any(p > r.c.zw)) { discard; }
     var d = sd(p, now(r), now_r(r));
     if (mode(r) == 3u) { d = min(d, min(sd(p, r.a, r.p.x), sd(p, r.b, r.p.y))); }
@@ -1425,7 +1609,10 @@ fn mixed(uv_old: vec2f, uv_new: vec2f, k: f32) -> vec4f {
     let uv = p / size;
     if (u.size.w > 1.5) { return textureSampleLevel(before, smp, uv, 0.); }
     if (u.size.w > 0.5) { return mixed(uv, uv, 1.); }
-    let k = textureLoad(idx, vec2i(p), 0).r;
+    // The index covers only where the records draw.
+    let q = vec2i(floor(p - u.o.xy));
+    if (any(q < vec2i(0)) || any(q >= vec2i(u.o.zw))) { discard; }
+    let k = textureLoad(idx, q, 0).r;
     if (k == 0u) { discard; }
     let r = recs[k - 1u];
     let shape = now(r);
@@ -1504,7 +1691,7 @@ impl Gpu {
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             ..Default::default()
         });
-        let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx"), size: 32, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx"), size: UNIFORM_BYTES as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let no_recs = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx records"), size: REC_BYTES as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false });
         let maker = Maker { device: device.clone(), module, copy: copy_layout.clone(), down: down_layout.clone(), index: index_layout.clone(), comp: comp_layout.clone() };
         let gpu = Gpu { key, copy_layout, down_layout, index_layout, comp_layout, sampler, maker, pipes: Default::default(), uniform, no_recs };
@@ -1556,42 +1743,87 @@ impl Gpu {
         self.pipes.lock().0.entry(key).or_insert(pipe).clone()
     }
 
-    fn pass(&self, enc: &mut wgpu::CommandEncoder, pipe: (&'static str, wgpu::TextureFormat), target: &wgpu::TextureView, bind: &wgpu::BindGroup, draw: (u32, u32)) {
+    /// A full-target triangle (or `draw`'s instances) into `target`, only inside `scissor`
+    /// (`[x0, y0, x1, y1]` of the target) when given: the rest keeps nothing worth keeping.
+    #[allow(clippy::too_many_arguments)]
+    fn pass(&self, enc: &mut wgpu::CommandEncoder, pipe: (&'static str, wgpu::TextureFormat), target: &wgpu::TextureView, bind: &wgpu::BindGroup, draw: (u32, u32), clear: bool, scissor: Option<[u32; 4]>) {
+        if scissor.is_some_and(|[x0, y0, x1, y1]| x1 <= x0 || y1 <= y0) {
+            return;
+        }
         let pipe = self.pipe(pipe.0, pipe.1);
+        let load = if clear {
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+        } else if scissor.is_some() {
+            // Only the scissor is drawn: the rest must keep what it holds.
+            wgpu::LoadOp::Load
+        } else {
+            // SAFETY: full-screen triangle overwrites every texel of the mip target.
+            wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() })
+        };
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("swapfx"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,
                 depth_slice: None,
                 resolve_target: None,
-                ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT), store: wgpu::StoreOp::Store },
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        if let Some([x0, y0, x1, y1]) = scissor {
+            pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+        }
         pass.set_pipeline(&pipe);
         pass.set_bind_group(0, bind, &[]);
         pass.draw(0..draw.0, 0..draw.1);
     }
 
-    /// The backdrop into `dst`'s first level, then its mips.
-    fn copy(&self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, dst: &Mipped, format: wgpu::TextureFormat) {
+    /// Copies the backdrop (all of it, or only `region`, `[x0, y0, x1, y1]`) into `dst`'s mip 0
+    /// using a direct texture copy when formats and dimensions allow, falling back to the copy
+    /// shader otherwise.
+    #[allow(clippy::too_many_arguments)]
+    fn copy_base(&self, device: &wgpu::Device, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, dst: &Mipped, format: wgpu::TextureFormat, size: (u32, u32), region: Option<[u32; 4]>) {
+        let src_tex = src.texture();
+        let [x0, y0, x1, y1] = region.map_or([0, 0, size.0, size.1], |r| [r[0].min(size.0), r[1].min(size.1), r[2].min(size.0), r[3].min(size.1)]);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        if src_tex.format() == dst.tex.format() && src_tex.width() >= size.0 && src_tex.height() >= size.1 && src_tex.usage().contains(wgpu::TextureUsages::COPY_SRC) {
+            let at = wgpu::Origin3d { x: x0, y: y0, z: 0 };
+            enc.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo { texture: src_tex, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
+                wgpu::TexelCopyTextureInfo { texture: &dst.tex, mip_level: 0, origin: at, aspect: wgpu::TextureAspect::All },
+                wgpu::Extent3d { width: x1 - x0, height: y1 - y0, depth_or_array_layers: 1 },
+            );
+            return;
+        }
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("swapfx copy"),
             layout: &self.copy_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(src) }],
         });
-        self.pass(enc, ("copy", format), &dst.levels[0], &bind, (3, 1));
-        for (i, down) in dst.downs.iter().enumerate() {
-            self.pass(enc, ("down", format), &dst.levels[i + 1], down, (3, 1));
+        self.pass(enc, ("copy", format), &dst.levels[0], &bind, (3, 1), false, Some([x0, y0, x1, y1]));
+    }
+
+    /// Downsamples `count` mip levels of `dst` from level 0: all of each, or only what lies
+    /// over `region` (on the coarsest level's grid, so each texel there is the whole window's).
+    fn build_mips(&self, enc: &mut wgpu::CommandEncoder, dst: &Mipped, format: wgpu::TextureFormat, count: usize, region: Option<[u32; 4]>) {
+        let n = count.min(dst.downs.len());
+        let (w, h) = (dst.tex.width(), dst.tex.height());
+        for (i, down) in dst.downs.iter().take(n).enumerate() {
+            let l = i as u32 + 1;
+            let (lw, lh) = ((w >> l).max(1), (h >> l).max(1));
+            let scissor = region.map(|[x0, y0, x1, y1]| [(x0 >> l).min(lw), (y0 >> l).min(lh), x1.div_ceil(1 << l).min(lw), y1.div_ceil(1 << l).min(lh)]);
+            self.pass(enc, ("down", format), &dst.levels[i + 1], down, (3, 1), false, scissor);
         }
     }
 
     /// Each pixel's topmost record, where the shapes are this frame.
     fn index(&self, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, bind: &wgpu::BindGroup, recs: u32) {
-        self.pass(enc, ("index", wgpu::TextureFormat::R32Uint), target, bind, (6, recs));
+        self.pass(enc, ("index", wgpu::TextureFormat::R32Uint), target, bind, (6, recs), true, None);
     }
 
     fn comp_group(&self, device: &wgpu::Device, before: &Mipped, live: &Mipped, index: &wgpu::TextureView, recs: &wgpu::Buffer) -> wgpu::BindGroup {
@@ -1609,8 +1841,9 @@ impl Gpu {
         })
     }
 
-    /// One swap's records on the GPU, with the bind groups that read them.
-    fn bind(&self, device: &wgpu::Device, res: &Res, recs: &[Rec]) -> Bound {
+    /// One swap's records on the GPU, with the bind groups that read them and the texture of
+    /// each pixel's record over `paint` (`[x0, y0, x1, y1]`), where they draw.
+    fn bind(&self, device: &wgpu::Device, res: &Res, recs: &[Rec], paint: [f32; 4]) -> Bound {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor { label: Some("swapfx records"), size: (recs.len().max(1) * REC_BYTES) as u64, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: true });
         let mut data = vec![0u8; recs.len().max(1) * REC_BYTES];
         for (k, r) in recs.iter().enumerate() {
@@ -1628,8 +1861,27 @@ impl Gpu {
             layout: &self.index_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: self.uniform.as_entire_binding() }, wgpu::BindGroupEntry { binding: 5, resource: buffer.as_entire_binding() }],
         });
-        Bound { index, comp: self.comp_group(device, &res.before, &res.live, &res.index, &buffer) }
+        let (x0, y0) = (paint[0].floor().max(0.0), paint[1].floor().max(0.0));
+        let (w, h) = (((paint[2].ceil() - x0).max(1.0)) as u32, ((paint[3].ceil() - y0).max(1.0)) as u32);
+        let index_view = index_texture(device, (w, h));
+        Bound { index, comp: self.comp_group(device, &res.before, &res.live, &index_view, &buffer), index_view, origin: [x0, y0, w as f32, h as f32] }
     }
+}
+
+/// Each pixel's record (+1) over `size` pixels.
+fn index_texture(device: &wgpu::Device, size: (u32, u32)) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("swapfx index"),
+            size: wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R32Uint,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&Default::default())
 }
 
 impl Res {
@@ -1643,7 +1895,7 @@ impl Res {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
             let full = tex.create_view(&Default::default());
@@ -1658,23 +1910,13 @@ impl Res {
                     })
                 })
                 .collect();
-            Mipped { full, levels: level_views, downs }
+            Mipped { tex, full, levels: level_views, downs }
         };
         let before = mipped("swapfx before");
         let live = mipped("swapfx live");
-        let index = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("swapfx index"),
-                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::R32Uint,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        // The cover and a whole-window run read no index; a run of shapes binds its own (`Bound`).
+        let index = index_texture(device, (1, 1));
         let comp = gpu.comp_group(device, &before, &live, &index, &gpu.no_recs);
-        Res { size, format, before, live, index, comp }
+        Res { size, format, before, live, comp }
     }
 }

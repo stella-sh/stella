@@ -1,7 +1,7 @@
 import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useRef } from "react";
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
-import { stellaUsageLimitOf } from "@stella/contracts/stella-usage-limit";
+import { stellaLimitNoticeOfTurn } from "@stella/contracts/stella-usage-limit";
 import { showComposerNoticeForError } from "./composer-notice";
 
 const RECENT_MS = 6 * 60 * 60 * 1000;
@@ -22,8 +22,9 @@ export function useStellaUsageLimitNotice(
     if (!conversationId || !latest || latest.kind !== "turn") return;
     if (latest.phase !== "failed" || shown.current === latest.seq) return;
     if (serverNow() - latest.createdAtMs > RECENT_MS) return;
-    if (!stellaUsageLimitOf(latest.notice)) return;
+    const notice = stellaLimitNoticeOfTurn(latest);
+    if (!notice) return;
     shown.current = latest.seq;
-    showComposerNoticeForError(latest.notice ?? "", conversationId);
+    showComposerNoticeForError(notice, conversationId);
   }, [conversationId, latest]);
 }

@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "ระดับการให้เหตุผล",
         "triggerLabel": "โมเดล: {model}",
         "updateFailedTitle": "อัปเดตการตั้งค่าโมเดลไม่สำเร็จ"
+      },
+      "emotes": {
+        "report": "รายงานอีโมต",
+        "reportFailed": "ไม่สามารถรายงานอีโมตได้",
+        "reported": "รายงาน {name} แล้ว"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "การใช้งาน",
         "oneTimeNote": "ครั้งเดียว ไม่รีเซ็ต",
+        "rolling": "ขีดจำกัด {hours} ชั่วโมง",
+        "weekly": "ขีดจำกัดรายสัปดาห์",
         "resets": "รีเซ็ต {date}",
+        "startsNext": "เริ่มเมื่อคุณใช้งานครั้งถัดไป",
         "credit": "เครดิตเพิ่มเติม",
         "outTitle": "การใช้งานของคุณหมดแล้วในตอนนี้",
-        "outBody": "งบของคุณจะรีเซ็ต {date} เติมเครดิตหรืออัปเกรดเพื่อใช้งานต่อทันที",
+        "outBody": "จะรีเซ็ต {date} เพิ่มเครดิตหรืออัปเกรดเพื่อใช้งานต่อทันที",
         "outBodyNoDate": "เติมเครดิตหรืออัปเกรดเพื่อใช้งานต่อทันที",
         "freeOutTitle": "คุณใช้การใช้งานฟรีหมดแล้ว",
         "freeOutBody": "เลือกแพ็กเกจหรือเติมเครดิตเพื่อใช้งานต่อ",
         "creditTitle": "กำลังใช้เครดิตเพิ่มเติม",
         "creditBody": "ขีดจำกัดของแพ็กเกจหมดจนถึง {date} เครดิตจะครอบคลุมงานของ Stella จนถึงตอนนั้น",
         "upgradeTo": "อัปเกรดเป็น {plan}",
-        "percentUsed": "ใช้ไป {percent}"
+        "percentUsed": "ใช้ไป {percent}",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "คุณใช้ไป {percent} ของขีดจำกัด {hours} ชั่วโมงแล้ว แชทใหม่จึงใช้โมเดลที่เบากว่าจนถึง {date}",
+          "weekly": "คุณใช้ไป {percent} ของขีดจำกัดรายสัปดาห์แล้ว แชทใหม่จึงใช้โมเดลที่เบากว่าจนถึง {date}",
+          "monthly": "คุณใช้ไป {percent} ของโควตาเดือนนี้แล้ว แชทใหม่จึงใช้โมเดลที่เบากว่าจนถึง {date}"
+        },
+        "outLimit": {
+          "rolling": "คุณใช้ขีดจำกัด {hours} ชั่วโมงหมดแล้ว",
+          "weekly": "คุณใช้ขีดจำกัดรายสัปดาห์หมดแล้ว",
+          "monthly": "คุณใช้โควตาเดือนนี้หมดแล้ว"
+        }
       },
       "plan": {
-        "lede": "Stella เดียวกันในทุกแพ็กเกจ แพ็กเกจที่ใหญ่กว่าให้การใช้งานมากขึ้น",
         "heading": "เลือกแพ็กเกจของคุณ",
         "recommended": "แนะนำ",
         "currentPlan": "แพ็กเกจปัจจุบัน",
@@ -77,9 +96,16 @@
         "noCard": "ไม่ต้องใช้บัตร"
       },
       "includes": {
-        "media": "ภาพ วิดีโอ เพลง และ 3D",
         "voice": "การป้อนด้วยเสียงและการอ่านออกเสียง",
-        "byok": "ใช้โมเดลและคีย์ของคุณเอง"
+        "byok": "ใช้โมเดลและคีย์ของคุณเอง",
+        "models": "รวมโมเดลของ Stella",
+        "liveVoice": "รวมเสียงสด",
+        "mediaIncluded": "รวมภาพ วิดีโอ เพลง และ 3D",
+        "cloud": "รวมคลาวด์ งานจึงทำต่อได้แม้ปิดคอมพิวเตอร์",
+        "proUsage": "ใช้งานได้ 2.5 เท่าของ Plus",
+        "maxUsage": "ใช้งานได้ 5 เท่าของ Plus",
+        "manyTasks": "รันหลายงานพร้อมกัน",
+        "pooled": "งบเดียวสำหรับทุกอย่าง ใช้ผสมแบบไหนก็ได้ Pro และ Max เพิ่มงบทั้งหมดเป็นหลายเท่า"
       },
       "mobile": {
         "usageRow": "เดือนนี้",
@@ -108,6 +134,10 @@
       "sheetTitle": "เพิ่มลงในแชต",
       "tooManyBody": "คุณแนบไฟล์ได้สูงสุด {count} ไฟล์ต่อครั้ง",
       "tooManyTitle": "ไฟล์มากเกินไป"
+    },
+    "heldSend": {
+      "title": "ลงชื่อเข้าใช้เพื่อใช้งานต่อฟรี",
+      "description": "ไม่ต้องสมัครสมาชิก AI ใดๆ ข้อความของคุณจะส่งทันทีที่คุณลงชื่อเข้าใช้"
     },
     "turnHold": {
       "signIn": "กำลังรอให้คุณลงชื่อเข้าใช้ {provider} บน {computer}",
@@ -669,6 +699,11 @@
       "connectButton": "เชื่อมต่อ",
       "connectOwn": "เชื่อมต่อเซิร์ฟเวอร์ของคุณเอง",
       "connectOwnHint": "ใช้ Stella บนบัญชี Cloudflare ของคุณเองใช่ไหม จับคู่โทรศัพท์เครื่องนี้กับเซิร์ฟเวอร์นั้น",
+      "entry": "โฮสต์เอง",
+      "pairTitle": "จับคู่กับคอมพิวเตอร์ (P2P)",
+      "pairBody": "เชื่อมต่อกับ Stella บนคอมพิวเตอร์ของคุณโดยตรงผ่านเครือข่ายหรือลิงก์ตรง ไม่ต้องใช้บัญชีคลาวด์",
+      "serverTitle": "เซิร์ฟเวอร์ที่โฮสต์เอง",
+      "serverBody": "เชื่อมต่อกับเซิร์ฟเวอร์ Stella ของคุณเองด้วยรหัสหรือลิงก์จับคู่",
       "connecting": "กำลังเชื่อมต่อ…",
       "errorAttempts": "ลองใช้รหัสนี้หลายครั้งเกินไป สร้างรหัสใหม่บนเซิร์ฟเวอร์ของคุณ",
       "errorExpired": "รหัสจับคู่นี้หมดอายุหรือถูกใช้ไปแล้ว สร้างรหัสใหม่บนเซิร์ฟเวอร์ของคุณ",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "ใช้สีพื้นหลัง{name}",
       "useBackgroundLabel": "ใช้พื้นหลัง{name}",
       "useThemeLabel": "ใช้ธีม{name}",
-      "userAsk": {
-        "ceiling": "ไปได้ไกลแค่ไหน",
-        "ceilingSub": "ระดับสูงสุดที่คำถามไปถึงได้",
-        "level": {
-          "alert": "เตือน",
-          "breakthrough": "แทรกเข้ามา",
-          "chat": "แชท",
-          "notify": "แจ้งเตือน"
-        },
-        "quietCeiling": "ขีดจำกัดช่วงเงียบ",
-        "quietEnd": "สิ้นสุด",
-        "quietHours": "ช่วงเวลาเงียบ",
-        "quietHoursSub": "{start} ถึง {end}",
-        "quietStart": "เริ่ม",
-        "rateLimit": "การรบกวน",
-        "rateLimitSub": "มากที่สุดเท่านี้คำถามต่อชั่วโมง",
-        "rateLimitValue": "{count}/ชม.",
-        "saveFailed": "บันทึกไม่สำเร็จ ลองอีกครั้ง",
-        "section": "เมื่อ Stella ต้องการคุณ",
-        "sound": "เสียง",
-        "soundSub": "เล่นเสียงเมื่อมีคำถามเข้ามา",
-        "stepDown": "ลด {label}",
-        "stepUp": "เพิ่ม {label}",
-        "unavailable": "การตั้งค่านี้ยังใช้ไม่ได้"
-      },
       "voiceSection": "เสียง"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "ข้อมูลการใช้งานและความเสถียร ไม่รวมข้อความหรือไฟล์ของคุณ",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "ใช้ความทรงจำที่บันทึกไว้ในคำตอบ การปิดจะไม่ลบความทรงจำ",
       "title": "หน่วยความจำ"
     },
+    "askNotifications": {
+      "title": "แจ้งเตือนเมื่อ Stella ต้องการฉัน"
+    },
     "reasoningEffort": {
       "high": "สูง",
       "low": "ต่ำ",
       "max": "สูงสุด",
       "medium": "ปานกลาง",
       "xhigh": "สูงพิเศษ"
+    },
+    "tabs": {
+      "ai": "แพ็กเกจ AI"
     },
     "voiceAgent": {
       "description": "แสดงปุ่มควบคุมเสียงและการโทร การบอกตามคำพูดใช้ได้ทั้งสองแบบ",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "เพิ่มเมื่อ {added}"
+    },
+    "emotes": {
+      "description": "Stella ใช้อีโมตแบบเคลื่อนไหวแทนอีโมจิในข้อความและการแสดงความรู้สึก อีโมตจาก 7TV และ BetterTTV",
+      "title": "อีโมต"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "การติดตามผลของเอเจนต์",
     "waiting": "กำลังรอคอมพิวเตอร์ของคุณ",
     "edit": {
       "title": "แก้ไข"
@@ -1210,6 +1231,9 @@
         "showLess": "แสดงน้อยลง"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "คัดลอกลิงก์"
   },
   "email": {
     "title": "อีเมล",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "รหัสไม่ตรงกัน ตรวจสอบแล้วลองอีกครั้งด้วยรหัสใหม่จากคอมพิวเตอร์",
       "shortMismatch": "รหัสไม่ตรงกัน ตรวจสอบแล้วลองอีกครั้ง",
       "linkNotRunning": "ลิงก์อุปกรณ์ไม่ได้ทำงานอยู่",
-      "pairingUnfinished": "การจับคู่ไม่เสร็จสมบูรณ์"
+      "pairingUnfinished": "การจับคู่ไม่เสร็จสมบูรณ์",
+      "saveFailed": "บันทึกบนอุปกรณ์นี้ไม่ได้ ลองอีกครั้ง",
+      "readFailed": "อ่านการจับคู่ของอุปกรณ์นี้ไม่ได้ ลองอีกครั้ง"
     }
   }
 }

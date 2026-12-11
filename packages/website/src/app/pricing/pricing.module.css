@@ -6,6 +6,10 @@
   max-width: 11ch;
 }
 
+.heroLede {
+  max-width: 40ch;
+}
+
 .plans {
   --p-line: rgba(10, 10, 13, 0.1);
   padding: 0 var(--l-margin) clamp(100px, 15svh, 170px);
@@ -165,6 +169,32 @@
   flex: none;
   margin-top: 2px;
   color: var(--l-accent, #5243ff);
+}
+
+.pool {
+  max-width: 640px;
+  margin: clamp(40px, 6svh, 64px) auto 0;
+  text-align: center;
+}
+
+.plans .poolTitle {
+  margin: 0;
+  font-size: clamp(26px, 2.4vw, 36px);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  color: #0a0a0d;
+  text-wrap: balance;
+}
+
+.pool p {
+  margin: 12px auto 0;
+  max-width: 48ch;
+  font-size: clamp(16px, 1.1vw, 18px);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: #4a4a55;
+  text-wrap: pretty;
 }
 
 .act {

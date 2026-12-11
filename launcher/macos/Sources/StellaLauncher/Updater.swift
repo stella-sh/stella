@@ -5,6 +5,15 @@ import Foundation
 enum InstanceLock {
     private static var fd: Int32 = -1
 
+    /// The lock's descriptor, for a launcher on trial to inherit (LauncherTrial).
+    static var descriptor: Int32 { fd }
+
+    /// A launcher on trial holds the lock its parent handed it: flock on that same open file
+    /// succeeds at once, so the root never has no launcher holding it.
+    static func adopt(_ descriptor: Int32) {
+        fd = descriptor
+    }
+
     static func acquire(_ url: URL, wait: TimeInterval) -> Bool {
         if fd < 0 { fd = open(url.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600) }
         guard fd >= 0 else { return false }
@@ -48,6 +57,15 @@ final class LauncherUpdater {
     private var firstOutcome: CheckOutcome?
     private var progressHandler: ((String, Double, Double) -> Void)?
     private var lastProgress: (String, Double, Double)?
+    /// The installed bundle: this one, or for a launcher on trial the one it takes over from.
+    private let installed: URL
+    private var trialSocket: Int32 = -1
+    /// The links passed to the launcher on trial.
+    private var forwardedLinks: [String] = []
+    private var deferredStart = false
+    /// Hides the launcher's window while a launcher on trial shows its own.
+    var standBy: (() -> Void)?
+    static let trialAttempts = 2
 
     enum CheckOutcome {
         case off
@@ -64,6 +82,7 @@ final class LauncherUpdater {
     init(paths: LauncherPaths, selfTest: Bool) {
         self.paths = paths
         self.selfTest = selfTest
+        installed = LauncherTrial.installed ?? Bundle.main.bundleURL
         checkInterval = max(5, Options.seconds("STELLA_LAUNCHER_UPDATE_INTERVAL_SECONDS", Self.interval))
         let env = ProcessInfo.processInfo.environment
         let override = (env["STELLA_LAUNCHER_UPDATE_URL"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,24 +104,45 @@ final class LauncherUpdater {
 
     var updatesOn: Bool { base != nil && !stopped }
 
-    /// The launcher now in this bundle's place when it is newer than this one, whoever put it
-    /// there (this launcher's updater, an earlier one, the user dragging in a new copy): the
-    /// bundle's Info.plist read from disk, not the one this process started with.
-    var stagedOnDisk: Int? {
-        guard Self.ownVersion > 0, !selfTest else { return nil }
-        lock.lock()
-        let mine = staged
-        lock.unlock()
-        let plist = Bundle.main.bundleURL.appendingPathComponent("Contents/Info.plist")
-        let onDisk = (NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String)
+    /// The candidate bundle beside the installed one (same folder, so the swap at its first
+    /// ready is one rename): a verified update waits here until it has started Stella.
+    private var candidateBundle: URL {
+        installed.deletingLastPathComponent()
+            .appendingPathComponent(".\(installed.deletingPathExtension().lastPathComponent)-candidate.app")
+    }
+
+    static func bundleVersion(_ bundle: URL) -> Int {
+        let plist = bundle.appendingPathComponent("Contents/Info.plist")
+        return (NSDictionary(contentsOf: plist)?["CFBundleVersion"] as? String)
             .flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
-        let newest = max(mine ?? 0, onDisk)
-        return newest > Self.ownVersion ? newest : nil
+    }
+
+    /// The newest launcher waiting to take over when it is newer than this one: a candidate
+    /// this launcher's updater (or an earlier one) staged, which runs on trial first, or a newer
+    /// launcher already at the installed path, put there by the user or a launcher from before
+    /// trials. A candidate that is refused or no newer than what is installed goes.
+    var stagedOnDisk: Int? { pending()?.version }
+
+    private func pending() -> (version: Int, candidate: Bool)? {
+        guard Self.ownVersion > 0, !selfTest, !LauncherTrial.pending else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        let onDisk = Self.bundleVersion(installed)
+        let candidate = Self.bundleVersion(candidateBundle)
+        if candidate > 0, trialSocket < 0,
+           candidate <= max(Self.ownVersion, onDisk) || candidate == TrialRecord.read(paths.root).refused {
+            try? FileManager.default.removeItem(at: candidateBundle)
+            log("update: removed launcher \(candidate) waiting beside \(installed.lastPathComponent): refused here or no newer")
+            if staged == candidate { staged = nil }
+            return onDisk > Self.ownVersion ? (onDisk, false) : nil
+        }
+        if candidate > max(Self.ownVersion, onDisk) { return (candidate, true) }
+        return onDisk > Self.ownVersion ? (onDisk, false) : nil
     }
 
     /// Checks now (on the update queue, after any check already running) and waits for it.
     func checkNow(timeout: TimeInterval, progress: @escaping (String, Double, Double) -> Void) -> CheckOutcome {
-        guard base != nil else { return .off }
+        guard base != nil, !LauncherTrial.pending else { return .off }
         lock.lock()
         progressHandler = progress
         lock.unlock()
@@ -129,6 +169,13 @@ final class LauncherUpdater {
             log("update: off (version \(Self.ownVersion))")
             return
         }
+        if LauncherTrial.pending {
+            lock.lock()
+            deferredStart = true
+            lock.unlock()
+            log("update: on trial; checking once Stella is ready")
+            return
+        }
         let delay = Options.seconds("STELLA_LAUNCHER_UPDATE_DELAY_SECONDS", 0)
         log("update: version \(Self.ownVersion); checking \(base) in \(Int(delay))s, then every \(Int(checkInterval))s")
         firstCheck.enter()
@@ -138,6 +185,10 @@ final class LauncherUpdater {
     func waitForFirstCheck(timeout: TimeInterval, progress: @escaping (String, Double, Double) -> Void) -> CheckOutcome {
         guard base != nil else { return .off }
         lock.lock()
+        if deferredStart {
+            lock.unlock()
+            return .off
+        }
         let replay = lastProgress
         progressHandler = progress
         lock.unlock()
@@ -160,14 +211,18 @@ final class LauncherUpdater {
         handler?(status, from, to)
     }
 
+    /// The previous launcher in launcher-previous stays: it is the one this launcher replaced.
     func startedSuccessfully() {
         queue.async { [self] in
-            guard stagedVersion == nil, FileManager.default.fileExists(atPath: previousDir.path) else { return }
-            do {
-                try FileManager.default.removeItem(at: previousDir)
-                log("update: removed the previous launcher")
-            } catch {
-                log("update: could not remove the previous launcher: \(error)")
+            // Launchers from before trials swapped updates in from a hidden bundle beside the
+            // installed one; one stopped part way leaves it behind.
+            let prefix = ".\(installed.deletingPathExtension().lastPathComponent)-update-"
+            let folder = installed.deletingLastPathComponent()
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            where name.hasPrefix(prefix) && name.hasSuffix(".app") {
+                if (try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))) != nil {
+                    log("update: removed \(name), left by an update that stopped part way")
+                }
             }
         }
     }
@@ -193,8 +248,8 @@ final class LauncherUpdater {
     private func check() -> CheckOutcome {
         guard let base else { return .off }
         let fm = FileManager.default
-        let bundle = Bundle.main.bundleURL
-        guard bundle.pathExtension == "app" else {
+        let bundle = installed
+        guard Bundle.main.bundleURL.pathExtension == "app", bundle.pathExtension == "app" else {
             log("update: not running from an app bundle (\(bundle.path)); not updating")
             stopped = true
             return .off
@@ -207,12 +262,19 @@ final class LauncherUpdater {
             return .off
         }
 
+        if trialRunning {
+            return .failed("a launcher is on trial")
+        }
         log("update: checking")
         do {
             let latest = try fetchVersion(base)
             let current = max(Self.ownVersion, stagedVersion ?? 0, stagedOnDisk ?? 0)
             guard latest > current else {
                 log("update: up to date (latest \(latest), have \(current))")
+                return .current
+            }
+            if latest == TrialRecord.read(paths.root).refused {
+                log("update: \(latest) failed its trial here; waiting for a newer launcher")
                 return .current
             }
             log("update: \(latest) available")
@@ -236,8 +298,8 @@ final class LauncherUpdater {
             try verify(app, version: latest)
             log("update: verified \(latest)")
             report("Finishing up…", 0.85, 0.95)
-            try stage(app, version: latest, at: bundle)
-            log("update: staged \(latest) at \(bundle.path); the previous launcher is in \(previousDir.path)")
+            try stage(app, version: latest)
+            log("update: staged \(latest) at \(candidateBundle.path); it replaces \(bundle.lastPathComponent) once it has started Stella")
             return .staged(latest)
         } catch let error as StageRefused {
             log("update: \(error.description); not updating this run")
@@ -296,39 +358,42 @@ final class LauncherUpdater {
         let description: String
     }
 
-    private func stage(_ app: URL, version: Int, at bundle: URL) throws {
+    private var trialRunning: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return trialSocket >= 0
+    }
+
+    /// Puts the verified update beside the installed bundle; the installed bundle stays as it is
+    /// until the update has started Stella on trial (trial, confirmTrial).
+    private func stage(_ app: URL, version: Int) throws {
         let fm = FileManager.default
         lock.lock()
         defer { lock.unlock() }
-        let aside: URL
-        if staged == nil {
-            try? fm.removeItem(at: previousDir)
-            try fm.createDirectory(at: previousDir, withIntermediateDirectories: true)
-            aside = previousDir.appendingPathComponent("Stella.app")
-        } else {
-            aside = work.appendingPathComponent("replaced.app")
-        }
+        guard trialSocket < 0 else { throw LauncherError("a launcher is on trial") }
+        let candidate = candidateBundle
+        try? fm.removeItem(at: candidate)
         do {
-            try fm.moveItem(at: bundle, to: aside)
+            try fm.moveItem(at: app, to: candidate)
         } catch {
-            throw StageRefused(description: "could not move \(bundle.path) aside: \(error.localizedDescription)")
+            throw StageRefused(description: "could not put the update beside \(installed.path): \(error.localizedDescription)")
         }
-        do {
-            try fm.moveItem(at: app, to: bundle)
-        } catch {
-            if (try? fm.moveItem(at: aside, to: bundle)) == nil {
-                log("update: could not put \(aside.path) back at \(bundle.path)")
-            }
-            throw LauncherError("could not move the update into \(bundle.path): \(error.localizedDescription)")
-        }
+        syncFolder(candidate.deletingLastPathComponent())
         staged = version
     }
 
+    /// Starts the launcher waiting to take over: a candidate on trial, or a newer installed
+    /// launcher through Launch Services. True when it has Stella now (this launcher exits).
     func handOver(to version: Int, hold: [String: Any]?, showWindow: Bool = false) -> Bool {
+        guard let next = pending() else {
+            log("update: launcher \(version) isn't waiting any more")
+            return false
+        }
+        if next.candidate { return trial(version: next.version, hold: hold, showWindow: showWindow) }
         lock.lock()
         defer { lock.unlock() }
-        log("update: handing over to \(version)")
-        let bundle = Bundle.main.bundleURL
+        log("update: handing over to \(next.version)")
+        let bundle = installed
         var args = showWindow ? ["--start", "--show"] : ["--start"]
         if let hold, JSONSerialization.isValidJSONObject(hold),
            let data = try? JSONSerialization.data(withJSONObject: hold),
@@ -345,14 +410,22 @@ final class LauncherUpdater {
         InstanceLock.release()
         let opened = DispatchSemaphore(value: 0)
         var failure: Error?
+        // The links waiting here go with it, as the links it was opened with.
+        let links = OpenLinks.takeAll()
+        let urls = links.compactMap(URL.init(string:))
         DispatchQueue.main.async {
-            NSWorkspace.shared.openApplication(at: bundle, configuration: config) { app, error in
+            let done: (NSRunningApplication?, Error?) -> Void = { app, error in
                 if let error {
                     failure = error
                 } else if let app {
                     log("update: launcher \(version) started as pid \(app.processIdentifier)")
                 }
                 opened.signal()
+            }
+            if urls.isEmpty {
+                NSWorkspace.shared.openApplication(at: bundle, configuration: config, completionHandler: done)
+            } else {
+                NSWorkspace.shared.open(urls, withApplicationAt: bundle, configuration: config, completionHandler: done)
             }
         }
         if opened.wait(timeout: .now() + 20) == .timedOut {
@@ -364,6 +437,7 @@ final class LauncherUpdater {
                 log("update: the new launcher took the lock anyway; leaving Stella to it")
                 return true
             }
+            OpenLinks.requeue(links)
             try? FileManager.default.removeItem(at: holdFile)
             return false
         }
@@ -371,13 +445,315 @@ final class LauncherUpdater {
         return true
     }
 
+    /// Starts the candidate as this launcher's child, on trial: it gets this launcher's instance
+    /// lock (fd 3) and a socket back (fd 4), starts Stella, and at Stella's first ready says
+    /// "ready"; this launcher exits, and then it takes the installed bundle's place. If it stops or
+    /// doesn't get there in time, it is stopped with what it started before the socket closes, its
+    /// version is refused, and this launcher starts Stella itself. The installed bundle isn't
+    /// touched before this launcher has exited.
+    private func trial(version: Int, hold: [String: Any]?, showWindow: Bool) -> Bool {
+        let fm = FileManager.default
+        let candidate = candidateBundle
+        var record = TrialRecord.read(paths.root)
+        if record.candidate != version {
+            record.candidate = version
+            record.attempts = 0
+        }
+        record.attempts += 1
+        if record.attempts > Self.trialAttempts {
+            log("update: launcher \(version) was started on trial \(record.attempts - 1) times without an answer; refusing it")
+            refuse(version)
+            return false
+        }
+        record.write(paths.root)
+
+        let executable = candidate.appendingPathComponent("Contents/MacOS/StellaLauncher")
+        let probe = try? Shell.run(executable.path, ["--version"], env: Self.toolEnv, timeout: 30)
+        guard let probe, probe.code == 0, probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == String(version) else {
+            log("update: launcher \(version) beside \(installed.lastPathComponent) doesn't answer --version; removing it")
+            lock.lock()
+            try? fm.removeItem(at: candidate)
+            if staged == version { staged = nil }
+            lock.unlock()
+            return false
+        }
+
+        var args = showWindow ? ["--start", "--show"] : ["--start"]
+        if let hold, JSONSerialization.isValidJSONObject(hold),
+           let data = try? JSONSerialization.data(withJSONObject: hold),
+           (try? data.write(to: holdFile, options: .atomic)) != nil {
+            args += ["--hold-window", holdFile.path]
+        }
+
+        var pair: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &pair) == 0 else {
+            log("update: socketpair: \(String(cString: strerror(errno))); starting the current version")
+            return false
+        }
+        let mine = pair[0]
+        _ = fcntl(mine, F_SETFD, FD_CLOEXEC)
+        var nosig: Int32 = 1
+        setsockopt(mine, SOL_SOCKET, SO_NOSIGPIPE, &nosig, socklen_t(MemoryLayout<Int32>.size))
+        // Above the descriptors the child gets, so dup2 always copies (and clears close-on-exec).
+        let theirs = fcntl(pair[1], F_DUPFD_CLOEXEC, 10)
+        close(pair[1])
+        let lockCopy = fcntl(InstanceLock.descriptor, F_DUPFD_CLOEXEC, 10)
+        defer {
+            close(theirs)
+            if lockCopy >= 0 { close(lockCopy) }
+        }
+        guard theirs >= 0, lockCopy >= 0 else {
+            log("update: could not pass the lock to launcher \(version); starting the current version")
+            close(mine)
+            return false
+        }
+
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        posix_spawn_file_actions_addinherit_np(&actions, 1)
+        posix_spawn_file_actions_addinherit_np(&actions, 2)
+        posix_spawn_file_actions_adddup2(&actions, lockCopy, 3)
+        posix_spawn_file_actions_adddup2(&actions, theirs, 4)
+        var attr: posix_spawnattr_t?
+        posix_spawnattr_init(&attr)
+        defer { posix_spawnattr_destroy(&attr) }
+        var noSignals = sigset_t()
+        sigemptyset(&noSignals)
+        posix_spawnattr_setsigmask(&attr, &noSignals)
+        var allSignals = sigset_t()
+        sigfillset(&allSignals)
+        posix_spawnattr_setsigdefault(&attr, &allSignals)
+        // Its own process group: what it started can be stopped with it if it fails.
+        posix_spawnattr_setpgroup(&attr, 0)
+        posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETPGROUP))
+        ElectronProcess.disclaimResponsibility(&attr)
+
+        var env = ProcessInfo.processInfo.environment
+        env[LauncherTrial.lockVariable] = "3"
+        env[LauncherTrial.socketVariable] = "4"
+        env[LauncherTrial.installedVariable] = installed.path
+        let argv = ([executable.path] + args).map { strdup($0) } + [nil]
+        let envp = env.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            argv.forEach { free($0) }
+            envp.forEach { free($0) }
+        }
+        var child: pid_t = 0
+        lock.lock()
+        let status = posix_spawn(&child, executable.path, &actions, &attr, argv, envp)
+        if status == 0 {
+            trialSocket = mine
+            forwardedLinks = []
+        }
+        lock.unlock()
+        guard status == 0 else {
+            log("update: could not start launcher \(version): \(String(cString: strerror(status))); starting the current version")
+            close(mine)
+            try? fm.removeItem(at: holdFile)
+            return false
+        }
+        log("update: launcher \(version) started on trial as pid \(child); it replaces \(installed.lastPathComponent) once Stella is ready")
+        // The links waiting here go with it: it starts Stella.
+        for link in OpenLinks.takeAll() { _ = forwardLink(link) }
+        standBy?()
+
+        let timeout = Options.seconds("STELLA_LAUNCHER_TRIAL_TIMEOUT_SECONDS", 20 * 60)
+        let deadline = Date().addingTimeInterval(timeout)
+        var received = Data()
+        var promoted = false
+        var exited = false
+        var waitStatus: Int32 = 0
+        var closed = false
+        var buffer = [UInt8](repeating: 0, count: 64)
+        func drain() {
+            while !closed {
+                var pfd = pollfd(fd: mine, events: Int16(POLLIN), revents: 0)
+                guard poll(&pfd, 1, 0) > 0 else { return }
+                let count = read(mine, &buffer, buffer.count)
+                if count <= 0 {
+                    if count < 0, errno == EINTR { continue }
+                    closed = true
+                    return
+                }
+                received.append(contentsOf: buffer[0..<count])
+            }
+        }
+        while true {
+            if !closed {
+                var pfd = pollfd(fd: mine, events: Int16(POLLIN), revents: 0)
+                _ = poll(&pfd, 1, 250)
+                drain()
+            } else {
+                usleep(250_000)
+            }
+            if String(decoding: received, as: UTF8.self).split(separator: "\n").contains("ready") {
+                promoted = true
+                break
+            }
+            if waitpid(child, &waitStatus, WNOHANG) == child {
+                exited = true
+                drain()
+                promoted = String(decoding: received, as: UTF8.self).split(separator: "\n").contains("ready")
+                break
+            }
+            if Date() >= deadline { break }
+        }
+        if promoted {
+            log("update: launcher \(version) has Stella; this launcher (\(Self.ownVersion)) exits")
+            return true
+        }
+
+        if exited {
+            log("update: launcher \(version) on trial \(Self.describe(waitStatus)) before Stella was ready")
+        } else {
+            log("update: launcher \(version) on trial didn't get Stella ready within \(Int(timeout))s; stopping it")
+            kill(child, SIGTERM)
+            let stopBy = Date().addingTimeInterval(10)
+            while waitpid(child, &waitStatus, WNOHANG) != child {
+                if Date() >= stopBy {
+                    kill(child, SIGKILL)
+                    while waitpid(child, &waitStatus, 0) == -1 && errno == EINTR {}
+                    break
+                }
+                usleep(100_000)
+            }
+        }
+        // What it started (Stella's processes) is in its process group.
+        if kill(-child, SIGTERM) == 0 {
+            let stopBy = Date().addingTimeInterval(8)
+            while kill(-child, 0) == 0 && Date() < stopBy { usleep(100_000) }
+            if kill(-child, 0) == 0 {
+                log("update: stopping what launcher \(version) left running")
+                kill(-child, SIGKILL)
+            }
+        }
+        lock.lock()
+        trialSocket = -1
+        let links = forwardedLinks
+        forwardedLinks = []
+        lock.unlock()
+        close(mine)
+        if !links.isEmpty {
+            log("update: \(links.count) stella:// link(s) passed to launcher \(version) wait for Stella here")
+            OpenLinks.requeue(links)
+        }
+        try? fm.removeItem(at: holdFile)
+        if Self.bundleVersion(installed) == version {
+            log("update: launcher \(version) took the installed launcher's place before it stopped; not refusing it")
+        } else {
+            refuse(version)
+        }
+        return false
+    }
+
+    private func refuse(_ version: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        var record = TrialRecord.read(paths.root)
+        record.candidate = 0
+        record.attempts = 0
+        record.refused = version
+        record.write(paths.root)
+        if Self.bundleVersion(candidateBundle) == version {
+            try? FileManager.default.removeItem(at: candidateBundle)
+        }
+        if staged == version { staged = nil }
+        log("update: launcher \(version) refused here; staying on \(Self.ownVersion) until a newer one is published")
+    }
+
+    private static func describe(_ status: Int32) -> String {
+        let signal = status & 0x7f
+        return signal == 0 ? "exited \((status >> 8) & 0xff)" : "was stopped by signal \(signal)"
+    }
+
+    /// stella:// links go to the installed launcher: Launch Services picks among every copy of
+    /// this bundle id it knows, and this one is re-registered so its version is the one it sees.
+    static func registerLinks(_ bundle: URL) {
+        let status = LSRegisterURL(bundle as CFURL, true)
+        if status != noErr { log("launcher: could not register \(bundle.path) for stella:// links (\(status))") }
+    }
+
+    /// A link while a launcher is on trial: that launcher has Stella, so it gets the link. Kept
+    /// here too, to go to Stella from this launcher if the trial fails.
+    func forwardLink(_ link: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard trialSocket >= 0 else { return false }
+        forwardedLinks.append(link)
+        let line = Array("link \(link)\n".utf8)
+        _ = line.withUnsafeBytes { write(trialSocket, $0.baseAddress, $0.count) }
+        return true
+    }
+
+    /// Opening Stella while a launcher is on trial: that launcher has Stella, so it is told.
+    func forwardReopen() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard trialSocket >= 0 else { return false }
+        let line = Array("reopen\n".utf8)
+        _ = line.withUnsafeBytes { write(trialSocket, $0.baseAddress, $0.count) }
+        return true
+    }
+
+    /// At Stella's first ready, a launcher on trial tells the launcher that started it, which
+    /// exits when it accepts that ready within its trial time; then this one takes the installed
+    /// bundle's place (promoteTrial).
+    func confirmTrial() {
+        guard LauncherTrial.pending else { return }
+        log("update: Stella is ready; \(Self.ownVersion) becomes the installed launcher once the launcher that started it exits")
+        LauncherTrial.ready { [self] in promoteTrial() }
+    }
+
+    /// One renamex_np(RENAME_SWAP) exchanges this bundle and the installed one, so the installed
+    /// path always holds a whole launcher, and the one it replaced is kept in launcher-previous.
+    private func promoteTrial() {
+        let fm = FileManager.default
+        let own = Bundle.main.bundleURL
+        let version = Self.ownVersion
+        var record = TrialRecord.read(paths.root)
+        record.candidate = 0
+        record.attempts = 0
+        if own.standardizedFileURL.path != installed.standardizedFileURL.path, Self.bundleVersion(own) == version {
+            let swapped = own.withUnsafeFileSystemRepresentation { from in
+                installed.withUnsafeFileSystemRepresentation { to in
+                    guard let from, let to else { return Int32(-1) }
+                    return renamex_np(from, to, UInt32(RENAME_SWAP))
+                }
+            }
+            if swapped == 0 {
+                syncFolder(installed.deletingLastPathComponent())
+                log("update: \(version) is the installed launcher now")
+                Self.registerLinks(installed)
+                if record.refused == version { record.refused = 0 }
+                try? fm.removeItem(at: previousDir)
+                let aside = previousDir.appendingPathComponent("Stella.app")
+                if (try? fm.createDirectory(at: previousDir, withIntermediateDirectories: true)) != nil,
+                   (try? fm.moveItem(at: own, to: aside)) != nil {
+                    log("update: the launcher it replaced is in \(aside.path)")
+                } else {
+                    log("update: could not keep the launcher it replaced in \(previousDir.path); removing it")
+                    try? fm.removeItem(at: own)
+                }
+            } else {
+                log("update: could not swap \(version) into \(installed.path) (\(String(cString: strerror(errno)))); it runs this time and isn't tried again")
+                record.refused = version
+            }
+        }
+        record.write(paths.root)
+        lock.lock()
+        let deferred = deferredStart
+        deferredStart = false
+        lock.unlock()
+        if deferred { start() }
+    }
+
     /// What a handover gives the next launcher, which Launch Services starts with a fresh
     /// environment: the launcher's own settings, then what it hands Stella on purpose (the releases
     /// override, a data folder, a test root's harness and browser bridge). Nothing else named
     /// STELLA_* goes along: what a launcher sets for Stella is set again by the next one, and
     /// whatever started this launcher (Stella, an agent's shell) may have left its own behind.
-    /// packages/desktop/electron/launcher-handover.ts keeps the same list
-    /// (scripts/invariants/native-launcher-handover-env.mjs).
     static let handoverEnvironment: Set<String> = [
         "STELLA_LAUNCHER_ROOT", "STELLA_LAUNCHER_KEY_FILE", "STELLA_LAUNCHER_BACKEND_URL",
         "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN", "STELLA_LAUNCHER_BUNDLE_MANIFEST",
@@ -389,7 +765,7 @@ final class LauncherUpdater {
         "STELLA_LAUNCHER_UNSIGNED_ELECTRON",
         "STELLA_RELEASES_URL", "STELLA_DATA_DIR", "STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY",
         "STELLA_DEV_HARNESS_STORAGE_KEY_FILE", "STELLA_DEV_HARNESS_SESSION_TOKEN",
-        "STELLA_V2_DEV_USER_DATA_DIR", "STELLA_REMOTE_DEBUG_PORT", "STELLA_BROWSER_BRIDGE",
+        "STELLA_V2_DEV_USER_DATA_DIR", "STELLA_BROWSER_BRIDGE",
         "STELLA_BROWSER_SOCKET_DIR", "STELLA_BROWSER_EXT_PORT",
     ]
 

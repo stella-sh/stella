@@ -52,8 +52,18 @@ pub struct C(pub Color);
 
 impl<'de> Deserialize<'de> for C {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let s = String::deserialize(d)?;
-        Ok(C(parse_color(&s).unwrap_or(Color::TRANSPARENT)))
+        struct ColorVisitor;
+        impl serde::de::Visitor<'_> for ColorVisitor {
+            type Value = C;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a CSS colour string")
+            }
+            #[inline]
+            fn visit_str<E: serde::de::Error>(self, s: &str) -> Result<Self::Value, E> {
+                Ok(C(parse_color(s).unwrap_or(Color::TRANSPARENT)))
+            }
+        }
+        d.deserialize_str(ColorVisitor)
     }
 }
 
@@ -62,23 +72,58 @@ pub fn parse_color(s: &str) -> Option<Color> {
     if s.eq_ignore_ascii_case("transparent") {
         return Some(Color::TRANSPARENT);
     }
-    if let Some(h) = s.strip_prefix('#')
-        && h.len() <= 4
-    {
-        let long: String = h.chars().flat_map(|c| [c, c]).collect();
-        return rune::color::hex(&format!("#{long}"));
-    }
-    if s.starts_with('#') {
+    if let Some(h) = s.strip_prefix('#') {
+        let hb = h.as_bytes();
+        if !hb.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        if hb.len() == 4 {
+            let buf = [b'#', hb[0], hb[0], hb[1], hb[1], hb[2], hb[2], hb[3], hb[3]];
+            return std::str::from_utf8(&buf).ok().and_then(rune::color::hex);
+        }
+        if hb.len() == 1 || hb.len() == 2 {
+            let mut buf = [0u8; 9];
+            buf[0] = b'#';
+            let mut j = 1;
+            for &b in hb {
+                buf[j] = b;
+                buf[j + 1] = b;
+                j += 2;
+            }
+            return std::str::from_utf8(&buf[..j]).ok().and_then(rune::color::hex);
+        }
         return rune::color::hex(s);
     }
     let inner = s.strip_prefix("rgba(").or_else(|| s.strip_prefix("rgb("))?.strip_suffix(')')?;
-    let parts: Vec<f32> = inner.split([',', ' ', '/']).filter(|p| !p.is_empty()).filter_map(|p| p.trim().parse().ok()).collect();
-    if parts.len() < 3 {
+    let mut parts = [0.0f32; 4];
+    let mut n = 0usize;
+    for p in inner.split([',', ' ', '/']) {
+        let p = p.trim();
+        if p.is_empty() {
+            continue;
+        }
+        if let Ok(v) = p.parse::<f32>()
+            && n < 4
+        {
+            parts[n] = v;
+            n += 1;
+        }
+    }
+    if n < 3 {
         return None;
     }
-    let a = parts.get(3).copied().unwrap_or(1.0);
+    let a = if n >= 4 { parts[3] } else { 1.0 };
     let byte = |v: f32| v.clamp(0.0, 255.0).round() as u8;
-    rune::color::hex(&format!("#{:02x}{:02x}{:02x}{:02x}", byte(parts[0]), byte(parts[1]), byte(parts[2]), byte(a * 255.0)))
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let (r, g, b, al) = (byte(parts[0]), byte(parts[1]), byte(parts[2]), byte(a * 255.0));
+    let buf = [
+        b'#',
+        HEX[(r >> 4) as usize], HEX[(r & 0xF) as usize],
+        HEX[(g >> 4) as usize], HEX[(g & 0xF) as usize],
+        HEX[(b >> 4) as usize], HEX[(b & 0xF) as usize],
+        HEX[(al >> 4) as usize], HEX[(al & 0xF) as usize],
+    ];
+    std::str::from_utf8(&buf).ok().and_then(rune::color::hex)
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -197,6 +242,144 @@ pub struct ModalP {
     pub live_pages: bool,
 }
 
+/// Follows the phone's keyboard as it moves, applied by the engine on each display frame (no TS
+/// round trip), so what rides it stays locked to the keyboard. `kb` = the keyboard's overlap with
+/// the window (points, 0 on desktops):
+/// - `lift`: moves the element up by `max(0, kb - lift)` (added to `y`), less what `slack` takes;
+/// - `slack`: with `lift`, up to this much of that move becomes bottom padding instead (the empty
+///   space under a short chat, so its messages stay put while the composer rises);
+/// - `pad`: `[min, add]` makes its bottom padding `max(kb, min) + add`;
+/// - `fade`: fades it out over the keyboard's first `fade` points.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct KeyboardP {
+    pub lift: Option<f32>,
+    /// With `lift`: empty space at the bottom of the content the keyboard takes first, by
+    /// padding (the element shrinks from below), before what is left lifts it.
+    pub slack: Option<f32>,
+    pub pad: Option<[f32; 2]>,
+    pub fade: Option<f32>,
+}
+
+/// `edgeDrag`: zones (points in from the window's left and right edges) where a finger that
+/// first moves away from that edge drives the element's `onEdgeDrag`, ahead of the scroll view
+/// under it (a phone's swipe to open a drawer). A row that scrolls sideways keeps its own pan.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct EdgeDragP {
+    pub left: Option<f32>,
+    pub right: Option<f32>,
+}
+
+impl KeyboardP {
+    /// The props with the keyboard's current overlap applied.
+    pub fn apply(&self, p: &Props, kb: f32) -> Props {
+        let mut out = p.clone();
+        out.keyboard = None;
+        if let Some(base) = self.lift {
+            let over = (kb - base).max(0.0);
+            let take = over.min(self.slack.unwrap_or(0.0).max(0.0));
+            if take > 0.0 {
+                out.pb = Some(p.pb.unwrap_or(0.0) + take);
+            }
+            out.y = Some(p.y.unwrap_or(0.0) - (over - take));
+        }
+        if let Some([min, add]) = self.pad {
+            out.pb = Some(kb.max(min) + add);
+        }
+        if let Some(range) = self.fade.filter(|r| *r > 0.0) {
+            let k = (1.0 - kb / range).clamp(0.0, 1.0);
+            out.opacity = Some(p.opacity.unwrap_or(1.0) * k);
+            if k <= 0.0 {
+                out.inert = true;
+            }
+        }
+        out
+    }
+}
+
+/// Follows the phone's drawer stage (packages/mobile's DrawerStage): its progress `v`, 0 shut to
+/// 1 open (a little past 1 while a finger pulls it open beyond its travel), applied by the engine
+/// on each display frame, so what rides it moves with the finger and the stage's spring with no
+/// TS round trip. Each track is `[v, value]` points, linear between them and carried on past the
+/// ends along the end segments, and its value replaces the prop's. On desktops `v` stays 0.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StageP {
+    pub x: Option<Vec<[f32; 2]>>,
+    pub y: Option<Vec<[f32; 2]>>,
+    pub scale: Option<Vec<[f32; 2]>>,
+    pub opacity: Option<Vec<[f32; 2]>>,
+    pub rotate: Option<Vec<[f32; 2]>>,
+    pub radius: Option<Vec<[f32; 2]>>,
+    /// The backdrop blur's standard deviation in points (`backdropBlur`), so a blur deepens or
+    /// clears with the stage as a system material does over its animator's fraction, rather
+    /// than fading a fixed blur in and out.
+    pub blur: Option<Vec<[f32; 2]>>,
+    /// Scales the fill's alpha (a blur's tint, which deepens with it).
+    pub tint: Option<Vec<[f32; 2]>>,
+    /// `x` and `rotate` follow the open drawer's side: they are given for the start (left)
+    /// drawer and mirrored for the end one.
+    pub signed: bool,
+    /// Hidden at or above this progress.
+    pub hide_above: Option<f32>,
+}
+
+impl StageP {
+    /// The props with the stage at progress `v`, its drawer on side `sign` (1 start, -1 end).
+    pub fn apply(&self, p: &Props, v: f32, sign: f32) -> Props {
+        let mut out = p.clone();
+        out.stage = None;
+        let s = if self.signed { sign } else { 1.0 };
+        let at = |t: &Option<Vec<[f32; 2]>>| t.as_deref().filter(|t| !t.is_empty()).map(|t| track_at(t, v));
+        if let Some(x) = at(&self.x) {
+            out.x = Some(x * s);
+        }
+        if let Some(y) = at(&self.y) {
+            out.y = Some(y);
+        }
+        if let Some(k) = at(&self.scale) {
+            out.scale = Some(k);
+            out.scale_in_flight = v.fract().abs() > 1e-4;
+        }
+        if let Some(o) = at(&self.opacity) {
+            out.opacity = Some(o.clamp(0.0, 1.0));
+        }
+        if let Some(r) = at(&self.rotate) {
+            out.rotate = Some(r * s);
+        }
+        if let Some(r) = at(&self.radius) {
+            out.radius = Some(r.max(0.0));
+        }
+        if let Some(b) = at(&self.blur) {
+            out.backdrop_blur = Some(b.max(0.0));
+        }
+        if let Some(k) = at(&self.tint)
+            && let Some(c) = out.fill.as_mut()
+        {
+            c.0.a *= k.clamp(0.0, 1.0);
+        }
+        if self.hide_above.is_some_and(|h| v >= h) {
+            out.hidden = true;
+        }
+        out
+    }
+}
+
+/// A piecewise-linear track at `v`, carried on past its ends along the end segments.
+fn track_at(t: &[[f32; 2]], v: f32) -> f32 {
+    if t.len() == 1 {
+        return t[0][1];
+    }
+    let seg = t.windows(2).position(|w| v <= w[1][0]).unwrap_or(t.len() - 2);
+    let [a, b] = [t[seg], t[seg + 1]];
+    let span = b[0] - a[0];
+    if span.abs() < 1e-6 {
+        return b[1];
+    }
+    a[1] + (b[1] - a[1]) * (v - a[0]) / span
+}
+
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct MotionP {
     #[serde(default = "dur_default")]
@@ -206,6 +389,27 @@ pub struct MotionP {
 }
 fn dur_default() -> f32 {
     0.3
+}
+
+/// One curve: a tween when `ease` (a cubic Bézier) is given, a stiffness/damping spring when
+/// `stiffness` is, else a duration/bounce spring; `delay` holds it back that many seconds.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct CurveP {
+    pub dur: Option<f32>,
+    pub bounce: Option<f32>,
+    pub ease: Option<[f32; 4]>,
+    pub delay: f32,
+    pub stiffness: Option<f32>,
+    pub damping: Option<f32>,
+    pub mass: Option<f32>,
+}
+
+/// `pressMotion`: the curves `pressScale` sinks on (`down`) and comes back on (`up`).
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct PressMotionP {
+    pub down: CurveP,
+    pub up: CurveP,
 }
 
 /// A presence effect: a named preset or explicit values (`opacity`, `scale`, `x`, `y`, `blur`).
@@ -268,6 +472,13 @@ pub struct LoopP {
     pub origin: Option<[f32; 2]>,
     #[serde(default)]
     pub ease: Option<String>,
+    /// A status indicator's loop: plays on under the system's reduced motion (`motion.rs`).
+    #[serde(default)]
+    pub essential: bool,
+    /// A `sequence` starts on the animation clock's next multiple of this many seconds, so
+    /// sequences on the same beat step on the same frames (`Sequence::on_beat`).
+    #[serde(default)]
+    pub beat: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -498,6 +709,8 @@ pub struct Props {
     pub hover_opacity: Option<(f32, f32)>,
     pub hover_group: bool,
     pub press_scale: Option<f32>,
+    pub press_motion: Option<PressMotionP>,
+    pub hold_after: Option<f32>,
     pub focus_ring: Option<FocusRingP>,
     pub focus_fill: Option<C>,
     pub focus_border: Option<C>,
@@ -507,15 +720,30 @@ pub struct Props {
     pub x: Option<f32>,
     pub y: Option<f32>,
     pub scale: Option<f32>,
+    /// Set by the stage while it moves `scale` between rests (`StageP::apply`).
+    #[serde(skip)]
+    pub scale_in_flight: bool,
     pub rotate: Option<f32>,
     pub origin: Option<[f32; 2]>,
     pub motion: Option<MotionP>,
     pub layout: Option<f32>,
+    /// Rides the phone's keyboard frame by frame (`KeyboardP`).
+    pub keyboard: Option<KeyboardP>,
+    /// Edge swipe zones for `onEdgeDrag` (`EdgeDragP`).
+    pub edge_drag: Option<EdgeDragP>,
+    /// Follows the phone's drawer stage frame by frame (`StageP`).
+    pub stage: Option<StageP>,
+    /// `"open"` on an `edgeDrag` element, `"close"` on a `drag` one: the finger drives the
+    /// phone's drawer stage in the engine, and TS hears only where it settles.
+    pub stage_drag: Option<String>,
     pub enter: Option<PresenceP>,
     pub exit: Option<PresenceP>,
     #[serde(rename = "loop")]
     pub loop_: Option<LoopP>,
     pub instant: bool,
+    /// Its opacity applies to each paint beneath it rather than as one layer (`El::fade_through`),
+    /// so Liquid Glass inside fades with its glyphs instead of vanishing until the fade lands.
+    pub fade_through: bool,
     /// Shared-element motion (`El::matched`): mounting with the id of an element that leaves in
     /// the same commit, it starts where that one was drawn and springs (on `motion`) to its place.
     pub matched: Option<String>,
@@ -527,6 +755,8 @@ pub struct Props {
     pub cursor: Option<String>,
     pub inert: bool,
     pub focusable: bool,
+    /// A menu trigger: a mouse's primary button presses it as it goes down (`El::press_on_down`).
+    pub press_on_down: bool,
     pub tab_index: Option<i32>,
     pub auto_focus: bool,
     pub focus_group: bool,
@@ -547,9 +777,11 @@ pub struct Props {
     pub edge_fade: Option<f32>,
     pub scroll_fade: Option<ScrollFadeP>,
     pub no_scroll_anchor: bool,
+    pub follow_stop: Option<f32>,
     pub far_from_bottom: Option<f32>,
     pub sticky: Option<String>,
     pub sticky_inset: Option<f32>,
+    pub scroll_indicator: Option<crate::scroll_indicator::ScrollIndicatorP>,
 
     // Accessibility
     pub role: Option<String>,
@@ -587,6 +819,9 @@ pub struct Props {
     pub truncate: Option<TruncateP>,
     pub nowrap: bool,
     pub balance: bool,
+    /// `<text>` and `<markdown>`: CSS `overflow-wrap: anywhere`, so a word wider than the line (a
+    /// URL, hash or token) breaks inside itself instead of running past the element's edge.
+    pub wrap_anywhere: bool,
     pub text_align: Option<String>,
     pub text_case: Option<String>,
 
@@ -607,8 +842,17 @@ pub struct Props {
     // Image, icon, video
     pub src: Option<String>,
     pub fit: Option<String>,
+    pub max_raster_pt: Option<f32>,
+    pub local_thumbnail_revision: Option<String>,
     pub tint: Option<C>,
     pub svg: Option<String>,
+    /// `<vector>`: names its `svg`, so a drawing sent before comes back as its key alone
+    /// (`media::keep_drawing`).
+    pub svg_key: Option<u64>,
+    /// The shared text (`protocol::TEXTS`) `svg` came as, 0 when it came inline: two vectors
+    /// showing the same one show the same drawing.
+    #[serde(skip)]
+    pub svg_text: u32,
     /// For a `<vector>`, a hash of every prop but its drawing (`svg`, else `paths`) as the host
     /// sent them, so a set that changes only the drawing redraws it in place without rebuilding
     /// the window (`media::redraw_vector`). 0 when it has neither.
@@ -618,6 +862,8 @@ pub struct Props {
     pub view: Option<f32>,
     pub view_box: Option<[f32; 2]>,
     pub paths: Option<Vec<VectorPathP>>,
+    /// `<vector>`: its `paths` are drawn once into a texture, which is shown until they change.
+    pub cache: bool,
     pub spin: Option<f32>,
     pub autoplay: bool,
     pub muted: bool,
@@ -639,6 +885,8 @@ pub struct Props {
     /// Markdown image sources as written → what to load (path, `file://`, `blob:N`).
     pub images: Option<std::collections::HashMap<String, String>>,
     pub image_radius: Option<f32>,
+    /// `:name:` shortcodes drawn as pictures (custom emoji): name → what to load (`blob:N`).
+    pub emotes: Option<std::collections::HashMap<String, String>>,
 
     // Webview
     pub url: Option<String>,
@@ -667,8 +915,11 @@ pub struct Props {
     /// that names none never finds them (the draft preview's copy of the interface).
     pub isolated: bool,
     pub visible: Option<bool>,
+    /// Whether the window's show takes the focus; `false` leaves it where it is (`showInactive`).
+    pub activate: Option<bool>,
     pub bg: Option<C>,
     pub titlebar: Option<f32>,
+    pub titlebar_controls: Option<bool>,
     pub traffic_lights: Option<[f32; 2]>,
     pub dark: Option<bool>,
     /// The window's page zoom (Electron's `setZoomFactor`), 1 unzoomed.

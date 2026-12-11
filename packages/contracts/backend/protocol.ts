@@ -1,3 +1,5 @@
+import type { LivePatch } from "./live-patch.js";
+
 export const RPC_PATH_PREFIX = "/api/rpc/";
 export const LIVE_PATH = "/owners/me/live";
 export const LIVE_SUBPROTOCOL = "stella.live.v1";
@@ -66,13 +68,15 @@ export const SOCKET_KEEPALIVE_PING = "ping";
 export const SOCKET_KEEPALIVE_PONG = "pong";
 
 export type LiveClientFrame =
-  | { t: "sub"; id: string; view: string; args: unknown }
+  /** `patch: 1`: this connection takes a keyed list view's changes as `patch` frames instead of whole values. */
+  | { t: "sub"; id: string; view: string; args: unknown; patch?: 1 }
   | { t: "unsub"; id: string }
   | { t: "auth"; token: string }
   | { t: "ping" };
 
 export type LiveServerFrame =
   | { t: "value"; id: string; value: unknown }
+  | { t: "patch"; id: string; patch: LivePatch }
   | { t: "error"; id: string; error: BackendError }
   | { t: "reauth"; expiresAtMs: number }
   | { t: "pong" };

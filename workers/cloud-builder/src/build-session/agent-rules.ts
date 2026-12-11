@@ -7,14 +7,22 @@ import type { TurnRequest } from "./shared/types.js";
 export const agentRulesSection = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES" | "WORLDS">,
   turn: Pick<TurnRequest, "ownerId" | "ownerGeneration" | "ownerPurgeGeneration">,
+  preclaimed?: { memoryEnabled?: boolean; worldMemoryEmpty?: boolean },
 ): Promise<string | undefined> => {
-  if (!turn.ownerPurgeGeneration) return undefined;
+  if (preclaimed?.memoryEnabled === false || preclaimed?.worldMemoryEmpty === true) {
+    return undefined;
+  }
   try {
-    const { memory } = await ownerGateStub(env.OWNER_GATES, turn.ownerId).homeContext(
-      turn.ownerGeneration,
-      turn.ownerPurgeGeneration,
-    );
-    if (!memory.preference.memoryEnabled) return undefined;
+    if (preclaimed?.memoryEnabled !== true) {
+      if (!turn.ownerPurgeGeneration) return undefined;
+      const context = await ownerGateStub(env.OWNER_GATES, turn.ownerId).homeContext(
+        turn.ownerGeneration,
+        turn.ownerPurgeGeneration,
+      );
+      if (!context.memory.preference.memoryEnabled || context.worldMemoryEmpty === true) {
+        return undefined;
+      }
+    }
     return standingRulesSection(
       await readWorldStellaText(await ownerMemoryWorld(env.WORLDS, turn.ownerId), RULES_MEMORY_RELATIVE_PATH),
     );

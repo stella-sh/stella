@@ -21,6 +21,7 @@
 # production
 /build
 /public/chat-app/
+/public/whats-new/demos/
 
 # misc
 .DS_Store

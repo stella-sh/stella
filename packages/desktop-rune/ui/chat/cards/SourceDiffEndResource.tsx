@@ -3,7 +3,7 @@ import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { openSourceDiffBatch } from "@/features/workspace-display/open-payload";
 import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
 import { basenameOf } from "@/features/workspace-display/path-to-viewer";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useTPlural } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
 import { derive, fontSize, mix, mixOklch, radius, useTokens } from "../../theme";
 import { panelSurface } from "../surfaces";
@@ -11,7 +11,6 @@ import { panelSurface } from "../surfaces";
 type SourceDiffPayload = Extract<DisplayPayload, { kind: "source-diff" }>;
 
 export const SourceDiffEndResource = ({ batchId, payloads }: { batchId: string; payloads: DisplayPayload[] }) => {
-  const t = useT();
   const tPlural = useTPlural();
   const tokens = useTokens();
   const diffs = useMemo(() => payloads.filter((entry): entry is SourceDiffPayload => entry.kind === "source-diff"), [payloads]);
@@ -61,9 +60,6 @@ export const SourceDiffEndResource = ({ batchId, payloads }: { batchId: string; 
       <col grow={1} minW={0} gap={1}>
         <text size={fontSize.base} weight={600} lineHeight={fontSize.base * 1.35} color={tokens.c.textStrong} nowrap truncate>
           {tPlural("app.chat.endResource.fileChangeCount", diffs.length)}
-        </text>
-        <text size={fontSize.base} lineHeight={fontSize.base * 1.35} color={tokens.c.textBase}>
-          {t("app.chat.endResource.openInPanel")}
         </text>
       </col>
     </row>

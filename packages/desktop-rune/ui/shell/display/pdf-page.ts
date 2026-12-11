@@ -1,7 +1,9 @@
+import { open, stat } from "node:fs/promises";
 import type { Shadow, Tokens } from "../../theme/tokens";
 
 export const PDF_SCHEME = "stella-pdf";
 export const PDF_RAIL_MAX_PAGES = 80;
+export const PDF_MAX_RANGE_CHUNK = 2 * 1024 * 1024;
 const PAGE_RAIL_THUMB_WIDTH = 76;
 
 /** The page's URL on every platform; on Windows the engine loads it as WebView2's `https://<scheme>.localhost` form (engine webview.rs scheme_url). */
@@ -53,31 +55,72 @@ import * as pdfjs from "./pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", location.href).href;
 const RAIL_MAX = ${PDF_RAIL_MAX_PAGES};
 const THUMB = ${PAGE_RAIL_THUMB_WIDTH};
+const MAX_RANGE_CHUNK = ${PDF_MAX_RANGE_CHUNK};
 const post = (data) => window.parent.postMessage(data, "*");
 const rail = document.querySelector(".rail");
 const scroll = document.querySelector(".scroll");
 const docEl = document.querySelector(".document");
 const theme = document.getElementById("theme");
 const wantRail = document.body.dataset.rail === "true";
-let pdf = null, sizes = [], current = 1, jumpUntil = 0, width = 0;
-const pages = [], thumbs = [], jobs = new Map(), nearPages = new Set();
+const streamSize = Number(document.body.dataset.streamSize || "0");
+const initialPage = Math.max(1, Math.floor(Number(document.body.dataset.initialPage || "1")) || 1);
+let pdf = null, docTask = null, sizes = [], current = 1, jumpUntil = 0, width = 0, thumbsArmed = false, firstPainted = false, rangeFailed = false;
+const pages = [], thumbs = [], thumbBoxes = [], jobs = new Map(), nearPages = new Set(), knownSizes = new Set();
 
 /** Frees a canvas's backing store now rather than whenever it is collected. */
 const release = (canvas) => { canvas.width = 0; canvas.height = 0; };
+
+const sizeBox = (box, n, cssWidth) => {
+  const [w, h] = sizes[n - 1];
+  box.style.width = Math.floor(cssWidth) + "px";
+  box.style.height = Math.floor((cssWidth * h) / w) + "px";
+};
+
+const syncPageSize = (n, base) => {
+  if (knownSizes.has(n)) return;
+  knownSizes.add(n);
+  const prev = sizes[n - 1];
+  if (prev && Math.abs(prev[0] - base.width) < 0.5 && Math.abs(prev[1] - base.height) < 0.5) return;
+  sizes[n - 1] = [base.width, base.height];
+  if (pages[n - 1] && width > 0) sizeBox(pages[n - 1], n, width);
+  if (thumbBoxes[n - 1]) sizeBox(thumbBoxes[n - 1], n, THUMB);
+};
+
+const armThumbs = () => {
+  if (thumbsArmed || thumbBoxes.length === 0) return;
+  thumbsArmed = true;
+  for (const box of thumbBoxes) {
+    nearThumbs.observe(box);
+    farThumbs.observe(box);
+  }
+};
 
 /**
  * Draws the page into a fresh canvas and swaps it in only once pdf.js has finished,
  * so a page on screen keeps its last bitmap (stretched to the box) instead of going blank while it re-renders.
  */
 const draw = async (box, cssWidth) => {
+  if (!pdf || cssWidth <= 0 || rangeFailed) return;
   const had = jobs.get(box);
   if (had && had.width === cssWidth) return;
   had?.task?.cancel();
   const job = { width: cssWidth, task: null };
   jobs.set(box, job);
-  const page = await pdf.getPage(Number(box.dataset.n));
+  const n = Number(box.dataset.n);
+  let page;
+  try {
+    page = await pdf.getPage(n);
+  } catch (err) {
+    if (jobs.get(box) === job) jobs.delete(box);
+    if (!rangeFailed && !box.dataset.thumb) {
+      rangeFailed = true;
+      post({ type: "stella:pdf-error", message: err && err.message ? String(err.message) : "Failed to load PDF page" });
+    }
+    return;
+  }
   if (jobs.get(box) !== job) return;
   const base = page.getViewport({ scale: 1 });
+  syncPageSize(n, base);
   const viewport = page.getViewport({ scale: cssWidth / base.width });
   const ratio = window.devicePixelRatio || 1;
   const canvas = document.createElement("canvas");
@@ -90,6 +133,11 @@ const draw = async (box, cssWidth) => {
   if (!done) { jobs.delete(box); return release(canvas); }
   const old = box.firstChild;
   if (old) { box.replaceChild(canvas, old); release(old); } else box.appendChild(canvas);
+  if (!box.dataset.thumb && !firstPainted) {
+    firstPainted = true;
+    armThumbs();
+    requestAnimationFrame(() => post({ type: "stella:pdf-painted", page: n }));
+  }
 };
 
 /** Drops a page's bitmap once it is far from view, so a long document holds a few pages' pixels, not all of them. */
@@ -100,12 +148,6 @@ const forget = (box) => {
   jobs.delete(box);
   const canvas = box.firstChild;
   if (canvas) { box.removeChild(canvas); release(canvas); }
-};
-
-const sizeBox = (box, n, cssWidth) => {
-  const [w, h] = sizes[n - 1];
-  box.style.width = Math.floor(cssWidth) + "px";
-  box.style.height = Math.floor((cssWidth * h) / w) + "px";
 };
 
 // The scroll panes are the roots: under the default (viewport) root their clipping cancels rootMargin,
@@ -125,6 +167,10 @@ const nearThumbs = new IntersectionObserver((entries) => {
   for (const entry of entries) if (entry.isIntersecting) draw(entry.target, THUMB);
 }, { root: rail, rootMargin: "100% 0px" });
 
+const farThumbs = new IntersectionObserver((entries) => {
+  for (const entry of entries) if (!entry.isIntersecting) forget(entry.target);
+}, { root: rail, rootMargin: "250% 0px" });
+
 const layoutPages = () => {
   const next = Math.floor(scroll.getBoundingClientRect().width);
   if (next <= 0 || next === width) return;
@@ -143,14 +189,21 @@ const setCurrent = (n) => {
   post({ type: "stella:pdf-page", page: n });
 };
 
+/** O(log N) binary search for the topmost page crossing the upper-third line. */
 const trackPage = () => {
+  if (pages.length === 0) return;
   const line = scroll.getBoundingClientRect().top + scroll.clientHeight / 3;
-  let page = 1;
-  for (const el of pages) {
-    if (el.getBoundingClientRect().top > line) break;
-    page = Number(el.dataset.n) || page;
+  let lo = 0, hi = pages.length - 1, found = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (pages[mid].getBoundingClientRect().top <= line) {
+      found = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
-  setCurrent(page);
+  setCurrent(found + 1);
 };
 
 const goTo = (n) => {
@@ -181,29 +234,112 @@ window.addEventListener("message", (event) => {
   if (data.type === "stella:pdf-theme" && typeof data.css === "string") theme.textContent = data.css;
 });
 
+class StellaRangeTransport extends pdfjs.PDFDataRangeTransport {
+  constructor(length, initialData) {
+    super(length, initialData);
+    this._aborted = false;
+  }
+  abort() {
+    this._aborted = true;
+  }
+  requestDataRange(begin, end) {
+    const total = Math.max(0, end - begin);
+    if (total === 0) {
+      this.onDataRange(begin, new Uint8Array(0));
+      return;
+    }
+    if (this._aborted || rangeFailed) return;
+    (async () => {
+      try {
+        let cursor = begin;
+        while (cursor < end) {
+          if (this._aborted || rangeFailed) return;
+          const step = Math.min(MAX_RANGE_CHUNK, end - cursor);
+          const expectedLen = Math.min(step, Math.max(0, streamSize - cursor));
+          const res = await fetch(new URL("./range/" + cursor + "/" + step, location.href).href);
+          if (res.status === 409) {
+            rangeFailed = true;
+            this._aborted = true;
+            post({ type: "stella:pdf-stale" });
+            return;
+          }
+          if (!res.ok) throw new Error("PDF range read failed (HTTP " + res.status + ")");
+          const buf = await res.arrayBuffer();
+          if (this._aborted || rangeFailed) return;
+          if (buf.byteLength !== expectedLen) {
+            throw new Error("PDF short range read (" + buf.byteLength + " of " + expectedLen + " bytes)");
+          }
+          this.onDataRange(cursor, new Uint8Array(buf));
+          cursor += step;
+        }
+      } catch (err) {
+        if (this._aborted || rangeFailed) return;
+        rangeFailed = true;
+        this._aborted = true;
+        const message = err && err.message ? String(err.message) : "Failed to read PDF range";
+        post({ type: "stella:pdf-error", message });
+        try { docTask?.destroy(); } catch {}
+      }
+    })();
+  }
+}
+
 try {
-  pdf = await pdfjs.getDocument({ url: new URL("./document.pdf", location.href).href }).promise;
+  docTask = streamSize > 0
+    ? pdfjs.getDocument({
+        range: new StellaRangeTransport(streamSize, null),
+        length: streamSize,
+        rangeChunkSize: 65536,
+        disableAutoFetch: true,
+        disableStream: true,
+      })
+    : pdfjs.getDocument({ url: new URL("./document.pdf", location.href).href });
+  pdf = await docTask.promise;
   const count = Math.max(pdf.numPages, 1);
+  const startPage = Math.min(count, initialPage);
+  current = startPage;
+  // Fetch ONLY page 1 upfront so first readable page is never blocked by N serial getPage() RPCs.
+  // Subsequent pages start with page 1's dimensions and refine lazily on first draw if different.
+  const firstVp = (await pdf.getPage(1)).getViewport({ scale: 1 });
+  knownSizes.add(1);
   for (let n = 1; n <= pdf.numPages; n++) {
-    const vp = (await pdf.getPage(n)).getViewport({ scale: 1 });
-    sizes.push([vp.width, vp.height]);
+    sizes.push([firstVp.width, firstVp.height]);
+  }
+  // Reveal the page rail before measuring scroll width so pages size to their final width immediately
+  // without a post-layout ResizeObserver shift (which also keeps restored initialPage scroll positions exact).
+  if (wantRail && count > 1) {
+    rail.hidden = false;
   }
   width = Math.floor(scroll.getBoundingClientRect().width);
+  const frag = document.createDocumentFragment();
   for (let n = 1; n <= pdf.numPages; n++) {
     const wrap = document.createElement("div");
     wrap.className = "page-wrap";
     const box = document.createElement("div");
     box.className = "page";
     box.dataset.n = String(n);
-    sizeBox(box, n, width);
+    if (width > 0) sizeBox(box, n, width);
     wrap.appendChild(box);
-    docEl.appendChild(wrap);
+    frag.appendChild(wrap);
     pages.push(box);
+  }
+  docEl.appendChild(frag);
+  if (startPage > 1 && pages[startPage - 1]) {
+    const el = pages[startPage - 1];
+    const top = el.parentElement.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
+    jumpUntil = performance.now() + 400;
+    scroll.scrollTop = top;
+  }
+  for (const box of pages) {
     near.observe(box);
     far.observe(box);
   }
+  if (width > 0 && pages[startPage - 1]) {
+    nearPages.add(pages[startPage - 1]);
+    void draw(pages[startPage - 1], width);
+  }
   if (wantRail && count > 1) {
-    rail.hidden = false;
+    const railFrag = document.createDocumentFragment();
     for (let n = 1; n <= Math.min(count, RAIL_MAX); n++) {
       const button = document.createElement("button");
       button.type = "button";
@@ -219,23 +355,119 @@ try {
       label.textContent = String(n);
       button.append(box, label);
       button.addEventListener("click", () => goTo(n));
-      rail.appendChild(button);
+      railFrag.appendChild(button);
       thumbs.push(button);
-      nearThumbs.observe(box);
+      thumbBoxes.push(box);
     }
+    rail.appendChild(railFrag);
+    // Fallback so rail thumbs still arm even if the start page is scrolled past before finishing
+    setTimeout(armThumbs, 180);
   }
-  post({ type: "stella:pdf-loaded", numPages: count });
-  trackPage();
+  post({ type: "stella:pdf-loaded", numPages: count, page: startPage });
+  if (startPage === 1) trackPage();
 } catch (error) {
-  post({ type: "stella:pdf-error", message: error && error.message ? String(error.message) : "" });
+  if (!rangeFailed) {
+    post({ type: "stella:pdf-error", message: error && error.message ? String(error.message) : "" });
+  }
 }
 `;
 
 /** The viewer document: the pages pane (and its page rail when asked), drawn by the pdf.js react-pdf uses. */
-export const pdfPageHtml = (themeCss: string, rail: boolean) => `<!doctype html>
+export const pdfPageHtml = (themeCss: string, rail: boolean, streamSizeBytes = 0, initialPage = 1) => `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style id="theme">${themeCss}</style><style>${PAGE_CSS}</style></head>
-<body data-rail="${rail ? "true" : "false"}"><div class="layout"><nav class="rail" aria-label="Pages" hidden></nav><div class="scroll"><div class="document"></div></div></div>
+<body data-rail="${rail ? "true" : "false"}" data-stream-size="${streamSizeBytes > 0 ? Math.floor(streamSizeBytes) : 0}" data-initial-page="${Math.max(1, Math.floor(initialPage))}"><div class="layout"><nav class="rail" aria-label="Pages" hidden></nav><div class="scroll"><div class="document"></div></div></div>
 <script type="module">${PAGE_SCRIPT}</script></body></html>`;
 
 export const pdfjsAsset = (name: string) => (name === "pdf.min.mjs" ? Bun.file(PDFJS) : name === "pdf.worker.min.mjs" ? Bun.file(PDFJS_WORKER) : null);
+
+const assetBytesCache = new Map<string, Promise<Uint8Array>>();
+
+/** Cached static pdf.js asset bytes so reopening PDFs never re-reads ~1.5 MB from disk. */
+export const pdfjsAssetBytes = (name: string): Promise<Uint8Array> | null => {
+  const file = pdfjsAsset(name);
+  if (!file) return null;
+  let pending = assetBytesCache.get(name);
+  if (!pending) {
+    pending = file.bytes().catch((error) => {
+      assetBytesCache.delete(name);
+      throw error;
+    });
+    assetBytesCache.set(name, pending);
+  }
+  return pending;
+};
+
+export type PdfRangeRevision = {
+  sizeBytes: number;
+  modifiedAt: number | null;
+};
+
+export type PdfRangeReadResult =
+  | { kind: "ok"; bytes: Uint8Array }
+  | { kind: "stale" }
+  | { kind: "error"; message: string };
+
+const revisionMatches = (fileSize: number, mtimeMs: number, expected: PdfRangeRevision): boolean =>
+  fileSize === expected.sizeBytes && (expected.modifiedAt === null || mtimeMs === expected.modifiedAt);
+
+/**
+ * Reads an exact byte slice of a stat-authorized local PDF file for pdf.js range transport,
+ * looping until the full requested slice is read and verifying file revision coherence
+ * (size, mtimeMs, and inode across atomic renames) before and after reading.
+ */
+export const readLocalPdfRange = async (
+  filePath: string,
+  offset: number,
+  length: number,
+  expected: PdfRangeRevision,
+): Promise<PdfRangeReadResult> => {
+  const safeOffset = Math.floor(offset);
+  const requestedLen = Math.floor(length);
+  if (
+    !Number.isFinite(safeOffset) ||
+    !Number.isFinite(requestedLen) ||
+    safeOffset < 0 ||
+    requestedLen < 0 ||
+    safeOffset > expected.sizeBytes
+  ) {
+    return { kind: "error", message: "Invalid PDF byte range" };
+  }
+  const expectedLen = Math.min(requestedLen, expected.sizeBytes - safeOffset);
+  let fh: Awaited<ReturnType<typeof open>> | null = null;
+  try {
+    fh = await open(filePath, "r");
+    const statBefore = await fh.stat();
+    if (!revisionMatches(statBefore.size, statBefore.mtimeMs, expected)) {
+      return { kind: "stale" };
+    }
+    if (expectedLen === 0) {
+      return { kind: "ok", bytes: new Uint8Array(0) };
+    }
+    const buf = new Uint8Array(expectedLen);
+    let totalRead = 0;
+    while (totalRead < expectedLen) {
+      const { bytesRead } = await fh.read(buf, totalRead, expectedLen - totalRead, safeOffset + totalRead);
+      if (bytesRead <= 0) {
+        return { kind: "stale" };
+      }
+      totalRead += bytesRead;
+    }
+    const [statAfter, pathStat] = await Promise.all([fh.stat(), stat(filePath)]);
+    if (
+      !revisionMatches(statAfter.size, statAfter.mtimeMs, expected) ||
+      !revisionMatches(pathStat.size, pathStat.mtimeMs, expected) ||
+      pathStat.ino !== statBefore.ino
+    ) {
+      return { kind: "stale" };
+    }
+    return { kind: "ok", bytes: buf };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT") return { kind: "stale" };
+    const message = error instanceof Error ? error.message : String(error);
+    return { kind: "error", message };
+  } finally {
+    if (fh) await fh.close().catch(() => {});
+  }
+};

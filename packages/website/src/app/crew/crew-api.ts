@@ -28,7 +28,25 @@ import {
 } from "@stella/contracts/slack-workspace";
 import { getAuthToken } from "@/lib/auth-token";
 import { readBackendUrl } from "@/lib/backend-url";
-import { mockSlackApi, readMockMode } from "./crew-mock";
+import type { SlackMockMode } from "./crew-mock";
+
+const DEV_MOCK_MODES: readonly SlackMockMode[] = [
+  "empty",
+  "connected",
+  "unavailable",
+  "github",
+  "revoked",
+  "reconnect",
+  "legacy",
+];
+
+const readDevMockMode = (): SlackMockMode | null => {
+  if (process.env.NODE_ENV !== "development" || typeof window === "undefined") return null;
+  const mode = new URL(window.location.href).searchParams.get("mock");
+  return (DEV_MOCK_MODES as readonly (string | null)[]).includes(mode) ? (mode as SlackMockMode) : null;
+};
+
+const loadDevMockApi = () => import("./crew-mock").then((mod) => mod.mockSlackApi);
 
 export class SlackApiError extends Error {
   constructor(
@@ -77,8 +95,10 @@ async function request<T>(path: string, init: { method: string; body?: unknown }
 }
 
 export function listSlackWorkspaces(): Promise<SlackWorkspacesResponse> {
-  const mock = readMockMode();
-  if (mock) return mockSlackApi.list(mock);
+  if (process.env.NODE_ENV === "development") {
+    const mock = readDevMockMode();
+    if (mock) return loadDevMockApi().then((api) => api.list(mock));
+  }
   return request<SlackWorkspacesResponse>(SLACK_WORKSPACES_PATH, { method: "GET" });
 }
 
@@ -86,7 +106,9 @@ export function updateSlackWorkspace(
   teamId: string,
   update: SlackWorkspaceUpdate,
 ): Promise<SlackWorkspaceUpdateResponse> {
-  if (readMockMode()) return mockSlackApi.update(teamId, update);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.update(teamId, update));
+  }
   return request<SlackWorkspaceUpdateResponse>(slackWorkspacePath(teamId), {
     method: "POST",
     body: update,
@@ -94,7 +116,9 @@ export function updateSlackWorkspace(
 }
 
 export function addSlackRepo(teamId: string, add: SlackRepoAdd): Promise<SlackRepoAddResponse> {
-  if (readMockMode()) return mockSlackApi.addRepo(teamId, add);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.addRepo(teamId, add));
+  }
   return request<SlackRepoAddResponse>(slackReposPath(teamId), { method: "POST", body: add });
 }
 
@@ -103,29 +127,39 @@ export function updateSlackRepo(
   repoId: string,
   update: SlackRepoUpdate,
 ): Promise<SlackWorkspaceUpdateResponse> {
-  if (readMockMode()) return mockSlackApi.updateRepo(teamId, repoId, update);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.updateRepo(teamId, repoId, update));
+  }
   return request<SlackWorkspaceUpdateResponse>(slackRepoPath(teamId, repoId), { method: "POST", body: update });
 }
 
 export function removeSlackRepo(teamId: string, repoId: string): Promise<SlackWorkspaceUpdateResponse> {
-  if (readMockMode()) return mockSlackApi.removeRepo(teamId, repoId);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.removeRepo(teamId, repoId));
+  }
   return request<SlackWorkspaceUpdateResponse>(`${slackRepoPath(teamId, repoId)}/remove`, { method: "POST" });
 }
 
 export function startSlackInstall(returnTo: string): Promise<SlackInstallStartResponse> {
-  if (readMockMode()) return mockSlackApi.install(returnTo);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.install(returnTo));
+  }
   const body: SlackInstallStartRequest = { returnTo };
   return request<SlackInstallStartResponse>(SLACK_INSTALL_START_PATH, { method: "POST", body });
 }
 
 export function finishSlackInstall(teamId: string, claim: string): Promise<SlackInstallFinishResponse> {
-  if (readMockMode()) return mockSlackApi.finishInstall(teamId);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.finishInstall(teamId));
+  }
   const body: SlackInstallFinishRequest = { teamId, claim };
   return request<SlackInstallFinishResponse>(SLACK_INSTALL_FINISH_PATH, { method: "POST", body });
 }
 
 export function connectGithub(teamId: string, returnTo: string): Promise<SlackGithubConnectResponse> {
-  if (readMockMode()) return mockSlackApi.connectGithub(returnTo);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.connectGithub(returnTo));
+  }
   const body: SlackGithubConnectRequest = { returnTo };
   return request<SlackGithubConnectResponse>(slackGithubPath(teamId, "connect"), { method: "POST", body });
 }
@@ -135,24 +169,32 @@ export function finishGithub(
   code: string,
   installationId?: string,
 ): Promise<SlackGithubFinishResponse> {
-  if (readMockMode()) return mockSlackApi.finishGithub(installationId);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.finishGithub(installationId));
+  }
   const body: SlackGithubFinishRequest = { code, ...(installationId ? { installationId } : {}) };
   return request<SlackGithubFinishResponse>(slackGithubPath(teamId, "finish"), { method: "POST", body });
 }
 
 export function disconnectGithub(teamId: string, installationId: string): Promise<SlackWorkspaceUpdateResponse> {
-  if (readMockMode()) return mockSlackApi.disconnectGithub(installationId);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.disconnectGithub(installationId));
+  }
   const body: SlackGithubDisconnectRequest = { installationId };
   return request<SlackWorkspaceUpdateResponse>(slackGithubPath(teamId, "disconnect"), { method: "POST", body });
 }
 
 export function listGithubRepos(teamId: string): Promise<SlackGithubReposResponse> {
-  if (readMockMode()) return mockSlackApi.repos();
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.repos());
+  }
   return request<SlackGithubReposResponse>(slackGithubPath(teamId, "repos"), { method: "GET" });
 }
 
 export function listGithubBranches(teamId: string, repo: string): Promise<SlackGithubBranchesResponse> {
-  if (readMockMode()) return mockSlackApi.branches(repo);
+  if (process.env.NODE_ENV === "development" && readDevMockMode()) {
+    return loadDevMockApi().then((api) => api.branches(repo));
+  }
   return request<SlackGithubBranchesResponse>(
     `${slackGithubPath(teamId, "branches")}?repo=${encodeURIComponent(repo)}`,
     { method: "GET" },

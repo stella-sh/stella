@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "Mức độ suy luận",
         "triggerLabel": "Mô hình: {model}",
         "updateFailedTitle": "Không cập nhật được cài đặt mô hình"
+      },
+      "emotes": {
+        "report": "Báo cáo emote",
+        "reportFailed": "Không thể báo cáo emote.",
+        "reported": "Đã báo cáo {name}"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Mức sử dụng",
         "oneTimeNote": "Một lần, không đặt lại",
+        "rolling": "Giới hạn {hours} giờ",
+        "weekly": "Giới hạn hằng tuần",
         "resets": "Đặt lại {date}",
+        "startsNext": "Bắt đầu khi bạn dùng lần tới",
         "credit": "Tín dụng bổ sung",
         "outTitle": "Tạm thời bạn đã hết mức sử dụng",
-        "outBody": "Ngân sách của bạn đặt lại {date}. Thêm tín dụng hoặc nâng cấp để tiếp tục ngay.",
+        "outBody": "Giới hạn sẽ đặt lại {date}. Thêm tín dụng hoặc nâng cấp để tiếp tục ngay.",
         "outBodyNoDate": "Thêm tín dụng hoặc nâng cấp để tiếp tục ngay.",
         "freeOutTitle": "Bạn đã dùng hết mức miễn phí",
         "freeOutBody": "Chọn một gói hoặc thêm tín dụng để tiếp tục.",
         "creditTitle": "Đang dùng tín dụng bổ sung",
         "creditBody": "Giới hạn của gói đã hết đến {date}. Tín dụng sẽ chi trả việc Stella làm đến lúc đó.",
         "upgradeTo": "Nâng cấp lên {plan}",
-        "percentUsed": "Đã dùng {percent}"
+        "percentUsed": "Đã dùng {percent}",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Bạn đã dùng {percent} giới hạn {hours} giờ, nên các cuộc trò chuyện mới dùng mô hình nhẹ hơn đến {date}.",
+          "weekly": "Bạn đã dùng {percent} giới hạn hằng tuần, nên các cuộc trò chuyện mới dùng mô hình nhẹ hơn đến {date}.",
+          "monthly": "Bạn đã dùng {percent} hạn mức tháng này, nên các cuộc trò chuyện mới dùng mô hình nhẹ hơn đến {date}."
+        },
+        "outLimit": {
+          "rolling": "Bạn đã dùng hết giới hạn {hours} giờ",
+          "weekly": "Bạn đã dùng hết giới hạn hằng tuần",
+          "monthly": "Bạn đã dùng hết hạn mức tháng này"
+        }
       },
       "plan": {
-        "lede": "Cùng một Stella trong mọi gói. Gói lớn hơn cho bạn dùng nhiều hơn.",
         "heading": "Chọn gói của bạn",
         "recommended": "Đề xuất",
         "currentPlan": "Gói hiện tại",
@@ -77,9 +96,16 @@
         "noCard": "Không cần thẻ"
       },
       "includes": {
-        "media": "Hình ảnh, video, nhạc và 3D",
         "voice": "Đọc chính tả và đọc to",
-        "byok": "Dùng mô hình và khóa của riêng bạn"
+        "byok": "Dùng mô hình và khóa của riêng bạn",
+        "models": "Đã gồm các mô hình của Stella",
+        "liveVoice": "Đã gồm giọng nói trực tiếp",
+        "mediaIncluded": "Đã gồm hình ảnh, video, nhạc và 3D",
+        "cloud": "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+        "proUsage": "Gấp 2,5 lần mức dùng của Plus",
+        "maxUsage": "Gấp 5 lần mức dùng của Plus",
+        "manyTasks": "Chạy nhiều tác vụ cùng lúc",
+        "pooled": "Một ngân sách cho mọi thứ, kết hợp tùy ý. Pro và Max nhân cả ngân sách lên."
       },
       "mobile": {
         "usageRow": "Tháng này",
@@ -108,6 +134,10 @@
       "sheetTitle": "Thêm vào cuộc trò chuyện",
       "tooManyBody": "Bạn có thể đính kèm tối đa {count} tệp mỗi lần.",
       "tooManyTitle": "Quá nhiều tệp"
+    },
+    "heldSend": {
+      "title": "Đăng nhập để tiếp tục miễn phí",
+      "description": "Không cần gói AI nào. Tin nhắn của bạn sẽ được gửi ngay khi bạn đăng nhập."
     },
     "turnHold": {
       "signIn": "Đang chờ bạn đăng nhập {provider} trên {computer}",
@@ -669,6 +699,11 @@
       "connectButton": "Kết nối",
       "connectOwn": "Kết nối máy chủ riêng",
       "connectOwnHint": "Bạn chạy Stella trên tài khoản Cloudflare của mình? Hãy ghép nối điện thoại này với nó.",
+      "entry": "Tự lưu trữ",
+      "pairTitle": "Ghép nối với máy tính (P2P)",
+      "pairBody": "Kết nối trực tiếp với Stella trên máy tính qua mạng của bạn hoặc liên kết trực tiếp. Không cần tài khoản đám mây.",
+      "serverTitle": "Máy chủ tự lưu trữ",
+      "serverBody": "Kết nối với máy chủ Stella của riêng bạn bằng mã hoặc liên kết ghép nối.",
       "connecting": "Đang kết nối…",
       "errorAttempts": "Thử mã này quá nhiều lần. Hãy tạo mã mới trên máy chủ.",
       "errorExpired": "Mã ghép nối này đã hết hạn hoặc đã được dùng. Hãy tạo mã mới trên máy chủ.",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "Dùng màu nền {name}",
       "useBackgroundLabel": "Dùng nền {name}",
       "useThemeLabel": "Dùng chủ đề {name}",
-      "userAsk": {
-        "ceiling": "Có thể đi xa đến đâu",
-        "ceilingSub": "Mức cao nhất mà một câu hỏi được phép đạt tới.",
-        "level": {
-          "alert": "Cảnh báo",
-          "breakthrough": "Chen ngang",
-          "chat": "Trò chuyện",
-          "notify": "Thông báo"
-        },
-        "quietCeiling": "Giới hạn trong giờ yên tĩnh",
-        "quietEnd": "Kết thúc",
-        "quietHours": "Giờ yên tĩnh",
-        "quietHoursSub": "{start} đến {end}",
-        "quietStart": "Bắt đầu",
-        "rateLimit": "Số lần ngắt",
-        "rateLimitSub": "Nhiều nhất bấy nhiêu câu hỏi mỗi giờ.",
-        "rateLimitValue": "{count}/giờ",
-        "saveFailed": "Không lưu được. Hãy thử lại.",
-        "section": "Khi Stella cần bạn",
-        "sound": "Âm thanh",
-        "soundSub": "Phát âm thanh khi có câu hỏi.",
-        "stepDown": "Giảm {label}",
-        "stepUp": "Tăng {label}",
-        "unavailable": "Các thiết lập này chưa khả dụng."
-      },
       "voiceSection": "Giọng nói"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Dữ liệu sử dụng và độ ổn định. Không bao giờ gồm tin nhắn hay tệp của bạn.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "Dùng ký ức đã lưu trong câu trả lời. Tắt sẽ không xóa chúng.",
       "title": "Bộ nhớ"
     },
+    "askNotifications": {
+      "title": "Thông báo khi Stella cần tôi"
+    },
     "reasoningEffort": {
       "high": "Cao",
       "low": "Thấp",
       "max": "Tối đa",
       "medium": "Trung bình",
       "xhigh": "Rất cao"
+    },
+    "tabs": {
+      "ai": "Gói AI"
     },
     "voiceAgent": {
       "description": "Hiện nút điều khiển giọng nói và cuộc gọi. Đọc chính tả vẫn hoạt động.",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "Đã thêm {added}"
+    },
+    "emotes": {
+      "description": "Stella dùng emote động thay cho emoji trong tin nhắn và phản ứng. Emote từ 7TV và BetterTTV.",
+      "title": "Emote"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Việc theo dõi của tác tử",
     "waiting": "Đang chờ máy tính của bạn",
     "edit": {
       "title": "Chỉnh sửa"
@@ -1210,6 +1231,9 @@
         "showLess": "Thu gọn"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Sao chép liên kết"
   },
   "email": {
     "title": "Email",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "Mã này không khớp. Hãy kiểm tra và thử lại với mã mới từ máy tính.",
       "shortMismatch": "Mã này không khớp. Hãy kiểm tra và thử lại.",
       "linkNotRunning": "Liên kết thiết bị không chạy.",
-      "pairingUnfinished": "Ghép nối chưa hoàn tất."
+      "pairingUnfinished": "Ghép nối chưa hoàn tất.",
+      "saveFailed": "Không thể lưu trên thiết bị này. Hãy thử lại.",
+      "readFailed": "Không thể đọc các ghép nối của thiết bị này. Hãy thử lại."
     }
   }
 }

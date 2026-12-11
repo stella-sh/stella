@@ -732,9 +732,8 @@ mod win {
         IMFAttributes, IMFMediaType, IMFSinkWriter, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, MF_MT_AUDIO_BITS_PER_SAMPLE, MF_MT_AUDIO_BLOCK_ALIGNMENT,
         MF_MT_AUDIO_NUM_CHANNELS, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_AVG_BITRATE, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_RATE, MF_MT_FRAME_SIZE,
         MF_MT_INTERLACE_MODE, MF_MT_MAJOR_TYPE, MF_MT_PIXEL_ASPECT_RATIO, MF_MT_SUBTYPE, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-        MF_SINK_WRITER_DISABLE_THROTTLING, MF_VERSION, MFAudioFormat_AAC, MFAudioFormat_PCM, MFCreateAttributes, MFCreateMediaType,
-        MFCreateMemoryBuffer, MFCreateSample, MFCreateSinkWriterFromURL, MFMediaType_Audio, MFMediaType_Video, MFSTARTUP_FULL, MFStartup,
-        MFVideoFormat_H264, MFVideoFormat_NV12, MFVideoFormat_RGB32, MFVideoInterlace_Progressive,
+        MF_SINK_WRITER_DISABLE_THROTTLING, MFAudioFormat_AAC, MFAudioFormat_PCM, MFMediaType_Audio, MFMediaType_Video, MFVideoFormat_H264,
+        MFVideoFormat_NV12, MFVideoFormat_RGB32, MFVideoInterlace_Progressive,
     };
     use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
     use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
@@ -744,7 +743,7 @@ mod win {
         EnumWindows, GWL_EXSTYLE, GetWindowLongW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
         IsWindowVisible, WS_EX_TOOLWINDOW,
     };
-    use windows::core::{BOOL, HSTRING, Interface};
+    use windows::core::{BOOL, Interface};
 
     use super::common::{MAX_VIDEO, PCM_RATE, Pcm, Pixels, even, fit, jpeg, rgba};
     use crate::engine::reply_any_thread as reply;
@@ -928,8 +927,112 @@ mod win {
         attempt(D3D_DRIVER_TYPE_HARDWARE).or_else(|| attempt(D3D_DRIVER_TYPE_WARP)).ok_or_else(|| "no Direct3D 11 device".to_owned())
     }
 
+    /// Media Foundation, loaded from System32 when a recording starts. Windows N editions ship
+    /// without it until the Media Feature Pack is added, so the engine must not import it: a
+    /// missing import stops the whole app in the loader, before any of it runs.
+    mod mf {
+        use std::ffi::c_void;
+        use std::sync::OnceLock;
+
+        use windows::Win32::Foundation::HMODULE;
+        use windows::Win32::Media::MediaFoundation::{IMFAttributes, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSinkWriter, MF_VERSION, MFSTARTUP_FULL};
+        use windows::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
+        use windows::core::{HRESULT, HSTRING, Interface, PCSTR, Result};
+
+        type Out = *mut *mut c_void;
+        type Proc = unsafe extern "system" fn() -> isize;
+
+        pub struct Mf {
+            startup: unsafe extern "system" fn(u32, u32) -> HRESULT,
+            create_attributes: unsafe extern "system" fn(Out, u32) -> HRESULT,
+            create_media_type: unsafe extern "system" fn(Out) -> HRESULT,
+            create_memory_buffer: unsafe extern "system" fn(u32, Out) -> HRESULT,
+            create_sample: unsafe extern "system" fn(Out) -> HRESULT,
+            create_sink_writer_from_url: unsafe extern "system" fn(*const u16, *mut c_void, *mut c_void, Out) -> HRESULT,
+        }
+
+        const MISSING: &str = "Screen recording needs Windows Media Foundation, which this edition of Windows doesn't include. \
+            Add the Media Feature Pack from Optional features in Settings, restart Windows, then try again.";
+
+        fn library(name: &str) -> std::result::Result<HMODULE, String> {
+            // System32 only: never a same-named DLL beside the engine or in the working folder.
+            unsafe { LoadLibraryExW(&HSTRING::from(name), None, LOAD_LIBRARY_SEARCH_SYSTEM32) }.map_err(|e| {
+                eprintln!("stella-engine: capture: {name}: {}", e.message());
+                MISSING.to_owned()
+            })
+        }
+
+        fn symbol(module: HMODULE, name: &'static [u8]) -> std::result::Result<Proc, String> {
+            unsafe { GetProcAddress(module, PCSTR(name.as_ptr())) }.ok_or_else(|| {
+                eprintln!("stella-engine: capture: no {}", String::from_utf8_lossy(&name[..name.len() - 1]));
+                MISSING.to_owned()
+            })
+        }
+
+        fn load() -> std::result::Result<Mf, String> {
+            let (plat, readwrite) = (library("mfplat.dll")?, library("mfreadwrite.dll")?);
+            // SAFETY: each symbol is the documented Media Foundation export with exactly this signature
+            // (interface out-parameters are one COM pointer); the modules stay loaded for the process.
+            unsafe {
+                Ok(Mf {
+                    startup: std::mem::transmute(symbol(plat, b"MFStartup\0")?),
+                    create_attributes: std::mem::transmute(symbol(plat, b"MFCreateAttributes\0")?),
+                    create_media_type: std::mem::transmute(symbol(plat, b"MFCreateMediaType\0")?),
+                    create_memory_buffer: std::mem::transmute(symbol(plat, b"MFCreateMemoryBuffer\0")?),
+                    create_sample: std::mem::transmute(symbol(plat, b"MFCreateSample\0")?),
+                    create_sink_writer_from_url: std::mem::transmute(symbol(readwrite, b"MFCreateSinkWriterFromURL\0")?),
+                })
+            }
+        }
+
+        /// Media Foundation, or why screen recording can't run on this Windows.
+        pub fn get() -> std::result::Result<&'static Mf, String> {
+            static MF: OnceLock<std::result::Result<Mf, String>> = OnceLock::new();
+            MF.get_or_init(load).as_ref().map_err(Clone::clone)
+        }
+
+        fn made<T: Interface>(hr: HRESULT, raw: *mut c_void) -> Result<T> {
+            hr.ok()?;
+            // SAFETY: on success the call handed over one owned reference in `raw`.
+            if raw.is_null() { Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_POINTER)) } else { Ok(unsafe { T::from_raw(raw) }) }
+        }
+
+        impl Mf {
+            pub fn startup(&self) -> Result<()> {
+                unsafe { (self.startup)(MF_VERSION, MFSTARTUP_FULL) }.ok()
+            }
+
+            pub fn attributes(&self, size: u32) -> Result<IMFAttributes> {
+                let mut raw = std::ptr::null_mut();
+                made(unsafe { (self.create_attributes)(&mut raw, size) }, raw)
+            }
+
+            pub fn media_type(&self) -> Result<IMFMediaType> {
+                let mut raw = std::ptr::null_mut();
+                made(unsafe { (self.create_media_type)(&mut raw) }, raw)
+            }
+
+            pub fn memory_buffer(&self, len: u32) -> Result<IMFMediaBuffer> {
+                let mut raw = std::ptr::null_mut();
+                made(unsafe { (self.create_memory_buffer)(len, &mut raw) }, raw)
+            }
+
+            pub fn sample(&self) -> Result<IMFSample> {
+                let mut raw = std::ptr::null_mut();
+                made(unsafe { (self.create_sample)(&mut raw) }, raw)
+            }
+
+            /// A sink writer for `file`, with no byte stream (Media Foundation opens the file).
+            pub fn sink_writer(&self, file: &str, attrs: &IMFAttributes) -> Result<IMFSinkWriter> {
+                let url = HSTRING::from(file);
+                let mut raw = std::ptr::null_mut();
+                made(unsafe { (self.create_sink_writer_from_url)(url.as_ptr(), std::ptr::null_mut(), attrs.as_raw(), &mut raw) }, raw)
+            }
+        }
+    }
+
     fn media_type(major: &windows::core::GUID, subtype: &windows::core::GUID) -> windows::core::Result<IMFMediaType> {
-        let t = unsafe { MFCreateMediaType() }?;
+        let t = mf::get().map_err(|e| windows::core::Error::new(windows::Win32::Foundation::E_NOTIMPL, e))?.media_type()?;
         unsafe {
             t.SetGUID(&MF_MT_MAJOR_TYPE, major)?;
             t.SetGUID(&MF_MT_SUBTYPE, subtype)?;
@@ -991,15 +1094,14 @@ mod win {
 
     fn writer(file: &str, w: usize, h: usize, fps: u32, audio: bool) -> Result<Writer, String> {
         let _ = std::fs::remove_file(file);
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_FULL) }.map_err(text)?;
-        let mut attrs: Option<IMFAttributes> = None;
-        unsafe { MFCreateAttributes(&mut attrs, 2) }.map_err(text)?;
-        let attrs = attrs.ok_or("no Media Foundation attributes")?;
+        let mf = mf::get()?;
+        mf.startup().map_err(text)?;
+        let attrs: IMFAttributes = mf.attributes(2).map_err(text)?;
         unsafe {
             attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1).map_err(text)?;
             attrs.SetUINT32(&MF_SINK_WRITER_DISABLE_THROTTLING, 1).map_err(text)?;
         }
-        let sink = unsafe { MFCreateSinkWriterFromURL(&HSTRING::from(file), None, &attrs) }.map_err(text)?;
+        let sink = mf.sink_writer(file, &attrs).map_err(text)?;
         let out = video_type(&MFVideoFormat_H264, w as u32, h as u32, fps).map_err(text)?;
         unsafe { out.SetUINT32(&MF_MT_AVG_BITRATE, 4_000_000) }.map_err(text)?;
         let video = unsafe { sink.AddStream(&out) }.map_err(text)?;
@@ -1061,14 +1163,15 @@ mod win {
     }
 
     fn write_sample(sink: &IMFSinkWriter, stream: u32, bytes: &[u8], at: i64, duration: i64) -> windows::core::Result<()> {
+        let mf = mf::get().map_err(|e| windows::core::Error::new(windows::Win32::Foundation::E_NOTIMPL, e))?;
         unsafe {
-            let buffer = MFCreateMemoryBuffer(bytes.len() as u32)?;
+            let buffer = mf.memory_buffer(bytes.len() as u32)?;
             let mut data = std::ptr::null_mut::<u8>();
             buffer.Lock(&mut data, None, None)?;
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), data, bytes.len());
             buffer.Unlock()?;
             buffer.SetCurrentLength(bytes.len() as u32)?;
-            let sample = MFCreateSample()?;
+            let sample = mf.sample()?;
             sample.AddBuffer(&buffer)?;
             sample.SetSampleTime(at)?;
             sample.SetSampleDuration(duration)?;
@@ -1294,6 +1397,7 @@ mod win {
         if RECORDINGS.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&id) {
             return Err(format!("capture {id} is already recording"));
         }
+        mf::get()?;
         let item = capture_item(&source)?;
         let size = item.Size().map_err(text)?;
         let k = (MAX_VIDEO.0 / f64::from(size.Width.max(2))).min(MAX_VIDEO.1 / f64::from(size.Height.max(2))).min(1.0);

@@ -1,6 +1,12 @@
 FROM docker.io/oven/bun:1.4.4-debian@sha256:93d5032fe06d163427822dc1598f420363759bb18155c9cc90eb1be05a64a19e AS bun-runtime
 FROM docker.io/library/node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35842ff83dd8cbe6f9b6 AS node-runtime
 FROM docker.io/cloudflare/sandbox:1.0.0@sha256:5bc187515bad0d9d486a4f1476f7d8ad39fe97c57965f044e4b0a0dcc93eac06 AS sandbox-tools
+FROM docker.io/library/golang:1.27-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS saves-fs
+WORKDIR /src
+COPY saves-fs/go.mod saves-fs/go.sum ./
+RUN go mod download
+COPY saves-fs/*.go ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /stella-saves-fs .
 
 FROM docker.io/library/ubuntu:22.04@sha256:b8b6ee6aa931ecd9d0d952abc34dc0e5f7c6a30c6bb71b079fe399fde0329c02
 
@@ -9,6 +15,7 @@ COPY --from=node-runtime /usr/local/bin/node /usr/local/bin/node
 COPY --from=node-runtime /usr/local/lib/node_modules /usr/local/lib/node_modules
 # `Files` in @cloudflare/sandbox runs this helper for every file operation.
 COPY --from=sandbox-tools /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+COPY --from=saves-fs /stella-saves-fs /usr/local/bin/stella-saves-fs
 RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
   && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
@@ -29,6 +36,7 @@ WORKDIR /opt/stella
 #                      their fonts
 #   squashfs-tools     deterministic Stella-addressed native state archives
 #   tini               PID 1: reaps the daemons that `setsid --fork` orphans
+#   fuse3              stella-saves-fs (saves-fs/) mounts earlier tasks' saves read-only at /workspace/saves
 # Deliberately excluded: LibreOffice (+501 MB) so there is no Office-to-PDF
 # conversion, ffmpeg (+294 MB) so there is no transcoding or frame extraction,
 # ghostscript (+53 MB) and tesseract OCR (+25 MB) so scanned PDFs stay opaque.
@@ -44,6 +52,7 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
     util-linux \
     squashfs-tools \
     tini \
+    fuse3 \
   && update-ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 

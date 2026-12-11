@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Modal, Platform, Pressable, Share, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import { EVIDENCE_TILE_HEIGHT, EVIDENCE_TILE_WIDTH } from "@stella/contracts/chat-evidence";
 import type { IndexedViewSource } from "@stella/contracts/backend/view-index";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ViewChild, ViewTheme } from "@stella/views/protocol";
@@ -15,7 +16,7 @@ import { useColors, useTheme } from "../theme/theme-context";
 import type { Colors } from "../theme/colors";
 import { NativeKeyCapture, viewsAvailable } from "./native-vm";
 import { chordTable } from "./view-keys";
-import { closeAppView, closeViewFullScreen, conversationViewId, openViewFullScreen, useAppView, useAppViewSession, useBuiltInViewSession, useFullScreenView, useIsLiveView, useNewestView, useViewHistory, useViewSession, type AppViewRef } from "./view-host";
+import { closeAppView, closeViewFullScreen, conversationViewId, openViewFullScreen, useAppView, useAppViewSession, useBuiltInViewSession, useFullScreenView, useNewestView, useViewHistory, useViewSession, type AppViewRef } from "./view-host";
 import { HeaderButton, ViewPreviewBar, ViewUndoButton, ViewVersionList } from "./ViewHistory";
 import { ViewIcon } from "./ViewIcon";
 import { ViewRoot } from "./ViewRenderer";
@@ -136,12 +137,13 @@ function KeyChords({ session, keys, autoFocus, fill, children }: { session: View
 
 // ------------------------------------------------------------------ chat card
 
-/** The card's widest; narrower where the chat is, the still keeping its 16:10. */
-const PREVIEW_W = 352;
-const PREVIEW_ASPECT = 16 / 10;
-/** The still is a 640-wide card's first screen, at 16pt padding, scaled to the card. */
-const STILL_W = 640;
-const STILL_H = STILL_W / PREVIEW_ASPECT;
+/** The tile is a page tile's size, so it sits in the reply's media row like one. */
+export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
+const VIEW_TILE_H = EVIDENCE_TILE_HEIGHT;
+/** The still is a 400-wide card's first screen, at 16pt padding, scaled to the tile. */
+const STILL_W = 400;
+const STILL_H = (STILL_W * VIEW_TILE_H) / VIEW_TILE_W;
+const STILL_SCALE = VIEW_TILE_W / STILL_W;
 /** After a run's first tree, how long its later trees (data arriving, a first animation) still count. */
 const STILL_SETTLE_MS = 900;
 const STILLS_MAX = 48;
@@ -185,12 +187,13 @@ function StillRun({ file, theme, onTree, onDone, onProblem }: { file: string; th
 }
 
 /**
- * A `view` tool View as a card under its reply, the way the chat shows files: a still of the
- * view's first screen with its title under it, opening the whole view full screen. The still is the
- * view's own tree drawn at a 640-wide card and scaled down, so a chat full of views costs what a chat
- * full of pictures does. Views written inside a reply (```view blocks, InlineViewBody) stay live.
+ * A `view` tool View as a tile in its reply's media row, the size of the images and pages beside
+ * it: a still of the view's first screen with its title under it, opening the whole view full
+ * screen. The still is the view's own tree laid out at a narrow card's size and scaled down, so a
+ * chat full of views costs what a chat full of pictures does. Views written inside a reply
+ * (```view blocks, InlineViewBody) stay live.
  */
-function ViewPreviewCard({ file, title }: { file: string; title: string }) {
+export function ViewPreviewCard({ file, title }: { file: string; title: string }) {
   const colors = useColors();
   const theme = useViewTheme();
   const ref = useNewestView(file);
@@ -211,12 +214,6 @@ function ViewPreviewCard({ file, title }: { file: string; title: string }) {
     setShown((prior) => (prior.key === key ? { ...prior, done: true } : prior));
   }, [key]);
   const onProblem = useCallback(() => setShown((prior) => (prior.key === key ? { ...prior, failed: true, done: true } : prior)), [key]);
-  const [width, setWidth] = useState(PREVIEW_W);
-  const onLayout = useCallback((e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width;
-    setWidth((prior) => (Math.abs(prior - w) < 0.5 ? prior : w));
-  }, []);
-  const scale = width / STILL_W;
   return (
     <Pressable
       onPress={() => {
@@ -224,27 +221,27 @@ function ViewPreviewCard({ file, title }: { file: string; title: string }) {
         openViewFullScreen(file);
       }}
       accessibilityRole="button"
-      accessibilityLabel={title}
-      style={{ alignSelf: "flex-start", width: "100%", maxWidth: PREVIEW_W, gap: 7 }}
+      accessibilityLabel={`Open ${title}`}
+      style={{ width: VIEW_TILE_W }}
     >
       {({ pressed }) => (
         <>
           {state.done ? null : <StillRun file={file} theme={theme} onTree={onTree} onDone={onDone} onProblem={onProblem} />}
-          <View onLayout={onLayout} style={{ width: "100%", aspectRatio: PREVIEW_ASPECT, borderRadius: 14, overflow: "hidden", backgroundColor: colors.background, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+          <View style={{ width: VIEW_TILE_W, height: VIEW_TILE_H, borderRadius: 14, overflow: "hidden", backgroundColor: colors.background, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderWeak }}>
             {state.tree ? (
-              <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: STILL_W, height: STILL_H, padding: CARD_PAD, overflow: "hidden", transformOrigin: "top left", transform: [{ scale }] }}>
+              <View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, width: STILL_W, height: STILL_H, padding: CARD_PAD, overflow: "hidden", transformOrigin: "top left", transform: [{ scale: STILL_SCALE }] }}>
                 <ViewDrawBoundary tree={state.tree} colors={colors}>
                   <ViewRoot tree={state.tree} dispatch={NOOP} colors={colors} dark={theme.dark} modals={false} />
                 </ViewDrawBoundary>
               </View>
             ) : (
               <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-                <ViewIcon name="app-window-mac" size={26} color={state.failed ? colors.textMuted : colors.border} />
+                <ViewIcon name="app-window-mac" size={22} color={state.failed ? colors.textMuted : colors.border} />
               </View>
             )}
             {pressed ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: mix(colors.text, 6, "transparent") }]} /> : null}
           </View>
-          <Text style={{ paddingHorizontal: 2, fontFamily: fonts.sans.medium, fontSize: 14, color: colors.text }} numberOfLines={1}>
+          <Text style={{ marginTop: 5, fontFamily: fonts.sans.regular, fontSize: 11, letterSpacing: -0.1, color: colors.textMuted }} numberOfLines={1}>
             {title}
           </Text>
         </>
@@ -387,11 +384,6 @@ export function ViewFullScreenHost() {
   );
 }
 
-/** A view a reply made or changed: a card with its still when this is the newest such reply, a chip otherwise. */
-export function ChatMessageView({ file, title, messageId }: { file: string; title: string; messageId: string }) {
-  const live = useIsLiveView(file, messageId);
-  return live && viewsAvailable() ? <ViewPreviewCard file={file} title={title} /> : <ViewChip file={file} title={title} />;
-}
 
 // ------------------------------------------------------------------ apps
 
@@ -482,7 +474,7 @@ function InlineViewRun({ filePath, title, source, colors }: { filePath: string; 
     <KeyChords session={session} keys={snapshot.keys} autoFocus={false} fill={false}>
       <ViewScrollArea style={{ maxHeight: INLINE_MAX_H }} contentStyle={{ paddingVertical: 4 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" onLayout={report}>
         <ViewDrawBoundary tree={snapshot.tree} colors={colors}>
-          <ViewRoot tree={snapshot.tree} dispatch={dispatch} colors={colors} dark={theme.dark} />
+          <ViewRoot tree={snapshot.tree} dispatch={dispatch} colors={colors} dark={theme.dark} sealed />
         </ViewDrawBoundary>
       </ViewScrollArea>
       {problem ? <InlineViewChip title={title} colors={colors} note={t("app.chat.inlineView.failed")} onRetry={restart} /> : null}

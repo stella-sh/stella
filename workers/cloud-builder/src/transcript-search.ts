@@ -5,6 +5,7 @@ const INDEXED_TEXT_MAX_BYTES = 64 * 1024;
 import { Buffer } from "node:buffer";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { historySearchKind } from "@stella/contracts/history-search";
+import { journalPastedTexts } from "@stella/contracts/pasted-text";
 import { PLAIN_BYTES_V1, SEALED_BYTES_V1 } from "./journal-crypto.js";
 
 export type TranscriptSearchRow = Readonly<{
@@ -104,6 +105,10 @@ export const extractMessageText = (message: unknown): string => {
   return parts.join("\n");
 };
 
+/** A message's searchable text: what it says, and the text the user pasted with it. */
+export const extractSearchText = (message: unknown): string =>
+  [extractMessageText(message), ...journalPastedTexts(message)].filter(Boolean).join("\n");
+
 export const collapseWhitespace = (value: string): string =>
   value.replace(/\s+/gu, " ").trim();
 
@@ -142,7 +147,7 @@ export class TranscriptSearchIndex {
 
   index(row: TranscriptSearchRow): void {
     this.remove(row.seq);
-    const raw = extractMessageText(row.payload);
+    const raw = extractSearchText(row.payload);
     const kind = historySearchKind(row.role, row.hidden, raw);
     if (!kind) return;
     const text = capUtf8(collapseWhitespace(raw), INDEXED_TEXT_MAX_BYTES);

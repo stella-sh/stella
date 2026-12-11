@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { useExclusiveAnimation } from "@/shared/hooks/use-exclusive-animation";
+import { STATUS_STEP_MS, steppedLoop } from "../kit/stella-mark/tracks";
 import { useTokens } from "../theme";
-import type { Frame } from "../rune";
 
 export const CHAT_ACTIVITY_SHIMMER_GROUP = "chat-activity";
 const SHIMMER_WINDOW_FRACTION = 0.44;
@@ -21,9 +21,13 @@ interface TextShimmerProps {
 const easeInOut = (p: number) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
 
 /** desktop-ui's `TextShimmer`: a 44%-wide window of lighter text sweeping across, then resting; its edges fade over half the window each side (`.text-shimmer__sweep`'s mask). */
-export function TextShimmer({ text, look, active = true, durationMs, exclusiveGroup, exclusivePriority = 0, color }: TextShimmerProps) {
+export const TextShimmer = memo(function TextShimmer({ text, look, active = true, durationMs, exclusiveGroup, exclusivePriority = 0, color }: TextShimmerProps) {
   const t = useTokens();
   const [width, setWidth] = useState(0);
+  const handleSize = useCallback((r: { w: number }) => {
+    const next = Math.round(r.w);
+    setWidth((prev) => (prev === next ? prev : next));
+  }, []);
   const duration = useMemo(() => durationMs ?? Math.max(1400, Math.min(4000, text.length * 95)), [durationMs, text.length]);
   const shouldAnimate = useExclusiveAnimation(exclusiveGroup, active && width > 0, exclusivePriority);
   const base = color ?? t.c.textStrong;
@@ -32,24 +36,19 @@ export function TextShimmer({ text, look, active = true, durationMs, exclusiveGr
     if (!width) return null;
     const sweep = Math.min(2200, Math.max(1400, duration * 0.85));
     const rest = Math.max(3000, duration * 1.5);
-    const period = (sweep + rest) / 1000;
-    const span = sweep / (sweep + rest);
+    // One place per status step, on the beat Stella's mark and spinners step on: swept at the
+    // display's rate it drew every frame of the sweep (120 a second on a 120 Hz screen) for a
+    // highlight whose soft edges hide a step. The rest is one held place, so the engine sleeps.
+    const sweepSteps = Math.round(sweep / STATUS_STEP_MS);
+    const steps = sweepSteps + Math.round(rest / STATUS_STEP_MS);
     const win = width * SHIMMER_WINDOW_FRACTION;
-    const steps = 16;
-    const window: Frame[] = [];
-    const inner: Frame[] = [];
-    for (let i = 0; i <= steps; i++) {
-      const p = easeInOut(i / steps);
-      const x = -win + p * (width + win);
-      window.push({ at: (i / steps) * span, x });
-      inner.push({ at: (i / steps) * span, x: -x });
-    }
-    window.push({ at: 1, x: width });
-    inner.push({ at: 1, x: -width });
-    return { window: { kind: "sequence" as const, period, ease: "linear" as const, frames: window }, inner: { kind: "sequence" as const, period, ease: "linear" as const, frames: inner } };
+    const xs = Array.from({ length: steps }, (_, k) => (k <= sweepSteps ? -win + easeInOut(k / sweepSteps) * (width + win) : width));
+    const window = steppedLoop(xs.map((x) => ({ x })), STATUS_STEP_MS, { repeat: true });
+    const inner = steppedLoop(xs.map((x) => ({ x: -x })), STATUS_STEP_MS, { repeat: true });
+    return window && inner ? { window, inner } : null;
   }, [duration, width]);
   return (
-    <box onSize={(r) => setWidth(Math.round(r.w))} maxW="full" minW={0} clip={0}>
+    <box onSize={handleSize} maxW="full" minW={0} clip={0}>
       {/* Shrinks below its own width (an ellipsis rather than a hard cut) where its row is narrower. */}
       <text {...look} color={base} nowrap truncate minW={0}>
         {text}
@@ -66,4 +65,4 @@ export function TextShimmer({ text, look, active = true, durationMs, exclusiveGr
       ) : null}
     </box>
   );
-}
+});

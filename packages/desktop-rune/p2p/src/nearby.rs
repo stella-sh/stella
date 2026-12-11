@@ -229,11 +229,11 @@ pub async fn host_confirm(inner: Arc<Inner>, conn: Connection, mut send: SendStr
                     let Some(answer) = wire::read(&mut recv).await? else { return Ok("cancelled") };
                     if answer.get("t").and_then(|t| t.as_str()) == Some("confirm") && keys.check("device", &unb64(&answer, "proof")) {
                         succeeded(&inner);
-                        let device = host::keep_device(&inner, &device.to_string(), &hello)?;
+                        // `accepted` now; `paired` once it connects as a paired device (host::keep_device).
+                        host::keep_device(&inner, &device.to_string(), &hello)?;
                         let name = lock(&inner.name).clone();
                         wire::write(&mut send, &json!({ "ok": true, "name": name, "platform": inner.platform })).await?;
                         let _ = send.finish();
-                        (inner.emit)(json!({ "kind": "device", "id": device.id, "state": "paired", "device": device }));
                         return Ok::<&str, String>("paired");
                     }
                     let paused = failed(&inner);
@@ -337,11 +337,20 @@ fn track(inner: Arc<Inner>, mut events: impl tokio_stream::Stream<Item = Discove
                         continue;
                     }
                     let addr = endpoint_info.into_endpoint_addr();
+                    let id_str = id.to_string();
                     let watching = {
                         let mut nearby = lock(&inner.nearby);
-                        nearby.addrs.insert(id.to_string(), addr.clone());
+                        nearby.addrs.insert(id_str.clone(), addr.clone());
                         nearby.watching
                     };
+                    // If a paired computer just appeared on the local network while offline, nudge
+                    // its link to reconnect immediately instead of waiting out the backoff timer.
+                    let should_nudge = lock(&inner.computers)
+                        .get(&id_str)
+                        .is_some_and(|l| l.conn.is_none() && !matches!(l.state.get("state").and_then(|s| s.as_str()), Some("revoked" | "not_paired")));
+                    if should_nudge {
+                        client::retry(&inner, Some(&id_str));
+                    }
                     if watching {
                         spawn_probe(&inner, addr);
                     }

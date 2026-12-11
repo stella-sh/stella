@@ -1,16 +1,15 @@
-// A conversation's activity board (`@stella/contracts/backend/activity`): the orchestrator's board of
-// topics in play (`activity.board`, from its `board` tool) and each task's step checklist
+// A conversation's activity (`@stella/contracts/backend/activity`): each task's step checklist
 // (`activity.steps`, from a task's `steps` tool or Claude Code's own task tools). Devices watch
-// `activity.get`. Shared by the account's cloud store, which also says what it knows of the linked
+// `activity.get`. Shared by the account's cloud store, which also says what it knows of those
 // tasks, and a computer's own store when no one is signed in, whose UI overlays its own tasks.
+// The conversation board this domain also kept is gone: `activity.board` answers apps from before
+// its removal and stores nothing, and its old rows were cleared.
 import {
-  applyBoardOps,
   applyStepOps,
-  BOARD_LIMITS,
+  LEGACY_BOARD_REMOVED,
   STEP_LIMITS,
   type ActivitySnapshot,
-  type BoardItem,
-  type BoardOpResult,
+  type LegacyBoardOpResult,
   type TaskStep,
 } from "@stella/contracts/backend/activity";
 import { array, json, number, object, optional, string } from "../args.js";
@@ -35,12 +34,33 @@ export const ACTIVITY_MIGRATION = {
   ],
 };
 
+export const ACTIVITY_BOARD_IDS_MIGRATION = {
+  id: "activity.2-board-id-high-water",
+  statements: ["ALTER TABLE activity_boards ADD COLUMN id_high INTEGER NOT NULL DEFAULT 0"],
+};
+
+/** `activity.get` reads a chat's newest checklists in time order instead of every checklist the chat kept. */
+export const ACTIVITY_STEPS_RECENT_MIGRATION = {
+  id: "activity.3-steps-recent",
+  statements: ["CREATE INDEX IF NOT EXISTS activity_steps_recent ON activity_steps (conversation_id, updated_at DESC)"],
+};
+
+/**
+ * The board is gone: its topics are cleared. The table stays (empty, never read) so a store
+ * rolled back to code from before the removal still opens.
+ */
+export const ACTIVITY_BOARD_REMOVED_MIGRATION = {
+  id: "activity.4-board-removed",
+  statements: ["DELETE FROM activity_boards"],
+};
+
 const CONVERSATION_PATTERN = /^[\w.:-]{1,160}$/u;
-const BOARD_RATE = { count: 120, windowMs: 60_000 };
 const STEPS_RATE = { count: 600, windowMs: 60_000 };
 /** Checklists of tasks this old are no longer shown or kept. */
 const STEPS_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_STEP_ROWS = 60;
+/** The most ops an old app's board call is answered for. */
+const LEGACY_BOARD_MAX_OPS = 20;
 
 const conversationArg = string({ min: 1, max: 160, pattern: CONVERSATION_PATTERN });
 
@@ -52,12 +72,6 @@ export const parseJson = <T>(text: string | null | undefined, fallback: T): T =>
     return fallback;
   }
 };
-
-const readItems = (db: OwnerDbReader, conversationId: string): BoardItem[] =>
-  parseJson<BoardItem[]>(
-    db.one<{ items_json: string }>("SELECT items_json FROM activity_boards WHERE conversation_id = ?", conversationId)?.items_json,
-    [],
-  );
 
 const readSteps = (db: OwnerDbReader, conversationId: string, now: number): ActivitySnapshot["steps"] => {
   const steps: ActivitySnapshot["steps"] = {};
@@ -72,21 +86,12 @@ const readSteps = (db: OwnerDbReader, conversationId: string, now: number): Acti
   return steps;
 };
 
-/** What a store knows of the tasks a board names: their status, and the checklists of their helpers. */
+/** What a store knows of the tasks with checklists: their status. */
 export type ActivityTaskSource = {
   tasks(db: OwnerDbReader, conversationId: string, wanted: ReadonlySet<string>): ActivitySnapshot["tasks"];
-  withHelperSteps(
-    db: OwnerDbReader,
-    conversationId: string,
-    linked: readonly string[],
-    steps: ActivitySnapshot["steps"],
-  ): ActivitySnapshot["steps"];
 };
 
-const NO_TASKS: ActivityTaskSource = {
-  tasks: () => ({}),
-  withHelperSteps: (_db, _conversationId, _linked, steps) => steps,
-};
+const NO_TASKS: ActivityTaskSource = { tasks: () => ({}) };
 
 export const readActivity = (
   db: OwnerDbReader,
@@ -94,28 +99,18 @@ export const readActivity = (
   now: number,
   source: ActivityTaskSource = NO_TASKS,
 ): ActivitySnapshot => {
-  const items = readItems(db, conversationId);
-  const steps = source.withHelperSteps(db, conversationId, items.flatMap((item) => item.tasks ?? []), readSteps(db, conversationId, now));
-  const wanted = new Set<string>([...items.flatMap((item) => item.tasks ?? []), ...Object.keys(steps)]);
-  return { items, steps, tasks: source.tasks(db, conversationId, wanted) };
+  const steps = readSteps(db, conversationId, now);
+  return { items: [], steps, tasks: source.tasks(db, conversationId, new Set(Object.keys(steps))) };
 };
 
-export const applyBoard = (
-  ctx: OwnerCoreContext,
-  args: { conversationId: string; ops: unknown[]; defaultSeq?: number },
-): { results: BoardOpResult[]; items: BoardItem[] } => {
-  const { items, results } = applyBoardOps(readItems(ctx.db, args.conversationId), args.ops, ctx.now, args.defaultSeq);
-  if (results.some((result) => result.ok)) {
-    ctx.db.run(
-      `INSERT INTO activity_boards (conversation_id, items_json, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT (conversation_id) DO UPDATE SET items_json = excluded.items_json, updated_at = excluded.updated_at`,
-      args.conversationId,
-      JSON.stringify(items),
-      ctx.now,
-    );
-  }
-  return { results, items };
-};
+/** An old app's `board` call (its orchestrator's tool, a person's Dismiss): nothing is kept. */
+export const legacyBoard = (args: { ops: unknown[] }): { results: LegacyBoardOpResult[]; items: readonly never[] } => ({
+  results: args.ops.slice(0, LEGACY_BOARD_MAX_OPS).map((op) => {
+    const id = op && typeof op === "object" && typeof (op as { id?: unknown }).id === "string" ? (op as { id: string }).id : undefined;
+    return { ...(id ? { id } : {}), ok: false as const, error: LEGACY_BOARD_REMOVED };
+  }),
+  items: [],
+});
 
 export const applySteps = (
   ctx: OwnerCoreContext,
@@ -145,10 +140,9 @@ export const applySteps = (
   return { steps };
 };
 
-const boardArgs = object({
+const legacyBoardArgs = object({
   conversationId: conversationArg,
-  // Each op is checked by applyBoardOps, which reports on every op on its own.
-  ops: array(json({ maxBytes: 4096 }), { max: BOARD_LIMITS.maxOpsPerCall }),
+  ops: array(json({ maxBytes: 4096 }), { max: LEGACY_BOARD_MAX_OPS }),
   defaultSeq: optional(number({ int: true, min: 0 })),
 });
 
@@ -158,37 +152,30 @@ const stepsArgs = object({
   ops: array(json({ maxBytes: 8192 }), { max: STEP_LIMITS.maxOpsPerCall }),
 });
 
-type BoardArgs = { conversationId: string; ops: unknown[]; defaultSeq?: number };
 type StepsArgs = { conversationId: string; agentId: string; ops: unknown[] };
-
-const boardLimited = (ctx: OwnerCoreContext, args: BoardArgs) => {
-  enforceOwnerRateLimit(ctx.db, ctx.now, "activity.board", BOARD_RATE, "The board was updated too often. Please wait a moment.");
-  return applyBoard(ctx, args);
-};
 
 const stepsLimited = (ctx: OwnerCoreContext, args: StepsArgs) => {
   enforceOwnerRateLimit(ctx.db, ctx.now, "activity.steps", STEPS_RATE, "Steps were updated too often. Please wait a moment.");
   return applySteps(ctx, args);
 };
 
-/** Forgets a deleted conversation's board and checklists. */
+/** Forgets a deleted conversation's checklists. */
 export const deleteConversationActivity = (db: OwnerDb, conversationId: string): void => {
-  db.run("DELETE FROM activity_boards WHERE conversation_id = ?", conversationId);
   db.run("DELETE FROM activity_steps WHERE conversation_id = ?", conversationId);
 };
 
-/** The activity domain, with what this store knows of the tasks the board names. */
+/** The activity domain, with what this store knows of the tasks. */
 export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreContext, V extends OwnerCoreViewContext = OwnerCoreViewContext>(
   source: ActivityTaskSource = NO_TASKS,
 ) =>
   ({
     name: "activity",
-    migrations: [ACTIVITY_MIGRATION],
+    migrations: [ACTIVITY_MIGRATION, ACTIVITY_BOARD_IDS_MIGRATION, ACTIVITY_STEPS_RECENT_MIGRATION, ACTIVITY_BOARD_REMOVED_MIGRATION],
     calls: {
       "activity.board": {
         scope: "owner",
-        parse: boardArgs as never,
-        handler: boardLimited as never,
+        parse: legacyBoardArgs as never,
+        handler: ((_ctx: C, args: { ops: unknown[] }) => legacyBoard(args)) as never,
       },
       "activity.steps": {
         scope: "owner",
@@ -203,16 +190,10 @@ export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreConte
       },
     },
     internal: {
-      // The cloud orchestrator's `board` tool.
-      "activity.board": (ctx: C, args: unknown) => boardLimited(ctx, boardArgs(args) as BoardArgs),
       // A cloud task's `steps` tool (turn broker).
       "activity.steps": (ctx: C, args: unknown) => stepsLimited(ctx, stepsArgs(args) as StepsArgs),
-      // The cloud orchestrator's context.
-      "activity.get": (ctx: C, args: unknown) =>
-        readActivity(ctx.db, object({ conversationId: conversationArg })(args).conversationId, ctx.now, source),
     },
     purge: (ctx: C) => {
-      ctx.db.run("DELETE FROM activity_boards");
       ctx.db.run("DELETE FROM activity_steps");
       return { pending: false };
     },

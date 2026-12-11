@@ -92,7 +92,7 @@ export function ViewTable({ node, colors, paint, onRowPress, renderSlot }: { nod
                     textAlign: column.align === "end" ? "right" : column.align === "center" ? "center" : "left",
                     ...(column.align === "end" || typeof row[column.key] === "number" ? { fontVariant: ["tabular-nums"] as const } : {}),
                   }}
-                  numberOfLines={layout[c]!.compact ? 2 : 5}
+                  numberOfLines={layout[c]!.compact ? 4 : 5}
                 >
                   {tableCellText(row, column, layout[c]!.compact)}
                 </Text>

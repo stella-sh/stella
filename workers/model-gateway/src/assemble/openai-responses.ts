@@ -13,6 +13,28 @@ const TERMINAL_EVENTS = new Set([
   "response.incomplete",
 ]);
 
+/**
+ * The failure a finished Responses result reports about itself, if any. A reply
+ * cut short (`incomplete`) is still a reply; `failed`, `cancelled` or one that
+ * never finished is not.
+ */
+export const responsesResultFailure = (
+  response: Record<string, unknown>,
+): { message: string; detail: unknown; final: true } | null => {
+  const status = asString(response.status);
+  if (status === undefined || status === "completed" || status === "incomplete") {
+    return null;
+  }
+  const error = asRecord(response.error);
+  return {
+    message:
+      asString(error?.message) ??
+      `The model provider ended the response as ${status}.`,
+    detail: error ?? { status },
+    final: true,
+  };
+};
+
 export const createOpenAIResponsesAssembler = (): Assembler => {
   let terminal: Record<string, unknown> | null = null;
   let error: unknown;
@@ -28,7 +50,12 @@ export const createOpenAIResponsesAssembler = (): Assembler => {
     }
     if (type && TERMINAL_EVENTS.has(type)) {
       const response = asRecord(event.response);
-      if (response) terminal = response;
+      if (response) {
+        terminal =
+          type === "response.failed" && response.status === undefined
+            ? { ...response, status: "failed" }
+            : response;
+      }
       return;
     }
     if (event.error && typeof event.error === "object" && !type) {
@@ -54,8 +81,11 @@ export const createOpenAIResponsesAssembler = (): Assembler => {
         ok: false,
         message:
           "The model provider stream ended without a terminal response event.",
+        endedEarly: true,
       };
     }
+    const failure = responsesResultFailure(terminal);
+    if (failure) return { ok: false, ...failure };
     return { ok: true, body: terminal };
   };
 

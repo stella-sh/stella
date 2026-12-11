@@ -90,7 +90,7 @@ export const ETSY_CRICUT_PAGES: ProblemPage[] = [
       "In [Inkscape](https://inkscape.org): Path, Trace Bitmap, Multicolor tab, Colors mode. Raise Speckles to drop noise.",
       "Delete the white background layer and save as Plain SVG.",
     ],
-    related: ["etsy-cricut/make-svg-files-for-cricut", "etsy-cricut/cricut-not-uploading-svg", "photos-files/remove-background-from-photos"],
+    related: ["etsy-cricut/make-svg-files-for-cricut", "etsy-cricut/cricut-not-uploading-svg"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -182,7 +182,7 @@ export const ETSY_CRICUT_PAGES: ProblemPage[] = [
       "In Design Space: Upload, Print Then Cut. Pick your sticker paper and kiss cut.",
     ],
     costNote: "Yes for your own drawings and photos. New AI artwork comes with Stella plans from $20 a month.",
-    related: ["etsy-cricut/make-svg-files-for-cricut", "etsy-cricut/sell-digital-downloads-on-etsy", "photos-files/remove-background-from-photos"],
+    related: ["etsy-cricut/make-svg-files-for-cricut", "etsy-cricut/sell-digital-downloads-on-etsy"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -273,7 +273,7 @@ export const ETSY_CRICUT_PAGES: ProblemPage[] = [
       "Crop copies to 2:3, 3:4, 4:5, 11:14 and A-size.",
       "Export as high-quality JPG, each under 20 MB.",
     ],
-    related: ["etsy-cricut/etsy-mockups", "etsy-cricut/sell-digital-downloads-on-etsy", "printing-labels/print-poster-on-multiple-pages"],
+    related: ["etsy-cricut/etsy-mockups", "etsy-cricut/sell-digital-downloads-on-etsy"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -503,7 +503,7 @@ export const ETSY_CRICUT_PAGES: ProblemPage[] = [
       "Lay them out in PowerPoint or Canva on a Letter page.",
       "Export a PDF, copy the pages for an answer key, and make a square cover.",
     ],
-    related: ["publishing/make-a-printable-planner", "etsy-cricut/sell-digital-downloads-on-etsy", "study/make-a-word-search"],
+    related: ["publishing/make-a-printable-planner", "etsy-cricut/sell-digital-downloads-on-etsy"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -549,7 +549,7 @@ export const ETSY_CRICUT_PAGES: ProblemPage[] = [
       "Paste them into one sheet and total the fee types with a pivot table.",
       "Add a cost per product, then subtract costs and fees from sales.",
     ],
-    related: ["printing-labels/make-packing-slips-from-orders", "etsy-cricut/etsy-listing-generator", "money-household/make-a-budget-from-bank-statement"],
+    related: ["etsy-cricut/etsy-listing-generator", "etsy-cricut/make-worksheets-to-sell"],
     lastChecked: "2026-11-24",
   }),
 ];

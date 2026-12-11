@@ -42,7 +42,7 @@ export function LegalDoc({ title, source, deletionRequest = false }: { title: st
         {updated ? <p className={d.updated}>Last updated {updated}</p> : null}
         {deletionRequest ? (
           <p className={d.intro}>
-            <a href="mailto:contact@fromyou.ai?subject=Delete%20my%20Stella%20account">Request account deletion by email</a>
+            <a href="mailto:contact@stella.sh?subject=Delete%20my%20Stella%20account">Request account deletion by email</a>
           </p>
         ) : null}
         {intro.map((text) => (

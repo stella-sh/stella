@@ -39,17 +39,17 @@ type ContainerEgressState = {
   responseBytes: number;
   reservedResponseBytes: number;
   requestTimes: number[];
+  requestTimesHead: number;
   lastSeenAt: number;
   inFlightRequests: number;
   activeResponses: number;
 };
 
-export const egressDestinationTelemetry = (
-  request: Request,
+const egressDestinationTelemetryForUrl = (
+  url: URL,
   fields: Pick<EgressDestinationTelemetry, "workload" | "phase"> &
     EgressDecision,
 ): EgressDestinationTelemetry | null => {
-  const url = new URL(request.url);
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   return {
     event: "sandbox_egress_destination",
@@ -64,13 +64,23 @@ export const egressDestinationTelemetry = (
   };
 };
 
-const emitDestinationTelemetry = (
+export const egressDestinationTelemetry = (
   request: Request,
+  fields: Pick<EgressDestinationTelemetry, "workload" | "phase"> &
+    EgressDecision,
+): EgressDestinationTelemetry | null =>
+  egressDestinationTelemetryForUrl(new URL(request.url), fields);
+
+const emitDestinationTelemetry = (
+  requestOrUrl: Request | URL,
   fields: Pick<EgressDestinationTelemetry, "workload" | "phase"> &
     EgressDecision,
 ): void => {
   try {
-    const event = egressDestinationTelemetry(request, fields);
+    const event =
+      requestOrUrl instanceof URL
+        ? egressDestinationTelemetryForUrl(requestOrUrl, fields)
+        : egressDestinationTelemetry(requestOrUrl, fields);
     if (event) console.log(JSON.stringify(event));
   } catch {
   }
@@ -84,12 +94,12 @@ const destinationPort = (url: URL): number =>
       : 80;
 
 const refusal = (
-  request: Request,
+  requestOrUrl: Request | URL,
   status: 403 | 429,
   reason: EgressRefusalReason,
   message: string,
 ): Response => {
-  emitDestinationTelemetry(request, {
+  emitDestinationTelemetry(requestOrUrl, {
     workload: "agent",
     phase: "broad",
     decision: "deny",
@@ -234,25 +244,43 @@ export const createGeneralAgentEgress = (
     ...overrides,
   };
   const containers = new Map<string, ContainerEgressState>();
+  let lastPrunedAt = 0;
 
   return async (request, _env, context): Promise<Response> => {
     const now = deps.now();
-    for (const [id, state] of containers) {
-      if (
-        state.inFlightRequests === 0 &&
-        state.activeResponses === 0 &&
-        state.lastSeenAt <= now - EGRESS_STATE_RETENTION_MS
-      ) {
-        containers.delete(id);
+    if (
+      containers.size > 0 &&
+      (now - lastPrunedAt >= EGRESS_RATE_WINDOW_MS || now < lastPrunedAt)
+    ) {
+      lastPrunedAt = now;
+      const expireBefore = now - EGRESS_STATE_RETENTION_MS;
+      for (const [id, candidate] of containers) {
+        if (
+          candidate.inFlightRequests === 0 &&
+          candidate.activeResponses === 0 &&
+          candidate.lastSeenAt <= expireBefore
+        ) {
+          containers.delete(id);
+        }
       }
     }
     const containerId = context?.containerId.trim() || "unscoped";
     let state = containers.get(containerId);
+    if (
+      state &&
+      state.inFlightRequests === 0 &&
+      state.activeResponses === 0 &&
+      state.lastSeenAt <= now - EGRESS_STATE_RETENTION_MS
+    ) {
+      containers.delete(containerId);
+      state = undefined;
+    }
     if (!state) {
       state = {
         responseBytes: 0,
         reservedResponseBytes: 0,
         requestTimes: [],
+        requestTimesHead: 0,
         lastSeenAt: now,
         inFlightRequests: 0,
         activeResponses: 0,
@@ -267,7 +295,7 @@ export const createGeneralAgentEgress = (
       !GENERAL_AGENT_EGRESS_ALLOWED_PORTS.some((allowed) => allowed === port)
     ) {
       return refusal(
-        request,
+        url,
         403,
         "destination_port",
         "That destination port is not allowed.",
@@ -278,19 +306,43 @@ export const createGeneralAgentEgress = (
       deps.limits.budgetBytes
     ) {
       return refusal(
-        request,
+        url,
         403,
         "egress_budget",
         "This worker isolate's tracked download budget for the container is used up; it resets after one hour without egress activity.",
       );
     }
 
-    state.requestTimes = state.requestTimes.filter(
-      (at) => at > now - EGRESS_RATE_WINDOW_MS && at <= now,
-    );
-    if (state.requestTimes.length >= deps.limits.requestsPerMinute) {
+    const cutoff = now - EGRESS_RATE_WINDOW_MS;
+    if (
+      state.requestTimes.length > state.requestTimesHead &&
+      state.requestTimes[state.requestTimes.length - 1]! > now
+    ) {
+      state.requestTimes = state.requestTimes
+        .slice(state.requestTimesHead)
+        .filter((at) => at > cutoff && at <= now);
+      state.requestTimesHead = 0;
+    } else {
+      while (
+        state.requestTimesHead < state.requestTimes.length &&
+        state.requestTimes[state.requestTimesHead]! <= cutoff
+      ) {
+        state.requestTimesHead += 1;
+      }
+      if (
+        state.requestTimesHead >= 256 &&
+        state.requestTimesHead * 2 >= state.requestTimes.length
+      ) {
+        state.requestTimes = state.requestTimes.slice(state.requestTimesHead);
+        state.requestTimesHead = 0;
+      }
+    }
+    if (
+      state.requestTimes.length - state.requestTimesHead >=
+      deps.limits.requestsPerMinute
+    ) {
       return refusal(
-        request,
+        url,
         429,
         "connection_rate",
         "This container has reached this worker isolate's rolling one-minute HTTP request limit.",
@@ -298,7 +350,7 @@ export const createGeneralAgentEgress = (
     }
     state.requestTimes.push(now);
 
-    emitDestinationTelemetry(request, {
+    emitDestinationTelemetry(url, {
       workload: "agent",
       phase: "broad",
       decision: "allow",

@@ -37,6 +37,7 @@ const themes: Theme[] = [
   cocoa,
 ];
 
+const themesById = new Map<string, Theme>(themes.map((t) => [t.id, t]));
 const listeners = new Set<() => void>();
 let themesSnapshot: readonly Theme[] = themes.slice();
 
@@ -46,9 +47,9 @@ const emitChange = () => {
 };
 
 export const getThemeById = (id: string): Theme | undefined =>
-  themes.find((t) => t.id === id);
+  themesById.get(id);
 
-export const defaultTheme = themes.find((t) => t.id === "custom")!;
+export const defaultTheme = themesById.get("custom")!;
 
 export const LEGACY_THEME_IDS: Readonly<
   Record<string, { id: string; mode: "light" | "dark" }>
@@ -70,12 +71,20 @@ export interface ResolvedTheme {
   flat: boolean;
 }
 
+const hasOwnKeys = (obj: object | undefined): boolean => {
+  if (!obj) return false;
+  for (const k in obj) {
+    if (Object.hasOwn(obj, k)) return true;
+  }
+  return false;
+};
+
 export const resolveThemeColors = (
   theme: Theme,
   isDark: boolean,
-  baseOverrideId?: string,
+  baseOverride?: string | Theme,
 ): ResolvedTheme => {
-  if (!theme.base && !baseOverrideId) {
+  if (!theme.base && !baseOverride) {
     const dark = theme.forcedMode ? theme.forcedMode === "dark" : isDark;
     return {
       colors: dark ? theme.dark : theme.light,
@@ -83,8 +92,13 @@ export const resolveThemeColors = (
       flat: theme.forcedMode !== undefined || theme.flat === true,
     };
   }
-  const baseId = baseOverrideId ?? theme.base;
-  const baseTheme = baseId ? getThemeById(baseId) : undefined;
+  const baseId = typeof baseOverride === "string" ? baseOverride : (baseOverride?.id ?? theme.base);
+  const baseTheme =
+    typeof baseOverride === "object" && baseOverride !== null
+      ? baseOverride
+      : baseId
+        ? getThemeById(baseId)
+        : undefined;
   const forcedMode = theme.forcedMode ?? baseTheme?.forcedMode;
   const resolvedDark = forcedMode ? forcedMode === "dark" : isDark;
   const baseColors = baseTheme
@@ -99,7 +113,9 @@ export const resolveThemeColors = (
     : theme.overrides?.light;
   const flatFlag = theme.flat ?? baseTheme?.flat ?? false;
   return {
-    colors: modeOverrides ? { ...baseColors, ...modeOverrides } : baseColors,
+    colors: hasOwnKeys(modeOverrides)
+      ? { ...baseColors, ...modeOverrides }
+      : baseColors,
     baseThemeId: baseTheme?.id ?? baseId,
     forcedMode,
     flat: forcedMode !== undefined || flatFlag,
@@ -122,5 +138,6 @@ export const registerTheme = (theme: Theme) => {
   const existing = themes.findIndex((t) => t.id === theme.id);
   if (existing >= 0) themes[existing] = theme;
   else themes.push(theme);
+  themesById.set(theme.id, theme);
   emitChange();
 };

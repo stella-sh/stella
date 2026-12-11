@@ -3,11 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "bun run build:chat",
+    "predev": "bun run build:chat && bun run build:demos --dev",
     "dev": "next dev",
-    "prebuild": "bun run demo:check && bun run build:chat",
+    "prebuild": "bun run build:chat && bun run build:demos",
     "build": "next build --webpack",
     "build:chat": "bun ../desktop-rune/web/build.ts --script-src https://static.cloudflareinsights.com",
+    "build:demos": "bun whats-new-demos/build.ts",
     "build-google-ads-import": "bun scripts/build-google-ads-import.mjs",
     "start": "next start",
     "cf:build": "opennextjs-cloudflare build",
@@ -17,11 +18,14 @@
     "deploy:production": "bash scripts/deploy-stella.sh production",
     "lint": "eslint",
     "typecheck": "node node_modules/typescript-7/bin/tsc --noEmit",
-    "optimize-canvas-demos": "bun scripts/optimize-canvas-screenshots.mjs",
-    "demo:sync": "bun scripts/sync-stella-demo.ts",
-    "demo:check": "bun scripts/sync-stella-demo.ts --check"
+    "optimize-canvas-demos": "bun scripts/optimize-canvas-screenshots.mjs"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
+    "@earendil-works/pi-schema": "1.8.0",
+    "@stella/agent": "workspace:*",
     "@stella/contracts": "workspace:*",
     "better-auth": "1.7.7",
     "lenis": "^1.3.26",

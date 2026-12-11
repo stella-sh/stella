@@ -7,8 +7,8 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const CATALOG_ROOTS = [
   {
-    name: "desktop-ui",
-    dir: join(repoRoot, "packages/desktop-ui/src/shared/i18n/locales"),
+    name: "desktop",
+    dir: join(repoRoot, "packages/desktop-rune/ui/shared/i18n/locales"),
   },
   {
     name: "mobile (generated)",

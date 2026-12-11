@@ -4,7 +4,41 @@ export const INSTALL_SCRIPT = `#!/bin/sh
 # Stella installer for macOS and Linux (x86_64 and arm64). ${SITE_ORIGIN}
 # Windows: download from ${SITE_ORIGIN}/download or use ${SITE_ORIGIN}/install.ps1.
 # iPhone and Android: the App Store and Google Play. Browser: ${SITE_ORIGIN}/chat.
+# Optional: --from <guide>, the stella.sh guide (niche/slug) the command was copied from.
 set -eu
+
+guide=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --from)
+      if [ $# -ge 2 ]; then guide="$2"; shift; fi
+      ;;
+    --from=*) guide="\${1#--from=}" ;;
+  esac
+  shift
+done
+
+# A guide is <niche>/<slug>: lowercase letters, digits and dashes, nothing else.
+valid_guide() {
+  niche="\${1%%/*}"
+  slug="\${1#*/}"
+  [ "$niche/$slug" = "$1" ] || return 1
+  case "$slug" in */*) return 1 ;; esac
+  case "$niche$slug" in *[!abcdefghijklmnopqrstuvwxyz0123456789-]*) return 1 ;; esac
+  [ \${#niche} -ge 1 ] && [ \${#niche} -le 40 ] && [ \${#slug} -ge 1 ] && [ \${#slug} -le 100 ]
+}
+if [ -n "$guide" ] && ! valid_guide "$guide"; then
+  guide=""
+fi
+
+# note_guide <launcher root>: hands the guide to the launcher the way a browser
+# download's address would (<root>/download-source), so Stella's first run
+# knows which guide this install came from. Nothing else is written.
+note_guide() {
+  [ -n "$guide" ] || return 0
+  mkdir -p "$1" 2>/dev/null || return 0
+  printf '%s\\n' "${SITE_ORIGIN}/install.sh?from=$guide" > "$1/download-source" 2>/dev/null || true
+}
 
 MAC_APP_ZIP="${MAC_APP_ZIP}"
 LINUX_X64="${RELEASE_ASSETS.linux}"
@@ -92,6 +126,7 @@ install_macos() {
   ditto "$tmpdir/unpacked/Stella.app" "$apps/Stella.app" || die "could not write $apps/Stella.app."
 
   echo "Installed Stella to $apps/Stella.app"
+  note_guide "$HOME/Library/Application Support/Stella"
   open "$apps/Stella.app"
 }
 
@@ -185,6 +220,7 @@ install_linux() {
   echo "Installed the Stella launcher to $target"
   ensure_linux_libraries
   ensure_engine_libraries
+  note_guide "$data_home/stella"
   echo "Starting Stella. It finishes installing and adds Stella to your application menu."
   nohup "$target" </dev/null >/dev/null 2>&1 &
 }

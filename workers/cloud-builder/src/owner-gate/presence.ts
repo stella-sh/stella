@@ -1,6 +1,7 @@
-import { antigravityModelsOf } from "@stella/contracts/engine-model-catalog";
+import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
 import {
   DEVICE_PRESENCE_PROOF_PREFIX,
+  DEVICE_PRESENCE_RECONNECT_GRACE_MS,
   type DeviceAvailability,
   type DeviceDestination,
   knownExecutionCapabilities,
@@ -100,7 +101,7 @@ export const withReleasedClientSelectability = (
 const antigravityModelsField = (
   reported: unknown,
 ): Pick<DeviceAvailability, "antigravityModels"> => {
-  const antigravityModels = antigravityModelsOf(reported);
+  const antigravityModels = antigravityReportedOf(reported);
   return antigravityModels.length > 0 ? { antigravityModels } : {};
 };
 
@@ -129,6 +130,7 @@ export type PresenceRow = {
   antigravity_models?: string | null;
   protocol_version: number;
   last_seen_at: number;
+  updated_at?: number;
 };
 
 export const presenceState = (row: PresenceRow): DevicePresenceState => ({
@@ -143,13 +145,39 @@ export const presenceState = (row: PresenceRow): DevicePresenceState => ({
   ),
   protocolVersion: row.protocol_version,
   lastSeenAt: row.last_seen_at,
+  ...(row.connected !== 1 && typeof row.updated_at === "number"
+    ? { droppedAt: row.updated_at }
+    : {}),
 });
+
+export type PresenceStanding = "online" | "reconnecting" | "offline";
+
+/**
+ * The one rule for whether a computer counts as there, shared by the device list, the gate and every refusal.
+ * Connected is online: a socket that goes silent is dropped by the gate's alarm, which marks it disconnected.
+ * A dropped connection stays online as `reconnecting` for DEVICE_PRESENCE_RECONNECT_GRACE_MS, since a computer
+ * redials within seconds after a blip or restart; past that it is offline.
+ */
+export const presenceStanding = (
+  presence: Pick<DevicePresenceState, "connected" | "droppedAt"> | undefined,
+  now: number,
+): PresenceStanding => {
+  if (!presence) return "offline";
+  if (presence.connected) return "online";
+  return presence.droppedAt !== undefined &&
+    presence.droppedAt + DEVICE_PRESENCE_RECONNECT_GRACE_MS > now
+    ? "reconnecting"
+    : "offline";
+};
 
 export const deviceDestination = (
   device: NonNullable<OwnerSnapshot["devices"]>[number],
   presence: DevicePresenceState | undefined,
-  online: boolean,
+  now: number,
 ): DeviceDestination => {
+  const standing = presenceStanding(presence, now);
+  const online = standing !== "offline";
+  const connected = standing === "online";
   const remoteExecution = device.remoteExecution;
   return {
     deviceId: device.deviceId,
@@ -160,12 +188,14 @@ export const deviceDestination = (
       ? { remoteExecutionAskedAt: device.remoteExecutionAskedAt }
       : {}),
     ...(device.brainHome ? { brainHome: true as const } : {}),
+    ...(device.selectedAt ? { selectedAt: device.selectedAt } : {}),
     online,
+    ...(standing === "reconnecting" ? { reconnecting: true as const } : {}),
     ...(presence
       ? {
-          ...(online ? { presenceConnectionId: presence.connectionId } : {}),
+          ...(connected ? { presenceConnectionId: presence.connectionId } : {}),
           availability: withReleasedClientSelectability({
-            ready: online && presence.ready,
+            ready: connected && presence.ready,
             capabilities: presence.capabilities,
             ...antigravityModelsField(presence.antigravityModels),
           }),

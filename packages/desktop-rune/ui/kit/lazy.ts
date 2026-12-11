@@ -60,6 +60,7 @@ export function lazyScreen<M, P extends object>(load: () => PromiseLike<M>, pick
 }
 
 /** Whether `screens` can draw complete; while `active`, starts their loads and re-renders once they settle. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- screens of any props
 export function useLazyReady(active: boolean, ...screens: LazyScreen<any>[]): boolean {
   if (active) for (const screen of screens) screen.begin();
   const ready = !active || screens.every((screen) => screen.ready());
@@ -72,7 +73,7 @@ export function useLazyReady(active: boolean, ...screens: LazyScreen<any>[]): bo
     // Opening again retries a load that failed last time.
     for (const screen of screens) screen.preload().then(done, done);
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `which` names the screens; the array itself is new on every render.
   }, [active, which]);
   return ready;
 }

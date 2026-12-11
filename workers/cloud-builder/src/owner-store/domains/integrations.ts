@@ -5,7 +5,13 @@ import type {
   IntegrationConnection,
   XConnection,
 } from "@stella/contracts/backend/integrations";
-import { X_OAUTH_CALLBACK_PATH, isGoogleIntegration } from "@stella/contracts/backend/integrations";
+import {
+  INTEGRATION_REQUEST_ID_HORIZON_MS,
+  X_OAUTH_CALLBACK_PATH,
+  isGoogleIntegration,
+  type IntegrationRunAlreadyCompleted,
+} from "@stella/contracts/backend/integrations";
+import { CLIENT_CAPABILITY } from "@stella/contracts/backend/client-capabilities";
 import type {
   CloudConnectorConnectRequest,
   CloudConnectorConnectState,
@@ -24,11 +30,16 @@ import {
   composioDefinitelyRejected,
   composioExecute,
   composioToolkitConnected,
+  createComposioSession,
+  deleteComposioSession,
+  listComposioAccounts,
   purgeComposioConnection,
   type ComposioConfig,
 } from "../../integrations/composio.js";
 import {
   INTEGRATION_ACCOUNTS_MIGRATION,
+  INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION,
+  defaultIntegrationAccount,
   ensureLinkSession,
   integrationAccounts,
   isMultiAccountIntegration,
@@ -38,6 +49,7 @@ import {
   resolveIntegrationAccount,
   setPrimaryIntegrationAccount,
   syncIntegrationAccounts,
+  unavailablePrimaryError,
   type IntegrationRef,
 } from "./integration-accounts.js";
 import {
@@ -54,25 +66,35 @@ import {
 } from "../../integrations/x.js";
 import {
   GOOGLE_SERVICES,
+  GoogleApiError,
   googleAction,
+  googleActionReconcilable,
   isStellaGoogleIntegration,
   proxyFetcher,
+  reconcileGoogleAction,
   runGoogleAction,
+  type Fetcher,
+  type Reconciled,
 } from "../../integrations/google.js";
 import {
   GOOGLE_ACCOUNTS_MIGRATION,
+  GOOGLE_GRANT_GUARD_MIGRATION,
+  GOOGLE_GRANT_ID_MIGRATION,
+  GoogleRpcError,
   completeStellaGoogleOAuth,
   finishStellaGoogleConnect,
   googleRpcError,
   hasStellaGoogleAccounts,
   purgeStellaGoogleAccounts,
   removeStellaGoogleAccount,
-  runStellaGoogleAction,
+  resolveStellaGoogleEmail,
   setPrimaryStellaGoogleAccount,
   stellaGoogleAccounts,
   stellaGoogleAvailable,
   stellaGoogleConnectUrl,
+  withStellaGoogleFetcher,
 } from "./google-accounts.js";
+import { clientHas, clientUpgradeRequired } from "../writer-floor.js";
 import { signOAuthState } from "../../oauth-state.js";
 import { issueOAuthClaim, redeemOAuthClaim } from "../oauth-claims.js";
 import {
@@ -92,12 +114,68 @@ import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain } from "../regis
 
 const CONNECT_REQUEST_TTL_MS = 5 * 60_000;
 const MAX_PENDING_REQUESTS = 8;
-const RECEIPT_RETENTION_MS = 24 * 60 * 60_000;
+/** How long a receipt keeps the full result; after that it stays as a compact spent/uncertain record. */
+const RECEIPT_RESULT_RETENTION_MS = 24 * 60 * 60_000;
+/** Pre-receipt servers kept Composio receipts this long and none for Stella's Google route. */
+const PRE_RECEIPT_REPLAY_WINDOW_MS = 24 * 60 * 60_000;
+const RECEIPT_RESULT_MAX_CHARS = 256 * 1024;
+const RECEIPT_DISPATCH_LEASE_MS = 2 * 60_000;
+/** An unknown outcome is checked with the provider only once its try has had time to show up there. */
+const RECONCILE_SETTLE_MS = RECEIPT_DISPATCH_LEASE_MS;
 const X_REFRESH_SKEW_MS = 60_000;
 const PURGE_BATCH = 4;
 const EXPIRE_JOB = "connect.expire";
 const LIVE_STATES: readonly CloudConnectorConnectState[] = ["pending", "connecting"];
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._:-]{8,128}$/u;
+
+export const INTEGRATION_RECEIPT_RESULTS_MIGRATION = {
+  id: "integrations.6-receipt-results",
+  statements: ["ALTER TABLE integration_call_receipts ADD COLUMN result_json TEXT"],
+};
+
+/** Receipts become compact tombstones pinned to the account they went to, with checkpoints for multi-step actions. */
+export const INTEGRATION_RECEIPT_TOMBSTONES_MIGRATION = {
+  id: "integrations.8-receipt-tombstones",
+  writerFloor: 1,
+  statements: [
+    "ALTER TABLE integration_call_receipts ADD COLUMN target TEXT",
+    "ALTER TABLE integration_call_receipts ADD COLUMN steps_json TEXT",
+    "CREATE INDEX integration_call_receipts_by_updated ON integration_call_receipts (updated_at)",
+    `CREATE INDEX integration_call_receipts_with_payload ON integration_call_receipts (updated_at)
+       WHERE result_json IS NOT NULL OR steps_json IS NOT NULL`,
+  ],
+};
+
+/**
+ * Single-account integrations run through a session locked to the connected account a receipt is pinned to.
+ * Receipts written before targets were pinned, or pinned without an account, can't prove where a retry would
+ * go, so they are marked unproven and refused instead of sent to whichever account is linked now.
+ */
+export const INTEGRATION_ACCOUNT_PINS_MIGRATION = {
+  id: "integrations.10-account-pins",
+  writerFloor: 1,
+  statements: [
+    `CREATE TABLE integration_pinned_sessions (
+       integration_id TEXT NOT NULL,
+       account_id TEXT NOT NULL,
+       session_id TEXT NOT NULL,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (integration_id, account_id)
+     )`,
+    `UPDATE integration_call_receipts SET target = '{"p":"unproven"}'
+      WHERE state <> 'succeeded' AND (target IS NULL OR target = '{"p":"composio"}')`,
+  ],
+};
+
+/**
+ * A receipt says when its next change-making request has provably not left yet; a retry of a try that stopped there
+ * runs again, while one that may have reached the provider is settled only by finding its effect. Receipts written
+ * before this (or by older writers) leave it unset, which counts as possibly sent.
+ */
+export const INTEGRATION_RECEIPT_UNDISPATCHED_MIGRATION = {
+  id: "integrations.11-receipt-undispatched",
+  statements: ["ALTER TABLE integration_call_receipts ADD COLUMN undispatched INTEGER"],
+};
 
 export const INTEGRATIONS_MIGRATION = {
   id: "integrations.1-init",
@@ -285,7 +363,11 @@ const setGooglePrimaryChoice = (ctx: OwnerContext, integrationId: string, value:
     ctx.now,
   );
 
-type StellaRoutePrimary = { kind: "stella"; email?: string } | { kind: "composio"; id: string; ref: string } | null;
+type StellaRoutePrimary =
+  | { kind: "stella"; email?: string }
+  | { kind: "composio"; id: string; ref: string }
+  | { kind: "unavailable"; label: string }
+  | null;
 
 const composioRef = (account: IntegrationAccount): string => account.email ?? account.label;
 
@@ -302,13 +384,20 @@ const stellaRouteAccounts = async (
       )
     : [];
   const composio = all.filter((account) => !(account.email && stellaEmails.has(account.email.toLowerCase())));
-  const composioPrimary = all.find((account) => account.primary);
+  const composioDefault = connectionOf(ctx.db, integrationId)
+    ? defaultIntegrationAccount(ctx.db, integrationId)
+    : ({ kind: "none" } as const);
+  const composioPrimary =
+    composioDefault.kind === "account" ? all.find((account) => account.id === composioDefault.id) : undefined;
+  const preferredEmail = composioDefault.kind === "none" ? undefined : composioDefault.email;
   const choice = googlePrimaryChoice(ctx.db, integrationId);
   let primary: StellaRoutePrimary = null;
   if (choice !== "stella" && composioPrimary && composio.includes(composioPrimary)) {
     primary = { kind: "composio", id: composioPrimary.id, ref: composioRef(composioPrimary) };
-  } else if (choice !== "stella" && composioPrimary?.email && stellaEmails.has(composioPrimary.email.toLowerCase())) {
-    primary = { kind: "stella", email: composioPrimary.email.toLowerCase() };
+  } else if (choice !== "stella" && preferredEmail && stellaEmails.has(preferredEmail)) {
+    primary = { kind: "stella", email: preferredEmail };
+  } else if (choice !== "stella" && composioDefault.kind !== "none" && (stella.length > 0 || composio.length > 0)) {
+    primary = { kind: "unavailable", label: composioDefault.label };
   } else if (stella.length > 0) {
     primary = { kind: "stella" };
   } else if (composio[0]) {
@@ -339,6 +428,12 @@ const resolveStellaRouteAccount = async (
   const wanted = requested?.trim().toLowerCase();
   if (!wanted) {
     if (!state.primary) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
+    if (state.primary.kind === "unavailable") {
+      throw unavailablePrimaryError(
+        state.primary.label,
+        state.accounts.map((account) => account.email ?? account.label),
+      );
+    }
     return state.primary.kind === "composio" ? { kind: "composio", ref: state.primary.ref } : state.primary;
   }
   const stella = stellaGoogleAccounts(ctx.db, integrationId).find(
@@ -356,40 +451,6 @@ const resolveStellaRouteAccount = async (
     "BAD_REQUEST",
     `${requested} isn't connected. Connected: ${state.accounts.map((account) => account.email ?? account.label).join(", ")}.`,
   );
-};
-
-const runComposioGoogleAction = async (
-  ctx: OwnerContext,
-  integrationId: string,
-  action: string,
-  input: Record<string, unknown>,
-  accountRef: string,
-): Promise<unknown> => {
-  const connection = connectionOf(ctx.db, integrationId);
-  if (!connection) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
-  const config = requireComposio(ctx.env);
-  const account = await resolveIntegrationAccount(
-    ctx,
-    config,
-    { id: integrationId, toolkit: connection.toolkit },
-    accountRef,
-  );
-  const get = proxyFetcher(connection.toolkit, (request) =>
-    composioExecute(config, account.sessionId, { proxy: request }),
-  );
-  try {
-    return await runGoogleAction(get, integrationId, action, input as Record<string, never>);
-  } catch (error) {
-    if (error instanceof RpcError) throw error;
-    const mapped = googleRpcError(error);
-    if (mapped !== error) throw mapped;
-    console.error(JSON.stringify({
-      event: "integration_google_proxy_failed",
-      integrationId,
-      message: error instanceof Error ? error.message : String(error),
-    }));
-    throw new RpcError("UNAVAILABLE", "Could not run the integration action.", { retryable: false });
-  }
 };
 
 const connectionState = async (
@@ -529,13 +590,462 @@ const setGoogleProvider = async (
   return await googleProviderState(ctx);
 };
 
-const settleReceipt = (db: OwnerDb, requestId: string, state: string, now: number): void => {
+type ReceiptRow = {
+  fingerprint: string;
+  state: string;
+  result_json: string | null;
+  created_at: number;
+  updated_at: number;
+  target: string | null;
+  steps_json: string | null;
+  undispatched: number | null;
+};
+
+/**
+ * Where a request goes, fixed by its first try: a retry never follows a default account or provider that
+ * changed in between. `ref` is how the account is looked up again; `account` is what it must still be.
+ */
+type Target =
+  | { p: "stella"; email: string }
+  | { p: "composio-google"; account: string; ref: string }
+  | { p: "composio"; account?: string; ref?: string }
+  | { p: "unproven" };
+
+const decodeTarget = (raw: string | null): Target | null => {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    if (value.p === "stella" && typeof value.email === "string") return { p: "stella", email: value.email };
+    if (value.p === "composio-google" && typeof value.account === "string" && typeof value.ref === "string") {
+      return { p: "composio-google", account: value.account, ref: value.ref };
+    }
+    if (value.p === "unproven" || (value.p === "composio" && typeof value.account !== "string")) return { p: "unproven" };
+    if (value.p === "composio") {
+      return {
+        p: "composio",
+        ...(typeof value.account === "string" ? { account: value.account } : {}),
+        ...(typeof value.ref === "string" ? { ref: value.ref } : {}),
+      };
+    }
+  } catch {}
+  return null;
+};
+
+/** A provider request that changed something, kept so a resumed try replays it instead of repeating it. */
+type Step = { k: string; r?: unknown; big?: true };
+
+const decodeSteps = (raw: string | null): Step[] => {
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? (value as Step[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+type Run = {
+  requestId: string;
+  marker: string;
+  pinned: Target | null;
+  steps: Step[];
+  /** A request that changes something left and hasn't come back: its outcome is the provider's to tell. */
+  mutationInFlight: boolean;
+  /** An earlier try's checkpoints don't match what this one does: what happened can't be told apart. */
+  unresumable: boolean;
+  /** Another try took this request over while this one waited: it neither sends nor settles anything. */
+  superseded: boolean;
+};
+
+const alreadyCompleted = (): IntegrationRunAlreadyCompleted => ({
+  status: "already_completed",
+  resultAvailable: false,
+  message: "This request already completed earlier. Its full result is no longer kept, so it wasn't run again.",
+});
+
+const outcomeUnknown = (retryAfterMs?: number): RpcError =>
+  new RpcError(
+    "CONFLICT",
+    retryAfterMs !== undefined
+      ? "An earlier try of this integration request may have gone through. Stella checks before sending it again; try again in a minute."
+      : "An earlier try of this integration request may have gone through, so it isn't run again. Check its effect before trying again with a new request.",
+    {
+      reason: "outcome_unknown",
+      ...(retryAfterMs !== undefined ? { retryable: true, retryAfterMs } : {}),
+    },
+  );
+
+/**
+ * Receipts outlive their results: a full result is kept for a day, then the row stays as a compact
+ * spent/uncertain record until the request id's horizon, so an old key can't act twice.
+ */
+const pruneReceipts = (db: OwnerDb, now: number): void => {
+  db.run("DELETE FROM integration_call_receipts WHERE updated_at < ?", now - INTEGRATION_REQUEST_ID_HORIZON_MS);
   db.run(
-    "UPDATE integration_call_receipts SET state = ?, updated_at = ? WHERE request_id = ? AND state = 'dispatching'",
+    `UPDATE integration_call_receipts SET result_json = NULL, steps_json = NULL
+     WHERE (result_json IS NOT NULL OR steps_json IS NOT NULL) AND state = 'succeeded' AND updated_at < ?`,
+    now - RECEIPT_RESULT_RETENTION_MS,
+  );
+};
+
+const settleReceipt = (db: OwnerDb, requestId: string, state: "succeeded" | "failed" | "unknown", now: number, result?: unknown): void => {
+  let resultJson: string | null = null;
+  if (state === "succeeded") {
+    const encoded = JSON.stringify(result ?? null);
+    resultJson = encoded.length <= RECEIPT_RESULT_MAX_CHARS ? encoded : null;
+  }
+  db.run(
+    `UPDATE integration_call_receipts SET state = ?, result_json = ?, updated_at = ?,
+       steps_json = CASE WHEN ? = 'succeeded' THEN NULL ELSE steps_json END
+     WHERE request_id = ? AND state = 'dispatching'`,
     state,
+    resultJson,
     now,
+    state,
     requestId,
   );
+};
+
+/**
+ * Before receipts, Stella's own Google route kept none, so a key first sent to an older server can't be told
+ * from a new one. For a day after this owner's cutover (the old receipts' horizon) a change-making Google
+ * request is accepted only from a client that minted its id for this request; older clients are asked to update.
+ */
+const guardPreReceiptReplay = (ctx: OwnerContext, args: IntegrationCalls["integrations.run"]["args"]): void => {
+  if (!isStellaGoogleIntegration(args.id)) return;
+  const action = googleAction(args.id, args.action);
+  if (!action || action.annotations?.readOnlyHint === true) return;
+  if (clientHas(ctx.client, CLIENT_CAPABILITY.freshConnectorRequestId)) return;
+  const cutover = ctx.db.one<{ applied_at: number }>(
+    "SELECT applied_at FROM _owner_migrations WHERE id = ?",
+    INTEGRATION_RECEIPT_RESULTS_MIGRATION.id,
+  )?.applied_at;
+  if (cutover === undefined || ctx.now - cutover >= PRE_RECEIPT_REPLAY_WINDOW_MS) return;
+  throw clientUpgradeRequired("run Google actions that change things");
+};
+
+type Claim =
+  | { kind: "claimed"; run: Run; reconcileSince: number | null }
+  | { kind: "replay"; result: unknown };
+
+/**
+ * One effect per request id, whichever provider serves it: a repeat gets the recorded result (or "already
+ * completed" once that is no longer kept), a request still running is refused, and a try that may have reached
+ * the provider is settled only by finding its effect there: it is never sent again, because a missing copy proves
+ * nothing. A definite rejection, or a try that stopped before its request left, resumes from its checkpoints.
+ */
+const claimReceipt = (
+  ctx: OwnerContext,
+  args: IntegrationCalls["integrations.run"]["args"],
+  fingerprint: string,
+  marker: string,
+): Claim => {
+  pruneReceipts(ctx.db, ctx.now);
+  const requestId = args.requestId;
+  const row = ctx.db.one<ReceiptRow>(
+    `SELECT fingerprint, state, result_json, created_at, updated_at, target, steps_json, undispatched
+     FROM integration_call_receipts WHERE request_id = ?`,
+    requestId,
+  );
+  const runOf = (from: ReceiptRow | null): Run => ({
+    requestId,
+    marker,
+    pinned: decodeTarget(from?.target ?? null),
+    steps: decodeSteps(from?.steps_json ?? null),
+    mutationInFlight: false,
+    unresumable: false,
+    superseded: false,
+  });
+  if (!row) {
+    guardPreReceiptReplay(ctx, args);
+    ctx.db.run(
+      `INSERT INTO integration_call_receipts (request_id, fingerprint, state, created_at, updated_at, undispatched)
+       VALUES (?, ?, 'dispatching', ?, ?, 1)`,
+      requestId,
+      fingerprint,
+      ctx.now,
+      ctx.now,
+    );
+    return { kind: "claimed", run: runOf(null), reconcileSince: null };
+  }
+  if (row.fingerprint !== fingerprint) {
+    throw new RpcError("CONFLICT", "This integration request id was already used for a different request.", { reason: "request_reused" });
+  }
+  if (row.state === "succeeded") {
+    return { kind: "replay", result: row.result_json !== null ? (JSON.parse(row.result_json) as unknown) : alreadyCompleted() };
+  }
+  if (row.state === "failed") {
+    ctx.db.run(
+      "UPDATE integration_call_receipts SET state = 'dispatching', result_json = NULL, updated_at = ?, undispatched = 1 WHERE request_id = ? AND state = 'failed'",
+      ctx.now,
+      requestId,
+    );
+    return { kind: "claimed", run: runOf(row), reconcileSince: null };
+  }
+  if (row.state === "dispatching" && ctx.now - row.updated_at < RECEIPT_DISPATCH_LEASE_MS) {
+    throw new RpcError("CONFLICT", "This integration request is still running.", { reason: "request_in_flight" });
+  }
+  if (row.state === "dispatching" && row.undispatched === 1) {
+    ctx.db.run(
+      "UPDATE integration_call_receipts SET updated_at = ? WHERE request_id = ? AND state = 'dispatching' AND undispatched = 1",
+      ctx.now,
+      requestId,
+    );
+    return { kind: "claimed", run: runOf(row), reconcileSince: null };
+  }
+  const pinned = decodeTarget(row.target);
+  const reconcilable =
+    (pinned?.p === "stella" || pinned?.p === "composio-google") &&
+    decodeSteps(row.steps_json).length === 0 &&
+    googleActionReconcilable(args.id, args.action);
+  if (!reconcilable) {
+    if (row.state === "dispatching") {
+      ctx.db.run("UPDATE integration_call_receipts SET state = 'unknown', updated_at = ? WHERE request_id = ?", ctx.now, requestId);
+    }
+    throw outcomeUnknown();
+  }
+  const settling = RECONCILE_SETTLE_MS - (ctx.now - row.updated_at);
+  if (settling > 0) throw outcomeUnknown(settling);
+  ctx.db.run(
+    "UPDATE integration_call_receipts SET state = 'dispatching', updated_at = ? WHERE request_id = ? AND state IN ('unknown', 'dispatching')",
+    ctx.now,
+    requestId,
+  );
+  return { kind: "claimed", run: runOf(row), reconcileSince: row.created_at };
+};
+
+const pinTarget = (ctx: OwnerContext, run: Run, target: Target): Target => {
+  ctx.db.run(
+    "UPDATE integration_call_receipts SET target = ?, updated_at = ? WHERE request_id = ? AND state = 'dispatching'",
+    JSON.stringify(target),
+    Date.now(),
+    run.requestId,
+  );
+  run.pinned = target;
+  return target;
+};
+
+const targetUnproven = (): RpcError =>
+  new RpcError(
+    "CONFLICT",
+    "An earlier version of Stella started this request without recording which account it went to, so it wasn't sent again. Send it as a new request.",
+    { reason: "target_unavailable" },
+  );
+
+const targetGone = (label: string): RpcError =>
+  new RpcError(
+    "CONFLICT",
+    `This request first went to ${label}, which isn't connected the same way any more, so it wasn't sent anywhere else. Reconnect it, or send a new request.`,
+    { reason: "target_unavailable" },
+  );
+
+/**
+ * Marks the next change-making request as possibly sent, in the same step as it leaves. Only the try whose
+ * checkpoints match the receipt and whose request has provably not left yet may send it.
+ */
+const leaveUndispatched = (ctx: OwnerContext, run: Run): void => {
+  const row = ctx.db.one<{ state: string; steps_json: string | null; undispatched: number | null }>(
+    "SELECT state, steps_json, undispatched FROM integration_call_receipts WHERE request_id = ?",
+    run.requestId,
+  );
+  if (row?.state !== "dispatching" || row.undispatched !== 1 || decodeSteps(row.steps_json).length !== run.steps.length) {
+    run.superseded = true;
+    throw new RpcError("CONFLICT", "This integration request is still running.", { reason: "request_in_flight" });
+  }
+  ctx.db.run(
+    "UPDATE integration_call_receipts SET undispatched = 0, updated_at = ? WHERE request_id = ? AND state = 'dispatching'",
+    Date.now(),
+    run.requestId,
+  );
+  run.mutationInFlight = true;
+};
+
+/**
+ * Records each change-making provider request as it completes and replays recorded ones in order, so a
+ * retry of a multi-step action (create a document, then fill it) continues instead of repeating step one.
+ */
+const checkpointed = (ctx: OwnerContext, run: Run, get: Fetcher): Fetcher => {
+  let position = 0;
+  return async (url, init = {}) => {
+    const method = (init.method ?? "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD") return await get(url, init);
+    const index = position++;
+    const key = (await sha256Hex(`${method} ${url}`)).slice(0, 32);
+    const done = run.steps[index];
+    if (done) {
+      if (done.k !== key || done.big) {
+        run.unresumable = true;
+        throw outcomeUnknown();
+      }
+      return done.r;
+    }
+    leaveUndispatched(ctx, run);
+    const result = await get(url, init);
+    run.mutationInFlight = false;
+    const encoded = JSON.stringify(result ?? null);
+    run.steps.push(encoded.length <= RECEIPT_RESULT_MAX_CHARS ? { k: key, r: JSON.parse(encoded) as unknown } : { k: key, big: true });
+    ctx.db.run(
+      "UPDATE integration_call_receipts SET steps_json = ?, updated_at = ?, undispatched = 1 WHERE request_id = ? AND state = 'dispatching'",
+      JSON.stringify(run.steps),
+      Date.now(),
+      run.requestId,
+    );
+    return result;
+  };
+};
+
+/** Whether the provider definitely did not carry out the request now failing. A 408, a 5xx or a lost answer may have. */
+const definitelyNotRun = (error: unknown, run: Run): boolean => {
+  if (run.unresumable) return false;
+  if (!run.mutationInFlight) return true;
+  const status =
+    error instanceof GoogleRpcError ? error.googleStatus : error instanceof GoogleApiError ? error.status : null;
+  if (status !== null) return status >= 400 && status < 500 && status !== 408;
+  return composioDefinitelyRejected(error);
+};
+
+const withComposioGoogleFetcher = async <T>(
+  ctx: OwnerContext,
+  integrationId: string,
+  target: { account: string; ref: string },
+  use: (get: Fetcher) => Promise<T>,
+): Promise<T> => {
+  const connection = connectionOf(ctx.db, integrationId);
+  if (!connection) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
+  const config = requireComposio(ctx.env);
+  const account = await resolveIntegrationAccount(ctx, config, { id: integrationId, toolkit: connection.toolkit }, target.ref);
+  if (account.accountId !== target.account) throw targetGone(target.ref);
+  const get = proxyFetcher(connection.toolkit, (request) =>
+    composioExecute(config, account.sessionId, { proxy: request }),
+  );
+  try {
+    return await use(get);
+  } catch (error) {
+    if (error instanceof RpcError) throw error;
+    const mapped = googleRpcError(error);
+    if (mapped !== error) throw mapped;
+    console.error(JSON.stringify({
+      event: "integration_google_proxy_failed",
+      integrationId,
+      message: error instanceof Error ? error.message : String(error),
+    }));
+    throw new RpcError("UNAVAILABLE", "Could not run the integration action.", { retryable: false });
+  }
+};
+
+const pinnedSessionOf = (db: OwnerDbReader, integrationId: string, accountId: string): string | null =>
+  db.one<{ session_id: string }>(
+    "SELECT session_id FROM integration_pinned_sessions WHERE integration_id = ? AND account_id = ?",
+    integrationId,
+    accountId,
+  )?.session_id ?? null;
+
+const accountSession = async (
+  ctx: OwnerContext,
+  config: ComposioConfig,
+  integration: IntegrationRef,
+  accountId: string,
+): Promise<string> => {
+  const known = pinnedSessionOf(ctx.db, integration.id, accountId);
+  if (known) return known;
+  const sessionId = await createComposioSession(config, await principalOf(ctx), integration.toolkit, {
+    connectedAccountId: accountId,
+  });
+  if (connectionOf(ctx.db, integration.id)) {
+    ctx.db.run(
+      `INSERT OR IGNORE INTO integration_pinned_sessions (integration_id, account_id, session_id, created_at)
+       VALUES (?, ?, ?, ?)`,
+      integration.id,
+      accountId,
+      sessionId,
+      Date.now(),
+    );
+  }
+  const stored = pinnedSessionOf(ctx.db, integration.id, accountId);
+  if (stored !== sessionId) await deleteComposioSession(config, sessionId).catch(() => undefined);
+  if (!stored) throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
+  return stored;
+};
+
+/**
+ * A single-account integration's link session acts as whichever account was connected last, so a retry after a
+ * relink would act as someone else. Each request is pinned to the connected account it first resolves to and
+ * runs through a session locked to that account; once that account is gone, the retry is refused.
+ */
+const singleAccountSession = async (
+  ctx: OwnerContext,
+  config: ComposioConfig,
+  integration: IntegrationRef,
+  run: Run,
+  pinned: Extract<Target, { p: "composio" }> | null,
+): Promise<string> => {
+  const accounts = await listComposioAccounts(config, integration.toolkit, await principalOf(ctx));
+  const listed = new Set(accounts.map((account) => account.id));
+  for (const stale of ctx.db.all<{ account_id: string; session_id: string }>(
+    "SELECT account_id, session_id FROM integration_pinned_sessions WHERE integration_id = ?",
+    integration.id,
+  )) {
+    if (listed.has(stale.account_id)) continue;
+    ctx.db.run(
+      "DELETE FROM integration_pinned_sessions WHERE integration_id = ? AND account_id = ?",
+      integration.id,
+      stale.account_id,
+    );
+    await deleteComposioSession(config, stale.session_id).catch(() => undefined);
+  }
+  const active = accounts.filter((account) => account.status === "ACTIVE");
+  if (pinned) {
+    if (pinned.account === undefined || !active.some((account) => account.id === pinned.account)) {
+      throw targetGone(pinned.ref ?? `the ${integration.id} account it was meant for`);
+    }
+    return await accountSession(ctx, config, integration, pinned.account);
+  }
+  const latest = active.at(-1);
+  if (!latest) throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
+  pinTarget(ctx, run, { p: "composio", account: latest.id, ...(latest.identity ? { ref: latest.identity } : {}) });
+  return await accountSession(ctx, config, integration, latest.id);
+};
+
+const purgePinnedSessions = async (ctx: OwnerContext, config: ComposioConfig, integrationId: string): Promise<void> => {
+  for (const row of ctx.db.all<{ session_id: string }>(
+    "SELECT session_id FROM integration_pinned_sessions WHERE integration_id = ?",
+    integrationId,
+  )) {
+    await deleteComposioSession(config, row.session_id).catch(() => undefined);
+  }
+  ctx.db.run("DELETE FROM integration_pinned_sessions WHERE integration_id = ?", integrationId);
+};
+
+const resolveGoogleTarget = async (
+  ctx: OwnerContext,
+  args: IntegrationCalls["integrations.run"]["args"],
+): Promise<Target> => {
+  const route = await resolveStellaRouteAccount(ctx, args.id, args.account);
+  if (route.kind === "stella") return { p: "stella", email: resolveStellaGoogleEmail(ctx, args.id, route.email) };
+  const connection = connectionOf(ctx.db, args.id);
+  if (!connection) throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
+  const account = await resolveIntegrationAccount(
+    ctx,
+    requireComposio(ctx.env),
+    { id: args.id, toolkit: connection.toolkit },
+    route.ref,
+  );
+  return { p: "composio-google", account: account.accountId, ref: account.email ?? route.ref };
+};
+
+/** Asks the provider whether an earlier try of this request took effect, through the account it was pinned to. */
+const reconcilePinned = async (
+  ctx: OwnerContext,
+  args: IntegrationCalls["integrations.run"]["args"],
+  run: Run,
+  sinceMs: number,
+): Promise<Reconciled> => {
+  const target = run.pinned;
+  if (target?.p !== "stella" && target?.p !== "composio-google") return null;
+  const reconcile = (get: Fetcher) => reconcileGoogleAction(get, args.id, args.action, run.marker, sinceMs);
+  return target.p === "stella"
+    ? await withStellaGoogleFetcher(ctx, args.id, target.email, reconcile)
+    : await withComposioGoogleFetcher(ctx, args.id, target, reconcile);
 };
 
 const runAction = async (
@@ -549,12 +1059,86 @@ const runAction = async (
     { count: 60, windowMs: 60_000 },
     "Too many integration requests. Wait a moment and try again.",
   );
-  if (await usesStellaGoogle(ctx, args.id)) {
+  const fingerprint = await sha256Hex(
+    JSON.stringify({
+      owner: ctx.ownerId,
+      id: args.id,
+      action: args.action,
+      account: args.account?.trim().toLowerCase() ?? null,
+      input: args.input,
+    }),
+  );
+  const marker = `stella-${(await sha256Hex(`${ctx.ownerId}\u0000${args.requestId}`)).slice(0, 32)}`;
+  const claim = claimReceipt(ctx, args, fingerprint, marker);
+  if (claim.kind === "replay") return claim.result;
+  const { run } = claim;
+  if (claim.reconcileSince !== null) {
+    let settled: Reconciled;
+    try {
+      settled = await reconcilePinned(ctx, args, run, claim.reconcileSince);
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "integration_reconcile_failed",
+        integrationId: args.id,
+        requestId: args.requestId,
+        message: error instanceof Error ? error.message : String(error),
+      }));
+      settled = null;
+    }
+    if (settled === null) {
+      settleReceipt(ctx.db, args.requestId, "unknown", Date.now());
+      throw outcomeUnknown();
+    }
+    settleReceipt(ctx.db, args.requestId, "succeeded", Date.now(), settled.result);
+    return settled.result;
+  }
+  let result: unknown;
+  try {
+    result = await dispatchAction(ctx, args, run);
+  } catch (error) {
+    if (run.superseded) throw new RpcError("CONFLICT", "This integration request is still running.", { reason: "request_in_flight" });
+    const state = definitelyNotRun(error, run) ? "failed" : "unknown";
+    settleReceipt(ctx.db, args.requestId, state, Date.now());
+    if (state === "failed" && run.steps.length > 0) {
+      throw new RpcError(
+        error instanceof RpcError ? error.code : "UNAVAILABLE",
+        `Part of this action already happened before it failed (${error instanceof Error ? error.message : "provider error"}). Trying again with the same request id continues from where it stopped.`,
+        { reason: "partially_completed", retryable: true },
+      );
+    }
+    if (error instanceof RpcError) throw error;
+    console.error(JSON.stringify({
+      event: "integration_run_failed",
+      integrationId: args.id,
+      requestId: args.requestId,
+      message: error instanceof Error ? error.message : String(error),
+    }));
+    throw new RpcError("UNAVAILABLE", "Could not run the integration action.", { retryable: false });
+  }
+  settleReceipt(ctx.db, args.requestId, "succeeded", Date.now(), result);
+  return result;
+};
+
+const dispatchAction = async (
+  ctx: OwnerContext,
+  args: IntegrationCalls["integrations.run"]["args"],
+  run: Run,
+): Promise<unknown> => {
+  const pinned = run.pinned;
+  if (pinned?.p === "unproven") throw targetUnproven();
+  if (pinned?.p === "stella" || pinned?.p === "composio-google" || (!pinned && (await usesStellaGoogle(ctx, args.id)))) {
     if (!googleAction(args.id, args.action)) throw new RpcError("BAD_REQUEST", "Integration action is not allowed.");
-    const target = await resolveStellaRouteAccount(ctx, args.id, args.account);
-    return target.kind === "composio"
-      ? await runComposioGoogleAction(ctx, args.id, args.action, args.input, target.ref)
-      : await runStellaGoogleAction(ctx, args.id, args.action, args.input, target.email);
+    const target = pinned ?? pinTarget(ctx, run, await resolveGoogleTarget(ctx, args));
+    const execute = async (get: Fetcher) =>
+      await runGoogleAction(checkpointed(ctx, run, get), args.id, args.action, args.input, { marker: run.marker });
+    if (target.p === "stella") {
+      if (!stellaGoogleAccounts(ctx.db, args.id).some((account) => (account.email ?? account.id).toLowerCase() === target.email)) {
+        throw targetGone(target.email);
+      }
+      return await withStellaGoogleFetcher(ctx, args.id, target.email, execute);
+    }
+    if (target.p === "composio-google") return await withComposioGoogleFetcher(ctx, args.id, target, execute);
+    throw targetGone(args.id);
   }
   const resolved = await loadIntegrationAction(ctx.env, args.id, args.action);
   if (!resolved) throw new RpcError("BAD_REQUEST", "Integration action is not allowed.");
@@ -566,16 +1150,19 @@ const runAction = async (
   const config = requireComposio(ctx.env);
   let sessionId = connection.session_id;
   if (isMultiAccountIntegration(integration.id)) {
-    sessionId = (
-      await resolveIntegrationAccount(
-        ctx,
-        config,
-        { id: integration.id, toolkit: connection.toolkit },
-        args.account,
-      )
-    ).sessionId;
+    const account = await resolveIntegrationAccount(
+      ctx,
+      config,
+      { id: integration.id, toolkit: connection.toolkit },
+      pinned?.ref ?? args.account,
+    );
+    if (pinned?.account !== undefined && account.accountId !== pinned.account) throw targetGone(pinned.ref ?? integration.id);
+    if (!pinned) pinTarget(ctx, run, { p: "composio", account: account.accountId, ref: account.email ?? account.label });
+    sessionId = account.sessionId;
   } else if (args.account) {
     throw new RpcError("BAD_REQUEST", "This integration connects a single account; omit `account`.");
+  } else {
+    sessionId = await singleAccountSession(ctx, config, { id: integration.id, toolkit: connection.toolkit }, run, pinned);
   }
   const googleAds =
     integration.toolkit.toLowerCase() === "googleads"
@@ -589,50 +1176,15 @@ const runAction = async (
       throw new RpcError("BAD_REQUEST", "Invalid Google Ads mutation input.");
     }
   }
-  const fingerprint = await sha256Hex(
-    JSON.stringify({
-      id: integration.id,
-      action: action.name,
-      revision: action.revision,
-      sessionId,
-      input: args.input,
-    }),
-  );
-  ctx.db.run("DELETE FROM integration_call_receipts WHERE created_at < ?", ctx.now - RECEIPT_RETENTION_MS);
-  if (ctx.db.one("SELECT 1 AS used FROM integration_call_receipts WHERE request_id = ?", args.requestId)) {
-    throw new RpcError("CONFLICT", "This integration request was already used.", { reason: "request_reused" });
+  if (!(await composioToolkitConnected(config, sessionId, connection.toolkit))) {
+    throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
   }
-  ctx.db.run(
-    `INSERT INTO integration_call_receipts (request_id, fingerprint, state, created_at, updated_at)
-     VALUES (?, ?, 'dispatching', ?, ?)`,
-    args.requestId,
-    fingerprint,
-    ctx.now,
-    ctx.now,
+  leaveUndispatched(ctx, run);
+  const payload = await composioExecute(
+    config,
+    sessionId,
+    proxy ? { proxy } : { action: action.name, input: args.input },
   );
-  let payload: Record<string, unknown>;
-  try {
-    if (!(await composioToolkitConnected(config, sessionId, connection.toolkit))) {
-      settleReceipt(ctx.db, args.requestId, "failed", Date.now());
-      throw new RpcError("CONFLICT", "This integration is no longer connected.", { reason: "not_connected" });
-    }
-    payload = await composioExecute(
-      config,
-      sessionId,
-      proxy ? { proxy } : { action: action.name, input: args.input },
-    );
-  } catch (error) {
-    if (error instanceof RpcError) throw error;
-    settleReceipt(ctx.db, args.requestId, composioDefinitelyRejected(error) ? "failed" : "unknown", Date.now());
-    console.error(JSON.stringify({
-      event: "integration_run_failed",
-      integrationId: integration.id,
-      requestId: args.requestId,
-      message: error instanceof Error ? error.message : String(error),
-    }));
-    throw new RpcError("UNAVAILABLE", "Could not run the integration action.", { retryable: false });
-  }
-  settleReceipt(ctx.db, args.requestId, "succeeded", Date.now());
   return proxy && googleAds ? googleAds.normalizeGoogleAdsProxyResponse(payload) : payload;
 };
 
@@ -1141,6 +1693,7 @@ const purgeIntegrations = async (
     for (const row of rows) {
       try {
         await purgeIntegrationAccountSessions(ctx, config, row.integration_id);
+        await purgePinnedSessions(ctx, config, row.integration_id);
         await purgeComposioConnection(config, {
           sessionId: row.session_id,
           toolkit: row.toolkit,
@@ -1159,6 +1712,7 @@ const purgeIntegrations = async (
   }
   await purgeStellaGoogleAccounts(ctx);
   ctx.db.run("DELETE FROM integration_accounts");
+  ctx.db.run("DELETE FROM integration_pinned_sessions");
   ctx.db.run("DELETE FROM integration_settings");
   ctx.db.run("DELETE FROM integration_principal");
   ctx.db.run("DELETE FROM x_tokens");
@@ -1224,6 +1778,13 @@ export const integrationsDomain = {
     INTEGRATION_ACCOUNTS_MIGRATION,
     INTEGRATION_SETTINGS_MIGRATION,
     GOOGLE_ACCOUNTS_MIGRATION,
+    INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION,
+    INTEGRATION_RECEIPT_RESULTS_MIGRATION,
+    GOOGLE_GRANT_ID_MIGRATION,
+    INTEGRATION_RECEIPT_TOMBSTONES_MIGRATION,
+    GOOGLE_GRANT_GUARD_MIGRATION,
+    INTEGRATION_ACCOUNT_PINS_MIGRATION,
+    INTEGRATION_RECEIPT_UNDISPATCHED_MIGRATION,
   ],
   calls: {
     "integrations.connections": {

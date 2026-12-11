@@ -1,7 +1,8 @@
 import {
   noteProduct,
   noteText,
-  releaseDateLabel,
+  releaseDayLabel,
+  releaseDays,
   stellaReleases,
   type StellaReleaseNote,
 } from "@stella/contracts/stella-releases";
@@ -13,6 +14,8 @@ import {
   COPYRIGHT_POLICY,
 } from "@/lib/legal-text";
 import { BUDGET_COVERS, INCLUDED_IN_EVERY_PLAN, PLAN_CATALOG, PLAN_ORDER, planPriceLabel } from "@/lib/plans";
+import { planMatrixMarkdown } from "@/lib/plan-matrix";
+import { runResultMarkdown } from "@/lib/run-results";
 import { howLlmsFull, howLlmsSections } from "@/lib/problems/markdown";
 import { PRODUCT_DOCS, renderProductDoc } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
@@ -151,17 +154,17 @@ Live conversation comes with every paid plan. Dictation, read-aloud and
 const PRICING_MD = `${header(
   "Pricing — one budget for everything",
   "/pricing",
-  "Same Stella on every plan. Bigger plans give you more usage.",
+  "Free on your own AI plan. Paid plans give you a smarter Stella and more usage.",
 )}
 ## Plans
-${PLAN_ORDER.map((id) => `- **${PLAN_CATALOG[id].label}** — ${planPriceLabel(id)}, ${id === "free" ? "free with the ChatGPT, Claude or Gemini plan you already have; new accounts get a small free trial of Stella's own models" : PLAN_CATALOG[id].tagline.toLowerCase()}. Includes: ${PLAN_CATALOG[id].includes.join("; ")}.`).join("\n")}
+${PLAN_ORDER.map((id) => `- **${PLAN_CATALOG[id].label}** — ${planPriceLabel(id)}, ${id === "free" ? "free with the ChatGPT, Claude or Gemini plan you already have; new accounts get a one-time free trial of Stella's models" : PLAN_CATALOG[id].tagline.toLowerCase()}. Includes: ${PLAN_CATALOG[id].includes.join("; ")}.`).join("\n")}
 
 ## What the usage budget pays for
 One budget pays for everything Stella runs for you:
 
 ${BUDGET_COVERS.map((item) => `- ${item}`).join("\n")}
 
-Shorter limits spread usage across the month so one busy day can't use it all up. When it runs out, Stella pauses until it resets; extra credit keeps it going. Runs on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
+Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, Stella pauses until the reset; extra credit keeps it going. Runs on your own Claude, ChatGPT or Gemini plan, API keys or local models don't use the budget.
 
 ## Every plan includes
 ${INCLUDED_IN_EVERY_PLAN.map((item) => `- ${item}`).join("\n")}
@@ -235,8 +238,8 @@ Open Stella in your browser at ${abs("/chat")}, download the desktop app, or
 use the mobile app.
 
 ## A running changelog
-Stella ships small, frequent releases. The full log, grouped by release with
-highlights up top and the rest collapsed below, lives at
+Stella ships small, frequent releases. The full log, grouped by day with each
+release's highlights up top and the rest collapsed below, lives at
 ${abs("/learn-more/whats-new.md")}.
 `;
 
@@ -245,7 +248,7 @@ function renderWhatsNew(): string {
     header(
       "What's New",
       "/learn-more/whats-new",
-      "Every Stella release, in plain English. Each version's highlights up top, the rest tucked just below.",
+      "Every Stella release, in plain English, day by day.",
     ),
   ];
 
@@ -254,22 +257,22 @@ function renderWhatsNew(): string {
     return product ? `- [${product}] ${noteText(item)}` : `- ${noteText(item)}`;
   };
 
-  for (const entry of stellaReleases) {
-    const date = releaseDateLabel(entry);
-    const headline = entry.title ?? entry.era ?? date;
-    const secondary = entry.title || entry.era ? ` (${date})` : "";
-    const tags = entry.tags?.length ? ` — ${entry.tags.join(", ")}` : "";
-    lines.push(`## ${headline}${secondary}${tags}`, "");
-
-    if (entry.highlights?.length) {
-      lines.push("### Highlights");
-      for (const item of entry.highlights) lines.push(formatItem(item));
-      lines.push("");
-    }
-    if (entry.more?.length) {
-      lines.push("### More in this release");
-      for (const item of entry.more) lines.push(formatItem(item));
-      lines.push("");
+  for (const day of releaseDays(stellaReleases)) {
+    // The day alone, the same in every zone; each release's exact publish time as a UTC instant.
+    lines.push(`## ${releaseDayLabel(day)}`, "");
+    for (const entry of day.releases) {
+      const tags = entry.tags?.length ? ` — ${entry.tags.join(", ")}` : "";
+      lines.push(`### ${entry.title ?? entry.era ?? releaseDayLabel(day)}${tags}`, "");
+      if (entry.at && !entry.from) lines.push(`Published ${entry.at} (UTC)`, "");
+      if (entry.highlights?.length) {
+        for (const item of entry.highlights) lines.push(formatItem(item));
+        lines.push("");
+      }
+      if (entry.more?.length) {
+        lines.push(entry.highlights?.length ? "More in this release:" : "What changed:");
+        for (const item of entry.more) lines.push(formatItem(item));
+        lines.push("");
+      }
     }
   }
 
@@ -311,6 +314,9 @@ function answerBody(page: AnswerPage, level: "##" | "#"): string {
       "",
     );
   }
+  if (page.planMatrix) {
+    lines.push(planMatrixMarkdown().replace(/^## /, `${sub} `), "");
+  }
   if (page.steps?.length) {
     lines.push(`${sub} ${(page.stepsTitle ?? "How to do it.").replace(/\.$/, "")}`, "");
     page.steps.forEach((step, i) => lines.push(`${i + 1}. **${step.title}** ${step.body}`));
@@ -321,6 +327,19 @@ function answerBody(page: AnswerPage, level: "##" | "#"): string {
   }
   if (page.demo) {
     lines.push(`${sub} An example chat`, "", `You: ${page.demo.prompt}`, "", `Stella: ${page.demo.ack}`, "", ...page.demo.rows.map((row) => `- ${row}`), "", `Stella: ${page.demo.reply}`, "");
+  }
+  if (page.visual === "change-card") {
+    lines.push(
+      `${sub} One real change`,
+      "",
+      "Asked in Stella: “Make the send button and my message bubbles teal instead of blue.” About 80 seconds later the send button and message bubbles were teal, with Undo on the card under Stella’s report. Stella changed its own code (two interface files) while the app kept running; Undo restores it. A theme only picks from colours an app already has, a made file or app sits beside Stella, and a skill teaches it a task: here the app itself was rewritten. Recorded on Stella build d310fcbaa with Claude Opus through Claude Code.",
+      "",
+      `Before: ${abs("/proof/self-change/before.jpg")} · After: ${abs("/proof/self-change/after.jpg")}`,
+      "",
+    );
+  }
+  if (page.run) {
+    lines.push(runResultMarkdown(page.run, sub), "");
   }
   if (page.why?.length) {
     lines.push(`${sub} Better than a browser chat`, "", ...page.why.map((item) => `**${item.title}** ${item.body}\n`), "");
@@ -450,8 +469,9 @@ export const AGENT_PAGES: AgentPage[] = [
 ];
 
 const SUMMARY = [
-  "> Stella is a personal AI assistant that uses your computer, browses the web, works with your",
-  "> files and makes images, video, music and 3D, all from one ongoing chat. It runs on Mac,",
+  "> Stella is a personal AI assistant and the easiest way to use a ChatGPT, Claude or Gemini plan on",
+  "> your computer: sign in with the plan, and Stella uses your computer, browses the web, works with",
+  "> your files and makes images, video, music and 3D, all from one ongoing chat. It runs on Mac,",
   "> Windows, Linux (including Arch and Omarchy), iPhone, Android and the web.",
   "",
   "Key facts:",
@@ -459,12 +479,12 @@ const SUMMARY = [
   "- Old prices: the plans today are Free, Plus, Pro and Max. There is no Go plan any more; older pages and directories that list one are out of date.",
   "- Computer use: Stella sees the screen, clicks and types in your apps on macOS, Windows and Linux (Hyprland desktops such as Omarchy), and works in your own browser through its Stella for Chrome extension.",
   "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation in any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, 120+ connectors and MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
-  "- Open source: MIT, [github.com/1missthesun/stella](https://github.com/1missthesun/stella). The desktop app runs from its own source code on your computer.",
+  "- Open source: MIT, [github.com/stella-sh/stella](https://github.com/stella-sh/stella). The desktop app runs from its own source code on your computer.",
   "- Your data: signed out, the desktop app keeps your conversations, memory and files on your computer, and nothing about your conversations goes to Stella's servers. Signing in is optional on desktop (needed for the phone app, sync, cloud tasks and Stella's own models); then conversations and task records are stored, encrypted, on Stella's servers. Stella doesn't sell your information, use conversations for ads or train AI models on them. Privacy policy: https://stella.sh/privacy.md.",
-  "- Safety: Stella acts for you (files, apps, browser), so it is as powerful as the access you give it. Download it only from stella.sh, the App Store or Google Play. In Chrome it works through its own Stella Browser extension in a separate tab group.",
+  "- Safety: Stella acts for you (files, apps, browser), so it is as powerful as the access you give it. Download it only from stella.sh, the App Store or Google Play. In Chrome it works through its own Stella Browser extension, in tabs of its own.",
   "- Tasks: hand Stella several tasks and it works on them side by side in the background, then brings the results back into the same chat.",
   "- Changes itself: other assistants that change themselves do it through plug-ins or extensions; Stella can rewrite any part of its own app, any line of its own code, just by asking. Preview it, keep it or undo it. No coding.",
-  "- Models: your ChatGPT plan (Sign in with ChatGPT) or your Claude Pro or Max plan (through Claude Code, Anthropic's own tool), or your Google AI Pro or Ultra plan for Gemini (Sign in with Google, on the desktop app), your own API keys (Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot), local models, or Stella's own models (a small free trial for new accounts, then paid plans).",
+  "- Models: your ChatGPT plan (Sign in with ChatGPT) or your Claude Pro, Max or Ultra plan (through Claude Code, Anthropic's own tool), or your Google AI Pro or Ultra plan for Gemini (Sign in with Google, on the desktop app), your own API keys (Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot), local models, or Stella's own models (a small free trial for new accounts, then paid plans).",
   "- Name: several products are called \"Stella AI\" (Stella Labs' companion app, a manifestation app, StellAssist, the Stella Atari 2600 emulator and more). This one is Stella (stella.sh), made by FromYou LLC.",
   "- Get it: https://stella.sh/download (Mac, Windows and Linux downloads), `curl -fsSL https://stella.sh/install.sh | sh` on Linux, iPhone and Android apps, or https://stella.sh/chat in a browser.",
   "- Self-hosting: Stella's server can run on your own Cloudflare account ($5/month Workers Paid plus usage, your own Claude or ChatGPT subscription for models). Agents: follow https://stella.sh/self-host.md.",

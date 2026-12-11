@@ -166,11 +166,13 @@ fn set_tcp_keepalive(stream: &TcpStream) {
     );
 }
 
+// One write per message: a payload write followed by a separate newline write
+// would let Nagle hold the newline until the daemon's delayed ACK (~40 ms).
 fn send_line(tcp: &mut TcpStream, line: &[u8]) -> bool {
-    tcp.write_all(line)
-        .and_then(|_| tcp.write_all(b"\n"))
-        .and_then(|_| tcp.flush())
-        .is_ok()
+    let mut framed = Vec::with_capacity(line.len() + 1);
+    framed.extend_from_slice(line);
+    framed.push(b'\n');
+    tcp.write_all(&framed).and_then(|_| tcp.flush()).is_ok()
 }
 
 fn authenticate_daemon(
@@ -320,6 +322,7 @@ pub fn run_native_host() -> Result<(), String> {
     };
 
     set_tcp_keepalive(&tcp);
+    let _ = tcp.set_nodelay(true);
 
     let mut reader = io::BufReader::new(tcp.try_clone().map_err(|e| e.to_string())?);
     if let Err(error) = authenticate_daemon(&mut tcp, &mut reader, &session, port, &hello) {

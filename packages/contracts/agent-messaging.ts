@@ -64,8 +64,9 @@ const OTHER_INPUT_RE =
  * this run's included): its finished report was accepted, or it was reminded and still sent nothing (so it was
  * reported as having ended without reporting), and nothing has come from its starter or the user since. The
  * computer keeps this as the task's `finished` flag; the cloud reads it from the history it is given.
+ * "reminded" is only a finish when that reminded turn had nothing live to wait for: the caller checks that.
  */
-export const finishedBefore = (newestFirst: Iterable<unknown>): boolean => {
+export const finishedBefore = (newestFirst: Iterable<unknown>): "report" | "reminded" | undefined => {
   const accepted = new Set<string>();
   let sentSince = false;
   for (const raw of newestFirst) {
@@ -76,18 +77,18 @@ export const finishedBefore = (newestFirst: Iterable<unknown>): boolean => {
     }
     if (message?.role === "user") {
       const text = transcriptMessageText(message);
-      if (isIdleStopNudge(text)) return !sentSince;
-      if (starterMessageSender([text]) !== undefined || !OTHER_INPUT_RE.test(text)) return false;
+      if (isIdleStopNudge(text)) return sentSince ? undefined : "reminded";
+      if (starterMessageSender([text]) !== undefined || !OTHER_INPUT_RE.test(text)) return undefined;
       continue;
     }
     if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
     for (const part of message.content as Array<{ type?: string; id?: unknown; name?: string; arguments?: unknown }>) {
       if (part.type !== "toolCall" || part.name !== "send_message") continue;
-      if ((part.arguments as { done?: unknown } | undefined)?.done === true && typeof part.id === "string" && accepted.has(part.id)) return true;
+      if ((part.arguments as { done?: unknown } | undefined)?.done === true && typeof part.id === "string" && accepted.has(part.id)) return "report";
       sentSince = true;
     }
   }
-  return false;
+  return undefined;
 };
 
 /** The result of a completed attempt's end: its wait, its finished report, a finished task's quiet turn, or plain text. */

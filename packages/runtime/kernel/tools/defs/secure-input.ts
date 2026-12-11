@@ -2,7 +2,6 @@ import {
   USER_ASK_FIELD_TYPES,
   USER_ASK_MAX_FIELDS,
   USER_ASK_PRESETS,
-  USER_ASK_URGENCY_NAMES,
 } from "@stella/contracts/user-ask";
 import {
   handleRequestSecureInput,
@@ -108,12 +107,6 @@ export const createRequestSecureInputTool = (
           },
           required: ["id", "label", "type"],
         },
-      },
-      urgency: {
-        type: "string",
-        enum: [...USER_ASK_URGENCY_NAMES],
-        description:
-          "How far this may escalate if unanswered. The user's ceiling, quiet hours, and rate limit always win.",
       },
     },
     required: ["purpose", "service"],

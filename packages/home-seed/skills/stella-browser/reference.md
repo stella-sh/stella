@@ -106,7 +106,7 @@ await reportPage.getByRole("heading", { name: "Report" }).waitFor();
 
 ## Finalizing tabs explicitly
 
-Leaving a tab for the user (`leaveForUser()`, or its aliases `markHandoff()` and `markDeliverable()`) moves it out of the Stella group when your other tabs close; it is the user's from then on. A tab your final report names by address or title is kept the same way as a safety net, but don't rely on that.
+Leaving a tab for the user (`leaveForUser()`, or its aliases `markHandoff()` and `markDeliverable()`) keeps it open when your other tabs close; it is the user's from then on. A tab your final report names by address or title is kept the same way as a safety net, but don't rely on that.
 
 `browser.tabs.finalize()` remains the explicit authoritative cleanup operation. List only tabs intentionally retained; unlisted task-owned tabs are closed even if previously marked.
 

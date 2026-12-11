@@ -90,7 +90,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Crop and brighten in your phone's photo editor.",
       "Upload to a book service like Artkive, Blurb or Shutterfly and place them by hand.",
     ],
-    related: ["publishing/make-a-photo-book", "publishing/make-a-memory-book", "photos-files/make-a-contact-sheet"],
+    related: ["publishing/make-a-photo-book", "publishing/make-a-memory-book"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -135,7 +135,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Use Blurb's BookWright or Shutterfly's builder to place them.",
       "Check every page at full size before ordering.",
     ],
-    related: ["publishing/make-a-memory-book", "publishing/turn-kids-artwork-into-a-book", "photos-files/make-a-contact-sheet"],
+    related: ["publishing/make-a-memory-book", "publishing/turn-kids-artwork-into-a-book"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -225,7 +225,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Draw in Clip Studio Paint, Procreate or ibisPaint.",
       "Letter speech bubbles and export pages or a tall strip.",
     ],
-    related: ["publishing/make-a-childrens-book", "publishing/make-a-zine", "reading-writing/convert-cbr-to-pdf"],
+    related: ["publishing/make-a-childrens-book", "publishing/make-a-zine"],
     costNote:
       "Yes for lettering and laying out your own drawings. New AI-drawn panels come with Stella plans from $20 a month.",
     lastChecked: "2026-11-24",
@@ -272,7 +272,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Place one picture per right-hand page in Canva at 8.5 x 11 inches.",
       "Export as a print PDF.",
     ],
-    related: ["publishing/format-a-book-for-kdp", "publishing/make-a-childrens-book", "study/make-a-word-search"],
+    related: ["publishing/format-a-book-for-kdp", "publishing/make-a-childrens-book"],
     costNote:
       "Yes when the pages are traced from your own photos. Brand-new drawings from a theme come with Stella plans from $20 a month.",
     lastChecked: "2026-11-24",
@@ -319,7 +319,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Build them in Canva or Google Slides, one page per type.",
       "Duplicate for every week and month, type the dates, export a PDF.",
     ],
-    related: ["publishing/format-a-book-for-kdp", "publishing/make-recipe-cards", "printing-labels/print-business-cards-at-home"],
+    related: ["publishing/format-a-book-for-kdp", "publishing/make-recipe-cards"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -364,7 +364,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Paste your text in, style chapter headings and add page numbers.",
       "Export a PDF and check it in KDP's Print Previewer.",
     ],
-    related: ["publishing/make-a-kdp-book-cover", "reading-writing/format-a-manuscript", "publishing/self-publish-a-poetry-book"],
+    related: ["publishing/make-a-kdp-book-cover", "publishing/self-publish-a-poetry-book"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -456,7 +456,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Use Kindle Create, Reedsy Studio or Calibre to make the EPUB.",
       "Make a 1600 x 2560 pixel cover in Canva.",
     ],
-    related: ["publishing/make-a-kdp-book-cover", "reading-writing/convert-word-to-epub", "audio/make-audiobook-with-chapters"],
+    related: ["publishing/make-a-kdp-book-cover", "audio/make-audiobook-with-chapters"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -501,7 +501,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Set a 5 x 8 page in Word with page breaks between poems.",
       "Export a PDF for KDP or IngramSpark and an EPUB with Kindle Create.",
     ],
-    related: ["publishing/format-a-book-for-kdp", "publishing/make-a-zine", "reading-writing/format-a-manuscript"],
+    related: ["publishing/format-a-book-for-kdp", "publishing/make-a-zine"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -546,7 +546,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Fill each panel with writing, collage or drawings.",
       "Photocopy, fold, cut the middle slit and fold into a booklet.",
     ],
-    related: ["publishing/turn-a-story-into-a-comic", "publishing/self-publish-a-poetry-book", "printing-labels/print-poster-on-multiple-pages"],
+    related: ["publishing/turn-a-story-into-a-comic", "publishing/self-publish-a-poetry-book"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -591,7 +591,7 @@ export const PUBLISHING_PAGES: ProblemPage[] = [
       "Type each recipe in, splitting long ones front and back.",
       "Print on card stock and cut along the marks.",
     ],
-    related: ["documents/make-a-cookbook-from-your-recipes", "hobbies/scale-a-recipe", "publishing/make-a-printable-planner"],
+    related: ["publishing/make-a-printable-planner", "publishing/make-a-memory-book"],
     lastChecked: "2026-11-24",
   }),
 ];

@@ -69,7 +69,12 @@ export const createScriptDraftTool = (
       code: {
         type: "string",
         description:
-          "Bun/TypeScript source. Print what changed to stdout only when something did (that output wakes the assistant); print nothing otherwise; exit non-zero when the check itself fails. Keep the last-seen baseline in `<scriptPath>.state.json` (the path is in env STELLA_SCHEDULE_SCRIPT_PATH). 30 s per run.",
+          "Bun/TypeScript source. Print what changed to stdout only when something did (that output wakes the assistant); print nothing otherwise; exit non-zero when the check itself fails. Keep the last-seen baseline in `<scriptPath>.state.json` and nowhere else (the path is in env STELLA_SCHEDULE_SCRIPT_PATH): the scheduler keeps a copy of that file during each check and puts it back when a finding couldn't be recorded, so a change is never lost. 30 s per run.",
+      },
+      event: {
+        type: "object",
+        description:
+          "For a watch that runs on events (schedule_add's on): a sample event to dry-run with. The script then runs once per event, which it reads with JSON.parse(process.env.STELLA_EVENT) as { source, id, receivedAt, data, name? } (data: a command's output line or a stream's message, parsed when JSON; a file watcher's { path, changes }; an MCP event's payload), and prints a finding only for an event worth waking the assistant.",
       },
     },
     required: ["code"],
@@ -89,10 +94,12 @@ export const createScriptDraftTool = (
       options.getStellaSiteAuth?.() ?? null,
       options.getCloudBackendAuth?.()?.baseUrl ?? null,
     );
-    const runResult = await runScheduleScript(
-      scriptPath,
-      authEnv ? { env: authEnv } : undefined,
-    );
+    const sample =
+      args.event && typeof args.event === "object" ? { STELLA_EVENT: JSON.stringify(args.event) } : null;
+    // The baseline the dry run leaves becomes the script's first one.
+    const runResult = await runScheduleScript(scriptPath, {
+      ...(authEnv || sample ? { env: { ...(authEnv ?? {}), ...(sample ?? {}) } } : {}),
+    });
     return {
       result: formatResult({
         scriptPath,

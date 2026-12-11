@@ -5,6 +5,12 @@
 //!   "" or "default": the system default); replies `{device, sampleRate, channels, duration}`
 //!   once it is playing. With no usable output it plays into a silent real-time sink, as
 //!   Chromium does, so `ended` still comes when the audio would have finished.
+//! - `audio.play {id, stream: true, format, volume, device}`: the same for bytes that arrive while
+//!   it plays (`format`, e.g. "mp3", is the container hint): the reply comes once the first
+//!   `audio.feed` bytes decode to samples, and it plays them as they come. A file or stream that
+//!   ends or fails before any samples fails the play itself.
+//! - `audio.feed {id, blob}` appends a blob's bytes to that stream; `audio.feed {id, end: true}`
+//!   says no more come, so it ends after what it has. A stream that runs dry waits (silence).
 //! - `audio.control {id, op: pause|resume|stop|volume|output, value}`.
 //! - `audio.devices`: `MediaDeviceInfo`s (inputs and outputs, `default` entries first).
 //!
@@ -29,16 +35,17 @@ mod imp {
     use serde_json::{Value, json};
     use std::collections::{HashMap, VecDeque};
     use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
     use symphonia::core::audio::SampleBuffer;
     use symphonia::core::codecs::{CODEC_TYPE_NULL, Decoder, DecoderOptions};
     use symphonia::core::errors::Error as DecodeError;
     use symphonia::core::formats::{FormatOptions, FormatReader};
-    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::io::{MediaSource, MediaSourceStream};
     use symphonia::core::meta::MetadataOptions;
     use symphonia::core::probe::Hint;
 
@@ -55,20 +62,118 @@ mod imp {
         Output(Option<String>),
     }
 
-    /// A playing id's token and the channel to its playback thread.
-    type Player = (u64, Sender<Control>);
+    /// A playing id's token, the channel to its playback thread and, for a stream, its bytes.
+    struct Player {
+        token: u64,
+        tx: Sender<Control>,
+        feed: Option<Arc<Feed>>,
+    }
+
+    impl Player {
+        /// Stops the thread, waking it first if it waits on a stream's next bytes.
+        fn stop(&self) {
+            if let Some(feed) = &self.feed {
+                feed.cancel();
+            }
+            let _ = self.tx.send(Control::Stop);
+        }
+    }
 
     static PLAYERS: Mutex<Option<HashMap<String, Player>>> = Mutex::new(None);
     static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
 
-    fn players<R>(f: impl FnOnce(&mut HashMap<String, (u64, Sender<Control>)>) -> R) -> R {
+    fn players<R>(f: impl FnOnce(&mut HashMap<String, Player>) -> R) -> R {
         let mut guard = PLAYERS.lock().unwrap_or_else(|e| e.into_inner());
         f(guard.get_or_insert_with(HashMap::new))
+    }
+
+    /// A stream's bytes as they arrive: the decoder reads them, waiting while there are none yet.
+    #[derive(Default)]
+    struct Feed {
+        state: Mutex<FeedState>,
+        more: Condvar,
+    }
+
+    #[derive(Default)]
+    struct FeedState {
+        bytes: VecDeque<u8>,
+        ended: bool,
+        cancelled: bool,
+    }
+
+    impl Feed {
+        fn update(&self, f: impl FnOnce(&mut FeedState)) {
+            f(&mut self.state.lock().unwrap_or_else(|e| e.into_inner()));
+            self.more.notify_all();
+        }
+
+        fn push(&self, bytes: &[u8]) {
+            self.update(|s| s.bytes.extend(bytes));
+        }
+
+        fn end(&self) {
+            self.update(|s| s.ended = true);
+        }
+
+        /// A stopped stream reads as ended, so a decoder waiting on it returns at once.
+        fn cancel(&self) {
+            self.update(|s| s.cancelled = true);
+        }
+    }
+
+    struct FeedReader(Arc<Feed>);
+
+    impl Read for FeedReader {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if buf.is_empty() {
+                return Ok(0);
+            }
+            let mut state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                if state.cancelled {
+                    return Ok(0);
+                }
+                if !state.bytes.is_empty() {
+                    let n = buf.len().min(state.bytes.len());
+                    for (slot, byte) in buf.iter_mut().zip(state.bytes.drain(..n)) {
+                        *slot = byte;
+                    }
+                    return Ok(n);
+                }
+                if state.ended {
+                    return Ok(0);
+                }
+                state = self.0.more.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+        }
+    }
+
+    impl Seek for FeedReader {
+        fn seek(&mut self, _: SeekFrom) -> std::io::Result<u64> {
+            Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "a stream can't seek"))
+        }
+    }
+
+    impl MediaSource for FeedReader {
+        fn is_seekable(&self) -> bool {
+            false
+        }
+
+        fn byte_len(&self) -> Option<u64> {
+            None
+        }
+    }
+
+    /// Where a playback's bytes come from.
+    enum Input {
+        File(String),
+        Stream { feed: Arc<Feed>, format: Option<String> },
     }
 
     pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
         match cmd {
             "audio.play" => play(rid, v),
+            "audio.feed" => feed(rid, v),
             "audio.control" => control(rid, v),
             "audio.devices" => crate::engine::reply(rid, Ok(devices())),
             _ => crate::engine::reply(rid, Err(format!("{cmd}: unknown audio command"))),
@@ -88,26 +193,55 @@ mod imp {
     }
 
     fn play(rid: Option<u64>, v: &Value) {
-        let (Some(id), Some(path)) = (v["id"].as_str(), v["path"].as_str()) else {
-            return crate::engine::reply(rid, Err("audio.play needs id and path".into()));
+        let Some(id) = v["id"].as_str() else {
+            return crate::engine::reply(rid, Err("audio.play needs id".into()));
+        };
+        let input = if v["stream"].as_bool() == Some(true) {
+            Input::Stream { feed: Arc::new(Feed::default()), format: v["format"].as_str().map(str::to_owned) }
+        } else if let Some(path) = v["path"].as_str() {
+            Input::File(path.to_owned())
+        } else {
+            return crate::engine::reply(rid, Err("audio.play needs a path or stream: true".into()));
         };
         let id = id.to_owned();
-        let path = path.to_owned();
         let volume = v["volume"].as_f64().unwrap_or(1.0).clamp(0.0, 1.0) as f32;
         let device = requested_device(&v["device"]);
         let (tx, rx) = mpsc::channel();
         let token = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
-        if let Some((_, previous)) = players(|p| p.insert(id.clone(), (token, tx))) {
-            let _ = previous.send(Control::Stop);
+        let feed = match &input {
+            Input::Stream { feed, .. } => Some(feed.clone()),
+            Input::File(_) => None,
+        };
+        if let Some(previous) = players(|p| p.insert(id.clone(), Player { token, tx, feed })) {
+            previous.stop();
         }
         let thread_id = id.clone();
         let spawned = std::thread::Builder::new()
             .name(format!("audio-{id}"))
-            .spawn(move || run(thread_id, token, path, volume, device, rid, rx));
+            .spawn(move || run(thread_id, token, input, volume, device, rid, rx));
         if let Err(e) = spawned {
             players(|p| p.remove(&id));
             crate::engine::reply(rid, Err(format!("audio thread: {e}")));
         }
+    }
+
+    fn feed(rid: Option<u64>, v: &Value) {
+        let Some(id) = v["id"].as_str() else {
+            return crate::engine::reply(rid, Err("audio.feed needs id".into()));
+        };
+        let Some(feed) = players(|p| p.get(id).and_then(|player| player.feed.clone())) else {
+            return crate::engine::reply(rid, Err(format!("audio.feed: no stream {id}")));
+        };
+        if let Some(blob) = v["blob"].as_u64() {
+            let Some(bytes) = crate::engine::read(|e| e.blobs.get(&(blob as u32)).cloned()) else {
+                return crate::engine::reply(rid, Err("audio.feed: no such blob".into()));
+            };
+            feed.push(&bytes);
+        }
+        if v["end"].as_bool() == Some(true) {
+            feed.end();
+        }
+        crate::engine::reply(rid, Ok(json!({ "ok": true })));
     }
 
     fn control(rid: Option<u64>, v: &Value) {
@@ -130,7 +264,17 @@ mod imp {
             }
             op => return crate::engine::reply(rid, Err(format!("audio.control: unknown op {op}"))),
         };
-        let sent = players(|p| p.get(id).map(|(_, tx)| tx.send(message).is_ok())).unwrap_or(false);
+        let sent = players(|p| {
+            p.get(id).map(|player| {
+                if matches!(message, Control::Stop) {
+                    if let Some(feed) = &player.feed {
+                        feed.cancel();
+                    }
+                }
+                player.tx.send(message).is_ok()
+            })
+        })
+        .unwrap_or(false);
         crate::engine::reply(rid, Ok(json!({ "playing": sent })));
     }
 
@@ -307,13 +451,23 @@ mod imp {
         duration: Option<f64>,
     }
 
-    fn open_source(path: &str) -> Result<Source, String> {
-        let file = File::open(path).map_err(|e| format!("{path}: {e}"))?;
-        let stream = MediaSourceStream::new(Box::new(file), Default::default());
+    fn open_source(input: &Input) -> Result<Source, String> {
         let mut hint = Hint::new();
-        if let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) {
-            hint.with_extension(ext);
-        }
+        let source: Box<dyn MediaSource> = match input {
+            Input::File(path) => {
+                if let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) {
+                    hint.with_extension(ext);
+                }
+                Box::new(File::open(path).map_err(|e| format!("{path}: {e}"))?)
+            }
+            Input::Stream { feed, format } => {
+                if let Some(format) = format {
+                    hint.with_extension(format);
+                }
+                Box::new(FeedReader(feed.clone()))
+            }
+        };
+        let stream = MediaSourceStream::new(source, Default::default());
         let probed = symphonia::default::get_probe()
             .format(&hint, stream, &FormatOptions::default(), &MetadataOptions::default())
             .map_err(|e| format!("unsupported audio: {e}"))?;
@@ -436,10 +590,10 @@ mod imp {
         }
     }
 
-    fn run(id: String, token: u64, path: String, volume: f32, device: Option<String>, rid: Option<u64>, rx: Receiver<Control>) {
-        let result = play_until_done(&path, volume, device, rid, &rx);
+    fn run(id: String, token: u64, input: Input, volume: f32, device: Option<String>, rid: Option<u64>, rx: Receiver<Control>) {
+        let result = play_until_done(&input, volume, device, rid, &rx);
         players(|p| {
-            if p.get(&id).is_some_and(|(t, _)| *t == token) {
+            if p.get(&id).is_some_and(|player| player.token == token) {
                 p.remove(&id);
             }
         });
@@ -456,13 +610,13 @@ mod imp {
     }
 
     fn play_until_done(
-        path: &str,
+        input: &Input,
         volume: f32,
         device: Option<String>,
         rid: Option<u64>,
         rx: &Receiver<Control>,
     ) -> Result<Finish, String> {
-        let mut source = match open_source(path) {
+        let mut source = match open_source(input) {
             Ok(source) => source,
             Err(e) => {
                 crate::engine::reply_any_thread(rid, Err(e));
@@ -487,11 +641,32 @@ mod imp {
             Output::Device { name, .. } => Value::from(name.clone()),
             Output::Null { .. } => Value::Null,
         };
+        // It answers only once sound is queued: a source that opens but yields no samples (bad data, a stream
+        // that ends or breaks before its first frame) fails the play, so the caller can still use its own copy.
+        let mut first = VecDeque::new();
+        let mut decoded_all = false;
+        while first.is_empty() && !decoded_all {
+            match source.next() {
+                Ok(Some((samples, channels))) => converter.push(&samples, channels, &mut first),
+                Ok(None) => {
+                    converter.finish(&mut first);
+                    decoded_all = true;
+                }
+                Err(e) => {
+                    crate::engine::reply_any_thread(rid, Err(e));
+                    return Ok(Finish::Stopped);
+                }
+            }
+        }
+        if first.is_empty() {
+            crate::engine::reply_any_thread(rid, Err("no audio in the source".into()));
+            return Ok(Finish::Stopped);
+        }
+        shared.samples.lock().unwrap_or_else(|e| e.into_inner()).extend(first);
         crate::engine::reply_any_thread(
             rid,
             Ok(json!({ "device": device_label, "sampleRate": opened.rate, "channels": opened.channels, "duration": source.duration })),
         );
-        let mut decoded_all = false;
         loop {
             let target = (opened.rate as f32 * opened.channels as f32 * BUFFER_SECONDS) as usize;
             while !decoded_all && shared.samples.lock().unwrap_or_else(|e| e.into_inner()).len() < target {

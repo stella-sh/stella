@@ -45,7 +45,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes for thumbnails built from your own footage and photos. New AI backgrounds come with Stella plans from $20 a month.",
-    related: ["video/extract-frames-from-video", "design/make-twitch-overlays", "design/retouch-portrait-photos"],
+    related: ["design/make-twitch-overlays", "design/retouch-portrait-photos"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -89,7 +89,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
       "Canva and Adobe Express have free poster templates; swap in your text and photo.",
       "Make the event name, date and place readable from across a room.",
     ],
-    related: ["printing-labels/print-poster-on-multiple-pages", "design/make-a-flyer-for-your-business", "printing-labels/make-qr-codes-in-bulk"],
+    related: ["design/make-a-flyer-for-your-business", "design/make-a-lost-pet-poster"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -135,7 +135,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes with free artwork and your own photos. Custom AI drawings come with Stella plans from $20 a month.",
-    related: ["weddings-events/make-place-cards-from-guest-list", "design/make-an-event-poster", "weddings-events/count-wedding-rsvps"],
+    related: ["design/make-an-event-poster", "design/make-a-flyer-for-your-business"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -179,7 +179,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
       "Print shops like Vistaprint and Moo list the size and bleed they need on each product page.",
       "In Canva, download as PDF Print with crop marks and bleed ticked.",
     ],
-    related: ["printing-labels/print-business-cards-at-home", "design/make-a-logo", "design/make-a-lost-pet-poster"],
+    related: ["design/make-a-logo", "design/make-a-lost-pet-poster"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -223,7 +223,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
       "Word and Google Docs have flyer templates; cut tear-off strips along the bottom.",
       "Post it in Facebook lost pet groups, on Nextdoor and on PawBoost too.",
     ],
-    related: ["design/make-a-flyer-for-your-business", "printing-labels/print-poster-on-multiple-pages", "design/make-an-event-poster"],
+    related: ["design/make-a-flyer-for-your-business", "design/make-an-event-poster"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -267,7 +267,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
       "Canva has free menu templates; paste in sections and prices one by one.",
       "For a TV, export at 1920 × 1080 and play it from a USB stick.",
     ],
-    related: ["design/make-a-flyer-for-your-business", "design/make-a-logo", "documents/make-a-cookbook-from-your-recipes"],
+    related: ["design/make-a-flyer-for-your-business", "design/make-a-logo"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -399,7 +399,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes for your own photos and free mockup templates. New AI lifestyle scenes come with Stella plans from $20 a month.",
-    related: ["photos-files/remove-background-from-photos", "photos-files/resize-images-in-bulk", "design/design-a-t-shirt"],
+    related: ["photos-files/resize-images-in-bulk", "design/design-a-t-shirt"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -444,7 +444,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes for light, colour and skin fixes on your own photos. Bigger changes made with Stella's picture models come with Stella plans from $20 a month.",
-    related: ["design/restore-old-photos", "photos-files/convert-raw-to-jpg", "design/make-a-youtube-thumbnail"],
+    related: ["design/restore-old-photos", "design/make-a-youtube-thumbnail"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -489,7 +489,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes for cleaning, colour and sharpening on your computer. Repainting torn or missing parts uses Stella's picture models, on Stella plans from $20 a month.",
-    related: ["photos-files/split-scanned-photos", "design/colorize-black-and-white-photos", "design/retouch-portrait-photos"],
+    related: ["design/colorize-black-and-white-photos", "design/retouch-portrait-photos"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -534,7 +534,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
     ],
     costNote:
       "Yes with a free colouring tool Stella sets up on your computer. Colouring with Stella's own picture models comes with Stella plans from $20 a month.",
-    related: ["design/restore-old-photos", "photos-files/split-scanned-photos", "video/make-slideshow-with-music"],
+    related: ["design/restore-old-photos", "design/product-photos-white-background"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -577,7 +577,7 @@ export const DESIGN_PAGES: ProblemPage[] = [
       "Canva and Adobe Express have free logo makers; pick a template and change the name.",
       "Export SVG for print and a PNG with a transparent background for the web.",
     ],
-    related: ["design/make-a-flyer-for-your-business", "printing-labels/print-business-cards-at-home", "design/design-a-t-shirt"],
+    related: ["design/make-a-flyer-for-your-business", "design/design-a-t-shirt"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

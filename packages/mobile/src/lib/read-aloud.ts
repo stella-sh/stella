@@ -7,6 +7,7 @@ import { Alert } from "react-native";
 import { VOICE_TTS_STREAM_CANCEL_PATH } from "@stella/contracts/backend/voice";
 import type { BackendError } from "@stella/contracts/backend/protocol";
 import { REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
+import { ensureAiConsent, loadAiConsent } from "./ai-consent";
 import { getAuthToken } from "./auth-token";
 import { getBackendClient } from "./backend";
 import { fetchWithinDeadline } from "./cloud-request";
@@ -158,6 +159,8 @@ async function prepareReadAloudStream(
   signal: AbortSignal,
 ): Promise<{ ticket: string; uri: string }> {
   if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+  // A reply's text goes to a speech service: only once the AI data sharing it's covered by is agreed to.
+  if (!(await loadAiConsent())) throw new Error("Read-aloud waits for the AI data sharing agreement.");
   const prepared = await getBackendClient().call("tts.prepare", { text });
   return { ticket: prepared.ticket, uri: `${backendOrigin()}${prepared.playlistPath}` };
 }
@@ -288,6 +291,14 @@ export async function speakReply(
   const signal = beginPlaybackWork();
   const id = messageId ?? null;
   setPlaybackState({ messageId: id, status: "loading" });
+
+  // Asked here when someone taps to listen; an automatic read (quiet) only goes ahead if already agreed.
+  const agreed = await (options.quiet ? loadAiConsent() : ensureAiConsent());
+  if (generation !== playbackGeneration || signal.aborted) return;
+  if (!agreed) {
+    stopReadAloud();
+    return;
+  }
 
   try {
     await tryStreamReply(spoken, id, generation, signal, options);

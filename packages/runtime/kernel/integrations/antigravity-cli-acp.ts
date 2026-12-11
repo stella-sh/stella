@@ -7,7 +7,8 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { JSONRPCMessage } from "@stella/mcp-server";
-import { antigravityModelBase, antigravityModelInUse, antigravityModelName, antigravityModelRemoved, antigravityModelsOf } from "@stella/contracts/engine-model-catalog";
+import { antigravityModelBase, antigravityModelInUse, antigravityModelLevels, antigravityModelName, antigravityModelRemoved, antigravityModelsOf } from "@stella/contracts/engine-model-catalog";
+import { parseReasoningEffortLevel, reasoningEffortRunsAt, type ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import type { ImageContent, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import {
   createClaudeCodeToolMcpHost,
@@ -28,6 +29,7 @@ import {
   claimAntigravityRemovalNotice,
   currentAntigravitySignIn,
   isAntigravityAuthRequired,
+  isAntigravityUsageLimit,
   noteAntigravityModels,
   noteAntigravitySignIn,
   refreshAntigravitySignIn,
@@ -76,6 +78,8 @@ const CLI_RESTARTED =
   "[Stella] The Antigravity CLI process behind this conversation restarted, so a notice after this message may say your subagents and background tasks were stopped due to a server restart. That notice is about the CLI's own internal tasks, which Stella doesn't use. It says nothing about Stella's agents, shells or schedules: agent_status shows what is running.";
 
 export const ANTIGRAVITY_LOGIN_REQUIRED = "ANTIGRAVITY_CLI_LOGIN_REQUIRED";
+/** The Google account's Gemini quota or AI credits ran out (`isAntigravityUsageLimit`); the message is Google's own. */
+export const ANTIGRAVITY_USAGE_LIMIT = "ANTIGRAVITY_CLI_USAGE_LIMIT";
 export const ANTIGRAVITY_SIGN_IN_NEEDED =
   "This computer isn't signed in to Gemini. Sign in with Google in Settings › AI plans.";
 
@@ -196,24 +200,14 @@ type Proc = {
   idle?: () => void;
   networkLost?: { at: number; quietSince: number; cancelCheck: () => void };
   exited: boolean;
+  /** Set once kill has closed its MCP host and, if it was still running, asked it to stop. */
+  closed?: boolean;
   stderr: string;
   context?: { used: number; size: number };
 };
 
-const thinkingTier = (level: ModelThinkingLevel): string => {
-  switch (level) {
-    case "off":
-    case "minimal":
-    case "low":
-      return "low";
-    case "medium":
-      return "medium";
-    case "high":
-      return "high";
-    default:
-      return "xhigh";
-  }
-};
+/** Stella's level for a turn; off and minimal take Antigravity's lowest tier. */
+const thinkingTier = (level: ModelThinkingLevel): ReasoningEffortLevel => parseReasoningEffortLevel(level) ?? "low";
 
 const resolveModel = (available: readonly string[], model: string, level: ModelThinkingLevel): { wire?: string; replaced?: string } => {
   if (!model || model === "default") {
@@ -227,14 +221,15 @@ const resolveModel = (available: readonly string[], model: string, level: ModelT
   return listed ? { wire: antigravityWireModel(available, listed, level), replaced: listed } : {};
 };
 
+/** The id `agy` runs `model` at `level` under: the tier nearest the level, the same one Stella's pickers show. */
 export const antigravityWireModel = (available: readonly string[], model: string, level: ModelThinkingLevel): string | undefined => {
   if (!model || model === "default") return undefined;
   if (available.includes(model)) return model;
-  const order = ["xhigh", "high", "medium", "low"];
-  const wanted = thinkingTier(level);
-  for (const tier of [wanted, ...order.slice(order.indexOf(wanted) + 1), ...order]) {
-    const candidate = `${model}-${tier}`;
-    if (available.includes(candidate)) return candidate;
+  const tiers = antigravityModelLevels(available, model);
+  if (tiers && tiers.length > 0) {
+    const tier = reasoningEffortRunsAt(thinkingTier(level), tiers);
+    const candidate = [`${model}-${tier}`, ...(tier === "low" ? [`${model}-minimal`] : [])].find((id) => available.includes(id));
+    if (candidate) return candidate;
   }
   return available.find((id) => id.startsWith(model));
 };
@@ -287,6 +282,8 @@ const resultText = (update: Record<string, any>): string => {
 
 export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
   const procs = new Map<string, Proc>();
+  /** Processes kill asked to stop that have not exited yet (e.g. a start that timed out). */
+  const stopping = new Set<Proc>();
   /** Conversation copies made for a session key, waiting for its turn's process. */
   const forks = new Map<string, { sessionId: string; home: string }>();
   const profile = createAntigravityProfile(config.home);
@@ -326,17 +323,27 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     }
     networkKept(proc);
     proc.idle?.();
-    proc.mcp.server.close();
-    void rm(proc.mcp.socketPath, { force: true }).catch(() => undefined);
-    void proc.mcp.host.close().catch(() => undefined);
-    if (!proc.exited) {
-      try {
-        proc.child.stdin?.end();
-      } catch {}
-      const child = proc.child;
-      forkTimeoutFiber(2_000, () => {
-        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-      });
+    if (!proc.closed) {
+      proc.closed = true;
+      proc.mcp.server.close();
+      void rm(proc.mcp.socketPath, { force: true }).catch(() => undefined);
+      void proc.mcp.host.close().catch(() => undefined);
+      if (!proc.exited) {
+        // Still running: kept in `stopping` until it really exits, so closeAll can still reach it.
+        stopping.add(proc);
+        try {
+          proc.child.stdin?.end();
+        } catch {}
+        const child = proc.child;
+        const alive = () => child.exitCode === null && child.signalCode === null;
+        forkTimeoutFiber(2_000, () => {
+          if (!alive()) return;
+          child.kill("SIGTERM");
+          forkTimeoutFiber(5_000, () => {
+            if (alive()) child.kill("SIGKILL");
+          });
+        });
+      }
     }
     if (proc.turn) failTurn(proc, new Error(reason));
   };
@@ -637,7 +644,11 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
           if (!waiting) continue;
           pending.delete(message.id);
           if (message.error) {
-            waiting.reject(errorWith(String(message.error.code ?? "ACP_ERROR"), String(message.error.message ?? "Gemini failed.")));
+            waiting.reject(
+              Object.assign(errorWith(String(message.error.code ?? "ACP_ERROR"), String(message.error.message ?? "Gemini failed.")), {
+                ...(message.error.data !== undefined ? { data: message.error.data } : {}),
+              }),
+            );
           } else waiting.resolve(message.result);
         } else if (message.method === "session/update") {
           onUpdate(proc, message.params?.update ?? {});
@@ -652,10 +663,12 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     const closeOnSignOut = () => {
       if (antigravitySignedOutSince(home, startedAt)) kill(proc, "This computer signed out of Gemini.");
     };
+    let startFailed = false;
     const exited = (detail: string) => {
       if (proc.exited) return;
       proc.exited = true;
-      if (!started) antigravityCliKeeper.noteLaunchFailed(launch.executable);
+      stopping.delete(proc);
+      if (!started && !startFailed) antigravityCliKeeper.noteLaunchFailed(launch.executable);
       unwatchFile(signInRecord, closeOnSignOut);
       if (proc.fork) void removeAntigravityFork(proc.fork);
       for (const waiting of pending.values()) waiting.reject(new Error(`Gemini stopped (${detail}).`));
@@ -665,7 +678,16 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     child.on("exit", (code, signal) => exited(signal ?? String(code)));
     child.on("error", (error) => exited(error.message));
     proc.ready = (async () => {
-      const cancelStartTimeout = forkTimeoutFiber(START_TIMEOUT_MS, () => exited("did not start"));
+      // A start that never answers fails the turn, and the child, still running, is stopped (kill) rather than forgotten.
+      const cancelStartTimeout = forkTimeoutFiber(START_TIMEOUT_MS, () => {
+        if (proc.exited) return;
+        startFailed = true;
+        if (!started) antigravityCliKeeper.noteLaunchFailed(launch.executable);
+        const detail = `Gemini stopped (did not start).${proc.stderr.trim() ? ` ${proc.stderr.trim().slice(-500)}` : ""}`;
+        for (const waiting of pending.values()) waiting.reject(new Error(detail));
+        pending.clear();
+        kill(proc, detail);
+      });
       try {
         await rpc.request("initialize", ACP_INITIALIZE);
       } finally {
@@ -801,7 +823,17 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     if (request.signal.aborted) throw new Error("Stopped.");
     if (await antigravityCliProblem(config)) throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
     const launch = await config.launch(request.signal);
+    if (request.signal.aborted) throw new Error("Stopped.");
     const key = request.ref.sessionKey;
+    // Stopped while the process or session was being prepared: the prompt is never sent, and the process idles as usual.
+    const stopIfStopped = (prepared: Proc) => {
+      if (!request.signal.aborted) return;
+      if (procs.get(key) === prepared && !prepared.exited && !prepared.turn) {
+        prepared.idle?.();
+        prepared.idle = forkTimeoutFiber(IDLE_CLOSE_MS, () => kill(prepared, "Idle."));
+      }
+      throw new Error("Stopped.");
+    };
     let proc = procs.get(key);
     if (proc && proc.binary.identity !== launch.identity) {
       kill(proc, "Gemini was updated.");
@@ -837,6 +869,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     proc ??= await spawnProc(request, launch);
     proc.idle?.();
     await proc.ready;
+    stopIfStopped(proc);
     const opening = proc;
     const opened = await ensureSession(opening, request).catch(async (error: unknown) => {
       if (!isAntigravityAuthRequired(error)) throw error;
@@ -845,6 +878,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
     });
     noteAntigravitySignIn(config.home(), true);
+    stopIfStopped(proc);
     const sessionId = proc.sessionId!;
     request.onSessionId(sessionId);
     const { wire, replaced } = resolveModel(proc.models, request.model, request.thinkingLevel);
@@ -859,6 +893,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     if (wire && wire !== proc.currentModel) {
       await proc.rpc.request("session/set_model", { sessionId, modelId: wire });
       proc.currentModel = wire;
+      stopIfStopped(proc);
     }
     const text = opened !== "new" || !request.resumeSessionId ? request.prompt : request.resumeFallbackPrompt;
     // A prompt opening with `/` is one of the CLI's commands, which the note would turn into text.
@@ -930,9 +965,12 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         });
       });
       const usage = result?.usage;
+      const finalStop = result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn";
+      // A refusal or cut-off with no message open still reaches the engine as the turn's last stop reason.
+      if (finalStop !== "end_turn" && !request.signal.aborted) openMessage(turn, live.currentModel);
       closeMessage(
         turn,
-        result?.stopReason === "max_tokens" ? "max_tokens" : result?.stopReason === "refusal" ? "refusal" : "end_turn",
+        finalStop,
         usage
           ? {
               input_tokens: Math.max(0, Number(usage.inputTokens ?? 0) - Number(usage.cachedReadTokens ?? 0)),
@@ -950,6 +988,9 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
         kill(live, "Signed out.");
         await refreshAntigravitySignIn(config.home(), antigravityCliExecutable);
         throw errorWith(ANTIGRAVITY_LOGIN_REQUIRED, ANTIGRAVITY_SIGN_IN_NEEDED);
+      }
+      if (isAntigravityUsageLimit(error)) {
+        throw errorWith(ANTIGRAVITY_USAGE_LIMIT, error instanceof Error ? error.message : String(error));
       }
       throw error;
     } finally {
@@ -1003,6 +1044,9 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     closeAll() {
       for (const key of [...forks.keys()]) dropFork(key);
       for (const proc of [...procs.values()]) kill(proc, "Closed.");
+      for (const proc of [...stopping]) {
+        if (proc.child.exitCode === null && proc.child.signalCode === null) proc.child.kill("SIGTERM");
+      }
     },
     liveSessionId(sessionKey: string): string | undefined {
       const proc = procs.get(sessionKey);

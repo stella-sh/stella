@@ -9,13 +9,20 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  Pressable,
   StyleSheet,
   View,
 } from "react-native";
 import { Text } from "./Text";
+import * as Clipboard from "expo-clipboard";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { describeScheduleTiming } from "@stella/contracts/schedule-format";
+import { describeScheduleTiming, summarizeRunError } from "@stella/contracts/schedule-format";
 import { scheduleTimingText } from "@stella/contracts/schedule-notice";
+import {
+  describeEventSource,
+  describeWebhookVerify,
+  isEventIdle,
+} from "@stella/contracts/schedule-triggers";
 import { useLocale, useT, useTPlural } from "../i18n";
 import {
   scheduleCadence,
@@ -26,7 +33,7 @@ import {
   type MobileScheduleAction,
 } from "../lib/schedules";
 import { parseStoredSchedule } from "../lib/schedule-format";
-import { tapLight } from "../lib/haptics";
+import { notifySuccess, tapLight } from "../lib/haptics";
 import { timeOfDay, upcomingSection } from "../lib/list-sections";
 import { CONTENT_MAX_FONT_SCALE } from "../lib/font-scale";
 import { authClient } from "../lib/auth-client";
@@ -119,6 +126,12 @@ export function SchedulePage() {
   const whenOf = useCallback(
     (schedule: MobileSchedule): string => {
       if (schedule.waitingSinceMs !== undefined) return t("schedule.waiting");
+      if (schedule.on) {
+        const trigger = describeEventSource(schedule.on);
+        return schedule.enabled && !isEventIdle(schedule.nextRunAtMs)
+          ? `${timeOfDay(schedule.nextRunAtMs)} · ${trigger}`
+          : trigger;
+      }
       const stored = schedule.scheduleJson
         ? parseStoredSchedule(schedule.scheduleJson)
         : null;
@@ -139,14 +152,30 @@ export function SchedulePage() {
     [locale, nowMs, t, tPlural],
   );
 
+  // An agent's own follow-ups (a task's timer to retry or check back on its work) sit apart, folded until opened.
+  const [agentsOpen, setAgentsOpen] = useState(false);
   const items = useMemo<ListItem[]>(() => {
-    const active = schedules
+    const own = schedules.filter((schedule) => !schedule.agentFollowUp);
+    const agents = schedules
+      .filter((schedule) => schedule.agentFollowUp)
+      .sort((a, b) => (a.enabled === b.enabled ? a.nextRunAtMs - b.nextRunAtMs : a.enabled ? -1 : 1));
+    const active = own
       .filter((schedule) => schedule.enabled)
       .sort((a, b) => a.nextRunAtMs - b.nextRunAtMs);
-    const paused = schedules.filter((schedule) => !schedule.enabled);
+    const paused = own.filter((schedule) => !schedule.enabled);
     const out: ListItem[] = [];
     let previous: string | null = null;
     for (const schedule of active) {
+      if (!schedule.on || !isEventIdle(schedule.nextRunAtMs)) continue;
+      out.push({
+        kind: "schedule",
+        key: `${schedule.kind}:${schedule.id}`,
+        schedule,
+        when: whenOf(schedule),
+      });
+    }
+    for (const schedule of active) {
+      if (schedule.on && isEventIdle(schedule.nextRunAtMs)) continue;
       const section = upcomingSection(schedule.nextRunAtMs, nowMs, t);
       if (section.key !== previous) {
         out.push({
@@ -180,8 +209,26 @@ export function SchedulePage() {
         });
       }
     }
+    if (agents.length > 0) {
+      out.push({
+        kind: "agents",
+        key: "section:agents",
+        label: `${t("schedule.agentFollowUps")} · ${agents.length}`,
+        first: out.length === 0,
+      });
+      if (agentsOpen) {
+        for (const schedule of agents) {
+          out.push({
+            kind: "schedule",
+            key: `${schedule.kind}:${schedule.id}`,
+            schedule,
+            when: whenOf(schedule),
+          });
+        }
+      }
+    }
     return out;
-  }, [nowMs, schedules, t, whenOf]);
+  }, [agentsOpen, nowMs, schedules, t, whenOf]);
 
   useEffect(() => {
     if (!focus) {
@@ -189,6 +236,10 @@ export function SchedulePage() {
       return;
     }
     if (focusedRef.current === focus) return;
+    if (!agentsOpen && schedules.some((schedule) => schedule.agentFollowUp && schedule.id === focus)) {
+      setAgentsOpen(true);
+      return;
+    }
     const index = items.findIndex(
       (item) => item.kind === "schedule" && item.schedule.id === focus,
     );
@@ -200,7 +251,7 @@ export function SchedulePage() {
     setTimeout(() => {
       void listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.4 });
     }, 50);
-  }, [focus, items, router]);
+  }, [agentsOpen, focus, items, router, schedules]);
 
   useEffect(() => {
     if (!highlightKey) return;
@@ -224,6 +275,7 @@ export function SchedulePage() {
         scheduleCadence(schedule) ||
         t("mobile.activityHub.schedule.customCadence");
       const badge = scheduleRowBadge(schedule, nowMs);
+      const webhook = schedule.on?.source === "webhook" ? schedule.on : null;
       const message = [
         [
           cadence,
@@ -231,11 +283,16 @@ export function SchedulePage() {
             ? t("mobile.activityHub.schedule.paused")
             : schedule.waitingSinceMs !== undefined
               ? t("schedule.waiting")
-              : t("mobile.activityHub.schedule.next", { when: badge.label }),
-        ].join(" · "),
-        schedule.enabled && schedule.lastError
+              : badge.label
+                ? t("mobile.activityHub.schedule.next", { when: badge.label })
+                : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        webhook?.verify ? describeWebhookVerify(webhook.verify) : null,
+        schedule.lastError
           ? t("mobile.activityHub.schedule.lastRunFailed", {
-              error: schedule.lastError,
+              error: summarizeRunError(schedule.lastError),
             })
           : null,
       ]
@@ -251,29 +308,44 @@ export function SchedulePage() {
         : t("mobile.activityHub.schedule.resumeSchedule");
       const editLabel = t("schedule.edit.title");
       const deleteLabel = t("mobile.activityHub.schedule.deleteSchedule");
+      const hookUrl = webhook?.url;
+      const copyLink = hookUrl
+        ? {
+            label: t("contextMenu.copyLink"),
+            run: () =>
+              void Clipboard.setStringAsync(hookUrl).then((ok) => {
+                if (ok) notifySuccess();
+              }),
+          }
+        : null;
       if (Platform.OS === "ios") {
+        const actions = [
+          ...(copyLink ? [copyLink] : []),
+          { label: toggleLabel, run: () => onAction(schedule, toggle) },
+          { label: editLabel, run: () => editSchedule(schedule) },
+          { label: deleteLabel, run: () => onAction(schedule, "remove") },
+        ];
         ActionSheetIOS.showActionSheetWithOptions(
           {
             title: schedule.title,
             message,
-            options: [toggleLabel, editLabel, deleteLabel, t("mobile.common.cancel")],
-            destructiveButtonIndex: 2,
-            cancelButtonIndex: 3,
+            options: [...actions.map((action) => action.label), t("mobile.common.cancel")],
+            destructiveButtonIndex: actions.length - 1,
+            cancelButtonIndex: actions.length,
           },
-          (index) => {
-            if (index === 0) onAction(schedule, toggle);
-            if (index === 1) editSchedule(schedule);
-            if (index === 2) onAction(schedule, "remove");
-          },
+          (index) => actions[index]?.run(),
         );
         return;
       }
+      // An Android alert holds three buttons: a webhook's link takes the place of Edit, which only opens a chat.
       Alert.alert(
         schedule.title,
         message,
         [
           { text: toggleLabel, onPress: () => onAction(schedule, toggle) },
-          { text: editLabel, onPress: () => editSchedule(schedule) },
+          copyLink
+            ? { text: copyLink.label, onPress: copyLink.run }
+            : { text: editLabel, onPress: () => editSchedule(schedule) },
           {
             text: deleteLabel,
             style: "destructive",
@@ -333,12 +405,29 @@ export function SchedulePage() {
             >
               {item.label}
             </Text>
+          ) : item.kind === "agents" ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: agentsOpen }}
+              onPress={() => {
+                tapLight();
+                setAgentsOpen((open) => !open);
+              }}
+            >
+              <Text
+                style={[rowStyles.section, item.first && rowStyles.sectionFirst]}
+                numberOfLines={1}
+                maxFontSizeMultiplier={CONTENT_MAX_FONT_SCALE}
+              >
+                {`${item.label}  ${agentsOpen ? "−" : "+"}`}
+              </Text>
+            </Pressable>
           ) : (
             <ScheduleRow
               schedule={item.schedule}
               when={item.when}
               failed={
-                item.schedule.enabled && item.schedule.lastError
+                item.schedule.lastError
                   ? t("mobile.activityHub.task.failed")
                   : null
               }
@@ -349,7 +438,7 @@ export function SchedulePage() {
             />
           )
         }
-        extraData={`${busyKey ?? ""}|${highlightKey ?? ""}`}
+        extraData={`${busyKey ?? ""}|${highlightKey ?? ""}|${agentsOpen ? 1 : 0}`}
         showsVerticalScrollIndicator={false}
         estimatedItemSize={64}
         recycleItems
@@ -364,6 +453,7 @@ const EMPTY: MobileSchedule[] = [];
 
 type ListItem =
   | { kind: "section"; key: string; label: string; first: boolean }
+  | { kind: "agents"; key: string; label: string; first: boolean }
   | {
       kind: "schedule";
       key: string;

@@ -12,6 +12,7 @@ import { mayBePublicHost } from "@stella/views/network";
 import { fetch as expoFetch } from "expo/fetch";
 import { ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
 import { env } from "../config/env";
+import { ensureAiConsent } from "../lib/ai-consent";
 import { getAuthToken } from "../lib/auth-token";
 import { getBackendClient } from "../lib/backend";
 import { sendToChat } from "../lib/chat-send-queue";
@@ -88,6 +89,7 @@ export const viewCapabilities: ViewCapabilities = {
   },
   ...phoneFileCapabilities(),
   ask: async (args, context) => {
+    if (!(await ensureAiConsent())) throw new Error("The person hasn't agreed to share data with AI services");
     const plan = viewAskPlan(args);
     return await runViewAsk(
       plan,

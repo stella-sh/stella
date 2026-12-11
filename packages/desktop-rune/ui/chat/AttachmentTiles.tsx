@@ -1,6 +1,6 @@
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useId, useState, type ReactNode } from "react";
 import { useT } from "@/shared/i18n";
-import { derive, fontSize, mixOklch, useTokens, type Tokens } from "../theme";
+import { derive, fontSize, mixOklch, useTokens, type Tokens, radius } from "../theme";
 import { ChipShell } from "./ComposerContextChips";
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { previewCard } from "./surfaces";
@@ -32,7 +32,7 @@ const fitCount = (widths: readonly number[], available: number): number => {
   return widths.length;
 };
 
-function OverflowTile({ items }: { items: AttachmentTileItem[] }) {
+const OverflowTile = memo(function OverflowTile({ items }: { items: AttachmentTileItem[] }) {
   const t = useT();
   const tokens = useTokens();
   const look = tileLook(tokens);
@@ -51,7 +51,7 @@ function OverflowTile({ items }: { items: AttachmentTileItem[] }) {
         w={TILE_SIZE}
         h={TILE_SIZE}
         center
-        radius={12}
+        radius={radius.xl}
         border={open ? look.hoverBorder : look.border}
         fill={open ? look.hoverFill : look.fill}
         hoverBorder={look.hoverBorder}
@@ -70,7 +70,7 @@ function OverflowTile({ items }: { items: AttachmentTileItem[] }) {
         interactive
         onHover={hover.onHover}
         pad={8 + 1}
-        radius={14}
+        radius={radius["2xl"]}
         modal={pinned ? { clickOutside: true } : undefined}
         onDismiss={() => setPinned(false)}
         {...previewCard(tokens)}
@@ -83,20 +83,21 @@ function OverflowTile({ items }: { items: AttachmentTileItem[] }) {
       </ChipPreview>
     </>
   );
-}
+});
 
 type AttachmentTileRowProps = { items: AttachmentTileItem[]; align: "start" | "end"; maxW?: `${number}%` };
 
 /** desktop-ui's `AttachmentTileRow`: tiles in one line; what doesn't fit folds into a +N tile with a hover card. */
-export function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps) {
+export const AttachmentTileRow = memo(function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps) {
   const [rowW, setRowW] = useState(0);
   const [widths, setWidths] = useState<Record<string, number>>({});
+  const onRowSize = useCallback((r: { w: number }) => setRowW(Math.round(r.w)), []);
   if (items.length === 0) return null;
   const measured = items.map((item) => widths[item.key] ?? TILE_SIZE);
   const shownCount = rowW > 0 ? fitCount(measured, rowW) : items.length;
   const hidden = items.slice(shownCount);
   return (
-    <row w="full" maxW={maxW} selfAlign={align === "end" ? "end" : "start"} justify={align} align="end" gap={TILE_GAP} pt={4} minW={0} onSize={(r) => setRowW(Math.round(r.w))}>
+    <row w="full" maxW={maxW} selfAlign={align === "end" ? "end" : "start"} justify={align} align="end" gap={TILE_GAP} pt={4} minW={0} onSize={onRowSize}>
       {items.map((item, index) => {
         const offFlow = index >= shownCount;
         return (
@@ -106,7 +107,10 @@ export function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps
             absolute={offFlow ? { left: 0, top: 0 } : undefined}
             hidden={offFlow}
             inert={offFlow}
-            onSize={(r) => setWidths((prev) => (prev[item.key] === Math.round(r.w) ? prev : { ...prev, [item.key]: Math.round(r.w) }))}
+            onSize={(r) => {
+              const rounded = Math.round(r.w);
+              setWidths((prev) => ((prev[item.key] ?? TILE_SIZE) === rounded ? prev : { ...prev, [item.key]: rounded }));
+            }}
           >
             {item.node}
           </box>
@@ -115,7 +119,7 @@ export function AttachmentTileRow({ items, align, maxW }: AttachmentTileRowProps
       {hidden.length > 0 ? <OverflowTile items={hidden} /> : null}
     </row>
   );
-}
+});
 
 const firstLines = (text: string): string =>
   text
@@ -126,7 +130,7 @@ const firstLines = (text: string): string =>
     .join("\n")
     .slice(0, 160);
 
-export function PastedTextTile({ text, preview, label, removeLabel, onRemove }: { text: string; preview: string; label: string; removeLabel?: string; onRemove?: () => void }) {
+export const PastedTextTile = memo(function PastedTextTile({ text, preview, label, removeLabel, onRemove }: { text: string; preview: string; label: string; removeLabel?: string; onRemove?: () => void }) {
   const tokens = useTokens();
   const look = tileLook(tokens);
   const id = useId();
@@ -143,8 +147,8 @@ export function PastedTextTile({ text, preview, label, removeLabel, onRemove }: 
         h={TILE_SIZE}
         pt={6 + 1}
         px={7 + 1}
-        radius={12}
-        clip={12}
+        radius={radius.xl}
+        clip={radius.xl}
         border={look.border}
         fill={look.fill}
         hoverBorder={look.hoverBorder}
@@ -152,12 +156,12 @@ export function PastedTextTile({ text, preview, label, removeLabel, onRemove }: 
         onHover={hover.onHover}
         onFocus={hover.onFocus}
       >
-        <text size={9} lineHeight={11.7} color={tokens.c.textWeak} maxLines={4} truncate="end">
+        <text size={fontSize["2xs"]} lineHeight={11.7} color={tokens.c.textWeak} maxLines={4} truncate="end">
           {firstLines(text) || label}
         </text>
       </col>
       {preview ? (
-        <ChipPreview anchor={`pasted:${id}`} open={hover.open} interactive onHover={hover.onHover} w={460} maxW="100%" maxH={220} py={12 + 1} px={14 + 1} radius={12} clip={12} {...previewCard(tokens)}>
+        <ChipPreview anchor={`pasted:${id}`} open={hover.open} interactive onHover={hover.onHover} w={460} maxW="100%" maxH={220} py={12 + 1} px={14 + 1} radius={radius.xl} clip={radius.xl} {...previewCard(tokens)}>
           <col scrollY grow={1} shrink minW={0} minH={0}>
             <text size={fontSize.sm} lineHeight={18} tracking={fontSize.sm * 0.01} color={tokens.c.textStrong} selectable>
               {preview}
@@ -167,5 +171,4 @@ export function PastedTextTile({ text, preview, label, removeLabel, onRemove }: 
       ) : null}
     </ChipShell>
   );
-}
-
+});

@@ -7,6 +7,7 @@ export function detectLineEnding(content: string): "\r\n" | "\n" {
 }
 
 export function normalizeToLF(text: string): string {
+  if (text.indexOf("\r") === -1) return text;
   return text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
 }
 
@@ -14,7 +15,6 @@ export function restoreLineEndings(text: string, ending: "\r\n" | "\n"): string 
   return ending === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
 }
 
-const FUZZY_ASCII_LINE = /^[\x00-\x7f]*$/;
 const FUZZY_CLUSTER = /\P{M}\p{M}*|\p{M}+/gu;
 
 const normalizeFuzzyCluster = (cluster: string): string =>
@@ -31,28 +31,91 @@ interface FuzzyNormalized {
   endMap: Int32Array;
 }
 
+const isAsciiWhitespace = (code: number): boolean =>
+  code === 32 || (code >= 9 && code <= 13);
+
 function normalizeForFuzzyMatchWithMap(text: string): FuzzyNormalized {
+  const len = text.length;
+  let capacity = len + 16;
+  let startMap = new Int32Array(capacity);
+  let endMap = new Int32Array(capacity);
+  let outLen = 0;
+
+  const ensureCapacity = (needed: number) => {
+    if (needed <= capacity) return;
+    while (capacity < needed) capacity *= 2;
+    const nextStart = new Int32Array(capacity);
+    const nextEnd = new Int32Array(capacity);
+    nextStart.set(startMap.subarray(0, outLen));
+    nextEnd.set(endMap.subarray(0, outLen));
+    startMap = nextStart;
+    endMap = nextEnd;
+  };
+
   const parts: string[] = [];
-  const starts: number[] = [];
-  const ends: number[] = [];
   let lineOffset = 0;
+  let lineIndex = 0;
   let previousStrippedFrom = 0;
-  const lines = text.split("\n");
-  lines.forEach((line, lineIndex) => {
-    if (lineIndex > 0) {
-      parts.push("\n");
-      starts.push(lineOffset - 1);
-      ends.push(previousStrippedFrom);
+  let cleanSpanStart = -1;
+
+  const flushCleanSpan = (end: number) => {
+    if (cleanSpanStart !== -1) {
+      if (end > cleanSpanStart) parts.push(text.slice(cleanSpanStart, end));
+      cleanSpanStart = -1;
     }
-    let lineText: string;
-    const lineMap: number[] = [];
-    if (FUZZY_ASCII_LINE.test(line)) {
-      lineText = line;
-      for (let index = 0; index < line.length; index++) {
-        lineMap.push(lineOffset + index);
+  };
+
+  for (;;) {
+    const nl = text.indexOf("\n", lineOffset);
+    const lineEnd = nl === -1 ? len : nl;
+    const lineLen = lineEnd - lineOffset;
+
+    if (lineIndex > 0) {
+      ensureCapacity(outLen + 1);
+      startMap[outLen] = lineOffset - 1;
+      endMap[outLen] = previousStrippedFrom;
+      outLen += 1;
+      if (cleanSpanStart === -1) {
+        parts.push("\n");
+      }
+    }
+
+    let isAscii = true;
+    for (let i = lineOffset; i < lineEnd; i++) {
+      if (text.charCodeAt(i) > 0x7f) {
+        isAscii = false;
+        break;
+      }
+    }
+
+    if (isAscii) {
+      let keptEnd = lineEnd;
+      while (keptEnd > lineOffset && isAsciiWhitespace(text.charCodeAt(keptEnd - 1))) {
+        keptEnd -= 1;
+      }
+      const kept = keptEnd - lineOffset;
+      previousStrippedFrom = keptEnd;
+      ensureCapacity(outLen + kept);
+      for (let i = 0; i < kept; i++) {
+        const orig = lineOffset + i;
+        startMap[outLen] = orig;
+        endMap[outLen] = orig;
+        outLen += 1;
+      }
+      if (kept === lineLen) {
+        if (cleanSpanStart === -1) cleanSpanStart = lineOffset;
+      } else {
+        flushCleanSpan(lineOffset);
+        if (kept > 0) parts.push(text.slice(lineOffset, keptEnd));
       }
     } else {
+      flushCleanSpan(lineIndex > 0 ? lineOffset : 0);
+      if (lineIndex > 0 && parts.length > 0 && parts[parts.length - 1] !== "\n") {
+        // The cleanSpan ended before this line's leading newline already included in slice above
+      }
+      const line = text.slice(lineOffset, lineEnd);
       const pieces: string[] = [];
+      const lineMap: number[] = [];
       for (const match of line.matchAll(FUZZY_CLUSTER)) {
         const normalized = normalizeFuzzyCluster(match[0]);
         pieces.push(normalized);
@@ -60,25 +123,36 @@ function normalizeForFuzzyMatchWithMap(text: string): FuzzyNormalized {
           lineMap.push(index === 0 ? lineOffset + (match.index ?? 0) : -1);
         }
       }
-      lineText = pieces.join("");
+      const lineText = pieces.join("");
+      let kept = lineText.trimEnd().length;
+      while (kept < lineText.length && lineMap[kept] === -1) kept++;
+      previousStrippedFrom =
+        kept < lineText.length ? lineMap[kept]! : lineEnd;
+      if (kept > 0) parts.push(lineText.slice(0, kept));
+      ensureCapacity(outLen + kept);
+      for (let index = 0; index < kept; index++) {
+        const mapped = lineMap[index]!;
+        startMap[outLen] = mapped;
+        endMap[outLen] = mapped;
+        outLen += 1;
+      }
     }
-    let kept = lineText.trimEnd().length;
-    while (kept < lineText.length && lineMap[kept] === -1) kept++;
-    previousStrippedFrom =
-      kept < lineText.length ? lineMap[kept]! : lineOffset + line.length;
-    parts.push(lineText.slice(0, kept));
-    for (let index = 0; index < kept; index++) {
-      starts.push(lineMap[index]!);
-      ends.push(lineMap[index]!);
-    }
-    lineOffset += line.length + 1;
-  });
-  starts.push(text.length);
-  ends.push(previousStrippedFrom);
+
+    if (nl === -1) break;
+    lineOffset = nl + 1;
+    lineIndex += 1;
+  }
+
+  flushCleanSpan(len);
+  ensureCapacity(outLen + 1);
+  startMap[outLen] = len;
+  endMap[outLen] = previousStrippedFrom;
+  outLen += 1;
+
   return {
-    text: parts.join(""),
-    startMap: Int32Array.from(starts),
-    endMap: Int32Array.from(ends),
+    text: parts.length === 1 ? parts[0]! : parts.join(""),
+    startMap: startMap.subarray(0, outLen),
+    endMap: endMap.subarray(0, outLen),
   };
 }
 

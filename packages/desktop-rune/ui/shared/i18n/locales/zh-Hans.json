@@ -1,0 +1,4276 @@
+{
+  "app": {
+    "apps": {
+      "loading": "正在加载应用…",
+      "emptyTitle": "还没有应用",
+      "emptyBody": "让 Stella 为你做一个应用。它会在这里和你的所有设备上打开。",
+      "exampleHabits": "做一个习惯追踪器",
+      "exampleHabitsPrompt": "帮我做一个记录每日习惯的应用。",
+      "exampleIdeas": "给我推荐一些应用",
+      "exampleIdeasPrompt": "你能做哪些对我日常生活有帮助的应用？",
+      "signedOutTitle": "Stella 为你做的应用",
+      "signedOutBody": "登录后，让 Stella 为你做一个应用。它会在这里和你的所有设备上打开。",
+      "loadErrorTitle": "无法加载你的应用",
+      "loadErrorBody": "Stella 目前无法连接到服务器。请检查网络连接后重试。",
+      "refreshError": "无法刷新你的应用。",
+      "retry": "重试",
+      "viewsHeading": "视图",
+      "cloudAppsHeading": "云应用",
+      "removeView": "从应用中移除",
+      "viewOpenFailed": "无法打开此视图。",
+      "viewRemoveFailed": "无法移除此视图。",
+      "tabApps": "应用",
+      "addToApps": "添加到应用",
+      "hideView": "隐藏",
+      "addedToApps": "已添加到应用",
+      "movedToViews": "已移到视图",
+      "moveFailed": "无法移动此视图。",
+      "viewsEmptyTitle": "还没有视图",
+      "viewsEmptyBody": "Stella 制作的报告、对比和其他视图都保存在这里。",
+      "emptyBodyWithViews": "让 Stella 为你做一个应用，或把你的某个视图添加到应用。",
+      "builtIn": {
+        "heading": "内置",
+        "email": "邮件",
+        "music": "音乐",
+        "meetings": "会议"
+      }
+    },
+    "chat": {
+      "activityPill": {
+        "idle": "活动",
+        "longCall": "在同一步骤上已 {minutes} 分钟",
+        "openActivity": "{label} — 打开活动",
+        "statusCanceled": "已停止",
+        "statusDone": "已完成",
+        "statusError": "无法完成",
+        "statusRunning": "任务进行中",
+        "statusWaiting": "等待中",
+        "tasksInProgress": {
+          "other": "{count} 个任务进行中"
+        },
+        "tasksPaused": {
+          "other": "{count} 个任务已暂停"
+        }
+      },
+      "addMenu": {
+        "add": "添加",
+        "attachFiles": "附加文件…",
+        "capture": "截图",
+        "showStella": "录制屏幕"
+      },
+      "agentCompletion": {
+        "openNamedThread": "打开任务：{title}",
+        "openThread": "打开任务",
+        "showLess": "收起",
+        "showMore": {
+          "other": "+{count} 更多"
+        }
+      },
+      "agentModelIcon": {
+        "unavailable": "模型详情不可用"
+      },
+      "backgroundWork": {
+        "agentThread": "任务",
+        "followUp": "后续",
+        "openNamedThread": "打开任务：{title}",
+        "openThread": "打开任务",
+        "taskCount": {
+          "other": "{count} 个任务"
+        },
+        "title": "后台工作"
+      },
+      "column": {
+        "scrollToBottom": "滚动到底部"
+      },
+      "composer": {
+        "add": "添加",
+        "dictationError": "听写：{error}",
+        "stop": "停止",
+        "send": "发送",
+        "dictate": "开始听写",
+        "transcribing": "正在转写…",
+        "voiceStart": "开始语音对话",
+        "voiceStop": "结束语音对话",
+        "placeholder": {
+          "capturing": "正在截取屏幕…",
+          "recording": "询问这段录制…",
+          "screenshot": "询问这张截图…",
+          "file": "询问这个文件…",
+          "pastedText": "询问粘贴的文字…",
+          "selectedArea": "询问所选区域…",
+          "open": "询问打开的内容…",
+          "activity": "询问这项活动…",
+          "window": "询问这个窗口…",
+          "selection": "询问所选内容…",
+          "default": "做任何事",
+          "email": "问问这件事，或告诉 Stella 该做什么…"
+        }
+      },
+      "connectorConnect": {
+        "cancel": "取消",
+        "connect": "连接",
+        "connectedApp": "已连接。Stella 正在继续处理你的请求。",
+        "connectedExtension": "已检测到扩展。Stella 正在继续处理你的请求。",
+        "connectingApp": "请在浏览器中完成 {name} 的登录。批准后 Stella 会继续。",
+        "connectingExtension": "请在刚打开的 Chrome 应用商店标签页中添加该扩展。安装完成后 Stella 会自动继续。",
+        "errorBody": "无法连接 {name}。",
+        "install": "安装",
+        "notNow": "暂不",
+        "titleConnected": "{name} 已连接",
+        "titleError": "无法连接 {name}",
+        "titleOffer": "连接 {name}？",
+        "titleOfferExtension": "连接{name}？",
+        "titleWaiting": "正在等待 {name}"
+      },
+      "contextChips": {
+        "activityFallback": "活动",
+        "fileClickToOpen": "{name} — 点击以打开",
+        "pastedTextLabel": "粘贴的文本 · {stats}",
+        "pastedTextTitle": "粘贴的文本 — {stats}",
+        "removeActivity": "移除活动上下文",
+        "removeFile": "移除 {name}",
+        "removePastedText": "移除粘贴的文本",
+        "removeScreenshot": "移除截图 {index}",
+        "removeSelectedArea": "移除所选区域：{label}",
+        "removeSelectedText": "移除所选文本",
+        "removeWindow": "移除 {app} 窗口上下文",
+        "screenshotAlt": "截图 {index}",
+        "screenshotEnlargeTitle": "点击以放大截图",
+        "selectedAreaFallback": "所选区域",
+        "windowCapturing": "{label} — 正在截取窗口…",
+        "windowClickToEnlarge": "{label} — 点击以放大",
+        "windowPreviewAlt": "窗口内容预览",
+        "windowScreenshotAlt": "{label} 窗口截图",
+        "showCapture": {
+          "title": "屏幕录制 · {duration}",
+          "preparing": "正在准备…",
+          "failed": "无法准备此录制",
+          "saveVideo": "将视频保存到 Drive",
+          "remove": "移除录制",
+          "alt": "屏幕录制中的片段"
+        }
+      },
+      "contextRow": {
+        "addActiveWindow": "将 {detail}（当前窗口）添加为上下文",
+        "addContext": "将 {detail} 添加为上下文"
+      },
+      "dropOverlay": {
+        "label": "将文件拖放到此处"
+      },
+      "inlineView": {
+        "failed": "无法显示此小组件。",
+        "unfinished": "此小组件未完成。",
+        "unavailable": "此处无法使用小组件。",
+        "untitled": "小组件"
+      },
+      "endResource": {
+        "fileChangeCount": {
+          "other": "{count} 处文件更改"
+        }
+      },
+      "fileCategory": {
+        "archive": "压缩包",
+        "audio": "音频",
+        "code": "代码文件",
+        "document": "文档",
+        "file": "文件",
+        "pdf": "PDF",
+        "spreadsheet": "电子表格",
+        "video": "视频"
+      },
+      "fileLink": {
+        "cloudWorkspaceOnly": "此文件位于 Stella 的云工作区，而不在这台电脑上。请让 Stella 将它放入你的云端硬盘。",
+        "openFailed": "无法打开 {filePath}"
+      },
+      "filePreview": {
+        "copy": "复制",
+        "save": "保存"
+      },
+      "focus": {
+        "agentFallback": "Task",
+        "ariaLabel": "Focus: {title}",
+        "close": "Close focus",
+        "closeHint": "Back to the whole conversation (Esc)",
+        "error": "Couldn't load this thread.",
+        "kickerAgent": "Task",
+        "kickerMessage": "Message",
+        "messageFallback": "Message",
+        "errorTitle": "无法加载此对话",
+        "errorBody": "请关闭后稍等片刻再打开。"
+      },
+      "generatedImage": {
+        "generating": "正在生成...",
+        "generatingImage": "正在生成图像...",
+        "generationFailed": "图像生成失败",
+        "hostRequired": "图像预览需要 Electron 宿主运行时。",
+        "image": "图像",
+        "loadFailed": "无法加载图像",
+        "stripLabel": "生成的图像"
+      },
+      "mapCard": {
+        "appleMapsLabel": "在 Apple 地图中打开",
+        "appleMapsTitle": "在 Apple 地图中打开以获取逐向导航",
+        "frameTitle": "地图：{title}",
+        "modeCycling": "骑行",
+        "modeDriving": "驾车",
+        "modeTransit": "公共交通",
+        "modeWalking": "步行",
+        "placesCount": {
+          "other": "{count} 个地点"
+        },
+        "previewFailed": "无法加载地图预览。"
+      },
+      "messageActions": {
+        "copied": "已复制",
+        "copy": "复制",
+        "more": "更多操作",
+        "quote": "Quote",
+        "readAloud": "朗读",
+        "reply": "回复",
+        "selectText": "Select text",
+        "share": "Share",
+        "stopReading": "停止朗读"
+      },
+      "messageRow": {
+        "attachmentAlt": "附件",
+        "attachmentFallback": "附件 {index}",
+        "channelKind": {
+          "deleted": "已删除",
+          "edited": "已编辑",
+          "message": "消息",
+          "reaction": "回应",
+          "system": "系统"
+        },
+        "clickToEnlarge": "点击以放大 {label}",
+        "pastedTextLabel": "粘贴的文本",
+        "pastedTextTitle": "粘贴的文本 — {stats}",
+        "quotedTextLabel": "Quoted text",
+        "reactionsSummary": "回应 {reactions}",
+        "showMoreChips": "再显示 {count} 个",
+        "stellaReaction": "Stella 回应了 {emoji}",
+        "windowPreviewAlt": "窗口内容预览"
+      },
+      "miniModelPicker": {
+        "loading": "加载中…",
+        "modelUpdateFailed": "更新模型设置失败。",
+        "modelsLabel": "最近使用的模型",
+        "moreModels": "更多模型…",
+        "popoverLabel": "模型选项",
+        "reasoningEffortLabel": "推理强度",
+        "reasoningUpdateFailed": "更新推理强度失败。",
+        "triggerLabel": "模型：{model}",
+        "unavailable": "不可用",
+        "updateFailedTitle": "无法更新模型设置",
+        "planSuffix": "plan"
+      },
+      "modelMention": {
+        "enginesLabel": "引擎",
+        "noMatch": "没有匹配的引擎"
+      },
+      "officePreview": {
+        "frameTitle": "Office 预览：{title}",
+        "preparingBody": "Stella 正在为此文档准备实时预览。",
+        "sessionError": "预览会话报告了一个错误。",
+        "statusError": "预览错误",
+        "statusPreparing": "正在准备预览",
+        "statusReady": "实时预览",
+        "statusStopped": "预览已停止",
+        "updatedAt": "已更新 {time}"
+      },
+      "openWith": {
+        "loading": "加载中…",
+        "otherWaysLabel": "用其他方式打开",
+        "otherWaysTitle": "用其他方式打开…"
+      },
+      "pdfViewer": {
+        "hostRequired": "PDF 查看器需要 Electron 宿主运行时。",
+        "loadFailed": "加载 PDF 失败。",
+        "loading": "正在加载 PDF…"
+      },
+      "replyPeek": {
+        "dismiss": "关闭预览",
+        "jumpToLatest": "跳到最新回复"
+      },
+      "replyPreview": {
+        "emptyMessage": "(empty message)",
+        "more": "+{count} more",
+        "openMessage": "Show this message and its replies",
+        "openTask": "Show this task and its updates",
+        "replyingToStella": "Replying to Stella",
+        "replyingToYou": "Replying to you",
+        "statusDone": "Done",
+        "statusFailed": "Failed",
+        "statusStopped": "Stopped",
+        "statusRunning": "Working"
+      },
+      "screenshotPreview": {
+        "alt": "截图预览 {index}"
+      },
+      "timeline": {
+        "empty": "开始对话",
+        "loadingConversation": "正在加载对话"
+      },
+      "userMessage": {
+        "showLess": "收起",
+        "showMore": "展开"
+      },
+      "voiceSession": {
+        "label": "与 Stella 通话"
+      },
+      "attach": {
+        "failedTitle": "无法附加文件",
+        "failedDescription": "无法附加 {names}。请将其保存到这台电脑上的文件夹后重试。"
+      },
+      "attachmentStrip": {
+        "showMore": "再显示 {count} 个",
+        "showLess": "收起",
+        "showAll": "显示全部 {count} 个"
+      },
+      "emotes": {
+        "report": "举报表情包",
+        "reportFailed": "无法举报该表情包。",
+        "reported": "已举报 {name}"
+      },
+      "starters": {
+        "label": "试试这些",
+        "downloads": {
+          "label": "整理下载文件夹",
+          "prompt": "整理一下我的“下载”文件夹：把所有东西分门别类放进整齐的文件夹，然后告诉我你移动了哪些。"
+        },
+        "computer": {
+          "label": "是什么让电脑变慢？",
+          "prompt": "是什么让我的电脑变慢？看看现在是什么在占用我的内存、处理器和磁盘空间，告诉我哪些可以关掉或清理。"
+        },
+        "look": {
+          "label": "换个 Stella 外观"
+        }
+      }
+    },
+    "media": {
+      "capability": {
+        "audioGeneration": {
+          "description": "从文本生成语音、对白、音效或环境音",
+          "name": "音频生成"
+        },
+        "icon": {
+          "description": "根据提示词生成图标、标志和缩略图",
+          "name": "图标生成器"
+        },
+        "imageEdit": {
+          "description": "用文本指令编辑已有图像",
+          "name": "图像编辑"
+        },
+        "imageToVideo": {
+          "description": "把静态图像动画化为短视频",
+          "name": "图生视频"
+        },
+        "referenceToVideo": {
+          "description": "根据图片、视频和音频参考素材生成视频",
+          "name": "参考素材转视频"
+        },
+        "speechToText": {
+          "description": "把语音音频转写为文本",
+          "name": "语音转文本"
+        },
+        "textTo3d": {
+          "description": "根据文本提示词生成 3D 模型",
+          "name": "文生 3D"
+        },
+        "textToImage": {
+          "description": "根据文本提示词生成图像",
+          "name": "文生图"
+        },
+        "textToMusic": {
+          "description": "根据提示词生成一小段音乐",
+          "name": "文生音乐"
+        },
+        "textToVideo": {
+          "description": "根据文本提示词生成短视频",
+          "name": "文生视频"
+        },
+        "videoExtend": {
+          "description": "延续或扩展一段视频",
+          "name": "视频延展"
+        },
+        "videoToVideo": {
+          "description": "用文本指令转换视频",
+          "name": "视频转视频"
+        }
+      },
+      "imageFailure": {
+        "blocked": "图像请求被拦截",
+        "canceled": "图像生成已取消",
+        "generic": "图像生成失败",
+        "interrupted": "图像生成被中断",
+        "invalidRequest": "图像请求无效",
+        "notConfigured": "图像服务尚未配置",
+        "resultUnreadable": "无法读取图像结果",
+        "serviceBusy": "图像服务繁忙",
+        "temporaryError": "图像服务遇到临时错误",
+        "tookTooLong": "图像生成耗时过长",
+        "tookTooLongToStart": "图像生成启动耗时过长"
+      },
+      "studio": {
+        "animate": "动画化",
+        "aspectRatio": "宽高比",
+        "category3d": "3D",
+        "categoryAudio": "音频",
+        "categoryImage": "图像",
+        "categoryMusic": "音乐",
+        "categoryVideo": "视频",
+        "chooseDifferentFile": "选择其他文件",
+        "chooseFile": "选择文件，或拖放到任意位置",
+        "copy": "复制",
+        "dropFile": "拖放文件",
+        "edit": "编辑",
+        "emptyDescription": "选择一项能力并生成 — 或把文件拖放到任意位置开始。",
+        "emptyTitle": "你的作品",
+        "extendVideo": "延展视频",
+        "fileReadFailed": "读取文件失败",
+        "generate": "生成",
+        "generatedAlt": "生成结果 {index}",
+        "generating": "正在生成…",
+        "generationFailed": "生成失败",
+        "lead": "创作图像、音频、音乐、视频和 3D。",
+        "openOutputsFolder": "打开输出文件夹",
+        "prompt": "提示词",
+        "promptPlaceholder": "描述你想要的内容…",
+        "quality": "质量",
+        "qualityHigh": "高",
+        "qualityLow": "低",
+        "qualityMedium": "中",
+        "queued": "正在队列中等待…",
+        "sourceAudio": "音频文件",
+        "sourceFile": "源文件",
+        "sourceImage": "源图像",
+        "sourceVideo": "源视频",
+        "submitting": "正在提交…",
+        "title": "媒体",
+        "transformVideo": "转换视频"
+      }
+    },
+    "usage": {
+      "calls": {
+        "columns": {
+          "cache": "缓存 读 / 写",
+          "cost": "费用",
+          "execution": "执行",
+          "input": "输入",
+          "output": "输出",
+          "providerModel": "提供商 / 模型",
+          "reasoning": "推理",
+          "stop": "停止",
+          "time": "时间"
+        },
+        "costBreakdown": "输入 {input} · 缓存读取 {cacheRead} · 缓存写入 {cacheWrite} · 输出 {output}",
+        "description": "若提供商将推理计入输出，则输出中包含推理；单独报告时也会分开显示。",
+        "title": "提供商调用",
+        "truncatedNote": "仅显示最近 500 次匹配的调用；摘要总计包含全部 {count} 次已加载的调用。"
+      },
+      "desktopOnly": "本地用量可在 Stella 桌面应用中查看。",
+      "emptyBody": "原生调用会在其提供商返回最终用量数据后显示在这里。",
+      "emptyTitle": "没有符合这些筛选条件的模型调用。",
+      "filters": {
+        "agentType": "智能体类型",
+        "allAgentTypes": "所有智能体类型",
+        "allConversations": "所有对话",
+        "allModels": "所有模型",
+        "allThreads": "所有线程",
+        "conversation": "对话",
+        "label": "用量筛选",
+        "model": "模型",
+        "range": {
+          "24h": "最近 24 小时",
+          "30d": "最近 30 天",
+          "7d": "最近 7 天",
+          "all": "全部时间"
+        },
+        "thread": "线程",
+        "timeRange": "时间范围"
+      },
+      "intro": "保存在此设备上的提供商调用。费用为本地估算；以后端账单为准。",
+      "loadError": "无法加载本地用量",
+      "loading": "正在加载本地用量…",
+      "refresh": "刷新",
+      "refreshLabel": "刷新用量",
+      "selectedThread": "所选线程",
+      "summary": {
+        "cacheDetail": "读取 {read} · 写入 {written}",
+        "cacheRead": "缓存读取",
+        "estimatedCost": "估算费用",
+        "label": "用量摘要",
+        "output": "输出",
+        "providerCalls": "{count} 次提供商调用",
+        "reasoningTokens": "{value} 推理 token",
+        "totalTokens": "总 token 数",
+        "uncachedInput": "{value} 未缓存输入"
+      },
+      "threads": {
+        "columns": {
+          "cache": "缓存",
+          "calls": "调用",
+          "cost": "费用",
+          "execution": "执行",
+          "model": "模型",
+          "tokens": "Token"
+        },
+        "description": "编排器、智能体和嵌套的子智能体。",
+        "title": "线程"
+      },
+      "timeline": {
+        "chartLabel": "估算模型费用与 token 用量的时间线",
+        "description": "每个时间区间的估算费用和总 token 数。",
+        "series": {
+          "cost": "估算费用",
+          "tokens": "Token"
+        },
+        "title": "时间线",
+        "tooltip": {
+          "calls": "{count} 次模型调用",
+          "estimated": "估算 {value}",
+          "tokens": "{value} 个 token"
+        }
+      },
+      "truncatedWarning": "仅显示此范围内最近的 10,000 次调用。缩小时间范围可获得准确总计。",
+      "tryAgain": "重试",
+      "viewAllThreads": "查看所有线程"
+    },
+    "looks": {
+      "names": {
+        "original": "原版",
+        "studio": "工作室",
+        "horizon": "地平线",
+        "blockWorld": "方块世界",
+        "sketchbook": "速写本",
+        "commandCenter": "指挥中心",
+        "cozyIsland": "温馨小岛",
+        "spiritGarden": "精灵花园"
+      },
+      "title": "外观",
+      "tryingOn": "正在试穿外观",
+      "keep": "保留",
+      "default": "默认",
+      "kept": "已保留。还想改什么，尽管告诉 Stella。"
+    }
+  },
+  "billing": {
+    "capability": {
+      "audio_generation": "语音与音乐生成",
+      "image_generation": "图像生成",
+      "three_d_generation": "3D 生成",
+      "video_generation": "视频生成"
+    },
+    "capabilityRestriction": {
+      "genericDescription": "此功能包含在所有 Stella 付费套餐中。升级即可解锁。",
+      "genericTitle": "你的套餐不包含此功能",
+      "lockedBadge": "{plan}",
+      "lockedBadgeGeneric": "不可用",
+      "signIn": "{capability}包含在 Stella {plan} 套餐中。登录并升级即可解锁。",
+      "title": "你的套餐不包含{capability}",
+      "unavailable": "目前没有任何套餐提供{capability}。",
+      "upgrade": "{capability}包含在 Stella {plan} 套餐中。升级即可解锁。"
+    },
+    "mobile": {
+      "accessEnds": "使用权限于 {date} 结束",
+      "alreadySubscribedTitle": "你已有订阅",
+      "chooseHeading": "选择你的套餐",
+      "currentPlanLabel": "当前套餐",
+      "errorRetry": "重试",
+      "footnote": "由 Stella 通过 Stripe 收费。每月续订，直至取消；可随时取消。",
+      "manage": "管理订阅",
+      "manageWebNote": "可在网页版 Stella（stella.sh）管理或取消此订阅。",
+      "pendingBody": "请在浏览器中完成付款。付款确认后，套餐会在此自动更新，无需重启。",
+      "pendingDismiss": "暂不",
+      "pendingTitle": "正在完成购买",
+      "perMonth": "{price}/月",
+      "planValue": "Stella {plan}",
+      "renews": "{date} 续订",
+      "sectionTitle": "订阅",
+      "signInToSubscribe": "登录后订阅",
+      "startingCheckout": "正在开始…",
+      "subscribe": "订阅",
+      "successBody": "订阅已生效。尽情享受更高的额度。",
+      "successTitle": "你已订阅 Stella {plan}"
+    },
+    "upgradeDialog": {
+      "cta": "开始使用",
+      "description": "感谢升级。更高优先级和更多用量现已生效 — 继续吧。",
+      "title": "你正在使用 Stella {plan}。"
+    },
+    "v3": {
+      "opening": "正在打开…",
+      "signIn": {
+        "title": "登录以查看你的套餐",
+        "body": "你的套餐、用量和额外额度都属于你的 Stella 账户。"
+      },
+      "notice": {
+        "checkoutOpened": "已在浏览器中打开结账页面。付款完成后这里会更新。",
+        "portalOpened": "已在浏览器中打开账单页面。更改会自动显示在这里。",
+        "checkoutFailed": "暂时无法开始结账。",
+        "portalFailed": "暂时无法打开账单页面。"
+      },
+      "usage": {
+        "title": "用量",
+        "lede": "一份预算支付 Stella 为你运行的一切。",
+        "oneTimeNote": "一次性,不会重置",
+        "used": "已用",
+        "held": "运行中的任务已预留",
+        "rolling": "{hours} 小时限额",
+        "weekly": "每周限额",
+        "resets": "{date} 重置",
+        "startsNext": "下次使用时开始",
+        "credit": "额外额度",
+        "creditHint": "套餐预算用完后使用。",
+        "outTitle": "你暂时没有可用额度了",
+        "outBody": "将于{date}重置。现在添加额度或升级即可继续。",
+        "outBodyNoDate": "添加额度或升级即可立即继续。",
+        "freeOutTitle": "你的免费额度已用完",
+        "freeOutBody": "选择一个套餐或添加额度以继续。",
+        "creditTitle": "正在使用额外额度",
+        "creditBody": "你的套餐限额在 {date} 前已用完。在此之前,Stella 的工作由额外额度支付。",
+        "upgradeTo": "升级到 {plan}",
+        "percentUsed": "已用 {percent}",
+        "usedMonth": "本月已用",
+        "usedOneTime": "免费用量已用",
+        "rollingNote": "分散你的用量，避免某段忙碌时间用完整周额度。",
+        "weeklyNote": "分散你的用量，避免某一周用完整月额度。",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "你已用掉 {hours} 小时限额的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。",
+          "weekly": "你已用掉每周限额的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。",
+          "monthly": "你已用掉本月额度的 {percent}，因此在{date}之前，新对话会使用较轻量的模型。"
+        },
+        "outLimit": {
+          "rolling": "你已用完 {hours} 小时限额",
+          "weekly": "你已用完每周限额",
+          "monthly": "你已用完本月额度"
+        }
+      },
+      "plan": {
+        "title": "套餐",
+        "lede": "每个套餐都是同一个 Stella。更高的套餐提供更多用量。",
+        "perMonth": "{price}/月",
+        "checkoutHint": "结账页面会在浏览器中打开。预算立即生效。",
+        "changeHint": "你将在浏览器中确认更改。",
+        "renews": "续订日期",
+        "renewsHint": "{price},由 Stripe 每月收费。",
+        "ends": "结束日期",
+        "endsHint": "{plan} 在此之前保持有效。可在“管理账单”中恢复。",
+        "manage": "付款和发票",
+        "manageHint": "银行卡、发票和取消。",
+        "manageButton": "管理账单",
+        "heading": "选择你的套餐",
+        "recommended": "推荐",
+        "currentPlan": "当前套餐",
+        "get": "获取 {plan}",
+        "switchTo": "切换到 {plan}",
+        "month": "每月",
+        "noCard": "无需银行卡"
+      },
+      "includes": {
+        "voice": "听写和朗读",
+        "drive": "{size} Drive 存储空间",
+        "byok": "使用你自己的模型和密钥",
+        "models": "包含 Stella 的模型",
+        "liveVoice": "包含实时语音",
+        "mediaIncluded": "包含图片、视频、音乐和 3D",
+        "cloud": "包含云端，电脑关机时任务也能继续运行",
+        "proUsage": "Plus 的 2.5 倍用量",
+        "maxUsage": "Plus 的 5 倍用量",
+        "manyTasks": "同时运行多个任务",
+        "pooled": "一份预算涵盖一切，可任意搭配。Pro 和 Max 按倍数增加整份预算。"
+      },
+      "credit": {
+        "title": "额外额度",
+        "lede": "套餐预算用完后让 Stella 继续工作。",
+        "balance": "余额",
+        "add": "添加额度",
+        "addHint": "通过 Stripe 一次性付款,不是订阅。",
+        "addAmount": "添加 {amount}",
+        "other": "其他",
+        "invalid": "请输入美元金额。",
+        "min": "最低金额为 {amount}。",
+        "max": "最高金额为 {amount}。"
+      },
+      "mobile": {
+        "usageRow": "本月",
+        "usageOneTime": "免费额度"
+      },
+      "tagline": {
+        "free": "试用 Stella",
+        "plus": "更多用量",
+        "pro": "更高用量",
+        "max": "最高用量"
+      }
+    }
+  },
+  "chat": {
+    "attachments": {
+      "attachFile": "添加文件",
+      "attachPhoto": "添加照片",
+      "camera": "相机",
+      "cameraDeniedBody": "请在设置中允许 Stella 使用相机，以便拍照。",
+      "cameraDeniedTitle": "相机",
+      "files": "文件",
+      "photoLabel": "照片",
+      "photos": "照片",
+      "photosDeniedBody": "请在设置中允许 Stella 访问你的照片图库，以便添加图片。",
+      "photosDeniedTitle": "照片",
+      "readAloud": "朗读回复",
+      "remove": "移除附件",
+      "retryUpload": "重试上传",
+      "sheetTitle": "添加到聊天",
+      "takePhoto": "拍照",
+      "tooManyBody": "每次最多可添加 {count} 个文件。",
+      "tooManyTitle": "文件过多",
+      "uploadFailed": "上传失败。点按可重试。",
+      "uploading": "正在上传"
+    },
+    "stoppedReply": "Stella 无法开始此次回复",
+    "tryAgainHint": "请重试。",
+    "heldSend": {
+      "title": "登录即可继续免费使用",
+      "description": "无需任何 AI 订阅。登录后你的消息会立即发送。",
+      "signIn": "登录"
+    },
+    "signedOutWeb": {
+      "lead": "使用免费账户开始聊天",
+      "desktopApp": "或无需登录，使用桌面应用"
+    },
+    "turnHold": {
+      "signIn": "正在等待你在 {computer} 上登录 {provider}",
+      "signInNoComputer": "正在等待你登录 {provider}",
+      "keychain": "正在等待 {computer} 找到你的 {provider} 登录",
+      "usageLimitUntil": "因 Claude 用量限制暂停，直到 {time}",
+      "usageLimit": "因 Claude 用量限制暂停",
+      "usageLimitMonthly": "因 Claude 每月支出上限暂停"
+    },
+    "connectPlan": {
+      "outTitle": "你的免费额度已用完",
+      "outBody": "用你已有的 AI 订阅继续免费使用。",
+      "outBodyChatGpt": "用你已有的 ChatGPT 订阅继续免费使用。",
+      "nearTitle": "你的免费额度快用完了",
+      "nearBody": "之后可以用你已有的 AI 订阅继续免费使用。",
+      "nearBodyChatGpt": "之后可以用你已有的 ChatGPT 订阅继续免费使用。",
+      "chooseTitle": "连接你的 AI 订阅",
+      "chooseBody": "Stella 可在其上免费运行。连接后会立即发送你的消息。",
+      "chooseBodyNoResend": "Stella 可在其上免费运行。",
+      "connect": "连接你的 AI 订阅",
+      "connectChatGpt": "连接 ChatGPT",
+      "plans": "查看方案",
+      "noPlan": "没有 AI 订阅？",
+      "plus": "开通 Stella Plus · {price}/月",
+      "otherWays": "使用 API 密钥或本地模型",
+      "waiting": "请在浏览器中完成登录。",
+      "claudeCliMissing": "请先安装 Claude Code，然后重试。",
+      "failed": "连接失败。要重试吗？",
+      "sending": "已连接。正在发送你的消息…",
+      "connected": "已连接。一切就绪。",
+      "plusSending": "你已开通 Stella Plus。正在发送你的消息…",
+      "plusReady": "你已开通 Stella Plus。",
+      "bubble": "你的 Stella 免费额度已用完。连接你的 ChatGPT、Claude 或 Gemini 订阅即可继续免费使用，或开通 Stella Plus。",
+      "pillLead": "有 Claude、ChatGPT 或 Gemini？",
+      "pillLeadChatGpt": "有 ChatGPT？",
+      "pillLeadClaudeChatGpt": "有 Claude 或 ChatGPT？",
+      "pillAction": "连接你的套餐",
+      "continue": "我已连接 {plan}，继续吧。",
+      "continueUpgraded": "我已升级到 {plan}，继续吧。",
+      "orConnect": "Or connect a plan you already have",
+      "orConnectChatGpt": "Or connect your ChatGPT plan",
+      "planReady": "Your {plan} plan is active.",
+      "planSending": "Your {plan} plan is active. Sending your message…",
+      "starterLead": "你正在用入门 AI。有 Claude、ChatGPT 或 Gemini？",
+      "starterLeadChatGpt": "你正在用入门 AI。有 ChatGPT？",
+      "starterAction": "连接，无需额外付费"
+    }
+  },
+  "cloudBrowser": {
+    "actions": {
+      "canceling": "Canceling…",
+      "done": "Done",
+      "finishing": "Finishing…",
+      "useCloudBrowser": "Use Stella's browser"
+    },
+    "deviceCode": {
+      "body": "Enter this code on the site, then come back here.",
+      "codeLabel": "Code",
+      "copied": "Copied",
+      "copy": "Copy code",
+      "open": "Open site",
+      "title": "Sign in to {origin}"
+    },
+    "errors": {
+      "decision": "That didn't go through. Try again.",
+      "expired": "This sign-in is no longer needed.",
+      "liveView": "Couldn't load the sign-in page. Try again.",
+      "liveViewBoundary": "Couldn't load the sign-in page.",
+      "verificationUrl": "Couldn't open that page."
+    },
+    "needsYou": {
+      "deviceCode": "Enter a code for {origin}",
+      "open": "Open",
+      "signIn": "Sign in to {origin}",
+      "title": "Needs you"
+    },
+    "settings": {
+      "confirmBody": "Stella will ask you to sign in again next time.",
+      "confirmTitle": "Sign out of all sites?",
+      "defaultProfile": "Saved sign-ins",
+      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
+      "reset": "Reset",
+      "resetComplete": "Signed out of all sites.",
+      "resetFailed": "Couldn't sign out. Try again.",
+      "resetting": "Resetting…",
+      "title": "Browser sign-ins"
+    },
+    "takeover": {
+      "body": "Sign in to keep going. Stella can't see what you type.",
+      "checking": "Finishing sign-in to {origin}",
+      "frameTitle": "Sign in to {origin}",
+      "localNotice": "Stella can't see what you type",
+      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
+      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
+      "preparing": "Loading sign-in…",
+      "privateNotice": "Stella can't see what you type",
+      "resumingBody": "Stella will pick up where it left off.",
+      "title": "Sign in to {origin}"
+    }
+  },
+  "cloudConnector": {
+    "connect": "连接",
+    "connecting": "请在浏览器中完成 {name} 的登录。获得批准后 Stella 会继续。",
+    "errors": {
+      "decision": "无法连接 {name}。请重试。",
+      "open": "无法打开登录页面。"
+    },
+    "notNow": "暂不",
+    "openAgain": "重新打开",
+    "titleOffer": "要连接 {name} 吗？",
+    "titleWaiting": "正在等待 {name}",
+    "googleClaim": {
+      "connected": "已连接 Google",
+      "connectedBody": "{email} 已连接到 Stella。",
+      "failed": "Google 未连接",
+      "failedBody": "请在 Stella 中重新连接 Google。"
+    }
+  },
+  "common": {
+    "appName": "Stella",
+    "back": "返回",
+    "cancel": "取消",
+    "close": "关闭",
+    "continue": "继续",
+    "copy": "复制",
+    "gotIt": "知道了",
+    "language": "语言",
+    "loading": "加载中…",
+    "next": "下一步",
+    "no": "否",
+    "open": "打开",
+    "openPreferences": "打开偏好设置",
+    "previous": "上一步",
+    "save": "保存",
+    "signIn": "登录",
+    "signOut": "退出登录",
+    "tryAgain": "重试",
+    "yes": "是"
+  },
+  "companion": {
+    "arc": {
+      "dictate": "Dictate a message",
+      "dictateStop": "Stop dictating and send",
+      "readAloudOff": "Read replies aloud: off",
+      "readAloudOn": "Read replies aloud: on",
+      "voice": "Start voice conversation",
+      "voiceStop": "End voice conversation"
+    },
+    "badge": {
+      "running": {
+        "other": "{count} 个任务进行中"
+      }
+    },
+    "bubble": {
+      "openStella": "Open in Stella",
+      "typing": "Stella is replying"
+    },
+    "composer": {
+      "placeholder": "Ask Stella…"
+    },
+    "mark": {
+      "close": "Close the prompt",
+      "open": "Ask Stella"
+    },
+    "menu": {
+      "hide": "Hide companion",
+      "openStella": "Open Stella",
+      "quit": "Quit Stella"
+    }
+  },
+  "desktop": {
+    "common": {
+      "continue": "继续"
+    },
+    "dialog": {
+      "startupFailure": {
+        "detail": "在应用界面加载之前启动失败。\n\n{detail}",
+        "message": "Stella 无法完成启动。",
+        "quit": "退出",
+        "relaunch": "重新启动",
+        "title": "Stella"
+      }
+    },
+    "oauth": {
+      "expectedValue": "预期值：{value}",
+      "xaiCodeMessage": "输入此代码以连接 xAI"
+    },
+    "security": {
+      "allow": "允许",
+      "computerUse": {
+        "detail": "电脑操作将能够查看 {app} 并与之交互。",
+        "message": "允许电脑操作使用 {app} 吗？",
+        "risk": "风险：{risk}"
+      },
+      "confirmationTitle": "Stella 安全确认",
+      "deny": "拒绝",
+      "rememberDecision": "在此设备上记住此决定"
+    },
+    "tray": {
+      "balloon": {
+        "content": "Stella 会留在系统托盘中。点击图标即可重新打开。",
+        "title": "Stella 仍在运行"
+      },
+      "openStella": "打开 Stella",
+      "quitStella": "退出 Stella",
+      "tooltip": "Stella"
+    },
+    "update": {
+      "holding": "正在更新 Stella"
+    }
+  },
+  "errors": {
+    "generic": "出了点问题",
+    "networkUnavailable": "Stella 已离线。请重新连接后继续。",
+    "permissionDenied": "Stella 没有执行此操作的权限。",
+    "rateLimited": "操作过于频繁，请稍后再试。",
+    "subscriptionRequired": "备份需要有效的 Stella 订阅。"
+  },
+  "features": {
+    "browserBridge": {
+      "connectionLostTitle": "浏览器连接已断开",
+      "disconnected": "Stella 浏览器桥接已断开连接。",
+      "retryDelay": {
+        "other": "Stella 将在约 {count} 秒后继续重试。"
+      },
+      "unavailableBody": "Stella 无法连接到你的浏览器。如果问题持续，请重启应用或重新安装 Stella。",
+      "unavailableTitle": "浏览器扩展不可用"
+    },
+    "dictation": {
+      "cancel": "取消听写",
+      "failedBody": "Stella 无法转写该内容。请重试。",
+      "failedTitle": "听写未成功",
+      "keyDialog": {
+        "description": "此 Stella 不包含听写功能。添加你自己的 OpenRouter API 密钥，Stella 会用它进行转写。密钥只保存在这台电脑上。",
+        "getKey": "在 openrouter.ai/keys 获取密钥",
+        "inputLabel": "OpenRouter API 密钥",
+        "openSystemSettings": "打开系统设置",
+        "systemDictationOff": "也可以不用密钥：在系统设置中打开听写，Stella 会在这台 Mac 上转写。",
+        "openStella": "打开 Stella 并在那里点按麦克风，为听写添加 OpenRouter 密钥。",
+        "save": "保存并开始",
+        "saveFailed": "Stella 无法保存该密钥。",
+        "saving": "正在保存…",
+        "title": "开启听写",
+        "unavailable": "此窗口无法保存密钥。"
+      },
+      "listening": "正在聆听…",
+      "signInBody": "登录以使用听写",
+      "signInTitle": "登录以使用听写",
+      "stopAndTranscribe": "停止并转写",
+      "stopAndTranscribeLabel": "停止听写并转写",
+      "stopTranscribeSend": "停止、转写并发送",
+      "stopTranscribeSendLabel": "停止听写、转写并发送",
+      "voiceBubble": {
+        "failed": "无法转写",
+        "remove": "移除",
+        "retry": "重试",
+        "retryLabel": "重新转写你的语音消息",
+        "transcribing": "正在转写你的语音消息"
+      },
+      "setup": {
+        "title": "正在下载听写 · {percent}%",
+        "body": "你现在说的话会在下载完成后转成文字。",
+        "failedTitle": "无法下载听写",
+        "failedBody": "Stella 稍后会重试。"
+      }
+    },
+    "voice": {
+      "needsSetupTitle": "语音需要设置",
+      "signInTitle": "登录以使用语音"
+    },
+    "showStella": {
+      "done": "完成",
+      "hint": "按住 {shift} 绘制 · {shift}+点击放置图钉 · Esc 放弃",
+      "hintNoInk": "Esc 放弃",
+      "review": {
+        "note": "添加备注…",
+        "send": "发送",
+        "open": "在 Stella 中打开",
+        "discard": "放弃"
+      },
+      "tagline": "边说边画，让 Stella 明白你的意思。"
+    }
+  },
+  "global": {
+    "auth": {
+      "checkInbox": "请查看收件箱中的登录链接。",
+      "emailLabel": "邮箱",
+      "emailPlaceholder": "you@example.com",
+      "enterEmail": "请输入邮箱地址。",
+      "finishFailed": "无法完成登录。请重试。",
+      "finishingSub": "正在将你的聊天迁移到此账户，只需片刻。",
+      "finishingTitle": "正在完成登录",
+      "googleContinue": "使用 Google 继续",
+      "passkeyContinue": "Continue with a passkey",
+      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "googleStartFailed": "无法开始 Google 登录。",
+      "googleWaiting": "正在等待 Google...",
+      "browserContinue": "在浏览器中继续",
+      "browserWaitingTitle": "在浏览器中完成登录",
+      "browserOpenAgain": "再次打开浏览器",
+      "browserOrCode": "或输入代码",
+      "browserCodeLabel": "浏览器中显示的代码",
+      "browserCodeSubmit": "登录",
+      "browserUnreachable": "Stella 无法连接到登录服务。请检查网络连接后重试。",
+      "browserStartFailed": "无法开始登录。请稍后重试。",
+      "browserOpenFailed": "Stella 无法打开你的浏览器。",
+      "browserStale": "此登录已过期或是在其他地方发起的。请从这里重新登录。",
+      "browserBadCode": "该代码无效。请检查后重试。",
+      "magicLinkFailed": "发送魔法链接失败。",
+      "magicLinkSentDesktop": "我们已发送登录链接。请在此设备上打开以完成登录。",
+      "nicknameDescription": "选择一个名字，Stella 会在整个应用中使用它。",
+      "nicknameLabel": "昵称",
+      "nicknamePlaceholder": "你的昵称",
+      "nicknameTitle": "我该怎么称呼你？",
+      "notNow": "暂不",
+      "openInbox": "打开 {provider}",
+      "orUseEmail": "或使用邮箱",
+      "resendEmail": "重新发送邮件",
+      "resendIn": "{seconds} 秒后可重发",
+      "sendFailed": "发送登录邮件失败。",
+      "sendSignInEmail": "发送登录邮件",
+      "sending": "正在发送...",
+      "signInIncomplete": "登录未完成。请重试。",
+      "signInLinkExpired": "登录链接已过期。请重试。",
+      "signingIn": "正在登录...",
+      "skipForNow": "暂时跳过",
+      "tooManyRequests": {
+        "other": "请求过于频繁。请在 {count} 秒后重试。"
+      },
+      "welcomeDescription": "用你的邮箱登录即可开始使用 Stella。",
+      "welcomeSub": "在手机上也能使用 Stella，所有设备保持同步。",
+      "welcomeSubWeb": "免费使用，无需绑定银行卡。",
+      "welcomeTitle": "欢迎使用 Stella"
+    },
+    "integrations": {
+      "connectStellaApp": "连接到 Stella 应用",
+      "connectTitle": "连接",
+      "connected": "已连接",
+      "credential": {
+        "apiKeyLabel": "API 密钥",
+        "apiKeyRequired": "API 密钥为必填项。",
+        "defaultLabel": "{provider} 密钥",
+        "description": "Stella 需要你的 {provider} API 密钥才能连接。请粘贴到下方。它只会保存在你的电脑上。",
+        "keyPlaceholder": "粘贴你的密钥",
+        "labelDescription": "一个便于日后识别此密钥的名称。",
+        "labelLabel": "标签",
+        "saveFailed": "保存凭据失败。",
+        "saveKey": "保存密钥",
+        "saving": "正在保存...",
+        "title": "连接 {provider}"
+      },
+      "phoneTitle": "你的手机",
+      "signInHeadline": "登录即可开始",
+      "signInSub": "登录你的 Stella 账户以连接 {provider}。",
+      "signInToConnect": "登录 Stella 以连接",
+      "getApp": {
+        "appStoreQrAlt": "扫描以从 App Store 下载 Stella",
+        "platformLabel": "选择移动平台",
+        "playStoreQrAlt": "扫描以从 Google Play 下载 Stella",
+        "title": "获取 App"
+      }
+    },
+    "legal": {
+      "privacy": {
+        "subtitle": "我们收集什么、不收集什么，以及我们如何保护它。",
+        "title": "隐私政策"
+      },
+      "terms": {
+        "subtitle": "Stella 如何运作，以及你使用时所同意的内容。",
+        "title": "服务条款"
+      }
+    },
+    "localMode": {
+      "needsAccount": "此功能在 Stella 云端运行，因此需要 Stella 账户。",
+      "syncFailed": "无法将这段聊天添加到你的账号。它仍在这台电脑上。",
+      "synced": "这段聊天已添加到你的账号。"
+    },
+    "remoteExecutionConsent": {
+      "allow": "Allow",
+      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
+      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
+      "decline": "Not now",
+      "failed": "That answer didn't go through. Try again.",
+      "note": "你可以随时在“设置 › 隐私”中更改。",
+      "title": "Allow work from your other devices?"
+    },
+    "schedule": {
+      "actionFailed": "操作失败。",
+      "checkIn": "签到",
+      "delete": "删除",
+      "dialogTitle": "日程",
+      "missing": "此日程已不存在。",
+      "pause": "暂停",
+      "paused": "已暂停",
+      "pausing": "正在暂停…",
+      "removing": "正在移除…",
+      "resume": "继续",
+      "resuming": "正在继续…",
+      "runNow": "立即运行",
+      "running": "正在运行…",
+      "scheduleCount": {
+        "other": "{count} 个日程"
+      },
+      "untitledTask": "定时任务"
+    },
+    "sessionPaused": {
+      "accountLabel": "已退出",
+      "body": "登录以继续。",
+      "bodyAs": "登录以继续使用 {account}。",
+      "dontSend": "不发送",
+      "sending": "正在发送…",
+      "sent": {
+        "one": "已登录。已发送 1 条待发消息。",
+        "other": "已登录。已发送 {count} 条待发消息。"
+      },
+      "signInToSend": "登录后才能发送。只有 8000 字以内的纯文本可以等待登录后发送。",
+      "title": "已退出登录。",
+      "waiting": "登录后发送"
+    },
+    "signOut": {
+      "body": "你的聊天保留在账号中。在你重新登录之前，Stella 会在这台电脑上隐藏它。",
+      "failed": "无法退出登录，请重试。",
+      "remove": "同时从这台电脑上删除聊天",
+      "removeNote": "适用于共用或借用的电脑。重新登录后会再次下载。",
+      "title": "要在这台电脑上退出登录吗？"
+    },
+    "signedOut": {
+      "body": "你的聊天在账号中，已在这台电脑上隐藏。",
+      "differentAccount": "使用其他账号",
+      "title": "你已退出登录",
+      "withoutAccount": "不使用账号"
+    },
+    "switchAccount": {
+      "body": "{account} 的聊天将从这台电脑上删除，但仍保留在该账号中。",
+      "bodyUnsent": {
+        "one": "{account} 的聊天将从这台电脑上删除，包括 1 条尚未发送的消息。聊天仍保留在该账号中，但这条消息不会。",
+        "other": "{account} 的聊天将从这台电脑上删除，包括 {count} 条尚未发送的消息。聊天仍保留在该账号中，但这些消息不会。"
+      },
+      "confirm": "删除并继续",
+      "failed": "无法删除上一个账号的聊天，请重试。",
+      "removed": "已从这台电脑上删除上一个账号的聊天。",
+      "title": "要切换到其他账号吗？"
+    },
+    "deviceWorkOffer": {
+      "allow": "允许",
+      "body": "这样，你从手机或另一台电脑开始的任务就能在这里运行，使用这台电脑的文件、应用和浏览器。",
+      "failed": "没有成功，请重试。",
+      "later": "暂不",
+      "note": "你可以随时在“设置 › 隐私”中更改。",
+      "title": "允许你其他设备上的 Stella 在这台电脑上开始工作吗？"
+    },
+    "savedValuesDevices": {
+      "allowTitle": "允许 {name}？",
+      "allowBody": "{name} 将获得你保存的所有登录信息。",
+      "notNow": "暂不",
+      "allow": "允许",
+      "failed": "没有成功，请重试。",
+      "matchTitle": "确认 {name} 显示的是这个代码",
+      "otherDevice": "你的另一台设备",
+      "matches": "一致",
+      "getTitle": "在这里获取登录信息",
+      "getBody": "请在 {names} 上允许。",
+      "unlockTitle": "在这里使用你保存的登录信息？",
+      "unlockBody": "这台电脑将获得你保存的所有登录信息。请在 {names} 上允许。",
+      "unlockBodyFor": "Stella 需要你为 {service} 保存的登录信息。这台电脑将获得你保存的所有登录信息。请在 {names} 上允许。",
+      "cloudUsed": "云端任务使用了 {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "共享",
+      "body": "发送匿名使用计数和诊断信息，帮助改进 Stella。绝不包含你的消息或文件。你可以在设置中更改。",
+      "decline": "不共享",
+      "title": "共享使用数据？"
+    }
+  },
+  "mobile": {
+    "account": {
+      "title": "账户"
+    },
+    "activityHub": {
+      "conversation": {
+        "subtitle": "主线程创建的文件",
+        "title": "此对话"
+      },
+      "files": {
+        "empty": "Stella 创建或分享的文件会显示在这里。",
+        "emptyFiltered": "没有匹配的文件。",
+        "filterAll": "所有文件",
+        "filterLabel": "筛选和排序文件",
+        "searchPlaceholder": "搜索文件",
+        "sortName": "名称",
+        "sortNewest": "最新优先",
+        "sortOldest": "最早优先",
+        "sourceCloud": "云端",
+        "sourceUpload": "你发送的",
+        "types": {
+          "all": "全部",
+          "images": "图片",
+          "videos": "视频",
+          "audio": "音频",
+          "documents": "文档",
+          "code": "代码",
+          "pages": "网页",
+          "other": "其他"
+        },
+        "viewGrid": "网格视图",
+        "viewList": "列表视图"
+      },
+      "schedule": {
+        "actionFailed": "操作未成功。",
+        "alertTitle": "日程",
+        "customCadence": "自定义日程",
+        "deleteConfirm": "“{title}”将停止运行。",
+        "deleteSchedule": "删除日程",
+        "empty": "还没有任何日程。",
+        "emptyAction": "安排一件事",
+        "emptyActionPrompt": "提醒我",
+        "lastRunFailed": "上次运行失败：{error}",
+        "loadFailed": "无法加载日程。",
+        "next": "下次运行 {when}",
+        "pauseSchedule": "暂停日程",
+        "paused": "已暂停",
+        "resumeSchedule": "恢复日程",
+        "editPrompt": "修改我的“{title}”日程："
+      },
+      "search": {
+        "clear": "清除搜索",
+        "close": "关闭搜索",
+        "placeholder": "搜索活动和文件"
+      },
+      "tabs": {
+        "activity": "活动",
+        "files": "文件",
+        "schedule": "日程",
+        "search": "搜索"
+      },
+      "task": {
+        "failed": "未能完成",
+        "finished": "已完成",
+        "stopped": "已停止",
+        "working": "正在后台工作"
+      },
+      "time": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "tomorrow": "明天",
+        "earlierThisMonth": "本月早些时候"
+      }
+    },
+    "apps": {
+      "empty": "Stella 为你构建的应用会显示在这里。",
+      "emptyAction": "构建应用",
+      "emptyActionPrompt": "帮我做一个应用，"
+    },
+    "authCallback": {
+      "backToSignIn": "返回登录",
+      "failedTitle": "无法为您登录",
+      "genericFailure": "当前无法为您登录。请重试。",
+      "invalidLink": "登录链接无效。",
+      "linkExpired": "此登录链接已过期。请重新获取一个。",
+      "signingInBody": "请稍候...",
+      "signingInTitle": "正在为您登录"
+    },
+    "boot": {
+      "checkingSessionBody": "Stella 正在启动，请稍候。",
+      "checkingSessionTitle": "正在检查您的会话",
+      "crashTitle": "启动时出错",
+      "missingConfigBody": "启动应用前，请设置 EXPO_PUBLIC_STELLA_BACKEND_URL。",
+      "missingConfigTitle": "添加移动端环境变量"
+    },
+    "chat": {
+      "composerPlaceholder": "给 Stella 发消息",
+      "createFailed": "无法创建聊天。请重试。",
+      "emptyPrompt": "随便问 Stella",
+      "loadMore": "加载更多",
+      "mainChat": "主聊天"
+    },
+    "cloudHome": {
+      "backToSettingsLabel": "返回设置",
+      "openSettingsLabel": "打开 Cloud Home 记忆",
+      "settingsSection": "Cloud Home",
+      "signIn": "登录",
+      "signInBody": "你的记忆仅属于你的 Stella 账户，保持私密。",
+      "signInTitle": "登录以使用 Cloud Home",
+      "title": "Cloud Home 记忆"
+    },
+    "common": {
+      "back": "返回",
+      "backChevron": "‹ 返回",
+      "cancel": "取消",
+      "continue": "继续",
+      "delete": "删除",
+      "done": "完成",
+      "goBack": "返回",
+      "tryAgain": "重试"
+    },
+    "computer": {
+      "connectedLabel": "电脑已连接",
+      "connectingLabel": "正在连接您的电脑",
+      "defaultDeviceLabel": "您的电脑",
+      "disconnectedLabel": "电脑已断开连接",
+      "guestHeroBody": "让 Stella 在您的电脑上做事 —— 浏览网页、整理文件、执行任务等等。",
+      "guestHeroTitle": "您的电脑，触手可及",
+      "statusAsleep": "已休眠",
+      "statusChecking": "检查中…",
+      "statusConnected": "已连接"
+    },
+    "desktop": {
+      "connecting": "正在连接桌面端",
+      "deviceUnreachable": "无法连接您的 {platform}",
+      "guestSignInPrompt": "登录即可开始。",
+      "limitedCapabilities": "有些操作需要您的电脑",
+      "linkInterrupted": "与您电脑的连接已中断。",
+      "reconnecting": "正在重新连接...",
+      "retryLabel": "重新尝试连接",
+      "unreachable": "无法连接您的桌面端"
+    },
+    "engineAccounts": {
+      "active": "使用中",
+      "backLabel": "返回设置",
+      "chatgptBrowserWaiting": "请在浏览器中完成 ChatGPT 登录。",
+      "chatgptSection": "ChatGPT",
+      "claudeNote": "在此添加账号会让 Stella 的云端在 Anthropic 自己的页面上登录 Claude Code。每台电脑使用各自的 Claude Code 登录。",
+      "claudeSection": "Claude",
+      "claudeSyncNote": "完整的 Claude Code 会话（包括工具输出）会同步到 Stella 的云端。",
+      "claudeSyncNoteSelfHosted": "完整的 Claude Code 会话（包括工具输出）会同步到你的 Stella 服务器。",
+      "connectChatgpt": "连接 ChatGPT 账号",
+      "connectClaude": "添加 Claude 账号",
+      "connecting": "正在连接…",
+      "continueAsChatgpt": "以 {name} 身份继续使用 ChatGPT",
+      "continueWithChatgpt": "使用你的 ChatGPT 账号继续",
+      "enablePlanUsage": "启用 ChatGPT 套餐使用",
+      "errorBody": "出了点问题,请重试。",
+      "errorTitle": "无法更新账号",
+      "finish": "连接",
+      "manageUsage": "管理用量",
+      "moreLabel": "{name} 的选项",
+      "notSignedIn": "尚未在任何地方登录",
+      "openChatgptAgain": "再次打开 ChatGPT",
+      "openClaudeAgain": "再次打开登录页面",
+      "pasteFromClipboard": "粘贴",
+      "pasteHintChatgpt": "批准后，ChatGPT 会将你带到一个无法加载的页面。复制该页面的完整地址并粘贴到这里。",
+      "pasteHintClaude": "批准后，Anthropic 会显示一个代码。复制后粘贴到这里。",
+      "pastePlaceholder": "粘贴 Anthropic 显示的代码",
+      "pastePlaceholderUrl": "在此粘贴地址",
+      "placeCloud": "云端",
+      "placeComputer": "电脑",
+      "planUsageOffBody": "在你允许之前，Stella 无法使用你的 ChatGPT 套餐。请在账号上选择「启用 ChatGPT 套餐使用」。",
+      "planWelcomeBody": "Stella 云端中的 ChatGPT 请求会计入你的 ChatGPT 套餐。请在 ChatGPT 设置中查看用量并设置 Stella 的上限。",
+      "planWelcomeTitle": "你正在使用 ChatGPT 套餐",
+      "remove": "移除",
+      "removeBody": "Stella 会忘记这个 ChatGPT 账号。你之后可以再次登录。",
+      "removeClaudeBody": "Stella 会忘记这个 Claude 账号，并让云端退出登录。你的电脑会保留各自的 Claude Code 登录。",
+      "removeTitle": "要移除 {name} 吗？",
+      "revokeUnconfirmed": "ChatGPT 未确认退出登录。你可以在 ChatGPT 设置中断开 Stella。",
+      "signInAgain": "重新登录",
+      "signInCloud": "在云端登录",
+      "signOut": "退出登录",
+      "signOutBody": "Stella 将不再使用此账号。你可以随时重新添加。",
+      "signOutCloud": "从云端退出登录",
+      "signOutCloudBody": "在你重新登录之前，Stella 的云端将停止使用此账号。你的电脑会保留各自的 Claude Code 登录。",
+      "signOutCloudTitle": "要让 {name} 从云端退出登录吗？",
+      "signOutTitle": "要退出 {name} 吗?",
+      "signedInOn": "已登录：{places}",
+      "startAgain": "重新开始",
+      "statusPlanUsageOff": "未启用 ChatGPT 套餐使用",
+      "statusReauth": "重新登录以继续使用",
+      "statusSignedOut": "已退出登录",
+      "subtitle": "使用你已付费的 Claude 或 ChatGPT 套餐",
+      "title": "Claude 和 ChatGPT",
+      "useAccount": "使用此账号"
+    },
+    "login": {
+      "appleCompleteFailed": "无法完成 Apple 登录。",
+      "appleNoToken": "Apple 未返回身份令牌。",
+      "appleStartFailed": "无法启动 Apple 登录。",
+      "checkInbox": "查看收件箱并点按链接，即可自动登录。",
+      "continueAsGuest": "不登录继续",
+      "continueWithApple": "使用 Apple 继续",
+      "continueWithGoogle": "使用 Google 继续",
+      "emailPlaceholder": "邮箱",
+      "enterEmail": "请输入您的邮箱。",
+      "finishFailed": "无法完成登录。请重试。",
+      "googleStartFailed": "无法启动 Google 登录。",
+      "heroBody": "使用 Apple、Google，或您在电脑上使用的邮箱。",
+      "heroTitle": "您的助手，\n口袋大小。",
+      "incomplete": "登录未完成。请重试。",
+      "legalConjunction": "和",
+      "legalPrefix": "继续即表示您同意我们的",
+      "legalPrivacy": "隐私政策",
+      "legalSuffix": "。",
+      "legalTerms": "服务条款",
+      "linkExpired": "链接已过期。请重试。",
+      "openingApple": "正在打开 Apple...",
+      "openingGoogle": "正在打开 Google...",
+      "orUseEmail": "或使用邮箱",
+      "resend": "重新发送",
+      "resendLabel": "重新发送登录邮件",
+      "sendFailed": "登录邮件发送失败。",
+      "sending": "正在发送...",
+      "signingIn": "正在登录...",
+      "useDifferentEmail": "换一个邮箱"
+    },
+    "nav": {
+      "account": "账户",
+      "apps": "应用",
+      "backToApps": "返回应用",
+      "backToChat": "返回聊天",
+      "chat": "聊天",
+      "chatSettingsLabel": "聊天设置",
+      "settings": "设置",
+      "signIn": "登录"
+    },
+    "onboarding": {
+      "account": {
+        "chatgptDesc": "你的 ChatGPT 套餐，用于 Stella 云端",
+        "claudeDesc": "Pro 或 Max，通过 Claude Code",
+        "connect": "连接",
+        "connectLabel": "连接 {name}",
+        "connectedAs": "已连接 · {name}",
+        "guestSettled": "随时可在设置中登录",
+        "settledGuest": "正以访客身份使用 Stella",
+        "settledSignedIn": "已登录",
+        "signIn": "登录",
+        "signInBody": "让您的对话、设置和已连接的电脑出现在每台设备上。",
+        "signInTitle": "登录 Stella",
+        "skip": "暂时跳过",
+        "subscriptionsBody": "使用你现有的 Claude 或 ChatGPT 订阅?",
+        "subscriptionsLabel": "可选"
+      },
+      "composerPlaceholder": "也可以直接问我点什么",
+      "computer": {
+        "body": "在电脑上登录后会自动连接。",
+        "connectedTo": "已连接到 {name}",
+        "getDesktop": "获取桌面版 Stella",
+        "later": "稍后",
+        "settledSkippedTitle": "还没有电脑",
+        "title": "电脑上的 Stella"
+      },
+      "gmail": {
+        "body": "查找邮件、跟进会话、起草回复，只需开口。",
+        "connect": "连接 Gmail",
+        "connected": "已连接",
+        "error": "无法连接 Gmail。请重试，或暂时跳过。",
+        "settledSkippedTitle": "暂不使用 Gmail",
+        "settledTitle": "Gmail 已连接",
+        "skip": "暂不",
+        "title": "连接 Gmail",
+        "waiting": "正在等待 Google…"
+      },
+      "hello": {
+        "cta": "给我看看",
+        "pillars": {
+          "asks": {
+            "body": "凡是要花钱的事，都会等您点头。",
+            "title": "要紧处先问您"
+          },
+          "background": {
+            "body": "交给我就行，您继续忙。办好了我会告诉您。",
+            "title": "后台运行"
+          },
+          "done": {
+            "body": "预订、下单、文件和调研，都替您办妥。",
+            "title": "把事办成"
+          }
+        },
+        "settledTitle": "认识 Stella"
+      },
+      "messages": {
+        "account": "想把这一切都留下来吗？Stella 账户会跟着您出现在每台设备上。",
+        "accountSignedIn": "您已登录，所以一切都会在设备之间跟着您。还有一个可选项：",
+        "computer": "如果您有 Mac 或 PC，我也能在上面工作。",
+        "gmail": "生活中很多事都通过邮件进行。连接 Gmail，我就能帮你处理邮件。",
+        "hello": "您好，我是 Stella。\n\n我不是聊天机器人。告诉我您需要什么，我会在后台把事情办好，您只管继续过好这一天。",
+        "ready": "就这些。相处久了，我会慢慢了解您。\n\n我们先做点什么？",
+        "showcase": "来看看是什么样子。",
+        "theme": "接下来，我该是什么样子？"
+      },
+      "progressLabel": "第 {current} 步，共 {total} 步",
+      "ready": {
+        "start": "开始聊天",
+        "starters": {
+          "explain": {
+            "prompt": "用简单的话讲讲复利是怎么回事。",
+            "title": "讲解点什么"
+          },
+          "gift": {
+            "prompt": "为朋友挑一份有心意的生日礼物，$50 以内。",
+            "title": "挑选礼物"
+          },
+          "plan": {
+            "prompt": "帮我根据接下来的安排规划这一周。",
+            "title": "规划我的一周"
+          },
+          "remind": {
+            "prompt": "提醒我周日晚上 6 点给妈妈打电话。",
+            "title": "设置提醒"
+          }
+        },
+        "startersLabel": "试试这些"
+      },
+      "replies": {
+        "accountDone": "搞定。",
+        "accountSkipped": "暂时跳过。",
+        "computerDone": "已连接！",
+        "computerSkipped": "以后再说。",
+        "gmailDone": "好了。",
+        "gmailSkipped": "暂不。",
+        "helloDone": "给我看看。",
+        "showcaseDone": "明白了。",
+        "themeDone": "就这个。",
+        "themeSkipped": "保持默认。"
+      },
+      "send": "发送",
+      "showcase": {
+        "chapters": {
+          "errands": {
+            "caption": "我会打开网站、填好信息、把事办完，就像您亲自来做一样。",
+            "prompt": "订一张周五晚上 8 点的双人桌",
+            "receipt1": "Osteria Lucia · 周五 20:00 · 2 位",
+            "receipt2": "已添加到您的日历",
+            "reply": "已订好 Osteria Lucia 周五晚上 8 点的位子，日历里也有了。",
+            "scene": {
+              "date": "日期",
+              "dateValue": "周五",
+              "party": "人数",
+              "partyValue": "2 位",
+              "reserve": "预订",
+              "reserved": "已预订",
+              "site": "osterialucia.com",
+              "time": "时间",
+              "timeValue": "20:00"
+            },
+            "title": "说一次，就当办好了。",
+            "word": "跑腿",
+            "working": "正在订位"
+          },
+          "research": {
+            "caption": "我对比各个选项、阅读评测，然后带着答案回来。",
+            "prompt": "找出 $2,000 以内最好的电动自行车",
+            "receipt1": "已阅读 24 条评测",
+            "receipt2": "对比结果已存入文件",
+            "reply": "Cityline 3：车架最轻，刹车最好，$1,799。",
+            "scene": {
+              "rank1": "Cityline 3",
+              "rank2": "Metro S",
+              "rank3": "Urban X",
+              "source1": "专业评测",
+              "source2": "车主论坛",
+              "source3": "规格表",
+              "title": "正在对比电动自行车"
+            },
+            "title": "读资料的事交给我。",
+            "word": "调研",
+            "working": "正在阅读评测"
+          },
+          "routines": {
+            "caption": "提醒、跟进和每日简报，按各自的时间表自动运行。",
+            "prompt": "每天早上 8 点，给我讲讲今天的安排",
+            "receipt1": "每天 08:00",
+            "reply": "好了。第一份简报明天早上 8 点送到。",
+            "scene": {
+              "body": "3 场会议，下午 5 点后有雨，今天是 Sam 的生日。",
+              "day": "明天",
+              "now": "现在",
+              "time": "8:00",
+              "title": "您的晨间简报",
+              "when": "明天 08:00"
+            },
+            "title": "设置一次，我来坚持。",
+            "word": "定时",
+            "working": "正在设置"
+          },
+          "shopping": {
+            "amount": "$129.99",
+            "caption": "我找到商品，带到结账页。您确认总价，我再下单。",
+            "confirm": "确认",
+            "confirmDetail": "Trail Runner 2 · 10 码",
+            "confirmTitle": "确认购买？",
+            "confirmed": "已确认",
+            "prompt": "再买一双我的跑鞋，10 码",
+            "receipt1": "Order #48213 · 周四送达",
+            "reply": "已下单，周四送到。",
+            "scene": {
+              "addToCart": "加入购物车",
+              "inCart": "已加入",
+              "product": "Trail Runner 2",
+              "site": "trailco.com"
+            },
+            "title": "您点头，我就能下单。",
+            "word": "购物",
+            "working": "正在找您的鞋"
+          },
+          "work": {
+            "caption": "文档、表格和幻灯片：我来完成，并把文件存在您能打开的地方。",
+            "prompt": "把我的 Q3 笔记做成周一用的演示文稿",
+            "receipt1": "Q3 笔记 · 已阅读",
+            "receipt2": "Q3 复盘演示文稿 · 12 页",
+            "reply": "演示文稿做好了：共 12 页，已存入文件。",
+            "scene": {
+              "file": "Q3 复盘.pptx",
+              "slideTitle": "Q3 复盘"
+            },
+            "title": "真正的文件，真正办完。",
+            "word": "工作",
+            "working": "正在阅读您的笔记"
+          }
+        },
+        "placeholder": "问问 Stella",
+        "play": "播放此演示",
+        "replay": "重播演示",
+        "settledTitle": "快速导览",
+        "tablist": "Stella 能做什么"
+      },
+      "skip": "跳过",
+      "skipLabel": "跳过介绍",
+      "theme": {
+        "appearance": "外观",
+        "confirm": "完成",
+        "reset": "保持默认",
+        "themes": "主题"
+      }
+    },
+    "search": {
+      "cancelLabel": "取消搜索",
+      "clearLabel": "清除搜索",
+      "openLabel": "搜索消息",
+      "placeholder": "搜索消息"
+    },
+    "selfHost": {
+      "addServer": "连接服务器",
+      "appTooOldBody": "{host} 需要更新版本的 Stella。请更新应用后重新打开。",
+      "appTooOldTitle": "更新应用",
+      "back": "返回",
+      "behindBody": "部分功能需要更新版本的服务器。",
+      "behindTitle": "你的服务器需要更新",
+      "cameraDenied": "Stella 无法使用相机。请在设置中允许，或改为粘贴链接。",
+      "cameraHint": "将相机对准配对码。",
+      "checkAgain": "重新检查",
+      "checking": "正在检查…",
+      "confirmAppTooOld": "此服务器需要更新版本的应用。请更新 Stella 后重试。",
+      "confirmBody": "你正在连接到 {host}，它由其所有者运营，而不是 Stella。你的聊天和文件将存储在该服务器上。",
+      "confirmServerTooOld": "此服务器版本过旧，无法用于此应用。请先更新服务器，然后扫描新的配对码。",
+      "confirmTitle": "连接到 {name}？",
+      "connectBody": "扫描服务器显示的配对码（在安装输出中，或电脑上的 Stella 里），或粘贴它的链接。",
+      "connectButton": "连接",
+      "connectOwn": "连接你自己的服务器",
+      "connectOwnHint": "在自己的 Cloudflare 账户上运行 Stella？把这部手机与它配对。",
+      "entry": "自托管",
+      "pairTitle": "与电脑配对（P2P）",
+      "pairBody": "通过你的网络或直连，直接连接电脑上的 Stella。无需云端账户。",
+      "serverTitle": "自托管服务器",
+      "serverBody": "使用配对码或链接连接你自己的 Stella 服务器。",
+      "connecting": "正在连接…",
+      "errorAttempts": "此配对码尝试次数过多。请在服务器上生成新的配对码。",
+      "errorExpired": "此配对码已过期或已被使用。请在服务器上生成新的配对码。",
+      "errorInvalid": "此配对码无效。请在服务器上生成新的配对码。",
+      "errorRateLimited": "尝试次数过多。请等待一分钟后重试。",
+      "errorServer": "服务器无法连接这部手机。请重试。",
+      "hostedName": "Stella",
+      "hostedSub": "stella.sh，由 Stella 运营",
+      "howToSelfHost": "如何运行你自己的服务器",
+      "invalidLink": "这不是 Stella 配对链接。",
+      "noCodeInPhoto": "这张照片中没有找到配对码。",
+      "notStella": "{host} 不是 Stella 服务器。",
+      "openStore": "打开应用商店",
+      "ownerOf": "{name} 的所有者",
+      "paste": "粘贴",
+      "pasteLabel": "配对链接",
+      "removeBody": "这部手机将忘记该服务器及其登录信息。你可以稍后重新配对。",
+      "removeButton": "移除",
+      "removeButtonA11y": "移除 {name}",
+      "removeTitle": "移除 {name}？",
+      "scanPhoto": "选择配对码的照片",
+      "scanQr": "扫描配对码",
+      "selfHostedSub": "{host}，由其所有者运营",
+      "serverAddress": "地址",
+      "serverName": "名称",
+      "serverSection": "服务器",
+      "serverTooOldBody": "{host} 运行的 Stella 版本低于此应用支持的版本。",
+      "serverTooOldHow": "请让设置它的编程智能体更新你的 Stella 服务器，或运行：node scripts/selfhost.mjs update",
+      "serverTooOldTitle": "更新你的服务器",
+      "serverVersion": "版本",
+      "serverVersionLine": "服务器版本：{version}",
+      "sessionEnded": "这部手机已从 {host} 退出登录。扫描新的配对码以重新连接。",
+      "switchBody": "Stella 将在该服务器上重新启动。",
+      "switchButton": "切换",
+      "switchTitle": "切换到 {name}？",
+      "unknownVersion": "未知",
+      "unreachable": "无法连接到 {host}。请检查网络后重试。",
+      "useStella": "使用 Stella",
+      "useStellaInstead": "改用 Stella",
+      "welcomeBody": "你在手机和电脑上的助手。",
+      "welcomeTitle": "你好，我是 Stella"
+    },
+    "settings": {
+      "aboutSection": "关于",
+      "appearance": {
+        "dark": "深色",
+        "light": "浅色",
+        "system": "系统"
+      },
+      "appearanceSection": "外观",
+      "background": {
+        "flat": "纯色",
+        "soft": "柔和"
+      },
+      "backgroundColor": {
+        "relative": "相对",
+        "strong": "浓郁"
+      },
+      "chatStorage": {
+        "description": "在所有设备上访问你的聊天。关闭后，聊天记录将单独保存在这台设备上。重新开启时，这些聊天不会被上传。AI 提供方仍会处理你的消息。"
+      },
+      "computer": {
+        "cloud": "云端",
+        "connectFailedTitle": "无法连接那台电脑",
+        "connecting": "正在连接…",
+        "enable": "启用",
+        "enableFailedTitle": "无法启用那台电脑",
+        "enableLabel": "启用 {name}",
+        "enabling": "正在启用…",
+        "sectionLabel": "Stella 在哪里工作",
+        "statusAwaitingConsent": "等待那台电脑上的许可",
+        "statusDeclined": "已在那台电脑上拒绝",
+        "statusNotEnabled": "尚未启用",
+        "statusNotReady": "尚未就绪",
+        "statusOffline": "离线",
+        "statusOnline": "在线"
+      },
+      "computerSection": "电脑",
+      "deleteAccount": "删除账户",
+      "deleteAccountLabel": "删除您的 Stella 账户",
+      "deleteConfirmBody": "你将在所有设备上退出登录，账户会立即停用。7 天后，你的账户及其云端数据将被永久删除。在此之前重新登录即可取消。",
+      "deleteConfirmTitle": "删除账户",
+      "deleteFailedBody": "你的账户未被删除，你仍处于登录状态。",
+      "deleteFailedTitle": "无法删除账户",
+      "deleteRetry": "重试",
+      "deletingAccount": "正在删除账户…",
+      "deletionScheduledTitle": "已安排删除账户",
+      "loadingSession": "正在加载会话…",
+      "notificationsSection": "通知",
+      "openPrivacyLabel": "打开隐私政策",
+      "openTermsLabel": "打开服务条款",
+      "paired": {
+        "unnamedComputer": "电脑 · {id}"
+      },
+      "privacyPolicy": "隐私政策",
+      "pushToggleA11y": "切换推送通知",
+      "pushToggleLabel": "允许推送通知",
+      "pushToggleSub": "电脑完成请求时通知您。",
+      "signIn": "登录",
+      "signInTitle": "登录 Stella",
+      "signOut": "退出登录",
+      "signOutLabel": "退出 Stella 登录",
+      "signingOut": "正在退出登录…",
+      "termsOfService": "服务条款",
+      "title": "设置",
+      "useAppearanceLabel": "使用{name}外观",
+      "useBackgroundColorLabel": "使用{name}背景色",
+      "useBackgroundLabel": "使用{name}背景",
+      "useThemeLabel": "使用{name}主题",
+      "voiceSection": "语音"
+    },
+    "sidebar": {
+      "searchPlaceholder": "搜索活动和文件",
+      "signedOutHint": "登录以查看 Stella 正在后台处理的任务。"
+    },
+    "userAsk": {
+      "answerFailed": "回答未能发送，请重试。",
+      "answerOnComputer": "请在 {device} 上回答",
+      "answerOnComputerUnknown": "请在提问的那台电脑上回答",
+      "answerOnComputerWhy": "这需要一些私密信息，而这台手机没有可加密到那台电脑的密钥。Stella 不会以明文发送。",
+      "askedBy": "来自 {label}",
+      "cancelFailed": "未能关闭该问题，请重试。",
+      "cantRightNow": "现在不行",
+      "deadline": "还剩 {time}",
+      "deadlinePassed": "时间到了",
+      "hideSecret": "隐藏{label}",
+      "missingFields": "请填写所有必填项。",
+      "notification": {
+        "alreadyAnsweredBody": "你的回复到达前，这个问题已被回答或关闭。",
+        "alreadyAnsweredTitle": "已回答",
+        "answer": "回答",
+        "body": "轻点以回答。",
+        "dismiss": "忽略",
+        "sendFailedBody": "打开 Stella 在那里回答。",
+        "sendFailedTitle": "无法发送你的回答",
+        "title": "Stella 在等你",
+        "titleFrom": "{label} 需要你"
+      },
+      "optional": "可选",
+      "revealSecret": "显示{label}",
+      "sealFailed": "无法在此设备上加密。",
+      "sendSecurely": "安全发送",
+      "sending": "发送中…",
+      "sensitive": "端到端加密",
+      "sensitiveUnavailable": "此设备暂时无法加密",
+      "unnamedComputer": "电脑 · {id}",
+      "waitingBadge": "正在等你",
+      "remember": "记住，下次使用",
+      "rememberOn": "已保存为「{label}」。Stella 之后会直接复用，不再问你。",
+      "rememberOff": "仅用于这个任务，之后会被忘掉。",
+      "replacing": "为「{label}」保存的值无效。请输入正确的值，它会替换已保存的值。",
+      "usingSaved": "其余内容来自你保存的“{label}”。只需填写下面的内容。",
+      "savedHeading": "已保存在你的设备上",
+      "savedBody": "你之前保存过。Stella 会直接使用，无需输入。",
+      "useSaved": "使用已保存的登录信息",
+      "typeInstead": "输入其他信息",
+      "useSavedInstead": "改用已保存的信息",
+      "needsFromYou": "这项还没有保存任何内容，所以 Stella 需要你提供。"
+    },
+    "savedLogins": {
+      "allowTitle": "允许 {name}？",
+      "notNow": "暂不",
+      "allow": "允许",
+      "waitingTitle": "在这里使用你的登录信息",
+      "waitingBody": "请在 {names} 上允许",
+      "startOver": "重新开始",
+      "compare": "请确认 {name} 显示 {code}",
+      "matches": "一致",
+      "useAnother": "换一台设备",
+      "confirmed": "正在等待 {name}…",
+      "declined": "未获允许",
+      "removed": "已从你的设备中移除",
+      "askAgain": "再次请求",
+      "section": "已保存的登录信息",
+      "thisPhone": "这部手机",
+      "quiet": "近期未出现",
+      "remove": "移除",
+      "removeTitle": "移除 {name}？",
+      "removeBody": "它将不再收到你保存的登录信息。",
+      "problem": "无法核对你的设备",
+      "startOverTitle": "重新开始？",
+      "startOverBody": "这会新建一个只有这部手机的列表。你的其他设备都需要重新允许。"
+    },
+    "views": {
+      "share": "分享",
+      "publicLinkTitle": "公开链接",
+      "shareLink": "分享链接",
+      "makePrivate": "设为私密",
+      "shareFailed": "无法更改链接",
+      "missing": "此视图已不在你的应用中。"
+    },
+    "p2p": {
+      "title": "使用你电脑上的 Stella",
+      "scan": "扫描代码",
+      "orType": "或输入代码",
+      "noCamera": "这里没有相机。请改为输入代码。",
+      "leave": "离开",
+      "intro": "在电脑上打开“设置 › 账户 › 连接设备”，扫描显示的代码。它会直接连接到你的电脑，无需账户。",
+      "cameraDenied": "Stella 无法使用相机。请在设置中允许，或输入代码。",
+      "invalidCode": "这不是 Stella 的配对码。",
+      "confirmTitle": "要与 {name} 配对吗？",
+      "confirmTitleUnknown": "要与这台电脑配对吗？",
+      "confirmIntro": "只与你自己的电脑配对：这部手机将能使用它的 Stella。",
+      "confirmId": "电脑 ID {id}",
+      "confirmPair": "配对",
+      "checking": "正在检查电脑…",
+      "computers": "你的电脑",
+      "cloudChats": "{name} 的聊天保存在你的 Stella 账户中。在这里登录该账户即可查看。"
+    }
+  },
+  "onboarding": {
+    "chat": {
+      "composerPlaceholder": "Or just ask me something to get started",
+      "extras": {
+        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
+        "accessibilityTitle": "Accessibility",
+        "enable": "Enable",
+        "enabled": "Enabled",
+        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
+        "extensionOpened": "Opened",
+        "extensionTitle": "Stella for Chrome",
+        "getExtension": "Get extension",
+        "hint": "All of this lives in Settings too.",
+        "restart": "Restart Stella",
+        "restartHint": "Screen access needs a quick restart to take effect.",
+        "screenDesc": "So I can see the screen when you ask me to.",
+        "screenTitle": "Screen Recording",
+        "settledTitle": "Extras",
+        "heading": "附加功能",
+        "lead": "这些都不是必需的，但每一项都能让我更有用。",
+        "start": "开始聊天"
+      },
+      "gmail": {
+        "body": "查找邮件、跟进会话、起草回复，只需开口。",
+        "connect": "连接 Gmail",
+        "connected": "已连接",
+        "connecting": "正在等待 Google…",
+        "error": "无法连接 Gmail。请重试，或暂时跳过。",
+        "title": "Gmail"
+      },
+      "messages": {
+        "extras": "Almost done. A little housekeeping, then we start.",
+        "signin": "你好，我是 Stella。现在就可以开始聊天。"
+      },
+      "progress": "设置进度",
+      "send": "Send",
+      "signin": {
+        "body": "免费开始，无需订阅。",
+        "claudeCliMissing": "请先安装 Claude Code，然后重试。",
+        "connect": "连接",
+        "error": "没能连接上。再试一次？",
+        "inUse": "使用中",
+        "options": {
+          "apikey": {
+            "title": "API 密钥"
+          },
+          "chatgpt": {
+            "body": "使用 ChatGPT 登录，即可使用你的套餐。",
+            "title": "ChatGPT"
+          },
+          "gemini": {
+            "body": "使用 Google 登录即可使用 Gemini。",
+            "title": "Gemini"
+          },
+          "claude": {
+            "body": "使用你的 Claude Pro 或 Max 套餐。",
+            "title": "Claude Code"
+          },
+          "stella": {
+            "body": "入门 AI",
+            "title": "Stella"
+          }
+        },
+        "settledDesc": "随时可以在“设置”中更改。",
+        "settledEngine": "正在使用 {name}",
+        "signIn": "登录",
+        "title": "Stella 已就绪",
+        "use": "使用",
+        "chatgptWaiting": "请在浏览器中登录 ChatGPT。完成后 Stella 会自动连接。",
+        "setupExtras": "设置附加功能",
+        "signInToStella": "登录 Stella",
+        "settledTrial": "Stella 已准备好",
+        "settledTrialDesc": "随时登录即可继续免费使用。",
+        "useApiKey": "使用 API 密钥",
+        "planLead": "有 Claude、ChatGPT 或 Gemini？连接它无需额外付费（$0），Stella 将使用它最强的模型。",
+        "planLeadClaudeChatGpt": "有 Claude 或 ChatGPT？连接它无需额外付费（$0），Stella 将使用它最强的模型。"
+      },
+      "skipSetup": "Skip setup"
+    },
+    "legalFooter": "使用 Stella 即表示您同意我们的{terms}和{privacy}。",
+    "privacyPolicy": "隐私政策",
+    "termsOfService": "服务条款"
+  },
+  "settings": {
+    "account": {
+      "cloudHome": {
+        "actions": {
+          "blocked": "导入已被阻止",
+          "boundElsewhere": "已绑定其他账户",
+          "import": "导入此账户",
+          "sync": "立即同步",
+          "syncing": "正在同步…"
+        },
+        "memory": {
+          "error": "暂时无法同步。Stella 会再试一次。",
+          "failedFiles": "未同步：{files}",
+          "heldLocal": "仅保存在这台电脑上。开启云端聊天记录即可同步。",
+          "heldOtherAccount": "这台电脑的记忆与另一个 Stella 账户同步，因此不会进入此账户。",
+          "heldWiped": "已暂停。云端记忆已被清除，而这台电脑上仍有之前的记忆。请在下方选择如何处理。",
+          "lastSynced": "上次同步：{time}。",
+          "merging": "这里和云端同时发生了更改。后台代理正在合并两个版本。",
+          "nextTry": "下次重试 {time}",
+          "off": "记忆已关闭，因此不会同步任何内容。",
+          "refused": "内容过长无法同步，因此仅保存在这台电脑上：{files}",
+          "refusedTitle": "部分记忆未同步",
+          "signedOut": "登录后，这台电脑和云端的记忆将保持一致。",
+          "synced": "这台电脑和云端的内容一致。任何一端的更改都会同步到另一端。",
+          "syncing": "正在与云端同步…"
+        },
+        "skillsLabel": "技能",
+        "summary": {
+          "attention": "本地数据不一致时，Cloud Home 保留了现有云端副本。请查看下方详情。",
+          "checking": "正在检查这台电脑的技能…",
+          "current": "Cloud Home 已是最新状态。已上传技能包：{skillCount}。",
+          "intro": "Stella 会将这台电脑的自定义技能安全上传到你的云端账户。",
+          "unavailable": "Cloud Home 同步目前不可用。"
+        },
+        "title": "Cloud Home"
+      },
+      "deleteAccount": {
+        "action": "删除",
+        "description": "永久删除你的账户及其中的所有内容。",
+        "label": "删除账户",
+        "working": "正在删除…"
+      },
+      "deleteData": {
+        "action": "删除",
+        "description": "清除所有对话、记忆和已保存的 Stella 设置。",
+        "label": "删除数据",
+        "working": "正在删除…"
+      },
+      "dialog": {
+        "deleteAccountButton": "删除账户",
+        "deleteAccountDescription": "你将在所有设备上退出登录，账户会立即停用。7 天后，你的账户及其云端数据将被永久删除。在此之前重新登录即可取消。",
+        "deleteAccountTitle": "删除你的 Stella 账户？",
+        "deleteDataButton": "删除数据",
+        "deleteDataDescription": "这将清除你的对话、记忆、设置和本地 Stella 状态。此操作无法撤销。",
+        "deleteDataTitle": "删除你的 Stella 数据？",
+        "working": "正在删除…"
+      },
+      "legal": {
+        "privacy": "隐私政策",
+        "terms": "服务条款"
+      },
+      "signOut": {
+        "description": "在此设备上退出 Stella 登录。",
+        "label": "退出登录",
+        "thisComputer": "在这台电脑上退出登录"
+      },
+      "title": "账户",
+      "toasts": {
+        "accountDeleted": "你的 Stella 账户已删除。",
+        "dataDeleted": "你的 Stella 数据已删除。",
+        "deleteAccountFailed": "无法删除你的账户。请重试。",
+        "deleteDataFailed": "无法删除你的数据。请重试。",
+        "deletionScheduled": "你的账户已安排删除。完成后我们会发邮件通知你。",
+        "signInBeforeDelete": "请先登录，然后再删除账户。"
+      },
+      "signedInToStellaAs": "已用 {email} 登录 Stella"
+    },
+    "agentModelPicker": {
+      "assistantPickerAriaLabel": "助手模型选择器",
+      "byokDescription": "使用你自己的 {provider} API 密钥。",
+      "chatGptManageUsage": "管理用量",
+      "chatGptPlanInUse": "正在使用 ChatGPT 套餐",
+      "chatGptRouted": "已路由到 {model}（已保存的模型不可用）。",
+      "default": "默认",
+      "errors": {
+        "chatGptMigration": "ChatGPT 路由迁移失败。",
+        "chatGptNoModels": "当前没有可用的 ChatGPT 模型。",
+        "chatGptNotConnected": "请先在这台电脑上使用 ChatGPT 登录。",
+        "chatGptPlanUsageOff": "此账号未启用 ChatGPT 套餐使用。请在「{place}」中启用，或选择其他模型。",
+        "chatGptVerify": "无法验证 ChatGPT 模型：{error}",
+        "chatGptVerifying": "请等待 ChatGPT 模型验证完成。",
+        "connectChatGpt": "连接 ChatGPT 失败。",
+        "loadPreferences": "加载模型设置失败。",
+        "refreshTitle": "无法刷新模型",
+        "updateChatGptSpeed": "更新 ChatGPT 速度失败。",
+        "updateDirectRuntime": "更新直连 {runtime} 设置失败。",
+        "updateEngine": "更新引擎失败。",
+        "updateImage": "更新图像设置失败。",
+        "updateModel": "更新模型设置失败。",
+        "updateReadAloud": "更新朗读提供商失败。",
+        "updateReasoning": "更新推理强度失败。",
+        "updateTitle": "无法更新模型设置",
+        "updateVoice": "更新语音设置失败。"
+      },
+      "imageProviderAriaLabel": "图像提供商",
+      "noChatGptModels": "此账号目前没有可用的 ChatGPT 模型。",
+      "savedModelUnavailable": "已保存的模型不可用。请另选一个模型。",
+      "stellaDefault": "Stella 默认",
+      "surfaceAriaLabel": "使用场景",
+      "tabs": {
+        "assistant": "助手",
+        "assistantTitle": "Stella 的主助手",
+        "image": "图像",
+        "imageTitle": "图像生成提供商",
+        "voice": "语音",
+        "voiceTitle": "实时语音提供商"
+      },
+      "unavailableChooseAnother": "不可用 — 请另选一个模型",
+      "verifyingChatGpt": "正在验证 ChatGPT 模型…",
+      "voiceProviderAriaLabel": "语音提供商",
+      "waitingForChatGpt": "正在等待 ChatGPT…"
+    },
+    "audio": {
+      "dictationSounds": {
+        "description": "在听写开始和停止时播放声音。",
+        "label": "听写声音"
+      },
+      "errors": {
+        "listDevices": "无法列出音频设备。",
+        "micDenied": "麦克风访问被拒绝。请在系统设置中允许。",
+        "micDeniedReset": "之前麦克风访问被拒绝。请重置并重启 Stella，或打开系统设置。"
+      },
+      "microphone": {
+        "deviceDescription": "Stella 应该使用哪个麦克风？",
+        "deviceLabel": "麦克风",
+        "enableDescription": "与 Stella 对话所必需。",
+        "enableLabel": "启用麦克风",
+        "title": "麦克风"
+      },
+      "microphoneDeviceFallback": "麦克风 {index}",
+      "recovery": {
+        "closing": "正在重启…",
+        "manageDescription": "麦克风权限卡住时可将其重置。",
+        "manageLabel": "管理麦克风访问权限",
+        "openSettings": "打开设置",
+        "recoverDescription": "在你重置之前，macOS 不会再次询问。",
+        "recoverLabel": "恢复麦克风访问权限",
+        "reset": "重置并重启",
+        "confirmTitle": "要重置麦克风访问权限吗？",
+        "confirmBody": "macOS 会忘记 Stella 的麦克风权限，Stella 将重启，然后再次请求使用麦克风。"
+      },
+      "speaker": {
+        "empty": "未找到扬声器。",
+        "emptyMicOff": "打开麦克风以查看你的扬声器。",
+        "outputDescription": "选择要使用的扬声器或耳机。",
+        "outputLabel": "输出设备",
+        "title": "扬声器"
+      },
+      "speakerDeviceFallback": "扬声器 {index}",
+      "superFast": {
+        "description": "让麦克风保持就绪，听写启动更快。",
+        "label": "超快听写"
+      },
+      "systemDefault": "系统默认",
+      "wakeWord": {
+        "description": "说「Hey Stella」即可开始语音对话。",
+        "label": "唤醒词「Hey Stella」"
+      }
+    },
+    "browserExtension": {
+      "action": "获取扩展",
+      "automatic": "自动（你最近使用的浏览器）",
+      "description": "让 Stella 查看并操作你的浏览器。",
+      "saveError": "无法保存你的浏览器选择。请重试。",
+      "status": {
+        "inUse": "使用中",
+        "connected": "已连接",
+        "notConnected": "未连接",
+        "off": "已关闭"
+      },
+      "title": "Stella for Chrome",
+      "unknownBrowser": "浏览器",
+      "useDescription": "Stella 会在这个浏览器中工作。关闭某个浏览器即可让 Stella 不使用它。",
+      "useLabel": "使用的浏览器"
+    },
+    "passkeys": {
+      "add": "Add a passkey",
+      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
+      "loadError": "Couldn't load or change passkeys. Try again.",
+      "remove": "Remove",
+      "title": "Passkeys",
+      "unnamed": "Passkey",
+      "confirmTitle": "要移除此通行密钥吗？",
+      "confirmBody": "你将无法再用它登录。"
+    },
+    "sessions": {
+      "current": "This device",
+      "description": "Every device signed in to your account. Sign out any you don't recognize.",
+      "loadError": "Couldn't load or change sessions. Try again.",
+      "revoke": "Sign out",
+      "revoking": "Signing out…",
+      "title": "Signed-in devices",
+      "confirmTitle": "要退出 {device} 吗？",
+      "confirmBody": "该设备需要重新登录才能使用你的账户。"
+    },
+    "yourData": {
+      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
+      "exportAction": "Download",
+      "exportDone": "Your data export downloaded.",
+      "exportError": "Couldn't export your data. Try again.",
+      "exportLabel": "Download my data",
+      "exporting": "Preparing…",
+      "logAccessed": "Support access used",
+      "logGranted": "Support access granted",
+      "logRevoked": "Support access ended",
+      "supportActive": "On until",
+      "supportError": "Couldn't change support access. Try again.",
+      "supportGrant": "Grant for 24 hours",
+      "supportLabel": "Support access",
+      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
+      "supportRevoke": "End now",
+      "title": "Your data in Stella Cloud"
+    },
+    "telemetry": {
+      "accountError": "此设备上的遥测已关闭。暂时无法更新你的账户，Stella 会继续重试。",
+      "description": "使用和可靠性数据。绝不包含你的消息或文件。",
+      "error": "Couldn’t change telemetry. Try again.",
+      "title": "Share anonymous usage metrics"
+    },
+    "chatStorage": {
+      "description": "在设备间同步聊天。关闭后仅保存在这台电脑上。",
+      "endVoice": "结束语音对话后才能更改聊天存储方式。",
+      "error": "无法更改聊天存储方式。请重试。",
+      "title": "将聊天记录保存到云端"
+    },
+    "compactModelList": {
+      "ariaLabel": "Stella 模型",
+      "empty": "没有可用的 Stella 模型。",
+      "loadFailed": "无法加载 Stella 模型。",
+      "loading": "正在加载 Stella 模型…",
+      "recent": "最近",
+      "restricted": "你的套餐使用 Stella 的推荐选择。",
+      "restrictedPlan": "{plan} 套餐使用 Stella 的推荐选择。",
+      "retry": "重试",
+      "unavailable": "不可用",
+      "unavailableTitle": "此模型已不再可用 — 请另选一个。",
+      "upgrade": "升级"
+    },
+    "companion": {
+      "description": "一个悬浮在桌面上的小 Stella。",
+      "error": "Couldn't update the desktop companion.",
+      "title": "Desktop companion"
+    },
+    "connectedProviders": {
+      "apiKey": "API 密钥",
+      "empty": "还没有提供方。可从上方的模型选择器添加。",
+      "removeKey": "移除密钥",
+      "removingKey": "正在移除…",
+      "signOut": "退出登录",
+      "signedIn": "已登录",
+      "signingOut": "正在退出…",
+      "title": "已连接的提供商"
+    },
+    "developerPreviews": {
+      "description": "在聊天中显示代码更改。",
+      "title": "开发者文件预览"
+    },
+    "engineAccounts": {
+      "active": "使用中",
+      "addInCloud": "在云端",
+      "addOnComputer": "在这台电脑上",
+      "cardIntro": "使用你已付费的 Claude、ChatGPT 或 Gemini 套餐。",
+      "chatgptBrowserWaiting": "请在浏览器中完成 ChatGPT 登录。",
+      "chatgptCloudSignedIn": "你的云端已登录 ChatGPT。",
+      "chatgptComputerSignedIn": "这台电脑已登录 ChatGPT。",
+      "chatgptTitle": "ChatGPT",
+      "claude": {
+        "addOn": "在{place}上",
+        "automatic": "默认",
+        "automaticToast": "现在每台电脑都使用自己的 Claude Code 登录。",
+        "chosen": "已选择",
+        "chosenToast": "现在 {email} 会在你的所有电脑和云端上使用。",
+        "cliMissing": "未安装 Claude Code",
+        "cloud": "云端",
+        "notSignedIn": "未登录",
+        "offline": "离线",
+        "otherComputer": "其他电脑",
+        "signedInOn": "{place}已登录 Claude。",
+        "signedInOnAs": "{place}已以 {email} 登录 Claude。",
+        "thisComputer": "{name}（这台电脑）",
+        "thisComputerUnnamed": "这台电脑",
+        "unknown": "尚未报告 Claude Code 登录",
+        "ownLogin": "每台电脑自己的登录",
+        "ownLoginHint": "每台电脑上 Claude Code 登录的账户",
+        "ownLoginHere": "这台电脑的 Claude Code 登录",
+        "everywhere": "在你所有的电脑和云端",
+        "usedOn": "在{places}",
+        "noteEnded": "{place}：登录已过期。",
+        "noteEnding": "{place}：登录将于 {date} 过期。",
+        "noteMissingChosen": "{place} 未登录 {email}。",
+        "noteSignedOut": "{place} 未登录。",
+        "cloudStart": "云端",
+        "cloudInline": "云端",
+        "thisComputerInline": "这台电脑",
+        "rowNotChosen": "使用 {email}，而不是 {chosen}",
+        "rowEnded": "登录已过期",
+        "rowEnding": "登录将于 {date} 过期",
+        "automaticHint": "使用每台电脑上 Claude Code 已登录的账号",
+        "chooseNote": "你选择的账号会在你的所有电脑和云端上使用。",
+        "inUseTitle": "当前使用",
+        "missingChosen": "{email} 未在此处登录。",
+        "missingChosenFallback": "{email} 未在此处登录，因此使用此处自己的登录。",
+        "ownLoginNote": "这台电脑自己的 Claude Code 登录：{email}",
+        "reasonCloudLogin": "云端的登录",
+        "reasonOtherLogin": "在 Stella 中添加",
+        "reasonOwnLogin": "这台电脑自己的 Claude Code 登录",
+        "reasonSelected": "在 Stella 中选择",
+        "noteKeychain": "{place}：登录仍已保存，但 Mac 的钥匙串找不到它。",
+        "rowKeychain": "钥匙串中找不到"
+      },
+      "claudeLogin": {
+        "approve": "在打开的 Anthropic 页面上批准，登录会自动完成。",
+        "codeLabel": "粘贴 Anthropic 显示的代码",
+        "failed": "登录未成功。",
+        "opened": "我们已打开 Anthropic 登录页面。",
+        "reopen": "再次打开",
+        "startAgain": "重新开始",
+        "starting": "正在打开 Anthropic 登录页面…",
+        "submit": "提交",
+        "submitting": "正在登录…",
+        "useCode": "改用验证码",
+        "whereCloud": "正在你的云端登录 Claude Code。",
+        "whereComputer": "正在这台电脑上登录 Claude Code。",
+        "whereDevice": "正在{place}上登录 Claude Code。"
+      },
+      "claudeSyncNote": "完整的 Claude Code 会话（包括工具输出）会同步到 Stella 的云端。",
+      "claudeSyncNoteSelfHosted": "完整的 Claude Code 会话（包括工具输出）会同步到你的 Stella 服务器。",
+      "claudeTitle": "Claude (Pro/Max)",
+      "cliMissing": "在这台电脑上安装 Claude Code，即可在此使用 Claude。",
+      "connecting": "正在连接…",
+      "enablePlanUsage": "启用 ChatGPT 套餐使用",
+      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "errorGeneric": "操作未成功，请重试。",
+      "finish": "连接",
+      "moreLabel": "{name} 的选项",
+      "openChatgptAgain": "再次打开 ChatGPT",
+      "pasteHintChatgpt": "复制 ChatGPT 打开的页面地址并粘贴到这里。",
+      "pastePlaceholderUrl": "在此粘贴地址",
+      "placeComputer": "这台电脑",
+      "placeInUse": "{place}：使用中",
+      "placeSignedIn": "{place}：已登录",
+      "placeSignedOut": "{place}：未登录",
+      "planUsageOffBody": "请在账号上选择「启用 ChatGPT 套餐使用」，或选择其他模型。",
+      "planUsageOffTitle": "已登录，但未启用 ChatGPT 套餐使用",
+      "remove": "移除",
+      "removed": "已移除。",
+      "revokeTitleCloud": "已从云端退出 ChatGPT",
+      "revokeTitleComputer": "已在这台电脑上退出登录",
+      "revokeUnconfirmed": "ChatGPT 未确认退出登录。你可以在 ChatGPT 设置中断开 Stella。",
+      "signIn": "登录",
+      "signInAgain": "重新登录",
+      "signInCloud": "在云端登录",
+      "signInComputer": "在这台电脑上登录",
+      "signOut": "退出登录",
+      "signOutCloud": "从云端退出登录",
+      "signOutComputer": "在这台电脑上退出登录",
+      "signedOut": "已退出登录。",
+      "signedOutLogin": "已退出的 Claude Code 登录",
+      "statusPlanUsageOff": "未启用 ChatGPT 套餐使用",
+      "statusReauth": "重新登录以继续使用",
+      "useAccount": "使用此账号",
+      "inUse": "使用中",
+      "use": "使用",
+      "notConnected": "未连接",
+      "manageUsage": "管理用量",
+      "detailsLabel": "所有账户和电脑",
+      "detailsLabelChatgpt": "所有账户",
+      "accountsLabel": "账户",
+      "computersLabel": "电脑",
+      "addAccount": "添加账户",
+      "whereBoth": "在这台电脑和云端",
+      "whereComputer": "仅在这台电脑",
+      "whereCloud": "仅在云端",
+      "whereNone": "未登录",
+      "stellaModels": "Stella 的模型",
+      "stellaModelsHint": "包含在你的 Stella 套餐中",
+      "antigravityTitle": "Gemini",
+      "antigravitySignIn": "使用 Google 登录",
+      "antigravitySignedIn": "这台电脑已登录 Gemini。",
+      "antigravityHint": "使用你的 Google 方案",
+      "antigravityOpened": "Google 登录页面已在浏览器中打开。请在那里登录，然后粘贴显示的代码。",
+      "antigravityCode": "粘贴 Google 显示的代码",
+      "antigravityPreparing": "正在准备 Gemini…",
+      "confirm": {
+        "signOutComputerTitle": "要在这台电脑上退出 {name} 吗？",
+        "signOutComputerBody": "这台电脑上的 Stella 将停止使用该账号，直到你再次登录。",
+        "signOutCloudTitle": "要在云端退出 {name} 吗？",
+        "signOutCloudBody": "你的云端将停止使用该账号，直到你再次登录。",
+        "removeTitle": "要移除 {name} 吗？",
+        "removeBodyBoth": "该账号会退出登录，并从这台电脑和云端移除。",
+        "removeBodyComputer": "该账号会退出登录，并从这台电脑移除。",
+        "removeBodyCloud": "该账号会退出登录，并从云端移除。",
+        "removeClaudeBody": "Stella 会在你所有的电脑上忘记该账号。每台电脑上的 Claude Code 仍保持登录。",
+        "removeClaudeBodyCloud": "该账号会在云端退出登录，Stella 会在你所有的电脑上忘记它。每台电脑上的 Claude Code 仍保持登录。",
+        "removeSignedOutTitle": "要移除这个已退出的 Claude Code 登录吗？"
+      }
+    },
+    "engineModels": {
+      "ariaLabel": "{engine} 模型",
+      "empty": "没有可用的 {engine} 模型。",
+      "loading": "正在加载 {engine} 模型…"
+    },
+    "errors": {
+      "loadLockedComputerUse": "加载锁屏时使用电脑的设置失败。",
+      "loadMemory": "加载记忆设置失败。",
+      "loadPermissions": "加载桌面权限状态失败。",
+      "loadPower": "加载电源设置失败。",
+      "lockedComputerUseUnavailable": "此窗口中无法使用锁屏时使用电脑。",
+      "memoryUnavailable": "此窗口中无法使用记忆设置。",
+      "microphoneDeniedReopen": "之前麦克风访问被拒绝。请在系统设置中开启，然后重新打开 Stella。",
+      "microphoneStillOff": "麦克风访问仍处于关闭状态。请在系统设置中开启，然后重新打开 Stella。",
+      "powerUnavailable": "此窗口中无法使用电源设置。",
+      "resetPermission": "重置「{kind}」权限失败。",
+      "resetPermissionMaybeReopen": "无法重置「{kind}」权限。可能需要重新打开 Stella。",
+      "restart": "重启 Stella 失败。",
+      "saveLockedComputerUse": "更新锁屏时使用电脑失败。",
+      "saveMemory": "更新记忆设置失败。",
+      "savePermission": "更新「{kind}」权限失败。",
+      "savePower": "更新电源设置失败。",
+      "saveMessageSound": "无法更新消息提示音设置。"
+    },
+    "executionDevices": {
+      "empty": "No computer is signed in to this account yet.",
+      "errors": {
+        "load": "Unable to read the computers on this account.",
+        "update": "That change didn't go through. Try again."
+      },
+      "offline": "Offline",
+      "online": "Online",
+      "state": {
+        "asking": "Waiting for an answer there",
+        "declined": "Declined there",
+        "enabled": "Accepting work",
+        "notEnabled": "Not enabled"
+      },
+      "thisComputer": "This computer",
+      "title": "Your computers",
+      "unnamed": "Computer"
+    },
+    "language": {
+      "description": "用于应用界面和 Stella 的回复。",
+      "title": "语言"
+    },
+    "lockedComputerUse": {
+      "description": "这台 Mac 锁定后，电脑操作任务继续运行。",
+      "title": "锁屏时使用电脑",
+      "unsupported": "锁屏时使用电脑仅在 macOS 上可用。"
+    },
+    "memory": {
+      "description": "在回复中使用已保存的记忆。关闭不会删除它们。",
+      "title": "记忆"
+    },
+    "modelPicker": {
+      "accountKey": "账户",
+      "accountKeyTitle": "已通过你的 Stella 账户连接。此电脑使用该密钥。",
+      "actions": {
+        "addKey": "添加密钥",
+        "cancel": "取消",
+        "custom": "自定义",
+        "signIn": "登录"
+      },
+      "apiKeyAriaLabel": "{provider} API 密钥",
+      "apiKeyPlaceholder": "API 密钥",
+      "authHint": {
+        "apiKey": "你的 API 密钥仅保存在此设备上。",
+        "both": "登录或粘贴 API 密钥。凭据仅保存在此设备上。",
+        "oauth": "凭据仅保存在此设备上。",
+        "apiKeyAccount": "保存到你的 Stella 账户，因此在手机和云端也能使用。",
+        "bothAccount": "登录，或粘贴 API 密钥以保存到你的 Stella 账户。"
+      },
+      "cancelSignIn": "取消登录",
+      "closeSearch": "关闭搜索",
+      "customModel": {
+        "hint": "没有列出？输入任意 {provider} 模型 ID 即可使用。",
+        "modelIdAriaLabel": "{provider} 模型 ID"
+      },
+      "empty": {
+        "noMatch": "没有匹配的模型。",
+        "none": "暂无可用模型。"
+      },
+      "errors": {
+        "oauthLogin": "OAuth 登录失败。",
+        "saveApiKey": "保存 API 密钥失败。",
+        "accountKeyRejected": "{provider} 未接受该密钥。请检查后重试。",
+        "accountSaveFailed": "已保存在此电脑上，但未保存到你的 Stella 账户。请重试，以便在手机和云端使用。"
+      },
+      "favorite": {
+        "add": "添加收藏",
+        "addTitle": "收藏 — 置顶显示",
+        "remove": "取消收藏"
+      },
+      "loadFailed": "Couldn't load models",
+      "local": {
+        "hint": "任何兼容 OpenAI 的本地服务器，例如 Ollama。",
+        "modelNameAriaLabel": "本地模型名称",
+        "none": "这台电脑上没有正在运行的模型服务器。请打开已下载模型的 Ollama 或 LM Studio，或在“自定义”中添加你的服务器。",
+        "serverUrlAriaLabel": "本地服务器网址"
+      },
+      "openRouter": {
+        "hintAfter": "ID。输入一个即可直接使用。",
+        "hintBefore": "OpenRouter 接受任意",
+        "modelIdAriaLabel": "OpenRouter 模型 ID"
+      },
+      "reasoning": {
+        "high": "高",
+        "label": "推理强度",
+        "low": "低",
+        "max": "最高",
+        "medium": "中",
+        "xhigh": "超高"
+      },
+      "refresh": "刷新模型目录",
+      "restrictedPlan": "{plan} 套餐不可用",
+      "retry": "Retry",
+      "saving": "正在保存…",
+      "searchAriaLabel": "搜索模型",
+      "searchPlaceholder": "搜索模型…",
+      "selected": "已选择",
+      "signInWith": "使用 {provider} 登录",
+      "signOut": {
+        "ariaLabel": "退出 {provider} 登录",
+        "dialogTitle": "要退出 {provider} 吗？",
+        "dialogBody": "在你重新连接之前，它的模型在这里将无法使用。",
+        "confirm": "退出登录"
+      },
+      "use": "使用",
+      "starterNote": "入门",
+      "plansLead": "使用你的 Claude、ChatGPT 或 Gemini 套餐，无需额外付费"
+    },
+    "motion": {
+      "reduceMotion": {
+        "description": "尽量减少界面动画。",
+        "label": "减弱动态效果",
+        "off": "关闭",
+        "on": "开启",
+        "system": "系统"
+      },
+      "title": "动态效果"
+    },
+    "nativeFontSmoothing": {
+      "description": "灰度抗锯齿，与原生 macOS 应用一致。",
+      "title": "原生字体平滑"
+    },
+    "messageSound": {
+      "description": "当你没有在看聊天时，Stella 发来消息会播放提示音。",
+      "preview": "试听",
+      "sound": "提示音",
+      "sounds": {
+        "bloop": "咕噜",
+        "bubble": "气泡",
+        "chime": "风铃",
+        "marimba": "马林巴",
+        "pop": "啵",
+        "twinkle": "闪烁"
+      },
+      "title": "消息提示音"
+    },
+    "askNotifications": {
+      "title": "Stella 需要我时通知我"
+    },
+    "onboardingReplay": {
+      "action": "Replay",
+      "description": "重新进行新手引导。你的数据会保留。",
+      "title": "Onboarding"
+    },
+    "permissions": {
+      "accessibility": {
+        "description": "读取所选文本，并通过 ⌘+右键打开。",
+        "label": "辅助功能"
+      },
+      "enable": "启用",
+      "granted": "已授权",
+      "microphone": {
+        "description": "用于语音和听写。",
+        "label": "麦克风"
+      },
+      "opening": "正在打开…",
+      "reset": "重置",
+      "resetting": "正在重置…",
+      "restart": {
+        "action": "重启",
+        "closing": "正在重启…",
+        "description": "重启 Stella 以完成屏幕录制的开启。",
+        "label": "重启 Stella"
+      },
+      "screen": {
+        "description": "让 Stella 查看你屏幕上的内容。",
+        "label": "屏幕录制"
+      },
+      "title": "权限",
+      "resetConfirm": {
+        "accessibilityTitle": "要为 Stella 重置辅助功能吗？",
+        "accessibilityBody": "macOS 会忘记该权限，Stella 将重启。之后请再次开启辅助功能。",
+        "screenTitle": "要为 Stella 重置屏幕录制吗？",
+        "screenBody": "macOS 会忘记该权限，下次 Stella 需要查看你的屏幕时会再次询问。",
+        "microphoneTitle": "要为 Stella 重置麦克风吗？",
+        "microphoneBody": "macOS 会忘记该权限，下次 Stella 使用麦克风时会再次询问。",
+        "resetAndRestart": "重置并重启"
+      }
+    },
+    "power": {
+      "description": "在 Stella 打开时阻止电脑进入睡眠。",
+      "title": "保持电脑唤醒"
+    },
+    "providerConnected": {
+      "apply": "应用",
+      "applying": "正在应用…",
+      "assistant": {
+        "description": "将 Stella 的聊天助手路由到 {provider}。",
+        "label": "助手"
+      },
+      "description": "选择 {provider} 用于哪些功能。",
+      "errors": {
+        "apply": "应用提供商设置失败。"
+      },
+      "image": {
+        "description": "通过你的 {provider} 账户生成图像。",
+        "label": "图像"
+      },
+      "skip": "跳过",
+      "title": "为 Stella 使用 {provider}？",
+      "voice": {
+        "description": "使用 {provider} 进行实时语音对话。",
+        "label": "语音"
+      }
+    },
+    "providerPicker": {
+      "connect": "连接",
+      "connected": "已连接",
+      "opening": "正在打开…"
+    },
+    "reasoningEffort": {
+      "high": "高",
+      "low": "低",
+      "max": "最高",
+      "medium": "中",
+      "xhigh": "超高"
+    },
+    "resetCustomizations": {
+      "action": "恢复默认",
+      "description": "恢复默认技能和性格。旧文件会移到 ~/.stella/.trash。",
+      "done": "已恢复默认设置。你之前的自定义内容已移至 ~/.stella/.trash。",
+      "error": "无法恢复默认设置。",
+      "none": "你已经在使用 Stella 的默认设置。",
+      "title": "使用 Stella 默认设置",
+      "confirmTitle": "要恢复 Stella 的默认设置吗？"
+    },
+    "search": {
+      "clear": "清除搜索",
+      "descriptions": {
+        "account": "退出登录、删除你的数据或永久删除你的账户。",
+        "legal": "服务条款和隐私政策。",
+        "microphone": "Stella 应该使用哪个麦克风？",
+        "permissions": "在 macOS 上授予辅助功能、屏幕录制和麦克风访问权限。",
+        "shortcuts": "更改听写和语音快捷键。",
+        "speaker": "选择播放 Stella 语音的扬声器或耳机。",
+        "wakeWord": "监听「Hey Stella」并开始语音对话。"
+      },
+      "noResultsBody": "请尝试更短或不同的词。",
+      "noResultsTitle": "没有与「{query}」匹配的设置",
+      "placeholder": "搜索设置",
+      "resultsAriaOne": "{count} 条结果",
+      "resultsAriaOther": "{count} 条结果",
+      "resultsOne": "{count} 条结果：",
+      "resultsOther": "{count} 条结果："
+    },
+    "shortcuts": {
+      "actions": {
+        "dictation": "听写",
+        "voice": "语音对话"
+      },
+      "capturing": "请按下按键…",
+      "change": "更改",
+      "clear": "清除",
+      "dictation": {
+        "description": "按一下开始听写，再按一下结束。"
+      },
+      "errors": {
+        "load": "加载快捷键失败。",
+        "unavailable": "此窗口中无法使用快捷键。",
+        "unavailableShortcut": "该快捷键不可用。",
+        "update": "更新快捷键失败。"
+      },
+      "off": "关闭",
+      "targets": {
+        "dictation": "听写",
+        "voice": "语音对话"
+      },
+      "title": "快捷键",
+      "toasts": {
+        "clearedDescription": "在你设置新的快捷键之前，{action}已停用。",
+        "clearedTitle": "已清除「{action}」快捷键",
+        "failedTitle": "更新快捷键失败",
+        "unavailableTitle": "快捷键不可用",
+        "updatedDescription": "按 {keys} 即可开始{target}。",
+        "updatedTitle": "已更新「{action}」快捷键"
+      },
+      "voiceAgent": {
+        "description": "开始或结束与 Stella 的实时语音对话。"
+      }
+    },
+    "systemPrompt": {
+      "activeLabel": "当前提示词",
+      "agentLabel": "提示词对象",
+      "agentSublabel": "选择要修改的提示词。",
+      "agents": {
+        "assistant": "助手",
+        "worker": "执行者"
+      },
+      "cancel": "取消",
+      "defaultOption": "Stella 默认",
+      "delete": "删除",
+      "deleted": "提示词已删除。",
+      "description": "使用你自己的提示词，而非 Stella 的默认设置。",
+      "duplicate": "复制",
+      "edit": "编辑",
+      "error": "出了点问题。",
+      "nameLabel": "名称",
+      "newFromDefault": "从默认新建",
+      "newName": "我的提示词",
+      "save": "保存",
+      "saved": "提示词已保存。",
+      "title": "系统提示词",
+      "usingCustom": "正在使用你保存的提示词。",
+      "usingDefault": "正在使用 Stella 的默认提示词。",
+      "confirmDeleteTitle": "要删除此提示词吗？"
+    },
+    "tabs": {
+      "account": "账户",
+      "audio": "音频",
+      "general": "通用",
+      "shortcuts": "快捷键",
+      "privacy": "隐私",
+      "ai": "AI 套餐"
+    },
+    "title": "设置",
+    "voiceAgent": {
+      "description": "显示语音和通话控件。听写不受影响。",
+      "error": "无法更新语音设置。",
+      "title": "语音对话"
+    },
+    "voiceCatalog": {
+      "label": "语音",
+      "menuAriaLabel": "{source} 语音",
+      "nextVoice": "下一个语音",
+      "previousVoice": "上一个语音",
+      "readAloud": {
+        "ariaLabel": "朗读语音提供商",
+        "description": "使用此提供商的语音朗读回复。",
+        "label": "朗读",
+        "openaiTitle": "使用 OpenAI TTS 朗读回复",
+        "stellaTitle": "使用 Speechify 朗读回复"
+      },
+      "source": {
+        "gptlive": "Stella 语音",
+        "openai": "OpenAI 语音",
+        "stella": "Speechify 语音",
+        "xai": "Grok 语音"
+      }
+    },
+    "groups": {
+      "app": "应用",
+      "personal": "个人"
+    },
+    "nav": {
+      "more": "更多"
+    },
+    "secureValues": {
+      "title": "已保存的私密值",
+      "description": "你选择记住的私密请求中的值，保存在你设备的安全存储中，直到你删除。Stella 使用它们时从不读取。",
+      "empty": "这台电脑上没有保存私密值。",
+      "saved": "保存于 {saved}",
+      "delete": "Delete",
+      "deleteAll": "Delete all",
+      "errors": {
+        "load": "Couldn’t load stored values.",
+        "delete": "Couldn’t delete that value. Try again.",
+        "rename": "无法重命名该值，请重试。",
+        "devices": "没有成功，请重试。"
+      },
+      "lastUsed": "上次使用 {used}",
+      "neverUsed": "尚未使用",
+      "rename": "重命名",
+      "renameSave": "保存",
+      "renameCancel": "取消",
+      "renameLabel": "名称",
+      "sync": "同步到你的其他设备",
+      "syncHint": "端到端加密：只有你自己的电脑和手机能打开，Stella 的服务器无法打开。关闭后只保存在这台电脑上。",
+      "devices": "设备",
+      "thisComputer": "这台电脑",
+      "quiet": "最近未出现",
+      "removeDevice": "移除",
+      "problem": "无法核对你的设备",
+      "startOver": "重新开始",
+      "removedHere": "已从你的设备中移除",
+      "declined": "未获允许",
+      "askAgain": "再次请求",
+      "onOtherDevices": "你保存的登录信息在 {names} 上",
+      "useHereHint": "在这里使用会让这台电脑获得全部登录信息。",
+      "useHere": "在这里使用",
+      "notSyncingWith": "未与 {names} 同步",
+      "syncHere": "在此同步",
+      "asked": "已于 {time} 请求。请在 {names} 上允许。",
+      "askFailed": "请求未能发出。Stella 会继续尝试。",
+      "askedNow": "已请求",
+      "waitingFor": "正在等待 {name}…",
+      "cloudUses": "云端任务的使用",
+      "refused": "未提供",
+      "added": "添加于 {added}",
+      "confirmDeleteTitle": "要删除 {label} 吗？",
+      "confirmDeleteAllTitle": "要删除所有已保存的值吗？",
+      "confirmDeleteBody": "在你重新添加之前，Stella 无法再使用它。",
+      "confirmRemoveDeviceTitle": "要移除 {name} 吗？",
+      "confirmRemoveDeviceBody": "它将不再接收你已保存的值。"
+    },
+    "googleComposio": {
+      "title": "Google 使用 Composio",
+      "description": "Google 通过 Stella 连接。开启后，新的 Google 账号将改为通过 Composio 连接。已连接的账号可继续使用。",
+      "loadError": "无法加载此设置。",
+      "saveError": "保存失败，请重试。",
+      "retry": "重试"
+    },
+    "anonymousCounts": {
+      "title": "发送匿名使用计数",
+      "description": "用随机 ID 统计安装和每日使用情况。绝不包含你的消息或文件。",
+      "error": "无法更改此设置。请重试。"
+    },
+    "thisComputerWork": {
+      "description": "允许手机或其他电脑上的 Stella 在这台电脑上开始任务。",
+      "title": "来自其他设备的工作"
+    },
+    "modelPlace": {
+      "signInThere": "请在那台电脑的{settings}中登录。",
+      "computersOnly": "只能在你的电脑上运行，不能在云端运行。",
+      "signedInElsewhere": "已在 {places} 上登录。将 Stella 移到那里即可使用，或在这台电脑上登录。",
+      "onlyHere": "{place} 无法使用此项。它只在这台电脑上设置过。",
+      "currentElsewhere": "{place} 无法使用在此选择的模型，因此会用自己的模型回答。",
+      "usedThere": "Stella 在那里运行时使用"
+    },
+    "emotes": {
+      "description": "Stella 在消息和回应中使用动态表情包代替表情符号。表情包来自 7TV 和 BetterTTV。",
+      "error": "无法更新表情包设置。",
+      "title": "表情包"
+    }
+  },
+  "shell": {
+    "agentProgress": {
+      "recentProgress": "最近进展",
+      "recentTaskUpdates": "最近的任务动态"
+    },
+    "appSource": {
+      "failed": "无法应用此更改",
+      "failure": {
+        "details": "详细信息",
+        "nothing": "没有可应用的新内容。",
+        "unavailable": "这里无法应用对 Stella 的更改。",
+        "notReady": "Stella 还没准备好。请稍后再试。",
+        "inProgress": "有任务仍在处理这项更改。等它完成后再试。",
+        "gone": "这项更改已不可用。",
+        "wouldNotStart": "应用这项更改后 Stella 将无法启动，所以没有应用。",
+        "takenBack": "这项更改导致 Stella 无法显示，所以已撤回。",
+        "takeBackIncomplete": "此更改导致 Stella 无法显示，且撤销未能完成。请退出并重新打开 Stella 以恢复。",
+        "unexpected": "在这台电脑上应用时出了问题。请重试，或让 Stella 查看一下。"
+      },
+      "files": {
+        "other": "{count} 个文件"
+      },
+      "outdated": "基于旧版本创建",
+      "restarts": "将重启 Stella",
+      "title": "Stella 的更改",
+      "undo": "撤销",
+      "undoneAgo": "{ago}撤销",
+      "undoneJustNow": "刚刚撤销",
+      "update": "更新",
+      "updateAvailable": "有可用更新",
+      "updateOptions": "更新选项",
+      "updatedAgo": "{ago}更新",
+      "updatedJustNow": "刚刚更新",
+      "updates": {
+        "add": "添加",
+        "adding": "正在添加…",
+        "fromDevice": "你在 {device} 上做的更改",
+        "fromOtherComputer": "你在另一台电脑上做的更改",
+        "fromOtherComputers": "来自你另一台电脑的更改",
+        "history": "历史",
+        "justNow": "刚刚",
+        "newVersion": "Stella 新版本",
+        "newVersionDetail": "来自 Stella 团队的改进和修复",
+        "readyChange": "可以添加的更改",
+        "removed": "已移除：{change}",
+        "skip": "跳过",
+        "skipped": "已跳过",
+        "undoing": "正在撤销…",
+        "upToDate": "没有待添加的内容",
+        "waiting": "待添加",
+        "upToDateTitle": "已是最新版本",
+        "upToDateBody": "Stella 的新版本会显示在这里。",
+        "notSharedConflict": "在这里做的更改还没有同步到你的其他电脑：它们与另一台电脑上的更改冲突。Stella 合并两者后就会发出。",
+        "notSharedBuild": "在这里做的更改还没有同步到你的其他电脑：与另一台电脑上的更改合在一起时，Stella 无法构建。Stella 合并两者后就会发出。",
+        "developerCheckout": "此处的 Stella 从开发者检出副本运行：更新不会更改它，也不会与你的其他电脑共享任何内容。"
+      },
+      "updating": "正在更新…",
+      "afterRecording": "录制结束后",
+      "afterReply": "等 Stella 回复完",
+      "conflicts": {
+        "title": "此更新与你的改动有重叠",
+        "unsure": "更新时会由一个任务合并它们",
+        "allowance": "合并会用掉一部分免费额度"
+      },
+      "autoUpdate": {
+        "label": "自动更新",
+        "detail": "Stella 会在你所有的电脑上自行安装新版本。需要重启 Stella 的版本会等到你切换到其他应用时再安装。"
+      }
+    },
+    "audioPlayer": {
+      "exitFullScreen": "退出全屏",
+      "fullScreen": "全屏",
+      "mute": "静音",
+      "pause": "暂停",
+      "play": "播放",
+      "seek": "定位",
+      "unmute": "取消静音",
+      "video": "视频",
+      "volume": "音量"
+    },
+    "browser": {
+      "connected": "浏览器已连接",
+      "connecting": "正在等待扩展…",
+      "dismiss": "关闭",
+      "emptyBody": "在这里登录网站一次，Stella 就会为你和你的任务保持登录状态。",
+      "emptyBodyConnected": "在这里登录一次，Stella 就会记住。需要你的其他登录时，任务会在你自己的浏览器中运行。",
+      "emptyTitle": "Stella 浏览器",
+      "newTab": "打开新标签页",
+      "openErrorTitle": "无法打开浏览器",
+      "pageErrorTitle": "无法加载此页面",
+      "reconnectExtension": "重新连接扩展程序",
+      "serviceMissing": "缺少浏览器服务。请重新安装 Stella 以使用此浏览器。",
+      "signInHint": "在这里登录网站一次，Stella 会记住。",
+      "useMyLogins": "使用我浏览器的登录信息",
+      "taskUsingTab": "有任务正在使用此标签页"
+    },
+    "capture": {
+      "failedDescription": "截图时出了点问题。请重试。",
+      "failedTitle": "无法截取"
+    },
+    "connectors": {
+      "desktopRequired": "连接器可在 Stella 桌面应用中使用。",
+      "empty": "暂无可用的连接器。",
+      "loading": "正在加载连接器…",
+      "noMatches": "没有符合该搜索的连接器。",
+      "searchLabel": "搜索连接器",
+      "searchPlaceholder": "搜索",
+      "title": "连接器",
+      "noMatchesTitle": "没有匹配项",
+      "noMatchesBody": "换个名称试试。",
+      "addAccount": "添加其他账号",
+      "setPrimary": "设为主账号",
+      "primary": "主账号",
+      "removeAccountBody": "Stella 将不再为 {connector} 使用此账号。",
+      "removeAccountTitle": "移除 {account}？",
+      "removeAccount": "移除"
+    },
+    "display": {
+      "agentThread": {
+        "badge": "只读任务",
+        "claudeAriaLabel": "Claude 子智能体只读对话",
+        "claudeBadge": "只读 Claude 子智能体",
+        "empty": "此线程中还没有消息。",
+        "loadFailed": "无法加载此线程。",
+        "newMessages": {
+          "other": "{count} 条新消息。"
+        },
+        "newMessagesButton": {
+          "other": "{count} 条新消息"
+        },
+        "newMessagesWithPreview": "{countPhrase} 最新 {role}：{preview}",
+        "reasoningGroup": {
+          "other": "{count} reasoning steps"
+        },
+        "retrying": "正在重试…",
+        "role": {
+          "assistant": "任务",
+          "checkpoint": "线程检查点",
+          "lifecycle": "活动",
+          "reasoning": "推理",
+          "tool": "工具",
+          "user": "指令"
+        },
+        "showNewMessagesAria": "显示{countPhrase}",
+        "showingNewest": "正在显示最新消息。",
+        "status": {
+          "canceled": "已停止",
+          "completed": "已完成",
+          "error": "失败",
+          "running": "工作中"
+        },
+        "toolGroup": {
+          "other": "{count} tool calls"
+        },
+        "toolInput": "输入",
+        "toolOutput": "输出",
+        "toolRunning": "正在等待此工具完成…",
+        "unavailable": "此任务的历史记录不可用。"
+      },
+      "canvas": {
+        "loadFailed": "无法加载此画布。",
+        "loading": "加载中"
+      },
+      "canvasShare": {
+        "copyLink": "复制链接",
+        "empty": "还没有公开的画布。将画布设为公开即可分享其链接。",
+        "expires": "{date}到期",
+        "links": "链接",
+        "live": "画布已上线",
+        "loadFailed": "无法加载你的分享。",
+        "makePrivate": "设为私密",
+        "makePublic": "设为公开",
+        "noLink": "此画布还没有链接。设为公开即可获得任何人都能打开的链接。",
+        "openInBrowser": "在浏览器中打开",
+        "privateHint": "只有你能打开此链接。",
+        "privateLink": "私密链接",
+        "public": "公开",
+        "publicHint": "任何拥有链接的人都可以查看。",
+        "publicLink": "画布公开链接",
+        "publishFailed": "无法发布此画布。请重试。",
+        "publishing": "正在发布画布…",
+        "revokeConfirmBody": "所有拥有该链接的人都将无法打开它。",
+        "revokeConfirmTitle": "撤销此共享？",
+        "revoke": "撤销分享",
+        "share": "分享",
+        "shared": "{date}分享",
+        "sharedLinks": "已分享的链接",
+        "sharedWithExpiry": "{shared}分享 · {expires}到期",
+        "toasts": {
+          "copyFailed": "无法复制链接",
+          "linkCopied": "分享链接已复制",
+          "madePrivate": "链接已设为私密",
+          "madePublic": "链接已设为公开",
+          "openFailed": "无法打开链接",
+          "revokeFailed": "无法撤销此分享",
+          "revoked": "分享已撤销",
+          "visibilityFailed": "无法更改谁可以打开此链接"
+        },
+        "untitled": "未命名画布"
+      },
+      "diff": {
+        "changes": "更改",
+        "codeChanges": "代码更改",
+        "desktopRequired": "代码预览需要 Stella 桌面应用。",
+        "empty": "还没有文件更改。当任务编辑代码时，更改会显示在这里。",
+        "noChanges": "未找到更改。",
+        "emptyTitle": "暂无更改",
+        "emptyBody": "当任务编辑代码时，更改会显示在这里。",
+        "noChangesTitle": "无更改"
+      },
+      "filePreview": {
+        "copy": "复制",
+        "loading": "加载中...",
+        "save": "保存"
+      },
+      "homeLauncher": {
+        "files": {
+          "description": "页面、图像、视频和文档",
+          "label": "文件"
+        },
+        "trash": {
+          "description": "你最近删除的内容",
+          "label": "废纸篓"
+        }
+      },
+      "markdown": {
+        "desktopRequired": "Markdown 预览需要 Stella 桌面应用。",
+        "eyebrow": "Markdown",
+        "textEyebrow": "文本",
+        "noContent": "未找到内容。"
+      },
+      "media": {
+        "copied": "已复制",
+        "copy": "复制",
+        "copyFailed": "无法复制",
+        "copyManually": "无法复制。请选中后自行复制。",
+        "delete": "删除",
+        "deleteConfirm": "再次点击以删除",
+        "expand": "展开",
+        "expandPanel": "展开面板",
+        "itemActions": "项目操作",
+        "missing": "文件已不可用。",
+        "save": "保存",
+        "saveFailed": "无法保存",
+        "saved": "已保存",
+        "share": "分享",
+        "shareTitle": "复制任何人都能打开的公开链接",
+        "shareFailed": "无法分享",
+        "linkCopied": "已复制公开链接",
+        "zoom": "缩放图片",
+        "imageUnavailable": "图片不可用",
+        "videoUnavailable": "视频不可用",
+        "audioUnavailable": "音频不可用"
+      },
+      "office": {
+        "frameTitle": "{kind} 预览：{title}",
+        "kind": {
+          "document": "文档",
+          "presentation": "演示文稿",
+          "spreadsheet": "电子表格"
+        },
+        "livePreview": "实时预览",
+        "loadFailed": "无法加载此预览",
+        "preparing": "正在准备预览...",
+        "sessionError": "预览会话报告了一个错误。",
+        "sheetCount": {
+          "other": "{count} 个工作表"
+        },
+        "slideCount": {
+          "other": "{count} 张幻灯片"
+        },
+        "zoomAriaLabel": "预览缩放"
+      },
+      "preview": {
+        "limited": "预览内容有限。请保存或打开原始文件以查看全部内容。",
+        "unavailable": "无法准备此预览。",
+        "failedTitle": "无法显示预览",
+        "failedBody": "请重试，或保存文件后在其他地方打开。",
+        "unavailableTitle": "文件不可用",
+        "emptyTitle": "此文件为空"
+      },
+      "spreadsheet": {
+        "column": "第 {index} 列",
+        "desktopRequired": "电子表格预览需要 Stella 桌面应用。",
+        "eyebrow": "电子表格",
+        "noRows": "未找到任何行。"
+      },
+      "trash": {
+        "autoDeletesIn": "{time}后自动删除",
+        "deleteNow": "立即删除",
+        "deleting": "正在删除…",
+        "empty": "目前这里什么都没有。",
+        "confirmBody": "将被永久删除，无法恢复。",
+        "deleteConfirmTitle": "立即删除“{name}”？",
+        "emptyConfirmTitle": "清空废纸篓？",
+        "emptyTrash": "清空废纸篓",
+        "emptying": "正在清空…",
+        "itemsAutoDeleted": {
+          "other": "{count} 个项目 — 24 小时后自动删除。"
+        },
+        "pendingPurge": "待清除",
+        "refresh": "刷新",
+        "title": "废纸篓",
+        "trashedAgo": "{time}前移入废纸篓",
+        "emptyTitle": "废纸篓是空的",
+        "emptyBody": "删除的内容会在这里保留 24 小时。"
+      },
+      "url": {
+        "eyebrow": "实时预览",
+        "openInBrowser": "在浏览器中打开",
+        "reload": "重新加载"
+      },
+      "folder": {
+        "back": "返回",
+        "onDevice": "在 {device} 上",
+        "failedTitle": "无法打开此文件夹",
+        "failedBody": "无法显示此文件夹的内容。",
+        "emptyTitle": "此文件夹为空",
+        "truncated": "仅显示前 {count} 项。"
+      },
+      "viewerStrip": {
+        "fromStella": "来自 Stella",
+        "fromYou": "来自你",
+        "position": "本组 {count} 项中的第 {index} 项",
+        "previousSet": "上一组",
+        "nextSet": "下一组"
+      },
+      "viewHistory": {
+        "title": "版本历史",
+        "stella": "Stella",
+        "task": "一个任务",
+        "you": "你",
+        "current": "当前",
+        "restoredFrom": "已恢复 {time} 的版本",
+        "undo": "撤销上次更改",
+        "back": "回到当前版本",
+        "restore": "恢复",
+        "ask": "请 Stella 找回它",
+        "askMessage": "把视图“{title}”在 {time} 的版本找回来，并调整为能配合它现在保存的数据使用。",
+        "restored": "已恢复 {time} 的版本",
+        "restoredHere": "已仅在此设备上恢复 {time} 的版本",
+        "restoreFailed": "无法恢复此版本"
+      },
+      "viewShare": {
+        "notSynced": "此视图尚未同步到你的账户。请稍后再试。",
+        "noLink": "分享一个可在任何浏览器中运行此视图的链接。访客保存的内容只留在他们自己的浏览器中。",
+        "makePrivateLink": "私密链接",
+        "madeWithStella": "用 Stella 制作",
+        "makeYourOwn": "制作你自己的",
+        "makeYourOwnAsk": "帮我做一份“{title}”的副本：{url}",
+        "live": "视图已上线",
+        "publicLink": "视图公开链接"
+      },
+      "driveTrash": {
+        "deleteForever": "永久删除",
+        "deleteForeverFor": "永久删除 {name}",
+        "deleteConfirmTitle": "要永久删除“{name}”吗？",
+        "deleteConfirmBody": "它会从 Stella Drive 中彻底移除，无法恢复。",
+        "empty": "清空",
+        "emptying": "正在清空…",
+        "emptyConfirmTitle": "要清空“最近删除”吗？",
+        "emptyConfirmBody": "这里的所有内容都会从 Stella Drive 中彻底移除，无法恢复。",
+        "emptyConfirm": "永久清空"
+      },
+      "viewer": {
+        "delete": "删除",
+        "deleteConfirmTitle": "要删除“{name}”吗？",
+        "deleteConfirmBodyDrive": "它会进入 Stella Drive 的“最近删除”，{days} 天内可以恢复。"
+      }
+    },
+    "models": {
+      "title": "模型",
+      "showInComposer": "在消息输入框中显示"
+    },
+    "sidebar": {
+      "account": {
+        "signOutDescription": "确定吗？",
+        "signOutTitle": "退出 Stella 登录？"
+      },
+      "feedback": {
+        "contactLabel": "你的邮箱（选填）",
+        "contactPlaceholder": "you@example.com",
+        "description": "会连同你的账户邮箱一起发送给 Stella 团队，方便我们回复你。",
+        "descriptionSignedOut": "会发送给 Stella 团队。如需回复，请留下你的邮箱。",
+        "fieldLabel": "反馈",
+        "placeholder": "告诉我们哪些好用、哪些不好用，或你希望看到什么…",
+        "send": "发送",
+        "sending": "正在发送…",
+        "sentWith": "一并发送：{details}",
+        "title": "发送反馈",
+        "toasts": {
+          "failedTitle": "无法发送反馈",
+          "sentDescription": "谢谢 — 每一条留言都在帮助我们打磨 Stella。",
+          "sentTitle": "反馈已发送"
+        }
+      },
+      "nav": {
+        "apps": "应用",
+        "unreadAriaLabel": "{label}，{count} 条未读",
+        "unreadTitle": "{label}（{count} 条未读）"
+      },
+      "taskSource": "任务"
+    },
+    "topbar": {
+      "conversation": {
+        "closeConversation": "关闭 {title}",
+        "delete": "删除 {title}",
+        "deleteConfirm": "再次点击以确认",
+        "deleteConfirmFor": "再次点击以删除 {title}",
+        "deleteFailed": "无法删除此对话",
+        "deleteFailedFor": "无法删除 {title}",
+        "history": "对话历史",
+        "historyEmpty": "还没有对话",
+        "historyRetry": "无法加载对话。请重试",
+        "newChat": "新对话",
+        "newChatConfirm": "Click again to confirm",
+        "openConversation": "打开 {title}",
+        "openConversations": "打开对话列表",
+        "unread": "未读消息"
+      }
+    },
+    "windowControls": {
+      "maximize": "最大化",
+      "minimize": "最小化",
+      "restore": "还原"
+    },
+    "workspace": {
+      "activity": "活动",
+      "moreFiles": {
+        "other": "{count} more files"
+      },
+      "viewFiles": {
+        "other": "查看 {count} 个文件"
+      }
+    },
+    "notifications": {
+      "title": "通知",
+      "bellNew": "通知，{count} 条新通知",
+      "empty": "还没有通知",
+      "earlier": "更早",
+      "unread": "未读",
+      "later": "稍后再看",
+      "justNow": "刚刚",
+      "undone": "已撤销",
+      "updatedFrom": "已从 {device} 更新",
+      "updatedHere": "准备好后已添加",
+      "fallbackModel": {
+        "title": "已切换到备用模型",
+        "description": "你选择的模型不可用，所以 Stella 改用了另一个模型。"
+      },
+      "cutOff": {
+        "title": "Stella 的回答在模型输出上限处被截断",
+        "continue": "继续"
+      },
+      "loadFailed": {
+        "activity": "无法加载活动",
+        "chatActivity": "无法加载聊天活动",
+        "files": "无法加载文件历史",
+        "retrying": "Stella 稍后会重试。",
+        "stopped": "已停止重试。重新打开此聊天即可再试一次。"
+      },
+      "modelNotOnPlan": "你的套餐不支持此模型",
+      "stellaUpdated": "Stella 已更新"
+    },
+    "whatsNew": {
+      "title": "新功能",
+      "releases": "版本",
+      "moreInRelease": "此版本的更多内容",
+      "product": {
+        "mobile": "手机",
+        "launcher": "安装程序",
+        "backend": "云端"
+      }
+    }
+  },
+  "sidebar": {
+    "account": "账户",
+    "feedback": "发送反馈",
+    "newChat": "新对话",
+    "signIn": "登录",
+    "upgrade": "升级"
+  },
+  "ui": {
+    "imageLightbox": {
+      "close": "关闭预览",
+      "title": "图像预览"
+    }
+  },
+  "reminders": {
+    "title": "提醒",
+    "done": "完成",
+    "doneState": "已完成",
+    "snooze": "稍后提醒",
+    "snoozeFor": "10 分钟后提醒",
+    "snooze10": "10 分钟",
+    "snooze60": "1 小时",
+    "snoozeTomorrow": "明天早上",
+    "snoozedUntil": "已推迟到 {time}",
+    "snoozed": "已推迟",
+    "due": "到期：{time}",
+    "failed": "无法更新提醒。请重试。"
+  },
+  "userAsk": {
+    "blocking": "Waiting on you",
+    "deadline": {
+      "closes": "Closes in {time}",
+      "closing": "Closing now",
+      "remaining": "剩余 {time}"
+    },
+    "errors": {
+      "answer": "That didn't go through. Try again.",
+      "decline": "Couldn’t decline that. Try again."
+    },
+    "eyebrow": {
+      "secureInput": "Stella needs a value from you"
+    },
+    "question": {
+      "confirm": "使用这个回答",
+      "default": "默认",
+      "next": "下一个问题",
+      "previous": "上一个问题",
+      "progress": "{current}/{total}",
+      "sending": "正在发送…",
+      "skip": "跳过",
+      "skipped": "已跳过",
+      "somethingElse": "其他",
+      "submit": "提交"
+    },
+    "secureInput": {
+      "choosePlaceholder": "Choose",
+      "optional": "optional",
+      "privateBadge": "Private — Stella never sees it",
+      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
+      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
+      "required": "Fill in {label} first.",
+      "sharedBadge": "Shared with Stella",
+      "sharedNote": "Shared values are sent to Stella as plain text.",
+      "submit": "Send securely",
+      "submitting": "Sending…",
+      "decline": "Decline",
+      "remember": "记住，下次使用",
+      "rememberRelayed": "记住，下次使用",
+      "rememberOn": "已保存为「{label}」。Stella 之后会直接复用，不再问你；你可以随时在「{place}」中删除。",
+      "rememberOff": "仅用于这个任务，之后会被忘掉。",
+      "replacing": "为「{label}」保存的值无效。请输入正确的值，它会替换已保存的值。",
+      "usingSaved": "其余内容来自你保存的“{label}”。只需填写下面的内容。",
+      "note": "添加备注（可选）",
+      "provided": "已提供",
+      "declined": "已拒绝"
+    }
+  },
+  "schedule": {
+    "upcoming": "即将进行",
+    "pausedHeading": "已暂停",
+    "agentFollowUps": "代理的后续跟进",
+    "kind": {
+      "reminder": "提醒",
+      "task": "任务",
+      "watch": "监视"
+    },
+    "next": "下次：{when}",
+    "paused": "已暂停",
+    "runsInCloud": "在云端运行",
+    "runsOnComputer": "在这台电脑上运行",
+    "runsOnYourComputer": "在你的电脑上运行",
+    "runsOnComputerOrCloud": "在你的电脑上运行，电脑关机时在云端运行",
+    "waiting": "正在等待你的电脑",
+    "toAgent": "启动一个任务",
+    "toStella": "交给 Stella",
+    "once": "找到后停止",
+    "lastFailed": "上次运行失败",
+    "pause": "暂停",
+    "resume": "恢复",
+    "delete": "删除",
+    "deleteBody": "它将停止运行，且无法撤销。",
+    "deleteTitle": "删除“{name}”？",
+    "emptyTitle": "暂无日程",
+    "emptyBody": "让 Stella 提醒你、帮你留意某件事，或定期做某件事。",
+    "signedOutTitle": "登录以查看你的日程",
+    "signedOutBody": "你的提醒、监视和任务都保存在你的 Stella 账户中。",
+    "edit": {
+      "title": "编辑",
+      "name": "名称",
+      "message": "消息",
+      "onFound": "找到内容时",
+      "task": "要做什么",
+      "when": "时间",
+      "every": "每",
+      "unit": "单位",
+      "minutes": "分钟",
+      "hours": "小时",
+      "days": "天",
+      "time": "时间",
+      "zone": "{zone} 时间",
+      "cron": "Cron 表达式",
+      "cancel": "取消",
+      "save": "保存",
+      "errors": {
+        "pickWhen": "请选择日期和时间。",
+        "pickFuture": "请选择将来的时间。",
+        "pickEvery": "请输入频率。",
+        "pickTime": "请选择时间。",
+        "pickDays": "请至少选择一天。",
+        "pickCron": "请输入 Cron 表达式。"
+      }
+    },
+    "notice": {
+      "open": "在日程中打开",
+      "whenBack": "电脑恢复后运行",
+      "title": {
+        "created": {
+          "reminder": "已设置提醒",
+          "task": "已安排任务",
+          "watch": "已设置监视"
+        },
+        "updated": {
+          "reminder": "已更改提醒",
+          "task": "已更改任务",
+          "watch": "已更改监视"
+        },
+        "paused": {
+          "reminder": "已暂停提醒",
+          "task": "已暂停任务",
+          "watch": "已暂停监视"
+        },
+        "resumed": {
+          "reminder": "已恢复提醒",
+          "task": "已恢复任务",
+          "watch": "已恢复监视"
+        },
+        "removed": {
+          "reminder": "已删除提醒",
+          "task": "已删除任务",
+          "watch": "已删除监视"
+        },
+        "waiting": {
+          "reminder": "正在等待你的电脑",
+          "task": "正在等待你的电脑",
+          "watch": "正在等待你的电脑"
+        }
+      },
+      "when": {
+        "today": "今天 {time}",
+        "tomorrow": "明天 {time}",
+        "onDay": "{day} {time}",
+        "onDate": "{date} {time}",
+        "daily": "每天 {time}",
+        "weekdays": "每个工作日 {time}",
+        "weekends": "周末 {time}",
+        "weekly": "每{day} {time}",
+        "onDays": "{days} {time}",
+        "everyMinutes": {
+          "other": "每 {count} 分钟"
+        },
+        "everyHours": {
+          "other": "每 {count} 小时"
+        },
+        "everyDays": {
+          "other": "每 {count} 天"
+        }
+      },
+      "group": {
+        "count": {
+          "created": {
+            "task": {
+              "other": "已安排 {count} 个任务"
+            },
+            "reminder": {
+              "other": "已设置 {count} 个提醒"
+            },
+            "watch": {
+              "other": "已设置 {count} 个监视"
+            }
+          },
+          "updated": {
+            "task": {
+              "other": "已更改 {count} 个任务"
+            },
+            "reminder": {
+              "other": "已更改 {count} 个提醒"
+            },
+            "watch": {
+              "other": "已更改 {count} 个监视"
+            }
+          },
+          "removed": {
+            "task": {
+              "other": "已移除 {count} 个任务"
+            },
+            "reminder": {
+              "other": "已移除 {count} 个提醒"
+            },
+            "watch": {
+              "other": "已移除 {count} 个监视"
+            }
+          }
+        },
+        "runs": {
+          "other": "{count} 次运行"
+        },
+        "undone": "已安排，随后移除",
+        "fromAgents": {
+          "other": "用于 {count} 个后台任务"
+        },
+        "showAll": "全部显示",
+        "showLess": "收起"
+      }
+    }
+  },
+  "selfHost": {
+    "connect": {
+      "title": "连接到你自己的服务器",
+      "intro": "粘贴服务器设置时给出的配对链接。它以 stella://pair 开头，10 分钟内只能使用一次。",
+      "linkLabel": "配对链接",
+      "checking": "正在检查…",
+      "version": "服务器版本：{date}",
+      "ownerNotice": "此服务器由其所有者运营，而不是 Stella。你的对话、文件和登录信息都保存在那里，Stella 无法查看或恢复。",
+      "hostedNotice": "这是由 Stella 运营的 Stella 服务器。",
+      "restartNotice": "Stella 将在此服务器上重新启动。你的 stella.sh 安装和账户保持不变，可以随时在设置中切换回来。",
+      "connect": "连接",
+      "connecting": "正在连接…",
+      "restartingTitle": "已连接到 {name}",
+      "restarting": "Stella 正在你的服务器上重新启动。首次启动时会从服务器下载 Stella，可能需要几分钟。",
+      "unavailable": "此版本的 Stella 无法连接到其他服务器。"
+    },
+    "device": {
+      "title": "连接设备",
+      "intro": "用手机上的 Stella 应用扫描，或在另一台电脑上打开链接。10 分钟内只能使用一次。",
+      "qrAlt": "配对二维码",
+      "copy": "复制链接",
+      "copied": "已复制",
+      "expires": "{time} 后过期",
+      "expired": "此代码已过期。请创建新代码来连接设备。",
+      "newCode": "新代码",
+      "claimed": "新设备已连接。",
+      "claimedNamed": "{name} 已连接。",
+      "done": "完成"
+    },
+    "settings": {
+      "title": "服务器",
+      "hostedName": "Stella",
+      "connectDevice": "连接设备",
+      "useHosted": "切换回 stella.sh",
+      "switching": "正在切换…",
+      "switchFailed": "无法切换服务器",
+      "hostedSub": "stella.sh，由 Stella 运营",
+      "selfHostedSub": "{host}，由其所有者运营",
+      "addServer": "连接服务器",
+      "switchTitle": "切换到 {name}？",
+      "switchBody": "Stella 将在该服务器上重新启动。",
+      "switchButton": "切换",
+      "removeTitle": "移除 {name}？",
+      "removeBody": "这台电脑将忘记该服务器及其登录信息。你可以稍后重新配对。",
+      "removeButton": "移除",
+      "removeA11y": "移除 {name}"
+    },
+    "screen": {
+      "title": "将这台电脑连接到 {name}",
+      "yourServer": "你的服务器",
+      "body": "这台电脑尚未登录你的服务器。请在已连接的设备上（{place}）或通过服务器设置创建配对链接，然后粘贴到这里。",
+      "paste": "粘贴配对链接"
+    },
+    "onboarding": {
+      "link": "有自己的 Stella 服务器？连接它",
+      "prose": "你已作为所有者连接到 {name}。接下来选择我用什么来思考：你已有的 Claude 或 ChatGPT 套餐，或你自己的 API 密钥。",
+      "title": "已连接到 {name}",
+      "body": "你已作为所有者登录。选择 Stella 用什么来思考，选一个就够了。",
+      "bodyOptional": "你已作为所有者登录。此服务器有自己的模型，所以这一步是可选的：你也可以使用 Claude 或 ChatGPT 套餐，或 API 密钥。",
+      "settled": "已连接到 {name}"
+    }
+  },
+  "contextMenu": {
+    "open": "打开",
+    "openInStellaBrowser": "在 Stella 的浏览器中打开",
+    "openInYourBrowser": "在你的浏览器中打开",
+    "openLinkInNewTab": "在新标签页中打开链接",
+    "copyLink": "复制链接",
+    "copy": "复制",
+    "cut": "剪切",
+    "paste": "粘贴",
+    "pasteAndMatchStyle": "粘贴并匹配样式",
+    "pastePlainText": "粘贴为纯文本",
+    "selectAll": "全选",
+    "lookUp": "查询“{text}”",
+    "searchGoogle": "在 Google 上搜索“{text}”",
+    "learnSpelling": "学习拼写",
+    "addToDictionary": "添加到词典",
+    "noGuesses": "无拼写建议",
+    "back": "后退",
+    "forward": "前进",
+    "reload": "重新加载",
+    "copyImage": "复制图片",
+    "copyImageAddress": "复制图片地址",
+    "openWithDefaultApp": "用默认应用打开",
+    "showInFinder": "在访达中显示",
+    "showInExplorer": "在文件资源管理器中显示",
+    "showInFolder": "打开所在文件夹",
+    "copyPath": "复制路径",
+    "saveAs": "另存为…",
+    "addToChat": "添加到聊天",
+    "removeFromChat": "从聊天中移除",
+    "fileMissing": "找不到文件",
+    "copyCode": "复制代码",
+    "copyMessage": "复制消息",
+    "copyAsMarkdown": "复制为 Markdown",
+    "copyPublicLink": "复制公开链接",
+    "detachViewer": "在单独的窗口中打开",
+    "dockViewer": "移回 Stella",
+    "expandViewer": "展开",
+    "shrinkViewer": "缩小为浮动查看器",
+    "closeViewer": "关闭查看器",
+    "closeTab": "关闭标签页",
+    "closeOtherTabs": "关闭其他标签页",
+    "remove": "移除",
+    "removeFromList": "从列表中移除",
+    "retrySend": "重新发送",
+    "removeMessage": "移除消息",
+    "failed": "操作未成功。"
+  },
+  "claudeInstall": {
+    "checking": "正在准备 Claude Code…",
+    "downloading": "正在下载 Claude Code… {percent}%",
+    "downloadingNoTotal": "正在下载 Claude Code…",
+    "settingUp": "正在设置 Claude Code…",
+    "why": "Stella 通过 Anthropic 的 Claude Code 使用你的 Claude 套餐。大约需要一分钟。",
+    "offline": "无法连接 Anthropic 下载 Claude Code。请检查网络连接。",
+    "unavailable": "Anthropic 不为这台电脑或你所在的地区提供 Claude Code。",
+    "failed": "Claude Code 未能安装。",
+    "retry": "重试",
+    "manual": "自行安装",
+    "install": "安装 Claude Code",
+    "ownPlan": "Claude Code 使用你自己的 Claude Pro 或 Max 订阅运行。",
+    "chatTitle": "未安装 Claude Code",
+    "chatDescription": "在这里安装，然后登录你的 Claude 套餐并重新发送消息。"
+  },
+  "claudeLogin": {
+    "heldTitle": "正在等待你登录 Claude",
+    "heldDescription": "你在这台电脑上的 Claude 登录已失效。你的消息已保留，登录后会立即发送。",
+    "endedTitle": "你的 Claude 登录已失效",
+    "endedDescription": "请重新登录，以便 Stella 继续使用你的 Claude 套餐回复。",
+    "endedDescriptionEmail": "请重新登录 {email}，以便 Stella 继续使用你的 Claude 套餐回复。",
+    "endingTitle": "你的 Claude 登录即将失效",
+    "endingDescription": "请在 {date} 之前重新登录，以便 Claude 回复继续正常工作。",
+    "cloudEndingTitle": "你云端的 Claude 登录即将到期",
+    "cloudEndedTitle": "你云端的 Claude 登录已到期",
+    "signIn": "登录",
+    "signedInContinuing": "已登录 Claude。Stella 正在回复。",
+    "signedInAsResend": "已以 {email} 登录 Claude。请重新发送消息以继续。",
+    "signedInResend": "已登录 Claude。请重新发送消息以继续。",
+    "keychainTitle": "Claude 在这台 Mac 上找不到你的登录",
+    "keychainDescription": "你的 Claude 登录仍保存在这台 Mac 的登录钥匙串中，但钥匙串查找不到它，通常是因为登录钥匙串被移出了钥匙串搜索列表。没有任何账户被退出登录。",
+    "keychainHeldDescription": "你的 Claude 登录仍保存在这台 Mac 的登录钥匙串中，但钥匙串查找不到它。没有任何账户被退出登录。你的消息已保留，一旦再次找到就会发送。"
+  },
+  "email": {
+    "title": "邮件",
+    "notUrgent": "不紧急",
+    "notImportant": "不重要",
+    "failed": "无法更新，请重试。",
+    "card": {
+      "movedToSummary": "已移到下一份摘要",
+      "wontShow": "不再显示此类邮件",
+      "showAll": "显示全部 {count} 封",
+      "showLess": "收起",
+      "needYou": {
+        "other": "{count} 封需要你处理"
+      },
+      "worthKnowing": {
+        "other": "{count} 封值得了解"
+      },
+      "skipped": {
+        "other": "已跳过 {count} 封"
+      }
+    },
+    "section": {
+      "connectTitle": "只看重要的邮件",
+      "connectBody": "连接 Gmail 后，Stella 会在新邮件到达时进行分类。紧急邮件会立即通知你，其余的留在「今天」里，需要回复时会备好回复草稿。",
+      "connect": "连接 Gmail",
+      "connecting": "正在等待 Google…",
+      "connectError": "Gmail 未连接，请重试。",
+      "reconnectTitle": "重新连接 Gmail",
+      "reconnectBody": "需要通过 Stella 重新连接 Gmail，Stella 才能为你分类邮件。",
+      "reconnect": "重新连接 Gmail",
+      "loadErrorTitle": "无法加载邮件",
+      "loadErrorBody": "Stella 暂时无法连接服务器。请检查网络后重试。",
+      "offTitle": "分类你的邮件",
+      "offBody": "Stella 会在新邮件到达时进行分类。紧急邮件会立即通知你，其余的留在「今天」里，需要回复时会备好回复草稿。无关邮件会被挡在外面。",
+      "turnOn": "开启",
+      "turningOn": "正在分类最近的邮件…",
+      "empty": "暂无内容。Stella 分类后的新邮件会显示在这里。",
+      "needsYou": "需要你处理",
+      "worthKnowing": "值得了解",
+      "urgent": "紧急",
+      "actions": "邮件操作",
+      "openInGmail": "在 Gmail 中打开",
+      "moveToNeedsYou": "移到「需要你处理」",
+      "moveToWorthKnowing": "移到「值得了解」",
+      "skippedThisWeek": {
+        "other": "本周已跳过 {count} 封"
+      },
+      "noteTitle": "对你重要的事",
+      "notePlaceholder": "Stella 会从你忽略的邮件中学习。也可以写下它需要知道的，例如“孩子学校的邮件都重要，新闻通讯不重要”。",
+      "saved": "已保存",
+      "rulesTitle": "长期指令",
+      "rulesHint": "在聊天中告诉 Stella，例如“房东来邮件时马上告诉我”或“收到发票时存到 Drive”。",
+      "ruleTell": "立即通知你",
+      "ruleAct": "由 Stella 处理",
+      "remove": "移除",
+      "accountsTitle": "账户",
+      "live": "实时",
+      "polled": "每隔几分钟检查一次",
+      "accountError": "无法检查此账户",
+      "usage": "本月：已分类 {sorted} 封 · {cost}",
+      "capped": "分类已暂停，下月恢复",
+      "checkNow": "立即检查",
+      "checking": "正在检查…",
+      "turnOff": "关闭",
+      "turnOffConfirm": "关闭后将停止分类，并删除已分类的列表。"
+    },
+    "row": {
+      "new": {
+        "other": "新邮件 {count} 封"
+      },
+      "urgent": {
+        "other": "紧急 {count} 封"
+      },
+      "asked": {
+        "other": "你要求的 {count} 封"
+      },
+      "open": "在邮件中打开",
+      "newEmails": {
+        "other": "{count} 封新邮件"
+      },
+      "urgentEmails": {
+        "other": "{count} 封紧急邮件"
+      },
+      "askedEmails": {
+        "other": "{count} 封你问过的邮件"
+      }
+    },
+    "digest": {
+      "since": "自 {time} 起",
+      "ruleTitle": "你要求告知的邮件",
+      "reply": "起草回复",
+      "handle": "处理一下",
+      "archive": "归档",
+      "unarchive": "移回收件箱",
+      "open": "打开",
+      "tell": "告诉 Stella…",
+      "tellPlaceholder": "Stella 该如何处理这封邮件？",
+      "send": "发送",
+      "sent": "已发给 Stella，回复会出现在聊天中。",
+      "skipped": {
+        "other": "已跳过 {count} 封"
+      },
+      "skippedHint": "Stella 判定为无关紧要而略过的邮件。标出重要的，它会学会。",
+      "mattered": "这封很重要",
+      "matteredDone": "已记下。此类邮件会显示出来。",
+      "earlier": "更早",
+      "waiting": "尚未收入摘要",
+      "empty": "还没有摘要。重要的新邮件会显示在这里。",
+      "settings": "邮件设置",
+      "askReply": "帮我起草对 {from} 的邮件“{subject}”的回复。",
+      "askHandle": "处理 {from} 的邮件“{subject}”",
+      "askTell": "关于 {from} 的邮件“{subject}”：{text}"
+    },
+    "brief": {
+      "today": "今天 {time}",
+      "yesterday": "昨天 {time}",
+      "newSince": {
+        "other": "{time} 以来 {count} 封新邮件"
+      },
+      "earlier": "上一份简报",
+      "later": "下一份简报",
+      "all": "简报",
+      "search": "搜索邮件",
+      "searching": "正在搜索…",
+      "found": {
+        "other": "找到 {count} 封邮件"
+      },
+      "nothingFound": "没有找到。",
+      "searched": "已在 Gmail 中搜索：{query}",
+      "backToBrief": "返回简报",
+      "more": "怎么处理",
+      "suggestHint": "交给 Stella；回复会保存为草稿",
+      "read": "阅读邮件",
+      "openGmail": "在 Gmail 中打开",
+      "noted": "已记下。",
+      "emails": {
+        "other": "{count} 封邮件"
+      },
+      "chip": "邮件 · {title}",
+      "chipBriefing": "{time} 简报",
+      "back": "返回",
+      "opening": "正在打开…",
+      "to": "收件人：{to}",
+      "waiting": "这份简报之后",
+      "empty": "还没有简报。有重要的新邮件时会显示在这里。",
+      "show": "显示",
+      "hide": "隐藏",
+      "draft": "草稿"
+    },
+    "notify": {
+      "briefing": "你的邮件简报已就绪",
+      "urgent": "来自 {from} 的紧急邮件",
+      "asked": "你问过的邮件",
+      "open": "打开",
+      "more": {
+        "other": "还有 {count} 项"
+      },
+      "back": "稍后的事项已回来"
+    },
+    "today": {
+      "title": "今天",
+      "open": {
+        "other": "{count} 项待处理"
+      },
+      "allClear": "没有待处理的事项。重要的新邮件会出现在这里。",
+      "done": "完成",
+      "later": "稍后",
+      "laterSuggested": "{when} · {why}",
+      "laterTonight": "今晚",
+      "laterTomorrow": "明天上午",
+      "laterWeekend": "这个周末",
+      "laterNextWeek": "下周",
+      "laterPick": "选择时间…",
+      "laterSet": "到时提醒",
+      "back": "稍后的事项已回来",
+      "inLater": {
+        "other": "稍后 {count} 项"
+      },
+      "doneToday": {
+        "other": "今天完成 {count} 项"
+      },
+      "until": "直到 {when}",
+      "reopen": "重新打开",
+      "undo": "撤销",
+      "toastDone": "已完成 · {headline}",
+      "toastLater": "稍后，{when} · {headline}",
+      "history": "历史",
+      "backToToday": "返回今天",
+      "readToday": {
+        "other": "今天读了 {count} 封邮件 · 略过 {leftOut} 封"
+      }
+    },
+    "reply": {
+      "send": "发送",
+      "saveDraft": "存为 Gmail 草稿",
+      "cancel": "取消",
+      "never": "在你点按发送之前，不会发出任何内容。",
+      "to": "收件人：{to}",
+      "sent": "已发送。",
+      "saved": "已存入你的 Gmail 草稿。",
+      "hold": "按住说出回复",
+      "holdShort": "按住说话",
+      "listening": "正在听…说完后松开。",
+      "writing": "正在写你的回复…"
+    },
+    "cleanup": {
+      "title": "已略过",
+      "hint": "“全部清理”会在 Gmail 中归档这些邮件。“退订”会请发件人停止发送。",
+      "unsubscribe": "退订",
+      "unsubscribed": "已退订",
+      "clearAll": "全部清理",
+      "cleared": "已清理",
+      "openedPage": "请在刚打开的发件人页面上完成操作。",
+      "peopleTitle": "联系人",
+      "peopleHint": "你标为不重要的联系人。“全部清理”会在 Gmail 中归档他们的邮件。"
+    },
+    "log": {
+      "title": "Stella 做了什么",
+      "yours": "你做了什么",
+      "hint": "Stella 会读取新邮件来分类。除非有长期指令，否则它不会自行发送或归档。",
+      "read": {
+        "other": "读了 {count} 封邮件 · 略过 {leftOut} 封"
+      },
+      "briefed": {
+        "other": "向今天加入 {count} 项"
+      },
+      "urgent": "已立即告诉你：{subject}",
+      "rule": "已按你的指令处理：{subject}",
+      "sent": "已将你的回复发送给 {who}",
+      "drafted": "已将你给 {who} 的回复存为 Gmail 草稿",
+      "done": "已完成，并在 Gmail 中标为已读：{subject}",
+      "later": "稍后，直到 {when}：{subject}",
+      "returned": "已从稍后回来：{subject}",
+      "reopened": "已重新打开：{subject}",
+      "handled": "已在聊天中交给 Stella：{subject}",
+      "archived": "已在 Gmail 中归档：{subject}",
+      "unsubscribed": "已退订 {who}",
+      "cleared": {
+        "other": "已归档来自 {who} 的 {count} 封邮件"
+      },
+      "repliedInGmail": "你在 Gmail 中回复了：{subject}",
+      "archivedInGmail": "你在 Gmail 中归档了：{subject}"
+    },
+    "history": {
+      "title": "历史",
+      "cameIn": "收到",
+      "empty": "过去两周没有内容。",
+      "today": "今天",
+      "yesterday": "昨天"
+    },
+    "status": {
+      "open": "待处理",
+      "done": "已完成",
+      "replied": "已回复",
+      "drafted": "已存草稿",
+      "handled": "已交给 Stella",
+      "archived": "已归档",
+      "later": "稍后 · {when}",
+      "repliedInGmail": "已在 Gmail 中回复",
+      "archivedInGmail": "已在 Gmail 中归档"
+    },
+    "access": {
+      "addKey": "使用我的 OpenRouter 密钥",
+      "plans": "查看套餐",
+      "pausedMonthTitle": "分类已暂停，{date} 恢复",
+      "pausedDayTitle": "分类已暂停，明天恢复",
+      "pausedFreeBody": "Stella 本月的邮件免费额度已用完，新邮件暂不分类。添加你自己的 OpenRouter 密钥即可用你的密钥继续，或选择套餐获得更多额度。",
+      "pausedPaidBody": "你的套餐本月的邮件额度已用完，新邮件暂不分类。添加你自己的 OpenRouter 密钥即可用你的密钥继续。",
+      "pausedDayFreeBody": "免费套餐今天的邮件上限已达到，新邮件要等到明天。添加你自己的 OpenRouter 密钥或选择套餐即可获得更多。",
+      "pausedDayBody": "今天的邮件上限已达到，新邮件要等到明天。",
+      "pausedOwnBody": "你自己的密钥今天的上限已达到，新邮件要等到明天。",
+      "refusedTitle": "你的 OpenRouter 密钥被拒绝",
+      "refusedBody": "OpenRouter 返回：{reason} 在密钥恢复可用之前，邮件会使用 Stella 的额度。",
+      "freeSortingOnly": "免费套餐下 Stella 会为你分类邮件。备好的回复和摘要需要你自己的 OpenRouter 密钥或套餐。",
+      "lineStella": "使用 Stella 的额度：本月已分类 {sorted} 封 · {cost} / {limit}",
+      "lineOwn": "使用你的 OpenRouter 密钥：本月已分类 {sorted} 封 · 你的密钥花费 {cost}。不占用 Stella 的额度。",
+      "lineServer": "使用此服务器的 OpenRouter 密钥：本月已分类 {sorted} 封 · {cost}",
+      "deviceKeyHint": "要使用你自己的 OpenRouter 密钥，请在登录状态下到“模型”中添加，这样它会保存到你的账户。只保存在这台电脑上的密钥，在电脑关机时无法使用。",
+      "deviceKeyHintPhone": "要使用你自己的 OpenRouter 密钥，请在登录状态下到聊天设置中添加，这样它会保存到你的账户。只保存在这部手机上的密钥无法用于邮件。"
+    },
+    "workspace": {
+      "sections": {
+        "waiting": "等待他人",
+        "handled": "我已处理"
+      },
+      "rules": {
+        "title": "规则",
+        "settingsTitle": "规则与设置",
+        "yours": "你的规则",
+        "hint": "告诉 Stella 什么重要、什么不重要，她会作为规则保存在这里。",
+        "wake": "立即通知你",
+        "act": "Stella 立即处理",
+        "ignore": "不显示在此页面",
+        "remove": "移除规则：{rule}",
+        "removeConfirmTitle": "要移除这条规则吗？",
+        "removeConfirmBody": "Stella 将不再遵循“{rule}”。"
+      },
+      "tell": {
+        "action": "告诉 Stella",
+        "about": "告诉 Stella 关于：{title}",
+        "placeholder": "告诉 Stella 该怎么做，或为什么这不重要…",
+        "sendHint": "按 {keys} 发送",
+        "send": "发给 Stella",
+        "sent": "已发给 Stella。"
+      },
+      "draft": {
+        "label": "回复草稿",
+        "read": "查看草稿"
+      },
+      "details": "详情",
+      "showDetails": "显示详情",
+      "hideDetails": "隐藏详情",
+      "onIt": "处理中…",
+      "working": "Stella 正在处理。",
+      "ignored": {
+        "eyebrow": "已过滤",
+        "count": {
+          "other": "已忽略 {count} 封邮件"
+        },
+        "short": "已忽略 · {count}",
+        "hint": "如果希望这些发件人的邮件下次出现在此页面，请在聊天中告诉 Stella。"
+      },
+      "inboxes": {
+        "title": "收件箱",
+        "reading": "读取中",
+        "count": {
+          "other": "{count} 个收件箱"
+        }
+      },
+      "nextCheck": {
+        "title": "下次自动检查",
+        "hint": "在定时读取之间，紧急邮件也会唤醒 Stella。",
+        "at": "下次自动检查：{time}",
+        "short": "下次：{time}"
+      },
+      "automation": "自动化",
+      "off": {
+        "title": "关闭邮件",
+        "confirm": "要关闭邮件吗？",
+        "body": "Stella 将不再读取你的邮件，并清空此页面。",
+        "working": "正在关闭…"
+      },
+      "summary": {
+        "caughtUp": "已全部处理",
+        "waitingFirstRead": "等待首次读取",
+        "readAt": "读取于 {time}",
+        "notRead": "尚未读取",
+        "newSince": {
+          "other": "此后 {count} 封新邮件"
+        }
+      },
+      "empty": {
+        "caughtUpTitle": "没有需要你处理的邮件",
+        "caughtUpNext": "已全部处理。下次自动检查：{time}。",
+        "caughtUpUrgent": "已全部处理。紧急邮件会立即通知你。",
+        "firstReadTitle": "Stella 很快会读取你的邮件",
+        "firstReadBody": "Stella 下次读取后，此页面会自动填充；你也可以现在就开始读取。"
+      },
+      "check": "检查",
+      "request": {
+        "check": "立即检查我的邮件",
+        "about": "关于：{title}"
+      },
+      "a11y": {
+        "list": "邮件列表",
+        "items": "邮件条目",
+        "back": "返回邮件"
+      }
+    }
+  },
+  "nudges": {
+    "phoneApp": {
+      "title": "Stella 也在你的手机上",
+      "detail": "获取 App，离开这台电脑时也能给 Stella 发消息、查看任务进展。"
+    }
+  },
+  "devices": {
+    "title": "设备",
+    "more": "{name} 的更多选项",
+    "unpair": "取消配对",
+    "forget": "移除",
+    "unpairTitle": "要取消与 {name} 的配对吗？",
+    "unpairBody": "它会立即断开，之后需要新的代码才能重新连接。",
+    "forgetTitle": "要移除 {name} 吗？",
+    "forgetBody": "此设备将不再连接到它。聊天记录仍保留在那台电脑上。",
+    "computerChat": "{name} 上的 Stella",
+    "pair": {
+      "intro": "用手机上的 Stella 扫描。在另一台电脑上，打开 Stella 的“使用另一台电脑上的 Stella”，输入下方代码。",
+      "copy": "复制代码",
+      "shortLabel": "短配对码",
+      "useOffline": "使用离线代码",
+      "noShort": "短码需要联网。请改为在另一台电脑上粘贴此代码。",
+      "finishing": "正在等待 {name} 完成连接…"
+    },
+    "enter": {
+      "title": "使用另一台电脑上的 Stella",
+      "intro": "输入那台电脑的“设置 › 账户 › 连接设备”中显示的代码。",
+      "introAfterNearby": "或输入那台电脑的“设置 › 账户 › 连接设备”中显示的代码。",
+      "label": "代码",
+      "connect": "连接",
+      "connecting": "正在连接…"
+    },
+    "status": {
+      "connected": "已连接",
+      "lastSeen": "上次在线 {time}",
+      "notYet": "尚未连接",
+      "online": "在线",
+      "onlineRelay": "通过中继在线",
+      "offline": "睡眠或离线",
+      "updateComputer": "需要更新 Stella",
+      "updateDevice": "在此更新 Stella 以连接",
+      "connecting": "正在连接…",
+      "unpaired": "已不再配对"
+    },
+    "chat": {
+      "offline": "{name} 处于睡眠或离线状态，会自动重新连接。",
+      "updateComputer": "请在 {name} 上更新 Stella，以继续使用它的对话。",
+      "updateDevice": "{name} 上的 Stella 版本更新。请在此更新 Stella，以继续使用它的对话。",
+      "held": "{name} 处于睡眠或离线状态，恢复后会发送你的消息。",
+      "dontSend": "不发送",
+      "connecting": "正在连接到 {name}…",
+      "unpaired": "{name} 已取消与此设备的配对。",
+      "back": "返回这台电脑",
+      "memoryTitle": "{name} 的记忆",
+      "appsTitle": "{name} 的应用",
+      "memoryEmpty": "尚未保存任何内容。"
+    },
+    "local": {
+      "label": "查找此网络上的设备",
+      "description": "同一网络上的手机和电脑无需代码即可配对。电脑可能会请求允许访问本地网络。"
+    },
+    "nearby": {
+      "title": "附近的电脑",
+      "looking": "正在查找此网络上的电脑…",
+      "waiting": "请在 {name} 上允许以继续。",
+      "connectTo": "连接到 {name}",
+      "digitsTitle": "连接到 {name}",
+      "digitsIntro": "输入 {name} 当前显示的六位数字。",
+      "digitsLabel": "六位数代码",
+      "denied": "{name} 未允许连接。",
+      "ended": "{name} 已结束请求。请重试。",
+      "requestTitle": "{name} 想使用这台电脑上的 Stella",
+      "requestIntro": "在 {name} 上输入此代码以允许访问。如果不是你发起的请求，请勿允许。",
+      "deny": "不允许",
+      "allow": "允许",
+      "allowIntro": "仅当你正在连接 {name} 时才允许。"
+    },
+    "errors": {
+      "notACode": "这不是 Stella 配对码。",
+      "codeIncomplete": "这个配对码不完整。请重新复制。",
+      "codeDamaged": "这个配对码已损坏。请重新复制。",
+      "codeNewer": "这个配对码来自更新版本的 Stella。请更新此设备上的 Stella。",
+      "codeNoComputer": "这个配对码没有指明任何电脑。",
+      "ownCode": "这是此设备自己的配对码。请在另一台设备上打开它。",
+      "unreachable": "无法连接那台电脑。请确认那台电脑上已打开 Stella，然后重试。",
+      "noAnswerOpen": "电脑没有响应。请确认那台电脑上已打开 Stella。",
+      "noAnswer": "电脑没有响应。",
+      "closed": "电脑关闭了连接。",
+      "codeUsed": "这个配对码已过期或已被使用。请在电脑上显示新的配对码。",
+      "notPaired": "此设备未与那台电脑配对。",
+      "nearbyUnavailable": "此处无法查找此网络上的电脑。",
+      "nearbyOff": "查找此网络上的电脑已关闭。请在设置中开启。",
+      "nearbyBusy": "那台电脑正在响应另一台设备。请稍后重试。",
+      "nearbyRefused": "那台电脑不接受附近的设备。",
+      "nearbyNotLocal": "那台电脑只与同一网络中的附近设备配对。请改用它的 QR 码或短码。",
+      "nearbyPaused": {
+        "other": "尝试次数过多，那台电脑已暂停附近配对。请在 {count} 分钟后重试，或使用它的 QR 码。"
+      },
+      "nearbyDeclined": "那台电脑没有接受请求。",
+      "nearbyDenied": "那台电脑没有允许。",
+      "digitsNeeded": "输入电脑上显示的六位数字。",
+      "requestEnded": "该请求已结束。请重新向电脑发起请求。",
+      "digitsWrong": {
+        "other": "数字不匹配。还剩 {count} 次机会。"
+      },
+      "digitsUsedUp": "数字不匹配。请重新向电脑发起请求。",
+      "requestEndedByComputer": "电脑结束了请求。请重新发起。",
+      "serviceUnreachable": "无法连接 Stella 的配对服务。请检查网络连接，或使用离线代码。",
+      "shortOff": "此设备已关闭短码。请使用离线代码。",
+      "shortUsedUp": "错误尝试已用完此次配对的短码。请使用 QR 码，或重新开始配对。",
+      "tooManyCodes": "此网络刚才请求的代码过多。请等一分钟，或使用离线代码。",
+      "serviceRefused": "Stella 的配对服务拒绝了该代码（{status}）。请使用离线代码。",
+      "serviceBusy": "Stella 的配对服务繁忙。请重试，或使用离线代码。",
+      "shortFormat": "代码应为 9 位字母和数字，例如 K7M-Q2X-49P。",
+      "shortGone": "该代码已过期或不存在。请检查，或在电脑上显示新的代码。",
+      "tooManyTries": "此网络刚才的尝试次数过多。请等一分钟后重试。",
+      "shortUsed": "该代码已被使用。请在电脑上显示新的代码。",
+      "shortMismatchNew": "代码不匹配。请检查后，用电脑上的新代码重试。",
+      "shortMismatch": "代码不匹配。请检查后重试。",
+      "linkNotRunning": "设备连接未运行。",
+      "pairingUnfinished": "配对未完成。",
+      "saveFailed": "无法在此设备上保存。请重试。",
+      "readFailed": "无法读取此设备的配对。请重试。"
+    }
+  },
+  "music": {
+    "title": "音乐",
+    "genresHeading": "风格",
+    "pickGenre": "选一个风格，然后点“开始”。",
+    "makingFirst": "正在制作你的第一首歌…",
+    "makingNext": "正在制作下一首歌…",
+    "play": "播放",
+    "pause": "暂停",
+    "skip": "下一首",
+    "start": "开始{genre}",
+    "seek": "播放位置",
+    "steerLabel": "引导",
+    "steerPlaceholder": "雨夜，多点钢琴，不要人声…",
+    "library": "资料库",
+    "libraryEmpty": "你做的歌会显示在这里。",
+    "problem": {
+      "signIn": "登录即可开始播放音乐。Stella 为你创作每一首歌。",
+      "plan": "音乐功能包含在付费方案中。",
+      "limit": "你暂时已达到使用上限。",
+      "seePlans": "查看方案",
+      "failed": "下一首歌没有送达。",
+      "retry": "重试",
+      "unavailable": "这首歌已无法播放。"
+    },
+    "genres": {
+      "lofi": "低保真",
+      "ambient": "氛围",
+      "jazz": "爵士",
+      "electronic": "电子",
+      "hiphop": "嘻哈",
+      "pop": "流行",
+      "rock": "摇滚",
+      "rnb": "R&B",
+      "classical": "古典",
+      "synthwave": "合成器浪潮",
+      "acoustic": "原声",
+      "cinematic": "电影配乐"
+    }
+  },
+  "meetings": {
+    "title": "会议",
+    "start": "开始录音",
+    "starting": "正在开始…",
+    "emptyTitle": "自动写好的笔记",
+    "emptyBody": "Stella 在这台电脑上录制会议，不会有机器人加入通话。开会时随手记几句；停止后，她会把这些和转写内容整理成清晰的笔记。",
+    "today": "今天",
+    "yesterday": "昨天",
+    "minutes": "{count} 分钟",
+    "untitled": "会议",
+    "transcribing": "正在转写…",
+    "transcribeWaiting": "转写正在等待重试",
+    "writing": "正在写笔记…",
+    "notWritten": "笔记未能写成",
+    "failedWithReason": "笔记未能写成：{reason}",
+    "tryAgain": "重试",
+    "sourcesBoth": "麦克风和电脑声音",
+    "sourcesMic": "仅麦克风",
+    "sourcesSystem": "仅电脑声音",
+    "pause": "暂停",
+    "resume": "恢复",
+    "paused": "已暂停",
+    "stop": "停止",
+    "notesLabel": "会议笔记",
+    "notesPlaceholder": "边开会边记…",
+    "transcript": "转写内容",
+    "transcriptEmpty": "有人说话时，文字会显示在这里。",
+    "transcriptNone": "没有转写到任何内容。",
+    "you": "你",
+    "others": "其他人",
+    "yourNotes": "你的笔记",
+    "ownNotesPlaceholder": "添加笔记",
+    "nothingHeard": "这次会议中没有听到任何声音。",
+    "askStella": "问问 Stella",
+    "askPrompt": "关于我的会议“{title}”： ",
+    "more": "更多",
+    "rewrite": "重写笔记",
+    "copy": "复制笔记",
+    "showFolder": "在文件夹中显示",
+    "delete": "删除会议",
+    "deleteConfirm": "要删除这次会议及其笔记和转写内容吗？",
+    "deleteAction": "删除",
+    "cancel": "取消",
+    "error": {
+      "unavailable": "这台电脑上无法录音。",
+      "noAudio": "无法录制麦克风或电脑声音。",
+      "noRecorder": "这台电脑需要 PipeWire 或 PulseAudio 才能录音。",
+      "needsPermission": "Stella 需要使用麦克风的权限。",
+      "failed": "无法开始录音。请重试。"
+    }
+  }
+}

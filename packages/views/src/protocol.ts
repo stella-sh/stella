@@ -90,6 +90,11 @@ export type ViewInput = {
   restore?: ViewHookState;
   /** What the host's renderer can do beyond the basics (VIEW_HOST_FEATURES). */
   features?: ViewHostFeature[];
+  /**
+   * Debug: the runtime renders every keyed row in full and checks that its row memo would have answered with the very
+   * nodes and handlers the full render made, logging an error for each row where it wouldn't.
+   */
+  memoCheck?: boolean;
 };
 
 /**
@@ -116,6 +121,14 @@ export const VIEW_CALL_METHODS = [
   "sound.play",
   "ask", "send",
   "location",
+  // A local desktop App's own (desktop only): its helper's URL.
+  "helper.url",
+  // Folders the user picked for the view, jailed to them (`@stella/views/folders`): pick one, the ones it was given, and the work inside one.
+  "pickFolder", "folders", "folder",
+  // The microphone (`@stella/views/recording`): a recording runs as one call whose progress carries its levels; `record.control` pauses, resumes, stops or cancels it.
+  "record", "record.control",
+  // Speech to text of a recording or an audio file, through Stella's own dictation.
+  "transcribe",
 ] as const;
 export type ViewCallMethod = (typeof VIEW_CALL_METHODS)[number];
 

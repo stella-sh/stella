@@ -1,6 +1,11 @@
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { ORCHESTRATOR_CODE_ONLY_TOOLS } from "@stella/contracts/code-nested-tools";
 import {
+  WORKER_CODE_DESCRIPTION,
+  WORKER_MODEL_TOOLS,
+  workerCodeMode,
+} from "@stella/contracts/worker-code-mode";
+import {
   collectVisibleDemotedTools,
   executeModelToolCall,
 } from "../agent-runtime/tool-adapters.js";
@@ -62,13 +67,22 @@ export type RunnerPiTools = {
   cliBridgeSocketPath?: string;
 };
 
-const offeredTools = (
-  context: RunnerContext,
+type CachedOfferedEntry = {
+  catalog: readonly ToolMetadata[];
+  allowlist: readonly string[] | undefined;
+  offered: ToolMetadata[];
+  names: string[];
+  nameSet: ReadonlySet<string>;
+  specs?: PiToolSpec[];
+};
+
+const computeOfferedTools = (
+  catalog: readonly ToolMetadata[],
+  allowlist: readonly string[] | undefined,
   agentType: PiToolAgentType,
-  runnable = false,
+  runnable: boolean,
 ): ToolMetadata[] => {
-  const allowed = new Set(resolveAgent(context, agentType)?.toolsAllowlist ?? []);
-  const catalog = context.toolHost.getToolCatalog(agentType);
+  const allowed = new Set(allowlist ?? []);
   const demoted = new Set(
     collectVisibleDemotedTools(catalog, undefined).map((tool) => tool.name),
   );
@@ -82,94 +96,140 @@ const offeredTools = (
 
 const runIdFor = (owner: string) => `pi-${owner.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
-const codeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
-  Boolean(tool.demoted || (agentType === "orchestrator" && ORCHESTRATOR_CODE_ONLY_TOOLS.has(tool.name))) &&
-  !toolRequiresExplicitApproval(tool.approval);
+/** A code-mode worker reaches every tool but its two model tools inside `code`. */
+const workerCodeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
+  workerCodeMode(agentType) && !WORKER_MODEL_TOOLS.includes(tool.name);
 
-export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => ({
-  ...(context.cliBridgeSocketPath ? { cliBridgeSocketPath: context.cliBridgeSocketPath } : {}),
-  shellEnvironment: ({ conversationId, agentId, cwd }) =>
-    context.toolHost.buildAgentShellEnvironment(
-      {
-        executionHost: "device",
-        conversationId,
-        deviceId: context.deviceId,
-        requestId: runIdFor(agentId ?? conversationId),
-        runId: runIdFor(agentId ?? conversationId),
-        agentType: agentId ? AGENT_IDS.GENERAL : AGENT_IDS.ORCHESTRATOR,
-        stellaAppDir: context.stellaAppDir,
-        stellaDataDir: context.stellaDataDir,
-        agentWorkingDirectory: cwd,
-        ...(agentId ? { agentId } : {}),
-      },
-      cwd,
-    ),
-  agentBrowserStarted: (agentId) => context.toolHost.browserTaskStarted(agentId),
-  agentBrowserEnded: (agentId, keepTabs, report) =>
-    context.toolHost.browserTaskEnded(agentId, keepTabs, report),
-  releaseAgentComputerUse: async (agentId) => {
-    await context.toolHost.releaseAgentComputerSessions(agentId);
-  },
-  specs: (agentType) => {
-    const offered = offeredTools(context, agentType);
-    const inCode = offered.filter((tool) => codeOnly(agentType, tool));
-    return offered.map((tool) => ({
-      name: tool.name,
-      description:
-        tool.name === CODE_TOOL_NAME
-          ? `${agentType === "orchestrator" ? CODE_TOOL_ORCHESTRATOR_DESCRIPTION : tool.description}${buildDemotedCodeSuffix(inCode)}`
-          : tool.description,
-      parameters: tool.parameters,
-      ...(tool.replay ? { replay: tool.replay } : {}),
-      ...(codeOnly(agentType, tool)
-        ? { codeOnly: { ...(tool.demoted?.searchTerms ? { searchTerms: tool.demoted.searchTerms } : {}) } }
-        : {}),
-    }));
-  },
-  run: async (call) => {
-    const offered = offeredTools(context, call.agentType, true);
-    if (!offered.some((tool) => tool.name === call.name)) {
-      return {
-        content: [{ type: "text", text: `${call.name} is not available here.` }],
-        details: undefined,
-        isError: true,
-      } as AgentToolResult<unknown>;
+const codeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
+  Boolean(
+    tool.demoted ||
+      (agentType === "orchestrator" && ORCHESTRATOR_CODE_ONLY_TOOLS.has(tool.name)) ||
+      workerCodeOnly(agentType, tool),
+  ) && !toolRequiresExplicitApproval(tool.approval);
+
+const codeDescription = (agentType: PiToolAgentType): string =>
+  agentType === "orchestrator" ? CODE_TOOL_ORCHESTRATOR_DESCRIPTION : WORKER_CODE_DESCRIPTION;
+
+export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => {
+  const offeredCache = new Map<string, CachedOfferedEntry>();
+  const getCachedOffered = (
+    agentType: PiToolAgentType,
+    runnable: boolean,
+  ): CachedOfferedEntry => {
+    const allowlist = resolveAgent(context, agentType)?.toolsAllowlist;
+    const catalog = context.toolHost.getToolCatalog(agentType);
+    const key = `${agentType}:${runnable ? "1" : "0"}`;
+    const cached = offeredCache.get(key);
+    if (
+      cached &&
+      cached.catalog === catalog &&
+      cached.allowlist === allowlist
+    ) {
+      return cached;
     }
-    const agentType =
-      call.agentType === "orchestrator" ? AGENT_IDS.ORCHESTRATOR : AGENT_IDS.GENERAL;
-    const model = await resolveAgentModelRoute(context, agentType)
-      .then(({ resolvedLlm }) => resolvedLlm.model)
-      .catch(() => undefined);
-    return await executeModelToolCall(
-      {
-        executionHost: "device",
-        runId: runIdFor(call.agentId ?? call.conversationId),
-        conversationId: call.conversationId,
-        storageMode: "local",
-        agentType,
-        ...(call.agentId ? { agentId: call.agentId } : {}),
-        ...(call.cwd ? { agentWorkingDirectory: call.cwd } : {}),
-        deviceId: context.deviceId,
-        stellaAppDir: context.stellaAppDir,
-        stellaDataDir: context.stellaDataDir,
-        store: context.runtimeStore,
-        toolExecutor: async (toolName, toolArgs, toolContext, signal, onUpdate, onHeld) =>
-          await context.toolHost.executeTool(toolName, toolArgs, toolContext, signal, onUpdate, onHeld),
-        hookEmitter: context.hookEmitter,
-        allowedToolNames: offered
-          .map((tool) => tool.name)
-          .filter((name) => !call.withheld?.includes(name)),
-        ...(model
-          ? { imageCapTarget: { provider: model.provider, api: model.api, modelId: model.id } }
+    const offered = computeOfferedTools(catalog, allowlist, agentType, runnable);
+    const names = offered.map((tool) => tool.name);
+    const entry: CachedOfferedEntry = {
+      catalog,
+      allowlist,
+      offered,
+      names,
+      nameSet: new Set(names),
+    };
+    offeredCache.set(key, entry);
+    return entry;
+  };
+
+  return {
+    ...(context.cliBridgeSocketPath ? { cliBridgeSocketPath: context.cliBridgeSocketPath } : {}),
+    shellEnvironment: ({ conversationId, agentId, cwd }) =>
+      context.toolHost.buildAgentShellEnvironment(
+        {
+          executionHost: "device",
+          conversationId,
+          deviceId: context.deviceId,
+          requestId: runIdFor(agentId ?? conversationId),
+          runId: runIdFor(agentId ?? conversationId),
+          agentType: agentId ? AGENT_IDS.GENERAL : AGENT_IDS.ORCHESTRATOR,
+          stellaAppDir: context.stellaAppDir,
+          stellaDataDir: context.stellaDataDir,
+          agentWorkingDirectory: cwd,
+          ...(agentId ? { agentId } : {}),
+        },
+        cwd,
+      ),
+    agentBrowserStarted: (agentId) => context.toolHost.browserTaskStarted(agentId),
+    agentBrowserEnded: (agentId, keepTabs, report) =>
+      context.toolHost.browserTaskEnded(agentId, keepTabs, report),
+    releaseAgentComputerUse: async (agentId) => {
+      await context.toolHost.releaseAgentComputerSessions(agentId);
+    },
+    specs: (agentType) => {
+      const entry = getCachedOffered(agentType, false);
+      if (entry.specs) return entry.specs;
+      const inCode = entry.offered.filter((tool) => codeOnly(agentType, tool));
+      const codeSuffix = buildDemotedCodeSuffix(inCode);
+      entry.specs = entry.offered.map((tool) => ({
+        name: tool.name,
+        description:
+          tool.name === CODE_TOOL_NAME
+            ? `${codeDescription(agentType)}${codeSuffix}`
+            : tool.description,
+        parameters: tool.parameters,
+        ...(tool.replay ? { replay: tool.replay } : {}),
+        ...(codeOnly(agentType, tool)
+          ? { codeOnly: { ...(tool.demoted?.searchTerms ? { searchTerms: tool.demoted.searchTerms } : {}) } }
           : {}),
-      },
-      {
-        toolName: call.name,
-        toolCallId: call.callId,
-        params: call.args,
-        ...(call.signal ? { signal: call.signal } : {}),
-        ...(call.onHeld ? { onHeld: call.onHeld } : {}),
-      },
-    );
-  },
-});
+      }));
+      return entry.specs;
+    },
+    run: async (call) => {
+      const entry = getCachedOffered(call.agentType, true);
+      if (!entry.nameSet.has(call.name)) {
+        return {
+          content: [{ type: "text", text: `${call.name} is not available here.` }],
+          details: undefined,
+          isError: true,
+        } as AgentToolResult<unknown>;
+      }
+      const agentType =
+        call.agentType === "orchestrator" ? AGENT_IDS.ORCHESTRATOR : AGENT_IDS.GENERAL;
+      const model = await resolveAgentModelRoute(context, agentType)
+        .then(({ resolvedLlm }) => resolvedLlm.model)
+        .catch(() => undefined);
+      const allowedToolNames =
+        call.withheld && call.withheld.length > 0
+          ? entry.names.filter((name) => !call.withheld!.includes(name))
+          : entry.names;
+      return await executeModelToolCall(
+        {
+          executionHost: "device",
+          runId: runIdFor(call.agentId ?? call.conversationId),
+          conversationId: call.conversationId,
+          storageMode: "local",
+          agentType,
+          ...(call.agentId ? { agentId: call.agentId } : {}),
+          ...(call.cwd ? { agentWorkingDirectory: call.cwd } : {}),
+          deviceId: context.deviceId,
+          stellaAppDir: context.stellaAppDir,
+          stellaDataDir: context.stellaDataDir,
+          store: context.runtimeStore,
+          toolExecutor: async (toolName, toolArgs, toolContext, signal, onUpdate, onHeld) =>
+            await context.toolHost.executeTool(toolName, toolArgs, toolContext, signal, onUpdate, onHeld),
+          hookEmitter: context.hookEmitter,
+          allowedToolNames,
+          ...(model
+            ? { imageCapTarget: { provider: model.provider, api: model.api, modelId: model.id, acceptsImages: model.input.includes("image") } }
+            : {}),
+        },
+        {
+          toolName: call.name,
+          toolCallId: call.callId,
+          params: call.args,
+          ...(call.signal ? { signal: call.signal } : {}),
+          ...(call.onHeld ? { onHeld: call.onHeld } : {}),
+        },
+      );
+    },
+  };
+};

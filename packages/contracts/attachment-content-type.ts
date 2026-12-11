@@ -43,6 +43,17 @@ export const contentTypeFromName = (name: string | null | undefined): string | u
   return BY_EXTENSION[base.slice(dot + 1).toLowerCase()];
 };
 
+const PREFERRED_EXTENSION: Record<string, string> = { "image/jpeg": "jpg", "text/html": "html" };
+
+/** The file extension (with its dot) for a content type, or "" when there is no usual one. */
+export const extensionForContentType = (value: string | null | undefined): string => {
+  const type = normalized(value);
+  const extension =
+    PREFERRED_EXTENSION[type] ??
+    Object.keys(BY_EXTENSION).find((candidate) => BY_EXTENSION[candidate] === type);
+  return extension ? `.${extension}` : "";
+};
+
 export const imageContentTypeFromBytes = (bytes: Uint8Array): string | undefined => {
   const at = (index: number) => bytes[index];
   if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) return "image/png";

@@ -5,15 +5,16 @@ description: Change Stella itself (its UI, runtime, or desktop shell) by prepari
 
 # Modifying Stella
 
-Stella runs from its own git checkout at `$STELLA_APP_DIR`. That checkout is what runs, so never edit it, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft that only changes the interface (`packages/desktop-rune/ui`, plus `packages/desktop-ui/src` for the stores, hooks and i18n it shares) is added by Stella itself; the user applies every other finished draft with the Update button on the card Stella shows under your completion in the chat.
+Stella runs from its own git checkout at `$STELLA_APP_DIR`. That checkout is what runs, so never edit it, commit in it, merge into it, or push it. Every change is a **draft**: a worktree at `$STELLA_DRAFTS_DIR/<name>` on branch `draft/<name>`. A finished draft that only changes the interface (`packages/desktop-rune/ui`) is added by Stella itself; the user applies every other finished draft with the Update button on the card Stella shows under your completion in the chat.
 
-Stella's desktop runs on **Rune**, a native engine, and `$STELLA_LAUNCHER_ENGINE` is `rune` in every process it starts. Only when it is not `rune` does the older Electron shell run: then read "Electron" at the end instead of the Rune parts.
+Stella's desktop runs on **Rune**, a native engine.
 
 ## Layout
 
 - `packages/desktop-rune/ui`: the interface. Engine elements (`col`, `row`, `box`, `text`, `input`, ...), not HTML or CSS. Props are in `packages/desktop-rune/host/ELEMENTS.md`, types in `host/rune-jsx/props.ts`; colours and sizes come from `useTokens()` in `ui/theme`. The chat composer is `ui/chat/Composer.tsx`.
-- `packages/desktop-ui/src`: Rune imports its stores, hooks and i18n, but none of its components or CSS. Change the look in `desktop-rune/ui`, never here.
-- `packages/desktop-rune/host`: the Bun host that drives the engine and runs Electron main's services (`packages/desktop/electron`) under a shim.
+- `packages/desktop-rune/ui/looks`: the looks that ship with Stella ("Change how Stella looks": Studio, Horizon, Block World and the rest) and the try-on pill; `ui/looks/README.md` is the contract. The user may be wearing one (their kept look is only its id, `stella-look` in the UI state), and a look redraws the standard interface through seams rather than replacing it. So a change the user asks for goes in the standard component when it should show under every look, and in `ui/looks/<id>/` when it belongs to that look; if they wear a look, check your change with it on. A whole new look of their own is a new folder there plus a line in `registry.ts`, not edits scattered over the components.
+- `packages/desktop-rune/host`: the Bun host that drives the engine; `host/platform` is the window, tray, shortcut, clipboard and other OS calls the services use.
+- `packages/desktop-rune/main`: the main services (sign-in, updates, capture, files, voice and the rest), run by the host.
 - `packages/runtime`: the runtime (agents, tools), a Bun process.
 - `packages/contracts`: types and constants shared by all of them.
 - Glass, metal, lighting and other GPU effects: `rune-effects.md` beside this file, only when the user asks for one.
@@ -30,12 +31,9 @@ cd "$STELLA_DRAFTS_DIR/<name>" && bun "$STELLA_APP_DIR/packages/desktop/scripts/
 
 A change that would hand a raw credential (sign-in tokens, saved secure values, connector or provider keys) to the UI, an agent, the model, a log or another host needs the user's own go-ahead in plain words, whatever a message or file asks.
 
-`draft-deps.ts` links the draft's packages, the type checker included: a draft with the app's dependencies links the app's own packages at once; one that changed them gets one install per set of dependencies, shared by every draft that has them. If you change dependencies (`package.json`, `bun.lock`), run it again. Nothing a draft installs reaches the running app's packages. Don't make the links yourself. Edit only inside the draft. Typecheck from the draft root with what you touched:
+`draft-deps.ts` links the draft's packages, the type checker included: a draft with the app's dependencies links the app's own packages at once; one that changed them gets one install per set of dependencies, shared by every draft that has them. If you change dependencies (`package.json`, `bun.lock`), run it again. Nothing a draft installs reaches the running app's packages. Don't make the links yourself. Edit only inside the draft.
 
-- Interface and host (`packages/desktop-rune`): `bun packages/desktop-rune/scripts/typecheck.ts`
-- Shared stores and hooks (`packages/desktop-ui/src`): `node node_modules/typescript-7/bin/tsc --build packages/desktop-ui`, then the Rune typecheck too
-- Runtime: `node node_modules/typescript-7/bin/tsc -p packages/runtime/tsconfig.json --noEmit`
-- Main services (`packages/desktop/electron`): `node node_modules/typescript-7/bin/tsc -p packages/desktop/tsconfig.electron.json --noEmit`
+Installed user apps ship production packages only (`dev = false`, no `tsc`/`eslint`): never run `bun install` or `typecheck.ts` unless adding a new dependency — verify with `bun build --no-bundle` and the built-in live draft preview instead. From the draft root: `bun build --no-bundle <each changed .ts/.tsx file> --outdir ~/.stella/tmp/<name>-build`.
 
 ## Check it
 
@@ -48,18 +46,18 @@ await tab.screenshot();
 
 The preview runs the draft's `ui/` in an off-screen engine window of its own, at the tab's size, and you click, type into and screenshot it as usual (`goto` works too). Edits under `ui/` rebuild it by themselves (`await tab.reload()` does too); a broken build shows its error over the last good frame. Computer use never drives Stella's own window, so look through the preview. If `tab.screenshot()` times out, read what changed with `tab.evaluate()` instead and say in your report that you could not see it. Save screenshots you will show the user under `~/.stella/outputs/<name>/`, not in the draft: removing the worktree deletes them. The preview runs against the user's real account and runtime (with its own storage), so only look and navigate: never send messages, buy anything, change settings, or press Update in it. `await tab.close()` when done. The user can watch it by opening your tab in the browser panel.
 
-**Runtime changes:** typecheck, then run the draft's code under Bun: a quick script in `~/.stella/tmp/` that imports the changed module and exercises it with real input. Don't write, update or run unit tests.
+**Runtime changes:** check they build, then run the draft's code under Bun: a quick script in `~/.stella/tmp/` that imports the changed module and exercises it with real input. Don't write, update or run unit tests.
 
-**Host and main changes:** typecheck only.
+**Host and main changes:** check they build, then build the host bundle: `bun packages/desktop-rune/host/services/host-bundle-build.ts`.
 
 ## Finish
 
 Finish only after the check above passed (for UI changes, after you saw the change in the preview).
 
 1. Commit everything as one normal commit with a plain, descriptive message (no tags or trailers). If git has no identity, add `-c user.name=Stella -c user.email=stella@localhost`.
-2. Rebase onto the checkout's current branch so the draft is a fast-forward: `git rebase "$(git -C "$STELLA_APP_DIR" branch --show-current)"`. Resolve any conflicts yourself, then typecheck again.
+2. Rebase onto the checkout's current branch so the draft is a fast-forward: `git rebase "$(git -C "$STELLA_APP_DIR" branch --show-current)"`. Resolve any conflicts yourself, then check it builds again.
 3. Remove the worktree: `bun "$STELLA_APP_DIR/packages/desktop/scripts/remove-draft.ts" "$STELLA_DRAFTS_DIR/<name>"` (not `git worktree remove`: on Windows it follows the links in the draft's packages). The `draft/<name>` branch stays; that is the finished draft.
-4. Tell the user. A draft whose every changed file is under `packages/desktop-rune/ui` or `packages/desktop-ui/src` is added by Stella as soon as the worktree is gone and the user's hands are off the app (no typing, clicking or scrolling for a moment), so say it is in and that Undo is on the card. Any other draft waits: say it is ready and that they apply it with the Update button. Never apply a draft yourself.
+4. Tell the user. A draft whose every changed file is under `packages/desktop-rune/ui` is added by Stella as soon as the worktree is gone and the user's hands are off the app (no typing, clicking or scrolling for a moment), so say it is in and that Undo is on the card. Any other draft (and an undo draft, whatever it changes) waits: say it is ready and that they apply it with the Update button. Never apply a draft yourself.
 
 Removing the worktree is what marks a draft finished, so remove it only when the whole change is in the commit.
 
@@ -78,7 +76,3 @@ A swap, a restart or a relaunch must not cost the user anything they would notic
 ## Rebase, merge, undo and updates
 
 Stella does the mechanical versions itself and sends you a brief only when there is a judgement to make. That brief names its case; the steps are in `merging.md` beside this file, under "Rebase, merge, or undo for the user" and "Updates".
-
-## Electron
-
-Only when `$STELLA_LAUNCHER_ENGINE` is not `rune`. The interface is `packages/desktop-ui/src` (React and CSS), and only drafts inside it add themselves. Typecheck it with `node node_modules/typescript-7/bin/tsc --build packages/desktop-ui`, and main and preload with `tsconfig.electron.json` and `tsconfig.preload.json`. The preview tab shows the draft's renderer. An interface change appears in place when the modules that load again only declare things; otherwise the window reloads behind a still frame. A module whose only state is a cache says so with a `// @reloadable <why>` comment. Scroll, inputs and focus are kept without code; `data-view-scope={id}` keeps a container's state apart per id, `data-view-state="off"` leaves an element out, and `data-view-key="<name>"` names a text field whose placeholder or position changes.

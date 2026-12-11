@@ -130,7 +130,7 @@ scope.onmessage = (event) => {
         return post({ t: "startFailed", message: errorText(caught) });
       }
       post({ t: "started" });
-      return schedule();
+      return pump();
     }
     case "deliver": {
       if (!run || ended) return;
@@ -139,7 +139,7 @@ scope.onmessage = (event) => {
       } catch (caught) {
         post({ t: "warning", message: errorText(caught) });
       }
-      return schedule();
+      return scheduled ? undefined : pump();
     }
     case "pause":
     case "resume": {

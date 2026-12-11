@@ -1,11 +1,33 @@
-import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { defaultTheme, getThemeById, resolveThemeColors } from "@stella/theme";
 import { ThemeProvider as StellaThemeProvider, useTheme } from "@/context/theme-context";
 import { engine } from "../kit/engine";
 import { loadFonts } from "./fonts";
-import { buildTokens, type Tokens } from "./tokens";
+import { buildTokens, GLASS_MATERIAL, type MaterialPrefs, type Tokens } from "./tokens";
+import { useMaterialPrefs } from "./accessibility";
+import { lookTokens, useLookRevision, useWornLook } from "../looks/worn";
 
 const TokensContext = createContext<Tokens | null>(null);
+const AppTokensContext = createContext<Tokens | null>(null);
+
+let windowDarkMode: boolean | undefined;
+const windowDarkListeners = new Set<() => void>();
+const publishWindowDarkMode = (dark: boolean) => {
+  if (windowDarkMode === dark) return;
+  windowDarkMode = dark;
+  for (const listener of windowDarkListeners) listener();
+};
+
+const subscribeWindowDarkMode = (cb: () => void) => {
+  windowDarkListeners.add(cb);
+  return () => windowDarkListeners.delete(cb);
+};
+const readWindowDarkMode = () => windowDarkMode;
+
+/** The active resolved dark mode published by the window's `ThemeProvider` (for `Root` window chrome). */
+export function useWindowDarkMode(): boolean | undefined {
+  return useSyncExternalStore(subscribeWindowDarkMode, readWindowDarkMode, readWindowDarkMode);
+}
 
 /** Seconds a theme or colour-mode switch springs its colours over. */
 export const THEME_SPRING = 0.3;
@@ -18,14 +40,28 @@ function useSpringOnChange(tokens: Tokens, windowRoot = false) {
     if (windowRoot && last.current?.dark !== tokens.dark) engine.webviewColorScheme(tokens.dark);
     last.current = tokens;
   }
+  useEffect(() => {
+    if (windowRoot) publishWindowDarkMode(tokens.dark);
+  }, [windowRoot, tokens.dark]);
 }
 
 function TokensFromTheme({ children }: { children: ReactNode }) {
   const { theme, colors, resolvedColorMode, flat } = useTheme();
-  const dark = resolvedColorMode === "dark";
-  const tokens = useMemo(() => buildTokens({ themeId: theme.id, colors, dark, flat }), [theme.id, colors, dark, flat]);
+  const material = useMaterialPrefs();
+  const { look, pending } = useWornLook();
+  const revision = useLookRevision(look);
+  const tokens = useMemo(() => {
+    const base = { themeId: theme.id, colors, dark: resolvedColorMode === "dark", flat, material };
+    return look ? lookTokens(look, base) : buildTokens(base);
+  }, [theme.id, colors, resolvedColorMode, flat, material, look, revision]);
   useSpringOnChange(tokens, true);
-  return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
+  // A kept look's module is not in yet (the first frames of a launch): nothing draws until it is, so Stella never shows as itself first.
+  if (pending) return null;
+  return (
+    <AppTokensContext.Provider value={tokens}>
+      <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>
+    </AppTokensContext.Provider>
+  );
 }
 
 /**
@@ -53,24 +89,58 @@ export function UserTheme({ children }: { children: ReactNode }) {
 function OwnTokens({ children }: { children: ReactNode }) {
   const { theme, colors, resolvedColorMode, flat } = useTheme();
   const dark = resolvedColorMode === "dark";
-  const tokens = useMemo(() => buildTokens({ themeId: theme.id, colors, dark, flat }), [theme.id, colors, dark, flat]);
-  return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
+  const material = useMaterialPrefs();
+  const tokens = useMemo(() => buildTokens({ themeId: theme.id, colors, dark, flat, material }), [theme.id, colors, dark, flat, material]);
+  return (
+    <AppTokensContext.Provider value={tokens}>
+      <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>
+    </AppTokensContext.Provider>
+  );
 }
 
 /** Tokens for a fixed theme and mode, independent of the user's choice (previews, gallery). */
-export function tokensFor(themeId: string, mode: "light" | "dark", customBase = "default"): Tokens {
+export function tokensFor(themeId: string, mode: "light" | "dark", customBase = "default", material: MaterialPrefs = GLASS_MATERIAL): Tokens {
   const requested = getThemeById(themeId) ?? defaultTheme;
   const theme = requested.id === "custom" && !requested.populated ? (getThemeById(customBase) ?? requested) : requested;
   const resolved = resolveThemeColors(theme, mode === "dark", theme.id === "custom" ? customBase : undefined);
   const dark = (resolved.forcedMode ?? mode) === "dark";
-  return buildTokens({ themeId: theme.id, colors: resolved.colors, dark, flat: resolved.flat });
+  return buildTokens({ themeId: theme.id, colors: resolved.colors, dark, flat: resolved.flat, material });
 }
 
 export function ThemeScope({ themeId, mode, customBase, children }: { themeId: string; mode: "light" | "dark"; customBase?: string; children: ReactNode }) {
   loadFonts();
-  const tokens = useMemo(() => tokensFor(themeId, mode, customBase), [themeId, mode, customBase]);
+  const material = useMaterialPrefs();
+  const tokens = useMemo(() => tokensFor(themeId, mode, customBase, material), [themeId, mode, customBase, material]);
   useSpringOnChange(tokens);
   return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
+}
+
+/** Its children in `mode` with the user's own theme. */
+export function ModeScope({ mode, children }: { mode: "light" | "dark"; children: ReactNode }) {
+  const outer = useTokens();
+  const { selectedThemeId } = useTheme();
+  const tokens = useMemo(() => {
+    if (outer.dark === (mode === "dark")) return outer;
+    const look = outer.look;
+    // A look keeps its own colours in the other mode when it draws that mode, and stays as it is when it doesn't.
+    if (look?.palette) return look.modes.includes(mode) ? lookTokens(look, { themeId: outer.themeId, colors: outer.colors, dark: mode === "dark", flat: outer.flat, material: outer.material }) : outer;
+    const plain = tokensFor(selectedThemeId, mode, undefined, outer.material);
+    return look ? lookTokens(look, { themeId: plain.themeId, colors: plain.colors, dark: plain.dark, flat: plain.flat, material: plain.material }) : plain;
+  }, [outer, selectedThemeId, mode]);
+  return <TokensContext.Provider value={tokens}>{children}</TokensContext.Provider>;
+}
+
+/** Back to the app's own theme and mode inside a `ModeScope`. */
+export function AppModeScope({ children }: { children: ReactNode }) {
+  const app = useContext(AppTokensContext);
+  return app ? <TokensContext.Provider value={app}>{children}</TokensContext.Provider> : <>{children}</>;
+}
+
+/** Stella's own tokens for the user's theme, in the mode being drawn, whatever look is worn: for the few pieces that stay Stella under every look (the try-on pill). */
+export function useOwnTokens(): Tokens {
+  const worn = useTokens();
+  const { selectedThemeId } = useTheme();
+  return useMemo(() => (worn.look ? tokensFor(selectedThemeId, worn.dark ? "dark" : "light", undefined, worn.material) : worn), [worn, selectedThemeId]);
 }
 
 let fallback: Tokens | null = null;

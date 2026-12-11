@@ -1,0 +1,174 @@
+diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
+index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..3027db9bca712e668f4e7489d65c4901152227c9 100644
+--- a/dist/env/node.d.ts
++++ b/dist/env/node.d.ts
+@@ -9,12 +9,20 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
+     private shellEnv?;
+     private watchOptions;
+     private activeChildPids;
++    private processTreeKiller?;
+     constructor(options: {
+         cwd: string;
+         shellPath?: string;
+         shellEnv?: NodeJS.ProcessEnv;
+         watch?: NodeWatchOptions;
++        /**
++         * Ends one running command and everything it started, given the pid of the process `exec` spawned (the leader
++         * of its own process group outside Windows). Used when a command times out or is aborted, and by `cleanup`,
++         * which waits for it. Without it, the command's process group (its tree on Windows) is sent SIGKILL.
++         */
++        killProcessTree?: (pid: number) => void | Promise<void>;
+     });
++    private killCommandTree;
+     watch(targets: readonly WatchTarget[], onChange: (change: FileChange) => void, context: Context): Promise<Result<FileWatcher, FileError>>;
+     absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
+     joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>>;
+diff --git a/dist/env/node.js b/dist/env/node.js
+index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b8955286b9f 100644
+--- a/dist/env/node.js
++++ b/dist/env/node.js
+@@ -599,11 +599,27 @@ export class NodeExecutionEnv {
+     shellEnv;
+     watchOptions;
+     activeChildPids = new Set();
++    processTreeKiller;
+     constructor(options) {
+         this.cwd = options.cwd;
+         this.shellPath = options.shellPath;
+         this.shellEnv = options.shellEnv;
+         this.watchOptions = options.watch ?? {};
++        this.processTreeKiller = options.killProcessTree;
++    }
++    /** End one command's process tree: with the owner's killer when it gave one, else SIGKILL to its group. */
++    killCommandTree(pid) {
++        if (!this.processTreeKiller) {
++            killProcessTree(pid);
++            return Promise.resolve();
++        }
++        try {
++            return Promise.resolve(this.processTreeKiller(pid)).catch(() => killProcessTree(pid));
++        }
++        catch {
++            killProcessTree(pid);
++            return Promise.resolve();
++        }
+     }
+     async watch(targets, onChange, context) {
+         const aborted = abortResult(context.abortSignal);
+@@ -681,7 +697,7 @@ export class NodeExecutionEnv {
+             let spillBackpressured = false;
+             const onAbort = () => {
+                 if (child?.pid)
+-                    killProcessTree(child.pid);
++                    void this.killCommandTree(child.pid);
+             };
+             const failCallback = (error) => {
+                 if (callbackError !== undefined)
+@@ -1249,9 +1265,9 @@ export class NodeExecutionEnv {
+         }
+     }
+     async cleanup(_context) {
+-        for (const pid of this.activeChildPids)
+-            killProcessTree(pid);
++        const pids = [...this.activeChildPids];
+         this.activeChildPids.clear();
++        await Promise.all(pids.map((pid) => this.killCommandTree(pid)));
+     }
+ }
+ //# sourceMappingURL=node.js.map
+\ No newline at end of file
+diff --git a/dist/session/session.js b/dist/session/session.js
+index 9167948312733935634f5fa1a34c6e74b778103e..8f1763e3507fc7bf11994fdb67d512087fe05f9c 100644
+--- a/dist/session/session.js
++++ b/dist/session/session.js
+@@ -1281,6 +1281,7 @@ export class SessionImpl {
+             storedVersion: stored.version,
+             valueVersion: definition.version,
+             deltasSinceBase: stored.deltasSinceBase,
++            ...(stored.healed === true ? { healed: true } : {}),
+             tracker: track(value),
+         };
+         this.#documents.set(addressId, loaded);
+diff --git a/dist/session/transaction.js b/dist/session/transaction.js
+index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..8e6931203d96042430e1167af715ee088a4b54b9 100644
+--- a/dist/session/transaction.js
++++ b/dist/session/transaction.js
+@@ -657,8 +657,10 @@ export class Transaction {
+                     if (loaded.storedVersion < version)
+                         loaded.storedVersion = version;
+                     if (plan.content?.type === "document.change") {
+-                        if (plan.content.content.kind === "base")
++                        if (plan.content.content.kind === "base") {
+                             loaded.deltasSinceBase = 0;
++                            delete loaded.healed;
++                        }
+                         else
+                             loaded.deltasSinceBase++;
+                     }
+@@ -806,7 +808,8 @@ export class Transaction {
+             if (plan.content?.type === "document.change" && plan.content.content.kind === "delta" && change?.loaded) {
+                 const { prepared, version } = change;
+                 const info = { deltasSinceBase: change.loaded.deltasSinceBase };
+-                if (change.definition.checkpointWhen(prepared.value, prepared.ops, info)) {
++                // A document replay healed (it skipped operations of a stored delta) is stored whole again.
++                if (change.loaded.healed === true || change.definition.checkpointWhen(prepared.value, prepared.ops, info)) {
+                     plan.content = { ...plan.content, content: { version, kind: "base", value: prepared.value } };
+                 }
+             }
+diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
+index 047a2a4e88a1c9f9bc8b8b34fef411e8d36595a4..9ad37fb0f88d2c70e85426f6f9d8d6068c053346 100644
+--- a/dist/storage/sqlite/storage.js
++++ b/dist/storage/sqlite/storage.js
+@@ -1,4 +1,4 @@
+-import { apply } from "@earendil-works/chord/delta";
++import { apply, PathError } from "@earendil-works/chord/delta";
+ import { BOUND_LIMIT } from "@earendil-works/chord/sqlite";
+ import { StorageRequestError } from "../../errors.js";
+ import { idFromNumber, seqFromNumber } from "../../ids.js";
+@@ -485,13 +485,17 @@ export class SqliteStorage {
+         let value = parseJson(base.content);
+         const tail = await executor.all(`SELECT seq, kind, version, content FROM ${this.schema.tables.documentRevisions}
+ 				WHERE document_id = ? AND seq > ? AND seq <= ? ORDER BY seq`, id, base.seq, upper);
++        let healed = false;
+         for (const revision of tail) {
+             if (revision.kind !== "delta" || revision.version !== base.version) {
+                 throw new Error(`Document ${id} crosses a stored version boundary without a base`);
+             }
+-            value = apply(value, parseJson(revision.content));
++            value = replayDelta(record, id, revision.seq, value, parseJson(revision.content), () => {
++                healed = true;
++            });
+         }
+-        return { record, version: base.version, value, deltasSinceBase: tail.length };
++        // A healed document is rewritten as a base at its next change, so the skipped operations stop mattering.
++        return { record, version: base.version, value, deltasSinceBase: tail.length, ...(healed ? { healed } : {}) };
+     }
+     candidateNextId(writes) {
+         let nextId = this.nextId;
+@@ -532,4 +536,25 @@ export class SqliteStorage {
+             throw new Error("SqliteStorage is closed");
+     }
+ }
++/**
++ * Apply one stored delta, operation by operation. An operation whose path no longer exists in the replayed value (a
++ * late write that a second writer of the same database ordered after the change that removed its target) is skipped
++ * and reported: it has nothing left to change, and replaying the rest keeps every other change. Failing instead would
++ * fail every Session that opens the database, for good, as each reopen replays the same revisions.
++ */
++function replayDelta(record, id, seq, value, ops, onSkip) {
++    let current = value;
++    for (const op of ops) {
++        try {
++            current = apply(current, [op]);
++        }
++        catch (error) {
++            if (!(error instanceof PathError))
++                throw error;
++            onSkip();
++            console.warn(`[pi-durable] Document ${id} (${record.kind}): skipped an operation of revision ${seq} whose target no longer exists (${error.message}); the document is rewritten whole at its next change.`);
++        }
++    }
++    return current;
++}
+ //# sourceMappingURL=storage.js.map
+\ No newline at end of file

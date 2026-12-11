@@ -31,21 +31,28 @@ final class OutputCapture {
     private var lines: [String] = []
     private var partial = ""
     private let limit: Int
+    private let logFile: URL
     private let file: FileHandle?
+    private var unchecked = 0
 
     init(logFile: URL, limit: Int = 40) {
         self.limit = limit
-        if !FileManager.default.fileExists(atPath: logFile.path) {
-            FileManager.default.createFile(atPath: logFile.path, contents: nil)
-        }
-        file = try? FileHandle(forWritingTo: logFile)
-        _ = try? file?.seekToEnd()
+        self.logFile = logFile
+        trimLog(logFile)
+        // O_APPEND: a trim (`trimLog`) shortens it in place and writes carry on at its new end.
+        let fd = open(logFile.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+        file = fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
     }
 
     func append(_ data: Data) {
         try? file?.write(contentsOf: data)
         lock.lock()
         defer { lock.unlock() }
+        unchecked += data.count
+        if unchecked >= logCheckEvery {
+            unchecked = 0
+            trimLog(logFile)
+        }
         partial += String(decoding: data, as: UTF8.self)
         var parts = partial.components(separatedBy: "\n")
         partial = parts.removeLast()
@@ -214,7 +221,7 @@ final class ElectronProcess {
         }
     }
 
-    private static func disclaimResponsibility(_ attr: inout posix_spawnattr_t?) {
+    static func disclaimResponsibility(_ attr: inout posix_spawnattr_t?) {
         typealias Disclaim = @convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else {
             log("supervisor: responsibility_spawnattrs_setdisclaim unavailable")

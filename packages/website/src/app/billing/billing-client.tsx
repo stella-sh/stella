@@ -4,10 +4,10 @@ import type { BillingStatus } from "@stella/contracts/backend/billing";
 import { getBackendClient, isBackendConfigured, useBackendValue } from "@/lib/backend";
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
-import { openSignInDialog } from "@/components/auth/sign-in-dialog";
+import { openSignInDialog } from "@/components/auth/sign-in-dialog-events";
 import { authClient } from "@/lib/auth-client";
 import { signOut } from "@/lib/sign-out";
-import { useDesktopBridgeAuthUser } from "@/lib/desktop-bridge-auth";
+import { useAuthKey, useDesktopBridgeAuthUser } from "@/lib/desktop-bridge-auth";
 import {
   PLAN_CATALOG,
   PLAN_ORDER,
@@ -19,7 +19,26 @@ import {
   type BillingPlan,
   type PaidBillingPlan,
 } from "@/lib/plans";
-import { billingMockStatus, readBillingMockMode, type BillingMockMode } from "./billing-mock";
+import { LIGHTER_MODEL_AT_USED_SHARE, limitingUsageLimit } from "@stella/contracts/billing-plans";
+import type { BillingMockMode } from "./billing-mock";
+
+const DEV_BILLING_MOCK_MODES: readonly BillingMockMode[] = [
+  "free",
+  "free-spent",
+  "plus",
+  "plus-near",
+  "plus-out",
+  "pro",
+  "pro-limit",
+  "max-cancel",
+  "signed-out",
+];
+
+const readDevBillingMockMode = (): BillingMockMode | null => {
+  if (process.env.NODE_ENV !== "development" || typeof window === "undefined") return null;
+  const mode = new URL(window.location.href).searchParams.get("mock");
+  return (DEV_BILLING_MOCK_MODES as readonly (string | null)[]).includes(mode) ? (mode as BillingMockMode) : null;
+};
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 const dateFormat = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric" });
@@ -66,16 +85,22 @@ const openExternal = (url: string) => {
 
 const returnUrl = () => new URL("/billing", window.location.origin).toString();
 
-type Boot = { mock: BillingMockMode | null; checkout: string | null; plan: BillingPlan | null };
+const CHECKOUT_CANCELLED = "Checkout cancelled. Nothing changed.";
+
+/** Where a checkout started: the desktop app (`app`) or the web chat (`chat`); unset from this page. */
+type CheckoutFrom = "app" | "chat" | null;
+type Boot = { mock: BillingMockMode | null; checkout: string | null; plan: BillingPlan | null; from: CheckoutFrom };
 let bootSnapshot: Boot | null = null;
 const readBoot = (): Boot => {
   if (!bootSnapshot) {
     const params = new URL(window.location.href).searchParams;
     const plan = params.get("plan");
+    const from = params.get("from");
     bootSnapshot = {
-      mock: readBillingMockMode(),
+      mock: readDevBillingMockMode(),
       checkout: params.get("checkout"),
       plan: plan ? normalizeBillingPlan(plan) : null,
+      from: from === "app" || from === "chat" ? from : null,
     };
   }
   return bootSnapshot;
@@ -84,16 +109,18 @@ const subscribeNever = () => () => {};
 
 export function BillingClient() {
   const boot = useSyncExternalStore(subscribeNever, readBoot, () => null);
+  const authKey = useAuthKey();
 
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("checkout")) return;
     url.searchParams.delete("checkout");
+    url.searchParams.delete("from");
     window.history.replaceState(null, "", url.toString());
   }, []);
 
   if (boot === null) return <Shell />;
-  if (boot.mock) return <MockAccount boot={boot} mode={boot.mock} />;
+  if (process.env.NODE_ENV === "development" && boot.mock) return <MockAccount boot={boot} mode={boot.mock} />;
   if (!isBackendConfigured()) {
     return (
       <Shell>
@@ -101,14 +128,25 @@ export function BillingClient() {
       </Shell>
     );
   }
-  return <LiveAccount boot={boot} />;
+  if (authKey < 0) return <SignedOut boot={boot} />;
+  return <LiveAccount key={authKey} boot={boot} />;
 }
 
 type AccountUser = { email?: string; name?: string; isAnonymous?: boolean | null };
 
 function MockAccount({ boot, mode }: { boot: Boot; mode: BillingMockMode }) {
-  const status = billingMockStatus(mode);
-  if (!status) return <SignedOut />;
+  const [status, setStatus] = useState<BillingStatus | null | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    void import("./billing-mock").then(({ billingMockStatus }) => {
+      if (!cancelled) setStatus(billingMockStatus(mode));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode]);
+  if (status === undefined) return <Shell />;
+  if (!status) return <SignedOut boot={boot} />;
   return <Account boot={boot} status={status} user={{ email: "you@example.com", name: "Alex Rivera" }} />;
 }
 
@@ -120,9 +158,9 @@ function LiveAccount({ boot }: { boot: Boot }) {
   const signedIn = Boolean(user) && user?.isAnonymous !== true;
   const status = useBackendValue("billing.status", signedIn ? {} : "skip");
   if (session.isPending && !desktopUser) return <Shell />;
-  if (!signedIn || !user) return <SignedOut />;
+  if (!signedIn || !user) return <SignedOut boot={boot} />;
   if (!status) return <Shell user={user} />;
-  if (!status.authenticated || status.isAnonymous) return <SignedOut />;
+  if (!status.authenticated || status.isAnonymous) return <SignedOut boot={boot} />;
   return <Account boot={boot} status={status} user={user} />;
 }
 
@@ -179,7 +217,51 @@ function Notice({ title, children, action }: { title: string; children: ReactNod
   );
 }
 
-function SignedOut() {
+/**
+ * Back to where the checkout started. The app opens through its stella:// link (a bare link only
+ * brings Stella to the front); the web chat is a page here.
+ */
+function BackToStella({ from, primary }: { from: CheckoutFrom; primary?: boolean }) {
+  const className = `billing-btn ${primary ? "billing-btn--primary" : "billing-btn--ghost"}`;
+  if (from === "chat") {
+    return (
+      <Link className={className} href="/chat">
+        Back to chat
+      </Link>
+    );
+  }
+  return (
+    <a className={className} href="stella://open">
+      Open Stella
+    </a>
+  );
+}
+
+function SignedOut({ boot }: { boot: Boot }) {
+  // Back from a checkout started in the app: this browser may not be signed in, but the payment
+  // went to the account the app is signed in to. Say so, and point back to the app.
+  if (boot.checkout === "success" || boot.checkout === "cancel") {
+    const paid = boot.checkout === "success";
+    return (
+      <Shell>
+        <Notice
+          title={paid ? "Checkout complete" : "Checkout cancelled"}
+          action={
+            <div className="billing-notice-row">
+              <BackToStella from={boot.from} primary />
+              <button type="button" className="billing-btn billing-btn--ghost" onClick={() => openSignInDialog()}>
+                Sign in to see your plan
+              </button>
+            </div>
+          }
+        >
+          {paid
+            ? "Head back to Stella to see your updated plan and keep going."
+            : "Nothing changed. You can pick a plan any time from Stella."}
+        </Notice>
+      </Shell>
+    );
+  }
   return (
     <Shell>
       <Notice
@@ -271,13 +353,22 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
 
   const plan = normalizeBillingPlan(status.plan);
   const isPaid = isPaidBillingPlan(plan);
+  // A returned checkout reads "confirming" until the account itself shows no
+  // checkout still waiting on Stripe (billing.status is live).
+  const confirming = (status.checkouts?.confirming ?? 0) > 0;
   const [notice, setNotice] = useState<string | null>(() =>
     boot.checkout === "success"
-      ? "Payment received. Your plan updates here in a moment."
+      ? "checkout-success"
       : boot.checkout === "cancel"
-        ? "Checkout cancelled. Nothing changed."
+        ? CHECKOUT_CANCELLED
         : null,
   );
+  const shownNotice =
+    notice === "checkout-success"
+      ? confirming
+        ? "Confirming your payment. Your plan and credit update here once Stripe confirms it."
+        : "Payment confirmed."
+      : notice;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<"checkout" | "portal" | "credit" | null>(null);
 
@@ -321,10 +412,13 @@ function Account({ boot, status, user }: { boot: Boot; status: BillingStatus; us
           {error}
         </p>
       ) : null}
-      {notice ? (
-        <p className="billing-banner" role="status">
-          {notice}
-        </p>
+      {shownNotice ? (
+        <div className="billing-banner billing-banner--row" role="status">
+          <span>{shownNotice}</span>
+          {boot.from && (notice === "checkout-success" || notice === CHECKOUT_CANCELLED) ? (
+            <BackToStella from={boot.from} primary={notice === "checkout-success" && !confirming} />
+          ) : null}
+        </div>
       ) : null}
       <div className="billing-layout">
         <nav className="billing-nav" aria-label="Sections">
@@ -387,15 +481,14 @@ function UsageSection({
   const reserved = Number.isFinite(usage.reservedUsd) ? usage.reservedUsd : 0;
   const available: number | null | undefined = usage.availableUsd;
   const blocked = typeof available === "number" && available <= 0.0001;
-  const blockingReset = (() => {
-    if (oneTime) return null;
-    const windows = [
-      { used: usage.rollingUsedUsd, limit: usage.rollingLimitUsd, at: usage.rollingResetsAt },
-      { used: usage.weeklyUsedUsd, limit: usage.weeklyLimitUsd, at: usage.weeklyResetsAt },
-      { used: usage.monthlyUsedUsd, limit: usage.monthlyLimitUsd, at: usage.monthlyResetsAt },
-    ].filter((w) => w.used >= w.limit && w.limit > 0 && typeof w.at === "number");
-    return windows.length ? Math.max(...windows.map((w) => w.at)) : null;
-  })();
+  const hours = def.budget.rollingWindowHours;
+  const limitName = (kind: "rolling" | "weekly" | "monthly") =>
+    kind === "rolling" ? `your ${hours}-hour limit` : kind === "weekly" ? "your weekly limit" : "this month's allowance";
+  const outLimit = oneTime ? null : limitingUsageLimit(usage, 1);
+  const blockingReset = outLimit?.resetsAt ?? null;
+  const lighterUntil =
+    !oneTime && typeof usage.lighterModelUntil === "number" && usage.lighterModelUntil > now ? usage.lighterModelUntil : null;
+  const lighterLimit = lighterUntil ? limitingUsageLimit(usage, LIGHTER_MODEL_AT_USED_SHARE) : null;
   const next = plan === "free" ? "plus" : plan === "plus" ? "pro" : plan === "pro" ? "max" : null;
   const windowCaption = (used: number, limit: number, at: number) => (
     <>
@@ -434,15 +527,32 @@ function UsageSection({
         />
       </div>
 
+      {lighterUntil && lighterLimit && lighterLimit.kind !== "lifetime" && !blocked ? (
+        <div className="billing-callout billing-callout--info" role="status">
+          <div>
+            <span>
+              You&apos;ve used {usedPercent(lighterLimit.share, 1)} of {limitName(lighterLimit.kind)}, so new chats use the
+              lighter model until {whenLabel(lighterUntil, now).replace(/^(at|on) /, "")}.
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {blocked ? (
         <div className="billing-callout" role="status">
           <div>
-            <strong>{oneTime ? "You've used your free usage" : "You're out of usage for now"}</strong>
+            <strong>
+              {oneTime
+                ? "You've used your free usage"
+                : outLimit && outLimit.kind !== "lifetime"
+                  ? `You've used all of ${limitName(outLimit.kind)}`
+                  : "You're out of usage for now"}
+            </strong>
             <span>
               {oneTime
                 ? "Choose a plan or add credit to keep going."
                 : blockingReset
-                  ? `Stella picks up again ${whenLabel(blockingReset, now)}. Add credit or upgrade to keep going now.`
+                  ? `It resets ${whenLabel(blockingReset, now)}. Add credit or upgrade to keep going now.`
                   : "Add credit or upgrade to keep going now."}
             </span>
           </div>
@@ -469,7 +579,7 @@ function UsageSection({
       {oneTime ? null : (
         <div className="billing-rows">
           <Row
-            label={`Next ${def.budget.rollingWindowHours} hours`}
+            label={`${hours}-hour limit`}
             hint="Spreads your usage so one busy stretch can't use up the week."
           >
             <Meter
@@ -478,7 +588,7 @@ function UsageSection({
               caption={windowCaption(usage.rollingUsedUsd, usage.rollingLimitUsd, usage.rollingResetsAt)}
             />
           </Row>
-          <Row label="This week" hint="Spreads your usage so one week can't use up the month.">
+          <Row label="Weekly limit" hint="Spreads your usage so one week can't use up the month.">
             <Meter
               used={usage.weeklyUsedUsd}
               limit={usage.weeklyLimitUsd}
@@ -525,7 +635,7 @@ function PlanSection({
   };
 
   return (
-    <Section id="plan" title="Choose your plan" lede="Same Stella on every plan. Bigger plans give you more usage.">
+    <Section id="plan" title="Choose your plan" lede="Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.">
       <div className="billing-plans" role="list">
         {PLAN_ORDER.map((id) => {
           const def = PLAN_CATALOG[id];

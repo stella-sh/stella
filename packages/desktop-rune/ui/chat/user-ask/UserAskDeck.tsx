@@ -16,8 +16,8 @@ import {
 } from "@stella/contracts/user-ask-deck";
 import { useT } from "@/shared/i18n";
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
-import { Icon, Icons, withStroke, type IconData } from "../../kit";
-import { fontSize, useTokens } from "../../theme";
+import { Icon, IconButton, Icons, withStroke } from "../../kit";
+import { fontSize, useTokens, radius } from "../../theme";
 import { AskTextArea, UserAskError, UserAskFrame, UserAskTiming, useUserAskLook } from "./UserAskCard";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -40,7 +40,7 @@ function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, o
       px={12}
       gap={12}
       align="center"
-      radius={12}
+      radius={radius.xl}
       fill={selected ? tokens.c.selectFill : undefined}
       hoverFill={busy || selected ? undefined : look.optionHover}
       focusRing={{ width: 2, offset: -2, color: tokens.c.ring }}
@@ -109,7 +109,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
             onHover={(inside) => setHovered((current) => (inside ? index : current === index ? null : current))}
           />
         ))}
-        <row w="full" minH={46} pt={4} pb={4} pl={12} pr={6} gap={8} align="end" radius={12} fill={textChosen ? tokens.c.selectFill : undefined}>
+        <row w="full" minH={46} pt={4} pb={4} pl={12} pr={6} gap={8} align="end" radius={radius.xl} fill={textChosen ? tokens.c.selectFill : undefined}>
           {options.length > 0 && !otherQuiet ? <box absolute={{ top: 0, left: 12, right: 12 }} h={1} fill={look.divider} inert /> : null}
           <AskTextArea
             value={draft.text}
@@ -133,7 +133,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
               h={32}
               mb={3}
               center
-              radius={999}
+              radius={radius.full}
               fill={tokens.c.interactive}
               opacity={busy ? 0.6 : 1}
               cursor={busy ? undefined : "pointer"}
@@ -147,29 +147,6 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
         </row>
       </col>
     </col>
-  );
-}
-
-function PagerButton({ label, icon, disabled, onPress }: { label: string; icon: IconData; disabled: boolean; onPress: () => void }) {
-  const tokens = useTokens();
-  const look = useUserAskLook();
-  return (
-    <box
-      role="button"
-      label={label}
-      focusable={!disabled}
-      disabled={disabled}
-      w={30}
-      h={30}
-      center
-      radius={999}
-      hoverFill={disabled ? undefined : look.navHover}
-      cursor={disabled ? undefined : "pointer"}
-      focusRing={{ width: 2, offset: 2, color: tokens.c.ring }}
-      onPress={disabled ? undefined : onPress}
-    >
-      <Icon icon={icon} size={16} color={disabled ? tokens.c.textWeaker : tokens.c.textBase} />
-    </box>
   );
 }
 
@@ -265,11 +242,11 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
         </row>
         {total > 1 ? (
           <row align="center" gap={4} shrink={false}>
-            <PagerButton label={t("userAsk.question.previous")} icon={Icons.stella.ChevronLeft} disabled={index === 0} onPress={() => goTo(index - 1)} />
+            <IconButton icon={Icons.stella.ChevronLeft} label={t("userAsk.question.previous")} disabled={index === 0} onPress={() => goTo(index - 1)} />
             <text minW={58.5} textAlign="center" size={fontSize.base} color={tokens.c.textWeak} features="'tnum' 1">
               {t("userAsk.question.progress", { current: index + 1, total })}
             </text>
-            <PagerButton label={t("userAsk.question.next")} icon={Icons.stella.ChevronRight} disabled={index === total - 1} onPress={() => goTo(index + 1)} />
+            <IconButton icon={Icons.stella.ChevronRight} label={t("userAsk.question.next")} disabled={index === total - 1} onPress={() => goTo(index + 1)} />
           </row>
         ) : null}
         <row grow={1} w={0} minW={0} align="center" justify="end" gap={8}>
@@ -283,7 +260,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
             gap={5}
             h={34}
             px={14 + 1}
-            radius={999}
+            radius={radius.full}
             border={draft.skipped ? tokens.c.border : undefined}
             hoverFill={busy ? undefined : look.skipHover}
             hoverGroup
@@ -306,7 +283,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
               h={34}
               px={14 + 1}
               center
-              radius={999}
+              radius={radius.full}
               fill={tokens.c.interactive}
               border={tokens.c.interactive}
               hoverFill={busy ? undefined : look.submitHover}

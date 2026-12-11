@@ -30,8 +30,24 @@ const maskSecret = (value: string): string => {
   return `${value.slice(0, 6)}...${value.slice(-4)}`;
 };
 
-const redactUrlSecretParams = (text: string): string =>
-  text.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
+const URL_SECRET_QUERY_HINT_RE =
+  /(?:^|[?&])(?:access_token|auth_token|api_?key|code|key|password|secret|token)=/i;
+const NON_ASCII_RE = /[^\x00-\x7f]/;
+
+const redactUrlSecretParams = (text: string): string => {
+  if (!text.includes("://")) return text;
+  return text.replace(/\bhttps?:\/\/[^\s"'<>]+/gi, (rawUrl) => {
+    const qIndex = rawUrl.indexOf("?");
+    if (qIndex === -1) return rawUrl;
+    const query = rawUrl.slice(qIndex + 1);
+    if (
+      !query.includes("=") ||
+      (!query.includes("%") &&
+        !NON_ASCII_RE.test(query) &&
+        !URL_SECRET_QUERY_HINT_RE.test(query))
+    ) {
+      return rawUrl;
+    }
     try {
       const parsed = new URL(rawUrl);
       let changed = false;
@@ -49,35 +65,47 @@ const redactUrlSecretParams = (text: string): string =>
       return rawUrl;
     }
   });
+};
 
-export const redactMemoryText = (text: string): string =>
-  redactUrlSecretParams(
-    text
-      .replace(SECRET_PREFIX_RE, (_m, token: string) => maskSecret(token))
-      .replace(
-        AUTH_HEADER_RE,
-        (_m, prefix: string, token: string) => `${prefix}${maskSecret(token)}`,
-      )
-      .replace(PRIVATE_KEY_RE, "[REDACTED PRIVATE KEY]")
-      .replace(
-        DB_URL_RE,
-        (_m, prefix: string, _secret: string, suffix: string) =>
-          `${prefix}***${suffix}`,
-      )
-      .replace(JWT_RE, (token) => maskSecret(token))
-      .replace(
-        URL_USERINFO_RE,
-        (_m, scheme: string, user: string) => `${scheme}${user}:***@`,
-      )
-      .replace(
-        ENV_ASSIGN_RE,
-        (_m, name: string, quote: string, value: string) =>
-          `${name}=${quote}${maskSecret(value)}${quote}`,
-      )
-      .replace(
-        JSON_SECRET_RE,
-        (_m, prefix: string, value: string, suffix: string) =>
-          `${prefix}${maskSecret(value)}${suffix}`,
-      ),
+export const redactMemoryText = (text: string): string => {
+  let out = text.replace(SECRET_PREFIX_RE, (_m, token: string) =>
+    maskSecret(token),
   );
+  out = out.replace(
+    AUTH_HEADER_RE,
+    (_m, prefix: string, token: string) => `${prefix}${maskSecret(token)}`,
+  );
+  if (out.includes("PRIVATE KEY")) {
+    out = out.replace(PRIVATE_KEY_RE, "[REDACTED PRIVATE KEY]");
+  }
+  const hasScheme = out.includes("://");
+  if (hasScheme) {
+    out = out.replace(
+      DB_URL_RE,
+      (_m, prefix: string, _secret: string, suffix: string) =>
+        `${prefix}***${suffix}`,
+    );
+  }
+  if (out.includes("eyJ")) {
+    out = out.replace(JWT_RE, (token) => maskSecret(token));
+  }
+  if (hasScheme) {
+    out = out.replace(
+      URL_USERINFO_RE,
+      (_m, scheme: string, user: string) => `${scheme}${user}:***@`,
+    );
+  }
+  out = out
+    .replace(
+      ENV_ASSIGN_RE,
+      (_m, name: string, quote: string, value: string) =>
+        `${name}=${quote}${maskSecret(value)}${quote}`,
+    )
+    .replace(
+      JSON_SECRET_RE,
+      (_m, prefix: string, value: string, suffix: string) =>
+        `${prefix}${maskSecret(value)}${suffix}`,
+    );
+  return hasScheme ? redactUrlSecretParams(out) : out;
+};
 

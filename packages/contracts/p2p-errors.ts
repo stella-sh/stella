@@ -27,6 +27,9 @@ const KNOWN: readonly Known[] = [
   { english: "That pairing code is damaged. Copy it again.", key: "devices.errors.codeDamaged" },
   { english: "That pairing code is from a newer Stella. Update Stella on this device.", key: "devices.errors.codeNewer" },
   { english: "That pairing code names no computer.", key: "devices.errors.codeNoComputer" },
+  // Who this device trusts, on disk (store.rs)
+  { english: /^can't save paired devices: /, key: "devices.errors.saveFailed" },
+  { english: /^can't read paired devices /, key: "devices.errors.readFailed" },
   // Reaching the computer (client.rs)
   { english: "That's this device's own pairing code. Open it on the other device.", key: "devices.errors.ownCode" },
   { english: "Couldn't reach that computer. Check that Stella is open on it and try again.", key: "devices.errors.unreachable" },

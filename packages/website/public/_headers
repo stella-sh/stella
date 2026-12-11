@@ -37,5 +37,38 @@
 /demos/*
   Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
 
+# What's New demos (whats-new-demos/, built at deploy): small pages the app's What's New and
+# /learn-more/whats-new load. The app shows them as a top-level page, the site in a same-origin frame.
+/whats-new/demos/*
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
+  Cache-Control: public, max-age=600
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
+
+# Demo scripts are content-hashed (boot-<hash>.js, <scene>-<hash>.js); HTML stays at max-age=600.
+/whats-new/demos/*.js
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/favicon.ico
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
+/og.png
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
+/og/*
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
+/clips/*
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
+/proof/*
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
+/landing/*
+  Cache-Control: public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800
+
 /landing/redesign-fonts/*
+  ! Cache-Control
   Cache-Control: public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800

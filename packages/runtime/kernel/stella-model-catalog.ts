@@ -542,6 +542,11 @@ export const withStellaModelCatalogMetadata = (args: {
   backendUrl?: string | null;
   stellaDataDir?: string;
   reasoningEffort?: string;
+  /**
+   * False when only warming: a relayed model missing from the bundled and saved catalogs is then
+   * left for the turn that needs it, so nothing asks the model-list service at launch.
+   */
+  fetchUnknownModel?: boolean;
 }): Promise<ResolvedLlmRoute> =>
   runCatalogEffect(
     Effect.gen(function* () {
@@ -583,7 +588,9 @@ export const withStellaModelCatalogMetadata = (args: {
       const lookup = getManagedStellaRegistryLookup(resolvedModelId);
       const registryModel =
         findRegistryModel(lookup.provider, lookup.candidates) ??
-        (yield* tryCatalogOp(async () => {
+        (args.fetchUnknownModel === false
+          ? undefined
+          : yield* tryCatalogOp(async () => {
           const { modelRuntime } = await import("./model-runtime.js");
           return modelRuntime
             .ensureProviderModel(lookup.provider, lookup.candidates)

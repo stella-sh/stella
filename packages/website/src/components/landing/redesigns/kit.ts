@@ -18,6 +18,18 @@ const FACES = {
     ["RK Barlow", "BarlowSC700", "700"],
     ["RK Barlow Italic", "BarlowSCItalic", "500"],
   ],
+  jersey: [["Look Jersey", "Jersey10", "400"]],
+  sketch: [
+    ["Look Playpen", "PlaypenSans", "400"],
+    ["Look Caveat", "Caveat", "400"],
+  ],
+  ops: [
+    ["Look Ops Display", "OpsDisplay", "700"],
+    ["Look Ops Kanji", "OpsKanji", "700"],
+    ["Look Ops Text", "OpsText", "400"],
+  ],
+  island: [["Look Island", "IslandRound", "400"]],
+  kiwi: [["Look Kiwi", "KiwiMaru", "400"]],
 } as const;
 
 export type FontSet = keyof typeof FACES | "serif" | "manrope";
@@ -75,6 +87,14 @@ export const F = {
   doto: "var(--l-doto), monospace",
   mona: "var(--l-sans), system-ui, sans-serif",
   mono: "var(--l-mono), ui-monospace, monospace",
+  jersey: '"Look Jersey", var(--l-pixel), monospace',
+  playpen: '"Look Playpen", "Comic Sans MS", cursive',
+  caveat: '"Look Caveat", "Comic Sans MS", cursive',
+  opsDisplay: '"Look Ops Display", "Arial Narrow", sans-serif',
+  opsKanji: '"Look Ops Kanji", "Hiragino Sans", sans-serif',
+  opsText: '"Look Ops Text", var(--font-sans), sans-serif',
+  island: '"Look Island", "Nunito", system-ui, sans-serif',
+  kiwi: '"Look Kiwi", Georgia, serif',
 };
 
 export function hash(n: number, seed = 0): number {

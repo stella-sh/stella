@@ -8,6 +8,7 @@ import {
   validateDecodedImageFile,
 } from "../../kernel/tools/image-decode-validation.js";
 import { materializeMediaArtifact } from "../../kernel/tools/media-artifact-store.js";
+import { parseBase64DataUrl } from "../../kernel/shared/image-payload.js";
 
 const MEDIA_FETCH_TIMEOUT_MS = 30_000;
 
@@ -70,11 +71,11 @@ export const saveMediaOutput = async (
         const validateExisting = expectedImageMime
             ? async (candidate: string) => await validateDecodedImageFile(candidate, expectedImageMime)
             : undefined;
-        const dataUriMatch = payload.url.match(/^data:([^;,]+);base64,(.+)$/is);
-        if (dataUriMatch) {
-            const bytes = decodeBase64ImageBounded(dataUriMatch[2]);
+        const parsedDataUri = parseBase64DataUrl(payload.url);
+        if (parsedDataUri) {
+            const bytes = decodeBase64ImageBounded(payload.url.slice(parsedDataUri.base64Start));
             const decoded = await decodeAndValidateImage(bytes);
-            if (!decoded || decoded.mimeType !== dataUriMatch[1]?.toLowerCase()) {
+            if (!decoded || decoded.mimeType !== parsedDataUri.mimeType) {
                 throw new Error("Image payload MIME type does not match its decoded bytes.");
             }
             if (payload.kind === "image") {
@@ -83,7 +84,7 @@ export const saveMediaOutput = async (
             const normalizedExpectedMime = payload.kind === "image" ? decoded.mimeType : expectedImageMime;
             const saved = await materializeMediaArtifact({
                 filePath: destPath,
-                validateExisting: async (candidate: string) => await validateDecodedImageFile(candidate, normalizedExpectedMime ?? dataUriMatch[1]?.toLowerCase()),
+                validateExisting: async (candidate: string) => await validateDecodedImageFile(candidate, normalizedExpectedMime ?? parsedDataUri.mimeType),
                 producer: async () => {
                     if (payload.kind !== "image" &&
                         expectedImageMime &&

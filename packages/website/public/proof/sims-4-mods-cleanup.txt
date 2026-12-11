@@ -1,0 +1,54 @@
+Sims 4 Mods cleanup — 3 December 2026
+Mods folder: Documents/Electronic Arts/The Sims 4/Mods
+Before: 45 files (incl. 1 zip). After: 38 files, no duplicates, everything in a place the game loads.
+Everything removed went to the desktop Trash (restorable from there). Nothing was permanently deleted.
+
+------------------------------------------------------------
+1. DUPLICATE CC — extra copy sent to Trash (byte-for-byte identical files)
+------------------------------------------------------------
+Kept (stays where it is)                    ->  Sent to Trash
+Hair/wavy_bob_hair_v2.package               ->  Downloads Nov/wavy_bob_hair_v2.package
+Hair/long_braids_ombre.package              ->  Downloads Nov/long_braids_ombre (1).package
+Hair/messy_bun_f.package                    ->  Hair/messy_bun_f (2).package
+Clothes/linen_sundress.package              ->  Downloads Nov/linen_sundress.package
+Clothes/chunky_knit_sweater.package         ->  Downloads Nov/Copy of chunky_knit_sweater.package
+Clothes/puffer_jacket.package               ->  Clothes/puffer_jacket_FINAL.package
+Build Buy/boho_rattan_chair.package         ->  Downloads Nov/boho_rattan_chair.package
+Build Buy/plant_shelf_set.package           ->  Downloads Nov/plant_shelf_set.package
+Makeup/freckles_overlay.package             ->  Downloads Nov/freckles_overlay.package
+
+Rule used: kept the copy in your sorted folders (Hair, Clothes, Build Buy, Makeup)
+with the plain name; trashed the one in "Downloads Nov" or with "(1)", "(2)",
+"Copy of" or "_FINAL" in the name.
+
+------------------------------------------------------------
+2. MODS THE GAME WASN'T LOADING — moved to where it will
+------------------------------------------------------------
+a) Script mod nested too deep (the game only reads .ts4script files at most
+   one folder inside Mods):
+   Scripts/Better Autonomy/Better Autonomy v3/better_autonomy.ts4script  ->  Scripts/better_autonomy.ts4script
+   Scripts/Better Autonomy/Better Autonomy v3/better_autonomy.package    ->  Scripts/better_autonomy.package
+   (the .package was moved with it so the mod's two halves stay together)
+   The now-empty folders "Scripts/Better Autonomy/Better Autonomy v3" went to the Trash.
+
+b) CC still zipped (the game can't read inside .zip files):
+   cozy_kitchen_set.zip was unpacked into Build Buy/cozy_kitchen_set/:
+     Build Buy/cozy_kitchen_set/cozy_kitchen_counter.package
+     Build Buy/cozy_kitchen_set/cozy_kitchen_stove.package
+     Build Buy/cozy_kitchen_set/cozy_kitchen_mugs.package
+   The original cozy_kitchen_set.zip went to the Trash.
+
+------------------------------------------------------------
+3. LEFT AS IS
+------------------------------------------------------------
+- Downloads Nov/star_earrings.package, denim_overalls.package, garden_bench_set.package
+  are unique and load fine where they are. (You may want to sort them into
+  Clothes / Build Buy yourself.)
+- Resource.cfg unchanged (it already lets .package files load up to 5 folders deep;
+  no .package file was deeper than 3).
+- No .rar or .7z archives, no other .ts4script files, and no damaged .package files were found.
+
+------------------------------------------------------------
+TIP: after changing Mods, delete localthumbcache.package in the "The Sims 4" folder
+(if the game has created one) so it rebuilds — it isn't there right now.
+To undo anything: open the Trash and choose Restore on the file.

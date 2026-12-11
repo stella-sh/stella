@@ -1,20 +1,21 @@
 // `globalThis.stella.host`: what the UI's root needs to render Electron main's windows. The window
-// registry, each window's electronAPI, the message-box queue main raises, and the plumbing of web
+// registry, each window's desktop API, the message-box queue main raises, and the plumbing of web
 // windows' `<webview>`s (custom schemes, navigation, executeJavaScript).
 
 import { blob, freeBlob } from "../bridge";
-import { BrowserWindow, hostWindows, openWindowFrom, type WindowSnapshot } from "../electron/browser-window";
-import { engine } from "../electron/engine";
-import { hostDialogs, type HostDialogRequest } from "../electron/native";
-import { defaultSession, fetchProtocolIn, frameOf } from "../electron/session";
-import { WebContents } from "../electron/web-contents";
-import type { PageKey, PagePointer, PageWheel } from "../electron/chromium-page";
-import { rendererApiFor, type ElectronApi } from "./renderer-api";
+import { BrowserWindow, hostWindows, openWindowFrom, type WindowSnapshot } from "../platform/browser-window";
+import { engine } from "../platform/engine";
+import { hostDialogs, type HostDialogRequest } from "../platform/native";
+import { defaultSession, fetchProtocolIn, frameOf } from "../platform/session";
+import { WebContents } from "../platform/web-contents";
+import type { PageKey, PagePointer, PageWheel } from "../platform/chromium-page";
+import { desktopApiFor, type DesktopApi } from "./desktop-api";
 import { mediaPage, voicePage, type MediaPage } from "../media/media-page";
 import type { P2pApi } from "@stella/contracts/p2p";
 import { p2pApi } from "./p2p";
 import { localOwnerApi, type LocalOwnerApi } from "./local-owner";
 import { scheduleHostShrink } from "./memory-trim";
+import { canPlayAudioStream, playAudioStream, type AudioStreamPlayback } from "../platform/audio-player";
 
 export type ImagePreview = { dataUrl: string; width: number; height: number };
 
@@ -23,14 +24,18 @@ export type HostMessageBox = Omit<HostDialogRequest, "resolve">;
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body?: string | null };
 
 export type UiHost = {
-  /** The WebView running desktop-ui's WebRTC, WebAudio and MediaSource modules (ui/host/MediaWebView.tsx). */
+  /** The WebView running the DOM WebRTC, WebAudio and MediaSource modules (ui/host/MediaWebView.tsx). */
   media: MediaPage;
   /** The page realtime voice runs in: `media`, or on Linux its own page in the on-demand Chromium. */
   voice: MediaPage;
+  /** Plays bytes through the engine's own player as they arrive (Linux, Windows); null where this engine can't. */
+  /** Whether this engine plays streamed audio (it advertised `audio-stream`). */
+  canPlayAudioStream(): boolean;
+  playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null;
   /** An image file decoded off the UI thread and scaled to fit `maxEdge`: a WebP data URL and the full image's size, or null when it isn't an image. */
   imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null>;
   windows: { subscribe(listener: () => void): () => void; snapshot(): WindowSnapshot[] };
-  apiFor(windowId: string): ElectronApi | null;
+  apiFor(windowId: string): DesktopApi | null;
   /** Pairing with phones and other computers directly, without an account (services/p2p). */
   p2p: P2pApi;
   /** This computer's own owner store, which the UI reads and writes while no one is signed in (services/local-owner). */
@@ -186,6 +191,18 @@ function nextViewEvent(contentsId: number): Promise<void> {
   });
 }
 
+export function disposeUiHost(): void {
+  WebContents.host.evaluateWeb = undefined;
+  for (const waiter of pendingEvals.values()) {
+    waiter.reject(new Error("Host generation swapped."));
+  }
+  pendingEvals.clear();
+  for (const waiters of viewWaiters.values()) {
+    for (const wake of waiters) wake();
+  }
+  viewWaiters.clear();
+}
+
 export function createUiHost(): UiHost {
   let dialogCache: HostMessageBox[] | null = null;
   const dialogListeners = new Set<() => void>();
@@ -221,11 +238,13 @@ export function createUiHost(): UiHost {
   return {
     media: mediaPage,
     voice: voicePage,
+    canPlayAudioStream,
+    playAudioStream,
     imagePreview,
     windows: { subscribe: hostWindows.subscribe, snapshot: hostWindows.snapshot },
     apiFor(windowId) {
       const win = hostWindows.get(windowId);
-      return win ? rendererApiFor(win.webContents) : null;
+      return win ? desktopApiFor(win.webContents) : null;
     },
     p2p: p2pApi(),
     localOwner: localOwnerApi(),
@@ -311,7 +330,7 @@ export function createUiHost(): UiHost {
         viewAppeared(contentsId);
         if (kept) return;
         if (phase === "started" && url) contentsById(contentsId)?.markNavigated(url);
-        if (phase === "finished") contentsById(contentsId)?.markLoaded();
+        if (phase === "finished") contentsById(contentsId)?.markLoaded(url);
       },
       message(_contentsId, data) {
         let parsed: unknown = data;

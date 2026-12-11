@@ -1,6 +1,6 @@
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { mixOklch, useTokens, type Style } from "../theme";
-import { Select, T, type SelectProps } from "../kit/compat";
+import { mixOklch, radius, useTokens, type Style } from "../theme";
+import { Select } from "../kit";
 import { SettingsCardTitle, forgetCardPlace, noteCardPlace, usePulsingCard } from "./settings-card-targets";
 import { useSettings } from "./settings.styles";
 
@@ -109,11 +109,9 @@ export function SettingsCard({ children, ...style }: Style & { children?: ReactN
   let lastIndex = kinds.length - 1;
   while (lastIndex > 0 && kinds[lastIndex] === "absent") lastIndex--;
   let seenDiv = false;
-  let prevRow = false;
   const nextRowSlot = (last: boolean): RowSlot => {
     const slot = { first: !seenDiv, divided: false, last };
     seenDiv = true;
-    prevRow = true;
     return slot;
   };
   const laid = kids.map((child, i) => {
@@ -125,7 +123,6 @@ export function SettingsCard({ children, ...style }: Style & { children?: ReactN
     }
     if (kind === "row") return cloneElement(child as ReactElement<RowSlot>, nextRowSlot(i === lastIndex));
     if (kind === "div") seenDiv = true;
-    prevRow = false;
     if (!isValidElement(child) || child.type !== SettingsCardDesc) return child;
     const prev = kids[i - 1];
     const collapsed = isValidElement(prev) && (prev.type === SettingsCardHeader || prev.type === SettingsCardTitle) ? { mt: 0 } : null;
@@ -143,7 +140,7 @@ export function SettingsCard({ children, ...style }: Style & { children?: ReactN
       w="full"
       {...s.settingsCard}
       {...divider}
-      radius={pulse?.key === titleKey && titleKey ? 10 : 0}
+      radius={pulse?.key === titleKey && titleKey ? radius.lg : 0}
       {...style}
       onLayout={(r) => {
         y.current = r.y;
@@ -163,7 +160,7 @@ export function SearchTargetGlow({ lit, fill, ring, spread }: { lit: boolean; fi
     <box
       absolute={{ top: 0, right: 0, bottom: 0, left: 0 }}
       inert
-      radius={10}
+      radius={radius.lg}
       fill={fill}
       shadows={[{ x: 0, y: 0, blur: 0, spread, color: ring }]}
       opacity={lit ? 1 : 0}
@@ -189,7 +186,7 @@ const RowSlotCtx = createContext<RowSlotHost | null>(null);
 
 /** A component child that may render `SettingsRow`s (or nothing); the rows it mounts take their slots in layout order. */
 const isRowHost = (el: ReactElement) =>
-  typeof el.type !== "string" && el.type !== Fragment && el.type !== T && el.type !== SettingsCardTitle && el.type !== SettingsCardHeader && el.type !== SettingsCardDesc && el.type !== SettingsCard && el.type !== SettingsTabItem;
+  typeof el.type !== "string" && el.type !== Fragment && el.type !== SettingsCardTitle && el.type !== SettingsCardHeader && el.type !== SettingsCardDesc && el.type !== SettingsCard && el.type !== SettingsTabItem;
 const keyOf = (child: ReactNode, i: number) => (isValidElement(child) && child.key != null ? child.key : `row-host-${i}`);
 
 /** `.settings-row`: info on the left, control on the right (`--stacked`: one above the other); its card decides edge padding. */
@@ -227,19 +224,42 @@ export function SettingsRow({ children, stacked = false, first: firstProp, divid
 export function SettingsCardDesc({ error = false, children, ...style }: Style & { error?: boolean; children?: ReactNode }) {
   const s = useSettings();
   return (
-    <T w="full" {...s.settingsCardDesc} {...(error ? s.settingsCardDescError : null)} role={error ? "alert" : undefined} {...style}>
+    <text w="full" {...s.settingsCardDesc} {...(error ? s.settingsCardDescError : null)} role={error ? "alert" : undefined} {...style}>
       {children}
-    </T>
+    </text>
   );
 }
 
-/** A Select in a settings row control: the quiet trigger (`.settings-screen .settings-row-control [data-slot="select-trigger"]`). */
-export function SettingsSelect<V extends string = string>(props: SelectProps<V>) {
-  const s = useSettings();
-  const t = useTokens();
-  const trigger = useMemo(
-    () => ({ h: 32, pl: 10, pr: 6, border: "#00000000", fill: "#00000000", color: t.c.textBase, hover: mixOklch(t.c.foreground, 5.5, "transparent"), hoverColor: t.c.textStrong, size: 14.5, weight: 600, tracking: -0.17 }),
-    [t],
+/** A Select in a settings row control: the kit Select, small and as wide as its choice (120–240). */
+export function SettingsSelect<V extends string = string>({ id, value, onValueChange, options, disabled, placeholder, "aria-label": aria }: SettingsSelectProps<V>) {
+  const auto = useId();
+  const [open, setOpen] = useState(false);
+  return (
+    <Select
+      id={id ?? `settings-select${auto.replace(/[^a-zA-Z0-9]/g, "")}`}
+      size="sm"
+      w="fit"
+      minW={120}
+      maxW={240}
+      value={value}
+      onValueChange={onValueChange}
+      options={options.map((o) => ({ value: o.value, label: typeof o.label === "string" ? o.label : String(o.label ?? o.value), disabled: o.disabled }))}
+      open={open}
+      onOpenChange={setOpen}
+      disabled={disabled}
+      placeholder={placeholder}
+      label={aria}
+      hideLabel
+    />
   );
-  return <Select {...s.settingsRuntimeSelect} trigger={trigger} {...props} />;
 }
+
+type SettingsSelectProps<V extends string> = {
+  id?: string;
+  value: V;
+  onValueChange?: (value: V) => void;
+  options: ReadonlyArray<{ value: V; label?: ReactNode; disabled?: boolean }>;
+  disabled?: boolean;
+  placeholder?: string;
+  "aria-label"?: string;
+};

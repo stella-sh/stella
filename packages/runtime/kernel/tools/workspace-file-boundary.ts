@@ -322,11 +322,22 @@ const assertEntryStillOpenedFile = async (
   }
 };
 
+/** A byte budget, or one chosen from the file's first bytes (an image may be larger than text). */
+export type ReadBudget = number | ((head: Buffer) => number);
+
+const BUDGET_HEAD_BYTES = 16;
+
 const readBounded = async (
   handle: FileHandle,
-  maxBytes: number,
+  budget: ReadBudget,
 ): Promise<Buffer> => {
   const metadata = await handle.stat();
+  let maxBytes = typeof budget === "number" ? budget : 0;
+  if (typeof budget === "function" && metadata.isFile()) {
+    const head = Buffer.alloc(Math.min(BUDGET_HEAD_BYTES, metadata.size));
+    const { bytesRead } = await handle.read(head, 0, head.length, 0);
+    maxBytes = budget(head.subarray(0, bytesRead));
+  }
   if (!metadata.isFile() || metadata.size > maxBytes) {
     throw new Error(`File too large to read safely (${metadata.size} bytes).`);
   }
@@ -358,7 +369,7 @@ const readBounded = async (
 export const readWorkspaceFileNoFollow = async (
   filePath: string,
   workspaceRoot: string,
-  maxBytes: number,
+  maxBytes: ReadBudget,
   options: BoundaryHooks & { owner?: WorkspaceFileOwner } = {},
 ): Promise<{
   path: string;
@@ -437,10 +448,10 @@ export const statWorkspaceFileNoFollow = async (
   }
 };
 
-export const writeWorkspaceBytesNoFollow = async (
+const writeWorkspaceBytesInternal = async (
   filePath: string,
   workspaceRoot: string,
-  content: Uint8Array,
+  intended: Buffer,
   options: {
     exclusive?: boolean;
     hooks?: BoundaryHooks;
@@ -488,7 +499,6 @@ export const writeWorkspaceBytesNoFollow = async (
     }
   }
 
-  const intended = Buffer.from(content);
   try {
     if (
       options.expectedStat &&
@@ -516,9 +526,7 @@ export const writeWorkspaceBytesNoFollow = async (
     }
     await opened.handle.truncate(intended.length);
     const verification = await readBounded(opened.handle, intended.length);
-    const matches =
-      verification.byteLength === intended.byteLength &&
-      verification.every((value, index) => value === intended[index]);
+    const matches = Buffer.compare(verification, intended) === 0;
     verification.fill(0);
     if (!matches) {
       throw new Error("Workspace file write verification failed.");
@@ -531,6 +539,24 @@ export const writeWorkspaceBytesNoFollow = async (
   }
 };
 
+export const writeWorkspaceBytesNoFollow = async (
+  filePath: string,
+  workspaceRoot: string,
+  content: Uint8Array,
+  options: {
+    exclusive?: boolean;
+    hooks?: BoundaryHooks;
+    owner?: WorkspaceFileOwner;
+    expectedStat?: WorkspaceFileIdentity;
+  } = {},
+): Promise<string> =>
+  writeWorkspaceBytesInternal(
+    filePath,
+    workspaceRoot,
+    Buffer.from(content),
+    options,
+  );
+
 export const writeWorkspaceFileNoFollow = async (
   filePath: string,
   workspaceRoot: string,
@@ -542,7 +568,7 @@ export const writeWorkspaceFileNoFollow = async (
     expectedStat?: WorkspaceFileIdentity;
   } = {},
 ): Promise<string> =>
-  writeWorkspaceBytesNoFollow(
+  writeWorkspaceBytesInternal(
     filePath,
     workspaceRoot,
     Buffer.from(content, "utf8"),

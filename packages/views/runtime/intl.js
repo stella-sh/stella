@@ -16,7 +16,12 @@ const Intl = (function () {
     const first = Array.isArray(locales) ? locales[0] : locales;
     return typeof first === "string" && first ? first : DEFAULT_LOCALE;
   }
-  const lang = (locale) => locale.split(/[-_]/)[0].toLowerCase();
+  function lang(locale) {
+    const dash = locale.indexOf("-");
+    const under = locale.indexOf("_");
+    const cut = dash < 0 ? under : under < 0 ? dash : dash < under ? dash : under;
+    return (cut < 0 ? locale : locale.slice(0, cut)).toLowerCase();
+  }
 
   // ---------------------------------------------------------------- numbers
 
@@ -26,11 +31,18 @@ const Intl = (function () {
     de: [".", ",", false], es: [".", ",", false], it: [".", ",", false], nl: [".", ",", false], pt: [".", ",", false], id: [".", ",", false], tr: [".", ",", false], da: [".", ",", false], el: [".", ",", false],
     fr: [" ", ",", false], ru: [" ", ",", false], sv: [" ", ",", false], nb: [" ", ",", false], no: [" ", ",", false], fi: [" ", ",", false], pl: [" ", ",", false], cs: [" ", ",", false], uk: [" ", ",", false], hu: [" ", ",", false],
   };
+  const symbolsCache = new Map();
   function symbolsOf(locale) {
-    if (/^de-(CH|LI)$/i.test(locale)) return ["’", ".", true];
-    if (/^en-(IN)$/i.test(locale)) return [",", ".", true, true];
-    if (/^pt-BR$/i.test(locale)) return [".", ",", true];
-    return SYMBOLS[lang(locale)] || SYMBOLS.en;
+    let hit = symbolsCache.get(locale);
+    if (hit) return hit;
+    const lo = locale.toLowerCase();
+    if (lo === "de-ch" || lo === "de-li") hit = ["’", ".", true];
+    else if (lo === "en-in") hit = [",", ".", true, true];
+    else if (lo === "pt-br") hit = [".", ",", true];
+    else hit = SYMBOLS[lang(locale)] || SYMBOLS.en;
+    if (symbolsCache.size > 64) symbolsCache.clear();
+    symbolsCache.set(locale, hit);
+    return hit;
   }
 
   const CURRENCY_SYMBOLS = {
@@ -57,6 +69,17 @@ const Intl = (function () {
   };
   const TIGHT_UNITS = { percent: 1, celsius: 1, fahrenheit: 1, degree: 1 };
 
+  const isAllZero = (s) => {
+    for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) !== 48) return false;
+    return true;
+  };
+  const stripLeadZero = (s) => {
+    let i = 0;
+    const n = s.length;
+    while (i < n - 1 && s.charCodeAt(i) === 48) i++;
+    return i === 0 ? s : s.slice(i);
+  };
+
   /** The shortest decimal digits of a finite, non-negative number: [digits, exponent] with value = 0.digits × 10^exponent. */
   function decimalOf(x) {
     let s = String(x);
@@ -67,30 +90,35 @@ const Intl = (function () {
       s = s.slice(0, e);
     }
     const dot = s.indexOf(".");
-    let int = dot >= 0 ? s.slice(0, dot) : s;
-    let frac = dot >= 0 ? s.slice(dot + 1) : "";
-    let digits = (int + frac).replace(/^0+/, "");
-    let point = int.replace(/^0+/, "").length + exp;
-    if (!int.replace(/^0+/, "")) {
-      const lead = frac.length - frac.replace(/^0+/, "").length;
-      point = -lead + exp;
+    const intPart = dot >= 0 ? s.slice(0, dot) : s;
+    const fracPart = dot >= 0 ? s.slice(dot + 1) : "";
+    let iStart = 0;
+    while (iStart < intPart.length && intPart.charCodeAt(iStart) === 48) iStart++;
+    let point;
+    let raw;
+    if (iStart < intPart.length) {
+      point = (intPart.length - iStart) + exp;
+      raw = (iStart === 0 ? intPart : intPart.slice(iStart)) + fracPart;
+    } else {
+      let fStart = 0;
+      while (fStart < fracPart.length && fracPart.charCodeAt(fStart) === 48) fStart++;
+      if (fStart >= fracPart.length) return { digits: "0", point: 1 };
+      point = -fStart + exp;
+      raw = fStart === 0 ? fracPart : fracPart.slice(fStart);
     }
-    digits = digits.replace(/0+$/, "");
-    return { digits: digits || "0", point: digits ? point : 1 };
+    let end = raw.length;
+    while (end > 0 && raw.charCodeAt(end - 1) === 48) end--;
+    if (end === 0) return { digits: "0", point: 1 };
+    return { digits: end === raw.length ? raw : raw.slice(0, end), point };
   }
 
   /** Adds one to a string of digits ("199" → "200", "99" → "100"). */
   function increment(digits) {
-    const arr = digits.split("");
-    let i = arr.length - 1;
-    for (; i >= 0; i--) {
-      if (arr[i] === "9") arr[i] = "0";
-      else {
-        arr[i] = String.fromCharCode(arr[i].charCodeAt(0) + 1);
-        break;
-      }
-    }
-    return i < 0 ? "1" + arr.join("") : arr.join("");
+    let i = digits.length - 1;
+    while (i >= 0 && digits.charCodeAt(i) === 57) i--;
+    const zeros = digits.length - 1 - i;
+    if (i < 0) return "1" + "0".repeat(zeros);
+    return digits.slice(0, i) + String.fromCharCode(digits.charCodeAt(i) + 1) + (zeros > 0 ? "0".repeat(zeros) : "");
   }
 
   /** Keeps the first `keep` digits, rounding half away from zero (as Intl does); the point moves when it carries. */
@@ -118,53 +146,92 @@ const Intl = (function () {
     return [digits.slice(0, point), digits.slice(point)];
   }
 
+  const POW10 = [1, 10, 100, 1000, 10000, 100000, 1000000];
+  const PAD_ZEROS = ["", "0", "00", "000", "0000", "00000", "000000"];
+
   /** Rounds to `places` decimals, as [integer digits, fraction digits padded to `places`]. */
   function roundFixed(x, places) {
+    if (x === 0) return ["0", places > 0 ? (places <= 6 ? PAD_ZEROS[places] : "0".repeat(places)) : ""];
+    // Fast native arithmetic path: `decimalOf(x)` differs from IEEE-754 `x` by at most 0.5 ULP(x),
+    // and `x * p` adds at most 0.5 ULP(scaled), so `|exact(decimal(x)) * p - scaled| <= 2^-51 * scaled`
+    // (~4.44e-16 * scaled). Using a >200x wider magnitude-dependent guard (`1e-9 + scaled * 1e-13`)
+    // and capping `scaled < 1e12` (well below MAX_SAFE_INTEGER) guarantees exact parity with
+    // decimal half-away-from-zero rounding while keeping common values off string parsing.
+    if (places >= 0 && places <= 6 && x > 0) {
+      const p = POW10[places];
+      const scaled = x * p;
+      if (scaled < 1e12) {
+        const fl = Math.floor(scaled);
+        const rem = scaled - fl;
+        const tol = 1e-9 + scaled * 1e-13;
+        if (rem < 0.5 - tol || rem > 0.5 + tol) {
+          const rounded = rem >= 0.5 ? fl + 1 : fl;
+          if (places === 0) return [String(rounded), ""];
+          const intVal = Math.floor(rounded / p);
+          const fracVal = rounded - intVal * p;
+          const fs = String(fracVal);
+          return [String(intVal), fs.length < places ? PAD_ZEROS[places - fs.length] + fs : fs];
+        }
+      }
+    }
     const d = decimalOf(x);
-    if (d.digits === "0") return ["0", "0".repeat(places)];
+    if (d.digits === "0") return ["0", places > 0 ? "0".repeat(places) : ""];
     const kept = keepDigits(d, d.point + places);
     let [int, frac] = split(kept.digits, kept.point);
-    frac = frac.slice(0, places);
-    while (frac.length < places) frac += "0";
-    return [int.replace(/^0+(?=\d)/, "") || "0", frac];
+    if (frac.length > places) frac = frac.slice(0, places);
+    else if (frac.length < places) frac += "0".repeat(places - frac.length);
+    return [stripLeadZero(int) || "0", frac];
   }
 
   /** Rounds to `sig` significant digits, as [integer digits, fraction digits]. */
   function roundSignificant(x, sig) {
+    if (x === 0) return ["0", ""];
     const d = decimalOf(x);
     if (d.digits === "0") return ["0", ""];
     const kept = keepDigits(d, sig);
-    const [int, frac] = split(kept.digits.replace(/0+$/, "") || "0", kept.point);
-    return [int.replace(/^0+(?=\d)/, "") || "0", frac];
+    let kd = kept.digits;
+    let end = kd.length;
+    while (end > 0 && kd.charCodeAt(end - 1) === 48) end--;
+    const [int, frac] = split(end > 0 ? kd.slice(0, end) : "0", kept.point);
+    return [stripLeadZero(int) || "0", frac];
   }
 
   /** How many significant digits [int, frac] shows. */
-  const significant = (int, frac) => (/^0*$/.test(int) ? frac.replace(/^0+/, "").length : int.replace(/^0+/, "").length + frac.length);
+  const significant = (int, frac) => {
+    if (isAllZero(int)) {
+      let i = 0;
+      while (i < frac.length && frac.charCodeAt(i) === 48) i++;
+      return frac.length - i;
+    }
+    let i = 0;
+    while (i < int.length && int.charCodeAt(i) === 48) i++;
+    return (int.length - i) + frac.length;
+  };
 
   function trimFraction(frac, min) {
-    let f = frac;
-    while (f.length > min && f[f.length - 1] === "0") f = f.slice(0, -1);
-    return f;
+    let end = frac.length;
+    while (end > min && frac.charCodeAt(end - 1) === 48) end--;
+    return end === frac.length ? frac : frac.slice(0, end);
   }
 
   function groupInt(int, sep, indian, useGrouping, min2) {
-    if (useGrouping === false || int.length < 4 || (min2 && int.length < 5)) return int;
-    if (indian && int.length > 3) {
-      const last = int.slice(-3);
-      let rest = int.slice(0, -3);
+    const len = int.length;
+    if (useGrouping === false || len < 4 || (min2 && len < 5)) return int;
+    if (indian && len > 3) {
+      const last = int.slice(len - 3);
+      let pos = len - 3;
       const parts = [];
-      while (rest.length > 2) {
-        parts.unshift(rest.slice(-2));
-        rest = rest.slice(0, -2);
+      while (pos > 2) {
+        parts.push(int.slice(pos - 2, pos));
+        pos -= 2;
       }
-      if (rest) parts.unshift(rest);
+      if (pos > 0) parts.push(int.slice(0, pos));
+      parts.reverse();
       return parts.join(sep) + sep + last;
     }
-    let out = "";
-    for (let i = 0; i < int.length; i++) {
-      if (i > 0 && (int.length - i) % 3 === 0) out += sep;
-      out += int[i];
-    }
+    const first = len % 3 || 3;
+    let out = int.slice(0, first);
+    for (let i = first; i < len; i += 3) out += sep + int.slice(i, i + 3);
     return out;
   }
 
@@ -208,6 +275,30 @@ const Intl = (function () {
       if (this.minimumSignificantDigits !== undefined || this.maximumSignificantDigits !== undefined) {
         this.minimumSignificantDigits = this.minimumSignificantDigits || 1;
         this.maximumSignificantDigits = this.maximumSignificantDigits || 21;
+      }
+      // Precompute locale & static currency decorations once per formatter instance.
+      const l = lang(this.locale);
+      const sym = symbolsOf(this.locale);
+      this._lang = l;
+      this._group = sym[0];
+      this._decimal = sym[1];
+      this._currencyFirst = sym[2];
+      this._indian = !!sym[3];
+      this._useGroup = this.useGrouping !== false && this.useGrouping !== "false";
+      this._min2 = this.useGrouping === "min2";
+      this._pctSpace = this.style === "percent" && l !== "en" && l !== "ja" && l !== "zh" && l !== "ko" && l !== "he" && l !== "th" && l !== "hi";
+      this._staticCur = "";
+      this._curSpaced = false;
+      if (this.style === "currency" && this.currencyDisplay !== "name") {
+        const code = this.currency;
+        let cur;
+        if (this.currencyDisplay === "code") cur = code;
+        else if (this.currencyDisplay === "narrowSymbol") cur = NARROW_SYMBOLS[code] || CURRENCY_SYMBOLS[code] || code;
+        else cur = l !== "en" && NARROW_SYMBOLS[code] && code !== "USD" && code !== "CAD" && code !== "AUD" ? NARROW_SYMBOLS[code] : CURRENCY_SYMBOLS[code] || code;
+        if (code === "USD" && l !== "en" && this.currencyDisplay === "symbol") cur = "$";
+        if (code === "JPY" && l === "ja" && this.currencyDisplay === "symbol") cur = "￥";
+        this._staticCur = cur;
+        this._curSpaced = cur.length === 3 && cur.charCodeAt(0) >= 65 && cur.charCodeAt(0) <= 90 && cur.charCodeAt(1) >= 65 && cur.charCodeAt(1) <= 90 && cur.charCodeAt(2) >= 65 && cur.charCodeAt(2) <= 90;
       }
     }
   }
@@ -361,6 +452,58 @@ const Intl = (function () {
   };
 
   NumberFormat.prototype.format = function (value) {
+    // Fast direct string path for the common standard-notation decimal/currency/percent formats:
+    // skips allocating the `formatToParts` array, per-part objects, and `grouped.split(group)`.
+    if (
+      this.notation === "standard" &&
+      this.minimumSignificantDigits === undefined &&
+      this.style !== "unit" &&
+      this.currencyDisplay !== "name"
+    ) {
+      let x = typeof value === "bigint" ? Number(value) : Number(value);
+      if (x !== x) return "NaN";
+      const negative = x < 0 || Object.is(x, -0);
+      x = Math.abs(x);
+      if (this.style === "percent") x = x * 100;
+      let int;
+      let frac;
+      if (x === Infinity) {
+        int = "∞";
+        frac = "";
+      } else {
+        const r = roundFixed(x, this.maximumFractionDigits);
+        int = r[0];
+        frac = trimFraction(r[1], this.minimumFractionDigits);
+        if (int.length < this.minimumIntegerDigits) int = "0".repeat(this.minimumIntegerDigits - int.length) + int;
+      }
+      const zero = int !== "∞" && isAllZero(int) && isAllZero(frac);
+      const accounting = this.currencySign === "accounting" && negative && !zero;
+      let sign = "";
+      if (!accounting) {
+        const sd = this.signDisplay;
+        if (sd === "auto") sign = negative ? "-" : "";
+        else if (sd === "always") sign = negative ? "-" : "+";
+        else if (sd === "exceptZero") sign = zero ? "" : negative ? "-" : "+";
+        else if (sd === "negative") sign = negative && !zero ? "-" : "";
+      }
+      const cur = this._staticCur;
+      const before = cur !== "" && this._currencyFirst;
+      let out = accounting ? "(" : "";
+      if (sign) out += sign;
+      if (before) {
+        out += cur;
+        if (this._curSpaced) out += " ";
+      }
+      if (int === "∞") out += "∞";
+      else {
+        out += groupInt(int, this._group, this._indian, this._useGroup, this._min2);
+        if (frac) out += this._decimal + frac;
+      }
+      if (this.style === "percent") out += this._pctSpace ? " %" : "%";
+      if (cur !== "" && !before) out += " " + cur;
+      if (accounting) out += ")";
+      return out;
+    }
     const parts = this.formatToParts(value);
     let s = "";
     for (let i = 0; i < parts.length; i++) s += parts[i].value;
@@ -533,6 +676,7 @@ const Intl = (function () {
       this.locale = localeOf(locales);
       this.numeric = (options && options.numeric) || "always";
       this.style = (options && options.style) || "long";
+      this._nf = new NumberFormat(this.locale);
     }
   }
   RelativeTimeFormat.prototype.format = function (value, unit) {
@@ -541,7 +685,7 @@ const Intl = (function () {
     const n = Number(value);
     if (this.numeric === "auto" && (n === -1 || n === 0 || n === 1) && REL_WORDS[u] && REL_WORDS[u][n + 1]) return REL_WORDS[u][n + 1];
     const abs = Math.abs(n);
-    const count = new NumberFormat(this.locale).format(abs);
+    const count = this._nf.format(abs);
     const word = this.style === "long" ? u + (abs === 1 ? "" : "s") : REL_SHORT[u] === "day" ? (abs === 1 ? "day" : "days") : REL_SHORT[u];
     return n < 0 || Object.is(n, -0) ? count + " " + word + " ago" : "in " + count + " " + word;
   };
@@ -572,6 +716,61 @@ const Intl = (function () {
     return [{ type: "literal", value: this.format(list) }];
   };
 
+  const foldBaseCache = new Map();
+  const foldAccentCache = new Map();
+  const numericKeyCache = new Map();
+
+  const fold = (s, sensitivity) => {
+    let t = s;
+    if (sensitivity === "base" || sensitivity === "accent") t = t.toLowerCase();
+    if (sensitivity === "base" && typeof t.normalize === "function") t = t.normalize("NFD").replace(/[̀-ͯ]/g, "");
+    return t;
+  };
+  function foldCached(sensitivity, s) {
+    if (sensitivity !== "base" && sensitivity !== "accent") return s;
+    const cache = sensitivity === "base" ? foldBaseCache : foldAccentCache;
+    let hit = cache.get(s);
+    if (hit === undefined) {
+      hit = fold(s, sensitivity);
+      if (cache.size > 4096) cache.clear();
+      cache.set(s, hit);
+    }
+    return hit;
+  }
+  /** Pre-parsed numeric collation tokens (`string` or safe `number`), cached across comparisons and renders. */
+  function numericTokens(s) {
+    let hit = numericKeyCache.get(s);
+    if (hit !== undefined) return hit;
+    const out = [];
+    const len = s.length;
+    let i = 0;
+    while (i < len) {
+      const c = s.charCodeAt(i);
+      if (c >= 48 && c <= 57) {
+        let end = i + 1;
+        while (end < len) {
+          const d = s.charCodeAt(end);
+          if (d < 48 || d > 57) break;
+          end++;
+        }
+        out.push(Number(s.slice(i, end)));
+        i = end;
+      } else {
+        let end = i + 1;
+        while (end < len) {
+          const d = s.charCodeAt(end);
+          if (d >= 48 && d <= 57) break;
+          end++;
+        }
+        out.push(s.slice(i, end));
+        i = end;
+      }
+    }
+    if (numericKeyCache.size > 4096) numericKeyCache.clear();
+    numericKeyCache.set(s, out);
+    return out;
+  }
+
   class Collator {
     constructor(locales, options) {
       this.locale = localeOf(locales);
@@ -584,29 +783,22 @@ const Intl = (function () {
       };
     }
   }
-  const fold = (s, sensitivity) => {
-    let t = s;
-    if (sensitivity === "base" || sensitivity === "accent") t = t.toLowerCase();
-    if (sensitivity === "base" && typeof t.normalize === "function") t = t.normalize("NFD").replace(/[̀-ͯ]/g, "");
-    return t;
-  };
   Collator.prototype.compareStrings = function (a, b) {
-    const x = fold(a, this.sensitivity);
-    const y = fold(b, this.sensitivity);
+    if (a === b) return 0;
+    const x = foldCached(this.sensitivity, a);
+    const y = foldCached(this.sensitivity, b);
+    if (x === y) return 0;
     if (this.numeric) {
-      const re = /(\d+)|(\D+)/g;
-      const xs = x.match(re) || [];
-      const ys = y.match(re) || [];
-      for (let i = 0; i < Math.min(xs.length, ys.length); i++) {
+      const xs = numericTokens(x);
+      const ys = numericTokens(y);
+      const minLen = xs.length < ys.length ? xs.length : ys.length;
+      for (let i = 0; i < minLen; i++) {
         const p = xs[i];
         const q = ys[i];
-        if (/^\d/.test(p) && /^\d/.test(q)) {
-          const d = Number(p) - Number(q);
-          if (d !== 0) return d < 0 ? -1 : 1;
-        } else {
-          const c = p.localeCompare(q);
-          if (c !== 0) return c < 0 ? -1 : 1;
-        }
+        if (p === q) continue;
+        if (typeof p === "number" && typeof q === "number") return p < q ? -1 : 1;
+        const c = String(p).localeCompare(String(q));
+        if (c !== 0) return c < 0 ? -1 : 1;
       }
       return xs.length === ys.length ? 0 : xs.length < ys.length ? -1 : 1;
     }
@@ -628,10 +820,66 @@ const Intl = (function () {
     supportedValuesOf: () => [],
   };
 
+  const nfCache = new Map();
+  const NF_OPT_KEYS = [
+    "style",
+    "currency",
+    "currencyDisplay",
+    "currencySign",
+    "unit",
+    "unitDisplay",
+    "notation",
+    "compactDisplay",
+    "signDisplay",
+    "useGrouping",
+    "minimumIntegerDigits",
+    "minimumFractionDigits",
+    "maximumFractionDigits",
+    "minimumSignificantDigits",
+    "maximumSignificantDigits",
+  ];
+  function cachedNumberFormat(locales, options) {
+    const loc = localeOf(locales);
+    if (options === undefined || options === null) {
+      let hit = nfCache.get(loc);
+      if (!hit) {
+        hit = new NumberFormat(loc);
+        if (nfCache.size > 128) nfCache.clear();
+        nfCache.set(loc, hit);
+      }
+      return hit;
+    }
+    if (typeof options !== "object") return new NumberFormat(loc, options);
+    // Read every supported option directly (including non-enumerable or inherited ones) once,
+    // encode both type and value, and bypass the cache if any value is non-primitive or contains NUL.
+    const norm = {};
+    let key = loc;
+    for (let i = 0; i < NF_OPT_KEYS.length; i++) {
+      const k = NF_OPT_KEYS[i];
+      const v = options[k];
+      if (v === undefined) {
+        key += "\0";
+        continue;
+      }
+      const t = typeof v;
+      if (t !== "string" && t !== "number" && t !== "boolean") return new NumberFormat(loc, options);
+      if (t === "string" && v.indexOf("\0") >= 0) return new NumberFormat(loc, options);
+      norm[k] = v;
+      key += "\0" + t.charAt(0) + ":" + String(v);
+    }
+    let hit = nfCache.get(key);
+    if (!hit) {
+      hit = new NumberFormat(loc, norm);
+      if (nfCache.size > 128) nfCache.clear();
+      nfCache.set(key, hit);
+    }
+    return hit;
+  }
+
   // The VM's own Number#toLocaleString ignores its arguments; Date's take them but throw on a time zone it can't resolve.
   Number.prototype.toLocaleString = function (locales, options) {
     if (locales === undefined && options === undefined) return nativeNumberString.call(this);
-    return new NumberFormat(locales, options).format(Number(this));
+    return cachedNumberFormat(locales, options).format(Number(this));
   };
   Date.prototype.toLocaleString = function (locales, options) {
     return formatDate(this, locales, options, false);

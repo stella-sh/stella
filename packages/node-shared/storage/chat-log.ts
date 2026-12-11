@@ -1,3 +1,4 @@
+import { FILE_ENTRY_CANDIDATE } from "./schema.js";
 import { parseChannelEnvelope } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import {
@@ -62,6 +63,7 @@ export const NON_EVENT_TYPES = [
   "run_event",
   "memory",
 ] as const;
+const NON_EVENT_TYPE_SET: ReadonlySet<string> = new Set(NON_EVENT_TYPES);
 
 export const placeholders = (values: readonly unknown[]): string =>
   values.map(() => "?").join(", ");
@@ -168,6 +170,9 @@ const conversationTitle = (payloadJson: string | null): string => {
 
 export class ChatLog {
   private readonly cached: CachedStatements;
+  private readonly eventCountCache = new Map<string, number>();
+  private cachedDataVersion: number | null = null;
+  private localWriteGen = 0;
 
   constructor(
     private readonly db: SqliteConnection,
@@ -176,6 +181,18 @@ export class ChatLog {
     },
   ) {
     this.cached = db.statements;
+  }
+
+  private syncCacheVersion(): number {
+    const row = this.cached
+      .prepare("PRAGMA data_version")
+      .get() as { data_version?: number } | undefined;
+    const version = typeof row?.data_version === "number" ? row.data_version : 0;
+    if (this.cachedDataVersion !== version) {
+      this.cachedDataVersion = version;
+      this.eventCountCache.clear();
+    }
+    return version;
   }
 
   static conversationKind(conversationId: string): "chat" | "derived" {
@@ -520,6 +537,8 @@ export class ChatLog {
         .prepare("DELETE FROM conversation WHERE id = ?")
         .run(conversationId);
     });
+    this.localWriteGen += 1;
+    this.eventCountCache.delete(conversationId);
     return true;
   }
 
@@ -609,26 +628,32 @@ export class ChatLog {
     payload?: Record<string, unknown>;
     channelEnvelope?: Record<string, unknown>;
     ensureConversation?: boolean;
+    knownNew?: boolean;
   }): Cursor {
     const visible = computeChatVisibility(args.type, args.payload);
     const searchText = computeSearchText(args.type, args.payload);
     const payloadJson = toJsonValueString(args.payload ?? null);
     const envelopeJson = toJsonValueString(args.channelEnvelope ?? null);
-    const existing = this.cached
-      .prepare(
-        `SELECT conversation_id AS conversationId, seq, visible
-         FROM entry WHERE id = ? LIMIT 1`,
-      )
-      .get(args.eventId) as
-      | { conversationId: string; seq: number; visible: number }
-      | undefined;
+    const existing = args.knownNew
+      ? undefined
+      : (this.cached
+          .prepare(
+            `SELECT conversation_id AS conversationId, seq, visible, type
+             FROM entry WHERE id = ? LIMIT 1`,
+          )
+          .get(args.eventId) as
+          | { conversationId: string; seq: number; visible: number; type: string }
+          | undefined);
     if (existing && existing.conversationId !== args.conversationId) {
-      this.cached
-        .prepare(
-          "DELETE FROM entry_ref WHERE conversation_id = ? AND entry_seq = ?",
-        )
-        .run(existing.conversationId, existing.seq);
+      if (existing.type === "assistant_message") {
+        this.cached
+          .prepare(
+            "DELETE FROM entry_ref WHERE conversation_id = ? AND entry_seq = ?",
+          )
+          .run(existing.conversationId, existing.seq);
+      }
       this.cached.prepare("DELETE FROM entry WHERE id = ?").run(args.eventId);
+      this.eventCountCache.delete(existing.conversationId);
     }
     if (existing && existing.conversationId === args.conversationId) {
       if (args.ensureConversation) {
@@ -664,12 +689,25 @@ export class ChatLog {
       if (args.type === "user_message" && existing.visible !== visible) {
         this.reassignTurns(args.conversationId, existing.seq);
       }
-      this.syncEntryRefs(
-        args.conversationId,
-        existing.seq,
-        args.type,
-        args.payload,
-      );
+      if (
+        existing.type === "assistant_message" ||
+        args.type === "assistant_message"
+      ) {
+        this.syncEntryRefs(
+          args.conversationId,
+          existing.seq,
+          args.type,
+          args.payload,
+          existing.type === "assistant_message",
+        );
+      }
+      this.localWriteGen += 1;
+      if (
+        NON_EVENT_TYPE_SET.has(existing.type) !==
+        NON_EVENT_TYPE_SET.has(args.type)
+      ) {
+        this.eventCountCache.delete(args.conversationId);
+      }
       return {
         id: args.eventId,
         timestamp: args.timestamp,
@@ -710,7 +748,11 @@ export class ChatLog {
         args.timestamp,
         args.timestamp,
       );
-    this.syncEntryRefs(args.conversationId, seq, args.type, args.payload);
+    if (args.type === "assistant_message") {
+      this.insertEntryRefs(args.conversationId, seq, args.payload);
+    }
+    this.localWriteGen += 1;
+    this.eventCountCache.delete(args.conversationId);
     return { id: args.eventId, timestamp: args.timestamp, sequence: seq };
   }
 
@@ -731,14 +773,18 @@ export class ChatLog {
       throw new Error("type is required.");
     }
     const timestamp = asFiniteNumber(args.timestamp) ?? Date.now();
-    const eventId =
-      asTrimmedString(args.eventId) || `local-${generateLocalId()}`;
+    const explicitEventId = asTrimmedString(args.eventId);
+    const knownNew = !explicitEventId;
+    const eventId = explicitEventId || `local-${generateLocalId()}`;
     const payload = asObject(args.payload) ?? undefined;
     const channelEnvelope =
       parseChannelEnvelope(args.channelEnvelope) ?? undefined;
     const deviceId = asTrimmedString(args.deviceId) || undefined;
     const requestId = asTrimmedString(args.requestId) || undefined;
     const targetDeviceId = asTrimmedString(args.targetDeviceId) || undefined;
+    const prevCachedCount = knownNew
+      ? this.eventCountCache.get(conversationId)
+      : undefined;
     let cursor: Cursor | null = null;
     this.tx.immediate(() => {
       cursor = this.upsertEvent({
@@ -752,8 +798,15 @@ export class ChatLog {
         payload,
         channelEnvelope,
         ensureConversation: true,
+        knownNew,
       });
     });
+    if (prevCachedCount !== undefined) {
+      this.eventCountCache.set(
+        conversationId,
+        prevCachedCount + (NON_EVENT_TYPE_SET.has(type) ? 0 : 1),
+      );
+    }
     return {
       _id: eventId,
       timestamp,
@@ -902,9 +955,9 @@ export class ChatLog {
   }
 
   deserializeEventRow(row: EntryRow): LocalChatEventRecord {
-    const envelope = parseChannelEnvelope(
-      parseJsonRecord(row.channelEnvelopeJson),
-    );
+    const envelope = row.channelEnvelopeJson
+      ? parseChannelEnvelope(parseJsonRecord(row.channelEnvelopeJson))
+      : undefined;
     const payload = parseJsonRecord(row.payloadJson);
     return {
       _id: row._id,
@@ -942,27 +995,44 @@ export class ChatLog {
   ): LocalChatEventWindow {
     conversationId = requireConversationId(conversationId);
     const windowOffset = Math.max(1, Math.floor(maxItems)) - 1;
+    let cachedMinSeq: number | null = null;
+    let cachedGen = -1;
+    let cachedVersion = -1;
+    const resolveMinSeq = (): number => {
+      const version = this.syncCacheVersion();
+      if (
+        cachedMinSeq !== null &&
+        cachedGen === this.localWriteGen &&
+        cachedVersion === version
+      ) {
+        return cachedMinSeq;
+      }
+      const floorRow = this.cached
+        .prepare(
+          `SELECT seq FROM entry
+           WHERE conversation_id = ?
+             AND type NOT IN (${placeholders(NON_EVENT_TYPES)})
+           ORDER BY seq DESC
+           LIMIT 1 OFFSET ?`,
+        )
+        .get(conversationId, ...NON_EVENT_TYPES, windowOffset) as
+        | { seq?: number }
+        | undefined;
+      cachedMinSeq = typeof floorRow?.seq === "number" ? floorRow.seq : 0;
+      cachedGen = this.localWriteGen;
+      cachedVersion = version;
+      return cachedMinSeq;
+    };
     return {
       query: (query: LocalChatEventWindowQuery) => {
         if (query.types.length === 0) return [];
+        const minSeq = resolveMinSeq();
         const clauses = [
           "entry.conversation_id = ?",
           `entry.type IN (${placeholders(query.types)})`,
-          `entry.seq >= COALESCE((
-             SELECT seq FROM entry
-             WHERE conversation_id = ?
-               AND type NOT IN (${placeholders(NON_EVENT_TYPES)})
-             ORDER BY seq DESC
-             LIMIT 1 OFFSET ?
-           ), 0)`,
+          "entry.seq >= ?",
         ];
-        const params: unknown[] = [
-          conversationId,
-          ...query.types,
-          conversationId,
-          ...NON_EVENT_TYPES,
-          windowOffset,
-        ];
+        const params: unknown[] = [conversationId, ...query.types, minSeq];
         if (query.beforeTimestamp !== undefined) {
           clauses.push("entry.created_at < ?");
           params.push(query.beforeTimestamp);
@@ -1026,14 +1096,14 @@ export class ChatLog {
       ...new Set(eventIdsInput.map(asTrimmedString).filter(Boolean)),
     ].slice(0, 500);
     if (eventIds.length === 0) return [];
-    const rows = this.db
+    const rows = this.cached
       .prepare(
         `SELECT ${ENTRY_SELECT} FROM entry
-         WHERE entry.id IN (${placeholders(eventIds)})
+         WHERE entry.id IN (SELECT value FROM json_each(?))
            AND entry.type IN (${placeholders(LIFECYCLE_EVENT_TYPES)})
          ORDER BY entry.created_at ASC, entry.id ASC`,
       )
-      .all(...eventIds, ...LIFECYCLE_EVENT_TYPES) as EntryRow[];
+      .all(JSON.stringify(eventIds), ...LIFECYCLE_EVENT_TYPES) as EntryRow[];
     return rows.map((row) => this.deserializeEventRow(row));
   }
 
@@ -1122,8 +1192,7 @@ export class ChatLog {
     const normalizedLimit = Math.max(1, Math.floor(args.limit ?? 500));
     const clauses = [
       "entry.conversation_id = ?",
-      "entry.type IN ('assistant_message', 'agent-completed')",
-      "entry.payload IS NOT NULL",
+      FILE_ENTRY_CANDIDATE,
       "(json_extract(entry.payload, '$.text') LIKE '%](%' OR json_extract(entry.payload, '$.result') LIKE '%](%')",
     ];
     const params: unknown[] = [conversationId];
@@ -1152,6 +1221,9 @@ export class ChatLog {
 
   getEventCount(conversationId: string): number {
     conversationId = requireConversationId(conversationId);
+    this.syncCacheVersion();
+    const cached = this.eventCountCache.get(conversationId);
+    if (cached !== undefined) return cached;
     const row = this.cached
       .prepare(
         `SELECT COUNT(*) AS count FROM entry
@@ -1161,7 +1233,9 @@ export class ChatLog {
       .get(conversationId, ...NON_EVENT_TYPES) as
       | { count?: number }
       | undefined;
-    return typeof row?.count === "number" ? row.count : 0;
+    const count = typeof row?.count === "number" ? row.count : 0;
+    this.eventCountCache.set(conversationId, count);
+    return count;
   }
 
   listSyncMessages(
@@ -1176,28 +1250,6 @@ export class ChatLog {
   }> {
     conversationId = requireConversationId(conversationId);
     const normalizedLimit = Math.max(1, Math.floor(maxMessages));
-    const rows = this.cached
-      .prepare(
-        `SELECT entry.id AS _id, entry.created_at AS timestamp, entry.type AS type,
-                entry.device_id AS deviceId, entry.payload AS payloadJson
-         FROM entry
-         WHERE entry.conversation_id = ?
-           AND entry.type IN (${placeholders(CHAT_MESSAGE_TYPES)})
-           AND entry.visible = 1
-         ORDER BY entry.seq DESC
-         LIMIT ?`,
-      )
-      .all(
-        conversationId,
-        ...CHAT_MESSAGE_TYPES,
-        CUTOFF_SCAN_CEILING,
-      ) as Array<{
-      _id: string;
-      timestamp: number;
-      type: string;
-      deviceId: string | null;
-      payloadJson: string | null;
-    }>;
     const messages: Array<{
       localMessageId: string;
       role: "user" | "assistant";
@@ -1205,19 +1257,71 @@ export class ChatLog {
       timestamp: number;
       deviceId?: string;
     }> = [];
-    for (const row of rows) {
-      const payload = parseJsonRecord(row.payloadJson);
-      const text = eventTextFromPayload(payload);
-      if (!text) continue;
-      const role = row.type === "user_message" ? "user" : "assistant";
-      messages.push({
-        localMessageId: row._id,
-        role,
-        text,
-        timestamp: row.timestamp,
-        ...(role === "user" && row.deviceId ? { deviceId: row.deviceId } : {}),
-      });
-      if (messages.length >= normalizedLimit) break;
+    const firstPageStmt = this.cached.prepare(
+      `SELECT entry.id AS _id, entry.seq AS seq, entry.created_at AS timestamp, entry.type AS type,
+              entry.device_id AS deviceId, entry.payload AS payloadJson
+       FROM entry
+       WHERE entry.conversation_id = ?
+         AND entry.type IN (${placeholders(CHAT_MESSAGE_TYPES)})
+         AND entry.visible = 1
+       ORDER BY entry.seq DESC
+       LIMIT ?`,
+    );
+    const nextPageStmt = this.cached.prepare(
+      `SELECT entry.id AS _id, entry.seq AS seq, entry.created_at AS timestamp, entry.type AS type,
+              entry.device_id AS deviceId, entry.payload AS payloadJson
+       FROM entry
+       WHERE entry.conversation_id = ?
+         AND entry.type IN (${placeholders(CHAT_MESSAGE_TYPES)})
+         AND entry.visible = 1
+         AND entry.seq < ?
+       ORDER BY entry.seq DESC
+       LIMIT ?`,
+    );
+    let scanned = 0;
+    let beforeSeq: number | null = null;
+    let pageSize = Math.min(
+      CUTOFF_SCAN_CEILING,
+      Math.max(normalizedLimit + 16, Math.min(normalizedLimit * 2, 256)),
+    );
+    while (messages.length < normalizedLimit && scanned < CUTOFF_SCAN_CEILING) {
+      const fetchLimit = Math.min(pageSize, CUTOFF_SCAN_CEILING - scanned);
+      const rows = (
+        beforeSeq === null
+          ? firstPageStmt.all(conversationId, ...CHAT_MESSAGE_TYPES, fetchLimit)
+          : nextPageStmt.all(
+              conversationId,
+              ...CHAT_MESSAGE_TYPES,
+              beforeSeq,
+              fetchLimit,
+            )
+      ) as Array<{
+        _id: string;
+        seq: number;
+        timestamp: number;
+        type: string;
+        deviceId: string | null;
+        payloadJson: string | null;
+      }>;
+      if (rows.length === 0) break;
+      scanned += rows.length;
+      for (const row of rows) {
+        const payload = parseJsonRecord(row.payloadJson);
+        const text = eventTextFromPayload(payload);
+        if (!text) continue;
+        const role = row.type === "user_message" ? "user" : "assistant";
+        messages.push({
+          localMessageId: row._id,
+          role,
+          text,
+          timestamp: row.timestamp,
+          ...(role === "user" && row.deviceId ? { deviceId: row.deviceId } : {}),
+        });
+        if (messages.length >= normalizedLimit) break;
+      }
+      if (rows.length < fetchLimit) break;
+      beforeSeq = rows[rows.length - 1]!.seq;
+      pageSize = Math.min(CUTOFF_SCAN_CEILING - scanned, pageSize * 2);
     }
     return messages.reverse();
   }
@@ -1297,18 +1401,11 @@ export class ChatLog {
     };
   }
 
-  private syncEntryRefs(
+  private insertEntryRefs(
     conversationId: string,
     entrySeq: number,
-    type: string,
     payload: Record<string, unknown> | undefined,
   ): void {
-    this.cached
-      .prepare(
-        "DELETE FROM entry_ref WHERE conversation_id = ? AND entry_seq = ?",
-      )
-      .run(conversationId, entrySeq);
-    if (type !== "assistant_message") return;
     const refs = readReplyRefs(payload);
     if (refs.length === 0) return;
     const insert = this.cached.prepare(
@@ -1324,6 +1421,24 @@ export class ChatLog {
         ref.kind === "message" ? String(ref.sequence) : ref.threadId,
       );
     }
+  }
+
+  private syncEntryRefs(
+    conversationId: string,
+    entrySeq: number,
+    type: string,
+    payload: Record<string, unknown> | undefined,
+    deleteExisting = true,
+  ): void {
+    if (deleteExisting) {
+      this.cached
+        .prepare(
+          "DELETE FROM entry_ref WHERE conversation_id = ? AND entry_seq = ?",
+        )
+        .run(conversationId, entrySeq);
+    }
+    if (type !== "assistant_message") return;
+    this.insertEntryRefs(conversationId, entrySeq, payload);
   }
 
 
@@ -1354,14 +1469,16 @@ export class ChatLog {
       messageSeqs.push(seq);
       countBySeq.set(seq, row.count);
     }
-    for (let index = 0; index < messageSeqs.length; index += 500) {
-      const chunk = messageSeqs.slice(index, index + 500);
-      const idRows = this.db
+    if (messageSeqs.length > 0) {
+      const idRows = this.cached
         .prepare(
           `SELECT id, seq FROM entry
-           WHERE conversation_id = ? AND seq IN (${placeholders(chunk)})`,
+           WHERE conversation_id = ? AND seq IN (SELECT value FROM json_each(?))`,
         )
-        .all(conversationId, ...chunk) as Array<{ id: string; seq: number }>;
+        .all(conversationId, JSON.stringify(messageSeqs)) as Array<{
+        id: string;
+        seq: number;
+      }>;
       for (const row of idRows) {
         counts.messages[row.id] = countBySeq.get(row.seq) ?? 0;
       }

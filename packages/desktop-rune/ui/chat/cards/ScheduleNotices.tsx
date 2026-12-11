@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import { describeScheduleTiming } from "@stella/contracts/schedule-format";
+import { describeTriggerTiming } from "@stella/contracts/schedule-format";
 import { scheduleNoticeTitleKey, scheduleTimingText, type ScheduleNoticeCard as ScheduleNotice } from "@stella/contracts/schedule-notice";
 import { scheduleNoticeRunRowText, scheduleNoticeSummaryText, showsAsSingleScheduleCard, summarizeScheduleNotices } from "@stella/contracts/schedule-notice-group";
 import { useI18n } from "@/shared/i18n";
@@ -14,9 +14,9 @@ export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { c
   const removed = card.action === "removed";
   const when = useMemo(() => {
     if (card.action === "waiting") return t("schedule.notice.whenBack");
-    if (removed || !card.schedule) return null;
-    const timing = describeScheduleTiming(card.schedule, { nowMs: Date.now(), ...(card.nextRunAt !== undefined ? { nextRunAtMs: card.nextRunAt } : {}), ...(card.zone ? { zone: card.zone } : {}) });
-    return scheduleTimingText(timing, { t, tPlural, locale });
+    if (removed) return null;
+    const timing = describeTriggerTiming(card, { nowMs: Date.now(), ...(card.nextRunAt !== undefined ? { nextRunAtMs: card.nextRunAt } : {}), ...(card.zone ? { zone: card.zone } : {}) });
+    return timing ? scheduleTimingText(timing, { t, tPlural, locale }) : null;
   }, [card, locale, removed, t, tPlural]);
   const status = [t(`schedule.notice.title.${scheduleNoticeTitleKey(card)}`), when].filter(Boolean).join(" · ");
   return (
@@ -80,8 +80,8 @@ const ScheduleNoticeGroup = memo(function ScheduleNoticeGroup({ cards }: { cards
         hoverGroup
         onPress={() => (only ? openScheduleFocused(only.scheduleId) : setOpen((value) => !value))}
       >
-        <box w={quiet ? 16 : 32} h={quiet ? 16 : 32} radius={9} fill={quiet ? undefined : l.tile} center shrink={false}>
-          <Icon icon={Icons.stella.Clock} size={16} strokeWidth={1.9} color={tokens.c.textWeak} />
+        <box w={quiet ? 16 : 32} h={quiet ? 16 : 32} radius={radius.md} fill={quiet ? undefined : l.tile} center shrink={false}>
+          <Icon icon={Icons.stella.Clock} size={16} strokeWidth={1.9} color={tokens.c.textMuted} />
         </box>
         <col grow={1} shrink gap={1} minW={0}>
           <text

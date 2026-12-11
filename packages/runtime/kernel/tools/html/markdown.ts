@@ -131,6 +131,16 @@ class MarkdownWriter {
   }
 
   line(text: string) {
+    if (this.prefixes.length === 0) {
+      if (this.started) {
+        this.parts.push(this.blank ? "\n\n" : "\n");
+      }
+      this.parts.push(text);
+      this.started = true;
+      this.blank = false;
+      this.locked = false;
+      return;
+    }
     if (this.started) {
       this.parts.push(this.blank ? `\n${this.blankPrefix()}\n` : "\n");
     }
@@ -159,53 +169,111 @@ class MarkdownWriter {
   }
 }
 
-type InlineContext = {
-  readonly strong: boolean;
-  readonly emphasis: boolean;
-  readonly strike: boolean;
-  readonly link: boolean;
-  readonly flat: boolean;
-};
-
-const ROOT_INLINE: InlineContext = {
-  strong: false,
-  emphasis: false,
-  strike: false,
-  link: false,
-  flat: false,
-};
-const HEADING_INLINE: InlineContext = { ...ROOT_INLINE, flat: true };
+const INLINE_ROOT = 0;
+const INLINE_STRONG = 1;
+const INLINE_EMPHASIS = 2;
+const INLINE_STRIKE = 4;
+const INLINE_LINK = 8;
+const INLINE_FLAT = 16;
+type InlineFlags = number;
 
 const WHITESPACE_RUN = /[\t\n\f\r  ]+/g;
-const collapseWhitespace = (text: string) => text.replace(WHITESPACE_RUN, " ");
+const collapseWhitespace = (text: string): string => {
+  const len = text.length;
+  let prevSpace = false;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 32) {
+      if (prevSpace) return text.replace(WHITESPACE_RUN, " ");
+      prevSpace = true;
+    } else if (code === 9 || code === 10 || code === 12 || code === 13 || code === 160) {
+      return text.replace(WHITESPACE_RUN, " ");
+    } else {
+      prevSpace = false;
+    }
+  }
+  return text;
+};
 const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
-const escapeText = (text: string): string => {
-  let escaped = text.replace(/[\\`*[\]]/g, "\\$&");
-  if (escaped.includes("_")) {
-    escaped = escaped.replace(/_/g, (underscore, offset: number, whole: string) =>
-      WORD_CHARACTER.test(whole[offset - 1] ?? "") &&
-      WORD_CHARACTER.test(whole[offset + 1] ?? "")
-        ? underscore
-        : "\\_",
+const isWordCharAt = (text: string, index: number): boolean => {
+  if (index < 0 || index >= text.length) return false;
+  const code = text.charCodeAt(index);
+  if (code < 0x80) {
+    return (
+      (code >= 48 && code <= 57) ||
+      (code >= 65 && code <= 90) ||
+      (code >= 97 && code <= 122)
     );
+  }
+  return WORD_CHARACTER.test(text[index]!);
+};
+
+const escapeText = (text: string): string => {
+  let hasSpecial = false;
+  let hasUnderscore = false;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 92 || code === 96 || code === 42 || code === 91 || code === 93) {
+      hasSpecial = true;
+    } else if (code === 95) {
+      hasUnderscore = true;
+    }
+  }
+  if (!hasSpecial && !hasUnderscore) return text;
+  let escaped = hasSpecial ? text.replace(/[\\`*[\]]/g, "\\$&") : text;
+  if (hasUnderscore) {
+    let out = "";
+    let last = 0;
+    for (let i = 0; i < escaped.length; i++) {
+      if (escaped.charCodeAt(i) !== 95) continue;
+      if (isWordCharAt(escaped, i - 1) && isWordCharAt(escaped, i + 1)) continue;
+      out += escaped.slice(last, i) + "\\_";
+      last = i + 1;
+    }
+    if (last > 0) escaped = out + escaped.slice(last);
   }
   return escaped;
 };
 
-const escapeLineStart = (line: string): string =>
-  line
-    .replace(/^([-+])(?= |$)/, "\\$1")
-    .replace(/^(#{1,6})(?= |$)/, "\\$1")
-    .replace(/^(\d+)([.)])(?= |$)/, "$1\\$2")
-    .replace(/^(>|~~~|=+\s*$|-+\s*$)/, "\\$1");
+const escapeLineStart = (line: string): string => {
+  if (line.length === 0) return line;
+  const first = line.charCodeAt(0);
+  if (first === 45 || first === 43) {
+    return line
+      .replace(/^([-+])(?= |$)/, "\\$1")
+      .replace(/^(-+\s*$)/, "\\$1");
+  }
+  if (first === 35) {
+    return line.replace(/^(#{1,6})(?= |$)/, "\\$1");
+  }
+  if (first >= 48 && first <= 57) {
+    return line.replace(/^(\d+)([.)])(?= |$)/, "$1\\$2");
+  }
+  if (first === 62 || first === 126 || first === 61) {
+    return line.replace(/^(>|~~~|=+\s*$)/, "\\$1");
+  }
+  return line;
+};
 
 const escapeUrl = (url: string) =>
   url.trim().replace(/\s/g, (space) => (space === " " ? "%20" : "")).replace(/[()]/g, "\\$&");
 
 const splitFlanking = (content: string) => {
-  const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(content)!;
-  return { leading: match[1]!, inner: match[2]!, trailing: match[3]! };
+  const len = content.length;
+  if (len === 0) return { leading: "", inner: "", trailing: "" };
+  const trimmedStart = content.trimStart();
+  const leadingLen = len - trimmedStart.length;
+  if (trimmedStart.length === 0) {
+    return { leading: content, inner: "", trailing: "" };
+  }
+  const inner = trimmedStart.trimEnd();
+  const trailingLen = trimmedStart.length - inner.length;
+  return {
+    leading: leadingLen > 0 ? content.slice(0, leadingLen) : "",
+    inner,
+    trailing: trailingLen > 0 ? content.slice(len - trailingLen) : "",
+  };
 };
 
 const wrapInline = (content: string, delimiter: string) => {
@@ -215,10 +283,11 @@ const wrapInline = (content: string, delimiter: string) => {
 };
 
 const longestRun = (text: string, character: string): number => {
+  const target = character.charCodeAt(0);
   let longest = 0;
   let run = 0;
-  for (const value of text) {
-    run = value === character ? run + 1 : 0;
+  for (let i = 0; i < text.length; i++) {
+    run = text.charCodeAt(i) === target ? run + 1 : 0;
     if (run > longest) longest = run;
   }
   return longest;
@@ -361,12 +430,18 @@ class MarkdownSerializer {
 
   private flush() {
     if (this.inline.length === 0) return;
-    const text = this.inline.join("");
-    this.inline = [];
+    const text = this.inline.length === 1 ? this.inline[0]! : this.inline.join("");
+    this.inline.length = 0;
+    if (text.indexOf("\n") === -1) {
+      const line = (text.includes("  ") ? text.replace(/ {2,}/g, " ") : text).trim();
+      if (line) this.writer.line(escapeLineStart(line));
+      return;
+    }
     let pendingBlank = false;
     let emitted = false;
     for (const rawLine of text.split("\n")) {
-      const line = rawLine.replace(/ {2,}/g, " ").trim();
+      const collapsed = rawLine.includes("  ") ? rawLine.replace(/ {2,}/g, " ") : rawLine;
+      const line = collapsed.trim();
       if (!line) {
         if (emitted) pendingBlank = true;
         continue;
@@ -438,13 +513,13 @@ class MarkdownSerializer {
     }
     if (BLOCK_ELEMENTS.has(tag)) return this.genericBlock(element);
     if (!this.hasBlock(element)) {
-      this.inline.push(this.inlineNode(element, ROOT_INLINE));
+      this.inline.push(this.inlineNode(element, INLINE_ROOT));
       return;
     }
     if (tag === "a" && this.isLinkCard(element)) {
       this.flush();
       this.writer.paragraphBreak();
-      this.inline.push(this.inlineNode(element, ROOT_INLINE));
+      this.inline.push(this.inlineNode(element, INLINE_ROOT));
       this.flush();
       this.writer.paragraphBreak();
       return;
@@ -462,7 +537,7 @@ class MarkdownSerializer {
 
   private heading(element: HtmlElement, level: number) {
     this.flush();
-    const text = this.inlineChildren(element, HEADING_INLINE)
+    const text = this.inlineChildren(element, INLINE_FLAT)
       .replace(/\s+/g, " ")
       .trim();
     if (!text) return;
@@ -708,7 +783,7 @@ class MarkdownSerializer {
     }
   }
 
-  private inlineChildren(element: HtmlElement, context: InlineContext): string {
+  private inlineChildren(element: HtmlElement, context: InlineFlags): string {
     let text = "";
     for (const child of element.children) {
       text +=
@@ -719,37 +794,37 @@ class MarkdownSerializer {
     return text;
   }
 
-  private inlineNode(element: HtmlElement, context: InlineContext): string {
+  private inlineNode(element: HtmlElement, context: InlineFlags): string {
     if (isMarkdownRemoved(element)) return "";
     const tag = element.tag;
-    if (tag === "br") return context.flat ? " " : "\n";
+    if (tag === "br") return (context & INLINE_FLAT) !== 0 ? " " : "\n";
     if (tag === "img") return this.image(element);
     if (tag === "a") return this.link(element, context);
     if (tag === "math") return this.math(element);
     if (INLINE_CODE_ELEMENTS.has(tag)) return codeSpan(textContent(element, false));
     if (CODE_BLOCK_ELEMENTS.has(tag)) return ` ${codeSpan(textContent(element, false))} `;
     if (STRONG_ELEMENTS.has(tag)) {
-      if (context.strong) return this.inlineChildren(element, context);
-      return wrapInline(this.inlineChildren(element, { ...context, strong: true }), "**");
+      if ((context & INLINE_STRONG) !== 0) return this.inlineChildren(element, context);
+      return wrapInline(this.inlineChildren(element, context | INLINE_STRONG), "**");
     }
     if (EMPHASIS_ELEMENTS.has(tag)) {
-      if (context.emphasis) return this.inlineChildren(element, context);
-      return wrapInline(this.inlineChildren(element, { ...context, emphasis: true }), "*");
+      if ((context & INLINE_EMPHASIS) !== 0) return this.inlineChildren(element, context);
+      return wrapInline(this.inlineChildren(element, context | INLINE_EMPHASIS), "*");
     }
     if (STRIKE_ELEMENTS.has(tag)) {
-      if (context.strike) return this.inlineChildren(element, context);
-      return wrapInline(this.inlineChildren(element, { ...context, strike: true }), "~~");
+      if ((context & INLINE_STRIKE) !== 0) return this.inlineChildren(element, context);
+      return wrapInline(this.inlineChildren(element, context | INLINE_STRIKE), "~~");
     }
     if (BLOCK_ELEMENTS.has(tag)) {
-      return ` ${this.inlineChildren(element, { ...context, flat: true })} `;
+      return ` ${this.inlineChildren(element, context | INLINE_FLAT)} `;
     }
     return this.inlineChildren(element, context);
   }
 
-  private link(element: HtmlElement, context: InlineContext): string {
+  private link(element: HtmlElement, context: InlineFlags): string {
     const href = attribute(element, "href")?.trim();
-    if (context.link) return this.inlineChildren(element, context);
-    const content = this.inlineChildren(element, { ...context, link: true, flat: true });
+    if ((context & INLINE_LINK) !== 0) return this.inlineChildren(element, context);
+    const content = this.inlineChildren(element, context | INLINE_LINK | INLINE_FLAT);
     if (!href || href.startsWith("#") || /^javascript:/i.test(href)) {
       return PERMALINK_MARKER.test(content) ? "" : content;
     }

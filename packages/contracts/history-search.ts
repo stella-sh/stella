@@ -1,3 +1,4 @@
+import { journalPastedTexts } from "./pasted-text.js";
 import { parseWelcomeCard, welcomeMarkOf, welcomeText } from "./welcome-message.js";
 
 export const HISTORY_SEARCH_KINDS = [
@@ -36,16 +37,15 @@ export const agentHistoryKind = (role: string, text: string): HistorySearchKind 
 export const historyMessageText = (message: unknown): string => {
   if (!message || typeof message !== "object") return "";
   const content = (message as { content?: unknown }).content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  const parts: string[] = [];
-  for (const item of content) {
+  const parts: string[] = typeof content === "string" ? [content] : [];
+  for (const item of Array.isArray(content) ? content : []) {
     if (!item || typeof item !== "object") continue;
     const record = item as { type?: unknown; text?: unknown; content?: unknown };
     if (record.type === "toolCall" || record.type === "thinking") continue;
     if (typeof record.text === "string") parts.push(record.text);
     else if (typeof record.content === "string") parts.push(record.content);
   }
+  for (const pasted of journalPastedTexts(message)) parts.push(`[Pasted text]\n${pasted}`);
   return parts.join("\n");
 };
 
@@ -149,7 +149,8 @@ export const historySearchOptions = (value: unknown): HistorySearchOptions => {
 };
 
 export const historySearchKinds = (options: HistorySearchOptions): HistorySearchKind[] => {
-  const kinds = (options.kinds ?? []).filter((kind): kind is HistorySearchKind =>
+  // Each kind once: the backend binds one SQL value per kind, and a repeated kind changes nothing.
+  const kinds = [...new Set(options.kinds ?? [])].filter((kind): kind is HistorySearchKind =>
     (HISTORY_SEARCH_KINDS as readonly string[]).includes(kind),
   );
   if ((options.kinds?.length ?? 0) > 0 && kinds.length === 0) {
@@ -196,10 +197,32 @@ export const historySearchPlan = (text: string, options: HistorySearchOptions = 
   };
 };
 
+const HISTORY_WORDS = /[\p{L}\p{N}]+/gu;
+const historyWordStem = (word: string): string => stem(historyTokens(word)[0] ?? "");
+
+/** For index builds: reuse normalized words within one page, without retaining message text across queries. */
+export const pageHistoryStems = () => {
+  const cache = new Map<string, string>();
+  return (text: string): string[] =>
+    (text.match(HISTORY_WORDS) ?? []).map((word) => {
+      const cached = cache.get(word);
+      if (cached !== undefined) return cached;
+      const value = historyWordStem(word);
+      if (cache.size < 4096) cache.set(word, value);
+      return value;
+    });
+};
+
+export const historyTermIdf = (documents: number, containing: number): number =>
+  Math.log(1 + (Math.max(1, documents) - containing + 0.5) / (containing + 0.5));
+
+export const historyTermScore = (idf: number, frequency: number, length: number, averageLength: number): number =>
+  (idf * frequency * 2.2) / (frequency + 1.2 * (0.25 + 0.75 * (length / averageLength)));
+
 /** A record's words as search compares them: one stem per letter-and-digit run, in order (empty where a run normalizes to nothing). */
 export const historyRecordTokens = (text: string): { raw: RegExpMatchArray[]; tokens: string[] } => {
-  const raw = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
-  return { raw, tokens: raw.map((match) => stem(historyTokens(match[0])[0] ?? "")) };
+  const raw = [...text.matchAll(HISTORY_WORDS)];
+  return { raw, tokens: raw.map((match) => historyWordStem(match[0])) };
 };
 
 export const searchHistoryRecords = (
@@ -228,7 +251,7 @@ export const searchHistoryRecords = (
 export const rankHistoryMatches = (
   plan: HistorySearchPlan,
   tokenized: ReadonlyArray<{ record: HistoryRecord; raw: RegExpMatchArray[]; tokens: string[] }>,
-  corpus: { documents: number; tokens: number },
+  corpus: { documents: number; tokens: number; matching?: number },
 ): HistorySearchHit[] => {
   const { terms, limit } = plan;
   const positions = (tokens: string[], phrase: string[]): number[] => {
@@ -242,16 +265,10 @@ export const rankHistoryMatches = (
     .map((entry) => ({ ...entry, hits: terms.map((phrase) => positions(entry.tokens, phrase)) }))
     .filter((entry) => entry.hits.every((found) => found.length > 0));
   const averageLength = corpus.tokens / Math.max(1, corpus.documents);
-  const documents = Math.max(1, corpus.documents);
-  const idfs = terms.map((_, index) => {
-    const containing = matches.filter((other) => other.hits[index]!.length > 0).length;
-    return Math.log(1 + (documents - containing + 0.5) / (containing + 0.5));
-  });
+  // All candidates in `matches` contain every phrase. An index may already have selected the top results.
+  const idf = historyTermIdf(corpus.documents, corpus.matching ?? matches.length);
   const score = (entry: (typeof matches)[number]): number =>
-    entry.hits.reduce((sum, found, index) => {
-      const frequency = found.length;
-      return sum + (idfs[index]! * frequency * 2.2) / (frequency + 1.2 * (0.25 + 0.75 * (entry.tokens.length / averageLength)));
-    }, 0);
+    entry.hits.reduce((sum, found) => sum + historyTermScore(idf, found.length, entry.tokens.length, averageLength), 0);
   const scores = new Map(plan.order === "newest" ? [] : matches.map((entry) => [entry, score(entry)]));
   const ranked =
     plan.order === "newest"

@@ -86,7 +86,7 @@ export const APPS_PAGES: ProblemPage[] = [
     byHand: [
       "[Google AppSheet](https://about.appsheet.com) and [Glide](https://www.glideapps.com) build apps straight from a Google Sheet or Excel file, with free starter plans.",
     ],
-    related: ["apps/make-an-app-without-coding", "apps/make-a-home-inventory-app", "pdf-excel/summarize-spreadsheet-by-category"],
+    related: ["apps/make-an-app-without-coding", "apps/make-a-home-inventory-app"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -174,7 +174,7 @@ export const APPS_PAGES: ProblemPage[] = [
       "[Actual Budget](https://actualbudget.org) is a free, open budgeting app you can run yourself and import bank files into.",
       "Or keep a spreadsheet: paste each month's statement, add a category column and total it.",
     ],
-    related: ["money-household/make-a-budget-from-bank-statement", "apps/turn-a-spreadsheet-into-an-app", "pdf-excel/split-bills-with-roommates"],
+    related: ["apps/turn-a-spreadsheet-into-an-app", "apps/make-your-own-workout-tracker"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -262,7 +262,7 @@ export const APPS_PAGES: ProblemPage[] = [
       "[Paprika](https://www.paprikaapp.com) and the free, self-hosted [Mealie](https://mealie.io) save recipes from links and organise them.",
       "For a small collection, a Google Doc with a contents page does the job.",
     ],
-    related: ["documents/make-a-cookbook-from-your-recipes", "apps/make-a-meal-planner-with-shopping-list", "hobbies/scale-a-recipe"],
+    related: ["apps/make-a-meal-planner-with-shopping-list", "apps/make-your-own-workout-tracker"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -392,7 +392,7 @@ export const APPS_PAGES: ProblemPage[] = [
       "[Plan to Eat](https://www.plantoeat.com) and [Mealime](https://www.mealime.com) turn planned meals into grocery lists.",
       "Or keep a weekly sheet of dinners and copy each recipe's ingredients into one list.",
     ],
-    related: ["apps/make-a-recipe-app", "hobbies/scale-a-recipe", "apps/make-a-home-inventory-app"],
+    related: ["apps/make-a-recipe-app", "apps/make-a-home-inventory-app"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -436,7 +436,7 @@ export const APPS_PAGES: ProblemPage[] = [
       "A spreadsheet grid: names across the top, jobs down the side, shifted one row each week.",
       "Print it and use stickers for points.",
     ],
-    related: ["apps/make-your-own-habit-tracker", "apps/make-a-meal-planner-with-shopping-list", "pdf-excel/split-bills-with-roommates"],
+    related: ["apps/make-your-own-habit-tracker", "apps/make-a-meal-planner-with-shopping-list"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

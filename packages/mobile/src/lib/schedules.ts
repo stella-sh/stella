@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
-import type { ScheduleKind, ScheduleRow } from "@stella/contracts/backend/schedules";
+import { isAgentFollowUpRow, type ScheduleKind, type ScheduleRow } from "@stella/contracts/backend/schedules";
+import { describeEventSource, type ScheduleEventSource } from "@stella/contracts/schedule-triggers";
 import { getBackendClient, useBackendView } from "./backend";
 import {
   formatNextRun,
@@ -16,12 +17,15 @@ export type MobileSchedule = {
   enabled: boolean;
   nextRunAtMs: number;
   scheduleJson?: string;
+  on?: ScheduleEventSource;
   zone?: string;
   intervalMs?: number;
   targetDeviceId?: string;
   lastStatus?: string;
   lastError?: string;
   waitingSinceMs?: number;
+  /** An agent's own follow-up, kept apart from the user's schedules. */
+  agentFollowUp?: boolean;
   running: boolean;
 };
 
@@ -32,6 +36,7 @@ export type CloudScheduleRow = Pick<
   | "targetDeviceId"
   | "prompt"
   | "schedule"
+  | "on"
   | "zone"
   | "nextRunAt"
   | "status"
@@ -39,7 +44,7 @@ export type CloudScheduleRow = Pick<
   | "lastError"
   | "waitingSince"
 > &
-  Partial<Pick<ScheduleRow, "kind">>;
+  Partial<Pick<ScheduleRow, "kind" | "targetThreadId" | "createdByThreadId">>;
 
 export type MobileScheduleAction = "pause" | "resume" | "remove";
 
@@ -52,10 +57,12 @@ export const toMobileSchedule = (row: CloudScheduleRow): MobileSchedule => ({
   enabled: row.status === "active",
   nextRunAtMs: row.nextRunAt,
   scheduleJson: row.schedule,
+  ...(row.on ? { on: row.on } : {}),
   ...(row.zone ? { zone: row.zone } : {}),
   ...(row.targetDeviceId ? { targetDeviceId: row.targetDeviceId } : {}),
   ...(row.lastError ? { lastError: row.lastError } : {}),
   ...(row.waitingSince !== undefined ? { waitingSinceMs: row.waitingSince } : {}),
+  ...(row.kind && isAgentFollowUpRow({ ...row, kind: row.kind }) ? { agentFollowUp: true } : {}),
   running: false,
 });
 
@@ -107,9 +114,9 @@ export const scheduleRowBadge = (
 
 export const scheduleCadence = (
   schedule: Pick<MobileSchedule, "scheduleJson" | "intervalMs"> &
-    Partial<Pick<MobileSchedule, "nextRunAtMs" | "zone">>,
+    Partial<Pick<MobileSchedule, "nextRunAtMs" | "zone" | "on">>,
 ): string =>
-  summarizeSchedule(
+  schedule.on ? describeEventSource(schedule.on) : summarizeSchedule(
     schedule.scheduleJson ? parseStoredSchedule(schedule.scheduleJson) : null,
     schedule.intervalMs,
     schedule.nextRunAtMs,

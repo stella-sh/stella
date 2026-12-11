@@ -8,7 +8,7 @@ import { viewLiveKey } from "@stella/views/paths";
 import type { ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { STELLA_SEND_MESSAGE_EVENT } from "@/shared/lib/stella-send-message";
-import { Button, DropdownMenu, Icon, IconButton, Icons, MenuItem, showToast } from "../kit";
+import { Button, DropdownMenu, Icon, IconButton, Icons, MenuItem, showToast, type IconButtonSize } from "../kit";
 import { fontSize, look, useTokens } from "../theme";
 
 const NONE: readonly ViewVersion[] = [];
@@ -53,7 +53,7 @@ async function restore(t: T, filePath: string, version: ViewVersion) {
 }
 
 /** The history button and its list of versions; choosing an older one previews it. */
-export function ViewHistoryButton({ filePath, scope, size = 26, renderTrigger }: { filePath: string; scope: string; size?: number; renderTrigger?: (p: { id: string; toggle: () => void; active: boolean; label: string }) => ReactNode }) {
+export function ViewHistoryButton({ filePath, scope, size = "sm", renderTrigger }: { filePath: string; scope: string; size?: IconButtonSize; renderTrigger?: (p: { id: string; toggle: () => void; active: boolean; label: string }) => ReactNode }) {
   const t = useT();
   const tk = useTokens();
   const { versions, preview } = useViewHistory(filePath);
@@ -139,7 +139,7 @@ export function ViewPreviewBar({ filePath, title, version, snapshot, scope }: { 
   };
   return (
     <row id={`${scope}-preview-bar`} shrink={false} w="full" align="center" gap={8} pl={14} pr={8} py={6} fill={tk.c.surfaceBase} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak} role="status">
-      <Icon icon={Icons.stella.History} size={14} color={tk.c.textWeak} />
+      <Icon icon={Icons.stella.History} size={14} color={tk.c.textMuted} />
       <row grow={1} minW={0} gap={6} align="center">
         <text {...BAR} color={tk.c.textStrong} shrink truncate>
           {who(t, version)}

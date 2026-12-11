@@ -1,4 +1,5 @@
 import crypto, { generateKeyPairSync } from "node:crypto";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   deviceSignerForIdentity,
@@ -13,12 +14,22 @@ import {
   listLocalLlmOAuthCredentials,
 } from "@stella/node-shared/storage/llm-oauth-credentials.js";
 import {
+  getChatGptAccessToken,
+  hasUsableChatGptProfile,
+} from "@stella/node-shared/storage/chatgpt-profiles.js";
+import {
   resolveRuntimeStatePath,
   resolveStellaAppDir,
 } from "@stella/node-shared/home/stella-paths.js";
 
 export type HeadlessAuthInput = {
   authToken?: string | null;
+  /**
+   * Where the saved logins live when it isn't the run's own data dir (Repair runs on a private
+   * one): reads come from there, and a renewed login is written back there, so a rotated refresh
+   * token is never left only in a copy.
+   */
+  credentialsDataDir?: string;
 };
 
 export type HeadlessHostPaths = {
@@ -89,15 +100,24 @@ export const createHeadlessHostHandlers = (
       provider?: string;
       forceRefresh?: boolean;
     }) => {
+      const logins = auth.credentialsDataDir ?? paths.stellaDataDirPath;
+      // Read only when saved: reading a missing profiles file writes a fresh one.
+      const savedChatGpt = () =>
+        existsSync(path.join(logins, "chatgpt_profiles.json"));
       if (request.operation === "list") {
         return {
           ok: true as const,
-          apiKeyProviders: listLocalLlmCredentials(
-            paths.stellaDataDirPath,
-          ).map(({ provider }) => provider),
-          oauthProviders: listLocalLlmOAuthCredentials(
-            paths.stellaDataDirPath,
-          ).map(({ provider }) => provider),
+          apiKeyProviders: listLocalLlmCredentials(logins).map(
+            ({ provider }) => provider,
+          ),
+          oauthProviders: [
+            ...listLocalLlmOAuthCredentials(logins).map(
+              ({ provider }) => provider,
+            ),
+            ...(savedChatGpt() && hasUsableChatGptProfile(logins)
+              ? ["chatgpt"]
+              : []),
+          ],
         };
       }
       if (request.operation === "claude-config") {
@@ -106,12 +126,15 @@ export const createHeadlessHostHandlers = (
       try {
         const value =
           request.kind === "api-key"
-            ? getLocalLlmCredential(
-                paths.stellaDataDirPath,
-                request.provider ?? "",
-              )
-            : await getLocalLlmOAuthApiKey(
-                paths.stellaDataDirPath,
+            ? getLocalLlmCredential(logins, request.provider ?? "")
+            : request.provider === "chatgpt"
+              ? savedChatGpt()
+                ? await getChatGptAccessToken(logins, {
+                    forceRefresh: request.forceRefresh === true,
+                  })
+                : null
+              : await getLocalLlmOAuthApiKey(
+                logins,
                 request.provider ?? "",
                 {
                   forceRefresh: request.forceRefresh === true,

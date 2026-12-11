@@ -108,12 +108,12 @@ you don't use (no website, no mobile app) can be skipped.
 
 | Identity | Surface | Where it's set | Stella's default | Set it to |
 |---|---|---|---|---|
-| **Backend** | desktop | `VITE_STELLA_BACKEND_URL` in `packages/desktop-ui/.env` (a launcher passes its own, 1.8) | `stella-v2-cloud-builder-dev.fromyou.workers.dev` | your cloud-builder URL |
+| **Backend** | desktop | `VITE_STELLA_BACKEND_URL` in `packages/desktop-rune/.env` (a launcher passes its own, 1.8) | `stella-v2-cloud-builder-dev.fromyou.workers.dev` | your cloud-builder URL |
 | | launchers | `STELLA_BACKEND_URL` at build (1.8) | `stella-v2-cloud-builder-prod.fromyou.workers.dev` | your prod cloud-builder URL |
 | | website | `NEXT_PUBLIC_STELLA_BACKEND_URL` | (none) | your prod cloud-builder URL |
 | | mobile | `EXPO_PUBLIC_STELLA_BACKEND_URL` per profile in `packages/mobile/eas.json` | Stella's dev / prod | yours |
 | **Website** (`stella.sh`) | cloud-builder | `vars.STELLA_WEBSITE_URL` (add it, both envs) | `https://stella.sh` | your website origin |
-| | desktop | `VITE_STELLA_WEB_URL` in `packages/desktop-ui/.env`; main and the runtime read it as `STELLA_WEB_URL` (a `STELLA_WEB_URL` in the process environment wins) | `https://stella.sh` | your website origin |
+| | desktop | `VITE_STELLA_WEB_URL` in `packages/desktop-rune/.env`; main and the runtime read it as `STELLA_WEB_URL` (a `STELLA_WEB_URL` in the process environment wins) | `https://stella.sh` | your website origin |
 | | web chat build | `VITE_STELLA_WEB_URL`, else `NEXT_PUBLIC_STELLA_SITE_URL` | `https://stella.sh` | your website origin |
 | | website | `NEXT_PUBLIC_STELLA_SITE_URL` | `https://stella.sh` | the site's own origin |
 | | mobile | `EXPO_PUBLIC_STELLA_SITE_URL` per profile in `eas.json` | `https://stella.sh` | your website origin |
@@ -121,17 +121,17 @@ you don't use (no website, no mobile app) can be skipped.
 | | mobile | `EXPO_PUBLIC_STELLA_AUTH_URL` per profile in `eas.json` | (unset: only Stella's two auth domains) | the same value as `STELLA_AUTH_URL`, if you set one |
 | **Canvas share** (`stellashare.app`) | canvas-share | `routes` in `workers/canvas-share/wrangler.jsonc` | `stellashare.app` | your domain, or delete it and set `"workers_dev": true` |
 | | cloud-builder | `vars.CANVAS_SHARE_BASE_URL` | `https://stellashare.app` | your canvas-share URL |
-| | desktop | `VITE_CANVAS_SHARE_BASE_URL` in `packages/desktop-ui/.env` | `https://stellashare.app` | your canvas-share URL |
+| | desktop | `VITE_CANVAS_SHARE_BASE_URL` in `packages/desktop-rune/.env` | `https://stellashare.app` | your canvas-share URL |
 | | mobile | `EXPO_PUBLIC_CANVAS_SHARE_BASE_URL` | `https://stellashare.app` | your canvas-share URL |
 | | canvas-share, cloud-builder | canvas-share `vars.OWNER_SITE_URL`; cloud-builder `vars.CANVAS_OWNER_SITE_URL` (dev points at the dev website) | `https://stella.sh` | your website origin: a private canvas's "private" page sends its owner to `<site>/canvas/open` to sign in |
 | **Releases bucket** (public R2) | launchers | `STELLA_RELEASES_URL` at build (1.8). The launcher also hands it to the app, so native helpers and the Stella browser download from it | `https://dl.stella.sh` | your releases bucket's public base |
 | | release workflows | repository variable `STELLA_RELEASES_URL` | 〃 | 〃 |
 | | website | `NEXT_PUBLIC_STELLA_RELEASES_URL` | 〃 | 〃 |
 | | source runs | `STELLA_RELEASES_URL` for `bun run native:download` / `stella-browser:download` (or one manifest with `STELLA_NATIVE_HELPERS_MANIFEST_URL` / `STELLA_BROWSER_MANIFEST_URL`) | 〃 | 〃 |
-| **Apple team** (desktop) | macOS launcher, `build-electron-identity.yml`, `build-launchers.yml` | `STELLA_APPLE_TEAM_ID` (build env / repository variable); notarization uses the `APPLE_TEAM_ID` secret | `7UVYHQ763X` | your Developer ID team |
+| **Apple team** (desktop) | macOS launcher, `build-launchers.yml`, `publish-rune-engine.yml` | `STELLA_APPLE_TEAM_ID` (build env / repository variable); notarization uses the `APPLE_TEAM_ID` secret | `7UVYHQ763X` | your Developer ID team |
 | **Windows signer** | Windows launcher, `build-launchers.yml` | `STELLA_UPDATE_SIGNER` (build env / repository variable) | `FromYou, LLC` | your Authenticode certificate's subject name |
 | **Linux update key** | Linux launcher, `build-launchers.yml` | `STELLA_LINUX_UPDATE_PUBLIC_KEY` (build env / repository variable); the publish signs with the `LINUX_LAUNCHER_SIGNING_KEY` secret | Stella's key, `UPDATE_PUBLIC_KEY` in `launcher/linux/stella-launcher.c` | the public half of your own Ed25519 key (see "With a launcher") |
-| **Native OAuth clients** (desktop connectors) | desktop | `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID` lines in `packages/desktop-ui/.env`, `<ID>` the upper-cased provider id; Google Workspace (and YouTube) use `WORKSPACE_CLIENT_ID`. Main adopts these into the runtime's environment | Stella's apps, in `packages/runtime/kernel/connectors/native-oauth-provider-config.ts` | your OAuth app's client id (see below) |
+| **Native OAuth clients** (desktop connectors) | desktop | `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID` lines in `packages/desktop-rune/.env`, `<ID>` the upper-cased provider id; Google Workspace (and YouTube) use `WORKSPACE_CLIENT_ID`. Main adopts these into the runtime's environment | Stella's apps, in `packages/runtime/kernel/connectors/native-oauth-provider-config.ts` | your OAuth app's client id (see below) |
 | | cloud-builder | secret `NATIVE_OAUTH_CLIENTS_JSON` (Part 2) | (unset) | the same client ids with their secrets |
 | **Mobile app** | mobile | env read by `packages/mobile/app.config.ts` (see 1.10): `STELLA_MOBILE_OWNER`, `STELLA_MOBILE_SLUG`, `STELLA_MOBILE_EAS_PROJECT_ID` (also sets `updates.url`), `STELLA_MOBILE_APPLE_TEAM_ID`, `STELLA_MOBILE_IOS_BUNDLE_ID` (also the app group and the Live Activities target), `STELLA_MOBILE_ANDROID_PACKAGE`, `EXPO_PUBLIC_STELLA_MOBILE_SCHEME` | `stella-ai`, `stella-mobile`, `892d4162-…`, `7UVYHQ763X`, `com.stella.mobile`, `com.fromyou.stella`, `stella-mobile` | yours |
 | | mobile | `eas.json`: `EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER` per profile, `submit.*.ios.ascAppId` | `450329171803`, `6761148311` | your Google Cloud project number and App Store Connect app id, or delete them |
@@ -439,12 +439,12 @@ tree publishes nothing.
 
 ### 1.8 Run the desktop app against your backend
 
-The desktop's identities live in `packages/desktop-ui/.env`. It is tracked and
+The desktop's identities live in `packages/desktop-rune/.env`. It is tracked and
 published with the app source (1.7), so editing it is what every install of
 your fork gets. `.env.local` overrides it on one machine and is never published.
 
 ```bash
-# packages/desktop-ui/.env
+# packages/desktop-rune/.env
 VITE_STELLA_BACKEND_URL=https://stella-v2-cloud-builder-dev.<sub>.workers.dev
 VITE_TURNSTILE_SITE_KEY=
 VITE_CANVAS_SHARE_BASE_URL=<your canvas-share URL, or leave Stella's>
@@ -452,13 +452,13 @@ VITE_STELLA_WEB_URL=<your website origin, if you host one>
 STELLA_NATIVE_OAUTH_NOTION_CLIENT_ID=<one line per connector you registered>
 ```
 
-The renderer reads the `VITE_*` keys. At startup Electron main adopts
+The interface reads the `VITE_*` keys. At startup the main services adopt
 `VITE_STELLA_WEB_URL` as `STELLA_WEB_URL` and the `STELLA_NATIVE_OAUTH_*_CLIENT_ID`
-/ `WORKSPACE_CLIENT_ID` lines into its environment, which the runtime worker
-inherits; nothing else in the file leaves the renderer. A value already in the
+/ `WORKSPACE_CLIENT_ID` lines into their environment, which the runtime worker
+inherits; nothing else in the file leaves the interface. A value already in the
 process environment wins.
 
-**From source** (any platform): `bun run electron:dev` (see `TESTING.md`). A
+**From source** (any platform): see `TESTING.md`. A
 backend named `<prefix>cloud-builder<suffix>` finds its Apps host by name
 (`<prefix>apps-host<suffix>`); any other backend URL also needs
 `VITE_STELLA_APPS_HOST` and `VITE_STELLA_APPS_AUTH_HOST`. Desktop telemetry is
@@ -534,7 +534,7 @@ that builds:
 | `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` | optional (Part 2) |
 | `NEXT_PUBLIC_GOOGLE_ADS_ID`, `NEXT_PUBLIC_GOOGLE_ADS_DOWNLOAD_LABEL`, `NEXT_PUBLIC_GOOGLE_ADS_SIGNUP_LABEL` | optional: your Google Ads tag and conversion labels. Unset, no Google tag loads |
 
-The web chat is built from `packages/desktop-ui` in the same step and prefers
+The web chat is built from `packages/desktop-rune` in the same step and prefers
 `VITE_STELLA_BACKEND_URL` / `VITE_TURNSTILE_SITE_KEY` over the `NEXT_PUBLIC_*`
 values; unset them, or set them to the same values.
 
@@ -606,12 +606,13 @@ Secrets go on **cloud-builder** unless noted.
 | Feature | Keys | Provider | Without it |
 |---|---|---|---|
 | Owner mode (one owner, devices join by pairing code; 1.6) | var `STELLA_OWNER_MODE = "1"` on **cloud-builder** and **model-gateway**; optional `STELLA_OWNER_MODE_SIGN_IN` (`email`, `social`, comma-separated) re-opens those sign-in methods; `STELLA_CLOUD_AGENT_MONTHLY_HOURS`, `STELLA_CLOUD_AGENT_MAX_CONCURRENT` | none | Off: a multi-user server with the sign-in methods you set up (1.6). Push notifications are off in owner mode |
-| Billing (plans, limits, Stripe checkout) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `<backend>/api/stripe/webhook`), `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` (monthly USD prices whose amounts match the catalog). Prices, budgets and per-plan limits come from `packages/contracts/billing-plans.ts`, not secrets | Stripe | Billing is off: every account is Max, unlimited, and may use cloud containers; checkout says billing isn't set up. Setting any one of `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` turns billing on, and then all four must be set or turns are refused. With billing on, Free can't start cloud containers (cloud agents, Claude Code in the cloud); paid plans can. Refused callers get `subscription_required` (403) |
+| Billing (plans, limits, Stripe checkout) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (webhook URL `<backend>/api/stripe/webhook`), `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` (monthly USD prices whose amounts match the catalog; give each plan its own product named after it, like "Stella Plus", since Checkout, invoices and receipts show the product's name). Prices, budgets and per-plan limits come from `packages/contracts/billing-plans.ts`, not secrets | Stripe | Billing is off: every account is Max, unlimited, and may use cloud containers; checkout says billing isn't set up. Setting any one of `STRIPE_SECRET_KEY`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX` turns billing on, and then all four must be set or turns are refused. With billing on, Free can't start cloud containers (cloud agents, Claude Code in the cloud); paid plans can. Refused callers get `subscription_required` (403) |
 | Email sign-in (magic links) | var `STELLA_EMAIL_FROM` on a domain enabled for Email Sending (see 1.6); or, instead or as a fallback, `RESEND_API_KEY`, `RESEND_FROM`; optional `STELLA_EMAIL_LOGO_URL` | Cloudflare Email Service (Resend fallback) | Magic links answer 503 "Email sign-in isn't set up" |
 | Google / Apple sign-in | see 1.6 | Google, Apple | The provider isn't offered |
 | Opening private canvas links in a browser | `CANVAS_SHARE_VIEW_SECRET` (`openssl rand -hex 32`): the same value on **cloud-builder** (every env that writes to the share bucket) and on **canvas-share** | none | Canvases still get private links and show in the app, but a private link opens nowhere else (the share domain shows its "private" page) until it is made public |
 | Web search tool | `STELLA_WEB_SEARCH` (1.3): `openrouter` uses `OPENROUTER_API_KEY` (owner mode's default when it is set); `cloudflare` uses cloud-builder's `AI` binding and [Cloudflare's Web Search API](https://developers.cloudflare.com/web-search/) through your account's `default` AI Gateway, paid from AI Gateway credits (optional vars `AI_GATEWAY_ID`, `WEB_SEARCH_PROVIDER`: `exa` default, `ceramic`, `linkup`) | OpenRouter web plugin; Cloudflare Web Search API: Exa ($7 per 1,000 searches; Ceramic $0.25, Linkup $5) | Owner mode with no key: the tool says web search isn't set up; Claude Code and Codex agents use their own search. `cloudflare` with no credits: "WebSearch failed (402)" |
-| Image, video, music, speech, transcription and 3D generation (`stella-media`, `image_gen`) | `FAL_KEY` | fal.ai: the models in `packages/contracts/media-models.ts` (GPT Image 2.5 Flare, MiniMax H3 Max, Lyria 3.5, Gemini 3.8 Flash TTS for generated speech, ElevenLabs Scribe v2, Tripo P2) | 503 "Media generation is not configured yet" |
+| Image, video, speech, transcription and 3D generation (`stella-media`, `image_gen`) | `FAL_KEY` | fal.ai: the models in `packages/contracts/media-models.ts` (GPT Image 2.5 Flare, MiniMax H3 Max, Gemini 3.8 Flash TTS for generated speech, ElevenLabs Scribe v2, Tripo P2) | 503 "Media generation is not configured yet" |
+| Music (`stella-media`, the Music app) | `BLUEMETAL_API_KEY` (a [BlueMetal](https://bluemetal.ai) API key); optional `BLUEMETAL_WEBHOOK_SECRET` (the account's webhook secret) so songs arrive by webhook instead of polling | BlueMetal | 503 "Media generation is not configured yet" |
 | Read-aloud (TTS) | `OPENROUTER_API_KEY`; the OpenAI read-aloud voice uses `OPENAI_API_KEY` | Speechify Simba 3.5 (voice Beth) on OpenRouter; OpenAI | 503 "read-aloud is not configured yet" |
 | Realtime voice | `OPENAI_API_KEY` | OpenAI Realtime | Unavailable (users can still bring their own xAI / Inworld keys on desktop) |
 | Dictation | Live streaming: `META_MODEL_API_KEY` (Meta Muse realtime). Record-then-transcribe: `OPENROUTER_API_KEY` (cloud-builder's own copy); optional var `STELLA_DICTATION_MODEL` (default `elevenlabs/scribe-v2`) | Meta Model API, OpenRouter | With only the OpenRouter key, signed-in users dictate record-then-transcribe (no live text). With neither, desktop users are asked for their own OpenRouter key on their first mic press; it stays on their computer |
@@ -624,7 +625,7 @@ Secrets go on **cloud-builder** unless noted.
 | Stella Crew (tag Stella in Slack) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET`, `OAUTH_STATE_SECRET`; create the Slack app from `workers/cloud-builder/slack/app-manifest.*.json` with your auth domain (see `workers/cloud-builder/slack/README.md`); workspaces install through `<auth>/api/slack/install` | Slack app (OAuth v2, Events API) | The `/api/slack/*` routes answer that Slack isn't set up |
 | Desktop OAuth connectors that exchange tokens on the server (Google Workspace, Box, Microsoft, Atlassian, ...) | `NATIVE_OAUTH_CLIENTS_JSON` (`{"<provider>": {"clientId": "...", "clientSecret": "..."}}`); desktop client ids can be overridden with `STELLA_NATIVE_OAUTH_<ID>_CLIENT_ID`. Providers that only allow https redirects use `<STELLA_WEB_URL>/oauth/<provider>/callback`, which `packages/website` doesn't serve (1.2) | each provider | Those connectors aren't offered |
 | Maps tool | `GOOGLE_MAPS_SERVER_API_KEY` (Places API (New) + Directions); the card's interactive view also needs `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` on the **website** | Google Maps Platform | The `map` tool says maps aren't set up |
-| Captcha on web magic-link sign-in | `TURNSTILE_SECRET_KEY`; site key in `VITE_TURNSTILE_SITE_KEY` (desktop web build) and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (website) | Cloudflare Turnstile | No captcha |
+| Captcha on web magic-link sign-in | `TURNSTILE_SECRET_KEY`; site key in `VITE_TURNSTILE_SITE_KEY` (desktop web build), `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (website) and the cloud-builder var `TURNSTILE_SITE_KEY` (the check on held-back email links, `/api/auth/link/check`, whose widget hostnames must include your auth host) | Cloudflare Turnstile | No captcha |
 | Mobile app integrity | `APPLE_APP_ATTEST_TEAM_ID`, `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` (+ `EXPO_PUBLIC_PLAY_INTEGRITY_PROJECT_NUMBER`); `STELLA_APP_INTEGRITY_MODE` = `enforce` / `off` | Apple App Attest, Google Play Integrity | Off |
 | Admin API (test accounts, integrations catalog, billing tools) | `STELLA_ADMIN_API_SECRET`; test accounts also need var `STELLA_TEST_ACCOUNTS=1` (dev only). In `env.production`, `ADMIN_ACCESS_TEAM_DOMAIN` and `ADMIN_ACCESS_AUD` name the Cloudflare Access application whose JWT admin also requires: set them to your own Access app, or set both to `"off"` for bearer-only | none | Admin routes answer 503 |
 | Ops relay probe | `STELLA_RELAY_PROBE_SECRET` on **model-gateway** | none | No probe |

@@ -1,4 +1,9 @@
 import crypto from "node:crypto";
+import {
+  CLIENT_CAPABILITIES_HEADER,
+  CLIENT_CAPABILITY,
+  formatClientCapabilities,
+} from "@stella/contracts/backend/client-capabilities";
 import type AjvInstance from "ajv";
 
 import {
@@ -351,10 +356,11 @@ export const createBackendConnectorActionBroker =
   }): Promise<BackendConnectorActionResult> => {
     const connectorId = params.connectorId.trim().toLowerCase();
     const action = params.action.trim();
-    const requestId =
+    const suppliedRequestId =
       params.requestId && SAFE_REQUEST_ID.test(params.requestId)
         ? params.requestId
-        : crypto.randomUUID();
+        : null;
+    const requestId = suppliedRequestId ?? crypto.randomUUID();
     if (
       !connectorId ||
       !SAFE_ACTION.test(action) ||
@@ -460,6 +466,14 @@ export const createBackendConnectorActionBroker =
             "content-type": "application/json",
             authorization: `Bearer ${auth.authToken}`,
             "x-stella-request-id": requestId,
+            // An id minted here has never been sent before; a caller's own id may have been.
+            ...(suppliedRequestId === null
+              ? {
+                  [CLIENT_CAPABILITIES_HEADER]: formatClientCapabilities([
+                    CLIENT_CAPABILITY.freshConnectorRequestId,
+                  ]),
+                }
+              : {}),
           },
           body: JSON.stringify({
             id: connectorId,

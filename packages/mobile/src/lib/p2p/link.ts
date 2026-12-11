@@ -104,6 +104,7 @@ provideRemoteConversations({
   owns: computerLink.owns,
   channel: computerLink.channel,
   startTurn: computerLink.startTurn,
+  withdrawTurn: computerLink.withdrawTurn,
   away: computerLink.away,
   subscribe: store.subscribe,
   drive: (conversationId) => computerLink.ownerFor(conversationId)?.client ?? null,
@@ -128,9 +129,27 @@ const tagOf = (text: string): string => {
 
 const fetching = new Map<string, Promise<DriveFileUrl>>();
 
+/** Where pinned copies of a computer's Drive files are kept (`computer-drive` held unpinned ones). */
+const COMPUTER_DRIVE_CACHE = "computer-drive-pinned";
+let unpinnedCacheGone = false;
+
+/** Removes copies kept before reads were pinned to one version, once per launch. */
+const dropUnpinnedCache = (): void => {
+  if (unpinnedCacheGone) return;
+  unpinnedCacheGone = true;
+  try {
+    const legacy = new Directory(Paths.cache, "computer-drive");
+    if (legacy.exists) legacy.delete();
+  } catch {
+    // Only a cache: the OS clears it in time.
+  }
+};
+
 /**
  * A file of a computer's own Drive, kept in this phone's cache: the computer's `drive.fileUrl` names
- * its own loopback, so the file comes over the link once per version and opens from here.
+ * its own loopback, so the file comes over the link once per version and opens from here. Every
+ * chunk is read at the version `drive.fileUrl` named, and only a copy of exactly its size takes that
+ * version's place in the cache.
  */
 export const computerDriveFile = (conversationId: string, path: string): Promise<DriveFileUrl> => {
   const owner = computerLink.ownerFor(conversationId);
@@ -140,7 +159,11 @@ export const computerDriveFile = (conversationId: string, path: string): Promise
   if (pending) return pending;
   const request = (async (): Promise<DriveFileUrl> => {
     const file = await owner.client.call("drive.fileUrl", { path });
-    const folder = new Directory(Paths.cache, "computer-drive", tagOf(`${key}\n${file.version}`));
+    if (!file.version) throw new Error("That computer can't read one version of a file at a time. Update Stella on it.");
+    // Copies made before every chunk had to name its version may have joined two: they live under the
+    // old folder, never read again.
+    dropUnpinnedCache();
+    const folder = new Directory(Paths.cache, COMPUTER_DRIVE_CACHE, tagOf(`${key}\n${file.version}`));
     const name = file.name.replace(/[/\\:]/g, "_") || "file";
     const target = new File(folder, name);
     if (!target.exists || target.size !== file.sizeBytes) {
@@ -148,17 +171,23 @@ export const computerDriveFile = (conversationId: string, path: string): Promise
       const part = new File(folder, `${name}.part`);
       part.create({ overwrite: true });
       const handle = part.open();
+      let received = 0;
       try {
-        for (let offset = 0; offset < file.sizeBytes; ) {
-          const chunk = await computerLink.readDrive(owner.computerId, path, offset);
+        while (received < file.sizeBytes) {
+          const chunk = await computerLink.readDrive(owner.computerId, path, received, undefined, undefined, file.version);
+          if (chunk.size !== file.sizeBytes) throw new Error("The file changed on the computer while it was being read.");
           const bytes = fromBase64(chunk.data);
           handle.writeBytes(bytes);
-          offset += bytes.length;
+          received += bytes.length;
           if (chunk.done) break;
           if (bytes.length === 0) throw new Error("The file stopped coming.");
         }
       } finally {
         handle.close();
+      }
+      if (received !== file.sizeBytes || part.size !== file.sizeBytes) {
+        part.delete();
+        throw new Error("The file didn't arrive whole.");
       }
       if (target.exists) target.delete();
       part.moveSync(target);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { createStellaMark } from "../../../desktop-ui/src/ui/stella-character/rig";
+import { createStellaMark } from "../../../desktop-rune/ui/ui/stella-character/rig";
 
 export type BrandCharacterShape = "blob" | "cursor";
 

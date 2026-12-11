@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { canvasPolicyDirectives } from "@stella/contracts/canvas-host";
 import {
   PAGE_PREVIEW_CONTENT_TYPE,
@@ -24,27 +25,39 @@ const PAGE_CSP = ["sandbox allow-scripts", ...canvasPolicyDirectives({ self: fal
 
 const encoder = new TextEncoder();
 
-const base64Url = (bytes: Uint8Array): string => {
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000));
-  }
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+const base64Url = (bytes: Uint8Array): string =>
+  Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64url");
+
+const fromBase64 = (value: string): Uint8Array => {
+  const buf = Buffer.from(value.replaceAll("-", "+").replaceAll("_", "/"), "base64");
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
 };
 
-const fromBase64 = (value: string): Uint8Array =>
-  Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), (char) =>
-    char.charCodeAt(0),
-  );
+const MAX_PAGE_KEY_CACHE = 8;
+const pageSigningKeyCache = new Map<string, Promise<CryptoKey>>();
 
-const signingKey = (secret: string) =>
-  crypto.subtle.importKey(
-    "raw",
-    encoder.encode(`stella.drive-page.v1:${secret}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign", "verify"],
-  );
+const signingKey = (secret: string): Promise<CryptoKey> => {
+  const hit = pageSigningKeyCache.get(secret);
+  if (hit) return hit;
+  const promise = crypto.subtle
+    .importKey(
+      "raw",
+      encoder.encode(`stella.drive-page.v1:${secret}`),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign", "verify"],
+    )
+    .catch((error) => {
+      pageSigningKeyCache.delete(secret);
+      throw error;
+    });
+  if (pageSigningKeyCache.size >= MAX_PAGE_KEY_CACHE) {
+    const oldest = pageSigningKeyCache.keys().next().value;
+    if (oldest !== undefined) pageSigningKeyCache.delete(oldest);
+  }
+  pageSigningKeyCache.set(secret, promise);
+  return promise;
+};
 
 const mintPageUrl = async (env: PagePreviewEnv, r2Key: string): Promise<string> => {
   const payload = base64Url(

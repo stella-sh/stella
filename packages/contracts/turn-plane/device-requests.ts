@@ -13,6 +13,7 @@ export const DEVICE_REQUEST_METHODS = [
   "claude.login.finish",
   "claude.login.cancel",
   "savedValues.release",
+  "schedules.check",
 ] as const;
 
 export type DeviceRequestMethod = (typeof DEVICE_REQUEST_METHODS)[number];
@@ -34,6 +35,13 @@ export const DEVICE_REQUEST_LIMITS = {
   concurrentPerDevice: 4,
 } as const;
 
+/** A watch's check carries its script, its state and the event it runs on, so it may be larger than other requests. */
+export const deviceRequestParamsMaxBytes = (method: DeviceRequestMethod): number =>
+  method === "schedules.check" ? 512 * 1024 : DEVICE_REQUEST_LIMITS.paramsBytes;
+
+/** On a relay's refusal that never reached the computer: whatever was asked did not start there. */
+export const DEVICE_REQUEST_NOT_SENT_HEADER = "x-stella-request-not-sent";
+
 export const deviceRequestStartTimeoutMs = (
   method: DeviceRequestMethod,
 ): number =>
@@ -42,6 +50,8 @@ export const deviceRequestStartTimeoutMs = (
   method === "mcp.listTools" ||
   method === "claude.login.finish"
     ? 120_000
+    : method === "schedules.check"
+      ? 60_000
     : method === "claude.login.start"
       ? 60_000
     : method === "officePreview.render"

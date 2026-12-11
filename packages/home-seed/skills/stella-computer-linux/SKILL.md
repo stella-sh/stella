@@ -93,6 +93,6 @@ Coordinate actions in an animated window can pass `stale_check: "window"` (same 
 
 ## Protected apps
 
-Stella's own windows and password/security apps (keyrings, password managers, polkit prompts) are always refused. To look at Stella's UI, use the verify-stella skill's isolated instance.
+Stella's own windows and password/security apps (keyrings, password managers, polkit prompts) are always refused. To look at a change you are making to Stella's UI, open the draft's live preview (the modify-stella skill).
 
 Do not drive apps with `wtype`, `ydotool`, `hyprctl dispatch sendshortcut`, `grim` or your own scripts: they take over the user's screen or keyboard. Use `Bash` only to launch apps (as above) or to diagnose the runtime itself.

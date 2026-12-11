@@ -4,8 +4,7 @@ import { selectLatestAgentAssistantMessage } from "@/features/chat/lib/agent-ass
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
 import { useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../kit";
-import { useTextBase } from "../../kit/compat";
-import { derive, fontSize, look, mixOklch, useTokens, type Tokens } from "../../theme";
+import { APP_TRACKING, derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
 import { TextShimmer } from "../../chat/TextShimmer";
 import { STATUS_GLYPHS } from "./status-glyphs";
 
@@ -43,10 +42,10 @@ export type ActivityScale = {
   /** Space above a section label after the first, and under it. */
   sectionMt: number;
   sectionMb: number;
-  /** The board's own padding inside the menu. */
+  /** The list's own padding inside the menu. */
   pad: { top: number; x: number; bottom: number };
-  /** A row's dismiss control shows under the pointer (its slot is always kept); on a touch screen it always shows. */
-  hoverControls: boolean;
+  /** Letter-spacing of row and step text: the app's under the shell, none in a popover menu. */
+  tracking: number;
 };
 
 export const ACTIVITY_SCALE = {
@@ -62,7 +61,7 @@ export const ACTIVITY_SCALE = {
     rowPy: 6,
     rowPx: 6,
     rowGap: 10,
-    radius: 8,
+    radius: radius.md,
     chevron: 24,
     chevronIcon: 13,
     stepIcon: 12,
@@ -72,7 +71,7 @@ export const ACTIVITY_SCALE = {
     sectionMt: 12,
     sectionMb: 3,
     pad: { top: 12, x: 14, bottom: 14 },
-    hoverControls: true,
+    tracking: APP_TRACKING,
   },
   // 20% wider and 10% taller than `compact`, each size a step up.
   desktop: {
@@ -87,7 +86,7 @@ export const ACTIVITY_SCALE = {
     rowPy: 7,
     rowPx: 7,
     rowGap: 11,
-    radius: 9,
+    radius: radius.md,
     chevron: 28,
     chevronIcon: 14,
     stepIcon: 13,
@@ -97,7 +96,7 @@ export const ACTIVITY_SCALE = {
     sectionMt: 14,
     sectionMb: 4,
     pad: { top: 12, x: 14, bottom: 14 },
-    hoverControls: true,
+    tracking: 0,
   },
   // The phone's menu (mobile-rune StatusPill), still a floating glass menu: the screen's width less
   // 8 pt a side, 10% taller than before at most, with the React Native activity sheet's row and text
@@ -115,7 +114,7 @@ export const ACTIVITY_SCALE = {
     rowPy: 8,
     rowPx: 8,
     rowGap: 11,
-    radius: 10,
+    radius: radius.lg,
     chevron: 30,
     chevronIcon: 13,
     stepIcon: 12,
@@ -125,7 +124,7 @@ export const ACTIVITY_SCALE = {
     sectionMt: 12,
     sectionMb: 1,
     pad: { top: 12, x: 10, bottom: 12 },
-    hoverControls: false,
+    tracking: 0,
   },
 } as const satisfies Record<string, ActivityScale>;
 
@@ -147,8 +146,7 @@ export const activityMenuSize = (scale: ActivityScale, windowW: number, windowH:
 /** The activity rows' text looks at the scale in effect: `row` and `step` take the letter-spacing the menu inherits (`.app`'s under the shell, `body`'s in a portal), `meta` and `label` their own. */
 export function useActivityText() {
   const s = useActivityScale();
-  const scope = useTextBase();
-  const tracking = scope.size * scope.em;
+  const tracking = s.tracking;
   return useMemo(
     () => ({
       row: { ...look(s.title, 400, { lh: 1.35 }), tracking },
@@ -178,12 +176,12 @@ const LIFECYCLE_ICON: Record<TaskLifecycleStatus, IconData> = {
 };
 
 /** desktop-ui's `AgentLifecycleStatusIcon`. */
-export function AgentLifecycleStatusIcon({ status, size, strokeWidth, color, opacity }: { status: TaskLifecycleStatus; size: number; strokeWidth?: number; color: string; opacity?: number }) {
+export const AgentLifecycleStatusIcon = memo(function AgentLifecycleStatusIcon({ status, size, strokeWidth, color, opacity }: { status: TaskLifecycleStatus; size: number; strokeWidth?: number; color: string; opacity?: number }) {
   return <Icon icon={LIFECYCLE_ICON[status]} size={size} strokeWidth={strokeWidth} color={color} opacity={opacity} spin={status === "running" ? 1.4 : undefined} />;
-}
+});
 
 /** `.chat-workspace-strip__task-icon` in its row: paused, waiting, or the task's lifecycle. */
-export function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
+export const TaskStatusIcon = memo(function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["status"]; waiting?: boolean; paused?: boolean }) {
   const t = useTokens();
   const s = useActivityScale();
   const box = (child: React.ReactNode) => (
@@ -191,14 +189,14 @@ export function TaskStatusIcon({ status, waiting, paused }: { status: TaskItem["
       {child}
     </box>
   );
-  if (paused) return box(<Icon icon={STATUS_GLYPHS.paused} size={s.icon} color={t.c.textWeak} />);
+  if (paused) return box(<Icon icon={STATUS_GLYPHS.paused} size={s.icon} color={t.c.textMuted} />);
   if (waiting) return box(<Icon icon={STATUS_GLYPHS.waiting} size={s.icon} color={t.c.textBase} />);
   const color = status === "running" ? t.c.textStrong : status === "completed" ? t.c.textWeak : status === "error" ? t.c.destructive : t.c.textWeak;
   return box(<AgentLifecycleStatusIcon status={status} size={s.icon} color={color} opacity={status === "canceled" ? 0.5 : status === "completed" ? 0.8 : undefined} />);
-}
+});
 
 /** desktop-ui's `ActivityTaskShimmer`: a top-level task still working shimmers its label. */
-export function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: TaskItem; text: string; isTopLevel: boolean; color: string }) {
+export const ActivityTaskLabel = memo(function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: TaskItem; text: string; isTopLevel: boolean; color: string }) {
   const rowText = useActivityText().row;
   // The shimmer is as wide as its parent at most: a box of its own in the row keeps it from running past the menu's edge.
   if (isTopLevel && isActivityTaskWorking(task))
@@ -212,7 +210,7 @@ export function ActivityTaskLabel({ task, text, isTopLevel, color }: { task: Tas
       {text}
     </text>
   );
-}
+});
 
 const ELAPSED_STILL_GOING_MS = 2 * 60 * 60 * 1000;
 
@@ -265,7 +263,7 @@ const compactTaskTooltip = (task: TaskItem) => {
   return `${label} · ${compactTaskState(task)}${clipped ? ` — ${clipped}` : ""}`;
 };
 
-const PULSE = { kind: "opacity", period: 1.8, low: 0.55, high: 1 } as const;
+const PULSE = { kind: "opacity", essential: true, period: 1.8, low: 0.55, high: 1 } as const;
 
 /** desktop-ui's `CompactChildState`: the helpers as cells (or a bar when many), then their tally. */
 export const CompactChildState = memo(function CompactChildState({
@@ -299,7 +297,7 @@ export const CompactChildState = memo(function CompactChildState({
     <>
       {summary.usesProgressBar ? (
         <row align="center" gap={8} minW={0} maxW={168} ml={inset} pt={2} opacity={dim ? 0.6 : 1} motion={{ dur: 0.4 }} inert>
-          <row grow={1} minW={0} gap={1} h={3} radius={999} clip={999} fill={l.bar}>
+          <row grow={1} minW={0} gap={1} h={3} radius={radius.full} clip={radius.full} fill={l.bar}>
             {segment(summary.completedCount, l.cellDone)}
             {segment(summary.runningCount, t.c.foreground, true)}
             {segment(summary.errorCount, t.c.destructive)}
@@ -316,7 +314,7 @@ export const CompactChildState = memo(function CompactChildState({
               key={task.id}
               w={4}
               h={4}
-              radius={2}
+              radius={radius.full}
               shrink={false}
               title={compactTaskTooltip(task)}
               fill={task.status === "completed" ? l.cellDone : task.status === "running" ? t.c.foreground : task.status === "error" ? t.c.destructive : task.status === "canceled" ? l.cellStopped : l.cell}
@@ -335,7 +333,7 @@ export const CompactChildState = memo(function CompactChildState({
 });
 
 /** desktop-ui's `AgentAssistantUpdates`: the newest progress line a running agent reported. */
-export function AgentAssistantUpdates({ messages, max }: { messages: readonly string[]; max?: number }) {
+export const AgentAssistantUpdates = memo(function AgentAssistantUpdates({ messages, max }: { messages: readonly string[]; max?: number }) {
   const t = useT();
   const tk = useTokens();
   const metaText = useActivityText().meta;
@@ -360,4 +358,4 @@ export function AgentAssistantUpdates({ messages, max }: { messages: readonly st
       ))}
     </col>
   );
-}
+});

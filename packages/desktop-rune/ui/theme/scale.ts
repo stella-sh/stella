@@ -25,7 +25,11 @@ export const font = {
   emphasisWeight: 600,
 } as const;
 
-export const layer = { dialog: 50, lightbox: 60, toast: 1000, selectionChip: 1300, preview: 9000, popover: 9999, menu: 10000 } as const;
+/** `.app`'s letter-spacing as a length (Manrope 15 at -0.01em): text of any size in the app keeps it unchanged. */
+export const APP_TRACKING = fontSize.lg * font.sansTrackingEm;
+
+/** Stacking order of fixed overlays. Dialogs are modal, so they cover popovers and menus (a confirm opened from a popover dims it); the window chrome (top bar, window controls) stays usable above a dialog's scrim; toasts stay above all of those; a context menu drawn for a text field or a page (Linux) goes above everything, as a system menu does. */
+export const layer = { selectionChip: 1300, preview: 9000, popover: 9999, menu: 10000, dialog: 10100, lightbox: 10200, chrome: 10250, toast: 10300, contextMenu: 10400 } as const;
 
 export type TextLook = { size: number; weight: number; lineHeight: number; tracking: number; family?: string };
 

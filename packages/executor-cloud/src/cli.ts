@@ -3,90 +3,59 @@ import {
   parseCloudTurnAttemptDirectory,
 } from "@stella/contracts/cloud-turn-attempt";
 import "@stella/node-shared/shared/http-proxy.js";
-import { forkAbortTimer } from "@stella/runtime/kernel/tools/effect-runtime.js";
-import { Effect } from "effect";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
-import { runAgentTurn } from "./agent-turn.js";
-import {
-  attachedToolClientPaths,
-  runAttachedToolClient,
-} from "./attached-tool-client.js";
-import {
-  parseAttachedToolHostInput,
-  runAttachedToolHost,
-  writeAttachedToolDaemonIdentity,
-} from "./attached-tool-host.js";
-import { attachedToolPathsForDirectory } from "./attached-tool-protocol.js";
-import {
-  CLAUDE_CLI_LOCK_HELD_FLAG,
-  CLAUDE_CLI_REFRESH_FLAG,
-  refreshCloudClaudeCli,
-  warmCloudClaudeCli,
-} from "./claude-cli.js";
 import { markTurnStep, turnTimings } from "./turn-timing.js";
+import type { AgentTurnInput, AgentTurnResult } from "./turn-state-helpers.js";
 
-if (process.argv.includes(CLAUDE_CLI_REFRESH_FLAG)) {
+if (process.argv.includes("--attached-tool-client")) {
+  const { attachedToolClientPaths, runAttachedToolClientAsync } = await import(
+    "./attached-tool-client-core.js"
+  );
+  await runAttachedToolClientAsync(attachedToolClientPaths(process.argv));
+  process.exit(0);
+}
+
+if (process.argv.includes("--claude-cli-refresh")) {
+  const { CLAUDE_CLI_LOCK_HELD_FLAG, refreshCloudClaudeCli } = await import(
+    "./claude-cli.js"
+  );
   await refreshCloudClaudeCli({
     lockHeld: process.argv.includes(CLAUDE_CLI_LOCK_HELD_FLAG),
   }).catch(() => undefined);
   process.exit(0);
 }
 
-markTurnStep("modulesLoaded");
-
 if (process.argv.includes("--warm")) {
+  const { warmCloudClaudeCli } = await import("./claude-cli.js");
   await warmCloudClaudeCli();
   process.exit(0);
 }
 
-if (process.argv.includes("--attached-tool-host")) {
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
-    process.on(signal, () => {
-      console.error(`attached tool host received ${signal}`);
-      process.exit(1);
-    });
-  }
-  process.on("uncaughtException", (error) => {
-    console.error(
-      `attached tool host crashed: ${String(error?.stack ?? error)}`,
-    );
-    process.exit(1);
-  });
-  process.on("unhandledRejection", (error) => {
-    console.error(
-      `attached tool host rejected: ${String((error as { stack?: string })?.stack ?? error)}`,
-    );
-    process.exit(1);
-  });
-  const directoryFlag = process.argv.indexOf("--dir");
-  const directory =
-    directoryFlag >= 0 ? process.argv[directoryFlag + 1] : undefined;
-  if (!directory) throw new Error("Attached tool host requires --dir.");
-  const paths = attachedToolPathsForDirectory(directory);
-  await writeAttachedToolDaemonIdentity(paths);
-  const raw = await readFile(paths.hostInput, "utf8");
-  await rm(paths.hostInput, { force: true });
-  let report: unknown;
-  try {
-    report = await Effect.runPromise(
-      runAttachedToolHost(
-        parseAttachedToolHostInput(JSON.parse(raw) as unknown),
-        paths,
-      ),
-    );
-  } catch (error) {
-    console.error(
-      `attached tool host failed: ${String((error as { stack?: string })?.stack ?? error)}`,
-    );
-    process.exit(1);
-  }
-  process.stdout.write(`${JSON.stringify(report)}\n`);
+if (process.argv.includes("--warm-spare")) {
+  const { runWarmSpareCli } = await import("./prewarm-claude-keeper.js");
+  await runWarmSpareCli(process.argv);
   process.exit(0);
 }
-if (process.argv.includes("--attached-tool-client")) {
-  await Effect.runPromise(
-    runAttachedToolClient(attachedToolClientPaths(process.argv)),
-  );
+
+if (process.argv.includes("--attached-tool-host")) {
+  const { runAttachedToolHostCli } = await import("./cli-attached-tool-host.js");
+  await runAttachedToolHostCli(process.argv);
+  process.exit(0);
+}
+
+// `--code-keeper-control stop|status <threadId>`: the container's owner stops a stopped thread's background work, or
+// asks what it still runs. Prints one JSON line.
+const keeperControl = process.argv.indexOf("--code-keeper-control");
+if (keeperControl >= 0) {
+  const [action, threadId] = process.argv.slice(keeperControl + 1);
+  if (!threadId || (action !== "stop" && action !== "status")) {
+    console.error("usage: --code-keeper-control stop|status <threadId>");
+    process.exit(2);
+  }
+  const { codeKeeperBackground, stopCodeKeeperWork } = await import("./code-keeper-client.js");
+  const answer =
+    action === "stop" ? await stopCodeKeeperWork(threadId) : { background: await codeKeeperBackground(threadId) };
+  process.stdout.write(`${JSON.stringify(answer)}\n`);
   process.exit(0);
 }
 
@@ -102,7 +71,28 @@ if (!attempt) {
     `Agent turn requires ${CLOUD_TURN_ATTEMPT_DIRECTORY_FLAG} <attempt directory>.`,
   );
 }
-const result = await Effect.runPromise(runAgentTurn(attempt));
+
+// Read the turn input before loading the heavy runtime so orchestrator turns
+// skip the agent-only workspace/drive/tool-host module graph.
+const rawInput = await readFile(attempt.input, "utf8");
+await rm(attempt.input, { force: true });
+markTurnStep("inputRead");
+const parsedInput = JSON.parse(rawInput) as AgentTurnInput;
+
+let result: AgentTurnResult;
+if (parsedInput.role === "orchestrator") {
+  const { runOrchestratorCliTurn } = await import("./cli-orchestrator-entry.js");
+  markTurnStep("modulesLoaded");
+  result = await runOrchestratorCliTurn(attempt, parsedInput);
+} else {
+  const [Effect, { runAgentTurn }] = await Promise.all([
+    import("effect/Effect"),
+    import("./agent-turn.js"),
+  ]);
+  markTurnStep("modulesLoaded");
+  result = await Effect.runPromise(runAgentTurn(attempt, parsedInput));
+}
+
 markTurnStep("turnFinished");
 const serialized = JSON.stringify({ ...result, timings: turnTimings() });
 await writeFile(attempt.resultStaging, `${serialized}\n`, {
@@ -110,8 +100,11 @@ await writeFile(attempt.resultStaging, `${serialized}\n`, {
   mode: 0o600,
 });
 await rename(attempt.resultStaging, attempt.result);
-const cancelForcedExit = forkAbortTimer(1_000, () => process.exit(0));
-process.stdout.write(`${serialized}\n`, () => {
-  cancelForcedExit();
-  process.exit(0);
+const Effect = await import("effect/Effect");
+const stdoutFlushed = Effect.callback<void>((resume) => {
+  process.stdout.write(`${serialized}\n`, () => resume(Effect.void));
 });
+await Effect.runPromise(
+  Effect.raceFirst(stdoutFlushed, Effect.sleep(1_000)),
+);
+process.exit(0);

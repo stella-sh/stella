@@ -1,7 +1,8 @@
-import { ChevronDown, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Press, T, tx } from "../kit/compat";
+import { DropdownMenu, Icon, Icons, MenuItem, focusRingFor, withStroke } from "../kit";
+import { useTokens } from "../theme";
 import { useSettings } from "./settings.styles";
 import { AiryDotItem } from "./AiryControls";
-import { useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/shared/i18n";
 import {
   SETTINGS_TAB_GROUPS,
@@ -18,13 +19,12 @@ interface SettingsNavProps {
 
 const tabButtonProps = (tab: SettingsTab, isActive: boolean) => ({
   id: `settings-tab-${tab}`,
-  type: "button" as const,
   role: "tab",
   selected: isActive,
   tabIndex: isActive ? 0 : -1,
 });
 
-export function SettingsRailNav({
+export const SettingsRailNav = memo(function SettingsRailNav({
   tabs,
   activeTab,
   onSelect,
@@ -32,41 +32,46 @@ export function SettingsRailNav({
 }: SettingsNavProps) {
   const s = useSettings();
   const t = useT();
+  const focusRing = focusRingFor(useTokens());
+  const grouped = useMemo(() => {
+    const tabsByKey = new Map(tabs.map((tab) => [tab.key, tab]));
+    return SETTINGS_TAB_GROUPS.map((group) => ({
+      labelKey: group.labelKey,
+      tabs: group.tabs
+        .map((key) => tabsByKey.get(key))
+        .filter((tab): tab is SettingsTabDef => tab !== undefined),
+    })).filter((group) => group.tabs.length > 0);
+  }, [tabs]);
   return (
     <col {...s.settingsRailNav} role="tablist" label={label}>
-      {SETTINGS_TAB_GROUPS.map((group) => {
-        const groupTabs = group.tabs
-          .map((key) => tabs.find((tab) => tab.key === key))
-          .filter((tab): tab is SettingsTabDef => tab !== undefined);
-        if (groupTabs.length === 0) return null;
-        return (
-          <col {...s.settingsRailGroup} key={group.labelKey}>
-            <T w="full" {...s.settingsRailGroupLabel}>
-              {t(group.labelKey)}
-            </T>
-            {groupTabs.map(({ key, labelKey, Icon }) => {
-              const isActive = activeTab === key;
-              return (
-                <Press {...s.settingsRailItem} key={key} {...tabButtonProps(key, isActive)} label={t(labelKey)} hoverGroup onPress={() => onSelect(key)} {...(isActive ? s.settingsRailItemActive : null)}>
-                  <box {...s.settingsRailItemIcon} {...(isActive ? { opacity: 1, hoverOpacity: undefined } : null)}>
-                    <Icon size={16} strokeWidth={1.75} />
-                  </box>
-                  <T {...tx(s.settingsRailItem)} {...(isActive ? tx(s.settingsRailItemActive) : null)} {...s.settingsRailItemLabel}>{t(labelKey)}</T>
-                  {isActive ? <box {...s.settingsRailDot} /> : null}
-                </Press>
-              );
-            })}
-          </col>
-        );
-      })}
+      {grouped.map((group) => (
+        <col {...s.settingsRailGroup} key={group.labelKey}>
+          <text w="full" {...s.settingsRailGroupLabel}>
+            {t(group.labelKey)}
+          </text>
+          {group.tabs.map(({ key, labelKey, icon }) => {
+            const isActive = activeTab === key;
+            const color = isActive ? s.settingsRailItemActive.color : s.settingsRailItem.color;
+            return (
+              <row {...s.settingsRailItem} key={key} {...tabButtonProps(key, isActive)} focusable focusRing={focusRing} label={t(labelKey)} hoverGroup onPress={() => onSelect(key)} {...(isActive ? s.settingsRailItemActive : null)}>
+                <box {...s.settingsRailItemIcon} {...(isActive ? { opacity: 1, hoverOpacity: undefined } : null)}>
+                  <Icon icon={icon} size={16} strokeWidth={1.75} color={color} />
+                </box>
+                <text {...s.settingsRailItem} {...(isActive ? s.settingsRailItemActive : null)} {...s.settingsRailItemLabel} py={0} px={0} w={undefined} gap={undefined} radius={undefined} hoverColor={undefined}>{t(labelKey)}</text>
+                {isActive ? <box {...s.settingsRailDot} /> : null}
+              </row>
+            );
+          })}
+        </col>
+      ))}
     </col>
   );
-}
+});
 
 const BAR_GAP = 18;
 const MORE_KEY = "__more";
 
-export function SettingsBarNav({
+export const SettingsBarNav = memo(function SettingsBarNav({
   tabs,
   activeTab,
   onSelect,
@@ -74,6 +79,8 @@ export function SettingsBarNav({
 }: SettingsNavProps) {
   const s = useSettings();
   const t = useT();
+  const focusRing = focusRingFor(useTokens());
+  const [moreOpen, setMoreOpen] = useState(false);
   const [available, setAvailable] = useState(0);
   const widths = useRef(new Map<string, number>());
   const [measured, setMeasured] = useState(0);
@@ -115,35 +122,38 @@ export function SettingsBarNav({
           return <AiryDotItem bar key={key} id={`settings-tab-${key}`} role="tab" label={t(labelKey)} active={isActive} onPress={() => onSelect(key)} tabProps={tabButtonProps(key, isActive)} />;
         })}
         {overflow.length > 0 ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Press {...s.settingsBarItem} {...s.settingsBarMore} {...(overflowActive ? s.settingsBarItemActive : null)}>
-                {t("settings.nav.more")}
-                <ChevronDown size={14} strokeWidth={1.75} color={s.settingsBarItem.color} />
-              </Press>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" sideOffset={6}>
-              {overflow.map(({ key, labelKey, Icon }) => (
-                <DropdownMenuItem key={key} data-active={activeTab === key ? "true" : undefined} onSelect={() => onSelect(key)}>
-                  <Icon size={15} strokeWidth={1.75} />
-                  {t(labelKey)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
+          <DropdownMenu
+            id="settings-tab-more"
+            open={moreOpen}
+            onOpenChange={setMoreOpen}
+            align="end"
+            sideOffset={6}
+            trigger={({ id, open, toggle }) => (
+              <row id={id} role="button" focusable focusRing={focusRing} expanded={open} onPress={toggle} {...s.settingsBarItem} {...s.settingsBarMore} {...(overflowActive ? s.settingsBarItemActive : null)}>
+                <text {...s.settingsBarItem} {...(overflowActive ? s.settingsBarItemActive : null)} pt={0} pb={0}>{t("settings.nav.more")}</text>
+                <Icon icon={Icons.stella.ChevronDown} size={14} strokeWidth={1.75} color={(overflowActive ? s.settingsBarItemActive.color : s.settingsBarItem.color) as string} />
+              </row>
+            )}
+          >
+            {overflow.map(({ key, labelKey, icon }) => (
+              <MenuItem key={key} icon={withStroke(icon, 1.75)} strong={activeTab === key} onSelect={() => onSelect(key)}>
+                {t(labelKey)}
+              </MenuItem>
+            ))}
           </DropdownMenu>
         ) : null}
       </row>
       <row {...s.settingsBarMeasure} inert>
         {tabs.map(({ key, labelKey }) => (
-          <T {...s.settingsBarItem} key={key} onLayout={noteWidth(key)}>
+          <text {...s.settingsBarItem} key={key} onLayout={noteWidth(key)}>
             {t(labelKey)}
-          </T>
+          </text>
         ))}
         <row {...s.settingsBarItem} {...s.settingsBarMore} onLayout={noteWidth(MORE_KEY)}>
-          {t("settings.nav.more")}
-          <ChevronDown size={14} strokeWidth={1.75} color={s.settingsBarItem.color} />
+          <text {...s.settingsBarItem} pt={0} pb={0}>{t("settings.nav.more")}</text>
+          <Icon icon={Icons.stella.ChevronDown} size={14} strokeWidth={1.75} color={s.settingsBarItem.color as string} />
         </row>
       </row>
     </col>
   );
-}
+});

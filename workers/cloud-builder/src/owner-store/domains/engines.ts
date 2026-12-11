@@ -509,6 +509,7 @@ type Selection = {
   selection: CloudExecutionSelection;
   execution: LegacyCloudExecutionSelection;
   selectedAt: number | null;
+  selectionUnreadable?: true;
 };
 
 const parseStored = (raw: string | null): CloudExecutionSelection | null => {
@@ -525,14 +526,15 @@ const readSelection = (db: OwnerDbReader): Selection => {
     "SELECT execution, legacy_execution, updated_at FROM engine_settings WHERE id = 1",
   );
   if (!row) return { selection: DEFAULT_EXECUTION, execution: DEFAULT_EXECUTION, selectedAt: null };
-  const selection = parseStored(row.execution) ?? DEFAULT_EXECUTION;
+  const stored = parseStored(row.execution);
+  const selection = stored ?? DEFAULT_EXECUTION;
   const legacy = parseStored(row.legacy_execution);
   const execution = isLegacyCloudExecution(selection)
     ? selection
     : legacy && isLegacyCloudExecution(legacy)
       ? legacy
       : DEFAULT_EXECUTION;
-  return { selection, execution, selectedAt: row.updated_at };
+  return { selection, execution, selectedAt: row.updated_at, ...(stored ? {} : { selectionUnreadable: true as const }) };
 };
 
 const ACCOUNT_COLUMNS =
@@ -560,10 +562,31 @@ const activeAccountOf = (
   return servable.find((row) => row.account_id === settings?.active_account_id) ?? servable[0];
 };
 
+const ACCOUNT_META_COLUMNS =
+  "account_id, provider, '' AS payload, label, identity, email, plan, status, name, plan_usage, created_at, updated_at";
+
+const accountMetasOf = (db: OwnerDbReader, provider: EngineProvider): AccountRow[] =>
+  db.all<AccountRow>(
+    `SELECT ${ACCOUNT_META_COLUMNS} FROM engine_accounts WHERE provider = ? ORDER BY created_at, rowid`,
+    provider,
+  );
+
 const readConnections = (db: OwnerDbReader): EngineConnection[] => {
   const claudeActive = claudeActiveByPlace(db);
+  const allPlaces = db.all<PlaceRow>(
+    `SELECT ${PLACE_COLUMNS} FROM engine_claude_places ORDER BY account_id, place`,
+  );
+  const placesByAccount = new Map<string, PlaceRow[]>();
+  for (const row of allPlaces) {
+    let list = placesByAccount.get(row.account_id);
+    if (!list) {
+      list = [];
+      placesByAccount.set(row.account_id, list);
+    }
+    list.push(row);
+  }
   return ENGINE_PROVIDERS.flatMap((provider) => {
-    const accounts = accountsOf(db, provider);
+    const accounts = accountMetasOf(db, provider);
     const activeId =
       provider === "anthropic"
         ? claudeActive.get(CLOUD_PLACE)
@@ -583,7 +606,7 @@ const readConnections = (db: OwnerDbReader): EngineConnection[] => {
             planUsage: row.plan_usage !== 0,
             ...(row.identity ? { clientId: row.identity } : {}),
           }
-        : { places: placesOf(db, row.account_id, claudeActive) }),
+        : { places: formatPlaces(placesByAccount.get(row.account_id) ?? [], row.account_id, claudeActive) }),
       active: row.account_id === activeId,
       updatedAt: row.updated_at,
     }));
@@ -698,13 +721,6 @@ const writeSelection = (ctx: OwnerContext, execution: CloudExecutionSelection): 
       JSON.stringify(execution),
       ctx.now,
     );
-  }
-};
-
-export const resetExecutionForProvider = (ctx: OwnerContext, provider: string): void => {
-  const { selection } = readSelection(ctx.db);
-  if (selection.engine === "provider" && selection.provider === provider) {
-    writeSelection(ctx, DEFAULT_EXECUTION);
   }
 };
 
@@ -1000,33 +1016,28 @@ const readClaudeOverview = (db: OwnerDbReader): ClaudeOverview => {
   return { chosenAccountId: chosen, places };
 };
 
-const placesOf = (
-  db: OwnerDbReader,
+const formatPlaces = (
+  rows: readonly PlaceRow[],
   accountId: string,
   active: ReadonlyMap<string, string>,
 ): ClaudeLoginPlace[] =>
-  db
-    .all<PlaceRow>(
-      `SELECT ${PLACE_COLUMNS} FROM engine_claude_places WHERE account_id = ? ORDER BY place`,
-      accountId,
-    )
-    .map((row): ClaudeLoginPlace =>
-      row.place === CLOUD_PLACE
-        ? {
-            kind: "cloud",
-            active: active.get(row.place) === accountId,
-            ...loginEndOf(row),
-            updatedAt: row.updated_at,
-          }
-        : {
-            kind: "device",
-            deviceId: row.place.slice("device:".length),
-            ...(row.device_name ? { deviceName: row.device_name } : {}),
-            ...(row.is_default ? { isDefault: true } : {}),
-            active: active.get(row.place) === accountId,
-            updatedAt: row.updated_at,
-          },
-    );
+  rows.map((row): ClaudeLoginPlace =>
+    row.place === CLOUD_PLACE
+      ? {
+          kind: "cloud",
+          active: active.get(row.place) === accountId,
+          ...loginEndOf(row),
+          updatedAt: row.updated_at,
+        }
+      : {
+          kind: "device",
+          deviceId: row.place.slice("device:".length),
+          ...(row.device_name ? { deviceName: row.device_name } : {}),
+          ...(row.is_default ? { isDefault: true } : {}),
+          active: active.get(row.place) === accountId,
+          updatedAt: row.updated_at,
+        },
+  );
 
 const reportClaudeLogins = (
   ctx: OwnerContext,
@@ -1592,9 +1603,6 @@ const disconnect = async (
       writeActiveAccount(ctx, args.provider, servable[0]?.account_id ?? null);
     }
   }
-  if (servable.length === 0 && readSelection(ctx.db).selection.engine === args.provider) {
-    writeSelection(ctx, DEFAULT_EXECUTION);
-  }
   return args.provider === "chatgpt" ? { revoked } : null;
 };
 
@@ -1733,10 +1741,7 @@ export const selectCloudModel = (ctx: OwnerContext, pick: string): CloudExecutio
   return execution;
 };
 
-const setExecution = (
-  ctx: OwnerContext,
-  args: EngineCalls["engines.setExecution"]["args"],
-): null => {
+const limitModelChanges = (ctx: OwnerContext): void =>
   enforceOwnerRateLimit(
     ctx.db,
     ctx.now,
@@ -1744,8 +1749,25 @@ const setExecution = (
     { count: 60, windowMs: 60_000 },
     "Too many model changes. Please wait a moment.",
   );
+
+const setExecution = (
+  ctx: OwnerContext,
+  args: EngineCalls["engines.setExecution"]["args"],
+): null => {
+  limitModelChanges(ctx);
   writeSelection(ctx, args.execution);
   return null;
+};
+
+const setExecutionIfUnpicked = (
+  ctx: OwnerContext,
+  args: EngineCalls["engines.setExecutionIfUnpicked"]["args"],
+): EngineCalls["engines.setExecutionIfUnpicked"]["result"] => {
+  limitModelChanges(ctx);
+  const picked = ctx.db.one("SELECT 1 AS present FROM engine_settings WHERE id = 1") !== null;
+  if (!picked) writeSelection(ctx, args.execution);
+  const { selection, selectedAt, selectionUnreadable } = readSelection(ctx.db);
+  return { applied: !picked, selection: selectionUnreadable ? null : selection, selectedAt };
 };
 
 /**
@@ -1883,6 +1905,17 @@ export const enginesDomain = {
   views: {
     "engines.get": {
       parse: empty(),
+      tables: [
+        "engine_settings",
+        "engine_accounts",
+        "engine_provider_settings",
+        "engine_claude_places",
+        "engine_claude_choices",
+        "engine_claude_devices",
+        "engine_claude_logins",
+        "engine_chatgpt_registrations",
+        "engine_plan_picks",
+      ],
       read: (ctx) => readSettings(ctx.db),
     },
   },
@@ -2015,6 +2048,11 @@ export const enginesDomain = {
       scope: "owner",
       parse: object({ execution: parseExecution }),
       handler: setExecution,
+    },
+    "engines.setExecutionIfUnpicked": {
+      scope: "owner",
+      parse: object({ execution: parseExecution }),
+      handler: setExecutionIfUnpicked,
     },
     "engines.listModels": {
       scope: "owner",

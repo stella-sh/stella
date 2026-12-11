@@ -1,7 +1,9 @@
 import { AppState, Platform } from "react-native";
 import { useMemo, useSyncExternalStore } from "react";
 import { BackendRequestError } from "@stella/contracts/backend/client";
+import { numberedDrivePath, uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 import { File, UploadTask, UploadType } from "expo-file-system";
+import { whenAiConsentGiven } from "./ai-consent";
 import { getBackendClient } from "./backend";
 import {
   driveAttachmentPath,
@@ -90,30 +92,25 @@ const uploadFromFile = async (
   }
   const sizeBytes = file.size ?? source.sizeBytes;
   const contentType = attachmentContentType(readHead(file), source.mimeType);
-  const client = getBackendClient();
-  const prepared = await client.call("drive.prepareUpload", {
-    path,
-    sizeBytes,
-    contentType,
-    sendWithoutSavingIfFull: true,
-  });
-  const task = new UploadTask(file, prepared.uploadUrl, {
-    httpMethod: "PUT",
-    uploadType: UploadType.BINARY_CONTENT,
-    headers: { "Content-Type": prepared.contentType },
-    sessionType: "background",
-    signal,
-  });
-  const result = await task.uploadAsync();
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(`Upload failed (${result.status}).`);
-  }
-  const finalized = await client.call("drive.finalizeUpload", {
-    path: prepared.path,
-    uploadId: prepared.uploadId,
-    contentType,
-    source: "mobile-chat",
-  });
+  // The attachment is a new file: a path taken meanwhile means the next name, never that file.
+  const finalized = await uploadDriveFile(
+    getBackendClient(),
+    { path, sizeBytes, contentType, finalizeContentType: contentType, sendWithoutSavingIfFull: true, source: "mobile-chat" },
+    async (prepared) => {
+      const task = new UploadTask(file, prepared.uploadUrl, {
+        httpMethod: "PUT",
+        uploadType: UploadType.BINARY_CONTENT,
+        headers: { "Content-Type": prepared.contentType },
+        sessionType: "background",
+        signal,
+      });
+      const result = await task.uploadAsync();
+      if (result.status < 200 || result.status >= 300) {
+        throw new Error(`Upload failed (${result.status}).`);
+      }
+    },
+    { nextPath: (attempt) => numberedDrivePath(path, attempt + 1) },
+  );
   return finalized.path;
 };
 
@@ -144,6 +141,8 @@ const run = (entry: Entry): Promise<string> => {
   if (entry.state.status === "ready") return Promise.resolve(entry.state.drivePath);
   if (entry.state.status !== "uploading") setState(entry, { status: "uploading" });
   const attempt = async (): Promise<string> => {
+    // A file added before AI data sharing is agreed to stays on the phone until it is.
+    await whenAiConsentGiven(entry.abort.signal);
     for (let tries = 1; ; tries += 1) {
       try {
         const drivePath = await uploadOnce(entry);

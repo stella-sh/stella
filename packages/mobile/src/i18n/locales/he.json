@@ -31,6 +31,11 @@
         "reasoningEffortLabel": "עומק חשיבה",
         "triggerLabel": "מודל: {model}",
         "updateFailedTitle": "לא ניתן היה לעדכן את הגדרות המודל"
+      },
+      "emotes": {
+        "report": "דיווח על אימוט",
+        "reportFailed": "לא ניתן לדווח על האימוט.",
+        "reported": "{name} דווח"
       }
     }
   },
@@ -55,21 +60,35 @@
     },
     "v3": {
       "usage": {
+        "title": "שימוש",
         "oneTimeNote": "חד-פעמי, לא מתאפס",
+        "rolling": "מגבלת {hours} שעות",
+        "weekly": "מגבלה שבועית",
         "resets": "מתאפס {date}",
+        "startsNext": "מתחיל בשימוש הבא שלך",
         "credit": "קרדיט נוסף",
         "outTitle": "השימוש שלך נגמר לעת עתה",
-        "outBody": "התקציב שלך מתאפס {date}. הוסף קרדיט או שדרג כדי להמשיך עכשיו.",
+        "outBody": "היא מתאפסת {date}. הוסף קרדיט או שדרג כדי להמשיך עכשיו.",
         "outBodyNoDate": "הוסף קרדיט או שדרג כדי להמשיך עכשיו.",
         "freeOutTitle": "ניצלת את השימוש החינמי שלך",
         "freeOutBody": "בחר תוכנית או הוסף קרדיט כדי להמשיך.",
         "creditTitle": "פועל על קרדיט נוסף",
         "creditBody": "מגבלת התוכנית שלך מוצתה עד {date}. הקרדיט מכסה את מה ש-Stella עושה עד אז.",
         "upgradeTo": "שדרוג ל-{plan}",
-        "percentUsed": "{percent} בשימוש"
+        "percentUsed": "{percent} בשימוש",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "השתמשת ב-{percent} ממגבלת {hours} השעות, לכן צ'אטים חדשים משתמשים במודל הקל יותר עד {date}.",
+          "weekly": "השתמשת ב-{percent} מהמגבלה השבועית, לכן צ'אטים חדשים משתמשים במודל הקל יותר עד {date}.",
+          "monthly": "השתמשת ב-{percent} מההקצבה של החודש, לכן צ'אטים חדשים משתמשים במודל הקל יותר עד {date}."
+        },
+        "outLimit": {
+          "rolling": "השתמשת בכל מגבלת {hours} השעות",
+          "weekly": "השתמשת בכל המגבלה השבועית",
+          "monthly": "השתמשת בכל ההקצבה של החודש"
+        }
       },
       "plan": {
-        "lede": "אותה Stella בכל תוכנית. תוכניות גדולות יותר נותנות יותר שימוש.",
         "heading": "בחרו תוכנית",
         "recommended": "מומלץ",
         "currentPlan": "התוכנית הנוכחית",
@@ -79,9 +98,16 @@
         "noCard": "לא נדרש כרטיס"
       },
       "includes": {
-        "media": "תמונות, וידאו, מוזיקה ותלת-ממד",
         "voice": "הכתבה והקראה",
-        "byok": "השתמשו במודלים ובמפתחות שלכם"
+        "byok": "השתמשו במודלים ובמפתחות שלכם",
+        "models": "המודלים של Stella כלולים",
+        "liveVoice": "שיחה קולית חיה כלולה",
+        "mediaIncluded": "תמונות, וידאו, מוזיקה ו-3D כלולים",
+        "cloud": "ענן כלול, כך שמשימות ממשיכות לרוץ גם כשהמחשב כבוי",
+        "proUsage": "פי 2.5 מהשימוש ב-Plus",
+        "maxUsage": "פי 5 מהשימוש ב-Plus",
+        "manyTasks": "הרצת משימות רבות במקביל",
+        "pooled": "תקציב אחד לכול, בכל שילוב. ב-Pro התקציב כולו גדול פי 2.5 משל Plus, וב-Max פי 5."
       },
       "mobile": {
         "usageRow": "החודש",
@@ -110,6 +136,10 @@
       "sheetTitle": "הוספה לצ׳אט",
       "tooManyBody": "אפשר לצרף עד {count} קבצים בכל פעם.",
       "tooManyTitle": "יותר מדי קבצים"
+    },
+    "heldSend": {
+      "title": "התחברו כדי להמשיך בחינם",
+      "description": "לא צריך מינוי ל-AI. ההודעה תישלח מיד כשתתחברו."
     },
     "turnHold": {
       "signIn": "ממתין שתתחבר ל-{provider} ב-{computer}",
@@ -671,6 +701,11 @@
       "connectButton": "התחברות",
       "connectOwn": "חיבור שרת משלך",
       "connectOwnHint": "מריצים את Stella בחשבון Cloudflare שלכם? צמדו אליו את הטלפון הזה.",
+      "entry": "אירוח עצמי",
+      "pairTitle": "צימוד למחשב (P2P)",
+      "pairBody": "התחברו ישירות ל-Stella במחשב שלכם דרך הרשת או קישור ישיר. בלי חשבון ענן.",
+      "serverTitle": "שרת באירוח עצמי",
+      "serverBody": "התחברו לשרת Stella שלכם עם קוד הצימוד או הקישור שלו.",
       "connecting": "מתחברים…",
       "errorAttempts": "יותר מדי ניסיונות עם הקוד הזה. צרו קוד חדש בשרת.",
       "errorExpired": "תוקף קוד הצימוד פג או שכבר נעשה בו שימוש. צרו קוד חדש בשרת.",
@@ -780,31 +815,6 @@
       "useBackgroundColorLabel": "שימוש בצבע הרקע {name}",
       "useBackgroundLabel": "שימוש ברקע {name}",
       "useThemeLabel": "שימוש בערכת הנושא {name}",
-      "userAsk": {
-        "ceiling": "עד כמה זה יכול להגיע",
-        "ceilingSub": "הרמה הגבוהה ביותר שמותרת לשאלה.",
-        "level": {
-          "alert": "אזעקה",
-          "breakthrough": "פריצה",
-          "chat": "צ'אט",
-          "notify": "התראה"
-        },
-        "quietCeiling": "מגבלה בשעות שקטות",
-        "quietEnd": "מסתיים",
-        "quietHours": "שעות שקטות",
-        "quietHoursSub": "מ־{start} עד {end}",
-        "quietStart": "מתחיל",
-        "rateLimit": "הפרעות",
-        "rateLimitSub": "לכל היותר כך הרבה שאלות בשעה.",
-        "rateLimitValue": "{count}/שעה",
-        "saveFailed": "השמירה נכשלה. נסה שוב.",
-        "section": "כשסטלה צריכה אותך",
-        "sound": "צליל",
-        "soundSub": "השמעת צליל כששאלה מגיעה.",
-        "stepDown": "הפחתת {label}",
-        "stepUp": "הגדלת {label}",
-        "unavailable": "ההגדרות האלה עוד לא זמינות."
-      },
       "voiceSection": "קול"
     },
     "sidebar": {
@@ -914,7 +924,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "נתוני שימוש ואמינות. אף פעם לא ההודעות או הקבצים שלך.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -981,12 +991,18 @@
       "description": "שימוש בזיכרונות שמורים בתשובות. כיבוי לא מוחק אותם.",
       "title": "זיכרון"
     },
+    "askNotifications": {
+      "title": "להודיע לי כש-Stella צריכה אותי"
+    },
     "reasoningEffort": {
       "high": "גבוה",
       "low": "נמוך",
       "max": "מקסימלי",
       "medium": "בינוני",
       "xhigh": "מוגבר"
+    },
+    "tabs": {
+      "ai": "מינויי AI"
     },
     "voiceAgent": {
       "description": "הצגת פקדי קול ושיחה. ההכתבה עובדת בכל מקרה.",
@@ -997,6 +1013,10 @@
     },
     "secureValues": {
       "added": "נוסף ב-{added}"
+    },
+    "emotes": {
+      "description": "Stella משתמשת באימוטים מונפשים במקום אמוג'י, בהודעות ובתגובות. אימוטים מ-7TV ומ-BetterTTV.",
+      "title": "אימוטים"
     }
   },
   "shell": {
@@ -1108,6 +1128,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "מעקבים של סוכנים",
     "waiting": "ממתין למחשב שלך",
     "edit": {
       "title": "עריכה"
@@ -1242,6 +1263,9 @@
         "showLess": "הצג פחות"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "העתק קישור"
   },
   "email": {
     "title": "דוא\"ל",
@@ -1448,7 +1472,9 @@
       "shortMismatchNew": "הקוד לא תואם. בדקו אותו ונסו שוב עם קוד חדש מהמחשב.",
       "shortMismatch": "הקוד לא תואם. בדקו אותו ונסו שוב.",
       "linkNotRunning": "קישור המכשירים לא פועל.",
-      "pairingUnfinished": "הצימוד לא הושלם."
+      "pairingUnfinished": "הצימוד לא הושלם.",
+      "saveFailed": "לא ניתן היה לשמור זאת במכשיר הזה. נסו שוב.",
+      "readFailed": "לא ניתן היה לקרוא את הצימודים של המכשיר הזה. נסו שוב."
     }
   }
 }

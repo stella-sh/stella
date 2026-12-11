@@ -100,10 +100,10 @@ export function Opening() {
           <span className={o.titleLine}>personal</span>
           <span className={o.titleLine}>assistant.</span>
         </h1>
-        <p className={o.sub}>The easy way to use ChatGPT, Claude or Gemini on your computer.</p>
+        <p className={o.sub}>The best way to use ChatGPT, Claude or Gemini. It works on your computer, in your browser and from your phone.</p>
         <div className={o.cta}>
           <DownloadButton />
-          <span className={o.free}>Free with the plan you already have.</span>
+          <span className={o.free}>Free with the plan you already pay for, or try Stella’s own model first.</span>
         </div>
       </div>
     </section>

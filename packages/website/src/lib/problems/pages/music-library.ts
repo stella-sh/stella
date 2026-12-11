@@ -382,7 +382,6 @@ export const MUSIC_LIBRARY_PAGES: ProblemPage[] = [
     related: [
       "music-library/sort-spotify-playlist-by-bpm",
       "music-library/fix-greyed-out-songs-on-spotify",
-      "pc-cleanup/find-duplicate-files",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
@@ -485,7 +484,6 @@ export const MUSIC_LIBRARY_PAGES: ProblemPage[] = [
     related: [
       "music-library/make-spotify-playlist-from-list-of-songs",
       "music-library/remove-duplicates-from-spotify-playlist",
-      "audio/change-key-of-song",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
@@ -593,7 +591,6 @@ export const MUSIC_LIBRARY_PAGES: ProblemPage[] = [
     related: [
       "music-library/add-your-own-music-to-apple-music",
       "music-library/export-apple-music-playlist",
-      "files-folders/compare-two-folders",
     ],
     platforms: ["mac", "windows"],
     lastChecked: "2026-11-24",

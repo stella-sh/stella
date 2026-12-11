@@ -1,9 +1,10 @@
 // Pop-up menus drawn in their window where the system has none (Linux): `menu.popup` and the web
 // views' own menus (host/services/drawn-menus.ts). The open one drops from its point or element.
 
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { DropdownMenu, MenuCheckboxItem, MenuItem, MenuLabel, MenuSeparator } from "../kit";
-import { UserTheme } from "../theme";
+import { topModalRaise } from "../kit/overlay-floor";
+import { layer, UserTheme } from "../theme";
 import { drawnMenus, type DrawnMenu } from "../../host/services/drawn-menus";
 import type { MenuItem as Item } from "../../host/bridge";
 
@@ -17,6 +18,9 @@ function PopupMenu({ menu }: { menu: DrawnMenu }) {
   const id = `drawn-menu-${menu.id}`;
   const pick = (picked: string | null) => drawnMenus.answer(menu.id, picked);
   const at = "anchor" in menu.at ? null : menu.at;
+  // Drawn beside the app, not inside what it was opened from (a field in a dialog, a page in a
+  // lightbox): it goes above everything on screen, as a system menu does.
+  const [base] = useState(() => Math.max(layer.contextMenu, topModalRaise() + 3));
   return (
     <DropdownMenu
       id={id}
@@ -25,8 +29,9 @@ function PopupMenu({ menu }: { menu: DrawnMenu }) {
       sideOffset={"anchor" in menu.at ? 4 : 0}
       minW={Math.max(180, menu.minWidth ?? 0)}
       maxH={480}
-      returnFocus={false}
+      returnFocus={menu.returnFocus ?? false}
       livePages={menu.page}
+      layer={base}
       trigger={(t) => at
         ? <box id={t.id} fixed absolute={{ left: at.x, top: at.y }} w={1} h={1} />
         : null}

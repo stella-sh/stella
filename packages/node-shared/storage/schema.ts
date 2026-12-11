@@ -1,6 +1,15 @@
 import type { SqliteDatabase } from "./shared.js";
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
+
+// Local Files reads the newest messages containing a Markdown link. Index just the sequence
+// numbers worth checking, not copies of the replies. Keep nonstandard JSON in the candidate set:
+// a legacy payload must not break index construction or change how the reader treats it.
+export const FILE_ENTRY_CANDIDATE = `type IN ('assistant_message', 'agent-completed')
+  AND payload IS NOT NULL
+  AND CASE WHEN json_valid(payload) THEN
+    instr(json_extract(payload, '$.text'), '](') > 0 OR instr(json_extract(payload, '$.result'), '](') > 0
+  ELSE 1 END`;
 
 export const CORE_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -298,6 +307,13 @@ const MIGRATIONS: Migration[] = [
     version: 12,
     apply: (db) => {
       db.exec("DROP INDEX IF EXISTS idx_entry_search_conv_created;");
+    },
+  },
+  {
+    version: 13,
+    apply: (db) => {
+      db.exec(`CREATE INDEX IF NOT EXISTS idx_entry_file_candidate_seq
+        ON entry(conversation_id, seq) WHERE ${FILE_ENTRY_CANDIDATE};`);
     },
   },
 ];

@@ -18,6 +18,7 @@ import {
   readResponseBodyBounded,
   validateDecodedImageFile,
 } from "./image-decode-validation.js";
+import { parseBase64DataUrl } from "../shared/image-payload.js";
 import { materializeMediaArtifact } from "./media-artifact-store.js";
 import type { ManagedImageTerminalResult } from "./managed-image-job.js";
 import { toolCallIdentity, type ToolContext, type ToolHandlerExtras, type ToolResult } from "./types.js";
@@ -159,9 +160,9 @@ const imageBytes = async (
   signal?: AbortSignal,
 ): Promise<Buffer> => {
   if (image.startsWith("data:")) {
-    const match = image.match(/^data:([^;,]+);base64,(.+)$/s);
-    if (!match) throw new Error("provider returned an invalid image data URI");
-    return decodeBase64ImageBounded(match[2]);
+    const parsed = parseBase64DataUrl(image);
+    if (!parsed) throw new Error("provider returned an invalid image data URI");
+    return decodeBase64ImageBounded(image.slice(parsed.base64Start));
   }
   if (!HTTP_URL_RE.test(image)) return decodeBase64ImageBounded(image);
   const response = await fetch(image, { signal, redirect: "follow" });
@@ -378,14 +379,16 @@ export const runLocalImageGeneration = async (
         for (const [key, value] of Object.entries(common))
           form.append(key, String(value));
         for (const [index, reference] of references.entries()) {
-          const match = reference.match(/^data:([^;,]+);base64,(.+)$/s);
-          if (!match)
+          const parsed = parseBase64DataUrl(reference);
+          if (!parsed)
             throw new Error(
               "OpenAI edits require local or data URI references",
             );
           form.append(
             "image",
-            new Blob([decodeBase64ImageBounded(match[2])], { type: match[1] }),
+            new Blob([decodeBase64ImageBounded(reference.slice(parsed.base64Start))], {
+              type: parsed.mimeType,
+            }),
             `reference-${index}.png`,
           );
         }

@@ -6,15 +6,6 @@ export type UiStateSnapshot = Record<string, string>;
 
 export type UiStateChanges = Record<string, string | null>;
 
-export const UI_STATE_DEV_EVENT = "stella:ui-state-changed";
-
-export const UI_STATE_DEV_ENDPOINT = "/__stella/ui-state";
-
-export type UiStateDevChangedEvent = {
-  clientId: string | null;
-  changes: UiStateChanges;
-};
-
 const MAX_KEY_LENGTH = 1024;
 
 export const sanitizeUiStateChanges = (

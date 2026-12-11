@@ -13,6 +13,15 @@ export const UI_EXTERNALS = ["react", "react/jsx-runtime", "react/jsx-dev-runtim
  * cache under the file that `require` resolves from `from`.
  */
 const HOST_COPIES: Record<string, object> = { zod };
+const sharedOrigins = new Set<string>();
+
+/** Replaces a shared host copy (e.g. `zod` after a pure-JS dependency swap) and updates every origin's require cache. */
+export function updateHostModule(spec: string, namespace: object): boolean {
+  if (HOST_COPIES[spec] === namespace) return false;
+  HOST_COPIES[spec] = namespace;
+  for (const from of sharedOrigins) shareHostModules(from);
+  return true;
+}
 
 const asCommonJs = (namespace: object) => {
   const lazy = (namespace as { __stellaLazyZod?: object }).__stellaLazyZod;
@@ -24,6 +33,7 @@ const asCommonJs = (namespace: object) => {
 };
 
 export function shareHostModules(from: string): void {
+  sharedOrigins.add(from);
   const require = createRequire(from);
   const Module = require("node:module") as new (id: string) => NodeJS.Module;
   for (const [spec, namespace] of Object.entries(HOST_COPIES)) {

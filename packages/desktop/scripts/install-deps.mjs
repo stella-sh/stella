@@ -3,21 +3,15 @@
 //
 //   bun packages/desktop/scripts/install-deps.mjs      (cwd: the app root)
 //
-// A live `bun install` of a fresh copy fetches ~630 packages one by one from
-// the npm registry, then Electron, serially. This does the same work with
-// fewer, parallel downloads:
+// A live `bun install` of a fresh copy fetches its packages one by one from
+// the npm registry. This does the same work with fewer, parallel downloads:
 //
 //   - deps-seed.json (written at publish, see scripts/build-deps-seeds.mjs)
 //     names this lockfile's packages for each platform as a few zstd tar
 //     shards of bun's own cache. They are fetched together and unpacked into
 //     bun's cache, so the `bun install` after them needs no network.
-//   - Electron's zip (Linux, Windows) downloads at the same time, and is
-//     unpacked once `bun install` has put node_modules/electron in place.
-//     A Mac launcher runs its own signed Stella.app.
-//   - The Rune engine (STELLA_LAUNCHER_ENGINE=rune) installs only the Rune
-//     set: no Electron, and none of the packages only Electron's renderer and
-//     main process use (lib/install-set.mjs). The seed has that set and the
-//     Electron extras as separate shards.
+//   - It installs the workspaces' packages, never the root package's
+//     (lib/install-set.mjs).
 //   - prepare-install.mjs (native helpers, stella-browser, office previews)
 //     needs nothing from node_modules, so it runs alongside; the launcher's
 //     own prepare-install step then finds it already done.
@@ -28,18 +22,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import {
-  adoptUnpackedElectron,
-  electronMirrors,
-  extractZipNativelyAsync,
-  installElectronZip,
-  resolveDownloadArch,
-} from "./ensure-electron-binary.mjs";
-import { installSetArgs, installsForRune } from "./lib/install-set.mjs";
-import { usesSignedElectron } from "./tidy-packages.mjs";
+import { installSetArgs } from "./lib/install-set.mjs";
 
 const appRoot = path.resolve(import.meta.dirname, "..", "..", "..");
 const startedAt = performance.now();
@@ -50,11 +34,6 @@ const log = (message) =>
 const describe = (error) =>
   error instanceof Error ? error.message : String(error);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-const fileSha256 = async (file) => {
-  const hash = new Bun.CryptoHasher("sha256");
-  for await (const chunk of Bun.file(file).stream()) hash.update(chunk);
-  return hash.digest("hex");
-};
 const readJson = (file) => {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
@@ -73,7 +52,6 @@ const platformKey = () => {
 };
 
 const lockHash = sha256(fs.readFileSync(path.join(appRoot, "bun.lock")));
-const rune = installsForRune(appRoot);
 
 const bunCacheDir = () => {
   if (process.env.BUN_INSTALL_CACHE_DIR)
@@ -206,10 +184,8 @@ const seedBunCache = async () => {
     return;
   }
   const platform = seed.platforms?.[key];
-  // `shards` is the Rune set; `electronShards` what Electron installs on top.
   const groups = [
     { name: key, shards: platform?.shards },
-    ...(rune ? [] : [{ name: `${key}-electron`, shards: platform?.electronShards }]),
   ].filter((group) => Array.isArray(group.shards) && group.shards.length > 0);
   if (groups.length === 0) return;
   const cacheDir = bunCacheDir();
@@ -269,109 +245,6 @@ const seedBunCache = async () => {
   return cacheDir;
 };
 
-// Electron for Linux and Windows, fetched while the packages install.
-const electronPlan = () => {
-  if (rune) return null;
-  if (
-    !["linux", "win32"].includes(process.platform) ||
-    usesSignedElectron(appRoot)
-  )
-    return null;
-  const version = readJson(path.join(appRoot, "package.json"))?.dependencies
-    ?.electron;
-  if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version ?? "")) return null;
-  const file = `electron-v${version}-${process.platform}-${resolveDownloadArch()}.zip`;
-  return {
-    version,
-    file,
-    urls: electronMirrors().map((mirror) => `${mirror}v${version}/${file}`),
-  };
-};
-
-// Electron's checksums.json ships in its npm package: in node_modules once
-// bun install is done, and in bun's cache as soon as the seed is in.
-const electronChecksum = (plan, cacheDir) => {
-  const sources = [
-    path.join(appRoot, "node_modules", "electron", "checksums.json"),
-  ];
-  if (cacheDir)
-    sources.push(
-      path.join(cacheDir, `electron@${plan.version}@@@1`, "checksums.json"),
-    );
-  for (const file of sources) {
-    const sum = readJson(file)?.[plan.file];
-    if (sum) return sum;
-  }
-  return null;
-};
-
-// Downloads into the app's .git folder, which is on the same volume as
-// node_modules, so the unpacked copy can be moved into place.
-const fetchElectron = async (plan, seeded) => {
-  const fetchStarted = performance.now();
-  const gitDir = path.join(appRoot, ".git");
-  const dir = fs.mkdtempSync(
-    path.join(fs.existsSync(gitDir) ? gitDir : os.tmpdir(), "stella-electron-"),
-  );
-  const zipPath = path.join(dir, plan.file);
-  const download = { dir, zipPath, unpacked: null };
-  let lastError;
-  for (const url of plan.urls) {
-    try {
-      const response = await fetch(url, {
-        signal: AbortSignal.timeout(15 * 60_000),
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await Bun.write(zipPath, response);
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      log(`Electron download from ${url} failed: ${describe(error)}`);
-    }
-  }
-  if (lastError) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    throw lastError;
-  }
-  log(
-    `downloaded ${plan.file} (${(fs.statSync(zipPath).size / 1e6).toFixed(0)} MB) in ${seconds(fetchStarted)}s`,
-  );
-
-  // Unpack now if the checksum is already at hand, while bun still installs.
-  const expected = electronChecksum(plan, await seeded);
-  if (expected) {
-    try {
-      const actual = await fileSha256(zipPath);
-      if (actual !== expected) throw new Error(`checksum mismatch (${actual})`);
-      const unpacked = path.join(dir, "dist");
-      await extractZipNativelyAsync(zipPath, unpacked);
-      Object.assign(download, { unpacked, verified: expected });
-      log(`unpacked Electron ${plan.version}`);
-    } catch (error) {
-      log(`could not unpack ${plan.file} early: ${describe(error)}`);
-    }
-  }
-  return download;
-};
-
-const installElectron = async (plan, download) => {
-  const expected = electronChecksum(plan, null);
-  if (!expected)
-    throw new Error(`node_modules/electron/checksums.json has no ${plan.file}`);
-  if (download.unpacked && download.verified === expected) {
-    await adoptUnpackedElectron(download.unpacked, process.platform);
-  } else {
-    const actual = await fileSha256(download.zipPath);
-    if (actual !== expected)
-      throw new Error(`${plan.file} checksum mismatch (${actual})`);
-    await installElectronZip(download.zipPath, process.platform, {
-      shared: false,
-    });
-  }
-  log(`Electron ${plan.version} is in place`);
-};
-
 const runPrepareInstall = () => {
   const script = path.join(
     appRoot,
@@ -402,42 +275,6 @@ const runPrepareInstall = () => {
     child.once("close", done);
   });
 };
-
-// In a fresh process: this one looked for node_modules before bun made it,
-// and bun's resolver remembers that.
-const prebuildElectronBundles = () =>
-  new Promise((resolve) => {
-    const script = path.join(import.meta.dirname, "dev-electron-build.mjs");
-    const child = spawn(
-      process.execPath,
-      [
-        "--eval",
-        `const { built } = await (await import(${JSON.stringify(pathToFileURL(script).href)})).ensureElectronBundlesFresh(); console.log(built ? "built" : "fresh");`,
-      ],
-      { cwd: appRoot, env: process.env, stdio: ["ignore", "pipe", "pipe"] },
-    );
-    const output = [];
-    child.stdout.on("data", (chunk) => output.push(chunk));
-    child.stderr.on("data", (chunk) => output.push(chunk));
-    child.once("error", (error) => {
-      log(
-        `could not bundle Stella's main process (it bundles at launch): ${describe(error)}`,
-      );
-      resolve();
-    });
-    child.once("close", (status) => {
-      const text = Buffer.concat(output).toString().trim();
-      if (status === 0)
-        log(
-          `Stella's main process ${text.endsWith("fresh") ? "was already bundled" : "is bundled"}`,
-        );
-      else
-        log(
-          `could not bundle Stella's main process (it bundles at launch): ${text.split("\n").slice(-3).join(" ")}`,
-        );
-      resolve();
-    });
-  });
 
 const bunInstall = (env) =>
   new Promise((resolve) => {
@@ -507,63 +344,24 @@ const startAgentClis = () => {
 
 const main = async () => {
   log(
-    `lock ${lockHash.slice(0, 12)}, platform ${platformKey() ?? process.platform}, bun ${Bun.version}, ${rune ? "Rune" : "Electron"} packages`,
+    `lock ${lockHash.slice(0, 12)}, platform ${platformKey() ?? process.platform}, bun ${Bun.version}`,
   );
   const prepared = runPrepareInstall();
   const seeded = seedBunCache().catch((error) => {
     log(`seed failed: ${describe(error)}`);
     return null;
   });
-  const plan = electronPlan();
-  const electron = plan
-    ? fetchElectron(plan, seeded).catch((error) => ({ error }))
-    : null;
   // Claude Code and Antigravity are ~500 MB together, so they start once the
   // downloads this install waits on are in, and install once Stella is up.
-  Promise.all([seeded, electron]).then(startAgentClis);
+  seeded.then(startAgentClis);
 
   await seeded;
-  const env = { ...process.env };
-  // Fetched alongside (plan), or not wanted at all under Rune, so bun
-  // install's postinstall leaves Electron's binary alone.
-  if (plan || rune) {
-    env.STELLA_SKIP_ELECTRON_BINARY = "1";
-    env.ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
-  }
   const installStarted = performance.now();
-  const status = await bunInstall(env);
+  const status = await bunInstall({ ...process.env });
   log(
     `bun install ${status === 0 ? "finished" : `exited ${status}`} in ${seconds(installStarted)}s`,
   );
 
-  // Stella's first launch bundles its Electron main process; do it now,
-  // while Electron unpacks.
-  const bundled = status === 0 && !rune ? prebuildElectronBundles() : null;
-
-  if (electron) {
-    const download = await electron;
-    try {
-      if (status === 0) {
-        if (download.error) throw download.error;
-        await installElectron(plan, download);
-      }
-    } catch (error) {
-      log(`${describe(error)}; fetching Electron the usual way`);
-      const { ensureElectronBinary } = await import(
-        "./ensure-electron-binary.mjs"
-      );
-      await ensureElectronBinary().catch((repairError) =>
-        console.error(
-          `[install-deps] Electron is not installed: ${describe(repairError)}`,
-        ),
-      );
-    } finally {
-      if (download.dir)
-        fs.rmSync(download.dir, { recursive: true, force: true });
-    }
-  }
-
-  await bundled;
   await prepared;
   log(`done in ${seconds()}s`);
   return status;

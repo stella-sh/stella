@@ -50,15 +50,16 @@ A new signing key pair comes from `bun scripts/generate-capability-keys.mjs <kid
 
 ## 3. Cloudflare Turnstile (web and desktop)
 
-Turnstile protects magic-link sign-in for the website, the embedded `/chat` app, and the Electron desktop app. Mobile does NOT use it (see section 6).
+Turnstile protects magic-link sign-in for the website and the embedded `/chat` app. The desktop app signs in through the website in the person's own browser (`/sign-in?app=…`), so the website's widget covers it. Older desktop apps still load `/challenge` themselves. Mobile may use the hosted check or native attestation. For older apps that support neither on this deployment, the emailed app link opens a browser check.
 
-1. Cloudflare dashboard → Turnstile → Add widget. Mode: **Managed**. Hostnames: the website host (e.g. `stella.sh`) and any preview hosts. The Electron app loads the hosted page `https://<website>/challenge`, so the website host covers desktop too.
+1. Cloudflare dashboard → Turnstile → Add widget. Mode: **Managed**. Hostnames: the website host (e.g. `stella.sh`) and any preview hosts. The desktop app opens the hosted pages `https://<website>/sign-in` and `/challenge` in the system browser, so the website host covers desktop too.
 2. Copy the **site key** (public) and **secret key**.
-3. Cloud builder (each env): `bunx wrangler secret put TURNSTILE_SECRET_KEY [--env production]`. When unset, Turnstile verification is OFF and a warning is logged once.
+3. Cloud builder (each env): `bunx wrangler secret put TURNSTILE_SECRET_KEY [--env production]`. When unset, Turnstile verification is off.
 4. Client builds (public site key):
    - Website: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` in the website build's env (`packages/website/scripts/deploy-stella.sh` for Stella). The website build also forwards it to the embedded chat app as `VITE_TURNSTILE_SITE_KEY`.
-   - Desktop: `VITE_TURNSTILE_SITE_KEY` in `packages/desktop-ui/.env` (or the CI env) for both the renderer bundle and the Electron main build (`packages/desktop/scripts/dev-electron-build.mjs` bakes it in). Optionally `STELLA_WEB_URL` / `VITE_STELLA_WEB_URL` if the hosted challenge page is not at the default `https://stella.sh`.
-   When a client has no site key it sends no token and the server refuses account creation in production (fail closed), so set the key everywhere Turnstile is on.
+   - Desktop: `VITE_TURNSTILE_SITE_KEY` in `packages/desktop-rune/.env` (or the environment), read at startup (`packages/desktop-rune/host/services/ui-env.ts`); it turns on answering the model gateway's step-up checks, which open `/challenge` in the system browser. Optionally `STELLA_WEB_URL` / `VITE_STELLA_WEB_URL` if that page is not at the default `https://stella.sh`. Desktop sign-in needs no key: it happens on the website. The backend's `STELLA_WEBSITE_URL` (default `https://stella.sh`) is where it sends the desktop to sign in.
+   Direct magic-link sends need a verified proof when a verifier is enabled. The app handoff and signed Slack linking flow can defer that check as described below.
+5. Cloud builder (each env): the **site key** as the plain var `TURNSTILE_SITE_KEY` (`wrangler.jsonc` sets Stella's for dev and production). Sign-in emails for older apps that cannot solve the challenge before sending point to `<auth host>/api/auth/link/check`. That page shows this widget and opens the real sign-in link only after a solved check. The widget's hostnames must cover the auth host (`stella.sh` covers `auth.stella.sh` and `auth-dev.stella.sh`; a `workers.dev` auth host needs its own entry, or Cloudflare's test keys). With Turnstile enabled but its public key missing, deferred sends fail closed. Configure both keys together.
 
 ## 4. Cloud builder settings
 
@@ -79,7 +80,8 @@ Plan prices, budgets (Free's one-time allowance and its email-only share include
 | --- | --- | --- |
 | `STELLA_TIER_CEILING_FREE_HOURLY_USD` / `STELLA_TIER_CEILING_FREE_DAILY_USD` | `100` / `1000` | Global Free spend breakers |
 | `STELLA_TEST_ACCOUNTS` | unset = disabled | `1` (a dev `var`) enables admin-minted `@test.stella.local` sessions; never set it on production |
-| `TURNSTILE_SECRET_KEY` | unset = OFF | See section 3. Set, browser-borne requests (an Origin header that is http(s), `stella-app:` or `null`: website, web chat, desktop) to magic-link sign-in must carry a valid token. With app integrity off, native requests (no Origin, or the mobile scheme) pass without one |
+| `TURNSTILE_SECRET_KEY` | unset = OFF | See section 3. Verify a supplied token server-side; app/version/origin labels are not proof. |
+| `TURNSTILE_SITE_KEY` | unset = held-back legacy emails can't be sent | Public site key for the check on `/api/auth/link/check` (section 3, step 5) |
 | `STELLA_TURNSTILE_STEP_UP` | unset = OFF | `1` also turns on the model gateway's step-up challenges (`owner-store/domains/abuse.ts`); needs `TURNSTILE_SECRET_KEY` |
 | `STELLA_APP_INTEGRITY_MODE` | `enforce` if any platform setting is present, else `off` | See section 6; set `off` on dev |
 | `STELLA_APP_ATTEST_ALLOW_DEVELOPMENT` | unset | `1` accepts App Attest's development environment (debug builds on real iPhones); dev only |
@@ -92,11 +94,11 @@ Plan prices, budgets (Free's one-time allowance and its email-only share include
 
 Dev: `STELLA_APP_INTEGRITY_MODE=off`; leave `TURNSTILE_SECRET_KEY` unset unless testing Turnstile (with it unset, step-up challenges are skipped too, since nothing could answer them; suspension and sign-in requirements still apply); set the required values in 4.1.
 
-Production: `TURNSTILE_SECRET_KEY` is set (widget "Stella web and desktop", site key `0x4AAAAAAElT6LwLa_VHN9Qq`, hostname `stella.sh`). App integrity is off until `APPLE_APP_ATTEST_TEAM_ID` and `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` are both set; until then native requests pass unverified. Setting only one of them turns enforce mode on for both platforms and refuses the other platform's mobile clients.
+Production: `TURNSTILE_SECRET_KEY` is set (widget "Stella web and desktop", site key `0x4AAAAAAElT6LwLa_VHN9Qq`, hostname `stella.sh`). App integrity is off until `APPLE_APP_ATTEST_TEAM_ID` and `GOOGLE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON` are both set; until then app handoffs without a verified pre-send proof use the emailed browser check. Setting only one of them turns enforce mode on for both platforms and refuses the other platform's mobile clients.
 
 ## 5. Deploy order
 
-1. Cloud builder: settings (section 4), then `bun run deploy:dev` / `bun run deploy:production` in `workers/cloud-builder`. The integrity tables (`integrity_nonces`, `app_attest_keys`) live in D1 (`migrations/0005_auth.sql`).
+1. Cloud builder: settings (section 4), then `bun run deploy:dev` / `bun run deploy:production` in `workers/cloud-builder`. The integrity tables (`integrity_nonces`, `app_attest_keys`) live in D1 (`migrations/0005_auth.sql`). Apply `0040_auth_mail_admissions.sql` before this worker: both magic-link send routes and Slack linking use the same atomic recipient and network budget. Only deferred mail also consumes a separate deployment-wide rolling budget.
 2. Model gateway: settings (section 2), then `bunx wrangler deploy` (and `--env production`).
 3. Website with `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
 4. Desktop build with `VITE_TURNSTILE_SITE_KEY`.
@@ -125,7 +127,7 @@ The mobile app never uses Turnstile. It proves it is Stella's unmodified app on 
 
 ### 6.3 Behaviour to expect
 
-- iOS Simulator and Android emulators cannot produce proofs. On the dev deployment `STELLA_APP_INTEGRITY_MODE=off` accepts sign-ins without a proof (logged once). Production enforces, so simulators cannot send magic links against prod.
+- iOS Simulator and Android emulators cannot produce proofs. A dev deployment with neither verifier configured accepts sign-in without a challenge. Test configured proof paths on an isolated dev Preview with matching Turnstile test keys, never on production.
 - First sign-in on a device attests a new App Attest key (stored server-side in `app_attest_keys`); later sign-ins send assertions with an increasing counter. If the server loses the key the client re-attests automatically (`integrity_key_unknown`).
 - Nonces come from `POST {backend}/api/auth/integrity/challenge` (`{ "purpose": "magic-link" }`), last 5 minutes, and are single-use.
 
@@ -154,7 +156,7 @@ curl -s -H "authorization: Bearer $ADMIN" "$BACKEND/api/admin/owners/top?limit=2
 curl -s -X POST -H "content-type: application/json" -d '{"purpose":"magic-link"}' "$BACKEND/api/auth/integrity/challenge"
 ```
 
-Expected client behaviour once everything is set: website and desktop magic-link sign-in show a Turnstile widget (usually invisible); a mobile magic link on a real device sends with no visible step; a curl to `/api/auth/link/send` without a token or proof is refused with `integrity_required`. There is no anonymous sign-in: `/api/auth/sign-in/anonymous` is a 404, and a leftover anonymous token is refused (401) by cloud-builder and the gateway.
+Expected client behaviour once everything is set: website magic-link sign-in (including desktop sign-in, which happens there) shows a Turnstile widget (usually invisible); a mobile magic link on a real device sends with no visible step; a curl to `/api/auth/link/send` without a token or proof is refused with `integrity_required`. There is no anonymous sign-in: `/api/auth/sign-in/anonymous` is a 404, and a leftover anonymous token is refused (401) by cloud-builder and the gateway.
 
 ## 9. Things intentionally not done in code
 

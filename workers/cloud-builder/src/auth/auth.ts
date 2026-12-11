@@ -26,8 +26,10 @@ import {
   getMagicLinkSubject,
   NEW_SIGN_IN_SUBJECT,
 } from "./email-templates.js";
-import { stellaHandoff, type HandoffApi } from "./handoff.js";
+import { bindMagicLinkToRequest, bindOttToRequest, magicLinkLandingUrl, stellaHandoff, type HandoffApi } from "./handoff.js";
 import { integrityErrorMessage, integrityPurposeForPath, verifyAuthRequestProof } from "./integrity.js";
+import { wrapLegacyConfirmationUrl } from "./legacy-link-challenge.js";
+import { reserveAuthMail } from "./mail-admission.js";
 import { oauthStateBinding } from "./oauth-binding.js";
 import { ottCookieHeader } from "./ott-cookie.js";
 import { ownerGateStub } from "../rpc-release.js";
@@ -210,7 +212,7 @@ const expoOAuthProxy = (): BetterAuthPlugin => {
   return proxy as BetterAuthPlugin;
 };
 
-const nativeOttRedirect = (): BetterAuthPlugin => ({
+const nativeOttRedirect = (env: AuthEnv): BetterAuthPlugin => ({
   id: "stella-native-ott-redirect",
   hooks: {
     after: [
@@ -229,6 +231,13 @@ const nativeOttRedirect = (): BetterAuthPlugin => ({
           ctx.context.responseHeaders?.delete("set-ott");
           const requestOrigin = ctx.request ? new URL(ctx.request.url).origin : new URL(ctx.context.baseURL).origin;
           if (redirectUrl.origin === requestOrigin) {
+            await bindOttToRequest(env.DB, authUrl(env), {
+              ott: token,
+              redirectTo: redirectUrl,
+              path: ctx.path,
+              providerId: typeof ctx.params?.id === "string" ? ctx.params.id : undefined,
+              user: ctx.context.newSession?.user,
+            });
             ctx.context.responseHeaders?.append("set-cookie", ottCookieHeader(token));
           } else if (redirectUrl.protocol !== "https:" && redirectUrl.protocol !== "http:") {
             // A native app scheme (stella://) never reaches a server, and every
@@ -417,13 +426,29 @@ const pushSignOutTeardown = (env: AuthEnv): BetterAuthPlugin => ({
   },
 });
 
-const buildOptions = (env: AuthEnv, api: () => HandoffApi) => {
+type MailIngress = { request: Request; slackHandoff?: true };
+
+const buildOptions = (env: AuthEnv, api: () => HandoffApi, ingress?: MailIngress) => {
   const backend = backendUrl(env);
   if (!backend) throw new Error("CLOUD_BUILDER_PUBLIC_URL is required for auth.");
   if (!env.DB) throw new Error("D1 is not bound.");
   const authKeys = betterAuthKeys(env);
   if (!authKeys) throw new Error("Missing required auth secret: BETTER_AUTH_SECRET");
   const googleClientSecret = configured(env, "GOOGLE_CLIENT_SECRET");
+
+  // Better Auth's in-process handoff calls have no HTTP request. Keep the outer
+  // decision on this request's auth instance, never on a client-forwarded header.
+  let mailProof: ReturnType<typeof verifyAuthRequestProof> | undefined;
+  const deliveryFor = async (mayDefer: boolean) => {
+    if (!ingress) throw new APIError("FORBIDDEN", { message: "Sign-in verification is unavailable." });
+    const result = await (mailProof ??= verifyAuthRequestProof({
+      env, request: ingress.request, purpose: "magic-link", mayDefer: mayDefer || ingress.slackHandoff === true,
+    }));
+    if (!result.ok) throw new APIError(result.code === "integrity_required" ? "BAD_REQUEST" : "FORBIDDEN", {
+      code: result.code, message: integrityErrorMessage(result.code),
+    });
+    return result.delivery;
+  };
 
   return {
     appName: "Stella",
@@ -443,6 +468,8 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi) => {
         "/link/status": { window: 60, max: 60 },
         "/link/claim": { window: 60, max: 10 },
         "/desktop-social/start": { window: 60, max: 3 },
+        "/app-sign-in/start": { window: 60, max: 10 },
+        "/app-sign-in/approve": { window: 60, max: 10 },
         "/browser-social/start": { window: 60, max: 3 },
         "/integrity/challenge": { window: 60, max: 30 },
       },
@@ -477,13 +504,7 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi) => {
         }
         const purpose = integrityPurposeForPath(ctx.path);
         if (!purpose || !ctx.request) return;
-        const result = await verifyAuthRequestProof({ env, request: ctx.request, purpose });
-        if (!result.ok) {
-          throw new APIError(result.code === "integrity_required" ? "BAD_REQUEST" : "FORBIDDEN", {
-            code: result.code,
-            message: integrityErrorMessage(result.code),
-          });
-        }
+        await deliveryFor(ctx.path === "/link/send");
       }),
     },
     databaseHooks: {
@@ -559,8 +580,21 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi) => {
       signedInDevices(env),
       pushSignOutTeardown(env),
       oneTimeToken({ storeToken: "hashed", expiresIn: 3, disableClientRequest: true, setOttHeaderOnNewSession: true }),
-      nativeOttRedirect(),
-      magicLink({ storeToken: "hashed", sendMagicLink: ({ email, url }) => sendMagicLinkEmail(env, email, url) }),
+      nativeOttRedirect(env),
+      magicLink({
+        storeToken: "hashed",
+        sendMagicLink: async ({ email, url, token }) => {
+          const delivery = await deliveryFor(false);
+          const landing = magicLinkLandingUrl(url);
+          const deferred = delivery === "deferred";
+          const link = deferred ? await wrapLegacyConfirmationUrl(env, landing) : landing;
+          if (!ingress || !env.DB || !await reserveAuthMail(env.DB, authKeys.current, ingress.request, email, deferred)) {
+            throw new APIError("TOO_MANY_REQUESTS", { code: "mail_rate_limited", message: "Too many sign-in emails. Use an email you already requested or try again later." });
+          }
+          await bindMagicLinkToRequest(env.DB, authUrl(env), { email, url, token });
+          await sendMagicLinkEmail(env, email, link);
+        },
+      }),
       jwt({
         jwks: { keyPairConfig: { alg: "RS256", modulusLength: 2048 } },
         jwt: {
@@ -596,9 +630,9 @@ const buildOptions = (env: AuthEnv, api: () => HandoffApi) => {
   } satisfies BetterAuthOptions;
 };
 
-const makeAuth = (env: AuthEnv) => {
+const makeAuth = (env: AuthEnv, ingress?: MailIngress) => {
   const self: { auth?: { api: unknown } } = {};
-  const auth = betterAuth(buildOptions(env, () => self.auth!.api as HandoffApi));
+  const auth = betterAuth(buildOptions(env, () => self.auth!.api as HandoffApi, ingress));
   self.auth = auth;
   return auth;
 };
@@ -612,4 +646,4 @@ export type Auth = ReturnType<typeof makeAuth>;
  * in the isolate fails with "This promise was created by a request that has
  * since ended". Call it once per request and pass the instance along.
  */
-export const createAuth = (env: AuthEnv): Auth => makeAuth(env);
+export const createAuth = (env: AuthEnv, ingress?: MailIngress): Auth => makeAuth(env, ingress);

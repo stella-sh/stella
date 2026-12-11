@@ -32,7 +32,7 @@ type AgentBrowserTurn = Pick<
   | "originConversationId"
 >;
 
-type AgentBrowserEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "BROWSER_GATEWAY">;
+type AgentBrowserEnv = Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">>;
 
 const BUDGET_CHECK_MS = 60_000;
 const budgetCheckedAt = new Map<string, number>();
@@ -86,7 +86,8 @@ const HANDOFF_RESULTS: ReadonlySet<string> = new Set<CloudBrowserHandoffResult>(
 
 export const serveAgentBrowserRequest = async (
   env: AgentBrowserEnv,
-  storage: DurableObjectStorage,
+  /** The turn's own storage, whose watchdog a handoff extends; a Pi conversation's run waits on its call instead. */
+  storage: DurableObjectStorage | undefined,
   turn: AgentBrowserTurn,
   body: Record<string, unknown>,
   signal: AbortSignal,
@@ -114,7 +115,7 @@ export const serveAgentBrowserRequest = async (
       } catch (error) {
         const suspension = client.suspension();
         if (!(error instanceof CloudBrowserSuspendedError) || !suspension) throw error;
-        await extendWatchdog(storage, suspension.expiresAt + BROWSER_HANDOFF_GRACE_MS);
+        if (storage) await extendWatchdog(storage, suspension.expiresAt + BROWSER_HANDOFF_GRACE_MS);
         await internal("browser.handoffOpen", {
           conversationId: authority.conversationId,
           threadId: authority.threadId,

@@ -1,7 +1,8 @@
 import path from "path";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readSync, writeFileSync } from "fs";
+import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readSync, rmSync, statSync, writeFileSync } from "fs";
 import { windowsHiddenSpawnPreloadSource } from "@stella/node-shared/shared/windows-hidden-spawns.js";
 import { buildUnixSecurityShimScript } from "../keychain-guard.js";
+import { buildUnixKeyringDaemonShimScript, KEYRING_DAEMON_COMMANDS } from "../keyring-guard.js";
 
 export type ShellStateOptions = {
   enableShellShims?: boolean;
@@ -114,15 +115,33 @@ const buildUnixCliShimScript = (envVar: string): string =>
   ].join("\n");
 
 const SHIM_SIGNATURES = ["STELLA_REAL_GIT_BIN", "STELLA_NODE_BIN", "STELLA_PYTHON_BIN", "STELLA_REAL_BUN_BIN"];
+const SHIM_READ_SCRATCH = Buffer.allocUnsafe(2048);
+const SHIM_FILE_CACHE_MAX = 256;
+const SHIM_DIR_CACHE_MAX = 128;
+const shimFileCache = new Map<string, { mtimeMs: number; size: number; isShim: boolean }>();
+const shimDirCache = new Map<string, { mtimeMs: number; isShimDir: boolean }>();
 
 export const isStellaShellShim = (file: string): boolean => {
+  let stat: ReturnType<typeof statSync> | undefined;
+  try {
+    stat = statSync(file, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+  if (!stat || !stat.isFile()) return false;
+  const cached = shimFileCache.get(file);
+  if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
+    return cached.isShim;
+  }
   let fd: number | undefined;
   try {
     fd = openSync(file, "r");
-    const head = Buffer.alloc(2048);
-    const read = readSync(fd, head, 0, head.length, 0);
-    const text = head.subarray(0, read).toString("latin1");
-    return SHIM_SIGNATURES.some((signature) => text.includes(signature));
+    const read = readSync(fd, SHIM_READ_SCRATCH, 0, SHIM_READ_SCRATCH.length, 0);
+    const text = SHIM_READ_SCRATCH.subarray(0, read).toString("latin1");
+    const isShim = SHIM_SIGNATURES.some((signature) => text.includes(signature));
+    if (shimFileCache.size >= SHIM_FILE_CACHE_MAX) shimFileCache.clear();
+    shimFileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, isShim });
+    return isShim;
   } catch {
     return false;
   } finally {
@@ -130,9 +149,27 @@ export const isStellaShellShim = (file: string): boolean => {
   }
 };
 
-export const isStellaShellShimDir = (directory: string): boolean =>
-  existsSync(path.join(directory, ELECTRON_NODE_ARGV_FIX)) ||
-  ["git", "node", "node.cmd"].some((name) => isStellaShellShim(path.join(directory, name)));
+export const isStellaShellShimDir = (directory: string): boolean => {
+  let stat: ReturnType<typeof statSync> | undefined;
+  try {
+    stat = statSync(directory, { throwIfNoEntry: false });
+  } catch {
+    return false;
+  }
+  if (!stat || !stat.isDirectory()) return false;
+  const cached = shimDirCache.get(directory);
+  if (cached && cached.mtimeMs === stat.mtimeMs) {
+    return cached.isShimDir;
+  }
+  const isShimDir =
+    existsSync(path.join(directory, ELECTRON_NODE_ARGV_FIX)) ||
+    isStellaShellShim(path.join(directory, "git")) ||
+    isStellaShellShim(path.join(directory, "node")) ||
+    isStellaShellShim(path.join(directory, "node.cmd"));
+  if (shimDirCache.size >= SHIM_DIR_CACHE_MAX) shimDirCache.clear();
+  shimDirCache.set(directory, { mtimeMs: stat.mtimeMs, isShimDir });
+  return isShimDir;
+};
 
 const buildUnixGitShimScript = (): string =>
   [
@@ -314,6 +351,17 @@ const bunDraftGuardSource = (): string =>
     "",
   ].join("\n");
 
+const isOnPathOutside = (command: string, shimDir: string): boolean =>
+  [...(process.env.PATH ?? "").split(path.delimiter), "/usr/bin", "/usr/local/bin"].some((dir) => {
+    if (!dir || path.resolve(dir) === path.resolve(shimDir) || path.basename(dir) === "shell-shims") return false;
+    try {
+      accessSync(path.join(dir, command), fsConstants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
 export const ensureNodeShim = (
   secretStateRoot: string,
   options?: ShellStateOptions,
@@ -366,6 +414,18 @@ export const ensureNodeShim = (
         const securityShimPath = path.join(shimDir, "security");
         writeFileSync(securityShimPath, buildUnixSecurityShimScript(), "utf-8");
         unixShimPaths.push(securityShimPath);
+      }
+      if (process.platform === "linux") {
+        // Only for daemons this computer has, so `command -v` still tells a test what is installed.
+        for (const command of KEYRING_DAEMON_COMMANDS) {
+          const keyringShimPath = path.join(shimDir, command);
+          if (!isOnPathOutside(command, shimDir)) {
+            rmSync(keyringShimPath, { force: true });
+            continue;
+          }
+          writeFileSync(keyringShimPath, buildUnixKeyringDaemonShimScript(), "utf-8");
+          unixShimPaths.push(keyringShimPath);
+        }
       }
       for (const shim of WINDOWS_CLI_SHIMS) {
         const cliPath = options?.[shim.optionKey];

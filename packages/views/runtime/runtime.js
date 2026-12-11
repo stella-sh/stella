@@ -14,6 +14,11 @@ const __sv_main = (() => {
 
   const FRAGMENT = { $$frag: 1 };
   const host = (name) => ({ $$host: name });
+  /**
+   * Counts renders. Each element `h`/`__h` makes carries the count it was made in (`$$e`), so a render knows an
+   * element made while it runs from one kept from before (a `useMemo`'d subtree, a module constant, a prop).
+   */
+  let renderEpoch = 0;
 
   function h(type, props) {
     const count = arguments.length - 2;
@@ -35,10 +40,36 @@ const __sv_main = (() => {
       for (let i = 0; i < count; i++) children[i] = arguments[i + 2];
       all.children = children;
     }
-    return { $$v: 1, type, props: all, key };
+    return { $$v: 1, type, props: all, key, $$e: renderEpoch };
+  }
+
+  /**
+   * `h` for the view's own JSX (`__h`): Sucrase hands every element a fresh props object literal of its own,
+   * so we can extract `key` in place rather than cloning the props object via `h()`.
+   */
+  function jsx(type, props) {
+    let key = null;
+    const all = props || {};
+    if (props && props.key !== undefined) {
+      if (props.key !== null) key = props.key;
+      delete all.key;
+    }
+    const count = arguments.length - 2;
+    if (count === 1) all.children = arguments[2];
+    else if (count > 1) {
+      const children = new Array(count);
+      for (let i = 0; i < count; i++) children[i] = arguments[i + 2];
+      all.children = children;
+    }
+    return { $$v: 1, type, props: all, key, $$e: renderEpoch };
   }
 
   const isElement = (value) => value !== null && typeof value === "object" && value.$$v === 1;
+  /** Whether an array holds an element (`some(isElement)` without a callback per value). */
+  const hasElement = (values) => {
+    for (let i = 0; i < values.length; i++) if (isElement(values[i])) return true;
+    return false;
+  };
 
   let nextContextId = 1;
   function createContext(defaultValue) {
@@ -78,19 +109,34 @@ const __sv_main = (() => {
   let useCanvasPatch = false;
   let useCompactCanvas = false;
 
-  /** Component instances by path: { fn, hooks, out, wireRefs, refIds, el, props, contexts, ownHandlers, ownKeys, childInsts, childProviders, hosts, sent }. */
+  /** Component instances by path: { fn, hooks, out, wireRefs, refIds, sig, misses, wait, el, props, contexts, ownHandlers, ownKeys, childInsts, childProviders, hosts, nodeRefs, storageSetters, readStorageKeys, readStorageAll, readData, readStorageHostPaths, readDataHostPaths, sent }. */
   let instances = new Map();
   let seen = new Set();
   const dirty = new Set();
   let current = null;
   /** The component whose output is being turned into nodes (`current` is only set while its function runs). */
   let owner = "";
+  /** True only while `flush()` is executing component functions and host render callbacks (`draw`, `renderItem`, `renderCell`). */
+  let rendering = false;
+  /** Active cached host element path while rendering inside `cacheableHostDepth > 0`. */
+  let activeCacheHostPath = "";
+  /** True when a render emitted an unsnapshotted mutable host node (e.g., during ref cooldown or duplicate-key skip). */
+  let hasUnsnapshottedMutable = false;
   /** Active collector (component or cached host entry) recording direct handlers, keys, child components. */
   let activeCollector = null;
   /** Active component instance's previous & next host-element cache (for `useMemo(() => <Scroll>...</Scroll>, [])`). */
   let activeHostPrev = null;
   let activeHostNext = null;
+  /** Active component instance's previous & next structural host-node wire refs (`treeRefs` feature). */
+  let activeNodePrev = null;
+  let activeNodeNext = null;
   let hostDepth = 0;
+  let cacheableHostDepth = 0;
+  let inSlotDepth = 0;
+  /** Propagated bottom-up through renderHost: true if the subtree contains a Canvas or an auto-ref'd child. */
+  let subtreeHasCanvas = false;
+  let subtreeHasAutoRef = false;
+  let anyCanvas = false;
   let hookIndex = 0;
   /** Signature the compiler stamps on the next useState/useReducer call (its binding and initial value). */
   let pendingKey = null;
@@ -105,6 +151,17 @@ const __sv_main = (() => {
   let nextRefId = 1;
   let pendingSent = [];
   let deadRefs = [];
+  /**
+   * Keyed row memo: the handlers (`hostPath, prop, id` triples, in the order `renderHost` registers
+   * them) of the keyed host element being rendered in full. A row the host already holds whose
+   * element equals the last render's is answered with its wire ref, without building nodes.
+   */
+  let rowHandlers = null;
+  /** The new handler functions `sameRow` met, in the same order: `[fn, hostType, prop, props]` flattened. */
+  const rowFns = [];
+  /** Debug parity (`input.memoCheck`): every row renders in full and the memo's decision is checked against it. */
+  let memoCheck = false;
+  let memoCheckFailures = 0;
 
   /** Stable integer canvas ids by node path (`canvasPatch` feature), plus previous wire tree. */
   let canvasIds = new Map();
@@ -132,6 +189,7 @@ const __sv_main = (() => {
       const oh = activeCollector.ownHandlers || (activeCollector.ownHandlers = []);
       oh.push([name, id, fn]);
     }
+    if (rowHandlers !== null) rowHandlers.push(path, prop, id);
     return id;
   }
 
@@ -152,7 +210,15 @@ const __sv_main = (() => {
     return typeof value;
   };
 
-  const childPath = (path, child, index) => (isElement(child) && child.key !== null ? path + "/k" + child.key : path + "/" + index);
+  function escapeSegment(v) {
+    // A number's text holds none of the separators (most row keys are ids or indices).
+    if (typeof v === "number") return "" + v;
+    const s = String(v);
+    if (s.indexOf("/") < 0 && s.indexOf("%") < 0 && s.indexOf("#") < 0 && s.indexOf(":") < 0 && s.indexOf("@") < 0) return s;
+    return s.replace(/[%\/#:@]/g, (ch) => "%" + ch.charCodeAt(0).toString(16));
+  }
+
+  const childPath = (path, child, index) => (isElement(child) && child.key !== null ? path + "/k" + escapeSegment(child.key) : path + "/" + index);
 
   function renderInto(node, path, out) {
     if (node === null || node === undefined || node === false || node === true) return;
@@ -189,7 +255,7 @@ const __sv_main = (() => {
           return;
         }
       }
-      out.push(renderHost(type.$$host, kitElement(node), path));
+      out.push(renderHost(type.$$host, node, path));
       return;
     }
     if (type && type.$$provider) {
@@ -295,7 +361,231 @@ const __sv_main = (() => {
     }
     entry.wireRefs = null;
     entry.wireRef = null;
+    entry.sig = null;
     entry.sent = false;
+    entry.rowEl = null;
+    entry.rowHs = null;
+  }
+
+  // ------------------------------------------------------------------ keyed row memo
+
+  /** Props `renderInto` turns a host element into kit elements for (`adaptElement`) before rendering it. */
+  const ADAPTED_PROPS = { className: 1, style: 1, onClick: 1, class: 1, onMouseEnter: 1, onMouseLeave: 1, onDoubleClick: 1 };
+  const OBJECT_PROTO = Object.getPrototypeOf({});
+
+  /**
+   * Whether two prop values render the same, by value. The last render's value must be a snapshot, so the
+   * very same object (or array) on both sides is never equal: it could have been changed in place since.
+   */
+  function sameValue(a, b) {
+    if (a === b) return a === null || typeof a !== "object";
+    if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+      return typeof a === "number" && typeof b === "number" && a !== a && b !== b;
+    }
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) if (!sameValue(a[i], b[i])) return false;
+      return true;
+    }
+    if (Array.isArray(b) || a.$$v === 1 || b.$$v === 1) return false;
+    if (Object.getPrototypeOf(a) !== OBJECT_PROTO || Object.getPrototypeOf(b) !== OBJECT_PROTO) return false;
+    let count = 0;
+    for (const k in a) {
+      count++;
+      if (!(k in b) || !sameValue(a[k], b[k])) return false;
+    }
+    for (const _ in b) count--;
+    return count === 0;
+  }
+
+  // A row's snapshot is a flat list of tokens, taken when it renders in full: each element as `ROW_EL, type, key,
+  // prop count, host name`, its props as `name, value` pairs (a value copied, a function as `ROW_FN`), then its
+  // children (`ROW_NONE`, `ROW_PRIM, value`, `ROW_ARR, length, ...` or an element). Whether a row may be memoised at
+  // all is settled then: one holding a component, provider, web element, slot, Canvas, List or render prop is not
+  // (what those render depends on more than their props), so a later render only compares values.
+  const ROW_EL = { $$row: "el" };
+  const ROW_NONE = { $$row: "none" };
+  const ROW_PRIM = { $$row: "prim" };
+  const ROW_ARR = { $$row: "arr" };
+
+  /** The snapshot of keyed host element `element` (rendered as a row), or null when it can't be memoised. */
+  function snapRow(element) {
+    const t = [];
+    return snapEl(element, true, t, 0) ? t : null;
+  }
+
+  function snapEl(el, top, t, depth) {
+    const type = el.type;
+    if (depth > 64) return false;
+    if (type === FRAGMENT) {
+      t.push(ROW_EL, type, el.key, 0, null);
+      return snapChild(el.props.children, t, depth + 1);
+    }
+    if (!type || type.$$host === undefined) return false;
+    const host = type.$$host;
+    if (host === "Canvas" || host === "List") return false;
+    const props = el.props;
+    const at = t.length;
+    t.push(ROW_EL, type, el.key, 0, host);
+    let count = 0;
+    for (const name in props) {
+      if (name === "children") continue;
+      const v = props[name];
+      if (!top && ADAPTED_PROPS[name] === 1 && v !== undefined) return false;
+      if (typeof v === "function") {
+        if (RENDER_PROPS[name] === 1) return false;
+        t.push(name, ROW_FN);
+      } else {
+        if (typeof v === "object" && v !== null && (v.$$v === 1 || (Array.isArray(v) && hasElement(v)))) return false;
+        t.push(name, snapValue(v, 0));
+      }
+      count++;
+    }
+    t[at + 3] = count;
+    return snapChild(props.children, t, depth + 1);
+  }
+
+  function snapChild(c, t, depth) {
+    if (c === undefined) {
+      t.push(ROW_NONE);
+      return true;
+    }
+    if (c === null || (typeof c !== "object" && typeof c !== "function")) {
+      t.push(ROW_PRIM, c);
+      return true;
+    }
+    if (Array.isArray(c)) {
+      t.push(ROW_ARR, c.length);
+      for (let i = 0; i < c.length; i++) if (!snapChild(c[i], t, depth + 1)) return false;
+      return true;
+    }
+    return typeof c === "object" && c.$$v === 1 && snapEl(c, false, t, depth);
+  }
+
+  /**
+   * Whether host element `b` renders exactly the nodes the row snapshot `t` did: the same kit types, keys and prop
+   * values all the way down. Handler props may be new functions: each one met goes on `fns` (`[fn, hostType, prop,
+   * props]`), in the order `renderHost` registers them, to be bound.
+   */
+  function sameRow(t, b, fns) {
+    return t[0] === ROW_EL && rowEl(t, 0, b, fns, true) === t.length;
+  }
+
+  /** `sameRow` from token `i` for element `b`: the index after it, or -1. */
+  function rowEl(t, i, b, fns, top) {
+    const type = b.type;
+    if (type !== t[i + 1] || b.key !== t[i + 2]) return -1;
+    const n = t[i + 3];
+    const host = t[i + 4];
+    i += 5;
+    const bp = b.props;
+    if (type === FRAGMENT) return rowChild(t, i, bp.children, fns);
+    // An element kept from an earlier render may be a cached host entry of its component (`renderHost`).
+    if (!top && b.$$e !== renderEpoch && bp.children !== undefined) return -1;
+    let count = 0;
+    for (const name in bp) {
+      if (name === "children") continue;
+      if (t[i] !== name) return -1;
+      const v = bp[name];
+      const was = t[i + 1];
+      if (v !== was) {
+        if (typeof v === "function") {
+          if (was !== ROW_FN) return -1;
+          fns.push(v, host, name, bp);
+        } else if (typeof v === "object" && v !== null) {
+          if (!sameValue(was, v)) return -1;
+        } else if (!(v !== v && was !== was)) return -1;
+      }
+      i += 2;
+      count++;
+    }
+    if (count !== n) return -1;
+    return rowChild(t, i, bp.children, fns);
+  }
+
+  function rowChild(t, i, c, fns) {
+    const tag = t[i];
+    if (tag === ROW_PRIM) return c === t[i + 1] && (c === null || typeof c !== "object") ? i + 2 : -1;
+    if (tag === ROW_EL) return c !== null && typeof c === "object" && c.$$v === 1 ? rowEl(t, i, c, fns, false) : -1;
+    if (tag === ROW_ARR) {
+      if (!Array.isArray(c) || c.length !== t[i + 1]) return -1;
+      i += 2;
+      for (let k = 0; k < c.length && i >= 0; k++) i = rowChild(t, i, c[k], fns);
+      return i;
+    }
+    if (tag === ROW_NONE) return c === undefined ? i + 1 : -1;
+    return -1;
+  }
+  /**
+   * Whether the handlers `sameRow` met (`fns`) are the ones the row registered (`hs`), prop for prop, and
+   * binding them again gives each the id the host holds (two handlers at one path and prop share an id
+   * from their second render on: until then the row renders in full).
+   */
+  function sameRowHandlers(hs, fns) {
+    if (!hs || (hs.length / 3) * 4 !== fns.length) return false;
+    for (let i = 0, j = 2; i < hs.length; i += 3, j += 4) {
+      if (hs[i + 1] !== fns[j]) return false;
+      const name = hs[i] + "#" + hs[i + 1];
+      const used = usedHandlerIds.get(name);
+      if ((used !== undefined ? used : handlerIds.get(name)) !== hs[i + 2]) return false;
+    }
+    return true;
+  }
+
+  /** Binds a reused row's handler ids to this render's functions, as rendering it would have. */
+  function bindRowHandlers(hs, fns) {
+    for (let i = 0, j = 0; i < hs.length; i += 3, j += 4) handlerFor(hs[i], hs[i + 1], wrapHandler(fns[j + 1], fns[j + 2], fns[j], fns[j + 3]));
+  }
+
+  /** A function prop in a row snapshot: only that it was one counts (`sameRow`). */
+  const ROW_FN = function () {};
+  /** A value a row snapshot can't hold by value (an element, a class instance, too deep): never equal. */
+  const ROW_NEVER = Object.create(null);
+
+  /** `value` as it is now, copied, so changing the original in place later can't make it look unchanged. */
+  function snapValue(value, depth) {
+    if (value === null || typeof value !== "object") return typeof value === "function" ? ROW_FN : value;
+    if (depth > 24) return ROW_NEVER;
+    if (Array.isArray(value)) {
+      const out = new Array(value.length);
+      for (let i = 0; i < value.length; i++) out[i] = snapValue(value[i], depth + 1);
+      return out;
+    }
+    if (value.$$v === 1 || Object.getPrototypeOf(value) !== OBJECT_PROTO) return ROW_NEVER;
+    const out = {};
+    for (const k in value) out[k] = snapValue(value[k], depth + 1);
+    return out;
+  }
+
+  /**
+   * Debug parity (`memoCheck`): a row the memo would have reused just rendered in full. It must have made
+   * the very nodes the host holds (`sig`; `null` when it rendered without a snapshot) and registered the
+   * same handlers, bound to the functions the memo would have bound.
+   */
+  function checkRowMemo(path, prev, sig, hs, fns) {
+    let problem = null;
+    if (!prev || prev.sig !== sig) problem = "nodes differ";
+    else if (!hs || !prev.rowHs || hs.length !== prev.rowHs.length) problem = "handler count differs";
+    else {
+      for (let i = 0, j = 0; i < hs.length; i += 3, j += 4) {
+        if (hs[i] !== prev.rowHs[i] || hs[i + 1] !== prev.rowHs[i + 1] || hs[i + 2] !== prev.rowHs[i + 2]) {
+          problem = "handler " + hs[i + 1] + " moved";
+          break;
+        }
+        // Two handlers sharing a path and prop share an id too, and the last one registered answers it.
+        let later = false;
+        for (let m = i + 3; m < hs.length; m += 3) if (hs[m] === hs[i] && hs[m + 1] === hs[i + 1]) later = true;
+        if (later) continue;
+        const fn = handlers.get(usedHandlerIds.get(hs[i] + "#" + hs[i + 1]));
+        if (fn !== fns[j] && wrapHandler(fns[j + 1], fns[j + 2], fns[j], fns[j + 3]) === fns[j]) {
+          problem = "handler " + hs[i + 1] + " not bound";
+          break;
+        }
+      }
+    }
+    if (problem === null) return;
+    memoCheckFailures++;
+    if (memoCheckFailures <= 20) post({ t: "log", level: "error", text: "row memo parity: " + path + ": " + problem + "\n  memo: " + (prev ? prev.sig : "none") + "\n  full: " + sig });
   }
 
   function releaseHostMap(map) {
@@ -303,11 +593,19 @@ const __sv_main = (() => {
     for (const entry of map.values()) releaseRefs(entry);
   }
 
+  /** Host node types whose payloads are large enough to warrant automatic `$d`/`$r` wire-ref deduplication. */
+  const HEAVY_HOST_TYPES = { Table: 1, Chart: 1, Map: 1, List: 1, Markdown: 1, Code: 1 };
+
   function isCacheableNode(n) {
     if (!n || typeof n !== "object" || n.$r !== undefined) return false;
     if (n.c && n.c.length > 0) return true;
     const p = n.p;
-    return !!(p && (p.rows || p.cells));
+    return !!(p && (p.rows || p.cells || p.data || p.markers || p.route));
+  }
+
+  function hasCacheableNode(nodes) {
+    for (let i = 0; i < nodes.length; i++) if (isCacheableNode(nodes[i])) return true;
+    return false;
   }
 
   function renderComponent(type, props, element, path, out) {
@@ -328,6 +626,9 @@ const __sv_main = (() => {
         out: null,
         wireRefs: null,
         refIds: null,
+        sig: null,
+        misses: 0,
+        wait: 0,
         el: null,
         props: null,
         contexts: null,
@@ -336,6 +637,13 @@ const __sv_main = (() => {
         childInsts: null,
         childProviders: null,
         hosts: null,
+        nodeRefs: null,
+        storageSetters: null,
+        readStorageKeys: null,
+        readStorageAll: false,
+        readData: false,
+        readStorageHostPaths: null,
+        readDataHostPaths: null,
         sent: false,
       };
       instances.set(ipath, inst);
@@ -351,13 +659,15 @@ const __sv_main = (() => {
       for (let i = 0; i < src.length; i++) out.push(src[i]);
       return;
     }
-    releaseRefs(inst);
     const saved = current;
     const savedIndex = hookIndex;
     const savedCollector = activeCollector;
     const savedHostPrev = activeHostPrev;
     const savedHostNext = activeHostNext;
+    const savedNodePrev = activeNodePrev;
+    const savedNodeNext = activeNodeNext;
     const savedDepth = hostDepth;
+    clearInstanceReads(ipath, inst);
     inst.ownHandlers = null;
     inst.ownKeys = null;
     inst.childInsts = null;
@@ -365,14 +675,26 @@ const __sv_main = (() => {
     activeCollector = inst;
     activeHostPrev = inst.hosts;
     activeHostNext = null;
+    activeNodePrev = inst.nodeRefs;
+    activeNodeNext = null;
     hostDepth = 0;
-    current = { path: ipath, inst, keys: {} };
+    const prevStorageSetters = inst.storageSetters;
+    let nextStorageSetters = null;
+    current = {
+      path: ipath,
+      inst,
+      keys: null,
+      storageSeq: 0,
+      prevStorageSetters,
+      getNextStorageSetters: () => nextStorageSetters || (nextStorageSetters = new Map()),
+    };
     hookIndex = 0;
-    inst.contexts = [];
+    inst.contexts = null;
     let result;
     try {
       result = fn(props);
     } finally {
+      inst.storageSetters = nextStorageSetters;
       current = saved;
       hookIndex = savedIndex;
     }
@@ -386,21 +708,75 @@ const __sv_main = (() => {
       activeCollector = savedCollector;
       // Release wire refs for any host-cache entries of this component that were not reused.
       if (activeHostPrev) {
-        for (const [k, oldEntry] of activeHostPrev) {
-          if (!activeHostNext || activeHostNext.get(k) !== oldEntry) releaseRefs(oldEntry);
-        }
+        const kept = activeHostNext;
+        activeHostPrev.forEach((oldEntry, k) => {
+          if (!kept || kept.get(k) !== oldEntry) releaseRefs(oldEntry);
+        });
       }
       inst.hosts = activeHostNext;
+      if (activeNodePrev) {
+        const keptNodes = activeNodeNext;
+        activeNodePrev.forEach((oldEntry, k) => {
+          if (!keptNodes || keptNodes.get(k) !== oldEntry) releaseRefs(oldEntry);
+        });
+      }
+      inst.nodeRefs = activeNodeNext;
       activeHostPrev = savedHostPrev;
       activeHostNext = savedHostNext;
+      activeNodePrev = savedNodePrev;
+      activeNodeNext = savedNodeNext;
       hostDepth = savedDepth;
     }
-    inst.out = mine;
     inst.el = element;
     inst.props = props;
     // Tag non-root component outputs as cacheable wire refs so a parent re-rendering never
     // re-serializes a memoized child subtree.
-    if (useTreeRefs && path !== "" && mine.length > 0) {
+    if (useTreeRefs && path !== "" && hasCacheableNode(mine)) {
+      // If every cacheable node in `mine` already carries its own `$d` id (from `nodeRefs` or a child
+      // component), wire-ref it directly without re-stringifying the same subtree a second time.
+      let allAlreadyDef = true;
+      for (let i = 0; i < mine.length; i++) {
+        const m = mine[i];
+        if (isCacheableNode(m) && m.$d === undefined) {
+          allAlreadyDef = false;
+          break;
+        }
+      }
+      if (allAlreadyDef) {
+        releaseRefs(inst);
+        inst.out = mine;
+        const wireRefs = mine.slice();
+        for (let i = 0; i < mine.length; i++) {
+          const m = mine[i];
+          if (m && typeof m === "object" && m.$d !== undefined) wireRefs[i] = { $r: m.$d };
+        }
+        inst.wireRefs = wireRefs;
+        pendingSent.push(inst);
+        for (let i = 0; i < mine.length; i++) out.push(mine[i]);
+        return;
+      }
+      // The nodes as the host receives them, before this render's own ids go on them. A render that
+      // made the same nodes as the one the host holds refers to those again: nothing of it is sent,
+      // and the host (and the surfaces drawing it) keep the very same subtree. A component whose
+      // output keeps changing is compared less and less often, so it costs next to nothing.
+      let sig = null;
+      if (inst.wait > 0) inst.wait--;
+      else {
+        sig = JSON.stringify(mine);
+        if (inst.sig !== null && inst.sent && inst.wireRefs !== null) {
+          if (sig === inst.sig) {
+            inst.misses = 0;
+            const kept = inst.wireRefs;
+            for (let i = 0; i < kept.length; i++) out.push(kept[i]);
+            return;
+          }
+          inst.misses = Math.min(inst.misses + 1, 6);
+          if (inst.misses >= 3) inst.wait = Math.min(32, (1 << inst.misses) - 2);
+        }
+      }
+      releaseRefs(inst);
+      inst.out = mine;
+      inst.sig = sig;
       let refIds = null;
       let wireRefs = null;
       for (let i = 0; i < mine.length; i++) {
@@ -425,6 +801,26 @@ const __sv_main = (() => {
         inst.wireRefs = wireRefs;
         pendingSent.push(inst);
       }
+    } else if (useTreeRefs && path !== "" && mine.length > 0) {
+      // Child component returned already-referenced `{ $r }` nodes: keep them as `wireRefs` so a
+      // future `memo()` hit on this component still emits the compact `{ $r }` stubs.
+      let anyRef = false;
+      for (let i = 0; i < mine.length; i++) {
+        const m = mine[i];
+        if (m && typeof m === "object" && m.$r !== undefined) {
+          anyRef = true;
+          break;
+        }
+      }
+      releaseRefs(inst);
+      inst.out = mine;
+      if (anyRef) {
+        inst.wireRefs = mine;
+        inst.sent = true;
+      }
+    } else {
+      releaseRefs(inst);
+      inst.out = mine;
     }
     for (let i = 0; i < mine.length; i++) out.push(mine[i]);
   }
@@ -443,8 +839,10 @@ const __sv_main = (() => {
     const props = element.props;
     const depth = hostDepth++;
     // Only cache host elements inside the top 2 levels of a component (e.g. `useMemo(() => <Scroll>...</Scroll>, [])`
-    // placed directly inside a parent); deep rows inside a List/Column never pay cache-map overhead.
-    const cacheableHost = depth < 3 && type !== "Canvas" && (props.children !== undefined || type === "List" || type === "Table");
+    // placed directly inside a parent); deep rows inside a List/Column never pay cache-map overhead. An element made
+    // during this render can't be the one a cache entry holds, nor come back unless something keeps it: it's cached
+    // once a later render meets it again.
+    const cacheableHost = depth < 3 && element.$$e !== renderEpoch && type !== "Canvas" && (props.children !== undefined || type === "List" || type === "Table");
     const hkey = cacheableHost ? path + "#" + depth : "";
     if (cacheableHost && activeHostPrev) {
       const cached = activeHostPrev.get(hkey);
@@ -452,9 +850,10 @@ const __sv_main = (() => {
         hostDepth--;
         if (!activeHostNext) activeHostNext = new Map();
         activeHostNext.set(hkey, cached);
-        // Propagate preserved handlers/children into the parent collector and active maps.
+        // Propagate preserved handlers/children and any storage/data reads inside the cached host.
         preserveCollector(cached);
         if (activeCollector) mergeCollector(activeCollector, cached);
+        restoreHostReads(owner, cached);
         if (useTreeRefs) {
           if (cached.sent && cached.wireRef) return cached.wireRef;
           if (!cached.refIds && isCacheableNode(cached.node)) {
@@ -469,30 +868,75 @@ const __sv_main = (() => {
       }
     }
 
+    // A keyed row the host holds whose element renders what the last one did is answered with the
+    // wire ref the host knows it by: no nodes are built, compared or sent, only its handlers bound
+    // to this render's functions. Rows that changed render in full below.
+    const rowCandidate =
+      useTreeRefs && element.key !== null && !cacheableHost && cacheableHostDepth === 0 && inSlotDepth === 0 && formStack.length === 0 && textStack.length === 0;
+    let rowExpect = null;
+    if (rowCandidate && activeNodePrev !== null) {
+      const prev = activeNodePrev.get(path);
+      if (prev !== undefined && prev.rowEl && prev.sent && prev.wireRef !== null && prev.wait === 0 && !(activeNodeNext !== null && activeNodeNext.has(path))) {
+        try {
+          if (sameRow(prev.rowEl, element, rowFns) && sameRowHandlers(prev.rowHs, rowFns)) {
+            if (!memoCheck) {
+              bindRowHandlers(prev.rowHs, rowFns);
+              prev.misses = 0;
+              if (!activeNodeNext) activeNodeNext = new Map();
+              activeNodeNext.set(path, prev);
+              hostDepth--;
+              subtreeHasAutoRef = true;
+              return prev.wireRef;
+            }
+            rowExpect = rowFns.slice();
+          }
+        } finally {
+          rowFns.length = 0;
+        }
+      }
+    }
+    const outerRowHandlers = rowHandlers;
+    let rowHs = null;
+    if (rowCandidate) rowHandlers = [];
+
     const savedCollector = activeCollector;
+    const savedCacheHostPath = activeCacheHostPath;
+    const outerHasCanvas = subtreeHasCanvas;
+    const outerHasAutoRef = subtreeHasAutoRef;
+    subtreeHasCanvas = type === "Canvas";
+    subtreeHasAutoRef = false;
+    if (type === "Canvas") anyCanvas = true;
     let hostEntry = null;
-    if (cacheableHost) {
-      hostEntry = { el: element, node: null, wireRef: null, refIds: null, ownHandlers: null, ownKeys: null, childInsts: null, childProviders: null, sent: false };
+    if (cacheableHost && !(activeHostNext && activeHostNext.has(hkey))) {
+      hostEntry = { el: element, node: null, wireRef: null, refIds: null, ownHandlers: null, ownKeys: null, childInsts: null, childProviders: null, readStorageKeys: null, readStorageAll: false, readData: false, hostPath: path, sent: false };
       activeCollector = hostEntry;
+      cacheableHostDepth++;
+      if (!activeCacheHostPath) activeCacheHostPath = path;
     }
 
     const node = { t: type };
     if (element.key !== null) node.k = element.key;
     let p = null;
     let hs = null;
+    let buttonLabel = undefined;
     try {
       for (const name in props) {
         if (name === "children") continue;
-        const value = props[name];
+        let value = props[name];
         if (value === undefined) continue;
         if (RENDER_PROPS[name] === 1 && typeof value === "function") continue;
         if (typeof value === "function") {
           (hs || (hs = {}))[name] = handlerFor(path, name, wrapHandler(type, name, value, props));
           continue;
         }
-        if (isElement(value) || (Array.isArray(value) && value.some(isElement))) {
+        if (typeof value === "object" && value !== null && (value.$$v === 1 || (Array.isArray(value) && hasElement(value)))) {
           const slot = [];
-          renderInto(value, path + "@" + name, slot);
+          inSlotDepth++;
+          try {
+            renderInto(value, path + "@" + name, slot);
+          } finally {
+            inSlotDepth--;
+          }
           (p || (p = {}))[name] = { $slot: slot };
           continue;
         }
@@ -500,7 +944,61 @@ const __sv_main = (() => {
           (p || (p = {}))[name] = calendarValue(value, !!props.time && name === "value");
           continue;
         }
-        (p || (p = {}))[name] = value;
+        // Inline kit web-spelling normalization (no props/element cloning per render).
+        let outName = name;
+        if (name === "gap") {
+          if (typeof value === "string" && hasOwn(SPACE, value)) value = SPACE[value];
+        } else if (name === "padding") {
+          if (typeof value === "string" && hasOwn(SPACE, value)) value = SPACE[value];
+          else if (Array.isArray(value) && hasString(value)) value = value.map(spaceOf);
+        } else if (name === "radius") {
+          if (typeof value === "string" && hasOwn(RADIUS_STEP, value)) value = RADIUS_STEP[value];
+        } else if (type === "Text") {
+          if (name === "tone") {
+            if (props.color !== undefined) continue;
+            outName = "color";
+          } else if (name === "size" && typeof value === "string" && hasOwn(TEXT_VARIANT, value)) {
+            if (props.variant === undefined) (p || (p = {})).variant = TEXT_VARIANT[value];
+            continue;
+          } else if (name === "weight" && typeof value === "string" && hasOwn(WEIGHT_NAME, value)) {
+            value = WEIGHT_NAME[value];
+          } else if (name === "align" && hasOwn(SIDE, value)) {
+            value = SIDE[value];
+          }
+        } else if (type === "Icon") {
+          if (name === "size" && typeof value === "string" && hasOwn(ICON_SIZE, value)) value = ICON_SIZE[value];
+        } else if (type === "Spacer") {
+          if (name === "size" && typeof value === "string" && hasOwn(SPACE, value)) value = SPACE[value];
+        } else if (type === "Button") {
+          if (name === "label") {
+            if (props.children === undefined) buttonLabel = value;
+            continue;
+          }
+        } else if (type === "Disclosure") {
+          if (name === "label") {
+            if (props.title !== undefined) continue;
+            outName = "title";
+          }
+        } else if (type === "Tabs") {
+          if (name === "items") {
+            if (props.tabs !== undefined) continue;
+            outName = "tabs";
+          }
+        } else if (type === "Chart") {
+          if (name === "xKey") {
+            if (props.x !== undefined) continue;
+            outName = "x";
+          } else if (name === "yKey") {
+            if (props.y !== undefined || props.series !== undefined) continue;
+            outName = "y";
+          } else if (name === "series") {
+            if (props.y !== undefined) continue;
+            outName = "y";
+          }
+        } else if (type === "Table" && name === "columns" && Array.isArray(value)) {
+          value = sideColumns(value);
+        }
+        (p || (p = {}))[outName] = value;
       }
       if (type === "Canvas" && typeof props.draw === "function") {
         p = p || {};
@@ -527,7 +1025,7 @@ const __sv_main = (() => {
           const key = keyOf(item, i);
           keys.push(key);
           const row = [];
-          renderInto(props.renderItem(item, i), path + "/r" + key, row);
+          renderInto(props.renderItem(item, i), path + "/r" + escapeSegment(key), row);
           rows.push(row);
         }
         p = p || {};
@@ -561,22 +1059,104 @@ const __sv_main = (() => {
       }
       if (p) node.p = p;
       if (hs) node.h = hs;
-      if (props.children !== undefined && props.children !== null) {
+      const kids = props.children !== undefined ? props.children : buttonLabel;
+      if (typeof kids === "string") {
+        node.c = [kids];
+      } else if (typeof kids === "number") {
+        node.c = [String(kids)];
+      } else if (kids !== undefined && kids !== null && kids !== false && kids !== true) {
         const c = [];
-        renderInto(props.children, path, c);
+        renderInto(kids, path, c);
         if (c.length) node.c = c;
       }
     } finally {
       hostDepth--;
+      if (hostEntry) cacheableHostDepth--;
+      activeCacheHostPath = savedCacheHostPath;
       activeCollector = savedCollector;
+      if (rowCandidate) {
+        rowHs = rowHandlers;
+        rowHandlers = outerRowHandlers;
+        if (outerRowHandlers !== null) for (let i = 0; i < rowHs.length; i++) outerRowHandlers.push(rowHs[i]);
+      }
     }
+    // Before any wire id goes on `node`, as the snapshot the memo would have answered with was taken.
+    if (rowExpect !== null) checkRowMemo(path, activeNodePrev.get(path), JSON.stringify(node), rowHs, rowExpect);
+
+    const myHasCanvas = subtreeHasCanvas;
+    const myHasAutoRef = subtreeHasAutoRef;
+    subtreeHasCanvas = outerHasCanvas || myHasCanvas;
 
     if (hostEntry) {
+      subtreeHasAutoRef = outerHasAutoRef;
       hostEntry.node = node;
       if (savedCollector) mergeCollector(savedCollector, hostEntry);
       if (!activeHostNext) activeHostNext = new Map();
       activeHostNext.set(hkey, hostEntry);
+      return node;
     }
+
+    const isHeavy = HEAVY_HOST_TYPES[type] === 1;
+    // Automatic wire-ref deduplication for heavy data nodes (Table, Chart, Map, List, Markdown, Code)
+    // and keyed subtrees with children: unchanged siblings emit a 10-byte `{ $r: id }` stub instead of
+    // re-serializing 10–300 KB over IPC, while handlers registered above stay fresh.
+    const autoRef =
+      useTreeRefs &&
+      cacheableHostDepth === 0 &&
+      inSlotDepth === 0 &&
+      !myHasCanvas &&
+      !myHasAutoRef &&
+      (isHeavy || (element.key !== null && node.c !== undefined && node.c.length > 0));
+
+    if (autoRef) {
+      // Collision guard (e.g. duplicate sibling keys in the same render): never overwrite an
+      // already-claimed ref slot in `activeNodeNext` (which would leak its `$d` id in host `refMap`).
+      if (activeNodeNext && activeNodeNext.has(path)) {
+        if (isHeavy) hasUnsnapshottedMutable = true;
+        subtreeHasAutoRef = outerHasAutoRef || myHasAutoRef;
+        return node;
+      }
+      subtreeHasAutoRef = true;
+      const prev = activeNodePrev ? activeNodePrev.get(path) : undefined;
+      if (prev && prev.wait > 0) {
+        prev.wait--;
+        if (!activeNodeNext) activeNodeNext = new Map();
+        // Keep cooling without a wire ref until `wait` reaches 0; flag mutable payloads so
+        // `flush()` cannot skip a post via `lastTree` reference aliasing during cooldown.
+        if (isHeavy) hasUnsnapshottedMutable = true;
+        activeNodeNext.set(path, { refIds: null, wireRef: null, sig: null, misses: prev.misses, wait: prev.wait, sent: false });
+        return node;
+      }
+      const sig = JSON.stringify(node);
+      if (prev && prev.sent && prev.sig === sig && prev.wireRef !== null) {
+        prev.misses = 0;
+        prev.rowEl = rowHs !== null ? snapRow(element) : null;
+        prev.rowHs = rowHs;
+        if (!activeNodeNext) activeNodeNext = new Map();
+        activeNodeNext.set(path, prev);
+        return prev.wireRef;
+      }
+      // First post-cooldown probe (`prev && prev.sig === null`): re-arm with a real snapshot & `$d`
+      // definition so a node that stabilizes after a burst of updates recovers wire-ref caching.
+      const rearming = !!(prev && prev.sig === null);
+      const misses = !prev ? 0 : rearming ? prev.misses : Math.min(prev.misses + 1, 6);
+      const wait = !rearming && misses >= 3 ? Math.min(32, (1 << misses) - 2) : 0;
+      if (!activeNodeNext) activeNodeNext = new Map();
+      if (wait > 0) {
+        if (isHeavy) hasUnsnapshottedMutable = true;
+        activeNodeNext.set(path, { refIds: null, wireRef: null, sig: null, misses, wait, sent: false });
+        return node;
+      }
+      const rid = nextRefId++;
+      node.$d = rid;
+      const entry = { refIds: [rid], wireRef: { $r: rid }, sig, misses, wait: 0, sent: false, rowEl: rowHs !== null ? snapRow(element) : null, rowHs };
+      activeNodeNext.set(path, entry);
+      pendingSent.push(entry);
+      return node;
+    }
+
+    if (isHeavy && !myHasAutoRef) hasUnsnapshottedMutable = true;
+    subtreeHasAutoRef = outerHasAutoRef || myHasAutoRef;
     return node;
   }
 
@@ -994,6 +1574,11 @@ const __sv_main = (() => {
     releaseRefs(inst);
     releaseHostMap(inst.hosts);
     inst.hosts = null;
+    releaseHostMap(inst.nodeRefs);
+    inst.nodeRefs = null;
+    inst.storageSetters = null;
+    clearInstanceReads(path, inst);
+    viewportReaders.delete(path);
     for (const hook of inst.hooks) {
       if (hook && hook.k === "effect" && typeof hook.cleanup === "function") {
         const cleanup = hook.cleanup;
@@ -1007,6 +1592,7 @@ const __sv_main = (() => {
   function flush() {
     scheduled = false;
     if (!root) return;
+    renderEpoch++;
     seen = new Set();
     seenProviders = new Set();
     usedHandlerIds = new Map();
@@ -1014,7 +1600,17 @@ const __sv_main = (() => {
     keyHandlers = new Map();
     effects = [];
     pendingSent = [];
+    anyCanvas = false;
+    subtreeHasCanvas = false;
+    subtreeHasAutoRef = false;
+    cacheableHostDepth = 0;
+    inSlotDepth = 0;
+    activeCacheHostPath = "";
+    hasUnsnapshottedMutable = false;
+    storageFallbackAll = false;
+    dataFallbackAll = false;
     const out = [];
+    rendering = true;
     try {
       renderInto(h(root, null), "", out);
     } catch (error) {
@@ -1026,10 +1622,14 @@ const __sv_main = (() => {
       for (let i = 0; i < pendingSent.length; i++) {
         pendingSent[i].out = null;
         pendingSent[i].el = null;
+        pendingSent[i].sig = null;
       }
       pendingSent = [];
       fail("render", error);
       return;
+    } finally {
+      rendering = false;
+      activeCacheHostPath = "";
     }
     dirty.clear();
     renderAll = false;
@@ -1052,7 +1652,15 @@ const __sv_main = (() => {
     const tree = out.length === 0 ? null : out.length === 1 ? out[0] : { t: "Column", c: out };
 
     let sentCanvasOnly = false;
-    if (useCanvasPatch && lastTree !== null && !unmountedAny && keyList === lastKeys && pendingSent.length === 0) {
+    if (
+      useCanvasPatch &&
+      !hasUnsnapshottedMutable &&
+      lastTree !== null &&
+      !unmountedAny &&
+      keyList === lastKeys &&
+      pendingSent.length === 0 &&
+      (anyCanvas || deadRefs.length === 0)
+    ) {
       const patches = [];
       if (canvasOnlyDiff(lastTree, tree, patches)) {
         if (patches.length > 0) {
@@ -1111,7 +1719,8 @@ const __sv_main = (() => {
     // initial value changed starts fresh. Repeats (a custom hook called twice) count up.
     const base = (kind === "state" || kind === "reducer") && pendingKey !== null ? kind + ":" + pendingKey : kind;
     pendingKey = null;
-    const seenCount = (current.keys[base] = (current.keys[base] || 0) + 1);
+    const keys = current.keys || (current.keys = {});
+    const seenCount = (keys[base] = (keys[base] || 0) + 1);
     const key = base + "~" + seenCount;
     let slot = inst.hooks[index];
     if (!slot || slot.k !== kind || slot.key !== key) {
@@ -1195,25 +1804,282 @@ const __sv_main = (() => {
 
   function useContext(context) {
     const value = readContext(context);
-    if (current) current.inst.contexts.push({ context, value });
+    if (current) (current.inst.contexts || (current.inst.contexts = [])).push({ context, value });
     return value;
+  }
+
+  /** Components that read a storage key (or all keys): a change only re-renders readers of that key. */
+  const storageReaders = new Map();
+  const storageAllReaders = new Set();
+  const dataReaders = new Set();
+  let storageFallbackAll = false;
+  let dataFallbackAll = false;
+
+  function clearInstanceReads(path, inst) {
+    if (inst.readStorageKeys) {
+      for (const k of inst.readStorageKeys) {
+        const set = storageReaders.get(k);
+        if (set) {
+          set.delete(path);
+          if (set.size === 0) storageReaders.delete(k);
+        }
+      }
+      inst.readStorageKeys = null;
+    }
+    if (inst.readStorageAll) {
+      storageAllReaders.delete(path);
+      inst.readStorageAll = false;
+    }
+    if (inst.readData) {
+      dataReaders.delete(path);
+      inst.readData = false;
+    }
+    inst.readStorageHostPaths = null;
+    inst.readDataHostPaths = null;
+  }
+
+  function restoreHostReads(ownerPath, entry) {
+    if (!ownerPath || !entry) return;
+    const inst = instances.get(ownerPath);
+    if (!inst) return;
+    const hp = entry.hostPath;
+    if (entry.readStorageKeys) {
+      for (const k of entry.readStorageKeys) {
+        let set = storageReaders.get(k);
+        if (!set) storageReaders.set(k, (set = new Set()));
+        set.add(ownerPath);
+        (inst.readStorageKeys || (inst.readStorageKeys = new Set())).add(k);
+        if (hp) {
+          const hm = inst.readStorageHostPaths || (inst.readStorageHostPaths = new Map());
+          let hs = hm.get(k);
+          if (!hs) hm.set(k, (hs = new Set()));
+          hs.add(hp);
+        }
+      }
+    }
+    if (entry.readStorageAll) {
+      storageAllReaders.add(ownerPath);
+      inst.readStorageAll = true;
+      if (hp) {
+        const hm = inst.readStorageHostPaths || (inst.readStorageHostPaths = new Map());
+        let hs = hm.get("*");
+        if (!hs) hm.set("*", (hs = new Set()));
+        hs.add(hp);
+      }
+    }
+    if (entry.readData) {
+      dataReaders.add(ownerPath);
+      inst.readData = true;
+      if (hp) (inst.readDataHostPaths || (inst.readDataHostPaths = new Set())).add(hp);
+    }
+  }
+
+  function trackStorageRead(k) {
+    if (!rendering) return;
+    const path = current ? current.path : owner;
+    if (!path) {
+      storageFallbackAll = true;
+      return;
+    }
+    const inst = current ? current.inst : instances.get(path);
+    if (!inst) {
+      storageFallbackAll = true;
+      return;
+    }
+    let set = storageReaders.get(k);
+    if (!set) {
+      set = new Set();
+      storageReaders.set(k, set);
+    }
+    set.add(path);
+    (inst.readStorageKeys || (inst.readStorageKeys = new Set())).add(k);
+    if (activeCacheHostPath) {
+      let hostMap = inst.readStorageHostPaths;
+      if (!hostMap) hostMap = inst.readStorageHostPaths = new Map();
+      let hset = hostMap.get(k);
+      if (!hset) {
+        hset = new Set();
+        hostMap.set(k, hset);
+      }
+      hset.add(activeCacheHostPath);
+      if (activeCollector && activeCollector !== inst) {
+        (activeCollector.readStorageKeys || (activeCollector.readStorageKeys = new Set())).add(k);
+      }
+    }
+  }
+
+  function trackStorageAllRead() {
+    if (!rendering) return;
+    const path = current ? current.path : owner;
+    if (!path) {
+      storageFallbackAll = true;
+      return;
+    }
+    const inst = current ? current.inst : instances.get(path);
+    if (!inst) {
+      storageFallbackAll = true;
+      return;
+    }
+    storageAllReaders.add(path);
+    inst.readStorageAll = true;
+    if (activeCacheHostPath) {
+      let hostMap = inst.readStorageHostPaths;
+      if (!hostMap) hostMap = inst.readStorageHostPaths = new Map();
+      let hset = hostMap.get("*");
+      if (!hset) {
+        hset = new Set();
+        hostMap.set("*", hset);
+      }
+      hset.add(activeCacheHostPath);
+      if (activeCollector && activeCollector !== inst) activeCollector.readStorageAll = true;
+    }
+  }
+
+  function dirtyStorageHostPaths(inst, k) {
+    const hostMap = inst && inst.readStorageHostPaths;
+    if (!hostMap) return;
+    const hset = k === null ? null : hostMap.get(k);
+    if (hset) for (const hp of hset) dirty.add(hp);
+    const allSet = hostMap.get("*");
+    if (allSet) for (const hp of allSet) dirty.add(hp);
+    if (k === null) {
+      for (const s of hostMap.values()) for (const hp of s) dirty.add(hp);
+    }
+  }
+
+  function scheduleStorageKey(k) {
+    if (storageFallbackAll) {
+      schedule();
+      return;
+    }
+    const readers = storageReaders.get(k);
+    if (readers) {
+      for (const path of readers) {
+        const inst = instances.get(path);
+        if (inst) {
+          dirtyStorageHostPaths(inst, k);
+          schedule(path);
+        } else {
+          readers.delete(path);
+        }
+      }
+      if (readers.size === 0) storageReaders.delete(k);
+    }
+    for (const path of storageAllReaders) {
+      const inst = instances.get(path);
+      if (inst) {
+        dirtyStorageHostPaths(inst, k);
+        schedule(path);
+      } else {
+        storageAllReaders.delete(path);
+      }
+    }
+  }
+
+  function scheduleStorageAll() {
+    if (storageFallbackAll) {
+      schedule();
+      return;
+    }
+    for (const [k, readers] of storageReaders) {
+      for (const path of readers) {
+        const inst = instances.get(path);
+        if (inst) {
+          dirtyStorageHostPaths(inst, null);
+          schedule(path);
+        } else {
+          readers.delete(path);
+        }
+      }
+      if (readers.size === 0) storageReaders.delete(k);
+    }
+    for (const path of storageAllReaders) {
+      const inst = instances.get(path);
+      if (inst) {
+        dirtyStorageHostPaths(inst, null);
+        schedule(path);
+      } else {
+        storageAllReaders.delete(path);
+      }
+    }
   }
 
   function useStorage(key, initial) {
     const k = String(key);
+    trackStorageRead(k);
     const value = Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : initial;
+    if (current) {
+      const site = ++current.storageSeq;
+      const skey = site + "\0" + k;
+      const prevSetters = current.prevStorageSetters;
+      let entry = prevSetters ? prevSetters.get(skey) : undefined;
+      if (!entry) {
+        entry = { initial };
+        entry.set = (next) => {
+          const prev = Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : entry.initial;
+          const v = typeof next === "function" ? next(prev) : next;
+          if (Object.is(v, prev)) return;
+          storage[k] = v;
+          call("storage.set", [k, v]).catch(() => {});
+          scheduleStorageKey(k);
+        };
+      } else {
+        entry.initial = initial;
+      }
+      current.getNextStorageSetters().set(skey, entry);
+      return [value, entry.set];
+    }
     const set = (next) => {
       const prev = Object.prototype.hasOwnProperty.call(storage, k) ? storage[k] : initial;
       const v = typeof next === "function" ? next(prev) : next;
       if (Object.is(v, prev)) return;
       storage[k] = v;
       call("storage.set", [k, v]).catch(() => {});
-      schedule();
+      scheduleStorageKey(k);
     };
     return [value, set];
   }
 
-  const useData = () => data;
+  function trackDataRead() {
+    if (!rendering) return;
+    const path = current ? current.path : owner;
+    if (!path) {
+      dataFallbackAll = true;
+      return;
+    }
+    const inst = current ? current.inst : instances.get(path);
+    if (!inst) {
+      dataFallbackAll = true;
+      return;
+    }
+    dataReaders.add(path);
+    inst.readData = true;
+    if (activeCacheHostPath) {
+      (inst.readDataHostPaths || (inst.readDataHostPaths = new Set())).add(activeCacheHostPath);
+      if (activeCollector && activeCollector !== inst) activeCollector.readData = true;
+    }
+  }
+
+  function scheduleDataReaders() {
+    if (dataFallbackAll) {
+      schedule();
+      return;
+    }
+    for (const path of dataReaders) {
+      const inst = instances.get(path);
+      if (inst) {
+        if (inst.readDataHostPaths) for (const hp of inst.readDataHostPaths) dirty.add(hp);
+        schedule(path);
+      } else {
+        dataReaders.delete(path);
+      }
+    }
+  }
+
+  const useData = () => {
+    trackDataRead();
+    return data;
+  };
   /** Components that read the viewport: only a change they can see renders again. */
   const viewportReaders = new Set();
   const useViewport = () => {
@@ -1361,12 +2227,26 @@ const __sv_main = (() => {
   };
   const hidden = (target, name, value) => Object.defineProperty(target, name, { value, enumerable: false });
 
+  /**
+   * The handle of each file this view was handed, by its `src` (a recording) and `path`: a copy of the file object
+   * (`{ ...audio, text }`) loses the hidden handle, and still names the same file through these.
+   */
+  const fileIds = new Map();
+  const rememberFile = (key, id) => {
+    if (typeof key !== "string" || !key) return;
+    fileIds.delete(key);
+    fileIds.set(key, id);
+    if (fileIds.size > 2000) fileIds.delete(fileIds.keys().next().value);
+  };
+
   /** A picked file as the view sees it: its facts as plain data (so it can go into useStorage), plus `bytes()` and `base64()`. */
   function pickedFile(reply) {
     if (!reply || typeof reply !== "object") return null;
     const file = {};
     for (const k in reply) if (k !== "id") file[k] = reply[k];
     const id = reply.id;
+    rememberFile(reply.src, id);
+    rememberFile(reply.path, id);
     const read = () => call("file.read", [id]);
     hidden(file, "$file", id);
     hidden(file, "base64", read);
@@ -1379,6 +2259,9 @@ const __sv_main = (() => {
     if (content instanceof Uint8Array) return { $bytes: toBase64(content) };
     if (content && typeof content === "object" && !Array.isArray(content)) {
       if (typeof content.$file === "string") return { $file: content.$file };
+      // A copy of a file this view was handed (`{ ...audio, text }`): the same file.
+      const known = (typeof content.src === "string" && fileIds.get(content.src)) || (typeof content.path === "string" && fileIds.get(content.path));
+      if (known) return { $file: known };
       // A picked file kept in useStorage has lost its handle: what it still carries.
       if (typeof content.name === "string" && typeof content.size === "number") {
         if (typeof content.dataUrl === "string") return content.dataUrl;
@@ -1452,23 +2335,137 @@ const __sv_main = (() => {
     });
   }
 
+  /**
+   * A folder the user picked for the view: its facts as plain data (`id`, `name`, and `path` on a desktop), plus
+   * methods that work only inside it. Every path is relative to the folder ("photos/beach.jpg", "" for the folder).
+   */
+  function folderHandle(reply) {
+    if (!reply || typeof reply !== "object") return null;
+    const folder = {};
+    for (const k in reply) folder[k] = reply[k];
+    const id = reply.id;
+    const op = (name, args) => call("folder", [id, name].concat(args));
+    const rel = (path) => (path === undefined || path === null ? "" : String(path));
+    hidden(folder, "list", (path, options) => {
+      if (path && typeof path === "object") return op("list", ["", path]);
+      return op("list", [rel(path), options || {}]);
+    });
+    hidden(folder, "stat", (path) => op("stat", [rel(path)]));
+    hidden(folder, "exists", (path) => op("stat", [rel(path)]).then((entry) => entry !== null));
+    hidden(folder, "readText", (path) => op("readText", [rel(path)]));
+    hidden(folder, "readBytes", (path) => op("readBytes", [rel(path)]).then(fromBase64));
+    hidden(folder, "file", (path, options) => op("file", [rel(path), options || {}]).then(pickedFile));
+    hidden(folder, "writeText", (path, text) => op("writeText", [rel(path), String(text === undefined || text === null ? "" : text)]));
+    hidden(folder, "writeBytes", (path, content) => op("writeBytes", [rel(path), fileContent(content)]));
+    hidden(folder, "mkdir", (path) => op("mkdir", [rel(path)]));
+    const move = (from, to, options) => op("move", [rel(from), rel(to), options || {}]);
+    hidden(folder, "move", move);
+    hidden(folder, "rename", move);
+    hidden(folder, "copy", (from, to, options) => op("copy", [rel(from), rel(to), options || {}]));
+    hidden(folder, "remove", (path) => op("remove", [rel(path)]));
+    return folder;
+  }
+
+  /**
+   * `stella.record(options)`: resolves once the microphone records, with a recorder whose `stop()` resolves with the
+   * audio (a picked file with `src` and `duration`), or null after `cancel()`. `onLevel(level, ms)` hears the
+   * loudness (0–1) about 20 times a second, for a waveform.
+   */
+  function record(options) {
+    const o = options && typeof options === "object" ? options : {};
+    const onLevel = typeof o.onLevel === "function" ? o.onLevel : null;
+    const onState = typeof o.onState === "function" ? o.onState : null;
+    const send = {};
+    if (typeof o.maxSeconds === "number") send.maxSeconds = o.maxSeconds;
+    return new Promise((resolve, reject) => {
+      let recorder = null;
+      const setState = (state) => {
+        if (!recorder || recorder.state === state) return;
+        recorder.state = state;
+        if (onState) guard("event", () => onState(state));
+      };
+      const progress = (v) => {
+        if (!v || typeof v !== "object") return;
+        if (v.started && !recorder) {
+          const id = v.id;
+          const control = (name) => call("record.control", [id, name]).then(() => undefined);
+          recorder = {
+            state: "recording",
+            ms: 0,
+            pause: () => control("pause"),
+            resume: () => control("resume"),
+            stop: () => control("stop").then(() => done),
+            cancel: () => control("cancel").then(() => done).then(() => undefined),
+          };
+          hidden(recorder, "done", done);
+          resolve(recorder);
+          return;
+        }
+        if (!recorder) return;
+        if (typeof v.ms === "number") recorder.ms = v.ms;
+        if (typeof v.state === "string") setState(v.state);
+        if (typeof v.level === "number" && onLevel) guard("event", () => onLevel(v.level, recorder.ms));
+      };
+      const done = call("record", [send], progress).then(
+        (reply) => {
+          setState("stopped");
+          return reply ? pickedFile(reply) : null;
+        },
+        (error) => {
+          setState("stopped");
+          throw error;
+        },
+      );
+      done.then(
+        () => {
+          if (!recorder) resolve(null);
+        },
+        (error) => {
+          if (!recorder) reject(error);
+        },
+      );
+      // A recorder nobody awaits the end of must not report an unhandled rejection.
+      done.catch(() => undefined);
+    });
+  }
+
+  /** `stella.transcribe(audio)`: the words in a recording or an audio file, with timed segments. */
+  function transcribe(audio, options) {
+    return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]);
+  }
+  /** What `transcribe` sends: bytes for an ArrayBuffer, the `src` of a kept file or link, else as `fileContent`. */
+  function audioContent(audio) {
+    if (typeof ArrayBuffer === "function" && audio instanceof ArrayBuffer) return { $bytes: toBase64(new Uint8Array(audio)) };
+    if (audio && typeof audio === "object" && !(audio instanceof Uint8Array) && typeof audio.$file !== "string" && typeof audio.dataUrl !== "string" && typeof audio.src === "string" && /^(stella:\/\/drive\/|https?:\/\/)/i.test(audio.src)) return audio.src;
+    return fileContent(audio);
+  }
+
   const stella = {
     storage: {
-      get: (key) => storage[String(key)],
+      get: (key) => {
+        const k = String(key);
+        trackStorageRead(k);
+        return storage[k];
+      },
       set: (key, value) => {
-        storage[String(key)] = value;
-        schedule();
-        return call("storage.set", [String(key), value]);
+        const k = String(key);
+        storage[k] = value;
+        scheduleStorageKey(k);
+        return call("storage.set", [k, value]);
       },
       remove: (key) => {
-        delete storage[String(key)];
-        schedule();
-        return call("storage.remove", [String(key)]);
+        const k = String(key);
+        delete storage[k];
+        scheduleStorageKey(k);
+        return call("storage.remove", [k]);
       },
-      keys: () => Object.keys(storage),
+      keys: () => {
+        trackStorageAllRead();
+        return Object.keys(storage);
+      },
       clear: () => {
         storage = {};
-        schedule();
+        scheduleStorageAll();
         return call("storage.clear", []);
       },
     },
@@ -1497,6 +2494,11 @@ const __sv_main = (() => {
     ask,
     send: (message) => call("send", [message]),
     location: () => call("location", []),
+    helper: () => call("helper.url", []),
+    pickFolder: () => call("pickFolder", []).then(folderHandle),
+    folders: () => call("folders", []).then((list) => (Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : [])),
+    record,
+    transcribe,
     get platform() {
       return theme.platform;
     },
@@ -1604,12 +2606,12 @@ const __sv_main = (() => {
         return;
       case "data":
         data = message.data;
-        schedule();
+        scheduleDataReaders();
         return;
       case "storage":
         if (message.value === undefined || message.value === null) delete storage[message.key];
         else storage[message.key] = message.value;
-        schedule();
+        scheduleStorageKey(String(message.key));
         return;
       case "key": {
         const fn = keyHandlers.get(message.chord);
@@ -1795,10 +2797,11 @@ const __sv_main = (() => {
     useTreeRefs = !!(feats && feats.indexOf("treeRefs") >= 0);
     useCanvasPatch = !!(feats && feats.indexOf("canvasPatch") >= 0);
     useCompactCanvas = !!(feats && feats.indexOf("compactCanvas") >= 0);
+    memoCheck = input.memoCheck === true;
     lucideNames = meta && meta.lucide && typeof meta.lucide === "object" ? meta.lucide : {};
     const module = { exports: {} };
     try {
-      factory(requireModule, module.exports, module, consoleShim, stella, setTimeout, clearTimeout, setInterval, clearInterval, requestAnimationFrame, cancelAnimationFrame, h, FRAGMENT, hookKey);
+      factory(requireModule, module.exports, module, consoleShim, stella, setTimeout, clearTimeout, setInterval, clearInterval, requestAnimationFrame, cancelAnimationFrame, jsx, FRAGMENT, hookKey);
       const exported = module.exports;
       root = rootOf(exported);
       if (typeof root !== "function") throw new Error("A view must `export default` its root component.");

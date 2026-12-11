@@ -5,7 +5,7 @@ import { dispatchComposeText } from "@/shared/lib/stella-orb-chat";
 import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
 import type { Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
 import { useRetainedSurfaceActive } from "../../../kit";
-import { useTokens } from "../../../theme";
+import { useTokens, fixed } from "../../../theme";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 
 export type CanvasFrameSource = { src: string } | { html: string };
@@ -100,7 +100,7 @@ const pageBackdrop = (scheme: string | null, appDark: boolean): string | undefin
   const offered = scheme.split(/\s+/).filter((s) => s === "light" || s === "dark");
   const used = offered.includes(appDark ? "dark" : "light") ? (appDark ? "dark" : "light") : (offered[0] ?? "light");
   if ((used === "dark") === appDark) return undefined;
-  return used === "dark" ? "#121212" : "#ffffff";
+  return used === "dark" ? fixed.page.dark : fixed.page.light;
 };
 
 const scrollMemory = new Map<string, { x: number; y: number }>();
@@ -231,7 +231,7 @@ export function CanvasFrame({
           publishCanvasSelection(null);
         }
         dispatchComposeText({ text: data.text.trim(), selectedText: null });
-        if (!isMain) window.electronAPI?.window?.show?.();
+        if (!isMain) window.desktop?.window?.show?.();
       } else if (data.type === "stella:canvas-selection" && isMain) {
         const selection = canvasSelection(data, frameRect.current, host);
         if (selection || showsChip.current) publishCanvasSelection(selection);
@@ -266,7 +266,7 @@ export function CanvasFrame({
 
 /** desktop-ui's `useHtmlCanvasSource`: HTML registered with main's canvas protocol, or bridged inline when there is none. */
 export function useHtmlCanvasSource(html: string): { source: CanvasFrameSource | null; error: string | null } {
-  const display = window.electronAPI?.display;
+  const display = window.desktop?.display;
   const register = typeof display?.canvasHtmlUrl === "function" ? display.canvasHtmlUrl : null;
   const hosted = useMemo(() => (register ? null : injectCanvasBridge(injectCanvasActionBridge(html))), [html, register]);
   const [registered, setRegistered] = useState<{ html: string; src: string | null; error: string | null } | null>(null);

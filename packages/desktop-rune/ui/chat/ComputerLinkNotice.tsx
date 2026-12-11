@@ -3,11 +3,11 @@ import { useT } from "@/shared/i18n";
 import { useHeldRemoteSend } from "@/features/cloud/use-remote-away";
 import { withdrawHeldRemoteSends } from "@/features/cloud/conversation-outbox";
 import { useChatComputer } from "../global/devices/use-devices";
-import { APP_TRACKING } from "../kit/compat";
-import { Icon, Icons } from "../kit";
+import { Icons, Notice, type NoticeAction } from "../kit";
 import { radius, useTokens } from "../theme";
 import { useState } from "react";
 import { ComputerMemoryDialog } from "./ComputerMemoryDialog";
+import { floatingCard } from "./surfaces";
 
 /** Above the composer of another computer's chat: whose chat this is, and that it waits while that computer is away. */
 export function ComputerLinkNotice({ conversationId }: { conversationId: string | null }) {
@@ -34,78 +34,19 @@ export function ComputerLinkNotice({ conversationId }: { conversationId: string 
           ? t("devices.chat.offline", { name: computer.name })
           : t("devices.chat.connecting", { name: computer.name })
       : t("devices.computerChat", { name: computer.name });
+  // Legible glass, so the chat scrolling behind never reads through.
+  const glass = floatingCard(tokens);
+  const actions: NoticeAction[] = [];
+  if (!away && conversationId) actions.push({ id: "computer-link-memory", label: t("settings.memory.title"), onPress: () => setMemoryOpen(true) });
+  if (away && held && conversationId) actions.push({ id: "computer-link-dont-send", label: t("devices.chat.dontSend"), onPress: () => withdrawHeldRemoteSends(conversationId) });
+  actions.push({ id: "computer-link-back", label: t("devices.chat.back"), variant: "ghost", onPress: () => void navigate({ to: "/chat", search: {} }) });
 
   return (
     <row w="full" justify="center" px={48} mb={10}>
-      <row
-        role="status"
-        w="full"
-        maxW={800}
-        align="center"
-        gap={10}
-        py={away ? 10 : 7}
-        pl={14}
-        pr={8}
-        radius={radius["2xl"]}
-        border={tokens.c.border}
-        fill={away ? tokens.c.surfaceInset : undefined}
-      >
-        <Icon icon={Icons.stella.Monitor} size={15} color={tokens.c.textWeak} />
-        <text grow={1} shrink minW={0} size={12.5} lineHeight={18} tracking={APP_TRACKING} color={away ? tokens.c.textStrong : tokens.c.textWeak} maxLines={2} truncate>
+      <row w="full" maxW={800} py={6} pl={14} pr={8} radius={radius["2xl"]} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows}>
+        <Notice id="computer-link-notice" icon={Icons.stella.Monitor} size="sm" actions={actions}>
           {text}
-        </text>
-        {!away && conversationId ? (
-          <box
-            role="button"
-            focusable
-            cursor="pointer"
-            px={10}
-            h={26}
-            center
-            radius={radius.full}
-            hoverFill={tokens.c.surfaceInset}
-            label={t("settings.memory.title")}
-            onPress={() => setMemoryOpen(true)}
-          >
-            <text size={12} weight={500} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap>
-              {t("settings.memory.title")}
-            </text>
-          </box>
-        ) : null}
-        {away && held && conversationId ? (
-          <box
-            role="button"
-            focusable
-            cursor="pointer"
-            px={10}
-            h={26}
-            center
-            radius={radius.full}
-            hoverFill={tokens.c.surfaceInset}
-            label={t("devices.chat.dontSend")}
-            onPress={() => withdrawHeldRemoteSends(conversationId)}
-          >
-            <text size={12} weight={500} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap>
-              {t("devices.chat.dontSend")}
-            </text>
-          </box>
-        ) : null}
-        <box
-          role="button"
-          focusable
-          cursor="pointer"
-          px={10}
-          h={26}
-          center
-          radius={radius.full}
-          hoverFill={tokens.c.surfaceInset}
-          label={t("devices.chat.back")}
-          onPress={() => void navigate({ to: "/chat", search: {} })}
-        >
-          <text size={12} weight={500} tracking={APP_TRACKING} color={tokens.c.textBase} nowrap>
-            {t("devices.chat.back")}
-          </text>
-        </box>
+        </Notice>
       </row>
       {memoryOpen && conversationId ? <ComputerMemoryDialog conversationId={conversationId} name={computer.name} onClose={() => setMemoryOpen(false)} /> : null}
     </row>

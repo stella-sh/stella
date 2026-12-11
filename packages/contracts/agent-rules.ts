@@ -68,9 +68,9 @@ export const deviceAgentStatus = (
 export type AgentInputSender = "user" | "starter" | "other";
 
 const AUTOMATIC_INPUT_ID =
-  /^(?:schedule|schedule-gone|schedule-failed|background-exit|restart-shells|claude-code-wake|wake-check|waiting-reply|nothing-can-wake|device-offline|note):/u;
+  /^(?:schedule|schedule-gone|schedule-failed|background-exit|background-idle|restart-shells|claude-code-wake|wake-check|waiting-reply|nothing-can-wake|device-offline|note):/u;
 
-const OWN_WAKE_ID = /^(?:schedule|schedule-gone|background-exit|restart-shells|claude-code-wake|wake-check):/u;
+const OWN_WAKE_ID = /^(?:schedule|schedule-gone|background-exit|background-idle|restart-shells|claude-code-wake|wake-check):/u;
 
 const NOTE_ID = /^pi:[^:]+:message:note:/u;
 

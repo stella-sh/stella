@@ -1,7 +1,6 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow } from "../parts";
-import { Button, T } from "../../kit/compat";
+import { Button, ConfirmDialog } from "../../kit";
 import { useSettings } from "../settings.styles";
-import { usePill } from "../../global/shared/pill.styles";
 import { SettingsCardTitle } from "../settings-card-targets";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -19,12 +18,11 @@ const MAC_PERMISSION_INITIAL_STATUS: DesktopPermissionStatus = {
   microphoneStatus: "unknown",
 };
 const SETTINGS_PERMISSION_RESTART_KINDS = ["screen"] as const;
-const ACCESSIBILITY_RESET_CONFIRM_TIMEOUT_MS = 8_000;
 
 type PermissionKind = "accessibility" | "screen" | "microphone";
 
 export function NativePermissionSettings() {
-  if (window.electronAPI?.platform !== "darwin") return null;
+  if (window.desktop?.platform !== "darwin") return null;
   return <MacPermissionSettings />;
 }
 
@@ -136,7 +134,7 @@ function MacPermissionSettings() {
       if (latestStatus.microphone) return;
 
       if (latestStatus.microphoneStatus === "denied") {
-        await window.electronAPI?.system.openPermissionSettings?.("microphone");
+        await window.desktop?.system.openPermissionSettings?.("microphone");
         throw new Error(t("settings.errors.microphoneDeniedReopen"));
       }
 
@@ -202,29 +200,15 @@ function MacPermissionSettings() {
 
   const [resettingPermission, setResettingPermission] =
     useState<PermissionKind | null>(null);
-  const [confirmingAccessibilityReset, setConfirmingAccessibilityReset] =
-    useState(false);
+  // The reset waiting on its confirmation; kept (closed) after Cancel so the dialog's words don't blank while it fades.
+  const [pendingReset, setPendingReset] = useState<{ kind: PermissionKind; open: boolean } | null>(null);
 
-  useEffect(() => {
-    if (!confirmingAccessibilityReset) return;
-    const timeoutId = window.setTimeout(() => {
-      setConfirmingAccessibilityReset(false);
-    }, ACCESSIBILITY_RESET_CONFIRM_TIMEOUT_MS);
-    return () => window.clearTimeout(timeoutId);
-  }, [confirmingAccessibilityReset]);
-
+  // Runs only from the confirmation. Resetting Accessibility quits Stella (main quits once macOS has forgotten it).
   const handlePermissionReset = useCallback(
     async (kind: PermissionKind) => {
-      if (kind === "accessibility" && !confirmingAccessibilityReset) {
-        setPermissionsError(null);
-        setConfirmingAccessibilityReset(true);
-        return;
-      }
-
-      const reset = window.electronAPI?.system.resetPermission;
+      const reset = window.desktop?.system.resetPermission;
       if (!reset) return;
       setPermissionsError(null);
-      setConfirmingAccessibilityReset(false);
       setResettingPermission(kind);
       try {
         const result = await reset(kind);
@@ -244,7 +228,7 @@ function MacPermissionSettings() {
         setResettingPermission(null);
       }
     },
-    [confirmingAccessibilityReset, setPermissionsError, t],
+    [setPermissionsError, t],
   );
 
   const permissionStatusLabel = useCallback(
@@ -267,99 +251,90 @@ function MacPermissionSettings() {
       ) : null}
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.permissions.accessibility.label")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel}>
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
             {t("settings.permissions.accessibility.description")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" disabled={
+          <Button size="sm" disabled={
               !permissionsLoaded ||
               permissionStatus.accessibility ||
               activePermissionAction === "accessibility"
-            } onClick={() => void handlePermissionEnable("accessibility")}>
-            {permissionStatusLabel(
+            } onPress={() => void handlePermissionEnable("accessibility")}>{permissionStatusLabel(
               permissionStatus.accessibility,
               activePermissionAction === "accessibility",
-            )}
-          </Button>
+            )}</Button>
           <PermissionResetButton disabled={
               !permissionsLoaded || resettingPermission === "accessibility"
-            } onClick={() => void handlePermissionReset("accessibility")} label={
-              confirmingAccessibilityReset
-                ? t("settings.permissions.restart.action")
-                : t("settings.permissions.reset")
-            } />
+            } onClick={() => setPendingReset({ kind: "accessibility", open: true })} label={t("settings.permissions.reset")} />
         </row>
       </SettingsRow>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.permissions.screen.label")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel}>
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
             {t("settings.permissions.screen.description")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" disabled={
+          <Button size="sm" disabled={
               !permissionsLoaded ||
               permissionStatus.screen ||
               activePermissionAction === "screen"
-            } onClick={() => void handlePermissionEnable("screen")}>
-            {permissionStatusLabel(
+            } onPress={() => void handlePermissionEnable("screen")}>{permissionStatusLabel(
               permissionStatus.screen,
               activePermissionAction === "screen",
-            )}
-          </Button>
-          <PermissionResetButton disabled={!permissionsLoaded || resettingPermission === "screen"} onClick={() => void handlePermissionReset("screen")} label={t("settings.permissions.reset")} />
+            )}</Button>
+          <PermissionResetButton disabled={!permissionsLoaded || resettingPermission === "screen"} onClick={() => setPendingReset({ kind: "screen", open: true })} label={t("settings.permissions.reset")} />
         </row>
       </SettingsRow>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <T w="full" {...s.settingsRowLabel}>
+          <text w="full" {...s.settingsRowLabel}>
             {t("settings.permissions.microphone.label")}
-          </T>
-          <T w="full" {...s.settingsRowSublabel}>
+          </text>
+          <text w="full" {...s.settingsRowSublabel}>
             {t("settings.permissions.microphone.description")}
-          </T>
+          </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button variant="ghost" className="pill-btn" disabled={
+          <Button size="sm" disabled={
               !permissionsLoaded ||
               permissionStatus.microphone ||
               requestingMicrophonePermission
-            } onClick={() => void handlePermissionEnable("microphone")}>
-            {permissionStatusLabel(
+            } onPress={() => void handlePermissionEnable("microphone")}>{permissionStatusLabel(
               permissionStatus.microphone,
               requestingMicrophonePermission,
-            )}
-          </Button>
+            )}</Button>
           <PermissionResetButton disabled={
               !permissionsLoaded || resettingPermission === "microphone"
-            } onClick={() => void handlePermissionReset("microphone")} label={t("settings.permissions.reset")} />
+            } onClick={() => setPendingReset({ kind: "microphone", open: true })} label={t("settings.permissions.reset")} />
         </row>
       </SettingsRow>
       {screenRestartRecommended ? (
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.permissions.restart.label")}
-            </T>
-            <T w="full" {...s.settingsRowSublabel}>
+            </text>
+            <text w="full" {...s.settingsRowSublabel}>
               {t("settings.permissions.restart.description")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="ghost" className="pill-btn pill-btn--danger" disabled={isRestartingAfterPermissions} onClick={() => void handlePermissionRestart()}>
-              {isRestartingAfterPermissions
+            <Button variant="danger" size="sm" disabled={isRestartingAfterPermissions} onPress={() => void handlePermissionRestart()}>{isRestartingAfterPermissions
                 ? t("settings.permissions.restart.closing")
-                : t("settings.permissions.restart.action")}
-            </Button>
+                : t("settings.permissions.restart.action")}</Button>
           </row>
         </SettingsRow>
+      ) : null}
+      {pendingReset ? (
+        <ConfirmDialog id="settings-permission-reset-confirm" open={pendingReset.open} onOpenChange={(open) => setPendingReset((current) => (current ? { ...current, open } : null))} title={t(`settings.permissions.resetConfirm.${pendingReset.kind}Title`)} body={t(`settings.permissions.resetConfirm.${pendingReset.kind}Body`)} confirmLabel={pendingReset.kind === "accessibility" ? t("settings.permissions.resetConfirm.resetAndRestart") : t("settings.permissions.reset")} onConfirm={() => handlePermissionReset(pendingReset.kind)} />
       ) : null}
     </SettingsCard>
   );
@@ -374,9 +349,8 @@ function PermissionResetButton({
   onClick: () => void;
   label: string;
 }) {
-  const sPill = usePill();
   return (
-    <Button variant="ghost" className="pill-btn pill-btn--quiet pill-btn--danger" ml={sPill.pillBtnAfterPill.ml} disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+    <Button variant="danger" size="sm" disabled={disabled} onPress={onClick} label={label} title={label}>
       {label}
     </Button>
   );

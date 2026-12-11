@@ -1,6 +1,6 @@
 {
-  // Runtime-scoped typecheck (`bun run runtime:typecheck`). The renderer,
-  // electron, and preload projects never include this package, so without
+  // Runtime-scoped typecheck (`bun run runtime:typecheck`). The desktop
+  // app's projects never include this package, so without
   // this config type breaks in the kernel/worker sources (e.g. a callback
   // missing from a completion API) stay invisible until runtime.
   "compilerOptions": {

@@ -98,6 +98,16 @@ const safeElement = (raw: RawElement): SafeElement => {
   };
 };
 
+const shutDownBrowser = async (browser: Browser): Promise<void> => {
+  try {
+    const cdp = await browser.newBrowserCDPSession();
+    await cdp.send("Browser.close");
+  } catch {
+    // Browser.close normally races the connection shutdown.
+  }
+  await browser.close().catch(() => undefined);
+};
+
 const base64 = (bytes: Uint8Array): string => {
   let binary = "";
   for (let index = 0; index < bytes.length; index += 0x8000) {
@@ -143,9 +153,53 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     return this.currentPolicyDigest;
   }
 
+  async reattach(
+    sessionId: string,
+    policyDigest?: string,
+  ): Promise<"attached" | "absent" | "unavailable"> {
+    if (
+      this.browser &&
+      this.context &&
+      this.currentSessionId === sessionId &&
+      this.browser.isConnected()
+    ) {
+      return "attached";
+    }
+    let browser: Browser;
+    try {
+      browser = await connect(this.endpoint, sessionId);
+    } catch {
+      return (await this.remoteSessionIsActive(sessionId))
+        ? "unavailable"
+        : "absent";
+    }
+    const existingContext =
+      browser.contexts().find((ctx) => ctx.pages().length > 0) ??
+      browser.contexts()[0];
+    if (!existingContext) {
+      await browser.close().catch(() => undefined);
+      return (await this.remoteSessionIsActive(sessionId))
+        ? "unavailable"
+        : "absent";
+    }
+    await this.closeContext();
+    if (this.browser) {
+      await this.browser.close().catch(() => undefined);
+      this.browser = undefined;
+    }
+    this.browser = browser;
+    this.context = existingContext;
+    this.page = existingContext.pages()[0];
+    this.currentSessionId = sessionId;
+    this.currentPolicyDigest = policyDigest;
+    this.recordNetwork(existingContext);
+    return "attached";
+  }
+
   async ensure(args: {
     sessionId?: string;
     storageState?: BrowserStorageSnapshot;
+    loadStorageState?: () => Promise<BrowserStorageSnapshot | undefined>;
     allowedOrigins: readonly string[];
     beforeAcquire?: () => Promise<void>;
     onSessionAcquired: (sessionId: string, policyDigest: string) => void;
@@ -156,7 +210,8 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       this.browser &&
       this.context &&
       this.page &&
-      this.currentPolicyDigest === policyDigest
+      this.currentPolicyDigest === policyDigest &&
+      this.browser.isConnected()
     ) {
       return;
     }
@@ -175,6 +230,26 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
         browser = undefined;
       }
     }
+    if (browser) {
+      const existingContext = browser
+        .contexts()
+        .find((ctx) => ctx.pages().length > 0);
+      if (existingContext) {
+        this.browser = browser;
+        this.context = existingContext;
+        this.page = existingContext.pages()[0];
+        this.currentPolicyDigest = policyDigest;
+        this.recordNetwork(existingContext);
+        return;
+      }
+    }
+
+    // Load and validate any persisted snapshot BEFORE creating a billing hold or acquiring a paid browser,
+    // so a missing/corrupt R2 snapshot never leaks a paid browser session.
+    const storageState = args.loadStorageState
+      ? await args.loadStorageState()
+      : args.storageState;
+
     if (!browser) {
       await args.beforeAcquire?.();
       let acquired: { sessionId: string };
@@ -193,6 +268,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
       try {
         browser = await connect(this.endpoint, acquired.sessionId);
       } catch {
+        await this.closeRemote(acquired.sessionId).catch(() => undefined);
         throw new GatewayError("browser_unavailable", 503);
       }
     }
@@ -200,7 +276,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     this.currentPolicyDigest = policyDigest;
     try {
       this.context = await browser.newContext(
-        args.storageState ? { storageState: args.storageState } : undefined,
+        storageState ? { storageState } : undefined,
       );
       this.recordNetwork(this.context);
       this.page = this.context.pages()[0] ?? (await this.context.newPage());
@@ -212,18 +288,20 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
 
   private recordNetwork(context: BrowserContext): void {
     this.network = [];
+    const byRequest = new WeakMap<
+      import("@cloudflare/playwright").Request,
+      { entry: NetworkEntry; response?: import("@cloudflare/playwright").Response }
+    >();
+    const retainedBodies: Array<{
+      entry: NetworkEntry;
+      response?: import("@cloudflare/playwright").Response;
+    }> = [];
     const remember = (
       request: import("@cloudflare/playwright").Request,
       update: Partial<NetworkEntry>,
       response?: import("@cloudflare/playwright").Response,
     ) => {
-      let item = this.network.find(
-        (candidate) =>
-          candidate.entry.url === request.url() &&
-          candidate.entry.method === request.method() &&
-          candidate.entry.status === undefined &&
-          candidate.entry.failure === undefined,
-      );
+      let item = byRequest.get(request);
       if (!item) {
         item = {
           entry: {
@@ -232,14 +310,20 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
             resourceType: request.resourceType(),
           },
         };
+        byRequest.set(request, item);
         this.network.push(item);
         if (this.network.length > NETWORK_LOG_SIZE) this.network.shift();
       }
       item.entry = { ...item.entry, ...update };
-      if (response) item.response = response;
-      const withBodies = this.network.filter((candidate) => candidate.response);
-      for (const stale of withBodies.slice(0, -NETWORK_BODY_RETAINED)) {
-        delete stale.response;
+      if (response) {
+        if (!item.response) {
+          retainedBodies.push(item);
+          while (retainedBodies.length > NETWORK_BODY_RETAINED) {
+            const stale = retainedBodies.shift();
+            if (stale) delete stale.response;
+          }
+        }
+        item.response = response;
       }
     };
     context.on("request", (request) => remember(request, {}));
@@ -602,7 +686,7 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
     let temporaryContext: BrowserContext | undefined;
     try {
       const acquired = await acquire(this.endpoint, {
-        keep_alive: this.keepAliveMs,
+        keep_alive: Math.min(this.keepAliveMs, 60_000),
         recording: false,
         guardrails: {
           allowedDomains: [...browserGuardrailDomains(args.allowedOrigins)],
@@ -785,32 +869,46 @@ export class CloudflarePlaywrightProvider implements BrowserBackend {
   }
 
   async closeRemote(sessionId?: string): Promise<RemoteCloseOutcome> {
-    await this.closeContext();
-    if (!this.browser && sessionId) {
-      try {
-        this.browser = await connect(this.endpoint, sessionId);
-        this.currentSessionId = sessionId;
-      } catch {
+    const target = sessionId ?? this.currentSessionId;
+    if (
+      target !== undefined &&
+      (target !== this.currentSessionId || !this.browser)
+    ) {
+      if (!this.browser) await this.closeContext();
+      const outcome = await this.closeRemoteById(target);
+      if (!this.browser && target === this.currentSessionId) {
         this.currentSessionId = undefined;
         this.currentPolicyDigest = undefined;
-        return (await this.remoteSessionIsActive(sessionId))
-          ? "pending"
-          : "closed";
       }
+      return outcome;
     }
+    const wasConnected = this.browser ? this.browser.isConnected() : false;
+    await this.closeContext();
     if (this.browser) {
-      try {
-        const cdp = await this.browser.newBrowserCDPSession();
-        await cdp.send("Browser.close");
-      } catch {
-        // Browser.close normally races the connection shutdown.
-      }
-      await this.browser.close().catch(() => undefined);
+      await shutDownBrowser(this.browser);
       this.browser = undefined;
     }
     this.currentSessionId = undefined;
     this.currentPolicyDigest = undefined;
-    return "closed";
+    // A shutdown that failed leaves the session running on its own: it is closed only once the provider no longer
+    // lists it. If we were no longer connected to the browser, report already_closed so billing reconciles provider endTime.
+    if (target === undefined) return "closed";
+    if (await this.remoteSessionIsActive(target)) return "pending";
+    return wasConnected ? "closed" : "already_closed";
+  }
+
+  // Closes a session other than the attached one on its own connection, so an old close can never reach a replacement.
+  private async closeRemoteById(sessionId: string): Promise<RemoteCloseOutcome> {
+    let target: Browser;
+    try {
+      target = await connect(this.endpoint, sessionId);
+    } catch {
+      return (await this.remoteSessionIsActive(sessionId))
+        ? "pending"
+        : "already_closed";
+    }
+    await shutDownBrowser(target);
+    return (await this.remoteSessionIsActive(sessionId)) ? "pending" : "closed";
   }
 
   private async remoteSessionIsActive(sessionId: string): Promise<boolean> {

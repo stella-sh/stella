@@ -14,7 +14,7 @@ import type {
   ToolResult,
   ToolUpdateCallback,
 } from "../tools/types.js";
-import { TOOL_RESULT_AUTHORIZED_IMAGES } from "../tools/types.js";
+import { TOOL_RESULT_AUTHORIZED_IMAGES, TOOL_RESULT_MEMORY_READ } from "../tools/types.js";
 import type { RuntimeStore } from "../storage/runtime-store.js";
 import { TOOL_IDS } from "@stella/contracts/agent-runtime";
 import { resolveAgentWorkingDirectory } from "./shared.js";
@@ -36,20 +36,21 @@ import {
 } from "../shared/image-caps.js";
 import { decodeAndValidateImage } from "../tools/image-decode-validation.js";
 import { spillSanitizedToolOutput } from "./tool-output-spill.js";
+import { COMMAND_OUTPUT_BYTES_PER_TOKEN, COMMAND_OUTPUT_MAX_BYTES } from "../tools/command-output-budget.js";
 import {
+  countLines,
   DEFAULT_MAX_BYTES,
   DEFAULT_MAX_LINES,
-  splitLinesForCounting,
-  truncateHead,
-  truncateTail,
+  extractHeadSlice,
+  extractTailSlice,
   truncateStringToBytesFromStart,
   utf8ByteLength,
 } from "../tools/truncate.js";
 
 const COMMAND_OUTPUT_TOOL_NAMES = new Set(["Bash", "exec_command", "write_stdin"]);
 const MULTI_TOOL_USE_PARALLEL_TOOL_NAME = "multi_tool_use_parallel";
-export const MODEL_VISIBLE_COMMAND_RESULT_MAX_BYTES = 10_000;
-const APPROX_COMMAND_OUTPUT_BYTES_PER_TOKEN = 4;
+export const MODEL_VISIBLE_COMMAND_RESULT_MAX_BYTES = COMMAND_OUTPUT_MAX_BYTES;
+const APPROX_COMMAND_OUTPUT_BYTES_PER_TOKEN = COMMAND_OUTPUT_BYTES_PER_TOKEN;
 const COMMAND_RESULT_LIMITS = Object.freeze({
   maxBytes: MODEL_VISIBLE_COMMAND_RESULT_MAX_BYTES,
   maxLines: Number.MAX_SAFE_INTEGER,
@@ -142,29 +143,105 @@ const previewHead = (
   text: string,
   maxBytes: number,
   maxLines: number,
-): string => {
-  if (maxBytes <= 0 || maxLines <= 0) return "";
-  const head = truncateHead(text, { maxBytes, maxLines });
+): { content: string; bytes: number } => {
+  if (maxBytes <= 0 || maxLines <= 0) return { content: "", bytes: 0 };
+  const head = extractHeadSlice(text, maxBytes, maxLines);
   if (head.firstLineExceedsLimit) {
-    return truncateStringToBytesFromStart(text, maxBytes);
+    const partial = truncateStringToBytesFromStart(text, maxBytes);
+    return { content: partial, bytes: utf8ByteLength(partial) };
   }
-  return head.content;
+  return { content: head.content, bytes: head.outputBytes };
 };
 
 const previewTail = (
   text: string,
   maxBytes: number,
   maxLines: number,
-): string => {
-  if (maxBytes <= 0 || maxLines <= 0) return "";
-  return truncateTail(text, { maxBytes, maxLines }).content;
+): { content: string; bytes: number; startOffset: number; partial: boolean } => {
+  if (maxBytes <= 0 || maxLines <= 0) {
+    return { content: "", bytes: 0, startOffset: text.length, partial: false };
+  }
+  const tail = extractTailSlice(text, maxBytes, maxLines);
+  return {
+    content: tail.content,
+    bytes: tail.outputBytes,
+    startOffset: tail.startOffset,
+    partial: tail.lastLinePartial,
+  };
 };
 
-const windowsOverlap = (text: string, head: string, tail: string): boolean => {
-  if (!head || !tail) return false;
-  const headAt = text.indexOf(head);
-  const tailAt = text.lastIndexOf(tail);
-  return headAt >= 0 && tailAt >= 0 && headAt + head.length >= tailAt;
+const truncateModelVisibleToolTextWithStats = (
+  text: string,
+  maxBytes: number,
+  maxLines: number,
+  originalChars: number,
+  originalBytes: number,
+  originalLines: number,
+): {
+  text: string;
+  truncated: boolean;
+  originalChars: number;
+  originalBytes: number;
+  originalLines: number;
+} => {
+  if (originalBytes <= maxBytes && originalLines <= maxLines) {
+    return {
+      text,
+      truncated: false,
+      originalChars,
+      originalBytes,
+      originalLines,
+    };
+  }
+  let notice = buildTruncationNotice(originalBytes, originalLines, 0);
+  let noticeBytes = utf8ByteLength(notice);
+  let head = "";
+  let tail = "";
+  let headBytesActual = 0;
+  let tailBytesActual = 0;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const available = maxBytes - noticeBytes;
+    if (available <= 0) {
+      head = "";
+      tail = "";
+      headBytesActual = 0;
+      tailBytesActual = 0;
+      break;
+    }
+    const headBytes = Math.ceil(available / 2);
+    const tailBytes = Math.floor(available / 2);
+    const headLines = Math.ceil(maxLines / 2);
+    const tailLines = Math.floor(maxLines / 2);
+    const h = previewHead(text, headBytes, headLines);
+    const t = previewTail(text, tailBytes, tailLines);
+    head = h.content;
+    headBytesActual = h.bytes;
+    tail = t.content;
+    tailBytesActual = t.bytes;
+    if (head && tail && (t.partial ? text.lastIndexOf(tail) <= head.length : head.length >= t.startOffset)) {
+      tail = "";
+      tailBytesActual = 0;
+    }
+    const outputBytes = headBytesActual + tailBytesActual;
+    notice = buildTruncationNotice(originalBytes, originalLines, outputBytes);
+    noticeBytes = utf8ByteLength(notice);
+    if (headBytesActual + noticeBytes + tailBytesActual <= maxBytes) {
+      break;
+    }
+  }
+  let rendered = `${head}${notice}${tail}`;
+  if (headBytesActual + noticeBytes + tailBytesActual > maxBytes) {
+    const fallback = previewHead(text, maxBytes, maxLines).content;
+    rendered =
+      fallback.length > 0 ? fallback : text.slice(0, Math.max(0, maxBytes));
+  }
+  return {
+    text: rendered,
+    truncated: true,
+    originalChars,
+    originalBytes,
+    originalLines,
+  };
 };
 
 export const truncateModelVisibleToolText = (
@@ -182,57 +259,15 @@ export const truncateModelVisibleToolText = (
   const maxBytes = Math.min(resolved.maxBytes, resolved.previewMaxBytes);
   const { maxLines } = resolved;
   const originalBytes = utf8ByteLength(text);
-  const originalLines = splitLinesForCounting(text).length;
-  if (originalBytes <= maxBytes && originalLines <= maxLines) {
-    return {
-      text,
-      truncated: false,
-      originalChars,
-      originalBytes,
-      originalLines,
-    };
-  }
-  let notice = buildTruncationNotice(originalBytes, originalLines, 0);
-  let head = "";
-  let tail = "";
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const available = maxBytes - utf8ByteLength(notice);
-    if (available <= 0) {
-      head = "";
-      tail = "";
-      break;
-    }
-    const headBytes = Math.ceil(available / 2);
-    const tailBytes = Math.floor(available / 2);
-    const headLines = Math.ceil(maxLines / 2);
-    const tailLines = Math.floor(maxLines / 2);
-    head = previewHead(text, headBytes, headLines);
-    tail = previewTail(text, tailBytes, tailLines);
-    if (windowsOverlap(text, head, tail)) {
-      tail = "";
-    }
-    const outputBytes = utf8ByteLength(head) + utf8ByteLength(tail);
-    notice = buildTruncationNotice(originalBytes, originalLines, outputBytes);
-    if (
-      utf8ByteLength(head) + utf8ByteLength(notice) + utf8ByteLength(tail) <=
-      maxBytes
-    ) {
-      break;
-    }
-  }
-  let rendered = `${head}${notice}${tail}`;
-  if (utf8ByteLength(rendered) > maxBytes) {
-    const fallback = previewHead(text, maxBytes, maxLines);
-    rendered =
-      fallback.length > 0 ? fallback : text.slice(0, Math.max(0, maxBytes));
-  }
-  return {
-    text: rendered,
-    truncated: true,
+  const originalLines = countLines(text);
+  return truncateModelVisibleToolTextWithStats(
+    text,
+    maxBytes,
+    maxLines,
     originalChars,
     originalBytes,
     originalLines,
-  };
+  );
 };
 
 export const preserveModelVisibleToolText = async (
@@ -241,8 +276,20 @@ export const preserveModelVisibleToolText = async (
   limits?: ModelVisibleLimits,
 ) => {
   const resolved = resolveModelVisibleLimits(limits);
-  const truncated = truncateModelVisibleToolText(text, resolved);
-  if (!truncated.truncated) return { ...truncated, artifact: undefined };
+  const limitBytes = Math.min(resolved.maxBytes, resolved.previewMaxBytes);
+  const originalChars = text.length;
+  const originalBytes = utf8ByteLength(text);
+  const originalLines = countLines(text);
+  if (originalBytes <= limitBytes && originalLines <= resolved.maxLines) {
+    return {
+      text,
+      truncated: false,
+      originalChars,
+      originalBytes,
+      originalLines,
+      artifact: undefined,
+    };
+  }
   const artifact = await spillSanitizedToolOutput({
     text,
     stellaDataDir: context.stellaDataDir,
@@ -250,14 +297,19 @@ export const preserveModelVisibleToolText = async (
     toolCallId: context.toolCallId,
   });
   const marker = `\n\n[Output truncated. Full output (${artifact.lineCount} lines, ${artifact.bytes} bytes): ${artifact.path}; Read it with offset/limit.]`;
-  const previewBudget = Math.max(
-    0,
-    Math.min(resolved.previewMaxBytes, resolved.maxBytes) -
-      utf8ByteLength(marker),
+  const previewBudget = Math.max(0, limitBytes - utf8ByteLength(marker));
+  const truncated = truncateModelVisibleToolTextWithStats(
+    text,
+    previewBudget,
+    resolved.maxLines,
+    originalChars,
+    originalBytes,
+    originalLines,
   );
   return {
     ...truncated,
-    text: `${truncateModelVisibleToolText(text, { maxBytes: previewBudget, maxLines: resolved.maxLines }).text}${marker}`,
+    truncated: true,
+    text: `${truncated.text}${marker}`,
     artifact,
   };
 };
@@ -915,12 +967,16 @@ export const executeModelToolCall = async (
     opts.executionHost === "sandbox"
       ? []
       : await extractCodeImageBlocks(formatted.details, opts.imageCapTarget);
+  // A model that takes no images reads a picture's own text instead, where it has one.
+  const textOnly = opts.imageCapTarget?.acceptsImages === false;
+  const pictures = toolResult[TOOL_RESULT_AUTHORIZED_IMAGES];
   const authorizedImages = await prepareAuthorizedToolImageBlocks(
-    toolResult[TOOL_RESULT_AUTHORIZED_IMAGES],
+    textOnly ? pictures?.filter((image) => !image.alt) : pictures,
     opts.imageCapTarget,
   );
+  const pictureTexts = textOnly ? (pictures ?? []).flatMap((image) => (image.alt ? [image.alt] : [])) : [];
   const preservedText = await preserveModelVisibleToolText(
-    forwardedText,
+    pictureTexts.length > 0 ? [forwardedText, ...pictureTexts].filter(Boolean).join("\n\n") : forwardedText,
     {
       stellaDataDir: opts.stellaDataDir,
       runId: opts.runId,
@@ -929,6 +985,7 @@ export const executeModelToolCall = async (
     modelVisibleLimitsFor(toolName, toolResult),
   );
   const truncatedText = preservedText.text;
+  toolResult[TOOL_RESULT_MEMORY_READ]?.(truncatedText);
   const content: Array<TextContent | ImageBlock> = [];
   const attachedImages = [...codeImages, ...legacyImages, ...authorizedImages];
   const screenshotNote =

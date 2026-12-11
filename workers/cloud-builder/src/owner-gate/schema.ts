@@ -111,6 +111,9 @@ export const DDL = [
   `CREATE INDEX IF NOT EXISTS dispatches_payload_expiry
      ON dispatches(payload_expires_at)
      WHERE payload_json IS NOT NULL AND payload_expires_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS dispatches_cloud_turn
+     ON dispatches(cloud_turn_id)
+     WHERE cloud_turn_id IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS dispatch_offers (
      dispatch_id         TEXT    NOT NULL,
      device_id           TEXT    NOT NULL,

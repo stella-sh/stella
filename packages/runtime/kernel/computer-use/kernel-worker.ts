@@ -15,17 +15,41 @@ import type {
 } from "./protocol.js";
 
 const nodeReplWorkerMain = async (
-  installBrowserApi: typeof installBrowserWorkerApi,
+  installBrowserApi: typeof installBrowserWorkerApi | null,
   installConnectApi: typeof installConnectWorkerApi,
 ) => {
   const dynamicImport = new Function(
     "specifier",
     "return import(specifier)",
   ) as (specifier: string) => Promise<unknown>;
-  const workerThreads = (await dynamicImport("node:worker_threads")) as {
-    parentPort: MessagePort | null;
-    workerData?: NodeReplWorkerData;
-  };
+  const [
+    workerThreads,
+    os,
+    path,
+    vm,
+    moduleBuiltin,
+    urlBuiltin,
+    utilBuiltin,
+    asyncHooksBuiltin,
+  ] = (await Promise.all([
+    dynamicImport("node:worker_threads"),
+    dynamicImport("node:os"),
+    dynamicImport("node:path"),
+    dynamicImport("node:vm"),
+    dynamicImport("node:module"),
+    dynamicImport("node:url"),
+    dynamicImport("node:util"),
+    dynamicImport("node:async_hooks"),
+  ])) as [
+    { parentPort: MessagePort | null; workerData?: NodeReplWorkerData },
+    typeof import("node:os"),
+    typeof import("node:path"),
+    typeof import("node:vm"),
+    typeof import("node:module"),
+    typeof import("node:url"),
+    typeof import("node:util"),
+    typeof import("node:async_hooks"),
+  ];
   const ipcProcess = globalThis.process as NodeJS.Process & {
     send?: (message: unknown) => boolean;
   };
@@ -45,37 +69,22 @@ const nodeReplWorkerMain = async (
           ipcProcess.env.STELLA_NODE_REPL_WORKER_DATA,
         ) as NodeReplWorkerData)
       : undefined);
-  const os = (await dynamicImport("node:os")) as typeof import("node:os");
-  const path = (await dynamicImport("node:path")) as typeof import("node:path");
-  const replModule = (await dynamicImport(
-    "node:repl",
-  )) as typeof import("node:repl") & {
-    default?: typeof import("node:repl");
-  };
-  const repl: typeof import("node:repl") =
-    typeof replModule.start === "function" ? replModule : replModule.default!;
   const { builtinModules, createRequire, syncBuiltinESMExports } =
-    (await dynamicImport("node:module")) as typeof import("node:module");
-  const { PassThrough, Writable } = (await dynamicImport(
-    "node:stream",
-  )) as typeof import("node:stream");
-  const { fileURLToPath } = (await dynamicImport(
-    "node:url",
-  )) as typeof import("node:url");
-  const { formatWithOptions, inspect } = (await dynamicImport(
-    "node:util",
-  )) as typeof import("node:util");
+    moduleBuiltin;
+  const { fileURLToPath } = urlBuiltin;
+  const { formatWithOptions, inspect } = utilBuiltin;
+  const { AsyncLocalStorage } = asyncHooksBuiltin;
 
   if (!parentPort || !workerData) {
     throw new Error("Code worker requires a parent transport and data.");
   }
 
   const kernelRequire = createRequire(workerData.moduleUrl);
-  // Bun's node:repl loads every builtin through its context's lazy getters, and some builtins
-  // call process.binding while loading, which the locks below block.
+  // In Bun, a small set of Node builtins call process.binding during initial load, which the locks
+  // below block. Preload only those builtins here so lazy node:repl and user require() keep working
+  // without eagerly loading all ~60 Node builtins on startup.
   if (ipcProcess.versions.bun) {
-    for (const name of builtinModules) {
-      if (name.startsWith("_")) continue;
+    for (const name of ["cluster", "http", "https", "zlib"]) {
       try {
         kernelRequire(name);
       } catch {}
@@ -166,6 +175,39 @@ const nodeReplWorkerMain = async (
   lockValue(processBuiltin, "mainModule", undefined);
   syncBuiltinESMExports();
 
+  const isBlockedModuleSpecifier = (specifier: unknown): boolean => {
+    if (typeof specifier !== "string") return true;
+    const base = specifier.trim().split(/[?#]/, 1)[0] ?? "";
+    return BLOCKED_NODE_MODULES.has(base);
+  };
+  // On Node 22.15+/26+, register an in-thread ESM resolve hook so dynamic import() of blocked
+  // modules (including non-literal specifiers) is rejected inside node:repl as well.
+  const registerHooks = (
+    moduleBuiltin as unknown as {
+      registerHooks?: (hooks: {
+        resolve: (
+          specifier: string,
+          context: unknown,
+          nextResolve: (specifier: string, context: unknown) => unknown,
+        ) => unknown;
+      }) => void;
+    }
+  ).registerHooks;
+  if (!ipcProcess.versions.bun && typeof registerHooks === "function") {
+    try {
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (isBlockedModuleSpecifier(specifier)) {
+            throw new Error(
+              `Direct process access is blocked in code: ${specifier}`,
+            );
+          }
+          return nextResolve(specifier, context);
+        },
+      });
+    } catch {}
+  }
+
   const SKY_METHODS: readonly SkyMethod[] = [
     "list_apps",
     "list_windows",
@@ -197,6 +239,82 @@ const nodeReplWorkerMain = async (
       return Number.POSITIVE_INFINITY;
     }
   };
+  // Fast upper-bound check avoiding JSON.stringify allocation for typical payloads well under maxBytes.
+  // Returns true if value exceeds maxBytes or cannot be JSON-serialized (circular, BigInt); falls back to exact JSON.stringify near the limit or on toJSON.
+  const exceedsSerializedSize = (value: unknown, maxBytes: number): boolean => {
+    if (typeof value === "string") {
+      if (value.length * 6 + 2 <= maxBytes) return false;
+      return serializedSize(value) > maxBytes;
+    }
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === "boolean" ||
+      typeof value === "number"
+    ) {
+      return maxBytes < 5;
+    }
+    if (typeof value === "bigint") return true;
+    let total = 0;
+    let needsExact = false;
+    const seen = new Set<object>();
+    const walk = (v: unknown): boolean => {
+      if (v === null || v === undefined) {
+        total += 4;
+        return total <= maxBytes;
+      }
+      const t = typeof v;
+      if (t === "string") {
+        total += (v as string).length * 6 + 2;
+        return total <= maxBytes;
+      }
+      if (t === "boolean") {
+        total += 5;
+        return total <= maxBytes;
+      }
+      if (t === "number") {
+        total += 24;
+        return total <= maxBytes;
+      }
+      if (t === "bigint") return false;
+      if (t !== "object") return true;
+      const obj = v as Record<string, unknown>;
+      if (typeof obj.toJSON === "function") {
+        needsExact = true;
+        return false;
+      }
+      if (seen.has(obj)) return false;
+      seen.add(obj);
+      if (Array.isArray(obj)) {
+        total += 2;
+        for (let i = 0; i < obj.length; i++) {
+          total += 1;
+          if (!walk(obj[i])) {
+            seen.delete(obj);
+            return false;
+          }
+        }
+        seen.delete(obj);
+        return total <= maxBytes;
+      }
+      total += 2;
+      for (const key in obj) {
+        if (!Object.hasOwn(obj, key)) continue;
+        total += key.length * 6 + 4;
+        if (total > maxBytes || !walk(obj[key])) {
+          seen.delete(obj);
+          return false;
+        }
+      }
+      seen.delete(obj);
+      return total <= maxBytes;
+    };
+    if (walk(value)) return false;
+    if (needsExact || total > maxBytes) {
+      return serializedSize(value) > maxBytes;
+    }
+    return true;
+  };
   const serializeError = (error: unknown): SerializedError => {
     if (error instanceof Error) {
       return {
@@ -211,6 +329,25 @@ const nodeReplWorkerMain = async (
     parentPort.postMessage(message);
 
   let activeEvaluationId: number | null = null;
+  /** Code mode: the current cell's finished tool calls, kept as `lastCalls` when the cell fails. */
+  type CellCall = { tool: string; args: Record<string, unknown>; ok: boolean; result?: unknown; error?: string };
+  let cellCalls: CellCall[] = [];
+  let lastToolFailure: { tool: string; line?: number; message: string } | undefined;
+  /** Lines a wrapper put before the cell's own code (an async function around it), so error lines match the cell. */
+  let cellLineOffset = 0;
+  const cellLineOf = (stack: string | undefined): number | undefined => {
+    const match = stack?.match(/stella-code:(\d+)/);
+    return match ? Number(match[1]) : undefined;
+  };
+  // Each cell runs inside its own frozen scope, which its timers and callbacks keep after it finishes. Output and
+  // host calls count only from the scope of the cell that is running now, never from a finished one's leftovers.
+  type EvaluationScope = Readonly<{ evaluationId: number }>;
+  const evaluationScopes = new AsyncLocalStorage<EvaluationScope>();
+  let activeScope: EvaluationScope | null = null;
+  const currentEvaluationId = (): number | null => {
+    const scope = evaluationScopes.getStore();
+    return scope !== undefined && scope === activeScope ? scope.evaluationId : null;
+  };
   let content: NodeReplContentItem[] | null = null;
   let contentBytes = 0;
   let contentCursor = 0;
@@ -242,6 +379,9 @@ const nodeReplWorkerMain = async (
     number,
     {
       toolName: string;
+      args?: Record<string, unknown>;
+      /** The cell line that made the call, for a failure's location. */
+      line?: number;
       resolve: (value: unknown) => void;
       reject: (error: Error) => void;
     }
@@ -253,7 +393,8 @@ const nodeReplWorkerMain = async (
   const pendingToolSettlements = new Set<Promise<ToolCallSettlement>>();
 
   const callSky = (method: SkyMethod, args: unknown[]): Promise<unknown> => {
-    if (activeEvaluationId === null) {
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       return Promise.reject(
         new Error("sky methods may only be called during code evaluation."),
       );
@@ -261,7 +402,7 @@ const nodeReplWorkerMain = async (
     if (pendingSkyCalls.size >= workerData.maxPendingSkyCalls) {
       return Promise.reject(new Error("Too many pending sky calls."));
     }
-    if (serializedSize(args) > workerData.maxProtocolMessageBytes) {
+    if (exceedsSerializedSize(args, workerData.maxProtocolMessageBytes)) {
       return Promise.reject(
         new Error("sky call arguments exceed the protocol limit."),
       );
@@ -273,7 +414,7 @@ const nodeReplWorkerMain = async (
       try {
         post({
           type: "sky-call",
-          evaluationId: activeEvaluationId!,
+          evaluationId,
           callId,
           method,
           args,
@@ -285,17 +426,24 @@ const nodeReplWorkerMain = async (
     });
   };
 
-  const skyEntries = SKY_METHODS.map((method) => [
-    method,
-    (...args: unknown[]) => callSky(method, args),
-  ]);
-  const sky = Object.freeze(Object.fromEntries(skyEntries));
+  let cachedSky: Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>> | undefined;
+  const getSky = () => {
+    if (!cachedSky) {
+      const skyEntries = SKY_METHODS.map((method) => [
+        method,
+        (...args: unknown[]) => callSky(method, args),
+      ]);
+      cachedSky = Object.freeze(Object.fromEntries(skyEntries));
+    }
+    return cachedSky;
+  };
 
   const callBrowser = (
     method: BrowserMethod,
     args: readonly unknown[],
   ): Promise<unknown> => {
-    if (activeEvaluationId === null) {
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       return Promise.reject(
         new Error("browser methods may only be called during code evaluation."),
       );
@@ -311,7 +459,7 @@ const nodeReplWorkerMain = async (
     ) {
       return Promise.reject(new Error("Invalid browser method."));
     }
-    if (serializedSize(args) > workerData.maxProtocolMessageBytes) {
+    if (exceedsSerializedSize(args, workerData.maxProtocolMessageBytes)) {
       return Promise.reject(
         new Error("browser call arguments exceed the protocol limit."),
       );
@@ -323,7 +471,7 @@ const nodeReplWorkerMain = async (
       try {
         post({
           type: "browser-call",
-          evaluationId: activeEvaluationId!,
+          evaluationId,
           callId,
           method,
           args: [...args],
@@ -334,13 +482,20 @@ const nodeReplWorkerMain = async (
       }
     });
   };
-  const browser = installBrowserApi(callBrowser);
+  let cachedBrowser: ReturnType<typeof installBrowserWorkerApi> | undefined;
+  const getBrowser = () => {
+    if (!cachedBrowser) {
+      cachedBrowser = installBrowserApi!(callBrowser);
+    }
+    return cachedBrowser;
+  };
 
   const callConnect = (
     method: ConnectMethod,
     args: readonly unknown[],
   ): Promise<unknown> => {
-    if (activeEvaluationId === null) {
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       return Promise.reject(
         new Error("connect methods may only be called during code evaluation."),
       );
@@ -348,7 +503,7 @@ const nodeReplWorkerMain = async (
     if (pendingConnectCalls.size >= (workerData.maxPendingConnectCalls ?? 16)) {
       return Promise.reject(new Error("Too many pending connect calls."));
     }
-    if (serializedSize(args) > workerData.maxProtocolMessageBytes) {
+    if (exceedsSerializedSize(args, workerData.maxProtocolMessageBytes)) {
       return Promise.reject(
         new Error("connect call arguments exceed the protocol limit."),
       );
@@ -360,7 +515,7 @@ const nodeReplWorkerMain = async (
       try {
         post({
           type: "connect-call",
-          evaluationId: activeEvaluationId!,
+          evaluationId,
           callId,
           method,
           args: [...args],
@@ -371,13 +526,20 @@ const nodeReplWorkerMain = async (
       }
     });
   };
-  const connect = installConnectApi(callConnect);
+  let cachedConnect: ReturnType<typeof installConnectWorkerApi> | undefined;
+  const getConnect = () => {
+    if (!cachedConnect) {
+      cachedConnect = installConnectApi(callConnect);
+    }
+    return cachedConnect;
+  };
 
   const callCloudBrowser = (
     method: string,
     args: readonly unknown[],
   ): Promise<unknown> => {
-    if (activeEvaluationId === null) {
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       return Promise.reject(
         new Error("browser methods may only be called during code evaluation."),
       );
@@ -385,7 +547,7 @@ const nodeReplWorkerMain = async (
     if (pendingCloudBrowserCalls.size >= workerData.maxPendingBrowserCalls) {
       return Promise.reject(new Error("Too many pending browser calls."));
     }
-    if (serializedSize(args) > workerData.maxProtocolMessageBytes) {
+    if (exceedsSerializedSize(args, workerData.maxProtocolMessageBytes)) {
       return Promise.reject(
         new Error("browser call arguments exceed the protocol limit."),
       );
@@ -396,7 +558,7 @@ const nodeReplWorkerMain = async (
       try {
         post({
           type: "cloud-browser-call",
-          evaluationId: activeEvaluationId!,
+          evaluationId,
           callId,
           method,
           args: [...args],
@@ -420,9 +582,20 @@ const nodeReplWorkerMain = async (
 
   const callTool = (
     toolName: string,
-    args: Record<string, unknown> = {},
+    given: unknown = {},
   ): Promise<unknown> => {
-    if (activeEvaluationId === null) {
+    // One string (or another non-object) is what many models pass a single-field tool; the parent fits it to
+    // the tool's schema or explains the shape.
+    const args: Record<string, unknown> =
+      given === undefined || given === null
+        ? {}
+        : typeof given === "object" && !Array.isArray(given)
+          ? (given as Record<string, unknown>)
+          : toolName.startsWith("$")
+            ? (given as Record<string, unknown>)
+            : { $positional: given };
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       return Promise.reject(
         new Error("tools may only be called during code evaluation."),
       );
@@ -431,7 +604,7 @@ const nodeReplWorkerMain = async (
       !args ||
       typeof args !== "object" ||
       Array.isArray(args) ||
-      serializedSize(args) > workerData.maxProtocolMessageBytes
+      exceedsSerializedSize(args, workerData.maxProtocolMessageBytes)
     ) {
       return Promise.reject(
         new Error(
@@ -447,12 +620,18 @@ const nodeReplWorkerMain = async (
     }
     const callId = nextToolCallId++;
     const observation: ToolCallObservation = { observed: false };
+    const line = workerData.codeShell ? cellLineOf(new Error().stack) : undefined;
     const call = new Promise<unknown>((resolve, reject) => {
-      pendingToolCalls.set(callId, { toolName, resolve, reject });
+      pendingToolCalls.set(callId, {
+        toolName,
+        resolve,
+        reject,
+        ...(workerData.codeShell ? { args, ...(line ? { line } : {}) } : {}),
+      });
       try {
         post({
           type: "tool-call",
-          evaluationId: activeEvaluationId!,
+          evaluationId,
           callId,
           toolName,
           args,
@@ -488,7 +667,7 @@ const nodeReplWorkerMain = async (
   };
   const toolFunctions = new Map<
     string,
-    (args?: Record<string, unknown>) => Promise<unknown>
+    (args?: unknown) => Promise<unknown>
   >();
   const refreshToolNames = (toolNames: readonly unknown[]) => {
     const next = new Set<string>();
@@ -508,9 +687,7 @@ const nodeReplWorkerMain = async (
       if (!toolFunctions.has(toolName)) {
         toolFunctions.set(
           toolName,
-          Object.freeze((args: Record<string, unknown> = {}) =>
-            callTool(toolName, args),
-          ),
+          Object.freeze((args: unknown = {}) => callTool(toolName, args)),
         );
       }
     }
@@ -572,15 +749,17 @@ const nodeReplWorkerMain = async (
     IDENTIFIER_RE.test(name)
       ? `tools.${name}`
       : `tools[${JSON.stringify(name)}]`;
-  const listTools = Object.freeze(() =>
+  // $list() gives the names, as models treat it (filtering with .includes, regex tests): tools[name] calls any of them.
+  // ALL_TOOLS (Codex's habit) keeps each one's access expression.
+  const listTools = Object.freeze(() => [...toolFunctions.keys()].sort());
+  const listToolDetails = () =>
     [...toolFunctions.keys()].sort().map((name) =>
       Object.freeze({
         name,
         access: toolAccess(name),
         dotNotation: IDENTIFIER_RE.test(name),
       }),
-    ),
-  );
+    );
   const lookupTool = (property: PropertyKey) =>
     property === "$search"
       ? searchTool
@@ -591,39 +770,6 @@ const nodeReplWorkerMain = async (
           : typeof property === "string"
             ? toolFunctions.get(property)
             : undefined;
-  const comparableToolName = (name: string) =>
-    name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const toolNameDistance = (left: string, right: string): number => {
-    let previous = Array.from({ length: right.length + 1 }, (_, i) => i);
-    for (let i = 1; i <= left.length; i++) {
-      const current = [i];
-      for (let j = 1; j <= right.length; j++) {
-        current[j] = Math.min(
-          current[j - 1]! + 1,
-          previous[j]! + 1,
-          previous[j - 1]! + (left[i - 1] === right[j - 1] ? 0 : 1),
-        );
-      }
-      previous = current;
-    }
-    return previous[right.length]!;
-  };
-  const toolNameAliases: Record<string, readonly string[]> = {
-    bash: ["Bash"],
-    shell: ["Bash"],
-    sh: ["Bash"],
-    terminal: ["Bash"],
-    exec: ["Bash"],
-    exec_command: ["Bash"],
-    run: ["Bash"],
-    websearch: ["web"],
-    webfetch: ["web"],
-    fetch: ["web"],
-    search: ["$search", "Grep"],
-    glob: ["Grep"],
-    multiedit: ["Edit"],
-    str_replace: ["Edit"],
-  };
   const PASSTHROUGH_TOOL_PROPERTIES = new Set([
     "then",
     "catch",
@@ -636,51 +782,34 @@ const nodeReplWorkerMain = async (
     "nodeType",
     "@@__IMMUTABLE_ITERABLE__@@",
   ]);
-  const unknownToolError = (property: string): Error => {
-    const names = [
-      "$search",
-      "$describe",
-      "$list",
-      ...[...toolFunctions.keys()].sort(),
-    ];
-    const wanted = comparableToolName(property);
-    const scored = names
-      .map((name) => {
-        const comparable = comparableToolName(name);
-        const distance =
-          comparable === wanted
-            ? 0
-            : wanted &&
-                comparable &&
-                (comparable.includes(wanted) || wanted.includes(comparable))
-              ? 1
-              : toolNameDistance(comparable, wanted) + 1;
-        return { name, distance };
-      })
-      .filter(
-        ({ distance }) => distance <= Math.max(2, Math.ceil(wanted.length / 3)),
-      )
-      .sort(
-        (left, right) =>
-          left.distance - right.distance || left.name.localeCompare(right.name),
-      )
-      .map(({ name }) => name);
-    const aliased = (toolNameAliases[wanted] ?? []).filter(
-      (name) => name.startsWith("$") || toolFunctions.has(name),
-    );
-    const close = [...new Set([...aliased, ...scored])].slice(0, 5);
-    let message = `${toolAccess(property)} does not exist.`;
-    if (close.length > 0) {
-      message += ` Did you mean ${close.map(toolAccess).join(", ")}?`;
-      const firstTool = close.find((name) => !name.startsWith("$"));
-      if (firstTool) {
-        message += ` Run await tools.$describe(${JSON.stringify(firstTool)}) for its argument shape.`;
-      }
-    } else if (toolFunctions.size <= 20) {
-      message += ` Available: ${[...toolFunctions.keys()].sort().join(", ") || "(none)"}.`;
+  // A name that isn't a tool is still callable: the parent runs it as the tool it clearly means (another
+  // harness's name for it) or fails with the nearest real tools and their signatures, and logs the guess.
+  // A tool whose result is JSON text hands code the value it describes, as models expect; String(value), a template
+  // literal and JSON.parse(value) still give the original text. (Defined here: this function ships as source.)
+  const asCodeValue = (value: unknown): unknown => {
+    if (typeof value !== "string") return value;
+    const text = value.trim();
+    const first = text[0];
+    const last = text[text.length - 1];
+    if (!((first === "{" && last === "}") || (first === "[" && last === "]"))) return value;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return value;
     }
-    message += ` tools.$list() lists every callable tool; await tools.$search({ query }) finds tools by capability. Probe with ${JSON.stringify(property)} in tools.`;
-    return new TypeError(message);
+    if (!parsed || typeof parsed !== "object") return value;
+    Object.defineProperty(parsed, "toString", { value: () => value, enumerable: false, configurable: true, writable: true });
+    return parsed;
+  };
+  const guessedTools = new Map<string, (args?: unknown) => Promise<unknown>>();
+  const guessedTool = (property: string) => {
+    let call = guessedTools.get(property);
+    if (!call) {
+      call = Object.freeze((args: unknown = {}) => callTool(property, args));
+      guessedTools.set(property, call);
+    }
+    return call;
   };
   // The Proxy target stays EXTENSIBLE on purpose: JS Proxy invariants forbid
   // a non-extensible target from reporting own keys it does not have, which
@@ -700,7 +829,7 @@ const nodeReplWorkerMain = async (
       ) {
         return value;
       }
-      throw unknownToolError(property);
+      return guessedTool(property);
     },
     has: (_target, property) => lookupTool(property) !== undefined,
     ownKeys: () => ["$search", "$describe", "$list", ...toolFunctions.keys()],
@@ -717,7 +846,8 @@ const nodeReplWorkerMain = async (
   });
 
   const appendContent = (item: NodeReplContentItem) => {
-    if (!content) {
+    const evaluationId = currentEvaluationId();
+    if (!content || evaluationId === null) {
       throw new Error(
         "codeRuntime.write may only be called during evaluation.",
       );
@@ -737,7 +867,7 @@ const nodeReplWorkerMain = async (
       contentCursor += 1;
       post({
         type: "evaluation-content",
-        evaluationId: activeEvaluationId!,
+        evaluationId,
         cursor: contentCursor,
         item,
       });
@@ -753,7 +883,7 @@ const nodeReplWorkerMain = async (
     contentCursor += 1;
     post({
       type: "evaluation-content",
-      evaluationId: activeEvaluationId!,
+      evaluationId,
       cursor: contentCursor,
       item: boundedItem,
     });
@@ -763,7 +893,7 @@ const nodeReplWorkerMain = async (
     appendContent({ type: "text", text: rendered });
   };
   const consoleWrite = (...values: unknown[]) => {
-    if (content) write(...values);
+    if (content && currentEvaluationId() !== null) write(...values);
   };
   const mediaPath = (value: unknown, helper: "emitImage" | "emitAudio") => {
     if (typeof value !== "string") {
@@ -855,7 +985,8 @@ const nodeReplWorkerMain = async (
       activeEvaluationId,
     });
   const reset = () => {
-    if (activeEvaluationId === null) {
+    const evaluationId = currentEvaluationId();
+    if (evaluationId === null) {
       throw new Error(
         "codeRuntime.reset may only be called during evaluation.",
       );
@@ -863,7 +994,7 @@ const nodeReplWorkerMain = async (
     const requestedAt = Date.now();
     post({
       type: "reset-request",
-      evaluationId: activeEvaluationId,
+      evaluationId,
       requestedAt,
     });
     return Object.freeze({
@@ -878,14 +1009,14 @@ const nodeReplWorkerMain = async (
   const help = (topic?: string) => {
     const entries = {
       bindings:
-        "Bindings persist within one kernel generation. Use var for names you may redeclare. let and const cannot be redeclared in a later cell.",
+        "Bindings persist within one kernel generation. A cell's top-level const and let declare like var, so a later cell may declare the same name again.",
       images: workerData.deviceControl
         ? "Browser screenshots attach automatically and return a receipt whose path stays on disk for later tool calls (kept 7 days under the Stella data folder's media/screenshots; tab.screenshot({ path }) saves to a path you choose). Call codeRuntime.emitImage(path, { mimeType, detail }) only for an absolute local path or file:// URL you created yourself; emitAudio(path, { mimeType }) records typed audio output."
         : "Call codeRuntime.emitImage(path, { mimeType, detail }) with an absolute local path or file:// URL to see an image; emitAudio(path, { mimeType }) records typed audio output.",
       reset:
         "codeRuntime.reset() ends the current generation after this cell and discards all bindings. codeRuntime.status() reports the current generation.",
       tools:
-        "Use tools.$list() for exact callable names and access expressions, including bracket notation for names that are not valid JavaScript identifiers. Use await tools.$search({ query }) for scoped discovery." +
+        "Use tools.$list() for the exact callable names; tools[name](...) calls any of them, including names that are not valid JavaScript identifiers. Use await tools.$search({ query }) for scoped discovery." +
         (workerData.deviceControl
           ? " Browser and computer APIs are documented by their installed skills."
           : ""),
@@ -914,155 +1045,406 @@ const nodeReplWorkerMain = async (
     help,
   });
 
-  const input = new PassThrough();
-  const output = new Writable({
-    write(chunk, _encoding, done) {
-      if (outputErrorReject && chunk) {
-        outputBuffer = truncateUtf8(
-          outputBuffer + String(chunk),
-          Math.min(workerData.maxEvalOutputBytes, 65_536),
-        );
-        if (/(?:^|\n)Uncaught\b/.test(outputBuffer)) {
-          // Node's REPL reports a cell's thrown or rejected error through its domain,
-          // prints it as `Uncaught ...`, and never calls server.eval's callback.
-          outputErrorTimer ??= setTimeout(() => {
-            const reject = outputErrorReject;
-            outputErrorTimer = undefined;
-            if (!reject) return;
-            outputErrorReject = undefined;
-            const renderedError = outputBuffer.trim();
-            const uncaught = new Error(renderedError);
-            const cellAbandonedHostCalls =
-              pendingSkyCalls.size +
-                pendingBrowserCalls.size +
-                pendingConnectCalls.size +
-                pendingCloudBrowserCalls.size +
-                pendingToolCalls.size >
-              0;
-            if (
-              cellAbandonedHostCalls &&
-              !/^Uncaught\s+(?:(?:Error\s+\[)?(?:BrowserSessionCommandError|BrowserSessionDisposedError)\]?):/.test(
-                renderedError,
-              )
-            ) {
-              uncaught.name = "NodeReplUncaughtError";
-            }
-            reject(uncaught);
-          }, 25);
-        }
-      }
-      done();
-    },
-  });
-  const server = repl.start({
-    input,
-    output,
-    prompt: "",
-    terminal: false,
-    useGlobal: false,
-    ignoreUndefined: true,
-  });
   const guardedRequire = (specifier: string) => {
-    if (BLOCKED_NODE_MODULES.has(specifier)) {
+    if (isBlockedModuleSpecifier(specifier)) {
       throw new Error(`Direct process access is blocked in code: ${specifier}`);
     }
     return kernelRequire(specifier);
   };
-  Object.defineProperties(server.context, {
-    codeRuntime: {
-      value: codeRuntime,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    nodeRepl: {
-      value: codeRuntime,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-    ...(workerData.deviceControl
-      ? {
-          sky: {
-            value: sky,
-            enumerable: true,
-            writable: false,
-            configurable: false,
+  const guardedDynamicImport = async (specifier: string): Promise<unknown> => {
+    if (isBlockedModuleSpecifier(specifier)) {
+      throw new Error(`Direct process access is blocked in code: ${specifier}`);
+    }
+    return await dynamicImport(specifier);
+  };
+
+  // Start with a lightweight vm.createContext() instead of eagerly booting node:repl (which loads
+  // ~60 Node builtins + readline + acorn and costs ~20ms & ~16MB RSS per worker). Only an explicit
+  // allowlist of safe Web/Node host globals is copied (never Bun, Deno, process, or internal host
+  // capabilities), plus lazy getters for safe Node builtins; node:repl is started lazily only when
+  // needed (e.g. multi-statement top-level await or Node dynamic import()).
+  const vmContext = vm.createContext();
+  const SAFE_HOST_GLOBALS = [
+    "AbortController",
+    "AbortSignal",
+    "atob",
+    "Blob",
+    "BroadcastChannel",
+    "btoa",
+    "Buffer",
+    "ByteLengthQueuingStrategy",
+    "clearImmediate",
+    "clearInterval",
+    "clearTimeout",
+    "CompressionStream",
+    "CountQueuingStrategy",
+    "crypto",
+    "Crypto",
+    "CryptoKey",
+    "CustomEvent",
+    "DecompressionStream",
+    "DOMException",
+    "Event",
+    "EventTarget",
+    "fetch",
+    "File",
+    "FormData",
+    "Headers",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "performance",
+    "Performance",
+    "PerformanceEntry",
+    "PerformanceMark",
+    "PerformanceMeasure",
+    "PerformanceObserver",
+    "PerformanceObserverEntryList",
+    "PerformanceResourceTiming",
+    "queueMicrotask",
+    "ReadableByteStreamController",
+    "ReadableStream",
+    "ReadableStreamBYOBReader",
+    "ReadableStreamBYOBRequest",
+    "ReadableStreamDefaultController",
+    "ReadableStreamDefaultReader",
+    "Request",
+    "Response",
+    "setImmediate",
+    "setInterval",
+    "setTimeout",
+    "structuredClone",
+    "SubtleCrypto",
+    "TextDecoder",
+    "TextDecoderStream",
+    "TextEncoder",
+    "TextEncoderStream",
+    "TransformStream",
+    "TransformStreamDefaultController",
+    "URL",
+    "URLPattern",
+    "URLSearchParams",
+    "WebSocket",
+    "WritableStream",
+    "WritableStreamDefaultController",
+    "WritableStreamDefaultWriter",
+  ] as const;
+  for (const name of SAFE_HOST_GLOBALS) {
+    if (name in vmContext || !(name in globalThis)) continue;
+    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (!desc) continue;
+    try {
+      if (desc.get) {
+        // Host globals like Node's `crypto` and `performance` are lazy getters that must be
+        // evaluated against the host globalThis rather than the vm context receiver.
+        const hostName = name;
+        Object.defineProperty(vmContext, hostName, {
+          enumerable: desc.enumerable ?? false,
+          configurable: true,
+          get() {
+            return (globalThis as Record<string, unknown>)[hostName];
           },
-          browser: {
-            value: browser,
-            enumerable: true,
-            writable: false,
-            configurable: false,
-          },
-        }
-      : cloudBrowser
-        ? {
-            browser: {
-              value: cloudBrowser,
+          set(val: unknown) {
+            Object.defineProperty(vmContext, hostName, {
+              value: val,
+              writable: true,
               enumerable: true,
-              writable: false,
-              configurable: false,
-            },
+              configurable: true,
+            });
+          },
+        });
+      } else {
+        Object.defineProperty(vmContext, name, desc);
+      }
+    } catch {}
+  }
+  vmContext.global = vmContext;
+  for (const name of builtinModules) {
+    if (
+      name.startsWith("_") ||
+      name.includes("/") ||
+      name.includes(":") ||
+      BLOCKED_NODE_MODULES.has(name) ||
+      name in vmContext
+    ) {
+      continue;
+    }
+    const modName = name;
+    Object.defineProperty(vmContext, modName, {
+      configurable: true,
+      enumerable: false,
+      get() {
+        const loaded = guardedRequire(modName);
+        Object.defineProperty(vmContext, modName, {
+          value: loaded,
+          writable: true,
+          enumerable: false,
+          configurable: true,
+        });
+        return loaded;
+      },
+      set(val: unknown) {
+        Object.defineProperty(vmContext, modName, {
+          value: val,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      },
+    });
+  }
+
+  let lazyReplServerPromise: Promise<import("node:repl").REPLServer> | null =
+    null;
+  const getReplServer = (): Promise<import("node:repl").REPLServer> => {
+    if (lazyReplServerPromise) return lazyReplServerPromise;
+    lazyReplServerPromise = (async () => {
+      const [replModule, streamBuiltin] = (await Promise.all([
+        dynamicImport("node:repl"),
+        dynamicImport("node:stream"),
+      ])) as [
+        typeof import("node:repl") & { default?: typeof import("node:repl") },
+        typeof import("node:stream"),
+      ];
+      const repl: typeof import("node:repl") =
+        typeof replModule.start === "function"
+          ? replModule
+          : replModule.default!;
+      const { PassThrough, Writable } = streamBuiltin;
+      const input = new PassThrough();
+      const output = new Writable({
+        write(chunk, _encoding, done) {
+          if (outputErrorReject && chunk) {
+            outputBuffer = truncateUtf8(
+              outputBuffer + String(chunk),
+              Math.min(workerData.maxEvalOutputBytes, 65_536),
+            );
+            if (/(?:^|\n)Uncaught\b/.test(outputBuffer)) {
+              // Node's REPL reports a cell's thrown or rejected error through its domain,
+              // prints it as `Uncaught ...`, and never calls server.eval's callback.
+              outputErrorTimer ??= setTimeout(() => {
+                const reject = outputErrorReject;
+                outputErrorTimer = undefined;
+                if (!reject) return;
+                outputErrorReject = undefined;
+                const renderedError = outputBuffer.trim();
+                const uncaught = new Error(renderedError);
+                const cellAbandonedHostCalls =
+                  pendingSkyCalls.size +
+                    pendingBrowserCalls.size +
+                    pendingConnectCalls.size +
+                    pendingCloudBrowserCalls.size +
+                    pendingToolCalls.size >
+                  0;
+                if (
+                  cellAbandonedHostCalls &&
+                  !/^Uncaught\s+(?:(?:Error\s+\[)?(?:BrowserSessionCommandError|BrowserSessionDisposedError)\]?):/.test(
+                    renderedError,
+                  )
+                ) {
+                  uncaught.name = "NodeReplUncaughtError";
+                }
+                reject(uncaught);
+              }, 25);
+            }
           }
-        : {}),
-    connect: {
-      value: connect,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    history: {
-      value: history,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    ...(workerData.memory
+          done();
+        },
+      });
+      return repl.start({
+        input,
+        output,
+        prompt: "",
+        terminal: false,
+        useGlobal: false,
+        ignoreUndefined: true,
+      });
+    })();
+    return lazyReplServerPromise;
+  };
+
+  // Code mode's shell: one awaited call per command, with a structured result. The parent runs it through the Bash
+  // tool in the shell it chose for this OS, so the tool's safety checks, process tracking and timeouts still apply.
+  const shQuote = (value: unknown): string => {
+    if (Array.isArray(value)) return value.map(shQuote).join(" ");
+    const text = String(value);
+    switch (workerData.codeShell?.quoting) {
+      case "powershell":
+        return `'${text.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+      case "cmd":
+        return `"${text.replace(/"/g, '""')}"`;
+      default:
+        return `'${text.replace(/'/g, `'\\''`)}'`;
+    }
+  };
+  type ShOptions = { cwd?: string; timeout?: number; background?: boolean; check?: boolean };
+  type ShValue = {
+    stdout: string;
+    stderr: string;
+    exitCode: number | null;
+    running?: boolean;
+    sessionId?: string;
+    stopped?: boolean;
+    truncated?: boolean;
+  };
+  const runSh = async (command: string, options: ShOptions = {}) => {
+    const value = (await callTool("$sh", {
+      command,
+      ...(options.cwd ? { cwd: options.cwd } : {}),
+      ...(options.timeout ? { timeout: options.timeout } : {}),
+      ...(options.background ? { background: true } : {}),
+    })) as ShValue;
+    const result = { ...value, ok: value.exitCode === 0 };
+    Object.defineProperty(result, "toString", { value: () => value.stdout, enumerable: false });
+    if (options.check && value.exitCode !== 0 && !value.running) {
+      throw new Error(
+        `sh exited ${value.exitCode}: ${command.slice(0, 200)}\n${value.stderr || value.stdout}`.slice(0, 4000),
+      );
+    }
+    return result;
+  };
+  const sh = (first: unknown, ...rest: unknown[]) => {
+    if (Array.isArray(first) && "raw" in (first as object)) {
+      const parts = first as unknown as string[];
+      const command = parts.reduce(
+        (acc, part, index) => acc + part + (index < rest.length ? shQuote(rest[index]) : ""),
+        "",
+      );
+      return runSh(command);
+    }
+    return runSh(String(first), (rest[0] ?? {}) as ShOptions);
+  };
+  const codeProcess = workerData.codeShell
+    ? Object.freeze({
+        env: Object.freeze({ ...(workerData.codeEnv ?? {}) }),
+        cwd: () => workerData.cwd,
+        platform: ipcProcess.platform,
+        arch: ipcProcess.arch,
+        version: ipcProcess.version,
+        versions: Object.freeze({ ...ipcProcess.versions }),
+      })
+    : undefined;
+  Object.defineProperties(vmContext, {
+  codeRuntime: {
+    value: codeRuntime,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  nodeRepl: {
+    value: codeRuntime,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.deviceControl
+    ? {
+        sky: {
+          get: getSky,
+          enumerable: true,
+          configurable: false,
+        },
+        browser: {
+          get: getBrowser,
+          enumerable: true,
+          configurable: false,
+        },
+      }
+    : cloudBrowser
       ? {
-          memory: {
-            value: memory,
+          browser: {
+            value: cloudBrowser,
             enumerable: true,
             writable: false,
             configurable: false,
           },
         }
       : {}),
-    tools: {
-      value: tools,
-      enumerable: true,
-      writable: false,
-      configurable: false,
-    },
-    console: {
-      value: Object.freeze({
-        ...console,
-        log: consoleWrite,
-        info: consoleWrite,
-        warn: consoleWrite,
-        error: consoleWrite,
-        debug: consoleWrite,
-      }),
-      enumerable: false,
-      writable: true,
-      configurable: true,
-    },
-    process: {
-      value: undefined,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-    require: {
-      value: guardedRequire,
-      enumerable: false,
-      writable: false,
-      configurable: false,
-    },
-  });
+  connect: {
+    get: getConnect,
+    enumerable: true,
+    configurable: false,
+  },
+  history: {
+    value: history,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.memory
+    ? {
+        memory: {
+          value: memory,
+          enumerable: true,
+          writable: false,
+          configurable: false,
+        },
+      }
+    : {}),
+  tools: {
+    value: tools,
+    enumerable: true,
+    writable: false,
+    configurable: false,
+  },
+  // What models trained on other harnesses write: OpenAI's functions.<name>, Gemini's default_api.<name>,
+  // Codex's text() and ALL_TOOLS. Writable, so a cell may still bind these names itself.
+  ...Object.fromEntries(
+    ["functions", "default_api"].map((name) => [
+      name,
+      { value: tools, enumerable: false, writable: true, configurable: true },
+    ]),
+  ),
+  text: {
+    value: consoleWrite,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  print: {
+    value: consoleWrite,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  ALL_TOOLS: {
+    get: () => listToolDetails(),
+    enumerable: false,
+    configurable: true,
+  },
+  console: {
+    value: Object.freeze({
+      ...console,
+      log: consoleWrite,
+      info: consoleWrite,
+      warn: consoleWrite,
+      error: consoleWrite,
+      debug: consoleWrite,
+    }),
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  },
+  process: {
+    value: codeProcess,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+  ...(workerData.codeShell
+    ? { sh: { value: sh, enumerable: true, writable: true, configurable: true } }
+    : {}),
+  require: {
+    value: guardedRequire,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  },
+});
 
   const finishEvaluation = () => {
     activeEvaluationId = null;
+    activeScope = null;
     pendingSkyCalls.clear();
     pendingBrowserCalls.clear();
     pendingConnectCalls.clear();
@@ -1129,10 +1511,23 @@ const nodeReplWorkerMain = async (
     if (firstFailure) throw firstFailure;
   };
 
-  const evalCell = (source: string) =>
-    new Promise<string>((resolve, reject) => {
+  const renderEvalValue = (value: unknown): string =>
+    value === undefined
+      ? ""
+      : typeof value === "string"
+        ? value
+        : inspect(value, {
+            colors: false,
+            depth: 6,
+            maxArrayLength: 100,
+            maxStringLength: 100_000,
+          });
+
+  const evalCellInRepl = async (source: string): Promise<string> => {
+    const server = await getReplServer();
+    return await new Promise<string>((resolve, reject) => {
       outputErrorReject = reject;
-      server.eval(source, server.context, "stella-code", (error, value) => {
+      server.eval(source, vmContext, "stella-code", (error, value) => {
         clearTimeout(outputErrorTimer);
         outputErrorTimer = undefined;
         outputErrorReject = undefined;
@@ -1140,20 +1535,11 @@ const nodeReplWorkerMain = async (
           reject(error);
           return;
         }
-        resolve(
-          value === undefined
-            ? ""
-            : typeof value === "string"
-              ? value
-              : inspect(value, {
-                  colors: false,
-                  depth: 6,
-                  maxArrayLength: 100,
-                  maxStringLength: 100_000,
-                }),
-        );
+        resolve(renderEvalValue(value));
       });
     });
+  };
+
   // The REPL rejects a cell with a top-level `return` before running any of
   // it; such a cell is a function body, so it runs again as one.
   const AsyncFunction = (async () => {}).constructor as new (
@@ -1166,7 +1552,126 @@ const nodeReplWorkerMain = async (
     } catch {
       return undefined;
     }
-    return `await (async () => {\n${code}\n})()`;
+    return `(async () => {\n${code}\n})()`;
+  };
+
+  const vmScriptOptions = (): Record<string, unknown> => ({
+    filename: "stella-code",
+    // On Bun, vm.Script accepts a policy-enforcing dynamic import callback directly.
+    // On Node without --experimental-vm-modules, cells using import() route to evalCellInRepl.
+    ...(ipcProcess.versions.bun
+      ? { importModuleDynamically: guardedDynamicImport }
+      : {}),
+  });
+
+  // Strip leading whitespace and comments so statement/declaration guards cannot be bypassed by comments.
+  const stripLeadingComments = (code: string): string => {
+    let i = 0;
+    const n = code.length;
+    while (i < n) {
+      const c = code.charCodeAt(i);
+      if (c === 32 || c === 9 || c === 10 || c === 13) {
+        i += 1;
+        continue;
+      }
+      if (c === 47 && code.charCodeAt(i + 1) === 47) {
+        const nl = code.indexOf("\n", i + 2);
+        i = nl < 0 ? n : nl + 1;
+        continue;
+      }
+      if (c === 47 && code.charCodeAt(i + 1) === 42) {
+        const end = code.indexOf("*/", i + 2);
+        i = end < 0 ? n : end + 2;
+        continue;
+      }
+      break;
+    }
+    return code.slice(i);
+  };
+
+  // Declarations and statement keywords must run in program scope, never wrapped as parenthesized
+  // expressions (wrapping `async function foo() {}` or `class C {}` turns them into expressions
+  // whose names do not persist on vmContext for subsequent cells).
+  const NON_EXPRESSION_START_RE =
+    /^(?:(?:async\s+)?function\b|class\b|var\b|let\b|const\b|import\b|export\b|for\b|while\b|do\b|if\b|try\b|switch\b|with\b|throw\b|return\b|\{)/;
+  const DYNAMIC_IMPORT_RE = /\bimport\s*\(/;
+
+  const evalCell = async (source: string): Promise<string> => {
+    const trimmed = source.trim();
+    const head = stripLeadingComments(source);
+    const startsWithBrace = head.startsWith("{") && trimmed.endsWith("}");
+    // On Node (without --experimental-vm-modules), route dynamic import() cells to node:repl,
+    // which handles ESM dynamic import natively under the registered resolve hook.
+    if (!ipcProcess.versions.bun && DYNAMIC_IMPORT_RE.test(source)) {
+      return await evalCellInRepl(source);
+    }
+    // Fast path 1: compile as a standard Script in program scope first. This handles all sync
+    // expressions, Promise-returning calls, and named `async function` / `class` declarations
+    // (preserving their bindings on vmContext!) without booting node:repl.
+    if (!startsWithBrace) {
+      let programScript: import("node:vm").Script | undefined;
+      let syntaxError: unknown;
+      try {
+        programScript = new vm.Script(source, vmScriptOptions());
+      } catch (error) {
+        if ((error as Error | undefined)?.name !== "SyntaxError") throw error;
+        syntaxError = error;
+      }
+      if (programScript) {
+        const value = await programScript.runInContext(vmContext);
+        return renderEvalValue(value);
+      }
+      // Fast path 2: genuine single top-level `await` expression (never a declaration or statement)
+      // such as `await tools.Read(...)` or `await Promise.all(...)`.
+      const hasAwait = /\bawait\b/.test(source);
+      const hasReturn = /\breturn\b/.test(source);
+      if (hasAwait && !hasReturn && !NON_EXPRESSION_START_RE.test(head)) {
+        const exprSource = trimmed.endsWith(";")
+          ? trimmed.slice(0, -1)
+          : source;
+        let exprScript: import("node:vm").Script | undefined;
+        try {
+          exprScript = new vm.Script(
+            `(async () => (\n${exprSource}\n))()`,
+            vmScriptOptions(),
+          );
+        } catch {
+          exprScript = undefined;
+        }
+        if (exprScript) {
+          cellLineOffset = 1;
+          const value = await exprScript.runInContext(vmContext);
+          return renderEvalValue(value);
+        }
+      }
+      // Fast path 3: top-level `return` cell (run as an async function body).
+      if (hasReturn) {
+        const body = asFunctionBody(source);
+        if (body !== undefined) {
+          cellLineOffset = 1;
+          const bodyScript = new vm.Script(body, vmScriptOptions());
+          const value = await bodyScript.runInContext(vmContext);
+          return renderEvalValue(value);
+        }
+      }
+      // If there is no top-level await, propagate the original SyntaxError directly.
+      if (!hasAwait && syntaxError) {
+        throw syntaxError;
+      }
+    }
+    // Code mode: a cell that doesn't parse even as an async function body has a real syntax error, reported here with
+    // its line; the REPL would only print it. Compiled, never run, as a declaration: inside a function expression the
+    // engines place a syntax error at the wrapper's end.
+    if (workerData.codeShell) {
+      try {
+        new vm.Script(`async function stellaCell() {\n${source}\n}`, vmScriptOptions());
+      } catch (error) {
+        if ((error as Error | undefined)?.name !== "SyntaxError") throw error;
+        cellLineOffset = 1;
+        throw error;
+      }
+    }
+    return await evalCellInRepl(source);
   };
 
   const evaluate = async (evaluationId: number, code: string) => {
@@ -1181,10 +1686,19 @@ const nodeReplWorkerMain = async (
     }
 
     activeEvaluationId = evaluationId;
+    cellCalls = [];
+    lastToolFailure = undefined;
+    cellLineOffset = 0;
+    const scope: EvaluationScope = Object.freeze({ evaluationId });
+    activeScope = scope;
     content = [];
     contentBytes = 0;
     contentCursor = 0;
     outputBuffer = "";
+    await evaluationScopes.run(scope, () => runEvaluation(evaluationId, code));
+  };
+
+  const runEvaluation = async (evaluationId: number, code: string) => {
     try {
       let rendered: string;
       try {
@@ -1195,7 +1709,14 @@ const nodeReplWorkerMain = async (
             ? asFunctionBody(code)
             : undefined;
         if (body === undefined) throw error;
-        rendered = await evalCell(body);
+        cellLineOffset = 1;
+        if (!ipcProcess.versions.bun && DYNAMIC_IMPORT_RE.test(code)) {
+          rendered = await evalCellInRepl(`await ${body}`);
+        } else {
+          const bodyScript = new vm.Script(body, vmScriptOptions());
+          const value = await bodyScript.runInContext(vmContext);
+          rendered = renderEvalValue(value);
+        }
       }
       await drainPendingToolCalls();
       if (rendered) appendContent({ type: "text", text: rendered });
@@ -1208,12 +1729,99 @@ const nodeReplWorkerMain = async (
       post({
         type: "evaluation-error",
         evaluationId,
-        error: serializeError(error),
+        error: serializeError(
+          workerData.codeShell ? typedCellError(error, cellLineOffset) : error,
+        ),
         finalCursor: contentCursor,
       });
     } finally {
       finishEvaluation();
     }
+  };
+
+  // Code mode: a failed cell says what kind of failure it was and at which line of the cell, and keeps what its
+  // finished tool calls returned (in `lastCalls`) so nothing that already ran has to run again.
+  const typedCellError = (error: unknown, lineOffset: number): unknown => {
+    if ((error as { stellaTyped?: boolean } | null | undefined)?.stellaTyped) return error;
+    const kept = keepCellCalls();
+    // A cell's own errors come from the vm context's realm, so they aren't `instanceof Error` here.
+    if (!(error instanceof Error || utilBuiltin.types.isNativeError(error))) {
+      return thrownValueFailure(inspect(error, { depth: 2, breakLength: Infinity, maxStringLength: 2_000 }), kept);
+    }
+    if (error.name === "NodeReplUncaughtError") return error;
+    // An error thrown after an await reaches here as the REPL's printed `Uncaught <Name>: <message>` text.
+    let name = error.name;
+    let text = error.message;
+    let stack = error.stack;
+    if (/^Uncaught\b/.test(text)) {
+      stack = text;
+      const lines = text.replace(/^Uncaught:?\s*/, "").split("\n").filter((line) => !/^\s+at\s/.test(line));
+      // Node prints `Name: message`; Bun prints `[Name: message]`, followed by the error's own fields in braces.
+      const head = lines.join("\n").trim().replace(/^\[([\s\S]*?)\](?: \{[\s\S]*\})?$/, "$1");
+      const match = head.match(/^([A-Za-z_$][\w$]*)(?: \[[^\]]*\])?: ([\s\S]*)$/);
+      // Anything else the REPL printed is a thrown value that isn't an Error, such as `throw "reason"`.
+      if (!match && !/^[A-Za-z_$][\w$]*Error$/.test(head)) return thrownValueFailure(head, kept);
+      name = match ? match[1]! : head;
+      text = match ? match[2]! : "";
+    }
+    const firstLine = (value: string) => value.split("\n")[0]!.slice(0, 200);
+    const tool =
+      (error as { stellaToolFailure?: { tool: string; line?: number } }).stellaToolFailure ??
+      (lastToolFailure && text.includes(firstLine(lastToolFailure.message)) ? lastToolFailure : undefined);
+    if (tool && lastToolFailure && tool.tool === lastToolFailure.tool) text = lastToolFailure.message;
+    const ownLine = cellLineOf(stack);
+    const line = tool?.line ?? (ownLine !== undefined ? ownLine - lineOffset : undefined);
+    const kind = tool
+      ? "ToolFailure"
+      : name === "SyntaxError"
+        ? "ParseError"
+        : /^Invalid arguments for /.test(text)
+          ? "InvalidToolInput"
+          : /^tools\.[\w$]+ is not a function|Unknown tool|is not a tool\b/.test(text)
+            ? "UnknownTool"
+            : "ExecutionFailure";
+    const what = tool
+      ? `${tool.tool === "$sh" ? "sh" : toolAccess(tool.tool)} failed: ${text}`
+      : kind === "ExecutionFailure" || kind === "ParseError"
+        ? `${name}: ${text}`
+        : text;
+    return typedFailure(kind, line, what, kept);
+  };
+
+  /** Keeps a failed cell's tool calls as `lastCalls` and says which finished, for the failure's text. */
+  const keepCellCalls = (): string => {
+    const calls = cellCalls;
+    const finished = calls.filter((call) => call.ok);
+    if (calls.length > 0) {
+      Object.defineProperty(vmContext, "lastCalls", {
+        value: Object.freeze(calls.slice()),
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return finished.length > 0
+      ? `\n${finished.length} tool call${finished.length === 1 ? "" : "s"} finished before this and ${finished.length === 1 ? "its result is" : "their results are"} kept in lastCalls (in order, each { tool, args, ok, result }): ${finished
+          .slice(0, 8)
+          .map((call) => (call.tool === "$sh" ? "sh" : toolAccess(call.tool)))
+          .join(", ")}${finished.length > 8 ? ", …" : ""}. Reuse them instead of calling again.`
+      : "";
+  };
+
+  /** `throw "reason"` or a rejection with a plain value: it carries no stack, so no line to tell. */
+  const thrownValueFailure = (shown: string, kept: string): Error =>
+    typedFailure(
+      "ExecutionFailure",
+      undefined,
+      `Uncaught ${shown.slice(0, 4_000)} (a thrown value that isn't an Error has no line; throw new Error(...) for one)`,
+      kept,
+    );
+
+  const typedFailure = (kind: string, line: number | undefined, what: string, kept: string): Error => {
+    const typed = new Error(`${kind}${line ? ` at line ${line}` : ""}: ${what}${kept}`);
+    typed.name = kind;
+    Object.assign(typed, { stellaTyped: true });
+    return typed;
   };
 
   parentPort.on("message", (message: ParentToNodeReplWorkerMessage) => {
@@ -1236,6 +1844,14 @@ const nodeReplWorkerMain = async (
       }
       if (Array.isArray(message.toolNames)) {
         refreshToolNames(message.toolNames);
+      }
+      if (message.inputs && typeof message.inputs === "object") {
+        Object.defineProperty(vmContext, "inputs", {
+          value: Object.freeze({ ...message.inputs }),
+          enumerable: false,
+          writable: true,
+          configurable: true,
+        });
       }
       void evaluate(message.evaluationId, message.code);
       return;
@@ -1296,11 +1912,33 @@ const nodeReplWorkerMain = async (
       const pending = pendingToolCalls.get(message.callId);
       if (!pending) return;
       pendingToolCalls.delete(message.callId);
-      if (message.ok) pending.resolve(message.value);
+      if (workerData.codeShell && content !== null) {
+        cellCalls.push({
+          tool: pending.toolName,
+          args: pending.args ?? {},
+          ok: message.ok,
+          ...(message.ok
+            ? { result: asCodeValue(message.value) }
+            : { error: message.error.message }),
+        });
+      }
+      if (message.ok) pending.resolve(asCodeValue(message.value));
       else {
         const error = new Error(message.error.message);
         error.name = message.error.name;
         if (message.error.stack) error.stack = message.error.stack;
+        if (workerData.codeShell) {
+          // Not enumerable, so the REPL's printout of an uncaught error doesn't show it.
+          Object.defineProperty(error, "stellaToolFailure", {
+            value: { tool: pending.toolName, line: pending.line },
+            enumerable: false,
+          });
+          lastToolFailure = {
+            tool: pending.toolName,
+            ...(pending.line ? { line: pending.line } : {}),
+            message: message.error.message.slice(0, 4_000),
+          };
+        }
         pending.reject(error);
       }
     }
@@ -1309,5 +1947,24 @@ const nodeReplWorkerMain = async (
   post({ type: "ready" });
 };
 
-export const createNodeReplWorkerSource = (): string =>
-  `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${nodeReplWorkerMain.toString()})((${browserWorkerApiSource()}), (${installConnectWorkerApi.toString()})).catch((error) => setImmediate(() => { throw error; }))`;
+let cachedWorkerMainSource: string | null = null;
+let cachedConnectApiSource: string | null = null;
+let cachedSourceWithoutBrowser: string | null = null;
+let cachedBrowserApiKey: string | null = null;
+let cachedSourceWithBrowser: string | null = null;
+
+export const createNodeReplWorkerSource = (includeBrowserApi = true): string => {
+  cachedWorkerMainSource ??= nodeReplWorkerMain.toString();
+  cachedConnectApiSource ??= installConnectWorkerApi.toString();
+  if (!includeBrowserApi) {
+    cachedSourceWithoutBrowser ??= `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})(null, (${cachedConnectApiSource})).catch((error) => setImmediate(() => { throw error; }))`;
+    return cachedSourceWithoutBrowser;
+  }
+  const browserSource = browserWorkerApiSource();
+  if (cachedSourceWithBrowser !== null && cachedBrowserApiKey === browserSource) {
+    return cachedSourceWithBrowser;
+  }
+  cachedBrowserApiKey = browserSource;
+  cachedSourceWithBrowser = `const __name = (target, value) => Object.defineProperty(target, "name", { value, configurable: true });\n(${cachedWorkerMainSource})((${browserSource}), (${cachedConnectApiSource})).catch((error) => setImmediate(() => { throw error; }))`;
+  return cachedSourceWithBrowser;
+};

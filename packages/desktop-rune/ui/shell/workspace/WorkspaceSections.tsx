@@ -4,6 +4,7 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { useUiState } from "@/context/ui-state";
 import { useConversationSchedules, type ScheduleEntry } from "@/global/schedule/use-conversation-schedules";
 import { formatNextRun } from "@stella/contracts/schedule-format";
+import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { toolCallMinutes } from "@stella/contracts/long-tool-call";
 import { matchesQuery } from "@/features/workspace-display/display-search-store";
 import { sectionCollapseStore, useSectionCollapsed } from "@/shell/section-collapse-store";
@@ -13,8 +14,8 @@ import {
   compareActivityRowsByLifecycleStart,
   deriveTopLevelActivityTasks,
   flattenActivityTasks,
-  getActivityRowCompletedAtMs,
   getActivityRowPause,
+  isActivityRowWorking,
   getActivityRowSearchText,
   getActivityRowStatus,
   groupActivityTasks,
@@ -42,9 +43,87 @@ import { Icon, Icons } from "../../kit";
 import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { currentStepText, plainLine, type TaskStep } from "@stella/contracts/backend/activity";
-import { useChatMessages } from "@/context/use-chat-messages";
-import { BoardFold, BoardItemRow, BoardSectionHead, OpenAction, Reveal, StepChecklist, useActivityBoard, useRowControls } from "./ActivityBoard";
-import { dismissFromBoard, hiddenTaskIds, useBoardDismissals } from "./board-dismissals";
+import { OpenAction, Reveal, StepChecklist, useActivity, useRowControls } from "./ActivityParts";
+
+const EMPTY_SEARCHABLE_FILES: ReadonlyArray<{ entry: ConversationFileEntry; searchText: string }> = [];
+
+const sameOptionalArray = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+};
+
+const sameShallowObject = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const ak = Object.keys(ao);
+  const bk = Object.keys(bo);
+  if (ak.length !== bk.length) return false;
+  for (let i = 0; i < ak.length; i += 1) {
+    const k = ak[i]!;
+    if (!Object.is(ao[k], bo[k])) return false;
+  }
+  return true;
+};
+
+/** Lossless equality across every field of TaskItem so unchanged rows keep their exact object identity. */
+const sameTaskItem = (a: TaskItem, b: TaskItem): boolean =>
+  a === b ||
+  (a.id === b.id &&
+    a.description === b.description &&
+    a.agentType === b.agentType &&
+    a.source === b.source &&
+    a.status === b.status &&
+    a.attemptGeneration === b.attemptGeneration &&
+    a.runId === b.runId &&
+    a.anchorTurnId === b.anchorTurnId &&
+    a.parentAgentId === b.parentAgentId &&
+    a.statusText === b.statusText &&
+    a.reasoningText === b.reasoningText &&
+    a.startedAtMs === b.startedAtMs &&
+    a.completedAtMs === b.completedAtMs &&
+    a.lastUpdatedAtMs === b.lastUpdatedAtMs &&
+    a.outputPreview === b.outputPreview &&
+    a.assistantMessagesUpdatedAtMs === b.assistantMessagesUpdatedAtMs &&
+    a.assistantMessagesUpdatedSequence === b.assistantMessagesUpdatedSequence &&
+    a.waitingFor === b.waitingFor &&
+    a.waitingForHelpers === b.waitingForHelpers &&
+    a.helpersWorking === b.helpersWorking &&
+    sameOptionalArray(a.assistantMessages, b.assistantMessages) &&
+    sameShallowObject(a.paused, b.paused) &&
+    sameShallowObject(a.longCall, b.longCall) &&
+    sameShallowObject(a.modelConfigSnapshot, b.modelConfigSnapshot));
+
+/** Reconciles `buildActivityTasks` output so unchanged tasks retain their previous reference. */
+function useStableTasks(rawTasks: readonly TaskItem[]): readonly TaskItem[] {
+  const prevRef = useRef<{ list: readonly TaskItem[]; byId: Map<string, TaskItem> }>({
+    list: [],
+    byId: new Map(),
+  });
+  return useMemo(() => {
+    const prev = prevRef.current;
+    if (prev.list === rawTasks) return rawTasks;
+    let allSame = prev.list.length === rawTasks.length;
+    const nextList = new Array<TaskItem>(rawTasks.length);
+    const nextById = new Map<string, TaskItem>();
+    for (let i = 0; i < rawTasks.length; i += 1) {
+      const incoming = rawTasks[i]!;
+      const existing = prev.byId.get(incoming.id);
+      const chosen = existing && sameTaskItem(existing, incoming) ? existing : incoming;
+      nextList[i] = chosen;
+      nextById.set(chosen.id, chosen);
+      if (allSame && prev.list[i] !== chosen) allSame = false;
+    }
+    if (allSame) return prev.list;
+    prevRef.current = { list: nextList, byId: nextById };
+    return nextList;
+  }, [rawTasks]);
+}
 
 const SECTION_CAPS = {
   strip: { activity: 8, files: 5, schedule: 4 },
@@ -55,7 +134,6 @@ const QUICK_SEARCH_CAPS = { activity: 8, files: 8, schedule: 4 };
 const EMPTY_FILES: ReadonlyArray<ConversationFileEntry> = [];
 const EMPTY_UPDATES: ReadonlyArray<string> = [];
 const AGENT_UPDATE_CAP = 1;
-const TERMINAL_ROW_AUTOHIDE_MS = 30 * 60 * 1000;
 const FILE_CHIP_PREVIEW = 2;
 const ROW_ENTER = { opacity: 0, dur: 0.32 } as const;
 const ROW_EXIT = { opacity: 0, dur: 0.14 } as const;
@@ -88,7 +166,7 @@ function WorkspaceSection({ title, sectionId, hideHeader = false, children }: { 
 
 const taskSourceLabel = (task: TaskItem): string | undefined => (task.source === "claude-native" ? "Claude · read-only" : undefined);
 
-function FileRow({ file, onOpen }: { file: ConversationFileEntry; onOpen: (file: ConversationFileEntry) => void }) {
+const FileRow = memo(function FileRow({ file, onOpen }: { file: ConversationFileEntry; onOpen: (file: ConversationFileEntry) => void }) {
   const t = useTokens();
   const l = stripLook(t);
   const s = useActivityScale();
@@ -101,14 +179,14 @@ function FileRow({ file, onOpen }: { file: ConversationFileEntry; onOpen: (file:
       </text>
     </row>
   );
-}
+});
 
 const TaskRow = memo(function TaskRow({
   task,
+  statusOverride,
   expanded,
   onToggle,
   onSelect,
-  onDismiss,
   files,
   onOpenFile,
   metaText,
@@ -117,13 +195,13 @@ const TaskRow = memo(function TaskRow({
   compactFailurePriority = false,
   isTopLevel,
   steps,
+  nestedListProps,
 }: {
   task: TaskItem;
+  statusOverride?: TaskItem["status"];
   expanded: boolean;
   onToggle: (taskId: string, nextExpanded: boolean) => void;
   onSelect: (task: TaskItem) => void;
-  /** Clears a finished task's row off the board. */
-  onDismiss?: (task: TaskItem) => void;
   files: ReadonlyArray<ConversationFileEntry>;
   onOpenFile: (entry: ConversationFileEntry) => void;
   metaText?: string;
@@ -133,7 +211,17 @@ const TaskRow = memo(function TaskRow({
   isTopLevel: boolean;
   /** The task's step checklist, when it keeps one. */
   steps?: readonly TaskStep[];
+  nestedListProps?: {
+    isTaskExpanded: (task: TaskItem) => boolean;
+    isCompactTaskExpanded: (task: TaskItem) => boolean;
+    agentFiles: ReadonlyMap<string, ConversationFileEntry[]>;
+    allSteps?: Readonly<Record<string, readonly TaskStep[]>>;
+  };
 }) {
+  const effectiveTask = useMemo(
+    () => (statusOverride && statusOverride !== task.status ? { ...task, status: statusOverride } : task),
+    [statusOverride, task],
+  );
   const tPlural = useTPlural();
   const t = useTokens();
   const l = stripLook(t);
@@ -144,34 +232,35 @@ const TaskRow = memo(function TaskRow({
   const windowFocused = useWindowFocus();
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const label = task.description.trim();
-  const sourceLabel = taskSourceLabel(task);
+  const label = effectiveTask.description.trim();
+  const sourceLabel = taskSourceLabel(effectiveTask);
   const hasSubagents = Boolean(compactChildren);
-  const paused = task.status === "running" && Boolean(task.paused);
-  const waiting = !paused && Boolean(task.waitingFor);
-  const agentUpdates = !hasSubagents && task.status === "running" ? getTaskAgentUpdates(task) : EMPTY_UPDATES;
+  const paused = effectiveTask.status === "running" && Boolean(effectiveTask.paused);
+  const waiting = !paused && Boolean(effectiveTask.waitingFor);
+  const agentUpdates = !hasSubagents && effectiveTask.status === "running" ? getTaskAgentUpdates(effectiveTask) : EMPTY_UPDATES;
   const [filesExpanded, setFilesExpanded] = useState(false);
   const hasAgentUpdates = agentUpdates.length > 0;
   const parentDetail = compactChildren
-    ? task.status === "running"
-      ? task.statusText?.trim() && task.statusText.trim() !== task.description.trim()
-        ? task.statusText.trim()
+    ? effectiveTask.status === "running"
+      ? effectiveTask.statusText?.trim() && effectiveTask.statusText.trim() !== effectiveTask.description.trim()
+        ? effectiveTask.statusText.trim()
         : undefined
-      : task.outputPreview?.trim() || undefined
+      : effectiveTask.outputPreview?.trim() || undefined
     : undefined;
   const hasFiles = files.length > 0;
   const previewFiles = files.slice(0, FILE_CHIP_PREVIEW);
   const extraFiles = files.slice(FILE_CHIP_PREVIEW);
   const compactTasks = useMemo(() => (compactChildren ? flattenActivityTasks(compactChildren) : undefined), [compactChildren]);
   const compactSummary = useMemo(() => (compactTasks ? summarizeCompactActivity(compactTasks) : undefined), [compactTasks]);
-  const compactMotionActive = windowFocused && task.status === "running" && (compactSummary?.runningCount ?? 0) > 0;
+  const compactMotionActive = windowFocused && effectiveTask.status === "running" && (compactSummary?.runningCount ?? 0) > 0;
   const hasSteps = Boolean(steps && steps.length > 0) && !compactChildren;
-  const hasDetail = Boolean(childContent) || Boolean(parentDetail) || hasAgentUpdates || hasFiles || hasSteps;
+  const hasNestedChildren = Boolean(childContent) || Boolean(compactChildren && compactChildren.length > 0 && nestedListProps);
+  const hasDetail = hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles || hasSteps;
   const detailOpen = expanded && hasDetail;
   // Folded, one line under its title: the step it's on, else the newest thing it said; open, the
   // detail shows it instead.
   const foldedLine =
-    task.status !== "running"
+    effectiveTask.status !== "running"
       ? undefined
       : hasSteps
         ? currentStepText(steps)
@@ -180,14 +269,14 @@ const TaskRow = memo(function TaskRow({
           : undefined;
   const toggleText = text.label;
   const title =
-    paused && task.paused ? `${label} — ${agentPauseLabel(task.paused)}` : waiting && task.statusText ? `${label} — ${task.statusText}` : task.longCall && metaText ? `${label} — ${metaText}` : label;
-  const dimCompact = task.status === "completed" || task.status === "canceled";
+    paused && effectiveTask.paused ? `${label} — ${agentPauseLabel(effectiveTask.paused)}` : waiting && effectiveTask.statusText ? `${label} — ${effectiveTask.statusText}` : effectiveTask.longCall && metaText ? `${label} — ${metaText}` : label;
+  const dimCompact = effectiveTask.status === "completed" || effectiveTask.status === "canceled";
   // Lit by the pointer, or by focus only when it's visible (the keyboard's).
   const lit = hovered || focused;
-  const keyboardFocus = (on: boolean, visible: boolean) => setFocused(on && visible);
-  const toggle = () => onToggle(task.id, !expanded);
-  const open = () => onSelect(task);
-  const openLabel = task.source === "claude-native" ? "Open Claude conversation" : "Open task";
+  const keyboardFocus = useCallback((on: boolean, visible: boolean) => setFocused(on && visible), []);
+  const toggle = useCallback(() => onToggle(effectiveTask.id, !expanded), [effectiveTask.id, expanded, onToggle]);
+  const open = useCallback(() => onSelect(effectiveTask), [effectiveTask, onSelect]);
+  const openLabel = effectiveTask.source === "claude-native" ? "Open Claude conversation" : "Open task";
   const titleLineH = Math.round(s.title * 1.4);
   const controls = useRowControls({
     title: label || "Activity",
@@ -195,14 +284,13 @@ const TaskRow = memo(function TaskRow({
     expandable: hasDetail,
     expanded,
     onToggle: toggle,
-    onDismiss: onDismiss && task.status !== "running" ? () => onDismiss(task) : undefined,
     onFocus: keyboardFocus,
     top: Math.max(0, Math.round(s.rowPy - 1 + titleLineH / 2 - s.chevron / 2)),
   });
   const head = (
     <>
-      <TaskStatusIcon status={task.status} waiting={waiting} paused={paused} />
-      <ActivityTaskLabel task={task} text={label} isTopLevel={isTopLevel} color={lit ? t.c.textStrong : t.c.textBase} />
+      <TaskStatusIcon status={effectiveTask.status} waiting={waiting} paused={paused} />
+      <ActivityTaskLabel task={effectiveTask} text={label} isTopLevel={isTopLevel} color={lit ? t.c.textStrong : t.c.textBase} />
       {sourceLabel ? (
         // One-line text always shrinks with its row; the box holds its width so the title gives way.
         <box>
@@ -240,8 +328,8 @@ const TaskRow = memo(function TaskRow({
               <CompactChildState
                 summary={compactSummary}
                 prioritizeFailure={compactFailurePriority && !expanded}
-                startedAtMs={task.startedAtMs}
-                running={task.status === "running"}
+                startedAtMs={effectiveTask.startedAtMs}
+                running={effectiveTask.status === "running"}
                 pulse={compactMotionActive}
                 dim={dimCompact}
               />
@@ -306,7 +394,23 @@ const TaskRow = memo(function TaskRow({
               ) : null}
             </col>
           ) : null}
-          {childContent ? <col ml={-indent}>{childContent}</col> : null}
+          {childContent ? (
+            <col ml={-indent}>{childContent}</col>
+          ) : compactChildren && nestedListProps ? (
+            <col ml={-indent}>
+              <TasksList
+                rows={compactChildren}
+                isTaskExpanded={nestedListProps.isTaskExpanded}
+                isCompactTaskExpanded={nestedListProps.isCompactTaskExpanded}
+                onToggleTask={onToggle}
+                onSelectTask={onSelect}
+                agentFiles={nestedListProps.agentFiles}
+                onOpenFile={onOpenFile}
+                nested
+                {...(nestedListProps.allSteps ? { steps: nestedListProps.allSteps } : {})}
+              />
+            </col>
+          ) : null}
           <OpenAction label={openLabel} onPress={open} />
         </col>
       </Reveal>
@@ -320,7 +424,6 @@ const TasksList = memo(function TasksList({
   isCompactTaskExpanded,
   onToggleTask,
   onSelectTask,
-  onDismissTask,
   agentFiles,
   onOpenFile,
   nested = false,
@@ -331,7 +434,6 @@ const TasksList = memo(function TasksList({
   isCompactTaskExpanded: (task: TaskItem) => boolean;
   onToggleTask: (taskId: string, nextExpanded: boolean) => void;
   onSelectTask: (task: TaskItem) => void;
-  onDismissTask?: (task: TaskItem) => void;
   agentFiles: ReadonlyMap<string, ConversationFileEntry[]>;
   onOpenFile: (entry: ConversationFileEntry) => void;
   nested?: boolean;
@@ -339,6 +441,10 @@ const TasksList = memo(function TasksList({
 }) {
   const t = useT();
   const s = useActivityScale();
+  const nestedListProps = useMemo(
+    () => ({ isTaskExpanded, isCompactTaskExpanded, agentFiles, allSteps: steps }),
+    [isTaskExpanded, isCompactTaskExpanded, agentFiles, steps],
+  );
   return (
     <col role="list" gap={2} mt={nested ? 6 : 0} pl={nested ? s.iconBox + s.rowGap - 3 : 0} layout={0.32}>
       {rows.map((row) =>
@@ -349,7 +455,6 @@ const TasksList = memo(function TasksList({
             expanded={isTaskExpanded(row.task)}
             onToggle={onToggleTask}
             onSelect={onSelectTask}
-            {...(onDismissTask && !nested ? { onDismiss: onDismissTask } : {})}
             files={agentFiles.get(row.task.id) ?? EMPTY_FILES}
             onOpenFile={onOpenFile}
             isTopLevel={!nested}
@@ -365,29 +470,17 @@ const TasksList = memo(function TasksList({
         ) : (
           <TaskRow
             key={activityRowKey(row)}
-            task={row.hierarchy.status === row.hierarchy.owner.status ? row.hierarchy.owner : { ...row.hierarchy.owner, status: row.hierarchy.status }}
+            task={row.hierarchy.owner}
+            statusOverride={row.hierarchy.status}
             expanded={isCompactTaskExpanded(row.hierarchy.owner)}
             onToggle={onToggleTask}
             onSelect={onSelectTask}
-            {...(onDismissTask && !nested ? { onDismiss: onDismissTask } : {})}
             files={agentFiles.get(row.hierarchy.owner.id) ?? EMPTY_FILES}
             onOpenFile={onOpenFile}
             isTopLevel={!nested}
             compactChildren={row.hierarchy.children}
             compactFailurePriority={row.hierarchy.owner.status === "running"}
-            childContent={
-              <TasksList
-                rows={row.hierarchy.children}
-                isTaskExpanded={isTaskExpanded}
-                isCompactTaskExpanded={isCompactTaskExpanded}
-                onToggleTask={onToggleTask}
-                onSelectTask={onSelectTask}
-                agentFiles={agentFiles}
-                onOpenFile={onOpenFile}
-                nested
-                {...(steps ? { steps } : {})}
-              />
-            }
+            nestedListProps={nestedListProps}
           />
         ),
       )}
@@ -396,7 +489,7 @@ const TasksList = memo(function TasksList({
 });
 
 /** desktop-ui's `CloudBrowserNeedsYouList`: sign-ins a cloud browser waits on, each opening its takeover. */
-function CloudBrowserNeedsYouList({ interactions, onNavigate }: { interactions: readonly CloudBrowserInteractionSummary[]; onNavigate?: () => void }) {
+const CloudBrowserNeedsYouList = memo(function CloudBrowserNeedsYouList({ interactions, onNavigate }: { interactions: readonly CloudBrowserInteractionSummary[]; onNavigate?: () => void }) {
   const t = useT();
   const tk = useTokens();
   const s = useActivityScale();
@@ -445,7 +538,7 @@ function CloudBrowserNeedsYouList({ interactions, onNavigate }: { interactions: 
       })}
     </col>
   );
-}
+});
 
 const scheduleEntryToAffectedRef = (entry: ScheduleEntry, conversationId: string): ScheduleToolAffectedRef => ({
   kind: entry.kind,
@@ -456,21 +549,28 @@ const scheduleEntryToAffectedRef = (entry: ScheduleEntry, conversationId: string
   nextRunAtMs: entry.nextRunAtMs,
 });
 
-/** desktop-ui's `WorkspaceSections`: what needs you, running and recent activity, matching files, and what's scheduled next. */
-const BOARD_FADE = { top: { size: 16, linear: true }, bottom: { size: 32, linear: true } };
+/** Rows fade at each edge as they run past it, so a long list reads as scrolling rather than cut off. */
+const SECTIONS_FADE = { top: { size: 16, linear: true }, bottom: { size: 32, linear: true } };
 
+/** The Progress popover's line while no task runs. */
+export const NOTHING_IN_PROGRESS = "Nothing currently in progress";
+
+/** desktop-ui's `WorkspaceSections`: sign-ins a cloud browser waits on, the tasks running now, matching files, and what's scheduled next. */
 export const WorkspaceSections = memo(function WorkspaceSections({
   query = "",
   variant = "strip",
   searchMode = "complete",
   renderEmpty,
   onNavigate,
+  focus,
 }: {
   query?: string;
   variant?: "strip" | "overview";
   searchMode?: "complete" | "quick";
   renderEmpty?: () => ReactNode;
   onNavigate?: () => void;
+  /** `progress` (dock popovers, looks' task panels): only the running tasks, a few with their steps open. */
+  focus?: "progress";
 } = {}) {
   const t = useT();
   const tk = useTokens();
@@ -482,12 +582,13 @@ export const WorkspaceSections = memo(function WorkspaceSections({
 
   const conversationId = state.conversationId;
   const activity = chat.conversation.activity;
-  const allTasks = chat.conversation.tasks;
+  const allTasks = useStableTasks(chat.conversation.tasks);
   const filesFeed = chat.conversation.files;
   const pendingBrowserInteractions = usePendingCloudBrowserInteractions();
   const { hasOlder: activityHasOlder, isLoadingOlder: activityIsLoadingOlder, loadOlder: loadOlderActivity } = activity;
   const { hasOlder: filesHaveOlder, isLoadingOlder: filesAreLoadingOlder, loadOlder: loadOlderFiles } = filesFeed;
   const schedules = useConversationSchedules(conversationId);
+  const progressOnly = focus === "progress";
 
   const normalizedQuery = query.trim().toLowerCase();
   const searching = normalizedQuery.length > 0;
@@ -516,11 +617,6 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     setStoredExpansion(expansion);
   }
   const { overrides: expandOverrides } = expansion;
-  // Every row opens folded (its one line says what it's on); only the user unfolds one, and it stays
-  // as they left it. Running and waiting tasks used to open unfolded, and stay so once done, which
-  // spread long checklists down the menu.
-  const isTaskExpanded = useCallback((task: TaskItem): boolean => expandOverrides.get(task.id) ?? false, [expandOverrides]);
-  const isCompactTaskExpanded = isTaskExpanded;
   const toggleTask = useCallback((taskId: string, nextExpanded: boolean) => {
     setStoredExpansion((prev) => {
       const overrides = new Map(prev.overrides);
@@ -538,45 +634,13 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     });
   }, [expansion, tasksLoaded]);
 
-  const messages = useChatMessages();
-  const board = useActivityBoard(conversationId, allTasks);
-  const showBoard = !searching && board.itemCount > 0;
-  const [openBoardItems, setOpenBoardItems] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleBoardItem = useCallback((id: string, next: boolean) => {
-    setOpenBoardItems((prev) => {
-      const copy = new Set(prev);
-      if (next) copy.add(id);
-      else copy.delete(id);
-      return copy;
-    });
-  }, []);
-  const [openFolds, setOpenFolds] = useState<{ older: boolean; earlier: boolean }>({ older: false, earlier: false });
-
-  const dismissals = useBoardDismissals();
-  // Task rows the user cleared off the board on this computer.
-  const hiddenTasks = useMemo(() => (conversationId ? hiddenTaskIds(conversationId) : new Set<string>()), [conversationId, dismissals]);
-  const groupedRows = useMemo(() => {
-    const rows = groupActivityTasks(deriveTopLevelActivityTasks(allTasks)).filter(
-      (row) => !hiddenTasks.has(row.kind === "task" ? row.task.id : row.hierarchy.owner.id),
-    );
-    // A task a shown topic links to is that topic's row; its own row would repeat it.
-    if (!showBoard || board.linkedTaskIds.size === 0) return rows;
-    return rows.filter((row) => !board.linkedTaskIds.has(row.kind === "task" ? row.task.id : row.hierarchy.owner.id));
-  }, [allTasks, board.linkedTaskIds, showBoard, hiddenTasks]);
-
-  const matchingActivityKeys = useMemo(() => {
-    if (!searching) return null;
-    const keys = new Set<string>();
-    for (const row of groupedRows) if (getActivityRowSearchText(row).toLowerCase().includes(normalizedQuery)) keys.add(activityRowKey(row));
-    return keys;
-  }, [groupedRows, normalizedQuery, searching]);
-
-  const activityRows = useMemo(() => (matchingActivityKeys ? groupedRows.filter((row) => matchingActivityKeys.has(activityRowKey(row))) : groupedRows), [groupedRows, matchingActivityKeys]);
+  const { steps } = useActivity(conversationId, chat.conversation.tasks);
+  const groupedRows = useMemo(() => groupActivityTasks(deriveTopLevelActivityTasks(allTasks)), [allTasks]);
 
   const runningRows = useMemo(() => {
-    const ordered = [...groupedRows].filter((row) => getActivityRowStatus(row) === "running").sort(compareActivityRowsByLifecycleStart);
-    return matchingActivityKeys ? ordered.filter((row) => matchingActivityKeys.has(activityRowKey(row))) : ordered;
-  }, [groupedRows, matchingActivityKeys]);
+    const ordered = groupedRows.filter((row) => getActivityRowStatus(row) === "running").sort(compareActivityRowsByLifecycleStart);
+    return searching ? ordered.filter((row) => getActivityRowSearchText(row).toLowerCase().includes(normalizedQuery)) : ordered;
+  }, [groupedRows, normalizedQuery, searching]);
 
   const pausedGroups = useMemo(() => {
     const groups = new Map<string, { pause: AgentPause; rows: ActivityRow[] }>();
@@ -591,14 +655,6 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     return [...groups.entries()].map(([key, group]) => ({ key, ...group }));
   }, [runningRows]);
 
-  const doneRows = useMemo(
-    () =>
-      [...activityRows]
-        .filter((row) => getActivityRowStatus(row) !== "running")
-        .sort((a, b) => getActivityRowCompletedAtMs(b) - getActivityRowCompletedAtMs(a) || activityRowKey(a).localeCompare(activityRowKey(b))),
-    [activityRows],
-  );
-
   const agentFileEvents = useMemo(() => mergeAgentFileEvents(activity.activities, filesFeed.files), [activity.activities, filesFeed.files]);
   const agentFilesCacheRef = useRef<{ signature: string; result: Map<string, ConversationFileEntry[]> } | null>(null);
   const agentFiles = useMemo(() => {
@@ -610,25 +666,47 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     return result;
   }, [agentFileEvents]);
 
-  const searchableFiles = useMemo(() => deriveConversationFiles(agentFileEvents).map((entry) => ({ entry, searchText: entry.path.toLowerCase() })), [agentFileEvents]);
+  const searchableFiles = useMemo(
+    () => (searching ? deriveConversationFiles(agentFileEvents).map((entry) => ({ entry, searchText: entry.path.toLowerCase() })) : EMPTY_SEARCHABLE_FILES),
+    [agentFileEvents, searching],
+  );
   const filteredFiles = useMemo(() => {
     if (!searching) return EMPTY_FILES;
     return searchableFiles.filter(({ searchText }) => searchText.includes(normalizedQuery)).map(({ entry }) => entry);
   }, [normalizedQuery, searchableFiles, searching]);
 
-  const filteredSchedules = useMemo(() => (query ? schedules.filter((entry) => matchesQuery(entry.name, query)) : schedules), [schedules, query]);
+  // A watch waiting on an event has no next time, so it is found by name but is not "up next".
+  const filteredSchedules = useMemo(
+    () => (query ? schedules.filter((entry) => matchesQuery(entry.name, query)) : schedules.filter((entry) => !isEventIdle(entry.nextRunAtMs))),
+    [schedules, query],
+  );
 
   const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    if (searching) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(id);
-  }, [searching]);
+  const upNext = useMemo(() => (progressOnly ? [] : filteredSchedules.slice(0, caps.schedule)), [filteredSchedules, caps.schedule, progressOnly]);
+  const scheduleClockActive = !searching && upNext.length > 0;
+  const wasScheduleClockActiveRef = useRef(scheduleClockActive);
 
-  const visibleDoneRows = useMemo(
-    () => (searching ? doneRows.slice(0, Math.max(0, caps.activity - runningRows.length)) : doneRows.filter((row) => nowMs - getActivityRowCompletedAtMs(row) <= TERMINAL_ROW_AUTOHIDE_MS)),
-    [doneRows, caps.activity, runningRows.length, searching, nowMs],
-  );
+  // Ticks every 60s only while schedules are shown (syncing at once when they appear or the window
+  // comes back); no timer otherwise.
+  useEffect(() => {
+    const wasActive = wasScheduleClockActiveRef.current;
+    wasScheduleClockActiveRef.current = scheduleClockActive;
+    if (!scheduleClockActive) return;
+    if (!wasActive) setNowMs(Date.now());
+    const syncNow = () => {
+      if (document.visibilityState === "hidden") return;
+      setNowMs(Date.now());
+    };
+    const intervalId = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    window.addEventListener("focus", syncNow);
+    document.addEventListener("visibilitychange", syncNow);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", syncNow);
+      document.removeEventListener("visibilitychange", syncNow);
+    };
+  }, [scheduleClockActive]);
+
   const visibleActivity = useMemo(() => {
     let room = quickSearch ? caps.activity : Number.POSITIVE_INFINITY;
     const take = (rows: readonly ActivityRow[]): ActivityRow[] => {
@@ -638,22 +716,17 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     };
     const active = take(runningRows.filter((row) => !getActivityRowPause(row)));
     const paused = pausedGroups.map((group) => ({ ...group, rows: take(group.rows) })).filter((group) => group.rows.length > 0);
-    const done = take(visibleDoneRows);
-    return { active, paused, done };
-  }, [caps.activity, pausedGroups, quickSearch, runningRows, visibleDoneRows]);
+    return { active, paused };
+  }, [caps.activity, pausedGroups, quickSearch, runningRows]);
   const visibleFiles = useMemo(() => filteredFiles.slice(0, caps.files), [caps.files, filteredFiles]);
-  const upNext = useMemo(() => filteredSchedules.slice(0, caps.schedule), [filteredSchedules, caps.schedule]);
 
-  const hasActivity = visibleActivity.active.length > 0 || visibleActivity.paused.length > 0 || visibleActivity.done.length > 0;
-  const boardNeedsYou = showBoard ? board.board.needsYou : [];
-  const boardWorking = showBoard ? board.board.working : [];
-  const boardParked = showBoard ? board.board.parked : [];
-  const boardParkedOlder = showBoard ? board.board.parkedOlder : [];
-  const boardDone = showBoard ? board.board.done : [];
-  const boardEarlierDone = showBoard ? board.board.earlierDone : [];
-  const hasNeedsYou = visibleBrowserInteractions.length > 0 || boardNeedsYou.length > 0;
+  const hasActivity = visibleActivity.active.length > 0 || visibleActivity.paused.length > 0;
+  const hasNeedsYou = !progressOnly && visibleBrowserInteractions.length > 0;
   const hasFiles = searching && visibleFiles.length > 0;
   const hasSchedule = upNext.length > 0;
+  const handleScheduleDialogOpenChange = useCallback((next: boolean) => {
+    if (!next) setOpenScheduleEntry(null);
+  }, []);
   const dialogAffected = useMemo<ScheduleToolAffectedRef[]>(() => {
     if (!openScheduleEntry || !conversationId) return [];
     return [scheduleEntryToAffectedRef(openScheduleEntry, conversationId)];
@@ -671,156 +744,33 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     [conversationId, onNavigate],
   );
 
-  const dismissTask = useCallback(
-    (task: TaskItem) => {
-      if (conversationId) dismissFromBoard(conversationId, { taskIds: [task.id] });
-    },
-    [conversationId],
+  // A row the user unfolded or folded stays as they left it. Otherwise every row opens folded (its one
+  // line says what it's on), except in the Progress popover, which opens a few running tasks' steps.
+  const workingCount = progressOnly ? runningRows.filter(isActivityRowWorking).length : 0;
+  const stepsOpenByDefault = progressOnly && workingCount <= 3;
+  const isRunningTaskExpanded = useCallback(
+    (task: TaskItem): boolean => expandOverrides.get(task.id) ?? stepsOpenByDefault,
+    [expandOverrides, stepsOpenByDefault],
   );
-  const dismissBoardItem = useCallback(
-    (item: (typeof boardWorking)[number]) => {
-      if (conversationId) dismissFromBoard(conversationId, { items: [item] });
-    },
-    [conversationId],
-  );
-  const rowTaskId = (row: ActivityRow) => (row.kind === "task" ? row.task.id : row.hierarchy.owner.id);
-  // Clears everything finished: done topics (shown and earlier) leave the board, done task rows hide.
-  const clearDone = () => {
-    if (!conversationId) return;
-    dismissFromBoard(conversationId, { items: [...boardDone, ...boardEarlierDone], taskIds: visibleActivity.done.map(rowTaskId) });
-  };
-  const clearDoneAction = { label: "Clear done", onPress: clearDone };
 
-  const hasParked = boardParked.length > 0 || boardParkedOlder.length > 0;
-  if (!hasNeedsYou && !hasActivity && !hasFiles && !hasSchedule && !showBoard) return renderEmpty ? <>{renderEmpty()}</> : null;
+  if (!hasNeedsYou && !hasActivity && !hasFiles && !hasSchedule) return renderEmpty ? <>{renderEmpty()}</> : null;
 
   const list = (rows: readonly ActivityRow[]) => (
     <TasksList
       rows={rows}
-      isTaskExpanded={isTaskExpanded}
-      isCompactTaskExpanded={isCompactTaskExpanded}
+      isTaskExpanded={isRunningTaskExpanded}
+      isCompactTaskExpanded={isRunningTaskExpanded}
       onToggleTask={toggleTask}
       onSelectTask={handleSelectTask}
-      onDismissTask={dismissTask}
       agentFiles={agentFiles}
       onOpenFile={handleOpenFile}
-      steps={board.steps}
+      steps={steps}
     />
   );
-  const boardRow = (item: (typeof boardWorking)[number], dot = false) =>
-    conversationId ? (
-      <BoardItemRow
-        key={item.id}
-        item={item}
-        conversationId={conversationId}
-        messages={messages}
-        steps={board.steps}
-        tasks={allTasks}
-        expanded={openBoardItems.has(item.id)}
-        onToggle={toggleBoardItem}
-        onDismiss={dismissBoardItem}
-        dot={dot}
-        onNavigate={onNavigate}
-      />
-    ) : null;
-
-  if (showBoard) {
-    const workingCount = boardWorking.length + runningRows.length;
-    const needsCount = visibleBrowserInteractions.length + boardNeedsYou.length;
-    const doneCount = boardDone.length + visibleActivity.done.length;
-    const hasDone = doneCount > 0 || boardEarlierDone.length > 0;
-    // A section's label earns its line only beside another section; alone, the row icons say it.
-    const sections = [needsCount > 0, workingCount > 0, hasParked, hasDone].filter(Boolean).length;
-    const heads: string[] = [];
-    const head = (label: string, action?: { label: string; onPress: () => void }) => {
-      // Done keeps its line for its Clear even alone.
-      if (sections <= 1 && !action) return null;
-      const first = heads.length === 0;
-      heads.push(label);
-      return <BoardSectionHead label={label} first={first} {...(action ? { action } : {})} />;
-    };
-    return (
-      <>
-        {/* Each edge fades in as rows run past it, so a long board reads as scrolling rather than cut off. */}
-        <col id="workspace-sections" maxH="100%" shrink minH={0} scrollY scrollFade={BOARD_FADE}>
-          <col shrink={false} pt={s.pad.top} px={s.pad.x} pb={s.pad.bottom} layout={0.18} gap={2}>
-            {needsCount > 0 ? (
-              <col role="list" label="Needs you" gap={2}>
-                {head("Needs you")}
-                {visibleBrowserInteractions.length > 0 ? <CloudBrowserNeedsYouList interactions={visibleBrowserInteractions} onNavigate={onNavigate} /> : null}
-                {boardNeedsYou.map((item) => boardRow(item, true))}
-              </col>
-            ) : null}
-            {workingCount > 0 ? (
-              <col role="list" label="Working" gap={2}>
-                {head("Working")}
-                {boardWorking.map((item) => boardRow(item))}
-                {visibleActivity.active.length > 0 ? list(visibleActivity.active) : null}
-                {visibleActivity.paused.map((group) => (
-                  <col key={group.key} mt={6}>
-                    <text {...text.label} color={tk.c.textWeak} mb={2} nowrap truncate>
-                      {agentPauseLabel(group.pause)}
-                    </text>
-                    {list(group.rows)}
-                  </col>
-                ))}
-              </col>
-            ) : null}
-            {hasParked ? (
-              <col role="list" label="Parked" gap={2}>
-                {head("Parked")}
-                {boardParked.map((item) => boardRow(item))}
-                {boardParkedOlder.length > 0 ? (
-                  <BoardFold label={`Older · ${boardParkedOlder.length}`} open={openFolds.older} onToggle={() => setOpenFolds((prev) => ({ ...prev, older: !prev.older }))}>
-                    {boardParkedOlder.map((item) => boardRow(item))}
-                  </BoardFold>
-                ) : null}
-              </col>
-            ) : null}
-            {hasDone ? (
-              <col role="list" label="Done" gap={2}>
-                {head("Done", clearDoneAction)}
-                {boardDone.map((item) => boardRow(item))}
-                {visibleActivity.done.length > 0 ? list(visibleActivity.done) : null}
-                {boardEarlierDone.length > 0 ? (
-                  <BoardFold label={`Earlier · ${boardEarlierDone.length}`} open={openFolds.earlier} onToggle={() => setOpenFolds((prev) => ({ ...prev, earlier: !prev.earlier }))}>
-                    {boardEarlierDone.map((item) => boardRow(item))}
-                  </BoardFold>
-                ) : null}
-              </col>
-            ) : null}
-          </col>
-          {hasSchedule ? (
-            <WorkspaceSection title="Schedule" sectionId="schedule">
-              <col gap={2}>
-                {upNext.map((entry) => (
-                  <row key={`${entry.kind}:${entry.id}`} role="button" focusable label={entry.name.trim()} align="center" gap={s.rowGap - 2} minW={0} py={s.rowPy - 2} px={s.rowPx} mx={-s.rowPx} my={-1} radius={s.radius - 2} hoverFill={stripLook(tk).hover} motion={{ dur: 0.12 }} onPress={() => setOpenScheduleEntry(entry)} hoverGroup>
-                    <text {...scheduleRowText} color={tk.c.textBase} hoverColor={tk.c.textStrong} grow={1} minW={0} nowrap truncate>
-                      {entry.name.trim()}
-                    </text>
-                    <text {...look(s.meta, 500, { em: 0 })} color={tk.c.textWeak} shrink={false} nowrap>
-                      {formatNextRun(entry.nextRunAtMs, nowMs)}
-                    </text>
-                  </row>
-                ))}
-              </col>
-            </WorkspaceSection>
-          ) : null}
-        </col>
-        <ScheduleDetailsDialog
-          open={openScheduleEntry !== null}
-          onOpenChange={(next) => {
-            if (!next) setOpenScheduleEntry(null);
-          }}
-          affected={dialogAffected}
-        />
-      </>
-    );
-  }
 
   return (
     <>
-      <col id="workspace-sections" maxH="100%" shrink minH={0} scrollY>
+      <col id="workspace-sections" maxH="100%" shrink minH={0} scrollY scrollFade={SECTIONS_FADE}>
         {hasNeedsYou ? (
           <WorkspaceSection title={t("cloudBrowser.needsYou.title")} sectionId="needs-you">
             <CloudBrowserNeedsYouList interactions={visibleBrowserInteractions} onNavigate={onNavigate} />
@@ -837,12 +787,6 @@ export const WorkspaceSections = memo(function WorkspaceSections({
                 {list(group.rows)}
               </col>
             ))}
-            {visibleActivity.done.length > 0 ? (
-              <col mt={visibleActivity.paused.length > 0 ? 12 : visibleActivity.active.length > 0 ? 2 : 0}>
-                {!searching ? <BoardSectionHead label="Done" first={visibleActivity.active.length === 0 && visibleActivity.paused.length === 0} action={clearDoneAction} /> : null}
-                {list(visibleActivity.done)}
-              </col>
-            ) : null}
           </WorkspaceSection>
         ) : null}
         {hasFiles ? (
@@ -871,13 +815,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
           </WorkspaceSection>
         ) : null}
       </col>
-      <ScheduleDetailsDialog
-        open={openScheduleEntry !== null}
-        onOpenChange={(next) => {
-          if (!next) setOpenScheduleEntry(null);
-        }}
-        affected={dialogAffected}
-      />
+      {openScheduleEntry !== null ? <ScheduleDetailsDialog open onOpenChange={handleScheduleDialogOpenChange} affected={dialogAffected} /> : null}
     </>
   );
 });

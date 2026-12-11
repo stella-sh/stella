@@ -92,6 +92,7 @@ export const METHOD_NAMES = {
   INTERNAL_WORKER_CONFIGURE: "internal.worker.configure",
   INTERNAL_WORKER_HEALTH: "internal.worker.health",
   INTERNAL_WORKER_LIST_MODELS: "internal.worker.listModels",
+  INTERNAL_WORKER_HOT_SWAP_TOOLS: "internal.worker.hotSwapTools",
   INTERNAL_WORKER_RUN_AUTOMATION: "internal.worker.runAutomation",
   INTERNAL_WORKER_CANCEL_PLACEMENT_AUTOMATION:
     "internal.worker.cancelPlacementAutomation",
@@ -344,6 +345,11 @@ export type RuntimeOneShotCompletionRequest = {
   images?: Array<{ data: string; mimeType: string }>;
   /** Streams the reply as it is written: each delta goes out as `NOTIFICATION_NAMES.ONE_SHOT_DELTA` with this id. */
   streamId?: string;
+  /**
+   * Signed out with no AI chosen, run on this device's free Stella trial (as signed-out chat does)
+   * instead of failing for want of a route. For a completion the person asked for themselves.
+   */
+  allowTrial?: boolean;
 };
 
 /** A piece of a streaming one-shot completion's reply (`RuntimeOneShotCompletionRequest.streamId`). */
@@ -419,6 +425,8 @@ export type RuntimeLocalAgentMessageRequest = {
 export type RuntimeLocalAgentStopRequest = {
   threadId: string;
   ownerGeneration: string;
+  /** The cloud's id for this stop: the stops it sends on are named from it. */
+  commandId?: string;
 };
 
 export type RuntimeLocalAgentCancellationRequest = {

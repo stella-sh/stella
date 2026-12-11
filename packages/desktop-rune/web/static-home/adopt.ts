@@ -38,8 +38,12 @@ export function adoptStaticHome(): void {
     window.__stellaStaticHomeKeepInput = undefined;
   };
 
-  const release = () => {
+  const release = (immediate = false) => {
     stopKeepingInput();
+    if (immediate) {
+      shell.remove();
+      return;
+    }
     shell.dataset.leaving = "true";
     window.setTimeout(() => shell.remove(), LEAVE_MS);
   };
@@ -105,30 +109,84 @@ export function adoptStaticHome(): void {
     const focused = document.activeElement === draft || shell.dataset.appFocused === "true";
     const from = draft.getBoundingClientRect();
     const to = field.getBoundingClientRect();
-    window.__stellaStaticHandoff = { at: performance.now(), target: "chat", chars: text.length, dx: to.x - from.x, dy: to.y - from.y, dw: to.width - from.width, dh: to.height - from.height };
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    window.__stellaStaticHandoff = { at: performance.now(), target: "chat", chars: text.length, dx, dy, dw: to.width - from.width, dh: to.height - from.height };
     place(field, text, focused, draft.selectionStart, draft.selectionEnd);
-    release();
+    // When aligned closely with the real composer (or when text was already typed), swap immediately so
+    // the static overlay never ghosts over the live textarea during a fade.
+    release(text.length > 0 || (Math.abs(dx) <= 4 && Math.abs(dy) <= 4));
     if (text) guard(text, focused);
   };
 
-  const wait = () => {
-    if (!shell.isConnected) return;
+  let frame = 0;
+  let observer: MutationObserver | null = null;
+  let elsewhereTimer: ReturnType<typeof setTimeout> | null = null;
+  let giveUpTimer: ReturnType<typeof setTimeout> | null = null;
+  const stopWaiting = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    observer?.disconnect();
+    observer = null;
+    if (elsewhereTimer) clearTimeout(elsewhereTimer);
+    elsewhereTimer = null;
+    if (giveUpTimer) clearTimeout(giveUpTimer);
+    giveUpTimer = null;
+  };
+
+  const giveUp = () => {
+    if (!shell.isConnected) return stopWaiting();
+    stopWaiting();
+    window.__stellaStaticHandoff = { at: performance.now(), target: "none", chars: draft.value.length, dx: 0, dy: 0, dw: 0, dh: 0 };
+    release();
+  };
+
+  const check = () => {
+    frame = 0;
+    if (!shell.isConnected) return stopWaiting();
     const chat = first(COMPOSER);
     if (chat) {
       const r = chat.getBoundingClientRect();
       const rect = `${r.x},${r.y},${r.width},${r.height}`;
-      if (rect === lastRect && r.width > 0) return handOff(chat);
+      if (rect === lastRect && r.width > 0) {
+        stopWaiting();
+        return handOff(chat);
+      }
       lastRect = rect;
-      return void requestAnimationFrame(wait);
-    }
-    renderedSince = !document.querySelector("#root [data-rid]") ? null : (renderedSince ?? performance.now());
-    const elsewhere = renderedSince !== null && performance.now() - renderedSince > ELSEWHERE_MS;
-    if (elsewhere || performance.now() - startedAt > GIVE_UP_MS) {
-      window.__stellaStaticHandoff = { at: performance.now(), target: "none", chars: draft.value.length, dx: 0, dy: 0, dw: 0, dh: 0 };
-      release();
+      frame = requestAnimationFrame(check);
       return;
     }
-    requestAnimationFrame(wait);
+    const hasRoot = Boolean(document.querySelector("#root [data-rid]"));
+    if (!hasRoot) {
+      renderedSince = null;
+      if (elsewhereTimer) {
+        clearTimeout(elsewhereTimer);
+        elsewhereTimer = null;
+      }
+    } else if (renderedSince === null) {
+      renderedSince = performance.now();
+      elsewhereTimer = setTimeout(() => {
+        elsewhereTimer = null;
+        scheduleCheck();
+      }, ELSEWHERE_MS + 16);
+    }
+    const elsewhere = renderedSince !== null && performance.now() - renderedSince > ELSEWHERE_MS;
+    if (elsewhere || performance.now() - startedAt > GIVE_UP_MS) {
+      giveUp();
+      return;
+    }
   };
-  requestAnimationFrame(wait);
+
+  const scheduleCheck = () => {
+    if (!frame && shell.isConnected) frame = requestAnimationFrame(check);
+  };
+
+  const root = document.getElementById("root");
+  if (root) {
+    observer = new MutationObserver(scheduleCheck);
+    observer.observe(root, { childList: true, subtree: true });
+  }
+  // Independent hard deadline so a failed App chunk / empty #root always releases the shell after GIVE_UP_MS.
+  giveUpTimer = setTimeout(giveUp, GIVE_UP_MS);
+  scheduleCheck();
 }

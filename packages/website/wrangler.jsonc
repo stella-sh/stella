@@ -15,7 +15,8 @@
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true, "redact_query_string": true },
   "analytics_engine_datasets": [
-    { "binding": "SHORT_LINKS", "dataset": "stella_short_links_dev" }
+    { "binding": "SHORT_LINKS", "dataset": "stella_short_links_dev" },
+    { "binding": "SITE_EVENTS", "dataset": "stella_site_events_dev" }
   ],
   "vars": {
     "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev https://auth-dev.stella.sh"
@@ -35,7 +36,8 @@
       "images": { "binding": "IMAGES" },
       "observability": { "enabled": true, "redact_query_string": true },
       "analytics_engine_datasets": [
-        { "binding": "SHORT_LINKS", "dataset": "stella_short_links" }
+        { "binding": "SHORT_LINKS", "dataset": "stella_short_links" },
+        { "binding": "SITE_EVENTS", "dataset": "stella_site_events" }
       ],
       "vars": {
         "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-prod.fromyou.workers.dev https://auth.stella.sh"

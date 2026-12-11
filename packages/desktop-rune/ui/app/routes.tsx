@@ -10,8 +10,8 @@ import { RootLayout } from "./routes/root";
 import { router, useNavigate, useParams, type RouteStore, type RouteTree, type Search } from "./route-store";
 
 // Both routes bounce to /chat (root.tsx): Settings and Billing open as dialogs.
-const BillingScreen = lazyScreen(() => import("../replace/global/billing/BillingScreen"), (module) => module.BillingScreen);
-const SettingsApp = lazyScreen(() => import("../replace/app/settings/App"), (module) => module.SettingsApp);
+const BillingScreen = lazyScreen(() => import("../global/billing/BillingScreen"), (module) => module.BillingScreen);
+const SettingsApp = lazyScreen(() => import("./settings/App"), (module) => module.SettingsApp);
 
 type RootSearch = { dialog?: "auth" | "connect" };
 type ChatSearch = { c?: string };

@@ -2,15 +2,9 @@
 // copies it uses to take a change, and how it removes them again — run for
 // real, against a real installed checkout, on the platform at hand.
 //
-// It runs the app's own code (packages/desktop/electron/services/app-source and
-// packages/node-shared/app-source), so run it with the runtime Stella uses: on
-// Electron as Node, which gets that code bundled with esbuild the way main is,
-//
-//   ELECTRON_RUN_AS_NODE=1 <app>/node_modules/electron/dist/electron[.exe] \
-//     <app>/packages/desktop/scripts/check-update-links.mjs [options]
-//
-// and under Rune with the launcher's Bun, which imports it as the Rune host does
-// (a Rune install has no Electron or esbuild):
+// It runs the app's own code (packages/desktop-rune/main/services/app-source and
+// packages/node-shared/app-source) with the launcher's Bun, which imports it as the
+// UI host does:
 //
 //   <root>/runtimes/bun-<version>/bun[.exe] <app>/packages/desktop/scripts/check-update-links.mjs [options]
 //
@@ -47,7 +41,7 @@ const report = (step, ok, data = {}) => {
   console.log(JSON.stringify({ step, ok, ...data }));
 };
 
-const source = path.join(app, "packages", "desktop", "electron", "services", "app-source");
+const source = path.join(app, "packages", "desktop-rune", "main", "services", "app-source");
 const sharedSource = path.join(app, "packages", "node-shared", "app-source");
 // Never fs.rmSync here: on Windows it follows a junction a failed run left
 // behind into the checkout's packages. Links first, then the async rm.
@@ -72,44 +66,18 @@ const modules = [
   ...["update-gate", "update-merge", "update-plan"].map((name) => path.join(source, `${name}.ts`)),
   ...["dir-links", "draft-deps", "git"].map((name) => path.join(sharedSource, `${name}.ts`)),
 ];
-const bundle = path.join(scratchBase, "app-source-check.mjs");
-if (typeof Bun !== "undefined") {
-  m = Object.assign({}, ...(await Promise.all(modules.map((file) => import(pathToFileURL(file).href)))));
-} else {
-  const { build } = await import(pathToFileURL(path.join(app, "node_modules", "esbuild", "lib", "main.js")).href);
-  await build({
-    stdin: {
-      contents: modules
-        .map((file) => `export * from ${JSON.stringify(file.replaceAll("\\", "/"))};`)
-        .join("\n"),
-      resolveDir: source,
-      loader: "ts",
-    },
-    bundle: true,
-    platform: "node",
-    format: "esm",
-    // The bundle lives in the scratch folder, where no package resolves, so it
-    // carries everything it imports (workspace packages and their dependencies).
-    alias: {
-      "@stella/contracts": path.join(app, "packages", "contracts"),
-      "@stella/node-shared": path.join(app, "packages", "node-shared"),
-    },
-    outfile: bundle,
-    logLevel: "error",
-  });
-  m = await import(pathToFileURL(bundle).href);
+if (typeof Bun === "undefined") {
+  console.log(JSON.stringify({ step: "runtime", ok: false, error: "Run it with Bun (the launcher's runtimes/bun-*/bun)." }));
+  process.exit(1);
 }
+m = Object.assign({}, ...(await Promise.all(modules.map((file) => import(pathToFileURL(file).href)))));
 
-// An Electron install has the root package's own (Electron-only) packages; a Rune install
-// leaves the root out and has only the workspaces' (packages/desktop/scripts/lib/install-set.mjs).
-const electronInstall = fs.existsSync(path.join(app, "node_modules", "electron", "package.json"));
-// The launcher tells the Rune host which engine it runs on; the update check then builds the Rune host.
-if (!electronInstall) process.env.STELLA_LAUNCHER_ENGINE ??= "rune";
+// An install has the workspaces' packages, never the root package's (packages/desktop/scripts/lib/install-set.mjs).
+process.env.STELLA_LAUNCHER_ENGINE ??= "rune";
 const sentinels = [
-  ...(electronInstall
-    ? ["node_modules/typescript-7/package.json", "node_modules/esbuild/package.json", "node_modules/electron/package.json"]
-    : ["packages/desktop-rune/node_modules/react/package.json", "packages/runtime/node_modules/@earendil-works/pi-ai/package.json"]),
-  "packages/desktop/node_modules/@stella/contracts/package.json",
+  "packages/desktop-rune/node_modules/react/package.json",
+  "packages/desktop-rune/node_modules/@stella/contracts/package.json",
+  "packages/runtime/node_modules/@earendil-works/pi-ai/package.json",
   "packages/contracts/package.json",
   "packages/desktop/package.json",
 ].map((file) => path.join(app, file));
@@ -144,7 +112,7 @@ try {
 }
 report("environment", true, {
   platform: process.platform,
-  runtime: process.versions.electron ? `electron ${process.versions.electron} (node ${process.versions.node})` : `node ${process.versions.node}`,
+  runtime: `bun ${process.versions.bun}`,
   app,
   scratchBase,
   head: head.slice(0, 12),

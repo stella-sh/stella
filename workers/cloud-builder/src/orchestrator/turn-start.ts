@@ -3,7 +3,7 @@ import {
   chatTurnFingerprintSource,
   type CloudChatPreparation,
 } from "../cloud-chat-admission.js";
-import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
+import { runsOnOwnAccountPlan, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { PiBrainClaimDecision, PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import { TERMINAL_DISPATCH_STATES } from "@stella/contracts/turn-plane/placement";
 import type {
@@ -48,6 +48,7 @@ import {
   CHAT_WATCHDOG_MS,
   AGENT_RUNTIME_KEY,
   PI_BRAIN_KEY,
+  PI_BRAIN_CLEARED_EPOCH_KEY,
   LOCAL_TURN_LEASE_KEY,
   chatTurnAdmissionKey,
   CONVERSATION_EXECUTION_KEY,
@@ -66,10 +67,16 @@ import {
   errorMessage,
   log,
   sharesUserChat,
+  PiBrainPlacementRefused,
 } from "./support.js";
+import { piBrainPlacementKey } from "./pi.js";
 import { OrchestratorLocalTurn } from "./local-turn.js";
 
-const PI_PLACED_KEY = "piPlacedChats";
+const PI_PLACED_LEGACY_KEY = "piPlacedChats";
+const PI_PLACED_PREFIX = "piPlacedChat:";
+const piPlacedKey = (clientMsgId: string) => `${PI_PLACED_PREFIX}${clientMsgId}`;
+const PI_PLACED_RECEIPT_PREFIX = "piPlacedReceipt:";
+const piPlacedReceiptKey = (clientMsgId: string) => `${PI_PLACED_RECEIPT_PREFIX}${clientMsgId}`;
 const PI_PLACED_CHECK_MS = 15_000;
 const PI_PLACED_GIVE_UP_MS = 3 * 60_000;
 
@@ -84,64 +91,126 @@ type PiPlacedChat = {
   placedAt: number;
 };
 
+/** Kept for good once a user's message was placed on a computer: the same message sent again gets that placement
+ * back wherever the chat runs by then, and a different message under its id is refused. */
+type PiPlacedReceipt = { fingerprint: string; deviceId?: string; brainEpoch?: number; dispatchId?: string };
+/** When this conversation first ran with placement receipts. A message placed before that has none, only its
+ * dispatch under the gate's key, so for a while a user's message without one is looked up there before routing. */
+const PI_PLACED_RECEIPTS_SINCE_KEY = "piPlacedReceiptsSince";
+const PI_PLACED_LEGACY_LOOKUP_MS = 7 * 24 * 60 * 60_000;
+
 function unplacedCancelRequestId(clientMsgId: string): string {
   return `pi-brain-unplaced:${clientMsgId}`.slice(0, 128);
 }
 
 export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
-  private async followPlacedChat(placed: PiPlacedChat): Promise<void> {
-    const pending =
-      (await this.ctx.storage.get<PiPlacedChat[]>(PI_PLACED_KEY)) ?? [];
-    if (!pending.some((entry) => entry.clientMsgId === placed.clientMsgId)) {
-      await this.ctx.storage.put(PI_PLACED_KEY, [...pending, placed]);
-    }
+  private async followPlacedChat(placed: PiPlacedChat, fingerprint: string): Promise<void> {
+    await this.ctx.storage.put({
+      [piPlacedKey(placed.clientMsgId)]: placed,
+      [piPlacedReceiptKey(placed.clientMsgId)]: {
+        fingerprint,
+        dispatchId: placed.dispatchId,
+      } satisfies PiPlacedReceipt,
+    });
     await this.armAlarmNoLaterThan(Date.now() + PI_PLACED_CHECK_MS);
   }
 
+  /** Stops following a placed chat, unless a newer placement of the same message has replaced it since. */
+  private async unfollowPlacedChat(placed: PiPlacedChat): Promise<void> {
+    const key = piPlacedKey(placed.clientMsgId);
+    const current = await this.ctx.storage.get<PiPlacedChat>(key);
+    if (current?.dispatchId === placed.dispatchId) await this.ctx.storage.delete(key);
+  }
+
+  private async placedChats(): Promise<PiPlacedChat[]> {
+    const legacy = await this.ctx.storage.get<PiPlacedChat[]>(PI_PLACED_LEGACY_KEY);
+    if (legacy) {
+      const existing = await this.ctx.storage.get<PiPlacedChat>(legacy.map((placed) => piPlacedKey(placed.clientMsgId)));
+      const moved: Record<string, PiPlacedChat> = {};
+      for (const placed of legacy) {
+        const key = piPlacedKey(placed.clientMsgId);
+        if (!existing.has(key)) moved[key] = placed;
+      }
+      if (Object.keys(moved).length > 0) await this.ctx.storage.put(moved);
+      await this.ctx.storage.delete(PI_PLACED_LEGACY_KEY);
+    }
+    return [...(await this.ctx.storage.list<PiPlacedChat>({ prefix: PI_PLACED_PREFIX })).values()];
+  }
+
   protected async checkPlacedChats(): Promise<void> {
-    const pending =
-      (await this.ctx.storage.get<PiPlacedChat[]>(PI_PLACED_KEY)) ?? [];
+    const pending = await this.placedChats();
     if (pending.length === 0) return;
-    const still: PiPlacedChat[] = [];
     for (const placed of pending) {
+      // The gate's own cloud start journals the message under the dispatch id; a computer under the message's own.
       const journaled = this.ctx.storage.sql
         .exec<{ found: number }>(
-          "SELECT 1 AS found FROM journal WHERE kind = 'message' AND role = 'user' AND client_msg_id = ? LIMIT 1",
+          "SELECT 1 AS found FROM journal WHERE kind = 'message' AND role = 'user' AND client_msg_id IN (?, ?) LIMIT 1",
           placed.clientMsgId,
+          placed.dispatchId,
         )
         .toArray()[0];
-      if (journaled) continue;
+      if (journaled) {
+        await this.unfollowPlacedChat(placed);
+        continue;
+      }
       const status = await this.ownerGate(placed.ownerId)
         .dispatchStatus(placed.dispatchId)
         .catch(() => undefined);
-      const dispatch = status?.ok ? status.response.dispatch : undefined;
-      const terminal =
-        dispatch !== undefined && TERMINAL_DISPATCH_STATES.includes(dispatch.state);
+      if (!status) continue;
+      let dispatch = status.ok ? status.response.dispatch : undefined;
       const ownCancelRequestId = unplacedCancelRequestId(placed.clientMsgId);
       if (
         dispatch?.state === "canceled" &&
         dispatch.cancelRequestId &&
         dispatch.cancelRequestId !== ownCancelRequestId
       ) {
+        await this.unfollowPlacedChat(placed);
         continue;
       }
-      if (dispatch?.state === "completed") continue;
-      const stuck =
-        dispatch?.state === "blocked" ||
-        dispatch?.state === "reconciliation_required";
-      const late = Date.now() - placed.placedAt >= PI_PLACED_GIVE_UP_MS;
-      if (!terminal && !stuck && !late) {
-        still.push(placed);
+      if (dispatch?.state === "completed") {
+        await this.unfollowPlacedChat(placed);
         continue;
       }
-      if (!terminal) {
-        await this.ownerGate(placed.ownerId)
+      // Only a message nobody runs is answered here: one the gate failed, blocked, has no record of, or that this
+      // watcher withdrew before anyone took it. A computer or the cloud that took it (or a dispatch the gate is still
+      // reconciling) keeps it until the gate settles it.
+      const givenUp = (state: string | undefined) =>
+        state === "failed" ||
+        state === "blocked" ||
+        (state === "canceled" &&
+          (!dispatch?.cancelRequestId ||
+            dispatch.cancelRequestId === ownCancelRequestId));
+      let settled =
+        (!status.ok && status.error.code === "not_found") ||
+        givenUp(dispatch?.state);
+      if (
+        !settled &&
+        (dispatch?.state === "offering" ||
+          dispatch?.state === "computer_claimed") &&
+        Date.now() - placed.placedAt >= PI_PLACED_GIVE_UP_MS
+      ) {
+        const withdrawn = await this.ownerGate(placed.ownerId)
           .cancelDispatch({
             dispatchId: placed.dispatchId,
             cancelRequestId: ownCancelRequestId,
             reason: "The computer holding Stella did not take this message.",
+            onlyUnaccepted: true,
           })
           .catch(() => undefined);
+        dispatch = withdrawn?.ok ? withdrawn.response.dispatch : dispatch;
+        settled = Boolean(withdrawn?.ok) && givenUp(dispatch?.state);
+      }
+      if (!settled) continue;
+      const journaledSince = this.ctx.storage.sql
+        .exec<{ found: number }>(
+          "SELECT 1 AS found FROM journal WHERE kind = 'message' AND role = 'user' AND client_msg_id IN (?, ?) LIMIT 1",
+          placed.clientMsgId,
+          placed.dispatchId,
+        )
+        .toArray()[0];
+      if (journaledSince) {
+        await this.unfollowPlacedChat(placed);
+        continue;
       }
       const answered = await this.answerUnplacedChat(placed).catch(
         (error: unknown) => {
@@ -157,10 +226,9 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         state: dispatch?.state ?? "unknown",
         answered,
       });
-      if (!answered) still.push(placed);
+      if (answered) await this.unfollowPlacedChat(placed);
     }
-    await this.ctx.storage.put(PI_PLACED_KEY, still);
-    if (still.length > 0) {
+    if ((await this.ctx.storage.list({ prefix: PI_PLACED_PREFIX, limit: 1 })).size > 0) {
       await this.armAlarmNoLaterThan(Date.now() + PI_PLACED_CHECK_MS);
     }
   }
@@ -193,6 +261,21 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
     );
     await response.body?.cancel().catch(() => undefined);
     return response.ok;
+  }
+
+  /** Whether a user's message with no placement receipt may still have been placed before this conversation kept
+   * them: for a week after it first ran with them, in a chat that has had a place. */
+  private async piPlacedLegacyLookup(): Promise<boolean> {
+    let since = await this.ctx.storage.get<number>(PI_PLACED_RECEIPTS_SINCE_KEY);
+    if (since === undefined) {
+      since = (await this.ctx.storage.get<boolean>(CONVERSATION_PROJECTED_KEY)) ? Date.now() : 0;
+      await this.ctx.storage.put(PI_PLACED_RECEIPTS_SINCE_KEY, since);
+    }
+    if (!since || Date.now() - since > PI_PLACED_LEGACY_LOOKUP_MS) return false;
+    return (
+      (await this.ctx.storage.get(PI_BRAIN_KEY)) !== undefined ||
+      (await this.ctx.storage.get(PI_BRAIN_CLEARED_EPOCH_KEY)) !== undefined
+    );
   }
 
   protected async handleTurnStart(
@@ -298,14 +381,210 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           false,
         );
       }
+      const receiptKey = chatTurnAdmissionKey(start.clientMsgId);
+      const stored =
+        await this.ctx.storage.get<Partial<ChatTurnAdmissionReceipt>>(
+          receiptKey,
+        );
       const placedHere = authKind === "service" && start.source === "placement";
+      // A user's message already placed on a computer, or already admitted here, is not routed again: sent again, it
+      // gets its first answer wherever the chat runs by now, so it never runs twice. (The watcher that answers an
+      // unplaced message here comes as the service under the same id, and a cloud start the gate delegates under its
+      // dispatch id: both are routed as usual.)
+      const userChat = authKind === "user" && lane === "chat" && !start.piAgent;
+      // A computer that was told Stella runs elsewhere hands the message on under its own id: that is a new route
+      // for it, not a resend, so it runs here (the gate's key for its placement is already spent).
+      const handedOn = start.source === "desktop";
+      const placedReceipt = userChat
+        ? await this.ctx.storage.get<PiPlacedReceipt>(
+            piPlacedReceiptKey(start.clientMsgId),
+          )
+        : undefined;
+      const following =
+        userChat && !placedReceipt && !stored
+          ? await this.ctx.storage.get<PiPlacedChat>(piPlacedKey(start.clientMsgId))
+          : undefined;
+      const placedBefore = handedOn
+        ? undefined
+        : placedReceipt?.dispatchId
+          ? { dispatchId: placedReceipt.dispatchId }
+          : following;
+      if (
+        !handedOn &&
+        (placedReceipt
+          ? placedReceipt.fingerprint !== admissionFingerprint
+          : following && following.prompt !== start.prompt)
+      ) {
+        return turnStartErrorResponse(
+          "idempotency_conflict",
+          "That message id was already used for a different message.",
+          false,
+        );
+      }
+      if (placedBefore) {
+        if (
+          await this.ctx.storage.get<PiPlacedChat>(piPlacedKey(start.clientMsgId))
+        ) {
+          await this.armAlarmNoLaterThan(Date.now() + PI_PLACED_CHECK_MS);
+        }
+        log("info", "pi_brain_turn_placed", {
+          dispatchId: placedBefore.dispatchId,
+          replayed: true,
+        });
+        return json(
+          {
+            protocol: TURN_PLANE_PROTOCOL,
+            conversationId,
+            turnId: `placed:${placedBefore.dispatchId}`,
+            accepted: true,
+            replayed: true,
+            createdConversation: false,
+          } satisfies CloudTurnStartResponse,
+          202,
+        );
+      }
+      // Places this message on a computer under its own id, and remembers that it tried before asking the gate, so a
+      // resend after a lost answer asks again under the same id (the gate returns what it did) instead of running it
+      // anywhere else. A refusal frees the message to run here; not knowing returns a retryable error.
+      const placeHere = async (
+        deviceId: string,
+        brainEpoch: number | undefined,
+      ): Promise<{ response?: Response }> => {
+        const key = piPlacedReceiptKey(start.clientMsgId);
+        await this.ctx.storage.put(key, {
+          fingerprint: admissionFingerprint,
+          deviceId,
+          ...(brainEpoch !== undefined ? { brainEpoch } : {}),
+        } satisfies PiPlacedReceipt);
+        const place = () =>
+          this.placeOnPiBrain({
+            ownerId,
+            deviceId,
+            clientMsgId: start.clientMsgId,
+            prompt: start.prompt,
+            ...(start.attachments?.length
+              ? { attachments: start.attachments }
+              : {}),
+            ...(start.context ? { context: start.context } : {}),
+            ...(start.locale ? { locale: start.locale } : {}),
+            ...(brainEpoch !== undefined ? { brainEpoch } : {}),
+            cloudRunsHere: true,
+          });
+        let dispatchId: string | undefined;
+        for (let attempt = 1; dispatchId === undefined; attempt += 1) {
+          try {
+            dispatchId = await place();
+          } catch (error) {
+            log("info", "pi_brain_turn_unplaced", {
+              deviceId,
+              attempt,
+              refused: error instanceof PiBrainPlacementRefused,
+              message: errorMessage(error),
+            });
+            if (error instanceof PiBrainPlacementRefused) {
+              await this.ctx.storage.delete(key);
+              return {};
+            }
+            if (attempt >= 2) {
+              return {
+                response: turnStartErrorResponse(
+                  "internal",
+                  "Your message could not be placed yet. Send it again.",
+                  true,
+                  2_000,
+                ),
+              };
+            }
+          }
+        }
+        log("info", "pi_brain_turn_dispatched", { deviceId, dispatchId });
+        await this.followPlacedChat({
+          clientMsgId: start.clientMsgId,
+          dispatchId,
+          ownerId,
+          prompt: start.prompt,
+          ...(start.attachments?.length
+            ? { attachments: start.attachments }
+            : {}),
+          ...(start.context ? { context: start.context } : {}),
+          ...(start.locale ? { locale: start.locale } : {}),
+          placedAt: Date.now(),
+        }, admissionFingerprint);
+        return {
+          response: json(
+            {
+              protocol: TURN_PLANE_PROTOCOL,
+              conversationId,
+              turnId: `placed:${dispatchId}`,
+              accepted: true,
+              replayed: false,
+              createdConversation: false,
+            } satisfies CloudTurnStartResponse,
+            202,
+          ),
+        };
+      };
+      if (
+        userChat &&
+        !handedOn &&
+        !stored &&
+        !placedReceipt &&
+        !following &&
+        (await this.piPlacedLegacyLookup())
+      ) {
+        const earlier = await this.ownerGate(ownerId)
+          .placementByKey(piBrainPlacementKey(start.clientMsgId))
+          .catch((error: unknown) => {
+            log("error", "pi_brain_placement_lookup_failed", { message: errorMessage(error) });
+            return null;
+          });
+        if (earlier) {
+          await this.ctx.storage.put(piPlacedReceiptKey(start.clientMsgId), {
+            fingerprint: admissionFingerprint,
+            dispatchId: earlier.dispatchId,
+          } satisfies PiPlacedReceipt);
+          log("info", "pi_brain_turn_placed", {
+            dispatchId: earlier.dispatchId,
+            replayed: true,
+            before: "receipts",
+          });
+          return json(
+            {
+              protocol: TURN_PLANE_PROTOCOL,
+              conversationId,
+              turnId: `placed:${earlier.dispatchId}`,
+              accepted: true,
+              replayed: true,
+              createdConversation: false,
+            } satisfies CloudTurnStartResponse,
+            202,
+          );
+        }
+      }
+      if (
+        !handedOn &&
+        placedReceipt &&
+        !placedReceipt.dispatchId &&
+        placedReceipt.deviceId
+      ) {
+        const again = await placeHere(placedReceipt.deviceId, placedReceipt.brainEpoch);
+        if (again.response) return again.response;
+      }
       const weighsBrain =
-        (authKind === "user" || placedHere) && lane === "chat" && !start.piAgent;
+        !stored &&
+        !(handedOn && placedReceipt) &&
+        (authKind === "user" || placedHere) &&
+        lane === "chat" &&
+        !start.piAgent;
       const home = weighsBrain ? await this.piBrainHome(ownerId) : undefined;
       if (home) await this.bringPiBrainHome(home);
-      const brain = weighsBrain
+      let brain = weighsBrain
         ? await this.ctx.storage.get<PiBrainRecord>(PI_BRAIN_KEY)
         : undefined;
+      if (weighsBrain && !placedHere) {
+        const moved = await this.piBrainLeavesCloudFallback(ownerId, brain);
+        if (moved !== undefined) brain = moved ?? undefined;
+      }
       if (brain?.host === "device" && placedHere) {
         const holder = await this.piBrainHolderState(ownerId, brain.deviceId);
         const claim = await this.claimPiBrain({
@@ -343,61 +622,23 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
             ? claim.record
             : undefined;
         if (placeOn) {
-          try {
-            const dispatchId = await this.placeOnPiBrain({
-              ownerId,
-              deviceId: placeOn.deviceId,
-              clientMsgId: start.clientMsgId,
-              prompt: start.prompt,
-              ...(start.attachments?.length
-                ? { attachments: start.attachments }
-                : {}),
-              ...(start.context ? { context: start.context } : {}),
-              ...(start.locale ? { locale: start.locale } : {}),
-            });
+          const placing = await placeHere(placeOn.deviceId, placeOn.epoch);
+          if (placing.response) {
             log("info", "pi_brain_turn_placed", {
               deviceId: placeOn.deviceId,
               epoch: placeOn.epoch,
-              dispatchId,
               ...(failsOver ? { failover: true } : {}),
             });
-            await this.followPlacedChat({
-              clientMsgId: start.clientMsgId,
-              dispatchId,
-              ownerId,
-              prompt: start.prompt,
-              ...(start.attachments?.length
-                ? { attachments: start.attachments }
-                : {}),
-              ...(start.context ? { context: start.context } : {}),
-              ...(start.locale ? { locale: start.locale } : {}),
-              placedAt: Date.now(),
-            });
-            return json(
-              {
-                protocol: TURN_PLANE_PROTOCOL,
-                conversationId,
-                turnId: `placed:${dispatchId}`,
-                accepted: true,
-                replayed: false,
-                createdConversation: false,
-              } satisfies CloudTurnStartResponse,
-              202,
-            );
-          } catch (error) {
-            log("info", "pi_brain_turn_unplaced", {
-              deviceId: placeOn.deviceId,
-              message: errorMessage(error),
-            });
-            claim = await this.claimPiBrain({
-              claimant: { host: "cloud" },
-              claimEpoch: placeOn.epoch,
-              holder: {
-                forEpoch: placeOn.epoch,
-                ...(await this.piBrainHolderState(ownerId, placeOn.deviceId)),
-              },
-            });
+            return placing.response;
           }
+          claim = await this.claimPiBrain({
+            claimant: { host: "cloud" },
+            claimEpoch: placeOn.epoch,
+            holder: {
+              forEpoch: placeOn.epoch,
+              ...(await this.piBrainHolderState(ownerId, placeOn.deviceId)),
+            },
+          });
         }
         if (claim.record?.host === "device") {
           log("info", "pi_brain_turn_unleased", {
@@ -406,11 +647,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           });
         }
       }
-      const receiptKey = chatTurnAdmissionKey(start.clientMsgId);
-      const stored =
-        await this.ctx.storage.get<Partial<ChatTurnAdmissionReceipt>>(
-          receiptKey,
-        );
       let receipt: ChatTurnAdmissionReceipt | undefined;
       if (stored) {
         if (
@@ -475,6 +711,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
       let combinedGeneration: string | undefined;
       let admittedHomeContext = handoff?.preparation.homeContext;
       let admittedDestinations = handoff?.preparation.destinations;
+      let admittedSpareThreadId = handoff?.preparation.spareThreadId;
       if (
         !imported &&
         !receipt &&
@@ -524,6 +761,8 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
                 admittedHomeContext = result.homeContext;
               if (result.admission.ok && "destinations" in result)
                 admittedDestinations = result.destinations;
+              if (result.admission.ok && "spareThreadId" in result)
+                admittedSpareThreadId = result.spareThreadId;
               return result.lease.status === "registered"
                 ? { generation: result.lease.generation }
                 : null;
@@ -586,6 +825,9 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           });
         }
         await this.releaseOwnerGate({ ownerId, turnId });
+        // Nothing of this attempt is left: the message isn't admitted here, so sent again it is routed afresh (to a
+        // computer that can take it by then, say) instead of meeting this refusal for good.
+        if (receipt?.phase === "registering") await this.ctx.storage.delete(receiptKey);
         return turnStartErrorResponse(code, message, retryable);
       };
       const allowed = (candidate: CloudExecutionSelection): boolean =>
@@ -603,6 +845,14 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         (conversationExecution && allowed(conversationExecution)
           ? conversationExecution
           : snapshot.execution);
+      if (start.piAgent?.ownPlan && !runsOnOwnAccountPlan(execution)) {
+        log("info", "turn_refused_not_own_plan", { conversationId, turnId, engine: execution.engine });
+        return await refuse(
+          "execution_unavailable",
+          "This upkeep runs only on the user's own Claude or ChatGPT plan.",
+          false,
+        );
+      }
       const refusal = cloudTurnRefusal(snapshot, execution, lane);
       if (refusal) {
         if (refusal.code === "usage_limit") {
@@ -665,6 +915,9 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         execution,
         audience: snapshot.allowance.audience,
         budgetMicroCents: snapshot.allowance.budgetMicroCents,
+        ...(snapshot.allowance.lighterUntil !== undefined
+          ? { lighterUntil: snapshot.allowance.lighterUntil }
+          : {}),
         lane,
         clientMsgId: start.clientMsgId,
         ...(start.originUserMessageId
@@ -730,16 +983,30 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
       ) {
         const harnessExecution =
           turn.execution.engine === "anthropic" ? undefined : turn.execution;
+        // Only the user's own message boots a spare, for the task it may start. A scheduled agent's turn starts its
+        // agent with nobody waiting on it, and a wake turn (an agent's report) is not the user asking for more.
+        const userChat = lane === "chat" && !turn.piAgent;
         if (!harnessExecution) {
-          this.prewarmCliContainer(turn.ownerId, turn.conversationId);
-        } else if (snapshotAllowsCloudSandbox(snapshot)) {
-          this.prepareAgentSpareFor(turn.ownerId, turn.conversationId, "pi_turn");
+          if (!turn.piAgent) {
+            this.prewarmCliContainer(turn.ownerId, turn.conversationId, true, { noSpare: !userChat });
+          }
+        } else if (snapshotAllowsCloudSandbox(snapshot) && userChat) {
+          this.prepareAgentSpareFor(turn.ownerId, "message");
         }
-        const work = (
+        if (admittedSpareThreadId) {
+          this.ctx.waitUntil(
+            this.env.BUILD_SESSIONS.getByName(admittedSpareThreadId)
+              .fetch("https://build-session/warm", { method: "POST" })
+              .then((response) => response.body?.cancel())
+              .catch(() => undefined),
+          );
+        }
+        const work = Promise.all([
           harnessExecution
             ? mintOrchestratorTurnCapability(this.env, turn, harnessExecution)
-            : Promise.resolve()
-        ).then(() => this.prepareCloudHomeContext(turn, admittedHomeContext));
+            : Promise.resolve(),
+          this.prepareCloudHomeContext(turn, admittedHomeContext),
+        ]).then(([, context]) => context);
         void work.catch(() => undefined);
         this.cloudHomePreparations.set(turnId, {
           home: work,
@@ -827,8 +1094,10 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         if (turn.agentThreadControl) {
           await this.rememberCloudAgentControlReceipt(turn.agentThreadControl);
         }
+        const localLease =
+          await this.ctx.storage.get<LocalTurnLease>(LOCAL_TURN_LEASE_KEY);
         if (
-          (this.current || this.turnExecutions.size > 0) &&
+          (this.current || this.turnExecutions.size > 0 || localLease) &&
           !turn.hiddenMessage &&
           sharesUserChat(turn)
         ) {
@@ -848,8 +1117,6 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
             ? { [CONVERSATION_EXECUTION_KEY]: execution }
             : {}),
         });
-        const localLease =
-          await this.ctx.storage.get<LocalTurnLease>(LOCAL_TURN_LEASE_KEY);
         heldForLocalTurn = localLease !== undefined;
         if (localLease) {
           const retirementAt = localTurnRetirementDeadline(localLease);

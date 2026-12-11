@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsCardDesc, SettingsCardHeader } from "../parts";
-import { Button, Switch } from "../../kit/compat";
+import { Button, Switch, ConfirmDialog } from "../../kit";
 import { SettingsCardTitle } from "../settings-card-targets";
 import { useCallback, useEffect, useState } from "react";
 import { PromptPresetCard } from "../PromptPresetCard";
@@ -11,15 +11,17 @@ import {
   setNativeFontSmoothingEnabled,
   useNativeFontSmoothingEnabled,
 } from "@/shared/lib/native-font-smoothing";
-import { openExternalUrl } from "@/platform/electron/open-external";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useT } from "@/shared/i18n";
-import type { LockedComputerUseStatus } from "@/shared/types/electron";
+import type { LockedComputerUseStatus } from "@/shared/types/desktop";
 import { STELLA_BROWSER_EXTENSION_STORE_URL } from "@stella/contracts/browser-extension";
 import { getSettingsErrorMessage } from "@/global/settings/tabs/shared";
 import { SettingsToggleCard } from "./settings-toggle-card";
 import { MessageSoundCard } from "./MessageSoundCard";
+import { AskNotificationsCard } from "./AskNotificationsCard";
 import { BrowserExtensionClients } from "./BrowserExtensionClients";
 import { OnboardingReplayCard } from "../../global/onboarding/chat/OnboardingReplayCard";
+import { useAutoUpdate, useAutoUpdateAvailable } from "@/features/app-source/app-source-store";
 
 const isMacAdminPromptCancelled = (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -32,7 +34,9 @@ const isMacAdminPromptCancelled = (error: unknown) => {
 
 export function NativeDesktopGeneralSettings() {
   const t = useT();
-  const platform = window.electronAPI?.platform;
+  const platform = window.desktop?.platform;
+  const autoUpdate = useAutoUpdate();
+  const canAutoUpdate = useAutoUpdateAvailable();
   const developerResourcePreviewsEnabled =
     useDeveloperResourcePreviewsEnabled();
   const nativeFontSmoothingEnabled = useNativeFontSmoothingEnabled();
@@ -54,7 +58,7 @@ export function NativeDesktopGeneralSettings() {
     const load = async () => {
       try {
         const enabled =
-          await window.electronAPI?.system?.getPreventComputerSleep?.();
+          await window.desktop?.system?.getPreventComputerSleep?.();
         if (!cancelled) {
           setPreventComputerSleep(enabled === true);
           setPreventSleepError(null);
@@ -77,7 +81,7 @@ export function NativeDesktopGeneralSettings() {
 
   const handlePreventSleepChange = useCallback(
     async (checked: boolean) => {
-      const systemApi = window.electronAPI?.system;
+      const systemApi = window.desktop?.system;
       if (!systemApi?.setPreventComputerSleep) {
         setPreventSleepError(t("settings.errors.powerUnavailable"));
         return;
@@ -102,8 +106,9 @@ export function NativeDesktopGeneralSettings() {
     [preventComputerSleep, t],
   );
 
+  const [confirmReset, setConfirmReset] = useState(false);
   const handleResetCustomizations = useCallback(async () => {
-    const systemApi = window.electronAPI?.system;
+    const systemApi = window.desktop?.system;
     if (!systemApi?.resetCustomizations) {
       setResetCustomizationsStatus({
         kind: "error",
@@ -151,13 +156,22 @@ export function NativeDesktopGeneralSettings() {
         <SettingsToggleCard titleKey="settings.nativeFontSmoothing.title" description={t("settings.nativeFontSmoothing.description")} error={null} checked={nativeFontSmoothingEnabled} disabled={false} onChange={(checked) => setNativeFontSmoothingEnabled(checked)} />
       ) : null}
       <MessageSoundCard />
+      <AskNotificationsCard />
+      {canAutoUpdate ? (
+        <SettingsToggleCard
+          titleKey="shell.appSource.autoUpdate.label"
+          description={t("shell.appSource.autoUpdate.detail")}
+          error={autoUpdate.error}
+          checked={autoUpdate.on}
+          disabled={autoUpdate.saving}
+          onChange={(checked) => autoUpdate.set(checked)}
+        />
+      ) : null}
       <SettingsToggleCard titleKey="settings.power.title" description={t("settings.power.description")} error={preventSleepError} checked={preventComputerSleep} disabled={!preventSleepLoaded || isSavingPreventSleep} onChange={(checked) => void handlePreventSleepChange(checked)} />
       <SettingsCard>
         <SettingsCardHeader>
           <SettingsCardTitle titleKey="settings.browserExtension.title" variant="row" />
-          <Button variant="ghost" className="pill-btn" onClick={() => openExternalUrl(STELLA_BROWSER_EXTENSION_STORE_URL)}>
-            {t("settings.browserExtension.action")}
-          </Button>
+          <Button size="sm" onPress={() => openExternalUrl(STELLA_BROWSER_EXTENSION_STORE_URL)}>{t("settings.browserExtension.action")}</Button>
         </SettingsCardHeader>
         <SettingsCardDesc>
           {t("settings.browserExtension.description")}
@@ -167,9 +181,9 @@ export function NativeDesktopGeneralSettings() {
       <SettingsCard>
         <SettingsCardHeader>
           <SettingsCardTitle titleKey="settings.developerPreviews.title" variant="row" />
-          <Switch checked={developerResourcePreviewsEnabled} onCheckedChange={(checked) =>
+          <Switch id="nativegeneralsettings-switch-1" checked={developerResourcePreviewsEnabled} onCheckedChange={(checked) =>
               setDeveloperResourcePreviewsEnabled(Boolean(checked))
-            } hideLabel />
+            } label={t("settings.developerPreviews.title")} hideLabel />
         </SettingsCardHeader>
         <SettingsCardDesc>
           {t("settings.developerPreviews.description")}
@@ -180,14 +194,21 @@ export function NativeDesktopGeneralSettings() {
       <SettingsCard>
         <SettingsCardHeader>
           <SettingsCardTitle titleKey="settings.resetCustomizations.title" variant="row" />
-          <Button variant="ghost" className="pill-btn" disabled={isResettingCustomizations} onClick={() => void handleResetCustomizations()}>
-            {t("settings.resetCustomizations.action")}
-          </Button>
+          <Button size="sm" disabled={isResettingCustomizations} onPress={() => setConfirmReset(true)}>{t("settings.resetCustomizations.action")}</Button>
         </SettingsCardHeader>
         <SettingsCardDesc error={resetCustomizationsStatus?.kind === "error"}>
           {resetCustomizationsStatus?.message ??
             t("settings.resetCustomizations.description")}
         </SettingsCardDesc>
+        <ConfirmDialog
+          id="settings-reset-customizations"
+          open={confirmReset}
+          onOpenChange={setConfirmReset}
+          title={t("settings.resetCustomizations.confirmTitle")}
+          body={t("settings.resetCustomizations.description")}
+          confirmLabel={t("settings.resetCustomizations.action")}
+          onConfirm={handleResetCustomizations}
+        />
       </SettingsCard>
     </>
   );
@@ -195,7 +216,7 @@ export function NativeDesktopGeneralSettings() {
 
 export function NativeLockedComputerUseCard() {
   const t = useT();
-  const platform = window.electronAPI?.platform;
+  const platform = window.desktop?.platform;
   const [lockedComputerUseStatus, setLockedComputerUseStatus] =
     useState<LockedComputerUseStatus | null>(null);
   const [lockedComputerUseLoaded, setLockedComputerUseLoaded] = useState(false);
@@ -210,7 +231,7 @@ export function NativeLockedComputerUseCard() {
     const load = async () => {
       try {
         const status =
-          await window.electronAPI?.system?.getLockedComputerUseStatus?.();
+          await window.desktop?.system?.getLockedComputerUseStatus?.();
         if (!cancelled) {
           setLockedComputerUseStatus(status ?? null);
           setLockedComputerUseError(
@@ -238,7 +259,7 @@ export function NativeLockedComputerUseCard() {
 
   const handleLockedComputerUseChange = useCallback(
     async (checked: boolean) => {
-      const systemApi = window.electronAPI?.system;
+      const systemApi = window.desktop?.system;
       if (!systemApi?.setLockedComputerUseEnabled) {
         setLockedComputerUseError(
           t("settings.errors.lockedComputerUseUnavailable"),

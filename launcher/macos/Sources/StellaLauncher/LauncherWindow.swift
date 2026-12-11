@@ -55,6 +55,8 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
 
     var onCommand: ((LauncherCommand) -> Void)?
     var onShutdown: (() -> Void)?
+    /// The window was closed while setup waits for the connection or a download (setupWait).
+    var onStopWaiting: (() -> Void)?
 
     private static let size = NSSize(width: CGFloat(LUI_WIDTH), height: CGFloat(LUI_HEIGHT))
     private let logs: URL
@@ -65,6 +67,8 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
     private var view: LauncherView?
     private var wantsVisible = false
     private var capturedStarting = false
+    /// What the window said before setup started waiting, back once it carries on.
+    private var beforeWait: (status: String, progress: Double, progressTo: Double)?
     private let captures = DispatchGroup()
 
     init(logs: URL, captureDir: URL?) {
@@ -84,6 +88,29 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
         DispatchQueue.main.async { [self] in
             change(&state)
             apply(show)
+        }
+    }
+
+    /// Setup waits (text: "Waiting for your connection…" or "Retrying Stella’s download…") or
+    /// carries on (nil). The bar stays where it is while nothing comes in; the window shows
+    /// itself, since a wait is something to know about.
+    func setupWait(_ text: String?) {
+        DispatchQueue.main.async { [self] in
+            if let text {
+                if beforeWait == nil { beforeWait = (state.status, state.progress, state.progressTo) }
+                guard state.phase == .starting else { return }
+                state.status = text
+                state.progressTo = state.progress
+                apply(.reveal)
+                if captureDir != nil { capture(text.hasPrefix("Waiting") ? "waiting-connection.png" : "retrying-download.png", after: 0.5) }
+            } else if let before = beforeWait {
+                beforeWait = nil
+                guard state.phase == .starting else { return }
+                state.status = before.status
+                state.progress = before.progress
+                state.progressTo = before.progressTo
+                apply(.keep)
+            }
         }
     }
 
@@ -287,6 +314,9 @@ final class LauncherWindow: NSObject, NSWindowDelegate {
 
     private func close() {
         hideWindow()
+        if state.phase == .starting && beforeWait != nil {
+            onStopWaiting?()
+        }
         if state.phase == .idle || state.phase == .failed || state.phase == .changed {
             log("ui: closed")
             onCommand?(.close)

@@ -1,0 +1,4337 @@
+{
+  "app": {
+    "apps": {
+      "loading": "Loading apps…",
+      "emptyTitle": "No apps yet",
+      "emptyBody": "Ask Stella to build you an app. It opens here and on all your devices.",
+      "exampleHabits": "Build a habit tracker",
+      "exampleHabitsPrompt": "Build me an app to track my daily habits.",
+      "exampleIdeas": "Suggest apps for me",
+      "exampleIdeasPrompt": "What apps could you build that would help me day to day?",
+      "signedOutTitle": "Apps Stella builds for you",
+      "signedOutBody": "Sign in, then ask Stella for an app. It opens here and on all your devices.",
+      "loadErrorTitle": "Couldn't load your apps",
+      "loadErrorBody": "Stella can't reach its servers right now. Check your connection and try again.",
+      "refreshError": "Couldn't refresh your apps.",
+      "retry": "Try again",
+      "viewsHeading": "Views",
+      "cloudAppsHeading": "Cloud Apps",
+      "removeView": "Remove from Apps",
+      "viewOpenFailed": "Couldn't open this view.",
+      "viewRemoveFailed": "Couldn't remove this view.",
+      "tabApps": "Apps",
+      "addToApps": "Add to Apps",
+      "hideView": "Hide",
+      "addedToApps": "Added to Apps",
+      "movedToViews": "Moved to Views",
+      "moveFailed": "Couldn't move this view.",
+      "viewsEmptyTitle": "No views yet",
+      "viewsEmptyBody": "Reports, comparisons and other views Stella makes are kept here.",
+      "emptyBodyWithViews": "Ask Stella to build you an app, or add one of your views to Apps.",
+      "builtIn": {
+        "heading": "Built in",
+        "email": "Email",
+        "music": "Music",
+        "meetings": "Meetings"
+      }
+    },
+    "chat": {
+      "activityPill": {
+        "idle": "Activity",
+        "longCall": "{minutes} min on one step",
+        "openActivity": "{label} — open activity",
+        "statusCanceled": "Stopped",
+        "statusDone": "Finished",
+        "statusError": "Couldn’t finish",
+        "statusRunning": "Task in progress",
+        "statusWaiting": "Waiting",
+        "tasksInProgress": {
+          "one": "{count} task in progress",
+          "other": "{count} tasks in progress"
+        },
+        "tasksPaused": {
+          "one": "{count} paused task",
+          "other": "{count} paused tasks"
+        }
+      },
+      "addMenu": {
+        "add": "Add",
+        "attachFiles": "Attach files…",
+        "capture": "Screenshot",
+        "showStella": "Record screen"
+      },
+      "agentCompletion": {
+        "openNamedThread": "Open task: {title}",
+        "openThread": "Open task",
+        "showLess": "Show less",
+        "showMore": {
+          "one": "+{count} more",
+          "other": "+{count} more"
+        }
+      },
+      "agentModelIcon": {
+        "unavailable": "Model details unavailable"
+      },
+      "backgroundWork": {
+        "agentThread": "Task",
+        "followUp": "Follow-up",
+        "openNamedThread": "Open task: {title}",
+        "openThread": "Open task",
+        "taskCount": {
+          "one": "{count} task",
+          "other": "{count} tasks"
+        },
+        "title": "Background work"
+      },
+      "column": {
+        "scrollToBottom": "Scroll to bottom"
+      },
+      "composer": {
+        "add": "Add",
+        "dictationError": "Dictation: {error}",
+        "stop": "Stop",
+        "send": "Send",
+        "dictate": "Start dictation",
+        "transcribing": "Transcribing…",
+        "voiceStart": "Start voice conversation",
+        "voiceStop": "End voice conversation",
+        "placeholder": {
+          "capturing": "Capturing screen…",
+          "recording": "Ask about the recording…",
+          "screenshot": "Ask about the screenshot…",
+          "file": "Ask about the file…",
+          "pastedText": "Ask about the pasted text…",
+          "selectedArea": "Ask about the selected area…",
+          "open": "Ask about what's open…",
+          "activity": "Ask about this activity…",
+          "window": "Ask about this window…",
+          "selection": "Ask about the selection…",
+          "default": "Do anything",
+          "email": "Ask about this, or tell Stella what to do…"
+        }
+      },
+      "connectorConnect": {
+        "cancel": "Cancel",
+        "connect": "Connect",
+        "connectedApp": "Connected. Stella is continuing with your request.",
+        "connectedExtension": "Extension detected. Stella is continuing with your request.",
+        "connectingApp": "Finish signing in to {name} in your browser. Stella will continue once it's approved.",
+        "connectingExtension": "Add the extension from the Chrome Web Store tab that just opened. Stella continues automatically once it's installed.",
+        "errorBody": "Could not connect {name}.",
+        "install": "Install",
+        "notNow": "Not now",
+        "titleConnected": "{name} connected",
+        "titleError": "Couldn't connect {name}",
+        "titleOffer": "Connect {name}?",
+        "titleOfferExtension": "Connect the {name}?",
+        "titleWaiting": "Waiting for {name}"
+      },
+      "contextChips": {
+        "activityFallback": "Activity",
+        "fileClickToOpen": "{name} — click to open",
+        "pastedTextLabel": "Pasted text · {stats}",
+        "pastedTextTitle": "Pasted text — {stats}",
+        "removeActivity": "Remove activity context",
+        "removeFile": "Remove {name}",
+        "removePastedText": "Remove pasted text",
+        "removeScreenshot": "Remove screenshot {index}",
+        "removeSelectedArea": "Remove selected area: {label}",
+        "removeSelectedText": "Remove selected text",
+        "removeWindow": "Remove {app} window context",
+        "screenshotAlt": "Screenshot {index}",
+        "screenshotEnlargeTitle": "Click to enlarge screenshot",
+        "selectedAreaFallback": "Selected area",
+        "windowCapturing": "{label} — capturing window…",
+        "windowClickToEnlarge": "{label} — click to enlarge",
+        "windowPreviewAlt": "Window content preview",
+        "windowScreenshotAlt": "{label} window screenshot",
+        "showCapture": {
+          "title": "Screen recording · {duration}",
+          "preparing": "Preparing…",
+          "failed": "This recording couldn't be prepared",
+          "saveVideo": "Save video to Drive",
+          "remove": "Remove recording",
+          "alt": "Moments from your screen recording"
+        }
+      },
+      "contextRow": {
+        "addActiveWindow": "Add {detail} (current window) as context",
+        "addContext": "Add {detail} as context"
+      },
+      "dropOverlay": {
+        "label": "Drop files here"
+      },
+      "inlineView": {
+        "failed": "Couldn't show this widget.",
+        "unfinished": "This widget didn't finish.",
+        "unavailable": "Widgets aren't available here.",
+        "untitled": "Widget"
+      },
+      "endResource": {
+        "fileChangeCount": {
+          "one": "{count} file change",
+          "other": "{count} file changes"
+        }
+      },
+      "fileCategory": {
+        "archive": "Archive",
+        "audio": "Audio",
+        "code": "Code file",
+        "document": "Document",
+        "file": "File",
+        "pdf": "PDF",
+        "spreadsheet": "Spreadsheet",
+        "video": "Video"
+      },
+      "fileLink": {
+        "cloudWorkspaceOnly": "This file lives in Stella's cloud workspace, not on this computer. Ask Stella to put it in your Drive.",
+        "openFailed": "Couldn't open {filePath}"
+      },
+      "filePreview": {
+        "copy": "Copy",
+        "save": "Save"
+      },
+      "focus": {
+        "agentFallback": "Task",
+        "ariaLabel": "Focus: {title}",
+        "close": "Close focus",
+        "closeHint": "Back to the whole conversation (Esc)",
+        "error": "Couldn't load this thread.",
+        "kickerAgent": "Task",
+        "kickerMessage": "Message",
+        "messageFallback": "Message",
+        "errorTitle": "Couldn't load this thread",
+        "errorBody": "Close it and open it again in a moment."
+      },
+      "generatedImage": {
+        "generating": "Generating...",
+        "generatingImage": "Generating image...",
+        "generationFailed": "Image generation failed",
+        "hostRequired": "Image preview requires the Electron host runtime.",
+        "image": "Image",
+        "loadFailed": "Could not load image",
+        "stripLabel": "Generated images"
+      },
+      "mapCard": {
+        "appleMapsLabel": "Open in Apple Maps",
+        "appleMapsTitle": "Open in Apple Maps for turn-by-turn navigation",
+        "frameTitle": "Map: {title}",
+        "modeCycling": "Bike",
+        "modeDriving": "Drive",
+        "modeTransit": "Transit",
+        "modeWalking": "Walk",
+        "placesCount": {
+          "one": "{count} place",
+          "other": "{count} places"
+        },
+        "previewFailed": "The map preview couldn’t load."
+      },
+      "messageActions": {
+        "copied": "Copied",
+        "copy": "Copy",
+        "more": "More actions",
+        "quote": "Quote",
+        "readAloud": "Read aloud",
+        "reply": "Reply",
+        "selectText": "Select text",
+        "share": "Share",
+        "stopReading": "Stop reading"
+      },
+      "messageRow": {
+        "attachmentAlt": "Attachment",
+        "attachmentFallback": "Attachment {index}",
+        "channelKind": {
+          "deleted": "deleted",
+          "edited": "edited",
+          "message": "message",
+          "reaction": "reaction",
+          "system": "system"
+        },
+        "clickToEnlarge": "Click to enlarge {label}",
+        "pastedTextLabel": "Pasted text",
+        "pastedTextTitle": "Pasted text — {stats}",
+        "quotedTextLabel": "Quoted text",
+        "reactionsSummary": "Reactions {reactions}",
+        "showMoreChips": "Show {count} more",
+        "stellaReaction": "Stella reacted {emoji}",
+        "windowPreviewAlt": "Window content preview"
+      },
+      "miniModelPicker": {
+        "loading": "Loading…",
+        "modelUpdateFailed": "Failed to update model setting.",
+        "modelsLabel": "Recent models",
+        "moreModels": "More models…",
+        "popoverLabel": "Model options",
+        "reasoningEffortLabel": "Reasoning effort",
+        "reasoningUpdateFailed": "Failed to update reasoning effort.",
+        "triggerLabel": "Model: {model}",
+        "unavailable": "Unavailable",
+        "updateFailedTitle": "Couldn't update model settings",
+        "planSuffix": "plan"
+      },
+      "modelMention": {
+        "enginesLabel": "Engines",
+        "noMatch": "No matching engine"
+      },
+      "officePreview": {
+        "frameTitle": "Office preview: {title}",
+        "preparingBody": "Stella is preparing a live preview for this document.",
+        "sessionError": "The preview session reported an error.",
+        "statusError": "Preview error",
+        "statusPreparing": "Preparing preview",
+        "statusReady": "Live preview",
+        "statusStopped": "Preview stopped",
+        "updatedAt": "Updated {time}"
+      },
+      "openWith": {
+        "loading": "Loading…",
+        "otherWaysLabel": "Open in other ways",
+        "otherWaysTitle": "Open in other ways…"
+      },
+      "pdfViewer": {
+        "hostRequired": "PDF viewer requires the Electron host runtime.",
+        "loadFailed": "Failed to load PDF.",
+        "loading": "Loading PDF…"
+      },
+      "replyPeek": {
+        "dismiss": "Dismiss preview",
+        "jumpToLatest": "Jump to latest reply"
+      },
+      "replyPreview": {
+        "emptyMessage": "(empty message)",
+        "more": "+{count} more",
+        "openMessage": "Show this message and its replies",
+        "openTask": "Show this task and its updates",
+        "replyingToStella": "Replying to Stella",
+        "replyingToYou": "Replying to you",
+        "statusDone": "Done",
+        "statusFailed": "Failed",
+        "statusStopped": "Stopped",
+        "statusRunning": "Working"
+      },
+      "screenshotPreview": {
+        "alt": "Screenshot preview {index}"
+      },
+      "timeline": {
+        "empty": "Start a conversation",
+        "loadingConversation": "Loading conversation"
+      },
+      "userMessage": {
+        "showLess": "Show less",
+        "showMore": "Show more"
+      },
+      "voiceSession": {
+        "label": "Talked with Stella"
+      },
+      "attach": {
+        "failedTitle": "Couldn't attach a file",
+        "failedDescription": "{names} couldn't be attached. Save it to a folder on this computer and try again."
+      },
+      "attachmentStrip": {
+        "showMore": "Show {count} more",
+        "showLess": "Show less",
+        "showAll": "Show all {count}"
+      },
+      "emotes": {
+        "report": "Report emote",
+        "reportFailed": "Couldn't report the emote.",
+        "reported": "Reported {name}"
+      },
+      "starters": {
+        "label": "Try one of these",
+        "downloads": {
+          "label": "Tidy my Downloads",
+          "prompt": "Tidy up my Downloads folder: sort everything into neat folders and tell me what you moved."
+        },
+        "computer": {
+          "label": "What's slowing my computer?",
+          "prompt": "What's slowing my computer down? Check what's using my memory, processor and disk space right now, and tell me what I can close or clean up."
+        },
+        "look": {
+          "label": "Change how Stella looks"
+        }
+      }
+    },
+    "media": {
+      "capability": {
+        "audioGeneration": {
+          "description": "Speech, dialogue, sound effects, or ambient audio from text",
+          "name": "Audio Generation"
+        },
+        "icon": {
+          "description": "Icons, logos, and thumbnails from a prompt",
+          "name": "Icon Generator"
+        },
+        "imageEdit": {
+          "description": "Edit an existing image with text instructions",
+          "name": "Image Edit"
+        },
+        "imageToVideo": {
+          "description": "Animate a still image into a short video",
+          "name": "Image to Video"
+        },
+        "referenceToVideo": {
+          "description": "Generate a video from image, video, and audio references",
+          "name": "Reference to Video"
+        },
+        "speechToText": {
+          "description": "Transcribe spoken audio into text",
+          "name": "Speech to Text"
+        },
+        "textTo3d": {
+          "description": "Generate a 3D model from a text prompt",
+          "name": "Text to 3D"
+        },
+        "textToImage": {
+          "description": "Generate images from a text prompt",
+          "name": "Text to Image"
+        },
+        "textToMusic": {
+          "description": "Generate a short music clip from a prompt",
+          "name": "Text to Music"
+        },
+        "textToVideo": {
+          "description": "Generate a short video from a text prompt",
+          "name": "Text to Video"
+        },
+        "videoExtend": {
+          "description": "Continue or extend a video clip",
+          "name": "Video Extend"
+        },
+        "videoToVideo": {
+          "description": "Transform a video with text instructions",
+          "name": "Video to Video"
+        }
+      },
+      "imageFailure": {
+        "blocked": "Image request was blocked",
+        "canceled": "Image generation was canceled",
+        "generic": "Image generation failed",
+        "interrupted": "Image generation was interrupted",
+        "invalidRequest": "Image request was invalid",
+        "notConfigured": "Image service is not configured",
+        "resultUnreadable": "Image result could not be read",
+        "serviceBusy": "Image service is busy",
+        "temporaryError": "Image service hit a temporary error",
+        "tookTooLong": "Image generation took too long",
+        "tookTooLongToStart": "Image generation took too long to start"
+      },
+      "studio": {
+        "animate": "Animate",
+        "aspectRatio": "Aspect ratio",
+        "category3d": "3D",
+        "categoryAudio": "Audio",
+        "categoryImage": "Image",
+        "categoryMusic": "Music",
+        "categoryVideo": "Video",
+        "chooseDifferentFile": "Choose a different file",
+        "chooseFile": "Choose file or drop anywhere",
+        "copy": "Copy",
+        "dropFile": "Drop file",
+        "edit": "Edit",
+        "emptyDescription": "Pick a capability and generate — or drop a file anywhere to get started.",
+        "emptyTitle": "Your creation",
+        "extendVideo": "Extend video",
+        "fileReadFailed": "Failed to read file",
+        "generate": "Generate",
+        "generatedAlt": "Generated {index}",
+        "generating": "Generating…",
+        "generationFailed": "Generation failed",
+        "lead": "Create images, audio, music, video, and 3D.",
+        "openOutputsFolder": "Open outputs folder",
+        "prompt": "Prompt",
+        "promptPlaceholder": "Describe what you'd like…",
+        "quality": "Quality",
+        "qualityHigh": "High",
+        "qualityLow": "Low",
+        "qualityMedium": "Medium",
+        "queued": "Waiting in queue…",
+        "sourceAudio": "Audio file",
+        "sourceFile": "Source file",
+        "sourceImage": "Source image",
+        "sourceVideo": "Source video",
+        "submitting": "Submitting…",
+        "title": "Media",
+        "transformVideo": "Use as reference"
+      }
+    },
+    "usage": {
+      "calls": {
+        "columns": {
+          "cache": "Cache R / W",
+          "cost": "Cost",
+          "execution": "Execution",
+          "input": "Input",
+          "output": "Output",
+          "providerModel": "Provider / model",
+          "reasoning": "Reasoning",
+          "stop": "Stop",
+          "time": "Time"
+        },
+        "costBreakdown": "Input {input} · cache read {cacheRead} · cache write {cacheWrite} · output {output}",
+        "description": "Output includes reasoning where the provider includes it; reasoning is also shown separately when reported.",
+        "title": "Provider calls",
+        "truncatedNote": "Showing the latest 500 matching calls; summary totals include all {count} loaded calls."
+      },
+      "desktopOnly": "Local usage is available in the Stella desktop app.",
+      "emptyBody": "Native calls appear here after their provider returns a terminal usage payload.",
+      "emptyTitle": "No model calls match these filters.",
+      "filters": {
+        "agentType": "Agent type",
+        "allAgentTypes": "All agent types",
+        "allConversations": "All conversations",
+        "allModels": "All models",
+        "allThreads": "All threads",
+        "conversation": "Conversation",
+        "label": "Usage filters",
+        "model": "Model",
+        "range": {
+          "24h": "Last 24 hours",
+          "30d": "Last 30 days",
+          "7d": "Last 7 days",
+          "all": "All time"
+        },
+        "thread": "Thread",
+        "timeRange": "Time range"
+      },
+      "intro": "Provider calls persisted on this device. Costs are local estimates; backend billing remains authoritative.",
+      "loadError": "Couldn’t load local usage",
+      "loading": "Loading local usage…",
+      "refresh": "Refresh",
+      "refreshLabel": "Refresh usage",
+      "selectedThread": "Selected thread",
+      "summary": {
+        "cacheDetail": "{read} read · {written} written",
+        "cacheRead": "Cache read",
+        "estimatedCost": "Estimated cost",
+        "label": "Usage summary",
+        "output": "Output",
+        "providerCalls": "{count} provider calls",
+        "reasoningTokens": "{value} reasoning tokens",
+        "totalTokens": "Total tokens",
+        "uncachedInput": "{value} uncached input"
+      },
+      "threads": {
+        "columns": {
+          "cache": "Cache",
+          "calls": "Calls",
+          "cost": "Cost",
+          "execution": "Execution",
+          "model": "Model",
+          "tokens": "Tokens"
+        },
+        "description": "Orchestrator, agents, and nested sub-agents.",
+        "title": "Threads"
+      },
+      "timeline": {
+        "chartLabel": "Timeline of estimated model cost and token usage",
+        "description": "Estimated cost and total tokens per time bucket.",
+        "series": {
+          "cost": "Estimated cost",
+          "tokens": "Tokens"
+        },
+        "title": "Timeline",
+        "tooltip": {
+          "calls": "{count} model calls",
+          "estimated": "{value} estimated",
+          "tokens": "{value} tokens"
+        }
+      },
+      "truncatedWarning": "Showing the latest 10,000 calls in this range. Narrow the time range for exact totals.",
+      "tryAgain": "Try again",
+      "viewAllThreads": "View all threads"
+    },
+    "looks": {
+      "names": {
+        "original": "Original",
+        "studio": "Studio",
+        "horizon": "Horizon",
+        "blockWorld": "Block World",
+        "sketchbook": "Sketchbook",
+        "commandCenter": "Command Center",
+        "cozyIsland": "Cozy Island",
+        "spiritGarden": "Spirit Garden"
+      },
+      "title": "Looks",
+      "tryingOn": "Trying on looks",
+      "keep": "Keep",
+      "default": "Default",
+      "kept": "Kept. Ask Stella to change anything else."
+    }
+  },
+  "billing": {
+    "capability": {
+      "audio_generation": "Voice and music generation",
+      "image_generation": "Image generation",
+      "three_d_generation": "3D generation",
+      "video_generation": "Video generation"
+    },
+    "capabilityRestriction": {
+      "genericDescription": "This feature comes with every paid Stella plan. Upgrade to unlock it.",
+      "genericTitle": "Not included on your plan",
+      "lockedBadge": "{plan}",
+      "lockedBadgeGeneric": "Unavailable",
+      "signIn": "{capability} is included with Stella {plan}. Sign in to upgrade and unlock it.",
+      "title": "{capability} isn't on your plan",
+      "unavailable": "{capability} isn't available on any plan right now.",
+      "upgrade": "{capability} is included with Stella {plan}. Upgrade to unlock it."
+    },
+    "mobile": {
+      "accessEnds": "Access ends {date}",
+      "alreadySubscribedTitle": "You already have a subscription",
+      "chooseHeading": "Choose your plan",
+      "currentPlanLabel": "Current plan",
+      "errorRetry": "Try again",
+      "footnote": "Billed by Stella via Stripe. Renews monthly until canceled; cancel anytime.",
+      "manage": "Manage subscription",
+      "manageWebNote": "Manage or cancel this subscription from Stella on the web at stella.sh.",
+      "pendingBody": "Finish paying in the browser. Your plan updates here automatically once payment is confirmed — no need to restart.",
+      "pendingDismiss": "Not now",
+      "pendingTitle": "Finishing your purchase",
+      "perMonth": "{price}/mo",
+      "planValue": "Stella {plan}",
+      "renews": "Renews {date}",
+      "sectionTitle": "Subscription",
+      "signInToSubscribe": "Sign in to subscribe",
+      "startingCheckout": "Starting…",
+      "subscribe": "Subscribe",
+      "successBody": "Your subscription is active. Enjoy the higher limits.",
+      "successTitle": "You're on Stella {plan}"
+    },
+    "upgradeDialog": {
+      "cta": "Get started",
+      "description": "Thanks for the upgrade. Higher priority and increased usage are active now — keep going.",
+      "title": "You're on Stella {plan}."
+    },
+    "v3": {
+      "opening": "Opening…",
+      "signIn": {
+        "title": "Sign in to see your plan",
+        "body": "Your plan, usage and extra credit belong to your Stella account."
+      },
+      "notice": {
+        "checkoutOpened": "Checkout opened in your browser. This updates once payment completes.",
+        "portalOpened": "Billing opened in your browser. Changes show up here automatically.",
+        "checkoutFailed": "Couldn't start checkout right now.",
+        "portalFailed": "Couldn't open billing right now."
+      },
+      "usage": {
+        "title": "Usage",
+        "lede": "One budget pays for everything Stella runs for you.",
+        "oneTimeNote": "One-time, doesn't reset",
+        "used": "Used",
+        "held": "Held by running work",
+        "rolling": "{hours}-hour limit",
+        "weekly": "Weekly limit",
+        "resets": "Resets {date}",
+        "startsNext": "Starts with your next use",
+        "credit": "Extra credit",
+        "creditHint": "Used once your plan's budget runs out.",
+        "outTitle": "You've reached your limit for now",
+        "outBody": "It resets {date}. Add credit or upgrade to keep going now.",
+        "outBodyNoDate": "Add credit or upgrade to keep going now.",
+        "freeOutTitle": "You've used your free usage",
+        "freeOutBody": "Choose a plan or add credit to keep going.",
+        "creditTitle": "Running on extra credit",
+        "creditBody": "Your plan's limit is used up until {date}. Credit covers what Stella does until then.",
+        "upgradeTo": "Upgrade to {plan}",
+        "percentUsed": "{percent} used",
+        "usedMonth": "used this month",
+        "usedOneTime": "of your free usage used",
+        "rollingNote": "Spreads your usage so one busy stretch can't use up the week.",
+        "weeklyNote": "Spreads your usage so one week can't use up the month.",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "You've used {percent} of your {hours}-hour limit, so new chats use the lighter model until {date}.",
+          "weekly": "You've used {percent} of your weekly limit, so new chats use the lighter model until {date}.",
+          "monthly": "You've used {percent} of this month's allowance, so new chats use the lighter model until {date}."
+        },
+        "outLimit": {
+          "rolling": "You've used all of your {hours}-hour limit",
+          "weekly": "You've used all of your weekly limit",
+          "monthly": "You've used all of this month's allowance"
+        }
+      },
+      "plan": {
+        "title": "Plan",
+        "lede": "Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.",
+        "perMonth": "{price}/mo",
+        "checkoutHint": "Checkout opens in your browser. Your budget starts right away.",
+        "changeHint": "You'll confirm the change in your browser.",
+        "renews": "Renews",
+        "renewsHint": "{price}, billed monthly by Stripe.",
+        "ends": "Ends",
+        "endsHint": "{plan} stays on until then. Resume it from Manage billing.",
+        "manage": "Payment and invoices",
+        "manageHint": "Card, invoices and cancelling.",
+        "manageButton": "Manage billing",
+        "heading": "Choose your plan",
+        "recommended": "Recommended",
+        "currentPlan": "Current plan",
+        "get": "Get {plan}",
+        "switchTo": "Switch to {plan}",
+        "month": "per month",
+        "noCard": "No card needed"
+      },
+      "includes": {
+        "voice": "Dictation and read-aloud",
+        "drive": "{size} of Drive storage",
+        "byok": "Bring your own models and keys",
+        "models": "Stella's models included",
+        "liveVoice": "Live voice included",
+        "mediaIncluded": "Image, video, music and 3D included",
+        "cloud": "Cloud included, so tasks keep running with your computer off",
+        "proUsage": "2.5x the usage of Plus",
+        "maxUsage": "5x the usage of Plus",
+        "manyTasks": "Run many tasks at once",
+        "pooled": "One budget for everything, in any mix. Pro and Max multiply the whole budget."
+      },
+      "credit": {
+        "title": "Extra credit",
+        "lede": "Keeps Stella going when your plan's budget runs out.",
+        "balance": "Balance",
+        "add": "Add credit",
+        "addHint": "Pay once with Stripe. No subscription.",
+        "addAmount": "Add {amount}",
+        "other": "Other",
+        "invalid": "Enter an amount in dollars.",
+        "min": "The minimum is {amount}.",
+        "max": "The maximum is {amount}."
+      },
+      "mobile": {
+        "usageRow": "This month",
+        "usageOneTime": "Free usage"
+      },
+      "tagline": {
+        "free": "Try Stella",
+        "plus": "Smarter Stella",
+        "pro": "Smarter Stella, more use",
+        "max": "Smarter Stella, highest use"
+      }
+    }
+  },
+  "chat": {
+    "attachments": {
+      "attachFile": "Attach a file",
+      "attachPhoto": "Attach a photo",
+      "camera": "Camera",
+      "cameraDeniedBody": "Allow Stella to use the camera in Settings so you can snap a photo.",
+      "cameraDeniedTitle": "Camera",
+      "files": "Files",
+      "photoLabel": "Photo",
+      "photos": "Photos",
+      "photosDeniedBody": "Allow Stella to access your photo library in Settings so you can attach images.",
+      "photosDeniedTitle": "Photos",
+      "readAloud": "Read replies aloud",
+      "remove": "Remove attachment",
+      "retryUpload": "Retry upload",
+      "sheetTitle": "Add to chat",
+      "takePhoto": "Take a photo",
+      "tooManyBody": "You can attach up to {count} files at a time.",
+      "tooManyTitle": "Too many files",
+      "uploadFailed": "Upload failed. Tap to retry.",
+      "uploading": "Uploading"
+    },
+    "stoppedReply": "Stella couldn't start this reply",
+    "tryAgainHint": "Please try again.",
+    "heldSend": {
+      "title": "Sign in to keep going for free",
+      "description": "No AI subscription needed. Your message sends as soon as you're in.",
+      "signIn": "Sign in"
+    },
+    "signedOutWeb": {
+      "lead": "Start chatting with a free account",
+      "desktopApp": "Or use the desktop app without signing in"
+    },
+    "turnHold": {
+      "signIn": "Waiting for you to sign in to {provider} on {computer}",
+      "signInNoComputer": "Waiting for you to sign in to {provider}",
+      "keychain": "Waiting for {computer} to find your {provider} sign-in",
+      "usageLimitUntil": "Paused by the Claude usage limit until {time}",
+      "usageLimit": "Paused by the Claude usage limit",
+      "usageLimitMonthly": "Paused by Claude's monthly spend limit"
+    },
+    "connectPlan": {
+      "outTitle": "You've used your free usage",
+      "outBody": "Choose a Stella plan to keep going, or connect a ChatGPT, Claude or Gemini plan you already have.",
+      "outBodyChatGpt": "Choose a Stella plan to keep going, or connect a ChatGPT plan you already have.",
+      "nearTitle": "Your free usage is almost used up",
+      "nearBody": "Choose a Stella plan to keep going, or connect a ChatGPT, Claude or Gemini plan you already have.",
+      "nearBodyChatGpt": "Choose a Stella plan to keep going, or connect a ChatGPT plan you already have.",
+      "chooseTitle": "Connect your AI plan",
+      "chooseBody": "Stella runs free on it. Your message sends once you're connected.",
+      "chooseBodyNoResend": "Stella runs free on it.",
+      "connect": "Connect your AI plan",
+      "connectChatGpt": "Connect ChatGPT",
+      "plans": "Choose a plan",
+      "noPlan": "No AI plan?",
+      "plus": "Get Stella Plus · {price}/mo",
+      "otherWays": "Use an API key or a local model",
+      "waiting": "Finish signing in with your browser.",
+      "claudeCliMissing": "Install Claude Code first, then try again.",
+      "failed": "That didn't connect. Try again?",
+      "sending": "Connected. Sending your message…",
+      "connected": "Connected. You're all set.",
+      "plusSending": "You're on Stella Plus. Sending your message…",
+      "plusReady": "You're on Stella Plus.",
+      "bubble": "You've used your free Stella usage. Choose a Stella plan to keep going, or connect your ChatGPT, Claude or Gemini plan.",
+      "pillLead": "Have Claude, ChatGPT, or Gemini?",
+      "pillLeadChatGpt": "Have ChatGPT?",
+      "pillLeadClaudeChatGpt": "Have Claude or ChatGPT?",
+      "pillAction": "Connect your plan",
+      "continue": "I connected {plan}. Go ahead.",
+      "continueUpgraded": "I'm on {plan} now. Go ahead.",
+      "orConnect": "Or connect a plan you already have",
+      "orConnectChatGpt": "Or connect your ChatGPT plan",
+      "planReady": "Your {plan} plan is active.",
+      "planSending": "Your {plan} plan is active. Sending your message…",
+      "starterLead": "You're on Starter AI. Have Claude, ChatGPT, or Gemini?",
+      "starterLeadChatGpt": "You're on Starter AI. Have ChatGPT?",
+      "starterAction": "Connect for $0 extra"
+    }
+  },
+  "cloudBrowser": {
+    "actions": {
+      "canceling": "Canceling…",
+      "done": "Done",
+      "finishing": "Finishing…",
+      "useCloudBrowser": "Use Stella's browser"
+    },
+    "deviceCode": {
+      "body": "Enter this code on the site, then come back here.",
+      "codeLabel": "Code",
+      "copied": "Copied",
+      "copy": "Copy code",
+      "open": "Open site",
+      "title": "Sign in to {origin}"
+    },
+    "errors": {
+      "decision": "That didn't go through. Try again.",
+      "expired": "This sign-in is no longer needed.",
+      "liveView": "Couldn't load the sign-in page. Try again.",
+      "liveViewBoundary": "Couldn't load the sign-in page.",
+      "verificationUrl": "Couldn't open that page."
+    },
+    "needsYou": {
+      "deviceCode": "Enter a code for {origin}",
+      "open": "Open",
+      "signIn": "Sign in to {origin}",
+      "title": "Needs you"
+    },
+    "settings": {
+      "confirmBody": "Stella will ask you to sign in again next time.",
+      "confirmTitle": "Sign out of all sites?",
+      "defaultProfile": "Saved sign-ins",
+      "description": "Sites Stella has signed in to for you.",
+      "reset": "Reset",
+      "resetComplete": "Signed out of all sites.",
+      "resetFailed": "Couldn't sign out. Try again.",
+      "resetting": "Resetting…",
+      "title": "Browser sign-ins"
+    },
+    "takeover": {
+      "body": "Sign in to keep going. Stella can't see what you type.",
+      "checking": "Finishing sign-in to {origin}",
+      "frameTitle": "Sign in to {origin}",
+      "localNotice": "Stella can't see what you type",
+      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
+      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
+      "preparing": "Loading sign-in…",
+      "privateNotice": "Stella can't see what you type",
+      "resumingBody": "Stella will pick up where it left off.",
+      "title": "Sign in to {origin}"
+    }
+  },
+  "cloudConnector": {
+    "connect": "Connect",
+    "connecting": "Finish signing in to {name} in your browser. Stella will continue once it's approved.",
+    "errors": {
+      "decision": "Couldn't connect {name}. Try again.",
+      "open": "Couldn't open the sign-in page."
+    },
+    "notNow": "Not now",
+    "openAgain": "Open again",
+    "titleOffer": "Connect {name}?",
+    "titleWaiting": "Waiting for {name}",
+    "googleClaim": {
+      "connected": "Google connected",
+      "connectedBody": "{email} is connected to Stella.",
+      "failed": "Google didn't connect",
+      "failedBody": "Start connecting Google again from Stella."
+    }
+  },
+  "common": {
+    "appName": "Stella",
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close",
+    "continue": "Continue",
+    "copy": "Copy",
+    "gotIt": "Got it",
+    "language": "Language",
+    "loading": "Loading…",
+    "next": "Next",
+    "no": "No",
+    "open": "Open",
+    "openPreferences": "Open Preferences",
+    "previous": "Previous",
+    "save": "Save",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "tryAgain": "Try again",
+    "yes": "Yes"
+  },
+  "companion": {
+    "arc": {
+      "dictate": "Dictate a message",
+      "dictateStop": "Stop dictating and send",
+      "readAloudOff": "Read replies aloud: off",
+      "readAloudOn": "Read replies aloud: on",
+      "voice": "Start voice conversation",
+      "voiceStop": "End voice conversation"
+    },
+    "badge": {
+      "running": {
+        "one": "{count} task in progress",
+        "other": "{count} tasks in progress"
+      }
+    },
+    "bubble": {
+      "openStella": "Open in Stella",
+      "typing": "Stella is replying"
+    },
+    "composer": {
+      "placeholder": "Ask Stella…"
+    },
+    "mark": {
+      "close": "Close the prompt",
+      "open": "Ask Stella"
+    },
+    "menu": {
+      "hide": "Hide companion",
+      "openStella": "Open Stella",
+      "quit": "Quit Stella"
+    }
+  },
+  "desktop": {
+    "common": {
+      "continue": "Continue"
+    },
+    "dialog": {
+      "startupFailure": {
+        "detail": "Startup failed before the app UI could load.\n\n{detail}",
+        "message": "Stella could not finish starting.",
+        "quit": "Quit",
+        "relaunch": "Relaunch",
+        "title": "Stella"
+      }
+    },
+    "oauth": {
+      "expectedValue": "Expected value: {value}",
+      "xaiCodeMessage": "Enter this code to connect xAI"
+    },
+    "security": {
+      "allow": "Allow",
+      "computerUse": {
+        "detail": "Computer Use will be able to view and interact with {app}.",
+        "message": "Allow Computer Use to use {app}?",
+        "risk": "Risk: {risk}"
+      },
+      "confirmationTitle": "Stella Security Confirmation",
+      "deny": "Deny",
+      "rememberDecision": "Remember this decision on this device"
+    },
+    "tray": {
+      "balloon": {
+        "content": "Stella stays in your system tray. Click the icon to reopen it.",
+        "title": "Stella is still running"
+      },
+      "openStella": "Open Stella",
+      "quitStella": "Quit Stella",
+      "tooltip": "Stella"
+    },
+    "update": {
+      "holding": "Updating Stella"
+    }
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "networkUnavailable": "Stella is offline. Reconnect to continue.",
+    "permissionDenied": "Stella doesn't have permission to do this.",
+    "rateLimited": "You're going a little fast. Please try again in a moment.",
+    "subscriptionRequired": "Backups require an active Stella subscription."
+  },
+  "features": {
+    "browserBridge": {
+      "connectionLostTitle": "Browser connection lost",
+      "disconnected": "The Stella browser bridge disconnected.",
+      "retryDelay": {
+        "one": "Stella will keep retrying in about {count} second.",
+        "other": "Stella will keep retrying in about {count} seconds."
+      },
+      "unavailableBody": "Stella could not connect to your browser. Restart the app or reinstall Stella if this continues.",
+      "unavailableTitle": "Browser extension unavailable"
+    },
+    "dictation": {
+      "cancel": "Cancel dictation",
+      "failedBody": "Stella couldn't transcribe that. Please try again.",
+      "failedTitle": "Dictation didn't work",
+      "keyDialog": {
+        "description": "This Stella doesn't include dictation. Add your own OpenRouter API key and Stella transcribes with it. The key stays on this computer.",
+        "getKey": "Get a key at openrouter.ai/keys",
+        "inputLabel": "OpenRouter API key",
+        "openStella": "Open Stella and press the mic there to add an OpenRouter key for dictation.",
+        "openSystemSettings": "Open System Settings",
+        "save": "Save and start",
+        "saveFailed": "Stella couldn't save that key.",
+        "saving": "Saving…",
+        "systemDictationOff": "Or skip the key: turn on Dictation in System Settings and Stella transcribes on this Mac.",
+        "title": "Turn on dictation",
+        "unavailable": "Saving keys isn't available in this window."
+      },
+      "listening": "Listening…",
+      "signInBody": "Sign in to Stella to use dictation.",
+      "signInTitle": "Sign in to use dictation",
+      "stopAndTranscribe": "Stop and transcribe",
+      "stopAndTranscribeLabel": "Stop dictation and transcribe",
+      "stopTranscribeSend": "Stop, transcribe, and send",
+      "stopTranscribeSendLabel": "Stop dictation, transcribe, and send",
+      "voiceBubble": {
+        "failed": "Couldn't transcribe",
+        "remove": "Remove",
+        "retry": "Retry",
+        "retryLabel": "Transcribe your voice message again",
+        "transcribing": "Transcribing your voice message"
+      },
+      "setup": {
+        "title": "Downloading dictation · {percent}%",
+        "body": "What you say now is written out once it's done.",
+        "failedTitle": "Couldn't download dictation",
+        "failedBody": "Stella will try again shortly."
+      }
+    },
+    "voice": {
+      "needsSetupTitle": "Voice needs setup",
+      "signInTitle": "Sign in to use voice"
+    },
+    "showStella": {
+      "done": "Done",
+      "hint": "Hold {shift} to draw · {shift}-click to pin · Esc to discard",
+      "hintNoInk": "Esc to discard",
+      "review": {
+        "note": "Add a note…",
+        "send": "Send",
+        "open": "Open in Stella",
+        "discard": "Discard"
+      },
+      "tagline": "Talk and draw to show Stella what you mean."
+    }
+  },
+  "global": {
+    "auth": {
+      "checkInbox": "Check your inbox for the sign-in link.",
+      "emailLabel": "Email",
+      "emailPlaceholder": "you@example.com",
+      "enterEmail": "Enter an email address.",
+      "finishFailed": "Could not finish sign-in. Please try again.",
+      "finishingSub": "Moving your chats to this account. This only takes a moment.",
+      "finishingTitle": "Finishing sign-in",
+      "googleContinue": "Continue with Google",
+      "passkeyContinue": "Continue with a passkey",
+      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "googleStartFailed": "Google sign-in could not start.",
+      "googleWaiting": "Waiting for Google...",
+      "browserContinue": "Continue in browser",
+      "browserWaitingTitle": "Finish signing in with your browser",
+      "browserOpenAgain": "Open browser again",
+      "browserOrCode": "or enter the code",
+      "browserCodeLabel": "Code from your browser",
+      "browserCodeSubmit": "Sign in",
+      "browserUnreachable": "Stella couldn't reach its sign-in service. Check your connection and try again.",
+      "browserStartFailed": "Sign-in couldn't start. Try again in a moment.",
+      "browserOpenFailed": "Stella couldn't open your browser.",
+      "browserStale": "This sign-in expired or was started somewhere else. Sign in again from here.",
+      "browserBadCode": "That code didn't work. Check it and try again.",
+      "magicLinkFailed": "Failed to send magic link.",
+      "magicLinkSentDesktop": "We sent a sign-in link. Open it on this device to finish.",
+      "nicknameDescription": "Pick a name for Stella to use across the app.",
+      "nicknameLabel": "Nickname",
+      "nicknamePlaceholder": "Your nickname",
+      "nicknameTitle": "What should I call you?",
+      "notNow": "Not now",
+      "openInbox": "Open {provider}",
+      "orUseEmail": "or use email",
+      "resendEmail": "Resend email",
+      "resendIn": "Resend in {seconds}s",
+      "sendFailed": "Failed to send sign-in email.",
+      "sendSignInEmail": "Send sign-in email",
+      "sending": "Sending...",
+      "signInIncomplete": "Sign-in incomplete. Please try again.",
+      "signInLinkExpired": "Sign-in link expired. Please try again.",
+      "signingIn": "Signing in...",
+      "skipForNow": "Skip for now",
+      "tooManyRequests": {
+        "one": "Too many requests. Try again in {count} second.",
+        "other": "Too many requests. Try again in {count} seconds."
+      },
+      "welcomeDescription": "Sign in with your email to start using Stella.",
+      "welcomeSub": "Use Stella on your phone and keep everything in sync across your devices.",
+      "welcomeSubWeb": "Free to use, no card needed.",
+      "welcomeTitle": "Welcome to Stella"
+    },
+    "integrations": {
+      "connectStellaApp": "Connect to Stella App",
+      "connectTitle": "Connect",
+      "connected": "Connected",
+      "credential": {
+        "apiKeyLabel": "API key",
+        "apiKeyRequired": "API key is required.",
+        "defaultLabel": "{provider} key",
+        "description": "Stella needs your {provider} API key to connect. Paste it below. It stays on your computer.",
+        "keyPlaceholder": "Paste your key",
+        "labelDescription": "A friendly name to recognize this key later.",
+        "labelLabel": "Label",
+        "saveFailed": "Failed to save credential.",
+        "saveKey": "Save key",
+        "saving": "Saving...",
+        "title": "Connect {provider}"
+      },
+      "phoneTitle": "Your phone",
+      "signInHeadline": "Sign in to get started",
+      "signInSub": "Sign in to your Stella account to connect {provider}.",
+      "signInToConnect": "Sign in to Stella to connect",
+      "getApp": {
+        "appStoreQrAlt": "Scan to download Stella from the App Store",
+        "platformLabel": "Choose a mobile platform",
+        "playStoreQrAlt": "Scan to download Stella from Google Play",
+        "title": "Get the app"
+      }
+    },
+    "legal": {
+      "privacy": {
+        "subtitle": "What we collect, what we don't, and how we keep it safe.",
+        "title": "Privacy Policy"
+      },
+      "terms": {
+        "subtitle": "How Stella works, and what you agree to when you use it.",
+        "title": "Terms of Service"
+      }
+    },
+    "localMode": {
+      "needsAccount": "This runs in Stella's cloud, so it needs a Stella account.",
+      "syncFailed": "Couldn't add this chat to your account. It's still on this computer.",
+      "synced": "This chat was added to your account."
+    },
+    "remoteExecutionConsent": {
+      "allow": "Allow",
+      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
+      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
+      "decline": "Not now",
+      "failed": "That answer didn't go through. Try again.",
+      "note": "You can change this anytime in Settings › Privacy.",
+      "title": "Allow work from your other devices?"
+    },
+    "schedule": {
+      "actionFailed": "Action failed.",
+      "checkIn": "Check-in",
+      "delete": "Delete",
+      "dialogTitle": "Schedule",
+      "missing": "This schedule no longer exists.",
+      "pause": "Pause",
+      "paused": "Paused",
+      "pausing": "Pausing…",
+      "removing": "Removing…",
+      "resume": "Resume",
+      "resuming": "Resuming…",
+      "runNow": "Run now",
+      "running": "Running…",
+      "scheduleCount": {
+        "one": "{count} schedule",
+        "other": "{count} schedules"
+      },
+      "untitledTask": "Scheduled task"
+    },
+    "sessionPaused": {
+      "accountLabel": "Signed out",
+      "body": "Sign in to continue.",
+      "bodyAs": "Sign in to continue as {account}.",
+      "dontSend": "Don't send",
+      "sending": "Sending…",
+      "sent": {
+        "one": "Signed in. 1 waiting message sent.",
+        "other": "Signed in. {count} waiting messages sent."
+      },
+      "signInToSend": "Sign in to send this. Only text up to 8,000 characters can wait for sign-in.",
+      "title": "Signed out.",
+      "waiting": "Sends when you sign in"
+    },
+    "signOut": {
+      "body": "Your chat stays in your account. Stella hides it on this computer until you sign back in.",
+      "failed": "Couldn't sign out. Try again.",
+      "remove": "Also remove your chat from this computer",
+      "removeNote": "For a shared or borrowed computer. Signing back in downloads it again.",
+      "title": "Sign out of this computer?"
+    },
+    "signedOut": {
+      "body": "Your chat is in your account, hidden on this computer.",
+      "differentAccount": "Use a different account",
+      "title": "You're signed out",
+      "withoutAccount": "Use without an account"
+    },
+    "switchAccount": {
+      "body": "The chat for {account} will be removed from this computer. It stays in that account.",
+      "bodyUnsent": {
+        "one": "The chat for {account} will be removed from this computer, including 1 message that hasn't sent yet. The chat stays in that account; that message won't.",
+        "other": "The chat for {account} will be removed from this computer, including {count} messages that haven't sent yet. The chat stays in that account; those messages won't."
+      },
+      "confirm": "Remove and continue",
+      "failed": "Couldn't remove the previous account's chat. Try again.",
+      "removed": "The previous account's chat was removed from this computer.",
+      "title": "Switch to another account?"
+    },
+    "deviceWorkOffer": {
+      "allow": "Allow",
+      "body": "Tasks you start from your phone or another computer can then run here, using this computer's files, apps and browser.",
+      "failed": "That didn't go through. Try again.",
+      "later": "Not now",
+      "note": "You can change this anytime in Settings › Privacy.",
+      "title": "Let Stella on your other devices start work on this computer?"
+    },
+    "savedValuesDevices": {
+      "allowTitle": "Allow {name}?",
+      "allowBody": "{name} will get all your saved logins.",
+      "notNow": "Not now",
+      "allow": "Allow",
+      "failed": "That didn't go through. Try again.",
+      "matchTitle": "Check {name} shows this code",
+      "otherDevice": "your other device",
+      "matches": "It matches",
+      "getTitle": "Get your logins here",
+      "getBody": "Allow it on {names}.",
+      "unlockTitle": "Use your saved logins here?",
+      "unlockBody": "This gives this computer all your saved logins. Allow it on {names}.",
+      "unlockBodyFor": "Stella needs your saved login for {service}. This gives this computer all your saved logins. Allow it on {names}.",
+      "cloudUsed": "Cloud task used {label}"
+    },
+    "telemetryOptIn": {
+      "allow": "Share",
+      "body": "Send anonymous usage counts and diagnostics to help improve Stella. Never your messages or files. You can change this in Settings.",
+      "decline": "Don't share",
+      "title": "Share usage data?"
+    }
+  },
+  "mobile": {
+    "account": {
+      "title": "Account"
+    },
+    "activityHub": {
+      "conversation": {
+        "subtitle": "Files created by the main thread",
+        "title": "This conversation"
+      },
+      "files": {
+        "empty": "Files from Stella show up here.",
+        "emptyFiltered": "No files match.",
+        "filterAll": "All files",
+        "filterLabel": "Filter and sort files",
+        "searchPlaceholder": "Search files",
+        "sortName": "Name",
+        "sortNewest": "Newest first",
+        "sortOldest": "Oldest first",
+        "sourceCloud": "Cloud",
+        "sourceUpload": "Sent by you",
+        "types": {
+          "all": "All",
+          "images": "Images",
+          "videos": "Videos",
+          "audio": "Audio",
+          "documents": "Documents",
+          "code": "Code",
+          "pages": "Pages",
+          "other": "Other"
+        },
+        "viewGrid": "Grid view",
+        "viewList": "List view"
+      },
+      "schedule": {
+        "actionFailed": "That didn’t go through.",
+        "alertTitle": "Schedule",
+        "customCadence": "Custom schedule",
+        "deleteConfirm": "“{title}” will stop running.",
+        "deleteSchedule": "Delete schedule",
+        "empty": "Nothing scheduled yet.",
+        "emptyAction": "Schedule something",
+        "emptyActionPrompt": "Remind me to ",
+        "lastRunFailed": "Last run failed: {error}",
+        "loadFailed": "Couldn’t load schedules.",
+        "next": "Next {when}",
+        "pauseSchedule": "Pause schedule",
+        "paused": "Paused",
+        "resumeSchedule": "Resume schedule",
+        "editPrompt": "Change my “{title}” schedule: "
+      },
+      "search": {
+        "clear": "Clear search",
+        "close": "Close search",
+        "placeholder": "Search activity and files"
+      },
+      "tabs": {
+        "activity": "Activity",
+        "files": "Files",
+        "schedule": "Schedule",
+        "search": "Search"
+      },
+      "task": {
+        "failed": "Couldn’t finish",
+        "finished": "Finished",
+        "stopped": "Stopped",
+        "working": "Working in background"
+      },
+      "time": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "tomorrow": "Tomorrow",
+        "earlierThisMonth": "Earlier this month"
+      }
+    },
+    "apps": {
+      "empty": "Apps Stella builds for you live here.",
+      "emptyAction": "Build an app",
+      "emptyActionPrompt": "Build me an app that "
+    },
+    "authCallback": {
+      "backToSignIn": "Back to sign in",
+      "failedTitle": "Couldn't sign you in",
+      "genericFailure": "We couldn't sign you in right now. Please try again.",
+      "invalidLink": "Invalid sign-in link.",
+      "linkExpired": "This sign-in link has expired. Please request a new one.",
+      "signingInBody": "Just a moment...",
+      "signingInTitle": "Signing you in"
+    },
+    "boot": {
+      "checkingSessionBody": "Hang tight while Stella wakes up.",
+      "checkingSessionTitle": "Checking your session",
+      "crashTitle": "Something broke at launch",
+      "missingConfigBody": "Set EXPO_PUBLIC_STELLA_BACKEND_URL before starting the app.",
+      "missingConfigTitle": "Add mobile environment variables"
+    },
+    "chat": {
+      "composerPlaceholder": "Message Stella",
+      "createFailed": "Could not create a chat. Please try again.",
+      "emptyPrompt": "Ask Stella anything",
+      "loadMore": "Load more",
+      "mainChat": "Main chat"
+    },
+    "cloudHome": {
+      "backToSettingsLabel": "Back to Settings",
+      "openSettingsLabel": "Open Cloud Home memory",
+      "settingsSection": "Cloud Home",
+      "signIn": "Sign in",
+      "signInBody": "Your memory is private to your Stella account.",
+      "signInTitle": "Sign in to use Cloud Home",
+      "title": "Cloud Home memory"
+    },
+    "common": {
+      "back": "Back",
+      "backChevron": "‹ Back",
+      "cancel": "Cancel",
+      "continue": "Continue",
+      "delete": "Delete",
+      "done": "Done",
+      "goBack": "Go back",
+      "tryAgain": "Try again"
+    },
+    "computer": {
+      "connectedLabel": "Computer connected",
+      "connectingLabel": "Connecting to your computer",
+      "defaultDeviceLabel": "Your computer",
+      "disconnectedLabel": "Computer disconnected",
+      "guestHeroBody": "Ask Stella to do things on your computer — browse the web, manage files, run tasks, and more.",
+      "guestHeroTitle": "Your computer, at your fingertips",
+      "statusAsleep": "Asleep",
+      "statusChecking": "Checking…",
+      "statusConnected": "Connected"
+    },
+    "desktop": {
+      "connecting": "Connecting to desktop",
+      "deviceUnreachable": "Your {platform} isn't reachable",
+      "guestSignInPrompt": "Sign in to get started.",
+      "limitedCapabilities": "Some things need your computer",
+      "linkInterrupted": "The link to your computer was interrupted.",
+      "reconnecting": "Reconnecting...",
+      "retryLabel": "Try connecting again",
+      "unreachable": "Can't reach your desktop"
+    },
+    "engineAccounts": {
+      "active": "In use",
+      "backLabel": "Back to Settings",
+      "chatgptBrowserWaiting": "Finish signing in to ChatGPT in your browser.",
+      "chatgptSection": "ChatGPT",
+      "claudeNote": "Adding an account here signs Stella's cloud in to Claude Code on Anthropic's own page. Each computer uses its own Claude Code sign-in.",
+      "claudeSection": "Claude",
+      "claudeSyncNote": "Full Claude Code sessions, including tool outputs, sync to Stella's cloud.",
+      "claudeSyncNoteSelfHosted": "Full Claude Code sessions, including tool outputs, sync to your Stella server.",
+      "connectChatgpt": "Connect ChatGPT account",
+      "connectClaude": "Add Claude account",
+      "connecting": "Connecting…",
+      "continueAsChatgpt": "Continue with ChatGPT as {name}",
+      "continueWithChatgpt": "Continue with your ChatGPT account",
+      "enablePlanUsage": "Enable ChatGPT plan use",
+      "errorBody": "Something went wrong. Try again.",
+      "errorTitle": "Couldn't update accounts",
+      "finish": "Connect",
+      "manageUsage": "Manage usage",
+      "moreLabel": "Options for {name}",
+      "notSignedIn": "Not signed in anywhere",
+      "openChatgptAgain": "Open ChatGPT again",
+      "openClaudeAgain": "Open the sign-in page again",
+      "pasteFromClipboard": "Paste",
+      "pasteHintChatgpt": "After you approve, ChatGPT sends you to a page that doesn't load. Copy that page's full address and paste it here.",
+      "pasteHintClaude": "After you approve, Anthropic shows a code. Copy it and paste it here.",
+      "pastePlaceholder": "Paste the code Anthropic shows",
+      "pastePlaceholderUrl": "Paste the address here",
+      "placeCloud": "Cloud",
+      "placeComputer": "Computer",
+      "planUsageOffBody": "Stella can't use your ChatGPT plan until you allow it. Choose “Enable ChatGPT plan use” on the account.",
+      "planWelcomeBody": "ChatGPT requests in Stella's cloud count against your ChatGPT plan. Review usage and set Stella's limit in ChatGPT Settings.",
+      "planWelcomeTitle": "You're using your ChatGPT plan",
+      "remove": "Remove",
+      "removeBody": "Stella forgets this ChatGPT account. You can sign in to it again later.",
+      "removeClaudeBody": "Stella forgets this Claude account and signs the cloud out of it. Your computers keep their own Claude Code sign-ins.",
+      "removeTitle": "Remove {name}?",
+      "revokeUnconfirmed": "ChatGPT didn't confirm the sign-out. You can disconnect Stella in ChatGPT Settings.",
+      "signInAgain": "Sign in again",
+      "signInCloud": "Sign in to the cloud",
+      "signOut": "Sign out",
+      "signOutBody": "Stella will stop using this account. You can add it again anytime.",
+      "signOutCloud": "Sign out of the cloud",
+      "signOutCloudBody": "Stella's cloud stops using this account until you sign in there again. Your computers keep their own Claude Code sign-ins.",
+      "signOutCloudTitle": "Sign {name} out of the cloud?",
+      "signOutTitle": "Sign out of {name}?",
+      "signedInOn": "Signed in: {places}",
+      "startAgain": "Start again",
+      "statusPlanUsageOff": "ChatGPT plan use isn't enabled",
+      "statusReauth": "Sign in again to keep using it",
+      "statusSignedOut": "Signed out",
+      "subtitle": "Use the Claude or ChatGPT plan you already pay for",
+      "title": "Claude & ChatGPT",
+      "useAccount": "Use this account"
+    },
+    "login": {
+      "appleCompleteFailed": "Apple sign-in could not complete.",
+      "appleNoToken": "Apple did not return an identity token.",
+      "appleStartFailed": "Apple sign-in could not start.",
+      "checkInbox": "Check your inbox and tap the link — you'll be signed in automatically.",
+      "continueAsGuest": "Continue without signing in",
+      "continueWithApple": "Continue with Apple",
+      "continueWithGoogle": "Continue with Google",
+      "emailPlaceholder": "Email",
+      "enterEmail": "Enter your email.",
+      "finishFailed": "Could not finish sign-in. Please try again.",
+      "googleStartFailed": "Google sign-in could not start.",
+      "heroBody": "Use Apple, Google, or the email you use on your computer.",
+      "heroTitle": "Your assistant,\npocket-sized.",
+      "incomplete": "Sign-in incomplete. Please try again.",
+      "legalConjunction": " and ",
+      "legalPrefix": "By continuing, you agree to our ",
+      "legalPrivacy": "Privacy Policy",
+      "legalSuffix": ".",
+      "legalTerms": "Terms",
+      "linkExpired": "Link expired. Please try again.",
+      "openingApple": "Opening Apple...",
+      "openingGoogle": "Opening Google...",
+      "orUseEmail": "or use email",
+      "resend": "Resend",
+      "resendLabel": "Resend sign-in email",
+      "sendFailed": "Failed to send sign-in email.",
+      "sending": "Sending...",
+      "signingIn": "Signing in...",
+      "useDifferentEmail": "Use a different email"
+    },
+    "nav": {
+      "account": "Account",
+      "apps": "Apps",
+      "backToApps": "Back to apps",
+      "backToChat": "Back to chat",
+      "chat": "Chat",
+      "chatSettingsLabel": "Chat settings",
+      "settings": "Settings",
+      "signIn": "Sign in"
+    },
+    "onboarding": {
+      "account": {
+        "chatgptDesc": "Your ChatGPT plan, for Stella's cloud",
+        "claudeDesc": "Pro or Max, through Claude Code",
+        "connect": "Connect",
+        "connectLabel": "Connect {name}",
+        "connectedAs": "Connected · {name}",
+        "guestSettled": "Sign in any time from Settings",
+        "settledGuest": "Using Stella as a guest",
+        "settledSignedIn": "Signed in",
+        "signIn": "Sign in",
+        "signInBody": "Keep your conversation, settings and connected computer on every device.",
+        "signInTitle": "Sign in to Stella",
+        "skip": "Skip for now",
+        "subscriptionsBody": "Use your existing Claude or ChatGPT subscription?",
+        "subscriptionsLabel": "Optional"
+      },
+      "composerPlaceholder": "Or just ask me something",
+      "computer": {
+        "body": "Sign in on your computer and it connects automatically.",
+        "connectedTo": "Connected to {name}",
+        "getDesktop": "Get Stella for desktop",
+        "later": "Later",
+        "settledSkippedTitle": "No computer yet",
+        "title": "Stella on your computer"
+      },
+      "gmail": {
+        "body": "Find emails, catch up on threads, and draft replies, just by asking.",
+        "connect": "Connect Gmail",
+        "connected": "Connected",
+        "error": "Couldn't connect Gmail. Try again, or skip for now.",
+        "settledSkippedTitle": "No Gmail for now",
+        "settledTitle": "Gmail connected",
+        "skip": "Not now",
+        "title": "Connect Gmail",
+        "waiting": "Waiting for Google…"
+      },
+      "hello": {
+        "cta": "Show me",
+        "pillars": {
+          "asks": {
+            "body": "Anything that spends money waits for your OK.",
+            "title": "Asks before it matters"
+          },
+          "background": {
+            "body": "Hand something off and keep going. I'll tell you when it's done.",
+            "title": "Works in the background"
+          },
+          "done": {
+            "body": "Bookings, orders, files and research, finished for you.",
+            "title": "Gets things done"
+          }
+        },
+        "settledTitle": "Meet Stella"
+      },
+      "messages": {
+        "account": "Want to keep all of this? A Stella account follows you to every device.",
+        "accountSignedIn": "You're signed in, so everything follows you between devices. One optional extra:",
+        "computer": "If you have a Mac or PC, I can work on it too.",
+        "gmail": "So much of life runs through email. Connect Gmail and I can help with yours.",
+        "hello": "Hi, I'm Stella.\n\nI'm not a chatbot. Tell me what you need and I get it done, in the background, while you get on with your day.",
+        "ready": "That's it. I'll get to know you as we go.\n\nWhat should we do first?",
+        "showcase": "Here's what that looks like.",
+        "theme": "Now, how should I look?"
+      },
+      "progressLabel": "Step {current} of {total}",
+      "ready": {
+        "start": "Start chatting",
+        "starters": {
+          "explain": {
+            "prompt": "Explain how compound interest works, simply.",
+            "title": "Explain something"
+          },
+          "gift": {
+            "prompt": "Find a thoughtful birthday gift for a friend, under $50.",
+            "title": "Find a gift"
+          },
+          "plan": {
+            "prompt": "Help me plan my week around what I have coming up.",
+            "title": "Plan my week"
+          },
+          "remind": {
+            "prompt": "Remind me to call Mom on Sunday at 6.",
+            "title": "Set a reminder"
+          }
+        },
+        "startersLabel": "Try one of these"
+      },
+      "replies": {
+        "accountDone": "All set.",
+        "accountSkipped": "Skip for now.",
+        "computerDone": "Connected!",
+        "computerSkipped": "Maybe later.",
+        "gmailDone": "Done.",
+        "gmailSkipped": "Not now.",
+        "helloDone": "Show me.",
+        "showcaseDone": "Got it.",
+        "themeDone": "That one.",
+        "themeSkipped": "Keep the default."
+      },
+      "send": "Send",
+      "showcase": {
+        "chapters": {
+          "errands": {
+            "caption": "I open the site, fill in the details and finish the job, the way you would.",
+            "prompt": "Book a table for two on Friday at 8",
+            "receipt1": "Osteria Lucia · Fri 8:00 PM · 2 people",
+            "receipt2": "Added to your calendar",
+            "reply": "Booked Osteria Lucia for Friday at 8. It's on your calendar.",
+            "scene": {
+              "date": "Date",
+              "dateValue": "Friday",
+              "party": "Party",
+              "partyValue": "2 people",
+              "reserve": "Reserve",
+              "reserved": "Reserved",
+              "site": "osterialucia.com",
+              "time": "Time",
+              "timeValue": "8:00 PM"
+            },
+            "title": "Ask once. Consider it handled.",
+            "word": "Errands",
+            "working": "Reserving a table"
+          },
+          "research": {
+            "caption": "I compare the options, read the reviews and come back with an answer.",
+            "prompt": "Find the best e-bike under $2,000",
+            "receipt1": "Read 24 reviews",
+            "receipt2": "Comparison saved to Files",
+            "reply": "The Cityline 3: lightest frame, best brakes, $1,799.",
+            "scene": {
+              "rank1": "Cityline 3",
+              "rank2": "Metro S",
+              "rank3": "Urban X",
+              "source1": "Expert reviews",
+              "source2": "Owner forums",
+              "source3": "Spec sheets",
+              "title": "Comparing e-bikes"
+            },
+            "title": "I do the reading.",
+            "word": "Research",
+            "working": "Reading reviews"
+          },
+          "routines": {
+            "caption": "Reminders, check-ins and daily briefs that run on their own schedule.",
+            "prompt": "Every morning at 8, brief me on my day",
+            "receipt1": "Every day at 8:00 AM",
+            "reply": "Done. Your first brief arrives tomorrow at 8.",
+            "scene": {
+              "body": "3 meetings, rain after 5, and it's Sam's birthday.",
+              "day": "Tomorrow",
+              "now": "now",
+              "time": "8:00",
+              "title": "Your morning brief",
+              "when": "Tomorrow, 8:00 AM"
+            },
+            "title": "Set it once. I'll keep at it.",
+            "word": "Routines",
+            "working": "Setting it up"
+          },
+          "shopping": {
+            "amount": "$129.99",
+            "caption": "I find it and take it to checkout. You approve the total, then I place the order.",
+            "confirm": "Confirm",
+            "confirmDetail": "Trail Runner 2 · size 10",
+            "confirmTitle": "Confirm purchase?",
+            "confirmed": "Confirmed",
+            "prompt": "Reorder my running shoes, size 10",
+            "receipt1": "Order #48213 · arrives Thursday",
+            "reply": "Ordered. They arrive Thursday.",
+            "scene": {
+              "addToCart": "Add to cart",
+              "inCart": "In cart",
+              "product": "Trail Runner 2",
+              "site": "trailco.com"
+            },
+            "title": "I can buy things, with your OK.",
+            "word": "Shopping",
+            "working": "Finding your shoes"
+          },
+          "work": {
+            "caption": "Docs, sheets and slides: I do the work and save the file where you can open it.",
+            "prompt": "Turn my Q3 notes into a deck for Monday",
+            "receipt1": "Q3 notes · read",
+            "receipt2": "Q3 review deck · 12 slides",
+            "reply": "Your deck is ready: 12 slides, saved to Files.",
+            "scene": {
+              "file": "Q3 review.pptx",
+              "slideTitle": "Q3 Review"
+            },
+            "title": "Real files, finished.",
+            "word": "Work",
+            "working": "Reading your notes"
+          }
+        },
+        "placeholder": "Ask Stella",
+        "play": "Play this demo",
+        "replay": "Replay this demo",
+        "settledTitle": "The quick tour",
+        "tablist": "What Stella can do"
+      },
+      "skip": "Skip",
+      "skipLabel": "Skip introduction",
+      "theme": {
+        "appearance": "Appearance",
+        "confirm": "Done",
+        "reset": "Keep the default",
+        "themes": "Theme"
+      }
+    },
+    "search": {
+      "cancelLabel": "Cancel search",
+      "clearLabel": "Clear search",
+      "openLabel": "Search messages",
+      "placeholder": "Search messages"
+    },
+    "selfHost": {
+      "addServer": "Connect a server",
+      "appTooOldBody": "{host} needs a newer version of Stella. Update the app, then open it again.",
+      "appTooOldTitle": "Update the app",
+      "back": "Back",
+      "behindBody": "Some features need a newer version of your server.",
+      "behindTitle": "Your server needs an update",
+      "cameraDenied": "Stella can't use the camera. Allow it in Settings, or paste the link instead.",
+      "cameraHint": "Point the camera at the pairing code.",
+      "checkAgain": "Check again",
+      "checking": "Checking…",
+      "confirmAppTooOld": "This server needs a newer version of the app. Update Stella, then try again.",
+      "confirmBody": "You're connecting to {host}, run by its owner, not by Stella. Your chats and files will be stored on that server.",
+      "confirmServerTooOld": "This server is too old for this app. Update the server, then scan a new code.",
+      "confirmTitle": "Connect to {name}?",
+      "connectBody": "Scan the pairing code your server shows (in the setup output, or in Stella on your computer), or paste its link.",
+      "connectButton": "Connect",
+      "connectOwn": "Connect your own server",
+      "connectOwnHint": "Running Stella on your own Cloudflare account? Pair this phone with it.",
+      "entry": "Self-host",
+      "pairTitle": "Pair with desktop (P2P)",
+      "pairBody": "Connect straight to Stella on your computer over your network or a direct link. No cloud account.",
+      "serverTitle": "Self-hosted server",
+      "serverBody": "Connect to your own Stella backend with its pairing code or link.",
+      "connecting": "Connecting…",
+      "errorAttempts": "Too many tries with this code. Make a new one on your server.",
+      "errorExpired": "This pairing code has expired or was already used. Make a new one on your server.",
+      "errorInvalid": "This pairing code isn't valid. Make a new one on your server.",
+      "errorRateLimited": "Too many tries. Wait a minute, then try again.",
+      "errorServer": "The server couldn't connect this phone. Try again.",
+      "hostedName": "Stella",
+      "hostedSub": "stella.sh, run by Stella",
+      "howToSelfHost": "How to run your own server",
+      "invalidLink": "That isn't a Stella pairing link.",
+      "noCodeInPhoto": "No pairing code found in that photo.",
+      "notStella": "{host} isn't a Stella server.",
+      "openStore": "Open the store",
+      "ownerOf": "Owner of {name}",
+      "paste": "Paste",
+      "pasteLabel": "Pairing link",
+      "removeBody": "This phone forgets the server and its sign-in. You can pair it again later.",
+      "removeButton": "Remove",
+      "removeButtonA11y": "Remove {name}",
+      "removeTitle": "Remove {name}?",
+      "scanPhoto": "Choose a photo of the code",
+      "scanQr": "Scan pairing code",
+      "selfHostedSub": "{host}, run by its owner",
+      "serverAddress": "Address",
+      "serverName": "Name",
+      "serverSection": "Server",
+      "serverTooOldBody": "{host} runs an older version of Stella than this app supports.",
+      "serverTooOldHow": "Ask the coding agent that set it up to update your Stella server, or run: node scripts/selfhost.mjs update",
+      "serverTooOldTitle": "Update your server",
+      "serverVersion": "Version",
+      "serverVersionLine": "Server version: {version}",
+      "sessionEnded": "This phone is signed out of {host}. Scan a new pairing code to connect again.",
+      "switchBody": "Stella restarts on that server.",
+      "switchButton": "Switch",
+      "switchTitle": "Switch to {name}?",
+      "unknownVersion": "Unknown",
+      "unreachable": "Couldn't reach {host}. Check your connection and try again.",
+      "useStella": "Use Stella",
+      "useStellaInstead": "Use Stella instead",
+      "welcomeBody": "Your assistant on your phone and your computers.",
+      "welcomeTitle": "Hi, I'm Stella"
+    },
+    "settings": {
+      "aboutSection": "About",
+      "appearance": {
+        "dark": "Dark",
+        "light": "Light",
+        "system": "System"
+      },
+      "appearanceSection": "Appearance",
+      "background": {
+        "flat": "Flat",
+        "soft": "Soft"
+      },
+      "backgroundColor": {
+        "relative": "Relative",
+        "strong": "Strong"
+      },
+      "chatStorage": {
+        "description": "Access your chats across devices. Turn off to keep a separate chat history only on this device. Switching back won’t upload those chats. AI providers still process your messages."
+      },
+      "computer": {
+        "cloud": "Cloud",
+        "connectFailedTitle": "Couldn't connect to that computer",
+        "connecting": "Connecting…",
+        "enable": "Enable",
+        "enableFailedTitle": "Couldn't enable that computer",
+        "enableLabel": "Enable {name}",
+        "enabling": "Enabling…",
+        "sectionLabel": "Where Stella works",
+        "statusAwaitingConsent": "Waiting for permission on that computer",
+        "statusDeclined": "Declined on that computer",
+        "statusNotEnabled": "Not enabled yet",
+        "statusNotReady": "Not ready",
+        "statusOffline": "Offline",
+        "statusOnline": "Online"
+      },
+      "computerSection": "Computer",
+      "deleteAccount": "Delete account",
+      "deleteAccountLabel": "Delete your Stella account",
+      "deleteConfirmBody": "You'll be signed out on every device and your account will be disabled right away. After 7 days, your account and its cloud data are permanently deleted. Sign in again before then to cancel.",
+      "deleteConfirmTitle": "Delete account",
+      "deleteFailedBody": "Your account was not deleted, and you're still signed in.",
+      "deleteFailedTitle": "Could not delete account",
+      "deleteRetry": "Try again",
+      "deletingAccount": "Deleting account…",
+      "deletionScheduledTitle": "Account deletion scheduled",
+      "loadingSession": "Loading session…",
+      "notificationsSection": "Notifications",
+      "openPrivacyLabel": "Open Privacy Policy",
+      "openTermsLabel": "Open Terms of Service",
+      "paired": {
+        "unnamedComputer": "Computer · {id}"
+      },
+      "privacyPolicy": "Privacy Policy",
+      "pushToggleA11y": "Toggle push notifications",
+      "pushToggleLabel": "Allow push notifications",
+      "pushToggleSub": "Get notified when your computer finishes a request.",
+      "signIn": "Sign in",
+      "signInTitle": "Sign in to Stella",
+      "signOut": "Sign out",
+      "signOutLabel": "Sign out of Stella",
+      "signingOut": "Signing out…",
+      "termsOfService": "Terms of Service",
+      "title": "Settings",
+      "useAppearanceLabel": "Use {name} appearance",
+      "useBackgroundColorLabel": "Use {name} background color",
+      "useBackgroundLabel": "Use {name} background",
+      "useThemeLabel": "Use {name} theme",
+      "voiceSection": "Voice"
+    },
+    "sidebar": {
+      "searchPlaceholder": "Search activity and files",
+      "signedOutHint": "Sign in to see what Stella is working on in the background."
+    },
+    "userAsk": {
+      "answerFailed": "Couldn't send that answer. Try again.",
+      "answerOnComputer": "Answer this on {device}",
+      "answerOnComputerUnknown": "Answer this on the computer that asked",
+      "answerOnComputerWhy": "It needs something private, and this phone has no key to encrypt it to that computer. Stella won't send it in the clear.",
+      "askedBy": "From {label}",
+      "cancelFailed": "Couldn't close that question. Try again.",
+      "cantRightNow": "Can't right now",
+      "deadline": "{time} left",
+      "deadlinePassed": "Time's up",
+      "hideSecret": "Hide {label}",
+      "missingFields": "Fill in every required field.",
+      "notification": {
+        "alreadyAnsweredBody": "That question was answered or closed before your reply arrived.",
+        "alreadyAnsweredTitle": "Already answered",
+        "answer": "Answer",
+        "body": "Tap to answer.",
+        "dismiss": "Dismiss",
+        "sendFailedBody": "Open Stella to answer there.",
+        "sendFailedTitle": "Couldn't send your answer",
+        "title": "Stella needs you",
+        "titleFrom": "{label} needs you"
+      },
+      "optional": "Optional",
+      "revealSecret": "Show {label}",
+      "sealFailed": "Couldn't encrypt that on this device.",
+      "sendSecurely": "Send securely",
+      "sending": "Sending…",
+      "sensitive": "Encrypted end to end",
+      "sensitiveUnavailable": "This device can't encrypt it yet",
+      "unnamedComputer": "Computer · {id}",
+      "waitingBadge": "Waiting on you",
+      "remember": "Remember for next time",
+      "rememberOn": "Saved as “{label}”. Stella reuses it without asking you again.",
+      "rememberOff": "Used for this task only, then forgotten.",
+      "replacing": "The saved value for “{label}” didn’t work. Enter the right one; it replaces the saved one.",
+      "usingSaved": "The rest comes from your saved “{label}”. Only what’s below is needed.",
+      "savedHeading": "Saved on your devices",
+      "savedBody": "You saved this before. Stella uses it as is, nothing to type.",
+      "useSaved": "Use saved login",
+      "typeInstead": "Type a different one",
+      "useSavedInstead": "Use the saved one instead",
+      "needsFromYou": "Nothing is saved for this yet, so Stella needs it from you."
+    },
+    "savedLogins": {
+      "allowTitle": "Allow {name}?",
+      "notNow": "Not now",
+      "allow": "Allow",
+      "waitingTitle": "Get your logins here",
+      "waitingBody": "Allow it on {names}",
+      "startOver": "Start over",
+      "compare": "Check {name} shows {code}",
+      "matches": "It matches",
+      "useAnother": "Use another device",
+      "confirmed": "Waiting for {name}…",
+      "declined": "Not allowed",
+      "removed": "Removed from your devices",
+      "askAgain": "Ask again",
+      "section": "Saved logins",
+      "thisPhone": "This phone",
+      "quiet": "Not seen lately",
+      "remove": "Remove",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "It stops getting your saved logins.",
+      "problem": "Can’t check your devices",
+      "startOverTitle": "Start over?",
+      "startOverBody": "This starts a new list with only this phone. Your other devices will each need to be allowed again."
+    },
+    "views": {
+      "share": "Share",
+      "publicLinkTitle": "Public link",
+      "shareLink": "Share link",
+      "makePrivate": "Make private",
+      "shareFailed": "Couldn't change the link",
+      "missing": "This view isn't in your Apps any more."
+    },
+    "p2p": {
+      "title": "Use your computer's Stella",
+      "scan": "Scan code",
+      "orType": "or type the code",
+      "noCamera": "There's no camera here. Type the code instead.",
+      "leave": "Leave",
+      "intro": "On your computer, open Settings › Account › Connect a device and scan the code it shows. It connects straight to your computer, with no account.",
+      "cameraDenied": "Stella can't use the camera. Allow it in Settings, or type the code.",
+      "invalidCode": "That isn't a pairing code from Stella.",
+      "confirmTitle": "Pair with {name}?",
+      "confirmTitleUnknown": "Pair with this computer?",
+      "confirmIntro": "Only pair with your own computer: this phone will be able to use its Stella.",
+      "confirmId": "Computer ID {id}",
+      "confirmPair": "Pair",
+      "checking": "Checking the computer…",
+      "computers": "Your computers",
+      "cloudChats": "{name} keeps its chats in your Stella account. Sign in here with it to see them."
+    }
+  },
+  "onboarding": {
+    "chat": {
+      "composerPlaceholder": "Or just ask me something to get started",
+      "extras": {
+        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
+        "accessibilityTitle": "Accessibility",
+        "enable": "Enable",
+        "enabled": "Enabled",
+        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
+        "extensionOpened": "Opened",
+        "extensionTitle": "Stella for Chrome",
+        "getExtension": "Get extension",
+        "hint": "All of this lives in Settings too.",
+        "restart": "Restart Stella",
+        "restartHint": "Screen access needs a quick restart to take effect.",
+        "screenDesc": "So I can see the screen when you ask me to.",
+        "screenTitle": "Screen Recording",
+        "settledTitle": "Extras",
+        "heading": "Extras",
+        "lead": "None of these are required, but each one makes me more useful.",
+        "start": "Start chatting"
+      },
+      "gmail": {
+        "body": "Find emails, catch up on threads, and draft replies, just by asking.",
+        "connect": "Connect Gmail",
+        "connected": "Connected",
+        "connecting": "Waiting for Google…",
+        "error": "Couldn't connect Gmail. Try again, or skip for now.",
+        "title": "Gmail"
+      },
+      "messages": {
+        "extras": "Almost done. A little housekeeping, then we start.",
+        "signin": "Hi, I'm Stella. You can start chatting right away."
+      },
+      "progress": "Setup progress",
+      "send": "Send",
+      "signin": {
+        "body": "Free to start, no subscription needed.",
+        "claudeCliMissing": "Install Claude Code first, then try again.",
+        "connect": "Connect",
+        "error": "That didn't connect. Try again?",
+        "inUse": "In use",
+        "options": {
+          "apikey": {
+            "title": "API key"
+          },
+          "chatgpt": {
+            "body": "Sign in with ChatGPT to use your plan.",
+            "title": "ChatGPT"
+          },
+          "gemini": {
+            "body": "Sign in with Google to use Gemini.",
+            "title": "Gemini"
+          },
+          "claude": {
+            "body": "Use your Claude Pro or Max plan.",
+            "title": "Claude Code"
+          },
+          "stella": {
+            "body": "Starter AI",
+            "title": "Stella"
+          }
+        },
+        "settledDesc": "Change it any time in Settings.",
+        "settledEngine": "Using {name}",
+        "signIn": "Sign in",
+        "title": "Stella is ready",
+        "use": "Use",
+        "chatgptWaiting": "Sign in to ChatGPT in the browser. Stella connects automatically when you finish.",
+        "setupExtras": "Set up extras",
+        "signInToStella": "Sign in to Stella",
+        "settledTrial": "Stella is ready",
+        "settledTrialDesc": "Sign in any time to keep going for free.",
+        "useApiKey": "Use an API key",
+        "planLead": "Have Claude, ChatGPT, or Gemini? Connect it for $0 extra and Stella runs on its top models.",
+        "planLeadClaudeChatGpt": "Have Claude or ChatGPT? Connect it for $0 extra and Stella runs on its top models."
+      },
+      "skipSetup": "Skip setup"
+    },
+    "legalFooter": "By using Stella, you agree to our {terms} and {privacy}.",
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service"
+  },
+  "settings": {
+    "account": {
+      "cloudHome": {
+        "actions": {
+          "blocked": "Import blocked",
+          "boundElsewhere": "Bound to another account",
+          "import": "Import to this account",
+          "sync": "Sync now",
+          "syncing": "Syncing…"
+        },
+        "memory": {
+          "error": "Couldn't sync. Retrying soon.",
+          "failedFiles": "Not synced: {files}",
+          "heldLocal": "Kept on this computer. Turn on cloud chat history to sync it.",
+          "heldOtherAccount": "Synced with a different Stella account.",
+          "heldWiped": "Paused after cloud Memory was erased. Choose below.",
+          "lastSynced": "Synced {time}",
+          "merging": "Merging changes from both sides…",
+          "nextTry": "Next try {time}",
+          "off": "Memory is off.",
+          "refused": "Too large to sync, so it stays on this computer only: {files}",
+          "refusedTitle": "Some memory isn't syncing",
+          "signedOut": "Sign in to sync.",
+          "synced": "Synced",
+          "syncing": "Syncing…"
+        },
+        "skillsLabel": "Skills",
+        "summary": {
+          "attention": "Some skills differ from the cloud copies.",
+          "checking": "Checking…",
+          "current": "Up to date · {skillCount} uploaded",
+          "intro": "Uploads this computer's custom skills.",
+          "unavailable": "Unavailable right now."
+        },
+        "title": "Cloud Home"
+      },
+      "deleteAccount": {
+        "action": "Delete",
+        "description": "Permanently delete your account and everything in it.",
+        "label": "Delete account",
+        "working": "Deleting…"
+      },
+      "deleteData": {
+        "action": "Delete",
+        "description": "Erase every conversation, memory, and saved Stella setting.",
+        "label": "Delete data",
+        "working": "Deleting…"
+      },
+      "dialog": {
+        "deleteAccountButton": "Delete account",
+        "deleteAccountDescription": "You'll be signed out on every device and your account will be disabled right away. After 7 days, your account and its cloud data are permanently deleted. Sign in again before then to cancel.",
+        "deleteAccountTitle": "Delete your Stella account?",
+        "deleteDataButton": "Delete data",
+        "deleteDataDescription": "This erases your conversations, memory, settings, and local Stella state. This cannot be undone.",
+        "deleteDataTitle": "Delete your Stella data?",
+        "working": "Deleting…"
+      },
+      "legal": {
+        "privacy": "Privacy Policy",
+        "terms": "Terms of Service"
+      },
+      "signOut": {
+        "description": "Sign out of Stella on this device.",
+        "label": "Sign out",
+        "thisComputer": "Sign out of this computer"
+      },
+      "title": "Account",
+      "toasts": {
+        "accountDeleted": "Your Stella account was deleted.",
+        "dataDeleted": "Your Stella data was deleted.",
+        "deleteAccountFailed": "Could not delete your account. Please try again.",
+        "deleteDataFailed": "Could not delete your data. Please try again.",
+        "deletionScheduled": "Your account is scheduled for deletion. We'll email you when it's done.",
+        "signInBeforeDelete": "Sign in before deleting your account."
+      },
+      "signedInToStellaAs": "Signed in to Stella as {email}"
+    },
+    "agentModelPicker": {
+      "assistantPickerAriaLabel": "Assistant model picker",
+      "byokDescription": "Use your own {provider} API key.",
+      "chatGptManageUsage": "Manage usage",
+      "chatGptPlanInUse": "Using ChatGPT plan",
+      "chatGptRouted": "Routed to {model} (saved model unavailable).",
+      "default": "Default",
+      "errors": {
+        "chatGptMigration": "ChatGPT routing migration failed.",
+        "chatGptNoModels": "No ChatGPT models are currently available.",
+        "chatGptNotConnected": "Sign in with ChatGPT on this computer first.",
+        "chatGptPlanUsageOff": "ChatGPT plan use isn't enabled for this account. Enable it in {place}, or choose another model.",
+        "chatGptVerify": "ChatGPT models could not be verified: {error}",
+        "chatGptVerifying": "Wait for ChatGPT models to finish verifying.",
+        "connectChatGpt": "Failed to connect ChatGPT.",
+        "loadPreferences": "Failed to load model settings.",
+        "refreshTitle": "Couldn't refresh models",
+        "updateChatGptSpeed": "Failed to update ChatGPT speed.",
+        "updateDirectRuntime": "Failed to update direct {runtime} setting.",
+        "updateEngine": "Failed to update the engine.",
+        "updateImage": "Failed to update image setting.",
+        "updateModel": "Failed to update model setting.",
+        "updateReadAloud": "Failed to update read-aloud provider.",
+        "updateReasoning": "Failed to update reasoning effort.",
+        "updateTitle": "Couldn't update model settings",
+        "updateVoice": "Failed to update voice setting."
+      },
+      "imageProviderAriaLabel": "Image provider",
+      "noChatGptModels": "No ChatGPT models are available to this account right now.",
+      "savedModelUnavailable": "The saved model is unavailable. Choose another model.",
+      "stellaDefault": "Stella Default",
+      "surfaceAriaLabel": "Surface",
+      "tabs": {
+        "assistant": "Assistant",
+        "assistantTitle": "Stella's main assistant",
+        "image": "Image",
+        "imageTitle": "Image generation provider",
+        "voice": "Voice",
+        "voiceTitle": "Realtime voice provider"
+      },
+      "unavailableChooseAnother": "Unavailable — choose another model",
+      "verifyingChatGpt": "Verifying ChatGPT models…",
+      "voiceProviderAriaLabel": "Voice provider",
+      "waitingForChatGpt": "Waiting for ChatGPT…"
+    },
+    "audio": {
+      "dictationSounds": {
+        "description": "Play a sound when dictation starts and stops.",
+        "label": "Dictation sounds"
+      },
+      "errors": {
+        "listDevices": "Unable to list audio devices.",
+        "micDenied": "Microphone access was denied. Please allow it in your system settings.",
+        "micDeniedReset": "Microphone access was denied earlier. Reset it and restart Stella, or open System Settings."
+      },
+      "microphone": {
+        "deviceDescription": "Which mic should Stella listen to?",
+        "deviceLabel": "Microphone",
+        "enableDescription": "Required for talking to Stella.",
+        "enableLabel": "Enable microphone",
+        "title": "Microphone"
+      },
+      "microphoneDeviceFallback": "Microphone {index}",
+      "recovery": {
+        "closing": "Restarting…",
+        "manageDescription": "Reset the mic permission if it gets stuck.",
+        "manageLabel": "Manage microphone access",
+        "openSettings": "Open Settings",
+        "recoverDescription": "macOS won’t ask again until you reset it.",
+        "recoverLabel": "Recover microphone access",
+        "reset": "Reset & Restart",
+        "confirmTitle": "Reset microphone access?",
+        "confirmBody": "macOS forgets Stella's microphone permission and Stella restarts, then asks for the microphone again."
+      },
+      "speaker": {
+        "empty": "No speakers found.",
+        "emptyMicOff": "Turn on the microphone to see your speakers.",
+        "outputDescription": "Pick the speaker or headphones to use.",
+        "outputLabel": "Output device",
+        "title": "Speaker"
+      },
+      "speakerDeviceFallback": "Speaker {index}",
+      "superFast": {
+        "description": "Keep the mic warm so dictation starts faster.",
+        "label": "Super Fast dictation"
+      },
+      "systemDefault": "System default",
+      "wakeWord": {
+        "description": "Say “Hey Stella” to start a voice conversation.",
+        "label": "Hey Stella wake word"
+      }
+    },
+    "browserExtension": {
+      "action": "Get extension",
+      "automatic": "Automatic (the browser you used last)",
+      "description": "Let Stella see and act in your browser.",
+      "saveError": "Couldn't save your browser choice. Try again.",
+      "status": {
+        "inUse": "In use",
+        "connected": "Connected",
+        "notConnected": "Not connected",
+        "off": "Off"
+      },
+      "title": "Stella for Chrome",
+      "unknownBrowser": "Browser",
+      "useDescription": "Stella works in this browser. Turn one off to keep Stella out of it.",
+      "useLabel": "Browser to use"
+    },
+    "passkeys": {
+      "add": "Add a passkey",
+      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
+      "loadError": "Couldn't load or change passkeys. Try again.",
+      "remove": "Remove",
+      "title": "Passkeys",
+      "unnamed": "Passkey",
+      "confirmTitle": "Remove this passkey?",
+      "confirmBody": "You won't be able to sign in with it anymore."
+    },
+    "sessions": {
+      "current": "This device",
+      "description": "Every device signed in to your account. Sign out any you don't recognize.",
+      "loadError": "Couldn't load or change sessions. Try again.",
+      "revoke": "Sign out",
+      "revoking": "Signing out…",
+      "title": "Signed-in devices",
+      "confirmTitle": "Sign out {device}?",
+      "confirmBody": "That device will need to sign in again to use your account."
+    },
+    "yourData": {
+      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
+      "exportAction": "Download",
+      "exportDone": "Your data export downloaded.",
+      "exportError": "Couldn't export your data. Try again.",
+      "exportLabel": "Download my data",
+      "exporting": "Preparing…",
+      "logAccessed": "Support access used",
+      "logGranted": "Support access granted",
+      "logRevoked": "Support access ended",
+      "supportActive": "On until",
+      "supportError": "Couldn't change support access. Try again.",
+      "supportGrant": "Grant for 24 hours",
+      "supportLabel": "Support access",
+      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
+      "supportRevoke": "End now",
+      "title": "Your data in Stella Cloud"
+    },
+    "telemetry": {
+      "accountError": "Telemetry is off on this device. Your account couldn’t be updated yet; Stella will keep trying.",
+      "description": "Usage and reliability data. Never your messages or files.",
+      "error": "Couldn’t change telemetry. Try again.",
+      "title": "Share anonymous usage metrics"
+    },
+    "chatStorage": {
+      "description": "Sync chats across devices. Off keeps them on this computer.",
+      "endVoice": "End your voice conversation to change chat storage.",
+      "error": "Couldn’t change chat storage. Try again.",
+      "title": "Save chat history in the cloud"
+    },
+    "compactModelList": {
+      "ariaLabel": "Stella models",
+      "empty": "No Stella models available.",
+      "loadFailed": "Couldn't load Stella models.",
+      "loading": "Loading Stella models…",
+      "recent": "Recent",
+      "restricted": "Your plan uses Stella's pick.",
+      "restrictedPlan": "{plan} plan uses Stella's pick.",
+      "retry": "Retry",
+      "unavailable": "Unavailable",
+      "unavailableTitle": "This model is no longer available — pick another.",
+      "upgrade": "Upgrade"
+    },
+    "companion": {
+      "description": "A small Stella floating over your desktop.",
+      "error": "Couldn't update the desktop companion.",
+      "title": "Desktop companion"
+    },
+    "connectedProviders": {
+      "apiKey": "API key",
+      "empty": "No providers yet. Add one from the model picker above.",
+      "removeKey": "Remove key",
+      "removingKey": "Removing…",
+      "signOut": "Sign out",
+      "signedIn": "Signed in",
+      "signingOut": "Signing out…",
+      "title": "Connected providers"
+    },
+    "developerPreviews": {
+      "description": "Show code changes in chat.",
+      "title": "Developer file previews"
+    },
+    "engineAccounts": {
+      "active": "Active",
+      "addInCloud": "In the cloud",
+      "addOnComputer": "On this computer",
+      "cardIntro": "Use the Claude, ChatGPT or Gemini plan you already pay for.",
+      "chatgptBrowserWaiting": "Finish signing in to ChatGPT in your browser.",
+      "chatgptCloudSignedIn": "Your cloud is signed in to ChatGPT.",
+      "chatgptComputerSignedIn": "This computer is signed in to ChatGPT.",
+      "chatgptTitle": "ChatGPT",
+      "claude": {
+        "addOn": "On {place}",
+        "automatic": "Default",
+        "automaticToast": "Each computer now uses its own Claude Code login.",
+        "chosen": "Chosen",
+        "chosenToast": "{email} is now used on all your computers and in the cloud.",
+        "cliMissing": "Claude Code isn't installed",
+        "cloud": "Cloud",
+        "notSignedIn": "Not signed in",
+        "offline": "Offline",
+        "otherComputer": "Another computer",
+        "signedInOn": "{place} is signed in to Claude.",
+        "signedInOnAs": "{place} is signed in to Claude as {email}.",
+        "thisComputer": "{name} (this computer)",
+        "thisComputerUnnamed": "This computer",
+        "unknown": "Hasn't reported a Claude Code login yet",
+        "ownLogin": "Each computer's own login",
+        "ownLoginHint": "Whatever Claude Code is signed in to on each computer",
+        "ownLoginHere": "This computer's Claude Code login",
+        "everywhere": "On all your computers and in the cloud",
+        "usedOn": "On {places}",
+        "noteEnded": "{place}: the sign-in ended.",
+        "noteEnding": "{place}: the sign-in ends {date}.",
+        "noteMissingChosen": "{place} isn't signed in to {email}.",
+        "noteSignedOut": "{place} isn't signed in.",
+        "cloudStart": "The cloud",
+        "cloudInline": "the cloud",
+        "thisComputerInline": "this computer",
+        "rowNotChosen": "Uses {email}, not {chosen}",
+        "rowEnded": "Sign-in ended",
+        "rowEnding": "Sign-in ends {date}",
+        "automaticHint": "Uses whatever Claude Code is already signed in to on each computer",
+        "chooseNote": "The account you choose is used on all your computers and in the cloud.",
+        "inUseTitle": "In use now",
+        "missingChosen": "{email} isn't signed in here.",
+        "missingChosenFallback": "{email} isn't signed in here, so this uses its own login.",
+        "ownLoginNote": "This computer's own Claude Code login: {email}",
+        "reasonCloudLogin": "The cloud's login",
+        "reasonOtherLogin": "Added in Stella",
+        "reasonOwnLogin": "This computer's own Claude Code login",
+        "reasonSelected": "Chosen in Stella",
+        "noteKeychain": "{place}: the sign-in is still saved, but the Mac's Keychain can't find it.",
+        "rowKeychain": "Not found in Keychain"
+      },
+      "claudeLogin": {
+        "approve": "Approve on Anthropic's page that opened, and it finishes by itself.",
+        "codeLabel": "Paste the code Anthropic shows",
+        "failed": "That didn't sign in.",
+        "opened": "We opened Anthropic's sign-in page.",
+        "reopen": "Open it again",
+        "startAgain": "Start again",
+        "starting": "Opening Anthropic's sign-in page…",
+        "submit": "Submit",
+        "submitting": "Signing in…",
+        "useCode": "Use a code instead",
+        "whereCloud": "Signing in to Claude Code in your cloud.",
+        "whereComputer": "Signing in to Claude Code on this computer.",
+        "whereDevice": "Signing in to Claude Code on {place}."
+      },
+      "claudeSyncNote": "Full Claude Code sessions, including tool outputs, sync to Stella's cloud.",
+      "claudeSyncNoteSelfHosted": "Full Claude Code sessions, including tool outputs, sync to your Stella server.",
+      "claudeTitle": "Claude",
+      "cliMissing": "Install Claude Code on this computer to use Claude here.",
+      "connecting": "Connecting…",
+      "enablePlanUsage": "Enable ChatGPT plan use",
+      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "errorGeneric": "That didn't work. Try again.",
+      "finish": "Connect",
+      "moreLabel": "Options for {name}",
+      "openChatgptAgain": "Open ChatGPT again",
+      "pasteHintChatgpt": "Copy the address of the page ChatGPT opens and paste it here.",
+      "pastePlaceholderUrl": "Paste the address here",
+      "placeComputer": "This computer",
+      "placeInUse": "{place}: in use",
+      "placeSignedIn": "{place}: signed in",
+      "placeSignedOut": "{place}: not signed in",
+      "planUsageOffBody": "Choose “Enable ChatGPT plan use” on the account, or pick another model.",
+      "planUsageOffTitle": "Signed in, but ChatGPT plan use isn't enabled",
+      "remove": "Remove",
+      "removed": "Removed.",
+      "revokeTitleCloud": "Signed out of ChatGPT in the cloud",
+      "revokeTitleComputer": "Signed out on this computer",
+      "revokeUnconfirmed": "ChatGPT didn't confirm the sign-out. You can disconnect Stella in ChatGPT Settings.",
+      "signIn": "Sign in",
+      "signInAgain": "Sign in again",
+      "signInCloud": "Sign in to the cloud",
+      "signInComputer": "Sign in on this computer",
+      "signOut": "Sign out",
+      "signOutCloud": "Sign out of the cloud",
+      "signOutComputer": "Sign out on this computer",
+      "signedOut": "Signed out.",
+      "signedOutLogin": "Signed-out Claude Code login",
+      "statusPlanUsageOff": "ChatGPT plan use isn't enabled",
+      "statusReauth": "Sign in again to keep using it",
+      "useAccount": "Use this account",
+      "inUse": "In use",
+      "use": "Use",
+      "notConnected": "Not connected",
+      "manageUsage": "Manage usage",
+      "detailsLabel": "All accounts and computers",
+      "detailsLabelChatgpt": "All accounts",
+      "accountsLabel": "Accounts",
+      "computersLabel": "Computers",
+      "addAccount": "Add account",
+      "whereBoth": "On this computer and in the cloud",
+      "whereComputer": "On this computer only",
+      "whereCloud": "In the cloud only",
+      "whereNone": "Not signed in",
+      "stellaModels": "Stella's models",
+      "stellaModelsHint": "Part of your Stella plan",
+      "antigravityTitle": "Gemini",
+      "antigravitySignIn": "Sign in with Google",
+      "antigravitySignedIn": "This computer is signed in to Gemini.",
+      "antigravityHint": "Uses your Google plan",
+      "antigravityOpened": "Google's sign-in page opened in your browser. Sign in there, then paste the code it shows you.",
+      "antigravityCode": "Paste the code Google shows",
+      "antigravityPreparing": "Getting Gemini ready…",
+      "confirm": {
+        "signOutComputerTitle": "Sign out of {name} on this computer?",
+        "signOutComputerBody": "Stella on this computer stops using it until you sign in again.",
+        "signOutCloudTitle": "Sign out of {name} in the cloud?",
+        "signOutCloudBody": "Your cloud stops using it until you sign in again.",
+        "removeTitle": "Remove {name}?",
+        "removeBodyBoth": "It's signed out and removed from this computer and the cloud.",
+        "removeBodyComputer": "It's signed out and removed from this computer.",
+        "removeBodyCloud": "It's signed out and removed from the cloud.",
+        "removeClaudeBody": "Stella forgets it on all your computers. Claude Code stays signed in on each computer.",
+        "removeClaudeBodyCloud": "It's signed out of the cloud, and Stella forgets it on all your computers. Claude Code stays signed in on each computer.",
+        "removeSignedOutTitle": "Remove this signed-out Claude Code login?"
+      }
+    },
+    "engineModels": {
+      "ariaLabel": "{engine} models",
+      "empty": "No {engine} models are available.",
+      "loading": "Loading {engine} models…"
+    },
+    "errors": {
+      "loadLockedComputerUse": "Failed to load locked computer use setting.",
+      "loadMemory": "Failed to load memory setting.",
+      "loadPermissions": "Failed to load desktop permission status.",
+      "loadPower": "Failed to load power setting.",
+      "lockedComputerUseUnavailable": "Locked computer use is unavailable in this window.",
+      "memoryUnavailable": "Memory settings are unavailable in this window.",
+      "microphoneDeniedReopen": "Microphone access was denied earlier. Turn it on in System Settings — Stella updates automatically.",
+      "microphoneStillOff": "Microphone access is still off. Turn it on in System Settings — Stella updates automatically.",
+      "powerUnavailable": "Power settings are unavailable in this window.",
+      "resetPermission": "Failed to reset {kind} permission.",
+      "resetPermissionMaybeReopen": "Could not reset {kind} permission. Stella may need to be reopened.",
+      "restart": "Failed to restart Stella.",
+      "saveLockedComputerUse": "Failed to update locked computer use.",
+      "saveMemory": "Failed to update memory setting.",
+      "savePermission": "Failed to update {kind} permission.",
+      "savePower": "Failed to update power setting.",
+      "saveMessageSound": "Failed to update the message sound setting."
+    },
+    "executionDevices": {
+      "empty": "No computer is signed in to this account yet.",
+      "errors": {
+        "load": "Unable to read the computers on this account.",
+        "update": "That change didn't go through. Try again."
+      },
+      "offline": "Offline",
+      "online": "Online",
+      "state": {
+        "asking": "Waiting for an answer there",
+        "declined": "Declined there",
+        "enabled": "Accepting work",
+        "notEnabled": "Not enabled"
+      },
+      "thisComputer": "This computer",
+      "title": "Your computers",
+      "unnamed": "Computer"
+    },
+    "language": {
+      "description": "For the app and Stella’s replies.",
+      "title": "Language"
+    },
+    "lockedComputerUse": {
+      "description": "Keep computer-use tasks running after this Mac locks.",
+      "title": "Locked computer use",
+      "unsupported": "Locked computer use is only available on macOS."
+    },
+    "memory": {
+      "description": "Use saved memories in replies. Turning off doesn’t delete them.",
+      "title": "Memory"
+    },
+    "modelPicker": {
+      "accountKey": "Account",
+      "accountKeyTitle": "Connected on your Stella account. This computer uses that key.",
+      "actions": {
+        "addKey": "Add key",
+        "cancel": "Cancel",
+        "custom": "Custom",
+        "signIn": "Sign in"
+      },
+      "apiKeyAriaLabel": "{provider} API key",
+      "apiKeyPlaceholder": "API key",
+      "authHint": {
+        "apiKey": "Your API key stays on this device.",
+        "both": "Sign in or paste an API key. Credentials stay on this device.",
+        "oauth": "Credentials stay on this device.",
+        "apiKeyAccount": "Saved to your Stella account, so it also works on your phone and in the cloud.",
+        "bothAccount": "Sign in, or paste an API key to save it to your Stella account."
+      },
+      "cancelSignIn": "Cancel sign-in",
+      "closeSearch": "Close search",
+      "customModel": {
+        "hint": "Not listed? Type any {provider} model id to use it.",
+        "modelIdAriaLabel": "{provider} model id"
+      },
+      "empty": {
+        "noMatch": "No models match.",
+        "none": "No models available yet."
+      },
+      "errors": {
+        "oauthLogin": "OAuth login failed.",
+        "saveApiKey": "Failed to save API key.",
+        "accountKeyRejected": "{provider} didn't accept that key. Check it and try again.",
+        "accountSaveFailed": "Saved on this computer, but not to your Stella account. Try again to use it on your phone and in the cloud."
+      },
+      "favorite": {
+        "add": "Add favorite",
+        "addTitle": "Favorite — pin to top",
+        "remove": "Remove favorite"
+      },
+      "loadFailed": "Couldn't load models",
+      "local": {
+        "hint": "Any local OpenAI-compatible server, like Ollama.",
+        "modelNameAriaLabel": "Local model name",
+        "none": "No model server is running on this computer. Open Ollama or LM Studio with a model downloaded, or add your server under Custom.",
+        "serverUrlAriaLabel": "Local server URL"
+      },
+      "openRouter": {
+        "hintAfter": "id. Type one to use it directly.",
+        "hintBefore": "OpenRouter accepts any",
+        "modelIdAriaLabel": "OpenRouter model id"
+      },
+      "reasoning": {
+        "high": "High",
+        "label": "Reasoning effort",
+        "low": "Low",
+        "max": "Max",
+        "medium": "Medium",
+        "xhigh": "XHigh"
+      },
+      "refresh": "Refresh model catalog",
+      "restrictedPlan": "Not available on the {plan} plan",
+      "retry": "Retry",
+      "saving": "Saving…",
+      "searchAriaLabel": "Search models",
+      "searchPlaceholder": "Search models…",
+      "selected": "Selected",
+      "signInWith": "Sign in with {provider}",
+      "signOut": {
+        "ariaLabel": "Sign out of {provider}",
+        "dialogTitle": "Sign out of {provider}?",
+        "dialogBody": "Its models stop working here until you connect it again.",
+        "confirm": "Sign out"
+      },
+      "use": "Use",
+      "starterNote": "Starter",
+      "plansLead": "Use your Claude, ChatGPT, or Gemini plan for $0 extra"
+    },
+    "motion": {
+      "reduceMotion": {
+        "description": "Minimize interface animations.",
+        "label": "Reduce motion",
+        "off": "Off",
+        "on": "On",
+        "system": "System"
+      },
+      "title": "Motion"
+    },
+    "nativeFontSmoothing": {
+      "description": "Grayscale anti-aliasing, like native macOS apps.",
+      "title": "Native font smoothing"
+    },
+    "messageSound": {
+      "description": "Play a sound when Stella sends you a message while you're not looking at the chat.",
+      "preview": "Play sample",
+      "sound": "Sound",
+      "sounds": {
+        "bloop": "Bloop",
+        "bubble": "Bubble",
+        "chime": "Chime",
+        "marimba": "Marimba",
+        "pop": "Pop",
+        "twinkle": "Twinkle"
+      },
+      "title": "Message sound"
+    },
+    "askNotifications": {
+      "title": "Notify me when Stella needs me"
+    },
+    "onboardingReplay": {
+      "action": "Replay",
+      "description": "Run onboarding again. Your data stays.",
+      "title": "Onboarding"
+    },
+    "permissions": {
+      "accessibility": {
+        "description": "Read selected text and open with ⌘+right-click.",
+        "label": "Accessibility"
+      },
+      "enable": "Enable",
+      "granted": "Granted",
+      "microphone": {
+        "description": "For voice and dictation.",
+        "label": "Microphone"
+      },
+      "opening": "Opening…",
+      "reset": "Reset",
+      "resetting": "Resetting…",
+      "restart": {
+        "action": "Restart",
+        "closing": "Restarting…",
+        "description": "Restart Stella to finish turning on screen capture.",
+        "label": "Restart Stella"
+      },
+      "screen": {
+        "description": "Let Stella see what’s on your screen.",
+        "label": "Screen Capture"
+      },
+      "title": "Permissions",
+      "resetConfirm": {
+        "accessibilityTitle": "Reset Accessibility for Stella?",
+        "accessibilityBody": "macOS forgets the permission and Stella restarts. Turn Accessibility back on after.",
+        "screenTitle": "Reset Screen Capture for Stella?",
+        "screenBody": "macOS forgets the permission and asks again the next time Stella needs to see your screen.",
+        "microphoneTitle": "Reset Microphone for Stella?",
+        "microphoneBody": "macOS forgets the permission and asks again the next time Stella uses the microphone.",
+        "resetAndRestart": "Reset and restart"
+      }
+    },
+    "power": {
+      "description": "Stop your computer from sleeping while Stella is open.",
+      "title": "Keep computer awake"
+    },
+    "providerConnected": {
+      "apply": "Apply",
+      "applying": "Applying…",
+      "assistant": {
+        "description": "Route Stella’s chat assistant through {provider}.",
+        "label": "Assistant"
+      },
+      "description": "Choose what {provider} should power.",
+      "errors": {
+        "apply": "Failed to apply provider settings."
+      },
+      "image": {
+        "description": "Generate images through your {provider} account.",
+        "label": "Image"
+      },
+      "skip": "Skip",
+      "title": "Use {provider} for Stella?",
+      "voice": {
+        "description": "Use {provider} for realtime voice conversations.",
+        "label": "Voice"
+      }
+    },
+    "providerPicker": {
+      "connect": "Connect",
+      "connected": "Connected",
+      "opening": "Opening…"
+    },
+    "reasoningEffort": {
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
+      "xhigh": "XHigh"
+    },
+    "resetCustomizations": {
+      "action": "Restore defaults",
+      "description": "Restore default skills and personality. Old files go to ~/.stella/.trash.",
+      "done": "Defaults restored. Your previous customizations were moved to ~/.stella/.trash.",
+      "error": "Could not restore defaults.",
+      "none": "You're already using Stella's defaults.",
+      "title": "Use Stella's defaults",
+      "confirmTitle": "Restore Stella's defaults?"
+    },
+    "search": {
+      "clear": "Clear search",
+      "descriptions": {
+        "account": "Sign out, delete your data, or permanently delete your account.",
+        "legal": "Terms of Service and Privacy Policy.",
+        "microphone": "Pick your input device, enable wake word, and control dictation sounds.",
+        "permissions": "Grant accessibility, screen capture, and microphone access on macOS.",
+        "shortcuts": "Change dictation and voice shortcuts.",
+        "speaker": "Pick the speaker or headphones Stella's voice plays through.",
+        "wakeWord": "Listen for “Hey Stella” and start a voice conversation."
+      },
+      "noResultsBody": "Try a shorter or different word.",
+      "noResultsTitle": "No settings match “{query}”",
+      "placeholder": "Search settings",
+      "resultsAriaOne": "{count} result",
+      "resultsAriaOther": "{count} results",
+      "resultsOne": "{count} result for",
+      "resultsOther": "{count} results for"
+    },
+    "shortcuts": {
+      "actions": {
+        "dictation": "Dictation",
+        "voice": "Voice conversations"
+      },
+      "capturing": "Press keys…",
+      "change": "Change",
+      "clear": "Clear",
+      "dictation": {
+        "description": "Press to start dictating, press again to finish."
+      },
+      "errors": {
+        "load": "Failed to load shortcuts.",
+        "unavailable": "Shortcuts are unavailable in this window.",
+        "unavailableShortcut": "That shortcut is unavailable.",
+        "update": "Failed to update shortcut."
+      },
+      "off": "Off",
+      "targets": {
+        "dictation": "dictation",
+        "voice": "a voice conversation"
+      },
+      "title": "Shortcuts",
+      "toasts": {
+        "clearedDescription": "{action} is disabled until you set a new shortcut.",
+        "clearedTitle": "{action} shortcut cleared",
+        "failedTitle": "Shortcut update failed",
+        "unavailableTitle": "Shortcut unavailable",
+        "updatedDescription": "Press {keys} to start {target}.",
+        "updatedTitle": "{action} shortcut updated"
+      },
+      "voiceAgent": {
+        "description": "Starts or stops a live voice conversation with Stella."
+      }
+    },
+    "systemPrompt": {
+      "activeLabel": "Active prompt",
+      "agentLabel": "Prompt for",
+      "agentSublabel": "Choose which prompt to change.",
+      "agents": {
+        "assistant": "Assistant",
+        "worker": "Worker"
+      },
+      "cancel": "Cancel",
+      "defaultOption": "Stella's default",
+      "delete": "Delete",
+      "deleted": "Prompt deleted.",
+      "description": "Use your own prompt instead of Stella’s default.",
+      "duplicate": "Duplicate",
+      "edit": "Edit",
+      "error": "Something went wrong.",
+      "nameLabel": "Name",
+      "newFromDefault": "New from default",
+      "newName": "My prompt",
+      "save": "Save",
+      "saved": "Prompt saved.",
+      "title": "System prompt",
+      "usingCustom": "Using your saved prompt.",
+      "usingDefault": "Using Stella's default prompt.",
+      "confirmDeleteTitle": "Delete this prompt?"
+    },
+    "tabs": {
+      "account": "Account",
+      "audio": "Audio",
+      "general": "General",
+      "shortcuts": "Shortcuts",
+      "privacy": "Privacy",
+      "ai": "AI plans"
+    },
+    "title": "Settings",
+    "voiceAgent": {
+      "description": "Show voice and call controls. Dictation works either way.",
+      "error": "Couldn't update the voice setting.",
+      "title": "Voice conversations"
+    },
+    "voiceCatalog": {
+      "label": "Voice",
+      "menuAriaLabel": "{source} voice",
+      "nextVoice": "Next voice",
+      "previousVoice": "Previous voice",
+      "readAloud": {
+        "ariaLabel": "Read aloud voice provider",
+        "description": "Speaks replies out loud using this provider's voice.",
+        "label": "Read aloud",
+        "openaiTitle": "Read replies aloud with OpenAI TTS",
+        "stellaTitle": "Read replies aloud with Speechify"
+      },
+      "source": {
+        "gptlive": "Stella voices",
+        "openai": "OpenAI voices",
+        "stella": "Speechify voices",
+        "xai": "Grok voices"
+      }
+    },
+    "groups": {
+      "app": "App",
+      "personal": "Personal"
+    },
+    "nav": {
+      "more": "More"
+    },
+    "secureValues": {
+      "title": "Saved private values",
+      "description": "Values you chose to remember from private requests, kept in your devices’ secure storage until you delete them. Stella uses them without ever reading them.",
+      "empty": "No private values are saved on this computer.",
+      "saved": "Saved {saved}",
+      "delete": "Delete",
+      "deleteAll": "Delete all",
+      "errors": {
+        "load": "Couldn’t load stored values.",
+        "delete": "Couldn’t delete that value. Try again.",
+        "rename": "Couldn’t rename that value. Try again.",
+        "devices": "That didn't go through. Try again."
+      },
+      "lastUsed": "Last used {used}",
+      "neverUsed": "Not used yet",
+      "rename": "Rename",
+      "renameSave": "Save",
+      "renameCancel": "Cancel",
+      "renameLabel": "Name",
+      "sync": "Sync to your other devices",
+      "syncHint": "End-to-end encrypted: only your own computers and phone can open them, not Stella’s servers. Off keeps them on this computer only.",
+      "devices": "Devices",
+      "thisComputer": "This computer",
+      "quiet": "Not seen lately",
+      "removeDevice": "Remove",
+      "problem": "Can't check your devices",
+      "startOver": "Start over",
+      "removedHere": "Removed from your devices",
+      "declined": "Not allowed",
+      "askAgain": "Ask again",
+      "onOtherDevices": "Your saved logins are on {names}",
+      "useHereHint": "Using them here gives this computer all of them.",
+      "useHere": "Use them here",
+      "notSyncingWith": "Not syncing with {names}",
+      "syncHere": "Sync here",
+      "asked": "Asked at {time}. Allow it on {names}.",
+      "askFailed": "Couldn't ask. Stella keeps trying.",
+      "askedNow": "Asked",
+      "waitingFor": "Waiting for {name}…",
+      "cloudUses": "Used by cloud tasks",
+      "refused": "Not given",
+      "added": "Added {added}",
+      "confirmDeleteTitle": "Delete {label}?",
+      "confirmDeleteAllTitle": "Delete all saved values?",
+      "confirmDeleteBody": "Stella can't use it again until you add it back.",
+      "confirmRemoveDeviceTitle": "Remove {name}?",
+      "confirmRemoveDeviceBody": "It stops getting your saved values."
+    },
+    "googleComposio": {
+      "title": "Use Composio for Google",
+      "description": "Google connects through Stella. Turn this on to connect new Google accounts through Composio instead. Accounts you already connected keep working.",
+      "loadError": "Couldn't load this setting.",
+      "saveError": "Couldn't save. Try again.",
+      "retry": "Try again"
+    },
+    "anonymousCounts": {
+      "title": "Send anonymous usage counts",
+      "description": "Counts installs and daily use with a random ID. Never your messages or files.",
+      "error": "Couldn’t change this setting. Try again."
+    },
+    "thisComputerWork": {
+      "description": "Let Stella on your phone or other computers start tasks on this computer.",
+      "title": "Work from your other devices"
+    },
+    "modelPlace": {
+      "signInThere": "Sign in on that computer, in {settings}.",
+      "computersOnly": "Runs only on your computers, not in the cloud.",
+      "signedInElsewhere": "Signed in on {places}. Move Stella there to use it, or sign in on this computer.",
+      "onlyHere": "{place} can't use this. It's set up only on this computer.",
+      "currentElsewhere": "{place} can't use the model picked here, so it answers with its own.",
+      "usedThere": "Used when Stella runs there"
+    },
+    "emotes": {
+      "description": "Stella uses animated emotes instead of emoji, in her messages and reactions. Emotes from 7TV and BetterTTV.",
+      "error": "Couldn't update the emotes setting.",
+      "title": "Emotes"
+    }
+  },
+  "shell": {
+    "agentProgress": {
+      "recentProgress": "Recent progress",
+      "recentTaskUpdates": "Recent task updates"
+    },
+    "appSource": {
+      "failed": "Couldn't apply the change",
+      "failure": {
+        "details": "Details",
+        "nothing": "There's nothing new to apply.",
+        "unavailable": "Changes to Stella can't be applied here.",
+        "notReady": "Stella isn't ready for this yet. Try again in a moment.",
+        "inProgress": "A task is still working on this change. Try again when it's done.",
+        "gone": "That change isn't available anymore.",
+        "wouldNotStart": "Stella wouldn't start with this change, so it wasn't applied.",
+        "takenBack": "This change stopped Stella from showing, so it was taken back.",
+        "takeBackIncomplete": "This change stopped Stella from showing, and taking it back didn't finish. Quit and reopen Stella to recover.",
+        "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it."
+      },
+      "files": {
+        "one": "{count} file",
+        "other": "{count} files"
+      },
+      "outdated": "Made on an older version",
+      "restarts": "Restarts Stella",
+      "title": "Changes to Stella",
+      "undo": "Undo",
+      "undoneAgo": "Undone {ago}",
+      "undoneJustNow": "Undone just now",
+      "update": "Update",
+      "updateAvailable": "Update available",
+      "updateOptions": "Update options",
+      "updatedAgo": "Updated {ago}",
+      "updatedJustNow": "Updated just now",
+      "updates": {
+        "add": "Add",
+        "adding": "Adding…",
+        "fromDevice": "A change you made on {device}",
+        "fromOtherComputer": "A change you made on your other computer",
+        "fromOtherComputers": "Changes from your other computer",
+        "history": "History",
+        "justNow": "Just now",
+        "newVersion": "New version of Stella",
+        "newVersionDetail": "Improvements and fixes from the Stella team",
+        "readyChange": "A change ready to add",
+        "removed": "Removed: {change}",
+        "skip": "Skip",
+        "skipped": "Skipped",
+        "undoing": "Undoing…",
+        "upToDate": "Nothing waiting",
+        "waiting": "Waiting",
+        "upToDateTitle": "You're up to date",
+        "upToDateBody": "New versions of Stella show up here.",
+        "notSharedConflict": "Changes made here haven't reached your other computers yet: they clash with a change made on another one. They go out once Stella has merged the two.",
+        "notSharedBuild": "Changes made here haven't reached your other computers yet: together with a change made on another one, Stella wouldn't build. They go out once Stella has merged the two.",
+        "developerCheckout": "Stella runs from a developer checkout here: updates don't change it, and nothing is shared with your other computers."
+      },
+      "updating": "Updating…",
+      "afterRecording": "After your recording",
+      "afterReply": "After Stella's reply",
+      "conflicts": {
+        "title": "This update overlaps your changes",
+        "unsure": "A task merges them when you update",
+        "allowance": "Merging them uses some of your free allowance"
+      },
+      "autoUpdate": {
+        "label": "Automatic updates",
+        "detail": "Stella installs new versions by itself on all your computers. Ones that restart Stella wait until you switch to another app."
+      }
+    },
+    "audioPlayer": {
+      "exitFullScreen": "Exit full screen",
+      "fullScreen": "Full screen",
+      "mute": "Mute",
+      "pause": "Pause",
+      "play": "Play",
+      "seek": "Seek",
+      "unmute": "Unmute",
+      "video": "Video",
+      "volume": "Volume"
+    },
+    "browser": {
+      "connected": "Browser connected",
+      "connecting": "Waiting for extension…",
+      "dismiss": "Dismiss",
+      "emptyBody": "Sign in to a site here once and Stella keeps you signed in, for you and your tasks.",
+      "emptyBodyConnected": "Sign in here once and Stella remembers it. For your other logins, tasks run in your own browser.",
+      "emptyTitle": "Stella Browser",
+      "newTab": "Open a new tab",
+      "openErrorTitle": "Couldn't open the browser",
+      "pageErrorTitle": "Couldn't load this page",
+      "reconnectExtension": "Reconnect extension",
+      "serviceMissing": "Browser service is missing. Reinstall Stella to use this browser.",
+      "signInHint": "Sign in to sites here once. Stella remembers it.",
+      "useMyLogins": "Use my browser's logins",
+      "taskUsingTab": "A task is using this tab"
+    },
+    "capture": {
+      "failedDescription": "Something went wrong taking the screenshot. Try again.",
+      "failedTitle": "Couldn’t capture that"
+    },
+    "connectors": {
+      "desktopRequired": "Connectors are available in the Stella desktop app.",
+      "empty": "No connectors available yet.",
+      "loading": "Loading connectors…",
+      "noMatches": "No connectors match that search.",
+      "searchLabel": "Search connectors",
+      "searchPlaceholder": "Search",
+      "title": "Connectors",
+      "noMatchesTitle": "No matches",
+      "noMatchesBody": "Try a different name.",
+      "addAccount": "Add another account",
+      "setPrimary": "Set as primary",
+      "primary": "Primary",
+      "removeAccountBody": "Stella stops using this account for {connector}.",
+      "removeAccountTitle": "Remove {account}?",
+      "removeAccount": "Remove"
+    },
+    "display": {
+      "agentThread": {
+        "badge": "Read-only task",
+        "claudeAriaLabel": "Claude subagent read-only conversation",
+        "claudeBadge": "Read-only Claude subagent",
+        "empty": "No messages in this thread yet.",
+        "loadFailed": "Couldn’t load this thread.",
+        "newMessages": {
+          "one": "{count} new message.",
+          "other": "{count} new messages."
+        },
+        "newMessagesButton": {
+          "one": "{count} new message",
+          "other": "{count} new messages"
+        },
+        "newMessagesWithPreview": "{countPhrase} Latest {role}: {preview}",
+        "reasoningGroup": {
+          "one": "Reasoning",
+          "other": "{count} reasoning steps"
+        },
+        "retrying": "Retrying…",
+        "role": {
+          "assistant": "Task",
+          "checkpoint": "Thread checkpoint",
+          "lifecycle": "Activity",
+          "reasoning": "Reasoning",
+          "tool": "Tool",
+          "user": "Instruction"
+        },
+        "showNewMessagesAria": "Show {countPhrase}",
+        "showingNewest": "Showing the newest message.",
+        "status": {
+          "canceled": "Stopped",
+          "completed": "Completed",
+          "error": "Failed",
+          "running": "Working"
+        },
+        "toolGroup": {
+          "one": "{count} tool call",
+          "other": "{count} tool calls"
+        },
+        "toolInput": "Input",
+        "toolOutput": "Output",
+        "toolRunning": "Waiting for this tool to finish…",
+        "unavailable": "This task’s history is unavailable."
+      },
+      "canvas": {
+        "loadFailed": "Couldn't load this canvas.",
+        "loading": "Loading"
+      },
+      "canvasShare": {
+        "copyLink": "Copy link",
+        "empty": "No public canvases yet. Make a canvas public to share its link.",
+        "expires": "Expires {date}",
+        "links": "Links",
+        "live": "Canvas is live",
+        "loadFailed": "Couldn't load your shares.",
+        "makePrivate": "Make private",
+        "makePublic": "Make public",
+        "noLink": "This canvas has no link yet. Make it public to get one anyone can open.",
+        "openInBrowser": "Open in browser",
+        "privateHint": "Only you can open this link.",
+        "privateLink": "Private link",
+        "public": "Public",
+        "publicHint": "Anyone with the link can view.",
+        "publicLink": "Public canvas link",
+        "publishFailed": "Couldn't publish this canvas. Please try again.",
+        "publishing": "Publishing canvas…",
+        "revokeConfirmBody": "The link stops working for everyone who has it.",
+        "revokeConfirmTitle": "Revoke this share?",
+        "revoke": "Revoke share",
+        "share": "Share",
+        "shared": "Shared {date}",
+        "sharedLinks": "Shared links",
+        "sharedWithExpiry": "Shared {shared} · expires {expires}",
+        "toasts": {
+          "copyFailed": "Couldn't copy the link",
+          "linkCopied": "Share link copied",
+          "madePrivate": "Link is private now",
+          "madePublic": "Link is public now",
+          "openFailed": "Couldn't open the link",
+          "revokeFailed": "Couldn't revoke this share",
+          "revoked": "Share revoked",
+          "visibilityFailed": "Couldn't change who can open this link"
+        },
+        "untitled": "Untitled canvas"
+      },
+      "diff": {
+        "changes": "Changes",
+        "codeChanges": "Code changes",
+        "desktopRequired": "Code preview requires the Stella desktop app.",
+        "empty": "No file changes yet. When a task edits code, the changes appear here.",
+        "noChanges": "No changes found.",
+        "emptyTitle": "No changes yet",
+        "emptyBody": "When a task edits code, the changes show up here.",
+        "noChangesTitle": "No changes"
+      },
+      "filePreview": {
+        "copy": "Copy",
+        "loading": "Loading...",
+        "save": "Save"
+      },
+      "homeLauncher": {
+        "files": {
+          "description": "Pages, images, video, and documents",
+          "label": "Files"
+        },
+        "trash": {
+          "description": "Things you've recently deleted",
+          "label": "Trash"
+        }
+      },
+      "markdown": {
+        "desktopRequired": "Markdown preview requires the Stella desktop app.",
+        "eyebrow": "Markdown",
+        "textEyebrow": "Text",
+        "noContent": "No content found."
+      },
+      "media": {
+        "copied": "Copied",
+        "copy": "Copy",
+        "copyFailed": "Could not copy",
+        "copyManually": "Couldn't copy. Select this and copy it.",
+        "delete": "Delete",
+        "deleteConfirm": "Click again to delete",
+        "expand": "Expand",
+        "expandPanel": "Expand panel",
+        "itemActions": "Item actions",
+        "missing": "File no longer available.",
+        "save": "Save",
+        "saveFailed": "Could not save",
+        "saved": "Saved",
+        "share": "Share",
+        "shareTitle": "Copy a public link anyone can open",
+        "shareFailed": "Could not share",
+        "linkCopied": "Public link copied",
+        "zoom": "Zoom image",
+        "imageUnavailable": "Image unavailable",
+        "videoUnavailable": "Video unavailable",
+        "audioUnavailable": "Audio unavailable"
+      },
+      "office": {
+        "frameTitle": "{kind} preview: {title}",
+        "kind": {
+          "document": "Document",
+          "presentation": "Presentation",
+          "spreadsheet": "Spreadsheet"
+        },
+        "livePreview": "Live preview",
+        "loadFailed": "Couldn't load this preview",
+        "preparing": "Preparing preview...",
+        "sessionError": "The preview session reported an error.",
+        "sheetCount": {
+          "one": "{count} sheet",
+          "other": "{count} sheets"
+        },
+        "slideCount": {
+          "one": "{count} slide",
+          "other": "{count} slides"
+        },
+        "zoomAriaLabel": "Preview zoom"
+      },
+      "preview": {
+        "limited": "Preview limited. Save or open the original file to view all content.",
+        "unavailable": "Unable to prepare this preview.",
+        "failedTitle": "Can't show a preview",
+        "failedBody": "Try again, or save the file to open it elsewhere.",
+        "unavailableTitle": "File unavailable",
+        "emptyTitle": "This file is empty"
+      },
+      "spreadsheet": {
+        "column": "Column {index}",
+        "desktopRequired": "Spreadsheet preview requires the Stella desktop app.",
+        "eyebrow": "Spreadsheet",
+        "noRows": "No rows found."
+      },
+      "trash": {
+        "autoDeletesIn": "Auto-deletes in {time}",
+        "deleteNow": "Delete now",
+        "deleting": "Deleting…",
+        "empty": "Nothing here right now.",
+        "confirmBody": "It's deleted for good and can't be brought back.",
+        "deleteConfirmTitle": "Delete “{name}” now?",
+        "emptyConfirmTitle": "Empty trash?",
+        "emptyTrash": "Empty trash",
+        "emptying": "Emptying…",
+        "itemsAutoDeleted": {
+          "one": "{count} item — auto-deleted in 24 hours.",
+          "other": "{count} items — auto-deleted in 24 hours."
+        },
+        "pendingPurge": "Pending purge",
+        "refresh": "Refresh",
+        "title": "Trash",
+        "trashedAgo": "Trashed {time} ago",
+        "emptyTitle": "Trash is empty",
+        "emptyBody": "Deleted things wait here for 24 hours."
+      },
+      "url": {
+        "eyebrow": "Live preview",
+        "openInBrowser": "Open in browser",
+        "reload": "Reload"
+      },
+      "folder": {
+        "back": "Back",
+        "onDevice": "On {device}",
+        "failedTitle": "Couldn't open this folder",
+        "failedBody": "This folder couldn't be listed.",
+        "emptyTitle": "This folder is empty",
+        "truncated": "Only the first {count} are shown."
+      },
+      "viewerStrip": {
+        "fromStella": "From Stella",
+        "fromYou": "From you",
+        "position": "{index} of {count} in this set",
+        "previousSet": "Previous set",
+        "nextSet": "Next set"
+      },
+      "viewHistory": {
+        "title": "Version history",
+        "stella": "Stella",
+        "task": "A task",
+        "you": "You",
+        "current": "Current",
+        "restoredFrom": "Restored the {time} version",
+        "undo": "Undo last change",
+        "back": "Back to current",
+        "restore": "Restore",
+        "ask": "Ask Stella to bring it back",
+        "askMessage": "Bring back the version of the \"{title}\" view from {time}, adapted to work with the data it has saved now.",
+        "restored": "Restored the {time} version",
+        "restoredHere": "Restored the {time} version on this device only",
+        "restoreFailed": "Couldn't restore this version"
+      },
+      "viewShare": {
+        "notSynced": "This view hasn't reached your account yet. Try again in a moment.",
+        "noLink": "Share a link that runs this view in any browser. What visitors save stays in their own browser.",
+        "makePrivateLink": "Private link",
+        "madeWithStella": "Made with Stella",
+        "makeYourOwn": "Make your own",
+        "makeYourOwnAsk": "Make me my own copy of “{title}”: {url}",
+        "live": "View is live",
+        "publicLink": "Public view link"
+      },
+      "driveTrash": {
+        "deleteForever": "Delete forever",
+        "deleteForeverFor": "Delete {name} forever",
+        "deleteConfirmTitle": "Delete “{name}” forever?",
+        "deleteConfirmBody": "It's removed from Stella Drive for good and can't be restored.",
+        "empty": "Empty",
+        "emptying": "Emptying…",
+        "emptyConfirmTitle": "Empty Recently deleted?",
+        "emptyConfirmBody": "Everything here is removed from Stella Drive for good and can't be restored.",
+        "emptyConfirm": "Empty permanently"
+      },
+      "viewer": {
+        "delete": "Delete",
+        "deleteConfirmTitle": "Delete “{name}”?",
+        "deleteConfirmBodyDrive": "It goes to Recently deleted in Stella Drive, where you can restore it for {days} days."
+      }
+    },
+    "models": {
+      "title": "Models",
+      "showInComposer": "Show in composer"
+    },
+    "sidebar": {
+      "account": {
+        "signOutDescription": "Are you sure?",
+        "signOutTitle": "Sign out of Stella?"
+      },
+      "feedback": {
+        "contactLabel": "Your email (optional)",
+        "contactPlaceholder": "you@example.com",
+        "description": "Goes to the Stella team with your account email, so we can reply.",
+        "descriptionSignedOut": "Goes to the Stella team. Add your email if you'd like a reply.",
+        "fieldLabel": "Feedback",
+        "placeholder": "Tell us what's working, what isn't, or what you'd love to see…",
+        "send": "Send",
+        "sending": "Sending…",
+        "sentWith": "Sent with: {details}",
+        "title": "Send feedback",
+        "toasts": {
+          "failedTitle": "Couldn't send feedback",
+          "sentDescription": "Thanks — every note helps us shape Stella.",
+          "sentTitle": "Feedback sent"
+        }
+      },
+      "nav": {
+        "apps": "Apps",
+        "unreadAriaLabel": "{label}, {count} unread",
+        "unreadTitle": "{label} ({count} unread)"
+      },
+      "taskSource": "Task"
+    },
+    "topbar": {
+      "conversation": {
+        "closeConversation": "Close {title}",
+        "delete": "Delete {title}",
+        "deleteConfirm": "Click again to confirm",
+        "deleteConfirmFor": "Click again to delete {title}",
+        "deleteFailed": "Couldn’t delete this conversation",
+        "deleteFailedFor": "Couldn’t delete {title}",
+        "history": "Conversation history",
+        "historyEmpty": "No conversations yet",
+        "historyRetry": "Couldn’t load conversations. Try again",
+        "newChat": "New chat",
+        "newChatConfirm": "Click again to confirm",
+        "openConversation": "Open {title}",
+        "openConversations": "Open conversations",
+        "unread": "Unread messages"
+      }
+    },
+    "windowControls": {
+      "maximize": "Maximize",
+      "minimize": "Minimize",
+      "restore": "Restore"
+    },
+    "workspace": {
+      "activity": "Activity",
+      "moreFiles": {
+        "one": "{count} more file",
+        "other": "{count} more files"
+      },
+      "viewFiles": {
+        "one": "View {count} file",
+        "other": "View {count} files"
+      }
+    },
+    "notifications": {
+      "title": "Notifications",
+      "bellNew": "Notifications, {count} new",
+      "empty": "No notifications yet",
+      "earlier": "Earlier",
+      "unread": "Unread",
+      "later": "Keep for later",
+      "justNow": "Just now",
+      "undone": "Undone",
+      "updatedFrom": "Updated from {device}",
+      "updatedHere": "Added once it was ready",
+      "fallbackModel": {
+        "title": "Switched to a fallback model",
+        "description": "The model you chose wasn’t available, so Stella used another one."
+      },
+      "cutOff": {
+        "title": "Stella’s answer was cut off at the model’s output limit",
+        "continue": "Continue"
+      },
+      "loadFailed": {
+        "activity": "Couldn’t load activity",
+        "chatActivity": "Couldn’t load chat activity",
+        "files": "Couldn’t load file history",
+        "retrying": "Stella will try again in a moment.",
+        "stopped": "Stopped trying. Reopen this chat to try again."
+      },
+      "modelNotOnPlan": "Model not available on your plan",
+      "stellaUpdated": "Stella updated"
+    },
+    "whatsNew": {
+      "title": "What’s new",
+      "releases": "Releases",
+      "moreInRelease": "More in this release",
+      "product": {
+        "mobile": "Phone",
+        "launcher": "Installer",
+        "backend": "Cloud"
+      }
+    }
+  },
+  "sidebar": {
+    "account": "Account",
+    "feedback": "Send feedback",
+    "newChat": "New chat",
+    "signIn": "Sign in",
+    "upgrade": "Upgrade"
+  },
+  "ui": {
+    "imageLightbox": {
+      "close": "Close preview",
+      "title": "Image preview"
+    }
+  },
+  "reminders": {
+    "title": "Reminder",
+    "done": "Done",
+    "doneState": "Done",
+    "snooze": "Snooze",
+    "snoozeFor": "Snooze 10 minutes",
+    "snooze10": "10 minutes",
+    "snooze60": "1 hour",
+    "snoozeTomorrow": "Tomorrow morning",
+    "snoozedUntil": "Snoozed until {time}",
+    "snoozed": "Snoozed",
+    "due": "Due {time}",
+    "failed": "Couldn't update the reminder. Try again."
+  },
+  "userAsk": {
+    "blocking": "Waiting on you",
+    "deadline": {
+      "closes": "Closes in {time}",
+      "closing": "Closing now",
+      "remaining": "{time} left"
+    },
+    "errors": {
+      "answer": "That didn't go through. Try again.",
+      "decline": "Couldn’t decline that. Try again."
+    },
+    "eyebrow": {
+      "secureInput": "Stella needs a value from you"
+    },
+    "question": {
+      "confirm": "Use this answer",
+      "default": "Default",
+      "next": "Next question",
+      "previous": "Previous question",
+      "progress": "{current} of {total}",
+      "sending": "Sending…",
+      "skip": "Skip",
+      "skipped": "Skipped",
+      "somethingElse": "Something else",
+      "submit": "Submit"
+    },
+    "secureInput": {
+      "choosePlaceholder": "Choose",
+      "optional": "optional",
+      "privateBadge": "Private — Stella never sees it",
+      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
+      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
+      "required": "Fill in {label} first.",
+      "sharedBadge": "Shared with Stella",
+      "sharedNote": "Shared values are sent to Stella as plain text.",
+      "submit": "Send securely",
+      "submitting": "Sending…",
+      "decline": "Decline",
+      "remember": "Remember for next time",
+      "rememberRelayed": "Remember for next time",
+      "rememberOn": "Saved as “{label}”. Stella reuses it without asking you again; delete it any time in {place}.",
+      "rememberOff": "Used for this task only, then forgotten.",
+      "replacing": "The saved value for “{label}” didn’t work. Enter the right one; it replaces the saved one.",
+      "usingSaved": "The rest comes from your saved “{label}”. Only what’s below is needed.",
+      "note": "Add a note (optional)",
+      "provided": "Provided",
+      "declined": "Declined"
+    }
+  },
+  "schedule": {
+    "upcoming": "Upcoming",
+    "pausedHeading": "Paused",
+    "agentFollowUps": "Agent follow-ups",
+    "kind": {
+      "reminder": "Reminder",
+      "task": "Task",
+      "watch": "Watch"
+    },
+    "next": "Next {when}",
+    "paused": "Paused",
+    "runsInCloud": "Runs in the cloud",
+    "runsOnComputer": "Runs on this computer",
+    "runsOnYourComputer": "Runs on your computer",
+    "runsOnComputerOrCloud": "Runs on your computer, or in the cloud while it's off",
+    "waiting": "Waiting for your computer",
+    "toAgent": "Starts a task",
+    "toStella": "Goes to Stella",
+    "once": "Stops once found",
+    "lastFailed": "Last run failed",
+    "pause": "Pause",
+    "resume": "Resume",
+    "delete": "Delete",
+    "deleteBody": "It stops running and can't be undone.",
+    "deleteTitle": "Delete “{name}”?",
+    "emptyTitle": "Nothing scheduled",
+    "emptyBody": "Ask Stella to remind you, check on something, or do something regularly.",
+    "signedOutTitle": "Sign in to see your schedule",
+    "signedOutBody": "Your reminders, watches and tasks live in your Stella account.",
+    "edit": {
+      "title": "Edit",
+      "name": "Name",
+      "message": "Message",
+      "onFound": "When it finds something",
+      "task": "What to do",
+      "when": "When",
+      "every": "Every",
+      "unit": "Unit",
+      "minutes": "minutes",
+      "hours": "hours",
+      "days": "days",
+      "time": "Time",
+      "zone": "{zone} time",
+      "cron": "Cron expression",
+      "cancel": "Cancel",
+      "save": "Save",
+      "errors": {
+        "pickWhen": "Pick a date and time.",
+        "pickFuture": "Pick a time in the future.",
+        "pickEvery": "Enter how often.",
+        "pickTime": "Pick a time.",
+        "pickDays": "Pick at least one day.",
+        "pickCron": "Enter a cron expression."
+      }
+    },
+    "notice": {
+      "open": "Open in Schedule",
+      "whenBack": "Runs when it's back",
+      "title": {
+        "created": {
+          "reminder": "Reminder set",
+          "task": "Task scheduled",
+          "watch": "Watch set up"
+        },
+        "updated": {
+          "reminder": "Reminder changed",
+          "task": "Task changed",
+          "watch": "Watch changed"
+        },
+        "paused": {
+          "reminder": "Reminder paused",
+          "task": "Task paused",
+          "watch": "Watch paused"
+        },
+        "resumed": {
+          "reminder": "Reminder resumed",
+          "task": "Task resumed",
+          "watch": "Watch resumed"
+        },
+        "removed": {
+          "reminder": "Reminder removed",
+          "task": "Task removed",
+          "watch": "Watch removed"
+        },
+        "waiting": {
+          "reminder": "Waiting for your computer",
+          "task": "Waiting for your computer",
+          "watch": "Waiting for your computer"
+        }
+      },
+      "when": {
+        "today": "Today at {time}",
+        "tomorrow": "Tomorrow at {time}",
+        "onDay": "{day} at {time}",
+        "onDate": "{date} at {time}",
+        "daily": "Every day at {time}",
+        "weekdays": "Every weekday at {time}",
+        "weekends": "Weekends at {time}",
+        "weekly": "Every {day} at {time}",
+        "onDays": "{days} at {time}",
+        "everyMinutes": {
+          "one": "Every minute",
+          "other": "Every {count} minutes"
+        },
+        "everyHours": {
+          "one": "Every hour",
+          "other": "Every {count} hours"
+        },
+        "everyDays": {
+          "one": "Every day",
+          "other": "Every {count} days"
+        }
+      },
+      "group": {
+        "count": {
+          "created": {
+            "task": {
+              "one": "{count} task scheduled",
+              "other": "{count} tasks scheduled"
+            },
+            "reminder": {
+              "one": "{count} reminder set",
+              "other": "{count} reminders set"
+            },
+            "watch": {
+              "one": "{count} watch set up",
+              "other": "{count} watches set up"
+            }
+          },
+          "updated": {
+            "task": {
+              "one": "{count} task changed",
+              "other": "{count} tasks changed"
+            },
+            "reminder": {
+              "one": "{count} reminder changed",
+              "other": "{count} reminders changed"
+            },
+            "watch": {
+              "one": "{count} watch changed",
+              "other": "{count} watches changed"
+            }
+          },
+          "removed": {
+            "task": {
+              "one": "{count} task removed",
+              "other": "{count} tasks removed"
+            },
+            "reminder": {
+              "one": "{count} reminder removed",
+              "other": "{count} reminders removed"
+            },
+            "watch": {
+              "one": "{count} watch removed",
+              "other": "{count} watches removed"
+            }
+          }
+        },
+        "runs": {
+          "one": "{count} run",
+          "other": "{count} runs"
+        },
+        "undone": "Scheduled, then removed",
+        "fromAgents": {
+          "one": "For a background task",
+          "other": "For {count} background tasks"
+        },
+        "showAll": "Show all",
+        "showLess": "Show less"
+      }
+    }
+  },
+  "selfHost": {
+    "connect": {
+      "title": "Connect to your own server",
+      "intro": "Paste the pairing link your server's setup gave you. It starts with stella://pair and works once, for 10 minutes.",
+      "linkLabel": "Pairing link",
+      "checking": "Checking…",
+      "version": "Server version from {date}",
+      "ownerNotice": "This server is run by its owner, not by Stella. Your conversations, files and sign-in live on it, and Stella can't see or recover them.",
+      "hostedNotice": "This is a Stella server run by Stella.",
+      "restartNotice": "Stella restarts on this server. Your stella.sh install and account stay as they are, and you can switch back in Settings.",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "restartingTitle": "Connected to {name}",
+      "restarting": "Restarting Stella on your server. The first start downloads Stella from it, which can take a few minutes.",
+      "unavailable": "This version of Stella can't connect to other servers."
+    },
+    "device": {
+      "title": "Connect a device",
+      "intro": "Scan this with the Stella app on your phone, or open the link on another computer. It works once, for 10 minutes.",
+      "qrAlt": "Pairing QR code",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "expires": "Expires in {time}",
+      "expired": "This code expired. Make a new one to connect a device.",
+      "newCode": "New code",
+      "claimed": "A new device is connected.",
+      "claimedNamed": "{name} is connected.",
+      "done": "Done"
+    },
+    "settings": {
+      "title": "Server",
+      "hostedName": "Stella",
+      "connectDevice": "Connect a device",
+      "useHosted": "Switch back to stella.sh",
+      "switching": "Switching…",
+      "switchFailed": "Couldn't switch servers",
+      "hostedSub": "stella.sh, run by Stella",
+      "selfHostedSub": "{host}, run by its owner",
+      "addServer": "Connect a server",
+      "switchTitle": "Switch to {name}?",
+      "switchBody": "Stella restarts on that server.",
+      "switchButton": "Switch",
+      "removeTitle": "Remove {name}?",
+      "removeBody": "This computer forgets the server and its sign-in. You can pair it again later.",
+      "removeButton": "Remove",
+      "removeA11y": "Remove {name}"
+    },
+    "screen": {
+      "title": "Connect this computer to {name}",
+      "yourServer": "your server",
+      "body": "This computer isn't signed in to your server. Make a pairing link on a device that's already connected ({place}), or with your server's setup, then paste it here.",
+      "paste": "Paste a pairing link"
+    },
+    "onboarding": {
+      "link": "Have your own Stella server? Connect it",
+      "prose": "You're connected to {name}, signed in as its owner. Next, choose what I think with: the Claude or ChatGPT plan you already have, or your own API key.",
+      "title": "Connected to {name}",
+      "body": "You're signed in as its owner. Pick what Stella thinks with. Any one is enough.",
+      "bodyOptional": "You're signed in as its owner. This server has its own models, so this is optional: you can also use your Claude or ChatGPT plan, or an API key.",
+      "settled": "Connected to {name}"
+    }
+  },
+  "contextMenu": {
+    "open": "Open",
+    "openInStellaBrowser": "Open in Stella’s browser",
+    "openInYourBrowser": "Open in your browser",
+    "openLinkInNewTab": "Open link in new tab",
+    "copyLink": "Copy link",
+    "copy": "Copy",
+    "cut": "Cut",
+    "paste": "Paste",
+    "pasteAndMatchStyle": "Paste and match style",
+    "pastePlainText": "Paste as plain text",
+    "selectAll": "Select all",
+    "lookUp": "Look up “{text}”",
+    "searchGoogle": "Search Google for “{text}”",
+    "learnSpelling": "Learn spelling",
+    "addToDictionary": "Add to dictionary",
+    "noGuesses": "No guesses found",
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "copyImage": "Copy image",
+    "copyImageAddress": "Copy image address",
+    "openWithDefaultApp": "Open with default app",
+    "showInFinder": "Show in Finder",
+    "showInExplorer": "Show in File Explorer",
+    "showInFolder": "Open containing folder",
+    "copyPath": "Copy path",
+    "saveAs": "Save as…",
+    "addToChat": "Add to chat",
+    "removeFromChat": "Remove from chat",
+    "fileMissing": "File not found",
+    "copyCode": "Copy code",
+    "copyMessage": "Copy message",
+    "copyAsMarkdown": "Copy as Markdown",
+    "copyPublicLink": "Copy public link",
+    "detachViewer": "Open in new window",
+    "dockViewer": "Move back into Stella",
+    "expandViewer": "Expand",
+    "shrinkViewer": "Shrink to a floating viewer",
+    "closeViewer": "Close viewer",
+    "closeTab": "Close tab",
+    "closeOtherTabs": "Close other tabs",
+    "remove": "Remove",
+    "removeFromList": "Remove from list",
+    "retrySend": "Retry sending",
+    "removeMessage": "Remove message",
+    "failed": "That didn’t work."
+  },
+  "claudeInstall": {
+    "checking": "Getting Claude Code ready…",
+    "downloading": "Downloading Claude Code… {percent}%",
+    "downloadingNoTotal": "Downloading Claude Code…",
+    "settingUp": "Setting up Claude Code…",
+    "why": "Stella uses Claude Code, from Anthropic, to work with your Claude plan. This takes about a minute.",
+    "offline": "Couldn't reach Anthropic to download Claude Code. Check your internet connection.",
+    "unavailable": "Anthropic doesn't offer Claude Code for this computer or in your region.",
+    "failed": "Claude Code didn't install.",
+    "retry": "Try again",
+    "manual": "Install it yourself",
+    "install": "Install Claude Code",
+    "ownPlan": "Claude Code runs on your own Claude Pro or Max subscription.",
+    "chatTitle": "Claude Code isn't installed",
+    "chatDescription": "Install it here, then sign in to your Claude plan and send your message again."
+  },
+  "claudeLogin": {
+    "heldTitle": "Waiting for you to sign in to Claude",
+    "heldDescription": "Your Claude sign-in on this computer has ended. Your message is kept and goes out as soon as you sign in.",
+    "endedTitle": "Your Claude sign-in has ended",
+    "endedDescription": "Sign in again so Stella can keep answering with your Claude plan.",
+    "endedDescriptionEmail": "Sign in to {email} again so Stella can keep answering with your Claude plan.",
+    "endingTitle": "Your Claude sign-in ends soon",
+    "endingDescription": "Sign in again before {date} so your Claude replies keep working.",
+    "cloudEndingTitle": "Your Claude sign-in in your cloud ends soon",
+    "cloudEndedTitle": "Your Claude sign-in in your cloud has ended",
+    "signIn": "Sign in",
+    "signedInContinuing": "Signed in to Claude. Stella is answering now.",
+    "signedInAsResend": "Signed in to Claude as {email}. Send your message again to continue.",
+    "signedInResend": "Signed in to Claude. Send your message again to continue.",
+    "keychainTitle": "Claude can't find your sign-in on this Mac",
+    "keychainDescription": "Your Claude sign-in is still saved in this Mac's login keychain, but Keychain lookups can't find it, usually because the login keychain was taken off the Keychain search list. Nothing was signed out.",
+    "keychainHeldDescription": "Your Claude sign-in is still saved in this Mac's login keychain, but Keychain lookups can't find it. Nothing was signed out. Your message is kept and goes out once it's found again."
+  },
+  "email": {
+    "title": "Email",
+    "notUrgent": "Not urgent",
+    "notImportant": "Not important",
+    "failed": "Couldn't update. Try again.",
+    "card": {
+      "movedToSummary": "Moved to your next summary",
+      "wontShow": "Won't show these",
+      "showAll": "Show all {count}",
+      "showLess": "Show less",
+      "needYou": {
+        "one": "{count} needs you",
+        "other": "{count} need you"
+      },
+      "worthKnowing": {
+        "one": "{count} worth knowing",
+        "other": "{count} worth knowing"
+      },
+      "skipped": {
+        "one": "{count} skipped",
+        "other": "{count} skipped"
+      }
+    },
+    "section": {
+      "connectTitle": "The email that matters",
+      "connectBody": "Connect Gmail and Stella sorts new mail as it arrives. Urgent email reaches you right away; the rest waits in Today, with a reply drafted when one is needed.",
+      "connect": "Connect Gmail",
+      "connecting": "Waiting for Google…",
+      "connectError": "Gmail didn't connect. Try again.",
+      "reconnectTitle": "Reconnect Gmail",
+      "reconnectBody": "Gmail needs reconnecting through Stella before Stella can sort your mail.",
+      "reconnect": "Reconnect Gmail",
+      "loadErrorTitle": "Couldn't load your email",
+      "loadErrorBody": "Stella can't reach its servers right now. Check your connection and try again.",
+      "offTitle": "Sort your email",
+      "offBody": "Stella sorts new mail as it arrives. Urgent email reaches you right away; the rest waits in Today, with a reply drafted when one is needed. Noise stays out.",
+      "turnOn": "Turn on",
+      "turningOn": "Sorting your recent mail…",
+      "empty": "Nothing yet. New mail shows up here once Stella sorts it.",
+      "needsYou": "Needs you",
+      "worthKnowing": "Worth knowing",
+      "urgent": "Urgent",
+      "actions": "Email actions",
+      "openInGmail": "Open in Gmail",
+      "moveToNeedsYou": "Move to Needs you",
+      "moveToWorthKnowing": "Move to Worth knowing",
+      "skippedThisWeek": {
+        "one": "{count} skipped this week",
+        "other": "{count} skipped this week"
+      },
+      "noteTitle": "What matters to you",
+      "notePlaceholder": "Stella learns from what you dismiss. Add anything it should know, like \"anything from my kid's school matters; newsletters don't\".",
+      "saved": "Saved",
+      "rulesTitle": "Standing instructions",
+      "rulesHint": "Tell Stella in the chat, e.g. \"tell me right away when my landlord emails\" or \"when an invoice arrives, file it in Drive\".",
+      "ruleTell": "Tells you right away",
+      "ruleAct": "Stella takes care of it",
+      "remove": "Remove",
+      "accountsTitle": "Accounts",
+      "live": "Live",
+      "polled": "Checked every few minutes",
+      "accountError": "Couldn't check this account",
+      "usage": "This month: {sorted} sorted · {cost}",
+      "capped": "Sorting is paused until next month",
+      "checkNow": "Check now",
+      "checking": "Checking…",
+      "turnOff": "Turn off",
+      "turnOffConfirm": "Turning off stops sorting and deletes the sorted list."
+    },
+    "row": {
+      "new": {
+        "one": "{count} new",
+        "other": "{count} new"
+      },
+      "urgent": {
+        "one": "{count} urgent",
+        "other": "{count} urgent"
+      },
+      "asked": {
+        "one": "{count} you asked about",
+        "other": "{count} you asked about"
+      },
+      "open": "Open in Email",
+      "newEmails": {
+        "one": "{count} new email",
+        "other": "{count} new emails"
+      },
+      "urgentEmails": {
+        "one": "{count} urgent email",
+        "other": "{count} urgent emails"
+      },
+      "askedEmails": {
+        "one": "{count} email you asked about",
+        "other": "{count} emails you asked about"
+      }
+    },
+    "digest": {
+      "since": "since {time}",
+      "ruleTitle": "You asked to hear about this",
+      "reply": "Draft reply",
+      "handle": "Handle it",
+      "archive": "Archive",
+      "unarchive": "Move to inbox",
+      "open": "Open",
+      "tell": "Tell Stella…",
+      "tellPlaceholder": "What should Stella do with this email?",
+      "send": "Send",
+      "sent": "Sent to Stella. The answer comes in the chat.",
+      "skipped": {
+        "one": "{count} skipped",
+        "other": "{count} skipped"
+      },
+      "skippedHint": "Mail Stella left out as noise. Mark any that mattered and it learns.",
+      "mattered": "This one mattered",
+      "matteredDone": "Noted. Mail like this will show up.",
+      "earlier": "Earlier",
+      "waiting": "Not in a digest yet",
+      "empty": "No digest yet. When new mail matters, it shows up here.",
+      "settings": "Email settings",
+      "askReply": "Draft a reply to {from}'s email “{subject}”",
+      "askHandle": "Handle {from}'s email “{subject}”",
+      "askTell": "About {from}'s email “{subject}”: {text}"
+    },
+    "brief": {
+      "today": "Today, {time}",
+      "yesterday": "Yesterday, {time}",
+      "newSince": {
+        "one": "{count} new since {time}",
+        "other": "{count} new since {time}"
+      },
+      "earlier": "Earlier briefing",
+      "later": "Later briefing",
+      "all": "Briefings",
+      "search": "Search your mail",
+      "searching": "Searching…",
+      "found": {
+        "one": "{count} email found",
+        "other": "{count} emails found"
+      },
+      "nothingFound": "Nothing found.",
+      "searched": "Searched Gmail for {query}",
+      "backToBrief": "Back to the briefing",
+      "more": "What to do with this",
+      "suggestHint": "Stella does it; replies wait as drafts",
+      "read": "Read the email",
+      "openGmail": "Open in Gmail",
+      "noted": "Noted.",
+      "emails": {
+        "one": "{count} email",
+        "other": "{count} emails"
+      },
+      "chip": "Email · {title}",
+      "chipBriefing": "{time} briefing",
+      "back": "Back",
+      "opening": "Opening…",
+      "to": "to {to}",
+      "waiting": "Since this briefing",
+      "empty": "No briefing yet. When new mail matters, it shows up here.",
+      "show": "Show",
+      "hide": "Hide",
+      "draft": "Draft"
+    },
+    "notify": {
+      "briefing": "Your email briefing is ready",
+      "urgent": "Urgent email from {from}",
+      "asked": "Email you asked about",
+      "open": "Open",
+      "more": {
+        "one": "and {count} more",
+        "other": "and {count} more"
+      },
+      "back": "Back from Later"
+    },
+    "today": {
+      "title": "Today",
+      "open": {
+        "one": "{count} open",
+        "other": "{count} open"
+      },
+      "allClear": "Nothing open. New mail that matters shows up here.",
+      "done": "Done",
+      "later": "Later",
+      "laterSuggested": "{when} · {why}",
+      "laterTonight": "This evening",
+      "laterTomorrow": "Tomorrow morning",
+      "laterWeekend": "This weekend",
+      "laterNextWeek": "Next week",
+      "laterPick": "Pick a time…",
+      "laterSet": "Bring it back",
+      "back": "Back from Later",
+      "inLater": {
+        "one": "{count} in Later",
+        "other": "{count} in Later"
+      },
+      "doneToday": {
+        "one": "{count} done today",
+        "other": "{count} done today"
+      },
+      "until": "until {when}",
+      "reopen": "Reopen",
+      "undo": "Undo",
+      "toastDone": "Done · {headline}",
+      "toastLater": "Later, {when} · {headline}",
+      "history": "History",
+      "backToToday": "Back to Today",
+      "readToday": {
+        "one": "Read {count} email today · {leftOut} left out",
+        "other": "Read {count} emails today · {leftOut} left out"
+      }
+    },
+    "reply": {
+      "send": "Send",
+      "saveDraft": "Save as Gmail draft",
+      "cancel": "Cancel",
+      "never": "Nothing is sent until you tap Send.",
+      "to": "To {to}",
+      "sent": "Sent.",
+      "saved": "Saved in your Gmail drafts.",
+      "hold": "Hold to speak a reply",
+      "holdShort": "Hold to speak",
+      "listening": "Listening… let go when you're done.",
+      "writing": "Writing your reply…"
+    },
+    "cleanup": {
+      "title": "Left out",
+      "hint": "Clear all archives them in Gmail. Unsubscribe asks the sender to stop.",
+      "unsubscribe": "Unsubscribe",
+      "unsubscribed": "Unsubscribed",
+      "clearAll": "Clear all",
+      "cleared": "Cleared",
+      "openedPage": "Finish on the sender's page that just opened.",
+      "peopleTitle": "People",
+      "peopleHint": "People you marked not important. Clear all archives their mail in Gmail."
+    },
+    "log": {
+      "title": "What Stella did",
+      "yours": "What you did",
+      "hint": "Stella reads new mail to sort it. It never sends or archives on its own unless a standing instruction says so.",
+      "read": {
+        "one": "Read {count} email · {leftOut} left out",
+        "other": "Read {count} emails · {leftOut} left out"
+      },
+      "briefed": {
+        "one": "Put {count} item on Today",
+        "other": "Put {count} items on Today"
+      },
+      "urgent": "Told you right away: {subject}",
+      "rule": "Followed your instruction: {subject}",
+      "sent": "Sent your reply to {who}",
+      "drafted": "Saved your reply to {who} as a Gmail draft",
+      "done": "Done, marked read in Gmail: {subject}",
+      "later": "Later until {when}: {subject}",
+      "returned": "Back from Later: {subject}",
+      "reopened": "Reopened: {subject}",
+      "handled": "Handed to Stella in the chat: {subject}",
+      "archived": "Archived in Gmail: {subject}",
+      "unsubscribed": "Unsubscribed from {who}",
+      "cleared": {
+        "one": "Archived {count} email from {who}",
+        "other": "Archived {count} emails from {who}"
+      },
+      "repliedInGmail": "You replied in Gmail: {subject}",
+      "archivedInGmail": "You archived it in Gmail: {subject}"
+    },
+    "history": {
+      "title": "History",
+      "cameIn": "Came in",
+      "empty": "Nothing in the last two weeks.",
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "status": {
+      "open": "Open",
+      "done": "Done",
+      "replied": "Replied",
+      "drafted": "Draft saved",
+      "handled": "With Stella",
+      "archived": "Archived",
+      "later": "Later · {when}",
+      "repliedInGmail": "Replied in Gmail",
+      "archivedInGmail": "Archived in Gmail"
+    },
+    "access": {
+      "addKey": "Use my OpenRouter key",
+      "plans": "See plans",
+      "pausedMonthTitle": "Sorting is paused until {date}",
+      "pausedDayTitle": "Sorting is paused until tomorrow",
+      "pausedFreeBody": "Stella's free allowance for email is used up this month, so new mail waits unsorted. Add your own OpenRouter key to keep going on your key, or choose a plan for more.",
+      "pausedPaidBody": "This month's email allowance on your plan is used up, so new mail waits unsorted. Add your own OpenRouter key to keep going on your key.",
+      "pausedDayFreeBody": "Today's email limit on the free plan is reached; new mail waits until tomorrow. Add your own OpenRouter key or choose a plan for more.",
+      "pausedDayBody": "Today's email limit is reached; new mail waits until tomorrow.",
+      "pausedOwnBody": "Today's limit on your own key is reached; new mail waits until tomorrow.",
+      "refusedTitle": "Your OpenRouter key was refused",
+      "refusedBody": "OpenRouter said: {reason} Email is using Stella's allowance until the key works again.",
+      "freeSortingOnly": "On the free plan Stella sorts your mail. Prepared replies and summaries need your own OpenRouter key or a plan.",
+      "lineStella": "On Stella's allowance: {sorted} sorted this month · {cost} of {limit}",
+      "lineOwn": "On your OpenRouter key: {sorted} sorted this month · {cost} on your key. Stella's allowance isn't used.",
+      "lineServer": "On this server's OpenRouter key: {sorted} sorted this month · {cost}",
+      "deviceKeyHint": "To use your own OpenRouter key, add it in Models while signed in so it's saved to your account. A key kept only on this computer can't be used while the computer is off.",
+      "deviceKeyHintPhone": "To use your own OpenRouter key, add it in Chat's settings while signed in so it's saved to your account. A key kept only on this phone can't be used for email."
+    },
+    "workspace": {
+      "sections": {
+        "waiting": "Waiting on others",
+        "handled": "I handled"
+      },
+      "rules": {
+        "title": "Rules",
+        "settingsTitle": "Rules & settings",
+        "yours": "Your rules",
+        "hint": "Tell Stella what matters and what doesn't, and she keeps it here as a rule.",
+        "wake": "Tells you at once",
+        "act": "Stella acts at once",
+        "ignore": "Left off this page",
+        "remove": "Remove rule {rule}",
+        "removeConfirmTitle": "Remove this rule?",
+        "removeConfirmBody": "Stella stops following “{rule}”."
+      },
+      "tell": {
+        "action": "Tell Stella",
+        "about": "Tell Stella about {title}",
+        "placeholder": "Tell Stella what to do, or why it doesn't matter…",
+        "sendHint": "{keys} to send",
+        "send": "Send to Stella",
+        "sent": "Sent to Stella."
+      },
+      "draft": {
+        "label": "Drafted reply",
+        "read": "Read draft"
+      },
+      "details": "Details",
+      "showDetails": "Show details",
+      "hideDetails": "Hide details",
+      "onIt": "On it…",
+      "working": "Stella's on it.",
+      "ignored": {
+        "eyebrow": "Filtered out",
+        "count": {
+          "one": "Ignored {count} email",
+          "other": "Ignored {count} emails"
+        },
+        "short": "Ignored · {count}",
+        "hint": "Tell Stella in chat if anything from these senders should reach this page next time."
+      },
+      "inboxes": {
+        "title": "Inboxes",
+        "reading": "Reading",
+        "count": {
+          "one": "{count} inbox",
+          "other": "{count} inboxes"
+        }
+      },
+      "nextCheck": {
+        "title": "Next automatic check",
+        "hint": "Urgent mail wakes Stella between scheduled reads.",
+        "at": "Next automatic check {time}",
+        "short": "Next {time}"
+      },
+      "automation": "Automation",
+      "off": {
+        "title": "Turn off Email",
+        "confirm": "Turn off Email?",
+        "body": "Stella stops reading your mail and clears this page.",
+        "working": "Turning off…"
+      },
+      "summary": {
+        "caughtUp": "All caught up",
+        "waitingFirstRead": "Waiting for first read",
+        "readAt": "Read {time}",
+        "notRead": "Not read yet",
+        "newSince": {
+          "one": "{count} new since",
+          "other": "{count} new since"
+        }
+      },
+      "empty": {
+        "caughtUpTitle": "Nothing needs you",
+        "caughtUpNext": "You're caught up. Next automatic check {time}.",
+        "caughtUpUrgent": "You're caught up. Urgent mail will reach you right away.",
+        "firstReadTitle": "Stella will read your mail soon",
+        "firstReadBody": "Your page fills in automatically on Stella's next read, or you can run one now."
+      },
+      "check": "Check",
+      "request": {
+        "check": "Check my email now",
+        "about": "About {title}"
+      },
+      "a11y": {
+        "list": "Email list",
+        "items": "Email items",
+        "back": "Back to Email"
+      }
+    }
+  },
+  "nudges": {
+    "phoneApp": {
+      "title": "Stella is on your phone too",
+      "detail": "Get the app to message Stella and check on your tasks when you're away from this computer."
+    }
+  },
+  "devices": {
+    "title": "Devices",
+    "more": "More for {name}",
+    "unpair": "Unpair",
+    "forget": "Forget",
+    "unpairTitle": "Unpair {name}?",
+    "unpairBody": "It disconnects right away and needs a new code to connect again.",
+    "forgetTitle": "Forget {name}?",
+    "forgetBody": "This device stops connecting to it. Its chats stay on that computer.",
+    "computerChat": "{name}'s Stella",
+    "pair": {
+      "intro": "Scan this with Stella on your phone. On another computer, enter the code below in Stella under Use another computer's Stella.",
+      "copy": "Copy code",
+      "shortLabel": "Short pairing code",
+      "useOffline": "Use offline code",
+      "noShort": "Short codes need the internet. Paste this code on the other computer instead.",
+      "finishing": "Waiting for {name} to finish connecting…"
+    },
+    "enter": {
+      "title": "Use another computer's Stella",
+      "intro": "Enter the code from that computer's Settings › Account › Connect a device.",
+      "introAfterNearby": "Or enter the code from that computer's Settings › Account › Connect a device.",
+      "label": "Code",
+      "connect": "Connect",
+      "connecting": "Connecting…"
+    },
+    "status": {
+      "connected": "Connected",
+      "lastSeen": "Last seen {time}",
+      "notYet": "Not connected yet",
+      "online": "Online",
+      "onlineRelay": "Online through a relay",
+      "offline": "Asleep or offline",
+      "updateComputer": "Needs a Stella update",
+      "updateDevice": "Update Stella here to connect",
+      "connecting": "Connecting…",
+      "unpaired": "No longer paired"
+    },
+    "chat": {
+      "offline": "{name} is asleep or offline. Reconnects automatically.",
+      "updateComputer": "Update Stella on {name} to keep using its chat.",
+      "updateDevice": "{name} has a newer Stella. Update Stella here to keep using its chat.",
+      "held": "{name} is asleep or offline. Your message sends when it's back.",
+      "dontSend": "Don't send",
+      "connecting": "Connecting to {name}…",
+      "unpaired": "{name} unpaired this device.",
+      "back": "Back to this computer",
+      "memoryTitle": "{name}'s memory",
+      "appsTitle": "{name}'s apps",
+      "memoryEmpty": "Nothing saved yet."
+    },
+    "local": {
+      "label": "Find devices on this network",
+      "description": "Phones and computers on the same network can pair without a code. Your computer may ask to allow local network access."
+    },
+    "nearby": {
+      "title": "Nearby computers",
+      "looking": "Looking for computers on this network…",
+      "waiting": "Allow it on {name} to continue.",
+      "connectTo": "Connect to {name}",
+      "digitsTitle": "Connect to {name}",
+      "digitsIntro": "Enter the six digits {name} is showing now.",
+      "digitsLabel": "Six-digit code",
+      "denied": "{name} didn't allow it.",
+      "ended": "{name} ended the request. Try again.",
+      "requestTitle": "{name} wants to use this computer's Stella",
+      "requestIntro": "Enter this code on {name} to let it in. If you didn't ask for this, don't allow it.",
+      "deny": "Don't allow",
+      "allow": "Allow",
+      "allowIntro": "Allow it only if you're connecting {name} right now."
+    },
+    "errors": {
+      "notACode": "That isn't a Stella pairing code.",
+      "codeIncomplete": "That pairing code is incomplete. Copy it again.",
+      "codeDamaged": "That pairing code is damaged. Copy it again.",
+      "codeNewer": "That pairing code is from a newer Stella. Update Stella on this device.",
+      "codeNoComputer": "That pairing code names no computer.",
+      "ownCode": "That's this device's own pairing code. Open it on the other device.",
+      "unreachable": "Couldn't reach that computer. Check that Stella is open on it and try again.",
+      "noAnswerOpen": "The computer didn't answer. Check that Stella is open on it.",
+      "noAnswer": "The computer didn't answer.",
+      "closed": "The computer closed the connection.",
+      "codeUsed": "That pairing code has expired or was already used. Show a new one on the computer.",
+      "notPaired": "This device isn't paired to that computer.",
+      "nearbyUnavailable": "Finding computers on this network isn't available here.",
+      "nearbyOff": "Finding computers on this network is off. Turn it on in Settings.",
+      "nearbyBusy": "That computer is answering another device. Try again in a moment.",
+      "nearbyRefused": "That computer doesn't take nearby devices.",
+      "nearbyNotLocal": "That computer only pairs nearby devices on its own network. Use its QR code or short code instead.",
+      "nearbyPaused": {
+        "one": "That computer paused nearby pairing after too many tries. Try again in {count} minute, or use its QR code.",
+        "other": "That computer paused nearby pairing after too many tries. Try again in {count} minutes, or use its QR code."
+      },
+      "nearbyDeclined": "That computer didn't accept the request.",
+      "nearbyDenied": "That computer didn't allow it.",
+      "digitsNeeded": "Enter the six digits shown on the computer.",
+      "requestEnded": "Ask the computer again: that request ended.",
+      "digitsWrong": {
+        "one": "Those digits don't match. {count} try left.",
+        "other": "Those digits don't match. {count} tries left."
+      },
+      "digitsUsedUp": "Those digits didn't match. Ask the computer again.",
+      "requestEndedByComputer": "The computer ended the request. Ask it again.",
+      "serviceUnreachable": "Couldn't reach Stella's pairing service. Check the internet connection, or use the offline code.",
+      "shortOff": "Short codes are off on this device. Use the offline code.",
+      "shortUsedUp": "Wrong tries used up the short codes for this pairing. Use the QR code, or start pairing again.",
+      "tooManyCodes": "Too many codes from this network just now. Wait a minute, or use the offline code.",
+      "serviceRefused": "Stella's pairing service refused the code ({status}). Use the offline code.",
+      "serviceBusy": "Stella's pairing service is busy. Try again, or use the offline code.",
+      "shortFormat": "That code should be 9 letters and numbers, like K7M-Q2X-49P.",
+      "shortGone": "That code has expired or doesn't exist. Check it, or show a new one on the computer.",
+      "tooManyTries": "Too many tries from this network just now. Wait a minute and try again.",
+      "shortUsed": "That code was already used. Show a new one on the computer.",
+      "shortMismatchNew": "That code doesn't match. Check it and try again, with a new code from the computer.",
+      "shortMismatch": "That code doesn't match. Check it and try again.",
+      "linkNotRunning": "The device link isn't running.",
+      "pairingUnfinished": "Pairing didn't finish.",
+      "saveFailed": "Couldn't save that on this device. Try again.",
+      "readFailed": "Couldn't read this device's pairings. Try again."
+    }
+  },
+  "music": {
+    "title": "Music",
+    "genresHeading": "Genres",
+    "pickGenre": "Pick a genre, then press Start.",
+    "makingFirst": "Making your first song…",
+    "makingNext": "Making the next song…",
+    "play": "Play",
+    "pause": "Pause",
+    "skip": "Next song",
+    "start": "Start {genre}",
+    "seek": "Song position",
+    "steerLabel": "Guide it",
+    "steerPlaceholder": "Rainy night, more piano, no vocals…",
+    "library": "Library",
+    "libraryEmpty": "Songs you make show up here.",
+    "problem": {
+      "signIn": "Sign in to start the music. Stella makes every song for you.",
+      "plan": "Music comes with a paid plan.",
+      "limit": "You’ve reached your usage limit for now.",
+      "seePlans": "See plans",
+      "failed": "The next song didn’t come through.",
+      "retry": "Try again",
+      "unavailable": "That song isn’t available anymore."
+    },
+    "genres": {
+      "lofi": "Lo-fi",
+      "ambient": "Ambient",
+      "jazz": "Jazz",
+      "electronic": "Electronic",
+      "hiphop": "Hip-hop",
+      "pop": "Pop",
+      "rock": "Rock",
+      "rnb": "R&B",
+      "classical": "Classical",
+      "synthwave": "Synthwave",
+      "acoustic": "Acoustic",
+      "cinematic": "Cinematic"
+    }
+  },
+  "meetings": {
+    "title": "Meetings",
+    "start": "Start recording",
+    "starting": "Starting…",
+    "emptyTitle": "Notes that write themselves",
+    "emptyBody": "Stella records the meeting on this computer, with no bot joining the call. Jot a few words as you go; when you stop, she turns them and the transcript into clear notes.",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "minutes": "{count} min",
+    "untitled": "Meeting",
+    "transcribing": "Transcribing…",
+    "transcribeWaiting": "Transcription is waiting to retry",
+    "writing": "Writing notes…",
+    "notWritten": "Notes weren't written",
+    "failedWithReason": "Notes weren't written: {reason}",
+    "tryAgain": "Try again",
+    "sourcesBoth": "Microphone and computer sound",
+    "sourcesMic": "Microphone only",
+    "sourcesSystem": "Computer sound only",
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused",
+    "stop": "Stop",
+    "notesLabel": "Meeting notes",
+    "notesPlaceholder": "Write notes as you go…",
+    "transcript": "Transcript",
+    "transcriptEmpty": "Words show up here as people talk.",
+    "transcriptNone": "Nothing was transcribed.",
+    "you": "You",
+    "others": "Others",
+    "yourNotes": "Your notes",
+    "ownNotesPlaceholder": "Add notes",
+    "nothingHeard": "Nothing was heard in this meeting.",
+    "askStella": "Ask Stella",
+    "askPrompt": "About my meeting “{title}”: ",
+    "more": "More",
+    "rewrite": "Rewrite notes",
+    "copy": "Copy notes",
+    "showFolder": "Show in folder",
+    "delete": "Delete meeting",
+    "deleteConfirm": "Delete this meeting, its notes and transcript?",
+    "deleteAction": "Delete",
+    "cancel": "Cancel",
+    "error": {
+      "unavailable": "Recording isn't available on this computer.",
+      "noAudio": "No microphone or computer sound could be recorded.",
+      "noRecorder": "Recording needs PipeWire or PulseAudio on this computer.",
+      "needsPermission": "Stella needs permission to use the microphone.",
+      "failed": "Recording couldn't start. Try again."
+    }
+  }
+}

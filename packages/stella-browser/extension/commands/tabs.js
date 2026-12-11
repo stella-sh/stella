@@ -9,7 +9,6 @@ function forget(ownerId = null, tabId = null) {
 }
 
 let agentWindowId = null;
-let stellaGroupId = null;
 const createRecord = () => Object.create(null);
 const UNSAFE_OWNER_IDS = new Set(["__proto__", "prototype", "constructor"]);
 let ownerTabState = createRecord();
@@ -18,25 +17,19 @@ let ownerLeaseHighWater = createRecord();
 let tabViewedAt = createRecord();
 let stateLoaded = false;
 let ensureAgentWindowPromise = null;
-let ensureStellaGroupPromise = null;
 let staleTabCleanupPromise = null;
 const pendingTabAdoptions = new Map();
 
-const STELLA_GROUP_TITLE = "Stella";
-const STELLA_GROUP_COLOR = "pink";
+/*
+ * Agent tabs are plain tabs, never grouped: Chrome saves every tab group and
+ * pins it to the bookmarks bar, where it outlives the tabs when Chrome quits.
+ * Extension 1.2.17 and older put them in a group styled like this.
+ */
+const LEGACY_GROUP = { title: "Stella", color: "pink" };
 const DEFAULT_OWNER_ID = "default";
 const STALE_TAB_TIMEOUT_MS = 24 * 60 * 60 * 1000;
 const VIEW_DWELL_MS = 2_000;
 const AGENT_ACTIVATION_WINDOW_MS = 1_500;
-
-async function updateGroupStyle(groupId) {
-  try {
-    await chrome.tabGroups.update(groupId, {
-      title: STELLA_GROUP_TITLE,
-      color: STELLA_GROUP_COLOR,
-    });
-  } catch {}
-}
 
 function normalizeOwnerId(ownerId) {
   if (typeof ownerId !== "string") return DEFAULT_OWNER_ID;
@@ -219,7 +212,6 @@ function getRequestedTabId(command) {
 
 function resetAgentState({ clearLeases = false } = {}) {
   agentWindowId = null;
-  stellaGroupId = null;
   ownerTabState = createRecord();
   tabViewedAt = createRecord();
   if (clearLeases) {
@@ -234,14 +226,12 @@ async function loadState() {
   try {
     const data = await chrome.storage.session.get([
       "agentWindowId",
-      "stellaGroupId",
       "ownerTabState",
       "ownerLeaseState",
       "ownerLeaseHighWater",
       "tabViewedAt",
     ]);
     if (data.agentWindowId != null) agentWindowId = data.agentWindowId;
-    if (data.stellaGroupId != null) stellaGroupId = data.stellaGroupId;
     ownerTabState = sanitizeOwnerTabState(data.ownerTabState);
     ownerLeaseState = sanitizeOwnerLeaseState(data.ownerLeaseState);
     ownerLeaseHighWater = sanitizeOwnerLeaseHighWater(data.ownerLeaseHighWater);
@@ -259,7 +249,6 @@ async function saveState() {
   try {
     await chrome.storage.session.set({
       agentWindowId,
-      stellaGroupId,
       ownerTabState,
       ownerLeaseState,
       ownerLeaseHighWater,
@@ -421,49 +410,6 @@ function forgetOwnedTab(ownerId, tabId) {
   }
 }
 
-async function recoverExistingGroup({ windowId } = {}) {
-  try {
-    const groups = await chrome.tabGroups.query({ title: STELLA_GROUP_TITLE });
-    if (groups.length > 0) {
-      const groupEntries = [];
-      for (const group of groups) {
-        if (windowId != null && group.windowId !== windowId) {
-          continue;
-        }
-        try {
-          const tabs = await chrome.tabs.query({ groupId: group.id });
-          if (tabs.length > 0) {
-            groupEntries.push({ group, tabs });
-          }
-        } catch {}
-      }
-
-      if (groupEntries.length === 0) {
-        return false;
-      }
-
-      groupEntries.sort((left, right) => right.tabs.length - left.tabs.length);
-      const [primary, ...duplicates] = groupEntries;
-      stellaGroupId = primary.group.id;
-      agentWindowId = primary.group.windowId;
-
-      for (const entry of duplicates) {
-        try {
-          await chrome.tabs.group({
-            tabIds: entry.tabs.map((tab) => tab.id),
-            groupId: stellaGroupId,
-          });
-        } catch {}
-      }
-
-      await updateGroupStyle(stellaGroupId);
-      await saveState();
-      return true;
-    }
-  } catch {}
-  return false;
-}
-
 async function getReusableWindowId() {
   try {
     const lastFocused = await chrome.windows.getLastFocused({
@@ -485,6 +431,14 @@ async function getReusableWindowId() {
   return null;
 }
 
+async function ownedTabWindowId() {
+  for (const tabId of getOwnedTabIds()) {
+    const tab = await getTabIfValid(tabId);
+    if (Number.isInteger(tab?.windowId)) return tab.windowId;
+  }
+  return null;
+}
+
 async function ensureAgentWindowInternal() {
   await loadState();
 
@@ -493,36 +447,15 @@ async function ensureAgentWindowInternal() {
       await chrome.windows.get(agentWindowId);
     } catch {
       agentWindowId = null;
-      stellaGroupId = null;
     }
   }
 
-  if (stellaGroupId != null) {
-    try {
-      await chrome.tabGroups.get(stellaGroupId);
-    } catch {
-      stellaGroupId = null;
+  if (getOwnedTabIds().size > 0) {
+    agentWindowId ??= await ownedTabWindowId();
+    if (agentWindowId != null) {
+      await saveState();
+      return agentWindowId;
     }
-  }
-
-  const hasOwnedTabs = getOwnedTabIds().size > 0;
-  if (hasOwnedTabs && (agentWindowId == null || stellaGroupId == null)) {
-    if (await recoverExistingGroup()) {
-      try {
-        await chrome.windows.get(agentWindowId);
-      } catch {
-        agentWindowId = null;
-        stellaGroupId = null;
-      }
-    }
-  }
-
-  if (hasOwnedTabs && agentWindowId != null) {
-    if (stellaGroupId != null) {
-      await updateGroupStyle(stellaGroupId);
-    }
-    await saveState();
-    return agentWindowId;
   }
 
   const reusableWindowId = await getReusableWindowId();
@@ -544,48 +477,6 @@ async function ensureAgentWindow() {
     ensureAgentWindowPromise = null;
   });
   return ensureAgentWindowPromise;
-}
-
-async function addToStellaGroupInternal(tabId) {
-  await loadState();
-
-  if (stellaGroupId != null) {
-    try {
-      await chrome.tabGroups.get(stellaGroupId);
-    } catch {
-      stellaGroupId = null;
-    }
-  }
-
-  if (stellaGroupId == null) {
-    await recoverExistingGroup({ windowId: agentWindowId });
-  }
-
-  if (stellaGroupId != null) {
-    await chrome.tabs.group({ tabIds: [tabId], groupId: stellaGroupId });
-  } else {
-    const groupId = await chrome.tabs.group({
-      tabIds: [tabId],
-      createProperties: { windowId: agentWindowId },
-    });
-    await updateGroupStyle(groupId);
-    stellaGroupId = groupId;
-    await saveState();
-  }
-}
-
-async function addToStellaGroup(tabId) {
-  const previous = ensureStellaGroupPromise ?? Promise.resolve();
-  const run = previous
-    .catch(() => {})
-    .then(() => addToStellaGroupInternal(tabId))
-    .finally(() => {
-      if (ensureStellaGroupPromise === run) {
-        ensureStellaGroupPromise = null;
-      }
-    });
-  ensureStellaGroupPromise = run;
-  return ensureStellaGroupPromise;
 }
 
 async function getTabIfValid(tabId) {
@@ -674,7 +565,6 @@ async function createOwnerTab(ownerId, url = "about:blank") {
   state.activeTabId = tab.id;
   touchOwnerTab(ownerId, tab.id);
   await saveState();
-  await addToStellaGroup(tab.id);
   return tab;
 }
 
@@ -725,9 +615,6 @@ async function adoptChildTab(tab, sourceTabId = null) {
   state.activeTabId = childTab.id;
   touchOwnerTab(ownerId, childTab.id);
 
-  try {
-    await addToStellaGroup(childTab.id);
-  } catch {}
   await saveState();
   return true;
 }
@@ -789,14 +676,6 @@ async function resolveActiveTab(command) {
     }
 
     state.activeTabId = requestedTab.id;
-    if (stellaGroupId != null && requestedTab.groupId !== stellaGroupId) {
-      try {
-        await chrome.tabs.group({
-          tabIds: [requestedTab.id],
-          groupId: stellaGroupId,
-        });
-      } catch {}
-    }
     touchOwnerTab(ownerId, requestedTab.id);
     await saveState();
     return requestedTab;
@@ -805,14 +684,6 @@ async function resolveActiveTab(command) {
   if (state.activeTabId != null) {
     const activeTab = tabs.find((tab) => tab.id === state.activeTabId);
     if (activeTab) {
-      if (stellaGroupId != null && activeTab.groupId !== stellaGroupId) {
-        try {
-          await chrome.tabs.group({
-            tabIds: [activeTab.id],
-            groupId: stellaGroupId,
-          });
-        } catch {}
-      }
       touchOwnerTab(ownerId, activeTab.id);
       await saveState();
       return activeTab;
@@ -831,13 +702,6 @@ async function resolveActiveTab(command) {
 
 async function cleanupStaleTabsInternal({ now = Date.now() } = {}) {
   await loadState();
-
-  if (agentWindowId != null && stellaGroupId != null) {
-    try {
-      await chrome.windows.get(agentWindowId);
-      await chrome.tabGroups.get(stellaGroupId);
-    } catch {}
-  }
 
   const staleCutoff = now - STALE_TAB_TIMEOUT_MS;
   const staleTabIds = [];
@@ -918,20 +782,27 @@ export async function cleanupStaleTabs(options) {
   return staleTabCleanupPromise;
 }
 
-export async function cleanupStaleGroups() {
+/**
+ * Ungroups a group styled the way extension 1.2.17 and older made Stella's, so
+ * Chrome drops the saved group it pinned for it. Its tabs stay open: nothing
+ * proves which of them were Stella's.
+ */
+export async function releaseLegacyStellaGroups() {
+  let groups = [];
   try {
-    const allGroups = await chrome.tabGroups.query({});
-    for (const group of allGroups) {
-      if (!group.title || group.title === "") {
-        try {
-          const tabs = await chrome.tabs.query({ groupId: group.id });
-          if (tabs.length > 0) {
-            await chrome.tabs.ungroup(tabs.map((tab) => tab.id));
-          }
-        } catch {}
-      }
-    }
+    groups = await chrome.tabGroups.query(LEGACY_GROUP);
   } catch {}
+  let released = 0;
+  for (const group of groups) {
+    try {
+      const tabs = await chrome.tabs.query({ groupId: group.id });
+      const tabIds = tabs.map((tab) => tab.id).filter(Number.isInteger);
+      if (tabIds.length === 0) continue;
+      await chrome.tabs.ungroup(tabIds);
+      released += tabIds.length;
+    } catch {}
+  }
+  return { released };
 }
 
 async function validateAgentWindowAfterClose() {
@@ -941,7 +812,6 @@ async function validateAgentWindowAfterClose() {
     await chrome.windows.get(agentWindowId);
   } catch {
     agentWindowId = null;
-    stellaGroupId = null;
     await saveState();
   }
 }
@@ -1035,7 +905,6 @@ export async function finalizeOwnerTabs(command, keep = command?.keep ?? []) {
   for (const tabId of releasedTabIds) {
     try {
       await assertCurrentOwnerLease(command);
-      await chrome.tabs.ungroup([tabId]);
       forgetOwnedTab(ownerId, tabId);
     } catch (error) {
       failures.push({ tabId, operation: "release", error });
@@ -1125,39 +994,6 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
     .then(([tab]) => (tab?.id ? noteTabInView(tab.id, windowId) : undefined))
     .catch(() => {});
 });
-
-export async function closeStrayStellaTabs() {
-  await loadState();
-  await awaitPendingTabAdoptions();
-  const owned = getOwnedTabIds();
-  let groups = [];
-  try {
-    groups = await chrome.tabGroups.query({ title: STELLA_GROUP_TITLE });
-  } catch {}
-  const closing = [];
-  const releasing = [];
-  for (const group of groups) {
-    let tabs = [];
-    try {
-      tabs = await chrome.tabs.query({ groupId: group.id });
-    } catch {}
-    for (const tab of tabs) {
-      if (!Number.isInteger(tab.id) || owned.has(tab.id)) continue;
-      (tab.active ? releasing : closing).push(tab.id);
-    }
-  }
-  if (releasing.length > 0) {
-    try {
-      await chrome.tabs.ungroup(releasing);
-    } catch {}
-  }
-  if (closing.length > 0) {
-    try {
-      await chrome.tabs.remove(closing);
-    } catch {}
-  }
-  return { closed: closing.length, released: releasing.length };
-}
 
 export async function closeAgentWindow() {
   const tabIds = Array.from(getOwnedTabIds());
@@ -1342,7 +1178,6 @@ chrome.tabs.onRemoved.addListener((tabId, removeInfo) => {
 
     if (removeInfo.windowId === agentWindowId && removeInfo.isWindowClosing) {
       agentWindowId = null;
-      stellaGroupId = null;
       changed = true;
     }
 
@@ -1381,6 +1216,5 @@ chrome.windows.onRemoved.addListener((windowId) => {
   if (windowId !== agentWindowId) return;
 
   agentWindowId = null;
-  stellaGroupId = null;
   void saveState();
 });

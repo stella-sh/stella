@@ -1,12 +1,11 @@
 import { SettingsCard, SettingsCardDesc, SettingsRow, SettingsTabContent } from "../parts";
-import { Button, Keybind, T, showToast } from "../../kit/compat";
+import { Button, Keybind, showToast } from "../../kit";
 import { useSettings } from "../settings.styles";
-import { usePill } from "../../global/shared/pill.styles";
 import { SettingsTabHeader } from "../AiryControls";
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { getSettingsErrorMessage } from "@/global/settings/tabs/shared";
-import { useRealtimeVoiceVisible } from "@/shared/lib/realtime-voice-visibility";
+import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { shortcutRecorderProps } from "../../shell/shortcut-recorder";
 
 function formatShortcutForDisplay(shortcut: string, offLabel: string): string[] {
@@ -17,15 +16,15 @@ function formatShortcutForDisplay(shortcut: string, offLabel: string): string[] 
     .map((part) => {
       switch (part) {
         case "CommandOrControl":
-          return window.electronAPI?.platform === "darwin" ? "⌘" : "Ctrl";
+          return window.desktop?.platform === "darwin" ? "⌘" : "Ctrl";
         case "Command":
         case "Meta":
-          return window.electronAPI?.platform === "darwin" ? "⌘" : "Meta";
+          return window.desktop?.platform === "darwin" ? "⌘" : "Meta";
         case "Control":
         case "Ctrl":
           return "Ctrl";
         case "Alt":
-          return window.electronAPI?.platform === "darwin" ? "⌥" : "Alt";
+          return window.desktop?.platform === "darwin" ? "⌥" : "Alt";
         case "Shift":
           return "Shift";
         case "Space":
@@ -40,9 +39,8 @@ type ShortcutAction = "dictation" | "voice";
 
 export function ShortcutsTab() {
   const s = useSettings();
-  const sPill = usePill();
   const t = useT();
-  const voiceVisible = useRealtimeVoiceVisible();
+  const voiceVisible = useRealtimeVoiceOffered();
   const actionLabel = useCallback(
     (action: ShortcutAction) => t(`settings.shortcuts.actions.${action}`),
     [t],
@@ -64,9 +62,9 @@ export function ShortcutsTab() {
     const load = async () => {
       try {
         const [dictationShortcut, voiceShortcut] = await Promise.all([
-          window.electronAPI?.dictation?.getShortcut?.() ??
+          window.desktop?.dictation?.getShortcut?.() ??
             Promise.resolve("Alt"),
-          window.electronAPI?.voice?.getRtcShortcut?.() ??
+          window.desktop?.voice?.getRtcShortcut?.() ??
             Promise.resolve("CommandOrControl+Shift+D"),
         ]);
         if (cancelled) return;
@@ -95,8 +93,8 @@ export function ShortcutsTab() {
     async (action: ShortcutAction, shortcut: string) => {
       const setShortcut =
         action === "dictation"
-          ? window.electronAPI?.dictation?.setShortcut
-          : window.electronAPI?.voice?.setRtcShortcut;
+          ? window.desktop?.dictation?.setShortcut
+          : window.desktop?.voice?.setRtcShortcut;
       if (!setShortcut) {
         setShortcutError(t("settings.shortcuts.errors.unavailable"));
         return;
@@ -162,7 +160,7 @@ export function ShortcutsTab() {
 
   const setShortcutCaptureSuspended = useCallback(
     (suspended: boolean) =>
-      window.electronAPI?.system?.setGlobalShortcutsSuspended?.(suspended) ??
+      window.desktop?.system?.setGlobalShortcutsSuspended?.(suspended) ??
       Promise.resolve({ supported: false, suspended: false }),
     [],
   );
@@ -188,8 +186,8 @@ export function ShortcutsTab() {
   const renderShortcutRow = (action: ShortcutAction, description: string) => (
     <SettingsRow>
       <col {...s.settingsRowInfo}>
-        <T w="full" {...s.settingsRowLabel}>{actionLabel(action)}</T>
-        <T w="full" {...s.settingsRowSublabel}>{description}</T>
+        <text w="full" {...s.settingsRowLabel}>{actionLabel(action)}</text>
+        <text w="full" {...s.settingsRowSublabel}>{description}</text>
       </col>
       <row {...s.settingsRowControl}>
         <Keybind keys={formatShortcutForDisplay(
@@ -199,25 +197,21 @@ export function ShortcutsTab() {
         {capturingShortcut === action ? (
           <row {...shortcutRecorderProps(recordShortcut, () => setCapturingShortcut(null), {
             // A lone ⌥ tap is dictation's default on macOS; elsewhere the host turns it into Ctrl+M.
-            modifierTap: action === "dictation" && window.electronAPI?.platform === "darwin" ? "Alt" : undefined,
+            modifierTap: action === "dictation" && window.desktop?.platform === "darwin" ? "Alt" : undefined,
           })}>
-            <Button variant="ghost" className="pill-btn" disabled>
-              {t("settings.shortcuts.capturing")}
-            </Button>
+            <Button size="sm" disabled>{t("settings.shortcuts.capturing")}</Button>
           </row>
         ) : (
-          <Button variant="ghost" className="pill-btn" disabled={
+          <Button size="sm" disabled={
               !loaded || savingShortcut !== null || capturingShortcut !== null
-            } onClick={() => setCapturingShortcut(action)}>
-            {t("settings.shortcuts.change")}
-          </Button>
+            } onPress={() => setCapturingShortcut(action)}>{t("settings.shortcuts.change")}</Button>
         )}
-        <Button variant="ghost" className="pill-btn" ml={sPill.pillBtnAfterPill.ml} disabled={
+        <Button size="sm" disabled={
             !loaded ||
             savingShortcut !== null ||
             capturingShortcut !== null ||
             !shortcuts[action]
-          } onClick={() => void saveShortcut(action, "")}>
+          } onPress={() => void saveShortcut(action, "")}>
           {t("settings.shortcuts.clear")}
         </Button>
       </row>

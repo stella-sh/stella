@@ -161,20 +161,86 @@ export function Vector(raw: VectorProps) {
   });
   const h = useHost(p, "ri");
   holder.current = h.el.current;
-  const html = vectorHtml(p);
+  const html = useMemo(() => ({ __html: vectorHtml(p) }), [p.svg, p.viewBox, p.paths]);
   useLayoutEffect(() => { holder.current = h.el.current; });
-  return h.wrap(createElement("span", { ...h.props, dangerouslySetInnerHTML: { __html: html } }));
+  return h.wrap(createElement("span", { ...h.props, dangerouslySetInnerHTML: html }));
 }
 
 const FIT: Record<string, string> = { cover: "cover", contain: "contain", stretch: "fill" };
 
 const webSrc = (src: string) => (src.startsWith("file://") ? "" : src);
 
+/** Images shown or decoded ahead (`preload`, a source an `<image>` moves to), held so the browser keeps their pixels; the least recently used go first. */
+const decoded = new Map<string, HTMLImageElement>();
+const DECODED_MAX = 48;
+
+/** `src` loaded and decoded off screen: `complete` at once when the browser already has it. */
+function decodedImage(src: string, referrer: ImageProps["referrer"]): HTMLImageElement {
+  let img = decoded.get(src);
+  if (img) decoded.delete(src);
+  else {
+    img = new window.Image();
+    if (referrer === "none") img.referrerPolicy = "no-referrer";
+    img.decoding = "async";
+    img.src = src;
+  }
+  decoded.set(src, img);
+  for (const key of decoded.keys()) {
+    if (decoded.size <= DECODED_MAX) break;
+    decoded.delete(key);
+  }
+  return img;
+}
+
+const ready = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
+
+/**
+ * The source the `<img>` shows: `src`, once it has decoded, while the one before stays on screen,
+ * as the desktop engine does. A source the browser already holds decoded swaps in the same frame.
+ */
+function useShownSrc(src: string, referrer: ImageProps["referrer"]): string {
+  const [shown, setShown] = useReducer((_: string, next: string) => next, src);
+  useLayoutEffect(() => {
+    if (src === shown) return;
+    if (!src || !shown) return setShown(src);
+    const img = decodedImage(src, referrer);
+    if (ready(img)) return setShown(src);
+    let live = true;
+    img.decode().then(
+      () => live && setShown(src),
+      () => live && setShown(src),
+    );
+    return () => {
+      live = false;
+    };
+  }, [src, shown, referrer]);
+  return shown;
+}
+
 export function Image(raw: ImageProps) {
   const p = useDirect(raw);
   const h = useHost(p, "rimg");
   const s = h.props.style;
-  const src = webSrc(p.src);
+  const wanted = webSrc(p.src);
+  const src = useShownSrc(p.preload ? "" : wanted, p.referrer);
+  const onLoad = useRef(p.onLoad);
+  onLoad.current = p.onLoad;
+  // Held past this element's unmount, so the same source mounted again (another tab, a remounted view) paints at once without a fetch.
+  useLayoutEffect(() => {
+    if (src) decodedImage(src, p.referrer);
+  }, [src, p.referrer]);
+  useLayoutEffect(() => {
+    if (!p.preload || !wanted) return;
+    const img = decodedImage(wanted, p.referrer);
+    let live = true;
+    const tell = () => live && img.naturalWidth > 0 && onLoad.current?.({ src: p.src, w: img.naturalWidth, h: img.naturalHeight });
+    if (ready(img)) tell();
+    else img.decode().then(tell, () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [p.preload, wanted, p.src, p.referrer]);
+  if (p.preload) return null;
   if (p.tint) {
     s.backgroundColor = p.tint;
     s.maskImage = `url("${src}")`;
@@ -197,7 +263,13 @@ export function Image(raw: ImageProps) {
       s.minWidth ??= 0;
     }
   }
-  return h.wrap(createElement("img", { ...h.props, src: src || undefined, alt: p.label ?? "", draggable: false, decoding: "async", ...(p.referrer === "none" ? { referrerPolicy: "no-referrer" as const } : {}) }));
+  const loaded = p.onLoad
+    ? (e: React.SyntheticEvent<HTMLImageElement>) => {
+        const img = e.currentTarget;
+        if (img.getAttribute("src") === src) p.onLoad?.({ src: src === wanted ? p.src : src, w: img.naturalWidth, h: img.naturalHeight });
+      }
+    : undefined;
+  return h.wrap(createElement("img", { ...h.props, src: src || undefined, alt: p.label ?? "", draggable: false, decoding: "async", onLoad: loaded, ...(p.referrer === "none" ? { referrerPolicy: "no-referrer" as const } : {}) }));
 }
 
 export function Surface(raw: SurfaceProps) {

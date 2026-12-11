@@ -30,20 +30,6 @@ const API_RETRY: RetryPolicy = {
   logAttempts: true,
 };
 
-const TOKEN_RETRY: RetryPolicy = {
-  retries: 3,
-  noResponseRetries: 2,
-  firstDelayMs: 100,
-  methods: new Set(["GET", "PUT", "POST", "HEAD", "OPTIONS", "DELETE"]),
-  statusRanges: [
-    [100, 199],
-    [408, 408],
-    [429, 429],
-    [500, 599],
-  ],
-  logAttempts: false,
-};
-
 const retryDelayMs = (policy: RetryPolicy, attempt: number) =>
   (attempt === 0 ? policy.firstDelayMs : 0) + ((2 ** attempt - 1) / 2) * 1000;
 
@@ -249,15 +235,9 @@ export type GoogleCredentials = {
   id_token?: string | null;
 };
 
-type GoogleTokenResponse = GoogleCredentials & {
-  expires_in?: number;
-  error?: string;
-  error_description?: string;
-};
-
 export type GoogleOAuthClientOptions = {
-  clientId: string;
-  onTokens?: (tokens: GoogleCredentials) => Promise<void> | void;
+  /** Replaces the access token the client holds through the credential authority's refresh turn. */
+  refresh: (replacing: string | null) => Promise<GoogleCredentials>;
 };
 
 export type GoogleApiRequest = {
@@ -271,7 +251,6 @@ export type GoogleApiRequest = {
 
 export class GoogleOAuthClient {
   credentials: GoogleCredentials = {};
-  private readonly refreshes = new Map<string, Promise<GoogleCredentials>>();
 
   constructor(private readonly options: GoogleOAuthClientOptions) {}
 
@@ -286,67 +265,21 @@ export class GoogleOAuthClient {
       : false;
   }
 
-  private async requestNewTokens(
-    refreshToken: string | null | undefined,
-  ): Promise<GoogleCredentials> {
-    if (!refreshToken) {
-      throw new Error("No refresh token is set.");
-    }
-    let response: GoogleResponse<GoogleTokenResponse>;
-    try {
-      response = await sendHttpRequest<GoogleTokenResponse>({
-        method: "POST",
-        url: GOOGLE_OAUTH_TOKEN_URL,
-        body: new URLSearchParams({
-          refresh_token: refreshToken,
-          client_id: this.options.clientId,
-          grant_type: "refresh_token",
-        }),
-        retry: TOKEN_RETRY,
-      });
-    } catch (error) {
-      const data = error instanceof GoogleApiError ? error.response?.data : undefined;
-      if (
-        error instanceof GoogleApiError &&
-        error.message === "invalid_grant" &&
-        isRecord(data) &&
-        /ReAuth/i.test(String(data.error_description))
-      ) {
-        error.message = JSON.stringify(data);
-      }
-      throw error;
-    }
-    const tokens: GoogleTokenResponse = response.data;
-    if (tokens?.expires_in) {
-      tokens.expiry_date = Date.now() + tokens.expires_in * 1000;
-      delete tokens.expires_in;
-    }
-    const persisted = this.options.onTokens?.(tokens);
-    if (persisted) {
-      persisted.catch((error: unknown) => {
-        logToFile(
-          `Failed to save refreshed Google Workspace tokens: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      });
-    }
-    return tokens;
-  }
+  private refreshing: Promise<GoogleCredentials> | null = null;
 
-  private refreshTokens(
-    refreshToken: string | null | undefined,
-  ): Promise<GoogleCredentials> {
-    if (!refreshToken) return this.requestNewTokens(refreshToken);
-    const pending = this.refreshes.get(refreshToken);
-    if (pending) return pending;
-    const next = this.requestNewTokens(refreshToken).finally(() => {
-      this.refreshes.delete(refreshToken);
-    });
-    this.refreshes.set(refreshToken, next);
+  private refreshTokens(): Promise<GoogleCredentials> {
+    if (this.refreshing) return this.refreshing;
+    const next = this.options
+      .refresh(this.credentials.access_token ?? null)
+      .finally(() => {
+        if (this.refreshing === next) this.refreshing = null;
+      });
+    this.refreshing = next;
     return next;
   }
 
   async refreshAccessToken(): Promise<{ credentials: GoogleCredentials }> {
-    const tokens = await this.refreshTokens(this.credentials.refresh_token);
+    const tokens = await this.refreshTokens();
     tokens.refresh_token = this.credentials.refresh_token;
     this.credentials = tokens;
     return { credentials: this.credentials };
@@ -365,7 +298,7 @@ export class GoogleOAuthClient {
     }
     let tokens: GoogleCredentials;
     try {
-      tokens = await this.refreshTokens(current.refresh_token);
+      tokens = await this.refreshTokens();
     } catch (error) {
       if (
         error instanceof GoogleApiError &&

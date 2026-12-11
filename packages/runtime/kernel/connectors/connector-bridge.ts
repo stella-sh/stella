@@ -32,24 +32,28 @@ type RpcMessage = {
   error?: { message?: string; code?: number; data?: unknown };
 };
 
-const resolveSecretPlaceholders = async (
+export const resolveSecretPlaceholders = async (
   stellaAppDir: string,
-  values: Record<string, string> = {},
+  server: ConnectorCommandConfig,
 ) => {
   const resolved: Record<string, string> = {};
-  for (const [key, value] of Object.entries(values)) {
-    resolved[key] = await replaceSecretPlaceholders(stellaAppDir, value);
+  for (const [key, value] of Object.entries(server.env ?? {})) {
+    resolved[key] = await replaceSecretPlaceholders(stellaAppDir, server, value);
   }
   return resolved;
 };
 
-const replaceSecretPlaceholders = async (stellaAppDir: string, value: string) => {
+const replaceSecretPlaceholders = async (
+  stellaAppDir: string,
+  server: ConnectorCommandConfig,
+  value: string,
+) => {
   const parts: string[] = [];
   let cursor = 0;
   for (const match of value.matchAll(/\$\{([a-zA-Z0-9_.-]+)\}/gu)) {
     parts.push(value.slice(cursor, match.index));
     parts.push(
-      (await loadConnectorAccessToken(stellaAppDir, match[1])) ?? match[0],
+      (await loadConnectorAccessToken(stellaAppDir, match[1], server)) ?? match[0],
     );
     cursor = match.index + match[0].length;
   }
@@ -74,6 +78,7 @@ class HttpConnectorBridgeSession extends McpHttpSession {
         const token = await loadConnectorAccessToken(
           stellaAppDir,
           server.auth?.tokenKey,
+          server,
         );
         if (token) return mcpCredentialHeader(token, server.auth);
         if (server.auth?.type && server.auth.type !== "none") {
@@ -137,7 +142,7 @@ class StdioConnectorBridgeSession {
       10,
     );
     const env = mergeChildEnv(process.env, {
-      ...(await resolveSecretPlaceholders(this.stellaAppDir, this.server.env)),
+      ...(await resolveSecretPlaceholders(this.stellaAppDir, this.server)),
       STELLA_CONNECTOR_BRIDGE: "1",
       STELLA_CONNECTOR_ID: this.server.id,
       STELLA_CONNECTOR_SESSION: bridgeSessionId,

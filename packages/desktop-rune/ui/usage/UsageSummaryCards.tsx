@@ -1,4 +1,3 @@
-import { T } from "../kit/compat";
 import { useUsage, type UsageLayout } from "./usage.styles";
 import { memo } from "react";
 import type { UsageSummary } from "@/app/usage/usage-data";
@@ -23,9 +22,9 @@ export const UsageSummaryCards = memo(function UsageSummaryCards({ layout, summa
     <box {...s.usageSummary} columns={cols} label={t("app.usage.summary.label")}>
       {cards.map((card) => (
         <col key={card.label} {...s.usageSummaryItem}>
-          <T {...s.usageSummaryLabel}>{card.label}</T>
-          <T {...s.usageSummaryValue}>{card.value}</T>
-          <T {...s.usageSummaryNote}>{card.note}</T>
+          <text {...s.usageSummaryLabel}>{card.label}</text>
+          <text {...s.usageSummaryValue}>{card.value}</text>
+          <text {...s.usageSummaryNote}>{card.note}</text>
         </col>
       ))}
     </box>

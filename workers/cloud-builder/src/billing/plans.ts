@@ -109,11 +109,31 @@ export const billingConfig = (env: Cloudflare.Env): BillingConfig => {
   return config;
 };
 
+/**
+ * Price IDs configured for more than one plan. Such an ID can't say which plan
+ * a subscription is on, so it maps to none and can't be bought.
+ */
+const sharedPriceIds = (config: BillingConfig): ReadonlySet<string> => {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const plan of PAID_BILLING_PLANS) {
+    const id = config.stripePrices[plan];
+    if (!id) continue;
+    if (seen.has(id)) shared.add(id);
+    seen.add(id);
+  }
+  return shared;
+};
+
 export const planForStripePrice = (
   config: BillingConfig,
   priceId: string | null | undefined,
 ): PaidBillingPlan | null => {
   if (!priceId || !config.enabled) return null;
+  if (sharedPriceIds(config).has(priceId)) {
+    console.error(JSON.stringify({ level: "error", event: "billing_stripe_price_shared", priceId }));
+    return null;
+  }
   for (const plan of PAID_BILLING_PLANS) {
     if (config.stripePrices[plan] === priceId) return plan;
   }
@@ -157,7 +177,12 @@ export const verifyStripePrice = async (
   plan: PaidBillingPlan,
 ): Promise<string> => {
   const priceId = config.stripePrices[plan];
-  const checked = verifiedPrices.get(priceId);
+  if (sharedPriceIds(config).has(priceId)) {
+    throw new StripePriceMismatchError(`STRIPE_PRICE_${plan.toUpperCase()} ${priceId} is also another plan's price`);
+  }
+  // Cached per plan and price: a price verified for one plan says nothing about another's amount.
+  const cacheKey = `${plan}:${priceId}`;
+  const checked = verifiedPrices.get(cacheKey);
   if (checked !== undefined && Date.now() - checked < PRICE_CHECK_TTL_MS) return priceId;
   const { stripeRequest, StripeError } = await import("./stripe.js");
   let price: StripePrice;
@@ -174,6 +199,6 @@ export const verifyStripePrice = async (
     console.error(JSON.stringify({ event: "billing_stripe_price_mismatch", plan, priceId, mismatch }));
     throw new StripePriceMismatchError(mismatch);
   }
-  verifiedPrices.set(priceId, Date.now());
+  verifiedPrices.set(cacheKey, Date.now());
   return priceId;
 };

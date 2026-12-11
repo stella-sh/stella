@@ -13,13 +13,30 @@ export const TRUNCATED_CONTEXT_NOTICE =
 
 const PI_SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:";
 
+const BOUNDARY_PREFIX_MAX_CHARS = Math.max(PI_SUMMARY_PREFIX.length, TRUNCATED_CONTEXT_NOTICE.length, 256) + 32;
+const frozenBoundaryCache = new WeakMap<Message, boolean>();
+
+const leadingUserText = (content: string | readonly { type: string; text?: string }[]): string => {
+  if (typeof content === "string") return content.slice(0, BOUNDARY_PREFIX_MAX_CHARS);
+  let out = "";
+  for (let i = 0; i < content.length && out.length < BOUNDARY_PREFIX_MAX_CHARS; i += 1) {
+    const part = content[i]!;
+    if (part.type === "text" && part.text) {
+      const remaining = BOUNDARY_PREFIX_MAX_CHARS - out.length;
+      out += part.text.length > remaining ? part.text.slice(0, remaining) : part.text;
+    }
+  }
+  return out;
+};
+
 export const isPiCompactionBoundary = (message: Message): boolean => {
   if (message.role !== "user") return false;
-  const text =
-    typeof message.content === "string"
-      ? message.content
-      : message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
-  return text.startsWith(PI_SUMMARY_PREFIX) || text.startsWith(TRUNCATED_CONTEXT_NOTICE) || isContextHandoffText(text);
+  const cached = frozenBoundaryCache.get(message);
+  if (cached !== undefined) return cached;
+  const text = leadingUserText(message.content as string | readonly { type: string; text?: string }[]);
+  const hit = text.startsWith(PI_SUMMARY_PREFIX) || text.startsWith(TRUNCATED_CONTEXT_NOTICE) || isContextHandoffText(text);
+  if (Object.isFrozen(message)) frozenBoundaryCache.set(message, hit);
+  return hit;
 };
 
 export type HandoverFit = { fit: "fits" | "compacted" | "truncated"; window: number; budget: number; tokens: number; attempts: number };

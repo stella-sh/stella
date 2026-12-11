@@ -14,7 +14,7 @@ import {
   ThinkingRow,
   accountsEngine,
 } from "./chat-settings/BrainSection";
-import { Hairline, KIT, SectionLabel } from "./chat-settings/kit";
+import { Hairline, KIT, Note, SectionLabel } from "./chat-settings/kit";
 import { PlaceSwitcher } from "./chat-settings/PlaceSwitcher";
 import { BrainPage, ProvidersPage } from "./chat-settings/ProviderPages";
 import { DrawerScrollView } from "./sidebar/DrawerStage";
@@ -26,12 +26,15 @@ import {
   SidebarTopFade,
 } from "./sidebar/SidebarPanel";
 import { authClient } from "../lib/auth-client";
+import { useBackendView } from "../lib/backend";
 import { useDrawerOpen, useDrawerSide } from "../lib/drawer";
 import { tapLight } from "../lib/haptics";
 import { useComputerControl } from "../lib/main-shell-store";
 import type { ModelSettings } from "../lib/use-cloud-model-settings";
 import { takeChatSettingsBrainRequest } from "../lib/connect-plan";
-import { useT } from "../i18n";
+import { useLocale, useT } from "../i18n";
+import { lighterModelLine } from "@stella/contracts/billing-usage-copy";
+import { UsageLimitBars } from "./UsageLimitBars";
 import type { Colors } from "../theme/colors";
 import { fonts } from "../theme/fonts";
 import { useColors } from "../theme/theme-context";
@@ -56,6 +59,7 @@ export function ChatSettingsPanel({
 }) {
   const colors = useColors();
   const t = useT();
+  const locale = useLocale();
   const insets = useSafeAreaInsets();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const session = authClient.useSession();
@@ -63,6 +67,7 @@ export function ChatSettingsPanel({
   const open = useDrawerOpen();
   const active = useDrawerSide() === "end" && open;
   const signedIn = Boolean(session.data?.user);
+  const billingStatus = useBackendView("billing.status", signedIn ? {} : "skip").value;
   const showDestinations = !computerChat && (computer !== null || signedIn);
   const contentWidth = width - KIT.gutter * 2;
   const [route, setRoute] = useState<Route>({ name: "home" });
@@ -98,6 +103,17 @@ export function ChatSettingsPanel({
 
   const settings = computerChat ? computerChat.settings : computer?.model?.settings;
   const accountsFor = settings && !computerChat ? accountsEngine(settings) : null;
+  const stellaUsage = useMemo(() => {
+    if (!signedIn || settings?.engine !== "stella" || !billingStatus) return null;
+    const usage = billingStatus.usage;
+    if (!usage || billingStatus.usagePolicy.kind !== "managed_cost") return null;
+    const oneTime = usage.lifetimeLimitUsd !== null;
+    return {
+      status: billingStatus,
+      lighterText: lighterModelLine(billingStatus, Date.now(), locale, t),
+      pacingText: oneTime ? null : t("billing.v3.usage.pacingNote"),
+    };
+  }, [billingStatus, locale, settings?.engine, signedIn, t]);
   const title = t("mobile.nav.chatSettingsLabel");
   let i = 0;
 
@@ -146,6 +162,21 @@ export function ChatSettingsPanel({
                 onOpenBrain={(id) => go({ name: "brain", id, from: "home" })}
               />
             </Rise>
+
+            {stellaUsage ? (
+              <Rise i={i++}>
+                <Hairline space={14} />
+                <SectionLabel>{t("billing.v3.usage.title")}</SectionLabel>
+                <View style={styles.usageBlock}>
+                  <UsageLimitBars status={stellaUsage.status} compact />
+                  {stellaUsage.lighterText ? (
+                    <Note>{stellaUsage.lighterText}</Note>
+                  ) : stellaUsage.pacingText ? (
+                    <Note>{stellaUsage.pacingText}</Note>
+                  ) : null}
+                </View>
+              </Rise>
+            ) : null}
 
             {settings.supportsEffortSelection ? (
               <Rise i={i++}>
@@ -278,5 +309,8 @@ const makeStyles = (colors: Colors) =>
       fontFamily: fonts.display.semiBold,
       fontSize: 27,
       letterSpacing: -0.6,
+    },
+    usageBlock: {
+      gap: 4,
     },
   });

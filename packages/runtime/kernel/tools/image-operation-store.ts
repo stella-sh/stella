@@ -111,6 +111,8 @@ const tableColumns = (db: PortableSqliteDatabase, table: string): Set<string> =>
     ).map((column) => column.name),
   );
 
+const SCHEMA_VERSION = 2;
+
 const openDatabase = (stellaDataDir: string): PortableSqliteDatabase => {
   fs.mkdirSync(stellaDataDir, { recursive: true });
   const Database = loadSqliteDatabaseCtorSync();
@@ -121,6 +123,13 @@ const openDatabase = (stellaDataDir: string): PortableSqliteDatabase => {
   // harmless: the winner establishes WAL and the serialized BEGIN IMMEDIATE
   // below observes the migrated schema. Non-contention failures remain fatal.
   db.exec("PRAGMA busy_timeout=5000");
+  const versionRow = db.prepare("PRAGMA user_version").get() as
+    | { user_version?: number }
+    | undefined;
+  if (Number(versionRow?.user_version ?? 0) >= SCHEMA_VERSION) {
+    db.exec("PRAGMA synchronous=NORMAL");
+    return db;
+  }
   try {
     db.exec("PRAGMA journal_mode=WAL");
   } catch (error) {
@@ -182,6 +191,7 @@ const openDatabase = (stellaDataDir: string): PortableSqliteDatabase => {
       WHERE o.operation_id = image_tool_operation_aliases.operation_id
     )
     WHERE request_hash IS NULL;
+    PRAGMA user_version = ${SCHEMA_VERSION};
     `);
     db.exec("COMMIT");
   } catch (error) {

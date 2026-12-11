@@ -183,6 +183,20 @@
   font-size: 14px;
 }
 
+.billing-main .billing-banner--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.billing-notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .billing-main .billing-banner--error {
   color: var(--b-danger);
 }
@@ -314,10 +328,6 @@
   transition: width 600ms cubic-bezier(0.2, 1, 0.3, 1);
 }
 
-.billing-meter-used[data-full] {
-  background: #e5484d;
-}
-
 .billing-meter-held {
   height: 100%;
   background: repeating-linear-gradient(
@@ -372,10 +382,6 @@
   border-top: 1px solid var(--b-line);
   border-bottom: 1px solid var(--b-line);
   text-align: center;
-}
-
-.billing-callout:not(.billing-callout--info) strong {
-  color: var(--b-danger);
 }
 
 .billing-callout > div {

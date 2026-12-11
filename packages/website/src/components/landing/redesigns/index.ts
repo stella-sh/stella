@@ -1,15 +1,19 @@
 import type { ComponentType } from "react";
-import { BlocksSkin } from "../skin-blocks";
-import { OpsSkin } from "../skin-ops";
 import { AnimeSkin } from "./AnimeSkin";
-import { LetterSkin, PaperSkin, PlainSkin, SerifSkin, TangerineSkin } from "./ChatLooks";
+import { PaperSkin, PlainSkin, TangerineSkin } from "./ChatLooks";
 import type { SkinProps } from "./content";
 import { CrayonSkin } from "./CrayonSkin";
 import { PenRealSkin, PenSkin, PetSkin, PinSkin } from "./FeatureSkins";
 import type { FontSet } from "./kit";
-import { NodesSkin } from "./NodesSkin";
+import {
+  BlockWorldLookSkin,
+  CommandCenterLookSkin,
+  CozyIslandLookSkin,
+  HorizonLookSkin,
+  SketchbookLookSkin,
+  SpiritGardenLookSkin,
+} from "./OnboardingLooks";
 import { PlatformerSkin } from "./PlatformerSkin";
-import { TrailSkin, trailContours } from "./TrailSkin";
 
 export { loadFonts } from "./kit";
 export type { SkinProps } from "./content";
@@ -21,19 +25,19 @@ export type Look =
 export const START: Look = { kind: "drawn", Skin: PlainSkin, fonts: ["manrope"] };
 
 export const LOOKS: Record<string, Look> = {
+  horizon: { kind: "drawn", Skin: HorizonLookSkin, fonts: ["manrope"] },
+  blockWorld: { kind: "drawn", Skin: BlockWorldLookSkin, fonts: ["manrope", "jersey"] },
+  sketchbook: { kind: "drawn", Skin: SketchbookLookSkin, fonts: ["sketch"] },
+  cozyIsland: { kind: "drawn", Skin: CozyIslandLookSkin, fonts: ["island"] },
+  spiritGarden: { kind: "drawn", Skin: SpiritGardenLookSkin, fonts: ["kiwi"] },
+  commandCenter: { kind: "drawn", Skin: CommandCenterLookSkin, fonts: ["ops"] },
   tangerine: { kind: "drawn", Skin: TangerineSkin, fonts: ["manrope"] },
   paper: { kind: "drawn", Skin: PaperSkin, fonts: ["manrope"] },
-  serif: { kind: "drawn", Skin: SerifSkin, fonts: ["manrope", "serif"] },
-  letter: { kind: "drawn", Skin: LetterSkin, fonts: ["manrope", "serif"] },
   pin: { kind: "drawn", Skin: PinSkin, fonts: ["manrope", "serif"] },
   pet: { kind: "drawn", Skin: PetSkin, fonts: ["manrope"] },
   pen: { kind: "drawn", Skin: PenSkin, fonts: ["manrope", "kid"] },
   penReal: { kind: "drawn", Skin: PenRealSkin, fonts: ["manrope"] },
-  trail: { kind: "drawn", Skin: TrailSkin, fonts: ["barlow"], warm: trailContours },
   crayon: { kind: "drawn", Skin: CrayonSkin, fonts: ["kid"] },
   anime: { kind: "drawn", Skin: AnimeSkin, fonts: ["dela", "comic", "bangers"] },
-  nodes: { kind: "drawn", Skin: NodesSkin, fonts: ["manrope"] },
   platformer: { kind: "drawn", Skin: PlatformerSkin, fonts: ["press"] },
-  ops: { kind: "fluid", Skin: OpsSkin, fonts: [] },
-  blocks: { kind: "fluid", Skin: BlocksSkin, fonts: [] },
 };

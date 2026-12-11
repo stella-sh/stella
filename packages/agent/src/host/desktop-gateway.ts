@@ -1,9 +1,11 @@
+import { markStellaGatewayRefusal } from "@stella/contracts/stella-usage-limit";
 import { steadyNow } from "@stella/contracts/server-clock";
 import {
   GATEWAY_REQUEST_ID_HEADER,
   GATEWAY_RESOLVE_PATH,
   gatewayRelayBaseUrl,
   type GatewayModelResolution,
+  budgetRequiredMicroCents,
 } from "@stella/contracts/gateway/api";
 import {
   createGatewaySessionClient,
@@ -64,6 +66,39 @@ const wantsKeepalive = (request: Request, body: ArrayBuffer | undefined): boolea
   }
 };
 
+const abortError = (signal: AbortSignal): Error => {
+  if (signal.reason instanceof Error) return signal.reason;
+  return new DOMException(
+    typeof signal.reason === "string" && signal.reason ? signal.reason : "Aborted",
+    "AbortError",
+  );
+};
+
+const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal | null): Promise<T> => {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    promise.catch(() => undefined);
+    return Promise.reject(abortError(signal));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      promise.catch(() => undefined);
+      reject(abortError(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+};
+
 export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGatewayAccess {
   const session = createGatewaySessionClient({
     gatewayOrigin: () => options.gatewayOrigin,
@@ -83,14 +118,18 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     const requestId = headers.get(GATEWAY_REQUEST_ID_HEADER)?.trim() || crypto.randomUUID();
     headers.set("authorization", `Bearer ${capability}`);
     headers.set(GATEWAY_REQUEST_ID_HEADER, requestId);
-    const proof = await dpopHeadersForSessionCapability({
-      signer: await session.getDeviceSigner(),
-      capability,
-      method: request.method,
-      pathname: new URL(request.url).pathname,
-      requestId,
-      now: gatewayNow(request.url),
-    });
+    const proof = await raceAbort(
+      (async () =>
+        await dpopHeadersForSessionCapability({
+          signer: await session.getDeviceSigner(),
+          capability,
+          method: request.method,
+          pathname: new URL(request.url).pathname,
+          requestId,
+          now: gatewayNow(request.url),
+        }))(),
+      request.signal,
+    );
     for (const [name, value] of Object.entries(proof)) headers.set(name, value);
     if (wantsKeepalive(request, body)) headers.set(GATEWAY_RELAY_KEEPALIVE_HEADER, "1");
     const sentAt = steadyNow();
@@ -113,14 +152,23 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
     const request = input instanceof Request ? new Request(input, init) : new Request(String(input), init);
     const body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.arrayBuffer();
     const bearer = request.headers.get("authorization")?.replace(/^bearer\s+/i, "").trim();
-    const capability = bearer || (await session.getCapability());
+    const capability = bearer || (await raceAbort(session.getCapability(), request.signal));
     if (!capability) throw new Error("Stella is not signed in.");
     const response = await send(request, body, capability);
     if (!(await capabilityExhausted(response)) && response.status !== 401) return response;
     const trial = isTrialSessionCapability(capability);
     let fresh: string | undefined;
     try {
-      fresh = (await session.refreshCapability(capability))?.trim();
+      let required: number | undefined;
+      if (response.status === 402) {
+        required = budgetRequiredMicroCents(await response.clone().json().catch(() => null));
+      }
+      fresh = (
+        await raceAbort(
+          session.refreshCapability(capability, required === undefined ? {} : { minimumMicroCents: required }),
+          request.signal,
+        )
+      )?.trim();
     } catch (error) {
       if (trial && error instanceof GatewaySessionExchangeError && error.code === "sign_in_required") {
         return trialSignInRequiredResponse();
@@ -134,12 +182,17 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
 
   return {
     relayBaseUrl: gatewayRelayBaseUrl(options.gatewayOrigin),
-    capability: async () => {
-      const capability = await session.getCapability();
+    capability: async (signal) => {
+      const capability = await raceAbort(session.getCapability(), signal);
       if (!capability) throw new Error("Stella is not signed in.");
       return capability;
     },
-    fetch: (input, init) => relayFetch(input, init),
+    // Stella's own plan refusals carry its mark from here on (see markStellaGatewayRefusal).
+    fetch: async (input, init) =>
+      markStellaGatewayRefusal(
+        await relayFetch(input, init),
+        typeof input === "string" || input instanceof URL ? input.toString() : input.url,
+      ),
   };
 }
 

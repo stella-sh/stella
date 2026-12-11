@@ -1,5 +1,10 @@
 import { Root as StellaRoot } from "./app/Root";
-import { Gallery } from "./gallery/Gallery";
+import { lazyScreen } from "./kit/lazy";
+
+const Gallery = lazyScreen(
+  () => import("./gallery/Gallery"),
+  (module) => module.Gallery,
+);
 
 export function initialState() {
   return { error: null, swaps: 0, lastSwapMs: null };

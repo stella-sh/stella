@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { constants as fsConstants, createReadStream } from "node:fs";
+import { constants as fsConstants, createReadStream, existsSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -32,7 +32,15 @@ export type WorldListingEntry = {
   target?: string;
 };
 
-export type WorldIndexEntry = Omit<WorldListingEntry, "path">;
+/**
+ * A file's entry also keeps the inode and change time it was hashed at (never sent): its sum is reused only while
+ * both are unchanged, so a rewrite that keeps its size and modification time (`cp -p`, an archive) is hashed again.
+ * Entries without them (an earlier index, a restore's seed for files still arriving) are trusted on size and time
+ * once, and the next listing records them.
+ */
+export type WorldLocalIdentity = { ino?: number; ctimeMs?: number };
+
+export type WorldIndexEntry = Omit<WorldListingEntry, "path"> & WorldLocalIdentity;
 
 export type WorldIndex = Record<string, WorldIndexEntry>;
 
@@ -51,7 +59,8 @@ export type WorldTreeOperation =
   | { op: "times"; path: string; mtime: number };
 
 export const WORLD_PATH_LIMIT_BYTES = 1_024;
-export const WORLD_FILE_LIMIT_BYTES = 256 * 1024 * 1024;
+/** Largest single file a save holds (the world's own limit; about the sandbox's whole disk). */
+export const WORLD_FILE_LIMIT_BYTES = 20 * 1024 * 1024 * 1024;
 export const WORLD_ENTRY_LIMIT = 200_000;
 const STAGING = ".stella/sync-staging";
 
@@ -137,10 +146,15 @@ const fileSha256 = async (filePath: string, size: number): Promise<string> => {
 export const listWorldTree = async (
   root: string,
   previous: WorldIndex,
-): Promise<{ entries: WorldListingEntry[]; index: WorldIndex }> => {
+): Promise<{ entries: WorldListingEntry[]; index: WorldIndex; oversized: string[] }> => {
   const entries: WorldListingEntry[] = [];
   const index: WorldIndex = {};
+  // Files over the limit stay out of the save (their last saved version, if any, stays as it was); the rest saves.
+  const oversized: string[] = [];
   const durableNodeModules = indexedNodeModulesDirectories(previous);
+  // While a restore still fetches large files in the background (world-materialization.ts), a file trusted on size
+  // and time gets no identity: its bytes are still arriving, and each arrival moves its change time.
+  const restoring = existsSync(path.join(path.dirname(root), ".world-restore.pending"));
   const walk = async (
     relative: string,
     insideDurableNodeModules = false,
@@ -179,19 +193,32 @@ export const listWorldTree = async (
         continue;
       }
       let sha256: string | undefined;
+      let trustedBlind = false;
+      if (kind === "file" && stat.size > WORLD_FILE_LIMIT_BYTES) {
+        oversized.push(child);
+        // The last saved version stays, a whole folder when the big file took one's place.
+        for (const [kept, prior] of Object.entries(previous)) {
+          if (kept !== child && !kept.startsWith(`${child}/`)) continue;
+          entries.push({ path: kept, ...prior });
+          index[kept] = prior;
+        }
+        continue;
+      }
       if (kind === "file") {
         const prior = previous[child];
         for (let attempt = 1; sha256 === undefined; attempt += 1) {
           if (stat.size > WORLD_FILE_LIMIT_BYTES) {
-            throw new Error(`World file exceeds 256 MiB: ${child}`);
+            throw new Error(`World file grew past the 20 GiB file limit while it was read: ${child}`);
           }
           if (
             prior?.kind === "file" &&
             prior.sha256 &&
             prior.size === stat.size &&
-            prior.mtime === Math.trunc(stat.mtimeMs)
+            prior.mtime === Math.trunc(stat.mtimeMs) &&
+            (prior.ctimeMs === undefined || (prior.ctimeMs === stat.ctimeMs && prior.ino === stat.ino))
           ) {
             sha256 = prior.sha256;
+            trustedBlind = prior.ctimeMs === undefined && restoring;
             break;
           }
           try {
@@ -220,8 +247,11 @@ export const listWorldTree = async (
         index[child] = { ...common, kind };
         await walk(child, durableNodeModulesEntry);
       } else if (sha256 !== undefined) {
-        entries.push({ path: child, ...common, kind, sha256 });
-        index[child] = { ...common, kind, sha256 };
+        const identity = trustedBlind ? {} : { ino: stat.ino, ctimeMs: stat.ctimeMs };
+        // The identity rides to the executor's index only (world-sync.ts listWorldProjection), not to the world.
+        const listed: WorldListingEntry = { path: child, ...common, kind, sha256 };
+        entries.push(Object.assign(listed, identity));
+        index[child] = { ...common, kind, sha256, ...identity };
       }
       if (entries.length > WORLD_ENTRY_LIMIT) {
         throw new Error("World projection exceeds 200000 entries.");
@@ -229,7 +259,7 @@ export const listWorldTree = async (
     }
   };
   await walk("");
-  return { entries, index };
+  return { entries, index, oversized };
 };
 
 export const indexWorldNodeModules = async (
@@ -397,7 +427,7 @@ export type WorldTreeRequest =
   | Readonly<{ op: "node-modules" }>
   | Readonly<{ op: "apply" }>
   | Readonly<{ op: "extract" }>
-  | Readonly<{ op: "read"; files: readonly { path: string; size: number }[] }>;
+  | Readonly<{ op: "read"; files: readonly { path: string; size: number; offset?: number }[] }>;
 
 export const WORLD_TREE_DATA_FRAME_BYTES = 1024 * 1024;
 
@@ -602,7 +632,7 @@ export const extractWorldTree = async (
 
 export const readWorldFiles = async (
   root: string,
-  files: readonly { path: string; size: number }[],
+  files: readonly { path: string; size: number; offset?: number }[],
   write: (chunk: Buffer) => Promise<void>,
 ): Promise<void> => {
   for (const file of files) {
@@ -612,7 +642,8 @@ export const readWorldFiles = async (
     );
     try {
       const stat = await handle.stat();
-      if (!stat.isFile() || stat.size < file.size) {
+      let position = file.offset ?? 0;
+      if (!stat.isFile() || stat.size < position + file.size) {
         throw new Error(`World file changed while it was sent: ${file.path}`);
       }
       let remaining = file.size;
@@ -622,8 +653,9 @@ export const readWorldFiles = async (
           buffer,
           0,
           Math.min(buffer.byteLength, remaining),
-          null,
+          position,
         );
+        position += bytesRead;
         if (bytesRead === 0) {
           throw new Error(`World file changed while it was sent: ${file.path}`);
         }
@@ -673,8 +705,10 @@ const serve = async (root: string): Promise<void> => {
   }
 };
 
-if (import.meta.main) {
-  const [operation, root] = process.argv.slice(2);
+export const runWorldTreeCli = async (
+  argv: readonly string[] = process.argv,
+): Promise<never> => {
+  const [operation, root] = argv.slice(2);
   try {
     if (operation !== "serve" || !root || !path.isAbsolute(root)) {
       throw new Error("World tree usage: serve <absolute world root>");
@@ -686,4 +720,8 @@ if (import.meta.main) {
     await send("E", Buffer.from(message.slice(0, 16_000))).catch(() => undefined);
     process.exit(1);
   }
+};
+
+if (import.meta.main) {
+  await runWorldTreeCli(process.argv);
 }

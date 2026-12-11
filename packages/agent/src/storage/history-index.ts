@@ -1,11 +1,18 @@
 /**
- * One index file per thread, a rebuildable cache: each query first adds the thread's entries since the last one.
+ * One rebuildable index per thread. A short read on an unindexed thread needs only its durable
+ * message range and the IDs removed by safeguards. Indexed queries catch up before answering.
  * `history_terms` holds each record's search stems as one `ascii` token each, so a phrase query finds exactly the
  * records `searchHistoryRecords` would match, and `history_records` keeps the token counts its ranking needs.
+ *
+ * All SQLite/FTS5 indexing and search work runs on a dedicated unref'd worker thread with an LRU
+ * cache of open index handles, in-memory corpus totals, and `fts5vocab` top-K ranking across both
+ * single-term and multi-term/phrase queries so the main runtime loop stays unstalled.
  */
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { mkdir, readdir, rm, stat, utimes } from "node:fs/promises";
+import { link, mkdir, open, readdir, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { Worker } from "node:worker_threads";
 import type { ConversationId, EntryRecord } from "@earendil-works/pi-durable";
 import {
   agentHistoryKind,
@@ -14,7 +21,10 @@ import {
   historyQueryStatement,
   historyRecordTokens,
   historySearchPlan,
+  historyTermIdf,
+  historyTermScore,
   OWN_READ_RECORDS_MAX,
+  pageHistoryStems,
   rankHistoryMatches,
   type HistoryRecord,
   type HistorySearchKind,
@@ -22,12 +32,15 @@ import {
   type OwnHistoryEngine,
   type OwnHistoryRow,
 } from "@stella/contracts/history-search";
-import { historyEntryEffect, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
+import { historyEntryEffect, removedHistoryTargets, type HistoryEntriesAfter, type OwnHistoryIndex } from "../stella/own-history.ts";
 
 const FORMAT = 1;
 const RESULT_MAX_BYTES = 1024 * 1024;
 const UNUSED_FOR_MS = 30 * 24 * 60 * 60_000;
 const SWEEP_EVERY_MS = 24 * 60 * 60_000;
+const UTIMES_THROTTLE_MS = 60_000;
+const MAX_OPEN_INDEXES = 16;
+const IDLE_INDEX_CLOSE_MS = 60_000;
 /** Holds the place of a word that normalizes to nothing; no search stem can equal it. */
 const EMPTY_STEM = "";
 
@@ -59,12 +72,766 @@ const removeIndexFile = async (file: string): Promise<void> => {
   await Promise.all(["", "-wal", "-shm"].map((suffix) => rm(`${file}${suffix}`, { force: true })));
 };
 
-const openIndex = (file: string): Database => {
+type ExtractedEntry = {
+  id: number;
+  removes?: readonly number[];
+  row?: {
+    seq: number;
+    kind: "message";
+    turnId: string;
+    createdAtMs: number;
+    role: OwnHistoryRow["role"];
+    payloadJson: string;
+    text?: string;
+    searchKind?: HistorySearchKind;
+  };
+};
+
+type SerializedSearchPlan = {
+  terms: string[][];
+  kinds: HistorySearchKind[];
+  limit: number;
+  order?: "relevance" | "newest";
+  beforeSeq?: number;
+};
+
+type WorkerSearchResult = {
+  winners: HistoryRecord[];
+  corpus: { documents: number; tokens: number; matching?: number };
+};
+
+const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
+  const out: ExtractedEntry[] = new Array(entries.length);
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    const effect = historyEntryEffect(entry);
+    const id = Number(entry.id);
+    if (!effect.row) {
+      out[i] = effect.removes ? { id, removes: effect.removes } : { id };
+      continue;
+    }
+    const row = effect.row;
+    let text: string | undefined;
+    let searchKind: HistorySearchKind | undefined;
+    if (row.role !== "toolResult") {
+      const normalized = historyMessageText(row.payload).replace(/\s+/gu, " ").trim();
+      const kind = agentHistoryKind(row.role, normalized);
+      if (kind && normalized) {
+        text = normalized;
+        searchKind = kind;
+      }
+    }
+    out[i] = {
+      id,
+      ...(effect.removes ? { removes: effect.removes } : {}),
+      row: {
+        seq: row.seq,
+        kind: row.kind,
+        turnId: row.turnId,
+        createdAtMs: row.createdAtMs,
+        role: row.role,
+        payloadJson: JSON.stringify(row.payload),
+        ...(text !== undefined && searchKind !== undefined ? { text, searchKind } : {}),
+      },
+    };
+  }
+  return out;
+};
+
+const WORKER_SOURCE = `
+const { parentPort, workerData } = require("node:worker_threads");
+const { Database } = require("bun:sqlite");
+const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, ownReadMax } = workerData;
+
+const HISTORY_WORDS = /[\\p{L}\\p{N}]+/gu;
+const COMBINING_MARKS = /\\p{M}/gu;
+const STEM_SUFFIXES = ["ations", "ation", "ingly", "ings", "ing", "edly", "ies", "ied", "ed", "es", "ly", "s"];
+
+const stem = (token) => {
+  if (token.length <= 3) return token;
+  for (let i = 0; i < STEM_SUFFIXES.length; i += 1) {
+    const suffix = STEM_SUFFIXES[i];
+    if (token.endsWith(suffix) && token.length - suffix.length >= 3) {
+      const base = token.slice(0, -suffix.length);
+      return suffix === "ies" || suffix === "ied" ? base + "y" : base;
+    }
+  }
+  return token;
+};
+
+const historyWordStem = (word) => {
+  const m = word.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().match(HISTORY_WORDS);
+  return stem(m ? m[0] : "");
+};
+
+const makeStemCache = () => {
+  const cache = new Map();
+  return (text) => {
+    const matches = text.match(HISTORY_WORDS);
+    if (!matches) return [];
+    const out = new Array(matches.length);
+    for (let i = 0; i < matches.length; i += 1) {
+      const word = matches[i];
+      let value = cache.get(word);
+      if (value === undefined) {
+        value = historyWordStem(word);
+        if (cache.size < 4096) cache.set(word, value);
+      }
+      out[i] = value;
+    }
+    return out;
+  };
+};
+
+const historyTermIdf = (documents, containing) =>
+  Math.log(1 + (Math.max(1, documents) - containing + 0.5) / (containing + 0.5));
+
+const historyTermScore = (idf, frequency, length, averageLength) =>
+  (idf * frequency * 2.2) / (frequency + 1.2 * (0.25 + 0.75 * (length / averageLength)));
+
+const openDb = (file, privateBuild) => {
   const db = new Database(file, { create: true });
   try {
     db.run("PRAGMA busy_timeout = 5000");
-    db.run("PRAGMA journal_mode = WAL");
-    db.run("PRAGMA synchronous = NORMAL");
+    db.run(privateBuild ? "PRAGMA journal_mode = MEMORY" : "PRAGMA journal_mode = WAL");
+    db.run(privateBuild ? "PRAGMA synchronous = OFF" : "PRAGMA synchronous = NORMAL");
+    if (!privateBuild) db.run("PRAGMA cache_size = -4096");
+    const version = db.query("PRAGMA user_version").get().user_version;
+    if (version === format) return db;
+    if (version !== 0) throw new Error("history index format " + version);
+    db.transaction(() => {
+      for (const sql of schema) db.run(sql);
+    })();
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+};
+
+const prepareHandle = (db, isStage) => {
+  if (!isStage) {
+    db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_positions USING fts5vocab(main, history_terms, instance)");
+    db.run("CREATE VIRTUAL TABLE IF NOT EXISTS temp.word_stats USING fts5vocab(main, history_terms, row)");
+  }
+  const removed = new Set();
+  for (const row of db.query("SELECT seq FROM history_removed").all()) removed.add(row.seq);
+  const corpusByKind = new Map();
+  if (!isStage) {
+    for (const row of db.query("SELECT kind, COUNT(*) AS documents, COALESCE(SUM(token_count), 0) AS tokens FROM history_records GROUP BY kind").all()) {
+      corpusByKind.set(row.kind, { documents: row.documents, tokens: row.tokens });
+    }
+  }
+  const after = db.query("SELECT after FROM history_state WHERE singleton = 1").get().after;
+  return {
+    db,
+    isStage,
+    after,
+    removed,
+    corpusByKind,
+    lastUsedAt: Date.now(),
+    stemsOf: isStage ? makeStemCache() : null,
+    stmts: {
+      markRemoved: db.query("INSERT OR IGNORE INTO history_removed (seq) VALUES (?)"),
+      getRecordMeta: db.query("SELECT kind, token_count FROM history_records WHERE seq = ?"),
+      drops: [
+        db.query("DELETE FROM journal WHERE seq = ?"),
+        db.query("DELETE FROM journal_fts WHERE rowid = ?"),
+        db.query("DELETE FROM history_records WHERE seq = ?"),
+        db.query("DELETE FROM history_terms WHERE rowid = ?"),
+      ],
+      insertRow: db.query("INSERT OR REPLACE INTO journal (seq, kind, turn_id, created_at, role, payload_json) VALUES (?, ?, ?, ?, ?, ?)"),
+      insertText: db.query("INSERT INTO journal_fts (rowid, text, turn_id, role, created_at) VALUES (?, ?, ?, ?, ?)"),
+      insertRecord: db.query("INSERT OR REPLACE INTO history_records (seq, kind, token_count) VALUES (?, ?, ?)"),
+      insertStems: db.query("INSERT INTO history_terms (rowid, stems) VALUES (?, ?)"),
+      setAfter: db.query("UPDATE history_state SET after = ? WHERE singleton = 1"),
+      readRange: db.query("SELECT seq, kind, turn_id, created_at, role, payload_json FROM journal WHERE seq >= ? AND seq <= ? ORDER BY seq LIMIT ?"),
+      termDocCount: isStage ? null : db.query("SELECT doc FROM word_stats WHERE term = ?"),
+      termFreqs: isStage ? null : db.query("SELECT v.doc AS seq, COUNT(*) AS frequency FROM word_positions v WHERE v.term = ? GROUP BY v.doc"),
+      termWithLen: isStage ? null : db.query("SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency FROM word_positions v JOIN history_records r ON r.seq = v.doc WHERE v.term = ? GROUP BY v.doc"),
+      termOffsets: isStage ? null : db.query("SELECT v.doc AS seq, v.offset AS pos FROM word_positions v WHERE v.term = ?"),
+    },
+  };
+};
+
+const openHandles = new Map();
+const stageHandles = new Map();
+
+const closeHandle = (handle) => {
+  try {
+    handle.db.close();
+  } catch {}
+};
+
+const evictFile = (file) => {
+  const existing = openHandles.get(file);
+  if (existing) {
+    openHandles.delete(file);
+    closeHandle(existing);
+  }
+};
+
+const getHandle = (file) => {
+  let handle = openHandles.get(file);
+  if (handle) {
+    openHandles.delete(file);
+    openHandles.set(file, handle);
+    handle.lastUsedAt = Date.now();
+    return handle;
+  }
+  const db = openDb(file, false);
+  try {
+    handle = prepareHandle(db, false);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  openHandles.set(file, handle);
+  while (openHandles.size > maxOpenIndexes) {
+    const oldestKey = openHandles.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldest = openHandles.get(oldestKey);
+    openHandles.delete(oldestKey);
+    closeHandle(oldest);
+  }
+  return handle;
+};
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [file, handle] of openHandles) {
+    if (now - handle.lastUsedAt >= idleCloseMs) {
+      openHandles.delete(file);
+      closeHandle(handle);
+    }
+  }
+}, Math.max(5000, Math.floor(idleCloseMs / 2))).unref();
+
+const adjustCorpus = (handle, kind, docDelta, tokenDelta) => {
+  if (handle.isStage) return;
+  let bucket = handle.corpusByKind.get(kind);
+  if (!bucket) {
+    if (docDelta <= 0) return;
+    bucket = { documents: 0, tokens: 0 };
+    handle.corpusByKind.set(kind, bucket);
+  }
+  bucket.documents += docDelta;
+  bucket.tokens += tokenDelta;
+};
+
+const applyBatch = (handle, entries, inOuterTx) => {
+  if (entries.length === 0) return handle.after;
+  const { stmts, removed } = handle;
+  const stemsOf = handle.stemsOf || makeStemCache();
+  const run = () => {
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (entry.removes && entry.removes.length > 0) {
+        for (let j = 0; j < entry.removes.length; j += 1) {
+          const target = entry.removes[j];
+          if (!removed.has(target)) {
+            removed.add(target);
+            stmts.markRemoved.run(target);
+          }
+          if (!handle.isStage) {
+            const prev = stmts.getRecordMeta.get(target);
+            if (prev) adjustCorpus(handle, prev.kind, -1, -prev.token_count);
+          }
+          for (let d = 0; d < stmts.drops.length; d += 1) stmts.drops[d].run(target);
+        }
+      }
+      const row = entry.row;
+      if (!row || removed.has(row.seq)) continue;
+      stmts.insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, row.payloadJson);
+      if (!row.searchKind || !row.text) continue;
+      stmts.insertText.run(row.seq, row.text, row.turnId, row.searchKind, row.createdAtMs);
+      const tokens = stemsOf(row.text);
+      stmts.insertRecord.run(row.seq, row.searchKind, tokens.length);
+      adjustCorpus(handle, row.searchKind, 1, tokens.length);
+      let joined = "";
+      for (let t = 0; t < tokens.length; t += 1) {
+        if (t > 0) joined += " ";
+        joined += tokens[t] || emptyStem;
+      }
+      stmts.insertStems.run(row.seq, joined);
+    }
+    const lastId = entries[entries.length - 1].id;
+    handle.after = lastId;
+    if (!inOuterTx) stmts.setAfter.run(lastId);
+  };
+  if (inOuterTx) run();
+  else handle.db.transaction(run)();
+  return handle.after;
+};
+
+const kindFilter = (plan) => {
+  const clauses = [];
+  const params = [];
+  if (plan.kinds.length > 0) {
+    clauses.push("r.kind IN (" + plan.kinds.map(() => "?").join(", ") + ")");
+    for (let i = 0; i < plan.kinds.length; i += 1) params.push(plan.kinds[i]);
+  }
+  if (plan.beforeSeq !== undefined) {
+    clauses.push("r.seq < ?");
+    params.push(plan.beforeSeq);
+  }
+  return { sql: clauses.length > 0 ? " AND " + clauses.join(" AND ") : "", params };
+};
+
+const computeCorpus = (handle, plan, filter) => {
+  if (plan.order === "newest") return { documents: 0, tokens: 0 };
+  if (plan.beforeSeq === undefined) {
+    let documents = 0;
+    let tokens = 0;
+    if (plan.kinds.length === 0) {
+      for (const bucket of handle.corpusByKind.values()) {
+        documents += bucket.documents;
+        tokens += bucket.tokens;
+      }
+    } else {
+      for (let i = 0; i < plan.kinds.length; i += 1) {
+        const bucket = handle.corpusByKind.get(plan.kinds[i]);
+        if (bucket) {
+          documents += bucket.documents;
+          tokens += bucket.tokens;
+        }
+      }
+    }
+    return { documents, tokens };
+  }
+  return handle.db.query(
+    "SELECT COUNT(*) AS documents, COALESCE(SUM(r.token_count), 0) AS tokens FROM history_records r WHERE 1" + filter.sql
+  ).get(...filter.params);
+};
+
+const fetchWinners = (db, seqs) => {
+  if (seqs.length === 0) return [];
+  return db.query(
+    "SELECT r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs " +
+    "FROM history_records r JOIN journal_fts f ON f.rowid = r.seq " +
+    "WHERE r.seq IN (" + seqs.map(() => "?").join(", ") + ")"
+  ).all(...seqs);
+};
+
+const countPhraseHits = (db, stmts, phrase, matchedSet) => {
+  // Build map: seq -> Set/Array of offsets for word 0, then advance through phrase[1..k-1].
+  let positionsByDoc = new Map();
+  const rows0 = stmts.termOffsets.all(phrase[0]);
+  for (let i = 0; i < rows0.length; i += 1) {
+    const r = rows0[i];
+    if (!matchedSet.has(r.seq)) continue;
+    let arr = positionsByDoc.get(r.seq);
+    if (!arr) {
+      arr = [];
+      positionsByDoc.set(r.seq, arr);
+    }
+    arr.push(r.pos);
+  }
+  for (let offset = 1; offset < phrase.length; offset += 1) {
+    const rowsN = stmts.termOffsets.all(phrase[offset]);
+    const nextLookup = new Map();
+    for (let i = 0; i < rowsN.length; i += 1) {
+      const r = rowsN[i];
+      if (!positionsByDoc.has(r.seq)) continue;
+      let set = nextLookup.get(r.seq);
+      if (!set) {
+        set = new Set();
+        nextLookup.set(r.seq, set);
+      }
+      set.add(r.pos);
+    }
+    const survived = new Map();
+    for (const [seq, starts] of positionsByDoc) {
+      const nextSet = nextLookup.get(seq);
+      if (!nextSet) continue;
+      const kept = [];
+      for (let i = 0; i < starts.length; i += 1) {
+        if (nextSet.has(starts[i] + offset)) kept.push(starts[i]);
+      }
+      if (kept.length > 0) survived.set(seq, kept);
+    }
+    positionsByDoc = survived;
+    if (positionsByDoc.size === 0) break;
+  }
+  const counts = new Map();
+  for (const [seq, starts] of positionsByDoc) counts.set(seq, starts.length);
+  return counts;
+};
+
+const runSearch = (handle, plan) => {
+  if (!plan.limit) return { winners: [], corpus: { documents: 0, tokens: 0 } };
+  const db = handle.db;
+  const stmts = handle.stmts;
+  const filter = kindFilter(plan);
+  const newest = plan.order === "newest";
+  const corpus = computeCorpus(handle, plan, filter);
+  const columns = "r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs";
+
+  if (newest) {
+    const phrases = plan.terms.map((phrase) => '"' + phrase.join(" ") + '"').join(" AND ");
+    const winners = db.query(
+      "SELECT " + columns + " FROM history_terms t " +
+      "JOIN history_records r ON r.seq = t.rowid JOIN journal_fts f ON f.rowid = t.rowid " +
+      "WHERE history_terms MATCH ?" + filter.sql + " ORDER BY t.rowid DESC LIMIT ?"
+    ).all(phrases, ...filter.params, plan.limit);
+    return { winners, corpus };
+  }
+
+  const allSingleWord = plan.terms.every((phrase) => phrase.length === 1);
+  if (allSingleWord) {
+    const uniqueIndex = new Map();
+    const uniqueTerms = [];
+    for (let i = 0; i < plan.terms.length; i += 1) {
+      const word = plan.terms[i][0];
+      if (!uniqueIndex.has(word)) {
+        const stat = stmts.termDocCount.get(word);
+        if (!stat || stat.doc === 0) return { winners: [], corpus };
+        uniqueIndex.set(word, uniqueTerms.length);
+        uniqueTerms.push({ word, docCount: stat.doc });
+      }
+    }
+    // Order rarest term first so intersection stays minimal.
+    uniqueTerms.sort((a, b) => a.docCount - b.docCount);
+    const wordToSortedIdx = new Map();
+    for (let i = 0; i < uniqueTerms.length; i += 1) wordToSortedIdx.set(uniqueTerms[i].word, i);
+    const planTermSortedIdx = plan.terms.map((phrase) => wordToSortedIdx.get(phrase[0]));
+
+    const firstRows = filter.sql === ""
+      ? stmts.termWithLen.all(uniqueTerms[0].word)
+      : db.query(
+          "SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency " +
+          "FROM word_positions v JOIN history_records r ON r.seq = v.doc " +
+          "WHERE v.term = ?" + filter.sql + " GROUP BY v.doc"
+        ).all(uniqueTerms[0].word, ...filter.params);
+    if (firstRows.length === 0) return { winners: [], corpus };
+
+    if (uniqueTerms.length === 1) {
+      const matching = firstRows.length;
+      const idf = historyTermIdf(corpus.documents, matching);
+      const average = corpus.tokens / Math.max(1, corpus.documents);
+      const repeats = plan.terms.length;
+      const scored = new Array(matching);
+      for (let i = 0; i < matching; i += 1) {
+        const row = firstRows[i];
+        let score = 0;
+        const single = historyTermScore(idf, row.frequency, row.length, average);
+        for (let r = 0; r < repeats; r += 1) score += single;
+        scored[i] = { seq: row.seq, score };
+      }
+      scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
+      const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
+      return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+    }
+
+    let candidates = new Map();
+    for (let i = 0; i < firstRows.length; i += 1) {
+      const row = firstRows[i];
+      candidates.set(row.seq, { length: row.length, freqs: [row.frequency] });
+    }
+    for (let t = 1; t < uniqueTerms.length; t += 1) {
+      const rows = stmts.termFreqs.all(uniqueTerms[t].word);
+      const next = new Map();
+      for (let i = 0; i < rows.length; i += 1) {
+        const row = rows[i];
+        const prev = candidates.get(row.seq);
+        if (!prev) continue;
+        prev.freqs.push(row.frequency);
+        next.set(row.seq, prev);
+      }
+      candidates = next;
+      if (candidates.size === 0) return { winners: [], corpus };
+    }
+
+    const matching = candidates.size;
+    const idf = historyTermIdf(corpus.documents, matching);
+    const average = corpus.tokens / Math.max(1, corpus.documents);
+    const scored = new Array(matching);
+    let idx = 0;
+    for (const [seq, info] of candidates) {
+      let score = 0;
+      for (let j = 0; j < planTermSortedIdx.length; j += 1) {
+        score += historyTermScore(idf, info.freqs[planTermSortedIdx[j]], info.length, average);
+      }
+      scored[idx++] = { seq, score };
+    }
+    scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
+    const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
+    return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+  }
+
+  // Phrase or mixed phrase + word relevance query: get exact matching seqs without reading texts first.
+  const phrases = plan.terms.map((phrase) => '"' + phrase.join(" ") + '"').join(" AND ");
+  const matched = db.query(
+    "SELECT r.seq AS seq, r.token_count AS length FROM history_terms t " +
+    "JOIN history_records r ON r.seq = t.rowid " +
+    "WHERE history_terms MATCH ?" + filter.sql
+  ).all(phrases, ...filter.params);
+  const matching = matched.length;
+  if (matching === 0) return { winners: [], corpus };
+  if (matching <= plan.limit * 2) {
+    return { winners: fetchWinners(db, matched.map((m) => m.seq)), corpus: { ...corpus, matching } };
+  }
+
+  const matchedSet = new Set();
+  const lengthBySeq = new Map();
+  for (let i = 0; i < matching; i += 1) {
+    matchedSet.add(matched[i].seq);
+    lengthBySeq.set(matched[i].seq, matched[i].length);
+  }
+  const termCounts = new Array(plan.terms.length);
+  const cachedTermCounts = new Map();
+  for (let i = 0; i < plan.terms.length; i += 1) {
+    const phrase = plan.terms[i];
+    const key = phrase.join(" ");
+    let counts = cachedTermCounts.get(key);
+    if (!counts) {
+      if (phrase.length === 1) {
+        counts = new Map();
+        const rows = stmts.termFreqs.all(phrase[0]);
+        for (let r = 0; r < rows.length; r += 1) {
+          if (matchedSet.has(rows[r].seq)) counts.set(rows[r].seq, rows[r].frequency);
+        }
+      } else {
+        counts = countPhraseHits(db, stmts, phrase, matchedSet);
+      }
+      cachedTermCounts.set(key, counts);
+    }
+    termCounts[i] = counts;
+  }
+
+  const idf = historyTermIdf(corpus.documents, matching);
+  const average = corpus.tokens / Math.max(1, corpus.documents);
+  const scored = new Array(matching);
+  for (let i = 0; i < matching; i += 1) {
+    const seq = matched[i].seq;
+    const len = lengthBySeq.get(seq);
+    let score = 0;
+    for (let t = 0; t < termCounts.length; t += 1) {
+      const freq = termCounts[t].get(seq) || 0;
+      if (freq > 0) score += historyTermScore(idf, freq, len, average);
+    }
+    scored[i] = { seq, score };
+  }
+  scored.sort((a, b) => b.score - a.score || b.seq - a.seq);
+  const topSeqs = scored.slice(0, plan.limit).map((w) => w.seq);
+  return { winners: fetchWinners(db, topSeqs), corpus: { ...corpus, matching } };
+};
+
+const runRead = (handle, fromSeq, toSeq) => {
+  const rows = handle.stmts.readRange.all(fromSeq, toSeq, ownReadMax + 1);
+  const take = Math.min(rows.length, ownReadMax);
+  const records = new Array(take);
+  for (let i = 0; i < take; i += 1) {
+    const row = rows[i];
+    records[i] = {
+      seq: row.seq,
+      kind: row.kind,
+      turnId: row.turn_id,
+      createdAtMs: row.created_at,
+      role: row.role,
+      payload: JSON.parse(row.payload_json),
+    };
+  }
+  return { records, complete: rows.length <= ownReadMax };
+};
+
+const runSql = (handle, statement, params) => {
+  const db = handle.db;
+  db.run("PRAGMA query_only = ON");
+  let result;
+  try {
+    const prepared = db.prepare(statement);
+    try {
+      result = prepared.all(...params);
+    } finally {
+      prepared.finalize();
+    }
+  } finally {
+    db.run("PRAGMA query_only = OFF");
+  }
+  const json = JSON.stringify(result);
+  const size = Buffer.byteLength(json, "utf8");
+  if (size > resultMaxBytes) {
+    throw new Error("history.sql result exceeds " + resultMaxBytes + " bytes; add a LIMIT or select fewer columns.");
+  }
+  return result;
+};
+
+const handleRequest = (req) => {
+  switch (req.op) {
+    case "stageOpen": {
+      const db = openDb(req.stage, true);
+      try {
+        db.run("PRAGMA cache_size = -8192");
+        db.run("BEGIN");
+        stageHandles.set(req.stage, prepareHandle(db, true));
+      } catch (error) {
+        db.close();
+        throw error;
+      }
+      return undefined;
+    }
+    case "stageBatch": {
+      const handle = stageHandles.get(req.stage);
+      if (!handle) throw new Error("Stage index is not open");
+      applyBatch(handle, req.entries, true);
+      return undefined;
+    }
+    case "stageCommit": {
+      const handle = stageHandles.get(req.stage);
+      if (!handle) return undefined;
+      stageHandles.delete(req.stage);
+      try {
+        handle.stmts.setAfter.run(handle.after);
+        handle.db.run("COMMIT");
+        handle.db.run("PRAGMA journal_mode = WAL");
+      } finally {
+        closeHandle(handle);
+      }
+      return undefined;
+    }
+    case "stageAbort": {
+      const handle = stageHandles.get(req.stage);
+      if (handle) {
+        stageHandles.delete(req.stage);
+        closeHandle(handle);
+      }
+      return undefined;
+    }
+    case "getAfter": {
+      const handle = getHandle(req.file);
+      return handle.after;
+    }
+    case "addEntries": {
+      const handle = getHandle(req.file);
+      return applyBatch(handle, req.entries, false);
+    }
+    case "search": {
+      const handle = getHandle(req.file);
+      return runSearch(handle, req.plan);
+    }
+    case "read": {
+      const handle = getHandle(req.file);
+      return runRead(handle, req.fromSeq, req.toSeq);
+    }
+    case "sql": {
+      const handle = getHandle(req.file);
+      return runSql(handle, req.statement, req.params);
+    }
+    case "evict": {
+      evictFile(req.file);
+      return undefined;
+    }
+  }
+  throw new Error("Unknown history index op " + req.op);
+};
+
+parentPort.on("message", (req) => {
+  let reply;
+  try {
+    reply = { id: req.id, value: handleRequest(req) };
+  } catch (error) {
+    reply = {
+      id: req.id,
+      error: {
+        name: error && error.name,
+        message: String((error && error.message) || error),
+        code: error && error.code,
+        errno: error && error.errno,
+      },
+    };
+  }
+  parentPort.postMessage(reply);
+});
+`;
+
+type WorkerError = { name?: string; message: string; code?: unknown; errno?: unknown };
+
+const rebuildWorkerError = (error: WorkerError): Error => {
+  const rebuilt = new Error(error.message) as Error & { code?: unknown; errno?: unknown };
+  if (error.name) rebuilt.name = error.name;
+  if (error.code !== undefined) rebuilt.code = error.code;
+  if (error.errno !== undefined) rebuilt.errno = error.errno;
+  return rebuilt;
+};
+
+class HistoryIndexWorkerClient {
+  private worker: Worker | undefined;
+  private readonly waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+  private nextId = 0;
+
+  private ensure(): Worker {
+    if (this.worker) return this.worker;
+    const worker = new Worker(WORKER_SOURCE, {
+      eval: true,
+      name: "history-index",
+      workerData: {
+        format: FORMAT,
+        resultMaxBytes: RESULT_MAX_BYTES,
+        emptyStem: EMPTY_STEM,
+        maxOpenIndexes: MAX_OPEN_INDEXES,
+        idleCloseMs: IDLE_INDEX_CLOSE_MS,
+        schema: SCHEMA,
+        ownReadMax: OWN_READ_RECORDS_MAX,
+      },
+    });
+    worker.unref();
+    worker.on("message", (reply: { id: number; value?: unknown; error?: WorkerError }) => {
+      const waiter = this.waiting.get(reply.id);
+      if (!waiter) return;
+      this.waiting.delete(reply.id);
+      if (this.waiting.size === 0) worker.unref();
+      if (reply.error) waiter.reject(rebuildWorkerError(reply.error));
+      else waiter.resolve(reply.value);
+    });
+    const reset = (reason: Error) => {
+      if (this.worker === worker) this.worker = undefined;
+      for (const waiter of this.waiting.values()) waiter.reject(reason);
+      this.waiting.clear();
+    };
+    worker.on("error", (error) =>
+      reset(new Error(`History index worker failed: ${error instanceof Error ? error.message : String(error)}`)),
+    );
+    worker.on("exit", (code) => reset(new Error(`History index worker exited (${code}).`)));
+    this.worker = worker;
+    return worker;
+  }
+
+  request<T>(payload: Record<string, unknown>): Promise<T> {
+    const worker = this.ensure();
+    const id = this.nextId++;
+    const { promise, resolve, reject } = Promise.withResolvers<T>();
+    this.waiting.set(id, { resolve: resolve as (value: unknown) => void, reject });
+    if (this.waiting.size === 1) worker.ref();
+    worker.postMessage({ ...payload, id });
+    return promise;
+  }
+}
+
+let sharedWorker: HistoryIndexWorkerClient | null | undefined;
+
+const getIndexWorker = (): HistoryIndexWorkerClient | null => {
+  if (sharedWorker !== undefined) return sharedWorker;
+  if (!process.versions.bun) {
+    sharedWorker = null;
+    return null;
+  }
+  try {
+    sharedWorker = new HistoryIndexWorkerClient();
+  } catch {
+    sharedWorker = null;
+  }
+  return sharedWorker;
+};
+
+// --- Synchronous fallback (used only when worker threads are unavailable) ---
+
+const openIndexSync = (file: string, privateBuild = false): Database => {
+  const db = new Database(file, { create: true });
+  try {
+    db.run("PRAGMA busy_timeout = 5000");
+    db.run(privateBuild ? "PRAGMA journal_mode = MEMORY" : "PRAGMA journal_mode = WAL");
+    db.run(privateBuild ? "PRAGMA synchronous = OFF" : "PRAGMA synchronous = NORMAL");
     const version = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
     if (version === FORMAT) return db;
     if (version !== 0) throw new Error(`history index format ${version}`);
@@ -78,10 +845,10 @@ const openIndex = (file: string): Database => {
   }
 };
 
-const indexedAfter = (db: Database): number =>
+const indexedAfterSync = (db: Database): number =>
   (db.query("SELECT after FROM history_state WHERE singleton = 1").get() as { after: number }).after;
 
-const addEntries = (db: Database, entries: readonly EntryRecord[]): void => {
+const addEntriesSync = (db: Database, entries: readonly EntryRecord[]): void => {
   if (entries.length === 0) return;
   const isRemoved = db.query<{ seq: number }, [number]>("SELECT seq FROM history_removed WHERE seq = ?");
   const markRemoved = db.query("INSERT OR IGNORE INTO history_removed (seq) VALUES (?)");
@@ -100,6 +867,7 @@ const addEntries = (db: Database, entries: readonly EntryRecord[]): void => {
   const insertRecord = db.query("INSERT OR REPLACE INTO history_records (seq, kind, token_count) VALUES (?, ?, ?)");
   const insertStems = db.query("INSERT INTO history_terms (rowid, stems) VALUES (?, ?)");
   const setAfter = db.query("UPDATE history_state SET after = ? WHERE singleton = 1");
+  const stemsOf = pageHistoryStems();
   const addRow = (row: OwnHistoryRow) => {
     if (isRemoved.get(row.seq)) return;
     insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, JSON.stringify(row.payload));
@@ -108,7 +876,7 @@ const addEntries = (db: Database, entries: readonly EntryRecord[]): void => {
     const kind = agentHistoryKind(row.role, text);
     if (!kind || !text) return;
     insertText.run(row.seq, text, row.turnId, kind, row.createdAtMs);
-    const { tokens } = historyRecordTokens(text);
+    const tokens = stemsOf(text);
     insertRecord.run(row.seq, kind, tokens.length);
     insertStems.run(row.seq, tokens.map((token) => token || EMPTY_STEM).join(" "));
   };
@@ -125,33 +893,7 @@ const addEntries = (db: Database, entries: readonly EntryRecord[]): void => {
   })();
 };
 
-/** Brings the index up to the thread's last entry: the entries after its mark, or all of them when the mark no longer matches. */
-const catchUp = async (file: string, entriesAfter: HistoryEntriesAfter): Promise<Database> => {
-  let db = openIndex(file);
-  try {
-    let after = indexedAfter(db);
-    let page = await entriesAfter(after > 0 ? after - 1 : 0);
-    if (after > 0 && Number(page.entries[0]?.id) !== after) {
-      db.close();
-      await removeIndexFile(file);
-      db = openIndex(file);
-      after = 0;
-      page = await entriesAfter(0);
-    }
-    for (;;) {
-      const fresh = page.entries.filter((entry) => Number(entry.id) > after);
-      addEntries(db, fresh);
-      if (fresh.length > 0) after = Number(fresh[fresh.length - 1]!.id);
-      if (page.done) return db;
-      page = await entriesAfter(after);
-    }
-  } catch (error) {
-    db.close();
-    throw error;
-  }
-};
-
-const kindFilter = (plan: HistorySearchPlan): { sql: string; params: SQLQueryBindings[] } => {
+const kindFilterSync = (plan: HistorySearchPlan): { sql: string; params: SQLQueryBindings[] } => {
   const clauses: string[] = [];
   const params: SQLQueryBindings[] = [];
   if (plan.kinds.size > 0) {
@@ -165,32 +907,49 @@ const kindFilter = (plan: HistorySearchPlan): { sql: string; params: SQLQueryBin
   return { sql: clauses.length > 0 ? ` AND ${clauses.join(" AND ")}` : "", params };
 };
 
-const indexEngine = (db: Database): OwnHistoryEngine => ({
+const indexEngineSync = (db: Database): OwnHistoryEngine => ({
   search: (text, options) => {
     const plan = historySearchPlan(text, options);
-    const filter = kindFilter(plan);
-    const corpus = db
-      .query(`SELECT COUNT(*) AS documents, COALESCE(SUM(r.token_count), 0) AS tokens FROM history_records r WHERE 1${filter.sql}`)
-      .get(...filter.params) as { documents: number; tokens: number };
-    const phrases = plan.terms.map((phrase) => `"${phrase.join(" ")}"`).join(" AND ");
-    const found = db
-      .query(
-        `SELECT r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs
-         FROM history_terms t
-         JOIN history_records r ON r.seq = t.rowid
-         JOIN journal_fts f ON f.rowid = t.rowid
-         WHERE history_terms MATCH ?${filter.sql}
-         ORDER BY r.seq`,
-      )
-      .all(phrases, ...filter.params) as Array<{
-      seq: number;
-      kind: HistorySearchKind;
-      text: string;
-      turnId: string;
-      createdAtMs: number;
-    }>;
-    const tokenized = found.map((record: HistoryRecord) => ({ record, ...historyRecordTokens(record.text) }));
-    return rankHistoryMatches(plan, tokenized, corpus);
+    if (!plan.limit) return [];
+    const filter = kindFilterSync(plan);
+    const newest = plan.order === "newest";
+    const corpus = newest
+      ? { documents: 0, tokens: 0 }
+      : db.query<{ documents: number; tokens: number }, SQLQueryBindings[]>(
+          `SELECT COUNT(*) AS documents, COALESCE(SUM(r.token_count), 0) AS tokens FROM history_records r WHERE 1${filter.sql}`,
+        ).get(...filter.params)!;
+    const columns = "r.seq AS seq, r.kind AS kind, f.text AS text, f.turn_id AS turnId, f.created_at AS createdAtMs";
+    let found: HistoryRecord[];
+    let matching: number | undefined;
+    if (!newest && plan.terms.length === 1 && plan.terms[0]!.length === 1) {
+      db.run("CREATE VIRTUAL TABLE temp.word_positions USING fts5vocab(main, history_terms, instance)");
+      const counts = db.query<{ seq: number; length: number; frequency: number }, SQLQueryBindings[]>(
+        `SELECT v.doc AS seq, r.token_count AS length, COUNT(*) AS frequency
+         FROM word_positions v JOIN history_records r ON r.seq = v.doc
+         WHERE v.term = ?${filter.sql} GROUP BY v.doc`,
+      ).all(plan.terms[0]![0]!, ...filter.params);
+      matching = counts.length;
+      if (!matching) return [];
+      const idf = historyTermIdf(corpus.documents, matching);
+      const average = corpus.tokens / Math.max(1, corpus.documents);
+      const winners = counts
+        .map(({ seq, frequency, length }) => ({ seq, score: historyTermScore(idf, frequency, length, average) }))
+        .sort((a, b) => b.score - a.score || b.seq - a.seq)
+        .slice(0, plan.limit);
+      found = db.query<HistoryRecord, number[]>(
+        `SELECT ${columns} FROM history_records r JOIN journal_fts f ON f.rowid = r.seq
+         WHERE r.seq IN (${winners.map(() => "?").join(", ")})`,
+      ).all(...winners.map(({ seq }) => seq));
+    } else {
+      const phrases = plan.terms.map((phrase) => `"${phrase.join(" ")}"`).join(" AND ");
+      found = db.query<HistoryRecord, SQLQueryBindings[]>(
+        `SELECT ${columns} FROM history_terms t
+         JOIN history_records r ON r.seq = t.rowid JOIN journal_fts f ON f.rowid = t.rowid
+         WHERE history_terms MATCH ?${filter.sql}${newest ? " ORDER BY t.rowid DESC LIMIT ?" : ""}`,
+      ).all(phrases, ...filter.params, ...(newest ? [plan.limit] : []));
+    }
+    const tokenized = found.map((record) => ({ record, ...historyRecordTokens(record.text) }));
+    return rankHistoryMatches(plan, tokenized, { ...corpus, matching });
   },
   read: (fromSeq, toSeq) => {
     const rows = db
@@ -230,13 +989,198 @@ const indexEngine = (db: Database): OwnHistoryEngine => ({
     } finally {
       db.run("PRAGMA query_only = OFF");
     }
-    const size = new TextEncoder().encode(JSON.stringify(result)).byteLength;
+    const size = Buffer.byteLength(JSON.stringify(result), "utf8");
     if (size > RESULT_MAX_BYTES) {
       throw new Error(`history.sql result exceeds ${RESULT_MAX_BYTES} bytes; add a LIMIT or select fewer columns.`);
     }
     return result;
   },
 });
+
+const linkUnavailable = (error: unknown): boolean =>
+  error instanceof Error &&
+  ["EPERM", "EACCES", "EOPNOTSUPP", "ENOTSUP", "ENOSYS", "EINVAL"].includes((error as NodeJS.ErrnoException).code ?? "");
+
+/** A first build is private: no WAL checkpoints, no shared write lock across page reads. Publish a closed,
+ * fsynced database without replacing anyone else's. A crash can only leave an unused file for the sweep. */
+const buildFirstIndex = async (
+  file: string,
+  entriesAfter: HistoryEntriesAfter,
+  worker: HistoryIndexWorkerClient | null,
+): Promise<void> => {
+  const stage = `${file}.building-${randomUUID()}.sqlite`;
+  const probe = `${stage}.probe.sqlite`;
+  const fd = await open(stage, "wx+", 0o600);
+  try {
+    // Filesystems without hard links take the ordinary WAL path *before* doing any indexing work.
+    try {
+      await link(stage, probe);
+    } catch (error) {
+      if (linkUnavailable(error)) return;
+      throw error;
+    }
+    await rm(probe);
+    if (worker) {
+      await worker.request<void>({ op: "stageOpen", stage });
+      try {
+        // Double-buffer: overlap fetching page N+1 from pi-durable with indexing page N in the worker.
+        let after = 0;
+        let inFlight: Promise<void> = Promise.resolve();
+        for (;;) {
+          const page = await entriesAfter(after);
+          const extracted = extractEntries(page.entries);
+          await inFlight;
+          if (extracted.length > 0) {
+            inFlight = worker.request<void>({ op: "stageBatch", stage, entries: extracted });
+          }
+          if (page.done) break;
+          after = Number(page.entries.at(-1)!.id);
+        }
+        await inFlight;
+        await worker.request<void>({ op: "stageCommit", stage });
+      } catch (error) {
+        await worker.request<void>({ op: "stageAbort", stage }).catch(() => undefined);
+        throw error;
+      }
+    } else {
+      const db = openIndexSync(stage, true);
+      try {
+        db.run("PRAGMA cache_size = -8192");
+        db.run("BEGIN");
+        let after = 0;
+        for (;;) {
+          const page = await entriesAfter(after);
+          addEntriesSync(db, page.entries);
+          if (page.done) break;
+          after = Number(page.entries.at(-1)!.id);
+        }
+        db.run("COMMIT");
+        db.run("PRAGMA journal_mode = WAL");
+      } finally {
+        db.close();
+      }
+    }
+    await fd.sync();
+    try {
+      await link(stage, file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST" && !linkUnavailable(error)) throw error;
+    }
+  } finally {
+    await fd.close();
+    await removeIndexFile(stage);
+  }
+};
+
+/** Brings the worker-cached index up to the thread's last entry. */
+const catchUpWorker = async (
+  worker: HistoryIndexWorkerClient,
+  file: string,
+  entriesAfter: HistoryEntriesAfter,
+  knownAfter: Map<string, number>,
+): Promise<void> => {
+  let after: number =
+    knownAfter.get(file) ?? (await worker.request<number>({ op: "getAfter", file }));
+  let page = await entriesAfter(after > 0 ? after - 1 : 0);
+  if (after > 0 && Number(page.entries[0]?.id) !== after) {
+    knownAfter.delete(file);
+    await worker.request<void>({ op: "evict", file });
+    await removeIndexFile(file);
+    after = await worker.request<number>({ op: "getAfter", file });
+    page = await entriesAfter(0);
+  }
+  let inFlight: Promise<unknown> = Promise.resolve();
+  for (;;) {
+    const fresh = page.entries.filter((entry) => Number(entry.id) > after);
+    if (fresh.length > 0) {
+      after = Number(fresh[fresh.length - 1]!.id);
+      const extracted = extractEntries(fresh);
+      await inFlight;
+      inFlight = worker.request<number>({ op: "addEntries", file, entries: extracted });
+    }
+    if (page.done) {
+      await inFlight;
+      knownAfter.set(file, after);
+      return;
+    }
+    page = await entriesAfter(after);
+  }
+};
+
+const catchUpSync = async (file: string, entriesAfter: HistoryEntriesAfter): Promise<Database> => {
+  let db = openIndexSync(file);
+  try {
+    let after = indexedAfterSync(db);
+    let page = await entriesAfter(after > 0 ? after - 1 : 0);
+    if (after > 0 && Number(page.entries[0]?.id) !== after) {
+      db.close();
+      await removeIndexFile(file);
+      db = openIndexSync(file);
+      after = 0;
+      page = await entriesAfter(0);
+    }
+    for (;;) {
+      const fresh = page.entries.filter((entry) => Number(entry.id) > after);
+      addEntriesSync(db, fresh);
+      if (fresh.length > 0) after = Number(fresh[fresh.length - 1]!.id);
+      if (page.done) return db;
+      page = await entriesAfter(after);
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+};
+
+/** Only exclusion IDs, never message bodies. Dropped when its store closes or search builds the real index. */
+type ReadGuard = { through: number; removed: Set<number> };
+const MAX_GUARD_THREADS = 256;
+const MAX_GUARD_TARGETS = 4096;
+
+const readWithoutIndex = async (
+  entriesAfter: HistoryEntriesAfter,
+  guards: Map<string, ReadGuard>,
+  file: string,
+  from: number,
+  to: number,
+): Promise<{ records: OwnHistoryRow[]; complete: boolean } | undefined> => {
+  let guard = guards.get(file);
+  guards.delete(file); // Don't retain a partial scan on cancellation, reset or overflow.
+  let page = await entriesAfter(guard?.through ? guard.through - 1 : 0);
+  if (guard && guard.through > 0 && Number(page.entries[0]?.id) !== guard.through) {
+    guard = undefined;
+    page = await entriesAfter(0);
+  }
+  guard ??= { through: 0, removed: new Set() };
+  for (;;) {
+    for (const entry of page.entries) {
+      for (const target of removedHistoryTargets(entry) ?? []) {
+        guard.removed.add(target);
+        if (guard.removed.size > MAX_GUARD_TARGETS) return undefined;
+      }
+      guard.through = Number(entry.id);
+    }
+    if (page.done) break;
+    page = await entriesAfter(guard.through);
+  }
+  if (guards.size >= MAX_GUARD_THREADS) guards.delete(guards.keys().next().value!);
+  guards.set(file, guard);
+  // Restrict the range to the same visible tail whose safeguard entries were scanned.
+  const records: OwnHistoryRow[] = [];
+  const through = Math.min(to, guard.through);
+  let after = Math.max(0, from - 1);
+  while (after < through) {
+    const bounded = await entriesAfter(after, through);
+    for (const entry of bounded.entries) {
+      if (guard.removed.has(Number(entry.id))) continue;
+      const row = historyEntryEffect(entry).row;
+      if (row) records.push(row);
+    }
+    if (bounded.done) break;
+    after = Number(bounded.entries.at(-1)!.id);
+  }
+  return { records, complete: true };
+};
 
 export type HistoryIndexes = {
   /** The index of the threads stored in one conversation store, named by that store's file name. */
@@ -245,37 +1189,136 @@ export type HistoryIndexes = {
 
 export const historyIndexes = (directory: string): HistoryIndexes => {
   const queues = new Map<string, Promise<unknown>>();
+  const readGuards = new WeakMap<object, Map<string, ReadGuard>>();
+  const lastTouched = new Map<string, number>();
+  const knownAfter = new Map<string, number>();
   let sweptAt = 0;
+
+  const touchMtime = async (file: string) => {
+    const nowMs = Date.now();
+    const prev = lastTouched.get(file) ?? 0;
+    if (nowMs - prev < UTIMES_THROTTLE_MS) return;
+    lastTouched.set(file, nowMs);
+    const now = new Date(nowMs);
+    await utimes(file, now, now).catch(() => undefined);
+  };
 
   const sweep = async () => {
     const now = Date.now();
     if (now - sweptAt < SWEEP_EVERY_MS) return;
     sweptAt = now;
+    const worker = getIndexWorker();
     for (const name of await readdir(directory).catch(() => [] as string[])) {
       if (!name.endsWith(".sqlite")) continue;
       const file = path.join(directory, name);
       if (queues.has(file)) continue;
       const info = await stat(file).catch(() => undefined);
-      if (info && now - info.mtimeMs > UNUSED_FOR_MS) await removeIndexFile(file);
+      if (info && now - info.mtimeMs > UNUSED_FOR_MS) {
+        if (worker) await worker.request<void>({ op: "evict", file }).catch(() => undefined);
+        lastTouched.delete(file);
+        knownAfter.delete(file);
+        await removeIndexFile(file);
+      }
     }
   };
 
-  const answer = async (file: string, entriesAfter: HistoryEntriesAfter, args: Record<string, unknown>) => {
+  const answerWithWorker = async (
+    worker: HistoryIndexWorkerClient,
+    file: string,
+    args: Record<string, unknown>,
+  ): Promise<unknown> => {
+    // Validate arguments synchronously via answerOwnHistoryWith so error messages stay identical.
+    let action: Promise<unknown> | undefined;
+    const syncResult = answerOwnHistoryWith(
+      {
+        search: (text, options) => {
+          const plan = historySearchPlan(text, options);
+          if (!plan.limit) return [];
+          const serialized: SerializedSearchPlan = {
+            terms: plan.terms,
+            kinds: [...plan.kinds],
+            limit: plan.limit,
+            ...(plan.order ? { order: plan.order } : {}),
+            ...(plan.beforeSeq !== undefined ? { beforeSeq: plan.beforeSeq } : {}),
+          };
+          action = worker
+            .request<WorkerSearchResult>({ op: "search", file, plan: serialized })
+            .then(({ winners, corpus }) => {
+              if (winners.length === 0) return [];
+              const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
+              return rankHistoryMatches(plan, tokenized, corpus);
+            });
+          return undefined;
+        },
+        read: (fromSeq, toSeq) => {
+          action = worker.request({ op: "read", file, fromSeq, toSeq });
+          return undefined;
+        },
+        sql: (query, params) => {
+          const statement = historyQueryStatement(query);
+          action = worker.request({ op: "sql", file, statement, params });
+          return undefined;
+        },
+      },
+      args,
+    );
+    return action !== undefined ? await action : syncResult;
+  };
+
+  const answer = async (file: string, entriesAfter: HistoryEntriesAfter, args: Record<string, unknown>, source: object) => {
+    const exists = await Bun.file(file).exists();
+    const { fromSeq: from, toSeq: to } = args;
+    // This many distinct IDs cannot overflow the public read limit, even before filtering.
+    if (
+      !exists && args.op === "read" && typeof from === "number" && typeof to === "number" &&
+      Number.isSafeInteger(from) && Number.isSafeInteger(to) && to >= from && to - from < OWN_READ_RECORDS_MAX
+    ) {
+      let guards = readGuards.get(source);
+      if (!guards) {
+        guards = new Map();
+        readGuards.set(source, guards);
+      }
+      const result = await readWithoutIndex(entriesAfter, guards, file, from, to);
+      if (result) return result;
+    }
+    readGuards.get(source)?.delete(file);
     await mkdir(directory, { recursive: true });
+    const worker = getIndexWorker();
+    if (!exists) {
+      knownAfter.delete(file);
+      await buildFirstIndex(file, entriesAfter, worker);
+    }
+
+    if (worker) {
+      try {
+        await catchUpWorker(worker, file, entriesAfter, knownAfter);
+      } catch (error) {
+        if (!rebuildable(error)) throw error;
+        knownAfter.delete(file);
+        await worker.request<void>({ op: "evict", file }).catch(() => undefined);
+        await removeIndexFile(file);
+        await catchUpWorker(worker, file, entriesAfter, knownAfter);
+      }
+      try {
+        return await answerWithWorker(worker, file, args);
+      } finally {
+        await touchMtime(file);
+      }
+    }
+
     let db: Database;
     try {
-      db = await catchUp(file, entriesAfter);
+      db = await catchUpSync(file, entriesAfter);
     } catch (error) {
       if (!rebuildable(error)) throw error;
       await removeIndexFile(file);
-      db = await catchUp(file, entriesAfter);
+      db = await catchUpSync(file, entriesAfter);
     }
     try {
-      return answerOwnHistoryWith(indexEngine(db), args);
+      return answerOwnHistoryWith(indexEngineSync(db), args);
     } finally {
       db.close();
-      const now = new Date();
-      await utimes(file, now, now).catch(() => undefined);
+      await touchMtime(file);
     }
   };
 
@@ -296,9 +1339,9 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
   return {
     forStore: (storeFile) => {
       const stem = storeFile.replace(/\.sqlite$/u, "");
-      return (conversationId: ConversationId, entriesAfter, args) => {
+      return (conversationId: ConversationId, entriesAfter, args, source) => {
         const file = path.join(directory, `${stem}.${Number(conversationId)}.sqlite`);
-        const result = queued(file, () => answer(file, entriesAfter, args));
+        const result = queued(file, () => answer(file, entriesAfter, args, source));
         void sweep().catch(() => undefined);
         return result;
       };

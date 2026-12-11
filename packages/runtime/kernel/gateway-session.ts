@@ -1,3 +1,9 @@
+import {
+  markStellaUsageLimit,
+  STELLA_USAGE_LIMIT_MESSAGES,
+  STELLA_GATEWAY_LIMIT_CODES,
+  stellaUsageLimitReasonOfRefusal,
+} from "@stella/contracts/stella-usage-limit";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { REQUEST_BUDGET_MS, withDeadline } from "@stella/contracts/request-deadline";
 import {
@@ -27,6 +33,7 @@ import {
 } from "@stella/contracts/anon-trial";
 import type { DeviceSigner } from "@stella/node-shared/home/device.js";
 import { sleep } from "@stella/node-shared/shared/effect-timers.js";
+import { trialMachineId } from "./trial-machine.js";
 
 export const GATEWAY_SESSION_CAPABILITY_REFRESH_SKEW_MS = 60_000;
 const GATEWAY_SESSION_EXCHANGE_TIMEOUT_MS = 15_000;
@@ -312,8 +319,18 @@ export class GatewaySessionExchangeError extends Error {
   readonly code?: string;
 
   constructor(status: number, code?: string, message?: string) {
+    // A Stella plan limit refused here is marked as one (the only way it is ever recognised).
+    const reason =
+      code && STELLA_GATEWAY_LIMIT_CODES.has(code)
+        ? code === "tier_paused"
+          ? "plan_limit"
+          : stellaUsageLimitReasonOfRefusal(message)
+        : null;
+    const shown = reason
+      ? markStellaUsageLimit(reason, message?.trim() || STELLA_USAGE_LIMIT_MESSAGES[reason])
+      : message;
     super(
-      `Stella model gateway refused the session capability exchange (HTTP ${status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""})`,
+      `Stella model gateway refused the session capability exchange (HTTP ${status}${code ? ` ${code}` : ""}${shown ? `: ${shown}` : ""})`,
     );
     this.name = "GatewaySessionExchangeError";
     this.status = status;
@@ -341,6 +358,7 @@ const exchangeOnce = async (args: {
   fetchImpl: typeof fetch;
   now: () => number;
   turnstileToken?: string;
+  minimumMicroCents?: number;
 }): Promise<CapabilityCacheEntry> => {
   const ownerId = ownerIdFromBetterAuthToken(args.authToken);
   if (!ownerId) {
@@ -354,6 +372,9 @@ const exchangeOnce = async (args: {
   });
   const body: GatewaySessionCapabilityRequest = {
     deviceKey,
+    ...(args.minimumMicroCents !== undefined
+      ? { minimumMicroCents: args.minimumMicroCents }
+      : {}),
     ...(args.turnstileToken
       ? { turnstileToken: args.turnstileToken }
       : {}),
@@ -408,6 +429,7 @@ const trialExchangeOnce = async (args: {
   fetchImpl: typeof fetch;
   now: () => number;
 }): Promise<CapabilityCacheEntry> => {
+  const machine = await trialMachineId();
   const body: AnonTrialCapabilityRequest = {
     deviceKey: await deviceKeyProofForSigner({
       signer: args.signer,
@@ -415,6 +437,7 @@ const trialExchangeOnce = async (args: {
       gatewayOrigin: new URL(args.gatewayOrigin).origin,
       now: args.now(),
     }),
+    ...(machine ? { machine } : {}),
   };
   const sentAt = steadyNow();
   const response = await args.fetchImpl(
@@ -455,7 +478,14 @@ export type GatewaySessionClientArgs = {
 
 export type GatewaySessionClient = {
   getCapability(): Promise<string | undefined>;
-  refreshCapability(rejected?: string): Promise<string | undefined>;
+  /**
+   * `minimumMicroCents`: a request was refused because it alone needs more
+   * held than the capability had; the next one is minted to fit it.
+   */
+  refreshCapability(
+    rejected?: string,
+    options?: { minimumMicroCents?: number },
+  ): Promise<string | undefined>;
   invalidate(): Promise<void>;
   getDeviceSigner(): Promise<DeviceSigner>;
 };
@@ -487,6 +517,7 @@ export const createGatewaySessionClient = (
   const exchange = async (
     gatewayOrigin: string,
     credential: SessionCredential,
+    minimumMicroCents?: number,
   ): Promise<CapabilityCacheEntry> => {
     const signer = await getDeviceSigner();
     const key = cacheKey({
@@ -521,6 +552,7 @@ export const createGatewaySessionClient = (
             fetchImpl,
             now: () => clock(gatewayOrigin),
             turnstileToken,
+            ...(minimumMicroCents !== undefined ? { minimumMicroCents } : {}),
           });
         } catch (error) {
           if (error instanceof GatewayDeviceProofRefused) {
@@ -601,6 +633,7 @@ export const createGatewaySessionClient = (
   const getCapability = async (
     forceRefresh: boolean,
     rejected?: string,
+    minimumMicroCents?: number,
   ): Promise<string | undefined> => {
     const gatewayOrigin = requireOrigin();
     const credential = await currentCredential();
@@ -635,12 +668,13 @@ export const createGatewaySessionClient = (
       }
       capabilityCache.delete(key);
     }
-    return (await exchange(gatewayOrigin, credential)).capability;
+    return (await exchange(gatewayOrigin, credential, minimumMicroCents)).capability;
   };
 
   return {
     getCapability: () => getCapability(false),
-    refreshCapability: (rejected) => getCapability(true, rejected?.trim() || undefined),
+    refreshCapability: (rejected, options) =>
+      getCapability(true, rejected?.trim() || undefined, options?.minimumMicroCents),
     getDeviceSigner,
     invalidate: async () => {
       const gatewayOrigin = args.gatewayOrigin();

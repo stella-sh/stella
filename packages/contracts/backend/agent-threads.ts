@@ -32,7 +32,51 @@ export type AgentStopResult = {
   where: string;
   note?: string;
   descendants?: Array<{ threadId: string; outcome: "stopped" | "held" | "not_running"; where: string }>;
+  /** Agents below whose stop was never sent, refused, or not answered: none of them is known to have stopped. */
+  missed?: AgentStopMiss[];
 };
+
+/**
+ * `superseded`: a newer message or move took it over before its stop landed, so it runs on. `pending`: its stop was
+ * recorded but has no outcome yet. Older readers show any kind they don't know as "may still be running".
+ */
+export type AgentStopMiss = {
+  threadId: string;
+  sent: "no" | "refused" | "unconfirmed" | "superseded" | "pending";
+  detail?: string;
+};
+
+export const agentStopMissText = (missed: readonly AgentStopMiss[]): string =>
+  missed.length === 0
+    ? ""
+    : `Not known to have stopped: ${missed
+        .map(
+          (miss) =>
+            `${miss.threadId} (${
+              miss.sent === "no"
+                ? "its stop was never sent"
+                : miss.sent === "refused"
+                  ? "its stop was refused"
+                  : miss.sent === "superseded"
+                    ? "a newer message or move took it over before its stop landed, so it runs on"
+                    : miss.sent === "pending"
+                      ? "its stop is recorded but not yet carried out"
+                      : "its stop got no answer, so it may still be running"
+            }${miss.detail ? `: ${miss.detail}` : ""})`,
+        )
+        .join("; ")}. Check agent_status, then stop it again.`;
+
+/** What Stella's cloud says of a move id: carried out (`where` it runs now), or never and now never will be. */
+export type AgentMoveSettlement = { outcome: "moved"; where: string } | { outcome: "refused"; reason: string };
+
+/** A move id Stella's cloud fenced when asked to settle it: no request under it is carried out any more. */
+export const AGENT_MOVE_FENCED = "agent_move_fenced";
+
+/** The id was used before for a request with other content: that earlier one was carried out, not this one. */
+export const AGENT_REQUEST_ID_MISMATCH = "agent_request_id_mismatch";
+
+/** The cloud already holds an attempt under this request id: the request it names was carried out. */
+export const AGENT_REQUEST_ID_USED = "agent_request_id_used";
 
 export const readAgentStopResult = (result: AgentStopResult | (Omit<AgentStopResult, "outcome"> & { outcome: string })): AgentStopResult => ({
   ...result,
@@ -52,6 +96,7 @@ export const agentStopText = (raw: AgentStopResult): string => {
     head,
     result.note,
     below.length ? `Stopped with it: ${below.map((agent) => `${agent.threadId} (${agent.where}${agent.outcome === "held" ? ", once it reconnects" : ""})`).join(", ")}.` : "",
+    agentStopMissText(result.missed ?? []),
     "Each keeps its history; send_message resumes it.",
   ]
     .filter(Boolean)
@@ -113,6 +158,9 @@ export type AgentControlResult = {
   executor?: AgentControlExecutor;
   where?: string;
   note?: string;
+  /** A stop's agents below the one it was asked of, as where it ran reported them. */
+  descendants?: AgentStopResult["descendants"];
+  missed?: AgentStopMiss[];
 };
 
 export const agentMessageDelivery = (result: AgentControlResult): AgentMessageDelivery => ({
@@ -132,7 +180,8 @@ export type AgentTaskMessageResult = { text: string; starter: boolean };
  * What can still wake a task whose turn ends with no report: its helpers and the teammates it messaged that are still
  * at work, and schedules aimed at it. `startedWork`: the asking turn started one of its helpers or schedules.
  */
-export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true };
+/** `owedHelpers`: a helper it started ended waiting on its reply. */
+export type AgentTaskWakersResult = { wakers: string[]; startedWork?: true; owedHelpers?: true };
 
 export type AgentThreadPlacement = "cloud" | "computer";
 
@@ -276,6 +325,15 @@ export type AgentThreadCalls = {
     };
     result: AgentThreadControl & { where: string };
   };
+  /**
+   * Settles a move whose answer was lost: whether the move under `moveId` (a handoff's `handoffId` or an outside
+   * move's `moveId`) was carried out, and if it was not, fences that id so no copy of the request still on its way
+   * can carry it out later. Either answer is final for that id.
+   */
+  "agentThreads.settleMove": {
+    args: { ownerGeneration: string; moveId: string; threadId: string };
+    result: AgentMoveSettlement;
+  };
   "agentThreads.move": {
     args: {
       ownerGeneration: string;
@@ -385,6 +443,9 @@ export type AgentThreadCalls = {
     result: { card: SafeguardCard };
   };
 };
+
+/** Why a computer settles a task it can't find running there: a guess, which that computer's own later outcome replaces. */
+export const INTERRUPTED_AGENT_REASON = "Interrupted: this computer is no longer running this agent.";
 
 export type ComputerThreadRecord = {
   threadId: string;

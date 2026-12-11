@@ -60,7 +60,14 @@ export const noteSafeguardEvents = async (
   events: readonly SafeguardEvent[],
   context: Context,
 ): Promise<{ fold: SafeguardFold; changed: boolean }> => {
-  if (events.length === 0) return { fold: await readSafeguardFold(harness, conversationId, context), changed: false };
+  const current = await readSafeguardFold(harness, conversationId, context);
+  if (events.length === 0) return { fold: current, changed: false };
+  const currentJson = JSON.stringify(current);
+  let simulated = JSON.parse(currentJson) as SafeguardFold;
+  for (const event of events) simulated = applySafeguardEvent(simulated, event);
+  if (JSON.stringify(simulated) === currentJson) {
+    return { fold: current, changed: false };
+  }
   return await harness.commit(async (tx) => {
     const doc = await tx.doc(SafeguardDoc, conversationId);
     const before = JSON.stringify(doc.fold);

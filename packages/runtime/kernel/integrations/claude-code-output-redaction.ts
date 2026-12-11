@@ -62,6 +62,7 @@ export const claudeCodePostToolUseHookResponse = async (
   input: unknown,
   isStellaTool: (toolName: string) => boolean = (toolName) =>
     toolName.startsWith("mcp__"),
+  note?: string,
 ): Promise<Record<string, unknown>> => {
   const body = input as {
     hook_event_name?: unknown;
@@ -85,29 +86,47 @@ export const claudeCodePostToolUseHookResponse = async (
     redactClaudeCodeToolOutput(body.tool_name, body.tool_response),
     written ? memorySyncNoteForFile(written) : Promise.resolve(undefined),
   ]);
-  if (!changed && !memoryNote) return {};
+  const additionalContext = [memoryNote, note].filter((text): text is string => Boolean(text?.trim())).join("\n");
+  if (!changed && !additionalContext) return {};
   return {
     hookSpecificOutput: {
       hookEventName: "PostToolUse",
       ...(changed ? { updatedToolOutput: output } : {}),
-      ...(memoryNote ? { additionalContext: memoryNote } : {}),
+      ...(additionalContext ? { additionalContext } : {}),
     },
   };
 };
 
 export const CLAUDE_CODE_GUARDED_SHELL_TOOLS = "Bash";
 
+/**
+ * Claude Code runs with its background deadline lifted (`CLAUDE_CODE_LONG_RUN_ENV`), which also lifts its default
+ * foreground wait; a Bash call that names no wait gets the usual two minutes here, and one still running then moves to
+ * the background as before.
+ */
+export const CLAUDE_CODE_DEFAULT_FOREGROUND_WAIT_MS = 120_000;
+
 export const claudeCodePreToolUseHookResponse = (input: unknown): Record<string, unknown> => {
   const body = input as { hook_event_name?: unknown; tool_name?: unknown; tool_input?: unknown } | null;
   if (!body || body.hook_event_name !== "PreToolUse" || body.tool_name !== CLAUDE_CODE_GUARDED_SHELL_TOOLS) return {};
-  const command = (body.tool_input as { command?: unknown } | null)?.command;
+  const toolInput = body.tool_input && typeof body.tool_input === "object" ? (body.tool_input as Record<string, unknown>) : {};
+  const command = toolInput.command;
   const blocked = typeof command === "string" ? keychainSettingsChangeMessage(command) : null;
-  if (!blocked) return {};
+  if (blocked) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: blocked,
+      },
+    };
+  }
+  if (toolInput.timeout !== undefined || toolInput.run_in_background === true) return {};
   return {
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: "deny",
-      permissionDecisionReason: blocked,
+      permissionDecision: "allow",
+      updatedInput: { ...toolInput, timeout: CLAUDE_CODE_DEFAULT_FOREGROUND_WAIT_MS },
     },
   };
 };

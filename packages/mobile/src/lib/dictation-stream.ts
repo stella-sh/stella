@@ -5,7 +5,7 @@ import { getBackendClient } from "./backend";
 
 const MAX_PCM_FRAME_BYTES = 16_000 * 2;
 
-type RealtimeConfig = { relayOrigin: string; modelId: string };
+type RealtimeConfig = { relayOrigin: string; modelId: string; recordingIds?: boolean };
 
 const CONFIG_TTL_MS = 10 * 60_000;
 let cachedConfig: { value: Promise<RealtimeConfig>; at: number } | null = null;
@@ -44,6 +44,7 @@ const connectRelay = async (): Promise<WebSocket> => {
   if (!token) throw new Error("Sign in to Stella to use dictation.");
   const url = new URL("/dictation/socket", config.relayOrigin);
   url.searchParams.set("start", "deferred");
+  url.searchParams.set("platform", "phone");
   if (url.protocol === "https:") url.protocol = "wss:";
   else if (url.protocol === "http:") url.protocol = "ws:";
   const credential = await socketCredentialProtocol({
@@ -199,9 +200,12 @@ export class DictationStream {
     else this.onFailure?.(error);
   }
 
-  async open(): Promise<void> {
+  /** `recordingId`: the press's id, which a backup transcription of the same audio sends too. */
+  async open(recordingId?: string): Promise<void> {
     if (this.cancelled) throw new Error("Dictation cancelled.");
     const socket = await (takeWarmSocket() ?? connectRelay());
+    // A relay that predates recording ids refuses a start frame carrying one.
+    const named = recordingId && (await loadDictationRealtimeConfig().catch(() => null))?.recordingIds === true;
     if (this.cancelled) {
       try {
         socket.close(1000, "Cancelled");
@@ -296,7 +300,7 @@ export class DictationStream {
         }
       };
       try {
-        socket.send(JSON.stringify({ type: "start" }));
+        socket.send(JSON.stringify(named ? { type: "start", recordingId } : { type: "start" }));
       } catch {
         failOpening(new Error("Could not connect to dictation."));
       }

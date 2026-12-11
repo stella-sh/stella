@@ -13,7 +13,7 @@ import {
   type ThreadMessageInput,
 } from "../thread-transcript.js";
 import type { BuildSessionInternals } from "./host.js";
-import { AGENT_CONTAINER_LARGE_KEY, AGENT_CONTAINER_SIZE_KEY, AGENT_THREAD_SANDBOX_KEY, CONTAINER_OOM_BASELINE_KEY, BACKUP_ID_PATTERN, OWNER_EVENT_DEBT_KEY, OWNER_EVENT_DEBT_MAX, OWNER_EVENT_DEBT_RETRY_MS, TERMINAL_EVENT_STATUS, agentExecutionMarkerKey, buildOwnerFenceLeaseReceiptKey, builderFallbackTranscriptKey, errorMessage, exactTurnIdentityMatches, isBuildOwnerFenceDurabilityKey, log, nativeBackupDebtKey, nativeTransientBackupKey, sweepR2Prefix } from "./shared/keys.js";
+import { AGENT_CONTAINER_LARGE_KEY, AGENT_CONTAINER_SIZE_KEY, AGENT_DRIVE_MOVE_KEY, AGENT_THREAD_SANDBOX_KEY, CONTAINER_OOM_BASELINE_KEY, LAST_ACCEPTED_TURN_KEY, BACKUP_ID_PATTERN, OWNER_EVENT_DEBT_KEY, OWNER_EVENT_DEBT_MAX, OWNER_EVENT_DEBT_RETRY_MS, TERMINAL_EVENT_STATUS, agentExecutionMarkerKey, buildOwnerFenceLeaseReceiptKey, builderFallbackTranscriptKey, errorMessage, exactTurnIdentityMatches, isBuildOwnerFenceDurabilityKey, log, nativeBackupDebtKey, nativeTransientBackupKey, sweepR2Prefix } from "./shared/keys.js";
 import {
   AgentTurnAuthorityLostError,
   OwnerFenceUnavailableError,
@@ -99,6 +99,8 @@ export const deleteTurnStoragePreservingExactCancellations = async (
         key !== AGENT_CONTAINER_LARGE_KEY &&
         key !== AGENT_CONTAINER_SIZE_KEY &&
         key !== AGENT_THREAD_SANDBOX_KEY &&
+        key !== AGENT_DRIVE_MOVE_KEY &&
+        key !== LAST_ACCEPTED_TURN_KEY &&
         key !== CONTAINER_OOM_BASELINE_KEY &&
         !isSandboxDestroyDebtKey(key) &&
         !isBuildOwnerFenceDurabilityKey(key),
@@ -247,6 +249,9 @@ export const emitTurnEvent = async (
   } = {},
 ): Promise<number> => {
   options.signal?.throwIfAborted();
+  if (turn.agentRole === "orchestrator" && options.terminal !== true) {
+    return 0;
+  }
   await host.assertTurnWritable(turn);
   options.signal?.throwIfAborted();
   const attemptGeneration = turn.attemptGeneration ?? 1;

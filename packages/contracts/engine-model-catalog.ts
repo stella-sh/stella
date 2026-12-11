@@ -1,3 +1,5 @@
+import { reasoningEffortLadder, type ReasoningEffortLevel } from "./reasoning-effort.js";
+
 export type EngineModelOption = {
   id: string;
   name: string;
@@ -86,6 +88,27 @@ export const CHATGPT_MODEL_GENERATION = 1;
 export const chatGptModelSuccessor = (id: string): string =>
   Object.hasOwn(CHATGPT_REPLACED_MODELS, id) ? CHATGPT_REPLACED_MODELS[id]! : id;
 
+const chatGptModelKey = (id: string): string => id.trim().toLowerCase().replace(/\./gu, "-");
+
+/**
+ * The ChatGPT model to run when `wanted` may not be on the signed-in account's
+ * plan: `wanted` when the account lists it (or nothing is known), else the
+ * first of Stella's ChatGPT models the account lists, else the first model it
+ * lists. ChatGPT's plans differ (Free and Go get GPT-6 Luna only; GPT-6.2
+ * models are off by default in Enterprise and Edu workspaces), and a model the
+ * account lacks fails every turn.
+ */
+export const fitChatGptModel = (wanted: string, listed: readonly { id: string }[]): string => {
+  if (listed.length === 0) return wanted;
+  const byKey = new Map(listed.map((model) => [chatGptModelKey(model.id), model.id]));
+  if (byKey.has(chatGptModelKey(wanted))) return wanted;
+  for (const option of CHATGPT_ENGINE_MODELS) {
+    const id = byKey.get(chatGptModelKey(option.id));
+    if (id) return id;
+  }
+  return listed[0]!.id;
+};
+
 export const ANTIGRAVITY_MODEL_IDS: readonly string[] = [
   "gemini-4-neon",
   "gemini-4-carbon",
@@ -125,6 +148,41 @@ export const antigravityModelsOf = (reported: unknown): string[] =>
         ),
       ].slice(0, MAX_ANTIGRAVITY_MODELS)
     : [];
+
+const MAX_ANTIGRAVITY_REPORTED = 64;
+const ANTIGRAVITY_TIER = /-(minimal|low|medium|high|xhigh|max)$/u;
+
+/**
+ * Antigravity's models as `agy` reports them, each thinking tier its own id
+ * (`gemini-4-neon-xhigh`). Kept whole so the tiers a model has can be read
+ * back; `antigravityModelsOf` still gives the models without tiers.
+ */
+export const antigravityReportedOf = (reported: unknown): string[] =>
+  Array.isArray(reported)
+    ? [
+        ...new Set(
+          reported.filter(
+            (id): id is string =>
+              typeof id === "string" && antigravityModelsOf([id]).length === 1,
+          ),
+        ),
+      ].slice(0, MAX_ANTIGRAVITY_REPORTED)
+    : [];
+
+/**
+ * The thinking levels `agy` offers for `model`, in ladder order: undefined
+ * when the report doesn't name the model (any level may run), empty when it
+ * names it without tiers (the level changes nothing).
+ */
+export const antigravityModelLevels = (
+  reported: readonly string[] | undefined,
+  model: string,
+): ReasoningEffortLevel[] | undefined => {
+  const base = antigravityModelBase(antigravityModelInUse(model, reported));
+  const ids = antigravityReportedOf(reported).filter((id) => antigravityModelBase(id) === base);
+  if (ids.length === 0) return undefined;
+  return reasoningEffortLadder(ids.map((id) => ANTIGRAVITY_TIER.exec(id)?.[1]));
+};
 
 export const antigravityModelName = (id: string): string =>
   id

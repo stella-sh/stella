@@ -1,5 +1,5 @@
 import { SettingsCard, SettingsCardDesc, SettingsCardHeader } from "../../../settings/parts";
-import { Button } from "../../../kit/compat";
+import { Button } from "../../../kit";
 import { SettingsCardTitle } from "../../../settings/settings-card-targets";
 import { useCallback } from "react";
 import { useT } from "@/shared/i18n";
@@ -21,9 +21,7 @@ export function OnboardingReplayCard() {
     <SettingsCard>
       <SettingsCardHeader>
         <SettingsCardTitle titleKey="settings.onboardingReplay.title" variant="row" />
-        <Button variant="ghost" className="pill-btn" onClick={handleReplay}>
-          {t("settings.onboardingReplay.action")}
-        </Button>
+        <Button size="sm" onPress={handleReplay}>{t("settings.onboardingReplay.action")}</Button>
       </SettingsCardHeader>
       <SettingsCardDesc>
         {t("settings.onboardingReplay.description")}

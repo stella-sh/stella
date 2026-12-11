@@ -1,7 +1,10 @@
-import type {
-  RuntimeModelCatalogRow,
-  RuntimeModelCatalogSnapshot,
+import {
+  reasoningLevelFlags,
+  type RuntimeModelCatalogRow,
+  type RuntimeModelCatalogSnapshot,
 } from "@stella/contracts/model-catalog";
+import type { ReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
+import type { Api, Model } from "@earendil-works/pi-ai";
 import { NOTIFICATION_NAMES } from "@stella/contracts/protocol";
 import type { ModelRuntimeSnapshot } from "../../kernel/model-runtime.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
@@ -9,15 +12,20 @@ import { forkDelayed, type WorkerTimerHandle } from "../effect-runtime.js";
 import type * as HostBus from "./host-bus.js";
 import type { RuntimeRunner } from "./types.js";
 
-export const toCatalogWire = ({
-  models,
-  ...rest
-}: ModelRuntimeSnapshot): RuntimeModelCatalogSnapshot => {
+const loadRunLevels = () => import("../../kernel/model-run-levels.js");
+
+/** The catalog as the app reads it; `runLevels` gives each model's real levels (`kernel/model-run-levels`). */
+export const toCatalogWire = (
+  { models, ...rest }: ModelRuntimeSnapshot,
+  runLevels?: (model: Model<Api>) => ReasoningEffortLevel[],
+): RuntimeModelCatalogSnapshot => {
   const byProvider = new Map<string, RuntimeModelCatalogRow[]>();
   for (const model of models) {
     if (model.api === "stella" || model.provider === "stella") continue;
     const flags =
-      (model.reasoning ? 1 : 0) | (model.input.includes("image") ? 2 : 0);
+      (model.reasoning ? 1 : 0) |
+      (model.input.includes("image") ? 2 : 0) |
+      reasoningLevelFlags(runLevels?.(model));
     let list = byProvider.get(model.provider);
     if (!list) byProvider.set(model.provider, (list = []));
     list.push([
@@ -33,6 +41,10 @@ export const toCatalogWire = ({
     modelsByProvider: Object.fromEntries(byProvider),
   };
 };
+
+/** `toCatalogWire` with each model's real levels. */
+export const toCatalogWireWithLevels = async (snapshot: ModelRuntimeSnapshot): Promise<RuntimeModelCatalogSnapshot> =>
+  toCatalogWire(snapshot, (await loadRunLevels()).modelRunLevels);
 
 export interface Interface {
   readonly ensureSubscription: () => Promise<
@@ -56,10 +68,9 @@ export const make = (hostBus: HostBus.Interface): Interface => {
     ));
     if (!disposed) {
       unsubscribe ??= loaded.modelRuntime.onCatalogChanged((snapshot) => {
-        hostBus.notify(
-          NOTIFICATION_NAMES.MODEL_CATALOG_UPDATED,
-          toCatalogWire(snapshot),
-        );
+        void toCatalogWireWithLevels(snapshot).then((wire) => {
+          if (!disposed) hostBus.notify(NOTIFICATION_NAMES.MODEL_CATALOG_UPDATED, wire);
+        });
       });
     }
     return loaded.modelRuntime;

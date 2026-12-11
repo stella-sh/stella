@@ -3,8 +3,9 @@ name: Publish Rune Engine
 # Builds stella-engine for every desktop platform, signs it (macOS: inside a Developer ID signed
 # Stella.app, the identity Electron Stella had; Windows: Authenticode with the launcher's
 # certificate) and, with publish on, uploads it to R2 runtimes/stella-engine/<version>/ with a
-# manifest.json. <version> is the git tree of packages/desktop-rune/engine, so a build is only
-# published once and nothing installed changes until `node scripts/pin-rune-engine.mjs` copies
+# manifest.json. <version> is the engine key (scripts/engine-version.mjs: the git trees of
+# packages/desktop-rune/engine and the ../p2p crate it links), so a build is only published once,
+# a p2p change is a new version, and nothing installed changes until `node scripts/pin-rune-engine.mjs` copies
 # the manifest into packages/desktop/launcher.json and that source is released.
 # Rune is private: the build reads it with RUNE_DEPLOY_KEY and only binaries leave CI.
 
@@ -45,7 +46,8 @@ jobs:
       - id: v
         run: |
           set -euo pipefail
-          version="$(git rev-parse HEAD:packages/desktop-rune/engine | cut -c1-12)"
+          version="$(node scripts/engine-version.mjs HEAD)"
+          [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "bad engine version '$version'" >&2; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "${{ inputs.force }}" != "true" ]] && curl -sfI "$PUBLIC_BASE/$version/manifest.json" > /dev/null; then
             echo "published=true" >> "$GITHUB_OUTPUT"
@@ -101,24 +103,32 @@ jobs:
           key="$temp/rune_deploy_key"
           (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$key")
           echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
-          git config --global url."ssh://git@github.com/1missthesun/rune".insteadOf "https://github.com/1missthesun/rune"
-
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
-            libfontconfig-dev libxkbcommon-dev libwayland-dev libasound2-dev \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          git config --global url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
 
       - name: Rust toolchain
         run: |
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
 
+      # Linux: inside Ubuntu 22.04 (linux-build/build.sh), so the engine starts on 22.04, Debian 12
+      # and newer; it refuses a binary that needs a newer glibc than linux-build/glibc-floor.
       - name: Build
-        run: cargo build --locked --profile dist --target ${{ matrix.target }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine dist ${{ matrix.target }}
+          else
+            cargo build --locked --profile dist --target ${{ matrix.target }}
+          fi
+
+      # The launcher installs only stella-engine.exe, and Windows refuses to start a program whose
+      # imports name a missing DLL: no Visual C++ redistributable, no Media Foundation (Windows N).
+      - name: Verify Windows imports
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          py=python; command -v "$py" >/dev/null || py="py -3"
+          $py ../scripts/ci/windows-imports.py "target/${{ matrix.target }}/dist/stella-engine.exe"
 
       - name: Collect
         run: |

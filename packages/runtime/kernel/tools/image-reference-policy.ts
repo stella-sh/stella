@@ -6,6 +6,7 @@ import {
   decodeAndValidateImage,
   decodeBase64ImageBounded,
 } from "./image-decode-validation.js";
+import { parseBase64DataUrl } from "../shared/image-payload.js";
 
 export const MAX_IMAGE_REFERENCE_BYTES = 20 * 1024 * 1024;
 
@@ -182,16 +183,19 @@ export const authorizedReferenceAsDataUri = async (
 };
 
 export const validateImageDataUri = async (value: string): Promise<void> => {
-  const match = value.match(/^data:([^;,]+);base64,(.+)$/s);
-  if (!match) throw new Error("reference data URI must be base64 encoded");
-  const bytes = decodeBase64ImageBounded(match[2], MAX_IMAGE_REFERENCE_BYTES);
+  const parsed = parseBase64DataUrl(value);
+  if (!parsed) throw new Error("reference data URI must be base64 encoded");
+  const bytes = decodeBase64ImageBounded(
+    value.slice(parsed.base64Start),
+    MAX_IMAGE_REFERENCE_BYTES,
+  );
   if (bytes.length <= 0 || bytes.length > MAX_IMAGE_REFERENCE_BYTES) {
     throw new Error(
       `reference data URI exceeds the ${MAX_IMAGE_REFERENCE_BYTES} byte limit`,
     );
   }
   const decoded = await decodeAndValidateImage(bytes);
-  if (!decoded || decoded.mimeType !== match[1].trim().toLowerCase()) {
+  if (!decoded || decoded.mimeType !== parsed.mimeType) {
     throw new Error(
       "reference data URI MIME type does not match supported image bytes",
     );

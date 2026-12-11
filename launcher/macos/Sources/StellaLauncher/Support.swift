@@ -132,8 +132,79 @@ enum Pins {
     ]
 
     static let defaultBackendURL = Deployment.backendURL
+    /// The local name of the published version: `refs/heads/main` and `refs/remotes/stella-upstream/main`,
+    /// whichever upstream branch it came from (UpstreamChannel).
     static let upstreamBranch = "main"
     static let upstreamRemoteName = "stella-upstream"
+}
+
+/// The published source has two branches (packages/contracts/app-source-channel.ts): main stops at the
+/// last release with Electron in it, every release since goes to rune. This launcher follows rune where
+/// it starts a version without Electron on Rune (runeHere), else main, whose last version still runs on
+/// Electron; and main in a namespace that has no rune branch yet. Both land on the same local names.
+enum UpstreamChannel {
+    static let legacy = "main"
+    static let rune = "rune"
+    static let env = "STELLA_LAUNCHER_UPSTREAM_BRANCH"
+
+    /// The remote turned out to have no rune branch (a namespace before its first Rune release): main is
+    /// fetched instead. Only for the backend it was found missing on, and only for reprobeSeconds, after
+    /// which the next fetch asks for rune again, so a release published meanwhile is found without
+    /// restarting the launcher. It never changes what Stella is told it can follow (followable).
+    static let reprobeSeconds: TimeInterval = 600
+    private static let lock = NSLock()
+    private static var noRuneBranch: (backend: String, at: Date)?
+    private static var logged: String?
+    /// Whether a version without Electron starts here (Launcher.followsRune).
+    static var runeHere: () -> Bool = { true }
+    /// The backend whose upstream is fetched now (it changes with a self-hosted server).
+    static var backend: () -> String = { Pins.defaultBackendURL }
+
+    private static func runeMissing(on backend: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let missing = noRuneBranch else { return false }
+        if missing.backend == backend && Date().timeIntervalSince(missing.at) < reprobeSeconds { return true }
+        noRuneBranch = nil
+        return false
+    }
+
+    /// The branch this computer can follow: rune where a version without Electron starts here, else
+    /// main. What Stella is told (STELLA_LAUNCHER_UPSTREAM_BRANCH), whatever the last fetch found: it is
+    /// a capability, not the remote's state; Stella falls back to main on its own while rune is missing.
+    static var followable: String { runeHere() ? rune : legacy }
+
+    /// The upstream branch fetched now: the followable one, except main while the remote has no rune yet.
+    static var followed: String {
+        let here = runeHere()
+        let missing = runeMissing(on: backend())
+        lock.lock(); defer { lock.unlock() }
+        let branch = !missing && here ? rune : legacy
+        if logged != branch {
+            log("upstream: following \(branch)")
+            logged = branch
+        }
+        return branch
+    }
+
+    /// Runs `body` with the followed branch, again with main when the remote has no such branch.
+    static func withFallback<T>(_ body: (String) throws -> T) throws -> T {
+        let branch = followed
+        do {
+            return try body(branch)
+        } catch {
+            guard branch != legacy, isMissingBranch(error) else { throw error }
+            let on = backend()
+            log("upstream: no \(branch) branch yet at \(on); fetching \(legacy) (asks again in \(Int(reprobeSeconds / 60)) min)")
+            lock.lock(); noRuneBranch = (on, Date()); lock.unlock()
+            return try body(legacy)
+        }
+    }
+
+    static func isMissingBranch(_ error: Error) -> Bool {
+        let text = String(describing: error)
+        return ["couldn't find remote ref", "not found in upstream", "Could not find remote branch", "no such ref was fetched"]
+            .contains { text.contains($0) }
+    }
 }
 
 final class Logger {
@@ -148,11 +219,9 @@ final class Logger {
 
     init(url: URL) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: url.path) {
-            FileManager.default.createFile(atPath: url.path, contents: nil)
-        }
-        handle = try? FileHandle(forWritingTo: url)
-        _ = try? handle?.seekToEnd()
+        // O_APPEND: a launcher on trial and the one that started it write here at the same time.
+        let fd = open(url.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+        handle = fd >= 0 ? FileHandle(fileDescriptor: fd, closeOnDealloc: true) : nil
     }
 
     func write(_ message: String) {
@@ -169,10 +238,38 @@ func log(_ message: String) {
     Logger.shared?.write(message)
 }
 
+/// The launcher's logs (launcher.log, electron.log, install.log) stay bounded: past `logMaxBytes`
+/// a log keeps only its newest `logKeepBytes`, from the first whole line, under a "trimmed" marker.
+/// Trimmed in place, so a writer holding it open with O_APPEND (a launcher on trial, the engine's
+/// output capture) carries on at its new end.
+let logMaxBytes: off_t = 5 << 20
+let logKeepBytes = 1 << 20
+/// electron.log is checked again after this much more output in one session.
+let logCheckEvery = 256 << 10
+
+func trimLog(_ url: URL) {
+    let fd = open(url.path, O_RDWR | O_APPEND | O_CLOEXEC)
+    guard fd >= 0 else { return }
+    defer { close(fd) }
+    var info = stat()
+    guard fstat(fd, &info) == 0, info.st_size > logMaxBytes else { return }
+    var tail = [UInt8](repeating: 0, count: logKeepBytes)
+    let got = tail.withUnsafeMutableBytes { pread(fd, $0.baseAddress, logKeepBytes, info.st_size - off_t(logKeepBytes)) }
+    guard got > 0 else { return }
+    let from = tail[0..<got].firstIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? 0
+    let stamp = ISO8601DateFormatter().string(from: Date())
+    let marker = Array("===== \(stamp): trimmed to its newest lines (was \(info.st_size) bytes) =====\n".utf8)
+    guard ftruncate(fd, 0) == 0 else { return }
+    _ = marker.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+    _ = tail[from..<got].withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+}
+
 struct ShellResult {
     let code: Int32
     let stdout: String
     let stderr: String
+    /// stdout as it came, for output that isn't text (file content).
+    var stdoutBytes = Data()
 }
 
 enum Shell {
@@ -241,7 +338,8 @@ enum Shell {
         return ShellResult(
             code: process.terminationStatus,
             stdout: String(decoding: outData, as: UTF8.self),
-            stderr: String(decoding: errData, as: UTF8.self))
+            stderr: String(decoding: errData, as: UTF8.self),
+            stdoutBytes: outData)
     }
 
     final class Flag { var value = false }
@@ -278,6 +376,26 @@ enum Shell {
     }
 }
 
+/// What a setup failure is worth trying again for. A positive list only (Net.retryKind,
+/// Net.retryableStatus, Net.outputTransient): sign-in, TLS trust, a full disk, permissions and
+/// anything else stay failures for recovery.
+enum RetryKind {
+    /// The connection: DNS, connect, reset, timeout, HTTP 408/429/5xx. Waited out ("Waiting for
+    /// your connection…"), with what already downloaded kept.
+    case network
+    /// A file Stella announced that came back missing (404/410), unreadable (a manifest that
+    /// doesn't parse, an entry that isn't valid) or damaged (a checksum that doesn't match).
+    /// Fetched again a bounded number of times ("Retrying Stella’s download…").
+    case bundle
+}
+
+struct RetryableError: Error, CustomStringConvertible {
+    let kind: RetryKind
+    let description: String
+    /// The address that failed, for the reachability probe between tries.
+    var url: URL? = nil
+}
+
 enum Net {
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -286,6 +404,59 @@ enum Net {
         return URLSession(configuration: config)
     }()
 
+    /// Every byte the launcher's downloads received in this run: what NetWait counts as progress.
+    private static let receivedLock = NSLock()
+    private static var receivedBytes: Int64 = 0
+    static var received: Int64 {
+        receivedLock.lock(); defer { receivedLock.unlock() }
+        return receivedBytes
+    }
+    fileprivate static func count(_ bytes: Int) {
+        receivedLock.lock(); receivedBytes += Int64(bytes); receivedLock.unlock()
+    }
+
+    static func retryableStatus(_ status: Int) -> Bool { status == 408 || status == 429 || (500...599).contains(status) }
+
+    /// The failures a connection coming back fixes. TLS trust (serverCertificate…), sign-in
+    /// (userAuthentication…) and every other URLError are not on it.
+    static func retryKind(_ error: Error) -> RetryKind? {
+        if let retry = error as? RetryableError { return retry.kind }
+        let ns = error as NSError
+        guard ns.domain == NSURLErrorDomain else { return nil }
+        switch URLError.Code(rawValue: ns.code) {
+        case .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost,
+             .dnsLookupFailed, .internationalRoamingOff, .callIsActive, .dataNotAllowed:
+            return .network
+        default:
+            return nil
+        }
+    }
+
+    /// git's and the package installs' output for the same kinds of failure: what this command
+    /// printed, never an older run's. Sign-in, a missing repository, TLS trust and local failures
+    /// win over any network wording beside them.
+    static func outputTransient(_ text: String) -> Bool {
+        let permanent = [
+            "Authentication failed", "could not read Username", "returned error: 401", "returned error: 403",
+            "returned error: 404", "HTTP 401", "HTTP 403", "HTTP 404", "certificate", "No space left", "ENOSPC",
+            "Permission denied", "EACCES", "Read-only file system", "EROFS",
+        ]
+        let transient = [
+            "Could not resolve host", "Couldn't resolve host", "Temporary failure in name resolution",
+            "nodename nor servname provided", "Failed to connect", "Could not connect", "Connection refused",
+            "Connection reset", "Connection timed out", "Operation timed out", "Timeout was reached",
+            "Operation too slow", "Network is unreachable", "No route to host", "early EOF", "unexpected disconnect",
+            "The remote end hung up unexpectedly", "transfer closed", "Empty reply from server", "Recv failure",
+            "Send failure", "SSL_ERROR_SYSCALL", "LibreSSL SSL_read", "RPC failed", "returned error: 408",
+            "returned error: 429", "returned error: 5", "ConnectionRefused", "ConnectionClosed", "ConnectionReset",
+            "FailedToOpenSocket", "NetworkUnreachable", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND",
+            "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "fetch failed",
+        ]
+        if permanent.contains(where: { text.contains($0) }) { return false }
+        return transient.contains { text.contains($0) }
+    }
+
+    /// A request's transport failure, marked worth waiting out when it is the connection's.
     static func fetch(_ request: URLRequest) throws -> (Data, HTTPURLResponse) {
         let semaphore = DispatchSemaphore(value: 0)
         var result: Result<(Data, HTTPURLResponse), Error> = .failure(LauncherError("No response."))
@@ -298,8 +469,60 @@ enum Net {
             semaphore.signal()
         }.resume()
         semaphore.wait()
-        return try result.get()
+        do {
+            return try result.get()
+        } catch {
+            guard retryKind(error) == .network else { throw error }
+            throw RetryableError(kind: .network, description: "\(request.url?.host ?? "?"): \(error.localizedDescription)",
+                                 url: request.url)
+        }
     }
+
+    /// A 200's body. 408/429/5xx are the connection's; 404/410 of a file Stella announced
+    /// (announced) are a missing download; any other status is a plain failure.
+    static func fetchOK(_ request: URLRequest, what: String, announced: Bool) throws -> Data {
+        let (data, response) = try fetch(request)
+        let status = response.statusCode
+        guard status == 200 else {
+            let message = "\(what) returned HTTP \(status)."
+            if retryableStatus(status) { throw RetryableError(kind: .network, description: message, url: request.url) }
+            if announced && (status == 404 || status == 410) {
+                throw RetryableError(kind: .bundle, description: message, url: request.url)
+            }
+            throw LauncherError(message)
+        }
+        return data
+    }
+
+    /// Whether url's server answers at all (any HTTP status will do): the network is back.
+    static func reachable(_ url: URL?) -> Bool {
+        let fallback = URL(string: Pins.defaultBackendURL)
+        guard let target = url ?? fallback, let scheme = target.scheme, scheme == "https" || scheme == "http",
+              let host = target.host else { return true }
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = host
+        components.port = target.port
+        components.path = "/"
+        guard let origin = components.url else { return true }
+        var request = URLRequest(url: origin, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpMethod = "HEAD"
+        let semaphore = DispatchSemaphore(value: 0)
+        var answered = false
+        probeSession.dataTask(with: request) { _, response, _ in
+            answered = response is HTTPURLResponse
+            semaphore.signal()
+        }.resume()
+        _ = semaphore.wait(timeout: .now() + 15)
+        return answered
+    }
+
+    private static let probeSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForResource = 10
+        return URLSession(configuration: config)
+    }()
 
     /// GitHub release downloads answer 502/504 or time out for minutes at a
     /// time, so a GitHub asset is fetched from Stella's mirror of it first.
@@ -313,7 +536,15 @@ enum Net {
         return base.hasSuffix("/") ? String(base.dropLast()) : base
     }
 
-    static func download(_ url: URL, to destination: URL, sha256 expected: String) throws {
+    /// url into destination, checked against sha256. A download cut short stays in
+    /// destination.download and the next try carries on from there (Range). `waits`: a few
+    /// paused tries here, for work nothing else retries (launcher updates, Electron's signed
+    /// app); setup passes false and leaves the waiting to NetWait, which shows it.
+    static func download(_ url: URL, to destination: URL, sha256 expected: String, waits: Bool = true) throws {
+        if FileManager.default.fileExists(atPath: destination.path),
+           (try? sha256File(destination)) == expected.lowercased() {
+            return
+        }
         let github = "https://github.com/"
         var sources = [url]
         if url.absoluteString.hasPrefix(github), let base = mirrorBase,
@@ -321,11 +552,14 @@ enum Net {
             sources.insert(mirror, at: 0)
         }
         var lastError: Error = LauncherError("Download of \(url.absoluteString) failed.")
-        for pause in [0, 5, 15, 30] as [UInt32] {
+        for pause in (waits ? [0, 5, 15, 30] : [0]) as [UInt32] {
             if pause > 0 {
                 log("install: download failed (\(lastError)); trying again in \(pause)s")
                 sleep(pause)
             }
+            // The connection's failure counts first: the mirror missing an asset (404) while
+            // GitHub can't be reached is still the connection's to fix.
+            var retry: RetryableError?
             for source in sources {
                 do {
                     let started = Date()
@@ -335,36 +569,284 @@ enum Net {
                     return
                 } catch {
                     lastError = error
-                    log("install: \(source.absoluteString): \(error)")
+                    let kind = retryKind(error)
+                    log("install: \(source.absoluteString): \(error)\(kind == .network ? " (network)" : kind == .bundle ? " (missing or damaged)" : "")")
+                    if let found = error as? RetryableError, retry == nil || (found.kind == .network && retry?.kind != .network) {
+                        retry = found
+                    }
                 }
             }
+            if let retry { lastError = retry }
         }
         throw lastError
     }
 
+    private static func fileSize(_ url: URL) -> UInt64 {
+        ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.uint64Value ?? 0
+    }
+
     private static func downloadOnce(_ url: URL, to destination: URL, sha256 expected: String) throws {
-        let semaphore = DispatchSemaphore(value: 0)
+        let fm = FileManager.default
         let staging = destination.appendingPathExtension("download")
-        try? FileManager.default.removeItem(at: staging)
-        var failure: Error?
-        session.downloadTask(with: url) { location, response, error in
-            defer { semaphore.signal() }
-            if let error { failure = error; return }
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200, let location else {
-                failure = LauncherError("Download of \(url.absoluteString) failed (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)).")
+        let want = expected.lowercased()
+        for _ in 0..<2 {
+            let have = fileSize(staging)
+            if have > 0 {
+                if (try? sha256File(staging)) == want {
+                    log("install: \(staging.lastPathComponent) was already whole (\(have) bytes)")
+                    try place(staging, at: destination)
+                    return
+                }
+                log("install: resuming \(url.absoluteString) at \(have) bytes")
+            } else {
+                try? fm.removeItem(at: staging)
+            }
+            let outcome: Transfer.Outcome
+            do {
+                outcome = try Transfer(url: url, staging: staging, offset: have).run()
+            } catch {
+                // Kept for the next try when the connection cut it off; anything else starts clean.
+                if retryKind(error) != .network { try? fm.removeItem(at: staging) }
+                throw error
+            }
+            if outcome == .rangeRefused {
+                log("install: \(url.absoluteString) can't continue from \(have) bytes; starting it over")
+                try? fm.removeItem(at: staging)
+                continue
+            }
+            let actual = try sha256File(staging)
+            if actual == want {
+                try place(staging, at: destination)
                 return
             }
-            do { try FileManager.default.moveItem(at: location, to: staging) } catch { failure = error }
-        }.resume()
-        semaphore.wait()
-        if let failure { throw failure }
-        let actual = try sha256File(staging)
-        guard actual == expected.lowercased() else {
-            try? FileManager.default.removeItem(at: staging)
-            throw LauncherError("Checksum mismatch for \(url.lastPathComponent): expected \(expected), got \(actual).")
+            try? fm.removeItem(at: staging)
+            if have > 0 && outcome == .resumed {
+                // What was kept from before didn't belong with the rest: once more from the start.
+                log("install: \(url.absoluteString) did not check out after resuming at \(have) bytes; downloading it again")
+                continue
+            }
+            throw RetryableError(kind: .bundle,
+                                 description: "Checksum mismatch for \(url.lastPathComponent): expected \(expected), got \(actual).",
+                                 url: url)
         }
+        throw RetryableError(kind: .bundle, description: "Download of \(url.absoluteString) could not complete.", url: url)
+    }
+
+    private static func place(_ staging: URL, at destination: URL) throws {
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: staging, to: destination)
+    }
+
+    /// One GET of url into staging, after its first `offset` bytes when offset > 0: a 206 whose
+    /// Content-Range starts there carries on, a 200 (the server ignored the Range) starts the file
+    /// over, a 416 or a range that starts elsewhere is refused. Bytes are on disk as they arrive.
+    private final class Transfer: NSObject, URLSessionDataDelegate {
+        enum Outcome { case fresh, resumed, rangeRefused }
+
+        let url: URL
+        let staging: URL
+        let offset: UInt64
+        private var handle: FileHandle?
+        private var failure: Error?
+        private var outcome = Outcome.fresh
+        private let done = DispatchSemaphore(value: 0)
+
+        init(url: URL, staging: URL, offset: UInt64) {
+            self.url = url
+            self.staging = staging
+            self.offset = offset
+        }
+
+        func run() throws -> Outcome {
+            if !FileManager.default.fileExists(atPath: staging.path) {
+                guard FileManager.default.createFile(atPath: staging.path, contents: nil) else {
+                    throw LauncherError("Could not create \(staging.path).")
+                }
+            }
+            handle = try FileHandle(forWritingTo: staging)
+            defer { try? handle?.close() }
+            let config = URLSessionConfiguration.ephemeral
+            // No bytes for this long ends the transfer (Wi-Fi gone without a reset); it resumes.
+            config.timeoutIntervalForRequest = 60
+            config.timeoutIntervalForResource = 30 * 60
+            let queue = OperationQueue()
+            queue.maxConcurrentOperationCount = 1
+            let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+            var request = URLRequest(url: url)
+            // Byte for byte as stored, so a Range lines up with what is on disk.
+            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            if offset > 0 { request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range") }
+            session.dataTask(with: request).resume()
+            done.wait()
+            session.finishTasksAndInvalidate()
+            if let failure { throw failure }
+            return outcome
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            guard let http = response as? HTTPURLResponse, let handle else {
+                failure = LauncherError("Download of \(url.absoluteString) failed (no HTTP response).")
+                completionHandler(.cancel)
+                return
+            }
+            let status = http.statusCode
+            do {
+                if status == 206 && offset > 0 {
+                    let range = http.value(forHTTPHeaderField: "Content-Range") ?? ""
+                    guard Transfer.rangeStart(range) == offset else {
+                        log("install: \(url.absoluteString) answered Range \(offset)- with \"\(range)\"")
+                        outcome = .rangeRefused
+                        completionHandler(.cancel)
+                        return
+                    }
+                    try handle.truncate(atOffset: offset)
+                    try handle.seek(toOffset: offset)
+                    outcome = .resumed
+                    completionHandler(.allow)
+                    return
+                }
+                if status == 200 {
+                    if offset > 0 { log("install: \(url.absoluteString) ignored the Range; starting it over") }
+                    try handle.truncate(atOffset: 0)
+                    try handle.seek(toOffset: 0)
+                    outcome = .fresh
+                    completionHandler(.allow)
+                    return
+                }
+            } catch {
+                failure = error
+                completionHandler(.cancel)
+                return
+            }
+            if offset > 0 && status == 416 {
+                outcome = .rangeRefused
+                completionHandler(.cancel)
+                return
+            }
+            let message = "Download of \(url.absoluteString) failed (HTTP \(status))."
+            if Net.retryableStatus(status) {
+                failure = RetryableError(kind: .network, description: message, url: url)
+            } else if status == 404 || status == 410 {
+                failure = RetryableError(kind: .bundle, description: message, url: url)
+            } else {
+                failure = LauncherError(message)
+            }
+            completionHandler(.cancel)
+        }
+
+        func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard failure == nil, let handle else { return }
+            do {
+                try handle.write(contentsOf: data)
+                Net.count(data.count)
+            } catch {
+                failure = error
+                dataTask.cancel()
+            }
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if failure == nil, outcome != .rangeRefused, let error {
+                failure = Net.retryKind(error) == .network
+                    ? RetryableError(kind: .network, description: "Download of \(url.absoluteString) failed: \(error.localizedDescription)", url: url)
+                    : error
+            }
+            done.signal()
+        }
+
+        /// "bytes <start>-<end>/<total>" → start.
+        static func rangeStart(_ header: String) -> UInt64? {
+            let trimmed = header.trimmingCharacters(in: .whitespaces)
+            guard trimmed.lowercased().hasPrefix("bytes ") else { return nil }
+            let spec = trimmed.dropFirst("bytes ".count)
+            guard let dash = spec.firstIndex(of: "-") else { return nil }
+            return UInt64(spec[..<dash].trimmingCharacters(in: .whitespaces))
+        }
+    }
+}
+
+/// Waits out a setup failure worth trying again (RetryableError): the connection, on delays of
+/// 2, 5, 10, 20, 40 then 60 s, asking the address that failed between them whether the network
+/// answers again, until `budget` seconds pass without any progress; a missing or damaged
+/// download, fetched again at most `bundleTries` times. What a cut-short download fetched stays.
+final class NetWait {
+    static let delays: [TimeInterval] = [2, 5, 10, 20, 40, 60]
+    static let bundleTries = 6
+
+    private let budget: TimeInterval
+    private let progress: () -> String
+    private let stop: () -> Bool
+    private let waiting: (RetryKind?) -> Void
+    private var since: Date?
+    private var mark = ""
+    private var round = 0
+    private var bundleTried = 0
+
+    /// progress: what the install has to show for itself; any change between two failures is
+    /// progress. stop: asked to stop waiting. waiting(kind) and waiting(nil) bracket each wait.
+    init(budget: TimeInterval, progress: @escaping () -> String, stop: @escaping () -> Bool = { false },
+         waiting: @escaping (RetryKind?) -> Void) {
+        self.budget = budget
+        self.progress = progress
+        self.stop = stop
+        self.waiting = waiting
+    }
+
+    /// true: try again now. false: give up (budget or tries used up, or stop asked).
+    func wait(_ error: RetryableError) -> Bool {
+        if error.kind == .bundle {
+            bundleTried += 1
+            guard bundleTried <= Self.bundleTries else {
+                log("net: still missing or damaged after \(Self.bundleTries) tries; giving up: \(error)")
+                return false
+            }
+            let delay = Self.delays[min(bundleTried - 1, Self.delays.count - 1)]
+            waiting(.bundle)
+            defer { waiting(nil) }
+            log("net: \(error); fetching it again in \(Int(delay))s (try \(bundleTried) of \(Self.bundleTries))")
+            return pause(delay)
+        }
+        let now = Date()
+        let current = progress()
+        if since == nil || current != mark {
+            if since != nil { log("net: progress since the last try; waiting starts over") }
+            since = now
+            mark = current
+            round = 0
+        }
+        guard let since, now.timeIntervalSince(since) < budget else {
+            log("net: no progress for \(Int(now.timeIntervalSince(self.since ?? now)))s; giving up: \(error)")
+            return false
+        }
+        waiting(.network)
+        defer { waiting(nil) }
+        while true {
+            let delay = Self.delays[min(round, Self.delays.count - 1)]
+            round += 1
+            log("net: \(error); waiting \(Int(delay))s for the connection (try \(round))")
+            guard pause(min(delay, max(1, budget - Date().timeIntervalSince(since)))) else {
+                log("net: stopped waiting for the connection")
+                return false
+            }
+            if Net.reachable(error.url) {
+                log("net: the network answers again; trying again")
+                return true
+            }
+            if Date().timeIntervalSince(since) >= budget {
+                log("net: no connection for \(Int(Date().timeIntervalSince(since)))s; giving up: \(error)")
+                return false
+            }
+        }
+    }
+
+    private func pause(_ seconds: TimeInterval) -> Bool {
+        let until = Date().addingTimeInterval(seconds)
+        while Date() < until {
+            if stop() { return false }
+            Thread.sleep(forTimeInterval: min(0.25, max(0, until.timeIntervalSinceNow)))
+        }
+        return !stop()
     }
 }
 

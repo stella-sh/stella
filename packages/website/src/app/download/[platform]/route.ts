@@ -1,13 +1,28 @@
 import { NextResponse } from "next/server";
 
-import { INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
-import { RELEASE_ASSETS } from "@/lib/downloads";
+import { cleanAskText, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
+import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
 const ASSETS: Record<string, string> = {
   ...RELEASE_ASSETS,
   mac: RELEASE_ASSETS["mac-arm64"],
   macos: RELEASE_ASSETS["mac-arm64"],
   win: RELEASE_ASSETS.windows,
+};
+
+const LATER_ASSET_CACHE_TTL_MS = 5 * 60 * 1000;
+const publishedLaterAssets = new Map<string, number>();
+
+const isLaterAssetPublished = async (target: string): Promise<boolean> => {
+  const now = Date.now();
+  const cachedUntil = publishedLaterAssets.get(target);
+  if (cachedUntil !== undefined && now < cachedUntil) return true;
+  const published = await fetch(target, { method: "HEAD" }).then(
+    (response) => response.ok,
+    () => false,
+  );
+  if (published) publishedLaterAssets.set(target, now + LATER_ASSET_CACHE_TTL_MS);
+  return published;
 };
 
 export async function GET(
@@ -20,13 +35,20 @@ export async function GET(
   if (!target) {
     return NextResponse.redirect(new URL("/download", request.url), 302);
   }
+  if (LATER_ASSETS.has(target)) {
+    const published = await isLaterAssetPublished(target);
+    if (!published) return NextResponse.redirect(new URL("/download#linux", request.url), 302);
+  }
 
-  // The guide the visitor was reading rides on the launcher's URL; the browser
-  // records that URL on the downloaded file, and the app reads it at first run.
-  const from = new URL(request.url).searchParams.get("from")?.trim().toLowerCase();
-  if (from && INSTALL_GUIDE_PATTERN.test(from)) {
+  // The guide the visitor was reading, and what they asked for in the Ask Stella chat, ride on the
+  // launcher's URL; the browser records that URL on the downloaded file, and the app reads it at first run.
+  const query = new URL(request.url).searchParams;
+  const from = query.get("from")?.trim().toLowerCase();
+  const ask = cleanAskText(query.get("ask"));
+  if ((from && INSTALL_GUIDE_PATTERN.test(from)) || ask) {
     const url = new URL(target);
-    url.searchParams.set("from", from);
+    if (from && INSTALL_GUIDE_PATTERN.test(from)) url.searchParams.set("from", from);
+    if (ask) url.searchParams.set("ask", ask);
     return NextResponse.redirect(url, 302);
   }
   return NextResponse.redirect(target, 302);

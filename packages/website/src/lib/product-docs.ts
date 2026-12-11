@@ -1,5 +1,5 @@
 import { MEDIA_MODELS } from "@stella/contracts/media-models";
-import { BUDGET_COVERS, INCLUDED_IN_EVERY_PLAN, PAID_BILLING_PLANS, PLAN_CATALOG, PLAN_ORDER, planPriceLabel } from "@/lib/plans";
+import { BUDGET_COVERS, INCLUDED_IN_EVERY_PLAN, PLAN_CATALOG, PLAN_ORDER, planPriceLabel } from "@/lib/plans";
 import { formatStorageSize } from "@stella/contracts/billing-plans";
 import { getSiteUrl } from "@/lib/site-url";
 
@@ -14,10 +14,6 @@ const abs = (path: string): string => new URL(path, getSiteUrl()).href;
 
 const docUrl = (slug: string): string => abs(`/docs/${slug}.md`);
 
-
-const paidPlanList = (): string =>
-  PAID_BILLING_PLANS.map((id) => `${PLAN_CATALOG[id].label} ${planPriceLabel(id)}`).join(", ");
-
 const planNames = (): string => {
   const labels = PLAN_ORDER.map((id) => PLAN_CATALOG[id].label);
   return `${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}`;
@@ -31,13 +27,13 @@ const MODELS = (): string => `Stella is the app; the thinking comes from a model
 ## Use an AI plan you already pay for
 Stella adds no charge and no limit of its own on these; use counts against that plan. Sign in under Settings › AI plans.
 - **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then turn on "Enable ChatGPT plan use" for the account. Works on your computers and in the cloud.
-- **Claude** (Pro or Max): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
-- **Gemini** (Google AI Pro or Ultra): Sign in with Google in the same tab. Gemini runs on the computer you signed in on and shows in the model picker on that computer and on your phone.
+- **Claude** (Pro, Max, Ultra, or a Team or Enterprise seat): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
+- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Sign in with Google in the same tab. Gemini runs on the computer you signed in on and shows in the model picker on that computer and on your phone.
 
 When a plan hits its own usage limit, a card in the chat shows what paused, with a Resume button.
 
 ## Stella's own models
-With a Stella account, Stella's hosted models work with nothing to set up. New accounts get a small free trial; paid plans (${paidPlanList()}) include a monthly usage budget for them. See ${docUrl("plans-privacy-and-self-hosting")}.
+With a Stella account, Stella's hosted models work with nothing to set up. Free includes a one-time trial on DeepSeek V4.1 Flash, for chat and tasks; live voice comes with the paid plans. Plus (${planPriceLabel("plus")}), Pro (${planPriceLabel("pro")}) and Max (${planPriceLabel("max")}) give you a smarter Stella: GPT-6.1 Terra in the main chat, DeepSeek V4.1 Flash in tasks. Each includes live voice, image, video, music and 3D, and the cloud. They differ in how much use they include: Pro gives 2.5 times Plus's usage and Max 5 times, from one shared budget. See ${docUrl("plans-privacy-and-self-hosting")}.
 
 ## Your own API keys
 Add a key from the model picker: Anthropic, OpenAI, Google, xAI, OpenRouter, Vercel AI Gateway, Cerebras, Hugging Face, Kimi (Moonshot), MiniMax, Z.AI, OpenCode, and GitHub Copilot by sign-in. A key added while signed in is saved to your Stella account, so it also works on your phone and in the cloud; signed out, it stays on that computer. Stella never bills use on your own key. New models from your providers appear in the picker as soon as they are released, and any unlisted model id can be typed in.
@@ -75,7 +71,8 @@ Stella is built around one conversation that keeps going: ask, follow up, come b
 `;
 
 const DEVICES_AND_CLOUD = (): string => `## Where Stella runs
-- **Mac** (one app for Apple silicon and Intel), **Windows**, and **Linux** (x64 and arm64, including Arch and Omarchy): ${abs("/download")}. Or install from a terminal: \`curl -fsSL ${abs("/install.sh")} | sh\` on Mac or Linux, \`irm ${abs("/install.ps1")} | iex\` in PowerShell on Windows.
+- **Mac** (macOS 12 or later, one app for Apple silicon and Intel), **Windows** (10 and 11), and **Linux** (x64 and arm64; Ubuntu 22.04, Debian 12, Fedora 39 or newer, Arch and Omarchy): ${abs("/download")}. Or install from a terminal: \`curl -fsSL ${abs("/install.sh")} | sh\` on Mac or Linux, \`irm ${abs("/install.ps1")} | iex\` in PowerShell on Windows.
+- **Chromebook (ChromeOS)**: use Stella in Chrome at ${abs("/chat")}, with nothing to install, and from there run work on your other computers or in the cloud.
 - **iPhone and iPad** (App Store) and **Android** (Google Play).
 - **Web**: ${abs("/chat")}, nothing to install.
 - The desktop app works without an account. The phone, the web, sync and the cloud need a Stella account (Google or an email link; passkeys on the web).
@@ -102,7 +99,7 @@ Signed in: conversations (Settings › Privacy › Save chat history in the clou
 `;
 
 const BROWSER_AND_COMPUTER = (): string => `## In your own browser: Stella for Chrome
-- The Stella for Chrome extension (Chrome, Arc, Brave and Edge) lets Stella work in your browser, signed in as you, in a tab group of her own so your tabs stay yours.
+- The Stella for Chrome extension (Chrome, Arc, Brave and Edge) lets Stella work in your browser, signed in as you, in tabs of her own that close when she is done.
 - Tabs Stella opened for a task close a few minutes after it ends and come back if it resumes; tabs you took over stay open.
 - Settings › General › Stella for Chrome chooses which browser Stella uses when several have the extension.
 
@@ -237,20 +234,16 @@ The desktop app runs from its own source code on your computer, and Stella can c
 Stella keeps reusable how-tos as skills (in ~/.stella/skills) and can write new ones from a workflow you worked out together. Your custom skills upload to your account so tasks in the cloud have them.
 
 ## Open source
-MIT licence: https://github.com/1missthesun/stella.
+MIT licence: https://github.com/stella-sh/stella.
 `;
 
 const planLine = (id: (typeof PLAN_ORDER)[number]): string => {
   const plan = PLAN_CATALOG[id];
-  const extras = [
-    plan.cloudContainers ? "tasks in the cloud" : "tasks on your own computers",
-    plan.mediaGeneration ? "image, video, music and 3D" : null,
-    `${formatStorageSize(plan.limits.driveBytes)} Drive`,
-  ].filter(Boolean);
+  const extras = plan.cloudContainers ? plan.includes : [...plan.includes, "tasks on your own computers"];
   const what = id === "free"
-    ? "the full app on your own ChatGPT, Claude or Gemini plan, API keys or local models, plus a small free trial of Stella's models"
-    : `${plan.tagline.toLowerCase()} of Stella's models`;
-  return `- **${plan.label}** — ${planPriceLabel(id)}: ${what}; ${extras.join(", ")}.`;
+    ? "the full app on your own ChatGPT, Claude or Gemini plan, API keys or local models, plus a one-time free trial of Stella's models"
+    : plan.tagline.toLowerCase();
+  return `- **${plan.label}** — ${planPriceLabel(id)}: ${what}; ${extras.join("; ")}.`;
 };
 
 const PLANS_PRIVACY_SELF_HOST = (): string => `## Plans
@@ -261,8 +254,13 @@ Every plan includes: ${sentenceList(INCLUDED_IN_EVERY_PLAN)}.
 
 On your own ChatGPT, Claude or Gemini plan, Stella costs nothing on top and sets no limit of its own. Free needs no credit card. Live voice conversation comes with every paid plan; dictation, read-aloud and "Hey Stella" are on every plan.
 
+## Billing and discounts
+- Paid plans are billed monthly; there is no yearly plan. Change or cancel any time in the app (Plan & usage) or at ${abs("/billing")}. Cancelling keeps your plan to the end of the month you paid for.
+- There is no student or education discount. Students use Stella free on the ChatGPT, Claude or Gemini plan they already have, and Free needs no credit card.
+- Extra credit tops up the usage budget at any time without changing plan.
+
 ## The usage budget
-One budget pays for everything Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. It is spread over shorter windows so one busy day can't use the month. When it runs out, that use pauses until it resets; extra credit keeps it going. Work on your own plan, API keys or local models doesn't touch it. See usage and change plans in Plans & Usage.
+One budget pays for everything Stella runs on her side: ${sentenceList(BUDGET_COVERS)}. Replies, tasks, live voice, media and the cloud all share it, in any mix: Pro gives 2.5 times Plus's budget and Max 5 times, so the multiple holds whatever you use. Spent only on live voice, it lasts about 400 minutes a month on Plus, 1,000 on Pro and 2,000 on Max. 5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up. Near a limit, new chats and tasks start on a lighter model until it resets while conversations already running keep their model. If you hit 100%, that use pauses until it resets; extra credit keeps it going. Work on your own plan, API keys or local models doesn't touch it. See usage and change plans in Plan & usage.
 
 ## Without an account
 The desktop app works signed out, on your own ChatGPT, Claude or Gemini plan, API keys or local models. Conversations, memory and files stay on your computer and nothing about your conversations goes to Stella's servers. Sign in later and choose whether to add them to your account.
@@ -272,6 +270,9 @@ The desktop app works signed out, on your own ChatGPT, Claude or Gemini plan, AP
 - Stella's own models pass requests through Stella's infrastructure so billing and limits work; the providers that serve them handle data under their own policies. On your own plan or key, requests go to that provider.
 - Settings › Privacy: download your data, delete your data, grant 24-hour support access only when you choose, turn anonymous usage metrics off. Settings › Account: signed-in devices, passkeys, sign out everywhere, delete account.
 - Privacy policy: ${abs("/privacy.md")}. Terms: ${abs("/terms.md")}.
+
+## HIPAA and health information
+Stella doesn't sign HIPAA Business Associate Agreements (BAAs), so Stella Cloud isn't set up to hold patient records for a clinic or other HIPAA-covered business. To work with health information that stays entirely on your own computer, use the desktop app signed out with a local model (Ollama or LM Studio): conversations, memory and files stay on that computer, and none of what you write or share is sent to Stella's servers or to an AI company.
 
 ## Self-hosting
 Run Stella's server on your own Cloudflare account: about $5 a month for Cloudflare Workers Paid plus usage, models from your own Claude or ChatGPT subscription, and Stella charges nothing. There is no Stella account: the apps pair with your server by a one-time code. One command sets it up; agents follow ${abs("/self-host.md")}.
@@ -293,7 +294,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "devices-and-cloud",
     title: "Devices, cloud and Stella Drive",
-    covers: "Every platform and how to install, phone and computers together, where work runs (your computers or the cloud), Stella Drive and what syncs.",
+    covers: "Every platform and how to install (Chromebooks included), phone and computers together, where work runs (your computers or the cloud), Stella Drive and what syncs.",
     body: DEVICES_AND_CLOUD,
   },
   {
@@ -335,7 +336,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "plans-privacy-and-self-hosting",
     title: "Plans, privacy and self-hosting",
-    covers: "What each plan costs and includes, the usage budget, using Stella without an account, where your data lives, account controls, and running your own server.",
+    covers: "What each plan costs and includes, the usage budget, billing, cancelling and discounts, using Stella without an account, where your data lives, HIPAA and health information, account controls, and running your own server.",
     body: PLANS_PRIVACY_SELF_HOST,
   },
 ];

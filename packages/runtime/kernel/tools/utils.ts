@@ -20,7 +20,30 @@ export const MAX_FILE_BYTES = 1_000_000;
 
 const logger = createRuntimeLogger("tools");
 
+let cachedDebugEnv: string | undefined = undefined;
+let cachedToolsDebugEnabled = false;
+const isToolsDebugEnabled = (): boolean => {
+  const raw = process.env.STELLA_RUNTIME_DEBUG ?? "";
+  if (raw === cachedDebugEnv) return cachedToolsDebugEnabled;
+  cachedDebugEnv = raw;
+  if (!raw) {
+    cachedToolsDebugEnabled = false;
+    return false;
+  }
+  const selectors = raw
+    .split(",")
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+  cachedToolsDebugEnabled =
+    selectors.includes("*") ||
+    selectors.includes("1") ||
+    selectors.includes("true") ||
+    selectors.some((selector) => selector === "tools");
+  return cachedToolsDebugEnabled;
+};
+
 export const log = (message: string, fields?: unknown) => {
+  if (!isToolsDebugEnabled()) return;
   logger.debug(message, sanitizeForLogs(fields));
 };
 export const logError = (message: string, fields?: unknown) => {
@@ -91,7 +114,6 @@ export const isIgnoredDir = (name: string) =>
   name === "node_modules" ||
   name === ".git" ||
   name === "dist" ||
-  name === "dist-electron" ||
   name === "release";
 
 export const globToRegExp = (pattern: string) => {

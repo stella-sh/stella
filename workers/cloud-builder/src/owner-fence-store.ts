@@ -192,6 +192,8 @@ const isConstraintError = (error: unknown): boolean =>
 export class OwnerFenceStore {
   readonly maxLeaseMs: number;
   readonly clockSkewMs: number;
+  /** Earliest `expires_at` among active leases: `undefined` = unknown, `null` = none active. */
+  private nextExpiryAt: number | null | undefined = undefined;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -211,21 +213,25 @@ export class OwnerFenceStore {
 
   initialize(now = Date.now()): void {
     assertSafeTime(now, "now");
-    for (const statement of DDL) this.sql.exec(statement);
-    const current = this.sql
-      .exec<{
-        version: number;
-      }>(
-        "SELECT COALESCE(MAX(version), 0) AS version FROM owner_fence_schema_migrations",
-      )
-      .one().version;
-    if (current < OWNER_FENCE_LEASE_SCHEMA_VERSION) {
-      this.sql.exec(
-        "INSERT INTO owner_fence_schema_migrations (version, applied_at) VALUES (?, ?)",
-        OWNER_FENCE_LEASE_SCHEMA_VERSION,
-        now,
-      );
+    let current = 0;
+    try {
+      current = this.sql
+        .exec<{
+          version: number;
+        }>(
+          "SELECT COALESCE(MAX(version), 0) AS version FROM owner_fence_schema_migrations",
+        )
+        .one().version;
+    } catch {
+      current = 0;
     }
+    if (current >= OWNER_FENCE_LEASE_SCHEMA_VERSION) return;
+    for (const statement of DDL) this.sql.exec(statement);
+    this.sql.exec(
+      "INSERT OR IGNORE INTO owner_fence_schema_migrations (version, applied_at) VALUES (?, ?)",
+      OWNER_FENCE_LEASE_SCHEMA_VERSION,
+      now,
+    );
   }
 
   lease(leaseId: string): OwnerFenceLease | null {
@@ -319,7 +325,29 @@ export class OwnerFenceStore {
         code: "lease_id_conflict",
       };
     }
-    return { status: "registered", lease: this.lease(registration.leaseId)! };
+    if (this.nextExpiryAt === null) {
+      this.nextExpiryAt = expiresAt;
+    } else if (this.nextExpiryAt !== undefined && expiresAt < this.nextExpiryAt) {
+      this.nextExpiryAt = expiresAt;
+    }
+    return {
+      status: "registered",
+      lease: {
+        leaseId: registration.leaseId,
+        ownerId: registration.ownerId,
+        ownerGeneration: registration.ownerGeneration,
+        reservationGeneration: registration.reservationGeneration,
+        sessionId: registration.sessionId,
+        turnId: registration.turnId,
+        namespace: registration.namespace,
+        role: registration.role,
+        state: "active",
+        expiresAt,
+        createdAt: now,
+        renewedAt: now,
+        retiredAt: null,
+      },
+    };
   }
 
   renewLeaseExact(
@@ -339,7 +367,8 @@ export class OwnerFenceStore {
     }
     if (existing.expiresAt <= now) {
       this.retireExpired(existing, now);
-      return { status: "expired", existing: this.lease(identity.leaseId)! };
+      if (this.nextExpiryAt === existing.expiresAt) this.nextExpiryAt = undefined;
+      return { status: "expired", existing: { ...existing, state: "retired", retiredAt: now } };
     }
     this.sql.exec(
       `UPDATE owner_fence_leases
@@ -349,7 +378,15 @@ export class OwnerFenceStore {
       now,
       identity.leaseId,
     );
-    return { status: "renewed", lease: this.lease(identity.leaseId)! };
+    if (this.nextExpiryAt === existing.expiresAt) {
+      this.nextExpiryAt = undefined;
+    } else if (this.nextExpiryAt === null || (this.nextExpiryAt !== undefined && bounded < this.nextExpiryAt)) {
+      this.nextExpiryAt = bounded;
+    }
+    return {
+      status: "renewed",
+      lease: { ...existing, expiresAt: bounded, renewedAt: now },
+    };
   }
 
   retireLeaseExact(
@@ -373,11 +410,17 @@ export class OwnerFenceStore {
       now,
       identity.leaseId,
     );
-    return { status: "retired", lease: this.lease(identity.leaseId)! };
+    if (this.nextExpiryAt === existing.expiresAt) this.nextExpiryAt = undefined;
+    return {
+      status: "retired",
+      lease: { ...existing, state: "retired", retiredAt: now },
+    };
   }
 
   expireDueLeases(now = Date.now()): OwnerFenceLease[] {
     assertSafeTime(now, "now");
+    if (this.nextExpiryAt === null) return [];
+    if (this.nextExpiryAt !== undefined && now < this.nextExpiryAt) return [];
     const due = this.sql
       .exec<OwnerFenceLeaseRow>(
         `SELECT * FROM owner_fence_leases
@@ -387,14 +430,21 @@ export class OwnerFenceStore {
       )
       .toArray()
       .map(mapRow);
-    if (due.length === 0) return [];
-    this.sql.exec(
-      `UPDATE owner_fence_leases
-          SET state = 'retired', retired_at = ?
-        WHERE state = 'active' AND expires_at <= ?`,
-      now,
-      now,
-    );
+    if (due.length > 0) {
+      this.sql.exec(
+        `UPDATE owner_fence_leases
+            SET state = 'retired', retired_at = ?
+          WHERE state = 'active' AND expires_at <= ?`,
+        now,
+        now,
+      );
+    }
+    this.nextExpiryAt =
+      this.sql
+        .exec<{ next_exp: number | null }>(
+          "SELECT MIN(expires_at) AS next_exp FROM owner_fence_leases WHERE state = 'active'",
+        )
+        .one().next_exp ?? null;
     return due.map((lease) => ({
       ...lease,
       state: "retired",

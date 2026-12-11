@@ -1,5 +1,5 @@
-import { Button, LogIn, Press, T, X, showToast } from "../../kit/compat";
-import { useComposerNotice } from "../shared/composer-notice.styles";
+import { Icons, Notice, type NoticeAction, showToast } from "../../kit";
+import { font, fontSize, look, useTokens } from "../../theme";
 import { useT } from "@/shared/i18n";
 import type { ComposerNotice } from "@/features/chat/composer-notice-store";
 import { ClaudeLoginPrompt } from "./ClaudeLoginPrompt";
@@ -21,7 +21,7 @@ export function ClaudeSignInNotice({
   compact: boolean;
   onDismiss: () => void;
 }) {
-  const s = useComposerNotice();
+  const tokens = useTokens();
   const t = useT();
   const local = useClaudeLocalAccounts();
   const continues = notice.claudeSignIn?.continues === true;
@@ -59,47 +59,45 @@ export function ClaudeSignInNotice({
   });
   const offerInstall = missingCli && install.available;
 
+  const actions: NoticeAction[] = [];
+  if (offerInstall && !login.open && !install.installing && install.state.status !== "error") actions.push({ label: t("claudeInstall.install"), variant: "primary", onPress: () => void install.run() });
+  if (!login.open && canSignIn) actions.push({ label: t("claudeLogin.signIn"), variant: "primary", onPress: () => void login.start(target()) });
+  const sub = (text: string) => (
+    <text {...SUB_TEXT} color={tokens.c.textWeak} w="full" maxLines={3}>
+      {text}
+    </text>
+  );
+
   return (
-    <row {...s.composerNotice} {...(compact ? s.composerNoticeCompact : null)} role="status">
-      <row {...s.composerNoticeIcon} {...(compact ? s.composerNoticeCompact_composerNoticeIcon : null)}>
-        <LogIn size={compact ? 14 : 16} color={s.composerNoticeIcon.color} />
-      </row>
-      <col {...s.composerNoticeBody}>
-        <T w="full" {...s.composerNoticeTitle}>{notice.title}</T>
-        {notice.description ? <T w="full" {...s.composerNoticeSub}>{notice.description}</T> : null}
+    <Notice
+      icon={Icons.stella.LogIn}
+      size={compact ? "sm" : "md"}
+      actions={actions}
+      dismissLabel={t("common.close")}
+      onDismiss={() => {
+        login.cancel();
+        const dismissKey = notice.claudeSignIn?.dismissKey;
+        if (dismissKey) rememberClaudeHeadsUpDismissed(dismissKey);
+        onDismiss();
+      }}
+    >
+      <col w="full" gap={2}>
+        <text {...(compact ? TITLE_TEXT.sm : TITLE_TEXT.md)} color={tokens.c.textStrong} w="full">
+          {notice.title}
+        </text>
+        {notice.description ? sub(notice.description) : null}
         {missingCli && install.state.status === "idle" ? (
           <>
-            {notice.title === t("claudeInstall.chatTitle") ? null : (
-              <T w="full" {...s.composerNoticeSub}>{t("claudeInstall.chatTitle")}</T>
-            )}
-            <T w="full" {...s.composerNoticeSub}>{t("claudeInstall.ownPlan")}</T>
+            {notice.title === t("claudeInstall.chatTitle") ? null : sub(t("claudeInstall.chatTitle"))}
+            {sub(t("claudeInstall.ownPlan"))}
           </>
         ) : null}
         <ClaudeCliInstallStatus state={install.state} onRetry={() => void install.run()} />
         <ClaudeLoginPrompt login={login} />
       </col>
-      {offerInstall && !login.open && !install.installing && install.state.status !== "error" ? (
-        <row {...s.composerNoticeActions}>
-          <Button variant="primary" className="pill-btn pill-btn--primary composer-notice__primary" onClick={() => void install.run()}>
-            {t("claudeInstall.install")}
-          </Button>
-        </row>
-      ) : null}
-      {login.open || !canSignIn ? null : (
-        <row {...s.composerNoticeActions}>
-          <Button variant="primary" className="pill-btn pill-btn--primary composer-notice__primary" onClick={() => void login.start(target())}>
-            {t("claudeLogin.signIn")}
-          </Button>
-        </row>
-      )}
-      <Press {...s.composerNoticeDismiss} label={t("common.close")} onPress={() => {
-          login.cancel();
-          const dismissKey = notice.claudeSignIn?.dismissKey;
-          if (dismissKey) rememberClaudeHeadsUpDismissed(dismissKey);
-          onDismiss();
-        }}>
-        <X size={14} color={s.composerNoticeDismiss.color} />
-      </Press>
-    </row>
+    </Notice>
   );
 }
+
+const TITLE_TEXT = { sm: look(fontSize.sm, font.emphasisWeight, { lh: 1.4 }), md: look(fontSize.base, font.emphasisWeight, { lh: 1.4 }) } as const;
+const SUB_TEXT = look(fontSize.sm, font.sansWeight, { lh: 1.35 });

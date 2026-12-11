@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "Upaya penalaran",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Tidak dapat memperbarui pengaturan model"
+      },
+      "emotes": {
+        "report": "Laporkan emote",
+        "reportFailed": "Tidak dapat melaporkan emote.",
+        "reported": "{name} dilaporkan"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Penggunaan",
         "oneTimeNote": "Sekali saja, tidak direset",
+        "rolling": "Batas {hours} jam",
+        "weekly": "Batas mingguan",
         "resets": "Direset {date}",
+        "startsNext": "Dimulai saat kamu menggunakan lagi",
         "credit": "Kredit tambahan",
         "outTitle": "Penggunaanmu habis untuk sementara",
-        "outBody": "Anggaranmu direset {date}. Tambahkan kredit atau upgrade untuk lanjut sekarang.",
+        "outBody": "Batas direset {date}. Tambah kredit atau tingkatkan paket untuk lanjut sekarang.",
         "outBodyNoDate": "Tambahkan kredit atau upgrade untuk lanjut sekarang.",
         "freeOutTitle": "Penggunaan gratismu sudah habis",
         "freeOutBody": "Pilih paket atau tambahkan kredit untuk melanjutkan.",
         "creditTitle": "Berjalan dengan kredit tambahan",
         "creditBody": "Batas paketmu habis sampai {date}. Kredit menanggung pekerjaan Stella sampai saat itu.",
         "upgradeTo": "Upgrade ke {plan}",
-        "percentUsed": "{percent} terpakai"
+        "percentUsed": "{percent} terpakai",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Kamu sudah memakai {percent} dari batas {hours} jam, jadi chat baru memakai model yang lebih ringan sampai {date}.",
+          "weekly": "Kamu sudah memakai {percent} dari batas mingguan, jadi chat baru memakai model yang lebih ringan sampai {date}.",
+          "monthly": "Kamu sudah memakai {percent} dari jatah bulan ini, jadi chat baru memakai model yang lebih ringan sampai {date}."
+        },
+        "outLimit": {
+          "rolling": "Kamu sudah memakai seluruh batas {hours} jam",
+          "weekly": "Kamu sudah memakai seluruh batas mingguan",
+          "monthly": "Kamu sudah memakai seluruh jatah bulan ini"
+        }
       },
       "plan": {
-        "lede": "Stella yang sama di setiap paket. Paket lebih besar memberi lebih banyak penggunaan.",
         "heading": "Pilih paket Anda",
         "recommended": "Direkomendasikan",
         "currentPlan": "Paket saat ini",
@@ -77,9 +96,16 @@
         "noCard": "Tanpa kartu"
       },
       "includes": {
-        "media": "Gambar, video, musik, dan 3D",
         "voice": "Dikte dan bacakan",
-        "byok": "Gunakan model dan kunci Anda sendiri"
+        "byok": "Gunakan model dan kunci Anda sendiri",
+        "models": "Termasuk model Stella",
+        "liveVoice": "Termasuk suara langsung",
+        "mediaIncluded": "Termasuk gambar, video, musik, dan 3D",
+        "cloud": "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
+        "proUsage": "2,5x penggunaan Plus",
+        "maxUsage": "5x penggunaan Plus",
+        "manyTasks": "Jalankan banyak tugas sekaligus",
+        "pooled": "Satu anggaran untuk semuanya, dengan campuran apa pun. Pro dan Max melipatgandakan seluruh anggaran."
       },
       "mobile": {
         "usageRow": "Bulan ini",
@@ -108,6 +134,10 @@
       "sheetTitle": "Tambahkan ke obrolan",
       "tooManyBody": "Kamu bisa melampirkan hingga {count} file sekaligus.",
       "tooManyTitle": "Terlalu banyak file"
+    },
+    "heldSend": {
+      "title": "Masuk untuk lanjut gratis",
+      "description": "Tidak perlu langganan AI. Pesanmu terkirim begitu kamu masuk."
     },
     "turnHold": {
       "signIn": "Menunggu Anda masuk ke {provider} di {computer}",
@@ -669,6 +699,11 @@
       "connectButton": "Hubungkan",
       "connectOwn": "Hubungkan server sendiri",
       "connectOwnHint": "Menjalankan Stella di akun Cloudflare sendiri? Pasangkan ponsel ini dengannya.",
+      "entry": "Host sendiri",
+      "pairTitle": "Pasangkan dengan komputer (P2P)",
+      "pairBody": "Terhubung langsung ke Stella di komputer Anda lewat jaringan atau tautan langsung. Tanpa akun cloud.",
+      "serverTitle": "Server sendiri",
+      "serverBody": "Terhubung ke server Stella Anda sendiri dengan kode atau tautan pemasangannya.",
       "connecting": "Menghubungkan…",
       "errorAttempts": "Terlalu banyak percobaan dengan kode ini. Buat yang baru di server kamu.",
       "errorExpired": "Kode pemasangan ini sudah kedaluwarsa atau sudah digunakan. Buat yang baru di server kamu.",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "Gunakan warna latar {name}",
       "useBackgroundLabel": "Gunakan latar {name}",
       "useThemeLabel": "Gunakan tema {name}",
-      "userAsk": {
-        "ceiling": "Seberapa jauh boleh naik",
-        "ceilingSub": "Tingkat tertinggi yang boleh dicapai sebuah pertanyaan.",
-        "level": {
-          "alert": "Peringatan",
-          "breakthrough": "Terobos",
-          "chat": "Obrolan",
-          "notify": "Beri tahu"
-        },
-        "quietCeiling": "Batas saat jam tenang",
-        "quietEnd": "Berakhir",
-        "quietHours": "Jam tenang",
-        "quietHoursSub": "{start} sampai {end}",
-        "quietStart": "Mulai",
-        "rateLimit": "Gangguan",
-        "rateLimitSub": "Paling banyak sekian pertanyaan per jam.",
-        "rateLimitValue": "{count}/jam",
-        "saveFailed": "Gagal menyimpan. Coba lagi.",
-        "section": "Saat Stella membutuhkanmu",
-        "sound": "Suara",
-        "soundSub": "Mainkan suara saat pertanyaan masuk.",
-        "stepDown": "Kurangi {label}",
-        "stepUp": "Tambah {label}",
-        "unavailable": "Pengaturan ini belum tersedia."
-      },
       "voiceSection": "Suara"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Data penggunaan dan keandalan. Tidak pernah pesan atau file Anda.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "Gunakan memori tersimpan dalam balasan. Menonaktifkan tidak menghapusnya.",
       "title": "Memori"
     },
+    "askNotifications": {
+      "title": "Beri tahu saya saat Stella membutuhkan saya"
+    },
     "reasoningEffort": {
       "high": "Tinggi",
       "low": "Rendah",
       "max": "Maks",
       "medium": "Sedang",
       "xhigh": "Ekstra"
+    },
+    "tabs": {
+      "ai": "Paket AI"
     },
     "voiceAgent": {
       "description": "Tampilkan kontrol suara dan panggilan. Dikte tetap berfungsi.",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "Ditambahkan {added}"
+    },
+    "emotes": {
+      "description": "Stella memakai emote animasi sebagai pengganti emoji, di pesan dan reaksinya. Emote dari 7TV dan BetterTTV.",
+      "title": "Emote"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Tindak lanjut agen",
     "waiting": "Menunggu komputer Anda",
     "edit": {
       "title": "Edit"
@@ -1210,6 +1231,9 @@
         "showLess": "Tampilkan lebih sedikit"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Salin tautan"
   },
   "email": {
     "title": "Email",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "Kode itu tidak cocok. Periksa lagi dan coba lagi dengan kode baru dari komputer.",
       "shortMismatch": "Kode itu tidak cocok. Periksa lagi dan coba lagi.",
       "linkNotRunning": "Tautan perangkat tidak berjalan.",
-      "pairingUnfinished": "Penyandingan tidak selesai."
+      "pairingUnfinished": "Penyandingan tidak selesai.",
+      "saveFailed": "Tidak dapat menyimpannya di perangkat ini. Coba lagi.",
+      "readFailed": "Tidak dapat membaca pasangan perangkat ini. Coba lagi."
     }
   }
 }

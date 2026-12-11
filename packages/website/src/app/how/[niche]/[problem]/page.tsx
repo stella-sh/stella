@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Backdrop } from "@/components/landing/backdrop";
-import { Finale, LandingFooter } from "@/components/landing/closing";
+import { Finale } from "@/components/landing/closing";
+import { LandingFooter } from "@/components/landing/landing-footer";
 import { landingFontVars } from "@/components/landing/fonts";
 import { LandingHeader } from "@/components/landing/landing-header";
 import l from "@/components/landing/landing.module.css";
 import { LinkedText } from "@/components/landing/linked-text";
 import f from "@/components/landing/faq.module.css";
-import { HeroMascot } from "@/components/problems/hero-mascot";
 import h from "@/components/problems/how.module.css";
 import { ModelStrip, PlanCallout } from "@/components/problems/model-strip";
+import { TaskClips } from "@/components/task-clip";
+import { guideClips, guideRun } from "@/lib/task-clips";
+import { RunResult } from "@/components/run-result";
 import { BackLink, GuideGrid, HeroCta, HowTitle, PromptCard } from "@/components/problems/how-ui";
 import { StellaDemo } from "@/components/stella-demo/stella-demo";
 import {
@@ -88,6 +91,7 @@ export default async function ProblemPageRoute({ params }: Params) {
   const site = getSiteUrl();
   const faq = [...page.faq, ...sharedFaq(page)];
   const near = neighbours(page, 3);
+  const run = guideRun(`${niche.slug}/${page.slug}`);
 
   return (
     <div className={`${l.root} ${landingFontVars}`} data-landing-root="" data-native-scroll="">
@@ -96,12 +100,12 @@ export default async function ProblemPageRoute({ params }: Params) {
       <LandingHeader />
       <main>
         <article className={h.page} data-tone="light" data-bg="#ffffff">
-          <header className={h.hero} data-mascot="">
-            <HeroMascot />
+          <header className={h.hero} data-clip="">
             <BackLink href={nichePath(niche)}>{niche.name}</BackLink>
             <HowTitle text={page.h1} />
             <p className={h.sub}>{page.lede}</p>
             <HeroCta guide={`${niche.slug}/${page.slug}`} />
+            <TaskClips clips={guideClips(`${niche.slug}/${page.slug}`)} className={h.heroClip} />
             {niche.needsTopModel ? (
               <PlanCallout recommended={niche.recommended} body={niche.planBody} className={h.plan} />
             ) : niche.recommended ? (
@@ -128,9 +132,13 @@ export default async function ProblemPageRoute({ params }: Params) {
             </ol>
           </Section>
 
-          <Section id="prompt" title="Just ask.">
-            <PromptCard text={page.prompt} />
-          </Section>
+          {run ? (
+            <RunResult id={run} title="Just ask." />
+          ) : (
+            <Section id="prompt" title="Just ask.">
+              <PromptCard text={page.prompt} />
+            </Section>
+          )}
 
           <section className={f.faq} aria-labelledby="faq-title" id="faq">
             <div className={f.head}>

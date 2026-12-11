@@ -2,7 +2,6 @@ import {
   USER_ASK_MAX_FIELDS,
   USER_ASK_FIELD_TYPES,
   USER_ASK_PRESETS,
-  clampUrgency,
   normalizeUserAskOptions,
   userAskPresetFields,
   type SecureInputNotSaved,
@@ -12,7 +11,6 @@ import {
   type UserAskFieldType,
   type UserAskQuestion,
   type UserAskResolution,
-  type UserAskUrgencyLevel,
 } from "@stella/contracts/user-ask";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { redactSensitiveText } from "@stella/contracts/sensitive-data";
@@ -35,7 +33,6 @@ export type AskUserRequest = {
   questions: readonly UserAskQuestion[];
   timeoutMs?: number;
   blocking: boolean;
-  urgency: UserAskUrgencyLevel;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -53,7 +50,6 @@ export type SecureInputRequest = {
   fields: readonly UserAskField[];
   save?: SecureInputSaveRequest;
   savedOnly?: true;
-  urgency: UserAskUrgencyLevel;
   conversationId?: string;
   agentId?: string;
   toolCallId?: string;
@@ -202,13 +198,12 @@ export const handleAskUser = async (
     orchestrator: context?.agentType === AGENT_IDS.ORCHESTRATOR,
   });
   if (!prepared.ok) return { error: prepared.error };
-  const { questions, blocking, timeoutMs, urgency } = prepared;
+  const { questions, blocking, timeoutMs } = prepared;
   try {
     const resolution = await config.askUser({
       questions,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       blocking,
-      urgency,
       ...contextFields(context, args),
     }, signal);
     return userAskResolutionResult(resolution, questions);
@@ -363,7 +358,6 @@ export const handleRequestSecureInput = async (
         ...(replace ? { replace: true } : {}),
       },
       ...(savedOnly ? { savedOnly: true as const } : {}),
-      urgency: clampUrgency(args.urgency),
       ...contextFields(context, args),
     }, signal);
     if (resolution === null || resolution.outcome === "not_saved") {

@@ -1,6 +1,10 @@
 import { assertAllowedMethod } from "../lib/cdp-policy.js";
 import { send } from "../lib/connection.js";
-import { attachDebugger, detachDebugger } from "../lib/debugger.js";
+import {
+  attachDebugger,
+  debuggerTabs,
+  detachDebugger,
+} from "../lib/debugger.js";
 import { pipedTabs } from "../lib/piped-tabs.js";
 import {
   authorizeOwnerLease,
@@ -21,10 +25,15 @@ async function openTab(command) {
 
 async function attach(command) {
   const tabId = requireOwnedTab(command);
-  await attachDebugger(tabId);
-  if (!pipedTabs.has(tabId)) {
-    pipedTabs.set(tabId, { buttons: new Map(), keys: new Map() });
-  }
+  await attachDebugger(tabId, {
+    // The tab may have gone back to the user while this waited its turn.
+    check: () => requireOwnedTab(command),
+    onAttached: () => {
+      if (!pipedTabs.has(tabId)) {
+        pipedTabs.set(tabId, { buttons: new Map(), keys: new Map() });
+      }
+    },
+  });
   return { tabId };
 }
 
@@ -62,8 +71,7 @@ function noteHeldInput(held, method, params) {
   }
 }
 
-async function releaseHeldInput(tabId) {
-  const held = pipedTabs.get(tabId);
+async function releaseHeldInput(tabId, held = pipedTabs.get(tabId)) {
   if (!held) return;
   const buttons = [...held.buttons];
   const keys = [...held.keys.values()];
@@ -93,11 +101,15 @@ async function releaseHeldInput(tabId) {
   }
 }
 
-async function detach(tabId) {
-  if (!pipedTabs.has(tabId)) return;
-  await releaseHeldInput(tabId);
-  pipedTabs.delete(tabId);
-  await detachDebugger(tabId);
+/** Ends the pipe and the debugger session together, after any attach or
+ * detach of the tab already under way, so neither ends a newer one. */
+function detach(tabId) {
+  return detachDebugger(tabId, async () => {
+    const held = pipedTabs.get(tabId);
+    if (!held) return;
+    pipedTabs.delete(tabId);
+    await releaseHeldInput(tabId, held);
+  });
 }
 
 function debuggerError(error) {
@@ -144,20 +156,15 @@ export const PIPE_HANDLERS = {
 };
 
 onForgotten((ownerId, tabId) => {
-  if (tabId != null) void detach(tabId);
+  if (tabId != null) void detach(tabId).catch(() => undefined);
 });
 
 export function closePipe() {
-  for (const tabId of [...pipedTabs.keys()]) void detach(tabId);
+  const tabIds = new Set([...pipedTabs.keys(), ...debuggerTabs()]);
+  for (const tabId of tabIds) void detach(tabId).catch(() => undefined);
 }
 
-export async function detachLeftoverDebuggers() {
-  const targets = await chrome.debugger.getTargets();
-  for (const { attached, tabId } of targets) {
-    if (!attached || !Number.isInteger(tabId) || pipedTabs.has(tabId)) continue;
-    await chrome.debugger.detach({ tabId }).catch(() => undefined);
-  }
-}
+export { detachLeftoverDebuggers } from "../lib/debugger.js";
 
 chrome.debugger.onEvent.addListener((source, method, params) => {
   if (!source.tabId || !pipedTabs.has(source.tabId)) return;

@@ -33,8 +33,10 @@ import { savedValuesDomain } from "./domains/saved-values.js";
 import { viewStorageDomain } from "./domains/view-storage.js";
 import { viewIndexDomain } from "./domains/view-index.js";
 import { activityDomain } from "./domains/activity.js";
+import { presenceDomain } from "./domains/presence.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
-import { createOwnerRegistry, type OwnerDomain } from "./registry.js";
+import type { ViewName } from "@stella/contracts/backend/api";
+import { createOwnerRegistry, type OwnerDomain, type ViewDef } from "./registry.js";
 
 const systemDomain: OwnerDomain = {
   name: "system",
@@ -84,6 +86,85 @@ export const ownerDomains: OwnerDomain[] = [
   viewsDomain,
   viewIndexDomain,
   activityDomain,
+  presenceDomain,
 ];
 
-export const ownerRegistry = createOwnerRegistry(ownerDomains);
+type ViewMeta = Pick<ViewDef<ViewName>, "key" | "tables" | "clock">;
+
+/**
+ * Row keys (for keyed live-view deltas) and cold-wake table dependencies for views whose domains
+ * live outside this package's exclusive files. `trackingReader` still records actual tables read
+ * at runtime and replaces these static sets once a view evaluates in this isolate.
+ */
+const DEFAULT_VIEW_META: Partial<Record<ViewName, ViewMeta>> = {
+  "account.resetStatus": { tables: ["owner_state"] },
+  "appSource.fork": { tables: ["app_source_fork", "app_source_fork_push", "web_renderer"] },
+  "appSource.update": {
+    clock: true,
+    tables: ["app_source_update", "app_source_update_prep", "app_source_update_request", "app_source_settings"],
+  },
+  "billing.status": {
+    clock: true,
+    tables: ["billing_account", "billing_grants", "billing_credit_purchases", "billing_receipts", "billing_cost_ledger", "owner_state"],
+  },
+  "browser.pending": { key: "interactionId", tables: ["browser_interactions"] },
+  "connect.pending": { key: "requestId", clock: true, tables: ["connect_requests"] },
+  "devices.list": {
+    clock: true,
+    tables: ["devices", "device_presence", "device_successors", "paired_phones", "push_tokens", "sign_in_alerts"],
+  },
+  "drive.files": { key: "path", tables: ["drive_files"] },
+  "drive.versions": { tables: ["drive_files", "drive_version_floor"] },
+  "email.available": { tables: ["email_accounts", "email_state", "integration_connections"] },
+  "email.accounts": { tables: ["email_accounts"] },
+  "email.page": {
+    clock: true,
+    tables: [
+      "email_accounts",
+      "email_drafts",
+      "email_gate_holds",
+      "email_items",
+      "email_mail",
+      "email_page",
+      "email_people",
+      "email_rules",
+      "email_sends",
+      "email_state",
+      "email_watches",
+      "integration_connections",
+    ],
+  },
+  "memory.preference": { tables: ["home_state"] },
+  "memory.wipeStatus": { tables: ["memory_wipe", "home_state"] },
+  "skills.heads": { key: "skillId", tables: ["skills", "skill_versions", "skill_files", "home_state"] },
+  "media.job": { tables: ["media_jobs"] },
+  "media.jobs": { key: "jobId", tables: ["media_jobs"] },
+  "projects.list": { key: "projectId", tables: ["projects"] },
+  "projects.github": { tables: ["github_installations"] },
+  "providers.get": { tables: ["provider_credentials", "provider_oauth_flows"] },
+  "schedules.zone": { tables: ["schedule_zone"] },
+  "schedules.list": {
+    key: "scheduleId",
+    clock: true,
+    tables: ["schedules", "schedule_zone", "billing_account", "billing_grants", "billing_credit_purchases", "billing_receipts", "owner_state"],
+  },
+  "schedules.reminders": { key: "fireId", clock: true, tables: ["reminder_fires", "schedules"] },
+  "shares.list": { key: "slug", clock: true, tables: ["shares", "view_index"] },
+  "shares.canvas": { clock: true, tables: ["shares", "view_index"] },
+  "shares.document": { clock: true, tables: ["shares", "view_index"] },
+  "shares.view": { clock: true, tables: ["shares", "view_index"] },
+};
+
+const registry = createOwnerRegistry(ownerDomains);
+for (const [name, meta] of Object.entries(DEFAULT_VIEW_META) as Array<[ViewName, ViewMeta]>) {
+  const existing = registry.views.get(name);
+  if (!existing) continue;
+  registry.views.set(name, {
+    ...existing,
+    ...(existing.key === undefined && meta.key !== undefined ? { key: meta.key } : {}),
+    ...(existing.tables === undefined && meta.tables !== undefined ? { tables: meta.tables } : {}),
+    ...(existing.clock === undefined && meta.clock !== undefined ? { clock: meta.clock } : {}),
+  });
+}
+
+export const ownerRegistry = registry;

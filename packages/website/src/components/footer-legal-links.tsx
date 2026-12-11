@@ -1,4 +1,4 @@
-export const SUPPORT_EMAIL = "contact@fromyou.ai";
+export const SUPPORT_EMAIL = "contact@stella.sh";
 
 export function FooterLegalLinks() {
   const year = new Date().getFullYear();

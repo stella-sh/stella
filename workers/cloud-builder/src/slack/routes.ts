@@ -497,9 +497,9 @@ type AuthApi = {
   }>;
 };
 
-const authApi = async (env: Cloudflare.Env): Promise<AuthApi> => {
+const authApi = async (env: Cloudflare.Env, signedLinkRequest?: Request): Promise<AuthApi> => {
   const { createAuth } = await import("../auth/auth.js");
-  return (createAuth(env as never) as unknown as { api: AuthApi }).api;
+  return (createAuth(env, signedLinkRequest ? { request: signedLinkRequest, slackHandoff: true } : undefined) as unknown as { api: AuthApi }).api;
 };
 
 const linkStart = async (
@@ -542,7 +542,7 @@ const linkStart = async (
     );
   }
   try {
-    await (await authApi(env)).signInMagicLink({
+    await (await authApi(env, request)).signInMagicLink({
       body: { email, callbackURL },
       headers,
     });

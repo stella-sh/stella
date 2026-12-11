@@ -2,7 +2,7 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { StellaCharacter } from "@/ui/stella-character/StellaCharacter";
+import { StellaCharacter } from "../kit/StellaCharacter";
 import { computeStillStatus } from "@stella/contracts/working-status";
 import {
   getWorkingIndicatorCharacterState,

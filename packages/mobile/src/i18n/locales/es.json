@@ -31,6 +31,11 @@
         "reasoningEffortLabel": "Esfuerzo de razonamiento",
         "triggerLabel": "Modelo: {model}",
         "updateFailedTitle": "No se pudo actualizar la configuración de modelos"
+      },
+      "emotes": {
+        "report": "Denunciar emote",
+        "reportFailed": "No se pudo denunciar el emote.",
+        "reported": "{name} denunciado"
       }
     }
   },
@@ -55,21 +60,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Uso",
         "oneTimeNote": "Único, no se renueva",
+        "rolling": "Límite de {hours} horas",
+        "weekly": "Límite semanal",
         "resets": "Se renueva: {date}",
+        "startsNext": "Empieza con tu próximo uso",
         "credit": "Crédito extra",
         "outTitle": "Te quedaste sin uso por ahora",
-        "outBody": "Tu presupuesto se renueva: {date}. Añade crédito o mejora tu plan para seguir ahora.",
+        "outBody": "Se restablece {date}. Añade crédito o mejora tu plan para seguir ahora.",
         "outBodyNoDate": "Añade crédito o mejora tu plan para seguir ahora.",
         "freeOutTitle": "Has usado tu uso gratuito",
         "freeOutBody": "Elige un plan o añade crédito para continuar.",
         "creditTitle": "Funcionando con crédito extra",
         "creditBody": "El límite de tu plan está agotado hasta {date}. El crédito cubre lo que haga Stella hasta entonces.",
         "upgradeTo": "Mejorar a {plan}",
-        "percentUsed": "{percent} usado"
+        "percentUsed": "{percent} usado",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Has usado el {percent} de tu límite de {hours} horas, así que los chats nuevos usan el modelo más ligero hasta {date}.",
+          "weekly": "Has usado el {percent} de tu límite semanal, así que los chats nuevos usan el modelo más ligero hasta {date}.",
+          "monthly": "Has usado el {percent} de la asignación de este mes, así que los chats nuevos usan el modelo más ligero hasta {date}."
+        },
+        "outLimit": {
+          "rolling": "Has usado todo tu límite de {hours} horas",
+          "weekly": "Has usado todo tu límite semanal",
+          "monthly": "Has usado toda la asignación de este mes"
+        }
       },
       "plan": {
-        "lede": "El mismo Stella en todos los planes. Los planes mayores te dan más uso.",
         "heading": "Elige tu plan",
         "recommended": "Recomendado",
         "currentPlan": "Plan actual",
@@ -79,9 +98,16 @@
         "noCard": "Sin tarjeta"
       },
       "includes": {
-        "media": "Imagen, vídeo, música y 3D",
         "voice": "Dictado y lectura en voz alta",
-        "byok": "Usa tus propios modelos y claves"
+        "byok": "Usa tus propios modelos y claves",
+        "models": "Modelos de Stella incluidos",
+        "liveVoice": "Voz en tiempo real incluida",
+        "mediaIncluded": "Imagen, vídeo, música y 3D incluidos",
+        "cloud": "Nube incluida, así las tareas siguen funcionando con el ordenador apagado",
+        "proUsage": "2,5 veces el uso de Plus",
+        "maxUsage": "5 veces el uso de Plus",
+        "manyTasks": "Ejecuta muchas tareas a la vez",
+        "pooled": "Un solo presupuesto para todo, en cualquier combinación. Pro y Max multiplican el presupuesto entero."
       },
       "mobile": {
         "usageRow": "Este mes",
@@ -110,6 +136,10 @@
       "sheetTitle": "Añadir al chat",
       "tooManyBody": "Puedes adjuntar hasta {count} archivos a la vez.",
       "tooManyTitle": "Demasiados archivos"
+    },
+    "heldSend": {
+      "title": "Inicia sesión para seguir gratis",
+      "description": "No necesitas ninguna suscripción de IA. Tu mensaje se enviará en cuanto entres."
     },
     "turnHold": {
       "signIn": "Esperando a que inicies sesión en {provider} en {computer}",
@@ -671,6 +701,11 @@
       "connectButton": "Conectar",
       "connectOwn": "Conectar tu propio servidor",
       "connectOwnHint": "¿Ejecutas Stella en tu propia cuenta de Cloudflare? Vincula este teléfono con ella.",
+      "entry": "Autoalojar",
+      "pairTitle": "Vincular con el ordenador (P2P)",
+      "pairBody": "Conéctate directamente a Stella en tu ordenador a través de tu red o un enlace directo. Sin cuenta en la nube.",
+      "serverTitle": "Servidor propio",
+      "serverBody": "Conéctate a tu propio servidor de Stella con su código o enlace de vinculación.",
       "connecting": "Conectando…",
       "errorAttempts": "Demasiados intentos con este código. Crea uno nuevo en tu servidor.",
       "errorExpired": "Este código de vinculación ha caducado o ya se ha usado. Crea uno nuevo en tu servidor.",
@@ -780,31 +815,6 @@
       "useBackgroundColorLabel": "Usar el color de fondo {name}",
       "useBackgroundLabel": "Usar el fondo {name}",
       "useThemeLabel": "Usar el tema {name}",
-      "userAsk": {
-        "ceiling": "Hasta dónde puede llegar",
-        "ceilingSub": "Lo más alto que puede llegar una pregunta.",
-        "level": {
-          "alert": "Alerta",
-          "breakthrough": "Interrumpir",
-          "chat": "Chat",
-          "notify": "Avisar"
-        },
-        "quietCeiling": "Límite en silencio",
-        "quietEnd": "Termina",
-        "quietHours": "Horas de silencio",
-        "quietHoursSub": "De {start} a {end}",
-        "quietStart": "Empieza",
-        "rateLimit": "Interrupciones",
-        "rateLimitSub": "Como máximo estas preguntas por hora.",
-        "rateLimitValue": "{count}/h",
-        "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
-        "section": "Cuando Stella te necesita",
-        "sound": "Sonido",
-        "soundSub": "Reproducir un sonido cuando llega una pregunta.",
-        "stepDown": "Reducir {label}",
-        "stepUp": "Aumentar {label}",
-        "unavailable": "Estos ajustes aún no están disponibles."
-      },
       "voiceSection": "Voz"
     },
     "sidebar": {
@@ -914,7 +924,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Datos de uso y fiabilidad. Nunca tus mensajes ni archivos.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -981,12 +991,18 @@
       "description": "Usa los recuerdos guardados en las respuestas. Desactivarlo no los borra.",
       "title": "Memoria"
     },
+    "askNotifications": {
+      "title": "Avisarme cuando Stella me necesite"
+    },
     "reasoningEffort": {
       "high": "Alto",
       "low": "Bajo",
       "max": "Máximo",
       "medium": "Medio",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "Planes de IA"
     },
     "voiceAgent": {
       "description": "Muestra los controles de voz y llamada. El dictado funciona igual.",
@@ -997,6 +1013,10 @@
     },
     "secureValues": {
       "added": "Añadido el {added}"
+    },
+    "emotes": {
+      "description": "Stella usa emotes animados en lugar de emojis, en sus mensajes y reacciones. Emotes de 7TV y BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1108,6 +1128,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Seguimientos de agentes",
     "waiting": "Esperando a tu ordenador",
     "edit": {
       "title": "Editar"
@@ -1242,6 +1263,9 @@
         "showLess": "Ver menos"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Copiar enlace"
   },
   "email": {
     "title": "Correo",
@@ -1448,7 +1472,9 @@
       "shortMismatchNew": "Ese código no coincide. Compruébalo y vuelve a intentarlo con un código nuevo del ordenador.",
       "shortMismatch": "Ese código no coincide. Compruébalo y vuelve a intentarlo.",
       "linkNotRunning": "El enlace entre dispositivos no está en marcha.",
-      "pairingUnfinished": "La vinculación no terminó."
+      "pairingUnfinished": "La vinculación no terminó.",
+      "saveFailed": "No se pudo guardar en este dispositivo. Inténtalo de nuevo.",
+      "readFailed": "No se pudieron leer las vinculaciones de este dispositivo. Inténtalo de nuevo."
     }
   }
 }

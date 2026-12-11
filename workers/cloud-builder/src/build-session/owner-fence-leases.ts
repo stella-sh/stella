@@ -22,6 +22,7 @@ export type OwnerFenceLeaseHost = Pick<
   | "ctx"
   | "armOwnerFenceLeaseReconciliationAlarm"
   | "ownerFence"
+  | "ownerFenceLeaseSlotKey"
   | "hasOwnerFenceLeaseRetirementDebt"
   | "ownerFenceReceiptMatches"
   | "retireBuildOwnerFenceLease"
@@ -246,6 +247,60 @@ export const registerBuildOwnerFenceLease = async (
     expiresAt: body.expiresAt,
     leaseId: receipt.leaseId,
   };
+};
+
+export const adoptPreclaimedBuildOwnerFenceLease = async (
+  host: OwnerFenceLeaseHost,
+  args: {
+    turn: TurnRequest;
+    lease: { leaseId: string; generation: string; expiresAt: number };
+  },
+): Promise<string> => {
+  const slotKey = await host.ownerFenceLeaseSlotKey(args.turn, "run");
+  const { leaseId, generation } = args.lease;
+  const key = buildOwnerFenceLeaseReceiptKey(leaseId);
+  const now = Date.now();
+  await host.ctx.storage.transaction(async (txn) => {
+    const slot = await txn.get<BuildOwnerFenceLeaseSlot>(slotKey);
+    if (
+      slot &&
+      (slot.schemaVersion !== 1 ||
+        slot.ownerId !== args.turn.ownerId ||
+        slot.ownerGeneration !== args.turn.ownerGeneration ||
+        slot.turnId !== args.turn.turnId ||
+        slot.kind !== "run" ||
+        slot.leaseId !== leaseId)
+    ) {
+      throw new OwnerPurgeFenceError();
+    }
+    const receipt: BuildOwnerFenceLeaseReceipt = {
+      schemaVersion: 1,
+      ownerId: args.turn.ownerId,
+      ownerGeneration: args.turn.ownerGeneration,
+      turnId: args.turn.turnId,
+      leaseId,
+      kind: "run",
+      phase: "registered",
+      registrationGeneration: generation,
+      slotKey,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await txn.put({
+      [key]: receipt,
+      [slotKey]: {
+        schemaVersion: 1,
+        ownerId: args.turn.ownerId,
+        ownerGeneration: args.turn.ownerGeneration,
+        turnId: args.turn.turnId,
+        leaseId,
+        kind: "run",
+      } satisfies BuildOwnerFenceLeaseSlot,
+    });
+  });
+  args.turn.ownerPurgeLeaseId = leaseId;
+  args.turn.ownerPurgeGeneration = generation;
+  return generation;
 };
 
 export const retireBuildOwnerFenceLease = async (

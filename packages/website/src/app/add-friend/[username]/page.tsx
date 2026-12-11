@@ -24,7 +24,7 @@ export default async function AddFriendInvitePage({
     notFound();
   }
   return (
-    <div className="stella-page">
+    <div className="stella-page" data-native-scroll="">
       <InviteForwardView
         kind="add-friend"
         value={normalized.toLowerCase()}

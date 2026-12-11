@@ -6,6 +6,7 @@ import { DRIVE_LINK_SCHEME, driveLinkPath, safeDriveRelativePath } from "@stella
 import type { BackendClient } from "@stella/contracts/backend/client";
 import { VIEW_DRIVE_ROOT, viewDrivePath } from "@stella/contracts/backend/views";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
+import { uploadDriveFile } from "@stella/contracts/backend/drive-upload";
 
 export const VIEW_FILE_LIMITS = {
   /** Text files are read up to this much (`file.text`). */
@@ -352,6 +353,31 @@ export function driveImagePath(src: string): string | null {
   return driveLinkPath(src);
 }
 
+/**
+ * Where an audio `src` a view hands `transcribe` points: a file views kept in the user's Drive (`stella://drive/Views/…`)
+ * or a public web address. Null for anything else (data: URIs and recordings go as their bytes).
+ */
+export function audioSourceOf(raw: unknown): { kind: "drive"; path: string } | { kind: "url"; url: URL } | null {
+  if (typeof raw !== "string" || raw.startsWith("data:")) return null;
+  const linked = driveImagePath(raw);
+  if (linked !== null) {
+    const path = safeDriveRelativePath(linked) ? viewDrivePath(linked) : null;
+    if (!path) throw new Error("transcribe reads Drive files views kept (in Views/), not other Drive files");
+    return { kind: "drive", path };
+  }
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("transcribe takes a recording, a picked file, audio bytes, a kept file's src or an https link");
+  return { kind: "url", url };
+}
+
+/** The most audio `transcribe` downloads from a link (about 9 hours of 16 kHz WAV, far more as MP3). */
+export const TRANSCRIBE_DOWNLOAD_BYTES = 512 * 1024 * 1024;
+
 /** The Drive path `removeFile(src)` may delete: only files views kept. */
 export function keptFileDrivePath(src: unknown): string {
   const path = typeof src === "string" ? driveImagePath(src) : null;
@@ -372,10 +398,16 @@ export async function keepInDrive(
   const size = file.body instanceof Uint8Array ? file.body.byteLength : file.body.size;
   if (size > VIEW_FILE_LIMITS.keepBytes) throw new Error(`keepFile takes files up to ${VIEW_FILE_LIMITS.keepBytes / 1024 / 1024} MB`);
   const type = file.type || "application/octet-stream";
-  const prepared = await client.call("drive.prepareUpload", { path: keptFilePath(file.viewTitle, file.name, type), sizeBytes: size, contentType: type });
-  const put = await putSignedUpload({ url: prepared.uploadUrl, body: file.body, contentType: prepared.contentType });
-  if (!put.ok) throw new Error(`The upload to your Drive failed (${put.status})`);
-  const done = await client.call("drive.finalizeUpload", { path: prepared.path, uploadId: prepared.uploadId, contentType: type, source: "view" });
+  // Each kept file is a new one: a path taken meanwhile means another name, never the other file.
+  const done = await uploadDriveFile(
+    client,
+    { path: keptFilePath(file.viewTitle, file.name, type), sizeBytes: size, contentType: type, finalizeContentType: type, source: "view" },
+    async (prepared) => {
+      const put = await putSignedUpload({ url: prepared.uploadUrl, body: file.body, contentType: prepared.contentType });
+      if (!put.ok) throw new Error(`The upload to your Drive failed (${put.status})`);
+    },
+    { nextPath: () => keptFilePath(file.viewTitle, file.name, type) },
+  );
   const name = done.path.slice(done.path.lastIndexOf("/") + 1);
   return {
     src: keptFileSrc(done.path),

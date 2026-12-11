@@ -36,7 +36,7 @@ import {
   previousNativeStateIntegrityKeys,
   type AgentTurnInput,
   type AgentTurnResult,
-} from "./agent-turn.js";
+} from "./turn-state-helpers.js";
 import { parseAuthoritativeAgentHistory } from "./agent-history.js";
 import {
   cloudClaudeRoleProfile,
@@ -160,6 +160,34 @@ export class OrchestratorEventLane {
     const run = this.#chain.then(() => {
       if (this.#failure) throw this.#failure;
       return task();
+    });
+    this.#chain = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  /**
+   * Drains any pending events without issuing a separate HTTP flush, handing
+   * them to `task` to piggyback on the same broker request (e.g. a tool call).
+   */
+  enqueueWithPendingBatch<T>(
+    task: (batch?: CloudOrchestratorEventBatch) => Promise<T>,
+  ): Promise<T> {
+    if (this.#batchWindow) {
+      const window = this.#batchWindow;
+      this.#batchWindow = undefined;
+      window.interruptUnsafe();
+    }
+    const batch: CloudOrchestratorEventBatch | undefined =
+      this.#pending.length > 0 && !this.#failure
+        ? { batchSeq: ++this.#batchSeq, events: this.#pending }
+        : undefined;
+    if (batch) this.#pending = [];
+    const run = this.#chain.then(() => {
+      if (this.#failure) throw this.#failure;
+      return task(batch);
     });
     this.#chain = run.then(
       () => undefined,
@@ -538,9 +566,7 @@ export const toolResultFromOrchestrator = (
         : [],
     )
     .join("\n");
-  if (result.isError) {
-    return { error: text || "The tool failed." };
-  }
+  // A failure's pictures (what a broken view showed) come back with its error, as a success's do.
   const images: AuthorizedToolImage[] = content.flatMap((block) =>
     block?.type === "image" &&
     typeof block.data === "string" &&
@@ -555,7 +581,7 @@ export const toolResultFromOrchestrator = (
       : [],
   );
   return {
-    result: text,
+    ...(result.isError ? { error: text || "The tool failed." } : { result: text }),
     ...(images.length > 0 ? { [TOOL_RESULT_AUTHORIZED_IMAGES]: images } : {}),
   };
 };
@@ -673,21 +699,26 @@ export const runOrchestratorTurn = async (args: {
     toolArgs: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<ToolResult> => {
+    markTurnStep("firstToolWaitStart");
     await assembler.waitForToolUse(toolCallId, signal);
-    const request: CloudOrchestratorToolCallRequest = {
-      toolCallId,
-      name,
-      args: toolArgs,
-    };
+    markTurnStep("firstToolWaitDone");
     let response: Response;
     try {
-      response = await lane.enqueue(() =>
-        postToBrokerWithRetry(
+      response = await lane.enqueueWithPendingBatch((eventsBatch) => {
+        markTurnStep("firstToolBrokerSent");
+        const request: CloudOrchestratorToolCallRequest = {
+          toolCallId,
+          name,
+          args: toolArgs,
+          ...(eventsBatch ? { eventsBatch } : {}),
+        };
+        return postToBrokerWithRetry(
           broker,
           CLOUD_ORCHESTRATOR_BROKER_PATHS.tool,
           request,
-        ),
-      );
+        );
+      });
+      markTurnStep("firstToolBrokerDone");
     } catch (error) {
       const lost =
         lane.failure ??
@@ -705,46 +736,45 @@ export const runOrchestratorTurn = async (args: {
     }
   };
 
+  // Start opening the Claude keeper immediately in parallel with MCP host,
+  // inbox, and sandbox setup so a fresh keeper boot never sits on the critical path.
+  const keeperClientPromise =
+    args.inbox && !spec.compact
+      ? openClaudeKeeper(input.threadId).catch(() => undefined)
+      : undefined;
+
   let mcpHost: Awaited<ReturnType<typeof createClaudeCodeToolMcpHost>>;
+  let inbox: AgentInbox | undefined;
   try {
-    mcpHost = await createClaudeCodeToolMcpHost({
-      tools: spec.toolCatalog,
-      identityScope,
-      allowLegacyImagePathReopen: false,
-      getActiveTurn: () => ({
+    const [openedMcp, openedInbox] = await Promise.all([
+      createClaudeCodeToolMcpHost({
+        tools: spec.toolCatalog,
         identityScope,
-        nativeToolCallIds: true,
-        claimNativeToolUseId: (toolName, toolArgs, signal) =>
-          correlator.claim(toolName, toolArgs, signal),
-        checkToolUseIntegrity: (toolName, toolArgs, signal) =>
-          correlator.resolveToolUseIntegrity(toolName, toolArgs, signal),
-        executeTool,
+        allowLegacyImagePathReopen: false,
+        getActiveTurn: () => ({
+          identityScope,
+          nativeToolCallIds: true,
+          claimNativeToolUseId: (toolName, toolArgs, signal) =>
+            correlator.claim(toolName, toolArgs, signal),
+          checkToolUseIntegrity: (toolName, toolArgs, signal) =>
+            correlator.resolveToolUseIntegrity(toolName, toolArgs, signal),
+          executeTool,
+        }),
       }),
-    });
+      args.inbox && !spec.compact
+        ? openAgentInbox(args.inbox)
+        : Promise.resolve(undefined),
+    ]);
+    mcpHost = openedMcp;
+    inbox = openedInbox;
   } catch (error) {
+    (await keeperClientPromise)?.close();
     return failed(
       `Stella couldn't prepare this chat turn's tools: ${asError(error).message}`,
     );
   }
-
-  let inbox: AgentInbox | undefined;
-  if (args.inbox && !spec.compact) {
-    try {
-      inbox = await openAgentInbox(args.inbox);
-    } catch (inboxError) {
-      await mcpHost.close().catch(() => undefined);
-      return failed(
-        `Stella couldn't open this chat turn's message inbox: ${asError(inboxError).message}`,
-      );
-    }
-  }
-
-  // The chat's Claude Code waits parked in this warm container between turns,
-  // as an agent thread's does, and the next turn continues in it when its
-  // spawn, sealed state, files and login are all unchanged.
-  const keeperClient = inbox
-    ? await openClaudeKeeper(input.threadId)
-    : undefined;
+  markTurnStep("mcpHostReady");
+  markTurnStep("inboxOpened");
 
   let finalText = "";
   let error: string | undefined;
@@ -798,10 +828,10 @@ export const runOrchestratorTurn = async (args: {
         claudeToolHost: mcpHost,
         cancellation: turnCancellation,
         ...(inbox ? { inbox } : {}),
-        ...(keeperClient
+        ...(keeperClientPromise
           ? {
               keeper: {
-                client: keeperClient,
+                client: keeperClientPromise,
                 toolCatalogHash: mcpHost.toolCatalogHash,
               },
             }
@@ -861,7 +891,7 @@ export const runOrchestratorTurn = async (args: {
       payloadJson: JSON.stringify(message),
     }));
   } finally {
-    keeperClient?.close();
+    (await keeperClientPromise)?.close();
     await inbox?.close().catch(() => []);
     await mcpHost.close().catch((closeError) => {
       console.error(

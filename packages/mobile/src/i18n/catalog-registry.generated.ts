@@ -1,5 +1,5 @@
 // GENERATED FILE — DO NOT EDIT.
-// Copied from packages/desktop-ui/src/shared/i18n/locales/*.json
+// Copied from packages/desktop-rune/ui/shared/i18n/locales/*.json
 // by packages/mobile/scripts/sync-i18n-catalogs.mjs.
 
 import type { Catalog } from "./catalog-types";

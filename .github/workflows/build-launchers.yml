@@ -5,12 +5,13 @@ on:
     branches: [master]
     paths:
       - "launcher/**"
+      - "packages/desktop-rune/engine/linux-build/**"
       - ".github/workflows/build-launchers.yml"
       - ".github/scripts/update-links-check.ps1"
       - "packages/desktop/scripts/check-update-links.mjs"
       - "packages/desktop/electron/services/app-source/dir-links.ts"
-      - "packages/desktop/electron/services/app-source/update-gate.ts"
-      - "packages/desktop/electron/services/app-source/update-merge.ts"
+      - "packages/desktop-rune/main/services/app-source/update-gate.ts"
+      - "packages/desktop-rune/main/services/app-source/update-merge.ts"
       - "packages/node-shared/app-source/dir-links.ts"
       - "packages/node-shared/app-source/draft-deps.ts"
       - "packages/node-shared/app-source/git.ts"
@@ -184,6 +185,8 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          # A re-run of failed jobs restores the build of whichever attempt made it.
+          restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 
@@ -265,6 +268,8 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          # A re-run of failed jobs restores the build of whichever attempt made it.
+          restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 
@@ -297,6 +302,8 @@ jobs:
         with:
           path: launcher/windows/build/Stella.exe
           key: launcher-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          # A re-run of failed jobs restores the build of whichever attempt made it.
+          restore-keys: launcher-windows-${{ github.run_id }}-
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 
@@ -376,32 +383,44 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Install build and Electron runtime dependencies
+      - name: Install engine runtime dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libgtk-3-dev libssl-dev libsecret-1-dev \
-            xvfb xauth unzip libnss3 libgbm1 libasound2t64 libxss1 libxshmfence1 libsecret-1-0 libxkbcommon-x11-0
+          sudo apt-get install -y --no-install-recommends \
+            sway mesa-vulkan-drivers libvulkan1 libwebkit2gtk-4.1-0 libasound2t64 libsecret-1-0 unzip
 
+      # Built inside Ubuntu 22.04 so it starts on 22.04, Debian 12 and everything newer; a launcher
+      # built on this 24.04 runner needs glibc 2.38. The self-test below then runs it on 24.04.
       - name: Build stella-launcher
         env:
           STELLA_LAUNCHER_VERSION: ${{ github.run_number }}
           STELLA_LAUNCHER_PUBLISHED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '1' || '0' }}
-        run: launcher/linux/build.sh
+        run: packages/desktop-rune/engine/linux-build/build.sh launcher
 
       - name: Self-test
         env:
           STELLA_LAUNCHER_ROOT: ${{ runner.temp }}/stella-root
           STELLA_LAUNCHER_KEY_FILE: ${{ runner.temp }}/test-key/signing.pem
           STELLA_LAUNCHER_BACKEND_URL: ${{ env.STELLA_DEV_BACKEND_URL }}
+          VK_ICD_FILENAMES: /usr/share/vulkan/icd.d/lvp_icd.json
+        # Stella's engine draws through Wayland only: a headless sway stands in for the desktop.
         run: |
+          set -euo pipefail
           bin=launcher/linux/build/stella-launcher
           # The addresses Chrome and Firefox record on a download; taken off again before it's named and uploaded.
           xattrs() { python3 -I -c 'import os,sys; f=sys.argv[1]; [os.setxattr(f, n, v.encode()) if v else os.removexattr(f, n) for n, v in zip(sys.argv[2::2], sys.argv[3::2])]' "$@"; }
-          trap 'xattrs "$bin" user.xdg.origin.url "" user.xdg.referrer.url "" 2>/dev/null || true' EXIT
+          wl="$RUNNER_TEMP/wl"
+          mkdir -p -m 700 "$wl"
+          printf '%s\n' 'xwayland disable' 'output HEADLESS-1 mode --custom 1320x860@60Hz position 0 0' > "$wl/sway.conf"
+          XDG_RUNTIME_DIR="$wl" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1 WLR_LIBINPUT_NO_DEVICES=1 \
+            sway --unsupported-gpu -c "$wl/sway.conf" > "$RUNNER_TEMP/sway.log" 2>&1 &
+          compositor=$!
+          trap 'kill $compositor 2>/dev/null || true; xattrs "$bin" user.xdg.origin.url "" user.xdg.referrer.url "" 2>/dev/null || true' EXIT
+          for _ in $(seq 100); do [ -e "$wl/wayland-1" ] && break; sleep 0.05; done
           host_url="https://dl.stella.sh/launcher/stable/stella-launcher-linux-${{ matrix.arch }}?from=${INSTALL_SOURCE_GUIDE/\//%2F}"
           referrer_url="https://stella.sh/how/$INSTALL_SOURCE_GUIDE"
           xattrs "$bin" user.xdg.origin.url "$host_url" user.xdg.referrer.url "$referrer_url"
-          xvfb-run -a -s "-screen 0 1280x800x24" "$bin" \
+          WAYLAND_DISPLAY="$wl/wayland-1" XDG_RUNTIME_DIR="$wl" "$bin" \
             --self-test --source "$GITHUB_WORKSPACE" --capture-dir "$RUNNER_TEMP/capture"
           pwsh -NoProfile -File .github/scripts/install-source-check.ps1 -Root "$STELLA_LAUNCHER_ROOT" \
             -Guide "$INSTALL_SOURCE_GUIDE" "$host_url" "$referrer_url"
@@ -409,11 +428,20 @@ jobs:
       - name: Name the binary
         run: cp launcher/linux/build/stella-launcher "$RUNNER_TEMP/stella-launcher-linux-${{ matrix.arch }}"
 
+      - name: Package the .deb
+        run: |
+          packaging/deb/build-deb.sh "$RUNNER_TEMP/stella-launcher-linux-${{ matrix.arch }}" "${{ github.run_number }}" \
+            "${{ matrix.arch }}" "$RUNNER_TEMP/Stella-linux-${{ matrix.arch }}.deb"
+          dpkg-deb --info "$RUNNER_TEMP/Stella-linux-${{ matrix.arch }}.deb"
+          dpkg-deb --contents "$RUNNER_TEMP/Stella-linux-${{ matrix.arch }}.deb"
+
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: launcher-linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/stella-launcher-linux-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/stella-launcher-linux-${{ matrix.arch }}
+            ${{ runner.temp }}/Stella-linux-${{ matrix.arch }}.deb
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -446,7 +474,7 @@ jobs:
       - name: Checksums
         run: |
           rm -rf launchers/*evidence* 2>/dev/null || true
-          cd launchers && ls -la && sha256sum Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-* | tee SHA256SUMS
+          cd launchers && ls -la && sha256sum Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-* Stella-linux-*.deb | tee SHA256SUMS
           echo "${{ github.run_number }}" > VERSION
 
       - name: Sign the Linux update metadata
@@ -501,7 +529,7 @@ jobs:
           export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
           export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
           export AWS_DEFAULT_REGION="auto"
-          files="Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-x64 stella-launcher-linux-arm64 SHA256SUMS SHA256SUMS.sig VERSION"
+          files="Stella-macos.dmg Stella-macos.zip Stella.exe stella-launcher-linux-x64 stella-launcher-linux-arm64 Stella-linux-x64.deb Stella-linux-arm64.deb SHA256SUMS SHA256SUMS.sig VERSION"
           # AUR stella-desktop-bin and winget FROMYOU.Stella pin these URLs and checksums.
           for file in $files; do
             aws s3 cp "launchers/$file" "s3://${R2_BUCKET}/launcher/releases/${{ github.run_number }}/$file" \

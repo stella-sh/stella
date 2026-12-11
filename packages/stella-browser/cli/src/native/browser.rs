@@ -138,6 +138,11 @@ pub enum WaitUntil {
 
 const PAGE_ANSWER_TIMEOUT: Duration = Duration::from_secs(2);
 
+// readyState turns "interactive" before deferred scripts and DOMContentLoaded
+// run, so DOMContentLoaded counts only once its navigation timing has ended;
+// "complete" is set in the same task that fires load.
+const REACHED_LOAD_STATE_JS: &str = "(() => { if (document.readyState === 'complete') return 'load'; const nav = performance.getEntriesByType('navigation')[0]; return nav && nav.domContentLoadedEventEnd > 0 ? 'domcontentloaded' : 'none'; })()";
+
 #[derive(PartialEq)]
 enum Progress {
     Reached,
@@ -754,6 +759,7 @@ impl BrowserManager {
                 &session_id,
                 &mut events,
                 Progress::Committed,
+                started.loader_id.as_deref(),
                 deadline,
             )
             .await?
@@ -774,6 +780,7 @@ impl BrowserManager {
                 &session_id,
                 &mut events,
                 Progress::NotStarted,
+                None,
                 deadline,
             )
             .await?;
@@ -828,8 +835,13 @@ impl BrowserManager {
         session_id: &str,
         events: &mut broadcast::Receiver<CdpEvent>,
         mut progress: Progress,
+        loader_id: Option<&str>,
         deadline: Instant,
     ) -> Result<Progress, String> {
+        // With the loader of our own navigation known, load events count only
+        // after that loader commits: the previous document can still fire its
+        // own DOMContentLoaded/load while the new request is in flight.
+        let mut ours_committed = loader_id.is_none();
         let timeout = deadline.saturating_duration_since(Instant::now());
         let reached = match wait_until {
             WaitUntil::NetworkIdle => {
@@ -847,18 +859,31 @@ impl BrowserManager {
             loop {
                 match events.recv().await {
                     Ok(event) if event.session_id.as_deref() == Some(session_id) => {
-                        if event.method == reached && progress != Progress::NotStarted {
+                        if event.method == reached
+                            && progress != Progress::NotStarted
+                            && ours_committed
+                        {
                             return Ok(());
                         }
                         if event.method == "Page.frameNavigated"
                             && event.params.pointer("/frame/parentId").is_none()
                         {
                             progress = Progress::Committed;
+                            if !ours_committed {
+                                ours_committed = event
+                                    .params
+                                    .pointer("/frame/loaderId")
+                                    .and_then(Value::as_str)
+                                    == loader_id;
+                            }
                         }
                     }
                     Err(broadcast::error::RecvError::Closed) => {
                         return Err("Event stream closed".to_string())
                     }
+                    // Dropped events may include our commit: accept the next
+                    // load event as before rather than wait out the timeout.
+                    Err(broadcast::error::RecvError::Lagged(_)) => ours_committed = true,
                     _ => continue,
                 }
             }
@@ -1020,12 +1045,44 @@ impl BrowserManager {
             self.ensure_network_domain(session_id).await?;
         }
         let mut events = self.client.subscribe();
+        // A page that already reached the state has nothing left to fire.
+        if !matches!(wait_until, WaitUntil::NetworkIdle) {
+            let ready = self
+                .client
+                .send_command(
+                    "Runtime.evaluate",
+                    Some(Self::evaluate_params(
+                        REACHED_LOAD_STATE_JS,
+                        true,
+                        false,
+                        false,
+                    )),
+                    Some(session_id),
+                )
+                .await
+                .ok()
+                .and_then(|result| {
+                    result
+                        .pointer("/result/value")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                });
+            let reached = match ready.as_deref() {
+                Some("load") => true,
+                Some("domcontentloaded") => matches!(wait_until, WaitUntil::DomContentLoaded),
+                _ => false,
+            };
+            if reached {
+                return Ok(());
+            }
+        }
         match self
             .wait_for_load(
                 wait_until,
                 session_id,
                 &mut events,
                 Progress::Committed,
+                None,
                 Instant::now() + self.load_timeout(None),
             )
             .await?

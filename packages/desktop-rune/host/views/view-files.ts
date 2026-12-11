@@ -2,7 +2,7 @@
 // system dialog, previews for images off the host thread), `file.read`, `saveFile` of text, bytes
 // or a picked file, `keepFile` / `removeFile` in the user's Drive, and `stella.sound` played from
 // a small WAV through the host's audio player (silent in muted test copies).
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ViewCapabilities } from "@stella/views/session";
@@ -23,51 +23,129 @@ import {
   type ViewDriveClient,
 } from "@stella/views/picked-files";
 import { soundGate, soundKey, soundLength, soundSamples, soundVoices, soundWav } from "@stella/views/sound";
-import { playAudioFile } from "../electron/audio-player";
+import { playAudioFile } from "../platform/audio-player";
 import type { engine as BridgeEngine } from "../bridge";
 import type { ImageJob, ImageResult } from "./view-image-worker";
 
 type Engine = typeof BridgeEngine;
-type Held = { path: string; name: string; type: string; size: number };
+export type Held = { path: string; name: string; type: string; size: number };
 
 const string = (v: unknown) => (typeof v === "string" ? v : String(v ?? ""));
 
-let worker: Worker | null = null;
-let workerIdle: ReturnType<typeof setTimeout> | null = null;
-let jobSeq = 0;
-const jobs = new Map<number, (result: ImageResult) => void>();
+type WorkerSlot = {
+  worker: Worker;
+  jobs: Map<number, { resolve: (r: Extract<ImageResult, { ok: true }> | null) => void; reject: (err: Error) => void }>;
+  idle: ReturnType<typeof setTimeout> | null;
+  drainTimer: ReturnType<typeof setTimeout> | null;
+  draining: boolean;
+  terminated: boolean;
+};
 
-/** Shrinks an image in the worker (view-image-worker.ts); null when it can't be decoded. */
-function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageResult, { ok: true }> | null> {
-  if (!worker) {
+let activeSlot: WorkerSlot | null = null;
+let jobSeq = 0;
+
+function terminateSlot(slot: WorkerSlot, abortReason?: string): void {
+  if (slot.terminated) return;
+  slot.terminated = true;
+  if (slot.idle) clearTimeout(slot.idle);
+  slot.idle = null;
+  if (slot.drainTimer) clearTimeout(slot.drainTimer);
+  slot.drainTimer = null;
+  if (activeSlot === slot) activeSlot = null;
+  slot.worker.onmessage = null;
+  slot.worker.onerror = null;
+  const pending = [...slot.jobs.values()];
+  slot.jobs.clear();
+  if (pending.length) {
+    const err = new Error(abortReason ?? "The image worker stopped");
+    for (const p of pending) p.reject(err);
+  }
+  try {
+    slot.worker.terminate();
+  } catch {}
+}
+
+/**
+ * Shrinks an image in the worker (view-image-worker.ts); resolves to `null` only when the file bytes
+ * themselves cannot be decoded, and rejects if the worker crashes or is forcibly aborted.
+ */
+export function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageResult, { ok: true }> | null> {
+  if (!activeSlot) {
     const w = new Worker(join(import.meta.dir, "view-image-worker.ts"));
+    const slot: WorkerSlot = { worker: w, jobs: new Map(), idle: null, drainTimer: null, draining: false, terminated: false };
     w.onmessage = (e: MessageEvent<ImageResult>) => {
-      const settle = jobs.get(e.data.id);
-      jobs.delete(e.data.id);
-      settle?.(e.data);
-      if (jobs.size) return;
+      if (slot.terminated) return;
+      const pending = slot.jobs.get(e.data.id);
+      slot.jobs.delete(e.data.id);
+      pending?.resolve(e.data.ok ? e.data : null);
+      if (slot.jobs.size > 0) return;
+      if (slot.draining) {
+        terminateSlot(slot);
+        return;
+      }
       // An idle worker goes after a while (photon holds tens of MB).
-      workerIdle = setTimeout(() => {
-        if (jobs.size || worker !== w) return;
-        w.terminate();
-        worker = null;
+      slot.idle = setTimeout(() => {
+        if (slot.jobs.size || activeSlot !== slot) return;
+        terminateSlot(slot);
       }, 30_000);
-      workerIdle.unref?.();
+      slot.idle.unref?.();
     };
     w.onerror = () => {
-      for (const settle of jobs.values()) settle({ id: -1, ok: false, error: "The image worker stopped" });
-      jobs.clear();
-      w.terminate();
-      if (worker === w) worker = null;
+      terminateSlot(slot, "The image worker stopped unexpectedly");
     };
-    worker = w;
+    activeSlot = slot;
   }
-  if (workerIdle) clearTimeout(workerIdle);
+  const slot = activeSlot;
+  if (slot.idle) {
+    clearTimeout(slot.idle);
+    slot.idle = null;
+  }
   const id = ++jobSeq;
-  return new Promise((resolve) => {
-    jobs.set(id, (result) => resolve(result.ok ? result : null));
-    worker!.postMessage({ ...job, id } satisfies ImageJob);
+  return new Promise((resolve, reject) => {
+    slot.jobs.set(id, { resolve, reject });
+    slot.worker.postMessage({ ...job, id } satisfies ImageJob);
   });
+}
+
+/**
+ * Releases the active image worker on live host swap or shutdown.
+ * If conversions are currently in flight, lets the detached worker drain its already-accepted jobs
+ * before terminating so in-flight `keepFile({ imageSize })` calls neither fail nor upload unshrunk bytes.
+ */
+export function disposeImageWorker(): void {
+  const slot = activeSlot;
+  if (!slot) return;
+  activeSlot = null;
+  if (slot.idle) {
+    clearTimeout(slot.idle);
+    slot.idle = null;
+  }
+  if (slot.jobs.size === 0) {
+    terminateSlot(slot);
+    return;
+  }
+  slot.draining = true;
+  slot.drainTimer = setTimeout(() => {
+    terminateSlot(slot, "The image worker timed out while shutting down");
+  }, 10_000);
+  slot.drainTimer.unref?.();
+}
+
+/** Reads at most `maxBytes` from `path` without loading multi-hundred-MB files into memory. */
+function readFilePrefix(path: string, maxBytes: number): Buffer {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.allocUnsafe(maxBytes);
+    let offset = 0;
+    while (offset < maxBytes) {
+      const n = readSync(fd, buf, offset, maxBytes - offset, offset);
+      if (n <= 0) break;
+      offset += n;
+    }
+    return offset === maxBytes ? buf : buf.subarray(0, offset);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** A file name with the extension its (possibly re-encoded) type has. */
@@ -80,20 +158,25 @@ const withExtension = (name: string, type: string): string => {
   return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
 };
 
-export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClient | null): ViewCapabilities {
+/** The files views hold on this computer (picked, opened from a folder, recorded), by view: what `$file` handles name. */
+export type ViewFileStore = ReturnType<typeof viewFileStore>;
+
+export function viewFileStore() {
   const held = new HeldFiles<Held>();
-  const describe = async (path: string, viewId: string, imageSize: number): Promise<PickedFileReply> => {
-    const name = basename(path);
-    const size = statSync(path).size;
+  /** `as`: the name and path the view sees, when `path` is Stella's private copy of a file (a folder's `file()`). */
+  const describe = async (path: string, viewId: string, imageSize: number, as?: { name: string; path: string; lastModified: number }): Promise<PickedFileReply> => {
+    const name = as?.name ?? basename(path);
+    const stat = statSync(path);
+    const size = stat.size;
     const type = fileTypeOf(name);
-    const reply: PickedFileReply = { id: held.hold(viewId, { path, name, type, size }), name, type, size, path, lastModified: Math.round(statSync(path).mtimeMs) };
+    const reply: PickedFileReply = { id: held.hold(viewId, { path, name, type, size }), name, type, size, path: as?.path ?? path, lastModified: as?.lastModified ?? Math.round(stat.mtimeMs) };
     if (isTextType(type) || (!type && size <= 1024 * 1024)) {
-      const text = readFileSync(path).subarray(0, VIEW_FILE_LIMITS.textBytes).toString("utf8");
+      const text = readFilePrefix(path, Math.min(size, VIEW_FILE_LIMITS.textBytes)).toString("utf8");
       // An unknown type reads as text only when it looks like text.
       if (type || !text.includes("\u0000")) reply.text = text;
     }
     if (isImageType(type)) {
-      const preview = await shrinkImage({ path, longEdge: imageSize, quality: VIEW_FILE_LIMITS.imageQuality, type });
+      const preview = await shrinkImage({ path, longEdge: imageSize, quality: VIEW_FILE_LIMITS.imageQuality, type }).catch(() => null);
       if (preview) {
         reply.width = preview.fullWidth;
         reply.height = preview.fullHeight;
@@ -109,12 +192,16 @@ export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClien
     if (content.kind === "text") return { body: new TextEncoder().encode(content.text), type: content.type };
     if (content.kind === "bytes") {
       if (base64Size(content.base64) > VIEW_FILE_LIMITS.readBytes) throw new Error(`Files from a view can be up to ${VIEW_FILE_LIMITS.readBytes / 1024 / 1024} MB`);
-      return { body: new Uint8Array(Buffer.from(content.base64, "base64")), type: content.type };
+      return { body: Buffer.from(content.base64, "base64"), type: content.type };
     }
     const file = held.get(viewId, content.id);
     return { body: new Uint8Array(0), type: content.type ?? file.type, path: file.path, name: file.name };
   };
+  return { held, describe, bytesOf };
+}
 
+export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClient | null, store: ViewFileStore = viewFileStore()): ViewCapabilities {
+  const { held, describe, bytesOf } = store;
   return {
     pickFile: async ([options, many], context) => {
       const pick = pickOptionsOf(options, many === true);
@@ -148,19 +235,19 @@ export function viewFileCapabilities(engine: Engine, drive: () => ViewDriveClien
       const given = bytesOf(content, asked || "file", o.type, context.viewId);
       let name = asked || given.name || `file.${extensionForType(given.type) || "bin"}`;
       let type = given.type || fileTypeOf(name);
-      let body = given.path ? new Uint8Array(readFileSync(given.path)) : given.body;
+      let body: Uint8Array = given.path ? readFileSync(given.path) : given.body;
       let width: number | undefined;
       let height: number | undefined;
       const size = Number(o.imageSize);
       if (isImageType(type) && Number.isFinite(size) && size > 0) {
         const shrunk = await shrinkImage({
-          ...(given.path ? { path: given.path } : { base64: Buffer.from(body).toString("base64") }),
+          ...(given.path ? { path: given.path } : { base64: Buffer.from(body.buffer, body.byteOffset, body.byteLength).toString("base64") }),
           longEdge: Math.round(Math.min(VIEW_FILE_LIMITS.maxImageSize * 2, Math.max(VIEW_FILE_LIMITS.minImageSize, size))),
           quality: 0.86,
           type,
         });
         if (shrunk) {
-          body = new Uint8Array(Buffer.from(shrunk.base64, "base64"));
+          body = Buffer.from(shrunk.base64, "base64");
           type = shrunk.type;
           width = shrunk.width;
           height = shrunk.height;

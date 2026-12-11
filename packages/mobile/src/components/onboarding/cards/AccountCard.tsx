@@ -20,7 +20,8 @@ import { type Colors } from "../../../theme/colors";
 import { fonts } from "../../../theme/fonts";
 import { useColors } from "../../../theme/theme-context";
 import { useEngineConnect } from "../../EngineAccountsSettings";
-import { Icon, type IconName } from "../../Icon";
+import { ProviderMark } from "../../chat-settings/ProviderMark";
+import { Icon } from "../../Icon";
 import { fadeEntering, rowEntering, springLayout, SpringPressable } from "../motion";
 import {
   OnboardingCard,
@@ -32,7 +33,6 @@ import {
 
 type EngineSpec = {
   provider: EngineProvider;
-  icon: IconName;
   name: string;
   descKey: string;
   pasteHintKey: string;
@@ -41,14 +41,12 @@ type EngineSpec = {
 const ENGINES: EngineSpec[] = [
   {
     provider: "anthropic",
-    icon: "asterisk",
     name: "Claude",
     descKey: "mobile.onboarding.account.claudeDesc",
     pasteHintKey: "mobile.engineAccounts.pasteHintClaude",
   },
   {
     provider: "chatgpt",
-    icon: "message-square",
     name: "ChatGPT",
     descKey: "mobile.onboarding.account.chatgptDesc",
     pasteHintKey: "mobile.engineAccounts.pasteHintChatgpt",
@@ -139,13 +137,13 @@ export function AccountCard({
       <View style={styles.divider} />
 
       <View style={styles.block}>
-        <Text style={cardStyles.label}>{t("mobile.onboarding.account.subscriptionsLabel")}</Text>
-        <Text style={cardStyles.body}>{t("mobile.onboarding.account.subscriptionsBody")}</Text>
+        <Text style={styles.sectionTitle}>{t("mobile.onboarding.account.subscriptionsBody")}</Text>
       </View>
 
       <View style={styles.engines}>
         {ENGINES.map((spec, index) => (
           <Animated.View key={spec.provider} entering={rowEntering(index, 160)} layout={springLayout}>
+            {index > 0 ? <View style={styles.engineDivider} /> : null}
             <EngineRow
               spec={spec}
               connection={connections.find((row) => row.provider === spec.provider && row.active) ??
@@ -197,12 +195,11 @@ function EngineRow({
     <Animated.View layout={springLayout} style={styles.engine}>
       <View style={styles.engineRow}>
         <View style={[styles.engineIcon, connected && styles.engineIconConnected]}>
-          <Icon
-            name={connected ? "check" : spec.icon}
-            size={15}
-            color={connected ? colors.ok : colors.text}
-            weight="semibold"
-          />
+          {connected ? (
+            <Icon name="check" size={16} color={colors.ok} weight="bold" />
+          ) : (
+            <ProviderMark provider={spec.provider} size={22} />
+          )}
         </View>
         <View style={styles.flex}>
           <Text style={styles.rowTitle} numberOfLines={1}>
@@ -306,11 +303,18 @@ function EngineRow({
 const makeStyles = (colors: Colors) =>
   StyleSheet.create({
     flex: { flex: 1, minWidth: 0 },
-    block: { gap: 8 },
+    block: { gap: 4 },
+    sectionTitle: {
+      color: colors.text,
+      fontFamily: fonts.sans.semiBold,
+      fontSize: 15,
+      letterSpacing: -0.25,
+      lineHeight: 20,
+    },
     divider: {
       backgroundColor: colors.border,
       height: StyleSheet.hairlineWidth,
-      marginHorizontal: -2,
+      marginVertical: 2,
     },
     signedRow: { alignItems: "center", flexDirection: "row", gap: 12 },
     okBadge: {
@@ -321,24 +325,24 @@ const makeStyles = (colors: Colors) =>
       justifyContent: "center",
       width: 32,
     },
-    engines: { gap: 8 },
-    engine: {
-      backgroundColor: colors.background,
-      borderColor: colors.border,
-      borderCurve: "continuous",
-      borderRadius: 16,
-      borderWidth: StyleSheet.hairlineWidth,
-      gap: 10,
-      padding: 12,
+    engines: { gap: 0 },
+    engineDivider: {
+      backgroundColor: colors.border,
+      height: StyleSheet.hairlineWidth,
+      marginVertical: 10,
     },
-    engineRow: { alignItems: "center", flexDirection: "row", gap: 11 },
+    engine: {
+      gap: 10,
+      paddingVertical: 2,
+    },
+    engineRow: { alignItems: "center", flexDirection: "row", gap: 12 },
     engineIcon: {
       alignItems: "center",
       backgroundColor: colors.muted,
-      borderRadius: 16,
-      height: 32,
+      borderRadius: 10,
+      height: 36,
       justifyContent: "center",
-      width: 32,
+      width: 36,
     },
     engineIconConnected: { backgroundColor: colors.accentSoft },
     rowTitle: {
@@ -356,10 +360,11 @@ const makeStyles = (colors: Colors) =>
     },
     connectButton: {
       alignItems: "center",
-      borderColor: colors.selectBorder,
-      borderRadius: 15,
-      borderWidth: 1,
-      height: 30,
+      backgroundColor: colors.muted,
+      borderColor: colors.border,
+      borderRadius: 999,
+      borderWidth: StyleSheet.hairlineWidth,
+      height: 32,
       justifyContent: "center",
       paddingHorizontal: 14,
     },

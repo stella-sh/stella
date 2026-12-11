@@ -31,6 +31,11 @@
         "reasoningEffortLabel": "Efort de raționare",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Nu s-au putut actualiza setările de model"
+      },
+      "emotes": {
+        "report": "Raportează emote",
+        "reportFailed": "Emote-ul nu a putut fi raportat.",
+        "reported": "{name} raportat"
       }
     }
   },
@@ -55,21 +60,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Utilizare",
         "oneTimeNote": "O singură dată, nu se resetează",
+        "rolling": "Limită de {hours} ore",
+        "weekly": "Limită săptămânală",
         "resets": "Se resetează {date}",
+        "startsNext": "Începe la următoarea utilizare",
         "credit": "Credit suplimentar",
         "outTitle": "Ai epuizat utilizarea deocamdată",
-        "outBody": "Bugetul tău se resetează {date}. Adaugă credit sau treci la un plan superior ca să continui acum.",
+        "outBody": "Se resetează {date}. Adaugă credit sau fă upgrade ca să continui acum.",
         "outBodyNoDate": "Adaugă credit sau treci la un plan superior ca să continui acum.",
         "freeOutTitle": "Ai folosit utilizarea gratuită",
         "freeOutBody": "Alege un plan sau adaugă credit ca să continui.",
         "creditTitle": "Funcționează pe credit suplimentar",
         "creditBody": "Limita planului tău este atinsă până la {date}. Creditul acoperă ce face Stella până atunci.",
         "upgradeTo": "Treci la {plan}",
-        "percentUsed": "{percent} folosit"
+        "percentUsed": "{percent} folosit",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Ai folosit {percent} din limita de {hours} ore, așa că chaturile noi folosesc modelul mai ușor până la {date}.",
+          "weekly": "Ai folosit {percent} din limita săptămânală, așa că chaturile noi folosesc modelul mai ușor până la {date}.",
+          "monthly": "Ai folosit {percent} din alocarea acestei luni, așa că chaturile noi folosesc modelul mai ușor până la {date}."
+        },
+        "outLimit": {
+          "rolling": "Ai folosit toată limita de {hours} ore",
+          "weekly": "Ai folosit toată limita săptămânală",
+          "monthly": "Ai folosit toată alocarea acestei luni"
+        }
       },
       "plan": {
-        "lede": "Aceeași Stella în fiecare plan. Planurile mai mari oferă mai multă utilizare.",
         "heading": "Alege-ți planul",
         "recommended": "Recomandat",
         "currentPlan": "Planul actual",
@@ -79,9 +98,16 @@
         "noCard": "Fără card"
       },
       "includes": {
-        "media": "Imagine, video, muzică și 3D",
         "voice": "Dictare și citire cu voce tare",
-        "byok": "Folosește propriile modele și chei"
+        "byok": "Folosește propriile modele și chei",
+        "models": "Modelele Stella incluse",
+        "liveVoice": "Voce live inclusă",
+        "mediaIncluded": "Imagine, video, muzică și 3D incluse",
+        "cloud": "Cloud inclus, ca sarcinile să continue cu calculatorul oprit",
+        "proUsage": "De 2,5 ori utilizarea din Plus",
+        "maxUsage": "De 5 ori utilizarea din Plus",
+        "manyTasks": "Rulează multe sarcini deodată",
+        "pooled": "Un singur buget pentru tot, în orice combinație. Pro și Max înmulțesc întregul buget."
       },
       "mobile": {
         "usageRow": "Luna aceasta",
@@ -110,6 +136,10 @@
       "sheetTitle": "Adaugă în chat",
       "tooManyBody": "Poți atașa cel mult {count} fișiere odată.",
       "tooManyTitle": "Prea multe fișiere"
+    },
+    "heldSend": {
+      "title": "Conectează-te ca să continui gratuit",
+      "description": "Nu ai nevoie de niciun abonament AI. Mesajul tău pleacă imediat ce te conectezi."
     },
     "turnHold": {
       "signIn": "Se așteaptă să te conectezi la {provider} pe {computer}",
@@ -671,6 +701,11 @@
       "connectButton": "Conectează",
       "connectOwn": "Conectează propriul server",
       "connectOwnHint": "Rulezi Stella în propriul cont Cloudflare? Asociază acest telefon cu el.",
+      "entry": "Găzduire proprie",
+      "pairTitle": "Asociază cu computerul (P2P)",
+      "pairBody": "Conectează-te direct la Stella de pe computer prin rețea sau o legătură directă. Fără cont în cloud.",
+      "serverTitle": "Server propriu",
+      "serverBody": "Conectează-te la propriul server Stella cu codul sau linkul de asociere.",
       "connecting": "Se conectează…",
       "errorAttempts": "Prea multe încercări cu acest cod. Creează unul nou pe server.",
       "errorExpired": "Codul de asociere a expirat sau a fost deja folosit. Creează unul nou pe server.",
@@ -780,31 +815,6 @@
       "useBackgroundColorLabel": "Folosește culoarea de fundal {name}",
       "useBackgroundLabel": "Folosește fundalul {name}",
       "useThemeLabel": "Folosește tema {name}",
-      "userAsk": {
-        "ceiling": "Cât de departe poate merge",
-        "ceilingSub": "Cel mai înalt nivel la care poate ajunge o întrebare.",
-        "level": {
-          "alert": "Alertă",
-          "breakthrough": "Întrerupe",
-          "chat": "Chat",
-          "notify": "Notifică"
-        },
-        "quietCeiling": "Limită în orele liniștite",
-        "quietEnd": "Se termină",
-        "quietHours": "Ore liniștite",
-        "quietHoursSub": "{start} până la {end}",
-        "quietStart": "Începe",
-        "rateLimit": "Întreruperi",
-        "rateLimitSub": "Cel mult atâtea întrebări pe oră.",
-        "rateLimitValue": "{count}/h",
-        "saveFailed": "Nu s-a putut salva. Încearcă din nou.",
-        "section": "Când Stella are nevoie de tine",
-        "sound": "Sunet",
-        "soundSub": "Redă un sunet când sosește o întrebare.",
-        "stepDown": "Scade {label}",
-        "stepUp": "Crește {label}",
-        "unavailable": "Aceste setări nu sunt încă disponibile."
-      },
       "voiceSection": "Voce"
     },
     "sidebar": {
@@ -914,7 +924,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Date de utilizare și fiabilitate. Niciodată mesajele sau fișierele tale.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -981,12 +991,18 @@
       "description": "Folosește amintirile salvate în răspunsuri. Dezactivarea nu le șterge.",
       "title": "Memorie"
     },
+    "askNotifications": {
+      "title": "Anunță-mă când Stella are nevoie de mine"
+    },
     "reasoningEffort": {
       "high": "Ridicat",
       "low": "Scăzut",
       "max": "Maxim",
       "medium": "Mediu",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "Abonamente AI"
     },
     "voiceAgent": {
       "description": "Afișează comenzile de voce și apel. Dictarea funcționează oricum.",
@@ -997,6 +1013,10 @@
     },
     "secureValues": {
       "added": "Adăugat pe {added}"
+    },
+    "emotes": {
+      "description": "Stella folosește emotes animate în loc de emoji, în mesaje și reacții. Emotes de la 7TV și BetterTTV.",
+      "title": "Emotes"
     }
   },
   "shell": {
@@ -1108,6 +1128,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Urmăriri ale agenților",
     "waiting": "Așteaptă computerul tău",
     "edit": {
       "title": "Editează"
@@ -1242,6 +1263,9 @@
         "showLess": "Arată mai puțin"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Copiază linkul"
   },
   "email": {
     "title": "E-mail",
@@ -1448,7 +1472,9 @@
       "shortMismatchNew": "Codul nu se potrivește. Verifică-l și încearcă din nou cu un cod nou de pe computer.",
       "shortMismatch": "Codul nu se potrivește. Verifică-l și încearcă din nou.",
       "linkNotRunning": "Legătura dintre dispozitive nu rulează.",
-      "pairingUnfinished": "Asocierea nu s-a finalizat."
+      "pairingUnfinished": "Asocierea nu s-a finalizat.",
+      "saveFailed": "Nu s-a putut salva pe acest dispozitiv. Încearcă din nou.",
+      "readFailed": "Asocierile acestui dispozitiv nu au putut fi citite. Încearcă din nou."
     }
   }
 }

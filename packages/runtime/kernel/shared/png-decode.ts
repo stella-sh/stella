@@ -15,15 +15,6 @@ const CHANNELS: Readonly<Record<number, number>> = {
   6: 4, // RGBA
 };
 
-const paeth = (left: number, up: number, upLeft: number): number => {
-  const estimate = left + up - upLeft;
-  const toLeft = Math.abs(estimate - left);
-  const toUp = Math.abs(estimate - up);
-  const toUpLeft = Math.abs(estimate - upLeft);
-  if (toLeft <= toUp && toLeft <= toUpLeft) return left;
-  return toUp <= toUpLeft ? up : upLeft;
-};
-
 export const decodePng = (bytes: Uint8Array): DecodedPng | null => {
   if (bytes.length < 8) return null;
   for (let index = 0; index < 8; index += 1) {
@@ -66,7 +57,7 @@ export const decodePng = (bytes: Uint8Array): DecodedPng | null => {
   }
   let raw: Uint8Array;
   try {
-    raw = inflateSync(Buffer.concat(idat));
+    raw = inflateSync(idat.length === 1 ? idat[0]! : Buffer.concat(idat));
   } catch {
     return null;
   }
@@ -78,50 +69,101 @@ export const decodePng = (bytes: Uint8Array): DecodedPng | null => {
     const source = y * (stride + 1) + 1;
     const row = y * stride;
     const previous = row - stride;
-    for (let x = 0; x < stride; x += 1) {
-      const value = raw[source + x]!;
-      const left = x >= channels ? pixels[row + x - channels]! : 0;
-      const up = y > 0 ? pixels[previous + x]! : 0;
-      const upLeft = y > 0 && x >= channels ? pixels[previous + x - channels]! : 0;
-      let decoded: number;
-      switch (filter) {
-        case 0:
-          decoded = value;
-          break;
-        case 1:
-          decoded = value + left;
-          break;
-        case 2:
-          decoded = value + up;
-          break;
-        case 3:
-          decoded = value + ((left + up) >> 1);
-          break;
-        case 4:
-          decoded = value + paeth(left, up, upLeft);
-          break;
-        default:
-          return null;
-      }
-      pixels[row + x] = decoded & 0xff;
+    switch (filter) {
+      case 0:
+        pixels.set(raw.subarray(source, source + stride), row);
+        break;
+      case 1:
+        for (let x = 0; x < channels; x += 1) {
+          pixels[row + x] = raw[source + x]!;
+        }
+        for (let x = channels; x < stride; x += 1) {
+          pixels[row + x] = (raw[source + x]! + pixels[row + x - channels]!) & 0xff;
+        }
+        break;
+      case 2:
+        if (y === 0) {
+          pixels.set(raw.subarray(source, source + stride), row);
+        } else {
+          for (let x = 0; x < stride; x += 1) {
+            pixels[row + x] = (raw[source + x]! + pixels[previous + x]!) & 0xff;
+          }
+        }
+        break;
+      case 3:
+        if (y === 0) {
+          for (let x = 0; x < channels; x += 1) {
+            pixels[row + x] = raw[source + x]!;
+          }
+          for (let x = channels; x < stride; x += 1) {
+            pixels[row + x] = (raw[source + x]! + (pixels[row + x - channels]! >> 1)) & 0xff;
+          }
+        } else {
+          for (let x = 0; x < channels; x += 1) {
+            pixels[row + x] = (raw[source + x]! + (pixels[previous + x]! >> 1)) & 0xff;
+          }
+          for (let x = channels; x < stride; x += 1) {
+            pixels[row + x] =
+              (raw[source + x]! + ((pixels[row + x - channels]! + pixels[previous + x]!) >> 1)) & 0xff;
+          }
+        }
+        break;
+      case 4:
+        if (y === 0) {
+          for (let x = 0; x < channels; x += 1) {
+            pixels[row + x] = raw[source + x]!;
+          }
+          for (let x = channels; x < stride; x += 1) {
+            pixels[row + x] = (raw[source + x]! + pixels[row + x - channels]!) & 0xff;
+          }
+        } else {
+          for (let x = 0; x < channels; x += 1) {
+            pixels[row + x] = (raw[source + x]! + pixels[previous + x]!) & 0xff;
+          }
+          for (let x = channels; x < stride; x += 1) {
+            const left = pixels[row + x - channels]!;
+            const up = pixels[previous + x]!;
+            const upLeft = pixels[previous + x - channels]!;
+            const pa = up - upLeft;
+            const pb = left - upLeft;
+            const pc = pa + pb;
+            const toLeft = pa < 0 ? -pa : pa;
+            const toUp = pb < 0 ? -pb : pb;
+            const toUpLeft = pc < 0 ? -pc : pc;
+            const predicted = toLeft <= toUp && toLeft <= toUpLeft ? left : toUp <= toUpLeft ? up : upLeft;
+            pixels[row + x] = (raw[source + x]! + predicted) & 0xff;
+          }
+        }
+        break;
+      default:
+        return null;
     }
   }
   if (channels === 4) return { width, height, rgba: pixels };
-  const rgba = new Uint8Array(width * height * 4);
-  for (let index = 0; index < width * height; index += 1) {
-    const source = index * channels;
-    const target = index * 4;
-    if (channels === 3) {
-      rgba[target] = pixels[source]!;
-      rgba[target + 1] = pixels[source + 1]!;
-      rgba[target + 2] = pixels[source + 2]!;
-      rgba[target + 3] = 255;
-    } else {
-      const grey = pixels[source]!;
-      rgba[target] = grey;
-      rgba[target + 1] = grey;
-      rgba[target + 2] = grey;
-      rgba[target + 3] = channels === 2 ? pixels[source + 1]! : 255;
+  const totalPixels = width * height;
+  const rgba = new Uint8Array(totalPixels * 4);
+  if (channels === 3) {
+    for (let src = 0, dst = 0; dst < totalPixels * 4; src += 3, dst += 4) {
+      rgba[dst] = pixels[src]!;
+      rgba[dst + 1] = pixels[src + 1]!;
+      rgba[dst + 2] = pixels[src + 2]!;
+      rgba[dst + 3] = 255;
+    }
+  } else if (channels === 2) {
+    for (let src = 0, dst = 0; dst < totalPixels * 4; src += 2, dst += 4) {
+      const grey = pixels[src]!;
+      rgba[dst] = grey;
+      rgba[dst + 1] = grey;
+      rgba[dst + 2] = grey;
+      rgba[dst + 3] = pixels[src + 1]!;
+    }
+  } else {
+    for (let src = 0, dst = 0; src < totalPixels; src += 1, dst += 4) {
+      const grey = pixels[src]!;
+      rgba[dst] = grey;
+      rgba[dst + 1] = grey;
+      rgba[dst + 2] = grey;
+      rgba[dst + 3] = 255;
     }
   }
   return { width, height, rgba };

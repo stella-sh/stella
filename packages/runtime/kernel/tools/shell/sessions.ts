@@ -13,7 +13,7 @@ import {
   HeadTailOutputBuffer,
   RAW_SHELL_OUTPUT_MAX_BYTES,
 } from "../head-tail-output-buffer.js";
-import { forkAbortTimer, runToolEffect } from "../effect-runtime.js";
+import { runToolEffect } from "../effect-runtime.js";
 import { acquireAbortLatch } from "../../agent-core/abort-bridge.js";
 import { watchChildStdio } from "../../shared/child-stdio.js";
 import { sanitizeToolVisibleText } from "../safety.js";
@@ -87,7 +87,6 @@ export type ShellExitSnapshot = {
 };
 
 export type ManagedShellRecord = ShellRecord & {
-  unreadOutput: string;
   outputBuffer: HeadTailOutputBuffer;
   unreadOutputBuffer: HeadTailOutputBuffer;
   outputVersion: number;
@@ -108,6 +107,8 @@ export type ManagedShellRecord = ShellRecord & {
   interactionTail: Promise<void>;
   acceptedWriteIds: Map<string, { fingerprint: string; acceptedAt: number }>;
   untold?: boolean;
+  /** Claimed for a wake or result that hasn't been acknowledged yet: a restart still reports it. */
+  claimed?: boolean;
   stoppedWithTask?: boolean;
 };
 
@@ -122,8 +123,8 @@ type PrunedShellSession = {
 };
 
 export const MAX_RETAINED_COMPLETED_SHELLS = 64;
-export const SHELL_MAX_LIFETIME_MS = 2 * 60 * 60_000;
-const SHELL_LIFETIME_REACHED = `\n[Stopped: it ran for ${SHELL_MAX_LIFETIME_MS / 3_600_000} hours, the longest a command may run. To keep something running longer, start it detached (\`nohup … &\`) and stop it yourself when you're done.]\n`;
+/** How long a finished command whose task hasn't heard about it yet is kept for that task. */
+export const UNTOLD_EXIT_KEPT_MS = 2 * 60 * 60_000;
 const MAX_PRUNED_SESSION_RECEIPTS = 16;
 export const COMPLETED_SHELL_TTL_MS = 30 * 60_000;
 export const PRUNED_SHELL_RECEIPT_TTL_MS = 10 * 60_000;
@@ -157,19 +158,34 @@ export const pruneCompletedShellSessions = (
   state: ShellState,
   now = Date.now(),
 ): void => {
-  for (const [id, receipt] of state.prunedSessions) {
-    if (now - receipt.prunedAt >= PRUNED_SHELL_RECEIPT_TTL_MS) {
-      state.prunedSessions.delete(id);
+  if (state.prunedSessions.size > 0) {
+    for (const [id, receipt] of state.prunedSessions) {
+      if (now - receipt.prunedAt >= PRUNED_SHELL_RECEIPT_TTL_MS) {
+        state.prunedSessions.delete(id);
+      }
     }
   }
 
-  const completed = [...state.shells.values()]
-    .filter((record) => !record.running)
-    .sort(
-      (left, right) =>
-        (left.completedAt ?? left.startedAt) -
-        (right.completedAt ?? right.startedAt),
-    );
+  let completedCount = 0;
+  let hasExpired = false;
+  for (const record of state.shells.values()) {
+    if (record.running) continue;
+    completedCount += 1;
+    if (now - (record.completedAt ?? record.startedAt) >= COMPLETED_SHELL_TTL_MS) {
+      hasExpired = true;
+    }
+  }
+  if (!hasExpired && completedCount <= MAX_RETAINED_COMPLETED_SHELLS) return;
+
+  const completed: ManagedShellRecord[] = [];
+  for (const record of state.shells.values()) {
+    if (!record.running) completed.push(record);
+  }
+  completed.sort(
+    (left, right) =>
+      (left.completedAt ?? left.startedAt) -
+      (right.completedAt ?? right.startedAt),
+  );
   let retainedCompleted = completed.length;
 
   for (const record of completed) {
@@ -177,7 +193,7 @@ export const pruneCompletedShellSessions = (
     const expired = now - completedAt >= COMPLETED_SHELL_TTL_MS;
     if (!expired && retainedCompleted <= MAX_RETAINED_COMPLETED_SHELLS) break;
     if (record.pendingInteractions > 0) continue;
-    if (record.untold && now - completedAt < SHELL_MAX_LIFETIME_MS) continue;
+    if ((record.untold || record.claimed) && now - completedAt < UNTOLD_EXIT_KEPT_MS) continue;
 
     retainPrunedSessionReceipt(state, record, now);
     state.shells.delete(record.id);
@@ -232,6 +248,7 @@ export type ShellOutputDelta = {
   text: string;
   cursorStart: number;
   cursorEnd: number;
+  sanitized?: boolean;
 };
 
 export type DrainedOutput = {
@@ -251,7 +268,6 @@ export const drainUnreadOutput = (
   const cursorStart = record.unreadCursorStart;
   const cursorEnd = record.outputCursorBytes;
   record.unreadCursorStart = cursorEnd;
-  record.unreadOutput = "";
   return {
     text: unread.text,
     originalLength: unread.totalBytes,
@@ -263,28 +279,24 @@ export const drainUnreadOutput = (
   };
 };
 
-const refreshShellOutputText = (record: ManagedShellRecord): void => {
-  record.output = record.outputBuffer.snapshot().text;
-  record.unreadOutput = record.unreadOutputBuffer.snapshot().text;
-};
-
 const appendShellOutput = (
   record: ManagedShellRecord,
   text: string,
-): { text: string; cursorStart: number; cursorEnd: number } | undefined => {
+  sanitized?: boolean,
+): ShellOutputDelta | undefined => {
   if (!text) return undefined;
   const cursorStart = record.outputCursorBytes;
-  const byteLength = Buffer.byteLength(text, "utf8");
-  const cursorEnd = cursorStart + byteLength;
-  record.outputBuffer.pushText(text);
-  record.unreadOutputBuffer.pushText(text);
+  const chunk = Buffer.from(text, "utf8");
+  const cursorEnd = cursorStart + chunk.length;
+  record.outputBuffer.push(chunk);
+  record.unreadOutputBuffer.push(chunk);
   record.outputCursorBytes = cursorEnd;
-  refreshShellOutputText(record);
-  return { text, cursorStart, cursorEnd };
+  return sanitized ? { text, cursorStart, cursorEnd, sanitized: true } : { text, cursorStart, cursorEnd };
 };
 
 export const notifyShellActivity = (record: ManagedShellRecord) => {
   record.outputVersion += 1;
+  if (record.waiters.size === 0) return;
   const waiters = [...record.waiters];
   record.waiters.clear();
   for (const waiter of waiters) {
@@ -293,6 +305,7 @@ export const notifyShellActivity = (record: ManagedShellRecord) => {
 };
 
 const notifyShellExit = (record: ManagedShellRecord) => {
+  if (record.exitWatchers.size === 0) return;
   const watchers = [...record.exitWatchers];
   record.exitWatchers.clear();
   for (const watcher of watchers) {
@@ -367,6 +380,13 @@ export const listUntoldTaskShells = (
       ...(shell.stoppedWithTask ? { stoppedWithTask: true } : {}),
     }));
 
+/** Background commands that ended without their task being told yet, read without telling: a restart reports them. */
+export const listUntoldTaskExits = (state: ShellState): ShellExitSnapshot[] =>
+  [...state.shells.values()]
+    .filter((shell) => (shell.untold || shell.claimed) && !shell.running && shell.pendingInteractions === 0 && shell.owner?.agentId)
+    .map((shell) => readShellExitSnapshot(state, shell.id))
+    .filter((exit): exit is ShellExitSnapshot => exit !== null);
+
 export const claimShellExit = (
   state: ShellState,
   sessionId: string,
@@ -374,7 +394,10 @@ export const claimShellExit = (
   const record = state.shells.get(sessionId);
   if (!record?.untold || record.pendingInteractions > 0) return null;
   const snapshot = readShellExitSnapshot(state, sessionId);
-  if (snapshot) record.untold = false;
+  if (snapshot) {
+    record.untold = false;
+    record.claimed = true;
+  }
   return snapshot;
 };
 
@@ -383,7 +406,49 @@ export const releaseShellExit = (
   sessionId: string,
 ): void => {
   const record = state.shells.get(sessionId);
-  if (record) record.untold = true;
+  if (!record) return;
+  record.untold = true;
+  record.claimed = false;
+};
+
+/** The claimed exit reached its task: nothing is left to report. */
+export const ackShellExit = (state: ShellState, sessionId: string): void => {
+  const record = state.shells.get(sessionId);
+  if (record) record.claimed = false;
+};
+
+export type RunningShellSnapshot = {
+  sessionId: string;
+  command: string;
+  cwd: string;
+  startedAt: number;
+  pid?: number;
+  /** Bytes the command has printed so far. */
+  printed: number;
+  tail: string;
+};
+
+const SHELL_TAIL_LINES = 15;
+const SHELL_TAIL_CHARS = 1_500;
+
+export const readRunningShell = (
+  state: ShellState,
+  sessionId: string,
+): RunningShellSnapshot | null => {
+  const record = state.shells.get(sessionId);
+  if (!record?.running) return null;
+  const pid = record.child?.pid ?? record.pty?.process.pid;
+  const lines = sanitizeToolVisibleText(record.outputBuffer.snapshot().text).trimEnd().split("\n");
+  const tail = lines.slice(-SHELL_TAIL_LINES).join("\n");
+  return {
+    sessionId: record.id,
+    command: record.command,
+    cwd: record.cwd,
+    startedAt: record.startedAt,
+    ...(pid ? { pid } : {}),
+    printed: record.outputCursorBytes,
+    tail: tail.length > SHELL_TAIL_CHARS ? tail.slice(-SHELL_TAIL_CHARS) : tail,
+  };
 };
 
 export type RunningTaskShell = {
@@ -469,6 +534,9 @@ export const waitForShellActivityEffect = (
 ): Effect.Effect<void, unknown> =>
   Effect.scoped(
     Effect.gen(function* () {
+      if (signal?.aborted) {
+        yield* Effect.fail(signal.reason ?? new Error("Aborted"));
+      }
       if (!record.running || record.outputVersion !== observedVersion) {
         return;
       }
@@ -483,9 +551,50 @@ export const waitForShellActivityEffect = (
       if (!record.running || record.outputVersion !== observedVersion) {
         Deferred.doneUnsafe(activity, Effect.void);
       }
+      const waitActivity = Effect.raceFirst(
+        Deferred.await(activity),
+        Effect.sleep(timeoutMs),
+      );
+      if (!signal) {
+        yield* waitActivity;
+        return;
+      }
       const abortLatch = yield* acquireAbortLatch(signal);
       yield* Effect.raceFirst(
-        Effect.raceFirst(Deferred.await(activity), Effect.sleep(timeoutMs)),
+        waitActivity,
+        Deferred.await(abortLatch).pipe(
+          Effect.flatMap((reason) =>
+            Effect.fail(reason ?? new Error("Aborted")),
+          ),
+        ),
+      );
+    }),
+  );
+
+const waitForShellExitUntilEffect = (
+  record: ManagedShellRecord,
+  deadlineAt: number,
+  signal?: AbortSignal,
+): Effect.Effect<void, unknown> =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      if (signal?.aborted) {
+        yield* Effect.fail(signal.reason ?? new Error("Aborted"));
+      }
+      if (!record.running) return;
+      const remaining = deadlineAt - performance.now();
+      if (remaining <= 0) return;
+      const exitWait = Deferred.await(record.exitLatch);
+      const boundedWait = Number.isFinite(remaining)
+        ? Effect.raceFirst(exitWait, Effect.sleep(remaining))
+        : exitWait;
+      if (!signal) {
+        yield* boundedWait;
+        return;
+      }
+      const abortLatch = yield* acquireAbortLatch(signal);
+      yield* Effect.raceFirst(
+        boundedWait,
         Deferred.await(abortLatch).pipe(
           Effect.flatMap((reason) =>
             Effect.fail(reason ?? new Error("Aborted")),
@@ -500,17 +609,7 @@ export const waitForShellUntilDeadlineEffect = (
   deadlineAt: number,
   signal?: AbortSignal,
 ): Effect.Effect<void, unknown> =>
-  Effect.gen(function* () {
-    while (record.running && performance.now() < deadlineAt) {
-      const observedVersion = record.outputVersion;
-      yield* waitForShellActivityEffect(
-        record,
-        observedVersion,
-        Math.max(0, deadlineAt - performance.now()),
-        signal,
-      );
-    }
-  });
+  waitForShellExitUntilEffect(record, deadlineAt, signal);
 
 export type ShellInteractionLease = {
   sequence: number;
@@ -543,21 +642,29 @@ export const acquireShellInteraction = async (
   record: ManagedShellRecord,
   signal?: AbortSignal,
 ): Promise<ShellInteractionLease> => {
+  const uncontended = record.pendingInteractions === 0;
+  if (uncontended && signal?.aborted) {
+    throw signal.reason ?? new Error("Aborted");
+  }
   const previous = record.interactionTail;
   let releaseGate = () => {};
   const gate = new Promise<void>((resolve) => {
     releaseGate = resolve;
   });
   record.pendingInteractions += 1;
-  record.interactionTail = previous.catch(() => undefined).then(() => gate);
+  record.interactionTail = uncontended
+    ? gate
+    : previous.catch(() => undefined).then(() => gate);
 
-  try {
-    await runToolEffect(waitForInteractionTurnEffect(previous, signal));
-  } catch (error) {
-    record.pendingInteractions -= 1;
-    releaseGate();
-    pruneCompletedShellSessions(state);
-    throw error;
+  if (!uncontended) {
+    try {
+      await runToolEffect(waitForInteractionTurnEffect(previous, signal));
+    } catch (error) {
+      record.pendingInteractions -= 1;
+      releaseGate();
+      pruneCompletedShellSessions(state);
+      throw error;
+    }
   }
 
   const sequence = record.interactionSequence + 1;
@@ -584,18 +691,13 @@ export const settleCompletedShellEffect = (
   signal?: AbortSignal,
   hardDeadlineAt = Number.POSITIVE_INFINITY,
 ): Effect.Effect<void, unknown> =>
-  Effect.gen(function* () {
-    const deadline = Math.min(performance.now() + 250, hardDeadlineAt);
-    while (record.running && performance.now() < deadline) {
-      const observedVersion = record.outputVersion;
-      yield* waitForShellActivityEffect(
-        record,
-        observedVersion,
-        Math.min(25, Math.max(1, deadline - performance.now())),
-        signal,
-      );
-    }
-  });
+  Effect.suspend(() =>
+    waitForShellExitUntilEffect(
+      record,
+      Math.min(performance.now() + 250, hardDeadlineAt),
+      signal,
+    ),
+  );
 
 export const startShell = (
   state: ShellState,
@@ -625,7 +727,6 @@ export const startShell = (
       exitCode,
       startedAt: Date.now(),
       completedAt: Date.now(),
-      unreadOutput: safeLaunchError,
       unreadOutputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
       outputVersion: 1,
       waiters: new Set(),
@@ -657,13 +758,16 @@ export const startShell = (
     id,
     command,
     cwd,
-    output: "",
+    // Only an explicit status read or background-exit snapshot needs the full text.
+    // Normal progress and the final interaction use the delta or the unread buffer.
+    get output() {
+      return this.outputBuffer.snapshot().text;
+    },
     outputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
     running: true,
     exitCode: null,
     startedAt: Date.now(),
     completedAt: null,
-    unreadOutput: "",
     unreadOutputBuffer: new HeadTailOutputBuffer(RAW_SHELL_OUTPUT_MAX_BYTES),
     outputVersion: 0,
     waiters: new Set(),
@@ -682,20 +786,19 @@ export const startShell = (
   };
 
   const append = (chunk: string, sanitizeImmediately: boolean) => {
+    if (!chunk) return;
     const delta = appendShellOutput(
       record,
       sanitizeImmediately ? sanitizeToolVisibleText(chunk) : chunk,
+      sanitizeImmediately,
     );
     if (!delta) return;
     notifyShellActivity(record);
     onActivity?.(record, delta);
   };
 
-  let cancelLifetime = () => {};
-
   const finish = (exitCode: number | null) => {
     if (!record.running) return;
-    cancelLifetime();
     record.running = false;
     record.exitCode = exitCode;
     record.completedAt = Date.now();
@@ -846,13 +949,6 @@ export const startShell = (
     child.on("close", (code) => finish(code ?? null));
   }
 
-  if (record.running) {
-    cancelLifetime = forkAbortTimer(SHELL_MAX_LIFETIME_MS, () => {
-      if (!record.running) return;
-      append(SHELL_LIFETIME_REACHED, true);
-      void record.kill();
-    });
-  }
   state.shells.set(id, record);
   return record;
 };

@@ -40,6 +40,7 @@ export function InlineWorkingIndicator({
   active,
   exitImmediately,
   handoff,
+  turnAfterReply,
   runningTool,
   runningToolId,
   status,
@@ -75,12 +76,16 @@ export function InlineWorkingIndicator({
   const heldToolIdRef = useRef<string | undefined>(undefined);
   const runningToolIdRef = useRef(runningToolId);
   runningToolIdRef.current = runningToolId;
+  const turnAfterReplyRef = useRef(turnAfterReply);
+  turnAfterReplyRef.current = turnAfterReply;
 
   useEffect(() => {
     if (!handoffController) return;
     return handoffController.attachIndicator({
       shown: () => renderShellRef.current,
       vacate: () => {
+        // The reply ended a turn before the one running now: the indicator stays, for this turn.
+        if (turnAfterReplyRef.current) return;
         if (exitTimerRef.current !== null) {
           clearTimeout(exitTimerRef.current);
           exitTimerRef.current = null;
@@ -105,8 +110,8 @@ export function InlineWorkingIndicator({
   }, [handoffController]);
   useEffect(() => {
     if (!replyHeld) return;
-    if (!active || (runningToolId && runningToolId !== heldToolIdRef.current)) setReplyHeld(false);
-  }, [active, replyHeld, runningToolId]);
+    if (!active || turnAfterReply || (runningToolId && runningToolId !== heldToolIdRef.current)) setReplyHeld(false);
+  }, [active, replyHeld, runningToolId, turnAfterReply]);
   const activatedAtRef = useRef<number | null>(null);
   const wasActiveRef = useRef(false);
   const showingThinking = active && !runningTool;

@@ -19,6 +19,9 @@ import {
 } from "./attachments.js";
 import { viewSendSource } from "@stella/contracts/backend/views";
 
+let chatPromptContextModule: Promise<typeof import("../../kernel/chat-prompt-context.js")> | undefined;
+const loadChatPromptContext = () => (chatPromptContextModule ??= import("../../kernel/chat-prompt-context.js"));
+
 export const prepareChatInput = async (
   payload: RuntimeChatPayload,
   options: {
@@ -26,21 +29,25 @@ export const prepareChatInput = async (
     resolveImageTarget: () => Promise<ImageCapTarget | undefined>;
   },
 ) => {
+  const hasAttachments = Array.isArray(payload.attachments) && payload.attachments.length > 0;
   let composerImageTarget: ImageCapTarget | undefined;
-  try {
-    composerImageTarget = await options.resolveImageTarget();
-  } catch {
-    composerImageTarget = undefined;
+  if (hasAttachments) {
+    try {
+      composerImageTarget = await options.resolveImageTarget();
+    } catch {
+      composerImageTarget = undefined;
+    }
   }
-  const materializedImageAttachments = await materializeImageAttachments(
-    payload.attachments,
-    composerImageTarget,
-  );
-  const modelFileAttachments = await materializeFileAttachments({
-    attachments: payload.attachments,
-    stellaDataDirPath: options.stellaDataDirPath,
-    conversationId: payload.conversationId,
-  });
+  const materializedImageAttachments = hasAttachments
+    ? await materializeImageAttachments(payload.attachments, composerImageTarget)
+    : [];
+  const modelFileAttachments = hasAttachments
+    ? await materializeFileAttachments({
+        attachments: payload.attachments,
+        stellaDataDirPath: options.stellaDataDirPath,
+        conversationId: payload.conversationId,
+      })
+    : [];
   let modelImageAttachments = materializedImageAttachments.map(
     ({ attachment }) => attachment,
   );
@@ -77,7 +84,7 @@ export const prepareChatInput = async (
     const source = materializedImageAttachments[spilled.attachmentIndex ?? index];
     if (source) spilledImagePaths.set(source.index, spilled);
   }
-  const { buildChatPromptMessages } = await import("../../kernel/chat-prompt-context.js");
+  const { buildChatPromptMessages } = await loadChatPromptContext();
   const {
     visibleUserPrompt,
     windowContextLabel,

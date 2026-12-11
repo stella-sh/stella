@@ -1,0 +1,9 @@
+{
+  // main's JavaScript files, checked against the typed platform and services: a call to a method
+  // the platform doesn't have fails here instead of at runtime. Loose otherwise (no implicit-any,
+  // no strict null checks); scripts/typecheck.ts counts only the .js diagnostics.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "checkJs": true, "strict": false, "noImplicitAny": false },
+  "files": ["host/build-env.d.ts"],
+  "include": ["main/**/*.js"]
+}

@@ -1,7 +1,7 @@
-import { useId, useState, type ReactNode } from "react";
+import { memo, useCallback, useId, useState, type ReactNode } from "react";
 import { fontSize, useTokens } from "../theme";
 import { ComposerAddButton, ComposerSubmitButton, ComposerTextarea, type ComposerTextareaProps } from "./ComposerPrimitives";
-import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, composerShellLook, MIN_COMPOSER_SHELL_HEIGHT } from "./Composer";
+import { COMPOSER_CAPPED_PAD_X, COMPOSER_MAX_W, composerShellLook, MIN_COMPOSER_SHELL_HEIGHT, upperBoundPrintableAsciiLineWidth } from "./Composer";
 
 const LINE = fontSize.md * 1.5;
 const PILL_INPUT_PAD_X = 4;
@@ -32,18 +32,29 @@ export type ComposerShellProps = {
  * desktop-ui's bare `.composer > .composer-shell > form.composer-form`: the pill that springs to a
  * two-row card once the text wraps, with an add button (`leading`) and the animated submit button.
  */
-export function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
   const [focused, setFocused] = useState(false);
   const [pillFieldW, setPillFieldW] = useState(0);
   const [pillTextH, setPillTextH] = useState(0);
-  const expanded = !replace && value.length > 0 && pillFieldW > 0 && pillTextH > LINE + 0.5;
+  const measureW = Math.max(1, pillFieldW - PILL_INPUT_PAD_X * 2);
+  const hasNewline = value.includes("\n");
+  const allowAsciiFastPath = !tokens.look?.fonts;
+  const asciiUpperW = !hasNewline && allowAsciiFastPath && pillFieldW > 0 ? upperBoundPrintableAsciiLineWidth(value, fontSize.md) : null;
+  const plainlyShort = asciiUpperW !== null && asciiUpperW < measureW;
+  const needsMeasure = !replace && value.length > 0 && pillFieldW > 0 && !hasNewline && !plainlyShort;
+  if ((!needsMeasure || value.length === 0) && pillTextH !== 0) setPillTextH(0);
+  const expanded = !replace && value.length > 0 && pillFieldW > 0 && (hasNewline || (!plainlyShort && pillTextH > LINE + 0.5));
   const look = composerShellLook(tokens);
   const submittable = canSubmit ?? (!disabled && value.trim().length > 0);
   const lead = leading ?? <ComposerAddButton disabled />;
   const trail = trailing ?? <ComposerSubmitButton disabled={!submittable} animated onPress={onSubmit} />;
+  const handleFieldSize = useCallback(
+    (r: { w: number }) => setPillFieldW((prev) => (Math.abs(prev - r.w) < 0.5 ? prev : r.w)),
+    [],
+  );
   return (
     <col w="full" shrink={false} align="center" justify="end" gap={8} {...(bare ? {} : { pt: 4, px: COMPOSER_CAPPED_PAD_X, pb: 10 })}>
       <col
@@ -64,9 +75,9 @@ export function ComposerShell({ value, onChange, onSubmit, placeholder, disabled
         {replace ?? (
         <row w="full" align="center" gap={8} minH={expanded ? undefined : 44} py={expanded ? 0 : 6} px={expanded ? 0 : 8}>
           {expanded ? null : <box key="lead">{lead}</box>}
-          <box key="field" grow={1} minW={0} selfAlign={expanded ? "stretch" : "center"} onLayout={expanded ? undefined : (r) => setPillFieldW(r.w)}>
-            {pillFieldW > 0 && value.length > 0 ? (
-              <text absolute={{ left: 0, top: 0 }} w={pillFieldW - PILL_INPUT_PAD_X * 2} size={fontSize.md} lineHeight={LINE} hidden inert onSize={(r) => setPillTextH(r.h)}>
+          <box key="field" grow={1} minW={0} selfAlign={expanded ? "stretch" : "center"} onSize={expanded ? undefined : handleFieldSize}>
+            {needsMeasure ? (
+              <text absolute={{ left: 0, top: 0 }} w={measureW} size={fontSize.md} lineHeight={LINE} hidden inert onSize={(r) => setPillTextH(r.h)}>
                 {value.endsWith("\n") ? `${value} ` : value}
               </text>
             ) : null}
@@ -103,4 +114,4 @@ export function ComposerShell({ value, onChange, onSubmit, placeholder, disabled
       </col>
     </col>
   );
-}
+});

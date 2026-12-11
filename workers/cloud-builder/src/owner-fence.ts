@@ -103,9 +103,15 @@ const refuse = (
 const FENCE_CHANGED = (): OwnerFenceRefusal =>
   refuse(409, "Owner purge fence changed.");
 
+const OWNER_FENCE_PRUNE_INTERVAL_MS = 5 * 60_000;
+const OWNER_FENCE_PRUNE_EVERY_RETIRES = 32;
+
 export class OwnerFence {
   private readonly store: OwnerFenceStore;
   private initialized = false;
+  private cachedRecord: OwnerPurgeFence | null = null;
+  private lastPrunedAt = 0;
+  private retiredSincePrune = 0;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -124,6 +130,7 @@ export class OwnerFence {
 
   async record(now = Date.now()): Promise<OwnerPurgeFence> {
     this.leases(now);
+    if (this.cachedRecord) return this.cachedRecord;
     const stored = await this.ctx.storage.get<OwnerPurgeFence>(OWNER_FENCE_KEY);
     if (stored?.ownerId !== undefined && stored.ownerId !== this.ownerId) {
       throw new Error("Owner fence identity does not match.");
@@ -133,6 +140,7 @@ export class OwnerFence {
       stored.leaseStorageVersion === OWNER_FENCE_RECORD_VERSION &&
       Object.keys(stored.active ?? {}).length === 0
     ) {
+      this.cachedRecord = stored;
       return stored;
     }
     const record: OwnerPurgeFence = {
@@ -142,6 +150,7 @@ export class OwnerFence {
       active: {},
     };
     await this.ctx.storage.put(OWNER_FENCE_KEY, record);
+    this.cachedRecord = record;
     return record;
   }
 
@@ -201,7 +210,15 @@ export class OwnerFence {
     }
     try {
       return this.ctx.storage.transactionSync(() => {
-        store.pruneRetiredLeases(now);
+        if (
+          this.lastPrunedAt === 0 ||
+          this.retiredSincePrune >= OWNER_FENCE_PRUNE_EVERY_RETIRES ||
+          now - this.lastPrunedAt >= OWNER_FENCE_PRUNE_INTERVAL_MS
+        ) {
+          store.pruneRetiredLeases(now);
+          this.lastPrunedAt = now;
+          this.retiredSincePrune = 0;
+        }
         let result = store.registerLeaseExact(
           {
             leaseId: input.leaseId,
@@ -259,6 +276,7 @@ export class OwnerFence {
     const retired = store.retireLeaseExact(active, now);
     if (retired.status !== "retired" && retired.status !== "already_retired")
       throw new Error("Exact owner lease retirement failed.");
+    if (retired.status === "retired") this.retiredSincePrune += 1;
     return { ok: true };
   }
 
@@ -327,19 +345,21 @@ export class OwnerFence {
       return refuse(409, "Owner purge generation cannot be joined.");
     const upgrade = !start && mode === "permanent";
     if (start || upgrade) await beforeAuthorityChange?.();
+    const next: OwnerPurgeFence = { ...current };
     if (start) {
-      current.generation = crypto.randomUUID();
-      current.beginRequestId = requestId;
-      current.state = "blocked";
-      current.mode = mode;
+      next.generation = crypto.randomUUID();
+      next.beginRequestId = requestId;
+      next.state = "blocked";
+      next.mode = mode;
     } else if (upgrade) {
-      current.mode = "permanent";
+      next.mode = "permanent";
     }
-    await this.ctx.storage.put(OWNER_FENCE_KEY, current);
+    await this.ctx.storage.put(OWNER_FENCE_KEY, next);
+    this.cachedRecord = next;
     return {
       ok: true,
-      generation: current.generation,
-      mode: current.mode ?? mode,
+      generation: next.generation,
+      mode: next.mode ?? mode,
       active: this.leases(now).activeLeases(now),
     };
   }
@@ -366,12 +386,16 @@ export class OwnerFence {
     ) {
       return refuse(409, "Owner purge fence cannot be released.");
     }
-    current.lastReleasedGeneration = current.generation;
-    current.generation = crypto.randomUUID();
-    current.state = "open";
-    delete current.beginRequestId;
-    delete current.mode;
-    await this.ctx.storage.put(OWNER_FENCE_KEY, current);
-    return { ok: true, generation: current.generation };
+    const next: OwnerPurgeFence = {
+      ...current,
+      lastReleasedGeneration: current.generation,
+      generation: crypto.randomUUID(),
+      state: "open",
+    };
+    delete next.beginRequestId;
+    delete next.mode;
+    await this.ctx.storage.put(OWNER_FENCE_KEY, next);
+    this.cachedRecord = next;
+    return { ok: true, generation: next.generation };
   }
 }

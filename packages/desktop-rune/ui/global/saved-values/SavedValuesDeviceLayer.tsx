@@ -1,15 +1,17 @@
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle, T } from "../../kit/compat";
+import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle } from "../../kit";
 import { useRemoteExecutionConsent } from "../execution/remote-execution-consent.styles";
 import { useSavedValuesDevice } from "./saved-values-device.styles";
 import { useEffect, useState } from "react";
 import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { formatJoinCode } from "@stella/contracts/saved-values-trust";
+import { listExecutionDevices } from "@/features/cloud/placement-client";
 import { useExecutionDeviceList } from "@/features/cloud/use-execution-device-list";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { getAuthToken } from "@/global/auth/services/auth-token";
 import { useOnboardingState } from "@/global/onboarding/use-onboarding-state";
 import { backendUrl } from "@/platform/backend/backend-client";
-import { getDeviceIdOrNull } from "@/platform/electron/device";
-import { getElectronApi } from "@/platform/electron/electron";
+import { getDeviceIdOrNull } from "@/platform/desktop/device";
+import { getDesktopApi } from "@/platform/desktop/api";
 import { useT } from "@/shared/i18n";
 import { useSavedValuesSync } from "@/features/saved-values/use-saved-values-sync";
 
@@ -43,18 +45,13 @@ export const SavedValuesDeviceLayer = () => {
   const onboarding = useOnboardingState();
   const { status, act } = useSavedValuesSync();
   const [deviceId, setDeviceId] = useState<string | null>(null);
-  const [devices, setDevices] = useState<DeviceDestination[] | null>(null);
+  const [devicesState, setDevicesState] = useState<{
+    joinId: string;
+    devices: DeviceDestination[];
+  } | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    void getDeviceIdOrNull().then(setDeviceId, () => setDeviceId(null));
-  }, []);
-  useExecutionDeviceList({
-    httpOrigin: hasConnectedAccount && backendUrl ? backendUrl : null,
-    onDevices: (next) => setDevices(next),
-  });
 
   const request = status?.standing === "member" ? status.requests.find((entry) => !dismissed.has(entry.joinId)) : undefined;
   // This device asking to join. It asks only when something here first needs
@@ -74,6 +71,36 @@ export const SavedValuesDeviceLayer = () => {
   const showRequest = ready && Boolean(request);
   const showAsking = hasConnectedAccount && asking;
   const free = useScreenFree(showRequest || showAsking);
+
+  const activeJoinId = showRequest && request ? request.joinId : null;
+
+  useEffect(() => {
+    if (!activeJoinId || !hasConnectedAccount) {
+      setDevicesState(null);
+      return;
+    }
+    setDevicesState((current) => (current?.joinId === activeJoinId ? current : null));
+    let cancelled = false;
+    void getDeviceIdOrNull().then(
+      (id) => {
+        if (!cancelled) setDeviceId(id);
+      },
+      () => {
+        if (!cancelled) setDeviceId(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [activeJoinId, hasConnectedAccount]);
+
+  useExecutionDeviceList({
+    httpOrigin: hasConnectedAccount && activeJoinId && backendUrl ? backendUrl : null,
+    onDevices: (next) => {
+      if (!activeJoinId) return;
+      setDevicesState({ joinId: activeJoinId, devices: next });
+    },
+  });
 
   const dismiss = (key: string) => {
     setDismissed((current) => new Set([...current, key]));
@@ -97,56 +124,62 @@ export const SavedValuesDeviceLayer = () => {
   if (showRequest && request) {
     const allow = async () => {
       const result = await act({ action: "allow", joinId: request.joinId });
-      const self = devices?.find((device) => device.deviceId === deviceId);
-      if (result.ok && self?.remoteExecution === "unconfigured") {
-        await getElectronApi()?.remoteExecution?.answer?.(true).catch(() => undefined);
+      if (!result.ok) return result;
+      const resolvedDeviceId = deviceId ?? (await getDeviceIdOrNull().catch(() => null));
+      let currentDevices =
+        devicesState?.joinId === request.joinId ? devicesState.devices : null;
+      if (!currentDevices && hasConnectedAccount && backendUrl) {
+        currentDevices = await listExecutionDevices({
+          httpOrigin: backendUrl,
+          getToken: (tokenOptions) => getAuthToken(tokenOptions ?? {}),
+        })
+          .then((response) => response.devices)
+          .catch(() => null);
+      }
+      const self = resolvedDeviceId
+        ? currentDevices?.find((device) => device.deviceId === resolvedDeviceId)
+        : undefined;
+      if (self?.remoteExecution === "unconfigured") {
+        await getDesktopApi()?.remoteExecution?.answer?.(true).catch(() => undefined);
       }
       return result;
     };
     const decline = () =>
       void run(() => act({ action: "decline", joinId: request.joinId }), () => dismiss(request.joinId));
     return (
-      <Dialog open onOpenChange={(next) => !next && !busy && decline()}>
-        <DialogContent fit {...s.remoteExecutionConsent} data-saved-values-allow="">
+      <Dialog id="saved-values-device-layer" open onOpenChange={(next) => !next && !busy && decline()} size="sm" fit>
           <DialogHeader>
             <DialogTitle>
               {request.code
                 ? t("global.savedValuesDevices.matchTitle", { name: request.name })
                 : t("global.savedValuesDevices.allowTitle", { name: request.name })}
             </DialogTitle>
-            <DialogCloseButton aria-label={t("common.close")} />
+            <DialogCloseButton />
           </DialogHeader>
-          <DialogBody {...s.remoteExecutionConsentBody}>
+          <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
             {request.code ? (
-              <T w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
+              <text w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
                 {formatJoinCode(request.code)}
-              </T>
+              </text>
             ) : request.answered ? (
-              <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+              <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
                 {t("settings.secureValues.waitingFor", { name: request.name })}
-              </DialogDescription>
+              </text>
             ) : (
-              <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+              <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
                 {t("global.savedValuesDevices.allowBody", { name: request.name })}
-              </DialogDescription>
+              </text>
             )}
-            {failed ? <T w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</T> : null}
+            {failed ? <text w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</text> : null}
             <row {...s.remoteExecutionConsentActions}>
-              <Button variant="ghost" disabled={busy} className="pill-btn pill-btn--lg" onClick={decline}>
-                {t("global.savedValuesDevices.notNow")}
-              </Button>
+              <Button size="lg" disabled={busy} onPress={decline}>{t("global.savedValuesDevices.notNow")}</Button>
               {request.code ? (
-                <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(allow, () => dismiss(request.joinId))}>
-                  {t("global.savedValuesDevices.matches")}
-                </Button>
+                <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(allow, () => dismiss(request.joinId))}>{t("global.savedValuesDevices.matches")}</Button>
               ) : request.answered ? null : (
-                <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(() => act({ action: "answer", joinId: request.joinId }))}>
-                  {t("global.savedValuesDevices.allow")}
-                </Button>
+                <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(() => act({ action: "answer", joinId: request.joinId }))}>{t("global.savedValuesDevices.allow")}</Button>
               )}
             </row>
-          </DialogBody>
-        </DialogContent>
+          </col></DialogBody>
       </Dialog>
     );
   }
@@ -156,19 +189,13 @@ export const SavedValuesDeviceLayer = () => {
   const skip = () => void run(() => act({ action: "skip" }));
   const names = waiting.approvers?.join(" / ") || t("global.savedValuesDevices.otherDevice");
   return (
-    <Dialog open onOpenChange={(next) => !next && !busy && skip()}>
-      <DialogContent
-        fit
-        {...s.remoteExecutionConsent}
-        data-saved-values-match={waiting.code ? "" : undefined}
-        data-saved-values-asking=""
-      >
+    <Dialog id="saved-values-device-layer-2" open onOpenChange={(next) => !next && !busy && skip()} size="sm" fit>
         <DialogHeader>
           <DialogTitle>{t("global.savedValuesDevices.unlockTitle")}</DialogTitle>
-          <DialogCloseButton aria-label={t("common.close")} />
+          <DialogCloseButton />
         </DialogHeader>
-        <DialogBody {...s.remoteExecutionConsentBody}>
-          <DialogDescription {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
+        <DialogBody><col w="full" {...s.remoteExecutionConsentBody}>
+          <text w="full" {...s.remoteExecutionConsentText} {...s.remoteExecutionConsentBody_remoteExecutionConsentText}>
             {waiting.code
               ? t("global.savedValuesDevices.matchTitle", {
                   name: waiting.approver || t("global.savedValuesDevices.otherDevice"),
@@ -176,25 +203,20 @@ export const SavedValuesDeviceLayer = () => {
               : waiting.forService
                 ? t("global.savedValuesDevices.unlockBodyFor", { service: waiting.forService, names })
                 : t("global.savedValuesDevices.unlockBody", { names })}
-          </DialogDescription>
+          </text>
           {waiting.code ? (
-            <T w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
+            <text w="full" {...sSavedValuesDevice.savedValuesDeviceCode}>
               {formatJoinCode(waiting.code)}
-            </T>
+            </text>
           ) : null}
-          {failed ? <T w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</T> : null}
+          {failed ? <text w="full" {...s.remoteExecutionConsentError}>{t("global.savedValuesDevices.failed")}</text> : null}
           <row {...s.remoteExecutionConsentActions}>
-            <Button variant="ghost" disabled={busy} className="pill-btn pill-btn--lg" onClick={skip}>
-              {t("global.savedValuesDevices.notNow")}
-            </Button>
+            <Button size="lg" disabled={busy} onPress={skip}>{t("global.savedValuesDevices.notNow")}</Button>
             {waiting.code ? (
-              <Button variant="primary" disabled={busy} className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => void run(() => act({ action: "confirm" }))}>
-                {t("global.savedValuesDevices.matches")}
-              </Button>
+              <Button variant="primary" size="lg" disabled={busy} onPress={() => void run(() => act({ action: "confirm" }))}>{t("global.savedValuesDevices.matches")}</Button>
             ) : null}
           </row>
-        </DialogBody>
-      </DialogContent>
+        </col></DialogBody>
     </Dialog>
   );
 };

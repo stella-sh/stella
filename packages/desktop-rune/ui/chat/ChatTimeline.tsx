@@ -1,8 +1,9 @@
-import { memo, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { LookEmptyChat } from "../looks/LookRuntime";
+import { createContext, memo, useCallback, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatVariantContext, type ChatVariant } from "./chat-text";
 import type { ChatListBinding } from "./use-chat-scroll-management";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
-import type { BoxProps } from "../rune";
+import type { BoxProps, Layout } from "../rune";
 import { buildChatTimelineItems, type ChatTimelineItem } from "@/features/chat/lib/chat-timeline-items";
 import { eventRowEqual } from "@/features/chat/lib/row-equality";
 import { timestampHeaders } from "@/features/chat/lib/message-time-labels";
@@ -22,7 +23,11 @@ import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
 import { viewLiveKey } from "@stella/views/paths";
-import { ChatRowIndexContext, ChatRowVisibilityContext, createRowVisibilityStore } from "./row-visibility";
+import { ChatColumnWidthContext, ChatRowIndexContext, ChatRowLastContext, ChatRowVisibilityContext, createColumnWidthStore, createRowVisibilityStore } from "./row-visibility";
+import { hasPendingContextMenu } from "./context-menu";
+import { minimizedTray } from "../shell/dock/minimized-tray-store";
+import { CHAT_GLIDE } from "./glide";
+import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
 
 type LegendSummedPadding = "padding" | "paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft";
 
@@ -55,26 +60,52 @@ type ChatTimelineProps = {
 
 /** The timeline's scroll box, pinned to the end while the list follows the latest message. Following
  *  flips as the user scrolls, and only this box renders with it: its content is the timeline's last element. */
-function FollowingScrollBox({ flags, ...box }: BoxProps & { id?: string; children?: ReactNode; flags: ChatScrollFlagStore | undefined }) {
+const FollowingScrollBox = memo(function FollowingScrollBox({ flags, hold, ...box }: BoxProps & { id?: string; children?: ReactNode; flags: ChatScrollFlagStore | undefined; hold: boolean }) {
   const follow = useChatScrollFlag(flags, "isFollowingLatest", true);
-  return <col {...box} stickBottom={follow} />;
-}
+  // `hold` lets go of the end in the very commit a catch-up lands, before following can catch it.
+  return <col {...box} stickBottom={follow && !hold} />;
+});
 
 /**
  * desktop-ui lays a new or longer message out whole at once and only the pinned scroll eases after it
  * (use-chat-scroll-management's follow). Rows still ease their height so the pinned viewport glides,
  * but draw whole, unclipped and unfeathered, so a message never reads as growing open.
  */
-const MESSAGE_GROWTH = { edge: "none", clip: false } as const;
+// Rows (and the composer end-clearance row) ease on the spring the composer shell shares.
+const MESSAGE_GROWTH = { ...CHAT_GLIDE, edge: "none", clip: false } as const;
+
+/** The timeline runs under floating glass chrome at both ends, so it shows there instead of fading out. */
+export const UnderGlassContext = createContext(false);
+
+/**
+ * Room the list keeps clear at its end for chrome floating over it (the docked composer stack).
+ * It rides the list as its last row instead of viewport padding, so as the composer grows or
+ * shrinks the row's height glides on the growth spring and the pinned viewport follows it: the
+ * messages ease up with the composer instead of jumping to the new end.
+ */
+export const TimelineEndClearanceContext = createContext(0);
+
+/** The end-clearance row: only it reads the clearance, so a composer resize re-renders nothing else. */
+const EndClearanceRow = memo(function EndClearanceRow() {
+  const clearance = Math.max(0, Math.round(useContext(TimelineEndClearanceContext)));
+  return <box id={END_CLEARANCE_ROW_KEY} w="full" h={clearance} arrivesWhole inert />;
+});
 
 /** The cards under the last message (usage limit, safeguard, waiting messages) ride the list as its
  *  last row: the pinned viewport follows the rows' eased heights only, so anything below them in
  *  layout would pull it straight to the final end. */
 const TAIL_ROW_KEY = "chat-row:chat-timeline:tail";
+const END_CLEARANCE_ROW_KEY = "chat-row:chat-timeline:end-clearance";
 
 export const CHAT_DRAW_DISTANCE_COLD_PX = 300;
 export const CHAT_DRAW_DISTANCE_WARM_PX = 1_200;
 
+/** How much of the message before shows above one that came in unseen, where following stops. */
+const UNSEEN_PEEK = 56;
+/** Rows from the end that a list pinned there surely builds (the engine keeps at least 32). */
+const PINNED_REACH_ROWS = 24;
+/** How long the list rests at its end, with nothing still arriving, before what came in counts as read. */
+const HOLD_RELEASE_MS = 900;
 const ROW_GAP = 20;
 const USER_RUN_GAP = 8;
 const CARD_RUN_GAP = 8;
@@ -116,8 +147,68 @@ const gapAfterItem = (current: ChatTimelineItem, next: ChatTimelineItem): number
 };
 
 type TimelineListItem = ChatTimelineItem & { gapAfter: number; timeHeaderMs?: number };
+type TimelineMessageItem = Extract<TimelineListItem, { type: "message" }>;
 
-const hasMediaLinks = (text: string): boolean => text.trim().length > 0 && extractFileLinkTargets(text).some((target) => replyAttachmentPlacement(target) === "media");
+/** What a chat's list knows of its messages: their ids in order, and those that came in unseen. */
+type UnseenState = { conversationId: string | null | undefined; known: string[]; unseen: Set<string> };
+
+/**
+ * The first message of what came in unseen at the end of the list, or null. What a chat opens with
+ * is where the reader is, and an earlier page loading above isn't arriving: only messages after the
+ * newest one already known count, and only while the list follows its end (one reading higher up
+ * finds them behind the jump button, as ever) or already holds at what came in. A page that replaces
+ * the window (a jump to the latest from deep in the history) is where the reader went, not an
+ * arrival. One sent from here takes the reader down with it, so everything is seen. A row
+ * re-identified (a pending one replaced by its stored copy) leaves as its new id comes: what an
+ * update that drops a row brings is that row again, unseen only if it was.
+ */
+const nextUnseen = (state: UnseenState, messages: readonly TimelineMessageItem[], following: boolean, replacing: boolean): string | null => {
+  const ids = new Set(messages.map((item) => item.id));
+  const known = new Set(state.known);
+  let newestKnown = -1;
+  messages.forEach((item, index) => {
+    if (known.has(item.id)) newestKnown = index;
+  });
+  if (replacing || (newestKnown < 0 && messages.length > 0)) {
+    state.unseen.clear();
+    state.known = messages.map((item) => item.id);
+    return null;
+  }
+  // Rows trimmed off the top of the window (before the oldest it still holds) aren't dropped.
+  const firstKept = state.known.findIndex((id) => ids.has(id));
+  let dropped = false;
+  let droppedUnseen = false;
+  state.known.forEach((id, index) => {
+    if (ids.has(id) || firstKept < 0 || index < firstKept) return;
+    dropped = true;
+    if (state.unseen.has(id)) droppedUnseen = true;
+  });
+  const fresh = messages.slice(newestKnown + 1);
+  const sentHere = messages.some((item) => item.row.kind === "user" && item.row.arrivedAt !== undefined && (state.unseen.has(item.id) || !known.has(item.id)));
+  if (sentHere) state.unseen.clear();
+  else if ((following || state.unseen.size > 0) && (!dropped || droppedUnseen)) for (const item of fresh) state.unseen.add(item.id);
+  for (const id of state.unseen) if (!ids.has(id)) state.unseen.delete(id);
+  state.known = messages.map((item) => item.id);
+  let first: string | null = null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const id = messages[index]!.id;
+    if (!state.unseen.has(id)) break;
+    first = id;
+  }
+  return first;
+};
+
+const mediaLinksCache = new WeakMap<EventRowViewModel, boolean>();
+const hasMediaLinksForRow = (row: EventRowViewModel): boolean => {
+  const cached = mediaLinksCache.get(row);
+  if (cached !== undefined) return cached;
+  const text = row.text;
+  const result = text.includes("](") && text.trim().length > 0 && extractFileLinkTargets(text).some((target) => replyAttachmentPlacement(target) === "media");
+  mediaLinksCache.set(row, result);
+  return result;
+};
+
+const EMPTY_STRING_MAP: ReadonlyMap<string, string> = new Map();
 
 const px = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 
@@ -178,12 +269,15 @@ function WorkingIndicatorRow({ indicator, onVacated }: { indicator: InlineWorkin
 
 type TimelineRowProps = {
   item: TimelineListItem;
-  index: number;
   conversationId: string | null | undefined;
   latestMedia: boolean;
   liveViews: string;
   indicator: InlineWorkingIndicatorMountProps | undefined;
   onVacated: (vacated: boolean) => void;
+  /** Where following the latest stops on this row (`followStop`): it is the first that came in unseen. */
+  followStop: number | undefined;
+  /** Where this row lies in the window, while the list glides to it (`onLayout`). */
+  onPlaced: ((r: Layout) => void) | undefined;
 };
 
 const sameItem = (a: TimelineListItem, b: TimelineListItem) => {
@@ -194,12 +288,32 @@ const sameItem = (a: TimelineListItem, b: TimelineListItem) => {
   return true;
 };
 
-/** One timeline entry. The list rebuilds its items whenever any row changes (every streamed
- *  chunk), so each entry compares its own row and renders only when that row changed. */
+/**
+ * One timeline entry. The list rebuilds its items whenever any row changes (every streamed chunk),
+ * so each entry compares its own row and renders only when that row changed.
+ *
+ * A message the person just sent rides the list at its full height at once, but its row's height
+ * glides open from nothing on the growth spring while the pinned viewport follows, so the bubble,
+ * whole and popping in from the first frame, rises out from behind the composer as the chat scrolls
+ * up to make room for it, as iMessage's does. It paints in the list's own layer like every other row,
+ * so the composer stack (its notice row and glass, `raise={2}` in `ChatColumn`) always draws over it,
+ * wherever the list is scrolled: never lift it above them, or a send from a little above the latest,
+ * whose row lands under the composer while the list glides down to it, draws over the glass.
+ */
 const TimelineRow = memo(
-  function TimelineRow({ item, index, conversationId, latestMedia, liveViews, indicator, onVacated }: TimelineRowProps) {
-    const body = (
-      <col id={`chat-row:${item.id}`} w="full" arrivesWhole={item.type === "message"}>
+  function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced }: TimelineRowProps) {
+    const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
+    return (
+      <col
+        id={`chat-row:${item.id}`}
+        w="full"
+        arrivesWhole={item.type === "message"}
+        followStop={followStop}
+        onLayout={onPlaced}
+        // A sent dictation with nothing to send closes its row on the growth spring as its bubble
+        // fades (`voiceSends`), so the chat settles back before the row goes.
+        h={leaving ? 0 : undefined}
+      >
         {item.type === "ask-record" ? (
           <UserAskRecordCard record={item.record} />
         ) : item.type === "working-indicator" ? (
@@ -219,23 +333,55 @@ const TimelineRow = memo(
         {item.gapAfter > 0 ? <box h={item.gapAfter} /> : null}
       </col>
     );
-    return liveViews ? <ChatRowIndexContext.Provider value={index}>{body}</ChatRowIndexContext.Provider> : body;
   },
   (a, b) =>
     a.conversationId === b.conversationId &&
     a.latestMedia === b.latestMedia &&
     a.liveViews === b.liveViews &&
-    (!a.liveViews || a.index === b.index) &&
     a.indicator === b.indicator &&
     a.onVacated === b.onVacated &&
+    a.followStop === b.followStop &&
+    a.onPlaced === b.onPlaced &&
     sameItem(a.item, b.item),
 );
 
-/** `next` is `prev` with older rows added in front: a history page arrived. */
+/** `next` is `prev` with older rows added in front (pure prepend or sliding-window trim off the end). */
 const isOlderPage = (prev: readonly EventRowViewModel[], next: readonly EventRowViewModel[]) => {
-  const offset = next.length - prev.length;
-  if (offset <= 0 || prev.length === 0) return false;
-  for (let index = 0; index < prev.length; index += 1) if (next[offset + index]!.id !== prev[index]!.id) return false;
+  if (prev.length === 0 || next.length === 0) return false;
+  const firstPrevId = prev[0]!.id;
+  let shift = -1;
+  for (let i = 1; i < next.length; i += 1) {
+    if (next[i]!.id === firstPrevId) {
+      shift = i;
+      break;
+    }
+  }
+  if (shift <= 0) return false;
+  const overlap = Math.min(prev.length, next.length - shift);
+  if (overlap <= 0) return false;
+  for (let index = 0; index < overlap; index += 1) {
+    if (next[shift + index]!.id !== prev[index]!.id) return false;
+  }
+  return true;
+};
+
+/** `next` is `prev` shifted forward by a bulk newer history page (scrolling back down after paging up). */
+const isBulkNewerPage = (prev: readonly EventRowViewModel[], next: readonly EventRowViewModel[]) => {
+  if (prev.length < 16 || next.length < 16) return false;
+  const firstNextId = next[0]!.id;
+  let shift = -1;
+  for (let i = 16; i < prev.length; i += 1) {
+    if (prev[i]!.id === firstNextId) {
+      shift = i;
+      break;
+    }
+  }
+  if (shift < 16) return false;
+  const overlap = Math.min(next.length, prev.length - shift);
+  if (overlap <= 0) return false;
+  for (let index = 0; index < overlap; index += 1) {
+    if (prev[shift + index]!.id !== next[index]!.id) return false;
+  }
   return true;
 };
 
@@ -267,11 +413,17 @@ const firstDrawCount = (rows: readonly EventRowViewModel[]) => {
  */
 function useShownRows(rows: EventRowViewModel[], conversationId: string | null | undefined) {
   const deferred = useDeferredValue(rows, NO_ROWS);
-  const shown = useRef<{ rows: EventRowViewModel[]; conversationId: string | null | undefined; filling: boolean }>({ rows: NO_ROWS, conversationId, filling: false });
+  const shown = useRef<{ rows: EventRowViewModel[]; conversationId: string | null | undefined; filling: boolean; olderPending: boolean }>({
+    rows: NO_ROWS,
+    conversationId,
+    filling: false,
+    olderPending: false,
+  });
   const previous = shown.current;
   const fresh = previous.rows.length === 0 || previous.conversationId !== conversationId;
   let next = rows;
   let filling = false;
+  let olderPending = false;
   if (deferred !== rows) {
     const first = fresh ? firstDrawCount(rows) : rows.length;
     if (first < rows.length) {
@@ -280,13 +432,17 @@ function useShownRows(rows: EventRowViewModel[], conversationId: string | null |
     } else if (!fresh && isOlderPage(previous.rows, rows)) {
       next = previous.rows;
       filling = previous.filling;
+      olderPending = !filling;
+    } else if (!fresh && isBulkNewerPage(previous.rows, rows)) {
+      next = previous.rows;
+      filling = previous.filling;
     }
   }
   useEffect(() => {
-    shown.current = { rows: next, conversationId, filling };
+    shown.current = { rows: next, conversationId, filling, olderPending };
   });
   const pending = next !== rows;
-  return { rows: next, pending, olderPending: pending && !filling };
+  return { rows: next, pending, olderPending };
 }
 
 export const ChatTimeline = memo(function ChatTimeline({
@@ -313,46 +469,85 @@ export const ChatTimeline = memo(function ChatTimeline({
   const [indicatorVacated, setIndicatorVacated] = useState(false);
   const [tailFilled, setTailFilled] = useState(false);
   const tailPulledUp = Boolean(indicator && indicatorVacated && extraTail);
+  const prevListItemsRef = useRef<Map<string, TimelineListItem>>(new Map());
   const listItems = useMemo<TimelineListItem[]>(() => {
-    const items = buildChatTimelineItems({ rows, includeWorkingIndicator: Boolean(indicator), askRecords });
-    const timeHeaders = timestampHeaders(items.flatMap((item) => (item.type === "message" ? [{ id: item.id, timestampMs: item.row.timestampMs }] : [])));
-    return items.map((item, index) => {
+    const items = buildChatTimelineItems({
+      rows,
+      includeWorkingIndicator: Boolean(indicator),
+      askRecords,
+      // The first draw holds only the newest rows, and a page of history may be on its way.
+      olderHidden: Boolean(hasOlderEvents) || pending,
+    });
+    const messageEntries: Array<{ id: string; timestampMs?: number }> = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i]!;
+      if (item.type === "message") messageEntries.push({ id: item.id, timestampMs: item.row.timestampMs });
+    }
+    const timeHeaders = timestampHeaders(messageEntries);
+    const prevById = prevListItemsRef.current;
+    const nextById = new Map<string, TimelineListItem>();
+    const out = items.map((item, index): TimelineListItem => {
       const next = items[index + 1];
       const timeHeaderMs = item.type === "message" ? timeHeaders.get(item.id) : undefined;
-      if (!next) return { ...item, gapAfter: 0, timeHeaderMs };
-      if (item.type === "working-indicator") return { ...item, gapAfter: 0 };
-      const gap = gapAfterItem(item, next);
-      const gapAfter = tailPulledUp && next.type === "working-indicator" ? gap - EXTRA_TAIL_GAP : gap;
-      return item.type === "message" ? { ...item, gapAfter, timeHeaderMs } : { ...item, gapAfter };
+      let gapAfter = 0;
+      if (next && item.type !== "working-indicator") {
+        const gap = gapAfterItem(item, next);
+        gapAfter = tailPulledUp && next.type === "working-indicator" ? gap - EXTRA_TAIL_GAP : gap;
+      }
+      const prev = prevById.get(item.id);
+      if (
+        prev &&
+        prev.type === item.type &&
+        prev.gapAfter === gapAfter &&
+        prev.timeHeaderMs === timeHeaderMs &&
+        (item.type !== "message" || (prev.type === "message" && prev.row === item.row)) &&
+        (item.type !== "ask-record" || (prev.type === "ask-record" && prev.record === item.record))
+      ) {
+        nextById.set(item.id, prev);
+        return prev;
+      }
+      const created: TimelineListItem = item.type === "message" ? { ...item, gapAfter, timeHeaderMs } : { ...item, gapAfter };
+      nextById.set(item.id, created);
+      return created;
     });
-  }, [askRecords, indicator, rows, tailPulledUp]);
+    prevListItemsRef.current = nextById;
+    return out;
+  }, [askRecords, hasOlderEvents, indicator, pending, rows, tailPulledUp]);
+  const lastMessageId = rows.length > 0 ? rows[rows.length - 1]!.id : null;
   const latestMediaRowId = useMemo(() => {
     for (let index = rows.length - 1; index >= 0; index -= 1) {
       const row = rows[index];
-      if (row?.kind === "assistant" && hasMediaLinks(row.text)) return row.id;
+      if (row?.kind === "assistant" && hasMediaLinksForRow(row)) return row.id;
     }
     return null;
   }, [rows]);
   // A view lives in one card, in the newest reply that made or changed it; older replies keep a chip.
   // A reply can make several views: it holds the live card of each it was the newest to touch.
-  const liveViewsByRow = useMemo(() => {
-    const byRow = new Map<string, string>();
-    const seen = new Set<string>();
+  const liveViewsByRow = useMemo<ReadonlyMap<string, string>>(() => {
+    let byRow: Map<string, string> | null = null;
+    let seen: Set<string> | null = null;
     for (let index = rows.length - 1; index >= 0; index -= 1) {
       const row = rows[index];
-      if (row?.kind !== "assistant") continue;
-      const live: string[] = [];
-      for (const payload of rowViewPayloads(row)) {
+      if (row?.kind !== "assistant" || (!row.viewPayloads?.length && row.resourcePayload?.kind !== "canvas-html")) continue;
+      const payloads = rowViewPayloads(row);
+      if (payloads.length === 0) continue;
+      let live: string[] | null = null;
+      for (const payload of payloads) {
         if (payload.kind !== "canvas-html" || payload.driveBacked || !isViewFile(payload.filePath)) continue;
         // One view, wherever its copy lives (this desktop's file, the cloud's Drive copy).
         const key = viewLiveKey(payload.filePath);
+        seen ??= new Set();
         if (seen.has(key)) continue;
         seen.add(key);
+        live ??= [];
         live.push(payload.filePath);
       }
-      if (live.length > 0) byRow.set(row.id, live.join("\n"));
+      if (live) {
+        byRow ??= new Map();
+        byRow.set(row.id, live.join("\n"));
+      }
     }
-    return byRow;
+    return byRow ?? EMPTY_STRING_MAP;
   }, [rows]);
   const tailUserRowId = useMemo(() => {
     for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -366,6 +561,123 @@ export const ChatTimeline = memo(function ChatTimeline({
     if (tailUserRowId) replyHandoffController.userMessageSent();
   }, [replyHandoffController, tailUserRowId]);
 
+  // Following the latest stops with the top of what came in unseen (a reply, a task's report, what a
+  // reconnect caught up on) under the top bar, a little of the message before it still showing, when
+  // it is taller than the list: a long one reads from its start, not from its end. Short ones fit and
+  // the list follows their end as before; the person's own sends are never held. Several landing
+  // together stop at the first one's top, and one growing after it appears (a reply streaming in)
+  // stays held where it stopped. The engine stops at the last row marked, and a marked row the reader
+  // already scrolled past would stop following altogether, so exactly one row is marked, the first
+  // unseen one, until the list has rested at its end with nothing still arriving: read to its end, it
+  // lets go, so a composer growing under the last lines keeps them in view.
+  const replying = Boolean(indicator && !indicator.exitImmediately);
+  const unseenRef = useRef<UnseenState | null>(null);
+  const [seenAt, setSeenAt] = useState(0);
+  const scrollFlags = list?.flags;
+  const jumpingToLatest = list?.jumpingToLatest;
+  const unseenId = useMemo(() => {
+    const messages = listItems.filter((item): item is TimelineMessageItem => item.type === "message");
+    const state = unseenRef.current;
+    if (!state || state.conversationId !== conversationId || state.known.length === 0) {
+      unseenRef.current = { conversationId, known: messages.map((item) => item.id), unseen: new Set() };
+      return null;
+    }
+    return nextUnseen(state, messages, scrollFlags?.get().isFollowingLatest ?? true, jumpingToLatest?.current ?? false);
+    // `seenAt` is read through `unseenRef`: the list read to its end marks everything seen.
+  }, [conversationId, jumpingToLatest, listItems, scrollFlags, seenAt]);
+  const listRef = list?.ref;
+  const followEnd = list?.followEnd;
+  const engineAtBottom = list?.atBottom;
+  useEffect(() => {
+    if (!unseenId || replying || !scrollFlags || !engineAtBottom) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    // The engine's own word that the list shows its end (a reply growing under a stopped offset
+    // isn't), and only while the window shows: a hidden one still reads as wherever it was.
+    const atEnd = () => document.visibilityState !== "hidden" && engineAtBottom.get() && !scrollFlags.get().isUserScrolling;
+    const look = () => {
+      if (atEnd()) {
+        timer ??= setTimeout(() => {
+          timer = null;
+          if (!atEnd()) return;
+          unseenRef.current?.unseen.clear();
+          setSeenAt(performance.now());
+          // Stopped there, the list no longer follows its end: it does again, read to it.
+          followEnd?.();
+        }, HOLD_RELEASE_MS);
+      } else if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+    look();
+    const unsubscribe = scrollFlags.subscribe(look);
+    const unsubscribeBottom = engineAtBottom.subscribe(look);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      unsubscribe();
+      unsubscribeBottom();
+      document.removeEventListener("visibilitychange", look);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [engineAtBottom, followEnd, replying, scrollFlags, unseenId]);
+  const unseenHeld = list?.unseenHeld;
+  useEffect(() => {
+    if (unseenHeld) unseenHeld.current = unseenId !== null;
+  }, [unseenHeld, unseenId]);
+  // The reader took the list back (scrolled by hand, jumped): what came in is theirs to read, seen.
+  const released = list?.released;
+  useEffect(
+    () =>
+      released?.subscribe(() => {
+        unseenRef.current?.unseen.clear();
+        setSeenAt(performance.now());
+      }),
+    [released],
+  );
+
+  // The engine builds only the rows near the end of a list pinned there, so a catch-up longer than
+  // that (a reconnect after many messages) would follow past its first row unstopped, onto its last.
+  // Then the list lets go of the end first, keeping the rows it shows until the engine has it at
+  // rest: let go in the same commit the rows land, the engine still windows them as pinned to the new
+  // end (dropping the rows in view and building the end's). Unpinned, the new rows land just below
+  // where the reader was, at their full height (growth off: a few dozen rows gliding open at once pile
+  // up over the composer), and the list glides the first of them under the top bar once laid out.
+  const [landed, setLanded] = useState<string | null>(null);
+  const landedRef = useRef<string | null>(null);
+  // Decided once, while the list still follows: letting go of the end then stops it following.
+  const landingRef = useRef<string | null>(null);
+  const landingId = (() => {
+    if (!unseenId || landed === unseenId) return null;
+    if (landingRef.current === unseenId) return unseenId;
+    if (!scrollFlags?.get().isFollowingLatest) return null;
+    const index = listItems.findIndex((item) => item.id === unseenId);
+    return index >= 0 && listItems.length - index > PINNED_REACH_ROWS ? unseenId : null;
+  })();
+  useLayoutEffect(() => {
+    landingRef.current = landingId;
+  }, [landingId]);
+  const glideTo = list?.glideTo;
+  const [admitted, setAdmitted] = useState<string | null>(null);
+  const deferRows = landingId !== null && admitted !== landingId;
+  const shownRef = useRef(listItems);
+  const shownItems = deferRows ? shownRef.current : listItems;
+  useLayoutEffect(() => {
+    shownRef.current = shownItems;
+  }, [shownItems]);
+  const restAtEnd = list?.restAtEnd;
+  useEffect(() => {
+    if (!deferRows || !landingId || !restAtEnd) return;
+    let live = true;
+    const admit = () => {
+      if (live) setAdmitted(landingId);
+    };
+    restAtEnd().then(admit, admit);
+    return () => {
+      live = false;
+    };
+  }, [deferRows, landingId, restAtEnd]);
+  const viewportTopRef = useRef(0);
+
   const laidOutRef = useRef(false);
   const reportedRef = useRef<{ dataKey: string | undefined; onReady: (() => void) | undefined } | null>(null);
   const onReady = list?.onReady;
@@ -377,13 +689,26 @@ export const ChatTimeline = memo(function ChatTimeline({
     onReady?.();
   }, [dataKey, onReady]);
   useEffect(markReady, [markReady]);
-  const padding = contentPadding(contentContainerStyle);
+  const padding = useMemo(() => contentPadding(contentContainerStyle), [contentContainerStyle]);
+  const underGlass = useContext(UnderGlassContext);
   const contextVariant = useContext(ChatVariantContext);
   const surfaceVariant = variant ?? contextVariant;
   const maxW = contentMaxWidth(contentContainerStyle);
   const scrollId = list?.scrollId;
+  // Under the floating top bar (as far as the list's own top padding reaches), and a little of the message before.
+  const unseenStop = Math.min(padding.pt, SHELL_TOPBAR_HEIGHT) + UNSEEN_PEEK;
+  const onLandingPlaced = useCallback(
+    (r: Layout) => {
+      if (!landingId || landedRef.current === landingId || !glideTo || !listRef?.current) return;
+      landedRef.current = landingId;
+      setLanded(landingId);
+      glideTo(listRef.current.getState().scroll + r.y - viewportTopRef.current - unseenStop);
+    },
+    [landingId, listRef, glideTo, unseenStop],
+  );
 
   const rowVisibility = useMemo(() => createRowVisibilityStore(), []);
+  const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
       if (r.end > r.first) rowVisibility.update(r.first, r.last);
@@ -391,14 +716,52 @@ export const ChatTimeline = memo(function ChatTimeline({
     [rowVisibility],
   );
 
+  const onTailSize = useCallback((r: { h: number }) => setTailFilled(r.h > 0), []);
   const tail = extraTail ? (
-    <col w="full" gap={6} mt={!tailPulledUp && tailFilled ? EXTRA_TAIL_GAP : 0} onSize={(r) => setTailFilled(r.h > 0)}>
+    <col w="full" gap={6} mt={!tailPulledUp && tailFilled ? EXTRA_TAIL_GAP : 0} onSize={onTailSize}>
       {extraTail}
     </col>
   ) : null;
-  // The padded, centred column the rows sit in. Its width cap holds its padding, as the DOM's
+  // The padded column the rows sit in, centred unless its style pins it to the start. Its width cap holds its padding, as the DOM's
   // border-box `max-width` does, so the rows keep their width once the padding moves to the viewport.
-  const column = { w: "full", maxW: maxW === undefined ? undefined : Math.max(0, maxW - padding.pl - padding.pr), selfAlign: "center" } as const;
+  const columnMaxW = maxW === undefined ? undefined : Math.max(0, maxW - padding.pl - padding.pr);
+  const columnSelfAlign = contentContainerStyle?.marginLeft === 0 ? "start" : "center";
+  const column = useMemo(
+    () => ({ w: "full" as const, maxW: columnMaxW, selfAlign: columnSelfAlign as "start" | "center" }),
+    [columnMaxW, columnSelfAlign],
+  );
+  const scrollFade = useMemo(
+    () =>
+      underGlass
+        ? undefined
+        : { top: { size: SESSION_TOP_FADE, linear: true as const }, ...(padding.pb > 0 ? { bottom: { size: padding.pb, stops: SESSION_END_FADE_STOPS } } : {}) },
+    [padding.pb, underGlass],
+  );
+
+  const onEmptyCanvasContextMenu = useCallback(() => {
+    if (surfaceVariant === "sidebar") return;
+    setTimeout(() => {
+      if (hasPendingContextMenu()) return;
+      minimizedTray.toggleLast();
+    }, 0);
+  }, [surfaceVariant]);
+
+  const onFallbackLayout = useCallback(() => {
+    laidOutRef.current = true;
+    markReady();
+  }, [markReady]);
+
+  const onViewportLayout = useCallback(
+    (r: Layout) => {
+      viewportTopRef.current = r.y;
+      const innerW = Math.max(0, r.w - padding.pl - padding.pr);
+      const colW = columnMaxW !== undefined ? Math.min(innerW, columnMaxW) : innerW;
+      if (colW > 0) columnWidthStore.update(colW);
+      laidOutRef.current = true;
+      markReady();
+    },
+    [columnMaxW, columnWidthStore, markReady, padding.pl, padding.pr],
+  );
 
   const fallback = (children: ReactNode, status?: { role: "status"; label: string }) => (
     <col
@@ -410,10 +773,8 @@ export const ChatTimeline = memo(function ChatTimeline({
       justify="center"
       align="center"
       {...status}
-      onLayout={() => {
-        laidOutRef.current = true;
-        markReady();
-      }}
+      onContextMenu={onEmptyCanvasContextMenu}
+      onLayout={onFallbackLayout}
     >
       {children}
     </col>
@@ -422,17 +783,17 @@ export const ChatTimeline = memo(function ChatTimeline({
   const viewport = (children: ReactNode) => (
     <FollowingScrollBox
       flags={list?.flags}
+      hold={landingId !== null}
       id={scrollId}
       w="full"
       h="full"
       scrollY
       selectionGroup
-      scrollFade={{ top: { size: SESSION_TOP_FADE, linear: true }, ...(padding.pb > 0 ? { bottom: { size: padding.pb, stops: SESSION_END_FADE_STOPS } } : {}) }}
+      scrollFade={scrollFade}
       onScroll={list?.onScroll}
-      onLayout={() => {
-        laidOutRef.current = true;
-        markReady();
-      }}
+      onAtBottom={list?.onAtBottom}
+      onContextMenu={onEmptyCanvasContextMenu}
+      onLayout={onViewportLayout}
       {...padding}
     >
       {alignItemsAtEnd ? <box grow={1} minH={0} /> : null}
@@ -442,7 +803,7 @@ export const ChatTimeline = memo(function ChatTimeline({
 
   if ((isLoadingHistory || (isLoadingOlder && hasOlderEvents)) && rows.length === 0) {
     return fallback(
-      <Icon icon={withStroke(Icons.stella.LoaderCircle, 2)} size={18} color={tokens.c.textWeak} spin={0.8} />,
+      <Icon icon={withStroke(Icons.stella.LoaderCircle, 2)} size={18} color={tokens.c.textMuted} spin={0.8} />,
       { role: "status", label: t("app.chat.timeline.loadingConversation") },
     );
   }
@@ -458,11 +819,18 @@ export const ChatTimeline = memo(function ChatTimeline({
                 ))}
               </col>
             )
-          : (emptyState ?? (
+          : (emptyState ??
+            (historyNotice ? (
               <text py={40} px={20} size={fontSize.md} color={tokens.c.textWeaker} textAlign="center">
-                {historyNotice ?? t("app.chat.timeline.empty")}
+                {historyNotice}
               </text>
-            ))}
+            ) : (
+              <LookEmptyChat>
+                <text py={40} px={20} size={fontSize.md} color={tokens.c.textWeaker} textAlign="center">
+                  {t("app.chat.timeline.empty")}
+                </text>
+              </LookEmptyChat>
+            )))}
         {tail}
       </>,
     );
@@ -471,38 +839,47 @@ export const ChatTimeline = memo(function ChatTimeline({
   const timeline = (
     <ReplyHandoffContext.Provider value={replyHandoffController}>
       <ChatRowVisibilityContext.Provider value={rowVisibility}>
-        {viewport(
-          <>
-            {(isLoadingOlder && hasOlderEvents) || olderPending ? (
-              <col {...column}>
-                <HistoryStatus />
-              </col>
-            ) : historyNotice ? (
-              <col {...column}>
-                <HistoryEnd text={historyNotice} />
-              </col>
-            ) : null}
-            <list {...column} estimate={estimatedItemSize} growth={MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
-              {listItems.map((item, index) => (
-                <TimelineRow
-                  key={item.id}
-                  item={item}
-                  index={index}
-                  conversationId={conversationId}
-                  latestMedia={item.type === "message" && item.row.id === latestMediaRowId}
-                  liveViews={item.type === "message" ? (liveViewsByRow.get(item.row.id) ?? "") : ""}
-                  indicator={item.type === "working-indicator" ? indicator : undefined}
-                  onVacated={setIndicatorVacated}
-                />
-              ))}
-              {tail ? (
-                <col key={TAIL_ROW_KEY} id={TAIL_ROW_KEY} w="full" arrivesWhole>
-                  {tail}
+        <ChatColumnWidthContext.Provider value={columnWidthStore}>
+          {viewport(
+            <>
+              {(isLoadingOlder && hasOlderEvents) || olderPending ? (
+                <col {...column}>
+                  <HistoryStatus />
+                </col>
+              ) : historyNotice ? (
+                <col {...column}>
+                  <HistoryEnd text={historyNotice} />
                 </col>
               ) : null}
-            </list>
-          </>,
-        )}
+              <list {...column} estimate={estimatedItemSize} growth={landingId !== null ? false : MESSAGE_GROWTH} onVisibleRows={onVisibleRows}>
+                {/* Keep the row index outside the memoized content. Any nested View (a card or a fenced
+                    widget in reply text) can then pause offscreen without redrawing ordinary rows. */}
+                {shownItems.map((item, index) => (
+                  <ChatRowIndexContext.Provider key={item.id} value={index}>
+                    <ChatRowLastContext.Provider value={item.type === "message" && item.row.id === lastMessageId}>
+                    <TimelineRow
+                      item={item}
+                      conversationId={conversationId}
+                      latestMedia={item.type === "message" && item.row.id === latestMediaRowId}
+                      liveViews={item.type === "message" ? (liveViewsByRow.get(item.row.id) ?? "") : ""}
+                      indicator={item.type === "working-indicator" ? indicator : undefined}
+                      onVacated={setIndicatorVacated}
+                      followStop={item.id === unseenId ? unseenStop : undefined}
+                      onPlaced={item.id === landingId ? onLandingPlaced : undefined}
+                    />
+                    </ChatRowLastContext.Provider>
+                  </ChatRowIndexContext.Provider>
+                ))}
+                {tail ? (
+                  <col key={TAIL_ROW_KEY} id={TAIL_ROW_KEY} w="full" arrivesWhole>
+                    {tail}
+                  </col>
+                ) : null}
+                {underGlass ? <EndClearanceRow key={END_CLEARANCE_ROW_KEY} /> : null}
+              </list>
+            </>,
+          )}
+        </ChatColumnWidthContext.Provider>
       </ChatRowVisibilityContext.Provider>
     </ReplyHandoffContext.Provider>
   );

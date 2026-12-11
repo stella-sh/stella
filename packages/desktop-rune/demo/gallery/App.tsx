@@ -13,7 +13,7 @@ const COPY = `<rect x="8" y="8" width="12" height="12" rx="2" stroke="currentCol
 const SVG_IMAGE = "data:image/svg+xml;utf8," + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="96"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#4f8cff"/><stop offset="1" stop-color="#c04fff"/></linearGradient></defs><rect width="160" height="96" rx="14" fill="url(#g)"/><circle cx="120" cy="30" r="16" fill="#ffffff55"/></svg>`,
 );
-const PNG = `${process.env.STELLA_RUNE_ROOT}/../desktop-ui/public/stella-app-icon.png`;
+const PNG = `${process.env.STELLA_RUNE_ROOT}/public/stella-app-icon.png`;
 
 const MD = `### Markdown
 

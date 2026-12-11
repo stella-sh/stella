@@ -1,11 +1,12 @@
+import { memo } from "react";
 import type { EvidenceCard } from "@stella/contracts/chat-evidence";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
 import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { fileMenu } from "@/platform/context-menu";
 import { contextMenu } from "../context-menu";
 import { Icon, Icons, type IconData } from "../../kit";
-import { APP_TRACKING } from "../../kit/compat";
-import { derive, fontSize, mix, radius, useTokens } from "../../theme";
+import { Surface } from "../../looks/seams";
+import { APP_TRACKING, derive, fontSize, mix, radius, useTokens } from "../../theme";
 import { useChatTextColor } from "../chat-text";
 
 const glyphFor = (card: EvidenceCard): IconData => {
@@ -15,7 +16,7 @@ const glyphFor = (card: EvidenceCard): IconData => {
   return Icons.stella.FileText;
 };
 
-export const AttachmentPill = ({ card }: { card: EvidenceCard }) => {
+export const AttachmentPill = memo(function AttachmentPill({ card }: { card: EvidenceCard }) {
   const tokens = useTokens();
   const color = useChatTextColor(tokens.c.textStrong);
   const look = derive(tokens, `attachment-pill:${color}`, () => ({ fill: mix(color, 12, "transparent"), hover: mix(color, 18, "transparent") }));
@@ -23,8 +24,9 @@ export const AttachmentPill = ({ card }: { card: EvidenceCard }) => {
     const target = card.sourcePaths[0];
     if (target) openLocalPathOrExplain(target);
   };
+  const source = card.sourcePaths[0];
   return (
-    <row
+    <Surface slot="file.pill" as="row" about={{ id: card.kind, name: source ? source.slice(source.lastIndexOf("/") + 1) : card.title }}
       role="button"
       focusable
       title={card.sourcePaths.join(", ")}
@@ -53,6 +55,6 @@ export const AttachmentPill = ({ card }: { card: EvidenceCard }) => {
       <text size={fontSize.base} weight={400} tracking={APP_TRACKING} lineHeight={fontSize.base * 1.4} color={color} nowrap truncate>
         {card.sourcePaths[0] ? fileDisplayName(card.sourcePaths[0]) : card.title}
       </text>
-    </row>
+    </Surface>
   );
-};
+});

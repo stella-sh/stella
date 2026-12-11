@@ -77,13 +77,18 @@ bytes=$(stat -c %s "$archive")
 mkdir "$stage/tree"
 tar -xzf "$archive" -C "$stage/tree" --no-same-owner
 # Third-party packages resolve from the image's install; `@stella/*` resolve
-# to this bundle's own packages.
+# to this bundle's own packages. Batch into a single `ln` invocation instead of
+# forking one process per package entry.
+set --
 for entry in "$image_modules"/* "$image_modules"/.[!.]*; do
   name=${entry##*/}
   if { [ -e "$entry" ] || [ -L "$entry" ]; } && [ "$name" != "@stella" ]; then
-    ln -s "$entry" "$stage/tree/node_modules/$name"
+    set -- "$@" "$entry"
   fi
 done
+if [ "$#" -gt 0 ]; then
+  ln -s -t "$stage/tree/node_modules" -- "$@"
+fi
 chmod -R go-w "$stage/tree"
 printf '%s\n' "$sha" >"$stage/tree/.stella-code"
 chmod 0444 "$stage/tree/.stella-code"

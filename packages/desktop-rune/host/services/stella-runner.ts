@@ -7,7 +7,7 @@ export type StellaRunner = {
   waitUntilConnected(ms: number): Promise<unknown>;
   piChat(request: unknown): Promise<unknown>;
   callRuntime(method: string, ...args: unknown[]): Promise<unknown>;
-  listModels(request?: { forceRefresh?: boolean; discoverLocalModels?: boolean }): Promise<unknown>;
+  listModels(request?: { forceRefresh?: boolean; discoverLocalModels?: boolean; providers?: string[] }): Promise<unknown>;
   onModelCatalogUpdated?(listener: (snapshot: unknown) => void): () => void;
 };
 

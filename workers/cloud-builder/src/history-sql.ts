@@ -35,7 +35,7 @@ export const runHistoryQueryWithout = (
     storage.transactionSync(() => {
       for (const span of without) {
         storage.sql.exec(
-          `DELETE FROM journal WHERE kind = 'message' AND seq >= ? AND seq <= ?`,
+          `DELETE FROM journal WHERE +kind = 'message' AND seq >= ? AND seq <= ?`,
           span.fromSeq,
           span.toSeq,
         );

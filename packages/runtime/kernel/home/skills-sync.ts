@@ -41,28 +41,39 @@ const isBundledSkillIncludedForPlatform = (
 
 export const SHIPPED_SKILL_HASHES_FILENAME = "shipped-skill-hashes.json";
 
+const shippedSkillHashesCache = new Map<
+  string,
+  { sig: string; hashes: Record<string, string[]> }
+>();
+
 const readShippedSkillHashes = async (
   bundledSkillsDir: string,
 ): Promise<Record<string, string[]>> => {
+  const filePath = path.join(
+    path.dirname(bundledSkillsDir),
+    SHIPPED_SKILL_HASHES_FILENAME,
+  );
   try {
-    const parsed = JSON.parse(
-      await fs.readFile(
-        path.join(
-          path.dirname(bundledSkillsDir),
-          SHIPPED_SKILL_HASHES_FILENAME,
-        ),
-        "utf-8",
-      ),
-    ) as unknown;
-    if (!parsed || typeof parsed !== "object") return {};
-    return Object.fromEntries(
-      Object.entries(parsed as Record<string, unknown>).filter(
-        (entry): entry is [string, string[]] =>
-          Array.isArray(entry[1]) &&
-          entry[1].every((hash) => typeof hash === "string"),
-      ),
-    );
+    const stat = await fs.stat(filePath, { bigint: true });
+    const sig = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
+    const cached = shippedSkillHashesCache.get(filePath);
+    if (cached && cached.sig === sig) return cached.hashes;
+    const parsed = JSON.parse(await fs.readFile(filePath, "utf-8")) as unknown;
+    const hashes =
+      parsed && typeof parsed === "object"
+        ? Object.fromEntries(
+            Object.entries(parsed as Record<string, unknown>).filter(
+              (entry): entry is [string, string[]] =>
+                Array.isArray(entry[1]) &&
+                entry[1].every((hash) => typeof hash === "string"),
+            ),
+          )
+        : {};
+    shippedSkillHashesCache.clear();
+    shippedSkillHashesCache.set(filePath, { sig, hashes });
+    return hashes;
   } catch {
+    shippedSkillHashesCache.delete(filePath);
     return {};
   }
 };

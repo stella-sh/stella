@@ -1,5 +1,5 @@
 import { useEffect, useId, type Dispatch, type SetStateAction } from "react";
-import type { ChatContext } from "@/shared/types/electron";
+import type { ChatContext } from "@/shared/types/desktop";
 import type { useDictation } from "@/features/dictation/hooks/use-dictation";
 import { useT } from "@/shared/i18n";
 import { ComposerAddMenu } from "../../chat/ComposerAddMenu";

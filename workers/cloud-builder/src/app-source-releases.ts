@@ -1,9 +1,11 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import { DurableObject } from "cloudflare:workers";
 import {
   APP_SOURCE_RELEASES_PATH,
   type AppSourceReleaseFrame,
+  type AppSourceReleaseTimes,
 } from "@stella/contracts/backend/app-source";
+import { LEGACY_UPSTREAM_BRANCH, RUNE_UPSTREAM_BRANCH } from "@stella/contracts/app-source-channel";
 import { SOCKET_KEEPALIVE_PING, SOCKET_KEEPALIVE_PONG } from "@stella/contracts/backend/protocol";
 import type { Env } from "./build-session/shared/env.js";
 import { errorMessage, log } from "./build-session/shared/keys.js";
@@ -13,14 +15,101 @@ const OBJECT_NAME = "upstream";
 const RECORD_KEY = "published";
 const MIN_CHECK_INTERVAL_MS = 2_000;
 const STALE_RECORD_MS = 10 * 60_000;
+const CHECK_FAILURE_BACKOFF_MS = 30_000;
+const RELEASES_GET_CACHE_TTL_MS = 60_000;
+const RELEASES_CACHE_NAME = "stella-app-source-releases-v1";
+const RELEASES_CACHE_CONTROL_FULL = "public, max-age=60";
+const RELEASES_CACHED_AT_HEADER = "x-stella-cached-at";
+/** Release times kept: the What's New window only needs recent ones (older entries carry their own). */
+const RELEASE_TIMES_KEPT = 60;
+const RELEASE_TRAILER = /^Stella-Release:\s*(\S+)\s*$/mu;
 
-type PublishedRecord = { version: string | null; checkedAt: number };
+type Versions = { main: string | null; rune: string | null };
+/** Each branch tip's release number, from its commit's `Stella-Release` trailer. */
+type Upstream = Versions & { release: Versions };
+// `version` is main's tip; `versions` (from the channel split on) has each branch's. A record written
+// before the split has no `versions`.
+// `releases`: when each release number first became a tip (UTC ISO), from its commit's trailer.
+type PublishedRecord = { version: string | null; versions?: Versions; checkedAt: number; releases?: Record<string, string> };
 
-const frame = (version: string | null) =>
-  JSON.stringify({ t: "published", version } satisfies AppSourceReleaseFrame);
+type ReleasesSnapshot = { body: string; etag: string };
+type TimedReleasesSnapshot = ReleasesSnapshot & { expiresAt: number };
+type SocketAttachment = { closed?: boolean };
+
+const encoder = new TextEncoder();
+
+const sleep = (ms: number) => Effect.runPromise(Effect.sleep(ms));
+
+const versionsOf = (record: PublishedRecord): Versions =>
+  record.versions ?? { main: record.version, rune: null };
+
+const frame = (record: PublishedRecord) => {
+  const versions = versionsOf(record);
+  return JSON.stringify({ t: "published", version: versions.main, versions } satisfies AppSourceReleaseFrame);
+};
+
+const etagFor = async (body: string): Promise<string> => {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(body)));
+  let hex = "";
+  for (let i = 0; i < 16; i += 1) {
+    hex += digest[i]!.toString(16).padStart(2, "0");
+  }
+  return `"${hex}"`;
+};
+
+const etagMatches = (ifNoneMatch: string | null, etag: string | null): boolean => {
+  if (!ifNoneMatch || !etag) return false;
+  const trimmed = ifNoneMatch.trim();
+  if (trimmed === "*") return true;
+  const target = etag.replace(/^W\//u, "");
+  return trimmed.split(",").some((part) => part.trim().replace(/^W\//u, "") === target);
+};
+
+const releasesResponse = (request: Request, snapshot: ReleasesSnapshot, maxAgeSeconds: number): Response => {
+  const boundedMaxAge = Math.max(0, Math.min(Math.floor(RELEASES_GET_CACHE_TTL_MS / 1000), Math.floor(maxAgeSeconds)));
+  const headers: Record<string, string> = {
+    "cache-control": `public, max-age=${boundedMaxAge}`,
+    etag: snapshot.etag,
+  };
+  if (etagMatches(request.headers.get("if-none-match"), snapshot.etag)) {
+    return new Response(null, { status: 304, headers });
+  }
+  return new Response(snapshot.body, {
+    status: 200,
+    headers: { ...headers, "content-type": "application/json" },
+  });
+};
+
+const isSocketClosed = (socket: WebSocket): boolean => {
+  if (socket.readyState !== WebSocket.OPEN) return true;
+  try {
+    const attachment = (
+      socket as WebSocket & { deserializeAttachment?: () => unknown }
+    ).deserializeAttachment?.() as SocketAttachment | null | undefined;
+    return attachment?.closed === true;
+  } catch {
+    return false;
+  }
+};
+
+const markSocketClosed = (socket: WebSocket): void => {
+  try {
+    (
+      socket as WebSocket & { serializeAttachment?: (value: unknown) => void }
+    ).serializeAttachment?.({ closed: true } satisfies SocketAttachment);
+  } catch {
+  }
+};
 
 export class AppReleaseChannel extends DurableObject<Env> {
   private checking: { promise: Promise<PublishedRecord>; read: { at: number | null } } | null = null;
+  private loaded = false;
+  private cachedRecord: PublishedRecord | null = null;
+  private persistedCheckedAt = 0;
+  private lastCheckedAt = 0;
+  private lastCheckFailedAt = 0;
+  private cachedFrame: string | null = null;
+  private cachedReleases: ReleasesSnapshot | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -35,7 +124,11 @@ export class AppReleaseChannel extends DurableObject<Env> {
     }
     if (request.method === "POST") {
       const record = await this.check(Date.now());
-      return Response.json({ version: record.version }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ version: record.version, versions: versionsOf(record) }, { headers: { "cache-control": "no-store" } });
+    }
+    if (request.method === "GET") {
+      const snapshot = await this.releasesSnapshot();
+      return releasesResponse(request, snapshot, RELEASES_GET_CACHE_TTL_MS / 1000);
     }
     return Response.json({ error: "Method not allowed" }, { status: 405, headers: { allow: "GET, POST" } });
   }
@@ -46,15 +139,39 @@ export class AppReleaseChannel extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
-    if (record) server.send(frame(record.version));
-    if (record && Date.now() - record.checkedAt > STALE_RECORD_MS) {
+    if (record) server.send(this.cachedFrame ?? frame(record));
+    const now = Date.now();
+    if (
+      !this.checking &&
+      record &&
+      now - this.lastCheckedAt > STALE_RECORD_MS &&
+      now - this.lastCheckFailedAt >= CHECK_FAILURE_BACKOFF_MS
+    ) {
       this.ctx.waitUntil(this.check().catch(() => {}));
     }
     return new Response(null, { status: 101, webSocket: client });
   }
 
   private record(): PublishedRecord | null {
-    return this.ctx.storage.kv.get<PublishedRecord>(RECORD_KEY) ?? null;
+    if (!this.loaded) {
+      const stored = this.ctx.storage.kv.get<PublishedRecord>(RECORD_KEY) ?? null;
+      this.loaded = true;
+      this.cachedRecord = stored;
+      this.persistedCheckedAt = stored?.checkedAt ?? 0;
+      this.lastCheckedAt = stored?.checkedAt ?? 0;
+      this.cachedFrame = stored ? frame(stored) : null;
+    }
+    return this.cachedRecord;
+  }
+
+  private async releasesSnapshot(): Promise<ReleasesSnapshot> {
+    const current = this.record();
+    if (this.cachedReleases) return this.cachedReleases;
+    const times: AppSourceReleaseTimes = { releases: current?.releases ?? {} };
+    const body = JSON.stringify(times);
+    const snapshot: ReleasesSnapshot = { body, etag: await etagFor(body) };
+    this.cachedReleases = snapshot;
+    return snapshot;
   }
 
   private check(notBefore?: number): Promise<PublishedRecord> {
@@ -69,25 +186,63 @@ export class AppReleaseChannel extends DurableObject<Env> {
     const read: { at: number | null } = { at: null };
     const promise = (async () => {
       const previous = this.record();
-      const wait = previous ? previous.checkedAt + MIN_CHECK_INTERVAL_MS - Date.now() : 0;
-      if (wait > 0) await Effect.runPromise(Effect.sleep(wait));
+      const wait = previous ? this.lastCheckedAt + MIN_CHECK_INTERVAL_MS - Date.now() : 0;
+      if (wait > 0) await sleep(wait);
       read.at = Date.now();
-      let version: string | null;
+      let upstream: Upstream;
       try {
-        version = await this.readUpstream();
+        upstream = await this.readUpstream();
       } catch (error) {
+        this.lastCheckFailedAt = Date.now();
         log("error", "app_source_release_check_failed", { message: errorMessage(error) });
         throw error;
       }
-      const next: PublishedRecord = { version, checkedAt: Date.now() };
-      this.ctx.storage.kv.put(RECORD_KEY, next);
-      if (version !== (previous?.version ?? null)) {
+      this.lastCheckFailedAt = 0;
+      const versions: Versions = { main: upstream.main, rune: upstream.rune };
+      const version = versions.main;
+      const before = previous ? versionsOf(previous) : { main: null, rune: null };
+      // A tip that moved since the last check went live now: note when its release did, once (a
+      // later hotfix of the same release keeps the first time). The first record ever has nothing
+      // to compare with, so it never stamps an old release with today's time.
+      let releases = previous?.releases ?? {};
+      let releasesChanged = false;
+      if (previous) {
+        for (const branch of ["rune", "main"] as const) {
+          const release = upstream.release[branch];
+          if (versions[branch] === before[branch] || !release || releases[release]) continue;
+          const at = new Date().toISOString();
+          releases = Object.fromEntries([...Object.entries(releases), [release, at]].slice(-RELEASE_TIMES_KEPT));
+          releasesChanged = true;
+          log("info", "app_source_release_live", { release, branch, tip: versions[branch], at });
+        }
+      }
+      const checkedAt = Date.now();
+      const versionsChanged = versions.main !== before.main || versions.rune !== before.rune;
+      const next: PublishedRecord = { version, versions, checkedAt, releases };
+      this.cachedRecord = next;
+      this.lastCheckedAt = checkedAt;
+
+      const changed = !previous || versionsChanged || releasesChanged;
+      if (changed) {
+        this.cachedFrame = frame(next);
+        if (!previous || releasesChanged) this.cachedReleases = null;
+        this.ctx.storage.kv.put(RECORD_KEY, next);
+        this.persistedCheckedAt = checkedAt;
+      } else if (checkedAt - this.persistedCheckedAt >= STALE_RECORD_MS) {
+        // Persist checkedAt once per STALE_RECORD_MS so hibernation wakes don't immediately re-poll,
+        // while avoiding a KV write on every no-op POST check.
+        this.ctx.storage.kv.put(RECORD_KEY, next);
+        this.persistedCheckedAt = checkedAt;
+      }
+
+      if (versionsChanged) {
+        const payload = this.cachedFrame ?? frame(next);
         const sockets = this.ctx.getWebSockets();
         let sent = 0;
         for (const socket of sockets) {
-          if (socket.readyState !== WebSocket.OPEN) continue;
+          if (isSocketClosed(socket)) continue;
           try {
-            socket.send(frame(version));
+            socket.send(payload);
             sent += 1;
           } catch {
           }
@@ -106,17 +261,32 @@ export class AppReleaseChannel extends DurableObject<Env> {
     return promise;
   }
 
-  private async readUpstream(): Promise<string | null> {
+  private async readUpstream(): Promise<Upstream> {
     let repo: ArtifactsRepo;
     try {
       repo = await this.env.ARTIFACTS.get(UPSTREAM_REPO);
     } catch (error) {
-      if (error instanceof Error && (error as { code?: unknown }).code === "NOT_FOUND") return null;
+      if (error instanceof Error && (error as { code?: unknown }).code === "NOT_FOUND") {
+        return { main: null, rune: null, release: { main: null, rune: null } };
+      }
       throw error;
     }
+    const tipOf = async (ref: string): Promise<{ hash: string | null; release: string | null }> => {
+      try {
+        const [tip] = await repo.log({ ref, limit: 1 });
+        return { hash: tip?.hash ?? null, release: tip?.message.match(RELEASE_TRAILER)?.[1] ?? null };
+      } catch (error) {
+        // A branch not published yet (rune before the channel split).
+        const code = (error as { code?: unknown }).code;
+        if (code === "NOT_FOUND" || /not found|unknown ref|no such|does not exist/i.test(errorMessage(error))) {
+          return { hash: null, release: null };
+        }
+        throw error;
+      }
+    };
     try {
-      const [tip] = await repo.log({ ref: "main", limit: 1 });
-      return tip?.hash ?? null;
+      const [main, rune] = await Promise.all([tipOf(LEGACY_UPSTREAM_BRANCH), tipOf(RUNE_UPSTREAM_BRANCH)]);
+      return { main: main.hash, rune: rune.hash, release: { main: main.release, rune: rune.release } };
     } finally {
       (repo as unknown as { [Symbol.dispose]?: () => void })[Symbol.dispose]?.();
     }
@@ -127,6 +297,7 @@ export class AppReleaseChannel extends DurableObject<Env> {
   }
 
   webSocketClose(socket: WebSocket, code: number): void {
+    markSocketClosed(socket);
     try {
       socket.close(code === 1005 || code === 1006 ? 1000 : code, "closed");
     } catch {
@@ -134,6 +305,7 @@ export class AppReleaseChannel extends DurableObject<Env> {
   }
 
   webSocketError(socket: WebSocket): void {
+    markSocketClosed(socket);
     try {
       socket.close(1011, "error");
     } catch {
@@ -141,19 +313,181 @@ export class AppReleaseChannel extends DurableObject<Env> {
   }
 }
 
+const RELEASES_GET_CACHE_MAX_HOSTS = 32;
+
+type WorkerReleasesState = {
+  entries: Map<string, TimedReleasesSnapshot>;
+  inflight: Map<string, Promise<TimedReleasesSnapshot | null>>;
+  epoch: Map<string, number>;
+};
+
+const workerReleasesState = new WeakMap<object, WorkerReleasesState>();
+
+const releasesStateFor = (ns: object): WorkerReleasesState => {
+  let state = workerReleasesState.get(ns);
+  if (!state) {
+    state = { entries: new Map(), inflight: new Map(), epoch: new Map() };
+    workerReleasesState.set(ns, state);
+  }
+  return state;
+};
+
+const releasesCacheKey = (host: string) => `https://app-source-releases.internal/${host || "default"}/releases`;
+
+const openReleasesCache = async (): Promise<Cache | null> => {
+  try {
+    return typeof caches === "undefined" ? null : await caches.open(RELEASES_CACHE_NAME);
+  } catch {
+    return null;
+  }
+};
+
+const remainingEdgeReleaseMs = (response: Response, now: number): number => {
+  let remaining = Number.POSITIVE_INFINITY;
+  const cachedAtRaw = response.headers.get(RELEASES_CACHED_AT_HEADER);
+  if (cachedAtRaw !== null) {
+    const cachedAt = Number(cachedAtRaw);
+    if (Number.isFinite(cachedAt) && cachedAt > 0) {
+      remaining = Math.min(remaining, cachedAt + RELEASES_GET_CACHE_TTL_MS - now);
+    }
+  }
+  const ageRaw = response.headers.get("age");
+  if (ageRaw !== null) {
+    const ageSec = Number(ageRaw);
+    if (Number.isFinite(ageSec) && ageSec >= 0) {
+      remaining = Math.min(remaining, RELEASES_GET_CACHE_TTL_MS - ageSec * 1000);
+    }
+  }
+  if (!Number.isFinite(remaining)) return 0;
+  return Math.max(0, Math.min(RELEASES_GET_CACHE_TTL_MS, remaining));
+};
+
+const storeReleasesEntry = (state: WorkerReleasesState, host: string, snapshot: TimedReleasesSnapshot): void => {
+  if (!state.entries.has(host) && state.entries.size >= RELEASES_GET_CACHE_MAX_HOSTS) {
+    state.entries.clear();
+  }
+  state.entries.set(host, snapshot);
+};
+
+const fetchReleasesSnapshot = async (
+  env: Env,
+  url: URL,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<TimedReleasesSnapshot | null> => {
+  const host = url.host || "default";
+  const state = releasesStateFor(env.APP_RELEASES);
+  const now = Date.now();
+  const cached = state.entries.get(host);
+  if (cached && cached.expiresAt > now) {
+    return cached;
+  }
+  if (cached) state.entries.delete(host);
+
+  const existing = state.inflight.get(host);
+  if (existing) return existing;
+
+  const key = releasesCacheKey(host);
+  const gen = state.epoch.get(host) ?? 0;
+  const pending = (async (): Promise<TimedReleasesSnapshot | null> => {
+    const cache = await openReleasesCache();
+    const edgeHit = await cache?.match(key).catch(() => undefined);
+    if (edgeHit && edgeHit.ok) {
+      const hitNow = Date.now();
+      const remainingMs = remainingEdgeReleaseMs(edgeHit, hitNow);
+      if (remainingMs > 0) {
+        const body = await edgeHit.text();
+        const etag = edgeHit.headers.get("etag") ?? (await etagFor(body));
+        const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: hitNow + remainingMs };
+        if ((state.epoch.get(host) ?? 0) === gen) storeReleasesEntry(state, host, snapshot);
+        return snapshot;
+      }
+      await edgeHit.body?.cancel().catch(() => {});
+    }
+
+    const channel = env.APP_RELEASES.get(env.APP_RELEASES.idFromName(OBJECT_NAME));
+    const response = await channel.fetch(new Request(url.toString(), { method: "GET" }));
+    if (!response.ok) return null;
+    const body = await response.text();
+    const etag = response.headers.get("etag") ?? (await etagFor(body));
+    const storedAt = Date.now();
+    const snapshot: TimedReleasesSnapshot = { body, etag, expiresAt: storedAt + RELEASES_GET_CACHE_TTL_MS };
+    if ((state.epoch.get(host) ?? 0) === gen) {
+      storeReleasesEntry(state, host, snapshot);
+      if (cache) {
+        const write = cache
+          .put(
+            key,
+            new Response(body, {
+              status: 200,
+              headers: {
+                "content-type": "application/json",
+                "cache-control": RELEASES_CACHE_CONTROL_FULL,
+                etag,
+                [RELEASES_CACHED_AT_HEADER]: String(storedAt),
+              },
+            }),
+          )
+          .catch(() => {});
+        if (waitUntil) waitUntil(write);
+        else await write;
+      }
+    }
+    return snapshot;
+  })().finally(() => {
+    if (state.inflight.get(host) === pending) state.inflight.delete(host);
+  });
+
+  state.inflight.set(host, pending);
+  return pending;
+};
+
 export const handleAppSourceReleases = async (
   request: Request,
   env: Env,
+  ctx?: ExecutionContext,
 ): Promise<Response | null> => {
   const url = new URL(request.url);
   if (url.pathname !== APP_SOURCE_RELEASES_PATH) return null;
-  const isSocket = request.headers.get("upgrade")?.toLowerCase() === "websocket";
-  if (!(isSocket && request.method === "GET") && request.method !== "POST") {
+  if (request.method !== "GET" && request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405, headers: { allow: "GET, POST" } });
   }
+
+  const isWebSocket = request.headers.get("upgrade")?.toLowerCase() === "websocket";
+  if (request.method === "GET" && !isWebSocket) {
+    try {
+      const snapshot = await fetchReleasesSnapshot(
+        env,
+        url,
+        ctx ? (promise) => ctx.waitUntil(promise) : undefined,
+      );
+      if (snapshot) {
+        const remainingMs = snapshot.expiresAt - Date.now();
+        if (remainingMs > 0) {
+          return releasesResponse(request, snapshot, Math.floor(remainingMs / 1000));
+        }
+      }
+    } catch (error) {
+      log("error", "app_source_releases_failed", { message: errorMessage(error) });
+      return Response.json(
+        { error: "Stella's release channel is not available right now.", retryable: true },
+        { status: 503, headers: { "retry-after": "30" } },
+      );
+    }
+  }
+
   const channel = env.APP_RELEASES.get(env.APP_RELEASES.idFromName(OBJECT_NAME));
   try {
-    return await channel.fetch(request);
+    const response = await channel.fetch(request);
+    if (request.method === "POST" && response.ok) {
+      const host = url.host || "default";
+      const state = releasesStateFor(env.APP_RELEASES);
+      state.epoch.set(host, (state.epoch.get(host) ?? 0) + 1);
+      state.entries.delete(host);
+      state.inflight.delete(host);
+      const cache = await openReleasesCache();
+      await cache?.delete(releasesCacheKey(host)).catch(() => {});
+    }
+    return response;
   } catch (error) {
     log("error", "app_source_releases_failed", { message: errorMessage(error) });
     return Response.json(

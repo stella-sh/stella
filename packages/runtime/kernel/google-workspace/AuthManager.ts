@@ -6,9 +6,10 @@
 
 import * as Effect from "effect/Effect";
 import {
+  ConnectorRefreshRejectedError,
   deleteConnectorAccessTokens,
   loadConnectorTokenPayload,
-  saveConnectorTokenPayload,
+  refreshConnectorAccessToken,
 } from "../connectors/oauth.js";
 import { getProjectRoot } from "./paths.js";
 import { loadConfig } from "./config.js";
@@ -23,10 +24,7 @@ import {
   GoogleWorkspaceProjectRootError,
   GoogleWorkspaceReconnectRequiredError,
 } from "./errors.js";
-import {
-  GOOGLE_OAUTH_TOKEN_URL as TOKEN_ENDPOINT,
-  GoogleOAuthClient,
-} from "./google-rest.js";
+import { GoogleOAuthClient } from "./google-rest.js";
 
 const stellaAppDirFromProjectRoot = () => {
   const projectRoot = getProjectRoot();
@@ -82,25 +80,27 @@ export class AuthManager {
         return yield* Effect.fail(new GoogleWorkspaceReconnectRequiredError());
       }
 
+      const tokenKey = this.tokenKey;
       const client = new GoogleOAuthClient({
-        clientId: this.clientId,
-        onTokens: async (tokens) => {
-          const current = await loadConnectorTokenPayload(stellaAppDir, this.tokenKey);
-          await saveConnectorTokenPayload(stellaAppDir, this.tokenKey, {
-            accessToken:
-              tokens.access_token ?? current?.accessToken ?? payload.accessToken,
-            refreshToken:
-              tokens.refresh_token ??
-              current?.refreshToken ??
-              payload.refreshToken ??
-              undefined,
-            expiresAt: tokens.expiry_date ?? current?.expiresAt,
-            clientId: this.clientId,
-            tokenEndpoint: TOKEN_ENDPOINT,
-            scopes: tokens.scope
-              ? tokens.scope.split(/\s+/u).filter(Boolean)
-              : (current?.scopes ?? payload.scopes),
+        refresh: async (replacing) => {
+          const next = await refreshConnectorAccessToken(
+            stellaAppDir,
+            tokenKey,
+            replacing ?? "",
+          ).catch((error: unknown) => {
+            if (error instanceof ConnectorRefreshRejectedError) {
+              throw new GoogleWorkspaceReconnectRequiredError();
+            }
+            throw error;
           });
+          if (!next?.accessToken) throw new GoogleWorkspaceNotConnectedError();
+          return {
+            access_token: next.accessToken,
+            refresh_token: next.refreshToken ?? null,
+            expiry_date: next.expiresAt ?? null,
+            ...(next.scopes?.length ? { scope: next.scopes.join(" ") } : {}),
+            token_type: "Bearer",
+          };
         },
       });
       client.setCredentials({
@@ -138,28 +138,9 @@ export class AuthManager {
       Effect.gen({ self: this }, function* () {
         this.onStatusUpdate?.("Refreshing Google Workspace connection...");
         const client = yield* this.getAuthenticatedClientEffect();
-        const response = yield* tryGoogleWorkspaceOp(() =>
-          client.refreshAccessToken(),
-        );
-        const stellaAppDir = yield* tryGoogleWorkspaceSync(
-          stellaAppDirFromProjectRoot,
-        );
-        yield* tryGoogleWorkspaceOp(() =>
-          saveConnectorTokenPayload(stellaAppDir, this.tokenKey, {
-            accessToken: response.credentials.access_token ?? "",
-            refreshToken:
-              response.credentials.refresh_token ??
-              client.credentials.refresh_token ??
-              undefined,
-            expiresAt: response.credentials.expiry_date ?? undefined,
-            clientId: this.clientId,
-            tokenEndpoint: TOKEN_ENDPOINT,
-            scopes:
-              response.credentials.scope?.split(/\s+/u).filter(Boolean) ??
-              this.scopes,
-          }),
-        );
+        yield* tryGoogleWorkspaceOp(() => client.refreshAccessToken());
       }),
     );
   }
+
 }

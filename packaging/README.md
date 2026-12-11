@@ -41,6 +41,19 @@ packaging/aur/bump.sh --push     # ...and publish to the AUR
 Then commit the changed `PKGBUILD`/`.SRCINFO` here. A package-only change:
 raise `pkgrel` by hand, then `bump.sh <current version> --push`.
 
+## Debian and Ubuntu: `Stella-linux-<x64|arm64>.deb`
+
+stella.sh offers it first on Linux (`/download/linux-deb`, `/download/linux-deb-arm64`):
+opened from the browser's downloads it installs in App Center (or Software), which
+also pulls in WebKitGTK 4.1 and the rest of what Stella needs, so nothing runs in a
+terminal. `build-launchers.yml` builds it on every run with
+`packaging/deb/build-deb.sh` around that run's launcher and publishes it beside
+the launchers (in SHA256SUMS). Same layout and wrapper as the AUR package
+(`stella-desktop`, `/usr/lib/stella-desktop`, `/usr/bin/stella-desktop`); it
+depends on `libc6 (>=` the newest glibc the launcher links`)`, so an older system
+refuses it rather than installing a launcher that can't start. Until a publish
+has put it on dl.stella.sh, the website's links go to the download page.
+
 ## winget: `FROMYOU.Stella`
 
 `winget install FROMYOU.Stella`. Manifests for microsoft/winget-pkgs live under

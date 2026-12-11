@@ -1,0 +1,165 @@
+.finder {
+  padding: clamp(64px, 10svh, 110px) var(--l-margin) 0;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.field {
+  position: relative;
+  max-width: 640px;
+}
+
+.icon {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  fill: none;
+  stroke: rgba(10, 10, 13, 0.5);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.input {
+  width: 100%;
+  height: 56px;
+  padding: 0 20px 0 50px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 10, 13, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(10, 10, 13, 0.08);
+  color: #0a0a0d;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.012em;
+  outline: none;
+  transition:
+    background 160ms ease,
+    box-shadow 160ms ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.input::placeholder {
+  color: rgba(10, 10, 13, 0.45);
+}
+
+.input:focus {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.5px #0a0a0d,
+    0 10px 30px -18px rgba(20, 20, 60, 0.35);
+}
+
+.input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.chip {
+  flex: none;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(10, 10, 13, 0.05);
+  color: rgba(10, 10, 13, 0.78);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 150ms ease,
+    color 150ms ease;
+}
+
+.chip:hover {
+  background: rgba(10, 10, 13, 0.09);
+  color: #0a0a0d;
+}
+
+.chip[aria-pressed="true"] {
+  background: #0a0a0d;
+  color: #fff;
+}
+
+.chip:focus-visible,
+.clear:focus-visible {
+  outline: 2px solid #703cff;
+  outline-offset: 2px;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+  min-height: 1.4em;
+  margin: 18px 0 0;
+  font-size: 15.5px;
+  font-weight: 560;
+  letter-spacing: -0.01em;
+  color: rgba(10, 10, 13, 0.7);
+}
+
+.status:empty {
+  display: none;
+}
+
+.clear {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0a0a0d;
+  font: inherit;
+  font-weight: 620;
+  text-decoration: underline;
+  text-decoration-color: #703cff;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .finder {
+    padding-top: 48px;
+  }
+
+  .input {
+    height: 52px;
+    font-size: 16px;
+  }
+
+  /* One swipeable row on phones instead of a wall of categories. */
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(-1 * var(--l-margin));
+    padding-inline: var(--l-margin);
+    scroll-padding-inline: var(--l-margin);
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -5,6 +5,16 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, wri
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  ENGINE_SOURCE_DIRS,
+  engineKeyOf,
+  enginePinProblems,
+  hasElectronAt,
+  PRODUCTION_NAMESPACES,
+  publishedEngineProblems,
+  requireApproval,
+  treeAt,
+} from "./lib/release-approval.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM_REPO = "upstream";
@@ -17,10 +27,15 @@ const EXCLUDED_PATHS = [
   "launcher",
   "workers",
   "packaging",
+  "packages/desktop/resources/models",
   "packages/executor-cloud",
   "packages/mobile",
   "packages/mobile-screenshots",
+  "packages/native/wakeword/vendor/livekit-wakeword/tests",
   "packages/website",
+  "packages/stella-office/vendor/officecli/plugins",
+  "packages/stella-office/vendor/officecli/schemas",
+  "packages/stella-office/vendor/officecli/skills",
   "packages/stella-office/vendor/officecli/src",
   "AGENTS.md",
   "CLAUDE.md",
@@ -46,9 +61,24 @@ const outDir = option("out", "");
 const depsSeed = args.includes("--deps-seed");
 // The release number ("--release 60") goes into the published commit as a
 // Stella-Release trailer, so counts can name the release an install runs.
-const releaseNumber = option("release", "");
+let releaseNumber = option("release", "");
 if (releaseNumber && !/^\d{1,6}$/.test(releaseNumber)) throw new Error(`--release must be a number, got ${releaseNumber}`);
+// Production publishes only a commit approved for release (scripts/approve-release.mjs mints
+// release-approval/<label> on origin; scripts/lib/release-approval.mjs). --approval <label> names
+// it (default: the one approval of this commit); --release, when given, must be the approved one.
+const approvalLabel = option("approval", "");
+const production = PRODUCTION_NAMESPACES.has(namespace) && !outDir;
 const depsSeedBaseUrl = option("deps-seed-base-url", "");
+// The upstream branch (packages/contracts/app-source-channel.ts): a tree with Electron goes to main,
+// one without goes to rune, which starts from main's tip the first time. --branch overrides, but a
+// tree without Electron never goes to main: every older launcher and Stella fetches main.
+let branch = option("branch", "");
+// --stage publishes the commit beside the branch, at refs/stella/staged/<branch> (on top of the
+// branch's tip), and tells no desktop: nothing installs or updates to it yet. Its bundles are built
+// from it (publish-app-bundle.mjs build --staged), and `publish-app-bundle.mjs assemble --promote`
+// then moves the branch, the bundle manifest and the release notice to it together, so a first
+// install never opens the previous version (or clones) while bundles build.
+const stage = args.includes("--stage");
 
 const NAMESPACE_BACKENDS = {
   "stella-app-dev": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev",
@@ -99,7 +129,8 @@ const announce = async (expected) => {
         signal: AbortSignal.timeout(30_000),
       });
       if (response.ok) {
-        const { version } = await response.json();
+        const body = await response.json();
+        const version = branch === "main" ? body.version : body.versions?.[branch];
         if (version === expected) {
           console.log(`Told ${backend}'s desktops about ${String(version).slice(0, 12)}.`);
           return;
@@ -212,7 +243,31 @@ const addDepsSeed = (dir) => {
   }
 };
 
-const sourceSha = run("git", ["rev-parse", ref], { cwd: repoRoot });
+const sourceSha = run("git", ["rev-parse", "--verify", `${ref}^{commit}`], { cwd: repoRoot });
+
+// The engine the launchers run this source on must be the one built from it (launcher.json's pin
+// names its engine tree), with every platform published. Production refuses anything else;
+// other namespaces are told.
+{
+  const launcher = JSON.parse(run("git", ["show", `${sourceSha}:packages/desktop/launcher.json`], { cwd: repoRoot }));
+  const problems = enginePinProblems(launcher, engineKeyOf(repoRoot, sourceSha));
+  if (!problems.length && production) problems.push(...(await publishedEngineProblems(launcher)));
+  if (problems.length && production) throw new Error(`Refusing to publish ${sourceSha.slice(0, 12)} to ${namespace}:\n  ${problems.join("\n  ")}`);
+  for (const problem of problems) console.warn(`WARNING: ${problem}`);
+  if (production) {
+    const approval = requireApproval({
+      cwd: repoRoot,
+      label: approvalLabel || undefined,
+      source: sourceSha,
+      tree: run("git", ["rev-parse", `${sourceSha}^{tree}`], { cwd: repoRoot }),
+      engine: launcher.stellaEngine?.version ?? null,
+      branch: branch || (hasElectronAt(repoRoot, sourceSha) ? "main" : "rune"),
+      release: releaseNumber || undefined,
+    });
+    releaseNumber ||= approval.release;
+    console.log(`Approved by ${approval.name}: release ${approval.release}, upstream ${approval.branch}.`);
+  }
+}
 const workDir = mkdtempSync(path.join(tmpdir(), "stella-app-source-"));
 let publishedTip;
 
@@ -269,18 +324,58 @@ try {
       },
     });
 
+  const hasElectron = existsSync(path.join(workDir, "packages", "desktop", "electron", "start.mjs"));
+  branch ||= hasElectron ? "main" : "rune";
+  if (!/^[a-z][a-z0-9-]*$/.test(branch)) throw new Error(`Bad --branch ${branch}`);
+  if (branch === "main" && !hasElectron) {
+    throw new Error("This tree has no Electron app: it goes to the rune branch, never main (launchers before the channel split fetch main).");
+  }
+  const fetchBranch = (name) =>
+    spawnSync(
+      "git",
+      ["-c", `http.extraHeader=Authorization: Bearer ${token}`, "fetch", "-q", remote, `refs/heads/${name}`],
+      { cwd: workDir, encoding: "utf8" },
+    ).status === 0;
   git(["init", "-q", "-b", "main"]);
-  const fetched = spawnSync(
-    "git",
-    ["-c", `http.extraHeader=Authorization: Bearer ${token}`, "fetch", "-q", remote, "main"],
-    { cwd: workDir, encoding: "utf8" },
-  ).status === 0;
+  let fetched = fetchBranch(branch);
+  const branchExists = fetched;
+  if (!fetched && branch !== "main") {
+    fetched = fetchBranch("main");
+    if (fetched) console.log(`${namespace}/${UPSTREAM_REPO} has no ${branch} branch yet; it starts from main's tip.`);
+  }
   if (fetched) git(["reset", "-q", "--soft", "FETCH_HEAD"]);
   git(["add", "-A"]);
   git(["add", "-f", "AGENTS.md"]);
+  // The engine's source folders (engine and the ../p2p crate it links) go up exactly as the source
+  // has them, including tracked files a .gitignore matches (engine/.cargo/config.toml): together
+  // they are the engine key launcher.json pins, and the bundle build and approval refuse a pin
+  // that isn't the published tree's.
+  const sourceTrees = ENGINE_SOURCE_DIRS.map((dir) => [dir, treeAt(repoRoot, sourceSha, dir)]).filter(([, tree]) => tree);
+  if (sourceTrees.length) {
+    git(["add", "-f", "--", ...sourceTrees.map(([dir]) => dir)]);
+    const staged = git(["write-tree"]);
+    for (const [dir, tree] of sourceTrees) {
+      const stagedTree = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${staged}:${dir}`], { cwd: workDir, encoding: "utf8" }).stdout.trim();
+      if (stagedTree !== tree) {
+        throw new Error(`The published ${dir} would be ${stagedTree.slice(0, 12) || "missing"}, not the source's ${tree.slice(0, 12)}.`);
+      }
+    }
+    const published = engineKeyOf(workDir, staged);
+    const source = engineKeyOf(repoRoot, sourceSha);
+    if (published !== source) throw new Error(`The published engine key would be ${published?.slice(0, 12)}, not the source's ${source?.slice(0, 12)}.`);
+  }
+  const stagedRef = `refs/stella/staged/${branch}`;
   if (fetched && spawnSync("git", ["diff", "--cached", "--quiet", "FETCH_HEAD"], { cwd: workDir }).status === 0) {
-    console.log(`Upstream already matches ${sourceSha.slice(0, 12)}; nothing to publish.`);
     publishedTip = git(["rev-parse", "HEAD"]);
+    if (stage) {
+      git(["push", "-q", remote, `+HEAD:${stagedRef}`]);
+      console.log(`${branch}${branchExists ? "" : " (main's tip)"} already matches ${sourceSha.slice(0, 12)}; staged ${publishedTip} as it is.`);
+    } else if (branchExists) {
+      console.log(`Upstream ${branch} already matches ${sourceSha.slice(0, 12)}; nothing to publish.`);
+    } else {
+      git(["push", "-q", remote, `HEAD:refs/heads/${branch}`]);
+      console.log(`Started ${namespace}/${UPSTREAM_REPO} ${branch} at main's tip ${publishedTip}.`);
+    }
   } else {
     git([
       "commit",
@@ -290,12 +385,20 @@ try {
       "-m",
       [`Stella-Source: ${sourceSha}`, ...(releaseNumber ? [`Stella-Release: ${releaseNumber}`] : [])].join("\n"),
     ]);
-    git(["push", "-q", remote, "HEAD:refs/heads/main"]);
+    git(["push", "-q", remote, stage ? `+HEAD:${stagedRef}` : `HEAD:refs/heads/${branch}`]);
     publishedTip = git(["rev-parse", "HEAD"]);
-    console.log(`Published ${sourceSha.slice(0, 12)} to ${namespace}/${UPSTREAM_REPO} as ${publishedTip}.`);
+    console.log(stage
+      ? `Staged ${sourceSha.slice(0, 12)} in ${namespace}/${UPSTREAM_REPO} as ${publishedTip} (${stagedRef}, on ${branch}'s tip); no desktop sees it yet.`
+      : `Published ${sourceSha.slice(0, 12)} to ${namespace}/${UPSTREAM_REPO} ${branch} as ${publishedTip}.`);
   }
 } finally {
   rmSync(workDir, { recursive: true, force: true });
 }
 
-await announce(publishedTip);
+if (stage) {
+  console.log(`Next: build its bundles (publish-app-bundle.mjs build --namespace ${namespace} --branch ${branch} --commit ${publishedTip} --upload, ` +
+    `or the workflow with commit=${publishedTip}), then publish-app-bundle.mjs assemble --namespace ${namespace} --branch ${branch} --promote ` +
+    `to put ${branch}, the bundle manifest and the release notice on it together.`);
+} else {
+  await announce(publishedTip);
+}

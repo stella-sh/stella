@@ -100,7 +100,7 @@ final class TreeSigner {
         return true
     }
 
-    private func isSigned(git: GitTool, app: URL, commit: String, tree: String) -> Bool {
+    func isSigned(git: GitTool, app: URL, commit: String, tree: String) -> Bool {
         guard let note = try? git.raw(["notes", "--ref", TreeSigner.notesRef, "show", commit], cwd: app),
               note.code == 0
         else { return false }

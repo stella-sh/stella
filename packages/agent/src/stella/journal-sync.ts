@@ -4,16 +4,20 @@ import {
   CompactionEntry,
   defineDoc,
   defineEntry,
+  InboxDoc,
   type Conversation,
   type Cursor,
+  type EntryDraft,
   type EntryId,
   type EntryRecord,
   type Harness,
+  LiveDoc,
   ResetEntry,
 } from "@earendil-works/pi-durable";
 import { isContextHandoffText } from "@stella/contracts/context-handoff";
 import type { JournalCheckpoint, JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { boundedReplay } from "./doc-checkpoint.ts";
+import { notifyMessageIds, recordMessageIds, recordMessageIdsInTx } from "./message-ids.ts";
 
 export type JournalMessage = {
   seq: number;
@@ -317,12 +321,22 @@ export async function alignJournalContext(
   }, context);
 }
 
+/**
+ * Takes another computer's checkpoint as this context's boundary: its summary, then everything this context holds past
+ * the checkpoint, from the first entry beyond it whatever its role. With nothing past it here yet, the boundary is only
+ * placed while the chat is idle, in the commit that checks it, so nothing that lands meanwhile falls before it.
+ */
 export async function adoptJournalCheckpoint(
   harness: Harness,
   root: Conversation,
   checkpoint: JournalCheckpoint,
   context: Context,
 ): Promise<boolean> {
+  const summary = () => ({
+    kind: CompactionEntry.kind,
+    model: [{ role: "user" as const, content: checkpoint.summary, timestamp: Date.now() }],
+    data: { reason: "threshold", journalCheckpoint: checkpoint.throughSeq },
+  });
   const plan = await harness.commit(async (tx) => {
     const doc = await tx.doc(JournalSyncDoc, root.id);
     if ((doc.adoptedCheckpoint ?? -1) >= checkpoint.throughSeq) return undefined;
@@ -348,29 +362,28 @@ export async function adoptJournalCheckpoint(
           covered = true;
           break;
         }
-        if (entry.kind === ENTRY_KIND.user) head = entry.id;
+        if (entry.model?.length) head = entry.id;
       }
       if (covered || (marker && page.items.some((entry) => entry.id < marker.head))) break;
       cursor = page.next;
     } while (cursor !== undefined);
     if (!covered) return undefined;
     if (marker && head !== undefined && head <= marker.head) return undefined;
+    if (head === undefined) {
+      if ((await tx.doc(LiveDoc, root.id)).run) return undefined;
+      await tx.appendEntry(root.id, { ...summary(), head: "self" });
+      doc.adoptedCheckpoint = Math.max(doc.adoptedCheckpoint ?? -1, checkpoint.throughSeq);
+      return { placed: true as const };
+    }
     return { head };
   }, context);
   if (!plan) return false;
-  await root.submit(
-    {
-      type: "write",
-      requestId: `journal-checkpoint:${checkpoint.throughSeq}`,
-      entry: {
-        kind: CompactionEntry.kind,
-        ...(plan.head === undefined ? { head: "self" as const } : { head: plan.head }),
-        model: [{ role: "user", content: checkpoint.summary, timestamp: Date.now() }],
-        data: { reason: "threshold", journalCheckpoint: checkpoint.throughSeq },
-      },
-    },
+  if ("placed" in plan) return true;
+  const submission = await root.submit(
+    { type: "write", requestId: `journal-checkpoint:${checkpoint.throughSeq}`, entry: { ...summary(), head: plan.head } },
     context,
   );
+  if ((await submission.status(context)).status !== "done") return true;
   await harness.commit(async (tx) => {
     const doc = await tx.doc(JournalSyncDoc, root.id);
     doc.adoptedCheckpoint = Math.max(doc.adoptedCheckpoint ?? -1, checkpoint.throughSeq);
@@ -382,6 +395,13 @@ export async function adoptJournalCheckpoint(
 export const journalSeqOf = (entry: Pick<EntryRecord, "data"> | undefined): number | undefined => {
   const seq = (entry?.data as { journalSeq?: unknown } | undefined)?.journalSeq;
   return typeof seq === "number" ? seq : undefined;
+};
+
+/** A prompt written here that opens a turn of this computer's own in the chat's journal. */
+export const startsJournalTurn = (entry: Pick<EntryRecord, "kind" | "model" | "data">): boolean => {
+  const message = entry.model?.[0] as (Message & { source?: string }) | undefined;
+  if (!message || entry.kind !== "pi.user" || message.role !== "user" || message.source === "voice") return false;
+  return (entry.data as { localOnly?: unknown } | undefined)?.localOnly !== true && journalSeqOf(entry) === undefined;
 };
 
 const asWritten = ({ message, hidden, clientMsgId, seq }: JournalMessage): Message => {
@@ -401,6 +421,11 @@ const asWritten = ({ message, hidden, clientMsgId, seq }: JournalMessage): Messa
   } as Message;
 };
 
+const journalEntryDraft = (record: JournalMessage): EntryDraft =>
+  record.role === "user" && isContextHandoffText(messageText(record.message))
+    ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
+    : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+
 export async function importJournal(
   harness: Harness,
   root: Conversation,
@@ -408,9 +433,89 @@ export async function importJournal(
   throughSeq: number,
   context: Context,
   seed?: JournalSeed,
+  extraMessageIds?: ReadonlyArray<readonly [clientMsgId: string, seq: number]>,
 ): Promise<number> {
-  let state = await harness.snapshot(JournalSyncDoc, root.id, context);
+  const initial = await harness.snapshot(JournalSyncDoc, root.id, context);
   const checkpoint = seed?.checkpoint;
+  const hasMessageIds = Boolean(extraMessageIds && extraMessageIds.length > 0);
+  const initialImported = initial?.importedSeq ?? -1;
+  if (
+    messages.length === 0 &&
+    !hasMessageIds &&
+    !(checkpoint && initial?.importedSeq === undefined) &&
+    throughSeq <= initialImported
+  ) {
+    return 0;
+  }
+
+  // Fast batched path: when the conversation is idle (no live run and no queued inbox items),
+  // append the checkpoint (if any), all new journal entries, message IDs, and the updated
+  // importedSeq/mirrored watermarks in a single SQLite transaction instead of one root.submit() per row.
+  const batched = await harness.commit(async (tx) => {
+    const live = await tx.doc(LiveDoc, root.id);
+    const inbox = await tx.doc(InboxDoc, root.id);
+    if (live.run !== undefined || inbox.items.length > 0) {
+      return { batched: false as const };
+    }
+    const doc = await tx.doc(JournalSyncDoc, root.id);
+    const reqId = (seq: number) => (doc.epoch ? `journal:${doc.epoch}:${seq}` : `journal:${seq}`);
+    const applyCheckpoint = Boolean(checkpoint && doc.importedSeq === undefined);
+    const effectiveImported = applyCheckpoint ? checkpoint!.throughSeq : (doc.importedSeq ?? -1);
+    const toWrite = messages.filter((record) => record.seq > effectiveImported);
+
+    // Perform ALL table reads before the first table write (pi-durable ReadAfterWrite rule).
+    const lastId =
+      applyCheckpoint || toWrite.length > 0
+        ? ((await tx.scanEntries({ conversationId: root.id, order: "descending" }, 1)).items[0]?.id ?? 0)
+        : 0;
+    const existing = new Set<number>();
+    if (toWrite.length > 0 && (await tx.submissionByRequest(root.id, reqId(toWrite[0]!.seq)))) {
+      for (const record of toWrite) {
+        if (await tx.submissionByRequest(root.id, reqId(record.seq))) existing.add(record.seq);
+      }
+    }
+
+    let newestId: number = lastId;
+    if (applyCheckpoint && checkpoint && seed) {
+      newestId = (
+        await tx.appendEntry(root.id, {
+          kind: CompactionEntry.kind,
+          head: "self",
+          model: [{ role: "user", content: checkpoint.summary, timestamp: Date.now() }],
+          data: { reason: "threshold", journalCheckpoint: checkpoint.throughSeq },
+        })
+      ).id;
+      doc.seededFromSeq = seed.fromSeq;
+      doc.importedSeq = checkpoint.throughSeq;
+    }
+    let written = 0;
+    for (const record of toWrite) {
+      if (existing.has(record.seq)) continue;
+      newestId = (await tx.appendEntry(root.id, journalEntryDraft(record))).id;
+      written += 1;
+    }
+    // Every entry appended above carries `journalSeq` or `journalCheckpoint`, so `journalMirror`
+    // skips them all; advancing `mirrored` here when already caught up avoids re-scanning them.
+    if (newestId > lastId && (doc.mirrored ?? 0) >= lastId) {
+      doc.mirrored = newestId;
+    }
+    const recordedIds = hasMessageIds
+      ? await recordMessageIdsInTx(tx, root.id, extraMessageIds!)
+      : [];
+    if (throughSeq > effectiveImported) {
+      if (doc.importedSeq === undefined && seed) doc.seededFromSeq = seed.fromSeq;
+      doc.importedSeq = Math.max(doc.importedSeq ?? -1, throughSeq);
+    }
+    return { batched: true as const, written, recordedIds };
+  }, context);
+
+  if (batched.batched) {
+    if (batched.recordedIds.length > 0) notifyMessageIds(batched.recordedIds);
+    return batched.written;
+  }
+
+  // Busy path: queue writes via root.submit() so they land cleanly at the next turn boundary.
+  let state = initial;
   if (checkpoint && state?.importedSeq === undefined) {
     state = await harness.commit(async (tx) => {
       const doc = await tx.doc(JournalSyncDoc, root.id);
@@ -436,14 +541,14 @@ export async function importJournal(
       {
         type: "write",
         requestId: requestId(record.seq),
-        entry:
-          record.role === "user" && isContextHandoffText(messageText(record.message))
-            ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
-            : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } },
+        entry: journalEntryDraft(record),
       },
       context,
     );
     written += 1;
+  }
+  if (hasMessageIds) {
+    await recordMessageIds(harness, root.id, extraMessageIds!, context);
   }
   if (throughSeq > imported) {
     await harness.commit(async (tx) => {

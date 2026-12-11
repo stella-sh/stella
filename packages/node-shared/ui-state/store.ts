@@ -29,12 +29,18 @@ const runStore = <A, E>(effect: Effect.Effect<A, E>): A => {
   throw Cause.squash(exit.cause);
 };
 
-const readUiStateFile = (filePath: string): Map<string, string> => {
+/** The file's state, an empty map only when there is no file, or null when it exists but can't be read now. */
+const readUiStateFile = (filePath: string): Map<string, string> | null => {
   let raw: string;
   try {
     raw = fs.readFileSync(filePath, "utf-8");
-  } catch {
-    return new Map();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return new Map();
+    console.warn(
+      "[ui-state] Could not read ui-state.json; keeping it and what's in memory:",
+      (error as Error).message,
+    );
+    return null;
   }
   try {
     const parsed = JSON.parse(raw) as unknown;
@@ -68,7 +74,7 @@ const makeCore = Effect.fn("UiStateStore.make")(function* (
 ) {
   const filePath = path.join(stellaDataDir, UI_STATE_FILE_NAME);
   yield* Effect.sync(() => ensurePrivateDirSync(path.dirname(filePath)));
-  const memory = yield* Effect.sync(() => readUiStateFile(filePath));
+  const memory = yield* Effect.sync(() => readUiStateFile(filePath) ?? new Map<string, string>());
 
   const pending = new Map<string, string | null>();
   const listeners = new Set<(changes: UiStateChanges) => void>();
@@ -113,10 +119,11 @@ const makeCore = Effect.fn("UiStateStore.make")(function* (
     }
   };
 
-  const mergePendingOntoDisk = (): Map<string, string> => {
+  const mergePendingOntoDisk = (): Map<string, string> | null => {
     const next = pendingClear
       ? new Map<string, string>()
       : readUiStateFile(filePath);
+    if (!next) return null;
     for (const [key, value] of pending) {
       if (value === null) {
         next.delete(key);
@@ -150,6 +157,11 @@ const makeCore = Effect.fn("UiStateStore.make")(function* (
 
   const flushEffect = Effect.fn("UiStateStore.flush")(function* () {
     const next = yield* Effect.sync(mergePendingOntoDisk);
+    if (!next) {
+      failedFlushes += 1;
+      scheduleFlush();
+      return;
+    }
     const wrote = yield* writeAtomic(next).pipe(
       Effect.map(() => true),
       Effect.catch((error) =>
@@ -190,7 +202,7 @@ const makeCore = Effect.fn("UiStateStore.make")(function* (
 
   const watchReadEffect = Effect.fn("UiStateStore.watchRead")(function* () {
     const next = yield* Effect.sync(mergePendingOntoDisk);
-    yield* Effect.sync(() => reconcileMemory(next));
+    if (next) yield* Effect.sync(() => reconcileMemory(next));
   });
 
   const scheduleWatchRead = () => {

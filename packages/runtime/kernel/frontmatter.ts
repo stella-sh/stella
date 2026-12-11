@@ -14,29 +14,40 @@ const splitFrontmatter = (
     return { frontmatterText: null, body: content };
   }
 
-  const lines = content.split("\n");
-  if (lines.length < 3) {
+  const firstNewline = content.indexOf("\n");
+  if (firstNewline === -1) {
     return { frontmatterText: null, body: content };
   }
 
-  let endIndex = -1;
-  for (let index = 1; index < lines.length; index += 1) {
-    if (lines[index].trim() === FRONTMATTER_DELIM) {
-      endIndex = index;
-      break;
+  let lineStart = firstNewline + 1;
+  while (lineStart <= content.length) {
+    const nextNewline = content.indexOf("\n", lineStart);
+    const lineEnd = nextNewline === -1 ? content.length : nextNewline;
+    if (
+      lineEnd - lineStart >= FRONTMATTER_DELIM.length &&
+      content.slice(lineStart, lineEnd).trim() === FRONTMATTER_DELIM
+    ) {
+      if (nextNewline === -1 && lineStart === firstNewline + 1) {
+        return { frontmatterText: null, body: content };
+      }
+      // A CRLF file leaves the `\r` of the line before the closing `---` at
+      // the end of the block, where YAML would keep it in the last value.
+      let fmEnd = lineStart - 1;
+      if (fmEnd > firstNewline && content.charCodeAt(fmEnd - 1) === 13) {
+        fmEnd -= 1;
+      }
+      const frontmatterText =
+        fmEnd <= firstNewline + 1
+          ? ""
+          : content.slice(firstNewline + 1, fmEnd);
+      const body = nextNewline === -1 ? "" : content.slice(nextNewline + 1);
+      return { frontmatterText, body };
     }
+    if (nextNewline === -1) break;
+    lineStart = nextNewline + 1;
   }
 
-  if (endIndex === -1) {
-    return { frontmatterText: null, body: content };
-  }
-
-  return {
-    // A CRLF file leaves the `\r` of the line before the closing `---` at
-    // the end of the block, where YAML would keep it in the last value.
-    frontmatterText: lines.slice(1, endIndex).join("\n").replace(/\r$/, ""),
-    body: lines.slice(endIndex + 1).join("\n"),
-  };
+  return { frontmatterText: null, body: content };
 };
 
 const NOT_SIMPLE = Symbol("not-simple");

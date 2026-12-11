@@ -27,6 +27,7 @@ type TurnCapabilityInputBase = {
   conversationId: string;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
+  lighterUntil?: number;
   agentTypes: readonly string[];
   aud?: CapabilityAudience;
   now?: number;
@@ -137,6 +138,7 @@ export const mintTurnCapability = async (
       audience: input.audience,
       agentTypes: [...input.agentTypes],
       budgetMicroCents: input.budgetMicroCents,
+      ...(input.lighterUntil !== undefined ? { lighterUntil: input.lighterUntil } : {}),
       turn: {
         turnId: input.turnId,
         conversationId: input.conversationId,

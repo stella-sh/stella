@@ -228,51 +228,62 @@ const record = async (
   recording: NonNullable<CaptureRequest["recording"]>,
 ): Promise<{ contentType: string; data: string; steps: string[] } | null> => {
   const page = await open(browser, request, recording.view);
-  const cdp = await page.context().newCDPSession(page);
   const frames: Frame[] = [];
   const failed: string[] = [];
-  cdp.on("Page.screencastFrame", (event: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
-    frames.push({ data: event.data, at: event.metadata.timestamp ?? Date.now() / 1000 });
-    void cdp.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => undefined);
-  });
-  const width = recording.view.width;
-  const height = recording.view.height;
-  await cdp.send("Page.startScreencast", { format: "jpeg", quality: 75, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
-  const started = Date.now();
-  await page.waitForTimeout(600);
-  for (const [index, step] of recording.steps.entries()) {
-    if (Date.now() - started > recording.ms) break;
-    await runStep(page, step).catch(() => failed.push(`step ${index + 1} (${step.action})`));
-    await page.waitForTimeout(400);
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    cdp.on("Page.screencastFrame", (event: { data: string; sessionId: number; metadata: { timestamp?: number } }) => {
+      frames.push({ data: event.data, at: event.metadata.timestamp ?? Date.now() / 1000 });
+      void cdp.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => undefined);
+    });
+    const width = recording.view.width;
+    const height = recording.view.height;
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 75, maxWidth: width, maxHeight: height, everyNthFrame: 1 });
+    const started = Date.now();
+    await page.waitForTimeout(600);
+    for (const [index, step] of recording.steps.entries()) {
+      if (Date.now() - started > recording.ms) break;
+      await runStep(page, step).catch(() => failed.push(`step ${index + 1} (${step.action})`));
+      await page.waitForTimeout(400);
+    }
+    const left = recording.ms - (Date.now() - started);
+    if (left > 0) await page.waitForTimeout(left);
+    await cdp.send("Page.stopScreencast").catch(() => undefined);
+  } finally {
+    await page.context().close().catch(() => undefined);
   }
-  const left = recording.ms - (Date.now() - started);
-  if (left > 0) await page.waitForTimeout(left);
-  await cdp.send("Page.stopScreencast").catch(() => undefined);
-  const video = await encodeFrames(browser, frames, width, height);
+  const video = await encodeFrames(browser, frames, recording.view.width, recording.view.height);
   return video ? { ...video, steps: failed } : null;
 };
 
 export async function captureSite(env: BrowserGatewayEnv, body: unknown): Promise<Response> {
   const request = parseRequest(body);
   return await withTimedBrowser(env, 30_000, async (browser) => {
-    const shots: Array<{ name: string; contentType: string; data: string; width: number; title: string }> = [];
-    for (const view of request.views) {
-      const page = await open(browser, request, view);
-      let fullPage = view.fullPage;
-      if (fullPage) {
-        const height = Number(await page.evaluate("document.documentElement.scrollHeight").catch(() => 0));
-        if (height > MAX_FULL_PAGE_HEIGHT) fullPage = false;
-      }
-      const image = await page.screenshot({ type: "png", fullPage });
-      shots.push({
-        name: view.name,
-        contentType: "image/png",
-        data: base64(new Uint8Array(image)),
-        width: view.width,
-        title: (await page.title().catch(() => "")).slice(0, 200),
-      });
-      await page.context().close().catch(() => undefined);
-    }
+    const shots = await Promise.all(
+      request.views.map(async (view) => {
+        const page = await open(browser, request, view);
+        try {
+          let fullPage = view.fullPage;
+          if (fullPage) {
+            const height = Number(await page.evaluate("document.documentElement.scrollHeight").catch(() => 0));
+            if (height > MAX_FULL_PAGE_HEIGHT) fullPage = false;
+          }
+          const [image, title] = await Promise.all([
+            page.screenshot({ type: "png", fullPage }),
+            page.title().catch(() => ""),
+          ]);
+          return {
+            name: view.name,
+            contentType: "image/png",
+            data: base64(new Uint8Array(image)),
+            width: view.width,
+            title: title.slice(0, 200),
+          };
+        } finally {
+          await page.context().close().catch(() => undefined);
+        }
+      }),
+    );
     const recording = request.recording ? await record(browser, request, request.recording) : null;
     return Response.json(
       { shots, ...(recording ? { recording } : request.recording ? { recordingError: "The browser couldn't encode a video." } : {}) },

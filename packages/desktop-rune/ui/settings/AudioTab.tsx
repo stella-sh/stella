@@ -1,5 +1,5 @@
+import { Switch } from "../kit";
 import { SettingsCard, SettingsCardDesc, SettingsRow, SettingsTabContent, SettingsSelect } from "./parts";
-import { Switch, T } from "../kit/compat";
 import { useSettings } from "./settings.styles";
 import { SettingsTabHeader } from "./AiryControls";
 import { SettingsCardTitle } from "./settings-card-targets";
@@ -181,9 +181,9 @@ export function AudioTab() {
       {micEnabled && audioInputDevices.length > 0 ? (
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.audio.microphone.deviceLabel")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
             <SettingsSelect value={selectedMicId} onValueChange={(value) => handleMicChange(value)} aria-label={t("settings.audio.microphone.deviceLabel")} options={[
@@ -203,15 +203,15 @@ export function AudioTab() {
       {micEnabled ? (
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.audio.superFast.label")}
-            </T>
-            <T w="full" {...s.settingsRowSublabel}>
+            </text>
+            <text w="full" {...s.settingsRowSublabel}>
               {t("settings.audio.superFast.description")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Switch checked={dictationSuperFast} onCheckedChange={handleDictationSuperFastToggle} hideLabel />
+            <Switch id="audiotab-switch-1" checked={dictationSuperFast} onCheckedChange={handleDictationSuperFastToggle} label={t("settings.audio.superFast.label")} hideLabel />
           </row>
         </SettingsRow>
       ) : null}
@@ -229,15 +229,15 @@ export function AudioTab() {
         ) : null}
         <SettingsRow>
           <col {...s.settingsRowInfo}>
-            <T w="full" {...s.settingsRowLabel}>
+            <text w="full" {...s.settingsRowLabel}>
               {t("settings.audio.microphone.enableLabel")}
-            </T>
-            <T w="full" {...s.settingsRowSublabel}>
+            </text>
+            <text w="full" {...s.settingsRowSublabel}>
               {t("settings.audio.microphone.enableDescription")}
-            </T>
+            </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Switch checked={micEnabled} onCheckedChange={handleMicToggle} hideLabel />
+            <Switch id="audiotab-switch-2" checked={micEnabled} onCheckedChange={handleMicToggle} label={t("settings.audio.microphone.enableLabel")} hideLabel />
           </row>
         </SettingsRow>
         {platformCapabilities.nativeSettings ? (
@@ -255,9 +255,9 @@ export function AudioTab() {
           {audioOutputDevices.length > 0 ? (
             <SettingsRow>
               <col {...s.settingsRowInfo}>
-                <T w="full" {...s.settingsRowLabel}>
+                <text w="full" {...s.settingsRowLabel}>
                   {t("settings.audio.speaker.outputLabel")}
-                </T>
+                </text>
               </col>
               <row {...s.settingsRowControl}>
                 <SettingsSelect value={selectedSpeakerId} onValueChange={(value) => handleSpeakerChange(value)} aria-label={t("settings.audio.speaker.outputLabel")} options={[
@@ -276,11 +276,11 @@ export function AudioTab() {
           ) : (
             <SettingsRow>
               <col {...s.settingsRowInfo}>
-                <T w="full" {...s.settingsRowSublabel}>
+                <text w="full" {...s.settingsRowSublabel}>
                   {micEnabled
                     ? t("settings.audio.speaker.empty")
                     : t("settings.audio.speaker.emptyMicOff")}
-                </T>
+                </text>
               </col>
             </SettingsRow>
           )}

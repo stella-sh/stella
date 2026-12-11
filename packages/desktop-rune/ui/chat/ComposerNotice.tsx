@@ -1,5 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
-import { FOUND_VIA_ANSWERS, type FoundViaChoice } from "@stella/contracts/telemetry/anonymous-counts";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import { useT } from "@/shared/i18n";
 import {
   dismissComposerNotice,
@@ -9,27 +8,30 @@ import {
   type ComposerNoticeAction,
   type ComposerNoticeKind,
 } from "@/features/chat/composer-notice-store";
-import { ClaudeSignInNotice } from "@/features/claude/ClaudeSignInNotice";
+import { ClaudeSignInNotice } from "@/global/claude/ClaudeSignInNotice";
 import { useConnectPlanHeadsUp } from "@/features/chat/connect-plan/use-connect-plan-heads-up";
 import { useConnectPlan } from "@/features/chat/connect-plan/use-connect-plan";
 import { useConnectPlanPill } from "@/features/chat/connect-plan/use-connect-plan-pill";
+import { useLighterModelNotice } from "@/features/chat/connect-plan/use-lighter-model-notice";
+import { useSignedOutWebsite } from "@/features/chat/signed-out-website";
+import { openSignInDialog } from "@/features/chat/held-send";
+import { openExternalUrl } from "@/platform/desktop/open-external";
+import { platformCapabilities } from "@/platform/capabilities";
+import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useClaudeLoginHeadsUp } from "@/features/claude/use-claude-login-heads-up";
-import { AntigravitySignInPrompt } from "@/features/antigravity/AntigravitySignInPrompt";
-import { ClaudeLoginPrompt } from "@/features/claude/ClaudeLoginPrompt";
-import { ClaudeCliInstallStatus } from "@/features/claude/ClaudeCliInstallStatus";
-import { EngineConnectPrompt } from "@/features/cloud/EngineConnectPrompt";
-import { uiState } from "@/platform/ui-state";
-import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
-import { FOUND_VIA_CHOICE_KEY, finishNudge } from "@/features/nudges/usage-nudges-store";
-import { APP_TRACKING, BrandIcon, Button } from "../kit/compat";
-import { Icon, Icons, type IconData } from "../kit";
-import { derive, mixOklch, radius, useTokens } from "../theme";
+import { AntigravitySignInPrompt } from "@/global/antigravity/AntigravitySignInPrompt";
+import { ClaudeLoginPrompt } from "@/global/claude/ClaudeLoginPrompt";
+import { ClaudeCliInstallStatus } from "@/global/claude/ClaudeCliInstallStatus";
+import { EngineConnectPrompt } from "@/global/cloud/EngineConnectPrompt";
+import { BrandIcon, Button, Icon, IconButton, Icons, Notice, type IconData, type NoticeAction } from "../kit";
+import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
 
 const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   "sign-in": Icons.stella.LogIn,
-  upgrade: Icons.stella.Lock,
-  limit: Icons.stella.AlertCircle,
+  upgrade: Icons.stella.Sparkles,
+  limit: Icons.stella.Clock,
   provider: Icons.stella.KeyRound,
+  setup: Icons.stella.Download,
 };
 
 const NARROW_W = 600;
@@ -37,305 +39,214 @@ const NARROW_W = 600;
 function useNoticeLook() {
   const t = useTokens();
   return derive(t, "composer-notice", (k) => ({
-    tile: mixOklch(k.c.foreground, 5, "transparent"),
-    dismissHover: mixOklch(k.c.foreground, 8, "transparent"),
     planFill: mixOklch(k.c.foreground, 3, "transparent"),
     planHover: mixOklch(k.c.foreground, 8, "transparent"),
-    pill: mixOklch(k.c.foreground, 12, "transparent"),
-    pillHover: mixOklch(k.c.foreground, 24, "transparent"),
-    pillHoverFill: mixOklch(k.c.foreground, 4, "transparent"),
   }));
 }
 
-/** `.composer-notice`: centred over the composer at min(50rem, 100% − 96px), or the full width when compact. */
-function NoticeFrame({
-  compact,
-  column,
-  alignStart,
-  pad,
-  dismiss,
-  label,
-  role = "status",
-  children,
-}: {
-  compact: boolean;
-  column?: boolean;
-  alignStart?: boolean;
-  pad?: { y: number; compactY: number };
-  dismiss: { label: string; onPress: () => void; inset: number };
-  label?: string;
-  role?: "status" | "group";
-  children: ReactNode;
-}) {
-  const t = useTokens();
-  const l = useNoticeLook();
+const TITLE = look(fontSize.base, 600, { lh: 1.45 });
+const SUB = look(fontSize.sm, 400, { lh: 1.35 });
+const FINE = look(fontSize.sm, 400, { lh: 1.4 });
+
+/** Where a composer notice sits: centred over the composer at up to 800 wide, or the full width when compact. */
+function NoticeRow({ compact, children }: { compact: boolean; children: ReactNode }) {
   const [narrow, setNarrow] = useState(false);
-  const py = compact ? (pad?.compactY ?? 9) : (pad?.y ?? 12);
-  const frame = (
-    <box
-      role={role}
-      label={label}
-      w="full"
-      maxW={compact ? undefined : 800}
-      pt={py + 1}
-      pb={py + 1}
-      pl={(compact ? 10 : 14) + 1}
-      pr={(compact ? 32 : 40) + 1}
-      border={t.c.border}
-      radius={compact ? radius.xl : radius["2xl"]}
-      fill={t.c.surfaceInset}
-      enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}
-    >
-      {column ? (
-        <col w="full" gap={10} align="stretch">
-          {children}
-        </col>
-      ) : (
-        <row w="full" align={alignStart ? "start" : "center"} gap={compact ? 9 : 12} wrap={compact && !alignStart}>
-          {children}
-        </row>
-      )}
-      <box absolute={{ top: dismiss.inset + 1, right: dismiss.inset + 1 }} w={24} h={24} center radius={radius.full} hoverFill={l.dismissHover} hoverGroup role="button" focusable cursor="pointer" label={dismiss.label} onPress={dismiss.onPress}>
-        <icon svg={Icons.stella.X.body} name={Icons.stella.X.name} view={Icons.stella.X.view} size={14} color={t.c.textWeak} hoverColor={t.c.textStrong} />
-      </box>
-    </box>
-  );
-  if (compact) return <col w="full" mb={8}>{frame}</col>;
+  if (compact) return <col w="full" mb={8}>{children}</col>;
   return (
     <row w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-      {frame}
+      <col w="full" maxW={800} enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}>
+        {children}
+      </col>
     </row>
   );
 }
 
-function NoticeTile({ icon, compact, color, plain }: { icon: IconData; compact: boolean; color?: string; plain?: boolean }) {
+/** The connect-plan chooser's panel: a quiet surface (it holds several rows of choices), the kit × at its corner. */
+function ChooserFrame({ compact, label, dismiss, children }: { compact: boolean; label?: string; dismiss: { label: string; onPress: () => void }; children: ReactNode }) {
   const t = useTokens();
-  const l = useNoticeLook();
-  const size = compact ? 28 : 34;
+  const py = compact ? 10 : 12;
   return (
-    <box w={size} h={size} radius={compact ? 8 : 10} border={t.c.border} fill={plain ? undefined : l.tile} center shrink={false}>
-      <Icon icon={icon} size={compact ? 14 : 16} color={color ?? t.c.textWeak} />
-    </box>
+    <NoticeRow compact={compact}>
+      <col role="group" label={label} w="full" gap={10} align="stretch" pt={py + 1} pb={py + 1} pl={(compact ? 10 : 14) + 1} pr={(compact ? 10 : 14) + 1} border={t.c.border} radius={compact ? radius.xl : radius["2xl"]} fill={t.c.surfaceRaised} shadows={t.shadow.subtle}>
+        {children}
+        <box absolute={{ top: compact ? 7 : 9, right: compact ? 7 : 9 }}>
+          <IconButton icon={Icons.stella.X} label={dismiss.label} size="sm" onPress={dismiss.onPress} />
+        </box>
+      </col>
+    </NoticeRow>
   );
 }
 
-function NoticeTitle({ children, compact, lineHeight }: { children: ReactNode; compact: boolean; lineHeight?: number }) {
+function NoticeText({ title, description }: { title: string; description?: string }) {
   const t = useTokens();
-  const size = compact ? 12.5 : 13;
   return (
-    <text size={size} weight={600} lineHeight={lineHeight ?? Math.round(size * 1.45)} tracking={APP_TRACKING} color={t.c.textStrong}>
-      {children}
-    </text>
+    <col grow={1} shrink minW={0}>
+      <text {...TITLE} tracking={APP_TRACKING} color={t.c.textStrong}>
+        {title}
+      </text>
+      {description ? (
+        <text {...SUB} tracking={APP_TRACKING} color={t.c.textWeak} maxLines={3} truncate mt={2} minW={0}>
+          {description}
+        </text>
+      ) : null}
+    </col>
   );
 }
 
-function NoticeSub({ children, compact, mt = 2, grow }: { children: ReactNode; compact: boolean; mt?: number; grow?: boolean }) {
-  const t = useTokens();
-  const size = compact ? 11.5 : 12.5;
-  return (
-    <text size={size} lineHeight={Math.round(size * 1.35 * 100) / 100} tracking={APP_TRACKING} color={t.c.textWeak} maxLines={3} truncate mt={mt} grow={grow ? 1 : undefined} minW={0}>
-      {children}
-    </text>
-  );
-}
-
-function NoticeActions({ compact, children, wide }: { compact: boolean; children: ReactNode; wide?: boolean }) {
-  return (
-    <row align="center" gap={8} shrink={false} w={compact && wide ? "full" : undefined} justify={compact && wide ? "end" : undefined}>
-      {children}
-    </row>
-  );
-}
-
-const PILL_STYLE = { h: 28 } as const;
-
-export const ComposerNotice = ({ compact = false, conversationId }: { compact?: boolean; conversationId?: string | null }) => {
+export const ComposerNotice = memo(function ComposerNotice({ compact = false, conversationId, spacious = false, quietHidden = false }: { compact?: boolean; conversationId?: string | null; spacious?: boolean; quietHidden?: boolean }) {
   const t = useT();
-  const tokens = useTokens();
   const notice = useComposerNotice(conversationId);
 
   useEffect(() => registerComposerNoticeSurface(), []);
   useConnectPlanHeadsUp(conversationId ?? null);
   useClaudeLoginHeadsUp();
 
-  if (!notice) return compact ? null : <ConnectPlanPill conversationId={conversationId ?? null} />;
+  if (!notice) {
+    return compact ? null : <ComposerQuietLine conversationId={conversationId ?? null} spacious={spacious} hidden={quietHidden} />;
+  }
   if (notice.connectPlan) return <ConnectPlanNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
-  if (notice.foundVia) return <FoundViaNotice key={notice.id} compact={compact} onClose={() => dismissComposerNotice(notice.id)} />;
   if (notice.claudeSignIn) return <ClaudeSignInNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
 
   const run = (action: ComposerNoticeAction) => {
     dismissComposerNotice(notice.id);
     action.onClick();
   };
-  const inline = notice.kind === "limit";
-  const actions =
-    notice.action || notice.secondaryAction ? (
-      <NoticeActions compact={compact} wide={!inline}>
-        {notice.secondaryAction ? (
-          <Button variant="ghost" className="pill-btn composer-notice__secondary" {...PILL_STYLE} onClick={() => run(notice.secondaryAction!)}>
-            {notice.secondaryAction.label}
-          </Button>
-        ) : null}
-        {notice.action ? (
-          <Button variant="primary" className="pill-btn pill-btn--primary composer-notice__primary" {...PILL_STYLE} onClick={() => run(notice.action!)}>
-            {notice.action.label}
-          </Button>
-        ) : null}
-      </NoticeActions>
-    ) : null;
+  const actions: NoticeAction[] = [];
+  if (notice.secondaryAction) actions.push({ id: "composer-notice-secondary", label: notice.secondaryAction.label, variant: "secondary", onPress: () => run(notice.secondaryAction!) });
+  if (notice.action) actions.push({ id: "composer-notice-primary", label: notice.action.label, variant: "primary", onPress: () => run(notice.action!) });
 
   return (
-    <NoticeFrame
-      compact={compact}
-      alignStart={inline}
-      pad={inline ? { y: 9, compactY: 7 } : undefined}
-      label={notice.title}
-      dismiss={{ label: t("common.close"), onPress: () => dismissComposerNotice(notice.id), inset: inline ? (compact ? 4 : 6) : compact ? 6 : 8 }}
-    >
-      <NoticeTile icon={KIND_ICON[notice.kind]} compact={compact} color={inline ? tokens.colors.warning : undefined} />
-      <col grow={1} minW={0}>
-        <NoticeTitle compact={compact} lineHeight={inline ? (compact ? 17 : 18) : undefined}>
-          {notice.title}
-        </NoticeTitle>
-        {inline ? (
-          <row align="center" gap={10} mt={compact ? 6 : 8} mr={compact ? -23 : -29}>
-            <NoticeSub compact={compact} mt={0} grow>
-              {notice.description ?? ""}
-            </NoticeSub>
-            {actions}
-          </row>
-        ) : notice.description ? (
-          <NoticeSub compact={compact}>{notice.description}</NoticeSub>
-        ) : null}
-      </col>
-      {inline ? null : actions}
-    </NoticeFrame>
+    <NoticeRow compact={compact}>
+      <Notice
+        id="composer-notice"
+        icon={KIND_ICON[notice.kind]}
+        actions={actions}
+        dismissLabel={t("common.close")}
+        onDismiss={() => {
+          dismissComposerNotice(notice.id);
+          notice.onClose?.();
+        }}
+      >
+        <NoticeText title={notice.title} description={notice.description} />
+      </Notice>
+    </NoticeRow>
   );
-};
-
-const answerFoundVia = (choice: FoundViaChoice, close: () => void) => {
-  uiState.setItem(FOUND_VIA_CHOICE_KEY, choice);
-  recordAnonymousCount({ type: "found_via", answer: choice });
-  finishNudge("foundVia");
-  close();
-};
-
-export function FoundViaNotice({ compact, onClose }: { compact: boolean; onClose: () => void }) {
-  const t = useT();
-  const tokens = useTokens();
-  const l = useNoticeLook();
-  return (
-    <NoticeFrame compact={compact} alignStart role="group" label={t("nudges.foundVia.title")} dismiss={{ label: t("nudges.foundVia.skip"), onPress: () => answerFoundVia("skipped", onClose), inset: compact ? 6 : 8 }}>
-      <NoticeTile icon={Icons.stella.Search} compact={compact} />
-      <col grow={1} minW={0}>
-        <NoticeTitle compact={compact}>{t("nudges.foundVia.title")}</NoticeTitle>
-        <NoticeSub compact={compact}>{t("nudges.foundVia.body")}</NoticeSub>
-        <row wrap gap={6} mt={10}>
-          {FOUND_VIA_ANSWERS.map((choice) => (
-            <box
-              key={choice}
-              role="button"
-              focusable
-              focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
-              py={5 + 1}
-              px={11 + 1}
-              radius={radius.full}
-              border={l.pill}
-              hoverBorder={l.pillHover}
-              hoverFill={l.pillHoverFill}
-              pressScale={0.97}
-              motion={{ dur: 0.16, bounce: 0 }}
-              onPress={() => answerFoundVia(choice, onClose)}
-            >
-              <text size={12.5} lineHeight={15} tracking={APP_TRACKING} color={tokens.c.textBase}>
-                {t(`nudges.foundVia.answers.${choice}`)}
-              </text>
-            </box>
-          ))}
-        </row>
-      </col>
-    </NoticeFrame>
-  );
-}
+});
 
 export function ConnectPlanNotice({ notice, compact, onDismiss }: { notice: ComposerNoticeRecord; compact: boolean; onDismiss: () => void }) {
   const tokens = useTokens();
   const l = useNoticeLook();
   const plan = useConnectPlan({ notice, onDismiss });
   const { t } = plan;
-  const fine = { size: 12, lineHeight: 17, color: tokens.c.textWeak } as const;
+  const fine = { ...FINE, color: tokens.c.textWeak } as const;
+  const size = compact ? "md" : "lg";
+  const connectButtons = (
+    <row w="full" gap={8} role="group" label={t("chat.connectPlan.chooseTitle")}>
+      {plan.options.map((option) => (
+        <box key={option.id} grow={1} basis={0} minW={0}>
+          <Button
+            id={`connect-plan-${option.id}`}
+            w="full"
+            size={size}
+            leading={<BrandIcon brand={option.brand} size={16} />}
+            label={option.pending ? `${option.label}, ${t("common.loading")}` : option.label}
+            busy={option.pending}
+            disabled={option.disabled}
+            onPress={() => plan.run(option.id)}
+          >
+            {option.label}
+          </Button>
+        </box>
+      ))}
+      {plan.stella && !plan.plus ? (
+        <box grow={1} basis={0} minW={0}>
+          <Button id="connect-plan-stella" w="full" size={size} variant="primary" leading={<BrandIcon brand="stella" size={16} />} onPress={plan.stella.open}>
+            {plan.stella.label}
+          </Button>
+        </box>
+      ) : null}
+    </row>
+  );
 
   return (
-    <NoticeFrame compact={compact} column label={plan.title} dismiss={{ label: t("common.close"), onPress: plan.close, inset: compact ? 6 : 8 }}>
-      <row w="full" align="center" gap={compact ? 9 : 12} minW={0}>
-        <NoticeTile icon={plan.reason === "no-engine" || plan.reason === "stronger-model" ? Icons.stella.Plug : Icons.stella.Lock} compact={compact} />
-        <col grow={1} minW={0}>
-          <NoticeTitle compact={compact}>{plan.title}</NoticeTitle>
-          {plan.description ? <NoticeSub compact={compact}>{plan.description}</NoticeSub> : null}
-        </col>
+    <ChooserFrame compact={compact} label={plan.title} dismiss={{ label: t("common.close"), onPress: plan.close }}>
+      <row w="full" align="center" gap={10} minW={0} pr={28}>
+        <Icon icon={plan.reason === "no-engine" || plan.reason === "stronger-model" ? Icons.stella.Plug : Icons.stella.Sparkles} size={16} color={tokens.c.textMuted} />
+        <NoticeText title={plan.title} description={plan.description} />
       </row>
 
-      <row w="full" gap={8} mr={-28} role="group" label={t("chat.connectPlan.chooseTitle")}>
-        {plan.options.map((option) => (
-          <row
-            key={option.id}
-            role="button"
-            focusable={!option.disabled}
-            disabled={option.disabled}
-            label={option.pending ? `${option.label}, ${t("common.loading")}` : option.label}
-            grow={1}
-            basis={0}
-            minW={0}
-            h={compact ? 36 : 40}
-            px={12}
-            align="center"
-            justify="center"
-            gap={8}
-            radius={radius.lg}
-            border={tokens.c.border}
-            fill={l.planFill}
-            hoverFill={option.disabled ? undefined : l.planHover}
-            focusFill={l.planHover}
-            opacity={option.disabled ? 0.55 : 1}
-            cursor={option.disabled || option.pending ? undefined : "pointer"}
-            onPress={option.disabled || option.pending ? undefined : () => plan.run(option.id)}
-          >
-            {option.pending ? (
-              <Icon icon={Icons.stella.LoaderCircle} size={16} strokeWidth={2} color={tokens.c.primary} spin={0.8} />
-            ) : (
-              <BrandIcon brand={option.brand} size={18} />
-            )}
-            <text size={compact ? 12.5 : 13} weight={600} color={tokens.c.textStrong} maxLines={1} truncate>
-              {option.label}
-            </text>
-          </row>
-        ))}
-      </row>
+      {plan.leadWithPaidPlans ? (
+        <row w="full" gap={8} role="group" label={t("billing.v3.plan.heading")}>
+          {plan.paidPlans.map((tier) => (
+            <col
+              key={tier.id}
+              role="button"
+              focusable={!tier.disabled}
+              disabled={tier.disabled}
+              label={`${tier.label}, ${tier.price}, ${tier.tagline}`}
+              grow={1}
+              basis={0}
+              minW={0}
+              py={compact ? 8 : 10}
+              px={compact ? 10 : 12}
+              gap={3}
+              align="stretch"
+              radius={radius.lg}
+              border={tokens.c.border}
+              fill={l.planFill}
+              hoverFill={tier.disabled ? undefined : l.planHover}
+              focusFill={l.planHover}
+              opacity={tier.disabled ? 0.45 : 1}
+              cursor={tier.disabled || tier.pending ? undefined : "pointer"}
+              onPress={tier.disabled || tier.pending ? undefined : tier.start}
+            >
+              <row w="full" align="center" justify="between" gap={6}>
+                <row align="center" gap={5} minW={0}>
+                  {tier.pending ? (
+                    <Icon icon={Icons.stella.LoaderCircle} size={14} color={tokens.c.textMuted} spin={0.8} />
+                  ) : tier.recommended ? (
+                    <box w={6} h={6} radius={radius.full} fill={tokens.c.primary} shrink={false} />
+                  ) : null}
+                  <text {...look(compact ? fontSize.sm : fontSize.base, 600)} color={tokens.c.textStrong} maxLines={1} truncate>
+                    {tier.label}
+                  </text>
+                </row>
+                <text {...look(fontSize.sm, 600)} color={tokens.c.textWeak} nowrap>
+                  {tier.price}
+                </text>
+              </row>
+              <text {...look(fontSize.sm, 500)} color={tokens.c.textBase} maxLines={1} truncate>
+                {tier.tagline}
+              </text>
+            </col>
+          ))}
+        </row>
+      ) : (
+        connectButtons
+      )}
 
       {plan.flow === "claude-install" ? (
-        <col w="full" mr={-28}>
+        <col w="full">
           <ClaudeCliInstallStatus state={plan.claudeInstall.state} onRetry={plan.installClaude} />
         </col>
       ) : plan.flow === "claude-login" ? (
-        <col w="full" mr={-28}>
+        <col w="full">
           <ClaudeLoginPrompt login={plan.claudeLogin} />
         </col>
       ) : plan.flow === "chatgpt-connect" ? (
-        <col w="full" mr={-28}>
+        <col w="full">
           <EngineConnectPrompt connect={plan.connect} />
         </col>
       ) : plan.flow === "gemini" ? (
-        <col w="full" mr={-28}>
+        <col w="full">
           <AntigravitySignInPrompt antigravity={plan.antigravity} onStart={plan.retryGemini} />
         </col>
       ) : plan.flow === "waiting" ? (
-        <row gap={4} align="center">
+        <row gap={6} align="center">
           <text {...fine}>{plan.waiting}</text>
-          <box role="button" focusable cursor="pointer" onPress={plan.cancel}>
-            <text {...fine} color={tokens.c.primary}>
-              {t("common.cancel")}
-            </text>
-          </box>
+          <Button id="connect-plan-cancel" variant="ghost" size="sm" onPress={plan.cancel}>
+            {t("common.cancel")}
+          </Button>
         </row>
       ) : null}
 
@@ -347,53 +258,120 @@ export function ConnectPlanNotice({ notice, compact, onDismiss }: { notice: Comp
         <text {...fine}>{plan.fine}</text>
       ) : null}
 
-      {plan.plus || plan.other ? (
-        <row w="full" mr={-28} align="center" justify="between" wrap gap={6} minW={0}>
+      {plan.leadWithPaidPlans ? (
+        <row w="full" align="center" justify="between" wrap gap={8} minW={0}>
+          <row align="center" wrap gap={6} minW={0}>
+            {plan.connectLead ? <text {...fine} color={tokens.c.textWeaker}>{plan.connectLead}</text> : null}
+            {plan.options.map((option) => (
+              <Button
+                key={option.id}
+                id={`connect-plan-small-${option.id}`}
+                size="sm"
+                leading={<BrandIcon brand={option.brand} size={14} />}
+                label={option.pending ? `${option.label}, ${t("common.loading")}` : option.label}
+                busy={option.pending}
+                disabled={option.disabled}
+                onPress={() => plan.run(option.id)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </row>
+          {plan.other ? (
+            <Button id="connect-plan-other" variant="ghost" size="sm" onPress={plan.other.open}>
+              {plan.other.label}
+            </Button>
+          ) : null}
+        </row>
+      ) : plan.plus || plan.other ? (
+        <row w="full" align="center" justify="between" wrap gap={6} minW={0}>
           {plan.plus ? (
             <row align="center" gap={8} minW={0}>
-              <text size={12.5} color={tokens.c.textWeak}>
-                {plan.plus.lead}
-              </text>
-              <Button variant="ghost" className="pill-btn composer-notice__secondary" {...PILL_STYLE} disabled={plan.plus.busy} onClick={plan.plus.start}>
+              <text {...fine}>{plan.plus.lead}</text>
+              <Button id="connect-plan-plus" variant="primary" size="sm" busy={plan.plus.busy} onPress={plan.plus.start}>
                 {plan.plus.label}
               </Button>
             </row>
           ) : null}
           {plan.other ? (
-            <box role="button" focusable cursor="pointer" onPress={plan.other.open}>
-              <text size={12} color={tokens.c.textWeak} hoverColor={tokens.c.textStrong}>
-                {plan.other.label}
-              </text>
-            </box>
+            <Button id="connect-plan-other" variant="ghost" size="sm" onPress={plan.other.open}>
+              {plan.other.label}
+            </Button>
           ) : null}
         </row>
       ) : null}
-    </NoticeFrame>
+    </ChooserFrame>
   );
 }
 
-/** `.connect-plan-pill`: one quiet line over the composer while the chat runs on Stella's own AI. */
-function ConnectPlanPill({ conversationId }: { conversationId: string | null }) {
+function ComposerQuietLine({ conversationId, spacious, hidden }: { conversationId: string | null; spacious: boolean; hidden: boolean }) {
   const tokens = useTokens();
-  const l = useNoticeLook();
-  const pill = useConnectPlanPill(conversationId);
+  const lighterText = useLighterModelNotice();
+  const signedOutWebsite = useSignedOutWebsite();
+  const authLoadingOnWeb = useAuthState().isLoading && platformCapabilities.website;
   const [narrow, setNarrow] = useState(false);
-  if (!pill) return null;
-  return (
-    <row w="full" justify="center" px={narrow ? 8 : 48} mb={8} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-      <row role="note" maxW={800} align="center" justify="center" wrap gap={6} enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}>
-        <text size={12.5} lineHeight={17} tracking={APP_TRACKING} color={tokens.c.textWeaker}>
-          {pill.lead}
+  const mb = spacious ? 12 : 8;
+  // Every message on the web needs an account first: no Starter AI line there, only the way in.
+  if (signedOutWebsite) return <SignedOutWebsiteLine spacious={spacious} hidden={hidden} />;
+  // Nor while the web is still reading the session: no account yet would read as Starter AI.
+  if (authLoadingOnWeb) return null;
+  if (lighterText) {
+    return (
+      <row w="full" justify="center" px={narrow ? 8 : 48} mb={mb} opacity={hidden ? 0 : 1} inert={hidden} motion={{ dur: 0.14 }} onSize={(r) => setNarrow(r.w < NARROW_W)}>
+        <text role="status" maxW={800} {...FINE} tracking={APP_TRACKING} color={tokens.c.textWeak} align="center">
+          {lighterText}
         </text>
-        <box role="button" focusable hoverGroup cursor="pointer" focusRing={{ width: 2, offset: 0, color: tokens.c.ring }} onPress={pill.open}>
-          <text size={12.5} lineHeight={17} weight={500} tracking={APP_TRACKING} color={tokens.c.textStrong} hoverColor={tokens.c.primary}>
-            {pill.action}
-          </text>
-        </box>
-        <box w={18} h={18} ml={2} center radius={radius.full} hoverFill={l.dismissHover} hoverGroup role="button" focusable cursor="pointer" label={pill.dismissLabel} onPress={pill.dismiss}>
-          <icon svg={Icons.stella.X.body} name={Icons.stella.X.name} view={Icons.stella.X.view} size={12} color={tokens.c.textWeaker} hoverColor={tokens.c.textStrong} />
-        </box>
+      </row>
+    );
+  }
+  return <ConnectPlanPill conversationId={conversationId} spacious={spacious} hidden={hidden} />;
+}
+
+const desktopDownloadUrl = () => new URL("/download", (import.meta.env.VITE_STELLA_WEB_URL as string | undefined)?.trim() || "https://stella.sh").toString();
+
+/** A phone or tablet browser, where the desktop app is no way in. */
+const onPhone = (): boolean => {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent.toLowerCase();
+  return /iphone|ipad|ipod|android/.test(ua) || (ua.includes("mac") && navigator.maxTouchPoints > 0);
+};
+
+/** The web chat signed out: signing in is free and starts the chat; the desktop app needs no account. */
+function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden: boolean }) {
+  const t = useT();
+  const [desktopApp] = useState(() => !onPhone());
+  const actions: NoticeAction[] = [{ id: "signed-out-web-sign-in", label: t("chat.heldSend.signIn"), onPress: openSignInDialog }];
+  if (desktopApp) actions.push({ id: "signed-out-web-desktop-app", label: t("chat.signedOutWeb.desktopApp"), variant: "ghost", onPress: () => openExternalUrl(desktopDownloadUrl()) });
+  return (
+    <QuietRow spacious={spacious} hidden={hidden}>
+      <Notice id="signed-out-web-note" size="sm" actions={actions}>
+        {t("chat.signedOutWeb.lead")}
+      </Notice>
+    </QuietRow>
+  );
+}
+
+/** The quiet line's place over the composer, hidden while the composer has other things to say. */
+function QuietRow({ spacious, hidden, children }: { spacious: boolean; hidden: boolean; children: ReactNode }) {
+  const [narrow, setNarrow] = useState(false);
+  return (
+    <row w="full" justify="center" px={narrow ? 8 : 48} mb={spacious ? 12 : 8} opacity={hidden ? 0 : 1} inert={hidden} motion={{ dur: 0.14 }} onSize={(r) => setNarrow(r.w < NARROW_W)}>
+      <row w="fit" maxW={800} minW={0} enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}>
+        {children}
       </row>
     </row>
+  );
+}
+
+/** The connect-your-plan nudge: one quiet line over the composer while the chat runs on Stella's own AI. */
+function ConnectPlanPill({ conversationId, spacious, hidden }: { conversationId: string | null; spacious: boolean; hidden: boolean }) {
+  const pill = useConnectPlanPill(conversationId);
+  if (!pill) return null;
+  return (
+    <QuietRow spacious={spacious} hidden={hidden}>
+      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
+        {pill.lead}
+      </Notice>
+    </QuietRow>
   );
 }

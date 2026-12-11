@@ -1,12 +1,13 @@
 // A stand-in microphone for test copies. With RUNE_TEST_MIC set (session.ts sets it unless a run asks
 // for the real one), dictation records from it instead of a device: `silence`, or a WAV file of
 // 16 kHz mono 16-bit PCM (session.ts converts whatever it is given) played once in real time, then
-// silence until the dictation stops. It speaks the engine's mic events (live, audio, ended), so
-// everything after the capture runs as with a real microphone, and no device is ever opened.
+// silence until the dictation stops; it is read again at each dictation, so a run can swap it. It
+// speaks the engine's mic events (live, audio, ended), so everything after the capture runs as with
+// a real microphone, and no device is ever opened.
 
 import { readFileSync } from "node:fs";
 
-export type MicEvent = { gen: number; kind: "live" | "audio" | "ended" | "failed"; pcm?: string; message?: string };
+export type MicEvent = { gen: number; kind: "live" | "signal" | "audio" | "ended" | "failed"; pcm?: string; message?: string };
 
 export type MicSource = {
   start(gen: number): void;
@@ -42,7 +43,9 @@ function wavSamples(file: string): Buffer {
 
 export function testMicrophone(setting = process.env.RUNE_TEST_MIC?.trim()): MicSource | null {
   if (!setting || setting === "real") return null;
-  const samples = setting === "silence" ? Buffer.alloc(0) : wavSamples(setting);
+  // Read again at each dictation, so a run can swap the file between dictations.
+  const read = () => (setting === "silence" ? Buffer.alloc(0) : wavSamples(setting));
+  read();
   const silence = Buffer.alloc(CHUNK_BYTES);
   const listeners = new Set<(event: MicEvent) => void>();
   const emit = (event: MicEvent) => { for (const listener of listeners) listener(event); };
@@ -61,6 +64,7 @@ export function testMicrophone(setting = process.env.RUNE_TEST_MIC?.trim()): Mic
       const previous = halt();
       if (previous !== null) emit({ gen: previous, kind: "ended" });
       let offset = 0;
+      const samples = read();
       const timer = setInterval(() => {
         const chunk = offset < samples.length ? samples.subarray(offset, offset + CHUNK_BYTES) : silence;
         offset += CHUNK_BYTES;

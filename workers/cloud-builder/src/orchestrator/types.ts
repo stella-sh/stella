@@ -40,6 +40,8 @@ export type Env = Pick<
       | "CAPABILITY_SIGNING_KID"
       | "DB"
       | "IMAGES"
+      | "BROWSER_GATEWAY"
+      | "CANVAS_SHARE_BASE_URL"
     >
   >;
 
@@ -54,6 +56,8 @@ export type ChatTurnRequest = {
   execution: CloudExecutionSelection;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
+  /** Near a paid limit: new conversations use the lighter model until then (ms). */
+  lighterUntil?: number;
   lane: CloudTurnLane;
   source?: CloudTurnSource;
   title?: string;

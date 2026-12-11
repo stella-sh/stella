@@ -6,6 +6,7 @@ import {
   listStellaCatalogModels,
   listStellaDefaultSelections,
 } from "@stella/model-catalog/aliases";
+import { stellaModelReasoningLevels } from "@stella/model-catalog/reasoning-levels";
 import { bearerCredential } from "../../../shared/bearer.js";
 import { sha256Hex } from "../hash.js";
 import { verifyCaller, verifySignedCaller } from "../http/caller.js";
@@ -99,6 +100,7 @@ export async function handleStellaModelsRoute(request: Request, env: Cloudflare.
             upstreamModel: model.upstreamModel,
             api: model.api,
             allowedForAudience: model.allowedForAudience,
+            reasoningLevels: stellaModelReasoningLevels(model.upstreamModel),
             pricing: price
               ? {
                   inputPerMillionUsd: price.inputPerMillionUsd,

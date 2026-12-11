@@ -1,8 +1,8 @@
-// The media page: desktop-ui's browser-only audio modules, unchanged, driven by the host over the
+// The media page: the browser-only audio modules (host/media/page/dom), driven by the host over the
 // WebView's message channel (host/media/protocol.ts).
 
-import { WebRTCMediaSession } from "@/features/voice/services/realtime/transports/webrtc-media-session";
-import { playVoiceCue, type VoiceCue } from "@/features/voice/services/voice-cues";
+import { WebRTCMediaSession } from "./dom/features/voice/services/realtime/transports/webrtc-media-session";
+import { playVoiceCue, type VoiceCue } from "./dom/features/voice/services/voice-cues";
 import {
   playReadAloud,
   playReadAloudStream,
@@ -10,14 +10,14 @@ import {
   subscribeReadAloudPlaying,
   isReadAloudPlaying,
   canStreamReadAloud,
-} from "@/features/voice/services/read-aloud/read-aloud-player";
-import { MicCapture } from "@/features/voice/services/realtime/audio-pipeline/mic-capture";
-import { PcmPlayer } from "@/features/voice/services/realtime/audio-pipeline/pcm-player";
+} from "./dom/features/voice/services/read-aloud/read-aloud-player";
+import { MicCapture } from "./dom/features/voice/services/realtime/audio-pipeline/mic-capture";
+import { PcmPlayer } from "./dom/features/voice/services/realtime/audio-pipeline/pcm-player";
 import {
   acquireSharedMicrophone,
   setSharedMicrophoneKeepWarm,
   type SharedMicrophoneLease,
-} from "@/features/voice/services/shared-microphone";
+} from "./dom/features/voice/services/shared-microphone";
 import type { AnalyserFrame, FromPage, HandleRef, MediaPageCaps, ToPage } from "../protocol";
 import { applyUiState } from "./ui-state";
 
@@ -26,6 +26,7 @@ const bridge = (window as unknown as { __stellaBridge: Bridge }).__stellaBridge;
 const send = (message: FromPage) => bridge.post(message);
 
 const objects = new Map<number, unknown>();
+const leaseHandles = new WeakMap<SharedMicrophoneLease, [number, number]>();
 let nextPageHandle = -1;
 const own = (value: unknown): HandleRef => {
   const handle = nextPageHandle--;
@@ -77,13 +78,21 @@ const pulledStream = (stream: number) =>
 
 type Analysed = { analysers(): Record<string, AnalyserNode | null> };
 const analysed = new Map<number, Analysed>();
+const analyserScratch = new WeakMap<AnalyserNode, { freq: Uint8Array<ArrayBuffer>; time: Uint8Array<ArrayBuffer> }>();
 
-const frameOf = (node: AnalyserNode): AnalyserFrame => {
-  const freq = new Uint8Array(node.frequencyBinCount);
-  const time = new Uint8Array(node.fftSize);
-  node.getByteFrequencyData(freq);
-  node.getByteTimeDomainData(time);
-  return { freq: toBase64(freq), time: toBase64(time) };
+const frameOf = (node: AnalyserNode, includeTime: boolean): AnalyserFrame => {
+  let scratch = analyserScratch.get(node);
+  if (!scratch || scratch.freq.length !== node.frequencyBinCount || scratch.time.length !== node.fftSize) {
+    scratch = {
+      freq: new Uint8Array(node.frequencyBinCount),
+      time: new Uint8Array(node.fftSize),
+    };
+    analyserScratch.set(node, scratch);
+  }
+  node.getByteFrequencyData(scratch.freq);
+  if (!includeTime) return { freq: toBase64(scratch.freq) };
+  node.getByteTimeDomainData(scratch.time);
+  return { freq: toBase64(scratch.freq), time: toBase64(scratch.time) };
 };
 
 declare const DICTATION_PCM_WORKLET: string;
@@ -229,13 +238,24 @@ const functions: Record<string, (args: unknown[], signal: AbortSignal) => unknow
   },
   async acquireSharedMicrophone() {
     const lease = await acquireSharedMicrophone();
-    return { lease: own(lease), stream: own(lease.stream) };
+    const leaseRef = own(lease);
+    const streamRef = own(lease.stream);
+    leaseHandles.set(lease, [leaseRef.$h, streamRef.$h]);
+    return { lease: leaseRef, stream: streamRef };
   },
   stopStream([stream]) {
     (stream as MediaStream | undefined)?.getTracks().forEach((track) => track.stop());
   },
   releaseMicrophone([lease, options]) {
-    (lease as SharedMicrophoneLease | undefined)?.release(options as { immediate?: boolean } | undefined);
+    const target = lease as SharedMicrophoneLease | undefined;
+    if (!target) return;
+    const handles = leaseHandles.get(target);
+    if (handles) {
+      objects.delete(handles[0]);
+      objects.delete(handles[1]);
+      leaseHandles.delete(target);
+    }
+    target.release(options as { immediate?: boolean } | undefined);
   },
   async setSharedMicrophoneKeepWarm([keepWarm]) {
     await setSharedMicrophoneKeepWarm(Boolean(keepWarm));
@@ -245,9 +265,11 @@ const functions: Record<string, (args: unknown[], signal: AbortSignal) => unknow
 subscribeReadAloudPlaying(() => emit(playingHandle, "readAloudPlaying", isReadAloudPlaying()));
 
 const aborts = new Map<number, AbortController>();
+const earlyAborts = new Set<number>();
 
 const run = async (id: number, work: (signal: AbortSignal) => unknown) => {
   const controller = new AbortController();
+  if (earlyAborts.delete(id)) controller.abort();
   aborts.set(id, controller);
   try {
     const value = await work(controller.signal);
@@ -284,9 +306,15 @@ const receive = (message: ToPage) => {
         if (message.method === "open") return target.open!(signal);
         return target[message.method]!(...args);
       });
-    case "abort":
-      aborts.get(message.id)?.abort();
+    case "abort": {
+      const controller = aborts.get(message.id);
+      if (controller) controller.abort();
+      else {
+        earlyAborts.add(message.id);
+        setTimeout(() => earlyAborts.delete(message.id), 30_000);
+      }
       return;
+    }
     case "drop":
       objects.delete(message.handle);
       analysed.delete(message.handle);
@@ -313,9 +341,12 @@ const receive = (message: ToPage) => {
       return;
     }
     case "sample": {
+      const includeTime = message.time === true;
       const frames: Record<string, AnalyserFrame | null> = {};
       for (const [handle, owner] of analysed) {
-        for (const [name, node] of Object.entries(owner.analysers())) frames[`${handle}:${name}`] = node ? frameOf(node) : null;
+        for (const [name, node] of Object.entries(owner.analysers())) {
+          frames[`${handle}:${name}`] = node ? frameOf(node, includeTime) : null;
+        }
       }
       send({ t: "samples", frames });
       return;

@@ -1,6 +1,9 @@
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
-import { findDeviceDestination } from "@stella/contracts/turn-plane/placement";
+import {
+  findDeviceDestination,
+  type DevicesResponse,
+} from "@stella/contracts/turn-plane/placement";
 import { deviceRefusal, movedAgentBrief } from "@stella/agent/stella/execution";
 import { sha256Hex } from "../hash.js";
 import { ownerGateStub } from "../rpc-release.js";
@@ -17,10 +20,9 @@ const BRIEF_MAX_CHARS = 6_000;
 const reply = (body: { ok: true; text: string } | { ok: false; error: string }) =>
   Response.json(body, { headers: { "cache-control": "no-store" } });
 
-export const agentDevicesSection = async (env: Pick<Cloudflare.Env, "OWNER_GATES">, turn: TurnRequest): Promise<string | undefined> => {
-  const listed = await ownerGateStub(env.OWNER_GATES, turn.ownerId)
-    .devices()
-    .catch(() => undefined);
+export const formatAgentDevicesSection = (
+  listed: DevicesResponse | undefined,
+): string | undefined => {
   if (!listed || listed.devices.length === 0) return undefined;
   return [
     "# Connected devices",
@@ -29,6 +31,13 @@ export const agentDevicesSection = async (env: Pick<Cloudflare.Env, "OWNER_GATES
     ),
     "To move yourself to one of these computers, pass its device_id to switch_to.",
   ].join("\n");
+};
+
+export const agentDevicesSection = async (env: Pick<Cloudflare.Env, "OWNER_GATES">, turn: TurnRequest): Promise<string | undefined> => {
+  const listed = await ownerGateStub(env.OWNER_GATES, turn.ownerId)
+    .devices()
+    .catch(() => undefined);
+  return formatAgentDevicesSection(listed);
 };
 
 export const serveAgentMoveRequest = async (

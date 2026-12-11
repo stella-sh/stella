@@ -98,7 +98,25 @@ export const gatewayModelResolutionRevision = async (
 export type GatewaySessionCapabilityRequest = {
   turnstileToken?: string;
   deviceKey: GatewayDeviceKeyProof;
+  /** Grant at least this much when the allowance allows (a request's `requiredMicroCents`). */
+  minimumMicroCents?: number;
 };
+
+/** Bounds a client's grant hint: no single request needs more than this held. */
+export const GATEWAY_MINIMUM_GRANT_HINT_MAX_MICRO_CENTS = 100 * 100_000_000;
+
+/** The `requiredMicroCents` of a budget_exhausted error body, if it has one. */
+export const budgetRequiredMicroCents = (payload: unknown): number | undefined => {
+  const error = (payload as { error?: { code?: unknown; quota?: { requiredMicroCents?: unknown } } } | null)
+    ?.error;
+  if (!error || error.code !== "budget_exhausted") return undefined;
+  return parseMinimumGrantHint(error.quota?.requiredMicroCents);
+};
+
+export const parseMinimumGrantHint = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.min(Math.ceil(value), GATEWAY_MINIMUM_GRANT_HINT_MAX_MICRO_CENTS)
+    : undefined;
 
 export const PREVIEW_SESSION_CAPABILITY_PATH =
   "/api/gateway/preview-session-capability" as const;
@@ -160,6 +178,7 @@ export type GatewayErrorCode =
   | "bad_request"
   | "upstream_error"
   | "upstream_timeout"
+  | "model_unavailable"
   | "canceled"
   | "internal";
 
@@ -179,6 +198,13 @@ export type GatewayErrorBody = {
       scope: GatewayQuotaScope;
       resetAt?: number;
       retryAfterMs?: number;
+      /**
+       * budget_exhausted only: the least this one request needs held (its
+       * estimated input plus a minimum reply). A client re-mints asking for at
+       * least this much, so one large conversation isn't refused while the
+       * account's allowance could cover it.
+       */
+      requiredMicroCents?: number;
     };
   };
 };

@@ -5,9 +5,19 @@ import {
   type ManagedGatewayProvider,
   type ManagedProtocol,
 } from "@stella/model-catalog/managed-gateway";
-import type { ModelConfig } from "@stella/model-catalog/model";
+import {
+  getModeConfig,
+  LIGHTER_MODEL_MODE,
+  MODELS_THAT_TRAIN,
+  STELLA_NON_TRAINING_MODEL_CONFIG,
+  type ModelConfig,
+} from "@stella/model-catalog/model";
 import { resolveRequestedStellaModel } from "@stella/model-catalog/request-estimate";
-import { isListedStellaModel, isStellaModel } from "@stella/model-catalog/aliases";
+import {
+  isListedStellaModel,
+  isStellaModel,
+  STELLA_DEFAULT_MODEL,
+} from "@stella/model-catalog/aliases";
 import {
   resolveCloudManagedProtocol,
   toProviderNativeModel,
@@ -48,6 +58,51 @@ export const assertAgentTypeAllowed = (
       `This capability may not act as agent type "${agentType}".`,
     );
   }
+};
+
+/**
+ * No route runs a model whose provider trains on what is sent (Rahul, 2026-12-05), whoever asks
+ * and however it was picked: the non-training model answers instead.
+ */
+const withoutTraining = (config: ModelConfig): ModelConfig =>
+  MODELS_THAT_TRAIN.has(config.model)
+    ? structuredClone(STELLA_NON_TRAINING_MODEL_CONFIG)
+    : config;
+
+/** A route that keeps the request's model selection but runs `config`'s model. */
+export const managedRouteFor = (requestedModel: string, config: ModelConfig): ManagedRoute => {
+  const provider = resolveManagedGatewayProvider({
+    model: config.model,
+    configuredProvider: config.managedGatewayProvider,
+  });
+  return {
+    requestedModel,
+    resolvedModel: config.model,
+    upstreamModel: toProviderNativeModel(config.model, provider),
+    provider,
+    protocol: resolveCloudManagedProtocol({ relayProvider: provider, configuredApi: config.api }),
+    config: {
+      ...config,
+      fallback: undefined,
+      fallbackManagedGatewayProvider: undefined,
+      fallbackProviderOptions: undefined,
+    },
+  };
+};
+
+/**
+ * The plan's lighter model for a stella/default route, or null when the route
+ * isn't stella/default or already runs it.
+ */
+export const lighterManagedRoute = (
+  route: ManagedRoute,
+  claims: GatewayCapabilityClaims,
+): ManagedRoute | null => {
+  const audience = claims.audience;
+  if (route.requestedModel !== STELLA_DEFAULT_MODEL) return null;
+  const config = withoutTraining(getModeConfig(LIGHTER_MODEL_MODE, audience));
+  if (config.model === route.config.model) return null;
+  return managedRouteFor(route.requestedModel, config);
 };
 
 export const resolveManagedRoute = (args: {
@@ -96,6 +151,8 @@ export const resolveManagedRoute = (args: {
       );
     }
   }
+  const config = withoutTraining(selection.config);
+  if (config !== selection.config) return managedRouteFor(selection.requestedModel, config);
   const provider = resolveManagedGatewayProvider({
     model: selection.resolvedModel,
     configuredProvider: selection.config.managedGatewayProvider,

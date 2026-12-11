@@ -91,17 +91,66 @@ export type StellaCredentialAccess = {
   oauthToken(provider: string): Promise<string | null | undefined>;
 };
 
+const abortError = (signal: AbortSignal): Error => {
+  if (signal.reason instanceof Error) return signal.reason;
+  return new DOMException(
+    typeof signal.reason === "string" && signal.reason ? signal.reason : "Aborted",
+    "AbortError",
+  );
+};
+
+/**
+ * Races an async credential lookup against a turn's AbortSignal so a runtime shutdown/close
+ * unwinds parked host-handler RPCs immediately (letting pi-durable pause and resume the task)
+ * instead of hanging until the quit timeout or turning into a failed model turn.
+ */
+const raceAbort = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    promise.catch(() => undefined);
+    return Promise.reject(abortError(signal));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      promise.catch(() => undefined);
+      reject(abortError(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+};
+
 export const stellaCredentialStore = (access: StellaCredentialAccess): CredentialStore => {
-  const read = async (providerId: string): Promise<Credential | undefined> => {
+  const read = async (
+    providerId: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<Credential | undefined> => {
     if (providerId === STELLA_PROVIDER_ID) return undefined;
-    const key = (await access.apiKey(providerId))?.trim() || (await access.oauthToken(providerId))?.trim();
-    return key ? { type: "api_key", key } : undefined;
+    const signal = options?.signal;
+    if (signal?.aborted) throw abortError(signal);
+    const apiKey = (await raceAbort(Promise.resolve(access.apiKey(providerId)), signal))?.trim();
+    if (apiKey) return { type: "api_key", key: apiKey };
+    if (signal?.aborted) throw abortError(signal);
+    const oauth = (await raceAbort(Promise.resolve(access.oauthToken(providerId)), signal))?.trim();
+    return oauth ? { type: "api_key", key: oauth } : undefined;
   };
   return {
     read,
     list: async () => [],
-    modify: async (providerId: string, fn: (current: Credential | undefined) => Promise<Credential | undefined>) =>
-      (await fn(await read(providerId))) ?? (await read(providerId)),
+    modify: async (
+      providerId: string,
+      fn: (current: Credential | undefined) => Promise<Credential | undefined>,
+      options?: { signal?: AbortSignal },
+    ) => (await fn(await read(providerId, options))) ?? (await read(providerId, options)),
     delete: async () => {},
   };
 };
@@ -293,11 +342,12 @@ export function byokModels(models: MutableModels, resolveDirect?: DirectModelRes
       auth: {
         apiKey: {
           name: `${id} key`,
-          resolve: async ({ credential }) => {
+          resolve: async ({ credential, signal }) => {
             let key: string | undefined;
             let credentialless = false;
             for (const route of own().values()) {
-              key ||= (await route.getApiKey())?.trim() || undefined;
+              if (signal?.aborted) throw abortError(signal);
+              key ||= (await raceAbort(Promise.resolve(route.getApiKey()), signal))?.trim() || undefined;
               credentialless ||= route.credentialless === true;
             }
             key ||= credential?.key?.trim() || (credentialless ? CREDENTIALLESS_PLACEHOLDER_KEY : undefined);

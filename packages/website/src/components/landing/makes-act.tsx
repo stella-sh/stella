@@ -207,7 +207,11 @@ export function MakesAct() {
             <p className={k.ask}>“Now make it snow”</p>
           </div>
         </div>
-        <div className={`${k.card} ${k.musicCard}`} data-pos={pos(2)} data-depth={depth(2)}>
+        <div
+          className={`${k.card} ${k.musicCard}`}
+          data-pos={pos(2)} data-depth={depth(2)}
+          onPointerDown={() => setTick((t) => t + 1)}
+        >
           <div className={k.frame}>
             <MusicCard active={active === 2} onPlaying={onPlaying} />
             <p className={k.ask}>“Something to code to”</p>

@@ -30,10 +30,13 @@ case "${1:-}" in
     # run to the installed app).
     mkdir -p -m 700 "$RUN/home" "$RUN/data" "$RUN/user-data"
     [ -f "$RUN/storage.key" ] || (umask 077; head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > "$RUN/storage.key")
-    env -u DISPLAY WAYLAND_DISPLAY="$RUN/wl/wayland-1" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
-      HOME="$RUN/home" STELLA_DATA_DIR="$RUN/data" STELLA_V2_DEV_DATA_DIR="$RUN/data" STELLA_DEV_HARNESS=1 STELLA_DEV_HARNESS_STORAGE_KEY_FILE="$RUN/storage.key" \
+    # isolated-session.mjs: an empty environment with HOME and every XDG folder under $RUN/home, runtime
+    # folder $RUN/run and its own session bus; a HOME change alone keeps the real XDG_* (and keyring).
+    "$BUN" "$ROOT/../../.agents/skills/verify-stella/scripts/isolated-session.mjs" --root "$RUN" -- \
+    env WAYLAND_DISPLAY="$RUN/wl/wayland-1" VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json \
+      STELLA_DATA_DIR="$RUN/data" STELLA_V2_DEV_DATA_DIR="$RUN/data" STELLA_DEV_HARNESS=1 STELLA_DEV_HARNESS_STORAGE_KEY_FILE="$RUN/storage.key" \
       STELLA_V2_DEV_USER_DATA_DIR="$RUN/user-data" STELLA_RUNE_USER_DATA_DIR="$RUN/user-data" STELLA_RUNTIME_IPC_DIR="$RUN" \
-      STELLA_REMOTE_DEBUG_PORT=0 STELLA_SAVED_VALUES_STORE=protected_file STELLA_RUNE_EXTERNAL_OPEN=log \
+      STELLA_SAVED_VALUES_STORE=protected_file STELLA_RUNE_EXTERNAL_OPEN=log \
       STELLA_RUNE_T0="$(date +%s%3N)" STELLA_RUNE_ROOT="$ROOT" STELLA_RUNE_BUN="$BUN" \
       STELLA_RUNE_METRICS="$RUN/metrics.jsonl" STELLA_RUNE_CTL_PORT="${PORT:-0}" \
       STELLA_RUNE_W="$W" STELLA_RUNE_H="$H" ${EXTRA_ENV:-} \

@@ -1,20 +1,23 @@
-import { Button, Press, Select, T, tx } from "../../../kit/compat";
+import { Button } from "../../../kit";
+import { lazyScreen, useLazyReady } from "../../../kit/lazy";
+import { SettingsSelect } from "../../../settings/parts";
 import { useOnboardingChat as useOnboardingChatSheet } from "./onboarding-chat.styles";
-import { useTokens, type Style } from "../../../theme";
+import { radius, useTokens } from "../../../theme";
 import { useFullShellChat } from "../../shared/full-shell.chat.styles";
 import { useFullShellLayout } from "../../shared/full-shell.layout.styles";
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
 } from "react";
-import { InlineWorkingIndicator } from "@/app/chat/InlineWorkingIndicator";
-import { Markdown } from "@/app/chat/Markdown";
-import { LegalDialog } from "../../legal/LegalDialog";
-import type { StellaCharacterState } from "@/ui/stella-character/StellaCharacter";
+import { InlineWorkingIndicator } from "@/chat/InlineWorkingIndicator";
+import { Markdown } from "@/chat/Markdown";
+import type { StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { StellaCharacter, type StellaMarkHandle } from "../../../kit/StellaCharacter";
 import { LOCALE_NATIVE_LABELS, useI18n, useT } from "@/shared/i18n";
 import { useWindowFocus } from "@/shared/hooks/use-window-focus";
@@ -31,6 +34,13 @@ import {
   type OnboardingChatEntry,
   type OnboardingChatHandoff,
 } from "@/global/onboarding/chat/use-onboarding-chat";
+import {
+  clearOnboardingDraft,
+  readOnboardingDraft,
+  writeOnboardingDraft,
+} from "@/global/onboarding/chat/pending-handoff";
+
+const LegalDialogView = lazyScreen(() => import("../../legal/LegalDialog"), (module) => module.LegalDialog);
 
 type OnboardingChatProps = {
   isAuthenticated: boolean;
@@ -51,7 +61,7 @@ const STEP_MOODS: Record<OnboardingChatStep, StellaCharacterState> = {
   extras: "happy",
 };
 
-function LegalLine({
+const LegalLine = memo(function LegalLine({
   onOpen,
 }: {
   onOpen: (document: LegalDocument) => void;
@@ -59,30 +69,41 @@ function LegalLine({
   const s = useOnboardingChatSheet();
   const t = useT();
   const parts = t("onboarding.legalFooter").split(/\{(\w+)\}/);
-  const slots: Record<string, ReactNode> = {
-    terms: (
-      <Press {...s.obcLegalLink} onPress={() => onOpen("terms")}>
-        {t("onboarding.termsOfService")}
-      </Press>
-    ),
-    privacy: (
-      <Press {...s.obcLegalLink} onPress={() => onOpen("privacy")}>
-        {t("onboarding.privacyPolicy")}
-      </Press>
-    ),
-  };
+  const links: Record<string, string> = { terms: t("onboarding.termsOfService"), privacy: t("onboarding.privacyPolicy") };
   return (
-    <T w="full" {...s.obcLegal}>
-      {parts.map((part, index) =>
-        index % 2 === 0 ? (
-          <T {...tx(s.obcLegal)} key={index}>{part}</T>
-        ) : (
-          <T {...tx(s.obcLegal)} key={index}>{slots[part] ?? `{${part}}`}</T>
-        ),
+    <text
+      w="full"
+      {...s.obcLegal}
+      spans={parts.map((part, index) =>
+        index % 2 === 0 || !links[part]
+          ? { t: index % 2 === 0 ? part : `{${part}}` }
+          : { t: links[part], href: part, c: s.obcLegalLink.color, u: s.obcLegalLink.color },
       )}
-    </T>
+      onLink={(href) => onOpen(href as LegalDocument)}
+    />
   );
-}
+});
+
+const OnboardingPromptComposer = memo(function OnboardingPromptComposer({
+  disabled,
+  onSendText,
+}: {
+  disabled: boolean;
+  onSendText: (text: string) => void;
+}) {
+  const [message, setMessage] = useState<string>(readOnboardingDraft);
+  const handleChange = useCallback((next: string) => {
+    setMessage(next);
+    writeOnboardingDraft(next);
+  }, []);
+  const handleSend = useCallback(() => {
+    const text = message.trim();
+    if (!text) return;
+    clearOnboardingDraft();
+    onSendText(text);
+  }, [message, onSendText]);
+  return <OnboardingComposer value={message} onChange={handleChange} onSend={handleSend} disabled={disabled} />;
+});
 
 export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatProps) {
   const s = useOnboardingChatSheet();
@@ -93,10 +114,11 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
   const { locale, setLocale, supportedLocales } = useI18n();
   const windowFocused = useWindowFocus();
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocument | null>(null);
+  const legalDialogReady = useLazyReady(activeLegalDoc !== null, LegalDialogView);
   const markRef = useRef<StellaMarkHandle | null>(null);
 
   const canConnectGmail =
-    isAuthenticated && Boolean(window.electronAPI?.nativeIntegrations?.enable);
+    isAuthenticated && Boolean(window.desktop?.nativeIntegrations?.enable);
   const {
     entries,
     steps,
@@ -117,15 +139,23 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
     startUsageNudges(false);
   }, []);
 
-  const [message, setMessage] = useState("");
-
-  const handleSend = useCallback(() => {
-    const text = message.trim();
-    if (!text) return;
-    finish({ composerDraft: { text, send: true } });
-  }, [finish, message]);
+  const handleSendText = useCallback(
+    (text: string) => {
+      finish({ composerDraft: { text, send: true } });
+    },
+    [finish],
+  );
 
   const handleSkipAll = useCallback(() => finish({}), [finish]);
+
+  const localeOptions = useMemo(
+    () =>
+      supportedLocales.map((code) => ({
+        value: code,
+        label: LOCALE_NATIVE_LABELS[code],
+      })),
+    [supportedLocales],
+  );
 
   const lastEntryId = entries[entries.length - 1]?.id ?? null;
   const lastEntryKind = entries[entries.length - 1]?.kind ?? null;
@@ -160,25 +190,43 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
   const contentY = useRef(0);
   const rowY = useRef(new Map<string, number>());
   const [markTop, setMarkTop] = useState<number | null>(null);
-  const lastAssistantId =
-    [...entries].reverse().find((entry) => entry.kind === "assistant")?.id ?? null;
+  let lastAssistantId: string | null = null;
+  let lastFreshAssistantId: string | null = null;
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]!;
+    if (entry.kind !== "assistant") continue;
+    if (lastAssistantId === null) lastAssistantId = entry.id;
+    if (lastFreshAssistantId === null && entry.fresh) lastFreshAssistantId = entry.id;
+    if (lastAssistantId !== null && lastFreshAssistantId !== null) break;
+  }
   const markTarget = indicator.active || indicator.handoff ? INDICATOR_KEY : lastAssistantId;
+  const markTargetRef = useRef(markTarget);
+  markTargetRef.current = markTarget;
   const placeMark = useCallback(() => {
-    if (!markTarget) return;
-    const y = rowY.current.get(markTarget);
+    const target = markTargetRef.current;
+    if (!target) return;
+    const y = rowY.current.get(target);
     if (y === undefined) return;
     setMarkTop(y - contentY.current - MARK_OFFSET_PX);
-  }, [markTarget]);
-  useLayoutEffect(() => placeMark(), [placeMark, entries.length]);
-  const noteRow = (key: string) => (r: { y: number }) => {
-    rowY.current.set(key, r.y);
-    if (key === markTarget) placeMark();
-  };
+  }, []);
+  useLayoutEffect(() => placeMark(), [placeMark, markTarget, entries.length]);
+  const noteRowCache = useRef(new Map<string, (r: { y: number }) => void>());
+  const noteRow = useCallback(
+    (key: string) => {
+      let handler = noteRowCache.current.get(key);
+      if (!handler) {
+        handler = (r: { y: number }) => {
+          rowY.current.set(key, r.y);
+          if (key === markTargetRef.current) placeMark();
+        };
+        noteRowCache.current.set(key, handler);
+      }
+      return handler;
+    },
+    [placeMark],
+  );
 
   const [speaking, setSpeaking] = useState(false);
-  const lastFreshAssistantId =
-    [...entries].reverse().find((entry) => entry.kind === "assistant" && entry.fresh)
-      ?.id ?? null;
   useEffect(() => {
     if (!lastFreshAssistantId) return;
     setSpeaking(true);
@@ -213,7 +261,7 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
     switch (step) {
       case "signin":
         return (
-          <SignInCard active={active} answered={answered} onAnswer={(kind) => {
+          <SignInCard active={active} answered={answered} onStartChat={() => finish()} onAnswer={(kind) => {
               recordAnonymousCount({ type: "engine_chosen" });
               answer(step, kind);
             }} />
@@ -232,27 +280,13 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
     }
   };
 
-  const rowGap = (index: number, kind: OnboardingChatEntry["kind"]) => {
-    const previous = entries[index - 1];
-    if (!previous) return null;
-    if (previous.kind === kind) return kind === "assistant" ? s.obcRowAfterAssistant : s.obcRowAfterUser;
-    return s.obcRowAfter;
-  };
+  const rowGap = (index: number) => (index > 0 ? s.obcRowAfter : null);
 
   const renderEntry = (entry: OnboardingChatEntry, index: number) => {
     const enter = entry.fresh ? { opacity: 0, y: 14, scale: 0.84, dur: 0.36, bounce: 0.25 } : undefined;
-    if (entry.kind === "user") {
-      return (
-        <col id={entryElementId(entry.id)} {...s.obcRow} {...rowGap(index, "user")} key={entry.id} onLayout={noteRow(entry.id)}>
-          <col {...s.obcItemUser} enter={enter}>
-            <T w="full" {...s.obcUserText}>{entry.text}</T>
-          </col>
-        </col>
-      );
-    }
     const isFirst = index === 0;
     return (
-      <col id={entryElementId(entry.id)} {...s.obcRow} {...rowGap(index, "assistant")} key={entry.id} onLayout={noteRow(entry.id)}>
+      <col id={entryElementId(entry.id)} {...s.obcRow} {...rowGap(index)} key={entry.id} onLayout={noteRow(entry.id)}>
         <col {...s.obcItemAssistant} enter={enter}>
           <col {...sFullShellChat.assistantMessageText}>
             <Markdown text={proseFor(entry.step)} cacheKey={`onboarding:${entry.step}`} hideHorizontalRules />
@@ -266,9 +300,14 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
 
   return (
     <col {...s.obcSurface} {...((exiting || undefined) ? s.obcSurfaceExiting : null)}>
-      <LegalDialog document={activeLegalDoc} onOpenChange={(open) => {
-          if (!open) setActiveLegalDoc(null);
-        }} />
+      {activeLegalDoc !== null && legalDialogReady ? (
+        <LegalDialogView
+          document={activeLegalDoc}
+          onOpenChange={(open) => {
+            if (!open) setActiveLegalDoc(null);
+          }}
+        />
+      ) : null}
 
       <row {...s.obcDragbar}>
         <row absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} align="center" justify="center" inert>
@@ -277,19 +316,16 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
               const state = index < progressCount ? "done" : index === progressCount ? "current" : undefined;
               return (
                 <row {...s.obcProgressSeg} key={step}>
-                  <box h="full" radius={999} fill={tokens.c.primary} w={state === "done" ? "full" : state === "current" ? "35%" : 0} opacity={state === "current" ? 0.55 : 1} layout={0.7} motion={{ dur: 0.7 }} />
+                  <box h="full" radius={radius.full} fill={tokens.c.primary} w={state === "done" ? "full" : state === "current" ? "35%" : 0} opacity={state === "current" ? 0.55 : 1} layout={0.7} motion={{ dur: 0.7 }} />
                 </row>
               );
             })}
           </row>
         </row>
         <col {...s.obcDragbarLang}>
-          <Select value={locale} aria-label={t("common.language")} onValueChange={(value) => setLocale(value)} options={supportedLocales.map((code) => ({
-              value: code,
-              label: LOCALE_NATIVE_LABELS[code],
-            }))} />
+          <SettingsSelect id="onboarding-language" value={locale} aria-label={t("common.language")} onValueChange={(value) => setLocale(value)} options={localeOptions} />
         </col>
-        <Button {...(s.obcDragbarSkip as Omit<Style, "size">)} size="small" variant="ghost" disabled={exiting} onClick={handleSkipAll}>
+        <Button size="sm" variant="ghost" disabled={exiting} onPress={handleSkipAll}>
           {t("onboarding.chat.skipSetup")}
         </Button>
       </row>
@@ -315,7 +351,7 @@ export function OnboardingChat({ isAuthenticated, onComplete }: OnboardingChatPr
         </col>
 
         <col w="full" {...sFullShellLayout.composerWrap}>
-          <OnboardingComposer value={message} onChange={setMessage} onSend={handleSend} disabled={exiting} />
+          <OnboardingPromptComposer onSendText={handleSendText} disabled={exiting} />
         </col>
       </col>
     </col>

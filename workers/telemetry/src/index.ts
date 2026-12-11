@@ -35,6 +35,7 @@ type TelemetryEnv = Pick<
   | "COUNTS"
   | "COUNTS_INSTALL_RATE_LIMITER"
   | "COUNTS_IP_RATE_LIMITER"
+  | "COUNTS_DB"
 >;
 type TelemetryPipelineRecord = Cloudflare.StellaTelemetryDevStreamV1Record &
   Cloudflare.StellaTelemetryProdStreamV1Record;

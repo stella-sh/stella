@@ -307,8 +307,10 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "azahar emulator pc setup",
       "how to emulate 3ds games on pc",
       "azahar vs citra",
+      "azahar emulator",
+      "how to use azahar emulator",
     ],
-    title: "How to set up Azahar, the 3DS emulator, on PC",
+    title: "Azahar emulator: set up the 3DS emulator on PC, step by step",
     description:
       "Play 3DS games on your PC with Azahar, the emulator that carries on from Citra. Stella (stella.sh) sets up your games, both screens and a controller.",
     h1: "Set up the Azahar emulator for 3DS games on PC",

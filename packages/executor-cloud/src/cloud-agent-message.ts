@@ -36,9 +36,10 @@ export type CloudAgentMessenger = {
   sent: () => readonly string[];
   /**
    * What can still wake this task: its helpers, schedules aimed at it, and these unanswered teammates while still at
-   * work. `startedWork`: this turn started one of those helpers or schedules.
+   * work, or undefined when that could not be read. `startedWork`: this turn started one of those helpers or schedules.
+   * `owedHelpers`: a helper of its own waits on its reply.
    */
-  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[]; startedWork: boolean }>;
+  wakers: (teammates: readonly string[]) => Promise<{ wakers: string[] | undefined; startedWork: boolean; owedHelpers: boolean }>;
 };
 
 export const createCloudAgentMessenger = (
@@ -88,8 +89,8 @@ export const createCloudAgentMessenger = (
       const response = await post(CLOUD_AGENT_MESSAGE_PATH, request).catch(() => undefined);
       const body = (await response?.json().catch(() => null)) as CloudAgentMessageResponse | null | undefined;
       return body?.ok && Array.isArray(body.wakers)
-        ? { wakers: body.wakers.filter((waker) => typeof waker === "string"), startedWork: body.startedWork === true }
-        : { wakers: [], startedWork: false };
+        ? { wakers: body.wakers.filter((waker) => typeof waker === "string"), startedWork: body.startedWork === true, owedHelpers: body.owedHelpers === true }
+        : { wakers: undefined, startedWork: false, owedHelpers: false };
     },
   };
 };

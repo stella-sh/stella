@@ -246,10 +246,16 @@ export const retryFeedbackEmails = async (env: Cloudflare.Env): Promise<void> =>
   for (const row of results) await notify(env, row);
 };
 
-export const forgetFeedbackSender = (database: D1Database, ownerId: string): D1PreparedStatement =>
+export const forgetFeedbackSender = (
+  database: D1Database,
+  ownerId: string,
+  guard?: { when: string; params: readonly unknown[] },
+): D1PreparedStatement =>
   database
-    .prepare("UPDATE feedback SET owner_id = NULL, account_email = NULL, contact = NULL WHERE owner_id = ?")
-    .bind(ownerId);
+    .prepare(
+      `UPDATE feedback SET owner_id = NULL, account_email = NULL, contact = NULL WHERE owner_id = ?${guard ? ` AND ${guard.when}` : ""}`,
+    )
+    .bind(ownerId, ...(guard?.params ?? []));
 
 export const feedbackDomain = {
   name: "feedback",

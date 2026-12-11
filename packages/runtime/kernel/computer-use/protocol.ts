@@ -61,6 +61,8 @@ export type NodeReplResetReceipt = Readonly<{
   requestedAt: number;
 }>;
 
+export type CodeShellQuoting = "posix" | "powershell" | "cmd";
+
 export type NodeReplWorkerData = {
   cwd: string;
   generation: number;
@@ -78,6 +80,12 @@ export type NodeReplWorkerData = {
   memory: boolean;
   deviceControl: boolean;
   cloudBrowserMethods?: string[];
+  /**
+   * Code mode (a background worker's kernel): an `sh` global that runs commands through the parent, and a
+   * read-only `process` with `env`. `quoting` is how `sh`'s template interpolations are quoted for the parent's shell.
+   */
+  codeShell?: { quoting: CodeShellQuoting };
+  codeEnv?: Record<string, string>;
 };
 
 export type ParentToNodeReplWorkerMessage =
@@ -85,6 +93,8 @@ export type ParentToNodeReplWorkerMessage =
       type: "evaluate";
       evaluationId: number;
       code: string;
+      /** Text from the cell's input blocks, read in the cell as `inputs.<name>`. */
+      inputs?: Record<string, string>;
       toolNames?: string[];
     }
   | {

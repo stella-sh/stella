@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
-import type { ChatContext } from "@/shared/types/electron";
+import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
-import { layer, radius, useTokens } from "../theme";
+import { layer, radius, useTokens, fixed } from "../theme";
+
+const SCRIM = fixed.shade(0.72);
 
 export function useScreenshotPreview(chatContext: ChatContext | null) {
   const [index, setIndex] = useState<number | null>(null);
@@ -16,7 +18,7 @@ export function ScreenshotPreviewOverlay({ screenshot, index, onClose }: { scree
   const tokens = useTokens();
   const label = t("app.chat.screenshotPreview.alt", { index: index + 1 });
   return (
-    <col fixed inset={0} raise={layer.preview} center pad={24} fill="rgba(0,0,0,0.72)" onPress={onClose} enter="fade" exit="fade">
+    <col fixed inset={0} raise={layer.preview} center pad={24} fill={SCRIM} onPress={onClose} enter="fade" exit="fade">
       <box role="dialog" label={label} modal={{ clickOutside: true }} onDismiss={onClose} maxW="92%" maxH="92%" onPress={() => {}}>
         <image src={screenshot.dataUrl} label={label} fit="contain" radius={radius.xl} shadows={tokens.shadow.xl} />
       </box>

@@ -78,6 +78,7 @@ import {
   type EnvironmentPatch,
 } from "./environment.js";
 import { linkIdentity, loadInstallation, setInstallationOwner, type SlackInstallation } from "./store.js";
+import { driveBatchKey } from "@stella/contracts/backend/drive";
 import { rulesPath, workspaceNotesPath } from "./workspace.js";
 
 const d1 = (env: Cloudflare.Env): D1Database => {
@@ -140,7 +141,7 @@ const writeText = async (
     turnId: `slack-settings:${crypto.randomUUID()}`,
     hydratesDrive: false,
     source: "slack",
-    batchKey: crypto.randomUUID(),
+    batchKey: driveBatchKey(crypto.randomUUID()),
     files: [
       {
         path,

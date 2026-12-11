@@ -62,6 +62,11 @@ export type MediaCalls = {
     args: { jobId?: string; clientRequestKey?: string };
     result: { state: "canceled" | "terminal" | "not_found"; jobId?: string };
   };
+  /** The job with its output links signed now (`media.job` keeps the ones made when it finished). */
+  "media.links": {
+    args: { jobId: string };
+    result: MediaJob | null;
+  };
 };
 
 export type MediaViews = {
@@ -70,7 +75,8 @@ export type MediaViews = {
     result: MediaJob | null;
   };
   "media.jobs": {
-    args: { since: number; status?: MediaJobStatus; limit?: number };
+    /** `kind` filters before `limit`: the newest jobs of that kind. */
+    args: { since: number; status?: MediaJobStatus; kind?: MediaModelKind; limit?: number };
     result: MediaJob[];
   };
 };

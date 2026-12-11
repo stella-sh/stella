@@ -186,13 +186,13 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     price: h3MaxExtendPrice,
   },
   {
-    id: "google/lyria-3.5",
-    name: "Lyria 3.5",
+    id: "bluemetal/yue2",
+    name: "BlueMetal",
     kind: "music",
-    does: "Generate a song or instrumental from a text prompt.",
-    docsUrl: falDocs("google/lyria-3.5"),
+    does: "Generate a full song (about 3 minutes, with vocals and lyrics written for it) or an instrumental from a text prompt: genre, mood, tempo, instruments, any exact lyrics; say \"instrumental\" for no vocals.",
+    docsUrl: "https://bluemetal.ai/docs",
     plan: "audio_generation",
-    price: () => 0.1,
+    price: () => 0.0095,
   },
   {
     id: "google/gemini-3.8-flash-tts",
@@ -240,11 +240,64 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
 export const mediaModel = (id: string): MediaModel | null =>
   MEDIA_MODELS.find((model) => model.id === id) ?? null;
 
+/** Models no longer offered, kept so jobs already made with them still read and settle as before. */
+const RETIRED_MEDIA_MODELS: readonly MediaModel[] = [
+  {
+    id: "google/lyria-3.5",
+    name: "Lyria 3.5",
+    kind: "music",
+    does: "Generate a song or instrumental from a text prompt.",
+    docsUrl: falDocs("google/lyria-3.5"),
+    plan: "audio_generation",
+    price: () => 0.1,
+  },
+];
+
+/** Every model of a kind a stored job may name, retired ones included. */
+export const storedMediaModelIds = (kind: MediaModelKind): string[] =>
+  [...MEDIA_MODELS, ...RETIRED_MEDIA_MODELS].filter((model) => model.kind === kind).map((model) => model.id);
+
+/** The model a stored job was made with, retired ones included; new requests use `mediaModel`. */
+export const storedMediaModel = (id: string): MediaModel | null =>
+  mediaModel(id) ?? RETIRED_MEDIA_MODELS.find((model) => model.id === id) ?? null;
+
+/** A file a model's result names: `url` plus whatever the provider says about it. */
+export type MediaOutputFile = Record<string, unknown> & { url: string };
+
+const outputFile = (value: unknown): MediaOutputFile | null =>
+  isRecord(value) && typeof value.url === "string" && value.url.trim() ? (value as MediaOutputFile) : null;
+
+/**
+ * The files in a result that are what its model makes, by kind: every image of
+ * `images`, the `video`, the `audio` (or `audio_file`), the 3D model
+ * (`model_mesh` and the formats under `model_urls`). Anything else in a result
+ * (a preview, a thumbnail, a rendered still) is extra. Saving, delivering and
+ * charging all go by these.
+ */
+export const primaryOutputFiles = (kind: MediaModelKind, output: unknown): MediaOutputFile[] => {
+  if (!isRecord(output)) return [];
+  const files = (values: unknown[]) => values.map(outputFile).filter((file): file is MediaOutputFile => file !== null);
+  switch (kind) {
+    case "image":
+      return files(list(output.images));
+    case "video":
+      return files([output.video]);
+    case "music":
+    case "speech":
+      return files([output.audio, output.audio_file]);
+    case "3d":
+      return files([output.model_mesh, ...(isRecord(output.model_urls) ? Object.values(output.model_urls) : [])]);
+    case "transcription":
+      return [];
+  }
+};
+
 export const STELLA_MEDIA_MODELS = {
   image: "openai/gpt-image-2.5/flare/text-to-image",
   imageEdit: "openai/gpt-image-2.5/flare/edit",
   video: "minimax/h3-max/text-to-video",
   imageToVideo: "minimax/h3-max/image-to-video",
+  music: "bluemetal/yue2",
   speech: "speechify/simba-3.5",
   dictation: "elevenlabs/scribe-v2",
 } as const;

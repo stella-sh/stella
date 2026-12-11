@@ -8,6 +8,8 @@ import { backendClient } from "@/platform/backend/backend-client";
 import { useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { routeViewOwners } from "@stella/views/owner-route";
 import { setViewDriveClient } from "./view-drive";
+import { STELLA_VIEW_TRANSCRIBE_EVENT, type StellaViewTranscribeDetail } from "@/shared/lib/stella-view-transcribe";
+import { viewTranscript } from "./view-transcribe";
 
 /** The scope this computer's own store keeps views' values under while no one is signed in. */
 const LOCAL_OWNER_SCOPE = "local-owner";
@@ -24,5 +26,16 @@ export function ViewsAccountBridge() {
     globalThis.stella.views?.connectBackend?.(owned ? viewsBackend : null, hasSession ? cacheScope : local ? LOCAL_OWNER_SCOPE : null);
     setViewDriveClient(owned ? backendClient : null);
   }, [hasSession, isLoading, cacheScope, local]);
+  // A view's `stella.transcribe` on this computer: the views host hands its audio here, to the composer's dictation routes.
+  useEffect(() => {
+    const onTranscribe = (event: Event) => {
+      const detail = (event as CustomEvent<StellaViewTranscribeDetail>).detail;
+      if (!detail || detail.taken) return;
+      detail.taken = true;
+      viewTranscript(detail.wav).then(detail.resolve, (error: unknown) => detail.reject(error instanceof Error ? error : new Error(String(error))));
+    };
+    window.addEventListener(STELLA_VIEW_TRANSCRIBE_EVENT, onTranscribe);
+    return () => window.removeEventListener(STELLA_VIEW_TRANSCRIBE_EVENT, onTranscribe);
+  }, []);
   return null;
 }

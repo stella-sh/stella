@@ -19,7 +19,7 @@ import {
 import { bareToolName } from "@stella/contracts/conversation-agent-activity";
 import { cloudFileArtifact } from "./cloud-file-payload";
 import { journalMirroredWake } from "@stella/contracts/conversation-journal-projection";
-import type { JournalIndex, JournalView } from "./journal-index";
+import type { JournalIndex, JournalView } from "@stella/contracts/journal-index";
 import { replaceEqualDeep } from "./structural-sharing";
 
 const SUMMARY_MAX_CHARS = 160;

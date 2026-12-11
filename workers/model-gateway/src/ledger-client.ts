@@ -12,7 +12,13 @@ import type {
 
 export type OwnerRelayAccounting = Pick<
   OwnerRelayGate,
-  "admitRelay" | "admitAndReserve" | "settleCapability" | "releaseRelay"
+  | "admitRelay"
+  | "admitAndReserve"
+  | "settleCapability"
+  | "releaseRelay"
+  | "reserveTierHold"
+  | "finishTierHold"
+  | "queueLedgerSettlement"
 >;
 
 export type RelaySettlement = Omit<LedgerSettleArgs, "requestId" | "attempt">;
@@ -22,6 +28,8 @@ export type HeldReservation = {
   heldMicroCents: number;
   attemptNumber: number;
   settle: (args: RelaySettlement) => Promise<LedgerSettleResult>;
+  /** Hands a settlement that couldn't be recorded to the owner's gate, which retries it until it lands. */
+  queueRepair: (args: RelaySettlement) => Promise<void>;
 };
 
 export type RelayReservation =
@@ -66,6 +74,16 @@ export const relayAccounting = (
                 jti: claims.jti,
                 generation: claims.gen,
               }),
+            queueRepair: async (settlement) =>
+              await ownerGate.queueLedgerSettlement({
+                kind: "ledger_settle",
+                scope: "owner",
+                generation: claims.gen,
+                jti: claims.jti,
+                requestId: args.requestId,
+                attempt: result.attempt,
+                settlement,
+              }),
           },
         };
       },
@@ -90,6 +108,15 @@ export const relayAccounting = (
               ...settlement,
               requestId: args.requestId,
               attempt: result.attempt,
+            }),
+          queueRepair: async (settlement) =>
+            await ownerGate.queueLedgerSettlement({
+              kind: "ledger_settle",
+              scope: "capability",
+              jti: claims.jti,
+              requestId: args.requestId,
+              attempt: result.attempt,
+              settlement,
             }),
         },
       };

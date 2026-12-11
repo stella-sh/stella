@@ -1,7 +1,12 @@
-import { withAttachmentPreamble } from "@stella/contracts/chat-attachments";
+import {
+  ATTACHED_FILES_ONLY_PROMPT,
+  withAttachmentPreamble,
+  withAttachmentsOnlyDisplay,
+} from "@stella/contracts/chat-attachments";
 import { PASTED_TEXT_ONLY_PROMPT } from "@stella/contracts/pasted-text";
 import { putSignedUpload } from "@stella/contracts/request-deadline";
 import { noteServerDate } from "@stella/contracts/server-clock";
+import { ConversationGoneError, conversationGoneStatus } from "@stella/contracts/conversation-gone";
 import { promises as fs } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { DesktopJournal, JournalReadRecord, RelayedMessage } from "@stella/agent/host/desktop-journal";
@@ -27,6 +32,12 @@ type RelayUpload = { path: string; contentType: string };
 type SiteAuth = { baseUrl: string; authToken: string };
 
 const relayUploads = new Map<string, Promise<RelayUpload[]>>();
+
+/** A 404/410 from a conversation route is the server's final word for this account: it is thrown as such. */
+const throwIfGone = (response: Response, what: string): void => {
+  const gone = conversationGoneStatus(response.status);
+  if (gone) throw new ConversationGoneError(`${what} (${gone === 404 ? "not in this account" : "deleted"}).`, gone);
+};
 
 const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -83,25 +94,29 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
       if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
         throw new Error(`${item.name} is too large to send on to where Stella runs.`);
       }
-      const prepared = await client.call("drive.prepareUpload", {
-        path: `Chat Attachments/relayed/${message.clientMsgId}/${String(index + 1).padStart(2, "0")}-${safeName(item.name)}`,
-        sizeBytes: item.bytes.byteLength,
-        contentType: item.contentType,
-        sendWithoutSavingIfFull: true,
-      });
-      const response = await putSignedUpload({
-        url: prepared.uploadUrl,
-        contentType: prepared.contentType,
-        body: item.bytes,
-        label: `Uploading ${item.name}`,
-      });
-      if (!response.ok) throw new Error(`Uploading ${item.name} failed (${response.status}).`);
-      const record = await client.call("drive.finalizeUpload", {
-        path: prepared.path,
-        uploadId: prepared.uploadId,
-        contentType: prepared.contentType,
-        source: "desktop-relay",
-      });
+      // The path is this message's attachment slot: a retry of the message publishes it again there.
+      // Loaded on the first relayed attachment, not at runtime boot.
+      const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
+      const record = await uploadDriveFile(
+        client,
+        {
+          path: `Chat Attachments/relayed/${message.clientMsgId}/${String(index + 1).padStart(2, "0")}-${safeName(item.name)}`,
+          sizeBytes: item.bytes.byteLength,
+          contentType: item.contentType,
+          sendWithoutSavingIfFull: true,
+          source: "desktop-relay",
+        },
+        async (prepared) => {
+          const response = await putSignedUpload({
+            url: prepared.uploadUrl,
+            contentType: prepared.contentType,
+            body: item.bytes,
+            label: `Uploading ${item.name}`,
+          });
+          if (!response.ok) throw new Error(`Uploading ${item.name} failed (${response.status}).`);
+        },
+        "replace",
+      );
       uploaded.push({ path: record.path, contentType: record.contentType });
     }
     return uploaded;
@@ -209,6 +224,7 @@ export const cloudJournalFor = (
         },
       );
       noteServerDate(response);
+      throwIfGone(response, "The conversation's history did not load");
       const body = (await response.json().catch(() => null)) as {
         records?: JournalReadRecord[];
         complete?: boolean;
@@ -234,6 +250,7 @@ export const cloudJournalFor = (
           signal: AbortSignal.timeout(READ_TIMEOUT_MS),
         },
       );
+      throwIfGone(response, "The conversation's held work did not load");
       const body = (await response.json().catch(() => null)) as {
         holds?: Array<{ threadId?: string; until?: number; deviceId?: string; monthly?: true; createdAtMs: number }>;
         error?: string;
@@ -296,11 +313,13 @@ export const cloudJournalFor = (
       const prompt = listed.length
         ? withAttachmentPreamble(message.prompt, listed.map((upload) => upload.path))
         : message.prompt;
-      const context = relayContext(message.context);
+      const relayed = relayContext(message.context);
+      const attachmentsOnly = !prompt && !relayed?.text;
+      const context = attachmentsOnly ? withAttachmentsOnlyDisplay(relayed) : relayed;
       const body: CloudTurnStartRequest = {
         protocol: TURN_PLANE_PROTOCOL,
         clientMsgId,
-        prompt: prompt || (context?.text ? PASTED_TEXT_ONLY_PROMPT : "(Attached files)"),
+        prompt: prompt || (attachmentsOnly ? ATTACHED_FILES_ONLY_PROMPT : PASTED_TEXT_ONLY_PROMPT),
         ...(attachments.length ? { attachments } : {}),
         ...(context ? { context } : {}),
         lane: "chat",
@@ -313,6 +332,7 @@ export const cloudJournalFor = (
         signal: AbortSignal.timeout(READ_TIMEOUT_MS),
       });
       if (!response.ok) {
+        throwIfGone(response, "Where Stella runs did not take this message");
         const detail = await response.text().catch(() => "");
         throw new Error(`Where Stella runs did not take this message (${response.status}): ${detail.slice(0, 300)}`);
       }

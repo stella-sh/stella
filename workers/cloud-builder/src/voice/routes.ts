@@ -4,6 +4,7 @@ import {
   type BackendError,
 } from "@stella/contracts/backend/protocol";
 import {
+  VOICE_CALL_ATTEMPT_PARAM,
   VOICE_LEASE_HEADER,
   VOICE_LIVE_SDP_PATH,
   VOICE_TTS_HLS_PREFIX,
@@ -23,6 +24,8 @@ import { estimateTtsUsage, openTtsAudio, resolveTtsVoice, ttsProvider } from "./
 import { buildHlsPlaylist, HLS_MANIFEST_FILE, type HlsManifest } from "./hls.js";
 import { readTtsTicket, ttsObjectKey } from "./ticket.js";
 import { ownerGateStub } from "../rpc-release.js";
+import type { CostPlatform } from "@stella/contracts/billing-tariffs";
+import { requestPlatform } from "../billing/cost-ending.js";
 
 type VoiceEnv = Cloudflare.Env;
 
@@ -76,7 +79,11 @@ export const voiceInternal = async <T>(
     await ownerGateStub(env.OWNER_GATES, ownerId).ownerInternal({ name, args, ownerGeneration: generation }),
   ) as T;
 
-export const ownerDictationControl = (env: Pick<VoiceEnv, "OWNER_GATES">, ownerId: string): MuseControl => {
+export const ownerDictationControl = (
+  env: Pick<VoiceEnv, "OWNER_GATES">,
+  ownerId: string,
+  platform: CostPlatform,
+): MuseControl => {
   let generation: Promise<string> | null = null;
   const current = () => (generation ??= ownerGeneration(env, ownerId));
   return {
@@ -100,8 +107,17 @@ export const ownerDictationControl = (env: Pick<VoiceEnv, "OWNER_GATES">, ownerI
       );
       return maxAudioBytes;
     },
-    async settle({ sessionId, audioBytes, success }) {
-      await voiceInternal(env, ownerId, await current(), "dictation.settle", { sessionId, audioBytes, success });
+    async settle({ sessionId, audioBytes, ending, recordingId }) {
+      await voiceInternal(env, ownerId, await current(), "dictation.settle", {
+        sessionId,
+        ...(recordingId ? { recordingId } : {}),
+        audioBytes,
+        success: ending.outcome === "succeeded",
+        outcome: ending.outcome,
+        endedBy: ending.endedBy,
+        reason: ending.reason,
+        platform,
+      });
     },
   };
 };
@@ -126,12 +142,28 @@ const readJson = async (request: Request): Promise<Record<string, unknown>> => {
 
 type TtsVendor = "openrouter" | "openai";
 
-type AdmittedText = {
-  text: string;
-  settle: (usage: { chars: number; pcmBytes: number; outcome: "succeeded" | "failed" | "aborted" }) => Promise<void>;
+type TtsUsage = {
+  chars: number;
+  pcmBytes: number;
+  outcome: "succeeded" | "failed" | "aborted";
+  endedBy: "user" | "client" | "provider" | "stella";
+  reason: string;
 };
 
-const admitText = async (env: VoiceEnv, caller: OwnerCaller, raw: unknown, vendor: TtsVendor): Promise<AdmittedText> => {
+type AdmittedText = {
+  text: string;
+  settle: (usage: TtsUsage) => Promise<void>;
+};
+
+const providerFailed = (reason: string) => ({ outcome: "failed" as const, endedBy: "provider" as const, reason });
+
+const admitText = async (
+  env: VoiceEnv,
+  caller: OwnerCaller,
+  raw: unknown,
+  vendor: TtsVendor,
+  platform: CostPlatform,
+): Promise<AdmittedText> => {
   const text = typeof raw === "string" ? ttsText(raw) : "";
   if (!text) throw new RpcError("BAD_REQUEST", "text is required.");
   const generation = await ownerGeneration(env, caller.ownerId);
@@ -147,7 +179,7 @@ const admitText = async (env: VoiceEnv, caller: OwnerCaller, raw: unknown, vendo
       settled = true;
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
-          await voiceInternal(env, caller.ownerId, generation, "tts.settle", { id, vendor, ...usage });
+          await voiceInternal(env, caller.ownerId, generation, "tts.settle", { id, vendor, ...usage, platform });
           return;
         } catch (error) {
           log("error", "tts_settle_failed", { attempt, message: error instanceof Error ? error.message : String(error) });
@@ -164,7 +196,12 @@ const liveSdp = async (request: Request, env: VoiceEnv): Promise<Response> => {
   const body = await readBodyText(request, MAX_SDP_BYTES);
   const sdp = body.ok ? body.value : "";
   if (sdp.length < 10) throw new RpcError("BAD_REQUEST", "Missing or invalid SDP offer.");
-  const answer = await callOwner<{ sdp: string }>(env, caller.ownerId, "voice.sdp", { leaseId, sdp });
+  const attempt = new URL(request.url).searchParams.get(VOICE_CALL_ATTEMPT_PARAM)?.trim() || undefined;
+  const answer = await callOwner<{ sdp: string }>(env, caller.ownerId, "voice.sdp", {
+    leaseId,
+    sdp,
+    ...(attempt ? { attempt } : {}),
+  });
   return new Response(answer.sdp, {
     headers: { "content-type": "application/sdp", "cache-control": "no-store" },
   });
@@ -193,17 +230,19 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
   const body = await readJson(request);
   const configured = ttsProvider(env);
   if (!configured) throw notConfigured();
-  const { text, settle } = await admitText(env, caller, body.text, configured.provider);
+  const { text, settle } = await admitText(env, caller, body.text, configured.provider, requestPlatform(request));
   const voice = resolveTtsVoice(body.voice);
   const startedAt = Date.now();
-  const opened = await openAudio(env, text, voice, "stream", providerSignal(request)).catch(async (error: unknown) => {
-    await settle({ chars: 0, pcmBytes: 0, outcome: "failed" });
+  const signal = providerSignal(request);
+  const opened = await openAudio(env, text, voice, "stream", signal).catch(async (error: unknown) => {
+    await settle({ chars: 0, pcmBytes: 0, ...providerFailed("provider_open_failed") });
     throw error;
   });
   const reader = opened.mp3.getReader();
   let audioBytes = 0;
   let firstAudioMs: number | null = null;
-  const report = async (status: string) => {
+  type Ending = Pick<TtsUsage, "outcome" | "endedBy" | "reason">;
+  const report = async (status: string, ending: Ending) => {
     logTtsUsage({
       transport: "stream",
       status,
@@ -212,19 +251,26 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
       firstAudioMs,
       ...estimateTtsUsage(opened.sentChars(), opened.audioSeconds()),
       durationMs: Date.now() - startedAt,
+      endedBy: ending.endedBy,
+      reason: ending.reason,
     });
-    await settle({
-      chars: opened.sentChars(),
-      pcmBytes: pcmBytesOf(opened.audioSeconds()),
-      outcome: status === "completed" ? "succeeded" : status === "failed" ? "failed" : "aborted",
-    });
+    await settle({ chars: opened.sentChars(), pcmBytes: pcmBytesOf(opened.audioSeconds()), ...ending });
   };
+  // A read that fails mid-stream: the app went away, Stella's provider timeout fired, or the provider broke off.
+  const interruption = (): Ending =>
+    request.signal.aborted
+      ? { outcome: "aborted", endedBy: "client", reason: "client_closed_stream" }
+      : signal.aborted
+        ? { outcome: "failed", endedBy: "stella", reason: "provider_timeout" }
+        : providerFailed("provider_stream_error");
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { done, value } = await reader.read();
         if (done) {
-          await report(audioBytes > 0 ? "completed" : "failed");
+          await (audioBytes > 0
+            ? report("completed", { outcome: "succeeded", endedBy: "provider", reason: "completed" })
+            : report("failed", providerFailed("provider_no_audio")));
           controller.close();
           return;
         }
@@ -233,13 +279,14 @@ const ttsStream = async (request: Request, env: VoiceEnv): Promise<Response> => 
         controller.enqueue(value);
       } catch (error) {
         await reader.cancel(error).catch(() => undefined);
-        await report("interrupted");
+        await report("interrupted", interruption());
         controller.error(error);
       }
     },
     async cancel(reason) {
       await reader.cancel(reason).catch(() => undefined);
-      await report("interrupted");
+      // The app stopped reading the stream: the listener stopped playback or moved on.
+      await report("interrupted", { outcome: "aborted", endedBy: "client", reason: "client_closed_stream" });
     },
   });
   return new Response(stream, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store" } });
@@ -253,21 +300,31 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
   const stella = ttsProvider(env);
   const apiKey = provider === "stella" ? (stella?.apiKey ?? null) : secret(env, "OPENAI_API_KEY");
   if (!apiKey) throw notConfigured();
-  const { text, settle } = await admitText(env, caller, body.text, provider === "stella" ? "openrouter" : "openai");
+  const { text, settle } = await admitText(
+    env,
+    caller,
+    body.text,
+    provider === "stella" ? "openrouter" : "openai",
+    requestPlatform(request),
+  );
   const startedAt = Date.now();
   const signal = providerSignal(request);
 
   if (provider === "stella") {
     const voice = resolveTtsVoice(body.voice);
     const opened = await openAudio(env, text, voice, "oneshot_stella", signal).catch(async (error: unknown) => {
-      await settle({ chars: 0, pcmBytes: 0, outcome: "failed" });
+      await settle({ chars: 0, pcmBytes: 0, ...providerFailed("provider_open_failed") });
       throw error;
     });
     const audio = new Uint8Array(await new Response(opened.mp3).arrayBuffer().catch(() => new ArrayBuffer(0)));
     await settle({
       chars: opened.sentChars(),
       pcmBytes: pcmBytesOf(opened.audioSeconds()),
-      outcome: audio.byteLength > 0 ? "succeeded" : "failed",
+      ...(audio.byteLength > 0
+        ? { outcome: "succeeded" as const, endedBy: "provider" as const, reason: "completed" }
+        : request.signal.aborted
+          ? { outcome: "aborted" as const, endedBy: "client" as const, reason: "client_closed_stream" }
+          : providerFailed("provider_no_audio")),
     });
     if (audio.byteLength === 0) {
       log("error", "tts_provider_failed", { transport: "oneshot_stella", provider: opened.provider });
@@ -304,7 +361,13 @@ const ttsOneShot = async (request: Request, env: VoiceEnv): Promise<Response> =>
   await settle({
     chars: response?.ok || signal.aborted ? text.length : 0,
     pcmBytes: 0,
-    outcome: audio ? "succeeded" : response?.ok || signal.aborted ? "aborted" : "failed",
+    ...(audio
+      ? { outcome: "succeeded" as const, endedBy: "provider" as const, reason: "completed" }
+      : request.signal.aborted
+        ? { outcome: "aborted" as const, endedBy: "client" as const, reason: "client_closed_stream" }
+        : signal.aborted
+          ? { outcome: "aborted" as const, endedBy: "stella" as const, reason: "provider_timeout" }
+          : providerFailed(response ? `provider_http_${response.status}` : "provider_unreachable")),
   });
   if (!audio) {
     await response?.body?.cancel().catch(() => undefined);

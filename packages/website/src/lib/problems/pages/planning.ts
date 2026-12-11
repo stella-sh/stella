@@ -154,11 +154,7 @@ export const PLANNING_PAGES: ProblemPage[] = [
       "Export a CSV from your online banking, then in Notion open Settings, Import, CSV.",
       "Add a Category select, then group a table by month to see totals.",
     ],
-    related: [
-      "money-household/make-a-budget-from-bank-statement",
-      "pdf-excel/bank-statement-pdf-to-excel",
-      "planning/make-a-notion-dashboard",
-    ],
+    related: ["planning/make-a-notion-dashboard", "planning/sync-notion-calendar-with-google-calendar"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -264,7 +260,7 @@ export const PLANNING_PAGES: ProblemPage[] = [
       "In Notion, open Settings, then Import, and pick Evernote, Trello or CSV.",
       "For Excel, save each tab as a CSV first, then import them one by one.",
     ],
-    related: ["planning/make-a-notion-dashboard", "planning/make-a-notion-reading-list", "pdf-excel/convert-excel-to-csv"],
+    related: ["planning/make-a-notion-dashboard", "planning/make-a-notion-reading-list"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -427,7 +423,7 @@ export const PLANNING_PAGES: ProblemPage[] = [
       "Click a few tabs in a computer PDF reader to see if the links exist.",
       "If they work there, import it into GoodNotes as a PDF, not as images.",
     ],
-    related: ["planning/make-a-hyperlinked-digital-planner", "planning/make-a-custom-goodnotes-planner", "pdf-excel/merge-pdf-files"],
+    related: ["planning/make-a-hyperlinked-digital-planner", "planning/make-a-custom-goodnotes-planner"],
     lastChecked: "2026-11-24",
   }),
   shortGuide({

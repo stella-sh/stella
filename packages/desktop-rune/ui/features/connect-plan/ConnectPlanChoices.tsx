@@ -1,7 +1,7 @@
 import { useConnectPlanChoices } from "@/features/chat/connect-plan/use-connect-plan-choices";
 import type { ConnectPlanOptionId } from "@/features/chat/connect-plan/connect-plan-types";
-import { BrandIcon } from "../../kit/compat";
-import { derive, mixOklch, radius, useTokens } from "../../theme";
+import { BrandIcon } from "@/kit";
+import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 
 function useChoiceLook() {
   const t = useTokens();
@@ -54,7 +54,7 @@ export function ConnectPlanChoices({
           onPress={() => plan.choose(choice.id)}
         >
           <BrandIcon brand={choice.brand} size={17} />
-          <text size={13} weight={600} color={tokens.c.textStrong} maxLines={1} truncate>
+          <text size={fontSize.base} weight={600} color={tokens.c.textStrong} maxLines={1} truncate>
             {choice.label}
           </text>
         </row>

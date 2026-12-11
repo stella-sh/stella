@@ -29,6 +29,11 @@
         "reasoningEffortLabel": "추론 강도",
         "triggerLabel": "모델: {model}",
         "updateFailedTitle": "모델 설정을 업데이트하지 못했습니다"
+      },
+      "emotes": {
+        "report": "이모트 신고",
+        "reportFailed": "이모트를 신고하지 못했습니다.",
+        "reported": "{name} 신고됨"
       }
     }
   },
@@ -53,21 +58,35 @@
     },
     "v3": {
       "usage": {
+        "title": "사용량",
         "oneTimeNote": "1회성, 초기화되지 않음",
+        "rolling": "{hours}시간 한도",
+        "weekly": "주간 한도",
         "resets": "{date}에 초기화",
+        "startsNext": "다음에 사용할 때부터 시작",
         "credit": "추가 크레딧",
         "outTitle": "지금은 사용량을 모두 썼어요",
-        "outBody": "예산은 {date}에 초기화돼요. 지금 계속하려면 크레딧을 추가하거나 업그레이드하세요.",
+        "outBody": "{date}에 초기화됩니다. 지금 계속하려면 크레딧을 추가하거나 업그레이드하세요.",
         "outBodyNoDate": "지금 계속하려면 크레딧을 추가하거나 업그레이드하세요.",
         "freeOutTitle": "무료 사용량을 모두 썼어요",
         "freeOutBody": "계속하려면 요금제를 고르거나 크레딧을 추가하세요.",
         "creditTitle": "추가 크레딧으로 실행 중",
         "creditBody": "{date}까지 요금제 한도를 모두 썼어요. 그때까지 Stella의 작업은 크레딧으로 충당돼요.",
         "upgradeTo": "{plan}(으)로 업그레이드",
-        "percentUsed": "{percent} 사용함"
+        "percentUsed": "{percent} 사용함",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "{hours}시간 한도의 {percent}를 사용해서 {date}까지 새 채팅은 더 가벼운 모델을 사용합니다.",
+          "weekly": "주간 한도의 {percent}를 사용해서 {date}까지 새 채팅은 더 가벼운 모델을 사용합니다.",
+          "monthly": "이번 달 사용량의 {percent}를 사용해서 {date}까지 새 채팅은 더 가벼운 모델을 사용합니다."
+        },
+        "outLimit": {
+          "rolling": "{hours}시간 한도를 모두 사용했습니다",
+          "weekly": "주간 한도를 모두 사용했습니다",
+          "monthly": "이번 달 사용량을 모두 사용했습니다"
+        }
       },
       "plan": {
-        "lede": "모든 요금제에서 같은 Stella. 상위 요금제일수록 사용량이 많습니다.",
         "heading": "요금제 선택",
         "recommended": "추천",
         "currentPlan": "현재 요금제",
@@ -77,9 +96,16 @@
         "noCard": "카드 필요 없음"
       },
       "includes": {
-        "media": "이미지, 동영상, 음악, 3D",
         "voice": "받아쓰기 및 소리 내어 읽기",
-        "byok": "내 모델과 키 사용"
+        "byok": "내 모델과 키 사용",
+        "models": "Stella 모델 포함",
+        "liveVoice": "실시간 음성 포함",
+        "mediaIncluded": "이미지, 동영상, 음악, 3D 포함",
+        "cloud": "클라우드 포함, 컴퓨터가 꺼져 있어도 작업이 계속 실행됩니다",
+        "proUsage": "Plus의 2.5배 사용량",
+        "maxUsage": "Plus의 5배 사용량",
+        "manyTasks": "여러 작업을 동시에 실행",
+        "pooled": "모든 것에 쓰는 하나의 예산, 어떤 조합이든 가능합니다. Pro는 전체 예산이 Plus의 2.5배, Max는 5배입니다."
       },
       "mobile": {
         "usageRow": "이번 달",
@@ -108,6 +134,10 @@
       "sheetTitle": "채팅에 추가",
       "tooManyBody": "한 번에 최대 {count}개의 파일을 첨부할 수 있습니다.",
       "tooManyTitle": "파일이 너무 많습니다"
+    },
+    "heldSend": {
+      "title": "로그인하고 무료로 계속하기",
+      "description": "AI 구독은 필요 없어요. 로그인하면 바로 메시지가 전송돼요."
     },
     "turnHold": {
       "signIn": "{computer}에서 {provider} 로그인을 기다리는 중",
@@ -669,6 +699,11 @@
       "connectButton": "연결",
       "connectOwn": "내 서버 연결",
       "connectOwnHint": "내 Cloudflare 계정에서 Stella를 실행하나요? 이 휴대폰을 페어링하세요.",
+      "entry": "셀프 호스팅",
+      "pairTitle": "컴퓨터와 페어링 (P2P)",
+      "pairBody": "네트워크나 직접 연결로 컴퓨터의 Stella에 바로 연결합니다. 클라우드 계정이 필요 없습니다.",
+      "serverTitle": "셀프 호스팅 서버",
+      "serverBody": "페어링 코드나 링크로 내 Stella 서버에 연결합니다.",
       "connecting": "연결 중…",
       "errorAttempts": "이 코드로 너무 많이 시도했습니다. 서버에서 새 코드를 만드세요.",
       "errorExpired": "이 페어링 코드는 만료되었거나 이미 사용되었습니다. 서버에서 새 코드를 만드세요.",
@@ -778,31 +813,6 @@
       "useBackgroundColorLabel": "{name} 배경색 사용",
       "useBackgroundLabel": "{name} 배경 사용",
       "useThemeLabel": "{name} 테마 사용",
-      "userAsk": {
-        "ceiling": "어디까지 올릴 수 있나",
-        "ceilingSub": "질문이 도달할 수 있는 최대 단계예요.",
-        "level": {
-          "alert": "경고",
-          "breakthrough": "끼어들기",
-          "chat": "채팅",
-          "notify": "알림"
-        },
-        "quietCeiling": "조용한 시간의 한도",
-        "quietEnd": "종료",
-        "quietHours": "조용한 시간",
-        "quietHoursSub": "{start}부터 {end}까지",
-        "quietStart": "시작",
-        "rateLimit": "방해 횟수",
-        "rateLimitSub": "시간당 최대 이만큼의 질문이에요.",
-        "rateLimitValue": "{count}/시간",
-        "saveFailed": "저장하지 못했어요. 다시 시도해 주세요.",
-        "section": "Stella가 당신을 필요로 할 때",
-        "sound": "소리",
-        "soundSub": "질문이 오면 소리를 재생해요.",
-        "stepDown": "{label} 줄이기",
-        "stepUp": "{label} 늘리기",
-        "unavailable": "이 설정은 아직 사용할 수 없어요."
-      },
       "voiceSection": "음성"
     },
     "sidebar": {
@@ -912,7 +922,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "사용 및 안정성 데이터. 메시지나 파일은 절대 포함되지 않습니다.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -979,12 +989,18 @@
       "description": "저장된 기억을 답변에 사용합니다. 꺼도 삭제되지 않습니다.",
       "title": "메모리"
     },
+    "askNotifications": {
+      "title": "Stella가 나를 필요로 할 때 알림"
+    },
     "reasoningEffort": {
       "high": "높음",
       "low": "낮음",
       "max": "최대",
       "medium": "보통",
       "xhigh": "매우 높음"
+    },
+    "tabs": {
+      "ai": "AI 요금제"
     },
     "voiceAgent": {
       "description": "음성 및 통화 컨트롤을 표시합니다. 받아쓰기는 어느 쪽이든 작동합니다.",
@@ -995,6 +1011,10 @@
     },
     "secureValues": {
       "added": "{added}에 추가됨"
+    },
+    "emotes": {
+      "description": "Stella가 메시지와 반응에서 이모지 대신 움직이는 이모트를 사용합니다. 이모트 제공: 7TV, BetterTTV.",
+      "title": "이모트"
     }
   },
   "shell": {
@@ -1104,6 +1124,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "에이전트 후속 작업",
     "waiting": "컴퓨터를 기다리는 중",
     "edit": {
       "title": "편집"
@@ -1210,6 +1231,9 @@
         "showLess": "접기"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "링크 복사"
   },
   "email": {
     "title": "이메일",
@@ -1402,7 +1426,9 @@
       "shortMismatchNew": "코드가 일치하지 않습니다. 확인한 후 컴퓨터의 새 코드로 다시 시도하세요.",
       "shortMismatch": "코드가 일치하지 않습니다. 확인한 후 다시 시도하세요.",
       "linkNotRunning": "기기 연결이 실행 중이 아닙니다.",
-      "pairingUnfinished": "페어링이 완료되지 않았습니다."
+      "pairingUnfinished": "페어링이 완료되지 않았습니다.",
+      "saveFailed": "이 기기에 저장하지 못했습니다. 다시 시도하세요.",
+      "readFailed": "이 기기의 페어링을 읽지 못했습니다. 다시 시도하세요."
     }
   }
 }

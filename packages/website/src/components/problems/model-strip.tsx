@@ -49,7 +49,7 @@ export function PlanCallout({
       <p className={s.planBody}>{body}</p>
       <ModelList recommended={recommended} className={s.planList} />
       <p className={s.planNone}>
-        Don&rsquo;t have one yet? Grab a $20/mo plan from any of them, or use <Link href="/pricing">Stella Plus</Link>.
+        Don&rsquo;t have one yet? Any $20/mo plan works, or start on <Link href="/pricing">Stella&rsquo;s own AI</Link>.
       </p>
     </div>
   );

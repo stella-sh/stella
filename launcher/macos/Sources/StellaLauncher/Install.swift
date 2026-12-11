@@ -39,6 +39,26 @@ struct GitTool {
         return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// git over the network: a transfer that stalls ends instead of hanging, and a failure its
+    /// own output puts down to the connection is worth waiting out (url: what the reachability
+    /// probe asks). Sign-in, a missing ref and local failures stay as they are.
+    @discardableResult
+    func runNet(_ args: [String], cwd: URL?, extraEnv: [String: String] = [:], url: String) throws -> String {
+        var env = extraEnv
+        env["GIT_HTTP_LOW_SPEED_LIMIT"] = "1000"
+        env["GIT_HTTP_LOW_SPEED_TIME"] = "60"
+        let result = try raw(args, cwd: cwd, extraEnv: env)
+        guard result.code == 0 else {
+            let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let message = "git \(args.first(where: { !$0.hasPrefix("-") && !$0.hasPrefix("/") }) ?? "") failed: \(detail.isEmpty ? "exit \(result.code)" : detail)"
+            if Net.outputTransient(result.stderr) {
+                throw RetryableError(kind: .network, description: message, url: URL(string: url))
+            }
+            throw LauncherError(message)
+        }
+        return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static let identityEnv: [String: String] = [
         "GIT_AUTHOR_NAME": "Stella",
         "GIT_AUTHOR_EMAIL": "stella@localhost",
@@ -77,7 +97,7 @@ enum Install {
         log("install: downloading git \(Pins.gitVersion) from \(asset.url)")
         try FileManager.default.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
         let archive = paths.runtimes.appendingPathComponent("git-\(Pins.gitVersion).tar.gz")
-        try Net.download(url, to: archive, sha256: asset.sha256)
+        try Net.download(url, to: archive, sha256: asset.sha256, waits: false)
         let staging = paths.runtimes.appendingPathComponent(".git-\(Pins.gitVersion).partial")
         try? FileManager.default.removeItem(at: staging)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -163,7 +183,7 @@ enum Install {
         log("install: downloading bun \(version) from \(asset.url)")
         try FileManager.default.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
         let archive = paths.runtimes.appendingPathComponent("bun-\(version).zip")
-        try Net.download(url, to: archive, sha256: asset.sha256)
+        try Net.download(url, to: archive, sha256: asset.sha256, waits: false)
         let staging = paths.runtimes.appendingPathComponent(".bun-\(version).partial")
         try? FileManager.default.removeItem(at: staging)
         let unzip = try Shell.run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path], env: baseEnv)
@@ -279,7 +299,7 @@ enum Install {
         log("install: downloading stella-engine \(version) from \(rawURL)")
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let downloaded = paths.runtimes.appendingPathComponent(".stella-engine-\(version).download")
-        try Net.download(url, to: downloaded, sha256: sha)
+        try Net.download(url, to: downloaded, sha256: sha, waits: false)
         defer { try? fm.removeItem(at: downloaded) }
         if let appName {
             let staging = paths.runtimes.appendingPathComponent(".stella-engine-\(version).partial")
@@ -347,30 +367,57 @@ enum Install {
         let history: (ref: String, sha256: String)?
     }
 
+    /// What installBundle did: the bundle is in place, or the manifest, read whole and valid, has
+    /// no bundle for this Mac (the one case a first install offered a bundle clones instead).
+    enum BundleResult {
+        case installed(InstalledBundle)
+        case noBundleHere
+    }
+
+    static func hexDigest(_ value: String, _ lengths: [Int]) -> Bool {
+        lengths.contains(value.count) && value.allSatisfy(\.isHexDigit)
+    }
+
+    /// Every failure that isn't this Mac's (a full disk, permissions) comes back worth trying
+    /// again: the connection's (RetryableError .network), or an announced manifest or archive
+    /// that came back missing, unreadable or damaged (.bundle). A first install offered a bundle
+    /// never clones over it.
     static func installBundle(
         paths: LauncherPaths, manifest: String, prefetchEngine: Bool, progress: (String) -> Void
-    ) throws -> InstalledBundle {
+    ) throws -> BundleResult {
         let fm = FileManager.default
         let started = Date()
         let data: Data
         if isURL(manifest) {
             guard let url = URL(string: manifest) else { throw LauncherError("Bad app bundle manifest URL \(manifest).") }
-            let (body, response) = try Net.fetch(URLRequest(url: url))
-            guard response.statusCode == 200 else {
-                throw LauncherError("The app bundle manifest returned HTTP \(response.statusCode).")
-            }
-            data = body
+            var request = URLRequest(url: url)
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            data = try Net.fetchOK(request, what: "The app bundle manifest", announced: true)
         } else {
-            data = try Data(contentsOf: URL(fileURLWithPath: manifest))
+            guard let local = try? Data(contentsOf: URL(fileURLWithPath: manifest)) else {
+                throw RetryableError(kind: .bundle, description: "Could not read the app bundle manifest \(manifest).")
+            }
+            data = local
         }
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw LauncherError("Could not read the app bundle manifest \(manifest).")
+        let manifestURL = URL(string: manifest)
+        let unreadable = { (why: String) in
+            RetryableError(kind: .bundle, description: "The app bundle manifest \(manifest) \(why).", url: manifestURL)
         }
-        let platform = (json["platforms"] as? [String: Any])?[Pins.platformKey] as? [String: Any]
-        guard let commit = json["commit"] as? String,
-              let file = (platform?["url"] as? String) ?? (platform?["file"] as? String),
-              let sha = platform?["sha256"] as? String
-        else { throw LauncherError("The app bundle manifest has no \(Pins.platformKey) bundle.") }
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw unreadable("is not a readable manifest")
+        }
+        guard let commit = json["commit"] as? String, hexDigest(commit, [40, 64]),
+              let platforms = json["platforms"] as? [String: Any]
+        else { throw unreadable("has no commit or platforms") }
+        guard let entry = platforms[Pins.platformKey] else {
+            log("install: the app bundle manifest offers no \(Pins.platformKey) bundle")
+            return .noBundleHere
+        }
+        let platform = entry as? [String: Any]
+        guard let file = ((platform?["url"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                ?? ((platform?["file"] as? String).flatMap { $0.isEmpty ? nil : $0 }),
+              let sha = (platform?["sha256"] as? String)?.lowercased(), hexDigest(sha, [64])
+        else { throw unreadable("has no valid \(Pins.platformKey) entry") }
         let ref = resolve(manifest: manifest, ref: file)
         if prefetchEngine, let engine = platform?["engine"] as? [String: Any],
            let version = engine["version"] as? String, engine["url"] is String, engine["sha256"] is String {
@@ -379,17 +426,27 @@ enum Install {
         progress("Downloading Stella…")
         log("install: app bundle \(commit.prefix(12)) from \(ref)")
         try fm.createDirectory(at: paths.runtimes, withIntermediateDirectories: true)
-        let archive = paths.runtimes.appendingPathComponent("app-bundle.tar.gz")
-        defer { try? fm.removeItem(at: archive) }
+        // Named for its checksum: what an earlier try fetched of this bundle resumes, and only
+        // this bundle's. Another bundle's leftovers go.
+        let name = "app-bundle-\(sha.prefix(16)).tar.gz"
+        let archive = paths.runtimes.appendingPathComponent(name)
+        for other in (try? fm.contentsOfDirectory(atPath: paths.runtimes.path)) ?? []
+        where other.hasPrefix("app-bundle") && !other.hasPrefix(name) {
+            try? fm.removeItem(at: paths.runtimes.appendingPathComponent(other))
+        }
         if isURL(ref) {
-            guard let url = URL(string: ref) else { throw LauncherError("Bad app bundle URL \(ref).") }
-            try Net.download(url, to: archive, sha256: sha)
-        } else {
+            guard let url = URL(string: ref) else { throw unreadable("names a bad bundle URL") }
+            try Net.download(url, to: archive, sha256: sha, waits: false)
+        } else if !(fm.fileExists(atPath: archive.path) && (try? sha256File(archive)) == sha) {
             try? fm.removeItem(at: archive)
+            guard fm.fileExists(atPath: ref) else {
+                throw RetryableError(kind: .bundle, description: "The app bundle is not at \(ref).")
+            }
             try fm.copyItem(at: URL(fileURLWithPath: ref), to: archive)
             let actual = try sha256File(archive)
-            guard actual == sha.lowercased() else {
-                throw LauncherError("Checksum mismatch for \(ref): expected \(sha), got \(actual).")
+            guard actual == sha else {
+                try? fm.removeItem(at: archive)
+                throw RetryableError(kind: .bundle, description: "Checksum mismatch for \(ref): expected \(sha), got \(actual).")
             }
         }
         let staging = paths.appStaging
@@ -404,12 +461,14 @@ enum Install {
             try? fm.removeItem(at: staging)
             throw error
         }
+        // Kept until it is unpacked in place: a checked archive is never fetched twice.
+        try? fm.removeItem(at: archive)
         log("install: app bundle in place in \(String(format: "%.1f", Date().timeIntervalSince(started)))s")
         let history = json["history"] as? [String: Any]
         if let file = (history?["url"] as? String) ?? (history?["file"] as? String), let sha = history?["sha256"] as? String {
-            return InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha))
+            return .installed(InstalledBundle(commit: commit, history: (resolve(manifest: manifest, ref: file), sha)))
         }
-        return InstalledBundle(commit: commit, history: nil)
+        return .installed(InstalledBundle(commit: commit, history: nil))
     }
 
     static func isURL(_ value: String) -> Bool { value.hasPrefix("https://") || value.hasPrefix("http://") }
@@ -429,6 +488,7 @@ enum Install {
         var args = ["clone", "--origin", Pins.upstreamRemoteName]
         var env: [String: String] = [:]
         let remote: String
+        var followsUpstream = false
         switch source {
         case let .explicit(location, ref):
             remote = location
@@ -436,7 +496,7 @@ enum Install {
         case let .upstream(backend):
             let access = try bootstrapAccess(backend: backend)
             remote = access.remote
-            args += ["--branch", Pins.upstreamBranch]
+            followsUpstream = true
             env = [
                 "GIT_CONFIG_COUNT": "2",
                 "GIT_CONFIG_KEY_0": "http.extraHeader",
@@ -446,13 +506,34 @@ enum Install {
             ]
         }
         log("install: cloning \(remote)")
-        try git.run(args + [remote, staging.path], cwd: paths.root, extraEnv: env)
+        if followsUpstream {
+            let branch = try UpstreamChannel.withFallback { branch -> String in
+                try? FileManager.default.removeItem(at: staging)
+                try git.runNet(args + ["--branch", branch, remote, staging.path], cwd: paths.root, extraEnv: env, url: remote)
+                return branch
+            }
+            if branch != Pins.upstreamBranch {
+                // The clone names the branch it took; Stella and recovery read the published version
+                // from the local names.
+                let gd = ["--git-dir", staging.appendingPathComponent(".git").path]
+                let remoteRef = "refs/remotes/\(Pins.upstreamRemoteName)"
+                _ = try git.run(gd + ["update-ref", "\(remoteRef)/\(Pins.upstreamBranch)", "\(remoteRef)/\(branch)"],
+                                cwd: paths.root)
+                _ = try git.run(gd + ["branch", "-q", "-M", branch, Pins.upstreamBranch], cwd: paths.root)
+            }
+        } else {
+            try git.runNet(args + [remote, staging.path], cwd: paths.root, extraEnv: env, url: remote)
+        }
         try FileManager.default.moveItem(at: staging, to: paths.app)
         log("install: source at \(try git.run(["rev-parse", "HEAD"], cwd: paths.app))")
     }
 
-    /// The upstream's remote and token, and the app bundle offered to a first install ("bundle").
-    static func bootstrapAccess(backend: String) throws -> (remote: String, token: String, bundleManifest: String?) {
+    /// The upstream's remote and token, and the app bundle offered to a first install: the rune
+    /// channel's ("channels.rune.bundle") when rune is followed, else main's ("bundle"). The
+    /// connection's failures (transport, 408/429/5xx) are worth waiting out; for a first install
+    /// (`setup`), a reply that doesn't read as one, or a bundle offer without a manifest, is a
+    /// download to try again rather than proof there is no bundle.
+    static func bootstrapAccess(backend: String, setup: Bool = false) throws -> (remote: String, token: String, bundleManifest: String?) {
         let trimmed = backend.hasSuffix("/") ? String(backend.dropLast()) : backend
         guard let url = URL(string: "\(trimmed)/api/app-source/bootstrap") else {
             throw LauncherError("Invalid backend URL \(backend).")
@@ -462,17 +543,31 @@ enum Install {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{}".utf8)
         log("install: POST \(url.absoluteString)")
-        let (data, response) = try Net.fetch(request)
-        guard response.statusCode == 200 else {
-            throw LauncherError("The app source bootstrap returned HTTP \(response.statusCode).")
+        let data = try Net.fetchOK(request, what: "The app source bootstrap", announced: false)
+        let badReply = { (message: String) -> Error in
+            setup ? RetryableError(kind: .bundle, description: message, url: url) : LauncherError(message)
         }
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw LauncherError("The app source bootstrap returned an unexpected body.")
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw badReply("The app source bootstrap returned an unexpected body.")
         }
-        let manifest = ((json["bundle"] as? [String: Any])?["manifest"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        var invalidOffer = false
+        let bundleManifest = { (envelope: Any?) -> String? in
+            guard let offer = (envelope as? [String: Any])?["bundle"], !(offer is NSNull) else { return nil }
+            guard let manifest = (offer as? [String: Any])?["manifest"] as? String, !manifest.isEmpty else {
+                invalidOffer = true
+                return nil
+            }
+            return manifest
+        }
+        let runeOffer = UpstreamChannel.followed == UpstreamChannel.rune
+            ? (json["channels"] as? [String: Any])?[UpstreamChannel.rune] : nil
+        let manifest = bundleManifest(runeOffer) ?? bundleManifest(json)
+        if manifest == nil && invalidOffer && setup {
+            throw badReply("The app source bootstrap returned an invalid bundle offer.")
+        }
         let body = (json["upstream"] as? [String: Any]) ?? json
-        guard let remote = body["remote"] as? String, let token = body["token"] as? String else {
-            throw LauncherError("The app source bootstrap response has no remote and token.")
+        guard let remote = body["remote"] as? String, !remote.isEmpty, let token = body["token"] as? String else {
+            throw badReply("The app source bootstrap response has no remote and token.")
         }
         return (remote, token, manifest)
     }

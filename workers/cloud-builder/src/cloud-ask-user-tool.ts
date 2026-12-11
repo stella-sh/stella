@@ -9,7 +9,6 @@ import {
   type UserAskQuestion,
   type UserAskResolution,
   type UserAskState,
-  type UserAskUrgencyLevel,
 } from "@stella/contracts/user-ask";
 import {
   ASK_USER_TOOL_DESCRIPTION,
@@ -69,7 +68,6 @@ const askOnOwner = async (
   request: {
     questions: readonly UserAskQuestion[];
     timeoutMs?: number;
-    urgency: UserAskUrgencyLevel;
   },
   toolCallId: string,
   signal: AbortSignal | undefined,
@@ -84,7 +82,6 @@ const askOnOwner = async (
     threadId: CLOUD_ORCHESTRATOR_ASK_THREAD_ID,
     toolCallId: toolCallId.slice(0, 160),
     agentLabel: "Stella",
-    urgency: request.urgency,
     blocking: false,
     timeoutMs,
     detail,

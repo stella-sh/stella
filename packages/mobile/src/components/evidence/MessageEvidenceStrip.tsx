@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
 import {
   Pressable,
@@ -90,6 +90,10 @@ const VideoPoster = memo(function VideoPoster({
   );
 });
 
+/** A tile the row shows before its files' (a View the reply made), at a media card's height. */
+export type LeadTile = { key: string; width: number; node: ReactNode };
+const NO_LEAD: readonly LeadTile[] = [];
+
 const PendingThumb = ({
   width,
   height,
@@ -112,6 +116,7 @@ export const MessageEvidenceStrip = memo(function MessageEvidenceStrip({
   onOpen,
   style,
   part,
+  lead = NO_LEAD,
 }: {
   filePaths: readonly string[];
   conversationId: string;
@@ -120,6 +125,8 @@ export const MessageEvidenceStrip = memo(function MessageEvidenceStrip({
   onOpen?: (filePath: string, gallery?: readonly string[]) => void;
   style?: StyleProp<ViewStyle>;
   part?: "media" | "documents";
+  /** Tiles that open the media row, ahead of its files: the reply's Views. */
+  lead?: readonly LeadTile[];
 }) {
   const { media, pills, overflowCount } = useChatEvidence({
     filePaths,
@@ -130,14 +137,14 @@ export const MessageEvidenceStrip = memo(function MessageEvidenceStrip({
 
   const offsets = useMemo(() => {
     const spans: { start: number; end: number }[] = [];
-    let cursor = 0;
+    let cursor = lead.reduce((sum, tile) => sum + tile.width + ROW_GAP, 0);
     for (const card of media) {
       const width = evidenceCardWidth(card);
       spans.push({ start: cursor, end: cursor + width });
       cursor += width + ROW_GAP;
     }
     return spans;
-  }, [media]);
+  }, [media, lead]);
 
   const gallery = useMemo(
     () =>
@@ -166,7 +173,7 @@ export const MessageEvidenceStrip = memo(function MessageEvidenceStrip({
     setRowHeight((current) => (current === next ? current : next));
   }, []);
 
-  const showMedia = part !== "documents" && media.length > 0;
+  const showMedia = part !== "documents" && (media.length > 0 || lead.length > 0);
   const showPills = part !== "media" && pills.length > 0;
   const showOverflow = part !== "media" && overflowCount > 0;
   if (!showMedia && !showPills && !showOverflow) return null;
@@ -182,6 +189,11 @@ export const MessageEvidenceStrip = memo(function MessageEvidenceStrip({
           scrollXStep={MOUNT_MARGIN / 4}
           accessibilityLabel="Attached media"
         >
+          {lead.map((tile) => (
+            <View key={tile.key} style={{ width: tile.width }}>
+              {tile.node}
+            </View>
+          ))}
           {media.map((card, index) => {
             const width = evidenceCardWidth(card);
             const span = offsets[index];

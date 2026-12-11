@@ -26,6 +26,7 @@ import {
   PROFILE_KEY_VERSION,
   decryptStorageState,
   encryptStorageState,
+  snapshotContentMac,
   type ProfileAad,
 } from "./profile-crypto.js";
 import {
@@ -77,6 +78,8 @@ export type ProfileCoreDependencies = Readonly<{
   randomUuid?: () => string;
   liveViewTtlMs?: number;
   handoffTimeoutMs?: number;
+  keepAliveMs?: number;
+  agentIdleTimeoutMs?: number;
   deviceCodeFixture?: DeviceCodeFixtureClient;
   meter?: BrowserSessionMeter;
 }>;
@@ -296,6 +299,11 @@ const UNRECEIPTED_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 const MAX_SAVED_SECRET_CHARS = 512 * 1024;
+const DEFAULT_KEEP_ALIVE_MS = 600_000;
+const DEFAULT_AGENT_IDLE_TIMEOUT_MS = 90_000;
+const IDLE_CHECKPOINT_RETRY_MS = 15_000;
+const MAX_IDLE_CHECKPOINT_RETRIES = 3;
+const DEFAULT_PROFILE_DIGEST = profileDigest(PROFILE_ID);
 
 const interactionTerminal = (state: InteractionRecord["state"]): boolean =>
   ["completed", "canceled", "expired", "failed"].includes(state);
@@ -372,10 +380,35 @@ export class BrowserProfileSessionCore {
   private readonly randomUuid: () => string;
   private readonly liveViewTtlMs: number;
   private readonly handoffTimeoutMs: number;
+  private readonly keepAliveMs: number;
+  private readonly agentIdleTimeoutMs: number;
   private readonly deviceCodeFixture: DeviceCodeFixtureClient | undefined;
   private readonly meter: BrowserSessionMeter | undefined;
   private readonly secrets = new ThreadSecretCache();
   private purgedOwnerDigest: string | undefined;
+  private idleCheckpointFailures = 0;
+  private idleCheckpointRetryAt: number | undefined;
+  private activeParticipantKey: string | undefined;
+  private cachedParticipant:
+    | Readonly<{
+        threadId: string;
+        turnId: string;
+        attemptGeneration: number;
+        key: string;
+      }>
+    | undefined;
+  private lastKnownSnapshotMac:
+    | Readonly<{ key: string; objectSha256: string; mac: string }>
+    | undefined;
+  private cachedIdentity:
+    | Readonly<{
+        ownerId: string;
+        ownerGeneration: string;
+        ownerDigest: string;
+        ownerGenerationDigest: string;
+        profileDigest: string;
+      }>
+    | undefined;
 
   constructor(dependencies: ProfileCoreDependencies) {
     this.store = dependencies.store;
@@ -386,9 +419,33 @@ export class BrowserProfileSessionCore {
     this.randomUuid = dependencies.randomUuid ?? (() => crypto.randomUUID());
     this.liveViewTtlMs = dependencies.liveViewTtlMs ?? 300_000;
     this.handoffTimeoutMs = dependencies.handoffTimeoutMs ?? 600_000;
+    this.keepAliveMs = dependencies.keepAliveMs ?? DEFAULT_KEEP_ALIVE_MS;
+    this.agentIdleTimeoutMs =
+      dependencies.agentIdleTimeoutMs ?? DEFAULT_AGENT_IDLE_TIMEOUT_MS;
     this.deviceCodeFixture = dependencies.deviceCodeFixture;
     this.meter = dependencies.meter;
     this.store.bootstrap();
+  }
+
+  private async participantKey(authority: TurnAuthority): Promise<string> {
+    if (
+      this.cachedParticipant &&
+      this.cachedParticipant.threadId === authority.threadId &&
+      this.cachedParticipant.turnId === authority.turnId &&
+      this.cachedParticipant.attemptGeneration === authority.attemptGeneration
+    ) {
+      return this.cachedParticipant.key;
+    }
+    const key = await sha256Hex(
+      `participant\u0000${authority.threadId}\u0000${authority.turnId}\u0000${authority.attemptGeneration}`,
+    );
+    this.cachedParticipant = {
+      threadId: authority.threadId,
+      turnId: authority.turnId,
+      attemptGeneration: authority.attemptGeneration,
+      key,
+    };
+    return key;
   }
 
   currentSessionId(): string | undefined {
@@ -409,11 +466,29 @@ export class BrowserProfileSessionCore {
     ownerGenerationDigest: string;
     profileDigest: string;
   }> {
+    if (
+      this.cachedIdentity &&
+      this.cachedIdentity.ownerId === authority.ownerId &&
+      this.cachedIdentity.ownerGeneration === authority.ownerGeneration
+    ) {
+      return {
+        ownerDigest: this.cachedIdentity.ownerDigest,
+        ownerGenerationDigest: this.cachedIdentity.ownerGenerationDigest,
+        profileDigest: this.cachedIdentity.profileDigest,
+      };
+    }
     const [owner, generation, profile] = await Promise.all([
       ownerDigest(authority.ownerId),
       generationDigest(authority.ownerGeneration),
-      profileDigest(PROFILE_ID),
+      DEFAULT_PROFILE_DIGEST,
     ]);
+    this.cachedIdentity = {
+      ownerId: authority.ownerId,
+      ownerGeneration: authority.ownerGeneration,
+      ownerDigest: owner,
+      ownerGenerationDigest: generation,
+      profileDigest: profile,
+    };
     return {
       ownerDigest: owner,
       ownerGenerationDigest: generation,
@@ -634,38 +709,69 @@ export class BrowserProfileSessionCore {
     if (!isBrowserStorageSnapshot(snapshot)) {
       throw new GatewayError("snapshot_unavailable", 409);
     }
+    if (state.snapshot.contentMac) {
+      this.lastKnownSnapshotMac = {
+        key: state.snapshot.key,
+        objectSha256: state.snapshot.objectSha256,
+        mac: state.snapshot.contentMac,
+      };
+    } else {
+      const { mac } = await snapshotContentMac({
+        storageState: snapshot,
+        ownerDigest: state.ownerDigest,
+        profileDigest: state.profileDigest,
+        profileEpoch: state.profileEpoch,
+        kekV1: this.kekV1,
+      });
+      this.lastKnownSnapshotMac = {
+        key: state.snapshot.key,
+        objectSha256: state.snapshot.objectSha256,
+        mac,
+      };
+    }
     return snapshot;
   }
 
-  private async ensureBrowserWithStorageState(
-    state: ProfileState,
-    storageState: BrowserStorageSnapshot | undefined,
-  ): Promise<ProfileState> {
+  private async ensureBrowser(state: ProfileState): Promise<ProfileState> {
     if (state.allowedOrigins.length < 1) {
       throw new GatewayError("bad_request", 400);
     }
     let current = state;
+    let acquiredNewSessionId: string | undefined;
     const meter = this.meter;
     try {
       await this.browser.ensure({
         sessionId: state.browserSessionId,
-        storageState,
+        loadStorageState: () => this.loadSnapshot(current),
         allowedOrigins: state.allowedOrigins,
         ...(meter ? { beforeAcquire: () => meter.admit() } : {}),
         onSessionAcquired: (sessionId, policyDigest) => {
+          acquiredNewSessionId = sessionId;
           meter?.acquired(sessionId);
+          const at = this.now();
+          this.store.clearSessionParticipants(sessionId);
           current = {
             ...current,
             browserSessionId: sessionId,
             browserPolicyDigest: policyDigest,
-            updatedAt: this.now(),
+            lastActivityAt: at,
+            updatedAt: at,
           };
           this.store.putState(current);
         },
       });
+    } catch (error) {
+      if (acquiredNewSessionId && current.browserSessionId === acquiredNewSessionId) {
+        // Ensure a failed post-acquire connect/newContext never leaves a live paid session or stale ID behind.
+        await this.closeBrowser(current).catch(() => undefined);
+      }
+      throw error;
     } finally {
       await meter?.releasePending();
     }
+    const at = this.now();
+    this.idleCheckpointFailures = 0;
+    this.idleCheckpointRetryAt = undefined;
     const sessionId = this.browser.sessionId();
     const policyDigest = this.browser.policyDigest();
     if (
@@ -673,36 +779,67 @@ export class BrowserProfileSessionCore {
       (current.browserSessionId !== sessionId ||
         current.browserPolicyDigest !== policyDigest)
     ) {
+      this.store.clearSessionParticipants(sessionId);
       current = {
         ...current,
         browserSessionId: sessionId,
         ...(policyDigest ? { browserPolicyDigest: policyDigest } : {}),
-        updatedAt: this.now(),
+        lastActivityAt: at,
+        updatedAt: at,
       };
       this.store.putState(current);
+    } else {
+      this.store.touchActivity(at);
+      current = { ...current, lastActivityAt: at };
+    }
+    if (current.browserSessionId && this.activeParticipantKey) {
+      this.store.recordSessionParticipant(
+        current.browserSessionId,
+        this.activeParticipantKey,
+        at,
+      );
     }
     return current;
-  }
-
-  private async ensureBrowser(state: ProfileState): Promise<ProfileState> {
-    return await this.ensureBrowserWithStorageState(
-      state,
-      await this.loadSnapshot(state),
-    );
   }
 
   private async checkpointStorageState(
     state: ProfileState,
     storageState: BrowserStorageSnapshot,
   ): Promise<ProfileState> {
+    if (
+      !state.snapshot &&
+      storageState.cookies.length === 0 &&
+      storageState.origins.length === 0
+    ) {
+      return state;
+    }
+    const { mac, canonicalJson } = await snapshotContentMac({
+      storageState,
+      ownerDigest: state.ownerDigest,
+      profileDigest: state.profileDigest,
+      profileEpoch: state.profileEpoch,
+      kekV1: this.kekV1,
+    });
+    if (
+      state.snapshot &&
+      (state.snapshot.contentMac === mac ||
+        (this.lastKnownSnapshotMac?.key === state.snapshot.key &&
+          this.lastKnownSnapshotMac.objectSha256 ===
+            state.snapshot.objectSha256 &&
+          this.lastKnownSnapshotMac.mac === mac))
+    ) {
+      return state;
+    }
     const revision = (state.snapshot?.revision ?? 0) + 1;
     const encrypted = await encryptStorageState({
       storageState,
+      canonicalJson,
       aad: this.aad(state, revision),
       kekV1: this.kekV1,
     });
     const key = `${this.profilePrefix(state)}epochs/${state.profileEpoch}/snapshots/${revision}-${encrypted.objectSha256}.json.enc`;
-    await this.bucket.put(key, encrypted.bytes, {
+    const putResult = await this.bucket.put(key, encrypted.bytes, {
+      sha256: encrypted.objectSha256,
       httpMetadata: { contentType: "application/octet-stream" },
       customMetadata: {
         schema: "1",
@@ -710,17 +847,26 @@ export class BrowserProfileSessionCore {
         objectSha256: encrypted.objectSha256,
       },
     });
-    const written = await this.bucket.get(key);
-    if (!written) throw new GatewayError("snapshot_unavailable", 409);
-    const writtenBytes = new Uint8Array(await written.arrayBuffer());
-    if ((await sha256Hex(writtenBytes)) !== encrypted.objectSha256) {
-      await this.bucket.delete(key).catch(() => undefined);
-      throw new GatewayError("snapshot_unavailable", 409);
+    const putSha256 = putResult?.checksums?.toJSON?.().sha256?.toLowerCase();
+    const verifiedByPut =
+      putResult !== null &&
+      putResult !== undefined &&
+      putResult.size === encrypted.bytes.byteLength &&
+      putSha256 === encrypted.objectSha256;
+    if (!verifiedByPut) {
+      const written = await this.bucket.get(key);
+      if (!written) throw new GatewayError("snapshot_unavailable", 409);
+      const writtenBytes = new Uint8Array(await written.arrayBuffer());
+      if ((await sha256Hex(writtenBytes)) !== encrypted.objectSha256) {
+        await this.bucket.delete(key).catch(() => undefined);
+        throw new GatewayError("snapshot_unavailable", 409);
+      }
     }
     const pointer: SnapshotPointer = {
       key,
       revision,
       objectSha256: encrypted.objectSha256,
+      contentMac: mac,
     };
     const previous = state.snapshot;
     const updated: ProfileState = {
@@ -729,6 +875,11 @@ export class BrowserProfileSessionCore {
       updatedAt: this.now(),
     };
     this.store.putState(updated);
+    this.lastKnownSnapshotMac = {
+      key,
+      objectSha256: encrypted.objectSha256,
+      mac,
+    };
     if (previous && previous.key !== key) {
       await this.bucket.delete(previous.key).catch(() => undefined);
     }
@@ -745,7 +896,11 @@ export class BrowserProfileSessionCore {
   private async closeRemoteSession(sessionId: string | undefined): Promise<void> {
     const outcome = await this.browser.closeRemote(sessionId);
     if (!sessionId) return;
-    if (outcome !== "pending") this.meter?.closed(sessionId);
+    if (outcome === "closed") {
+      this.meter?.closed(sessionId);
+    } else if (outcome === "already_closed") {
+      await this.meter?.closedAbsent(sessionId);
+    }
     if (outcome === "pending") {
       this.store.putPendingRemoteClose(sessionId, this.now());
     } else {
@@ -755,10 +910,14 @@ export class BrowserProfileSessionCore {
 
   private async closeBrowser(state: ProfileState): Promise<ProfileState> {
     await this.closeRemoteSession(state.browserSessionId);
+    this.store.clearSessionParticipants();
+    this.idleCheckpointFailures = 0;
+    this.idleCheckpointRetryAt = undefined;
     const updated: ProfileState = {
       ...state,
       browserSessionId: undefined,
       browserPolicyDigest: undefined,
+      lastActivityAt: undefined,
       updatedAt: this.now(),
     };
     this.store.putState(updated);
@@ -828,6 +987,7 @@ export class BrowserProfileSessionCore {
     });
 
     const threadDigest = await this.secretsDigest(envelope.authority);
+    const callerParticipantKey = await this.participantKey(envelope.authority);
     const secrets = await this.threadSecrets(state, threadDigest);
     const secretsBefore = stableJson(secrets.save(MAX_SAVED_SECRET_CHARS));
     const page: SecretPage = {
@@ -843,8 +1003,10 @@ export class BrowserProfileSessionCore {
       page,
     );
 
+    this.activeParticipantKey = callerParticipantKey;
     let response: unknown;
-    switch (envelope.command.action) {
+    try {
+      switch (envelope.command.action) {
       case "browser.open": {
         const value = exactObject(params, ["allowedOrigins"], ["startUrl"]);
         state = await this.configure(
@@ -1141,10 +1303,51 @@ export class BrowserProfileSessionCore {
       }
       case "browser.checkpoint": {
         exactObject(params, []);
-        state = await this.ensureBrowser(state);
+        if (!state.browserSessionId) {
+          response = completed({
+            snapshotRevision: state.snapshot?.revision ?? 0,
+          });
+          break;
+        }
+        const participants = this.store.sessionParticipants(
+          state.browserSessionId,
+        );
+        // Fence: never disturb or close a browser session that this turn never participated in
+        // (e.g., another turn opened a replacement session after this turn closed its own).
+        if (!participants.includes(callerParticipantKey)) {
+          response = completed({
+            snapshotRevision: state.snapshot?.revision ?? 0,
+          });
+          break;
+        }
+        if (this.browser.sessionId() !== state.browserSessionId) {
+          const status = await this.browser.reattach(
+            state.browserSessionId,
+            state.browserPolicyDigest,
+          );
+          if (status === "unavailable") {
+            throw new GatewayError("browser_unavailable", 503);
+          }
+          if (status === "absent") {
+            state = await this.closeBrowser(state);
+            response = completed({
+              snapshotRevision: state.snapshot?.revision ?? 0,
+            });
+            break;
+          }
+        }
+        // Checkpoint live state before releasing; any storageState/R2 error propagates
+        // without destroying the live browser context.
         state = await this.checkpoint(state);
+        const remaining = this.store.removeSessionParticipant(
+          state.browserSessionId!,
+          callerParticipantKey,
+        );
+        if (remaining.length === 0) {
+          state = await this.closeBrowser(state);
+        }
         response = completed({
-          snapshotRevision: state.snapshot!.revision,
+          snapshotRevision: state.snapshot?.revision ?? 0,
         });
         break;
       }
@@ -1330,6 +1533,9 @@ export class BrowserProfileSessionCore {
         };
         break;
       }
+    }
+    } finally {
+      this.activeParticipantKey = undefined;
     }
 
     const outcome = response as { outcome: string; data?: unknown };
@@ -1691,12 +1897,105 @@ export class BrowserProfileSessionCore {
       ? this.store.getInteraction(state.activeInteractionId)
       : null;
     if (state && interaction) await this.expireIfNeeded(state, interaction);
+    const currentState = this.store.getState();
+    if (
+      currentState &&
+      currentState.phase === "AGENT_CONTROL" &&
+      !currentState.activeInteractionId &&
+      currentState.browserSessionId
+    ) {
+      const lastActive = currentState.lastActivityAt ?? currentState.updatedAt;
+      const now = this.now();
+      if (now >= lastActive + this.agentIdleTimeoutMs) {
+        let next = currentState;
+        const reattachStatus =
+          this.browser.sessionId() === currentState.browserSessionId
+            ? ("attached" as const)
+            : await this.browser.reattach(
+                currentState.browserSessionId,
+                currentState.browserPolicyDigest,
+              );
+        if (reattachStatus === "absent") {
+          this.idleCheckpointFailures = 0;
+          this.idleCheckpointRetryAt = undefined;
+          await this.closeBrowser(next);
+        } else {
+          let checkpointFailed = reattachStatus === "unavailable";
+          if (!checkpointFailed) {
+            try {
+              next = await this.checkpoint(next);
+            } catch {
+              checkpointFailed = true;
+            }
+          }
+          if (checkpointFailed) {
+            this.idleCheckpointFailures += 1;
+            const retryAt = now + IDLE_CHECKPOINT_RETRY_MS;
+            if (
+              this.idleCheckpointFailures <= MAX_IDLE_CHECKPOINT_RETRIES &&
+              retryAt < lastActive + this.keepAliveMs
+            ) {
+              this.idleCheckpointRetryAt = retryAt;
+              console.error(
+                JSON.stringify({
+                  service: "browser-gateway",
+                  event: "idle_checkpoint_retry_scheduled",
+                  attempt: this.idleCheckpointFailures,
+                }),
+              );
+            } else {
+              console.error(
+                JSON.stringify({
+                  service: "browser-gateway",
+                  event: "idle_checkpoint_abandoned",
+                  attempt: this.idleCheckpointFailures,
+                }),
+              );
+              this.idleCheckpointFailures = 0;
+              this.idleCheckpointRetryAt = undefined;
+              await this.closeBrowser(next);
+            }
+          } else {
+            this.idleCheckpointFailures = 0;
+            this.idleCheckpointRetryAt = undefined;
+            await this.closeBrowser(next);
+          }
+        }
+      }
+    }
     for (const sessionId of this.store.pendingRemoteCloses()) {
       await this.closeRemoteSession(sessionId);
     }
     if (this.store.pendingRemoteCloses().length > 0) {
       throw new GatewayError("browser_unavailable", 503);
     }
+  }
+
+  nextAlarmAt(): number | null {
+    const state = this.store.getState();
+    let earliest: number | null = null;
+    const consider = (ts: number): void => {
+      if (earliest === null || ts < earliest) earliest = ts;
+    };
+    if (state?.activeInteractionId) {
+      const interaction = this.store.getInteraction(state.activeInteractionId);
+      consider(interaction ? interaction.expiresAt : this.now() + 30_000);
+    } else if (
+      state &&
+      state.phase === "AGENT_CONTROL" &&
+      state.browserSessionId
+    ) {
+      if (this.idleCheckpointRetryAt !== undefined) {
+        consider(this.idleCheckpointRetryAt);
+      } else {
+        const lastActive = state.lastActivityAt ?? state.updatedAt;
+        consider(lastActive + this.agentIdleTimeoutMs);
+      }
+    }
+    if (this.store.pendingRemoteCloses().length > 0) {
+      consider(this.now() + 30_000);
+    }
+    return earliest;
   }
 
   hasActiveCleanupDebt(): boolean {
@@ -1858,9 +2157,12 @@ export class BrowserProfileSessionCore {
 
     if (envelope.decision === "cancel") {
       if (interaction.kind === "login_takeover") {
-        state = await this.ensureBrowser(state);
-        await this.browser.completeHandoff(false).catch(() => undefined);
-        state = await this.closeBrowser(state);
+        if (this.browser.sessionId()) {
+          await this.browser.completeHandoff(false).catch(() => undefined);
+        }
+        if (state.browserSessionId) {
+          state = await this.closeBrowser(state);
+        }
       }
       interaction = {
         ...interaction,
@@ -1957,9 +2259,12 @@ export class BrowserProfileSessionCore {
     }
 
     if (interaction.verification?.localImportVerified === true) {
-      state = await this.ensureBrowser(state);
-      await this.browser.completeHandoff(false).catch(() => undefined);
-      state = await this.closeBrowser(state);
+      if (this.browser.sessionId()) {
+        await this.browser.completeHandoff(false).catch(() => undefined);
+      }
+      if (state.browserSessionId) {
+        state = await this.closeBrowser(state);
+      }
       state = await this.ensureBrowser(state);
       const verification = interaction.verification as TrustedVerification;
       this.validateObservation(
@@ -2065,12 +2370,21 @@ export class BrowserProfileSessionCore {
       updatedAt: this.now(),
     };
     this.store.putInteraction(interaction);
+    const resumedAt = this.now();
     this.store.putState({
       ...state,
       phase: "AGENT_CONTROL",
       activeInteractionId: undefined,
-      updatedAt: this.now(),
+      lastActivityAt: resumedAt,
+      updatedAt: resumedAt,
     });
+    if (state.browserSessionId) {
+      this.store.recordSessionParticipant(
+        state.browserSessionId,
+        await this.participantKey(envelope.authority),
+        resumedAt,
+      );
+    }
     return {
       schemaVersion: 1,
       receipt: this.resumeReceipt(
@@ -2109,7 +2423,11 @@ export class BrowserProfileSessionCore {
     this.store.deleteReceipts();
     this.store.deleteInteractions();
     this.store.deleteSecrets();
+    this.store.clearSessionParticipants();
     this.secrets.clear();
+    this.idleCheckpointFailures = 0;
+    this.idleCheckpointRetryAt = undefined;
+    this.lastKnownSnapshotMac = undefined;
     if (state.browserSessionId) {
       await this.closeRemoteSession(state.browserSessionId);
     }
@@ -2164,6 +2482,11 @@ export class BrowserProfileSessionCore {
     await this.deletePrefix(`browser-profiles/${owner}/${profile}/`);
     await this.store.destroy();
     this.secrets.clear();
+    this.idleCheckpointFailures = 0;
+    this.idleCheckpointRetryAt = undefined;
+    this.lastKnownSnapshotMac = undefined;
+    this.cachedIdentity = undefined;
+    this.cachedParticipant = undefined;
     this.purgedOwnerDigest = owner;
     return {
       schemaVersion: 1,

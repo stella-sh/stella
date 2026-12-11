@@ -1,10 +1,9 @@
-import { mixOklch, sheet } from "../../theme";
+import { mixOklch, sheet, look, fontSize, font } from "../../theme";
 
 export const useEngineConnectPrompt = sheet((c) => ({
-  engineConnectPrompt: { py: 10, gap: 8 },
-  engineConnectPromptInput: { py: 7, px: 11, w: "full", border: c.borderWeak, radius: 8, mono: true, size: 12 },
-  engineConnectPromptHint: { size: 12, lh: 1.45, color: mixOklch(c.textBase, 70, c.textWeak) },
-  engineConnectPromptError: { size: 12, color: c.danger },
+  engineConnectPrompt: { py: 4, gap: 6 },
+  engineConnectPromptHint: { ...look(fontSize.sm, font.sansWeight, { lh: 1.45 }), color: mixOklch(c.textBase, 70, c.textWeak) },
+  engineConnectPromptError: { ...look(fontSize.sm, font.sansWeight), color: c.danger },
   engineConnectPromptActions: { justify: "end", gap: 6 },
-  engineConnectPromptLink: { pad: 0, color: c.textBase, underline: true, cursor: "pointer" },
+  engineConnectPromptLink: { color: c.textBase },
 }));

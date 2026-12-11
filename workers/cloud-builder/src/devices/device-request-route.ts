@@ -75,6 +75,9 @@ export const handleDeviceRequestRoute = async (
       "Saved values reach a cloud task through Stella's cloud only.",
     );
   }
+  if (method === "schedules.check") {
+    return deviceRequestErrorResponse("forbidden", "A watch's check reaches a computer through Stella's cloud only.");
+  }
   if (isDeviceMcpRequestMethod(method)) {
     return deviceRequestErrorResponse(
       "forbidden",
@@ -208,6 +211,12 @@ export const handleDeviceRequestRoute = async (
         "forbidden",
         "This phone isn't connected to that computer. Choose it again under Where Stella works in the chat settings.",
       );
+    }
+    if (
+      verified.mobileDeviceId === DEVICE_REQUEST_CLOUD_ASKER ||
+      verified.mobileDeviceId.startsWith(deviceRequesterLabel(""))
+    ) {
+      return deviceRequestErrorResponse("bad_request", "Malformed phone id.");
     }
     asker = verified.mobileDeviceId;
   }

@@ -1,4 +1,7 @@
-import { boardContextBlock, type ActivitySnapshot } from "@stella/contracts/backend/activity";
+import { journalPromptMetadata } from "@stella/contracts/pasted-text";
+import { modelUnavailableNotice } from "@stella/contracts/gateway/model-unavailable";
+import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
+import { wrapSystemReminder } from "@stella/contracts/system-reminders";
 import {
   BILLING_UNAVAILABLE_CODE,
   BILLING_UNAVAILABLE_MESSAGE,
@@ -12,7 +15,7 @@ import {
   isSafeguardBlockText,
   SAFEGUARD_TERMINAL_NOTICE,
 } from "@stella/contracts/safeguard-block";
-import { formatTurnClock } from "@stella/contracts/schedule-zone";
+import { clockStamp } from "@stella/agent/stella/clock-stamp";
 import { attachedFilesText } from "../prompt-context.js";
 import { formatMessageRefTag } from "@stella/contracts/reply-refs";
 import { buildCloudSkillsBlock } from "../cloud-skills.js";
@@ -74,6 +77,7 @@ import {
   OwnerPurgeFenceError,
   mintOrchestratorTurnCapability,
   CliTurnFailedError,
+  ModelUnavailableTurnError,
   SafeguardBlockedError,
   cloudExecutionContext,
   piModelSpec,
@@ -192,9 +196,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         ? { originUserMessageId: turn.originUserMessageId }
         : {}),
       ...(turn.source ? { source: turn.source } : {}),
-      ...(turn.context?.display
-        ? { metadata: { context: turn.context.display } }
-        : {}),
+      ...journalPromptMetadata(turn.context),
       ...(turn.sentAfterSeq !== undefined
         ? { sentAfterSeq: turn.sentAfterSeq }
         : {}),
@@ -466,6 +468,9 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       turnId: turn.turnId,
       conversationId: turn.conversationId,
       sessionId: turn.sessionId,
+      askReceivedAt: turn.queuedAt,
+      engine: turn.execution.engine,
+      model: turn.execution.model,
       startupMs: Math.round(performance.now() - enteredAt),
       startupTimings,
       firstChatInIsolate: this.firstChatInIsolate,
@@ -805,8 +810,13 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
               subscriptionLimitNotice = nativeSubscriptionLimitNotice(
                 response.headers.get(GATEWAY_SUBSCRIPTION_LIMIT_HEADER),
               );
-              gatewayRefusal =
-                (await gatewayPlanRefusalOf(response)) ?? gatewayRefusal;
+              // Only a turn on Stella's own model can be refused by Stella's
+              // plan; a Claude, ChatGPT or Gemini plan or an own key's refusal
+              // is that provider's, and never offers a Stella plan.
+              if (executionSelection.engine === "stella") {
+                gatewayRefusal =
+                  (await gatewayPlanRefusalOf(response)) ?? gatewayRefusal;
+              }
             }
             return activeGrant
               ? releaseOwnerModelGrantAfterBody(response, activeGrant.release)
@@ -852,6 +862,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           ? planNotice.message
           : error instanceof CliTurnFailedError && error.userMessage
             ? error.userMessage
+            : error instanceof ModelUnavailableTurnError
+              ? error.notice
             : (subscriptionLimitNotice ??
               providerRejection ??
               TERMINAL_NOTICE.failed);
@@ -893,6 +905,9 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           terminalNotice,
           undefined,
           safeguard,
+          // Stella's own plan refused this turn on Stella's own model: every
+          // client knows it for one by this field, never by the notice's words.
+          planNotice?.code === STELLA_USAGE_LIMIT_CODE ? planNotice.reason : undefined,
         );
         await this.deliverTerminal(turn, failedOwed);
       }
@@ -946,7 +961,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     const { turn, turnCancellation, executionSignal, assertExactTurnActive } =
       args;
     const slackTurn = isSlackConversationId(turn.conversationId);
-    const [home, canonicalPrompts, destinations, pi, emailAccounts, board] = await Promise.all([
+    const [home, canonicalPrompts, destinations, pi, emailAccounts, emotes, presence] = await Promise.all([
       args.homeWork,
       args.canonicalPromptsWork,
       args.destinationsWork,
@@ -958,10 +973,25 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             .then((response) => (unwrapRpc(response) as { accounts?: string[] }).accounts ?? null)
             .catch(() => null),
       slackTurn
+        ? null
+        : import("../emotes/access.js").then(({ emoteAccessForOwner }) =>
+            emoteAccessForOwner((this.env as unknown as Cloudflare.Env).DB, async () =>
+              unwrapRpc(
+                await this.ownerGate(turn.ownerId).ownerInternal({
+                  name: "preferences.emotesEnabled",
+                  args: {},
+                  ownerGeneration: turn.ownerGeneration,
+                }),
+              ),
+            ),
+          ),
+      // A turn the user didn't start (a task's report or message, a scheduled run) says how long
+      // they've been away, as a desktop's does.
+      slackTurn || turn.lane === "chat"
         ? undefined
         : this.ownerGate(turn.ownerId)
-            .ownerInternal({ name: "activity.get", args: { conversationId: turn.conversationId }, ownerGeneration: turn.ownerGeneration })
-            .then((response) => boardContextBlock(unwrapRpc(response) as ActivitySnapshot, Date.now()))
+            .ownerInternal({ name: "presence.get", args: {}, ownerGeneration: turn.ownerGeneration })
+            .then((response) => unwrapRpc(response) as UserPresence | null)
             .catch(() => undefined),
     ]);
     await assertExactTurnActive();
@@ -984,6 +1014,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       turn,
       slack ? null : destinations,
       emailAccounts,
+      emotes,
     );
     const locale = await this.resolveTurnLocale(turn);
     const sources: import("../pi-runtime.js").PiTurnSources =
@@ -1008,7 +1039,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             skillsCatalog: buildCloudSkillsBlock(skillCatalog) || undefined,
             executionContext,
             locale,
-            ...(board ? { board } : {}),
           };
     const modelSpec = (
       agentType: "orchestrator" | "general",
@@ -1024,6 +1054,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         conversationId: turn.conversationId,
         audience: turn.audience,
         budgetMicroCents: turn.budgetMicroCents,
+        ...(turn.lighterUntil !== undefined ? { lighterUntil: turn.lighterUntil } : {}),
         execution: args.execution,
       },
       ...(args.execution.engine === "stella"
@@ -1042,6 +1073,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             this.cloudAgentHome(turn),
             skillCatalog,
             home.memoryPreference.memoryEnabled,
+            home.memoryPreference.memoryEpoch,
           )
         ).catalog,
       sources,
@@ -1114,6 +1146,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       );
       await assertExactTurnActive();
       if (turn.piAgent) {
+        this.noteScheduledAgentThread(turn.piAgent.threadId);
         await runtime.scheduledAgent(
           turn.piAgent,
           turn.prompt,
@@ -1141,7 +1174,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         this.loadChatAttachmentImages(turn, executionSignal),
       ]);
       const { root } = await runtime.open();
-      const clock = formatTurnClock(Date.now(), turn.timeZone);
+      const stamp = await clockStamp(root, Date.now(), turn.timeZone, context);
+      const away = presenceAwayLine(presence, Date.now());
       const text = turn.hiddenMessage
         ? report.prompt
         : `${report.prompt.replace(/\s+$/u, "")}\n\n${formatMessageRefTag(promptSeq)}`;
@@ -1152,12 +1186,9 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
           requestId: `turn:${turn.turnId}`,
           whenBusy: "followUp",
           content: [
-            {
-              type: "text",
-              text: `<current-time>${clock}</current-time>`,
-              ...hidden,
-            },
             { type: "text", text, ...(turn.hiddenMessage ? hidden : {}) },
+            ...(stamp ? [{ type: "text" as const, text: stamp, ...hidden }] : []),
+            ...(away ? [{ type: "text" as const, text: wrapSystemReminder(away), ...hidden }] : []),
             ...(turn.context?.text
               ? [{ type: "text" as const, text: turn.context.text, ...hidden }]
               : []),
@@ -1242,6 +1273,11 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             ? runtime.safeguardInfo(args.execution)
             : undefined);
         if (safeguard) throw new SafeguardBlockedError(safeguard);
+        const unavailable =
+          settled.reason === "model_error" && typeof settled.detail === "string"
+            ? modelUnavailableNotice(settled.detail)
+            : null;
+        if (unavailable) throw new ModelUnavailableTurnError(unavailable);
         throw claudeCodeFailure
           ? new CliTurnFailedError(
               `Claude Code turn failed: ${claudeCodeFailure}`,

@@ -1,8 +1,7 @@
 import type { MetadataRoute } from "next";
 import { ANSWER_PAGES } from "@/lib/answers";
-import { FIX_PAGES } from "@/lib/fix-pages";
-import { MOVED_FIX_PAGES } from "@/lib/problems/moved-fix";
 import { nichePath, problemPath, publishedNiches, publishedProblemPages } from "@/lib/problems";
+import { PRODUCT_DOCS } from "@/lib/product-docs";
 import { getSiteUrl } from "@/lib/site-url";
 
 type Route = {
@@ -36,21 +35,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: route.priority,
   }));
 
-  const fixEntries: MetadataRoute.Sitemap = [
-    {
-      url: new URL("/fix", base).href,
-      lastModified: now,
-      changeFrequency: "weekly",
-      priority: 0.6,
-    },
-    ...FIX_PAGES.filter((page) => !MOVED_FIX_PAGES[page.slug]).map((page) => ({
-      url: new URL(`/fix/${page.slug}`, base).href,
-      lastModified: now,
-      changeFrequency: "weekly" as const,
-      priority: 0.6,
-    })),
-  ];
-
   const answerEntries: MetadataRoute.Sitemap = ANSWER_PAGES.map((page) => ({
     url: new URL(`/ai/${page.slug}`, base).href,
     lastModified: now,
@@ -75,6 +59,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
   ];
 
   const docsEntries: MetadataRoute.Sitemap = [
+    { url: new URL("/docs", base).href, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
+    ...PRODUCT_DOCS.map((doc) => ({
+      url: new URL(`/docs/${doc.slug}`, base).href,
+      lastModified: now,
+      changeFrequency: "weekly" as const,
+      priority: 0.5,
+    })),
     {
       url: new URL("/docs/media", base).href,
       lastModified: now,
@@ -83,5 +74,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  return [...pages, ...answerEntries, ...howEntries, ...fixEntries, ...docsEntries];
+  return [...pages, ...answerEntries, ...howEntries, ...docsEntries];
 }

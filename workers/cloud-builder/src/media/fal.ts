@@ -1,19 +1,10 @@
+import { MediaProviderError, mediaWebhookUrl, readMediaWebhookUrl, type ProviderOutcome } from "./provider.js";
+
 const QUEUE_BASE = "https://queue.fal.run";
 const JWKS_URL = "https://rest.alpha.fal.ai/.well-known/jwks.json";
 const MAX_SKEW_SECONDS = 300;
 const TIMEOUT_MS = 30_000;
 export const FAL_WEBHOOK_PATH = "/api/media/v1/webhooks/fal";
-
-export class FalError extends Error {
-  readonly definitive: boolean;
-  readonly code?: string;
-  constructor(message: string, definitive: boolean, code?: string) {
-    super(message);
-    this.name = "FalError";
-    this.definitive = definitive;
-    if (code) this.code = code;
-  }
-}
 
 const encoder = new TextEncoder();
 
@@ -22,20 +13,10 @@ const hex = (bytes: ArrayBuffer): string =>
 
 export const mintWebhookToken = (): string => `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
 
-export const falWebhookUrl = (args: { baseUrl: string; ownerId: string; jobId: string; token: string }): string => {
-  const url = new URL(FAL_WEBHOOK_PATH, args.baseUrl);
-  url.searchParams.set("o", args.ownerId);
-  url.searchParams.set("j", args.jobId);
-  url.searchParams.set("t", args.token);
-  return url.toString();
-};
+export const falWebhookUrl = (args: { baseUrl: string; ownerId: string; jobId: string; token: string }): string =>
+  mediaWebhookUrl(FAL_WEBHOOK_PATH, args);
 
-export const readFalWebhookUrl = (url: URL): { ownerId: string; jobId: string; token: string } | null => {
-  const ownerId = url.searchParams.get("o") ?? "";
-  const jobId = url.searchParams.get("j") ?? "";
-  const token = url.searchParams.get("t") ?? "";
-  return ownerId && jobId && /^[0-9a-f]{64}$/.test(token) ? { ownerId, jobId, token } : null;
-};
+export const readFalWebhookUrl = readMediaWebhookUrl;
 
 export const constantTimeEqual = (a: string, b: string): boolean => {
   if (a.length !== b.length) return false;
@@ -147,7 +128,7 @@ export const submitFal = async (args: {
       (data && typeof data === "object" && typeof (data as { error_type?: unknown }).error_type === "string"
         ? ((data as { error_type: string }).error_type)
         : undefined) ?? response.headers.get("x-fal-error-type") ?? undefined;
-    throw new FalError(
+    throw new MediaProviderError(
       errorMessage(data, `fal submission failed with status ${response.status}`),
       response.status < 500,
       code,
@@ -155,7 +136,7 @@ export const submitFal = async (args: {
   }
   const record = (data ?? {}) as { request_id?: unknown; status?: unknown };
   if (typeof record.request_id !== "string" || !record.request_id) {
-    throw new FalError("fal accepted the request without a request_id.", false);
+    throw new MediaProviderError("fal accepted the request without a request_id.", false);
   }
   return {
     requestId: record.request_id,
@@ -163,10 +144,7 @@ export const submitFal = async (args: {
   };
 };
 
-export type FalOutcome =
-  | { state: "pending"; running: boolean }
-  | { state: "succeeded"; payload: unknown }
-  | { state: "failed"; message: string; code?: string };
+export type FalOutcome = ProviderOutcome;
 
 export const pollFal = async (apiKey: string, endpointId: string, requestId: string): Promise<FalOutcome> => {
   const base = requestBase(endpointId, requestId);

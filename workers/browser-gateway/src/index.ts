@@ -1,5 +1,6 @@
 import { captureAppPreview } from "./app-preview.js";
 import { captureSite } from "./site-capture.js";
+import { captureView } from "./view-capture.js";
 import { BrowserProfileSession } from "./browser-profile-session.js";
 import { GatewayError, publicErrorResponse, safeErrorCode } from "./errors.js";
 import type { BrowserGatewayEnv } from "./profile-session-core.js";
@@ -26,6 +27,7 @@ const ROUTES = new Set([
   "/internal/owners/purge",
   "/internal/apps/preview",
   "/internal/sites/capture",
+  "/internal/views/capture",
 ]);
 
 const profileOwnerFromBody = (
@@ -65,6 +67,8 @@ export default {
         return await captureAppPreview(env, body);
       if (path === "/internal/sites/capture")
         return await captureSite(env, body);
+      if (path === "/internal/views/capture")
+        return await captureView(env, body);
       const { ownerId, parsed } = profileOwnerFromBody(path, body);
       const objectName = await profileObjectName(ownerId, PROFILE_ID);
       const stub = env.BROWSER_PROFILE_SESSIONS.getByName(objectName);

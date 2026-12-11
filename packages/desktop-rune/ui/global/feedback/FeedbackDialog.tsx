@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, T, TextField, showToast } from "../../kit/compat";
+import { Button, showToast, Dialog, DialogCloseButton, DialogHeader, DialogTitle, TextField } from "../../kit";
 import { useAccountDialogs } from "./account-dialogs.styles";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -88,39 +88,34 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
 
   return (
     <>
-      <T w="full" {...s.sidebarFeedbackDescription}>
+      <text w="full" {...s.sidebarFeedbackDescription}>
         {accountEmail
           ? t("shell.sidebar.feedback.description")
           : t("shell.sidebar.feedback.descriptionSignedOut")}
-      </T>
+      </text>
       <col w="full" {...s.sidebarFeedbackBody}>
-        <TextField multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onChange={(event) => setText(event.target.value)} autoFocus disabled={submitting} />
-        <T w="full" {...s.sidebarFeedbackCharacterCount}>
-          {text.length.toLocaleString()} /{" "}
-          {FEEDBACK_MAX_LENGTH.toLocaleString()}
-        </T>
+        <TextField id="feedback-text" multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onValueChange={setText} autoFocus disabled={submitting} />
+        <text w="full" {...s.sidebarFeedbackCharacterCount}>
+          {`${text.length.toLocaleString()} / ${FEEDBACK_MAX_LENGTH.toLocaleString()}`}
+        </text>
         {accountEmail ? null : (
           <col w="full" {...s.sidebarFeedbackContact}>
-            <TextField type="email" autoComplete="email" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onChange={(event) => setContact(event.target.value)} disabled={submitting} />
+            <TextField id="feedback-contact" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onValueChange={setContact} spellcheck={false} disabled={submitting} />
           </col>
         )}
         {sentWith ? (
-          <T w="full" {...s.sidebarFeedbackSentWith}>
+          <text w="full" {...s.sidebarFeedbackSentWith}>
             {t("shell.sidebar.feedback.sentWith", { details: sentWith })}
-          </T>
+          </text>
         ) : null}
       </col>
       <row {...s.sidebarConfirmActions}>
-        <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" onClick={onCancel} disabled={submitting}>
-          {t("common.cancel")}
-        </Button>
-        <Button variant="primary" size="large" className="pill-btn pill-btn--primary pill-btn--lg" onClick={() => {
+        <Button size="lg" onPress={onCancel} disabled={submitting}>{t("common.cancel")}</Button>
+        <Button variant="primary" size="lg" onPress={() => {
             void handleSubmit();
-          }} disabled={submitting || text.trim().length === 0}>
-          {submitting
+          }} disabled={submitting || text.trim().length === 0}>{submitting
             ? t("shell.sidebar.feedback.sending")
-            : t("shell.sidebar.feedback.send")}
-        </Button>
+            : t("shell.sidebar.feedback.send")}</Button>
       </row>
     </>
   );
@@ -131,19 +126,16 @@ export const FeedbackDialog = ({
   onOpenChange,
   onSubmitted,
 }: FeedbackDialogProps) => {
-  const s = useAccountDialogs();
   const t = useT();
   const handleClose = useCallback(() => onOpenChange(false), [onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent fit {...s.sidebarFeedbackDialog}>
-        <DialogHeader {...s.sidebarFeedbackDialog_dialogHeader}>
-          <DialogTitle {...s.sidebarFeedbackDialog_dialogTitle}>{t("shell.sidebar.feedback.title")}</DialogTitle>
+    <Dialog id="feedback-dialog" open={open} onOpenChange={onOpenChange} fit>
+        <DialogHeader>
+          <DialogTitle>{t("shell.sidebar.feedback.title")}</DialogTitle>
           <DialogCloseButton />
         </DialogHeader>
         <FeedbackForm onCancel={handleClose} onSubmitted={onSubmitted} />
-      </DialogContent>
     </Dialog>
   );
 };

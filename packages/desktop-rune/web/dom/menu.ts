@@ -38,13 +38,22 @@ export function popupMenu(items: MenuItem[], at: { x?: number; y?: number; ancho
       for (const item of list) {
         if (item.visible === false) continue;
         if (item.type === "separator") {
+          if (!into.lastElementChild || into.lastElementChild.hasAttribute("data-separator")) continue;
           const sep = document.createElement("div");
+          sep.setAttribute("data-separator", "");
           sep.style.cssText = `height:1px;margin:4px 6px;background:${d ? "rgba(255,255,255,.08)" : "rgba(0,0,0,.08)"};`;
           into.appendChild(sep);
           continue;
         }
         if (item.submenu?.length) {
-          add([{ type: "separator" }, ...item.submenu], into);
+          add([{ type: "separator" }], into);
+          if (item.label) {
+            const heading = document.createElement("div");
+            heading.style.cssText = "padding:6px 10px 2px;font-size:12px;opacity:.55;cursor:default;";
+            heading.textContent = item.label;
+            into.appendChild(heading);
+          }
+          add(item.submenu, into);
           continue;
         }
         const row = document.createElement("div");

@@ -4,11 +4,18 @@
 // its portal restarts), put tray icons in the user's bar, popped notifications on the user's
 // screen and kept its safe-storage key in the user's keyring.
 //
-//   bun scripts/harness-desktop.ts <bus address> <state dir>
+//   bun scripts/harness-desktop.ts <bus address> <state dir> [--theme dark|light]
 //
 // Serves, on that bus:
 // - org.freedesktop.portal.Desktop: GlobalShortcuts (v1) and the host Registry. Bound shortcuts are
 //   listed in state.json; `session.ts desktop shortcut <trigger|id>` presses one.
+// - org.freedesktop.portal.Settings: the `org.freedesktop.appearance` keys (light/dark, accent, contrast,
+//   reduced motion) as the user's real desktop portal reports them, read through this process's own
+//   session bus and followed as they change, so a test copy looks like the computer it runs on.
+//   `--theme` pins `color-scheme` instead; with no real portal answering, it is dark.
+// - org.freedesktop.portal.FileChooser: open and save dialogs. Each is answered with the next path(s)
+//   queued by `session.ts desktop file-dialog <path>...`, or cancelled when none is queued; every
+//   dialog asked for is listed in state.json (`fileDialogs`).
 // - org.freedesktop.Notifications: each notification is kept in state.json; `session.ts desktop
 //   notification <id> [action]` clicks it.
 // - org.kde.StatusNotifierWatcher (with a host registered): tray items are read live by
@@ -20,10 +27,16 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { Bus, DBusError, type Message, v, Variant } from "./harness-dbus";
+import { pathToFileURL } from "node:url";
+import { Bus, DBusError, type Message, sessionBusAddress, v, Variant } from "@stella/node-shared/shared/dbus";
 
-const [address, stateDir] = process.argv.slice(2);
-if (!address || !stateDir) { console.error("usage: harness-desktop.ts <bus address> <state dir>"); process.exit(2); }
+const [address, stateDir, ...options] = process.argv.slice(2);
+const themeAt = options.indexOf("--theme");
+const pinnedTheme = themeAt >= 0 ? options[themeAt + 1] : undefined;
+if (!address || !stateDir || (pinnedTheme !== undefined && pinnedTheme !== "dark" && pinnedTheme !== "light")) {
+  console.error("usage: harness-desktop.ts <bus address> <state dir> [--theme dark|light]");
+  process.exit(2);
+}
 mkdirSync(stateDir, { recursive: true });
 
 const bus = await Bus.connect(address);
@@ -76,7 +89,30 @@ type Note = { id: number; app: string; summary: string; body: string; actions: s
 const shortcuts: Shortcut[] = [];
 const notes: Note[] = [];
 const tray: { service: string; owner: string; at: number }[] = [];
-const saveState = () => writeJson(path.join(stateDir, "state.json"), { shortcuts, notifications: notes, tray });
+type FileDialog = { kind: string; title: string; at: number; answer: string[] | null };
+const fileDialogs: FileDialog[] = [];
+const fileAnswers: string[][] = [];
+const appearance: Record<string, Variant> = {};
+let appearanceSource = "";
+const appearanceState = () => ({ source: appearanceSource, ...(plain(appearance) as Record<string, unknown>) });
+const saveState = () => writeJson(path.join(stateDir, "state.json"), { shortcuts, notifications: notes, tray, fileDialogs, appearance: appearanceState() });
+
+// ---------------------------------------------------------------- portal: FileChooser
+
+const FC = "org.freedesktop.portal.FileChooser";
+const FILE_DIALOGS = new Set(["OpenFile", "SaveFile", "SaveFiles"]);
+bus.onCall((m) => {
+  if (m.path !== "/org/freedesktop/portal/desktop" || m.iface !== FC || !FILE_DIALOGS.has(m.member ?? "")) return undefined;
+  const [, title, options] = m.body as [string, string, Record<string, Variant>];
+  const request = requestPath(m, options);
+  const answer = fileAnswers.shift() ?? null;
+  fileDialogs.push({ kind: m.member!, title: String(title ?? ""), at: now(), answer });
+  saveState();
+  // Response 0 with the chosen files' URIs, or 1: the user cancelled.
+  setTimeout(() => bus.signal(request, "org.freedesktop.portal.Request", "Response", "ua{sv}",
+    answer ? [0, { uris: v("as", answer.map((file) => pathToFileURL(file).href)) }] : [1, {}], m.sender), 5);
+  return ok("o", [request]);
+});
 
 // ---------------------------------------------------------------- portal: GlobalShortcuts
 
@@ -93,6 +129,7 @@ const requestPath = (m: Message, options: Record<string, unknown>) => {
   return `${PORTAL}/request/${senderPart(m.sender!)}/${token}`;
 };
 expose(PORTAL, GS, { version: () => v("u", 1) });
+expose(PORTAL, FC, { version: () => v("u", 4) });
 /** The XDG shortcuts form (`CTRL+SHIFT+y`) and accelerators (`Control+Shift+Y`) alike, normalized. */
 const normalizeTrigger = (t: string) => {
   const parts = t.toLowerCase().replaceAll(" ", "").split("+").filter(Boolean);
@@ -355,6 +392,63 @@ bus.onCall((m) => {
   return undefined;
 });
 
+// ---------------------------------------------------------------- portal: Settings (appearance)
+
+const SETTINGS = "org.freedesktop.portal.Settings";
+const APPEARANCE = "org.freedesktop.appearance";
+/** Portal `color-scheme`: 1 prefers dark, 2 prefers light (0, no preference, draws light). */
+const pinScheme = () => { if (pinnedTheme) appearance["color-scheme"] = v("u", pinnedTheme === "dark" ? 1 : 2); };
+const setAppearance = (key: string, value: Variant) => {
+  if (key === "color-scheme" && pinnedTheme) return;
+  appearance[key] = value;
+  saveState();
+  bus.signal(PORTAL, SETTINGS, "SettingChanged", "ssv", [APPEARANCE, key, value]);
+};
+/** The real desktop's appearance keys, followed as they change; false when no real portal answers. */
+const followRealDesktop = async (): Promise<boolean> => {
+  const realAddress = sessionBusAddress();
+  if (!realAddress || realAddress === address) return false;
+  try {
+    const real = await Bus.connect(realAddress, 2000);
+    real.unref();
+    await real.addMatch(`type='signal',interface='${SETTINGS}',member='SettingChanged',arg0='${APPEARANCE}'`);
+    real.onSignal((m) => {
+      if (m.iface !== SETTINGS || m.member !== "SettingChanged" || m.body[0] !== APPEARANCE) return;
+      const value = m.body[2];
+      if (value instanceof Variant) setAppearance(m.body[1] as string, value);
+    });
+    const [all] = await real.call("org.freedesktop.portal.Desktop", PORTAL, SETTINGS, "ReadAll", "as", [[APPEARANCE]], 2000);
+    const keys = (all as Record<string, Record<string, Variant>>)[APPEARANCE] ?? {};
+    for (const [key, value] of Object.entries(keys)) if (value instanceof Variant) appearance[key] = value;
+    return true;
+  } catch (error) {
+    console.error(`harness desktop: the real desktop's appearance is unreadable (${error instanceof Error ? error.message : String(error)})`);
+    return false;
+  }
+};
+appearanceSource = (await followRealDesktop()) ? "desktop" : "default";
+if (!("color-scheme" in appearance)) appearance["color-scheme"] = v("u", 1);
+pinScheme();
+if (pinnedTheme) appearanceSource = `--theme ${pinnedTheme}`;
+expose(PORTAL, SETTINGS, { version: () => v("u", 2) });
+const namespaceMatches = (pattern: string) => pattern === APPEARANCE || (pattern.endsWith("*") && APPEARANCE.startsWith(pattern.slice(0, -1)));
+const notFound = () => new DBusError("org.freedesktop.portal.Error.NotFound", "Requested setting not found");
+bus.onCall((m) => {
+  if (m.path !== PORTAL || m.iface !== SETTINGS) return undefined;
+  if (m.member === "ReadAll") {
+    const patterns = m.body[0] as string[];
+    return ok("a{sa{sv}}", [!patterns.length || patterns.some(namespaceMatches) ? { [APPEARANCE]: appearance } : {}]);
+  }
+  if (m.member === "ReadOne" || m.member === "Read") {
+    const [namespace, key] = m.body as [string, string];
+    const value = namespace === APPEARANCE ? appearance[key] : undefined;
+    if (!value) return notFound();
+    // The deprecated Read wraps the value in one more variant.
+    return ok("v", [m.member === "Read" ? v("v", value) : value]);
+  }
+  return undefined;
+});
+
 // ---------------------------------------------------------------- owners leaving
 
 await bus.addMatch("type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'");
@@ -387,7 +481,13 @@ Bun.serve({
     const url = new URL(req.url);
     const json = (value: unknown, status = 200) => Response.json(value, { status });
     try {
-      if (url.pathname === "/state") return json({ shortcuts, notifications: notes, tray: await readTray(), secrets: items.map((i) => ({ label: i.label, attributes: i.attributes })) });
+      if (url.pathname === "/state") return json({ shortcuts, notifications: notes, tray: await readTray(), fileDialogs, secrets: items.map((i) => ({ label: i.label, attributes: i.attributes })) });
+      if (url.pathname === "/file-dialog") {
+        const paths = url.searchParams.getAll("path");
+        if (!paths.length) return json({ error: "no path" }, 400);
+        fileAnswers.push(paths);
+        return json({ queued: fileAnswers });
+      }
       if (url.pathname === "/shortcut") {
         const hits = await pressShortcut(url.searchParams.get("which") ?? "");
         return hits.length ? json({ pressed: hits }) : json({ error: "no bound shortcut matches", bound: shortcuts }, 404);

@@ -3,7 +3,7 @@ import path from "node:path";
 
 const FILES = [
   "packages/mobile/src/i18n/catalogs.ts",
-  "packages/desktop-ui/src/shared/i18n/catalogs.ts",
+  "packages/desktop-rune/ui/shared/i18n/catalogs.ts",
 ];
 
 const interpolationPattern = (source) =>

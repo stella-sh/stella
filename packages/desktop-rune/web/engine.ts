@@ -1,11 +1,9 @@
-import type { engine as BridgeEngine, EngineEvent, MenuItem } from "../host/bridge";
+import type { Appearance, engine as BridgeEngine, EngineEvent, MenuItem } from "../host/bridge";
 import { registerAll } from "./dom/files";
-import { popupMenu } from "./dom/menu";
-import { loadHostedHtml } from "./dom/hosted-html";
 import { elementOf } from "./dom/registry";
 import type { FramedMediaHost } from "./dom/elements";
 import { downloadPath } from "./downloads";
-import { createEngineViews } from "./views/wasm-vm";
+import type { createEngineViews } from "./views/wasm-vm";
 import { viewOpenableUrl } from "@stella/views/links";
 
 type Engine = typeof BridgeEngine;
@@ -92,7 +90,14 @@ function pickFiles(o: { multi?: boolean; filters?: { extensions: string[] }[] })
 }
 
 let colorMotionTimer: ReturnType<typeof setTimeout> | null = null;
-const dark = () => window.matchMedia("(prefers-color-scheme: dark)").matches;
+const matches = (query: string) => window.matchMedia(query).matches;
+const APPEARANCE_QUERIES = ["(prefers-color-scheme: dark)", "(prefers-reduced-transparency: reduce)", "(prefers-contrast: more)", "(forced-colors: active)"] as const;
+const appearance = (): Appearance => ({
+  dark: matches(APPEARANCE_QUERIES[0]),
+  reduceTransparency: matches(APPEARANCE_QUERIES[1]),
+  increaseContrast: matches(APPEARANCE_QUERIES[2]),
+  forcedColors: matches(APPEARANCE_QUERIES[3]),
+});
 
 const requests: Record<string, (a: Record<string, any>) => unknown> = {
   "selection.get": () => selectionNow() ?? { text: "" },
@@ -123,6 +128,7 @@ export const webEngine: Engine = {
   freeBlob: () => {},
   window: {
     focus: async () => window.focus(),
+    activate: async () => window.focus(),
     show: async () => {},
     hide: async () => {},
     close: async () => {},
@@ -174,8 +180,9 @@ export const webEngine: Engine = {
     };
   },
   app: { setBadge: async () => false, setAppUserModelId: async () => {} },
+  power: { block: async () => false, unblock: async () => false },
   menu: {
-    popup: (items: MenuItem[], at) => popupMenu(items, at),
+    popup: async (items: MenuItem[], at) => (await import("./dom/menu")).popupMenu(items, at),
     setApplicationMenu: async () => {},
   },
   tray: {
@@ -191,11 +198,23 @@ export const webEngine: Engine = {
     primary: async () => screenDisplay(),
     cursorPoint: () => unsupported("screen.cursorPoint"),
   },
-  appearance: { get: async () => ({ dark: dark() }) },
+  appearance: { get: async () => appearance() },
   sinceInput: async () => (lastInput === null ? null : Math.round(performance.now() - lastInput)),
   capture: { sources: async () => [], start: () => unsupported("capture"), stop: () => unsupported("capture") },
-  audio: { play: () => unsupported("audio"), control: () => unsupported("audio"), devices: async () => [] },
-  mic: { start: () => {}, stop: () => {} },
+  audio: { play: () => unsupported("audio"), feed: () => unsupported("audio"), control: () => unsupported("audio"), devices: async () => [] },
+  mic: { start: () => {}, stop: () => {}, prepare: () => {} },
+  wake: { start: () => {}, stop: () => {} },
+  dictation: {
+    status: async () => ({ supported: false, loaded: false }),
+    load: () => unsupported("dictation"),
+    unload: async () => ({ loaded: false }),
+    start: () => unsupported("dictation"),
+    push: () => {},
+    pushAcked: () => unsupported("dictation"),
+    finish: () => unsupported("dictation"),
+    cancel: async (gen) => ({ cancelled: false, gen }),
+    transcribe: () => unsupported("dictation"),
+  },
   inputHook: { start: () => unsupported("inputhook"), stop: async () => ({ stopped: true }) },
   shell: {
     openExternal: async (url) => {
@@ -224,6 +243,9 @@ export const webEngine: Engine = {
     }
     meta.content = color;
   },
+  // The page's loops are CSS animations, which play under the browser's reduced motion already;
+  // only its transitions stop (dom/sheet.ts).
+  reduceMotion: async () => {},
   colorMotion: async (dur) => {
     const root = document.documentElement;
     if (colorMotionTimer) clearTimeout(colorMotionTimer);
@@ -255,6 +277,8 @@ export const webEngine: Engine = {
       const el = scrollerOf(id);
       if (el) el.scrollTo({ top: el.scrollTop, behavior: "instant" });
     },
+    // The phone's (Mobile Rune): a browser's list follows its end as it does.
+    follow: async () => {},
     toKey: async (id, key, at = 0) => {
       const el = scrollerOf(id);
       const row = elementOf(key.split("/")[0]!);
@@ -304,19 +328,35 @@ export const webEngine: Engine = {
       return { time: m?.currentTime ?? 0, duration: m && Number.isFinite(m.duration) ? m.duration : null, playing: !!m && !m.paused, buffered, error: m?.error ? m.error.message || `media error ${m.error.code}` : null };
     },
     probe: () => unsupported("media.probe"),
+    analyze: () => unsupported("media.analyze"),
   },
-  views: createEngineViews(emit),
+  views: (() => {
+    let loaded: ReturnType<typeof createEngineViews> | null = null;
+    let loading: Promise<ReturnType<typeof createEngineViews>> | null = null;
+    const ensure = () => (loading ??= import("./views/wasm-vm").then((m) => (loaded = m.createEngineViews(emit))));
+    return {
+      start: async (o: Parameters<ReturnType<typeof createEngineViews>["start"]>[0]) => (await ensure()).start(o),
+      deliver: (id: string, messages: unknown[]) => loaded?.deliver(id, messages),
+      stop: (id: string) => loaded?.stop(id),
+      pause: async (id: string) => (loaded ? loaded.pause(id) : false),
+      resume: async (id: string) => (loaded ? loaded.resume(id) : false),
+      frame: () => {
+        requestAnimationFrame((time) => emit({ t: "views", id: "", kind: "frame", at: performance.timeOrigin + time }));
+      },
+    };
+  })(),
   location: () => unsupported("location.get"),
   webview: {
     post: async (id, data, origin) => { frameOf(id)?.contentWindow?.postMessage(data, origin ?? "*"); },
     eval: () => unsupported("webview.eval"),
+    debugHost: () => unsupported("webview.debugHost"),
     load: async (id, url) => {
       const f = frameOf(id);
       if (f) f.src = url;
     },
     loadHtml: async (id, html) => {
       const f = frameOf(id);
-      if (f) loadHostedHtml(f, html);
+      if (f) (await import("./dom/hosted-html")).loadHostedHtml(f, html);
     },
     reload: async (id) => {
       const f = frameOf(id);
@@ -386,5 +426,5 @@ export function startSelectionEvents() {
   document.addEventListener("selectionchange", () => {
     if (hadSelection && !selectionNow()) settle();
   });
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => emit({ t: "appearance", dark: e.matches }));
+  for (const query of APPEARANCE_QUERIES) window.matchMedia(query).addEventListener("change", () => emit({ t: "appearance", ...appearance() }));
 }

@@ -11,10 +11,12 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "sodium iris mod menu fabric install",
       "how to install fabric mods 1.21",
       "iris requires sodium crash fix",
+      "does sodium need fabric api",
+      "iris and sodium download",
     ],
-    title: "Install Sodium and Iris on Minecraft 1.21 (Fabric)",
+    title: "Sodium and Iris for Minecraft 1.21 (Fabric): no Fabric API needed",
     description:
-      "Install Sodium and Iris on Minecraft 1.21 with Fabric, every version matched. Ask Stella (stella.sh) and it sets up the mods and a profile on your computer.",
+      "Sodium and Iris need Fabric for your exact 1.21 version, not Fabric API, and Iris needs Sodium. Stella (stella.sh) downloads matching versions and sets up a profile.",
     h1: "Install Sodium and Iris on Minecraft 1.21 (Fabric)",
     short: "Sodium, Iris and Mod Menu on 1.21",
     lede: "Faster Minecraft with shaders, installed and ready to play.",
@@ -52,7 +54,6 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     ],
     related: [
       "game-mods/minecraft-modpack-exit-code-1",
-      "pc-cleanup/organize-downloads-folder",
       "game-mods/install-minecraft-resource-pack",
     ],
     platforms: ["windows", "mac", "linux"],
@@ -102,7 +103,6 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     ],
     related: [
       "game-mods/install-sodium-iris-minecraft-1-21-fabric",
-      "pc-cleanup/organize-downloads-folder",
       "game-mods/allocate-more-ram-to-minecraft",
     ],
     platforms: ["windows", "mac", "linux"],
@@ -356,15 +356,17 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "shaders not showing up in shader packs iris",
       "minecraft shaderpacks folder",
       "minecraft shaders not working",
+      "shaders option not showing minecraft",
+      "shader packs button not showing",
     ],
-    title: "Minecraft shaders not showing up? Install them right",
+    title: "Minecraft shaders or Shader Packs button not showing up: fix",
     description:
-      "Minecraft shaders not showing up in the Shader Packs list? Stella (stella.sh) moves the pack to the right folder on your computer and turns it on in Iris.",
+      "No Shader Packs button means Iris isn't installed; packs go zipped in the shaderpacks folder. Stella (stella.sh) sets up Iris, moves your pack and turns it on.",
     h1: "Minecraft shaders not showing up in the Shader Packs list",
     short: "Install Minecraft shaders",
     lede: "Your shader pack showing up and switched on.",
     answer:
-      "Shader packs go in the shaderpacks folder, still zipped, not in resourcepacks. Open it from Options, Video Settings, Shader Packs. Stella (stella.sh) finds where your pack ended up, moves it and switches it on.",
+      "No Shader Packs button in Video Settings means Iris isn't installed. With Iris, packs go in the shaderpacks folder, still zipped, not in resourcepacks. Stella (stella.sh) installs Iris, moves your pack and switches it on.",
     gets: ["The pack in the shaderpacks folder", "Shaders switched on in Iris", "Your mods and settings left alone"],
     prompt:
       "My Lumen shaders don't show up in the Shader Packs list, and Iris is installed. Fix it and turn the shader on.",
@@ -389,51 +391,6 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "game-mods/install-sodium-iris-minecraft-1-21-fabric",
       "game-mods/install-minecraft-resource-pack",
       "game-mods/install-minecraft-mods",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "install-minecraft-map",
-    niche: "game-mods",
-    searchPhrases: [
-      "how to install minecraft maps",
-      "how to download minecraft maps",
-      "how to import minecraft worlds",
-      "minecraft world download not showing up",
-      "how to install minecraft worlds java",
-    ],
-    title: "Install a downloaded Minecraft map (Java) so it shows up",
-    description:
-      "Downloaded a Minecraft map that won't show up? Stella (stella.sh) unpacks it, finds the real world folder and puts it in your saves so it appears in Singleplayer.",
-    h1: "Install a downloaded Minecraft map so it shows up in Singleplayer",
-    short: "Install a Minecraft map",
-    lede: "A downloaded map showing up in your worlds.",
-    answer:
-      "Unzip the map and find the folder holding level.dat: that folder goes in .minecraft/saves. Many zips add an extra folder, so the game never lists it. Stella (stella.sh) puts just the real world in place for you.",
-    gets: ["The map in your Singleplayer list", "Readme and junk files left out", "Which game version it was made for"],
-    prompt:
-      "I downloaded a Minecraft map called Skyblock Classic. It's in my Downloads. Can you put it in so it shows up in my singleplayer worlds?",
-    demo: {
-      ack: "On it. Unpacking Skyblock Classic.",
-      task: "Installing Skyblock Classic",
-      rows: ["Looking inside the download", "Finding the real world folder", "Copying it into your saves"],
-      reply:
-        "Done. Skyblock Classic is in your Singleplayer list. It sat a folder too deep, next to a readme and Mac junk files, which I left out. It's made for Java 1.21.4, which your launcher has.",
-    },
-    faq: [
-      ["Why doesn't my downloaded map show up in Minecraft?", "It's almost always one folder too deep. Move the inner folder, the one with level.dat, straight into saves."],
-      ["Do I need to unzip a Minecraft map?", "Yes, for Java. Bedrock .mcworld files are different: double-click them to import."],
-    ],
-    byHand: [
-      "Unzip the download, then keep opening folders until you see level.dat next to a region folder. That folder is the world.",
-      "Open saves: Win+R and %appdata%\\.minecraft\\saves on Windows, or ~/Library/Application Support/minecraft/saves on a Mac.",
-      "Drag the world folder in, renaming it first if a world with that name exists, then open Singleplayer.",
-    ],
-    related: [
-      "game-mods/back-up-minecraft-worlds",
-      "game-mods/turn-on-cheats-in-minecraft-world",
-      "game-mods/install-minecraft-resource-pack",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
@@ -481,102 +438,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "Right-click each world folder → Send to → Compressed (zipped) folder. On a Mac, right-click → Compress.",
       "Zip worlds from your launchers' instances too, then copy the zips to the new computer and unzip them into its saves.",
     ],
-    related: [
-      "game-mods/fix-corrupted-minecraft-world",
-      "game-mods/install-minecraft-map",
-      "game-mods/turn-on-cheats-in-minecraft-world",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "fix-corrupted-minecraft-world",
-    niche: "game-mods",
-    searchPhrases: [
-      "minecraft world corrupted",
-      "how to fix corrupted minecraft world",
-      "minecraft world won't load after crash",
-      "minecraft level.dat_old",
-      "how to restore minecraft world to previous save",
-    ],
-    title: "Fix a corrupted Minecraft world after a crash",
-    description:
-      "Minecraft world won't load after a crash or power cut? Stella (stella.sh) backs it up, finds what broke and restores it from the copy the game keeps.",
-    h1: "Fix a Minecraft world that won't load after a crash",
-    short: "Fix a corrupted Minecraft world",
-    lede: "A world that won't load, back with your builds.",
-    answer:
-      "A crash mid-save often empties level.dat, the world's main settings file. Minecraft keeps the previous one as level.dat_old. Stella (stella.sh) backs up the world and swaps the old copy in, so your builds come back.",
-    gets: ["Your world loading again", "Your builds kept", "A backup taken before any change"],
-    prompt:
-      "My Minecraft world Riverbend won't load since my laptop died while I was playing. Can you fix it without losing my builds?",
-    demo: {
-      ack: "On it. Backing up Riverbend first.",
-      task: "Repairing Riverbend",
-      rows: ["Backing up the whole world", "Finding the wiped settings file", "Swapping in the game's previous copy"],
-      reply:
-        "Fixed. Riverbend's settings file was wiped when the laptop died, but your builds were fine. I restored the copy the game keeps, with the same name and seed. You'll be where you were a few minutes before the crash.",
-    },
-    faq: [
-      ["What is level.dat_old?", "Minecraft's copy of the world's settings file from the previous save. It restores the world with only a few minutes lost."],
-      ["Will I lose my builds?", "Usually not. Builds live in separate region files. You lose only what changed since the last save."],
-    ],
-    byHand: [
-      "Quit Minecraft and copy the whole world folder from saves somewhere safe.",
-      "Turn on file extensions. A level.dat of 0 KB, or much smaller than level.dat_old, is the broken one.",
-      "Rename level.dat to level.dat.broken, copy level.dat_old, name the copy level.dat, then open the world.",
-    ],
-    related: [
-      "game-mods/back-up-minecraft-worlds",
-      "game-mods/minecraft-modpack-exit-code-1",
-      "game-mods/turn-on-cheats-in-minecraft-world",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "turn-on-cheats-in-minecraft-world",
-    niche: "game-mods",
-    searchPhrases: [
-      "how to turn on cheats in minecraft",
-      "how to enable cheats in minecraft",
-      "how to turn on cheats in minecraft java after creating world",
-      "minecraft level.dat editor allowcommands",
-      "how to change hardcore to survival",
-    ],
-    title: "Turn on cheats in an existing Minecraft world, for good",
-    description:
-      "Forgot to allow cheats when you made your Minecraft world? Stella (stella.sh) turns them on for that world permanently, leaving everything else as it was.",
-    h1: "Turn on cheats in a Minecraft world you already made, permanently",
-    short: "Turn on cheats in a world",
-    lede: "Cheats on in a world you already made, for good.",
-    answer:
-      "Open to LAN with Allow Commands on only lasts until you quit. To keep cheats on, the world's level.dat needs allowCommands set to 1. Stella (stella.sh) backs up that file and changes just that one setting.",
-    gets: ["Cheats on in that world, for good", "Game mode, seed and inventory unchanged", "Your other worlds untouched"],
-    prompt:
-      "I made a survival world called Maple Hollow without cheats. Turn cheats on for that world for good and leave my other worlds alone.",
-    demo: {
-      ack: "On it. Finding Maple Hollow.",
-      task: "Turning on cheats in Maple Hollow",
-      rows: ["Backing up the world's settings file", "Switching cheats on", "Leaving everything else as it was"],
-      reply:
-        "Done. Cheats are on in Maple Hollow for good. Your game mode, seed, inventory and other worlds are unchanged. Type /time set day to try it.",
-    },
-    faq: [
-      ["Can I turn on cheats after creating a world in Java?", "Yes. Open to LAN does it for one session. Changing allowCommands in level.dat does it for good."],
-      ["Will turning on cheats stop achievements?", "Yes. Once a world has cheats on, it stops granting advancements and achievements, even if you turn them off."],
-      ["Can I change a hardcore world to survival?", "Yes. The same file has a hardcore setting Stella can switch off."],
-    ],
-    byHand: [
-      "For one session: in the world, press Esc → Open to LAN, set Allow Commands to On and click Start LAN World.",
-      "For good: quit Minecraft and copy saves/<world>/level.dat somewhere safe.",
-      "Open level.dat in NBTExplorer or a web NBT editor, set allowCommands under Data from 0 to 1, and save.",
-    ],
-    related: [
-      "game-mods/back-up-minecraft-worlds",
-      "game-mods/fix-corrupted-minecraft-world",
-      "game-mods/install-minecraft-map",
-    ],
+    related: ["game-mods/install-minecraft-mods", "game-mods/install-minecraft-shaders"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -630,52 +492,6 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "find-all-minecraft-screenshots",
-    niche: "game-mods",
-    searchPhrases: [
-      "minecraft screenshots folder",
-      "where are minecraft screenshots saved",
-      "minecraft screenshots location",
-      "find minecraft screenshots",
-      "prism launcher screenshots folder",
-    ],
-    title: "Where Minecraft screenshots are saved, from every launcher",
-    description:
-      "Can't find your Minecraft screenshots? Stella (stella.sh) gathers them from the game folder and every launcher into one folder in Pictures, oldest first.",
-    h1: "Where are Minecraft screenshots saved? Find them all",
-    short: "Find all Minecraft screenshots",
-    lede: "Every Minecraft screenshot in one folder, oldest first.",
-    answer:
-      "Screenshots taken with F2 go in the screenshots folder inside .minecraft, and each Prism, Modrinth or CurseForge instance has its own. Stella (stella.sh) finds all of them and copies them into one folder.",
-    gets: ["Every screenshot from every launcher", "One folder, oldest first", "Same-named pictures both kept"],
-    prompt:
-      "Find all my Minecraft screenshots and put copies in one folder in my Pictures, oldest first. I've played with a few different launchers.",
-    demo: {
-      ack: "On it. Looking in every launcher.",
-      task: "Gathering your screenshots",
-      rows: ["Searching every Minecraft folder", "Skipping icons and textures", "Copying them in date order"],
-      reply:
-        "Done. **13 screenshots** are in Minecraft Screenshots in your Pictures: 6 from Minecraft, 4 from Prism and 3 from Modrinth. Two had the same name, so both were kept with the launcher's name added.",
-      files: ["Minecraft Screenshots"],
-    },
-    faq: [
-      ["Where does Minecraft save screenshots?", "In .minecraft/screenshots: %APPDATA%\\.minecraft\\screenshots on Windows, ~/Library/Application Support/minecraft/screenshots on a Mac."],
-      ["I pressed F2 but there's no screenshot.", "Some laptops need Fn+F2. With another launcher, look in that instance's own folder."],
-    ],
-    byHand: [
-      "Windows: press Win+R and type %APPDATA%\\.minecraft\\screenshots. Mac: Finder → Go → Go to Folder → ~/Library/Application Support/minecraft/screenshots.",
-      "In Prism, right-click an instance → Folder → minecraft/screenshots. Modrinth and CurseForge have Open folder on each profile.",
-      "Copy them all into one folder and choose Keep Both when names clash. Sorting by name puts them oldest first.",
-    ],
-    related: [
-      "game-mods/back-up-minecraft-worlds",
-      "photos-files/separate-screenshots-from-photos",
-      "photos-files/sort-photos-into-folders-by-date",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "gta-6-mods",
     niche: "game-mods",
     searchPhrases: [
@@ -686,41 +502,43 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "gta 6 pc release date",
       "gta 6 mod support",
       "is the gta 6 pc port safe",
+      "gta 6 ps5 mods",
+      "gta 6 mods xbox",
     ],
-    title: "GTA 6 mods on PC: fan ports and mod menus, checked for malware",
+    title: "GTA 6 mods and the PC port: what's real, what's malware",
     description:
-      "GTA 6 has no PC version yet, but fan ports and mod menus are out. Stella (stella.sh) reads them for malware and tells you what each needs before you run it.",
-    h1: "GTA 6 mods on PC, checked before you run them",
+      "No GTA 6 mods run on PS5 or Xbox, and there's no PC version yet, so every GTA 6 PC download is fake. Stella (stella.sh) tells you when the real one arrives.",
+    h1: "GTA 6 mods: what works on PS5, Xbox and PC",
     short: "GTA 6 mods on PC",
-    lede: "The fan-made GTA 6 ports and mod menus, read for malware before anything runs.",
+    lede: "What's real, what's malware bait, and a message the day the PC version is announced.",
     answer:
-      "GTA 6 has no official PC version yet. Fan-made ports run the console version on PC and the first mod menus are out. Stella (stella.sh) reads them for malware and tells you what each needs.",
+      "Mods don't run on PS5 or Xbox, and GTA 6 has no PC version yet, so every \"GTA 6 PC download\" and mod menu is fake, usually malware. Stella (stella.sh) checks any file without running it and messages you when the PC version is announced.",
     gets: [
-      "The port and mods checked for malware before anything runs",
-      "What each one needs to run, in plain words",
+      "What's real and what's bait, in plain words",
+      "Any file you already have, checked without running it",
       "A message when the PC version is announced",
     ],
     prompt:
       "Find the newest GTA 6 PC port and mod menu, check them for malware and tell me what they need to run. Message me when the PC version is announced.",
     demo: {
-      ack: "On it. Reading them first.",
+      ack: "On it. Checking what's actually out there.",
       task: "Checking GTA 6 on PC",
-      rows: ["Finding the newest fan-made port", "Reading the port and mod menu for malware", "Checking what they need"],
+      rows: ["Looking for a real PC port", "Reading what the PC downloads really are", "Setting an alert for the PC version"],
       reply:
-        "Both are clean. The port runs the console version, so it needs those game files and runs slowly for now. I'll message you when the PC version is announced.",
+        "There's no real PC port: GTA 6 is only on PS5 and Xbox. Every PC download I found is malware bait, so I got nothing. I'll message you when the PC version is announced.",
     },
     faq: [
-      ["Is GTA 6 on PC?", "Not officially yet. It came out on 19 November 2026 for PS5 and Xbox Series X|S, and reports point to a PC version in 2027."],
-      ["Is the GTA 6 PC port safe?", "Ask Stella to check any port, launcher or mod first. It reads the code for malware or anything sending your data away, then tells you."],
+      ["Is GTA 6 on PC?", "Not yet. It came out on 19 November 2026 for PS5 and Xbox Series X|S, and Rockstar hasn't announced a PC version."],
+      ["Is the GTA 6 PC port safe?", "There isn't a real one. Security firms have found password stealers in files sold as GTA 6 for PC. Ask Stella to check any you have, without running it."],
     ],
     byHand: [
-      "Get the most active fan-made GTA 6 PC port and follow its readme to add your game files.",
-      "Scan each download with Windows Security first.",
-      "Add mods one at a time, starting the game in between.",
+      "Skip any GTA 6 PC installer or mod menu: none are real yet.",
+      "Already ran one? Scan with Windows Security, change your passwords.",
+      "Watch Rockstar's newsroom for PC news.",
     ],
     related: ["game-mods/mod-gta-5", "pc-gaming/fix-fps-drops-in-games", "game-mods/install-fivem-mods"],
     platforms: ["windows"],
-    lastChecked: "2026-11-30",
+    lastChecked: "2026-12-03",
   }),
   shortGuide({
     slug: "mod-gta-5",
@@ -974,15 +792,16 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
   shortGuide({
     slug: "mod-rdr2",
     niche: "game-mods",
-    searchPhrases: ["rdr2 mods", "how to mod rdr2", "rdr2 mods pc", "rdr2 mods not working", "red dead redemption 2 mods"],
-    title: "RDR2 mods: how to mod Red Dead Redemption 2 on PC",
+    searchPhrases: ["rdr2 mods", "how to mod rdr2", "rdr2 mods pc", "rdr2 mods not working", "red dead redemption 2 mods",
+      "how to mod rdr2 on pc"],
+    title: "How to mod RDR2 on PC: Script Hook, Lenny's Mod Loader, mods",
     description:
-      "Mod Red Dead Redemption 2: name the RDR2 mods you want and Stella (stella.sh) installs them in the right order, with everything they need.",
+      "Most RDR2 mods need Script Hook RDR2 and Lenny's Mod Loader first. Name the mods you want and Stella (stella.sh) installs those and your mods in the right order.",
     h1: "RDR2 mods, installed and working",
     short: "RDR2 mods",
     lede: "Your Red Dead story, with the mods you always wanted.",
     answer:
-      "RDR2 mods need a couple of helpers before they run. Stella (stella.sh) adds those and your mods to the story game, and sorts it out when one doesn't load.",
+      "Most RDR2 mods need two helpers first: Script Hook RDR2 and Lenny's Mod Loader. Stella (stella.sh) adds those and your mods to the story game, and sorts it out when one doesn't load.",
     gets: ["Your mods in story mode", "The helpers they need", "Help when one won't load"],
     prompt:
       "Install these RDR2 mods from my Downloads and make the game start with them.",
@@ -1891,24 +1710,25 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     ],
     title: "Stardew Valley mods not working? Fix them from the SMAPI log",
     description:
-      "Stardew Valley mods not working? Stella (stella.sh) reads the SMAPI log, updates what's old, adds what's missing and gets you farming again.",
+      "Stardew Valley mods not working? Stella (stella.sh) checks your Mods folder and the SMAPI log, fixes duplicate, zipped and old mods, and keeps anything it takes out.",
     h1: "Stardew Valley mods not working",
     short: "Stardew Valley mods not working",
     lede: "The broken mod found and your farm back to normal.",
     answer:
-      "SMAPI writes down why each mod failed. Stella (stella.sh) reads it, updates old mods, adds the missing ones and tells you what it did in a line or two.",
-    gets: ["The mods at fault, by name", "Old ones updated, missing ones added", "A game that starts clean"],
+      "Mods stop loading when a mod is installed twice, still zipped, too old or missing Content Patcher. Stella (stella.sh) checks your Mods folder and the SMAPI log, fixes each one, and keeps anything it takes out in a folder beside Mods.",
+    gets: ["The mods at fault, by name", "Duplicates and zipped mods fixed, old ones updated", "Anything taken out kept beside Mods"],
     prompt:
       "Half my Stardew mods stopped working after the update. Fix them.",
     demo: {
-      ack: "Reading what SMAPI says now.",
+      ack: "I've started a task on this computer to fix the mods.",
       task: "Fixing your Stardew mods",
-      rows: ["Reading the SMAPI log", "Updating five mods", "Adding a missing one"],
+      rows: ["Checking every mod in Mods", "Two copies of Cozy Farmhouse Interiors", "Autumn Trees still in its zip"],
       reply:
-        "Fixed. Five mods were old, so I updated them, and Content Patcher was missing. One mod has no update yet and is set aside.",
+        "I fixed both broken mods. Cozy Farmhouse Interiors was installed twice, so SMAPI skipped both; I kept 1.4.0. Autumn Trees was still a zip, so I unzipped it. The old copy and the zip are in a folder next to Mods.",
     },
     faq: [
       ["What do the red lines mean?", "Those mods couldn't start. Stella sorts each one out."],
+      ["Why would a mod stop loading on its own?", "Often it didn't: two versions of the same mod make SMAPI skip both, and a mod left in its zip never loads. Stella finds both."],
       ["Where is the SMAPI log?", "Put it into [smapi.io/log](https://smapi.io/log) to read it, or let Stella do it."],
     ],
     byHand: [
@@ -1918,7 +1738,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     ],
     related: ["game-mods/mod-stardew-valley", "game-mods/bg3-mods-not-working", "game-mods/steam-deck-mods"],
     platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
+    lastChecked: "2026-12-03",
   }),
   shortGuide({
     slug: "install-stardew-valley-expanded",
@@ -2782,38 +2602,38 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     ],
     title: "Sims 4 duplicate CC finder: clean up and merge your CC",
     description:
-      "Clean up a huge Sims 4 CC folder. Stella (stella.sh) finds duplicate CC, moves the doubles to the Trash and merges the rest so the game loads faster.",
+      "Clean up a huge Sims 4 CC folder. Stella (stella.sh) finds duplicate CC, moves the doubles to the Trash, fixes CC the game skips and leaves a list of every change.",
     h1: "Find duplicate CC in Sims 4 and speed up loading",
     short: "Find and merge duplicate Sims 4 CC",
     lede: "A lighter CC folder that loads faster and never doubles up.",
     answer:
-      "Stella (stella.sh) goes through your whole CC collection, finds files that are the same item twice, moves the extras to the Trash and, if you like, merges thousands of small files into a few, so the game loads sooner.",
+      "Stella (stella.sh) finds CC files that are the same item twice, keeps the copy in your sorted folders and moves the extras to the Trash. It also fixes CC the game skips and lists every change.",
     gets: [
       "Exact and renamed duplicates found",
       "Extras in the Trash, easy to restore",
-      "Merged files by category, with a list of what's inside",
+      "A list of every change, next to your Mods folder",
     ],
     prompt:
-      "My Sims 4 Mods folder is 40 GB and takes forever to load. Find the duplicate CC, remove it and merge what's left.",
+      "My Sims 4 Mods folder is a mess and the game takes ages to load. Find the duplicate CC and anything that won't load where it is, fix it, and send the extra copies to the Trash. Leave me a list of what you changed.",
     demo: {
-      ack: "Scanning your Mods folder for doubles first.",
+      ack: "I've started a task on your computer to clean up your Mods folder.",
       task: "Cleaning up your Sims 4 CC",
-      rows: ["Comparing 18,400 package files", "Moving 1,260 duplicates to the Trash", "Merging the rest by category"],
+      rows: ["Finding duplicate CC", "Moving anything the game skips", "Writing a list of every change"],
       reply:
-        "Your Mods folder went from 18,400 files to 34 merged ones, with script mods left as they were. The 1,260 doubles are in the Trash, and Merged CC list.txt says what's inside each merged file.",
+        "Your Mods folder is cleaned up: 45 files down to 38. 9 duplicate CC files are in the Trash, a buried script mod moved up and a zipped set is unpacked.",
+      files: ["Mods cleanup 2026-12-03.txt"],
     },
     faq: [
-      ["Should Sims 4 CC be merged or unmerged?", "Merged loads faster and stays tidy; unmerged is easier to update item by item. Stella keeps a list, so any merged item is still easy to find."],
-      ["Can script mods be merged?", "No. Files ending in .ts4script stay as they are; Stella merges only CC."],
+      ["Should Sims 4 CC be merged or unmerged?", "Merged loads faster and stays tidy; unmerged is easier to update item by item. Ask Stella to merge by category and keep a list of what's inside each file."],
     ],
     byHand: [
       "Run the Sims 4 Mod Conflict Detector or Sims 4 Studio to list duplicates.",
       "Delete the extra copies, keeping the newest.",
       "Merge with Sims 4 Studio's Merge Packages tool, one category at a time, and keep the originals as a backup.",
     ],
-    related: ["game-mods/sims-4-cc-not-showing-up", "game-mods/install-sims-4-cc", "pc-cleanup/find-duplicate-files"],
+    related: ["game-mods/sims-4-cc-not-showing-up", "game-mods/install-sims-4-cc"],
     platforms: ["windows", "mac"],
-    lastChecked: "2026-11-24",
+    lastChecked: "2026-12-03",
   }),
   shortGuide({
     slug: "mod-subnautica",

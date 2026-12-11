@@ -8,12 +8,17 @@ export const STELLA_FILE_SCHEME = "stella-file:";
 export const STELLA_APP_SCHEME = "stella-app:";
 
 const MARKDOWN_IMAGE = /!\[[^\]]*\]\(\s*<?((?:https?|data):[^)\s>]+)/gi;
+const EMPTY_IMAGE_SOURCES: Record<string, string> = {};
 
 /** Each `![alt](src)` whose src the host fetches for the engine (http(s) and data URLs), mapped to itself. */
 export const fetchedImageSources = (markdown: string): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const match of markdown.matchAll(MARKDOWN_IMAGE)) out[match[1]!] = match[1]!;
-  return out;
+  if (!markdown.includes("![")) return EMPTY_IMAGE_SOURCES;
+  let out: Record<string, string> | null = null;
+  for (const match of markdown.matchAll(MARKDOWN_IMAGE)) {
+    out ??= {};
+    out[match[1]!] = match[1]!;
+  }
+  return out ?? EMPTY_IMAGE_SOURCES;
 };
 
 type Edit = { start: number; end: number; text: string };
@@ -142,7 +147,7 @@ function findCloseBracket(text: string, open: number, limit: number): number {
 }
 
 /**
- * desktop-ui's remark pass over chat Markdown (`remarkStellaFileLinks`, hidden files, hidden
+ * The chat's Markdown pass (file and app links, hidden files, hidden
  * rules) applied to the source itself, so the engine's Markdown draws the result: file and app
  * links become `stella-file:` / `stella-app:` links with their display labels, hidden file
  * images and (optionally) horizontal rules drop out.

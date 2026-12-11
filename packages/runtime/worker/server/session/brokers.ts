@@ -3,7 +3,6 @@ import {
   type HostLlmCredentialsRequest,
   type HostLlmCredentialsResult,
 } from "@stella/contracts/protocol";
-import { setConnectorTokenStoreBroker } from "../../../kernel/connectors/token-store-broker.js";
 import { setLocalLlmCredentialAccessBroker } from "../../../kernel/storage/local-llm-credential-access.js";
 import type * as HostBus from "../host-bus.js";
 import type { SessionFinalizer } from "./storage.js";
@@ -12,11 +11,14 @@ export interface Interface {
   readonly refreshLocalLlmCredentialAccess: () => Promise<void>;
 }
 
+let activeLlmBrokerOwner: symbol | null = null;
+
 export const make = async (args: {
   hostBus: HostBus.Interface;
   addFinalizer: (finalizer: SessionFinalizer) => void;
 }): Promise<Interface> => {
   const { hostBus, addFinalizer } = args;
+  const owner = Symbol("local-llm-credential-broker");
 
   const requestHostLlmCredentials = async (
     request: HostLlmCredentialsRequest,
@@ -42,6 +44,7 @@ export const make = async (args: {
     const oauthProviders = new Set(
       result.oauthProviders.map((provider) => provider.trim().toLowerCase()),
     );
+    activeLlmBrokerOwner = owner;
     setLocalLlmCredentialAccessBroker({
       hasApiKey: (provider) => apiKeyProviders.has(provider),
       hasOAuth: (provider) => oauthProviders.has(provider),
@@ -85,12 +88,14 @@ export const make = async (args: {
     });
   };
 
-  await refreshLocalLlmCredentialAccess();
-
   addFinalizer(() => {
-    setConnectorTokenStoreBroker(null);
-    setLocalLlmCredentialAccessBroker(null);
+    if (activeLlmBrokerOwner === owner) {
+      activeLlmBrokerOwner = null;
+      setLocalLlmCredentialAccessBroker(null);
+    }
   });
+
+  await refreshLocalLlmCredentialAccess();
 
   return { refreshLocalLlmCredentialAccess };
 };

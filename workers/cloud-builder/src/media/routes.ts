@@ -1,4 +1,5 @@
 import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
+import { CLIENT_CAPABILITIES_HEADER, parseClientCapabilities } from "@stella/contracts/backend/client-capabilities";
 import { sha256Hex } from "../hash.js";
 import { readBodyText } from "../http/body.js";
 import { requireCaller } from "../http/caller.js";
@@ -6,7 +7,9 @@ import { fail as failJson, json } from "../http/response.js";
 import type { OwnerCaller } from "../owner-store/registry.js";
 import { MEDIA_MODELS } from "@stella/contracts/media-models";
 import { MEDIA_DOCS_URL } from "../owner-store/domains/media.js";
+import { BLUEMETAL_WEBHOOK_PATH, verifyBlueMetalSignature } from "./bluemetal.js";
 import { FAL_WEBHOOK_PATH, readFalWebhookUrl, verifyFalSignature } from "./fal.js";
+import { readMediaWebhookUrl } from "./provider.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 const BASE = "/api/media/v1";
@@ -48,8 +51,19 @@ const authenticate = async (
   };
 };
 
-const rpc = async (env: RouteEnv, caller: OwnerCaller, name: string, args: unknown): Promise<RpcResponse> =>
-  await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({ name, args, caller });
+const rpc = async (
+  env: RouteEnv,
+  caller: OwnerCaller,
+  name: string,
+  args: unknown,
+  request: Request,
+): Promise<RpcResponse> =>
+  await ownerGateStub(env.OWNER_GATES, caller.ownerId).ownerRpc({
+    name,
+    args,
+    caller,
+    capabilities: parseClientCapabilities(request.headers.get(CLIENT_CAPABILITIES_HEADER)),
+  });
 
 const internal = async (env: RouteEnv, ownerId: string, name: string, args: unknown): Promise<RpcResponse> => {
   const gate = ownerGateStub(env.OWNER_GATES, ownerId);
@@ -76,7 +90,7 @@ const generate = async (request: Request, env: RouteEnv): Promise<Response> => {
   const response = await rpc(env, auth.caller, "media.generate", {
     ...(body as Record<string, unknown>),
     ...(clientRequestKey ? { clientRequestKey, requestHash: await sha256Hex(raw) } : {}),
-  });
+  }, request);
   return response.ok ? json(response.value, 202) : failRpc(response);
 };
 
@@ -86,7 +100,7 @@ const job = async (request: Request, env: RouteEnv): Promise<Response> => {
   if (request.method === "DELETE") {
     const clientRequestKey = request.headers.get("idempotency-key")?.trim();
     if (!clientRequestKey) return fail(400, "Idempotency-Key is required to cancel a media request.");
-    const response = await rpc(env, auth.caller, "media.cancel", { clientRequestKey });
+    const response = await rpc(env, auth.caller, "media.cancel", { clientRequestKey }, request);
     return response.ok ? json(response.value) : failRpc(response);
   }
   const url = new URL(request.url);
@@ -125,6 +139,37 @@ const falWebhook = async (request: Request, env: RouteEnv): Promise<Response> =>
   return json(response.value);
 };
 
+const bluemetalWebhook = async (request: Request, env: RouteEnv): Promise<Response> => {
+  const now = Date.now();
+  const target = readMediaWebhookUrl(new URL(request.url));
+  if (!target) return fail(401, "Invalid webhook URL.");
+  const secret = (env as unknown as Record<string, unknown>).BLUEMETAL_WEBHOOK_SECRET;
+  if (typeof secret !== "string" || !secret.trim()) return fail(503, "BlueMetal webhooks are not configured.");
+  const text = await readBodyText(request, MAX_WEBHOOK_BYTES);
+  if (!text.ok) return fail(text.status, text.status === 413 ? "Webhook body is too large." : text.error);
+  const raw = text.value;
+  if (!(await verifyBlueMetalSignature(request.headers.get("bluemetal-signature"), raw, secret.trim(), now))) {
+    return fail(400, "Invalid BlueMetal webhook signature.");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return fail(400, "Invalid BlueMetal webhook payload.");
+  }
+  const response = await internal(env, target.ownerId, "media.bluemetalWebhook", {
+    jobId: target.jobId,
+    token: target.token,
+    body,
+  });
+  if (!response.ok) {
+    // BlueMetal retries a non-2xx; only an outage is worth another delivery.
+    if (response.error.code === "UNAVAILABLE" || response.error.code === "INTERNAL") return failRpc(response);
+    return json({ received: true, discarded: response.error.code });
+  }
+  return json(response.value);
+};
+
 export const handleMediaRoute = async (request: Request, env: RouteEnv): Promise<Response | null> => {
   const path = new URL(request.url).pathname;
   if (!path.startsWith(`${BASE}/`)) return null;
@@ -143,6 +188,9 @@ export const handleMediaRoute = async (request: Request, env: RouteEnv): Promise
     return request.method === "GET" || request.method === "DELETE"
       ? await job(request, env)
       : fail(405, "Method not allowed.");
+  }
+  if (path === BLUEMETAL_WEBHOOK_PATH) {
+    return request.method === "POST" ? await bluemetalWebhook(request, env) : fail(405, "Method not allowed.");
   }
   if (path === FAL_WEBHOOK_PATH) {
     return request.method === "POST" ? await falWebhook(request, env) : fail(405, "Method not allowed.");

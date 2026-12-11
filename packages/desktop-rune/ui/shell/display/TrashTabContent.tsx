@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useT, useTPlural } from "@/shared/i18n";
-import { EmptyState } from "../../kit";
-import { Button } from "../../kit/compat";
-import { font, look, mixOklch, useTokens } from "../../theme";
+import { Button, ConfirmDialog, EmptyState } from "../../kit";
+import { font, look, mixOklch, useTokens, radius, fontSize } from "../../theme";
 
 type TrashRecord = {
   id: string;
@@ -41,9 +40,9 @@ function TrashErrors({ errors }: { errors: string[] }) {
   const t = useTokens();
   if (errors.length === 0) return null;
   return (
-    <col id="trash-tab-errors" shrink={false} gap={4} px={12} py={10} radius={8} fill={mixOklch(t.c.foreground, 4, "transparent")}>
+    <col id="trash-tab-errors" shrink={false} gap={4} px={12} py={10} radius={radius.md} fill={mixOklch(t.c.foreground, 4, "transparent")}>
       {errors.map((line, index) => (
-        <text key={index} {...look(12, 400)} color={mixOklch(t.c.foreground, 55, t.c.destructive)}>
+        <text key={index} {...look(fontSize.sm, 400)} color={mixOklch(t.c.foreground, 55, t.c.destructive)}>
           {line}
         </text>
       ))}
@@ -62,9 +61,10 @@ export const TrashTabContent = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [emptying, setEmptying] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [pending, setPending] = useState<{ all: true } | { id: string; name: string } | null>(null);
 
   const refresh = useCallback(async () => {
-    const api = window.electronAPI?.display?.listTrash;
+    const api = window.desktop?.display?.listTrash;
     if (!api) {
       setLoading(false);
       setErrors(["Trash is unavailable in this build."]);
@@ -93,7 +93,7 @@ export const TrashTabContent = () => {
 
   const handleForceDelete = useCallback(
     async (id: string) => {
-      const api = window.electronAPI?.display?.forceDeleteTrash;
+      const api = window.desktop?.display?.forceDeleteTrash;
       if (!api) return;
       setBusyId(id);
       try {
@@ -107,7 +107,7 @@ export const TrashTabContent = () => {
   );
 
   const handleEmptyAll = useCallback(async () => {
-    const api = window.electronAPI?.display?.forceDeleteTrash;
+    const api = window.desktop?.display?.forceDeleteTrash;
     if (!api || items.length === 0) return;
     setEmptying(true);
     try {
@@ -136,18 +136,18 @@ export const TrashTabContent = () => {
     <col id="trash-tab" h="full" gap={18} pt={22} px={18} pb={28} scrollY>
       <row id="trash-tab-header" shrink={false} align="start" justify="between" gap={12}>
         <col minW={0}>
-          <text role="heading" {...look(15, 600, { em: -0.01 })} color={tk.c.textStrong}>
+          <text role="heading" {...look(fontSize.lg, 600, { em: -0.01 })} color={tk.c.textStrong}>
             {t("shell.display.trash.title")}
           </text>
-          <text {...look(12, 400, { lh: 1.4 })} pt={4} color={tk.c.textWeak}>
+          <text {...look(fontSize.sm, 400, { lh: 1.4 })} pt={4} color={tk.c.textWeak}>
             {subtitle}
           </text>
         </col>
         <row shrink={false} gap={6}>
-          <Button className="pill-btn" disabled={loading || emptying} onClick={() => void refresh()}>
+          <Button id="trash-tab-refresh" size="sm" disabled={loading || emptying} onPress={() => void refresh()}>
             {t("shell.display.trash.refresh")}
           </Button>
-          <Button className="pill-btn pill-btn--danger" disabled={sorted.length === 0 || emptying} onClick={() => void handleEmptyAll()}>
+          <Button id="trash-tab-empty" size="sm" variant="danger" disabled={sorted.length === 0 || emptying} onPress={() => setPending({ all: true })}>
             {emptying ? t("shell.display.trash.emptying") : t("shell.display.trash.emptyTrash")}
           </Button>
         </row>
@@ -163,25 +163,25 @@ export const TrashTabContent = () => {
             return (
               <row key={item.id} role="listitem" align="center" gap={12} py={12} border={index < sorted.length - 1 ? rowRule : undefined} borderSides={[0, 0, 1, 0]}>
                 <col grow={1} minW={0} gap={2}>
-                  <text {...look(13, 500, { em: -0.005 })} color={tk.c.textStrong} nowrap truncate title={item.originalPath}>
+                  <text {...look(fontSize.base, 500, { em: -0.005 })} color={tk.c.textStrong} nowrap truncate title={item.originalPath}>
                     {basenameOf(item.originalPath)}
                   </text>
                   {folder ? (
-                    <text size={12} family={font.mono} color={tk.c.textWeak} nowrap truncate title={item.originalPath}>
+                    <text size={fontSize.sm} family={font.mono} color={tk.c.textWeak} nowrap truncate title={item.originalPath}>
                       {folder}
                     </text>
                   ) : null}
                   <row pt={4} gap={12} wrap>
-                    <text {...look(12, 400)} color={tk.c.textBase}>
+                    <text {...look(fontSize.sm, 400)} color={tk.c.textBase}>
                       {t("shell.display.trash.trashedAgo", { time: formatRelative(now - item.trashedAt) })}
                     </text>
-                    <text {...look(12, 400)} color={tk.c.textBase}>
+                    <text {...look(fontSize.sm, 400)} color={tk.c.textBase}>
                       {remaining <= 0 ? t("shell.display.trash.pendingPurge") : t("shell.display.trash.autoDeletesIn", { time: formatRelative(remaining) })}
                     </text>
                   </row>
                 </col>
                 <row shrink={false}>
-                  <Button className="pill-btn pill-btn--danger" disabled={busyId === item.id} onClick={() => void handleForceDelete(item.id)}>
+                  <Button id={`trash-tab-delete-${item.id}`} size="sm" variant="danger" disabled={busyId === item.id} onPress={() => setPending({ id: item.id, name: basenameOf(item.originalPath) })}>
                     {busyId === item.id ? t("shell.display.trash.deleting") : t("shell.display.trash.deleteNow")}
                   </Button>
                 </row>
@@ -190,6 +190,17 @@ export const TrashTabContent = () => {
           })}
         </col>
       ) : null}
+      <ConfirmDialog
+        id="trash-tab-confirm"
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
+        title={pending && "id" in pending ? t("shell.display.trash.deleteConfirmTitle", { name: pending.name }) : t("shell.display.trash.emptyConfirmTitle")}
+        body={t("shell.display.trash.confirmBody")}
+        confirmLabel={pending && "id" in pending ? t("shell.display.trash.deleteNow") : t("shell.display.trash.emptyTrash")}
+        onConfirm={() => (pending && "id" in pending ? handleForceDelete(pending.id) : handleEmptyAll())}
+      />
     </col>
   );
 };

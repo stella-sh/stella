@@ -6,6 +6,7 @@ import {
 import { applyConversationEvent } from "./domains/conversations.js";
 import { noteMemoryActivity } from "./domains/memory-upkeep.js";
 import { followScheduledRuns } from "./domains/schedules.js";
+import { noteUserTurn } from "./domains/presence.js";
 import type { OwnerContext } from "./registry.js";
 
 const KIND_ORDER: Record<OwnerEvent["kind"], number> = {
@@ -38,6 +39,7 @@ export const applyOwnerEventsToStore = (
       case "turn.started":
         applyConversationEvent(ctx, event);
         applyAgentThreadEvent(db, event, effects, ctx.jobs);
+        noteUserTurn(ctx, event);
         break;
       case "turn.event":
         applyAgentThreadEvent(db, event, effects, ctx.jobs);

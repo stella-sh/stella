@@ -4,8 +4,12 @@ import type {
   RuntimeStore,
 } from "../storage/runtime-store.js";
 import { forkDelayedCall, interruptibleCall } from "./cloud-effect-runtime.js";
+import { createOutboxDrain } from "./cloud-outbox.js";
 import { parseJournalCheckpoint, type JournalCheckpoint } from "@stella/contracts/journal-checkpoint";
 import { noteServerDate, serverNow } from "@stella/contracts/server-clock";
+import { ConversationGoneError, conversationGoneStatus } from "@stella/contracts/conversation-gone";
+import { backoff } from "@stella/contracts/backoff";
+import { deliveryVerdict, notFoundIsFinal, otherAccountsRow as heldForAccount } from "@stella/contracts/delivery-verdict";
 import type { SafeguardBlockInfo } from "@stella/contracts/safeguard-block";
 import {
   parsePiBrainRecord,
@@ -184,6 +188,7 @@ export type CloudTranscriptWriter = {
 };
 
 const FINISH_LOST_REASONS = new Set([
+  "conversation_not_found",
   "turn_expired",
   "lease_mismatch",
   "idempotency_conflict",
@@ -246,6 +251,7 @@ type AttemptResult =
       kind: "terminal";
       reason:
         | "conversation_deleted"
+        | "conversation_not_found"
         | "lease_mismatch"
         | "turn_expired"
         | "turn_finished"
@@ -376,9 +382,6 @@ const parseBrainAck = (
   };
 };
 
-const retryDelay = (attempts: number): number =>
-  Math.min(MAX_RETRY_MS, BASE_RETRY_MS * 2 ** Math.min(attempts, 7));
-
 const failureNotificationUserMessageId = (
   entry: CloudTranscriptOutboxRecord,
 ): string | null => {
@@ -441,10 +444,6 @@ export const createCloudTranscriptWriter = (
     options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS,
   );
   let connectionsSuspectSince: number | null = null;
-  let cancelRetryDelay: (() => void) | null = null;
-  let cancelJournalRetryDelay: (() => void) | null = null;
-  let draining = false;
-  let journalDraining = false;
   let stopped = false;
 
   const loadHistory = async (
@@ -471,11 +470,14 @@ export const createCloudTranscriptWriter = (
       },
     );
     if (!response.ok) {
-      throw new Error(
-        response.status === 404
-          ? "Cloud conversation was not found."
-          : "Cloud conversation history could not be loaded.",
-      );
+      const gone = conversationGoneStatus(response.status);
+      if (gone) {
+        throw new ConversationGoneError(
+          gone === 404 ? "Cloud conversation was not found." : "Cloud conversation was deleted.",
+          gone,
+        );
+      }
+      throw new Error("Cloud conversation history could not be loaded.");
     }
     const body = (await response.json()) as Partial<CloudTranscriptHistory>;
     if (
@@ -518,7 +520,7 @@ export const createCloudTranscriptWriter = (
         body: JSON.stringify({
           op: "sql",
           query:
-            "SELECT MIN(seq) AS seq FROM journal WHERE kind = 'message' AND role = 'user' AND turn_id = (SELECT turn_id FROM journal WHERE kind = 'message' AND role = 'user' AND seq <= ? ORDER BY seq DESC LIMIT 1)",
+            "SELECT MIN(seq) AS seq FROM journal WHERE +kind = 'message' AND role = 'user' AND turn_id = (SELECT turn_id FROM journal WHERE +kind = 'message' AND role = 'user' AND seq <= ? ORDER BY seq DESC LIMIT 1)",
           params: [throughSeq],
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -614,6 +616,42 @@ export const createCloudTranscriptWriter = (
     void refreshHistory(conversationId);
   };
 
+  /** An answer to try again later: soon after a passing failure (429, 5xx), at the longest wait after any other. */
+  const httpRetry = (entry: { attempts: number }, status: number): Extract<AttemptResult, { kind: "retry" }> => ({
+    kind: "retry",
+    delayMs: status === 429 || status >= 500 ? backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS) : MAX_RETRY_MS,
+    reason: `http_${status}`,
+  });
+
+  /** Posts a queued row to its conversation's route: the answer, or a retry while signed out, unconfigured or offline. */
+  const post = async (
+    entry: { conversationId: string; attempts: number },
+    route: string,
+    body: string,
+    renewal?: { freshConnection: boolean; signal: AbortSignal },
+  ): Promise<Response | Extract<AttemptResult, { kind: "retry" }>> => {
+    const token = options.getAuthToken();
+    if (!token) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "signed_out" };
+    const baseUrl = await options.getBaseUrl();
+    if (!baseUrl) return { kind: "retry", delayMs: NO_AUTH_RETRY_MS, reason: "realtime_unconfigured" };
+    try {
+      return await doFetch(
+        `${baseUrl.replace(/\/+$/, "")}/conversations/${encodeURIComponent(entry.conversationId)}/${route}`,
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body,
+          signal: renewal
+            ? AbortSignal.any([renewal.signal, AbortSignal.timeout(RENEWAL_TIMEOUT_MS)])
+            : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          ...(renewal?.freshConnection ? { keepalive: false } : {}),
+        },
+      );
+    } catch {
+      return { kind: "retry", delayMs: backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS), reason: "network" };
+    }
+  };
+
   const attempt = async (
     entry: CloudTranscriptOutboxRecord,
     renewal?: {
@@ -628,64 +666,21 @@ export const createCloudTranscriptWriter = (
         reason: "owner_generation_missing",
       };
     }
-    const token = options.getAuthToken();
-    if (!token) {
-      return {
-        kind: "retry",
-        delayMs: NO_AUTH_RETRY_MS,
-        reason: "signed_out",
-      };
-    }
-    const baseUrl = await options.getBaseUrl();
-    if (!baseUrl) {
-      return {
-        kind: "retry",
-        delayMs: NO_AUTH_RETRY_MS,
-        reason: "realtime_unconfigured",
-      };
-    }
-
-    const endpoint = entry.kind === "begin" ? "begin" : "finish";
-    const url = `${baseUrl.replace(
-      /\/+$/,
-      "",
-    )}/conversations/${encodeURIComponent(
-      entry.conversationId,
-    )}/local-turns/${endpoint}`;
-    let response: Response;
-    try {
-      const body =
-        renewal
-          ? JSON.stringify({
-              deviceId: entry.deviceId,
-              expectedOwnerGeneration: entry.ownerGeneration,
-              localTurnId: entry.localTurnId,
-              leaseToken: renewal.leaseToken,
-              renewOnly: true,
-            } satisfies RenewPayload)
-          : entry.payloadJson;
-      response = await doFetch(url, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-        },
-        body,
-        signal: renewal
-          ? AbortSignal.any([
-              renewal.signal,
-              AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
-            ])
-          : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        ...(renewal?.freshConnection ? { keepalive: false } : {}),
-      });
-    } catch {
-      return {
-        kind: "retry",
-        delayMs: retryDelay(entry.attempts),
-        reason: "network",
-      };
-    }
+    const response = await post(
+      entry,
+      `local-turns/${entry.kind === "begin" ? "begin" : "finish"}`,
+      renewal
+        ? JSON.stringify({
+            deviceId: entry.deviceId,
+            expectedOwnerGeneration: entry.ownerGeneration,
+            localTurnId: entry.localTurnId,
+            leaseToken: renewal.leaseToken,
+            renewOnly: true,
+          } satisfies RenewPayload)
+        : entry.payloadJson,
+      renewal,
+    );
+    if (!(response instanceof Response)) return response;
 
     noteServerDate(response);
     if (response.ok) {
@@ -702,7 +697,7 @@ export const createCloudTranscriptWriter = (
       }
       return {
         kind: "retry",
-        delayMs: retryDelay(entry.attempts),
+        delayMs: backoff(entry.attempts + 1, BASE_RETRY_MS, MAX_RETRY_MS),
         reason: "invalid_begin_ack",
       };
     }
@@ -733,7 +728,7 @@ export const createCloudTranscriptWriter = (
       ) {
         return { kind: "terminal", reason: body.code };
       }
-      if (body?.code === "OWNER_DATA_GENERATION_STALE") {
+      if (deliveryVerdict(body) === "stale") {
         return { kind: "terminal", reason: "owner_generation_stale" };
       }
       return {
@@ -742,29 +737,17 @@ export const createCloudTranscriptWriter = (
         reason: "turn_busy",
       };
     }
-    if (response.status === 410) {
-      return { kind: "terminal", reason: "conversation_deleted" };
+    // Not there for this account (deleted, never made, or another account's): the same answer every time.
+    if (deliveryVerdict({ status: response.status }) === "gone") {
+      return { kind: "terminal", reason: response.status === 410 ? "conversation_deleted" : "conversation_not_found" };
     }
-    if (response.status === 413) {
+    if (response.status === 413 || (entry.kind === "begin" && response.status === 400)) {
       return {
         kind: "dead_letter",
         ...(await parseDeadLetterResponse(response)),
       };
     }
-    if (entry.kind === "begin" && response.status === 400) {
-      return {
-        kind: "dead_letter",
-        ...(await parseDeadLetterResponse(response)),
-      };
-    }
-    return {
-      kind: "retry",
-      delayMs:
-        response.status === 429 || response.status >= 500
-          ? retryDelay(entry.attempts)
-          : MAX_RETRY_MS,
-      reason: `http_${response.status}`,
-    };
+    return httpRetry(entry, response.status);
   };
 
   const attemptJournal = async (
@@ -773,46 +756,8 @@ export const createCloudTranscriptWriter = (
     if (!entry.ownerGeneration) {
       return { kind: "dead_letter", reason: "owner_generation_missing" };
     }
-    const token = options.getAuthToken();
-    if (!token) {
-      return {
-        kind: "retry",
-        delayMs: NO_AUTH_RETRY_MS,
-        reason: "signed_out",
-      };
-    }
-    const baseUrl = await options.getBaseUrl();
-    if (!baseUrl) {
-      return {
-        kind: "retry",
-        delayMs: NO_AUTH_RETRY_MS,
-        reason: "realtime_unconfigured",
-      };
-    }
-    let response: Response;
-    try {
-      response = await doFetch(
-        `${baseUrl.replace(
-          /\/+$/,
-          "",
-        )}/conversations/${encodeURIComponent(entry.conversationId)}/journal`,
-        {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-          },
-          body: entry.payloadJson,
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        },
-      );
-    } catch {
-      return {
-        kind: "retry",
-        delayMs: retryDelay(entry.attempts),
-        reason: "network",
-      };
-    }
+    const response = await post(entry, "journal", entry.payloadJson);
+    if (!(response instanceof Response)) return response;
     if (response.ok) return { kind: "ack" };
     if (response.status === 409) {
       const body = (await response.json().catch(() => null)) as {
@@ -821,10 +766,7 @@ export const createCloudTranscriptWriter = (
       if (body?.code === "idempotency_conflict") {
         return { kind: "dead_letter", reason: "idempotency_conflict" };
       }
-      if (
-        body?.code === "owner_generation_stale" ||
-        body?.code === "OWNER_DATA_GENERATION_STALE"
-      ) {
+      if (deliveryVerdict(body) === "stale") {
         return { kind: "dead_letter", reason: "owner_generation_stale" };
       }
       return {
@@ -838,17 +780,10 @@ export const createCloudTranscriptWriter = (
       const parsed = await parseDeadLetterResponse(response);
       return { kind: "dead_letter", reason: parsed.reason };
     }
-    if (response.status === 410) {
-      return { kind: "dead_letter", reason: "conversation_deleted" };
+    if (deliveryVerdict({ status: response.status }) === "gone") {
+      return { kind: "dead_letter", reason: response.status === 410 ? "conversation_deleted" : "conversation_not_found" };
     }
-    return {
-      kind: "retry",
-      delayMs:
-        response.status === 429 || response.status >= 500
-          ? retryDelay(entry.attempts)
-          : MAX_RETRY_MS,
-      reason: `http_${response.status}`,
-    };
+    return httpRetry(entry, response.status);
   };
 
   const reconstructInterruptedFinish = (
@@ -968,24 +903,6 @@ export const createCloudTranscriptWriter = (
     });
   };
 
-  const scheduleDrain = (delayMs = 0): void => {
-    if (stopped) return;
-    if (cancelRetryDelay) cancelRetryDelay();
-    cancelRetryDelay = forkDelayedCall(Math.max(0, delayMs), () => {
-      cancelRetryDelay = null;
-      void drain();
-    });
-  };
-
-  const scheduleJournalDrain = (delayMs = 0): void => {
-    if (stopped) return;
-    if (cancelJournalRetryDelay) cancelJournalRetryDelay();
-    cancelJournalRetryDelay = forkDelayedCall(Math.max(0, delayMs), () => {
-      cancelJournalRetryDelay = null;
-      void drainJournal();
-    });
-  };
-
   const renewalRetryDelay = (failures: number): number =>
     RENEWAL_RETRY_MS[Math.min(failures, RENEWAL_RETRY_MS.length) - 1] ??
     heartbeatIntervalMs;
@@ -1100,6 +1017,15 @@ export const createCloudTranscriptWriter = (
         return;
       }
       if (result.kind !== "ack") {
+        // A "not found" for a turn of another account (signed in here since it began) isn't about that turn: it keeps
+        // its lease until its own account is back.
+        if (
+          result.reason === "conversation_not_found" &&
+          !notFoundIsFinal({ row: active.entry.ownerGeneration, current: await currentOwnerGeneration() })
+        ) {
+          nextMs = noteRenewalFailure(active, { kind: "retry", delayMs: heartbeatIntervalMs, reason: result.reason });
+          return;
+        }
         endActive(id, active, result);
         return;
       }
@@ -1142,299 +1068,327 @@ export const createCloudTranscriptWriter = (
     }
   };
 
-  const drain = async (): Promise<void> => {
-    if (draining || stopped) return;
-    if (typeof options.store.listCloudTranscriptOutbox !== "function") return;
-    draining = true;
+  /**
+   * The signed-in account's owner generation (each account's is its own), or null while it can't be read. A queued row
+   * of another account waits, unsent, until that account signs in here again: the cloud would only refuse it as not
+   * found for this one. While it can't be read, a "not found" isn't taken as final either.
+   */
+  const currentOwnerGeneration = async (): Promise<string | null> =>
+    (await options.getOwnerGeneration?.().catch(() => null)) ?? null;
+  const otherAccountsRow = (row: { ownerGeneration: string | null }, current: string | null): boolean =>
+    heldForAccount({ row: row.ownerGeneration, current });
+
+  /** Who queued rows go out as: null while signed out; its owner generation is null while it can't be read. */
+  type SendingAccount = { generation: string | null };
+  const sendingAccount = async (): Promise<SendingAccount | null> =>
+    options.getAuthToken() ? { generation: await currentOwnerGeneration() } : null;
+
+  /** Begins and finishes to send: not a begin whose turn holds its lease or waits to resume, nor another account's. */
+  const sendableTurnRows = (generation: string | null): CloudTranscriptOutboxRecord[] =>
+    options.store
+      .listCloudTranscriptOutbox()
+      .filter(
+        (entry) => !activeBegins.has(entry.id) && !isParkedForResume(entry) && !otherAccountsRow(entry, generation),
+      );
+
+  const turnPass = async ({ generation }: SendingAccount): Promise<number | null> => {
     let nextRetryMs: number | null = null;
-    try {
-      const entries = options.store
-        .listCloudTranscriptOutbox()
-        .filter(
-          (entry) => !activeBegins.has(entry.id) && !isParkedForResume(entry),
-        )
-        .sort(
-          (left, right) =>
-            Number(beginWaiters.has(right.id)) -
-            Number(beginWaiters.has(left.id)),
-        );
-      for (const entry of entries) {
-        if (stopped) break;
-        options.store.markCloudTranscriptOutboxAttempt(entry.id);
-        const result = await attempt({
-          ...entry,
-          attempts: entry.attempts + 1,
-        });
-        if (result.kind === "dead_letter") {
-          if (entry.kind === "begin") {
-            clearHistory(entry.conversationId);
-          }
-          const durableFailureUserMessageId =
-            entry.kind === "finish"
-              ? failureNotificationUserMessageId(entry)
-              : null;
-          const onDeliveryFailure = finishFailureCallbacks.get(entry.id);
-          finishFailureCallbacks.delete(entry.id);
-          const failureMessage =
-            result.userMessage ??
-            "This response could not be synced to your cloud conversation.";
-          if (durableFailureUserMessageId) {
-            options.store.deadLetterCloudTranscriptOutboxWithFailureNotice({
-              id: entry.id,
-              reason: result.reason,
+    const entries = sendableTurnRows(generation)
+      .sort(
+        (left, right) =>
+          Number(beginWaiters.has(right.id)) -
+          Number(beginWaiters.has(left.id)),
+      );
+    for (const entry of entries) {
+      if (stopped) break;
+      options.store.markCloudTranscriptOutboxAttempt(entry.id);
+      const answer = await attempt({
+        ...entry,
+        attempts: entry.attempts + 1,
+      });
+      const result: AttemptResult =
+        answer.kind === "terminal" &&
+        answer.reason === "conversation_not_found" &&
+        !notFoundIsFinal({ row: entry.ownerGeneration, current: generation })
+          ? { kind: "retry", delayMs: MAX_RETRY_MS, reason: "conversation_not_found_unconfirmed" }
+          : answer;
+      if (result.kind === "dead_letter") {
+        if (entry.kind === "begin") {
+          clearHistory(entry.conversationId);
+        }
+        const durableFailureUserMessageId =
+          entry.kind === "finish"
+            ? failureNotificationUserMessageId(entry)
+            : null;
+        const onDeliveryFailure = finishFailureCallbacks.get(entry.id);
+        finishFailureCallbacks.delete(entry.id);
+        const failureMessage =
+          result.userMessage ??
+          "This response could not be synced to your cloud conversation.";
+        if (durableFailureUserMessageId) {
+          options.store.deadLetterCloudTranscriptOutboxWithFailureNotice({
+            id: entry.id,
+            reason: result.reason,
+            conversationId: entry.conversationId,
+            deviceId: entry.deviceId,
+            localTurnId: entry.localTurnId,
+            userMessageId: durableFailureUserMessageId,
+            message: failureMessage,
+          });
+        } else {
+          options.store.deadLetterCloudTranscriptOutbox(
+            entry.id,
+            result.reason,
+          );
+        }
+        if (durableFailureUserMessageId && options.onDurableDeliveryFailure) {
+          try {
+            options.onDurableDeliveryFailure({
               conversationId: entry.conversationId,
-              deviceId: entry.deviceId,
               localTurnId: entry.localTurnId,
               userMessageId: durableFailureUserMessageId,
               message: failureMessage,
             });
-          } else {
-            options.store.deadLetterCloudTranscriptOutbox(
-              entry.id,
-              result.reason,
-            );
+          } catch {
+            log("error", "cloud_transcript_durable_failure_notice_failed", {
+              conversationId: entry.conversationId,
+              localTurnId: entry.localTurnId,
+              reason: result.reason,
+            });
           }
-          if (durableFailureUserMessageId && options.onDurableDeliveryFailure) {
-            try {
-              options.onDurableDeliveryFailure({
-                conversationId: entry.conversationId,
-                localTurnId: entry.localTurnId,
-                userMessageId: durableFailureUserMessageId,
-                message: failureMessage,
-              });
-            } catch {
-              log("error", "cloud_transcript_durable_failure_notice_failed", {
+        } else if (onDeliveryFailure) {
+          try {
+            onDeliveryFailure(failureMessage);
+          } catch {
+            log(
+              "error",
+              "cloud_transcript_delivery_failure_callback_failed",
+              {
                 conversationId: entry.conversationId,
                 localTurnId: entry.localTurnId,
                 reason: result.reason,
-              });
-            }
-          } else if (onDeliveryFailure) {
-            try {
-              onDeliveryFailure(failureMessage);
-            } catch {
-              log(
-                "error",
-                "cloud_transcript_delivery_failure_callback_failed",
-                {
-                  conversationId: entry.conversationId,
-                  localTurnId: entry.localTurnId,
-                  reason: result.reason,
-                },
-              );
-            }
-          }
-          const waiters = beginWaiters.get(entry.id);
-          if (waiters?.length) {
-            const error = new CloudTranscriptTurnRefusedError(
-              result.reason === "http_413"
-                ? "The cloud transcript request exceeds the supported protocol limits."
-                : "The cloud transcript request was rejected as malformed.",
-              result.reason,
+              },
             );
-            for (const waiter of waiters) {
-              waiter.cleanup();
-              waiter.reject(error);
-            }
-            beginWaiters.delete(entry.id);
           }
-          log("error", "cloud_transcript_delivery_dead_lettered", {
-            conversationId: entry.conversationId,
-            localTurnId: entry.localTurnId,
-            kind: entry.kind,
-            reason: result.reason,
-          });
-          continue;
-        }
-        if (result.kind === "terminal") {
-          if (entry.kind === "begin") {
-            clearHistory(entry.conversationId);
-          }
-          const onDeliveryFailure = finishFailureCallbacks.get(entry.id);
-          finishFailureCallbacks.delete(entry.id);
-          if (entry.kind === "finish" && FINISH_LOST_REASONS.has(result.reason)) {
-            options.store.deadLetterCloudTranscriptOutbox(entry.id, result.reason);
-            onDeliveryFailure?.(
-              "This response could not be synced to your cloud conversation.",
-            );
-          } else {
-            options.store.deleteCloudTranscriptOutbox(entry.id);
-          }
-          dropActive(entry.id);
-          const waiters = beginWaiters.get(entry.id);
-          if (waiters?.length) {
-            const error =
-              result.reason === "turn_finished"
-                ? new CloudTranscriptAlreadyAdmittedError()
-                : result.reason === PI_BRAIN_ELSEWHERE_CODE
-                  ? new CloudTranscriptBrainElsewhereError(
-                      result.message ??
-                        "Stella for this chat runs on another host now.",
-                      result.record ?? null,
-                    )
-                  : new CloudTranscriptTurnRefusedError(
-                    result.reason === "conversation_deleted"
-                      ? "The cloud conversation was deleted before the local turn could start."
-                      : "The cloud local turn no longer owns the conversation.",
-                    result.reason,
-                  );
-            for (const waiter of waiters) {
-              waiter.cleanup();
-              waiter.reject(error);
-            }
-            beginWaiters.delete(entry.id);
-          }
-          log("error", "cloud_transcript_delivery_terminal", {
-            conversationId: entry.conversationId,
-            localTurnId: entry.localTurnId,
-            kind: entry.kind,
-            reason: result.reason,
-          });
-          continue;
-        }
-        if (result.kind === "retry") {
-          nextRetryMs =
-            nextRetryMs === null
-              ? result.delayMs
-              : Math.min(nextRetryMs, result.delayMs);
-          log(
-            result.reason.startsWith("http_") ? "error" : "info",
-            "cloud_transcript_delivery_retry",
-            {
-              conversationId: entry.conversationId,
-              localTurnId: entry.localTurnId,
-              kind: entry.kind,
-              reason: result.reason,
-            },
-          );
-          continue;
-        }
-
-        if (entry.kind === "finish") {
-          finishFailureCallbacks.delete(entry.id);
-          options.store.deleteCloudTranscriptOutbox(entry.id);
-          refreshHistoryAfterFinishAck(entry.conversationId);
-          continue;
-        }
-        const ack = result.begin;
-        if (!ack) {
-          nextRetryMs =
-            nextRetryMs === null
-              ? MAX_RETRY_MS
-              : Math.min(nextRetryMs, MAX_RETRY_MS);
-          continue;
         }
         const waiters = beginWaiters.get(entry.id);
         if (waiters?.length) {
-          const onLeaseLost = waiters.find(
-            (waiter) => waiter.onLeaseLost,
-          )?.onLeaseLost;
-          const active: ActiveBegin = {
-            ack,
-            entry,
-            ...(onLeaseLost ? { onLeaseLost } : {}),
-            failures: null,
-            interruptRenewal: null,
-            cancelRenewal: null,
-          };
-          activeBegins.set(entry.id, active);
-          scheduleRenewal(entry.id, active, heartbeatIntervalMs);
-          beginWaiters.delete(entry.id);
+          const error = new CloudTranscriptTurnRefusedError(
+            result.reason === "http_413"
+              ? "The cloud transcript request exceeds the supported protocol limits."
+              : "The cloud transcript request was rejected as malformed.",
+            result.reason,
+          );
           for (const waiter of waiters) {
             waiter.cleanup();
-            waiter.resolve(ack);
+            waiter.reject(error);
           }
-        } else {
-          persistInterruptedRecovery(entry, ack);
+          beginWaiters.delete(entry.id);
         }
-      }
-    } finally {
-      draining = false;
-    }
-    if (stopped) return;
-    const hasDeliverableRows = options.store
-      .listCloudTranscriptOutbox()
-      .some(
-        (entry) => !activeBegins.has(entry.id) && !isParkedForResume(entry),
-      );
-    if (hasDeliverableRows) {
-      scheduleDrain(nextRetryMs ?? 0);
-    }
-  };
-
-  const drainJournal = async (): Promise<void> => {
-    if (journalDraining || stopped) return;
-    if (typeof options.store.listCloudJournalOutbox !== "function") return;
-    journalDraining = true;
-    let nextRetryMs: number | null = null;
-    const blockedConversations = new Set<string>();
-    try {
-      const deadConversations = new Map<string, string>();
-      for (const entry of options.store.listCloudJournalOutbox()) {
-        if (stopped) break;
-        if (blockedConversations.has(entry.conversationId)) continue;
-        const deadBefore = deadConversations.get(entry.conversationId);
-        if (deadBefore !== undefined) {
-          options.store.deadLetterCloudJournalOutbox(
-            entry.id,
-            `after_dead_letter:${deadBefore}`.slice(0, 200),
-          );
-          log("error", "cloud_journal_delivery_dead_lettered", {
-            conversationId: entry.conversationId,
-            appendId: entry.appendId,
-            reason: "after_dead_letter",
-          });
-          continue;
-        }
-        options.store.markCloudJournalOutboxAttempt(entry.id);
-        const result = await attemptJournal({
-          ...entry,
-          attempts: entry.attempts + 1,
+        log("error", "cloud_transcript_delivery_dead_lettered", {
+          conversationId: entry.conversationId,
+          localTurnId: entry.localTurnId,
+          kind: entry.kind,
+          reason: result.reason,
         });
-        if (result.kind === "ack") {
-          options.store.deleteCloudJournalOutbox(entry.id);
-          continue;
+        continue;
+      }
+      if (result.kind === "terminal") {
+        if (entry.kind === "begin") {
+          clearHistory(entry.conversationId);
         }
-        if (result.kind === "dead_letter") {
-          options.store.deadLetterCloudJournalOutbox(entry.id, result.reason);
-          log("error", "cloud_journal_delivery_dead_lettered", {
-            conversationId: entry.conversationId,
-            appendId: entry.appendId,
-            reason: result.reason,
-          });
-          if (!isJournalNote(entry.payloadJson)) {
-            deadConversations.set(entry.conversationId, entry.appendId);
+        const onDeliveryFailure = finishFailureCallbacks.get(entry.id);
+        finishFailureCallbacks.delete(entry.id);
+        if (entry.kind === "finish" && FINISH_LOST_REASONS.has(result.reason)) {
+          options.store.deadLetterCloudTranscriptOutbox(entry.id, result.reason);
+          onDeliveryFailure?.(
+            "This response could not be synced to your cloud conversation.",
+          );
+        } else {
+          options.store.deleteCloudTranscriptOutbox(entry.id);
+        }
+        dropActive(entry.id);
+        const waiters = beginWaiters.get(entry.id);
+        if (waiters?.length) {
+          const error =
+            result.reason === "turn_finished"
+              ? new CloudTranscriptAlreadyAdmittedError()
+              : result.reason === PI_BRAIN_ELSEWHERE_CODE
+                ? new CloudTranscriptBrainElsewhereError(
+                    result.message ??
+                      "Stella for this chat runs on another host now.",
+                    result.record ?? null,
+                  )
+                : new CloudTranscriptTurnRefusedError(
+                  result.reason === "conversation_deleted"
+                    ? "The cloud conversation was deleted before the local turn could start."
+                    : result.reason === "conversation_not_found"
+                      ? "The cloud conversation isn't in the account signed in on this computer."
+                      : "The cloud local turn no longer owns the conversation.",
+                  result.reason,
+                );
+          for (const waiter of waiters) {
+            waiter.cleanup();
+            waiter.reject(error);
           }
-          continue;
+          beginWaiters.delete(entry.id);
         }
-        blockedConversations.add(entry.conversationId);
+        log("error", "cloud_transcript_delivery_terminal", {
+          conversationId: entry.conversationId,
+          localTurnId: entry.localTurnId,
+          kind: entry.kind,
+          reason: result.reason,
+        });
+        continue;
+      }
+      if (result.kind === "retry") {
         nextRetryMs =
           nextRetryMs === null
             ? result.delayMs
             : Math.min(nextRetryMs, result.delayMs);
         log(
           result.reason.startsWith("http_") ? "error" : "info",
-          "cloud_journal_delivery_retry",
+          "cloud_transcript_delivery_retry",
           {
             conversationId: entry.conversationId,
-            appendId: entry.appendId,
+            localTurnId: entry.localTurnId,
+            kind: entry.kind,
             reason: result.reason,
           },
         );
+        continue;
       }
-    } finally {
-      journalDraining = false;
+
+      if (entry.kind === "finish") {
+        finishFailureCallbacks.delete(entry.id);
+        options.store.deleteCloudTranscriptOutbox(entry.id);
+        refreshHistoryAfterFinishAck(entry.conversationId);
+        continue;
+      }
+      const ack = result.begin;
+      if (!ack) {
+        nextRetryMs =
+          nextRetryMs === null
+            ? MAX_RETRY_MS
+            : Math.min(nextRetryMs, MAX_RETRY_MS);
+        continue;
+      }
+      const waiters = beginWaiters.get(entry.id);
+      if (waiters?.length) {
+        const onLeaseLost = waiters.find(
+          (waiter) => waiter.onLeaseLost,
+        )?.onLeaseLost;
+        const active: ActiveBegin = {
+          ack,
+          entry,
+          ...(onLeaseLost ? { onLeaseLost } : {}),
+          failures: null,
+          interruptRenewal: null,
+          cancelRenewal: null,
+        };
+        activeBegins.set(entry.id, active);
+        scheduleRenewal(entry.id, active, heartbeatIntervalMs);
+        beginWaiters.delete(entry.id);
+        for (const waiter of waiters) {
+          waiter.cleanup();
+          waiter.resolve(ack);
+        }
+      } else {
+        persistInterruptedRecovery(entry, ack);
+      }
     }
-    if (stopped) return;
-    if (options.store.countCloudJournalOutbox() > 0) {
-      scheduleJournalDrain(nextRetryMs ?? 0);
-    }
+    return !stopped && sendableTurnRows(generation).length > 0 ? (nextRetryMs ?? 0) : null;
   };
+
+  const journalPass = async ({ generation }: SendingAccount): Promise<number | null> => {
+    let nextRetryMs: number | null = null;
+    const blockedConversations = new Set<string>();
+    const deadConversations = new Map<string, string>();
+    for (const entry of options.store.listCloudJournalOutbox()) {
+      if (stopped) break;
+      if (blockedConversations.has(entry.conversationId)) continue;
+      if (otherAccountsRow(entry, generation)) continue;
+      const deadBefore = deadConversations.get(entry.conversationId);
+      if (deadBefore !== undefined) {
+        options.store.deadLetterCloudJournalOutbox(
+          entry.id,
+          `after_dead_letter:${deadBefore}`.slice(0, 200),
+        );
+        log("error", "cloud_journal_delivery_dead_lettered", {
+          conversationId: entry.conversationId,
+          appendId: entry.appendId,
+          reason: "after_dead_letter",
+        });
+        continue;
+      }
+      options.store.markCloudJournalOutboxAttempt(entry.id);
+      const answer = await attemptJournal({
+        ...entry,
+        attempts: entry.attempts + 1,
+      });
+      const result: JournalAttemptResult =
+        answer.kind === "dead_letter" &&
+        answer.reason === "conversation_not_found" &&
+        !notFoundIsFinal({ row: entry.ownerGeneration, current: generation })
+          ? { kind: "retry", delayMs: MAX_RETRY_MS, reason: "conversation_not_found_unconfirmed" }
+          : answer;
+      if (result.kind === "ack") {
+        options.store.deleteCloudJournalOutbox(entry.id);
+        continue;
+      }
+      if (result.kind === "dead_letter") {
+        options.store.deadLetterCloudJournalOutbox(entry.id, result.reason);
+        log("error", "cloud_journal_delivery_dead_lettered", {
+          conversationId: entry.conversationId,
+          appendId: entry.appendId,
+          reason: result.reason,
+        });
+        if (!isJournalNote(entry.payloadJson)) {
+          deadConversations.set(entry.conversationId, entry.appendId);
+        }
+        continue;
+      }
+      blockedConversations.add(entry.conversationId);
+      nextRetryMs =
+        nextRetryMs === null
+          ? result.delayMs
+          : Math.min(nextRetryMs, result.delayMs);
+      log(
+        result.reason.startsWith("http_") ? "error" : "info",
+        "cloud_journal_delivery_retry",
+        {
+          conversationId: entry.conversationId,
+          appendId: entry.appendId,
+          reason: result.reason,
+        },
+      );
+    }
+    return !stopped && options.store.listCloudJournalOutbox().some((entry) => !otherAccountsRow(entry, generation))
+      ? (nextRetryMs ?? 0)
+      : null;
+  };
+
+  const logDrainFailure = (error: unknown) =>
+    log("error", "cloud_transcript_drain_failed", { error: error instanceof Error ? error.message : String(error) });
+  const turns = createOutboxDrain<SendingAccount>({
+    account: sendingAccount,
+    signedOutWaitMs: NO_AUTH_RETRY_MS,
+    pending: () => sendableTurnRows(null).length > 0,
+    pass: turnPass,
+    onError: logDrainFailure,
+  });
+  const journal = createOutboxDrain<SendingAccount>({
+    account: sendingAccount,
+    signedOutWaitMs: NO_AUTH_RETRY_MS,
+    pending: () => options.store.countCloudJournalOutbox() > 0,
+    pass: journalPass,
+    onError: logDrainFailure,
+  });
 
   const resume = (): void => {
     if (stopped) return;
-    scheduleDrain(0);
-    scheduleJournalDrain(0);
+    turns.schedule(0);
+    journal.schedule(0);
     renewActiveNow();
   };
 
@@ -1679,7 +1633,7 @@ export const createCloudTranscriptWriter = (
         appendId,
         payloadJson: JSON.stringify(payload),
       });
-      scheduleJournalDrain(0);
+      journal.schedule(0);
       return { queued: true, replayed };
     },
     finishOutcome: (conversationId, localTurnId) => {
@@ -1699,14 +1653,8 @@ export const createCloudTranscriptWriter = (
     stop: () => {
       if (stopped) return;
       stopped = true;
-      if (cancelRetryDelay) {
-        cancelRetryDelay();
-        cancelRetryDelay = null;
-      }
-      if (cancelJournalRetryDelay) {
-        cancelJournalRetryDelay();
-        cancelJournalRetryDelay = null;
-      }
+      turns.stop();
+      journal.stop();
       const error = new Error("Cloud transcript writer stopped.");
       for (const waiters of beginWaiters.values()) {
         for (const waiter of waiters) {

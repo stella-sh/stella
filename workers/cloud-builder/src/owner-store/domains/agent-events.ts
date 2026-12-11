@@ -15,6 +15,7 @@ import type {
   OwnerDomain,
   SqlValue,
 } from "../registry.js";
+import { addWriteScope, withWriteScope } from "../store.js";
 
 type Row = Record<string, SqlValue>;
 
@@ -161,27 +162,34 @@ export const appendAgentEvent = (
     input.status === undefined || input.status === null
       ? null
       : (agentStatusOf(input.status) ?? input.status);
-  db.run(
-    `INSERT INTO agent_events
-       (event_key, kind, thread_id, conversation_id, turn_id, attempt_generation, brain_epoch,
-        status, outcome, source, thread_patch, turn_patch, detail, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (event_key) DO NOTHING`,
-    input.key,
-    input.kind,
-    input.threadId ?? null,
-    input.conversationId ?? null,
-    input.turnId ?? null,
-    input.attemptGeneration ?? null,
-    input.brainEpoch ?? null,
-    status,
-    input.outcome ?? null,
-    input.source,
-    encode(input.threadPatch),
-    encode(input.turnPatch),
-    encode(input.detail),
-    input.createdAt,
-  );
+  const eventScopes = [
+    "recent",
+    ...(input.threadId ? [`thread:${input.threadId}`] : []),
+    ...(input.kind === "views_told" ? ["views_told"] : []),
+  ];
+  withWriteScope(db, [{ table: "agent_events", keys: eventScopes }], () => {
+    db.run(
+      `INSERT INTO agent_events
+         (event_key, kind, thread_id, conversation_id, turn_id, attempt_generation, brain_epoch,
+          status, outcome, source, thread_patch, turn_patch, detail, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (event_key) DO NOTHING`,
+      input.key,
+      input.kind,
+      input.threadId ?? null,
+      input.conversationId ?? null,
+      input.turnId ?? null,
+      input.attemptGeneration ?? null,
+      input.brainEpoch ?? null,
+      status,
+      input.outcome ?? null,
+      input.source,
+      encode(input.threadPatch),
+      encode(input.turnPatch),
+      encode(input.detail),
+      input.createdAt,
+    );
+  });
   return true;
 };
 
@@ -268,6 +276,15 @@ export const recordAgentChange = <T>(
     ? db.transaction(() => applyAgentChange(db, change, write))
     : applyAgentChange(db, change, write);
 
+const threadScopeKeys = (row: Row): string[] => {
+  const keys: string[] = [];
+  if (typeof row.thread_id === "string") keys.push(`thread:${row.thread_id}`);
+  if (typeof row.conversation_id === "string") keys.push(`conv:${row.conversation_id}`);
+  if (typeof row.origin_conversation_id === "string") keys.push(`conv:${row.origin_conversation_id}`);
+  if (typeof row.origin_device_id === "string") keys.push(`device:${row.origin_device_id}`);
+  return keys;
+};
+
 const applyAgentChange = <T>(
   db: OwnerDb,
   change: AgentChange,
@@ -275,8 +292,19 @@ const applyAgentChange = <T>(
 ): T => {
   const threadBefore = readRow(db, "agent_threads", change.threadId);
   const turnBefore = readRow(db, "agent_turns", change.turnId);
-  const value = write();
+  const value = threadBefore
+    ? withWriteScope(db, [{ table: "agent_threads", keys: threadScopeKeys(threadBefore) }], write)
+    : write();
   const thread = readRow(db, "agent_threads", change.threadId);
+  if (threadBefore && thread) {
+    if (
+      thread.conversation_id !== threadBefore.conversation_id ||
+      thread.origin_conversation_id !== threadBefore.origin_conversation_id ||
+      thread.origin_device_id !== threadBefore.origin_device_id
+    ) {
+      addWriteScope(db, "agent_threads", threadScopeKeys(thread));
+    }
+  }
   const turn = readRow(db, "agent_turns", change.turnId);
   const applied: AgentChangeApplied = {
     threadBefore,
@@ -441,10 +469,14 @@ export const agentEventsDomain = {
   views: {
     "agentEvents.forThread": {
       parse: forThreadParser,
+      tables: ["agent_events"],
+      scopes: (args) => [{ table: "agent_events", key: `thread:${args.threadId}` }],
       read: (ctx, args) => threadEvents(ctx.db, args),
     },
     "agentEvents.recent": {
       parse: recentParser,
+      tables: ["agent_events"],
+      scopes: () => [{ table: "agent_events", key: "recent" }],
       read: (ctx, args) => recentEvents(ctx.db, args),
     },
   },

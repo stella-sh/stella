@@ -1,5 +1,6 @@
 import type { LocalCronSchedule } from "./scheduling.js";
 import type { ScheduleTiming } from "./schedule-notice.js";
+import { isEventIdle, type ScheduleEventSource } from "./schedule-triggers.js";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -81,17 +82,15 @@ const isSameCalendarDay = (a: Date, b: Date): boolean =>
   a.getDate() === b.getDate();
 
 export const formatNextRun = (nextRunAtMs: number, nowMs: number): string => {
-  if (!Number.isFinite(nextRunAtMs)) return "";
+  if (!Number.isFinite(nextRunAtMs) || isEventIdle(nextRunAtMs)) return "";
   const delta = nextRunAtMs - nowMs;
   if (delta <= -MINUTE_MS) return "due";
   if (delta < MINUTE_MS) return "now";
-  if (delta < HOUR_MS) {
-    const mins = Math.round(delta / MINUTE_MS);
-    return `in ${mins}m`;
-  }
-  if (delta < 6 * HOUR_MS) {
-    const hours = Math.floor(delta / HOUR_MS);
-    const mins = Math.round((delta - hours * HOUR_MS) / MINUTE_MS);
+  const totalMins = Math.round(delta / MINUTE_MS);
+  if (totalMins < 60) return `in ${totalMins}m`;
+  if (totalMins < 6 * 60) {
+    const hours = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
     return mins > 0 ? `in ${hours}h ${mins}m` : `in ${hours}h`;
   }
 
@@ -273,6 +272,7 @@ export const summarizeSchedule = (
   }
   if (schedule.kind === "every") return formatIntervalEvery(schedule.everyMs);
   if (schedule.kind === "at") {
+    if (isEventIdle(schedule.atMs)) return "";
     const date = new Date(schedule.atMs);
     return `Once at ${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}, ${formatClock(date.getHours(), date.getMinutes())}`;
   }
@@ -331,4 +331,65 @@ export const describeScheduleTiming = (
   if (schedule.kind === "at") return timingOfOnce(schedule.atMs, options.nowMs);
   if (schedule.kind === "every") return timingOfInterval(schedule.everyMs);
   return timingOfCron(schedule.expr, schedule.tz || options.zone, options.nextRunAtMs);
+};
+
+/** A schedule's or an event watch's timing: an event watch reads as its trigger, never as its placeholder clock. */
+export const describeTriggerTiming = (
+  trigger: { schedule?: LocalCronSchedule | null; on?: ScheduleEventSource },
+  options: { nextRunAtMs?: number; zone?: string; nowMs: number },
+): ScheduleTiming | null => {
+  if (trigger.on) return { kind: "event", on: trigger.on };
+  return trigger.schedule ? describeScheduleTiming(trigger.schedule, options) : null;
+};
+
+const RUN_ERROR_SUMMARY_CHARS = 160;
+const RUN_STATUS_LINE = /^(?:exit -?\d+|script timed out after \d+ms)$/;
+// `TypeError: …`, an errno (`ENOENT: …`), or an error/fatal/panic prefix; case-sensitive so ordinary words
+// (`Executing check`) never read as an error code.
+const RUN_ERROR_LINE = /^(?:[A-Z]\w*(?:Error|Exception)\b|E[A-Z0-9]{2,}:|(?:error|Error|ERROR|fatal|Fatal|FATAL|panic|PANIC)\b)/;
+const RUN_NOISE_LINE = [
+  /^\d+\s*\|/, // a code frame line: `10 |   const pid = …`
+  /^[\s^~]+$/, // the caret under a code frame
+  /^at\s/, // a stack frame
+  /^Bun v\d/, // Bun's version footer
+  /^Traceback \(most recent call last\)/,
+  /^(?:\.\.\.|…)/, // where a long output was cut
+];
+
+/** A run error's lines that aren't code: not indented, not a code frame, stack frame, footer or cut mark. */
+const plainRunErrorLines = (raw: string): string[] =>
+  raw
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "" && !/^\s/.test(line))
+    .map((line) => line.trim())
+    .filter((line) => !RUN_NOISE_LINE.some((noise) => noise.test(line)));
+
+/**
+ * The line of a run's raw error that names the error (`TypeError: …`, `ENOENT: …`, `error: …`), if one does: the
+ * last one, since a script's fatal error comes after anything it logged and after any error it was handling.
+ */
+export const runErrorCauseLine = (raw: string): string | undefined => {
+  const lines = plainRunErrorLines(raw);
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]!;
+    if (!RUN_STATUS_LINE.test(line) && RUN_ERROR_LINE.test(line)) return line;
+  }
+  return undefined;
+};
+
+/**
+ * One short line for a failed run's raw error (a script's exit status, stderr, a stack trace or a
+ * code frame): the line that names the error, else the first line that isn't code, else the exit
+ * status. The raw error stays for whoever opens its details.
+ */
+export const summarizeRunError = (raw: string): string => {
+  const plain = plainRunErrorLines(raw);
+  const line =
+    runErrorCauseLine(raw) ??
+    plain.find((candidate) => !RUN_STATUS_LINE.test(candidate)) ??
+    plain.find((candidate) => RUN_STATUS_LINE.test(candidate)) ??
+    raw.trim().split(/\r?\n/)[0]?.trim() ??
+    "";
+  const flat = line.replace(/\s+/g, " ");
+  return flat.length > RUN_ERROR_SUMMARY_CHARS ? `${flat.slice(0, RUN_ERROR_SUMMARY_CHARS - 1).trimEnd()}…` : flat;
 };

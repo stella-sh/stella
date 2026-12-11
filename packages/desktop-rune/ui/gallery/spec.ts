@@ -1,6 +1,6 @@
-export type GalleryPage = "type" | "buttons" | "controls" | "overlays" | "dialog" | "icons" | "markdown" | "empty";
+export const GALLERY_PAGES = ["all", "buttons", "icon-buttons", "segmented", "fields", "toggles", "notice", "overlays", "popover", "dialog", "confirm", "empty", "misc", "type", "icons", "markdown"] as const;
 
-export const GALLERY_PAGES: GalleryPage[] = ["type", "buttons", "controls", "overlays", "dialog", "icons", "markdown", "empty"];
+export type GalleryPage = (typeof GALLERY_PAGES)[number];
 
 export const GALLERY_THEMES = {
   light: { themeId: "custom", base: "default", mode: "light" },
@@ -43,4 +43,21 @@ export const TYPE_FAMILIES = [
 ] as const;
 export const TYPE_SAMPLE = "Stella plans your Lisbon weekend 0123";
 
-export const GALLERY_MOTIFS = ["unavailable", "preview", "blank", "changes", "apps", "trash", "updates", "mail"] as const;
+export const GALLERY_MOTIFS = [
+  "files",
+  "apps",
+  "views",
+  "search",
+  "inbox",
+  "working",
+  "schedule",
+  "notifications",
+  "updates",
+  "mail",
+  "browser",
+  "trash",
+  "unavailable",
+  "preview",
+  "blank",
+  "changes",
+] as const;

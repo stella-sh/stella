@@ -12,9 +12,10 @@ import { isDangerousCommand } from "../command-safety.js";
 import { keychainSettingsChangeMessage } from "../keychain-guard.js";
 import { sanitizeToolVisibleText } from "../safety.js";
 import { resolveManagedShellCommand } from "./launch.js";
+import { DEFAULT_COMMAND_OUTPUT_TOKENS } from "../command-output-budget.js";
 import { getStellaAppDir } from "../../shared/runtime-paths.js";
 import {
-  appHydrationInProgress,
+  APP_HYDRATION_ENV,
   waitForAppHydration,
 } from "@stella/node-shared/integrations/app-hydration.js";
 import {
@@ -51,7 +52,7 @@ const MAX_EXEC_YIELD_MS = 600_000;
 export const BACKGROUND_EXEC_SETTLE_MS = 250;
 export const DEFAULT_EMPTY_POLL_YIELD_MS = 30_000;
 const MAX_EMPTY_POLL_YIELD_MS = 10 * 60_000;
-export const DEFAULT_EXEC_OUTPUT_TOKENS = 10_000;
+export const DEFAULT_EXEC_OUTPUT_TOKENS = DEFAULT_COMMAND_OUTPUT_TOKENS;
 export const EXEC_UPDATE_MAX_BYTES = 8 * 1024;
 const MAX_EXEC_UPDATE_CHUNKS = 10_000;
 
@@ -111,6 +112,7 @@ const buildExecToolPayload = (
   drained: DrainedOutput,
   callStartedAt: number,
   interactionReceipt?: ShellInteractionReceipt,
+  alreadySanitized = false,
 ): ExecToolPayload => {
   const wallTimeSeconds = Math.round(performance.now() - callStartedAt) / 1000;
   const chunkSequence = record.chunkSequence + 1;
@@ -129,7 +131,7 @@ const buildExecToolPayload = (
     ...receipt,
     running: record.running,
     exit_code: record.running ? null : record.exitCode,
-    output: sanitizeToolVisibleText(drained.text),
+    output: alreadySanitized ? drained.text : sanitizeToolVisibleText(drained.text),
     wall_time_seconds: wallTimeSeconds,
     original_token_count: Math.ceil(
       drained.originalLength / APPROX_BYTES_PER_TOKEN,
@@ -211,12 +213,24 @@ const formatExecToolResult = (
 };
 
 const boundedUpdateOutput = (delta: ShellOutputDelta): DrainedOutput => {
+  const byteLength = delta.cursorEnd - delta.cursorStart;
+  if (byteLength <= EXEC_UPDATE_MAX_BYTES) {
+    return {
+      text: delta.text,
+      originalLength: byteLength,
+      rawOmittedBytes: 0,
+      presentationOmittedBytes: 0,
+      cursorStart: delta.cursorStart,
+      cursorEnd: delta.cursorEnd,
+      receiptKind: "stream_delta",
+    };
+  }
   const buffer = new HeadTailOutputBuffer(EXEC_UPDATE_MAX_BYTES);
   buffer.pushText(delta.text);
   const bounded = buffer.snapshot();
   return {
     text: bounded.text,
-    originalLength: delta.cursorEnd - delta.cursorStart,
+    originalLength: byteLength,
     rawOmittedBytes: 0,
     presentationOmittedBytes: bounded.omittedBytes,
     cursorStart: delta.cursorStart,
@@ -294,9 +308,21 @@ export const handleExecCommand = async (
   }
   // A first install opens before the launcher has set up git and the app's
   // packages; a command that needs them waits for it rather than failing.
-  if (appHydrationInProgress() && needsInstalledApp(prepared.command, prepared.cwd)) {
+  if (process.env[APP_HYDRATION_ENV] && needsInstalledApp(prepared.command, prepared.cwd)) {
     try {
-      await waitForAppHydration({ signal });
+      await waitForAppHydration({
+        signal,
+        onConnectionWait: (waiting) => {
+          try {
+            onUpdate?.({
+              result: waiting ? "Waiting for your connection…" : "Finishing Stella’s setup…",
+              modelOutputTokens,
+            });
+          } catch {
+            // A status update must not interrupt a waiting command.
+          }
+        },
+      });
     } catch (error) {
       return { error: toolErrorMessage(error) };
     }
@@ -305,11 +331,19 @@ export const handleExecCommand = async (
   const emitOneUpdate = (
     record: ManagedShellRecord,
     drained: DrainedOutput,
+    alreadySanitized = false,
   ) => {
     if (!onUpdate) return;
     if (emittedUpdateChunks >= MAX_EXEC_UPDATE_CHUNKS) return;
     emittedUpdateChunks += 1;
-    const payload = buildExecToolPayload(state, record, drained, callStartedAt);
+    const payload = buildExecToolPayload(
+      state,
+      record,
+      drained,
+      callStartedAt,
+      undefined,
+      alreadySanitized,
+    );
     try {
       onUpdate({
         result: formatExecToolResult(state, payload, drained),
@@ -320,20 +354,30 @@ export const handleExecCommand = async (
     }
   };
   const emitUpdate = (record: ManagedShellRecord, delta?: ShellOutputDelta) => {
-    if (!onUpdate) return;
+    if (!onUpdate || emittedUpdateChunks >= MAX_EXEC_UPDATE_CHUNKS) return;
     if (!delta) {
-      if (!record.running) emitOneUpdate(record, terminalUpdateOutput(record));
+      if (!record.running) emitOneUpdate(record, terminalUpdateOutput(record), true);
       return;
     }
+    const alreadySanitized = delta.sanitized === true;
+    const deltaBytes = delta.cursorEnd - delta.cursorStart;
+    if (deltaBytes <= EXEC_UPDATE_MAX_BYTES) {
+      emitOneUpdate(record, boundedUpdateOutput(delta), alreadySanitized);
+      return;
+    }
+    const isAscii = deltaBytes === delta.text.length;
     let cursorStart = delta.cursorStart;
     for (const text of splitUtf8TextByBytes(
       delta.text,
       EXEC_UPDATE_MAX_BYTES,
     )) {
-      const cursorEnd = cursorStart + Buffer.byteLength(text, "utf8");
+      if (emittedUpdateChunks >= MAX_EXEC_UPDATE_CHUNKS) break;
+      const cursorEnd =
+        cursorStart + (isAscii ? text.length : Buffer.byteLength(text, "utf8"));
       emitOneUpdate(
         record,
         boundedUpdateOutput({ text, cursorStart, cursorEnd }),
+        alreadySanitized,
       );
       cursorStart = cursorEnd;
     }

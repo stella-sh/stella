@@ -4,7 +4,6 @@ import { connect, type Socket } from "node:net";
 
 import { forkTimeoutFiber } from "./timers.js";
 import { parseCliBridgeEndpoint } from "@stella/node-shared/connectors/cli-bridge-endpoint.js";
-import type { ConnectorTokenPayload } from "./oauth.js";
 import type {
   MediaHttpResult,
   MediaOperation,
@@ -14,14 +13,10 @@ import type {
   XApiOperation,
 } from "../cli/x-api-request.js";
 
-export type ConnectorTokenStoreRequest =
-  | { operation: "load"; tokenKey: string }
-  | { operation: "save"; tokenKey: string; payload: ConnectorTokenPayload }
-  | { operation: "delete"; tokenKeys: string[] };
-
-export type ConnectorTokenStoreResult =
-  | { ok: true; payload?: ConnectorTokenPayload | null }
-  | { ok: false; reason: string };
+export type {
+  ConnectorTokenStoreRequest,
+  ConnectorTokenStoreResult,
+} from "@stella/node-shared/connectors/token-store-service.js";
 
 export type ConnectorCredentialResult =
   | { ok: true }

@@ -1,5 +1,4 @@
 import { SettingsCard, SettingsRow } from "../../settings/parts";
-import { T } from "../../kit/compat";
 import { useSettings } from "../../settings/settings.styles";
 import { CloudProjectsCard } from "./CloudProjectsCard";
 import { CloudBrowserDataCard } from "./CloudBrowserDataCard";
@@ -12,11 +11,11 @@ function Unavailable({ label }: { label: string }) {
   const s = useSettings();
   return (
   <SettingsCard role="alert">
-    <T role="heading" {...s.settingsCardTitle}>{label}</T>
+    <text role="heading" {...s.settingsCardTitle}>{label}</text>
     <SettingsRow>
-      <T {...s.settingsRowSublabel}>
+      <text {...s.settingsRowSublabel}>
         This cloud control is unavailable right now.
-      </T>
+      </text>
     </SettingsRow>
   </SettingsCard>
   );

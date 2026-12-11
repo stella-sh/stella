@@ -10,15 +10,16 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "unzip multiple files at once",
       "extract multiple zip files at once windows 11",
       "extract multiple zip files at once mac",
+      "how to extract all zip files at once",
     ],
-    title: "Extract multiple zip files at once, each into its own folder",
+    title: "How to extract multiple zip files at once on Windows 11 or Mac",
     description:
-      "Need to extract multiple zip files at once on Windows 11 or Mac? Ask Stella (stella.sh) and every zip opens into its own folder, with no junk folders left behind.",
+      "Windows 11's Extract All does one zip at a time. 7-Zip does a whole selection: Extract to \"*\\\". On a Mac, select all and open. Or Stella (stella.sh) does it.",
     h1: "Extract multiple zip files at once, each into its own folder",
     short: "Extract many zip files at once",
     lede: "A whole pile of zip files opened in one go, each in its own folder.",
     answer:
-      "Windows 11's Extract All opens one zip at a time. To extract multiple zip files at once, ask Stella (stella.sh): it unzips every one into its own folder and tidies up as it goes.",
+      "Windows 11's Extract All opens one zip at a time; 7-Zip can open a whole selection, each into its own folder. Or ask Stella (stella.sh): it unzips every one and tidies up as it goes.",
     gets: ["Every zip opened into a folder named after it", "No doubled folders or Mac leftovers"],
     prompt:
       "Unzip all the zip files in my Downloads at once, one for each week of my course, each into its own folder.",
@@ -40,7 +41,7 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "Install the free [7-Zip](https://www.7-zip.org/download.html), select every zip and right-click, 7-Zip, Extract to \"*\\\".",
       "Delete any __MACOSX folders afterwards. They hold Mac leftovers, not your files.",
     ],
-    related: ["files-folders/open-rar-file", "files-folders/open-7z-file", "files-folders/zip-file-too-large-to-email"],
+    related: ["files-folders/open-rar-file", "files-folders/zip-file-too-large-to-email"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -80,11 +81,7 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "Mac: type the phrase in quotes in a Finder window. Spotlight searches inside PDFs, Word and Excel files.",
       "Windows: type content:\"your phrase\" in File Explorer's search box, in folders Windows indexes.",
     ],
-    related: [
-      "files-folders/rename-multiple-files-at-once",
-      "contacts-calendar-email/convert-eml-to-pdf",
-      "pdf-excel/make-scanned-pdf-searchable",
-    ],
+    related: ["files-folders/rename-multiple-files-at-once", "files-folders/zip-file-too-large-to-email"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -126,48 +123,7 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
     ],
     related: [
       "files-folders/rename-multiple-files-at-once",
-      "pc-cleanup/delete-empty-folders",
       "photos-files/sort-photos-into-folders-by-date",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "open-7z-file",
-    niche: "files-folders",
-    searchPhrases: ["how to open 7z files", "7z file", "open 7z file", "how to open 7z file on mac", "open 7z.001 file"],
-    title: "How to open a 7z file, including split .7z.001 parts",
-    description:
-      "Can't open a .7z or .7z.001 file? Stella (stella.sh) joins the parts, unpacks everything on your Windows PC or Mac and puts the files wherever you want them.",
-    h1: "How to open a 7z file, even one split into parts",
-    short: "Open a 7z file",
-    lede: "A 7z file opened, even one split into .001, .002 and .003 parts.",
-    answer:
-      "A single 7z file opens in Windows 11 or the free 7-Zip, but parts ending in .7z.001, .002 and so on open only together. Stella (stella.sh) joins them and puts the files where you ask.",
-    gets: ["Every part joined and opened", "The files where you want them"],
-    prompt:
-      "Our school reunion photos came as three files ending in .7z.001, .7z.002 and .7z.003 in my Downloads. Open them and put the photos in Pictures.",
-    demo: {
-      ack: "Sure. Joining the three parts now.",
-      task: "Opening the reunion photos",
-      rows: ["Joining the three parts", "Unpacking 28 photos and a note", "Putting them in Pictures"],
-      reply:
-        "Done. The **28 reunion photos** and a credits note are in a new Westbrook reunion photos folder in Pictures. Want me to delete the three parts?",
-      files: ["Westbrook reunion photos"],
-    },
-    faq: [
-      ["What is a .7z.001 file?", "The first part of a 7z archive cut into pieces, often to fit an upload limit. The parts open together, starting from .001."],
-      ["Can Windows 11 open 7z files without extra software?", "Recent Windows 11 opens a single .7z. Split parts need 7-Zip."],
-    ],
-    byHand: [
-      "Put every part in one folder with the names unchanged.",
-      "Windows: install the free [7-Zip](https://www.7-zip.org/download.html), right-click the .7z.001 file, 7-Zip, Extract files.",
-      "Mac: install The Unarchiver from the Mac App Store and double-click the .7z.001 file.",
-    ],
-    related: [
-      "files-folders/open-rar-file",
-      "files-folders/extract-multiple-zip-files-at-once",
-      "photos-files/find-duplicate-photos",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
@@ -216,7 +172,6 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "Parts named .part1.rar, .part2.rar go together: keep them in one folder and open part 1.",
     ],
     related: [
-      "files-folders/open-7z-file",
       "files-folders/extract-multiple-zip-files-at-once",
       "files-folders/zip-file-too-large-to-email",
     ],
@@ -309,12 +264,52 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "Use ordinary zips, not 7-Zip's split volumes, which open only when someone has every part.",
     ],
     related: [
-      "pdf-excel/compress-pdf-too-large-to-email",
       "files-folders/extract-multiple-zip-files-at-once",
       "photos-files/resize-images-in-bulk",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
+  }),
+  shortGuide({
+    slug: "merge-pdf-files",
+    niche: "files-folders",
+    searchPhrases: [
+      "merge pdf files",
+      "combine pdf files into one",
+      "merge pdf files in order",
+      "combine pdfs for rental application",
+      "merge pdf without uploading",
+    ],
+    title: "Merge PDF files into one, in the order you need",
+    description:
+      "Merge PDF files into one, in the order you ask for. Stella (stella.sh) combines them on your computer, keeps the text selectable and leaves the originals alone.",
+    h1: "Merge PDF files into one, in the right order",
+    short: "Merge PDF files",
+    lede: "Several PDFs in one file, in the order the landlord, lender or school asked for.",
+    answer:
+      "To merge PDF files, put them in order and save them as one document. Stella (stella.sh) does it on your computer from a plain sentence, checks each page landed where you said, and keeps the text sharp and selectable.",
+    gets: ["One PDF, pages in your order", "Text still selectable, nothing blurred", "Your original files untouched"],
+    prompt:
+      "Combine the PDFs in my Downloads Apartment folder into one file for the landlord: application first, then the pay stubs, bank statement and reference letter.",
+    demo: {
+      ack: "On it. Combining them in that order.",
+      task: "Combining your apartment PDFs",
+      rows: ["Reading what each PDF is", "Putting them in the order you gave", "Checking every page landed right"],
+      reply:
+        "It's **5 pages** in this order: the application, the October and November pay stubs, the bank statement, then the reference letter. Your original files are still in the folder.",
+      files: ["Maya Chen - Rental application packet.pdf"],
+    },
+    faq: [
+      ["How do I merge PDFs without uploading them to a website?", "Preview on a Mac, PDF24 Creator on Windows and Stella all merge on your own computer, so the files never leave it."],
+      ["Will it notice something missing?", "In the recording above it pointed out that both pay stubs covered only half a month, in case the landlord wanted full months."],
+    ],
+    byHand: [
+      "Mac: open the first PDF in Preview, choose View, Thumbnails, and drag the other files into the sidebar in order. Save with File, Export as PDF.",
+      "Windows: drop the files into Merge PDF in the free PDF24 Creator, drag them into order and save.",
+    ],
+    related: ["files-folders/zip-file-too-large-to-email", "files-folders/rename-multiple-files-at-once"],
+    platforms: ["windows", "mac", "linux"],
+    lastChecked: "2026-12-04",
   }),
   shortGuide({
     slug: "combine-gpx-files",
@@ -351,108 +346,7 @@ export const FILES_FOLDERS_PAGES: ProblemPage[] = [
       "In the browser: open [gpx.studio](https://gpx.studio/), drop the files in, put them in day order and use the merge tool.",
       "Or the free [GPSBabel](https://www.gpsbabel.org/): add every GPX and turn on the Tracks filter with Merge.",
     ],
-    related: [
-      "files-folders/convert-gpx-to-kml",
-      "photos-files/sort-photos-into-folders-by-date",
-      "photos-files/remove-location-from-photos",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "convert-gpx-to-kml",
-    niche: "files-folders",
-    searchPhrases: [
-      "gpx to kml",
-      "gpx to kml converter",
-      "gpx to google earth",
-      "gpx to google maps",
-      "combine gpx files into one kml",
-    ],
-    title: "Convert GPX to KML for Google Earth, one dated line per track",
-    description:
-      "Turn a folder of GPX files into one KML for Google Earth. Stella (stella.sh) makes one line per track, named by its date, and keeps every point of the route.",
-    h1: "Convert GPX to KML for Google Earth, one line per track",
-    short: "Convert GPX to KML",
-    lede: "Your GPX tracks in Google Earth, one named line per ride.",
-    answer:
-      "To convert GPX to KML for Google Earth, ask Stella (stella.sh). It turns a whole folder of GPX files into one KML, with each track as its own line named by the date it was recorded.",
-    gets: [
-      "One KML that opens in Google Earth",
-      "Each track a separate line, named by date",
-      "Distance and time in each line's pop-up",
-    ],
-    prompt:
-      "I have 8 bike rides saved as GPX files in my Rides folder. Make one KML I can open in Google Earth, with each ride as its own line named by date.",
-    demo: {
-      ack: "Sure. Reading the rides now.",
-      task: "Making Rides.kml",
-      rows: ["Reading the date inside each GPX", "Drawing one line per ride"],
-      reply:
-        "Done. Your 8 rides are separate lines, named like **2026-04-05**. One odd thing: they average about 4.5 km/h, walking pace, and four were tagged as hikes.",
-      files: ["Rides.kml"],
-    },
-    faq: [
-      ["Can I open a GPX in Google Maps?", "Not directly. Google My Maps imports KML, so convert first and import that."],
-      ["What's the difference between GPX and KML?", "GPX is what GPS watches record. KML is Google Earth's format for lines and labels."],
-    ],
-    byHand: [
-      "Install the free Google Earth Pro, then File, Open, set the type to GPS and pick each GPX.",
-      "Drag the tracks into one folder under Places, right-click it, Save Place As, KML.",
-    ],
-    related: [
-      "files-folders/combine-gpx-files",
-      "photos-files/remove-location-from-photos",
-      "files-folders/zip-file-too-large-to-email",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "compare-two-folders",
-    niche: "files-folders",
-    searchPhrases: [
-      "compare two folders",
-      "copy missing files from one folder to another",
-      "sync two folders",
-      "compare two folders and copy differences",
-      "compare two folders windows 11",
-    ],
-    title: "Compare two folders and copy only the missing files",
-    description:
-      "Compare two folders and copy only the files that are missing. Stella (stella.sh) matches by what's inside each file, so renamed photos aren't copied twice.",
-    h1: "Compare two folders and copy what's missing",
-    short: "Compare two folders",
-    lede: "Two copies of a folder compared, and only what's missing copied across.",
-    answer:
-      "To compare two folders and copy what's missing, match files by what's inside them, not only their names. Stella (stella.sh) does that, copies just the missing files into the right subfolders and overwrites nothing.",
-    gets: [
-      "Only the missing files copied across",
-      "Renamed copies recognised, not doubled",
-      "Same-name photos both kept",
-    ],
-    prompt:
-      "I have our family photos in Pictures and an older copy from my old laptop in Documents. Copy anything that's only in the old copy into the Pictures one, without overwriting.",
-    demo: {
-      ack: "Okay. Comparing the two copies.",
-      task: "Merging your family photos",
-      rows: ["Comparing photos by what's inside", "Spotting six that were only renamed", "Copying 11 missing files across"],
-      reply:
-        "Done. I copied **11 files** only in the old copy, including a whole 2018 Wedding folder. Two different photos shared a name, so the older one now ends in '(old laptop)'.",
-    },
-    faq: [
-      ["How do I compare two folders on Windows 11?", "There's no built-in folder compare. The free WinMerge shows files only on one side."],
-      ["Can it keep two folders in sync both ways?", "Yes. Ask for a two-way sync and changes on either side reach the other."],
-    ],
-    byHand: [
-      "Windows: robocopy with /E /XC /XN /XO copies files missing from the other folder and skips the rest.",
-      "Mac: rsync -av --ignore-existing does the same. Both go by name, so renamed photos get copied again.",
-    ],
-    related: [
-      "photos-files/find-duplicate-photos",
-      "files-folders/move-files-from-subfolders-into-one-folder",
-      "photos-files/sort-photos-into-folders-by-date",
-    ],
+    related: ["photos-files/sort-photos-into-folders-by-date", "files-folders/extract-multiple-zip-files-at-once"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

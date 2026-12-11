@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/shared/i18n";
 import { mixOklch, useTokens } from "../theme";
-import { Press, T, tx } from "../kit/compat";
+import { Segmented, focusRingFor, type IconData } from "../kit";
 import { forgetCardPlace, noteCardPlace, usePulsingCard } from "./settings-card-targets";
 import { useSettings } from "./settings.styles";
 import { SearchTargetGlow } from "./parts";
@@ -9,9 +9,10 @@ import { SearchTargetGlow } from "./parts";
 export interface AiryWordOption<T extends string> {
   value: T;
   label: string;
+  icon?: IconData;
 }
 
-/** desktop-ui's `AiryWordPicker`: words in a row, the chosen one strong with a dot under it. */
+/** A few words picked in place (Reduce motion System / On / Off, the Theme menu's words): the kit Segmented, small. `theme` stretches it across the Theme menu. */
 export function AiryWordPicker<V extends string>({
   value,
   options,
@@ -27,26 +28,14 @@ export function AiryWordPicker<V extends string>({
   ariaLabel: string;
   theme?: boolean;
 }) {
-  const s = useSettings();
-  return (
-    <row {...s.airyWordPicker} {...(theme ? s.themePickerWordPicker : null)} {...(disabled ? s.airyWordPickerDisabled : null)} role="radiogroup" label={ariaLabel}>
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          <AiryDotItem
-            key={option.value}
-            label={option.label}
-            active={active}
-            disabled={disabled}
-            role="radio"
-            theme={theme}
-            onPress={() => {
-              if (!disabled && option.value !== value) onChange(option.value);
-            }}
-          />
-        );
-      })}
+  const id = `word-picker-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const picker = <Segmented id={id} size="sm" label={ariaLabel} value={value} items={options} disabled={disabled} w={theme ? "full" : undefined} onValueChange={(next) => onChange(next)} />;
+  return theme ? (
+    <row w="full" px={8} pt={2} pb={4}>
+      {picker}
     </row>
+  ) : (
+    picker
   );
 }
 
@@ -75,10 +64,12 @@ export function AiryDotItem({
   const s = useSettings();
   const look = bar ? s.settingsBarItem : theme ? { ...s.airyWordPickerOption, ...s.themePickerWordPickerOption } : s.airyWordPickerOption;
   const activeLook = bar ? s.settingsBarItemActive : s.airyWordPickerOptionActive;
+  const focusRing = focusRingFor(useTokens());
   return (
-    <Press
+    <col
       id={id}
-      vertical
+      focusable={!disabled}
+      focusRing={focusRing}
       role={role}
       checked={role === "radio" ? active : undefined}
       selected={role === "tab" ? active : undefined}
@@ -89,12 +80,12 @@ export function AiryDotItem({
       pb={0}
       align="center"
       gap={0}
-      onPress={onPress}
+      onPress={disabled ? undefined : onPress}
       {...tabProps}
     >
-      <T {...tx(look, active ? activeLook : null)}>{label}</T>
+      <text {...look} {...(active ? activeLook : null)} pt={0} pb={0} px={0} hoverColor={undefined} motion={undefined}>{label}</text>
       <box {...s.airyWordPickerDot} absolute={undefined} mt={(look.pb ?? 10) - 5} opacity={active ? 1 : 0} scale={active ? 1 : 0} motion={{ dur: 0.14 }} />
-    </Press>
+    </col>
   );
 }
 
@@ -129,9 +120,9 @@ export function SettingsTabHeader({ titleKey, cardKey }: { titleKey: string; car
       }}
     >
       {cardKey && pulse?.key === cardKey ? <SearchTargetGlow lit={lit} fill={mixOklch(tokens.c.interactive, 12, "transparent")} ring={mixOklch(tokens.c.interactive, 7, "transparent")} spread={8} /> : null}
-      <T role="heading" w="full" {...s.settingsPageTitle} mb={0}>
+      <text role="heading" w="full" {...s.settingsPageTitle} mb={0}>
         {t(titleKey)}
-      </T>
+      </text>
     </col>
   );
 }

@@ -426,10 +426,19 @@ const GATED_LAUNCH_SCRIPT = [
   `exec "$@"`,
 ].join("\n");
 
+const EXEC_CACHE_TTL_MS = 5_000;
+const executableFileCache = new Map<string, number>();
+
 const isExecutableFile = (file: string) => {
+  const now = performance.now();
+  const cachedUntil = executableFileCache.get(file);
+  if (cachedUntil !== undefined && now < cachedUntil) return true;
   try {
     accessSync(file, fsConstants.X_OK);
-    return statSync(file).isFile();
+    if (!statSync(file).isFile()) return false;
+    if (executableFileCache.size >= 64) executableFileCache.clear();
+    executableFileCache.set(file, now + EXEC_CACHE_TTL_MS);
+    return true;
   } catch {
     return false;
   }

@@ -122,13 +122,12 @@ export const handleMultiToolUseParallel = async (
   }
 
   if (preflightResults.length > 0) {
-    const invalidIndexes = new Set(
-      preflightResults.map((entry) => entry.index),
-    );
+    const errorByIndex = new Map<number, ParallelEntryResult>();
+    for (const entry of preflightResults) {
+      errorByIndex.set(entry.index, entry);
+    }
     const results: ParallelEntryResult[] = normalizedEntries.map((entry) => {
-      const error = preflightResults.find(
-        (result) => result.index === entry.index,
-      );
+      const error = errorByIndex.get(entry.index);
       if (error) return error;
       return {
         index: entry.index,
@@ -151,7 +150,7 @@ export const handleMultiToolUseParallel = async (
       details: {
         results,
         rejectedBeforeExecution: true,
-        invalidIndexes: Array.from(invalidIndexes),
+        invalidIndexes: Array.from(errorByIndex.keys()),
       },
     };
   }

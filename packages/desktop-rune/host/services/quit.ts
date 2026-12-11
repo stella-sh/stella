@@ -2,8 +2,8 @@
 // and will-quit cleanups), and quitting asks the runtime worker to quit with the app instead of
 // idling 10 s for a client that isn't coming back; a relaunch keeps it for the next process.
 
-import { app } from "../electron/app";
-import { stopAllChromium } from "../electron/chromium";
+import { app } from "../platform/app";
+import { stopAllChromium } from "../platform/chromium";
 import { mainContext } from "./main-context";
 
 const SIGNAL_QUIT_DEADLINE_MS = 8_000;
@@ -14,11 +14,8 @@ type Runner = { stop(options: { shutdownRuntime?: boolean; quit?: boolean; exitT
 export function installQuitHandling() {
   const state = mainContext()?.state as { processRuntime?: { registerCleanup(phase: string, key: string, run: () => Promise<void>): void }; stellaHostRunner?: Runner | null } | undefined;
   state?.processRuntime?.registerCleanup("before-quit", "rune-runtime-quit", async () => {
-    const { isRelaunching, relaunchKeepsRuntime } = require("../../../desktop/electron/launcher-client.ts") as {
-      isRelaunching(): boolean;
-      relaunchKeepsRuntime(): boolean;
-    };
-    if (isRelaunching() && relaunchKeepsRuntime()) return;
+    const { isRelaunching } = require("../../main/launcher-client.ts") as { isRelaunching(): boolean };
+    if (isRelaunching()) return;
     await state.stellaHostRunner?.stop({ shutdownRuntime: true, quit: true, exitTimeoutMs: RUNTIME_EXIT_TIMEOUT_MS });
   });
 

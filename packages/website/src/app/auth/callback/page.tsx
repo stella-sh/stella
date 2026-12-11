@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function AuthCallbackPage() {
   return (
-    <div className="stella-page">
+    <div className="stella-page" data-native-scroll="">
       <Suspense fallback={null}>
         <AuthCallbackView />
       </Suspense>

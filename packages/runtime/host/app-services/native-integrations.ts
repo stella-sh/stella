@@ -18,7 +18,7 @@ import {
 } from "../../kernel/connectors/native-oauth-provider-config.js";
 import {
   deleteConnectorAccessTokens,
-  loadConnectorAccessToken,
+  hasConnectorAccessToken,
 } from "../../kernel/connectors/oauth.js";
 import {
   hasConnectorAccount,
@@ -44,7 +44,7 @@ import {
 } from "./backend-integration-status.js";
 import { loadConfig } from "../../kernel/google-workspace/config.js";
 import { SCOPES as GOOGLE_WORKSPACE_SCOPES } from "../../kernel/google-workspace/scopes.js";
-import type { NativeIntegrationAccount } from "@stella/contracts/desktop/ipc-contract";
+import type { NativeIntegrationAccount } from "@stella/contracts/desktop/desktop-types";
 
 type SignInOutcome =
   | { ok: true }
@@ -406,7 +406,7 @@ export const ensureNativeCredential = async (
         `${entry.name} supports OAuth, but Stella's provider setup is not ready yet.`,
       );
     }
-    if (await loadConnectorAccessToken(stellaAppDir, config.tokenKey)) return;
+    if (await hasConnectorAccessToken(stellaAppDir, config.tokenKey)) return;
     const connected =
       config.flow === "device"
         ? await options.requestDeviceOAuth?.({

@@ -16,6 +16,12 @@ const corsHeaders = (origin: string): Record<string, string> => ({
 });
 
 export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Promise<Response> => {
+  if (
+    (request.method === "GET" || request.method === "POST") &&
+    new URL(request.url).pathname === "/api/auth/link/check"
+  ) {
+    return await (await import("./legacy-link-challenge.js")).handleLegacyLinkChallenge(request, env);
+  }
   const origin = request.headers.get("origin");
   const allowed = origin !== null && trustedOrigins(env).includes(origin);
   if (request.method === "OPTIONS") {
@@ -45,7 +51,7 @@ export const handleAuthRoute = async (request: Request, env: Cloudflare.Env): Pr
       fastToken ??
         (deleting
           ? await (await import("./account-deletion.js")).requestAccountDeletion(resigned.request, env)
-          : await createAuth(env).handler(resigned.request)),
+          : await createAuth(env, { request: resigned.request }).handler(resigned.request)),
       resigned.bearer,
     );
   } catch (error) {

@@ -68,6 +68,8 @@ export type CloudPiAgentRequest = {
   op: "start";
   threadId: string;
   description?: string;
+  /** A built-in upkeep task: admitted only when the turn runs on the user's own Claude or ChatGPT plan. */
+  ownPlan?: true;
 };
 
 export const PI_AGENT_THREAD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
@@ -131,7 +133,28 @@ export type CloudAgentTurnSource =
   | "agent-thread"
   | "orchestrator";
 
-export type AgentWorkspaceSize = "large";
+/**
+ * The container sizes `spawn_agent` offers a cloud agent (omitted: the standard 1 vCPU / 4 GiB / 20 GB one).
+ * "large" is 2 vCPU / 8 GiB / 20 GB; "xl" is 4 vCPU / 12 GiB / 20 GB, Cloudflare's largest container.
+ */
+export const AGENT_WORKSPACE_CHOICES = ["large", "xl"] as const;
+
+export type AgentWorkspaceChoice = (typeof AGENT_WORKSPACE_CHOICES)[number];
+
+/**
+ * A cloud agent's container size as requests carry it and agents keep it. "large" is the older disk-only size
+ * (1 vCPU / 4 GiB / 20 GB, the standard size since 2026-12) that earlier clients send and earlier agents were started with, and it keeps that
+ * meaning; the `spawn_agent` choice "large" travels as "large-v2".
+ */
+export const AGENT_WORKSPACE_SIZES = ["large", "large-v2", "xl"] as const;
+
+export type AgentWorkspaceSize = (typeof AGENT_WORKSPACE_SIZES)[number];
+
+export const isAgentWorkspaceSize = (value: unknown): value is AgentWorkspaceSize =>
+  value === "large" || value === "large-v2" || value === "xl";
+
+export const agentWorkspaceSize = (choice: AgentWorkspaceChoice): AgentWorkspaceSize =>
+  choice === "large" ? "large-v2" : choice;
 
 export type CloudAgentTurnStartRequest = {
   protocol: typeof TURN_PLANE_PROTOCOL;

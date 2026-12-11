@@ -18,6 +18,35 @@ const SUPPORTED_MEDIA_TYPES: readonly SupportedImageMediaType[] = [
 export const MAX_IMAGE_BASE64_BYTES = ANTHROPIC_DIRECT_MAX_IMAGE_BASE64_BYTES;
 
 const DATA_URL_PREFIX_RE = /^data:([^;,]+)(;base64)?,/i;
+const DATA_URL_BASE64_HEADER_RE = /^data:([^;,]+);base64$/i;
+const MAX_DATA_URL_HEADER_LEN = 128;
+
+export interface ParsedBase64DataUrl {
+  mimeType: string;
+  base64Start: number;
+  base64Length: number;
+}
+
+/**
+ * Parses `data:<mime>;base64,<payload>` in O(1) by scanning only the short header
+ * before the first comma, avoiding multi-megabyte regex captures/copies.
+ */
+export const parseBase64DataUrl = (url: string): ParsedBase64DataUrl | null => {
+  if (url.length < 15) return null;
+  const c0 = url.charCodeAt(0);
+  if (c0 !== 0x64 && c0 !== 0x44) return null; // 'd' | 'D'
+  const comma = url.indexOf(",");
+  if (comma <= 12 || comma > MAX_DATA_URL_HEADER_LEN || comma === url.length - 1) {
+    return null;
+  }
+  const match = DATA_URL_BASE64_HEADER_RE.exec(url.slice(0, comma));
+  if (!match) return null;
+  return {
+    mimeType: match[1]!.trim().toLowerCase(),
+    base64Start: comma + 1,
+    base64Length: url.length - comma - 1,
+  };
+};
 
 export const detectImageMediaType = (
   bytes: Uint8Array,
@@ -38,18 +67,29 @@ export const detectImageMediaType = (
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return "image/jpeg";
   }
-  if (bytes.length >= 6) {
-    const header = String.fromCharCode(...bytes.slice(0, 6));
-    if (header === "GIF87a" || header === "GIF89a") {
-      return "image/gif";
-    }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
   }
-  if (bytes.length >= 12) {
-    const riff = String.fromCharCode(...bytes.slice(0, 4));
-    const webp = String.fromCharCode(...bytes.slice(8, 12));
-    if (riff === "RIFF" && webp === "WEBP") {
-      return "image/webp";
-    }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
   }
   return null;
 };
@@ -135,12 +175,24 @@ export const isCompleteImage = (
 };
 
 const stripDataUrlPrefix = (data: string): string => {
-  const match = DATA_URL_PREFIX_RE.exec(data);
+  if (data.length < 6) return data;
+  const c0 = data.charCodeAt(0);
+  if (c0 !== 0x64 && c0 !== 0x44) return data; // 'd' | 'D'
+  const comma = data.indexOf(",");
+  if (comma < 5 || comma > MAX_DATA_URL_HEADER_LEN) return data;
+  const match = DATA_URL_PREFIX_RE.exec(data.slice(0, comma + 1));
   return match ? data.slice(match[0].length) : data;
 };
 
-const decodeBase64 = (data: string): Uint8Array | null => {
-  const trimmed = stripDataUrlPrefix(data).trim();
+const trimIfNeeded = (value: string): string => {
+  if (value.length === 0) return value;
+  const first = value.charCodeAt(0);
+  const last = value.charCodeAt(value.length - 1);
+  if (first > 0x20 && last > 0x20) return value;
+  return value.trim();
+};
+
+const decodeBase64 = (trimmed: string): Uint8Array | null => {
   if (trimmed.length === 0) return null;
   try {
     const buf = Buffer.from(trimmed, "base64");
@@ -149,6 +201,26 @@ const decodeBase64 = (data: string): Uint8Array | null => {
   } catch {
     return null;
   }
+};
+
+const CLEAN_BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+const fastValidateCleanBase64Image = (
+  clean: string,
+): SupportedImageMediaType | null => {
+  const len = clean.length;
+  if (len < 16 || (len & 3) !== 0) return null;
+  // Confirm every character before trailing '=' padding (at most 2 chars at the
+  // very end) is strictly in the base64 alphabet using the engine's native regex
+  // scan (0 allocation). Any mid-stream '=' padding, whitespace, or non-alphabet
+  // character bails out to exact full decode.
+  if (!CLEAN_BASE64_RE.test(clean)) return null;
+  const head = Buffer.from(clean.slice(0, 16), "base64");
+  const detected = detectImageMediaType(head);
+  if (!detected || detected === "image/webp") return null;
+  const tailStart = Math.max(0, (len - 352) & ~3);
+  const tail = Buffer.from(clean.slice(tailStart), "base64");
+  return isCompleteImage(tail, detected) ? detected : null;
 };
 
 export interface SanitizedImagePayload {
@@ -161,7 +233,15 @@ export const sanitizeInlineImagePayload = (
   declaredMimeType: string | undefined,
 ): SanitizedImagePayload | null => {
   if (typeof data !== "string") return null;
-  const bytes = decodeBase64(data);
+  const clean = trimIfNeeded(stripDataUrlPrefix(data));
+  if (clean.length === 0 || clean.length > MAX_IMAGE_BASE64_BYTES) return null;
+
+  const fastMediaType = fastValidateCleanBase64Image(clean);
+  if (fastMediaType) {
+    return { mediaType: fastMediaType, data: clean };
+  }
+
+  const bytes = decodeBase64(clean);
   if (!bytes) return null;
 
   const detected = detectImageMediaType(bytes);
@@ -177,25 +257,38 @@ export const sanitizeInlineImagePayload = (
 
   if (!isCompleteImage(bytes, mediaType)) return null;
 
-  const clean = stripDataUrlPrefix(data).trim();
-  if (clean.length > MAX_IMAGE_BASE64_BYTES) return null;
-
   return { mediaType, data: clean };
 };
 
 export const UNPROCESSABLE_IMAGE_NOTE =
   "[Image omitted: it could not be decoded as a valid image and was skipped.]";
 
+const processableCache = new WeakMap<
+  ImageContent,
+  { data: string; mimeType: string | undefined; result: TextContent | ImageContent }
+>();
+
 const processable = (
   block: TextContent | ImageContent,
 ): TextContent | ImageContent => {
   if (block.type !== "image") return block;
   if (isImageRef(block.data)) return block;
+  const cached = processableCache.get(block);
+  if (cached && cached.data === block.data && cached.mimeType === block.mimeType) {
+    return cached.result;
+  }
   const sanitized = sanitizeInlineImagePayload(block.data, block.mimeType);
-  if (!sanitized) return { type: "text", text: UNPROCESSABLE_IMAGE_NOTE };
-  return sanitized.data === block.data && sanitized.mediaType === block.mimeType
-    ? block
-    : { ...block, data: sanitized.data, mimeType: sanitized.mediaType };
+  const result: TextContent | ImageContent = !sanitized
+    ? { type: "text", text: UNPROCESSABLE_IMAGE_NOTE }
+    : sanitized.data === block.data && sanitized.mediaType === block.mimeType
+      ? block
+      : { ...block, data: sanitized.data, mimeType: sanitized.mediaType };
+  processableCache.set(block, {
+    data: block.data,
+    mimeType: block.mimeType,
+    result,
+  });
+  return result;
 };
 
 /**

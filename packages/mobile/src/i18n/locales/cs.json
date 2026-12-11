@@ -32,6 +32,11 @@
         "reasoningEffortLabel": "Míra uvažování",
         "triggerLabel": "Model: {model}",
         "updateFailedTitle": "Nepodařilo se aktualizovat nastavení modelů"
+      },
+      "emotes": {
+        "report": "Nahlásit emote",
+        "reportFailed": "Emote se nepodařilo nahlásit.",
+        "reported": "{name} nahlášen"
       }
     }
   },
@@ -56,21 +61,35 @@
     },
     "v3": {
       "usage": {
+        "title": "Využití",
         "oneTimeNote": "Jednorázové, neobnovuje se",
+        "rolling": "Limit na {hours} hodin",
+        "weekly": "Týdenní limit",
         "resets": "Obnoví se {date}",
+        "startsNext": "Začne při dalším použití",
         "credit": "Kredit navíc",
         "outTitle": "Využití ti zatím došlo",
-        "outBody": "Rozpočet se obnoví {date}. Přidej kredit nebo přejdi na vyšší plán a pokračuj hned.",
+        "outBody": "Obnoví se {date}. Chcete-li pokračovat hned, přidejte kredit nebo přejděte na vyšší tarif.",
         "outBodyNoDate": "Přidej kredit nebo přejdi na vyšší plán a pokračuj hned.",
         "freeOutTitle": "Vyčerpal(a) jsi bezplatné využití",
         "freeOutBody": "Vyber plán nebo přidej kredit a pokračuj.",
         "creditTitle": "Běží na kreditu navíc",
         "creditBody": "Limit tvého plánu je vyčerpán do {date}. Kredit do té doby pokryje práci Stelly.",
         "upgradeTo": "Přejít na {plan}",
-        "percentUsed": "Využito {percent}"
+        "percentUsed": "Využito {percent}",
+        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "lighterModel": {
+          "rolling": "Využili jste {percent} limitu na {hours} hodin, takže nové chaty používají lehčí model až do {date}.",
+          "weekly": "Využili jste {percent} týdenního limitu, takže nové chaty používají lehčí model až do {date}.",
+          "monthly": "Využili jste {percent} příspěvku na tento měsíc, takže nové chaty používají lehčí model až do {date}."
+        },
+        "outLimit": {
+          "rolling": "Vyčerpali jste celý limit na {hours} hodin",
+          "weekly": "Vyčerpali jste celý týdenní limit",
+          "monthly": "Vyčerpali jste celý příspěvek na tento měsíc"
+        }
       },
       "plan": {
-        "lede": "Stejná Stella v každém tarifu. Větší tarify dávají více využití.",
         "heading": "Vyberte si tarif",
         "recommended": "Doporučeno",
         "currentPlan": "Aktuální tarif",
@@ -80,9 +99,16 @@
         "noCard": "Bez platební karty"
       },
       "includes": {
-        "media": "Obrázky, video, hudba a 3D",
         "voice": "Diktování a předčítání",
-        "byok": "Vlastní modely a klíče"
+        "byok": "Vlastní modely a klíče",
+        "models": "Modely Stella v ceně",
+        "liveVoice": "Živý hlas v ceně",
+        "mediaIncluded": "Obrázky, video, hudba a 3D v ceně",
+        "cloud": "Cloud v ceně, takže úkoly běží dál i s vypnutým počítačem",
+        "proUsage": "2,5× víc využití než Plus",
+        "maxUsage": "5× víc využití než Plus",
+        "manyTasks": "Spouštějte mnoho úkolů najednou",
+        "pooled": "Jeden rozpočet na všechno, v libovolném poměru. Pro a Max násobí celý rozpočet."
       },
       "mobile": {
         "usageRow": "Tento měsíc",
@@ -111,6 +137,10 @@
       "sheetTitle": "Přidat do chatu",
       "tooManyBody": "Najednou můžete přiložit nejvýše {count} souborů.",
       "tooManyTitle": "Příliš mnoho souborů"
+    },
+    "heldSend": {
+      "title": "Přihlaste se a pokračujte zdarma",
+      "description": "Nepotřebujete žádné předplatné AI. Zpráva se odešle, jakmile se přihlásíte."
     },
     "turnHold": {
       "signIn": "Čeká se, až se přihlásíte k {provider} na počítači {computer}",
@@ -672,6 +702,11 @@
       "connectButton": "Připojit",
       "connectOwn": "Připojit vlastní server",
       "connectOwnHint": "Provozujete Stellu na vlastním účtu Cloudflare? Spárujte s ním tento telefon.",
+      "entry": "Vlastní hosting",
+      "pairTitle": "Spárovat s počítačem (P2P)",
+      "pairBody": "Připojte se přímo ke Stelle na svém počítači přes síť nebo přímé spojení. Bez cloudového účtu.",
+      "serverTitle": "Vlastní server",
+      "serverBody": "Připojte se ke svému serveru Stella pomocí párovacího kódu nebo odkazu.",
       "connecting": "Připojuji…",
       "errorAttempts": "Příliš mnoho pokusů s tímto kódem. Vytvořte na serveru nový.",
       "errorExpired": "Platnost párovacího kódu vypršela nebo už byl použit. Vytvořte na serveru nový.",
@@ -781,31 +816,6 @@
       "useBackgroundColorLabel": "Použít barvu pozadí {name}",
       "useBackgroundLabel": "Použít pozadí {name}",
       "useThemeLabel": "Použít motiv {name}",
-      "userAsk": {
-        "ceiling": "Jak daleko může zajít",
-        "ceilingSub": "Nejvýš, kam se otázka smí dostat.",
-        "level": {
-          "alert": "Výstraha",
-          "breakthrough": "Prorazit",
-          "chat": "Chat",
-          "notify": "Oznámení"
-        },
-        "quietCeiling": "Limit během ticha",
-        "quietEnd": "Konec",
-        "quietHours": "Tiché hodiny",
-        "quietHoursSub": "{start} až {end}",
-        "quietStart": "Začátek",
-        "rateLimit": "Přerušení",
-        "rateLimitSub": "Nejvýš tolik otázek za hodinu.",
-        "rateLimitValue": "{count}/h",
-        "saveFailed": "Uložení se nepodařilo. Zkus to znovu.",
-        "section": "Když tě Stella potřebuje",
-        "sound": "Zvuk",
-        "soundSub": "Přehrát zvuk, když přijde otázka.",
-        "stepDown": "Snížit {label}",
-        "stepUp": "Zvýšit {label}",
-        "unavailable": "Tato nastavení ještě nejsou dostupná."
-      },
       "voiceSection": "Hlas"
     },
     "sidebar": {
@@ -915,7 +925,7 @@
       }
     },
     "telemetry": {
-      "description": "Anonymous usage and reliability metrics only — never your messages or files. Turning this off stops telemetry on this device and for your account in the cloud, and deletes anything still queued here. Billing records are not telemetry.",
+      "description": "Údaje o používání a spolehlivosti. Nikdy vaše zprávy ani soubory.",
       "title": "Share anonymous usage metrics"
     },
     "compactModelList": {
@@ -982,12 +992,18 @@
       "description": "Používat uložené vzpomínky v odpovědích. Vypnutí je nesmaže.",
       "title": "Paměť"
     },
+    "askNotifications": {
+      "title": "Upozornit mě, když mě Stella potřebuje"
+    },
     "reasoningEffort": {
       "high": "Vysoká",
       "low": "Nízká",
       "max": "Maximální",
       "medium": "Střední",
       "xhigh": "Extra"
+    },
+    "tabs": {
+      "ai": "Tarify AI"
     },
     "voiceAgent": {
       "description": "Zobrazí ovládání hlasu a hovorů. Diktování funguje tak jako tak.",
@@ -998,6 +1014,10 @@
     },
     "secureValues": {
       "added": "Přidáno {added}"
+    },
+    "emotes": {
+      "description": "Stella používá ve zprávách a reakcích místo emoji animované emoty. Emoty ze 7TV a BetterTTV.",
+      "title": "Emoty"
     }
   },
   "shell": {
@@ -1110,6 +1130,7 @@
     }
   },
   "schedule": {
+    "agentFollowUps": "Navazující úkoly agentů",
     "waiting": "Čeká na váš počítač",
     "edit": {
       "title": "Upravit"
@@ -1258,6 +1279,9 @@
         "showLess": "Zobrazit méně"
       }
     }
+  },
+  "contextMenu": {
+    "copyLink": "Kopírovat odkaz"
   },
   "email": {
     "title": "E-mail",
@@ -1471,7 +1495,9 @@
       "shortMismatchNew": "Kód nesouhlasí. Zkontrolujte ho a zkuste to znovu s novým kódem z počítače.",
       "shortMismatch": "Kód nesouhlasí. Zkontrolujte ho a zkuste to znovu.",
       "linkNotRunning": "Propojení zařízení neběží.",
-      "pairingUnfinished": "Párování se nedokončilo."
+      "pairingUnfinished": "Párování se nedokončilo.",
+      "saveFailed": "Na tomto zařízení se to nepodařilo uložit. Zkuste to znovu.",
+      "readFailed": "Párování tohoto zařízení se nepodařilo načíst. Zkuste to znovu."
     }
   }
 }

@@ -201,7 +201,14 @@ const readPersistedDeviceRecord = (
     try {
       return { parsed: JSON.parse(raw) as DeviceRecord, reason: "no-record" as const };
     } catch {
-      return { parsed: undefined, reason: "malformed-record" as const };
+      // A damaged record still names the device it was, so the new identity succeeds it (keeping
+      // where Stella works, this computer's remote-work answer and paired phones) instead of
+      // starting over as a stranger.
+      const deviceId = /"deviceId"\s*:\s*"([0-9a-fA-F-]{36})"/u.exec(raw)?.[1];
+      return {
+        parsed: deviceId ? ({ deviceId } as DeviceRecord) : undefined,
+        reason: "malformed-record" as const,
+      };
     }
   });
 
@@ -234,7 +241,7 @@ export const getOrCreateDeviceIdentityEffect = (
       } else {
         reason = "undecryptable-private-key";
       }
-    } else if (parsed) {
+    } else if (parsed && reason !== "malformed-record") {
       reason = "incomplete-record";
     }
     if (existing) return existing;

@@ -76,7 +76,8 @@ import {
   useUserAskOriginLabel,
   useUserAskSync,
 } from "../lib/user-asks";
-import { canSealUserAskValue, sealUserAskValue } from "../lib/user-ask-seal";
+import { getRandomBytes } from "expo-crypto";
+import { canSealUserAskValue, sealUserAskValue } from "@stella/contracts/user-ask-seal";
 import {
   rememberOnDevices,
   rememberedByPhone,
@@ -912,6 +913,7 @@ function SecureAskSurface({
             fieldId: field.id,
             value: raw,
             recipientKey: ask.recipientKey,
+            randomBytes: getRandomBytes,
           }),
         });
       } catch {

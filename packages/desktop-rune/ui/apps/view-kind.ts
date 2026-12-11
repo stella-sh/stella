@@ -9,7 +9,7 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendView, useLocalOwnerMode, type BackendViewState } from "@/platform/backend/use-backend-view";
 import { translateNow } from "@/shared/i18n";
-import { showToast } from "@/ui/toast";
+import { showToast } from "@/kit";
 
 const moving = new Map<string, ViewKind>();
 const listeners = new Set<() => void>();
@@ -43,6 +43,20 @@ export async function setViewKind(view: Pick<IndexedView, "id">, kind: ViewKind)
   }
 }
 
+const byIdCache = new WeakMap<readonly IndexedView[], Map<string, IndexedView>>();
+const indexById = (views: readonly IndexedView[]): Map<string, IndexedView> => {
+  let map = byIdCache.get(views);
+  if (!map) {
+    map = new Map<string, IndexedView>();
+    for (let i = 0; i < views.length; i++) {
+      const v = views[i]!;
+      map.set(v.id, v);
+    }
+    byIdCache.set(views, map);
+  }
+  return map;
+};
+
 /** The account's views, live, with moves on their way already in their new list. */
 export function useIndexedViews(): BackendViewState<IndexedView[]> {
   const { hasConnectedAccount, isLoading } = useAuthSessionState();
@@ -52,7 +66,7 @@ export function useIndexedViews(): BackendViewState<IndexedView[]> {
   // A move is done once the index lists the view in its new list (or no longer lists it).
   useEffect(() => {
     if (!state.value || moving.size === 0) return;
-    const byId = new Map(state.value.map((view) => [view.id, view]));
+    const byId = indexById(state.value);
     let settled = false;
     for (const [id, kind] of moving) {
       const view = byId.get(id);
@@ -73,5 +87,5 @@ export function useIndexedViews(): BackendViewState<IndexedView[]> {
 /** One view in the account's index by its synced id (`<conversationId>/<slug>`), or null while it isn't there. */
 export function useIndexedView(viewId: string | null): IndexedView | null {
   const views = useIndexedViews().value;
-  return useMemo(() => (viewId && views ? (views.find((view) => view.id === viewId) ?? null) : null), [views, viewId]);
+  return useMemo(() => (viewId && views ? (indexById(views).get(viewId) ?? null) : null), [views, viewId]);
 }

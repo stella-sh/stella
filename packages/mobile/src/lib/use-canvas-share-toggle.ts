@@ -3,17 +3,30 @@ import * as Clipboard from "expo-clipboard";
 import {
   SHARE_CANVAS_PATTERN,
   SHARE_MAX_HTML_BYTES,
+  shareDocumentId,
   type ShareLink,
 } from "@stella/contracts/backend/shares";
 import { getBackendClient } from "./backend";
 
-export const canvasSlugFor = (
-  slug: string | undefined,
-  filePath: string,
-): string | null => {
-  if (slug && SHARE_CANVAS_PATTERN.test(slug)) return slug;
-  const base = filePath.split(/[\\/]/).pop()?.replace(/\.html?$/i, "") ?? "";
-  return SHARE_CANVAS_PATTERN.test(base) ? base : null;
+const HTML_TOOL_CANVAS = /[\\/]outputs[\\/]html[\\/]([^\\/]+)\.html$/u;
+
+/**
+ * The page a canvas's link is kept for: an account Drive page by its full path, or the html tool's
+ * canvas by its slug. Never a file's name alone, which another page can share; any other page
+ * (a computer's file, a paired computer's Drive page) can't be named here, so it isn't shared.
+ */
+export const canvasShareDocumentFor = (canvas: {
+  filePath: string;
+  slug?: string;
+  driveBacked?: boolean;
+  cloudDriveOwner?: string;
+}): string | null => {
+  if (canvas.cloudDriveOwner) return null;
+  if (canvas.driveBacked) return shareDocumentId({ kind: "drive", path: canvas.filePath });
+  const slug = canvas.slug;
+  return slug && SHARE_CANVAS_PATTERN.test(slug) && HTML_TOOL_CANVAS.exec(canvas.filePath)?.[1] === slug
+    ? shareDocumentId({ kind: "canvas", slug })
+    : null;
 };
 
 class CanvasTooLargeError extends Error {}
@@ -49,7 +62,7 @@ const checkedShareHtml = (html: string): string => {
 };
 
 export function useCanvasShareToggle(
-  canvas: string | null,
+  document: string | null,
   html: string | null,
   title: string | undefined,
   drivePath: string | null = null,
@@ -58,21 +71,21 @@ export function useCanvasShareToggle(
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setLink(null);
-    if (!canvas) return;
+    if (!document) return;
     try {
       return getBackendClient().watch(
-        "shares.canvas",
-        { canvas },
+        "shares.document",
+        { document },
         (value) => setLink(value),
         () => setLink(null),
       );
     } catch {
       return undefined;
     }
-  }, [canvas]);
+  }, [document]);
   const isPublic = link?.visibility === "public";
   const toggle = useCallback(async (): Promise<boolean> => {
-    if (!canvas) return false;
+    if (!document) return false;
     setBusy(true);
     try {
       const client = getBackendClient();
@@ -80,6 +93,7 @@ export function useCanvasShareToggle(
         const saved = await client.call("shares.setVisibility", {
           slug: link.slug,
           visibility: "private",
+          document,
         });
         setLink({ ...link, visibility: saved.visibility });
         return false;
@@ -88,17 +102,18 @@ export function useCanvasShareToggle(
         ? await client.call("shares.setVisibility", {
             slug: link.slug,
             visibility: "public",
+            document,
           })
         : drivePath && /\.html?$/iu.test(drivePath)
           ? await client.call("shares.saveDriveDocument", {
-              canvas,
+              document,
               path: drivePath,
               ...(title ? { title: title.slice(0, 300) } : {}),
               visibility: "public",
             })
           : html
             ? await client.call("shares.save", {
-                canvas,
+                document,
                 html: checkedShareHtml(html),
                 ...(title ? { title: title.slice(0, 300) } : {}),
                 visibility: "public",
@@ -112,16 +127,16 @@ export function useCanvasShareToggle(
         createdAt: link?.createdAt ?? Date.now(),
         expiresAt: saved.expiresAt,
         visibility: saved.visibility,
-        canvas,
+        document,
       });
       await Clipboard.setStringAsync(saved.url);
       return true;
     } finally {
       setBusy(false);
     }
-  }, [canvas, drivePath, html, isPublic, link, title]);
+  }, [document, drivePath, html, isPublic, link, title]);
   return useMemo(
-    () => (canvas ? { isPublic, busy, toggle } : null),
-    [busy, canvas, isPublic, toggle],
+    () => (document ? { isPublic, busy, toggle } : null),
+    [busy, document, isPublic, toggle],
   );
 }

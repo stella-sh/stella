@@ -25,11 +25,13 @@ import { PageShell } from "@/components/landing/page-shell";
 import pg from "@/components/landing/page.module.css";
 import {
   noteText,
-  releaseDateLabel,
+  releaseAnchor,
   releaseKey,
   stellaReleases,
 } from "@stella/contracts/stella-releases";
 import lm from "./learn-more.module.css";
+import { ReleaseDate } from "./whats-new/release-date";
+import { releaseDateProps } from "./whats-new/release-date-props";
 
 export const metadata: Metadata = {
   title: "Learn More",
@@ -123,7 +125,7 @@ const sections = [
   { label: "Privacy", href: "#privacy" },
   { label: "Models", href: "#models" },
   { label: "What's new", href: "/learn-more/whats-new" },
-  { label: "What Stella can fix", href: "/fix" },
+  { label: "How-to guides", href: "/how" },
 ];
 
 const MODEL_LOGOS = [
@@ -330,10 +332,10 @@ export default function LearnMore() {
         </div>
         <div className={lm.news}>
           {recent.map((entry) => (
-            <Link key={releaseKey(entry)} href="/learn-more/whats-new" className={lm.newsCard}>
+            <Link key={releaseKey(entry)} href={`/learn-more/whats-new#${releaseAnchor(entry)}`} className={lm.newsCard}>
               <span className={lm.newsMeta}>
                 <b>{entry.title}</b>
-                <span>{releaseDateLabel(entry)}</span>
+                <span><ReleaseDate {...releaseDateProps(entry, "short")} /></span>
               </span>
               <ul>
                 {(entry.highlights ?? []).slice(0, 2).map((item, i) => (

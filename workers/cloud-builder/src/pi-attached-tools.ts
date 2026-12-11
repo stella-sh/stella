@@ -19,7 +19,7 @@ import {
 import {
   EXEC_COMMAND_TOOL_DESCRIPTION,
   EXEC_COMMAND_TOOL_NAME,
-  EXEC_COMMAND_TOOL_PARAMETERS,
+  CLOUD_EXEC_COMMAND_TOOL_PARAMETERS,
   EXEC_COMMAND_TOOL_REPLAY,
 } from "@stella/runtime/kernel/tools/defs/exec-command-def.js";
 import {
@@ -37,7 +37,7 @@ import {
 import {
   WRITE_STDIN_TOOL_DESCRIPTION,
   WRITE_STDIN_TOOL_NAME,
-  WRITE_STDIN_TOOL_PARAMETERS,
+  CLOUD_WRITE_STDIN_TOOL_PARAMETERS,
   WRITE_STDIN_TOOL_REPLAY,
 } from "@stella/runtime/kernel/tools/defs/write-stdin-def.js";
 import {
@@ -46,6 +46,7 @@ import {
   WRITE_TOOL_PARAMETERS,
   WRITE_TOOL_REPLAY,
 } from "@stella/runtime/kernel/tools/defs/write-def.js";
+import { getToolArgumentPreparer } from "@stella/runtime/kernel/tools/argument-preparers.js";
 
 export type PiAttachedToolCall = {
   conversationId: number;
@@ -57,8 +58,8 @@ export type PiAttachedToolCall = {
 export type PiAttachedToolRun = (call: PiAttachedToolCall, context: Context) => Promise<SerializedAgentToolResult>;
 
 const TOOLS = [
-  [EXEC_COMMAND_TOOL_NAME, EXEC_COMMAND_TOOL_DESCRIPTION, EXEC_COMMAND_TOOL_PARAMETERS, EXEC_COMMAND_TOOL_REPLAY],
-  [WRITE_STDIN_TOOL_NAME, WRITE_STDIN_TOOL_DESCRIPTION, WRITE_STDIN_TOOL_PARAMETERS, WRITE_STDIN_TOOL_REPLAY],
+  [EXEC_COMMAND_TOOL_NAME, EXEC_COMMAND_TOOL_DESCRIPTION, CLOUD_EXEC_COMMAND_TOOL_PARAMETERS, EXEC_COMMAND_TOOL_REPLAY],
+  [WRITE_STDIN_TOOL_NAME, WRITE_STDIN_TOOL_DESCRIPTION, CLOUD_WRITE_STDIN_TOOL_PARAMETERS, WRITE_STDIN_TOOL_REPLAY],
   [READ_TOOL_NAME, READ_TOOL_DESCRIPTION, READ_TOOL_PARAMETERS, READ_TOOL_REPLAY],
   [WRITE_TOOL_NAME, WRITE_TOOL_DESCRIPTION, WRITE_TOOL_PARAMETERS, WRITE_TOOL_REPLAY],
   [EDIT_TOOL_NAME, EDIT_TOOL_DESCRIPTION, EDIT_TOOL_PARAMETERS, EDIT_TOOL_REPLAY],
@@ -89,23 +90,32 @@ const asResult = (result: SerializedAgentToolResult) => {
 export const piAttachedCoding = (run: PiAttachedToolRun): Extension =>
   defineExtension({
     name: STELLA_CODING_EXTENSION,
-    tools: TOOLS.map(([name, description, parameters, replay]) => ({
-      name,
-      description,
-      parameters: parameters as unknown as TSchema,
-      replay: replay === "safe" ? ("safe" as const) : ("unsafe" as const),
-      async execute(args: unknown, api: { conversationId: number; callId: string }, context: Context) {
-        return asResult(
-          await run(
-            {
-              conversationId: api.conversationId,
-              callId: api.callId,
-              toolName: name,
-              params: (args ?? {}) as Record<string, unknown>,
-            },
-            context,
-          ),
-        );
-      },
-    })),
+    tools: TOOLS.map(([name, description, parameters]) => {
+      // Repairs arguments models commonly get wrong (Bash's `command` for `cmd`) before the
+      // call is checked against the schema, as the desktop runtime does.
+      const repair = getToolArgumentPreparer(name);
+      return {
+        name,
+        description,
+        parameters: parameters as unknown as TSchema,
+        ...(repair ? { prepareArguments: (args: unknown) => repair(args) as never } : {}),
+        // Every workspace call may run again after a restart: the container answers one it already has from its
+        // record (the result, or "pending" while it still runs) and never runs it twice (attached-tool-host's ledger);
+        // a container that lost the record says the call may have partly run.
+        replay: "safe" as const,
+        async execute(args: unknown, api: { conversationId: number; callId: string }, context: Context) {
+          return asResult(
+            await run(
+              {
+                conversationId: api.conversationId,
+                callId: api.callId,
+                toolName: name,
+                params: (args ?? {}) as Record<string, unknown>,
+              },
+              context,
+            ),
+          );
+        },
+      };
+    }),
   });

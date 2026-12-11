@@ -285,6 +285,7 @@ export const DISPATCH_PAYLOAD_WIRE_FIELDS = {
   threadId: true,
   model: true,
   handoff: true,
+  brainEpoch: true,
   scheduledAgent: true,
   lineage: true,
 } as const satisfies Record<keyof DispatchPayload, boolean>;
@@ -334,6 +335,9 @@ export const canonicalDispatchPayloadJson = (
     ...(payload.threadId ? { threadId: payload.threadId } : {}),
     ...(payload.model ? { model: payload.model } : {}),
     ...(payload.handoff === true ? { handoff: true } : {}),
+    ...(typeof payload.brainEpoch === "number" && Number.isSafeInteger(payload.brainEpoch)
+      ? { brainEpoch: payload.brainEpoch }
+      : {}),
     ...(payload.scheduledAgent?.description
       ? {
           scheduledAgent: {

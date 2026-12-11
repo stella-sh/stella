@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import {
-  clampUrgency,
   clampUserAskTimeoutMs,
   normalizeUserAskDeclineReason,
   normalizeUserAskNote,
@@ -33,10 +32,10 @@ import {
   type CloudSecureValueStore,
 } from "./cloud-secure-values.js";
 import {
-  createTaskRecipientKey,
-  openSealedValue,
-  type TaskRecipientKey,
-} from "./user-ask-seal.js";
+  createUserAskRecipientKey,
+  openUserAskSealedValue,
+  type UserAskRecipientSecret,
+} from "@stella/contracts/user-ask-seal";
 
 export const CLOUD_USER_ASK_PATH = "/api/cloud/user-ask";
 
@@ -44,6 +43,7 @@ const ANSWER_POLL_MS = 10_000;
 const FIRST_POLL_MS = 1_500;
 const RETRY_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000];
 const ANSWER_OUTAGE_MAX_MS = 10 * 60_000;
+const RESOLVE_PENDING_POLL_MS = 1_000;
 
 class TransientAskError extends Error {}
 
@@ -59,6 +59,7 @@ type AnswerRead = {
   askId: string;
   state: UserAskState;
   revision: number;
+  deadlineAt?: number;
   reason?: string;
   answer?: UserAskAnswer;
   late?: boolean;
@@ -191,6 +192,20 @@ export const createCloudUserAskHost = (args: {
   const readAnswer = async (askId: string): Promise<AnswerRead> =>
     (await attempt({ op: "answer", askId })) as AnswerRead;
 
+  let ownerResolves = true;
+  const resolveAnswer = async (askId: string): Promise<AnswerRead> => {
+    if (ownerResolves) {
+      try {
+        return (await attempt({ op: "resolve", askId })) as AnswerRead;
+      } catch (error) {
+        if (error instanceof TransientAskError) throw error;
+        // An owner from before "resolve" defaults the ask with its own job; reading waits for that.
+        ownerResolves = false;
+      }
+    }
+    return await readAnswer(askId);
+  };
+
   const register = async (body: Record<string, unknown>): Promise<string> => {
     const askId = randomUUID();
     await request({
@@ -212,6 +227,7 @@ export const createCloudUserAskHost = (args: {
     let delay = FIRST_POLL_MS;
     let failingSince: number | null = null;
     let failures = 0;
+    let resolving = false;
     while (true) {
       if (shutdownNote) {
         return {
@@ -222,15 +238,19 @@ export const createCloudUserAskHost = (args: {
         };
       }
       const now = Date.now();
-      if (input.deadlineAt !== null && now >= input.deadlineAt) {
-        return input.onDefault();
+      // Past the deadline only the owner decides between an answer and the default, so an outage here never picks one.
+      const due = input.deadlineAt !== null && now >= input.deadlineAt;
+      if (!due) {
+        const remaining =
+          input.deadlineAt === null ? delay : Math.min(delay, input.deadlineAt - now);
+        await sleep(Math.max(250, remaining));
+      } else if (resolving || failures > 0) {
+        await sleep(delay);
       }
-      const remaining =
-        input.deadlineAt === null ? delay : Math.min(delay, input.deadlineAt - now);
-      await sleep(Math.max(250, remaining));
+      resolving = due;
       let read: AnswerRead;
       try {
-        read = await readAnswer(input.askId);
+        read = due ? await resolveAnswer(input.askId) : await readAnswer(input.askId);
         failingSince = null;
         failures = 0;
       } catch (error) {
@@ -252,6 +272,10 @@ export const createCloudUserAskHost = (args: {
         };
       }
       delay = ANSWER_POLL_MS;
+      if (input.deadlineAt !== null && (read.state === "defaulted" || read.late)) {
+        openAsks.delete(input.askId);
+        return input.onDefault();
+      }
       if (read.answer && input.onAnswer) {
         openAsks.delete(input.askId);
         try {
@@ -290,6 +314,12 @@ export const createCloudUserAskHost = (args: {
           note: USER_ASK_EXPIRED_NOTE,
         };
       }
+      if (due) {
+        delay = Math.min(
+          ANSWER_POLL_MS,
+          Math.max(RESOLVE_PENDING_POLL_MS, (read.deadlineAt ?? 0) - Date.now()),
+        );
+      }
     }
   };
 
@@ -307,7 +337,6 @@ export const createCloudUserAskHost = (args: {
     const askId = await register({
       kind: "question",
       toolCallId: askRequest.toolCallId ?? randomUUID(),
-      urgency: clampUrgency(askRequest.urgency),
       blocking,
       ...(timeoutMs === null ? {} : { timeoutMs }),
       detail,
@@ -341,15 +370,16 @@ export const createCloudUserAskHost = (args: {
   };
 
   const openField = (
-    key: TaskRecipientKey,
+    key: UserAskRecipientSecret,
     askId: string,
     fieldId: string,
     sealed: UserAskSealedValue,
-  ): string => openSealedValue({ sealed, key, askId, fieldId });
+  ): string =>
+    openUserAskSealedValue({ sealed, privateKey: key.privateKey, recipientKey: key.recipientKey, askId, fieldId });
 
   const release = async (input: {
     releaseId: string;
-    key: TaskRecipientKey;
+    key: UserAskRecipientSecret;
     secureRequest: SecureInputRequest;
     fields: readonly UserAskField[];
     service: string;
@@ -393,7 +423,7 @@ export const createCloudUserAskHost = (args: {
     let prefill: { opened: Opened; covered: string[]; saved: UserAskSavedValueNote } | null = null;
     if (service && !replace && store) {
       const releaseId = randomUUID();
-      const key = createTaskRecipientKey();
+      const key = createUserAskRecipientKey();
       const released = await release({
         releaseId,
         key,
@@ -454,13 +484,12 @@ export const createCloudUserAskHost = (args: {
       return { outcome: "not_saved", savedHere: [], reason: "not_saved" };
     }
 
-    const key = createTaskRecipientKey();
+    const key = createUserAskRecipientKey();
     const askFields = prefill ? fields.filter((field) => !prefill!.covered.includes(field.id)) : fields;
     const label = service ? savedValueLabel(service, account) || secureRequest.purpose : "";
     const askId = await register({
       kind: "secure_input",
       toolCallId: secureRequest.toolCallId ?? randomUUID(),
-      urgency: clampUrgency(secureRequest.urgency),
       blocking: true,
       detail: {
         kind: "secure_input",

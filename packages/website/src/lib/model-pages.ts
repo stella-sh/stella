@@ -2,7 +2,7 @@ import type { AnswerPage } from "@/lib/answers";
 
 type ModelPage = Omit<AnswerPage, "kind">;
 
-const FREE = "Free with the Claude, Gemini or ChatGPT plan you already have.";
+const FREE = "Free with the Claude, ChatGPT or Gemini plan you already pay for.";
 
 export const MODEL_PAGES_DATA: ModelPage[] = [
   {
@@ -29,8 +29,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "In a browser chat, Claude tells you which files go where and you do the copying. Through Stella, Claude works on your PC: it opens the game folder, downloads the mods, puts each file in the right place and starts the game to see if it loads.",
       },
       {
-        title: "Claude stops? Hand the step to Gemini.",
-        body: "If Claude won't do one step, type @ in the same chat, pick Gemini and it carries on from where Claude was. Same chat, nothing to explain again.",
+        title: "Your whole Claude plan.",
+        body: "Stella runs on the Claude Pro, Max or Ultra plan you already pay for. One sign-in and Claude can work in your game folders. Nothing extra to pay.",
       },
       {
         title: "Fixes, too.",
@@ -40,7 +40,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     guides: ["game-mods/mod-skyrim", "game-mods/gta-5-mods-not-working", "game-mods/ai-mod-maker", "game-mods/mod-baldurs-gate-3", "game-mods/install-minecraft-mods", "game-mods/mod-stardew-valley"],
     questions: [
       { q: "Can Claude install mods for me?", a: "Yes, when it runs through Stella on your computer. Tell it the game and the mods, and they're in when you start the game." },
-      { q: "Which Claude plan do I need?", a: "Claude Pro or Max. Stella uses it through Claude Code, Anthropic's own tool, and sets that up for you." },
+      { q: "Which Claude plan do I need?", a: "Pro, Max or Ultra, or a Team or Enterprise seat: any plan with Claude Code. Stella uses it through Claude Code, Anthropic's own tool, and sets that up for you." },
     ],
   },
   {
@@ -68,8 +68,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "A browser chat only sees what you paste, and a program doesn't paste. Through Stella, Claude opens the file on your computer, picks the right decompiler, runs it and reads the result itself.",
       },
       {
-        title: "Ask Gemini when Claude says no.",
-        body: "Claude turns down some steps. Type @, pick Gemini, and the same chat carries on with the file it already has.",
+        title: "Your whole Claude plan.",
+        body: "Stella runs on the Claude Pro, Max or Ultra plan you already pay for. One sign-in and Claude can open files on your computer. Nothing extra to pay.",
       },
       {
         title: "Changes you can use.",
@@ -106,8 +106,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "A browser chat guesses at your folders and Python. Through Stella, Claude looks at your actual ComfyUI, your graphics card and the error itself, then fixes it and runs the workflow to check.",
       },
       {
-        title: "Gemini is one @ away.",
-        body: "If Claude won't do a step, type @, pick Gemini and keep going in the same chat.",
+        title: "Your whole Claude plan.",
+        body: "Stella runs on the Claude Pro, Max or Ultra plan you already pay for. One sign-in and Claude can work in your ComfyUI. Nothing extra to pay.",
       },
       {
         title: "From nothing to images.",
@@ -144,8 +144,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "A browser chat gives you twelve steps and settings to copy. Through Stella, Claude installs the emulator on your computer, sets it up for your graphics card, maps your controller and opens the game.",
       },
       {
-        title: "Gemini picks up what Claude won't.",
-        body: "If Claude turns down a step, type @, pick Gemini and the same chat carries on.",
+        title: "Your whole Claude plan.",
+        body: "Stella runs on the Claude Pro, Max or Ultra plan you already pay for. One sign-in and Claude can set up games on your computer. Nothing extra to pay.",
       },
       {
         title: "Stutter, black screens and saves.",
@@ -155,7 +155,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     guides: ["emulation/set-up-pcsx2",  "emulation/set-up-switch-emulator-on-pc",  "emulation/set-up-retroarch",  "emulation/emulator-controller-not-working",  "emulation/switch-emulator-stuttering",  "emulation/transfer-saves-between-emulators"],
     questions: [
       { q: "Can Claude set up an emulator?", a: "Yes, through Stella on your computer. It installs the emulator, sets it up and maps your controller." },
-      { q: "Is Gemini better for emulation?", a: "We mark Gemini first for emulators because it rarely stops at a step. Claude is just as good at the setup, and you can switch in the same chat." },
+      { q: "Do I need a Gemini plan for emulators?", a: "No. Your Claude plan sets up emulators just as well. Use the plan you already have." },
     ],
   },
   {
@@ -182,8 +182,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "A browser chat lists twenty things to try. Through Stella, Claude checks your drivers, temperatures, startup apps and crash logs on your computer, finds the one that's wrong and fixes it.",
       },
       {
-        title: "Gemini right there too.",
-        body: "If Claude won't do a step, type @, pick Gemini and it carries on in the same chat.",
+        title: "Your whole Claude plan.",
+        body: "Stella runs on the Claude Pro, Max or Ultra plan you already pay for. One sign-in and Claude can work on your PC. Nothing extra to pay.",
       },
       {
         title: "Ask like you'd ask a friend.",
@@ -199,7 +199,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "gemini-for-torrenting",
     queries: ["Gemini for torrenting", "use Gemini to set up qBittorrent", "Gemini qBittorrent", "Gemini torrent client setup"],
-    metaTitle: "Use Gemini for torrenting: set up, fixed and automated",
+    metaTitle: "Use Gemini for torrenting: set up and fixed for you",
     metaDescription:
       "Gemini sets up qBittorrent, fixes stalled downloads and gets new episodes by itself when you run it through Stella (stella.sh). Free with your Google plan.",
     eyebrow: "Gemini for torrenting",
@@ -220,8 +220,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "In a browser, Gemini gives you settings to copy. Through Stella it works in qBittorrent on your computer: it installs it, sets the folders and feeds, and checks a download actually starts.",
       },
       {
-        title: "Why we pick Gemini here.",
-        body: "For torrent setups Gemini rarely stops at a step, so it's the one we mark first. Claude and ChatGPT work too: type @ and pick one in the same chat.",
+        title: "Your whole Google AI plan.",
+        body: "Stella runs on the Google AI Pro or Ultra plan you already pay for. One sign-in and Gemini can work in your torrent app. Nothing extra to pay.",
       },
       {
         title: "Stuck or slow? Just say so.",
@@ -259,8 +259,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "A browser chat can't open an APK or an EXE. Through Stella, Gemini gets the real file on your computer, runs the decompiler and reads the code it gets back.",
       },
       {
-        title: "Why Gemini first here.",
-        body: "Gemini rarely stops at a reverse engineering step, so we mark it first. Claude is right there too: type @ and pick it in the same chat.",
+        title: "Your whole Google AI plan.",
+        body: "Stella runs on the Google AI Pro or Ultra plan you already pay for. One sign-in and Gemini can open files on your computer. Nothing extra to pay.",
       },
       {
         title: "Then change it.",
@@ -297,8 +297,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "In a browser, Gemini can only tell you which menus to open. Through Stella, it installs the emulator on your computer, picks settings for your graphics card, maps your controller and opens a game to check.",
       },
       {
-        title: "Why Gemini first here.",
-        body: "For emulators Gemini rarely stops at a step, so we mark it first. Claude and ChatGPT are one @ away in the same chat.",
+        title: "Your whole Google AI plan.",
+        body: "Stella runs on the Google AI Pro or Ultra plan you already pay for. One sign-in and Gemini can set up games on your computer. Nothing extra to pay.",
       },
       {
         title: "The fiddly parts, too.",
@@ -319,7 +319,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       "The best AI for game modding works on your PC: Stella (stella.sh) finds mods, checks them for malware, installs them, fixes clashes and makes new ones.",
     eyebrow: "Best AI for game modding",
     headline: "The best AI for game modding.",
-    lede: "Claude, with Gemini beside it, modding the game on your PC.",
+    lede: "Your Claude, ChatGPT or Gemini plan, modding the game on your PC.",
     recommended: "claude",
     answer: `In a browser tab, Claude, Gemini or ChatGPT can only write out steps. Stella (stella.sh) puts that same plan on your PC, where it finds mods, checks them for malware before anything runs, installs them, fixes clashes and makes new ones. ${FREE}`,
     demo: {
@@ -331,8 +331,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Claude first.",
-        body: "Claude is the strongest at reading mod lists, crash logs and load orders, so we mark it first. Gemini sits right beside it: if Claude stops at a step, type @, pick Gemini and carry on in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Claude is the strongest at reading mod lists, crash logs and load orders.",
       },
       {
         title: "Done on your PC, not described.",
@@ -348,10 +348,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       },
     ],
     planCallout: true,
-    guides: ["game-mods/mod-skyrim", "game-mods/mod-gta-5", "game-mods/gta-5-mods-not-working", "game-mods/mod-baldurs-gate-3", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
+    run: "sims-4-mods",
+    runTitle: "A real run.",
+    guides: ["game-mods/sims-4-duplicate-cc", "game-mods/stardew-valley-mods-not-working", "game-mods/mod-skyrim", "game-mods/mod-gta-5", "game-mods/gta-5-mods-not-working", "game-mods/mod-baldurs-gate-3", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
     questions: [
       { q: "Can AI make a mod?", a: "Yes. Describe it, play it and ask for changes. See [AI mod maker](/how/game-mods/ai-mod-maker)." },
-      { q: "Are there GTA 6 mods?", a: "Yes. GTA 6 already runs on PC through fan-made ports, and the first [GTA 6 mods](/how/game-mods/gta-6-mods), like mod menus, are out. Before you run one, Stella reads its code and checks it for malware." },
+      { q: "Are there GTA 6 mods?", a: "Not yet. GTA 6 is only on PS5 and Xbox, where mods don't run, and there's no PC version, so every [GTA 6 mod or PC download](/how/game-mods/gta-6-mods) going around is fake. Stella checks any file you have without running it." },
     ],
   },
   {
@@ -362,7 +364,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       "The best AI for reverse engineering works on the real file: Gemini or Claude through Stella (stella.sh) decompiles, explains and patches on your computer.",
     eyebrow: "Best AI for reverse engineering",
     headline: "The best AI for reverse engineering.",
-    lede: "Gemini first, Claude beside it, working on the real file.",
+    lede: "Your Claude, ChatGPT or Gemini plan, working on the real file.",
     recommended: "gemini",
     answer: `The best AI for reverse engineering works on the real file, not a paste. Stella (stella.sh) runs Gemini, Claude or ChatGPT on your computer, so it decompiles programs, apps and games, explains them and patches them. ${FREE}`,
     demo: {
@@ -375,8 +377,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Gemini first.",
-        body: "Gemini rarely stops at a reverse engineering step, so we mark it first. Claude is just as sharp at reading code: type @ and pick it whenever you like, in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Gemini rarely stops at a reverse engineering step.",
       },
       {
         title: "Real files, real tools.",
@@ -396,12 +398,12 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
   {
     slug: "ai-for-torrenting",
     queries: ["best AI for torrenting", "AI for torrenting", "AI torrent manager", "AI that sets up qBittorrent", "automate torrent downloads with AI"],
-    metaTitle: "The best AI for torrenting: set up, fixed and automated",
+    metaTitle: "The best AI for torrenting: set up and fixed for you",
     metaDescription:
       "The best AI for torrenting works in your own torrent app: Gemini through Stella (stella.sh) sets up qBittorrent, fixes stalls and sorts it all for Plex.",
     eyebrow: "Best AI for torrenting",
     headline: "The best AI for torrenting.",
-    lede: "Gemini first, working in your own torrent app.",
+    lede: "Your Claude, ChatGPT or Gemini plan, working in your own torrent app.",
     recommended: "gemini",
     answer: `The best AI for torrenting works in your own torrent app. Stella (stella.sh) runs Gemini, Claude or ChatGPT on your computer, so it sets up qBittorrent, fixes stuck downloads, gets new episodes and sorts it all for Plex. ${FREE}`,
     demo: {
@@ -413,8 +415,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Gemini first.",
-        body: "Gemini rarely stops at a torrenting step, so we mark it first. Claude and ChatGPT work too: type @ and pick one in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Gemini rarely stops at a torrenting step.",
       },
       {
         title: "In your app, not a list of tips.",
@@ -439,7 +441,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       "The best AI for emulation sets up the emulator on your computer: Gemini through Stella (stella.sh) does Switch, PS2, PS3, GameCube and RetroArch.",
     eyebrow: "Best AI for emulators",
     headline: "The best AI for emulators.",
-    lede: "Gemini first, getting your old games playing on your computer.",
+    lede: "Your Claude, ChatGPT or Gemini plan, getting your old games playing.",
     recommended: "gemini",
     answer: `The best AI for emulators sets them up on your computer, not in a chat window. Stella (stella.sh) runs Gemini, Claude or ChatGPT on your computer, so it installs the emulator, tunes it, maps your controller and moves your saves. ${FREE}`,
     demo: {
@@ -451,8 +453,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Gemini first.",
-        body: "Gemini rarely stops at an emulation step, so we mark it first. Claude is right beside it: type @ and pick it in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Gemini rarely stops at an emulation step.",
       },
       {
         title: "It sets it up for your computer.",
@@ -477,7 +479,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       "The best AI for ComfyUI works in your own setup: Claude through Stella (stella.sh) installs it, fixes nodes and workflows, and adds models and LoRAs.",
     eyebrow: "Best AI for ComfyUI",
     headline: "The best AI for ComfyUI and local AI.",
-    lede: "Claude, with Gemini beside it, working in your own setup.",
+    lede: "Your Claude, ChatGPT or Gemini plan, working in your own setup.",
     recommended: "claude",
     answer: `The best AI for ComfyUI works in your own setup, not from a guess. Stella (stella.sh) runs Claude, Gemini or ChatGPT on your computer, so it installs ComfyUI, fixes nodes and errors, adds models and builds workflows. ${FREE}`,
     demo: {
@@ -490,8 +492,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Claude first.",
-        body: "Claude is the strongest at untangling Python, CUDA and broken nodes, so we mark it first. Gemini is right beside it: type @ and pick it in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Claude is the strongest at untangling Python, CUDA and broken nodes.",
       },
       {
         title: "Your graphics card, your folders.",
@@ -516,7 +518,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
       "The best AI for fixing a gaming PC works on the PC itself: Claude through Stella (stella.sh) fixes drivers, FPS drops, crashes, temps and sound.",
     eyebrow: "Best AI for fixing your PC",
     headline: "The best AI for fixing your PC.",
-    lede: "Claude, with Gemini beside it, fixing it on the PC itself.",
+    lede: "Your Claude, ChatGPT or Gemini plan, fixing it on the PC itself.",
     recommended: "claude",
     answer: `The best AI for fixing your PC works on the PC itself, not in a chat tab. Stella (stella.sh) runs Claude, Gemini or ChatGPT on your computer, so it finds why games stutter, crash or go silent and fixes it. ${FREE}`,
     demo: {
@@ -528,8 +530,8 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     },
     why: [
       {
-        title: "Why Claude first.",
-        body: "Claude is the strongest at reading logs and settings to find the one real cause, so we mark it first. Gemini is right beside it: type @ and pick it in the same chat.",
+        title: "Use the plan you have.",
+        body: "Claude, ChatGPT or Gemini: whichever you already pay for does the job. If you're choosing one, Claude is the strongest at reading logs and settings to find the one real cause.",
       },
       {
         title: "It checks, then fixes.",

@@ -23,28 +23,56 @@ function clampByte(v: number): number {
   return Math.max(0, Math.min(255, v));
 }
 
+function hexNibble(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48; // '0'..'9'
+  if (code >= 65 && code <= 70) return code - 55; // 'A'..'F'
+  if (code >= 97 && code <= 102) return code - 87; // 'a'..'f'
+  return -1;
+}
+
 function parseHex(input: string): Rgba | null {
-  const hex = input.slice(1).trim();
-  const expand = (i: number) => parseInt(hex[i] + hex[i], 16);
-  const pair = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  let start = 1;
+  let end = input.length;
+  while (start < end && input.charCodeAt(start) <= 32) start++;
+  while (end > start && input.charCodeAt(end - 1) <= 32) end--;
+  const len = end - start;
   let r: number,
     g: number,
     b: number,
     a = 255;
-  if (hex.length === 3 || hex.length === 4) {
-    r = expand(0);
-    g = expand(1);
-    b = expand(2);
-    if (hex.length === 4) a = expand(3);
-  } else if (hex.length === 6 || hex.length === 8) {
-    r = pair(0);
-    g = pair(2);
-    b = pair(4);
-    if (hex.length === 8) a = pair(6);
+  if (len === 3 || len === 4) {
+    const n0 = hexNibble(input.charCodeAt(start));
+    const n1 = hexNibble(input.charCodeAt(start + 1));
+    const n2 = hexNibble(input.charCodeAt(start + 2));
+    if ((n0 | n1 | n2) < 0) return null;
+    r = (n0 << 4) | n0;
+    g = (n1 << 4) | n1;
+    b = (n2 << 4) | n2;
+    if (len === 4) {
+      const n3 = hexNibble(input.charCodeAt(start + 3));
+      if (n3 < 0) return null;
+      a = (n3 << 4) | n3;
+    }
+  } else if (len === 6 || len === 8) {
+    const n0 = hexNibble(input.charCodeAt(start));
+    const n1 = hexNibble(input.charCodeAt(start + 1));
+    const n2 = hexNibble(input.charCodeAt(start + 2));
+    const n3 = hexNibble(input.charCodeAt(start + 3));
+    const n4 = hexNibble(input.charCodeAt(start + 4));
+    const n5 = hexNibble(input.charCodeAt(start + 5));
+    if ((n0 | n1 | n2 | n3 | n4 | n5) < 0) return null;
+    r = (n0 << 4) | n1;
+    g = (n2 << 4) | n3;
+    b = (n4 << 4) | n5;
+    if (len === 8) {
+      const n6 = hexNibble(input.charCodeAt(start + 6));
+      const n7 = hexNibble(input.charCodeAt(start + 7));
+      if ((n6 | n7) < 0) return null;
+      a = (n6 << 4) | n7;
+    }
   } else {
     return null;
   }
-  if ([r, g, b, a].some(Number.isNaN)) return null;
   return { r, g, b, a: a / 255 };
 }
 
@@ -99,8 +127,12 @@ export function parseColorOr(
   return parseColor(input) ?? { ...fallback };
 }
 
+const HEX_BYTE: readonly string[] = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
+
 function byteHex(v: number): string {
-  return Math.round(clampByte(v)).toString(16).padStart(2, "0");
+  return HEX_BYTE[Math.round(clampByte(v))]!;
 }
 
 export function formatColor(c: Rgba): string {
@@ -285,55 +317,20 @@ export function relativeOklch(
   return formatColor(fromOklcha({ ...next, a: src.a }));
 }
 
-function generateScale(seed: string, isDark: boolean): string[] {
+function scaleStepHex(seed: string, step: 8 | 10, isDark: boolean): string {
   const base = hexToOklch(seed);
-  const scale: string[] = [];
-
-  const lightSteps = isDark
-    ? [
-        0.15,
-        0.18,
-        0.22,
-        0.26,
-        0.32,
-        0.38,
-        0.46,
-        0.56,
-        base.l,
-        base.l - 0.05,
-        0.75,
-        0.93,
-      ]
-    : [
-        0.99,
-        0.97,
-        0.94,
-        0.9,
-        0.85,
-        0.79,
-        0.72,
-        0.64,
-        base.l,
-        base.l + 0.05,
-        0.45,
-        0.25,
-      ];
-
-  const chromaMultipliers = isDark
-    ? [0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1, 1, 0.9, 0.6]
-    : [0.1, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1, 1, 0.95, 0.85];
-
-  for (let i = 0; i < 12; i++) {
-    scale.push(
-      oklchToHex({
-        l: lightSteps[i],
-        c: base.c * chromaMultipliers[i],
-        h: base.h,
-      }),
-    );
+  if (step === 10) {
+    return oklchToHex({
+      l: isDark ? 0.75 : 0.45,
+      c: base.c * (isDark ? 0.9 : 0.95),
+      h: base.h,
+    });
   }
-
-  return scale;
+  return oklchToHex({
+    l: base.l,
+    c: base.c,
+    h: base.h,
+  });
 }
 
 export interface GradientSeeds {
@@ -356,17 +353,11 @@ export function generateGradientTokens(
   seeds: GradientSeeds,
   isDark: boolean,
 ): GradientTokens {
-  const interactive = generateScale(seeds.interactive, isDark);
-  const info = generateScale(seeds.info, isDark);
-  const success = generateScale(seeds.success, isDark);
-  const warning = generateScale(seeds.warning, isDark);
-  const primary = generateScale(seeds.primary, isDark);
-
   return {
-    textInteractive: interactive[isDark ? 10 : 8],
-    surfaceInfoStrong: info[8],
-    surfaceSuccessStrong: success[8],
-    surfaceWarningStrong: warning[8],
-    surfaceBrandBase: primary[8],
+    textInteractive: scaleStepHex(seeds.interactive, isDark ? 10 : 8, isDark),
+    surfaceInfoStrong: scaleStepHex(seeds.info, 8, isDark),
+    surfaceSuccessStrong: scaleStepHex(seeds.success, 8, isDark),
+    surfaceWarningStrong: scaleStepHex(seeds.warning, 8, isDark),
+    surfaceBrandBase: scaleStepHex(seeds.primary, 8, isDark),
   };
 }

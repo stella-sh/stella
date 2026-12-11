@@ -2,7 +2,10 @@
 // and no sooner than once a day, Stella tidies the account's memory in one quiet task on the user's own plan.
 import { MEMORY_UPKEEP_DESCRIPTION } from "@stella/contracts/upkeep";
 import type { MemoryFileInfo } from "@stella/node-shared/memory/memory-client.js";
-import type { Migration, OwnerContext } from "../registry.js";
+import { runsOnOwnAccountPlan } from "@stella/contracts/agent-engine";
+import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, ScheduledTurnStarted } from "../registry.js";
+import { ScheduledTurnError, scheduledAgentThreadId } from "../scheduled-turn.js";
+import { agentChangeHooks } from "./agent-events.js";
 import { readMainConversationId } from "./conversations.js";
 import { resolveCurrentDeviceId } from "./devices.js";
 
@@ -13,8 +16,13 @@ const CHECK_DELAY_MS = 10 * 60_000;
 /** Bytes of memory that changed since the last tidy before the next one: roughly 40 lines. */
 export const MEMORY_UPKEEP_CHANGED_BYTES = 6_000;
 export const MEMORY_UPKEEP_COOLDOWN_MS = 24 * 60 * 60_000;
-/** The tidy's own rewrite isn't counted: the baseline is taken again once it has had time to finish. */
+/** A tidy on a computer is presumed finished this long after its agent started there. */
 const REBASELINE_AFTER_MS = 2 * 60 * 60_000;
+/** How long a started tidy may run before it is presumed lost and its trigger counts again. */
+const PENDING_TIMEOUT_MS = 6 * 60 * 60_000;
+/** A tidy that could not start is tried again this much later, even with no new memory activity. */
+const START_RETRY_MS = 60 * 60_000;
+const UPKEEP_JOB_PREFIX = "upkeep-memory-";
 
 export const MEMORY_UPKEEP_MIGRATION: Migration = {
   id: "home.3-memory-upkeep",
@@ -29,6 +37,19 @@ export const MEMORY_UPKEEP_MIGRATION: Migration = {
   ],
 };
 
+/**
+ * The tidy in flight: its idempotency key, the agent thread it runs in (cloud), and when it is presumed lost.
+ * The baseline moves only when that exact tidy reports success.
+ */
+export const MEMORY_UPKEEP_PENDING_MIGRATION: Migration = {
+  id: "home.4-memory-upkeep-pending",
+  statements: [
+    `ALTER TABLE memory_upkeep ADD COLUMN pending_job TEXT`,
+    `ALTER TABLE memory_upkeep ADD COLUMN pending_thread_id TEXT`,
+    `ALTER TABLE memory_upkeep ADD COLUMN pending_until INTEGER`,
+  ],
+};
+
 export const MEMORY_UPKEEP_TABLES = ["memory_upkeep"] as const;
 
 type UpkeepRow = {
@@ -36,29 +57,106 @@ type UpkeepRow = {
   check_at: number | null;
   ran_at: number | null;
   rebaseline_at: number | null;
+  pending_job: string | null;
+  pending_thread_id: string | null;
+  pending_until: number | null;
 };
 
 type Baseline = Record<string, { sha: string; size: number }>;
 
-const readRow = (ctx: Pick<OwnerContext, "db">): UpkeepRow =>
-  ctx.db.one<UpkeepRow>("SELECT baseline_json, check_at, ran_at, rebaseline_at FROM memory_upkeep WHERE id = 1") ?? {
-    baseline_json: null,
-    check_at: null,
-    ran_at: null,
-    rebaseline_at: null,
-  };
+const EMPTY_ROW: UpkeepRow = {
+  baseline_json: null,
+  check_at: null,
+  ran_at: null,
+  rebaseline_at: null,
+  pending_job: null,
+  pending_thread_id: null,
+  pending_until: null,
+};
 
-const writeRow = (ctx: Pick<OwnerContext, "db">, row: UpkeepRow): void => {
+const readRow = (ctx: { db: OwnerDbReader }): UpkeepRow =>
+  ctx.db.one<UpkeepRow>(
+    `SELECT baseline_json, check_at, ran_at, rebaseline_at, pending_job, pending_thread_id, pending_until
+       FROM memory_upkeep WHERE id = 1`,
+  ) ?? EMPTY_ROW;
+
+const writeRow = (ctx: { db: OwnerDb }, row: UpkeepRow): void => {
   ctx.db.run(
-    `INSERT INTO memory_upkeep (id, baseline_json, check_at, ran_at, rebaseline_at) VALUES (1, ?, ?, ?, ?)
+    `INSERT INTO memory_upkeep (id, baseline_json, check_at, ran_at, rebaseline_at, pending_job, pending_thread_id, pending_until)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET baseline_json = excluded.baseline_json, check_at = excluded.check_at,
-       ran_at = excluded.ran_at, rebaseline_at = excluded.rebaseline_at`,
+       ran_at = excluded.ran_at, rebaseline_at = excluded.rebaseline_at, pending_job = excluded.pending_job,
+       pending_thread_id = excluded.pending_thread_id, pending_until = excluded.pending_until`,
     row.baseline_json,
     row.check_at,
     row.ran_at,
     row.rebaseline_at,
+    row.pending_job,
+    row.pending_thread_id,
+    row.pending_until,
   );
 };
+
+const NOT_PENDING = { pending_job: null, pending_thread_id: null, pending_until: null } as const;
+
+/** Queues the check from inside a transaction that has only the database (an agent change hook). */
+const queueCheck = (db: OwnerDb, at: number): void => {
+  db.run(
+    `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, '{}', 0)
+     ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, run_at = excluded.run_at, attempts = 0`,
+    JOB_ID,
+    MEMORY_UPKEEP_JOB,
+    Math.max(0, Math.floor(at)),
+  );
+};
+
+/**
+ * The outcome of a tidy, reported by its own key. `tidied`: its agent finished, so the baseline is retaken from the
+ * tidied files at once. `started`: a computer took the run and started its agent, whose end the account doesn't see,
+ * so the baseline is retaken once the tidy has had time to finish. `failed`: the baseline stays, so the changes that
+ * triggered it still count.
+ */
+const settleUpkeep = (db: OwnerDb, now: number, outcome: "tidied" | "started" | "failed"): void => {
+  const row = readRow({ db });
+  const rebaselineAt =
+    outcome === "tidied" ? now : outcome === "started" ? now + REBASELINE_AFTER_MS : null;
+  const checkAt = rebaselineAt ?? now + START_RETRY_MS;
+  writeRow({ db }, {
+    ...row,
+    ...NOT_PENDING,
+    check_at: checkAt,
+    ran_at: outcome === "failed" ? row.ran_at : now,
+    rebaseline_at: rebaselineAt,
+  });
+  queueCheck(db, checkAt);
+  log(`memory_upkeep_${outcome}`, {});
+};
+
+export const isMemoryUpkeepJob = (clientMsgId: string): boolean =>
+  clientMsgId.startsWith(UPKEEP_JOB_PREFIX);
+
+/** A tidy dispatched to a computer settled; `state` is its dispatch's terminal state. */
+export const memoryUpkeepSettled = (
+  ctx: Pick<OwnerContext, "db" | "now">,
+  clientMsgId: string,
+  state: string,
+): void => {
+  if (readRow(ctx).pending_job !== clientMsgId) return;
+  settleUpkeep(ctx.db, ctx.now, state === "completed" ? "started" : "failed");
+};
+
+const AGENT_ENDED = new Set(["completed", "failed", "canceled"]);
+
+agentChangeHooks.push((db, threadId, now) => {
+  const row = readRow({ db });
+  if (!row.pending_job || row.pending_thread_id !== threadId) return;
+  const thread = db.one<{ status: string }>(
+    "SELECT status FROM agent_threads WHERE thread_id = ?",
+    threadId,
+  );
+  if (!thread || !AGENT_ENDED.has(thread.status)) return;
+  settleUpkeep(db, now, thread.status === "completed" ? "tidied" : "failed");
+});
 
 const log = (event: string, data: Record<string, unknown>): void =>
   console.log(JSON.stringify({ event, ...data }));
@@ -119,7 +217,7 @@ const placeUpkeep = async (
     const device = (await ctx.host.deviceDestinations()).find((candidate) => candidate.deviceId === deviceId);
     if (device?.online && device.availability?.capabilities?.includes("upkeep")) return { kind: "device", deviceId };
   }
-  if (snapshot.execution.engine === "anthropic" || snapshot.execution.engine === "chatgpt") return { kind: "cloud" };
+  if (runsOnOwnAccountPlan(snapshot.execution)) return { kind: "cloud" };
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
 };
 
@@ -127,8 +225,17 @@ export const runMemoryUpkeepCheck = async (
   ctx: OwnerContext,
   files: readonly MemoryFileInfo[] | null,
 ): Promise<void> => {
-  const row = { ...readRow(ctx), check_at: null };
+  let row: UpkeepRow = { ...readRow(ctx), check_at: null };
   const owner = ctx.ownerId.slice(0, 12);
+  if (row.pending_job !== null) {
+    if (row.pending_until !== null && ctx.now < row.pending_until) {
+      writeRow(ctx, { ...row, check_at: row.pending_until });
+      ctx.jobs.schedule(MEMORY_UPKEEP_JOB, row.pending_until, {}, { id: JOB_ID });
+      return;
+    }
+    log("memory_upkeep_lost", { owner });
+    row = { ...row, ...NOT_PENDING, rebaseline_at: null };
+  }
   if (files === null) {
     writeRow(ctx, row);
     return;
@@ -154,23 +261,42 @@ export const runMemoryUpkeepCheck = async (
     log("memory_upkeep_skipped", { owner, changed, reason: "skipped" in place ? place.skipped : "no_chat" });
     return;
   }
-  const rebaselineAt = ctx.now + REBASELINE_AFTER_MS;
-  writeRow(ctx, { ...row, check_at: rebaselineAt, ran_at: ctx.now, rebaseline_at: rebaselineAt });
-  ctx.jobs.schedule(MEMORY_UPKEEP_JOB, rebaselineAt, {}, { id: JOB_ID });
+  const clientMsgId = `${UPKEEP_JOB_PREFIX}${crypto.randomUUID()}`;
+  const pendingUntil = ctx.now + PENDING_TIMEOUT_MS;
+  writeRow(ctx, {
+    ...row,
+    pending_job: clientMsgId,
+    pending_thread_id: place.kind === "cloud" ? scheduledAgentThreadId(clientMsgId) : null,
+    pending_until: pendingUntil,
+    check_at: pendingUntil,
+  });
+  ctx.jobs.schedule(MEMORY_UPKEEP_JOB, pendingUntil, {}, { id: JOB_ID });
+  let started: ScheduledTurnStarted;
   try {
-    await ctx.host.startScheduledTurn({
+    started = await ctx.host.startScheduledTurn({
       ownerGeneration: snapshot.ownerGeneration,
       conversationId,
-      clientMsgId: `upkeep-memory-${crypto.randomUUID()}`,
+      clientMsgId,
       prompt: memoryUpkeepBrief(changed),
       title: MEMORY_UPKEEP_DESCRIPTION,
       ...(place.kind === "device" ? { targetDeviceId: place.deviceId } : {}),
       agent: { description: MEMORY_UPKEEP_DESCRIPTION, ownPlan: true },
     });
-    log("memory_upkeep_started", { owner, changed, place: place.kind });
   } catch (error) {
-    log("memory_upkeep_start_failed", { owner, message: error instanceof Error ? error.message : String(error) });
+    const admission = error instanceof ScheduledTurnError ? error.admission : "unknown";
+    log("memory_upkeep_start_failed", { owner, admission, message: error instanceof Error ? error.message : String(error) });
+    if (admission === "unknown") return;
+    const current = readRow(ctx);
+    if (current.pending_job !== clientMsgId) return;
+    const retryAt = ctx.now + START_RETRY_MS;
+    writeRow(ctx, { ...current, ...NOT_PENDING, check_at: retryAt });
+    ctx.jobs.schedule(MEMORY_UPKEEP_JOB, retryAt, {}, { id: JOB_ID });
+    return;
   }
+  const current = readRow(ctx);
+  if (current.pending_job !== clientMsgId) return;
+  writeRow(ctx, { ...current, ran_at: ctx.now, pending_thread_id: started.agentThreadId ?? current.pending_thread_id });
+  log("memory_upkeep_started", { owner, changed, place: place.kind });
 };
 
 const memoryUpkeepBrief = (changed: number): string => `Routine upkeep of Stella's memory, started by Stella on her own because about ${Math.round(changed / 1000)} KB of it changed since it was last tidied. Nobody is waiting on it and the user isn't watching.
@@ -181,6 +307,6 @@ Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on ev
 2. Merge duplicate lines, and rewrite lines that contradict each other into one current line (the newer one wins when it is clear which is newer).
 3. Compress long progress logs into a short record of what lasts. Before dropping something as finished or out of date, make sure it is; never drop a fact that may still be true. When unsure, keep it.
 4. Move detail that crept into main.md or rules.md down to the area file it belongs in, and keep main.md's list of area files (if it has one) matching the files. Split an area file over about 32,000 characters by topic rather than cutting facts.
-5. Keep each file's layout and the user's own wording of their rules and preferences. Touch nothing outside ~/.stella/memories except the backup. Re-read a file just before you write it and write it in one go, since Stella and other tasks write memory too.
+5. Keep each file's layout and the user's own wording of their rules and preferences. Touch nothing outside ~/.stella/memories except the backup. Read a file just before you rewrite it and write it in one go from that read, since Stella and other tasks write memory too; if the write says the file changed since you read it, read it again and redo that file.
 
 Finish with send_message to "stella" and done: true, in one line: what you merged, moved or removed, or that nothing needed changing. It is routine upkeep: mention something that needs the user only if something does, such as a contradiction only they can settle.`;

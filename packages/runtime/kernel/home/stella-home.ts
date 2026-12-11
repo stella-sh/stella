@@ -1,6 +1,6 @@
 import path from "path";
 import { promises as fs } from "fs";
-import type { App } from "electron";
+import type { AppPathSource as App } from "@stella/node-shared/home/stella-paths.js";
 
 import * as Effect from "effect/Effect";
 

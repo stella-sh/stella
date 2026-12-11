@@ -285,25 +285,35 @@ const upsertSession = (db: OwnerDb, now: number, tag: ClaudeSessionSyncTag): voi
   );
 };
 
-const FILE_HEAD_COLUMNS = `f.path AS path, f.generation AS generation,
-       COALESCE((SELECT c.offset + c.length FROM claude_session_chunks c
-          WHERE c.thread_id = f.thread_id AND c.session_id = f.session_id AND c.path = f.path
-            AND c.generation = f.generation ORDER BY c.chunk_index DESC LIMIT 1), f.length) AS length,
-       COALESCE((SELECT c.chain FROM claude_session_chunks c
-          WHERE c.thread_id = f.thread_id AND c.session_id = f.session_id AND c.path = f.path
-            AND c.generation = f.generation ORDER BY c.chunk_index DESC LIMIT 1), f.chain) AS chain,
-       COALESCE((SELECT c.chunk_index + 1 FROM claude_session_chunks c
-          WHERE c.thread_id = f.thread_id AND c.session_id = f.session_id AND c.path = f.path
-            AND c.generation = f.generation ORDER BY c.chunk_index DESC LIMIT 1), f.chunk_count) AS chunk_count`;
-
-const readFile = (db: OwnerDb, args: Omit<ClaudeSessionAppendArgs, "data">): FileRow | null =>
-  db.one<FileRow>(
-    `SELECT ${FILE_HEAD_COLUMNS} FROM claude_session_files f
-      WHERE f.thread_id = ? AND f.session_id = ? AND f.path = ?`,
+const readFile = (db: OwnerDb, args: Omit<ClaudeSessionAppendArgs, "data">): FileRow | null => {
+  const file = db.one<FileRow>(
+    `SELECT path, generation, length, chain, chunk_count FROM claude_session_files
+      WHERE thread_id = ? AND session_id = ? AND path = ?`,
     args.threadId,
     args.sessionId,
     args.path,
   );
+  if (!file) return null;
+  // One indexed PK tail read replaces three identical correlated subqueries per file.
+  const tail = db.one<{ offset: number; length: number; chain: string; chunk_index: number }>(
+    `SELECT offset, length, chain, chunk_index FROM claude_session_chunks
+      WHERE thread_id = ? AND session_id = ? AND path = ? AND generation = ?
+      ORDER BY chunk_index DESC LIMIT 1`,
+    args.threadId,
+    args.sessionId,
+    file.path,
+    file.generation,
+  );
+  return tail
+    ? {
+        path: file.path,
+        generation: file.generation,
+        length: tail.offset + tail.length,
+        chain: tail.chain,
+        chunk_count: tail.chunk_index + 1,
+      }
+    : file;
+};
 
 const headOf = (file: FileRow): ClaudeSessionFileHead => ({
   path: file.path,
@@ -606,12 +616,45 @@ const latestSession = (
   );
   if (!session) return null;
   const files = ctx.db.all<FileRow>(
-    `SELECT ${FILE_HEAD_COLUMNS} FROM claude_session_files f
-      WHERE f.thread_id = ? AND f.session_id = ?
-      ORDER BY f.path`,
+    `SELECT path, generation, length, chain, chunk_count FROM claude_session_files
+      WHERE thread_id = ? AND session_id = ?
+      ORDER BY path`,
     session.thread_id,
     session.session_id,
   );
+  // Fetch all chunks for this session in one PK-prefix scan instead of 3 correlated subqueries + N per-file queries.
+  const chunksByFileGen = new Map<string, Array<{ index: number; offset: number; length: number; sha256: string; chain: string }>>();
+  if (files.length > 0) {
+    for (const chunk of ctx.db.all<{
+      path: string;
+      generation: number;
+      chunk_index: number;
+      offset: number;
+      length: number;
+      sha256: string;
+      chain: string;
+    }>(
+      `SELECT path, generation, chunk_index, offset, length, sha256, chain FROM claude_session_chunks
+        WHERE thread_id = ? AND session_id = ?
+        ORDER BY path, generation, chunk_index`,
+      session.thread_id,
+      session.session_id,
+    )) {
+      const k = `${chunk.path}\u0000${chunk.generation}`;
+      let list = chunksByFileGen.get(k);
+      if (!list) {
+        list = [];
+        chunksByFileGen.set(k, list);
+      }
+      list.push({
+        index: chunk.chunk_index,
+        offset: chunk.offset,
+        length: chunk.length,
+        sha256: chunk.sha256,
+        chain: chunk.chain,
+      });
+    }
+  }
   return {
     threadId: session.thread_id,
     sessionId: session.session_id,
@@ -624,26 +667,23 @@ const latestSession = (
     ...(session.journal_seq !== null ? { journalSeq: session.journal_seq } : {}),
     ...(session.lease_epoch !== null && session.lease_epoch >= 0 ? { leaseEpoch: session.lease_epoch } : {}),
     updatedAt: session.updated_at,
-    files: files.map((file) => ({
-      ...headOf(file),
-      chunks: ctx.db
-        .all<ChunkRow>(
-          `SELECT chunk_index, offset, length, sha256, chain, object_key, encoding FROM claude_session_chunks
-            WHERE thread_id = ? AND session_id = ? AND path = ? AND generation = ?
-            ORDER BY chunk_index`,
-          session.thread_id,
-          session.session_id,
-          file.path,
-          file.generation,
-        )
-        .map((chunk) => ({
-          index: chunk.chunk_index,
-          offset: chunk.offset,
-          length: chunk.length,
-          sha256: chunk.sha256,
-          chain: chunk.chain,
-        })),
-    })),
+    files: files.map((file) => {
+      const chunks = chunksByFileGen.get(`${file.path}\u0000${file.generation}`) ?? [];
+      const tail = chunks[chunks.length - 1];
+      const resolved: FileRow = tail
+        ? {
+            path: file.path,
+            generation: file.generation,
+            length: tail.offset + tail.length,
+            chain: tail.chain,
+            chunk_count: tail.index + 1,
+          }
+        : file;
+      return {
+        ...headOf(resolved),
+        chunks,
+      };
+    }),
   };
 };
 

@@ -95,6 +95,8 @@ const STELLA_CREDENTIAL_FILES = [
   "config.json",
   "preferences.json",
   "connectors/.credentials.json",
+  "connectors/.credentials.json.lock",
+  "connectors/.credentials.json.lock.sqlite",
 ];
 
 const normalizePath = (filePath: string): string => {
@@ -106,58 +108,83 @@ const normalizePath = (filePath: string): string => {
 const normalizePrefix = (prefix: string): string =>
   normalizePath(prefix).replace(/\/+$/u, "");
 
-const pathMatchesPrefix = (normalized: string, prefix: string): boolean => {
-  const normalizedPrefix = normalizePrefix(prefix);
-  return (
-    normalized === normalizedPrefix ||
-    normalized.startsWith(`${normalizedPrefix}/`)
-  );
+const matchesNormalizedPrefix = (
+  normalized: string,
+  normalizedPrefix: string,
+): boolean =>
+  normalized === normalizedPrefix ||
+  (normalized.length > normalizedPrefix.length &&
+    normalized.charCodeAt(normalizedPrefix.length) === 47 &&
+    normalized.startsWith(normalizedPrefix));
+
+const NORMALIZED_BLOCKED_WRITE_PREFIXES: readonly string[] = [
+  ...new Set(BLOCKED_WRITE_PATH_PREFIXES.map(normalizePrefix)),
+];
+
+const STELLA_CREDENTIAL_SUBDIRS = ["mcp-tokens", "pairing", "skills/.hub"];
+
+type BlockedPathContextCache = {
+  credentialExact: Set<string>;
+  credentialPrefixes: string[];
+  homeBlockedPrefixes: string[];
 };
 
-const stellaDataDirsForContext = (context?: {
-  stellaDataDir?: string;
-  stellaAppDir?: string;
-}): string[] => {
-  const homes = [
-    context?.stellaDataDir,
-    process.env.STELLA_DATA_DIR,
-    path.join(os.homedir(), ".stella"),
-    context?.stellaAppDir,
-  ].filter((entry): entry is string => Boolean(entry && entry.trim()));
-  return [...new Set(homes.map((entry) => path.resolve(entry)))];
+const BLOCKED_PATH_CACHE_MAX = 32;
+const blockedPathCache = new Map<string, BlockedPathContextCache>();
+
+const getBlockedPathRules = (
+  home: string,
+  defaultHome: string,
+  context?: { stellaDataDir?: string; stellaAppDir?: string },
+): BlockedPathContextCache => {
+  const envDataDir = process.env.STELLA_DATA_DIR ?? "";
+  const ctxDataDir = context?.stellaDataDir ?? "";
+  const ctxAppDir = context?.stellaAppDir ?? "";
+  const cacheKey = `${home}\0${defaultHome}\0${envDataDir}\0${ctxDataDir}\0${ctxAppDir}`;
+  const cached = blockedPathCache.get(cacheKey);
+  if (cached) return cached;
+
+  const credentialExact = new Set<string>();
+  for (const rel of SENSITIVE_HOME_FILES) {
+    credentialExact.add(normalizePath(path.join(home, rel)));
+  }
+
+  const stellaHomes = [
+    ctxDataDir,
+    envDataDir,
+    path.join(defaultHome, ".stella"),
+    ctxAppDir,
+  ].filter((entry) => Boolean(entry && entry.trim()));
+  const uniqueHomes = [...new Set(stellaHomes.map((entry) => path.resolve(entry)))];
+  const credentialPrefixes: string[] = [];
+  for (const dir of uniqueHomes) {
+    for (const rel of STELLA_CREDENTIAL_FILES) {
+      credentialExact.add(normalizePath(path.join(dir, rel)));
+    }
+    for (const rel of STELLA_CREDENTIAL_SUBDIRS) {
+      credentialPrefixes.push(normalizePrefix(path.join(dir, rel)));
+    }
+  }
+
+  const homeBlockedPrefixes = BLOCKED_HOME_DIRECTORIES.map((entry) =>
+    normalizePrefix(path.join(home, entry)),
+  );
+
+  const rules: BlockedPathContextCache = {
+    credentialExact,
+    credentialPrefixes,
+    homeBlockedPrefixes,
+  };
+  if (blockedPathCache.size >= BLOCKED_PATH_CACHE_MAX) blockedPathCache.clear();
+  blockedPathCache.set(cacheKey, rules);
+  return rules;
 };
+
+const PROC_FD_DEVICE_RE = /^\/proc\/\d+\/fd\/[0-2]$/u;
 
 const isBlockedDevice = (normalized: string): boolean => {
   if (BLOCKED_DEVICE_PATHS.has(normalized)) return true;
-  return /^\/proc\/\d+\/fd\/[0-2]$/u.test(normalized);
-};
-
-const isSensitiveHomePath = (normalized: string, home: string): boolean => {
-  for (const rel of SENSITIVE_HOME_FILES) {
-    if (normalized === normalizePath(path.join(home, rel))) {
-      return true;
-    }
-  }
-  return false;
-};
-
-const isSensitiveStellaPath = (
-  normalized: string,
-  context?: { stellaDataDir?: string; stellaAppDir?: string },
-): boolean => {
-  for (const home of stellaDataDirsForContext(context)) {
-    for (const rel of STELLA_CREDENTIAL_FILES) {
-      if (normalized === normalizePath(path.join(home, rel))) {
-        return true;
-      }
-    }
-    for (const rel of ["mcp-tokens", "pairing", "skills/.hub"]) {
-      if (pathMatchesPrefix(normalized, path.join(home, rel))) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return normalized.startsWith("/proc/") && PROC_FD_DEVICE_RE.test(normalized);
 };
 
 export const isBlockedPath = (
@@ -169,24 +196,30 @@ export const isBlockedPath = (
   },
 ): string | null => {
   const normalized = normalizePath(filePath);
-  const home = context?.toolProcessIdentity?.home ?? os.homedir();
-
   if (isBlockedDevice(normalized)) {
     return "Path blocked: device files that can block or produce infinite output are not available to file tools.";
   }
 
-  if (
-    isSensitiveHomePath(normalized, home) ||
-    isSensitiveStellaPath(normalized, context)
-  ) {
+  const defaultHome = os.homedir();
+  const home = context?.toolProcessIdentity?.home ?? defaultHome;
+  const rules = getBlockedPathRules(home, defaultHome, context);
+
+  if (rules.credentialExact.has(normalized)) {
     return "Path blocked: credential, token, or internal Stella state files are not available to file tools.";
   }
+  for (let i = 0; i < rules.credentialPrefixes.length; i++) {
+    if (matchesNormalizedPrefix(normalized, rules.credentialPrefixes[i]!)) {
+      return "Path blocked: credential, token, or internal Stella state files are not available to file tools.";
+    }
+  }
 
-  for (const prefix of [
-    ...BLOCKED_WRITE_PATH_PREFIXES,
-    ...BLOCKED_HOME_DIRECTORIES.map((entry) => path.join(home, entry)),
-  ]) {
-    if (pathMatchesPrefix(normalized, prefix)) {
+  for (let i = 0; i < NORMALIZED_BLOCKED_WRITE_PREFIXES.length; i++) {
+    if (matchesNormalizedPrefix(normalized, NORMALIZED_BLOCKED_WRITE_PREFIXES[i]!)) {
+      return "Path blocked: file operations in system directories are not allowed for safety.";
+    }
+  }
+  for (let i = 0; i < rules.homeBlockedPrefixes.length; i++) {
+    if (matchesNormalizedPrefix(normalized, rules.homeBlockedPrefixes[i]!)) {
       return "Path blocked: file operations in system directories are not allowed for safety.";
     }
   }

@@ -2,6 +2,7 @@ import { normalizeToLF } from "./edit-diff.js";
 
 const HASH_TAG_LENGTH = 3;
 const HASH_SPACE = 36 ** HASH_TAG_LENGTH;
+const BASE36 = "0123456789abcdefghijklmnopqrstuvwxyz";
 
 export const hashLineTag = (line: string): string => {
   let hash = 0x811c9dc5;
@@ -9,7 +10,12 @@ export const hashLineTag = (line: string): string => {
     hash ^= line.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-  return ((hash >>> 0) % HASH_SPACE).toString(36).padStart(HASH_TAG_LENGTH, "0");
+  const n = (hash >>> 0) % HASH_SPACE;
+  const d0 = (n / 1296) | 0;
+  const rem = n - d0 * 1296;
+  const d1 = (rem / 36) | 0;
+  const d2 = rem - d1 * 36;
+  return BASE36[d0]! + BASE36[d1]! + BASE36[d2]!;
 };
 
 export interface HashLineAnchor {
@@ -29,6 +35,8 @@ export const parseAnchor = (raw: unknown): HashLineAnchor => {
   return { line: Number(match[1]), hash: match[2] };
 };
 
+const PAD_SPACES = ["", " ", "  ", "   ", "    ", "     "];
+
 export const formatWithHashLines = (
   rawLines: string[],
   displayLines: string[],
@@ -37,15 +45,18 @@ export const formatWithHashLines = (
 ): { header: string; body: string } => {
   const startLine = Math.max(0, offset - 1);
   const endLine = Math.min(rawLines.length, startLine + limit);
+  const count = Math.max(0, endLine - startLine);
 
-  const rows: string[] = [];
+  const rows = new Array<string>(count);
   for (let index = startLine; index < endLine; index++) {
     const lineNumber = index + 1;
     const tag = hashLineTag(rawLines[index] ?? "");
     const display = displayLines[index] ?? "";
     const truncated =
       display.length > 2000 ? `${display.slice(0, 2000)}...` : display;
-    rows.push(`${String(lineNumber).padStart(6, " ")}#${tag}\t${truncated}`);
+    const numStr = String(lineNumber);
+    const pad = numStr.length < 6 ? PAD_SPACES[6 - numStr.length]! : "";
+    rows[index - startLine] = `${pad}${numStr}#${tag}\t${truncated}`;
   }
 
   return {

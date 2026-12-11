@@ -4,11 +4,26 @@ import type {
   SandboxBoot,
   SandboxEgressPolicy,
   SandboxExecResult,
+  SandboxNormalizeWorkspace,
+  SandboxPortFetchRequest,
+  SandboxPortFetchResponse,
+  SandboxPrepareFilesRequest,
   SandboxProcessInfo,
   SandboxProcessStatus,
   SandboxSessionConfig,
+  SandboxSessionHints,
   SandboxState,
+  SandboxStopDaemonRequest,
 } from "./sandbox-container.js";
+
+export type {
+  SandboxNormalizeWorkspace,
+  SandboxPortFetchRequest,
+  SandboxPortFetchResponse,
+  SandboxPrepareFilesRequest,
+  SandboxSessionHints,
+  SandboxStopDaemonRequest,
+};
 
 export type ExecResult = SandboxExecResult;
 
@@ -41,6 +56,7 @@ export interface Process {
 
 export interface ExecutionSession {
   readonly id: string;
+  readonly sessionHints?: SandboxSessionHints;
   exec(command: string, options?: ExecOptions): Promise<ExecResult>;
   readFile(path: string, options: { encoding: "none" }): Promise<
     Extract<ReadFileResult, { encoding: "none" }>
@@ -54,6 +70,7 @@ export interface ExecutionSession {
     content: string | ReadableStream<Uint8Array>,
     options?: { encoding?: "base64" | "utf-8" },
   ): Promise<{ success: boolean }>;
+  prepareFiles(request: SandboxPrepareFilesRequest): Promise<{ success: boolean }>;
   deleteFile(path: string): Promise<{ success: boolean }>;
   mkdir(
     path: string,
@@ -63,6 +80,10 @@ export interface ExecutionSession {
   startProcess(command: string, options?: ProcessOptions): Promise<Process>;
   getProcess(id: string): Promise<Process | null>;
   killProcess(id: string, signal?: string): Promise<void>;
+  fetchPort?(request: SandboxPortFetchRequest): Promise<SandboxPortFetchResponse>;
+  markWorldMaterialized?(world: string): Promise<void>;
+  markSkillsMaterialized?(digest: string): Promise<void>;
+  markClaudeKeeperWarmed?(threadId: string): Promise<void>;
 }
 
 export interface SandboxHandle extends Omit<ExecutionSession, "id"> {
@@ -71,6 +92,7 @@ export interface SandboxHandle extends Omit<ExecutionSession, "id"> {
     cwd?: string;
     env?: Record<string, string | undefined>;
     commandTimeoutMs?: number;
+    normalize?: SandboxNormalizeWorkspace;
   }): Promise<ExecutionSession>;
   getSession(id: string): Promise<ExecutionSession>;
   deleteSession(id: string): Promise<void>;
@@ -78,6 +100,7 @@ export interface SandboxHandle extends Omit<ExecutionSession, "id"> {
   destroy(options?: { keepSnapshot?: boolean }): Promise<void>;
   release(options?: SandboxReleaseOptions): Promise<void>;
   setEgress(policy: SandboxEgressPolicy | null): Promise<{ restarted: boolean }>;
+  stopDaemonIfRunning?(request: SandboxStopDaemonRequest): Promise<boolean>;
 }
 
 type Stub = DurableObjectStub<Sandbox>;
@@ -95,11 +118,24 @@ const wrapProcess = (stub: Stub, info: SandboxProcessInfo): Process => ({
   },
 });
 
+const isMissingRpcMethod = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /does not have method|not a function|is not a function|method .* not found/iu.test(
+    message,
+  );
+};
+
+const quoteSh = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
+
 const scoped = (
   stub: Stub,
   boot: SandboxBoot,
   session: SandboxSessionConfig | undefined,
+  renewStub?: () => Stub,
 ): Omit<ExecutionSession, "id"> => {
+  // A stub whose call failed (its Durable Object reset under a deploy, a dropped connection) may stay broken, so the
+  // next port call goes through a fresh one.
+  let portStub = stub;
   const env = (extra?: Record<string, string | undefined>) =>
     session?.env || extra ? { ...session?.env, ...extra } : undefined;
   return {
@@ -121,6 +157,36 @@ const scoped = (
       )) as ExecutionSession["readFile"],
     writeFile: async (path, content, options = {}) =>
       await stub.writeFile(boot, path, content, options.encoding ?? "utf-8"),
+    prepareFiles: async (request) => {
+      try {
+        return await stub.prepareFiles(boot, request);
+      } catch (error) {
+        if (!isMissingRpcMethod(error)) throw error;
+        const preCommands: string[] = [];
+        for (const target of request.removePaths ?? []) {
+          preCommands.push(`rm -rf -- ${quoteSh(target)}`);
+        }
+        for (const dir of request.dirs ?? []) {
+          preCommands.push(`mkdir -p -- ${quoteSh(dir.path)}`);
+          if (dir.owner) preCommands.push(`chown ${quoteSh(dir.owner)} -- ${quoteSh(dir.path)}`);
+          if (dir.mode) preCommands.push(`chmod ${quoteSh(dir.mode)} -- ${quoteSh(dir.path)}`);
+        }
+        if (preCommands.length > 0) {
+          const pre = await stub.exec(boot, { command: preCommands.join(" && ") });
+          if (!pre.success) throw new Error(pre.stderr || "prepareFiles fallback failed.");
+        }
+        for (const file of request.files ?? []) {
+          await stub.writeFile(boot, file.path, file.content, "utf-8");
+          if (file.mode) {
+            const chmodRes = await stub.exec(boot, {
+              command: `chmod ${quoteSh(file.mode)} -- ${quoteSh(file.path)}`,
+            });
+            if (!chmodRes.success) throw new Error(chmodRes.stderr || "chmod fallback failed.");
+          }
+        }
+        return { success: true };
+      }
+    },
     deleteFile: async (path) => await stub.deleteFile(boot, path),
     mkdir: async (path, options = {}) =>
       await stub.mkdir(boot, path, options.recursive === true),
@@ -144,6 +210,23 @@ const scoped = (
     killProcess: async (id, signal) => {
       await stub.killProcess(id, signal);
     },
+    fetchPort: async (request) => {
+      try {
+        return await portStub.fetchPort(boot, request);
+      } catch (error) {
+        if (renewStub) portStub = renewStub();
+        throw error;
+      }
+    },
+    markWorldMaterialized: async (world) => {
+      await stub.markWorldMaterialized(world).catch(() => undefined);
+    },
+    markSkillsMaterialized: async (digest) => {
+      await stub.markSkillsMaterialized(digest).catch(() => undefined);
+    },
+    markClaudeKeeperWarmed: async (threadId) => {
+      await stub.markClaudeKeeperWarmed(threadId).catch(() => undefined);
+    },
   };
 };
 
@@ -153,12 +236,17 @@ export const sandboxClient = (
   boot: SandboxBoot,
 ): SandboxHandle => {
   const stub = namespace.getByName(sandboxId.toLowerCase());
-  const session = (config: SandboxSessionConfig): ExecutionSession => ({
+  const renew = () => namespace.getByName(sandboxId.toLowerCase());
+  const session = (
+    config: SandboxSessionConfig,
+    sessionHints?: SandboxSessionHints,
+  ): ExecutionSession => ({
     id: config.id,
-    ...scoped(stub, boot, config),
+    ...(sessionHints ? { sessionHints } : {}),
+    ...scoped(stub, boot, config, renew),
   });
   return {
-    ...scoped(stub, boot, undefined),
+    ...scoped(stub, boot, undefined, renew),
     createSession: async (options) => {
       const config: SandboxSessionConfig = {
         id: options.id,
@@ -168,9 +256,25 @@ export const sandboxClient = (
           ? { commandTimeoutMs: options.commandTimeoutMs }
           : {}),
       };
-      await stub.ensure(boot);
-      await stub.putSession(config);
-      return session(config);
+      let sessionHints: SandboxSessionHints | undefined;
+      try {
+        sessionHints = await stub.ensureSession(boot, config, options.normalize);
+      } catch (error) {
+        if (!isMissingRpcMethod(error)) throw error;
+        await stub.ensure(boot);
+        await stub.putSession(config);
+        if (options.normalize) {
+          const normalized = await stub.exec(boot, {
+            command: options.normalize.command,
+          });
+          if (!normalized.success) {
+            throw new Error(
+              `Cloud workspace mount boundary validation failed: ${normalized.stderr.slice(-800)}`,
+            );
+          }
+        }
+      }
+      return session(config, sessionHints);
     },
     getSession: async (id) => {
       const config = await stub.getSession(id);
@@ -188,6 +292,18 @@ export const sandboxClient = (
       await stub.release(options);
     },
     setEgress: async (policy) => await stub.setEgress(policy),
+    stopDaemonIfRunning: async (request) => {
+      try {
+        return await stub.stopDaemonIfRunning(request);
+      } catch (error) {
+        if (!isMissingRpcMethod(error)) throw error;
+        // Rolling-deploy fallback: killProcess checks container.running without booting or reserving spend.
+        if (request.daemonProcessId) {
+          return await stub.killProcess(request.daemonProcessId, "SIGKILL");
+        }
+        return false;
+      }
+    },
   };
 };
 

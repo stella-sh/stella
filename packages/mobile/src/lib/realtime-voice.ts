@@ -5,7 +5,9 @@ import type {
 } from "react-native-webrtc";
 import type { ChatMessage, MobileTask } from "../types";
 import type { StoredPhoneAccess } from "./phone-access";
+import * as Crypto from "expo-crypto";
 import {
+  VOICE_CALL_ATTEMPT_PARAM,
   VOICE_LEASE_HEADER,
   VOICE_LIVE_SDP_PATH,
   type VoiceHistoryMessage,
@@ -47,6 +49,7 @@ import {
 
 const DATA_CHANNEL_OPEN_TIMEOUT_MS = 15_000;
 const LEASE_HEARTBEAT_MS = 2_000;
+const CONNECTION_CONFIRM_TRIES = 12;
 const LEASE_REQUEST_TIMEOUT_MS = 1_500;
 const LEASE_MAX_LOCAL_LIFETIME_MS = 10_000;
 const LEASE_EXPIRY_SKEW_MS = 1_000;
@@ -184,7 +187,11 @@ export class MobileRealtimeVoiceSession {
     voice: string;
     leaseId: string;
     leaseExpiresAt: number;
+    /** The call attempt this app reports connected; the call bills from that report. */
+    callAttempt: string;
   } | null = null;
+  private connectionConfirmTriesLeft = 0;
+  private connectionConfirmInFlight = false;
   private desktopVoice: DesktopRealtimeVoice | null = null;
   private connectedAt: number | null = null;
   private snapshot: RealtimeVoiceSnapshot = {
@@ -307,11 +314,13 @@ export class MobileRealtimeVoiceSession {
         },
         { timeoutMs: SESSION_REQUEST_TIMEOUT_MS },
       );
+      const callAttempt = Crypto.randomUUID();
       this.token = {
         model: session.model,
         voice: session.voice,
         leaseId: session.leaseId,
         leaseExpiresAt: session.leaseExpiresAt,
+        callAttempt,
       };
       if (this.stopped) {
         const cleanup = this.releaseConnection();
@@ -351,7 +360,8 @@ export class MobileRealtimeVoiceSession {
       }, SDP_NEGOTIATION_TIMEOUT_MS);
       let sdpAnswer: string;
       try {
-        sdpAnswer = await postText(VOICE_LIVE_SDP_PATH, localSdp, {
+        const sdpPath = `${VOICE_LIVE_SDP_PATH}?${VOICE_CALL_ATTEMPT_PARAM}=${encodeURIComponent(callAttempt)}`;
+        sdpAnswer = await postText(sdpPath, localSdp, {
           headers: {
             "Content-Type": "application/sdp",
             [VOICE_LEASE_HEADER]: session.leaseId,
@@ -386,7 +396,12 @@ export class MobileRealtimeVoiceSession {
       // configuration above. Reassert Stella's assistant-style loudspeaker
       // route after the peer and microphone are both live.
       await this.ensureLoudspeakerRoute();
+      // A lease loss, connection failure or stop can tear the session down
+      // during the route change; never publish "listening" after that.
+      if (this.stopped) return;
       this.connectedAt = steadyNow();
+      this.connectionConfirmTriesLeft = CONNECTION_CONFIRM_TRIES;
+      void this.confirmConnection();
       this.publish({
         phase: "listening",
         isConnected: true,
@@ -785,7 +800,42 @@ export class MobileRealtimeVoiceSession {
     void this.reportLeaseEvent("heartbeat");
     this.heartbeatTimer = setInterval(() => {
       void this.reportLeaseEvent("heartbeat");
+      void this.confirmConnection();
     }, LEASE_HEARTBEAT_MS);
+  }
+
+  /**
+   * Reports the call connected, with the attempt that created it; the call
+   * bills from this report. Retried each heartbeat until acknowledged (older
+   * backends refuse it, and bill from the call's creation instead).
+   */
+  private async confirmConnection() {
+    const token = this.token;
+    if (
+      !token ||
+      this.stopped ||
+      this.connectionConfirmInFlight ||
+      this.connectionConfirmTriesLeft <= 0
+    ) {
+      return;
+    }
+    this.connectionConfirmTriesLeft -= 1;
+    this.connectionConfirmInFlight = true;
+    try {
+      const response = await getBackendClient().call(
+        "voice.lease",
+        { leaseId: token.leaseId, event: "connected", attempt: token.callAttempt },
+        { timeoutMs: LEASE_REQUEST_TIMEOUT_MS },
+      );
+      if (this.token?.leaseId !== token.leaseId) return;
+      this.connectionConfirmTriesLeft = 0;
+      if (response.directive === "closed") {
+        await this.closeForLeaseLoss(response.reason);
+      }
+    } catch {
+    } finally {
+      this.connectionConfirmInFlight = false;
+    }
   }
 
   private scheduleLeaseExpiry(leaseExpiresAt: number) {
@@ -857,7 +907,9 @@ export class MobileRealtimeVoiceSession {
       error:
         reason === "session_expired"
           ? "This voice session expired. Start a new one to keep talking."
-          : "This voice session was closed by Stella. Start a new one to keep talking.",
+          : reason === "allowance_reached"
+            ? "This voice session used the rest of your Stella allowance."
+            : "This voice session was closed by Stella. Start a new one to keep talking.",
     });
     await this.releaseConnection();
   }

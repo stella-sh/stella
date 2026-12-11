@@ -1,4 +1,5 @@
 import { silentRunReport } from "@stella/contracts/backend/agent-reports";
+import { INTERRUPTED_AGENT_REASON } from "@stella/contracts/backend/agent-threads";
 
 export type ComputerAgentStanding = {
   status: "running" | "waiting" | "completed" | "error" | "canceled";
@@ -14,9 +15,6 @@ type RunningComputerThread = {
   attemptGeneration: number;
 };
 
-export const INTERRUPTED_AGENT_REASON =
-  "Interrupted: this computer is no longer running this agent.";
-
 export const reconcileComputerAgents = async (args: {
   running(): Promise<RunningComputerThread[]>;
   complete(input: {
@@ -29,21 +27,25 @@ export const reconcileComputerAgents = async (args: {
   }): Promise<unknown>;
   pending(threadId: string): boolean;
   cancel(input: { threadId: string; attemptGeneration: number; reason: string }): Promise<unknown>;
-  standing(threadId: string): Promise<ComputerAgentStanding | undefined>;
+  /** `"missing"` only when this computer has looked everywhere it keeps tasks and has no record of it; undefined when it couldn't tell. */
+  standing(threadId: string): Promise<ComputerAgentStanding | "missing" | undefined>;
 }): Promise<{ settled: string[] }> => {
   const settled: string[] = [];
   for (const thread of await args.running()) {
     if (args.pending(thread.threadId)) continue;
     const here = await args.standing(thread.threadId);
-    if (here?.status === "running") continue;
-    if (here && here.attempt > thread.attemptGeneration) continue;
-    if (!here) {
+    if (here === undefined) continue;
+    if (here === "missing") {
       await args.cancel({
         threadId: thread.threadId,
         attemptGeneration: thread.attemptGeneration,
         reason: INTERRUPTED_AGENT_REASON,
       });
-    } else if (here.status === "waiting") {
+      settled.push(thread.threadId);
+      continue;
+    }
+    if (here.status === "running" || here.attempt > thread.attemptGeneration) continue;
+    if (here.status === "waiting") {
       await args.complete({
         threadId: thread.threadId,
         attemptGeneration: thread.attemptGeneration,

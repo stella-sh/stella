@@ -14,7 +14,7 @@ import { createCloudVideoGenTool } from "../cloud-video-gen-tool.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
 import { createCloudHtmlTool } from "../cloud-html-tool.js";
 import { createCloudViewTool } from "../cloud-view-tool.js";
-import { createCloudBoardTool } from "../cloud-board-tool.js";
+import { renderCloudViewShot } from "../cloud-view-shot.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import { createCloudDriveTool } from "../cloud-drive-tool.js";
 import { createCloudReadTool } from "../cloud-read-tool.js";
@@ -68,6 +68,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
     agentHome: AgentHome,
     skillCatalog: CloudSkillCatalogSnapshot,
     memoryEnabled: boolean,
+    memoryEpoch: string,
   ): Promise<{
     catalog: readonly CloudCodeSourceAgentTool[];
   }> {
@@ -116,6 +117,7 @@ export abstract class OrchestratorTools extends OrchestratorPi {
           });
           const files = createWorldFilesWithDrive(worldTools, drive);
           return {
+            touchSave: async (key: string) => await (await store()).touchSave(key),
             tool: async (call: {
               name: "Read";
               arguments: Record<string, unknown>;
@@ -242,10 +244,8 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         turnId: turn.turnId,
         conversationId: turn.conversationId,
         ownerInternal: toolContext.ownerInternal,
-      }),
-      createCloudBoardTool({
-        conversationId: turn.conversationId,
-        ownerInternal: toolContext.ownerInternal,
+        // Its first screen, drawn by the cloud browser, comes back with the call.
+        shoot: (view) => renderCloudViewShot(this.env, turn.ownerId, view),
       }),
       createCloudMapTool({
         apiKey: mapsServerKey(this.env),
@@ -289,6 +289,13 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         ? createWorldMemory(
             () => ownerMemoryWorld(worldBinding, turn.ownerId),
             agentHome.memoryEpochFence(),
+            memoryEpoch,
+            async () => {
+              this.worldMemoryKnownEmpty = false;
+              await this.ownerGate(turn.ownerId)
+                .markWorldMemoryWritten()
+                .catch(() => undefined);
+            },
           )
         : undefined;
     const codeTool = await createCloudCodeAgentTool({

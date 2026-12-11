@@ -8,6 +8,7 @@ import {
   deviceOfflineText,
   isDeviceOfflineError,
 } from "@stella/contracts/device-offline";
+import type { AgentMoveSettlement } from "@stella/contracts/backend/agent-threads";
 import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { StellaAgentDoc } from "./agent-doc.ts";
 import { describePlacement, parseSpawnDestination, samePlacement, type StellaPlacement } from "./placement.ts";
@@ -37,7 +38,16 @@ export type StellaExecutionHost = {
     context: Context,
   ): Promise<{ deviceId: string; name: string; here?: true } | { error: string }>;
   leftBehind?(cwd: string): Promise<string | undefined>;
+  /**
+   * Moves the agent. `{ error }` means it failed before anything was sent; a thrown error may come after the request
+   * left, so its fate is the cloud's to tell (`settleMove`).
+   */
   moveAgent?(move: AgentMove, context: Context): Promise<{ where: string } | { error: string }>;
+  /**
+   * The cloud's final answer for a move whose answer was lost: carried out, or not and now never (its id is fenced).
+   * Hosts without it can't settle one: the move is sent again under its id until the cloud answers it.
+   */
+  settleMove?(move: Pick<AgentMove, "threadId" | "agentConversationId" | "key">, context: Context): Promise<AgentMoveSettlement>;
 };
 
 export const AGENT_MOVE_CLOUD = "cloud";

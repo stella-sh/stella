@@ -121,13 +121,15 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
   string,
   StaticManagedModelPrice
 > = {
+  // The 1017 release on DeepInfra's FP8 endpoint, which Stella pins first (model.ts).
   "deepseek/deepseek-v4.1-flash": {
     sourceProvider: "openrouter",
-    sourceModelId: "deepseek-v4.1-flash",
-    inputPerMillionUsd: 0.02,
-    outputPerMillionUsd: 0.45,
-    cacheReadPerMillionUsd: 0.003,
-    reasoningPerMillionUsd: 0.45,
+    sourceModelId: "deepseek/deepseek-v4.1-flash-1017",
+    inputPerMillionUsd: 0.098,
+    outputPerMillionUsd: 0.294,
+    cacheReadPerMillionUsd: 0.00294,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 0.294,
     modalitiesInput: ["text", "image"],
     modalitiesOutput: ["text"],
   },
@@ -161,6 +163,31 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     cacheReadPerMillionUsd: 0.01,
     reasoningPerMillionUsd: 0.5,
     modalitiesInput: ["text", "image"],
+    modalitiesOutput: ["text"],
+  },
+  // Contributor mode (Meta may train on it): Stella's own model since 2026-12-04. Meta's API and
+  // OpenRouter list the same rates.
+  "meta/muse-spark-1.3-contributor": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-spark-1.3-contributor",
+    inputPerMillionUsd: 0.1,
+    outputPerMillionUsd: 0.2,
+    cacheReadPerMillionUsd: 0.002,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 0.2,
+    modalitiesInput: ["text", "image", "video", "pdf"],
+    modalitiesOutput: ["text"],
+  },
+  // Standard mode (Meta doesn't train on it); Meta's API and OpenRouter list the same rates.
+  "meta/muse-spark-1.3": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-spark-1.3",
+    inputPerMillionUsd: 1.25,
+    outputPerMillionUsd: 4.25,
+    cacheReadPerMillionUsd: 0.15,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 4.25,
+    modalitiesInput: ["text", "image", "video", "pdf"],
     modalitiesOutput: ["text"],
   },
   "meta/muse-spark-1.2": {

@@ -12,7 +12,7 @@ import { useT } from "@/shared/i18n";
 import { derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { panelSurface } from "../surfaces";
 import { GeneratingGlow } from "./GeneratingGlow";
-import { encodedImageSize } from "../../../host/electron/encoded-image-size";
+import { encodedImageSize } from "../../../host/platform/encoded-image-size";
 
 export type InlineGeneratedImagePayload = Extract<DisplayPayload, { kind: "media" }>;
 
@@ -134,7 +134,7 @@ export const InlineGeneratedImageStrip = ({ payloads, conversationId }: { payloa
   }
   if (isStripPending) {
     return (
-      <box mt={10} maxW="full" w={tiles.length * STRIP_TILE_W + (tiles.length - 1) * STRIP_GAP} radius={12} clip={12} role="group" label={t("app.chat.generatedImage.stripLabel")}>
+      <box mt={10} maxW="full" w={tiles.length * STRIP_TILE_W + (tiles.length - 1) * STRIP_GAP} radius={radius.xl} clip={radius.xl} role="group" label={t("app.chat.generatedImage.stripLabel")}>
         <GeneratingGlow />
         <row gap={STRIP_GAP} pb={4} inert>
           {cards}
@@ -184,7 +184,15 @@ export const InlineGeneratedImageCardFrame = ({
   conversationId,
   job,
   materializedPayload,
-}: InlineGeneratedImageCardProps & { job: MediaJobLookup | undefined; materializedPayload: DisplayPayload | null }) => {
+  onRetry,
+  retrying = false,
+}: InlineGeneratedImageCardProps & {
+  job: MediaJobLookup | undefined;
+  materializedPayload: DisplayPayload | null;
+  /** Offered on a failed generation that running again could fix. */
+  onRetry?: () => void;
+  retrying?: boolean;
+}) => {
   const t = useT();
   const tokens = useTokens();
   const effectivePayload = useMemo(() => {
@@ -242,7 +250,7 @@ export const InlineGeneratedImageCardFrame = ({
       role="button"
       focusable={!sharedStripPending}
       label={sharedStripPending ? undefined : (strip && !primaryFile) || jobFailed ? placeholderLabel : (effectivePayload.prompt ?? (primaryPath ? filenameOf(primaryPath) : undefined))}
-      title={jobFailed ? t("app.chat.generatedImage.generationFailed") : t("app.chat.generatedImage.openInPanel")}
+      title={jobFailed ? t("app.chat.generatedImage.generationFailed") : undefined}
       shrink={false}
       w={strip ? STRIP_TILE_W : "full"}
       maxW={strip ? undefined : SINGLE_MAX_W}
@@ -255,7 +263,7 @@ export const InlineGeneratedImageCardFrame = ({
       {...chrome}
     >
       {primaryFile ? (
-        <image src={primaryFile.url} w="full" h={frameH} aspect={frameH ? undefined : aspect} fit="cover" radius={12} />
+        <image src={primaryFile.url} w="full" h={frameH} aspect={frameH ? undefined : aspect} fit="cover" radius={radius.xl} />
       ) : (
         <box w="full" h={frameH} aspect={frameH ? undefined : aspect} fill={jobFailed ? look.failedFrame : sharedStripPending ? undefined : tokens.c.surfaceInset} center clip={0}>
           {jobFailed || sharedStripPending ? null : <GeneratingGlow />}
@@ -264,6 +272,27 @@ export const InlineGeneratedImageCardFrame = ({
               {placeholderLabel}
             </text>
           )}
+          {jobFailed && onRetry ? (
+            <box
+              role="button"
+              focusable
+              label={t("common.tryAgain")}
+              disabled={retrying}
+              opacity={retrying ? 0.5 : 1}
+              cursor="pointer"
+              mt={strip ? 0 : 10}
+              py={5}
+              px={12}
+              radius={radius.full}
+              border={look.failedBorder}
+              hoverFill={look.hover}
+              onPress={retrying ? undefined : onRetry}
+            >
+              <text size={fontSize.sm} weight={500} color={look.failedText}>
+                {t("common.tryAgain")}
+              </text>
+            </box>
+          ) : null}
         </box>
       )}
     </box>

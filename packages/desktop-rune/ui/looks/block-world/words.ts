@@ -1,0 +1,33 @@
+type Words = { hint: string; tasks: string; hand: string };
+
+/** Block World's own words, by Stella's locale. */
+export const WORDS: { en: Words } & Record<string, Words> = {
+  en: { hint: "Tap the island. It taps back.", tasks: "Tasks", hand: "In hand" },
+  ar: { hint: "انقر على الجزيرة. ستردّ عليك.", tasks: "المهام", hand: "في اليد" },
+  cs: { hint: "Klepni na ostrov. Odpoví ti.", tasks: "Úkoly", hand: "V ruce" },
+  da: { hint: "Tryk på øen. Den svarer igen.", tasks: "Opgaver", hand: "I hånden" },
+  de: { hint: "Tippe auf die Insel. Sie antwortet.", tasks: "Aufgaben", hand: "In der Hand" },
+  el: { hint: "Πάτα το νησί. Θα σου απαντήσει.", tasks: "Εργασίες", hand: "Στο χέρι" },
+  es: { hint: "Toca la isla. Te responde.", tasks: "Tareas", hand: "En la mano" },
+  fi: { hint: "Napauta saarta. Se vastaa.", tasks: "Tehtävät", hand: "Kädessä" },
+  fr: { hint: "Touchez l’île. Elle vous répond.", tasks: "Tâches", hand: "En main" },
+  he: { hint: "הקישו על האי. הוא יענה.", tasks: "משימות", hand: "ביד" },
+  hi: { hint: "द्वीप पर टैप करें। वह जवाब देगा।", tasks: "कार्य", hand: "हाथ में" },
+  hu: { hint: "Koppints a szigetre. Válaszol.", tasks: "Feladatok", hand: "Kézben" },
+  id: { hint: "Ketuk pulaunya. Ia akan membalas.", tasks: "Tugas", hand: "Di tangan" },
+  it: { hint: "Tocca l’isola. Ti risponde.", tasks: "Attività", hand: "In mano" },
+  ja: { hint: "島をタップ。きっと返事があります。", tasks: "タスク", hand: "手持ち" },
+  ko: { hint: "섬을 눌러 보세요. 반응할 거예요.", tasks: "작업", hand: "손에 든 것" },
+  nb: { hint: "Trykk på øya. Den svarer.", tasks: "Oppgaver", hand: "I hånden" },
+  nl: { hint: "Tik op het eiland. Het tikt terug.", tasks: "Taken", hand: "In de hand" },
+  pl: { hint: "Stuknij wyspę. Odpowie ci.", tasks: "Zadania", hand: "W ręce" },
+  pt: { hint: "Toque na ilha. Ela responde.", tasks: "Tarefas", hand: "Na mão" },
+  ro: { hint: "Atinge insula. Îți răspunde.", tasks: "Sarcini", hand: "În mână" },
+  ru: { hint: "Коснитесь острова. Он ответит.", tasks: "Задачи", hand: "В руке" },
+  sv: { hint: "Tryck på ön. Den svarar.", tasks: "Uppgifter", hand: "I handen" },
+  th: { hint: "แตะที่เกาะสิ แล้วมันจะตอบกลับ", tasks: "งาน", hand: "ในมือ" },
+  tr: { hint: "Adaya dokun. Karşılık verir.", tasks: "Görevler", hand: "Elde" },
+  vi: { hint: "Chạm vào hòn đảo. Nó sẽ đáp lại.", tasks: "Tác vụ", hand: "Trong tay" },
+  "zh-Hans": { hint: "点一点小岛，它会回应你。", tasks: "任务", hand: "手中" },
+  "zh-Hant": { hint: "點一點小島，它會回應你。", tasks: "工作", hand: "手中" },
+};

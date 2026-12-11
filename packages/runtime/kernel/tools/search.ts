@@ -1,8 +1,10 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { spawn } from "child_process";
+import { StringDecoder } from "node:string_decoder";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import type { ToolContext, ToolResult } from "./types.js";
-import { resolveRipgrepPath } from "./ripgrep.js";
+import { invalidateRipgrepPathCache, resolveRipgrepPath } from "./ripgrep.js";
 import {
   expandHomePath,
   toolContextHome,
@@ -11,93 +13,216 @@ import {
   walkFiles,
   readFileSafe,
   truncate,
+  MAX_OUTPUT,
+  MAX_OUTPUT_LINES,
 } from "./utils.js";
 import { isBlockedPath } from "./command-safety.js";
 
-const runRipgrep = async (
+// Keep slightly more than truncate()'s display budget so truncate() still
+// observes overflow on clean line boundaries while bounding memory and stopping
+// broad ripgrep scans early.
+const RG_STDOUT_MAX_BYTES = MAX_OUTPUT + 4096;
+const RG_STDOUT_MAX_LINES = MAX_OUTPUT_LINES + 1;
+const RG_STDERR_MAX_BYTES = 8 * 1024;
+const RG_CAP_KILL_GRACE_MS = 250;
+
+const countNewlines = (buf: Buffer): number => {
+  let count = 0;
+  let pos = buf.indexOf(10, 0);
+  while (pos !== -1) {
+    count += 1;
+    pos = buf.indexOf(10, pos + 1);
+  }
+  return count;
+};
+
+const spawnRipgrepOnce = (
+  ripgrepPath: string,
   args: string[],
   cwd: string,
-  context?: ToolContext,
   timeoutMs?: number,
-) => {
-  return new Promise<{
+) =>
+  new Promise<{
     ok: boolean;
     matched: boolean;
     output: string;
+    truncated?: boolean;
     error?: string;
-  }>(async (resolve) => {
-    const ripgrepPath = await resolveRipgrepPath(context).catch((error) =>
-      error instanceof Error ? null : null,
-    );
-    if (!ripgrepPath) {
-      resolve({
-        ok: false,
-        matched: false,
-        output: "",
-        error: "ripgrep is unavailable",
-      });
-      return;
-    }
+    enoent?: boolean;
+  }>((resolve) => {
     const child = spawn(ripgrepPath, args, {
       cwd,
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
-    let stdout = "";
-    let stderr = "";
+    const stdoutDecoder = new StringDecoder("utf8");
+    const stderrDecoder = new StringDecoder("utf8");
+    const stdoutParts: string[] = [];
+    const stderrParts: string[] = [];
+    let stdoutBytes = 0;
+    let stdoutLines = 0;
+    let stderrBytes = 0;
+    let stdoutCapped = false;
+    let stdoutEnded = false;
+    let stderrEnded = false;
     let settled = false;
+    let cancelCapKill: (() => void) | null = null;
+
+    const flushStdout = (): string => {
+      if (!stdoutEnded) {
+        stdoutEnded = true;
+        const tail = stdoutDecoder.end();
+        if (tail) stdoutParts.push(tail);
+      }
+      return stdoutParts.join("");
+    };
+    const flushStderr = (): string => {
+      if (!stderrEnded) {
+        stderrEnded = true;
+        const tail = stderrDecoder.end();
+        if (tail) stderrParts.push(tail);
+      }
+      return stderrParts.join("");
+    };
     const finish = (result: {
       ok: boolean;
       matched: boolean;
       output: string;
+      truncated?: boolean;
       error?: string;
+      enoent?: boolean;
     }) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
+      cancelCapKill?.();
+      cancelCapKill = null;
       resolve(result);
     };
     const timer = timeoutMs
       ? setTimeout(() => {
-          child.kill();
+          try {
+            child.kill();
+          } catch {}
           finish({
             ok: false,
             matched: false,
-            output: stdout,
+            output: flushStdout(),
             error: `ripgrep probe timed out after ${timeoutMs}ms`,
           });
         }, timeoutMs)
       : null;
 
-    child.stdout.on("data", (data) => {
-      stdout += data.toString();
+    child.stdout.on("error", () => {});
+    child.stderr.on("error", () => {});
+
+    child.stdout.on("data", (data: Buffer) => {
+      if (stdoutCapped) return;
+      const remaining = RG_STDOUT_MAX_BYTES - stdoutBytes;
+      const accepted =
+        data.length <= remaining ? data : data.subarray(0, remaining);
+      if (accepted.length > 0) {
+        const text = stdoutDecoder.write(accepted);
+        if (text) stdoutParts.push(text);
+        stdoutBytes += accepted.length;
+        stdoutLines += countNewlines(accepted);
+      }
+      if (
+        data.length > remaining ||
+        stdoutBytes >= RG_STDOUT_MAX_BYTES ||
+        stdoutLines >= RG_STDOUT_MAX_LINES
+      ) {
+        stdoutCapped = true;
+        flushStdout();
+        child.stdout.destroy();
+        try {
+          child.kill();
+        } catch {}
+        cancelCapKill = forkDelayed(RG_CAP_KILL_GRACE_MS, () => {
+          try {
+            child.kill("SIGKILL");
+          } catch {}
+        });
+      }
     });
-    child.stderr.on("data", (data) => {
-      stderr += data.toString();
+    child.stderr.on("data", (data: Buffer) => {
+      if (stderrBytes >= RG_STDERR_MAX_BYTES) return;
+      const remaining = RG_STDERR_MAX_BYTES - stderrBytes;
+      const accepted =
+        data.length <= remaining ? data : data.subarray(0, remaining);
+      if (accepted.length > 0) {
+        const text = stderrDecoder.write(accepted);
+        if (text) stderrParts.push(text);
+        stderrBytes += accepted.length;
+      }
     });
-    child.on("error", (error) => {
+    child.on("error", (error: NodeJS.ErrnoException) => {
       finish({
         ok: false,
         matched: false,
         output: "",
         error: error.message,
+        enoent: error.code === "ENOENT",
       });
     });
     child.on("close", (code) => {
-      if (code === 0) {
-        finish({ ok: true, matched: true, output: stdout });
+      if (stdoutCapped) {
+        finish({
+          ok: true,
+          matched: true,
+          output: flushStdout(),
+          truncated: true,
+        });
+      } else if (code === 0) {
+        finish({ ok: true, matched: true, output: flushStdout() });
       } else if (code === 1) {
         finish({ ok: true, matched: false, output: "" });
       } else {
         finish({
           ok: false,
           matched: false,
-          output: stdout,
-          error: stderr || `rg exited ${code}`,
+          output: flushStdout(),
+          error: flushStderr() || `rg exited ${code}`,
         });
       }
     });
   });
+
+const runRipgrep = async (
+  args: string[],
+  cwd: string,
+  context?: ToolContext,
+  timeoutMs?: number,
+): Promise<{
+  ok: boolean;
+  matched: boolean;
+  output: string;
+  error?: string;
+}> => {
+  let ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
+  if (!ripgrepPath) {
+    return {
+      ok: false,
+      matched: false,
+      output: "",
+      error: "ripgrep is unavailable",
+    };
+  }
+  let result = await spawnRipgrepOnce(ripgrepPath, args, cwd, timeoutMs);
+  if (result.enoent) {
+    invalidateRipgrepPathCache();
+    ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
+    if (!ripgrepPath) {
+      return {
+        ok: false,
+        matched: false,
+        output: "",
+        error: "ripgrep is unavailable",
+      };
+    }
+    result = await spawnRipgrepOnce(ripgrepPath, args, cwd, timeoutMs);
+  }
+  return result;
 };
 
 const regexMetaPattern = /[.*+?^${}()|[\]\\]/;
@@ -130,14 +255,13 @@ const buildZeroMatchHint = async (args: {
   caseInsensitive: boolean;
   context?: ToolContext;
 }): Promise<string | null> => {
-  const hints: string[] = [];
-  const runProbe = async (
+  const runProbe = (
     overrides: Pick<
       Parameters<typeof buildProbeArgs>[0],
       "caseInsensitive" | "literal" | "hidden"
     >,
   ) =>
-    await runRipgrep(
+    runRipgrep(
       buildProbeArgs({
         pattern: args.pattern,
         basePath: args.basePath,
@@ -150,36 +274,52 @@ const buildZeroMatchHint = async (args: {
       5_000,
     );
 
+  const probes: Array<Promise<{ hint: string } | null>> = [];
+
   if (!args.caseInsensitive) {
-    const result = await runProbe({ caseInsensitive: true });
-    if (result.ok && result.matched) {
-      hints.push(
-        "A case-insensitive search does match; retry with case_insensitive=true or correct the casing.",
-      );
-    }
+    probes.push(
+      runProbe({ caseInsensitive: true }).then((result) =>
+        result.ok && result.matched
+          ? {
+              hint: "A case-insensitive search does match; retry with case_insensitive=true or correct the casing.",
+            }
+          : null,
+      ),
+    );
   }
 
   if (regexMetaPattern.test(args.pattern)) {
-    const result = await runProbe({
-      caseInsensitive: args.caseInsensitive,
-      literal: true,
-    });
-    if (result.ok && result.matched) {
-      hints.push(
-        "The literal text does match; escape regular-expression metacharacters in the pattern.",
-      );
-    }
-  }
-
-  const hiddenResult = await runProbe({
-    caseInsensitive: args.caseInsensitive,
-    hidden: true,
-  });
-  if (hiddenResult.ok && hiddenResult.matched) {
-    hints.push(
-      "The pattern exists only in hidden or ignored files; search the relevant hidden path explicitly.",
+    probes.push(
+      runProbe({
+        caseInsensitive: args.caseInsensitive,
+        literal: true,
+      }).then((result) =>
+        result.ok && result.matched
+          ? {
+              hint: "The literal text does match; escape regular-expression metacharacters in the pattern.",
+            }
+          : null,
+      ),
     );
   }
+
+  probes.push(
+    runProbe({
+      caseInsensitive: args.caseInsensitive,
+      hidden: true,
+    }).then((result) =>
+      result.ok && result.matched
+        ? {
+            hint: "The pattern exists only in hidden or ignored files; search the relevant hidden path explicitly.",
+          }
+        : null,
+    ),
+  );
+
+  const settled = await Promise.all(probes);
+  const hints = settled
+    .filter((entry): entry is { hint: string } => entry !== null)
+    .map((entry) => entry.hint);
 
   return hints.length > 0 ? hints.join(" ") : null;
 };
@@ -280,8 +420,9 @@ export const handleGrep = async (
     return { error: "Path is outside the shared session workspace." };
   }
 
+  let baseStat: Awaited<ReturnType<typeof fs.stat>>;
   try {
-    await fs.access(basePath);
+    baseStat = await fs.stat(basePath);
   } catch {
     const similar = await findSimilarPaths(basePath);
     return {
@@ -293,7 +434,6 @@ export const handleGrep = async (
     };
   }
 
-  const baseStat = await fs.stat(basePath);
   const searchCwd = baseStat.isDirectory() ? basePath : path.dirname(basePath);
 
   const rgArgs: string[] = [];
@@ -347,10 +487,11 @@ export const handleGrep = async (
   }
   const results: string[] = [];
 
+  const globRegex = glob ? globToRegExp(toPosix(glob)) : null;
+
   for (const file of files) {
-    const rel = toPosix(path.relative(basePath, file));
-    if (glob) {
-      const globRegex = globToRegExp(toPosix(glob));
+    if (globRegex) {
+      const rel = toPosix(path.relative(basePath, file));
       if (!globRegex.test(rel)) continue;
     }
     try {

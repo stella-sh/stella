@@ -32,6 +32,8 @@ import {
 } from "@stella/contracts/map-artifact";
 import {
   nestedToolCallId,
+  TOOL_RESULT_AUTHORIZED_IMAGES,
+  type AuthorizedToolImage,
   type CloudBrowserBridge,
   type ToolContext,
   type ToolProcessIdentity,
@@ -68,6 +70,16 @@ import {
   type SkyClient,
 } from "./client.js";
 import { createNodeReplWorkerSource } from "./kernel-worker.js";
+import {
+  CODE_POSITIONAL_ARG_KEY,
+  codeRuntimeErrorHint,
+  directCodeToolMessage,
+  repairCodeToolArgs,
+  resolveCodeToolName,
+  teachArgumentError,
+  unknownCodeToolMessage,
+} from "../tools/code-call-guide.js";
+import { cellDeclarationsAsVar } from "../tools/code-cell-source.js";
 import { ensureBrowserWorkerApiSource } from "../browser-use/worker-api-source.js";
 import {
   TASK_TABS_FIRST_SWEEP_DELAY_MS,
@@ -105,6 +117,7 @@ import {
   NODE_REPL_TOOL_HISTORY_NAME,
   NODE_REPL_TOOL_MEMORY_NAME,
   NODE_REPL_TOOL_SEARCH_NAME,
+  type CodeShellQuoting,
   type ConnectMethod,
   type NodeReplContentItem,
   type NodeReplResetReason,
@@ -122,6 +135,17 @@ import {
 import type { ReplConnectClient } from "../connectors/connect-service.js";
 import { resolveToolFallbackCwd } from "../tools/cwd.js";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
+import {
+  CODE_AGENT_TOOLS,
+  codeAgentToolBridge,
+  codeModeEnv,
+  workerCodeMode,
+} from "@stella/contracts/worker-code-mode";
+import { sanitizeToolError, sanitizeToolVisibleText } from "../tools/safety.js";
+import { redactSecureValuesInText } from "../shared/secure-value-redaction.js";
+import { resolveDefaultShell } from "../tools/shell/launch.js";
+import { existsSync } from "node:fs";
+import { inputBlockCollisionHint, parseInputBlocks } from "./input-blocks.js";
 import { CHAT_SHOWN_TOOLS, type CodeShownCall } from "@stella/contracts/code-nested-tools";
 import { codeShownCall } from "../tools/tool-result-format.js";
 
@@ -140,10 +164,122 @@ const browserDownloadsDir = (
 
 const DEFAULT_EVAL_TIMEOUT_MS = 11 * 60_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
+/** Code mode: a cell waits this long before handing back, longer than `sh`'s own 2-minute foreground wait. */
+const CODE_MODE_CELL_YIELD_MS = 150_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60_000;
 const DEFAULT_KERNEL_DISPOSE_TIMEOUT_MS = 10_000;
 const DEFAULT_COMPLETED_CELL_RETENTION_MS = 5 * 60_000;
 const DEFAULT_MAX_RETAINED_CELLS = 128;
+
+/** A finished code job keeps at most this much of its output (head and tail) until its task is told. */
+const CODE_JOB_OUTPUT_HEAD_CHARS = 16 * 1024;
+const CODE_JOB_OUTPUT_TAIL_CHARS = 48 * 1024;
+/** How long stopping a code job with its task waits for the cell to end. */
+const CODE_JOB_STOP_WAIT_MS = 1_500;
+/** The parent-side runner behind code mode's `sh`. */
+const CODE_SHELL_TOOL = "$sh";
+const CODE_SHELL_DEFAULT_OUTPUT_TOKENS = 250_000;
+
+/** The shell code mode's `sh` runs commands in, chosen once per process the way the Bash tool picks one per OS. */
+type CodeShell = Readonly<{
+  path: string;
+  /** How `sh`'s template interpolations are quoted. */
+  quoting: CodeShellQuoting;
+  /** How stderr is told apart from stdout: the shell's own pipeline status variable, or not at all. */
+  stderrSplit: "bash" | "zsh" | undefined;
+}>;
+
+const posixShellKind = (shell: string): "bash" | "zsh" | undefined => {
+  const name = path.basename(shell.replace(/\\/g, "/")).toLowerCase().replace(/\.exe$/u, "");
+  return name === "bash" || name === "zsh" ? name : undefined;
+};
+
+const windowsGitBash = (environment: NodeJS.ProcessEnv): string | undefined => {
+  const win = path.win32;
+  const pathValue =
+    Object.entries(environment).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
+  const pathDirs = pathValue.split(";").map((entry) => entry.trim()).filter(Boolean);
+  const systemRoot = (environment.SystemRoot ?? "C:\\Windows").toLowerCase();
+  const roots = [
+    environment.ProgramW6432,
+    environment.ProgramFiles,
+    environment["ProgramFiles(x86)"],
+    environment.LOCALAPPDATA ? win.join(environment.LOCALAPPDATA, "Programs") : undefined,
+  ].filter((root): root is string => Boolean(root?.trim()));
+  const candidates = [
+    ...roots.map((root) => win.join(root, "Git", "bin", "bash.exe")),
+    // git.exe lives in <Git>\cmd or <Git>\mingw64\bin; Git Bash is <Git>\bin\bash.exe.
+    ...pathDirs
+      .filter((dir) => existsSync(win.join(dir, "git.exe")))
+      .flatMap((dir) => [win.join(dir, "..", "bin", "bash.exe"), win.join(dir, "..", "..", "bin", "bash.exe")]),
+    // System32\bash.exe and the WindowsApps alias start WSL, a different machine's shell.
+    ...pathDirs
+      .filter((dir) => !dir.toLowerCase().startsWith(systemRoot) && !/\\windowsapps\\?$/i.test(dir))
+      .map((dir) => win.join(dir, "bash.exe")),
+  ];
+  return candidates.find((candidate) => existsSync(candidate));
+};
+
+let resolvedCodeShell: CodeShell | undefined;
+
+const resolveCodeShell = (): CodeShell => {
+  if (resolvedCodeShell) return resolvedCodeShell;
+  if (process.platform === "win32") {
+    const gitBash = windowsGitBash(process.env);
+    if (gitBash) {
+      resolvedCodeShell = { path: gitBash, quoting: "posix", stderrSplit: "bash" };
+    } else {
+      const fallback = resolveDefaultShell();
+      const name = path.win32.basename(fallback).toLowerCase();
+      resolvedCodeShell = {
+        path: fallback,
+        quoting: name.startsWith("cmd") ? "cmd" : "powershell",
+        stderrSplit: undefined,
+      };
+    }
+    return resolvedCodeShell;
+  }
+  const preferred = resolveDefaultShell();
+  const shell = posixShellKind(preferred)
+    ? preferred
+    : resolveDefaultShell(process.platform, process.env, { userShell: "bash" });
+  resolvedCodeShell = { path: shell, quoting: "posix", stderrSplit: posixShellKind(shell) };
+  return resolvedCodeShell;
+};
+
+/**
+ * Runs the command with stdout untouched and each stderr line piped through `sed` under a per-call marker, so both
+ * come back through the Bash tool's capped, redacted output and still read apart; the command's own exit status is
+ * taken from the pipeline, so nothing is written to disk.
+ */
+const codeShellCommand = (
+  command: string,
+  split: CodeShell["stderrSplit"],
+  marker: string,
+): string => {
+  if (!split) return command;
+  const status = split === "bash" ? "${PIPESTATUS[0]}" : "${pipestatus[1]}";
+  return `{ {\n${command}\n} 2>&1 1>&3 3>&- | sed 's/^/${marker}/'; __stella_sh_status=${status}; } 3>&1\nexit $__stella_sh_status`;
+};
+
+const splitCodeShellOutput = (
+  output: string,
+  marker: string | undefined,
+): { stdout: string; stderr: string } => {
+  if (!marker || !output.includes(marker)) return { stdout: output, stderr: "" };
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  for (const line of output.split("\n")) {
+    if (line.startsWith(marker)) stderr.push(line.slice(marker.length));
+    else stdout.push(line);
+  }
+  return { stdout: stdout.join("\n"), stderr: stderr.join("\n").replace(/\n+$/, "") };
+};
+
+const headTail = (text: string, head: number, tail: number): string =>
+  text.length <= head + tail
+    ? text
+    : `${text.slice(0, head)}\n… ${text.length - head - tail} characters omitted …\n${text.slice(-tail)}`;
 
 export type NodeReplToolSearchResult = {
   name: string;
@@ -175,7 +311,11 @@ export type NodeReplCellObservation = Readonly<{
   error?: string;
   mapArtifacts?: readonly MapRouteArtifact[];
   shownCalls?: readonly CodeShownCall[];
+  /** Pictures nested tools returned since the last observation, delivered once. */
+  pictures?: readonly AuthorizedToolImage[];
   responseMeta?: BrowserUseResponseMeta;
+  /** Code mode: the cell that was still running and now carries on as a background job while this one runs. */
+  detachedCellId?: string;
 }>;
 
 export type NodeReplKernelManagerOptions = {
@@ -214,6 +354,8 @@ export type NodeReplKernelManagerOptions = {
     context: ToolContext,
     cursor?: number,
   ) => Promise<unknown> | unknown;
+  /** A tool's input schema, for fitting guessed arguments to it and teaching its shape. */
+  toolParameters?: (name: string) => Record<string, unknown> | undefined;
   queryHistory?: (
     args: Record<string, unknown>,
     context: ToolContext,
@@ -249,6 +391,7 @@ export type EvaluateOptions = {
   onResponseMeta?: (meta: BrowserUseResponseMeta) => void;
   onContent?: (item: NodeReplContentItem, cursor: number) => void;
   onShownCall?: (call: CodeShownCall) => void;
+  onPicture?: (image: AuthorizedToolImage) => void;
 };
 
 class KernelTerminatedError extends Error {
@@ -279,6 +422,35 @@ const CONNECT_METHODS = new Set<ConnectMethod>([
 ]);
 
 const CONNECTOR_TOOL_NAMES_TIMEOUT_MS = 10_000;
+const mentionsTools = (code: string): boolean => /\btools\b|\bALL_TOOLS\b/u.test(code);
+const TOOLS_REF_RE = /\btools\b/gu;
+const DIRECT_KNOWN_TOOL_ACCESS_RE = /^\s*\.\s*([A-Za-z_$][A-Za-z0-9_$]*)/;
+
+/**
+ * True only when the cell may enumerate `tools`, access `ALL_TOOLS`, call `$list`/`$search`/`$describe`,
+ * or reference a tool name not already in `allowedSet`. Cells that only invoke known built-in/allowed tools
+ * (e.g. `tools.Read(...)`, `tools.Bash(...)`, `tools.view(...)`) skip eager connector loading; any unknown
+ * dynamic tool call still loads connectors lazily in `handleToolCall`.
+ */
+const needsEagerConnectorNames = (
+  code: string,
+  allowedSet: ReadonlySet<string>,
+): boolean => {
+  if (!mentionsTools(code)) return false;
+  if (/\bALL_TOOLS\b/u.test(code)) return true;
+  TOOLS_REF_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = TOOLS_REF_RE.exec(code)) !== null) {
+    const before = match.index > 0 ? code[match.index - 1] : "";
+    if (before === ".") continue;
+    const after = code.slice(match.index + 5);
+    const prop = DIRECT_KNOWN_TOOL_ACCESS_RE.exec(after);
+    if (!prop) return true;
+    const name = prop[1]!;
+    if (name.startsWith("$") || !allowedSet.has(name)) return true;
+  }
+  return false;
+};
 
 const SKY_METHODS = new Set<SkyMethod>([
   "list_apps",
@@ -309,6 +481,97 @@ const serializedSize = (value: unknown): number => {
   } catch {
     return Number.POSITIVE_INFINITY;
   }
+};
+
+const exceedsSerializedSize = (value: unknown, maxBytes: number): boolean => {
+  if (typeof value === "string") {
+    if (value.length * 6 + 2 <= maxBytes) return false;
+    return serializedSize(value) > maxBytes;
+  }
+  if (
+    value === null ||
+    value === undefined ||
+    typeof value === "boolean" ||
+    typeof value === "number"
+  ) {
+    return maxBytes < 5;
+  }
+  if (typeof value === "bigint") return true;
+  let total = 0;
+  let needsExact = false;
+  const seen = new Set<object>();
+  const walk = (v: unknown): boolean => {
+    if (v === null || v === undefined) {
+      total += 4;
+      return total <= maxBytes;
+    }
+    const t = typeof v;
+    if (t === "string") {
+      total += (v as string).length * 6 + 2;
+      return total <= maxBytes;
+    }
+    if (t === "boolean") {
+      total += 5;
+      return total <= maxBytes;
+    }
+    if (t === "number") {
+      total += 24;
+      return total <= maxBytes;
+    }
+    if (t === "bigint") return false;
+    if (t !== "object") return true;
+    const obj = v as Record<string, unknown>;
+    if (typeof obj.toJSON === "function") {
+      needsExact = true;
+      return false;
+    }
+    if (seen.has(obj)) return false;
+    seen.add(obj);
+    if (Array.isArray(obj)) {
+      total += 2;
+      for (let i = 0; i < obj.length; i++) {
+        total += 1;
+        if (!walk(obj[i])) {
+          seen.delete(obj);
+          return false;
+        }
+      }
+      seen.delete(obj);
+      return total <= maxBytes;
+    }
+    total += 2;
+    for (const key in obj) {
+      if (!Object.hasOwn(obj, key)) continue;
+      total += key.length * 6 + 4;
+      if (total > maxBytes || !walk(obj[key])) {
+        seen.delete(obj);
+        return false;
+      }
+    }
+    seen.delete(obj);
+    return total <= maxBytes;
+  };
+  if (walk(value)) return false;
+  if (needsExact || total > maxBytes) {
+    return serializedSize(value) > maxBytes;
+  }
+  return true;
+};
+
+const contentItemUpperBoundBytes = (item: NodeReplContentItem): number => {
+  if (item.type === "text") return item.text.length * 6 + 32;
+  return serializedSize(item) + 2;
+};
+
+const sameStringArray = (
+  left: readonly string[],
+  right: readonly string[],
+): boolean => {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
 };
 
 const sanitizedBrowserUrl = (rawUrl: string): string | undefined => {
@@ -357,6 +620,10 @@ const deserializeError = (error: SerializedError): Error => {
 
 type ActiveEvaluation = {
   id: number;
+  /** Code mode: a code line equal to an input block's tag, for a parse error's hint. */
+  inputCollision?: { line: number; opener: number };
+  /** The cell's source, for hints about errors it raised on its own. */
+  code: string;
   controller: AbortController;
   cancelTimeout: () => void;
   timeoutMs: number;
@@ -368,7 +635,11 @@ type ActiveEvaluation = {
   resolve: (result: NodeReplEvaluationResult) => void;
   reject: (error: Error) => void;
   context: ToolContext;
-  connectorToolNames: ReadonlySet<string>;
+  /** Precomputed set of allowed tool names for this evaluation (excluding NODE_REPL_EXCLUDED_TOOL_NAMES). */
+  allowedToolNameSet: ReadonlySet<string>;
+  connectorToolNames: Set<string>;
+  /** Set once this evaluation has the current connector names; until then they are the last known ones. */
+  connectorsLoaded?: Promise<void>;
   onToolResult?: (result: ToolResult) => void;
   onToolUpdate?: ToolUpdateCallback;
   onResponseMeta?: (meta: BrowserUseResponseMeta) => void;
@@ -377,9 +648,12 @@ type ActiveEvaluation = {
   nestedCalls: Map<string, number>;
   responseMeta?: BrowserUseResponseMeta;
   content: NodeReplContentItem[];
+  contentBytesUpperBound: number;
   nextContentCursor: number;
   onContent?: (item: NodeReplContentItem, cursor: number) => void;
   onShownCall?: (call: CodeShownCall) => void;
+  /** A picture a nested tool returned (the view tool's first screen), its bytes kept for the code result. */
+  onPicture?: (image: AuthorizedToolImage) => void;
   browserActivity: {
     callCount: number;
     mutated: boolean;
@@ -718,9 +992,14 @@ const createNodeReplTransport = (
 
 class NodeReplKernel {
   private readonly worker: NodeReplTransport;
-  private readonly sky: SkyClient;
-  private readonly browser: BrowserSessionClient;
-  private readonly browserSecrets: BrowserSecretVault;
+  private skyInstance?: SkyClient;
+  private browserSecretsInstance?: BrowserSecretVault;
+  private readonly createSky: () => SkyClient;
+  /** The owner's browser, shared with its other kernels and created on first use. */
+  private readonly ownerBrowser: OwnerBrowser;
+  /** A background worker's kernel in code mode: `sh`, input blocks, harness tools from cells. */
+  readonly codeMode: boolean;
+  private readonly codeShell?: CodeShell;
   readonly browserSessionId: string;
   private browserBackend: BrowserBackend = "in-app";
   private readonly requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
@@ -729,10 +1008,13 @@ class NodeReplKernel {
   private readonly heldListeners = new Set<() => void>();
   private readonly searchTools?: NodeReplKernelManagerOptions["searchTools"];
   private readonly describeTool?: NodeReplKernelManagerOptions["describeTool"];
+  private readonly toolParameters?: NodeReplKernelManagerOptions["toolParameters"];
   private readonly queryHistory?: NodeReplKernelManagerOptions["queryHistory"];
   private readonly memory?: NodeReplMemoryHost;
   private readonly deviceControl: boolean;
   private readonly connectClient?: ReplConnectClient;
+  private knownConnectorToolNames: readonly string[] = [];
+  private lastSentToolNames: readonly string[];
   private readonly cloudBrowser?: CloudBrowserBridge;
   private readonly onTerminated: (kernel: NodeReplKernel) => void;
   private tail: Promise<void> = Promise.resolve();
@@ -747,6 +1029,20 @@ class NodeReplKernel {
   private closePromise?: Promise<void>;
   private readonly workingDirectory: string;
   readonly generationStartedAt = Date.now();
+
+  private get sky(): SkyClient {
+    return (this.skyInstance ??= this.createSky());
+  }
+
+  private get browser(): BrowserSessionClient {
+    return this.ownerBrowser.client();
+  }
+
+  private get browserSecrets(): BrowserSecretVault {
+    return (this.browserSecretsInstance ??= browserSecretVault(
+      this.browserSessionId,
+    ));
+  }
 
   constructor(
     readonly id: string,
@@ -763,15 +1059,15 @@ class NodeReplKernel {
       >
     > & {
       authorizeApp?: AuthorizeApp;
-      browserBinPath?: string;
-      browserSessionFactory: (
-        options: BrowserSessionOptions,
-      ) => BrowserSessionClient;
+      browser: OwnerBrowser;
+      /** Code mode (a background worker's kernel): the shell its `sh` runs commands in. */
+      codeShell?: CodeShell;
       requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
       executeTool?: NodeReplKernelManagerOptions["executeTool"];
       toolHoldsCell?: NodeReplKernelManagerOptions["toolHoldsCell"];
       searchTools?: NodeReplKernelManagerOptions["searchTools"];
       describeTool?: NodeReplKernelManagerOptions["describeTool"];
+      toolParameters?: NodeReplKernelManagerOptions["toolParameters"];
       queryHistory?: NodeReplKernelManagerOptions["queryHistory"];
       memory?: NodeReplMemoryHost;
       deviceControl: boolean;
@@ -781,11 +1077,7 @@ class NodeReplKernel {
       toolStateRoot?: string;
       toolNames: string[];
       browserSessionId: string;
-      browserDownloadDir?: string;
-      ownerLeaseId: string;
-      ownerLeaseIssuedAt: number;
       generation: number;
-      taskTabs?: TaskTabs;
       onIdle: (kernel: NodeReplKernel) => void;
     },
   ) {
@@ -796,39 +1088,33 @@ class NodeReplKernel {
     this.toolHoldsCell = options.toolHoldsCell;
     this.searchTools = options.searchTools;
     this.describeTool = options.describeTool;
+    this.toolParameters = options.toolParameters;
     this.queryHistory = options.queryHistory;
     this.memory = options.memory;
     this.deviceControl = options.deviceControl;
     this.connectClient = options.connectClient;
     this.cloudBrowser = options.deviceControl ? undefined : options.cloudBrowser;
     this.browserSessionId = options.browserSessionId;
-    this.browserSecrets = browserSecretVault(options.browserSessionId);
     this.workingDirectory = cwd;
+    this.lastSentToolNames = options.toolNames;
     const getSignal = () => this.active?.controller.signal;
-    const session = options.sessionFactory({
-      sessionId: id,
-      cwd,
-      getSignal,
-      timeoutMs: options.commandTimeoutMs,
-    });
-    this.sky = createSkyClient({
-      sessionId: id,
-      session,
-      getSignal,
-      authorizeApp: options.authorizeApp,
-    });
-    this.browser = options.browserSessionFactory({
-      ...(options.browserBinPath ? { binaryPath: options.browserBinPath } : {}),
-      sessionId: options.browserSessionId,
-      cwd,
-      commandTimeoutMs: options.commandTimeoutMs,
-      ownerLeaseId: options.ownerLeaseId,
-      ownerLeaseIssuedAt: options.ownerLeaseIssuedAt,
-      ...(options.taskTabs ? { taskTabs: options.taskTabs } : {}),
-      ...(options.browserDownloadDir
-        ? { downloadDir: options.browserDownloadDir }
-        : {}),
-    });
+    this.createSky = () => {
+      const session = options.sessionFactory({
+        sessionId: id,
+        cwd,
+        getSignal,
+        timeoutMs: options.commandTimeoutMs,
+      });
+      return createSkyClient({
+        sessionId: id,
+        session,
+        getSignal,
+        authorizeApp: options.authorizeApp,
+      });
+    };
+    this.ownerBrowser = options.browser;
+    this.codeShell = options.codeShell;
+    this.codeMode = options.codeShell !== undefined;
     const workerData: NodeReplWorkerData = {
       cwd,
       generation: options.generation,
@@ -845,12 +1131,15 @@ class NodeReplKernel {
       toolNames: options.toolNames,
       memory: options.memory !== undefined,
       deviceControl: options.deviceControl,
+      ...(options.codeShell
+        ? { codeShell: { quoting: options.codeShell.quoting }, codeEnv: codeModeEnv() }
+        : {}),
       ...(this.cloudBrowser
         ? { cloudBrowserMethods: [...this.cloudBrowser.methods] }
         : {}),
     };
     this.worker = createNodeReplTransport(
-      createNodeReplWorkerSource(),
+      createNodeReplWorkerSource(options.deviceControl),
       workerData,
       `stella-node-repl-${id.slice(0, 48)}`,
       options.processIdentity
@@ -897,15 +1186,16 @@ class NodeReplKernel {
     }
     this.closePromise = Promise.allSettled([
       this.worker.terminate(),
-      this.browser.dispose(),
+      this.ownerBrowser.release(),
     ]).then(() => undefined);
     return this.closePromise;
   }
 
   async retireBrowserTabs(
     backends: readonly BrowserBackend[],
+    idleEpoch: number,
   ): Promise<readonly BrowserBackend[]> {
-    return (await this.browser.retireTabs?.(backends)) ?? [];
+    return (await this.browser.retireTabs?.(backends, idleEpoch)) ?? [];
   }
 
   async fillSecureField(
@@ -1041,7 +1331,13 @@ class NodeReplKernel {
       if (this.closed) {
         throw new KernelTerminatedError("Kernel closed.", "closed");
       }
-      const connectorToolNames = await this.loadConnectorToolNames();
+      const allowedToolNameSet = new Set(replToolNamesForContext(context));
+      // A cell that never names `tools`, or only invokes already-known allowed tools directly, runs at once on the
+      // last known connector names; a nested call to a name it doesn't know waits for the current list then (handleToolCall).
+      const current = needsEagerConnectorNames(code, allowedToolNameSet);
+      const connectorToolNames = current
+        ? await this.loadConnectorToolNames()
+        : this.knownConnectorToolNames;
       return await this.evaluate(
         code,
         context,
@@ -1052,7 +1348,10 @@ class NodeReplKernel {
         options.onResponseMeta,
         options.onContent,
         options.onShownCall,
+        options.onPicture,
         connectorToolNames,
+        current,
+        allowedToolNameSet,
       );
     };
     const task = this.tail.then(run, run);
@@ -1088,14 +1387,19 @@ class NodeReplKernel {
     onResponseMeta?: (meta: BrowserUseResponseMeta) => void,
     onContent?: (item: NodeReplContentItem, cursor: number) => void,
     onShownCall?: (call: CodeShownCall) => void,
+    onPicture?: (image: AuthorizedToolImage) => void,
     connectorToolNames: readonly string[] = [],
+    connectorsCurrent = true,
+    precomputedAllowedSet?: ReadonlySet<string>,
   ): Promise<NodeReplEvaluationResult> {
     if (signal?.aborted) {
       return Promise.reject(
         new KernelTerminatedError(abortError(signal).message, "cancelled"),
       );
     }
-    if (BLOCKED_NODE_MODULE_RE.test(code)) {
+    // Code mode keeps the worker's runtime locks on child_process/process but not this text scan, which also
+    // refuses a cell that only writes a script mentioning them to a file.
+    if (!this.codeMode && BLOCKED_NODE_MODULE_RE.test(code)) {
       return Promise.reject(
         new Error(
           "Direct process spawning is blocked in code; use Bash for explicit shell work.",
@@ -1103,11 +1407,22 @@ class NodeReplKernel {
       );
     }
 
+    const allowedToolNameSet =
+      precomputedAllowedSet ?? new Set(replToolNamesForContext(context));
+    // Code mode: `// @input: name <<'TAG'` blocks become `inputs.name`, verbatim text with nothing to escape.
+    const blocks = this.codeMode
+      ? parseInputBlocks(code)
+      : ({ ok: true, code, inputs: undefined, collision: undefined } as const);
+    if (!blocks.ok) return Promise.reject(new SyntaxError(blocks.error.replace(/^SyntaxError: /, "")));
+    code = blocks.code;
+
     return new Promise<NodeReplEvaluationResult>((resolve, reject) => {
       const id = this.nextEvaluationId++;
       const controller = new AbortController();
       const active: ActiveEvaluation = {
         id,
+        ...(blocks.collision ? { inputCollision: blocks.collision } : {}),
+        code,
         controller,
         cancelTimeout: () => {},
         timeoutMs,
@@ -1118,13 +1433,17 @@ class NodeReplKernel {
         resolve,
         reject,
         context,
+        allowedToolNameSet,
         connectorToolNames: new Set(connectorToolNames),
+        ...(connectorsCurrent ? { connectorsLoaded: Promise.resolve() } : {}),
         onToolResult,
         onToolUpdate,
         onResponseMeta,
         onContent,
         onShownCall,
+        onPicture,
         content: [],
+        contentBytesUpperBound: 2,
         nextContentCursor: 1,
         mapArtifacts: [],
         nestedCalls: new Map(),
@@ -1150,16 +1469,24 @@ class NodeReplKernel {
         }
       }
       try {
+        const nextToolNames =
+          connectorToolNames.length === 0
+            ? [...allowedToolNameSet]
+            : [...new Set([...allowedToolNameSet, ...connectorToolNames])];
+        const sendToolNames = !sameStringArray(
+          nextToolNames,
+          this.lastSentToolNames,
+        );
+        if (sendToolNames) {
+          this.lastSentToolNames = nextToolNames;
+        }
         this.post({
           type: "evaluate",
           evaluationId: id,
-          code,
-          toolNames: [
-            ...new Set([
-              ...replToolNamesForContext(context),
-              ...connectorToolNames,
-            ]),
-          ],
+          // Models write each cell as a fresh program; its top-level const/let may name what an earlier cell did.
+          code: cellDeclarationsAsVar(code),
+          ...(blocks.inputs ? { inputs: { ...blocks.inputs } } : {}),
+          ...(sendToolNames ? { toolNames: nextToolNames } : {}),
         });
       } catch (error) {
         this.terminateActive(
@@ -1270,7 +1597,9 @@ class NodeReplKernel {
       return;
     }
     if (typed.type === "tool-call") {
-      void this.handleToolCall(typed);
+      void this.handleToolCall(typed).catch((error) => {
+        if (!this.closed) this.postToolError(typed.callId, error);
+      });
       return;
     }
 
@@ -1280,7 +1609,7 @@ class NodeReplKernel {
       if (
         typed.cursor !== active.nextContentCursor ||
         !isNodeReplContentItem(typed.item) ||
-        serializedSize(typed.item) > MAX_NODE_REPL_OUTPUT_BYTES
+        exceedsSerializedSize(typed.item, MAX_NODE_REPL_OUTPUT_BYTES)
       ) {
         this.terminateActive(
           new KernelTerminatedError(
@@ -1291,6 +1620,7 @@ class NodeReplKernel {
         return;
       }
       active.content.push(typed.item);
+      active.contentBytesUpperBound += contentItemUpperBoundBytes(typed.item) + 1;
       active.nextContentCursor += 1;
       try {
         active.onContent?.(typed.item, typed.cursor);
@@ -1300,7 +1630,8 @@ class NodeReplKernel {
     if (typed.type === "evaluation-result") {
       if (
         typed.finalCursor !== active.content.length ||
-        serializedSize(active.content) > MAX_NODE_REPL_OUTPUT_BYTES
+        (active.contentBytesUpperBound > MAX_NODE_REPL_OUTPUT_BYTES &&
+          serializedSize(active.content) > MAX_NODE_REPL_OUTPUT_BYTES)
       ) {
         this.terminateActive(
           new KernelTerminatedError(
@@ -1333,6 +1664,23 @@ class NodeReplKernel {
         return;
       }
       const error = deserializeError(typed.error);
+      if (error.name === "ParseError" && active.inputCollision) {
+        error.message = `${error.message}\n${inputBlockCollisionHint(active.inputCollision)}`;
+      }
+      // The REPL's and the worker's own stack frames bury the message; the cell's own frames (stella-code) stay.
+      error.message = error.message
+        .split("\n")
+        .filter((line) => !/^\s+at /.test(line) || /\bstella-code\b/.test(line))
+        .join("\n");
+      // A bare ReferenceError/TypeError otherwise gets a blind retry: say what fixes it.
+      const hint = codeRuntimeErrorHint(
+        error.message,
+        new Set([...(active.context.allowedToolNames ?? []), ...active.connectorToolNames]),
+        active.code,
+      );
+      if (hint) {
+        error.message = `${error.message}\n${hint}`;
+      }
       if (active.resetRequestedAt !== undefined) {
         const receipt = resetReceipt(
           this.generation,
@@ -1375,7 +1723,7 @@ class NodeReplKernel {
       message.evaluationId !== active.id ||
       !SKY_METHODS.has(message.method) ||
       !Array.isArray(message.args) ||
-      serializedSize(message.args) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+      exceedsSerializedSize(message.args, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
     ) {
       this.postSkyError(
         message.callId,
@@ -1389,7 +1737,7 @@ class NodeReplKernel {
         ...args: unknown[]
       ) => Promise<unknown>;
       const value = await method(...message.args);
-      if (serializedSize(value) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+      if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("sky result exceeds the protocol limit.");
       }
       if (!this.closed && this.active === active) {
@@ -1407,7 +1755,7 @@ class NodeReplKernel {
     }
   }
 
-  private async loadConnectorToolNames(): Promise<string[]> {
+  private async loadConnectorToolNames(): Promise<readonly string[]> {
     const client = this.connectClient;
     if (!client) return [];
     try {
@@ -1422,10 +1770,24 @@ class NodeReplKernel {
           ),
         ),
       );
-      return entries.map((entry) => entry.name);
+      this.knownConnectorToolNames = entries.map((entry) => entry.name);
+      return this.knownConnectorToolNames;
     } catch {
       return [];
     }
+  }
+
+  private connectorsFor(active: ActiveEvaluation, toolName: string): Promise<void> | undefined {
+    if (active.connectorsLoaded) return active.connectorsLoaded;
+    if (this.codeMode && toolName === CODE_SHELL_TOOL) return undefined;
+    const known =
+      !toolName.startsWith("$") &&
+      (active.allowedToolNameSet.has(toolName) || active.connectorToolNames.has(toolName));
+    if (known) return undefined;
+    active.connectorsLoaded = this.loadConnectorToolNames().then((names) => {
+      for (const name of names) active.connectorToolNames.add(name);
+    });
+    return active.connectorsLoaded;
   }
 
   private connectClientFor(active: ActiveEvaluation): ReplConnectClient {
@@ -1457,7 +1819,7 @@ class NodeReplKernel {
         message.toolName,
         message.args,
       );
-      if (serializedSize(value) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+      if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("Tool result exceeds the code-runtime protocol limit.");
       }
       if (!this.closed && this.active === active) {
@@ -1498,7 +1860,7 @@ class NodeReplKernel {
       message.evaluationId !== active.id ||
       !bridge.methods.includes(message.method) ||
       !Array.isArray(message.args) ||
-      serializedSize(message.args) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+      exceedsSerializedSize(message.args, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
     ) {
       fail(new Error("Invalid browser protocol request."));
       return;
@@ -1541,7 +1903,7 @@ class NodeReplKernel {
           height: image.height,
         };
       }
-      if (serializedSize(value) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+      if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("browser result exceeds the protocol limit.");
       }
       if (!this.closed && this.active === active) {
@@ -1566,7 +1928,7 @@ class NodeReplKernel {
       message.evaluationId !== active.id ||
       !CONNECT_METHODS.has(message.method) ||
       !Array.isArray(message.args) ||
-      serializedSize(message.args) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+      exceedsSerializedSize(message.args, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
     ) {
       this.postConnectError(
         message.callId,
@@ -1582,7 +1944,7 @@ class NodeReplKernel {
         message.method,
         message.args,
       );
-      if (serializedSize(value) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+      if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("connect result exceeds the protocol limit.");
       }
       if (!this.closed && this.active === active) {
@@ -1665,7 +2027,7 @@ class NodeReplKernel {
       message.evaluationId !== active.id ||
       !BROWSER_METHODS.has(message.method) ||
       !Array.isArray(message.args) ||
-      serializedSize(message.args) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+      exceedsSerializedSize(message.args, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
     ) {
       this.postBrowserError(
         message.callId,
@@ -1741,7 +2103,7 @@ class NodeReplKernel {
         savePaths,
       );
       value = await this.maskBrowserResult(forwarded, value, inserted);
-      if (serializedSize(value) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+      if (exceedsSerializedSize(value, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
         throw new Error("browser result exceeds the protocol limit.");
       }
       this.recordBrowserActivity(active, forwarded, value);
@@ -2313,16 +2675,27 @@ class NodeReplKernel {
   }
 
   private async handleToolCall(
-    message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
+    requested: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
   ) {
     const active = this.active;
+    let message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }> | undefined;
+    try {
+      if (active) await this.connectorsFor(active, requested.toolName);
+      message = active ? this.fitToolCall(active, requested) : requested;
+    } catch (error) {
+      if (!this.closed && this.active === active) {
+        this.postToolError(requested.callId, error);
+      }
+      return;
+    }
+    if (!message) return;
     if (
       !active ||
       message.evaluationId !== active.id ||
       !message.args ||
       typeof message.args !== "object" ||
       Array.isArray(message.args) ||
-      serializedSize(message.args) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+      exceedsSerializedSize(message.args, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
     ) {
       this.postToolError(
         message.callId,
@@ -2351,7 +2724,7 @@ class NodeReplKernel {
         const results = enrichToolSearchResults(
           await this.searchTools(query, active.context, limit),
         );
-        if (serializedSize(results) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+        if (exceedsSerializedSize(results, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
           throw new Error(
             "Tool search result exceeds the code-runtime protocol limit.",
           );
@@ -2394,12 +2767,17 @@ class NodeReplKernel {
             "tools.$describe cursor must be a non-negative safe integer.",
           );
         }
+        // Models pass the access expression ("tools.email", "functions.Read") or another harness's name: describe
+        // the tool they mean.
+        const callable = new Set([...(active.context.allowedToolNames ?? []), ...active.connectorToolNames]);
+        const bare = name.trim().replace(/^(?:tools|functions|default_api)\s*(?:\.|\[\s*["'])/, "").replace(/["']\s*\]$/, "");
+        const meant = callable.has(bare) ? bare : (resolveCodeToolName(bare, callable)?.name ?? name);
         const result = await this.describeTool(
-          name,
+          meant,
           active.context,
           rawCursor as number | undefined,
         );
-        if (serializedSize(result) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+        if (exceedsSerializedSize(result, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
           throw new Error(
             "Tool description exceeds the code-runtime protocol limit. The host must provide deterministic paged retrieval.",
           );
@@ -2426,7 +2804,7 @@ class NodeReplKernel {
           throw new Error("history is unavailable in this session.");
         }
         const result = await this.queryHistory(message.args, active.context);
-        if (serializedSize(result) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+        if (exceedsSerializedSize(result, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
           throw new Error(
             "history result exceeds the code-runtime protocol limit; add a LIMIT or select fewer columns.",
           );
@@ -2453,7 +2831,7 @@ class NodeReplKernel {
           throw new Error("memory is unavailable in this session.");
         }
         const result = await this.memory.call(message.args, active.context);
-        if (serializedSize(result) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES) {
+        if (exceedsSerializedSize(result, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)) {
           throw new Error(
             "memory result exceeds the code-runtime protocol limit.",
           );
@@ -2474,10 +2852,35 @@ class NodeReplKernel {
       return;
     }
 
-    const allowedToolNames = new Set(active.context.allowedToolNames ?? []);
+    if (this.codeMode && message.toolName === CODE_SHELL_TOOL) {
+      await this.handleCodeShellCall(active, message);
+      return;
+    }
+
+    if (this.codeMode && CODE_AGENT_TOOLS.includes(message.toolName)) {
+      try {
+        const bridge = codeAgentToolBridge({
+          threadId: active.context.agentId,
+          callId: active.context.requestId,
+        });
+        if (!bridge) {
+          throw new Error(
+            `A background code job can't call ${message.toolName}; do that from a new code call.`,
+          );
+        }
+        const outcome = await bridge(message.toolName, message.args);
+        if (outcome.isError) throw new Error(outcome.text);
+        if (!this.closed && this.active === active) {
+          this.post({ type: "tool-result", callId: message.callId, ok: true, value: outcome.text });
+        }
+      } catch (error) {
+        if (!this.closed && this.active === active) this.postToolError(message.callId, error);
+      }
+      return;
+    }
     if (
       active.connectorToolNames.has(message.toolName) &&
-      !allowedToolNames.has(message.toolName)
+      !active.allowedToolNameSet.has(message.toolName)
     ) {
       await this.handleConnectorToolCall(active, message);
       return;
@@ -2485,7 +2888,7 @@ class NodeReplKernel {
     if (
       !this.executeTool ||
       NODE_REPL_EXCLUDED_TOOL_NAMES.has(message.toolName) ||
-      !allowedToolNames.has(message.toolName)
+      !active.allowedToolNameSet.has(message.toolName)
     ) {
       this.postToolError(
         message.callId,
@@ -2537,10 +2940,21 @@ class NodeReplKernel {
           );
         }
         active.onToolResult?.(result);
+        // A picture the tool returned (the view tool's first screen, or the error it drew) comes back
+        // with the cell as the tool's own bytes, whether the call succeeded or failed: every engine
+        // reads them from the code result, a sandboxed one included, with no file reopened by path.
+        for (const image of result[TOOL_RESULT_AUTHORIZED_IMAGES] ?? []) active.onPicture?.(image);
       }
-      if (result.error) throw new Error(result.error);
+      if (result.error) {
+        const taught = teachArgumentError(
+          message.toolName,
+          this.toolParameters?.(message.toolName),
+          result.error,
+        );
+        throw new Error(taught);
+      }
       if (
-        serializedSize(result.result) > MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES
+        exceedsSerializedSize(result.result, MAX_NODE_REPL_PROTOCOL_MESSAGE_BYTES)
       ) {
         throw new Error("Tool result exceeds the code-runtime protocol limit.");
       }
@@ -2559,14 +2973,150 @@ class NodeReplKernel {
     }
   }
 
+  /**
+   * The call as the runtime runs it: a name another harness uses runs as the tool it means, and arguments are
+   * fitted to the tool's schema when their intent is unambiguous. An unknown name fails here with the nearest
+   * real tools and their signatures. Every guess is logged.
+   */
+  private fitToolCall(
+    active: ActiveEvaluation,
+    message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
+  ): Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }> | undefined {
+    if (message.toolName.startsWith("$") || !message.args || typeof message.args !== "object") {
+      return message;
+    }
+    if (this.codeMode && CODE_AGENT_TOOLS.includes(message.toolName)) return message;
+    let toolName: string;
+    // Fast path: exact match against already-known allowed or connector tool names (no Set/array rebuild).
+    if (
+      active.allowedToolNameSet.has(message.toolName) ||
+      active.connectorToolNames.has(message.toolName)
+    ) {
+      toolName = message.toolName;
+    } else {
+      const callableSet =
+        active.connectorToolNames.size === 0
+          ? active.allowedToolNameSet
+          : new Set([...active.allowedToolNameSet, ...active.connectorToolNames]);
+      const resolved = resolveCodeToolName(message.toolName, callableSet);
+      if (!resolved) {
+        const direct = directCodeToolMessage(message.toolName, callableSet);
+        const text =
+          direct ??
+          unknownCodeToolMessage(message.toolName, [...callableSet], (name) =>
+            this.toolParameters?.(name),
+          );
+        this.postToolError(message.callId, new TypeError(text));
+        return undefined;
+      }
+      toolName = resolved.name;
+    }
+    let args = message.args;
+    if (toolName === NODE_REPL_TOOL_SEARCH_NAME) {
+      const positional = args[CODE_POSITIONAL_ARG_KEY];
+      return {
+        ...message,
+        toolName,
+        args: typeof positional === "string" ? { query: positional } : args,
+      };
+    }
+    const { args: fitted, repairs } = repairCodeToolArgs(this.toolParameters?.(toolName), args);
+    if (repairs.length > 0) {
+      args = fitted;
+    }
+    return toolName === message.toolName && args === message.args ? message : { ...message, toolName, args };
+  }
+
+  /**
+   * Code mode's `sh`: one command through the Bash tool (its safety checks, environment, process tracking and
+   * output cap) in the shell chosen for this OS, answered as `{ stdout, stderr, exitCode }` read from the tool's
+   * structured details. A command still running at its timeout stays a managed background command.
+   */
+  private async handleCodeShellCall(
+    active: ActiveEvaluation,
+    message: Extract<WorkerToNodeReplParentMessage, { type: "tool-call" }>,
+  ): Promise<void> {
+    try {
+      const shell = this.codeShell;
+      if (!shell || !this.executeTool || !active.allowedToolNameSet.has("Bash")) {
+        throw new Error("sh is not available in this session.");
+      }
+      const args = message.args;
+      const command = typeof args.command === "string" ? args.command : "";
+      if (!command.trim()) throw new Error("sh needs a command.");
+      const background = args.background === true;
+      const marker =
+        background || !shell.stderrSplit
+          ? undefined
+          : `[stderr ${randomUUID().slice(0, 4)}] `;
+      const sequence = active.nestedCalls.get("Bash") ?? 0;
+      active.nestedCalls.set("Bash", sequence + 1);
+      const nestedContext: ToolContext = {
+        ...active.context,
+        nestedCallId: nestedToolCallId(active.context.requestId, "Bash", sequence),
+      };
+      const result = await this.executeTool(
+        "Bash",
+        {
+          cmd: marker ? codeShellCommand(command, shell.stderrSplit, marker) : command,
+          shell: shell.path,
+          ...(typeof args.cwd === "string" && args.cwd.trim() ? { workdir: args.cwd } : {}),
+          ...(typeof args.timeout === "number" && Number.isFinite(args.timeout) && args.timeout > 0
+            ? { timeout_ms: Math.floor(args.timeout) }
+            : {}),
+          ...(background ? { run_in_background: true } : {}),
+          max_output_tokens: CODE_SHELL_DEFAULT_OUTPUT_TOKENS,
+        },
+        nestedContext,
+        active.controller.signal,
+        (update) => {
+          if (!this.closed && this.active === active) active.onToolUpdate?.(update);
+        },
+      );
+      if (!this.closed && this.active === active) active.onToolResult?.(result);
+      if (result.error) throw new Error(result.error);
+      const details =
+        result.details && typeof result.details === "object" && !Array.isArray(result.details)
+          ? (result.details as Record<string, unknown>)
+          : {};
+      const text = typeof result.result === "string" ? result.result : "";
+      const outputAt = text.indexOf("\nOutput:\n");
+      let output = outputAt >= 0 ? text.slice(outputAt + "\nOutput:\n".length) : "";
+      const hint = typeof details.hint === "string" ? `\nHint: ${details.hint}` : undefined;
+      if (hint && output.endsWith(hint)) output = output.slice(0, -hint.length);
+      const { stdout, stderr } = splitCodeShellOutput(output, marker);
+      const running = details.running === true;
+      const exitCode =
+        !running && typeof details.exit_code === "number" ? details.exit_code : null;
+      const value = {
+        stdout,
+        stderr,
+        exitCode,
+        ...(running && typeof details.session_id === "string"
+          ? { running: true, sessionId: details.session_id }
+          : {}),
+        ...(details.stopped_with_task === true ? { stopped: true } : {}),
+        ...(details.raw_output_truncated === true ? { truncated: true } : {}),
+      };
+      if (!this.closed && this.active === active) {
+        this.post({ type: "tool-result", callId: message.callId, ok: true, value });
+      }
+    } catch (error) {
+      if (!this.closed && this.active === active) this.postToolError(message.callId, error);
+    }
+  }
+
   private postToolError(callId: number, error: unknown) {
     if (this.closed) return;
+    // A tool's failure reaches the cell as its name and message: the kernel's stack frames mean nothing to the code
+    // and bury the message the model needs.
+    const serialized = serializeError(error);
     try {
       this.post({
         type: "tool-result",
         callId,
         ok: false,
-        error: serializeError(error),
+        error: { ...serialized, stack: `${serialized.name}: ${serialized.message}` },
       });
     } catch (postError) {
       this.handleWorkerFailure(
@@ -3008,6 +3558,60 @@ type NodeReplCellRecord = {
   settled: Promise<void>;
   shownCalls: CodeShownCall[];
   shownCallsDelivered: number;
+  pictures: AuthorizedToolImage[];
+  picturesDelivered: number;
+  /** Code mode: a cell that outlived its wait keeps running as a background job and reports when it ends. */
+  job?: CodeJob;
+};
+
+/**
+ * A code job's record, kept apart from its cell: once the cell ends it holds only metadata and a bounded,
+ * redacted output snapshot, so an exit nobody has been told about yet outlives the cell without its kernel,
+ * content or pictures.
+ */
+type CodeJob = {
+  cellId: string;
+  conversationId: string;
+  agentId: string;
+  cwd: string;
+  label: string;
+  startedAtMs: number;
+  /** Ready once the cell has ended and its output was sanitized: what a wake tells. */
+  exit?: CodeJobExit;
+  /** The cell's content cursor the exit covers, consumed when the exit is acknowledged. */
+  exitCursor?: number;
+  finishing?: boolean;
+  /** A wake reserved the exit and is delivering it; released if that fails, acknowledged once it lands. */
+  claimed: boolean;
+  stoppedWithTask?: boolean;
+  watchers: Set<() => void>;
+};
+
+/** A browser client shared by an owner's kernel and the detached kernels still finishing its jobs: one lease. */
+type OwnerBrowser = Readonly<{
+  /** The shared client, created on first use. */
+  client: () => BrowserSessionClient;
+  release: () => Promise<void>;
+}>;
+
+/** A code job as the background-command wake sees it: the same shape as a background shell's. */
+export type CodeJobExit = Readonly<{
+  sessionId: string;
+  command: string;
+  cwd: string;
+  exitCode: number | null;
+  startedAt: number;
+  completedAt: number;
+  output: string;
+  stoppedWithTask?: boolean;
+  owner?: { conversationId: string; agentId: string };
+}>;
+
+/** Never the cell's source or input blocks: a label reaches wakes, notices and the restart ledger. */
+const codeJobLabel = (cellId: string, startedAtMs: number): string => {
+  const started = new Date(startedAtMs);
+  const clock = `${String(started.getHours()).padStart(2, "0")}:${String(started.getMinutes()).padStart(2, "0")}`;
+  return `code cell ${cellId.split("-")[0]} (started ${clock})`;
 };
 
 const notifyCellObservers = (cell: NodeReplCellRecord): void => {
@@ -3079,12 +3683,32 @@ export class NodeReplKernelRegistry {
   private readonly kernels = new Map<string, NodeReplKernel>();
   private readonly generations = new Map<string, number>();
   private readonly disposedKernels = new WeakSet<NodeReplKernel>();
+  /** Kernels whose cell became a background job when the model started another cell; closed once the job ends. */
+  private readonly detachedKernels = new Set<NodeReplKernel>();
+  /** Called when a code job starts, ends or is told, so the record of a task's background work stays current. */
+  onJobsChanged: (() => void) | undefined;
+  private noteJobsChanged(): void {
+    try {
+      this.onJobsChanged?.();
+    } catch {}
+  }
   private readonly cells = new Map<string, NodeReplCellRecord>();
+  /** Code jobs by cell id, from the moment a cell outlives its wait until its end has been told. */
+  private readonly jobs = new Map<string, CodeJob>();
+  private readonly ownerLocks = new Map<string, Promise<void>>();
+  /** Per owner: the browser client its kernels share, and how many of them still hold it. */
+  private readonly ownerBrowsers = new Map<
+    string,
+    { create: () => BrowserSessionClient; client?: BrowserSessionClient; users: number }
+  >();
   private cellCounter = 0;
+  // Cell ids outlive this registry in a model's context; this keeps an old id from naming a cell of a later one.
+  private readonly cellIncarnation = randomUUID().replaceAll("-", "").slice(0, 16);
   private readonly runningCellByOwner = new Map<string, string>();
   private readonly nativeUseEpochs = new Map<string, number>();
   private readonly sessionIdsByAgent = new Map<string, Set<string>>();
   private cancelCellCleanup?: () => void;
+  private scheduledCellCleanupAt?: number;
   private cellCleanupEpoch = 0;
   private readonly evalTimeoutMs: number;
   private readonly commandTimeoutMs: number;
@@ -3150,8 +3774,9 @@ export class NodeReplKernelRegistry {
     if (!taskTabs || this.sweeping) return;
     this.sweeping = true;
     try {
-      for (const owner of taskTabs.due(now)) {
-        await this.retireOwnerTabs(owner, taskTabs.backends(owner)).catch(
+      for (const { owner, epoch } of taskTabs.due(now)) {
+        if (!taskTabs.idleSince(owner, epoch)) continue;
+        await this.retireOwnerTabs(owner, taskTabs.backends(owner), epoch).catch(
           () => undefined,
         );
       }
@@ -3163,13 +3788,19 @@ export class NodeReplKernelRegistry {
   private async retireOwnerTabs(
     owner: string,
     backends: readonly BrowserBackend[],
+    idleEpoch: number,
   ): Promise<void> {
     const taskTabs = this.options.taskTabs!;
-    const kernels = [...this.kernels.values()].filter(
+    const current = [...this.kernels.values()].filter(
       (kernel) => kernel.browserSessionId === owner,
     );
+    // A detached kernel finishing a job holds the owner's browser client; a separate session would need its own lease.
+    const kernels =
+      current.length > 0
+        ? current
+        : [...this.detachedKernels].filter((kernel) => kernel.browserSessionId === owner).slice(0, 1);
     if (kernels.length > 0) {
-      for (const kernel of kernels) await kernel.retireBrowserTabs(backends);
+      for (const kernel of kernels) await kernel.retireBrowserTabs(backends, idleEpoch);
       return;
     }
     const session = this.browserSessionFactory({
@@ -3182,7 +3813,7 @@ export class NodeReplKernelRegistry {
       taskTabs,
     });
     try {
-      await session.retireTabs?.(backends);
+      await session.retireTabs?.(backends, idleEpoch);
     } finally {
       await session.dispose().catch(() => undefined);
     }
@@ -3214,14 +3845,71 @@ export class NodeReplKernelRegistry {
     } = {},
   ): Promise<NodeReplCellObservation> {
     this.pruneCells();
-    const { id, kernel } = await this.resolveKernel(context);
-    const existingCellId = this.runningCellByOwner.get(id);
-    if (existingCellId) {
-      throw new Error(
-        `Code already has a running cell for this session: ${existingCellId}. Wait for or terminate that cell before starting another.`,
-      );
+    const codeMode = workerCodeMode(context.agentType);
+    const reserve = () => this.reserveCell(code, context, options, codeMode);
+    const { cell, detachedCellId } = codeMode
+      ? await this.withOwnerLock(getStellaComputerSessionId(context), reserve)
+      : await reserve();
+    const observation = await this.whileObserving(cell, options.onHeld, () =>
+      this.observeCell(
+        cell,
+        options.yieldTimeMs ?? (codeMode ? CODE_MODE_CELL_YIELD_MS : 30_000),
+        options.signal,
+        undefined,
+        false,
+      ),
+    );
+    if (observation.status === "running" && codeMode) {
+      this.markJob(cell, context);
     }
-    const cellId = `c${++this.cellCounter}${randomUUID().slice(0, 4)}`;
+    return detachedCellId ? { ...observation, detachedCellId } : observation;
+  }
+
+  /** Code mode: one owner's kernel allocation, detachment and running-cell slot change one call at a time. */
+  private async withOwnerLock<T>(
+    owner: string | null,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    if (!owner) return await run();
+    const previous = this.ownerLocks.get(owner) ?? Promise.resolve();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = previous.then(() => held);
+    this.ownerLocks.set(owner, tail);
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+      if (this.ownerLocks.get(owner) === tail) this.ownerLocks.delete(owner);
+    }
+  }
+
+  private async reserveCell(
+    code: string,
+    context: ToolContext,
+    options: EvaluateOptions,
+    codeMode: boolean,
+  ): Promise<{ cell: NodeReplCellRecord; detachedCellId?: string }> {
+    let { id, kernel } = await this.resolveKernel(context);
+    const existingCellId = this.runningCellByOwner.get(id);
+    let detachedCellId: string | undefined;
+    if (existingCellId) {
+      // Code mode, as OpenCode does: the running cell carries on as a background job in its own kernel and
+      // reports when it ends; this cell runs at once in a fresh kernel instead of waiting or being refused.
+      const busy = codeMode ? this.cells.get(existingCellId) : undefined;
+      if (!busy || busy.outcome) {
+        throw new Error(
+          `Code already has a running cell for this session: ${existingCellId}. Wait for or terminate that cell before starting another.`,
+        );
+      }
+      this.detachJob(id, busy, context);
+      detachedCellId = busy.cellId;
+      ({ id, kernel } = await this.resolveKernel(context));
+    }
+    const cellId = `c${++this.cellCounter}-${this.cellIncarnation}`;
     const cell: NodeReplCellRecord = {
       cellId,
       ownerId: id,
@@ -3236,6 +3924,8 @@ export class NodeReplKernelRegistry {
       settled: Promise.resolve(),
       shownCalls: [],
       shownCallsDelivered: 0,
+      pictures: [],
+      picturesDelivered: 0,
     };
     const callerOnContent = options.onContent;
     const evaluation = this.runKernelEvaluation(id, kernel, code, context, {
@@ -3251,6 +3941,9 @@ export class NodeReplKernelRegistry {
       },
       onShownCall: (call) => {
         cell.shownCalls.push(call);
+      },
+      onPicture: (image) => {
+        cell.pictures.push(image);
       },
     });
     cell.settled = evaluation.then(
@@ -3284,14 +3977,200 @@ export class NodeReplKernelRegistry {
       if (this.runningCellByOwner.get(id) === cellId) {
         this.runningCellByOwner.delete(id);
       }
+      if (cell.job) void this.finishJob(cell, cell.job);
     });
-    return await this.whileObserving(cell, options.onHeld, () =>
-      this.observeCell(
-        cell,
-        options.yieldTimeMs ?? 30_000,
-        options.signal,
-        undefined,
-        false,
+    return detachedCellId ? { cell, detachedCellId } : { cell };
+  }
+
+  private markJob(cell: NodeReplCellRecord, context: ToolContext): void {
+    if (cell.job) return;
+    if (!context.conversationId || !context.agentId) return;
+    const startedAtMs = Date.now() - (steadyNow() - cell.startedAt);
+    const job: CodeJob = {
+      cellId: cell.cellId,
+      conversationId: context.conversationId,
+      agentId: context.agentId,
+      cwd: context.toolWorkspaceRoot ?? context.workingDirectory ?? "",
+      label: codeJobLabel(cell.cellId, startedAtMs),
+      startedAtMs,
+      claimed: false,
+      watchers: new Set(),
+    };
+    cell.job = job;
+    this.jobs.set(cell.cellId, job);
+    // It may have ended between the observation that called it running and now; its end is still untold.
+    if (cell.outcome) void this.finishJob(cell, job);
+    this.noteJobsChanged();
+  }
+
+  /** The job's end as the model will be told it: the output it hasn't seen, sanitized and redacted, then bounded. */
+  private async finishJob(cell: NodeReplCellRecord, job: CodeJob): Promise<void> {
+    const outcome = cell.outcome;
+    if (job.finishing || !outcome) return;
+    job.finishing = true;
+    const exitCursor = cell.cursor;
+    const printed = formatNodeReplContent(
+      cell.content.slice(cell.deliveredCursor, exitCursor),
+    );
+    const failure = outcome.ok ? "" : outcome.error.message;
+    const text = [
+      printed ? sanitizeToolVisibleText(printed) : "",
+      failure ? sanitizeToolError(failure) : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    let output: string;
+    try {
+      output = headTail(
+        await redactSecureValuesInText(text),
+        CODE_JOB_OUTPUT_HEAD_CHARS,
+        CODE_JOB_OUTPUT_TAIL_CHARS,
+      );
+    } catch {
+      output = "(output withheld: it could not be checked for secure values)";
+    }
+    job.exitCursor = exitCursor;
+    job.exit = {
+      sessionId: job.cellId,
+      command: job.label,
+      cwd: job.cwd,
+      exitCode: outcome.ok ? 0 : 1,
+      startedAt: job.startedAtMs,
+      completedAt: Date.now(),
+      output,
+      ...(job.stoppedWithTask ? { stoppedWithTask: true } : {}),
+      owner: { conversationId: job.conversationId, agentId: job.agentId },
+    };
+    for (const watcher of [...job.watchers]) {
+      try {
+        watcher();
+      } catch {}
+    }
+    job.watchers.clear();
+    this.noteJobsChanged();
+  }
+
+  private detachJob(
+    id: string,
+    cell: NodeReplCellRecord,
+    context: ToolContext,
+  ): void {
+    this.markJob(cell, context);
+    if (this.kernels.get(id) === cell.kernel) this.kernels.delete(id);
+    if (this.runningCellByOwner.get(id) === cell.cellId) {
+      this.runningCellByOwner.delete(id);
+    }
+    this.detachedKernels.add(cell.kernel);
+    void cell.settled.finally(() => void this.disposeKernel(id, cell.kernel));
+  }
+
+  /** Code jobs whose end the model hasn't been told about and no wake is delivering, for the background wake. */
+  listUntoldJobs(agentId: string): {
+    sessionId: string;
+    command: string;
+    startedAt: number;
+    ended: boolean;
+    stoppedWithTask?: boolean;
+  }[] {
+    return [...this.jobs.values()]
+      .filter((job) => job.agentId === agentId && !job.claimed)
+      .map((job) => ({
+        sessionId: job.cellId,
+        command: job.label,
+        startedAt: job.startedAtMs,
+        ended: job.exit !== undefined,
+        ...(job.stoppedWithTask ? { stoppedWithTask: true } : {}),
+      }));
+  }
+
+  listRunningJobs(): {
+    sessionId: string;
+    command: string;
+    cwd: string;
+    startedAt: number;
+    conversationId: string;
+    agentId: string;
+  }[] {
+    return [...this.jobs.values()]
+      .filter((job) => !job.exit)
+      .map((job) => ({
+        sessionId: job.cellId,
+        command: job.label,
+        cwd: job.cwd,
+        startedAt: job.startedAtMs,
+        conversationId: job.conversationId,
+        agentId: job.agentId,
+      }));
+  }
+
+  hasJob(cellId: string): boolean {
+    return this.jobs.has(cellId);
+  }
+
+  watchJobExit(cellId: string, listener: () => void): () => void {
+    const job = this.jobs.get(cellId);
+    if (!job) return () => {};
+    if (job.exit) {
+      let disposed = false;
+      queueMicrotask(() => {
+        if (!disposed) listener();
+      });
+      return () => {
+        disposed = true;
+      };
+    }
+    job.watchers.add(listener);
+    return () => job.watchers.delete(listener);
+  }
+
+  /** Finished jobs the model hasn't been told about, a reserved one included: a restart still reports them. */
+  listUntoldJobExits(): CodeJobExit[] {
+    return [...this.jobs.values()]
+      .map((job) => job.exit)
+      .filter((exit): exit is CodeJobExit => exit !== undefined);
+  }
+
+  /** Reserves a finished job's exit for one delivery; nothing is consumed until `ackJobExit`. */
+  claimJobExit(cellId: string): CodeJobExit | null {
+    const job = this.jobs.get(cellId);
+    if (!job?.exit || job.claimed) return null;
+    job.claimed = true;
+    this.noteJobsChanged();
+    return job.exit;
+  }
+
+  /** The delivery failed: the same exit is offered again. */
+  releaseJobExit(cellId: string): void {
+    const job = this.jobs.get(cellId);
+    if (!job?.claimed) return;
+    job.claimed = false;
+    this.noteJobsChanged();
+  }
+
+  /** The exit reached the model: its output counts as seen and the record goes. */
+  ackJobExit(sessionId: string): void {
+    const job = this.jobs.get(sessionId);
+    if (!job?.exit) return;
+    this.jobs.delete(sessionId);
+    const cell = this.cells.get(sessionId);
+    if (cell && job.exitCursor !== undefined) {
+      cell.deliveredCursor = Math.max(cell.deliveredCursor, job.exitCursor);
+      cell.lastObservedAt = steadyNow();
+    }
+    this.pruneCells();
+    this.noteJobsChanged();
+  }
+
+  async stopJob(cellId: string): Promise<void> {
+    const job = this.jobs.get(cellId);
+    const cell = this.cells.get(cellId);
+    if (!job || job.exit || !cell || cell.outcome) return;
+    job.stoppedWithTask = true;
+    cell.kernel.terminate(`Code cell ${cellId} was stopped with its task.`);
+    await runComputerUseEffect(
+      Effect.raceFirst(
+        Effect.promise(() => cell.settled),
+        Effect.sleep(CODE_JOB_STOP_WAIT_MS),
       ),
     );
   }
@@ -3335,6 +4214,11 @@ export class NodeReplKernelRegistry {
     if (!id) {
       throw new Error("code requires a stable Stella agent/session identity.");
     }
+    if (!cellId.endsWith(`-${this.cellIncarnation}`)) {
+      throw new Error(
+        `Code cell ${cellId} belongs to an earlier code session and is no longer running.`,
+      );
+    }
     const cell = this.cells.get(cellId);
     if (!cell || cell.ownerId !== id) {
       throw new Error(`Unknown or stale code cell id: ${cellId}.`);
@@ -3367,8 +4251,11 @@ export class NodeReplKernelRegistry {
       ids.add(id);
       this.sessionIdsByAgent.set(context.agentId, ids);
     }
+    const deviceControl =
+      context.agentType !== AGENT_IDS.ORCHESTRATOR &&
+      context.executionHost !== "sandbox";
     let kernel = this.kernels.get(id);
-    if (!kernel) {
+    if (!kernel && deviceControl) {
       await ensureBrowserWorkerApiSource();
       kernel = this.kernels.get(id);
     }
@@ -3384,58 +4271,111 @@ export class NodeReplKernelRegistry {
           context.workingDirectory ??
           context.stellaAppDir,
       );
-      const ownerLeaseIssuedAt = Math.max(
-        serverNow(),
-        this.lastOwnerLeaseIssuedAt + 1,
-      );
-      this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
+      // Only an owner with no browser share yet takes a new lease; its client is created on first use.
+      const browser = this.acquireOwnerBrowser(id, () => {
+        const ownerLeaseIssuedAt = Math.max(
+          serverNow(),
+          this.lastOwnerLeaseIssuedAt + 1,
+        );
+        this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
+        const ownerLeaseId = randomUUID();
+        const browserDownloadDir = browserDownloadsDir(context, browserSessionId);
+        return () =>
+          this.browserSessionFactory({
+            ...(this.options.browserBinPath
+              ? { binaryPath: this.options.browserBinPath }
+              : {}),
+            sessionId: browserSessionId,
+            cwd,
+            commandTimeoutMs: this.commandTimeoutMs,
+            ownerLeaseId,
+            ownerLeaseIssuedAt,
+            ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
+            ...(browserDownloadDir ? { downloadDir: browserDownloadDir } : {}),
+          });
+      });
       const processIdentity = resolveToolProcessIdentity(context);
       const toolStateRoot = context.toolStateRoot?.trim();
       const generation = (this.generations.get(id) ?? 0) + 1;
       this.generations.set(id, generation);
-      kernel = new NodeReplKernel(id, generation, cwd, {
-        ...(processIdentity ? { processIdentity } : {}),
-        ...(toolStateRoot && path.isAbsolute(toolStateRoot)
-          ? { toolStateRoot: path.resolve(toolStateRoot) }
-          : {}),
-        sessionFactory,
-        authorizeApp: this.options.authorizeApp,
-        browserBinPath: this.options.browserBinPath,
-        browserSessionFactory: this.browserSessionFactory,
-        requestBrowserExtensionConnect:
-          this.options.requestBrowserExtensionConnect,
-        executeTool: this.options.executeTool,
-        toolHoldsCell: this.options.toolHoldsCell,
-        searchTools: this.options.searchTools,
-        describeTool: this.options.describeTool,
-        queryHistory: this.options.queryHistory,
-        ...(this.options.memory?.available(context)
-          ? { memory: this.options.memory }
-          : {}),
-        deviceControl:
-          context.agentType !== AGENT_IDS.ORCHESTRATOR &&
-          context.executionHost !== "sandbox",
-        connectClient: this.options.connectClient,
-        ...(context.executionHost === "sandbox" && this.options.cloudBrowser
-          ? { cloudBrowser: this.options.cloudBrowser }
-          : {}),
-        toolNames: replToolNamesForContext(context),
-        browserSessionId,
-        browserDownloadDir: browserDownloadsDir(context, browserSessionId),
-        ownerLeaseId: randomUUID(),
-        ownerLeaseIssuedAt,
-        generation,
-        evalTimeoutMs: this.evalTimeoutMs,
-        commandTimeoutMs: this.commandTimeoutMs,
-        idleTimeoutMs: this.idleTimeoutMs,
-        toolDrainTimeoutMs: this.toolDrainTimeoutMs,
-        ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
-        onIdle: (candidate) => void this.disposeKernel(id, candidate),
-      });
+      try {
+        kernel = new NodeReplKernel(id, generation, cwd, {
+          ...(processIdentity ? { processIdentity } : {}),
+          ...(toolStateRoot && path.isAbsolute(toolStateRoot)
+            ? { toolStateRoot: path.resolve(toolStateRoot) }
+            : {}),
+          sessionFactory,
+          authorizeApp: this.options.authorizeApp,
+          browser,
+          ...(workerCodeMode(context.agentType)
+            ? { codeShell: resolveCodeShell() }
+            : {}),
+          requestBrowserExtensionConnect:
+            this.options.requestBrowserExtensionConnect,
+          executeTool: this.options.executeTool,
+          toolHoldsCell: this.options.toolHoldsCell,
+          searchTools: this.options.searchTools,
+          describeTool: this.options.describeTool,
+          toolParameters: this.options.toolParameters,
+          queryHistory: this.options.queryHistory,
+          ...(this.options.memory?.available(context)
+            ? { memory: this.options.memory }
+            : {}),
+          deviceControl,
+          connectClient: this.options.connectClient,
+          ...(context.executionHost === "sandbox" && this.options.cloudBrowser
+            ? { cloudBrowser: this.options.cloudBrowser }
+            : {}),
+          toolNames: replToolNamesForContext(context),
+          browserSessionId,
+          generation,
+          evalTimeoutMs: this.evalTimeoutMs,
+          commandTimeoutMs: this.commandTimeoutMs,
+          idleTimeoutMs: this.idleTimeoutMs,
+          toolDrainTimeoutMs: this.toolDrainTimeoutMs,
+          onIdle: (candidate) => void this.disposeKernel(id, candidate),
+        });
+      } catch (error) {
+        void browser.release().catch(() => undefined);
+        throw error;
+      }
       this.kernels.set(id, kernel);
     }
 
     return { id, kernel };
+  }
+
+  /**
+   * The owner's browser: a kernel created while a detached kernel of the same owner still runs a job shares its
+   * client and so its lease, rather than taking a newer lease that would make the bridge drop the older one. The
+   * client is created on first use and disposed with the last kernel holding the share.
+   */
+  private acquireOwnerBrowser(
+    id: string,
+    prepare: () => () => BrowserSessionClient,
+  ): OwnerBrowser {
+    let share = this.ownerBrowsers.get(id);
+    if (!share) {
+      share = { create: prepare(), users: 0 };
+      this.ownerBrowsers.set(id, share);
+    }
+    const held = share;
+    held.users += 1;
+    let released: Promise<void> | undefined;
+    return {
+      client: () => (held.client ??= held.create()),
+      release: () => {
+        if (released) return released;
+        held.users -= 1;
+        if (held.users > 0) {
+          released = Promise.resolve();
+        } else {
+          if (this.ownerBrowsers.get(id) === held) this.ownerBrowsers.delete(id);
+          released = held.client ? held.client.dispose() : Promise.resolve();
+        }
+        return released;
+      },
+    };
   }
 
   private async runKernelEvaluation(
@@ -3533,7 +4473,12 @@ export class NodeReplKernelRegistry {
     cell.deliveredCursor = Math.max(cell.deliveredCursor, cursor);
     const shownCalls = cell.shownCalls.slice(cell.shownCallsDelivered);
     cell.shownCallsDelivered = cell.shownCalls.length;
-    const shown = shownCalls.length > 0 ? { shownCalls } : {};
+    const pictures = cell.pictures.slice(cell.picturesDelivered);
+    cell.picturesDelivered = cell.pictures.length;
+    const shown = {
+      ...(shownCalls.length > 0 ? { shownCalls } : {}),
+      ...(pictures.length > 0 ? { pictures } : {}),
+    };
     cell.lastObservedAt = steadyNow();
     const elapsedMs = steadyNow() - cell.startedAt;
     if (!cell.outcome) {
@@ -3549,6 +4494,11 @@ export class NodeReplKernelRegistry {
           : {}),
         ...shown,
       };
+    }
+    // The model saw this job end itself, so no wake repeats it.
+    if (cell.job && this.jobs.get(cell.cellId) === cell.job) {
+      this.jobs.delete(cell.cellId);
+      this.noteJobsChanged();
     }
     if (cell.outcome.ok) {
       return {
@@ -3592,55 +4542,71 @@ export class NodeReplKernelRegistry {
   }
 
   private pruneCells(now = steadyNow()): void {
+    const completed: NodeReplCellRecord[] = [];
+    let nextExpiry = Number.POSITIVE_INFINITY;
     for (const [cellId, cell] of this.cells) {
-      if (
-        cell.completedAt !== undefined &&
-        now - cell.completedAt >= this.cellRetentionMs
-      ) {
+      if (cell.completedAt === undefined) continue;
+      const expiresAt = cell.completedAt + this.cellRetentionMs;
+      if (expiresAt <= now) {
         this.cells.delete(cellId);
+        continue;
+      }
+      completed.push(cell);
+      if (expiresAt < nextExpiry) nextExpiry = expiresAt;
+    }
+    if (completed.length > this.maxRetainedCells) {
+      completed.sort(
+        (left, right) =>
+          left.lastObservedAt - right.lastObservedAt ||
+          (left.completedAt ?? 0) - (right.completedAt ?? 0),
+      );
+      const dropCount = completed.length - this.maxRetainedCells;
+      for (let i = 0; i < dropCount; i++) {
+        this.cells.delete(completed[i]!.cellId);
+      }
+      nextExpiry = Number.POSITIVE_INFINITY;
+      for (let i = dropCount; i < completed.length; i++) {
+        const expiresAt = completed[i]!.completedAt! + this.cellRetentionMs;
+        if (expiresAt < nextExpiry) nextExpiry = expiresAt;
       }
     }
-    const completed = [...this.cells.values()].filter(
-      (cell) => cell.completedAt !== undefined,
-    );
-    if (completed.length > this.maxRetainedCells) {
-      completed
-        .sort(
-          (left, right) =>
-            left.lastObservedAt - right.lastObservedAt ||
-            (left.completedAt ?? 0) - (right.completedAt ?? 0),
-        )
-        .slice(0, completed.length - this.maxRetainedCells)
-        .forEach((cell) => this.cells.delete(cell.cellId));
+    if (!Number.isFinite(nextExpiry)) {
+      if (this.cancelCellCleanup) {
+        this.cellCleanupEpoch += 1;
+        this.cancelCellCleanup();
+        this.cancelCellCleanup = undefined;
+        this.scheduledCellCleanupAt = undefined;
+      }
+      return;
+    }
+    if (
+      this.cancelCellCleanup &&
+      this.scheduledCellCleanupAt !== undefined &&
+      this.scheduledCellCleanupAt <= nextExpiry
+    ) {
+      return;
     }
     this.cellCleanupEpoch += 1;
     this.cancelCellCleanup?.();
     this.cancelCellCleanup = undefined;
-    const nextExpiry = Math.min(
-      ...[...this.cells.values()]
-        .filter(
-          (cell): cell is NodeReplCellRecord & { completedAt: number } =>
-            cell.completedAt !== undefined,
-        )
-        .map((cell) => cell.completedAt + this.cellRetentionMs),
+    const cleanupEpoch = this.cellCleanupEpoch;
+    this.scheduledCellCleanupAt = nextExpiry;
+    this.cancelCellCleanup = forkCancelableTimeout(
+      Math.max(1, nextExpiry - now),
+      () => {
+        if (this.cellCleanupEpoch !== cleanupEpoch) return;
+        this.cancelCellCleanup = undefined;
+        this.scheduledCellCleanupAt = undefined;
+        this.pruneCells();
+      },
     );
-    if (Number.isFinite(nextExpiry)) {
-      const cleanupEpoch = this.cellCleanupEpoch;
-      this.cancelCellCleanup = forkCancelableTimeout(
-        Math.max(1, nextExpiry - now),
-        () => {
-          if (this.cellCleanupEpoch !== cleanupEpoch) return;
-          this.cancelCellCleanup = undefined;
-          this.pruneCells();
-        },
-      );
-    }
   }
 
   async dispose(): Promise<void> {
     this.cellCleanupEpoch += 1;
     this.cancelCellCleanup?.();
     this.cancelCellCleanup = undefined;
+    this.scheduledCellCleanupAt = undefined;
     this.taskTabSweepStopped = true;
     this.cancelTaskTabSweep?.();
     this.cancelTaskTabSweep = undefined;
@@ -3648,8 +4614,12 @@ export class NodeReplKernelRegistry {
     for (const [id, kernel] of [...this.kernels]) {
       pending.push(this.disposeKernel(id, kernel));
     }
+    for (const kernel of [...this.detachedKernels]) {
+      pending.push(this.disposeKernel(kernel.id, kernel));
+    }
     await Promise.all(pending);
     this.cells.clear();
+    this.jobs.clear();
     this.runningCellByOwner.clear();
   }
 
@@ -3689,6 +4659,12 @@ export class NodeReplKernelRegistry {
       ? this.cells.get(runningCellId)?.settled
       : undefined;
     if (running) await running;
+    // Background code jobs of this owner still use its computer and browser sessions.
+    await Promise.all(
+      [...this.cells.values()]
+        .filter((cell) => cell.ownerId === id && cell.job && !cell.outcome)
+        .map((cell) => cell.settled),
+    );
     if ((this.nativeUseEpochs.get(id) ?? 0) !== epoch) return false;
     if (this.runningCellByOwner.has(id)) return false;
     await this.options.disposeSession?.(id);
@@ -3696,18 +4672,23 @@ export class NodeReplKernelRegistry {
   }
 
   private disposeKernel(id: string, kernel: NodeReplKernel): Promise<void> {
+    this.detachedKernels.delete(kernel);
     const kernelClose = kernel.close();
     let sessionCleanup = Promise.resolve();
+    // The owner's computer session goes with the last kernel using it: a detached kernel finishing a job and the
+    // owner's current kernel both hold it, and closing a kernel lets go of its share of the owner's browser.
     if (!this.disposedKernels.has(kernel)) {
       this.disposedKernels.add(kernel);
-      try {
-        sessionCleanup = Promise.resolve(
-          this.options.disposeSession?.(id),
-        ).then(
-          () => undefined,
-          () => undefined,
-        );
-      } catch {}
+      if (!this.ownerBrowsers.has(id)) {
+        try {
+          sessionCleanup = Promise.resolve(
+            this.options.disposeSession?.(id),
+          ).then(
+            () => undefined,
+            () => undefined,
+          );
+        } catch {}
+      }
     }
     if (this.kernels.get(id) === kernel) {
       this.kernels.delete(id);

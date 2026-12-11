@@ -73,20 +73,34 @@ const parsePreset = (
   return { id, name, agentId, content: parsed.body.trim() };
 };
 
+const MAX_PRESET_CACHE = 64;
+const presetCache = new Map<string, { sig: string; preset: PromptPreset | null }>();
+
 export const readPromptPreset = async (
   stellaDataDir: string,
   agentId: CustomizablePromptAgentId,
   id: string,
 ): Promise<PromptPreset | null> => {
   if (!isSafePresetId(id)) return null;
+  const target = presetPath(stellaDataDir, agentId, id);
   try {
-    const raw = await fs.readFile(
-      presetPath(stellaDataDir, agentId, id),
-      "utf-8",
-    );
-    const preset = parsePreset(agentId, id, raw);
-    return preset.content ? preset : null;
+    const stat = await fs.stat(target, { bigint: true });
+    const sig = `${stat.mtimeNs}:${stat.ctimeNs}:${stat.size}:${stat.ino}`;
+    const cached = presetCache.get(target);
+    if (cached && cached.sig === sig) return cached.preset;
+    const raw = await fs.readFile(target, "utf-8");
+    const parsed = parsePreset(agentId, id, raw);
+    const preset = parsed.content ? parsed : null;
+    presetCache.delete(target);
+    presetCache.set(target, { sig, preset });
+    while (presetCache.size > MAX_PRESET_CACHE) {
+      const oldest = presetCache.keys().next().value;
+      if (oldest === undefined) break;
+      presetCache.delete(oldest);
+    }
+    return preset;
   } catch {
+    presetCache.delete(target);
     return null;
   }
 };
@@ -108,9 +122,11 @@ export const listPromptPresets = async (
     .map((entry) => entry.name.slice(0, -3))
     .filter(isSafePresetId)
     .sort((a, b) => a.localeCompare(b));
+  const loaded = await Promise.all(
+    ids.map((id) => readPromptPreset(stellaDataDir, agentId, id)),
+  );
   const presets: PromptPresetSummary[] = [];
-  for (const id of ids) {
-    const preset = await readPromptPreset(stellaDataDir, agentId, id);
+  for (const preset of loaded) {
     if (preset) {
       presets.push({ id: preset.id, name: preset.name, agentId });
     }

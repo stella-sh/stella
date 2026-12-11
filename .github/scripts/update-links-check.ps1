@@ -11,18 +11,14 @@ $app = Get-ChildItem -Path $Root -Directory -Recurse -Depth 3 -ErrorAction Silen
   Select-Object -First 1
 if (-not $app) { throw "No installed app with check-update-links.mjs under $Root" }
 $app = $app.FullName
-$electron = Join-Path $app "node_modules\electron\dist\electron.exe"
 $git = Get-ChildItem -Path (Join-Path $Root "runtimes") -Filter git.exe -Recurse -ErrorAction SilentlyContinue |
   Where-Object { $_.FullName -match "\\cmd\\git\.exe$|\\bin\\git\.exe$" } | Select-Object -First 1
 $bun = Get-ChildItem -Path (Join-Path $Root "runtimes") -Filter bun.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 Write-Host "app: $app"
-Write-Host "electron: $electron"
 Write-Host "git: $($git.FullName)"
 Write-Host "bun: $($bun.FullName)"
-# Electron installs run it on Electron as Node; Rune installs have no Electron and run it on Bun, as their host does.
-$useElectron = Test-Path $electron
-if (-not $useElectron -and -not $bun) { throw "Neither Electron at $electron nor the launcher's Bun under $Root" }
-Write-Host "runtime: $(if ($useElectron) { 'electron' } else { 'bun' })"
+# It runs on the launcher's Bun, as the UI host does.
+if (-not $bun) { throw "No launcher Bun under $Root" }
 
 $scratch = Join-Path $env:RUNNER_TEMP "stella-links-scratch"
 $log = Join-Path $Out "check.jsonl"
@@ -30,7 +26,6 @@ $done = Join-Path $Out "exit-code.txt"
 $cmd = Join-Path $Out "check.cmd"
 $lines = @(
   "@echo off",
-  "set ELECTRON_RUN_AS_NODE=1",
   "rem The install belongs to the runner's account, not this token's user.",
   "set GIT_CONFIG_COUNT=1",
   "set GIT_CONFIG_KEY_0=safe.directory",
@@ -40,7 +35,7 @@ $lines = @(
 )
 if ($git) { $lines += "set `"STELLA_GIT_BIN=$($git.FullName)`""; $lines += "set `"PATH=$(Split-Path $git.FullName);%PATH%`"" }
 if ($bun) { $lines += "set `"STELLA_BUN_PATH=$($bun.FullName)`"" }
-$runtime = if ($useElectron) { $electron } else { $bun.FullName }
+$runtime = $bun.FullName
 $lines += "`"$runtime`" `"$app\packages\desktop\scripts\check-update-links.mjs`" --app `"$app`" --scratch `"$scratch`" --draft --apply > `"$log`" 2>&1"
 $lines += "> `"$done`" echo %ERRORLEVEL%"
 New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\links-temp" | Out-Null

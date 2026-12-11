@@ -201,6 +201,9 @@ const fileUrlOf = (pathExpr) => `require("node:url").pathToFileURL(${pathExpr}).
 /**
  * Builds cold sibling lazy chunks beside `entry-<stamp>.js`:
  * - `sucrase.js` (~376 KB): only loaded when compiling a Stella View
+ * - `views-compile.js` (~25 KB): view compiler wrapper loaded on demand (loads
+ *   `icons.ts` and `runtime.gen.ts` from the app tree so neither is duplicated
+ *   in `entry.js`, `entry.js.jsc`, or the chunk)
  * - `ajv.js` (~170 KB): only loaded when validating `models-store.json` or connector actions
  * - `providers/*.js` (~1.33 MB across 44 providers): only loaded when a specific upstream provider runs
  * - `provider-data/*.json`: raw JSON read on demand by `bundled-models.ts` instead of duplicating in `.js` + `.jsc`
@@ -208,6 +211,7 @@ const fileUrlOf = (pathExpr) => `require("node:url").pathToFileURL(${pathExpr}).
  */
 const buildLazyChunks = async (chunksDir) => {
   const sucraseEntry = Bun.resolveSync("sucrase", path.join(repoRoot, "packages", "views"));
+  const viewsCompileEntry = path.join(repoRoot, "packages", "views", "src", "compile.ts");
   const ajvEntry = Bun.resolveSync("ajv", path.join(repoRoot, "packages", "runtime"));
   const piAiDistDir = path.dirname(
     Bun.resolveSync("@earendil-works/pi-ai/models", path.join(repoRoot, "packages", "agent")),
@@ -232,7 +236,7 @@ const buildLazyChunks = async (chunksDir) => {
     Bun.resolveSync(`@earendil-works/pi-ai/providers/${id}`, path.join(repoRoot, "packages", "agent")),
   );
 
-  const [sucraseRes, ajvRes, providersRes] = await Promise.all([
+  const [sucraseRes, viewsCompileRes, ajvRes, providersRes] = await Promise.all([
     Bun.build({
       entrypoints: [sucraseEntry],
       outdir: chunksDir,
@@ -242,6 +246,35 @@ const buildLazyChunks = async (chunksDir) => {
       minify: { whitespace: true, syntax: true, identifiers: false },
       sourcemap: "none",
       throw: false,
+    }),
+    Bun.build({
+      entrypoints: [viewsCompileEntry],
+      outdir: chunksDir,
+      naming: { entry: "views-compile.js" },
+      target: "bun",
+      format: "cjs",
+      minify: { whitespace: true, syntax: true, identifiers: false },
+      sourcemap: "none",
+      throw: false,
+      plugins: [
+        {
+          name: "stella-views-compile-chunk",
+          setup(build) {
+            build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]sucrase-loader\.ts$/ }, () => ({
+              contents: `let _fn; export const loadSucraseTransform = () => (_fn ??= require(${CHUNK_LOAD_EXPR("sucrase.js")}).transform);`,
+              loader: "js",
+            }));
+            build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]icons\.ts$/ }, () => ({
+              contents: `module.exports = require(${AT_APP.path("packages/views/src/icons.ts")});`,
+              loader: "js",
+            }));
+            build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]runtime\.gen\.ts$/ }, () => ({
+              contents: `module.exports = require(${AT_APP.path("packages/views/src/runtime.gen.ts")});`,
+              loader: "js",
+            }));
+          },
+        },
+      ],
     }),
     Bun.build({
       entrypoints: [ajvEntry],
@@ -268,6 +301,7 @@ const buildLazyChunks = async (chunksDir) => {
   ]);
   for (const [label, res] of [
     ["sucrase", sucraseRes],
+    ["views-compile", viewsCompileRes],
     ["ajv", ajvRes],
     ["providers", providersRes],
   ]) {
@@ -342,11 +376,17 @@ const bundle = async (stagingDir) => {
               return { contents: source, loader: "ts" };
             });
             build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view\.ts$/ }, (args) => {
-              let source = readFileSync(args.path, "utf8").replace(
-                // Loaded from the app's files when a view is saved: icons, and the prop check (TypeScript).
-                /import\("@stella\/views\/(icons|typecheck)"\)/g,
-                (_m, name) => `import(${fileUrlOf(`globalThis.__stellaAppPath("packages/views/src/${name}.ts")`)})`,
-              );
+              let source = readFileSync(args.path, "utf8")
+                .replace(
+                  // Loaded from the sibling lazy chunk when a view is saved (zero node_modules needed in Stage 1).
+                  /import\("@stella\/views\/compile"\)/g,
+                  `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
+                )
+                .replace(
+                  // Loaded from the app's files when a view is saved: icons, and the prop check (TypeScript).
+                  /import\("@stella\/views\/(icons|typecheck)"\)/g,
+                  (_m, name) => `import(${fileUrlOf(`globalThis.__stellaAppPath("packages/views/src/${name}.ts")`)})`,
+                );
               if (MODULE_PATHS.test(source)) {
                 source = relocateModulePaths(source, args.path, repoRoot, AT_APP);
               }
@@ -464,6 +504,25 @@ if (import.meta.main) {
         : `[runtime-bytecode] not usable: ${verdict.reason}`,
     );
     process.exit(verdict.usable ? 0 : 1);
+  }
+  // The AOT executable first, where this computer has an AOT compiler; the
+  // bytecode bundle when it has none or the AOT build fails. A worker runs
+  // whichever is fresh, AOT first (kernel/shared/runtime-paths.ts).
+  if (!process.argv.includes("--no-aot")) {
+    try {
+      const { buildRuntimeWorkerAot } = await import("./build-worker-aot.mjs");
+      const aot = await buildRuntimeWorkerAot({
+        force: process.argv.includes("--force"),
+        log: (message) => console.log(`[runtime-aot] ${message}`),
+      });
+      if (aot.built || aot.reason === "fresh" || aot.reason === "busy") {
+        if (!aot.built) console.log(`[runtime-aot] not built: ${aot.reason}`);
+        process.exit(0);
+      }
+      console.log(`[runtime-aot] not built: ${aot.reason}; building bytecode instead`);
+    } catch (error) {
+      console.error("[runtime-aot] build failed; building bytecode instead:", error);
+    }
   }
   try {
     const result = await buildRuntimeWorkerBytecode({

@@ -1,14 +1,17 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync, readlinkSync, rmSync } from "node:fs";
 import {
-  mkdirSync,
-  readFileSync,
-  readlinkSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+  mkdir,
+  rename,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { deflateSync } from "node:zlib";
+import { promisify } from "node:util";
+import { deflate } from "node:zlib";
 
 import {
   COMPUTER_USE_PROTOCOL_VERSION,
@@ -34,7 +37,7 @@ import {
   formatStateDiffBlock,
   shouldUseDiffOnly,
 } from "../cli/stella-computer-state-diff.js";
-import { computerSessionsDir } from "./session-fs.js";
+import { computerSessionsDir, pruneComputerSessions } from "./session-fs.js";
 import {
   AtspiClient,
   ATSPI_SCROLL,
@@ -73,14 +76,24 @@ type LinuxSnapshot = {
   selectedText: string | null;
   notes: string[];
   accessibility: "ok" | "none" | "empty" | "error";
+  /**
+   * Raw window pixels. Only an observation returned to the caller is encoded
+   * and written (`file`); captures that only check or poll the window
+   * (stale checks, settling, wait_for_change) never touch the disk.
+   */
   screenshot: {
     rgba: Uint8Array;
     width: number;
     height: number;
-    png: Uint8Array;
     method: string;
+    /** Hash of the pixels and size: the visual state id. */
+    pixelHash: string;
+    /** The immutable PNG for this observation, once written. */
+    file?: string;
   } | null;
   captureWarning: string | null;
+  /** The screenshot policy this read applied ("never": tree only). */
+  capturePolicy: "auto" | "always" | "never";
   timings: Record<string, number>;
 };
 
@@ -133,9 +146,6 @@ const PIXEL_CHANGE_THRESHOLD = 48;
 const POINT_AREA_CHANGE_LIMIT = 0.4;
 const WINDOW_CHANGE_LIMIT = 0.75;
 
-const sha = (value: string | Uint8Array) =>
-  createHash("sha256").update(value).digest("hex").slice(0, 20);
-
 const responseEnvelope = (request: ComputerUseRequest) => ({
   schemaVersion: COMPUTER_USE_SCHEMA_VERSION,
   protocolVersion: COMPUTER_USE_PROTOCOL_VERSION,
@@ -158,11 +168,20 @@ const errorResponse = (
 const jsonObject = (value: unknown): JsonObject =>
   JSON.parse(JSON.stringify(value)) as JsonObject;
 
-const encodeScreenshotPng = (
+const deflateAsync = promisify(deflate);
+
+const pixelHashOf = (rgba: Uint8Array, width: number, height: number) =>
+  createHash("sha256")
+    .update(`${width}x${height}\n`)
+    .update(rgba)
+    .digest("hex")
+    .slice(0, 20);
+
+const encodeScreenshotPng = async (
   rgba: Uint8Array,
   width: number,
   height: number,
-): Uint8Array => {
+): Promise<Uint8Array> => {
   const stride = width * 3;
   const raw = new Uint8Array((stride + 1) * height);
   for (let y = 0; y < height; y += 1) {
@@ -215,7 +234,7 @@ const encodeScreenshotPng = (
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk("IHDR", header),
-    chunk("IDAT", new Uint8Array(deflateSync(raw, { level: 3 }))),
+    chunk("IDAT", new Uint8Array(await deflateAsync(raw, { level: 3 }))),
     chunk("IEND", new Uint8Array(0)),
   ];
   const png = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
@@ -468,6 +487,8 @@ export type LinuxComputerUseSessionOptions = Readonly<{
 
 type SessionState = {
   snapshots: Map<string, LinuxSnapshot>;
+  /** Written screenshots per alias directory, oldest first. */
+  screenshotFiles: Map<string, string[]>;
   committed: Set<string>;
   focusTargets: Map<string, AtspiRef>;
   windows: Set<string>;
@@ -499,6 +520,7 @@ const sessionState = (sessionId: string) => {
   if (!state) {
     state = {
       snapshots: new Map(),
+      screenshotFiles: new Map(),
       committed: new Set(),
       focusTargets: new Map(),
       windows: new Set(),
@@ -513,12 +535,22 @@ const sessionState = (sessionId: string) => {
 const linuxSessionDir = (sessionId: string) =>
   path.join(computerSessionsDir(), sessionId, "linux");
 
-const screenshotPath = (sessionId: string, alias: string) =>
+const screenshotDir = (sessionId: string, alias: string) =>
   path.join(
     linuxSessionDir(sessionId),
     alias.replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 80) || "default",
-    "last-screenshot.png",
   );
+
+/**
+ * Screenshots kept per window alias. Each observation's picture is its own
+ * file named by its pixels, so a screenshot URL keeps showing what that
+ * observation saw; the oldest beyond this are deleted, and the whole session
+ * folder goes when the session is released (or by the daily prune of
+ * sessions idle for a day, if the runtime never released it).
+ */
+const SCREENSHOTS_KEPT_PER_WINDOW = 24;
+
+let prunedSessionsThisProcess = false;
 
 export const releaseLinuxComputerSession = async (sessionId: string) => {
   const state = sessions.get(sessionId);
@@ -639,10 +671,150 @@ export const createLinuxComputerUseSession = (
     return fallback ? { app: fallback.app, frame: fallback.frame } : null;
   };
 
+  /** Raw pixels only: no encoding and no file (see materializeScreenshot). */
+  const capturePixels = async (
+    desktop: LinuxDesktop,
+    window: LinuxWindow,
+    timings: Record<string, number>,
+    fresh = false,
+  ): Promise<{
+    screenshot: LinuxSnapshot["screenshot"];
+    captureWarning: string | null;
+  }> => {
+    const captureStarted = performance.now();
+    try {
+      const shot: LinuxCapture = await desktop.captureWindow(window, {
+        fresh,
+      });
+      return {
+        screenshot: {
+          rgba: shot.rgba,
+          width: shot.width,
+          height: shot.height,
+          method: shot.method,
+          pixelHash: pixelHashOf(shot.rgba, shot.width, shot.height),
+        },
+        captureWarning: null,
+      };
+    } catch (error) {
+      return {
+        screenshot: null,
+        captureWarning: error instanceof Error ? error.message : String(error),
+      };
+    } finally {
+      timings.capture_ms = Math.round(performance.now() - captureStarted);
+    }
+  };
+
+  /**
+   * Gives a tree-only read the screenshot its policy asks for. Used where a
+   * read polled the tree first (settling after an action, wait_for_change),
+   * so only the observation that is returned pays for a capture.
+   */
+  const applyCapturePolicy = async (
+    snapshot: LinuxSnapshot,
+    policy: "auto" | "always" | "never",
+  ): Promise<LinuxSnapshot> => {
+    if (
+      policy === "never" ||
+      snapshot.capturePolicy === "always" ||
+      snapshot.capturePolicy === policy ||
+      (policy === "auto" && snapshot.accessibility === "ok")
+    ) {
+      return snapshot;
+    }
+    const timings = { ...snapshot.timings };
+    const started = performance.now();
+    const shot = await capturePixels(
+      requireDesktop(),
+      snapshot.window,
+      timings,
+    );
+    timings.total_ms = Math.round(
+      (timings.total_ms ?? 0) + performance.now() - started,
+    );
+    return { ...snapshot, ...shot, capturePolicy: policy, timings };
+  };
+
+  /**
+   * Encodes and writes the screenshot of an observation that goes back to
+   * the caller, once, as an immutable file named by its pixels: a later
+   * capture of the same window never changes what an earlier URL shows.
+   */
+  const materializeScreenshot = async (
+    sessionId: string,
+    target: ComputerUseTarget,
+    snapshot: LinuxSnapshot,
+  ): Promise<void> => {
+    const shot = snapshot.screenshot;
+    if (!shot || shot.file) return;
+    const state = sessionState(sessionId);
+    const directory = screenshotDir(sessionId, aliasOf(target));
+    const file = path.join(directory, `${shot.pixelHash}.png`);
+    const started = performance.now();
+    const exists = await stat(file).then(
+      (info) => info.isFile(),
+      () => false,
+    );
+    if (exists) {
+      // Same pixels as an earlier observation: reuse its file, and mark it
+      // used so pruning never takes it for an idle session's.
+      const now = new Date();
+      await utimes(file, now, now).catch(() => undefined);
+    } else {
+      const temporary = `${file}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`;
+      try {
+        const png = await encodeScreenshotPng(
+          shot.rgba,
+          shot.width,
+          shot.height,
+        );
+        await mkdir(directory, { recursive: true });
+        await writeFile(temporary, png);
+        await rename(temporary, file);
+      } catch (error) {
+        await rm(temporary, { force: true }).catch(() => undefined);
+        // Report it like a failed capture: the state goes back without a
+        // picture rather than failing.
+        snapshot.screenshot = null;
+        snapshot.captureWarning = `Stella could not save the screenshot (${error instanceof Error ? error.message : String(error)}).`;
+        return;
+      }
+    }
+    shot.file = file;
+    snapshot.timings.encode_ms = Math.round(performance.now() - started);
+    const kept = (state.screenshotFiles.get(directory) ?? []).filter(
+      (entry) => entry !== file,
+    );
+    kept.push(file);
+    const evicted = kept.splice(
+      0,
+      Math.max(0, kept.length - SCREENSHOTS_KEPT_PER_WINDOW),
+    );
+    state.screenshotFiles.set(directory, kept);
+    await Promise.all(
+      evicted.map((entry) => rm(entry, { force: true }).catch(() => undefined)),
+    );
+    if (!prunedSessionsThisProcess) {
+      prunedSessionsThisProcess = true;
+      // Daily at most (it keeps its own stamp); after this response.
+      void Promise.resolve().then(() => {
+        try {
+          pruneComputerSessions(sessionId);
+        } catch {}
+      });
+    }
+  };
+
   const readSnapshot = async (
     sessionId: string,
     target: ComputerUseTarget,
     screenshotPolicy: "auto" | "always" | "never",
+    options: {
+      deferCaptureWhileSettling?: boolean;
+      /** For stale checks: pixels as the app is now (see captureWindow). */
+      freshPixels?: boolean;
+    } = {},
   ): Promise<LinuxSnapshot> => {
     const timings: Record<string, number> = {};
     const started = performance.now();
@@ -650,6 +822,13 @@ export const createLinuxComputerUseSession = (
     const window = await findWindow(target);
     timings.window_ms = Math.round(performance.now() - started);
     sessionState(sessionId).windows.add(window.id);
+    // Right after an action the tree is polled until the app shows the
+    // effect; the screenshot is taken once, of the settled window.
+    const policy =
+      options.deferCaptureWhileSettling &&
+      sessionState(sessionId).recentActions.has(window.id)
+        ? "never"
+        : screenshotPolicy;
     const prepared = desktop.prepareWindow(window).catch(() => undefined);
     const notes: string[] = [];
     const read: {
@@ -706,30 +885,21 @@ export const createLinuxComputerUseSession = (
     })();
 
     const capture = async () => {
-      const captureStarted = performance.now();
-      try {
-        const shot: LinuxCapture = await desktop.captureWindow(window);
-        const encodeStarted = performance.now();
-        const png = encodeScreenshotPng(shot.rgba, shot.width, shot.height);
-        timings.encode_ms = Math.round(performance.now() - encodeStarted);
-        read.screenshot = { ...shot, png };
-        const file = screenshotPath(sessionId, aliasOf(target));
-        mkdirSync(path.dirname(file), { recursive: true });
-        writeFileSync(file, png);
-      } catch (error) {
-        read.captureWarning =
-          error instanceof Error ? error.message : String(error);
-      } finally {
-        timings.capture_ms = Math.round(performance.now() - captureStarted);
-      }
+      const shot = await capturePixels(
+        desktop,
+        window,
+        timings,
+        options.freshPixels === true,
+      );
+      read.screenshot = shot.screenshot;
+      read.captureWarning = shot.captureWarning;
     };
     await prepared;
-    if (screenshotPolicy === "always") {
+    if (policy === "always") {
       await Promise.all([treeTask, capture()]);
     } else {
       await treeTask;
-      if (screenshotPolicy === "auto" && read.accessibility !== "ok")
-        await capture();
+      if (policy === "auto" && read.accessibility !== "ok") await capture();
     }
 
     if (read.accessibility === "none") {
@@ -741,20 +911,6 @@ export const createLinuxComputerUseSession = (
     } else if (read.accessibility === "empty") {
       notes.push(
         'This window\'s accessibility tree is empty. Chromium/Electron apps fill it only when started with --force-renderer-accessibility (or when a screen reader is on). Work from the screenshot meanwhile; clicks and keys then need delivery: "foreground" (only when the user asked Stella to take over the screen).',
-      );
-    }
-    // Hyprland marks windows on hidden workspaces suspended (even with
-    // render_unfocused), and Qt and Chromium stop drawing while suspended.
-    if ((window.offscreen || window.minimized) && read.screenshot) {
-      notes.push(
-        read.accessibility === "ok"
-          ? "Apps can stop drawing while their workspace is not on screen (Qt and Chromium apps do), so this screenshot can be older than the element list. Trust the elements; the picture catches up when the window is shown."
-          : "Apps can stop drawing while their workspace is not on screen (Qt and Chromium apps do), so this screenshot can be older than the app's real state, and this window has no element list to check it against. If the answer depends on the picture, tell the user it may be out of date.",
-      );
-    }
-    if (window.offscreen) {
-      notes.push(
-        `The window is on workspace ${window.workspace}, which is not on screen; Stella reads and acts on it there without switching workspaces.`,
       );
     }
     // GTK reports no focus inside an inactive window; the field Stella last
@@ -792,6 +948,7 @@ export const createLinuxComputerUseSession = (
       accessibility: read.accessibility,
       screenshot: read.screenshot,
       captureWarning: read.captureWarning,
+      capturePolicy: policy,
       timings,
     };
   };
@@ -820,11 +977,27 @@ export const createLinuxComputerUseSession = (
     return lines;
   };
 
-  const stateIdOf = (snapshot: LinuxSnapshot) =>
-    `state_${sha(semanticLines(snapshot).join("\n"))}`;
+  /**
+   * The state id covers what the tree shows plus the full text Stella read
+   * from editable fields, which the tree shows only the start of (200
+   * characters): an edit past that point must still make older states stale
+   * and count as a change for settling and wait_for_change. Password fields
+   * are never read. The text itself stays out of the state.
+   */
+  const stateIdOf = (snapshot: LinuxSnapshot) => {
+    const hash = createHash("sha256").update(semanticLines(snapshot).join("\n"));
+    for (const element of snapshot.elements) {
+      if (element.text === undefined || !element.states.has("editable"))
+        continue;
+      hash
+        .update(`\n${element.index}:${element.textLength ?? ""}:`)
+        .update(element.text);
+    }
+    return `state_${hash.digest("hex").slice(0, 20)}`;
+  };
 
   const visualStateIdOf = (snapshot: LinuxSnapshot) =>
-    snapshot.screenshot ? `visual_${sha(snapshot.screenshot.png)}` : undefined;
+    snapshot.screenshot ? `visual_${snapshot.screenshot.pixelHash}` : undefined;
 
   const displayLines = (snapshot: LinuxSnapshot) => {
     const lines = semanticLines(snapshot);
@@ -839,7 +1012,27 @@ export const createLinuxComputerUseSession = (
     } else if (snapshot.captureWarning) {
       extra.push(`Screenshot unavailable: ${snapshot.captureWarning}`);
     }
-    for (const note of snapshot.notes) extra.push(`Note: ${note}`);
+    // Hyprland marks windows on hidden workspaces suspended (even with
+    // render_unfocused), and Qt and Chromium stop drawing while suspended.
+    // (Notes about the picture are added here, where it is known whether the
+    // observation has one; a settled read gets its screenshot last.)
+    const notes = [...snapshot.notes];
+    if (
+      (snapshot.window.offscreen || snapshot.window.minimized) &&
+      snapshot.screenshot
+    ) {
+      notes.push(
+        snapshot.accessibility === "ok"
+          ? "Apps can stop drawing while their workspace is not on screen (Qt and Chromium apps do), so this screenshot can be older than the element list. Trust the elements; the picture catches up when the window is shown."
+          : "Apps can stop drawing while their workspace is not on screen (Qt and Chromium apps do), so this screenshot can be older than the app's real state, and this window has no element list to check it against. If the answer depends on the picture, tell the user it may be out of date.",
+      );
+    }
+    if (snapshot.window.offscreen) {
+      notes.push(
+        `The window is on workspace ${snapshot.window.workspace}, which is not on screen; Stella reads and acts on it there without switching workspaces.`,
+      );
+    }
+    for (const note of notes) extra.push(`Note: ${note}`);
     if (process.env.STELLA_COMPUTER_TIMINGS === "1") {
       extra.push(`Timings: ${JSON.stringify(snapshot.timings)}`);
     }
@@ -880,10 +1073,10 @@ export const createLinuxComputerUseSession = (
       options.disableDiff !== true && Boolean(diff && shouldUseDiffOnly(diff));
     const stateId = stateIdOf(snapshot);
     const visualStateId = visualStateIdOf(snapshot);
-    const screenshot = snapshot.screenshot
+    const screenshot = snapshot.screenshot?.file
       ? {
           type: "image" as const,
-          url: pathToFileURL(screenshotPath(sessionId, aliasOf(target))).href,
+          url: pathToFileURL(snapshot.screenshot.file).href,
           mimeType: "image/png",
           width: snapshot.screenshot.width,
           height: snapshot.screenshot.height,
@@ -895,6 +1088,13 @@ export const createLinuxComputerUseSession = (
         useDiff
           ? formatStateDiffBlock(diff!).trim()
           : displayLines(snapshot).join("\n"),
+        ...(options.previous &&
+        diff?.status === "unchanged" &&
+        stateIdOf(options.previous) !== stateId
+          ? [
+              "Note: A text field's value changed past the part shown here.",
+            ]
+          : []),
         ...(options.notes ?? []).map((note) => `Note: ${note}`),
       ].join("\n"),
       stateId,
@@ -1858,6 +2058,7 @@ export const createLinuxComputerUseSession = (
       sessionId,
       command.target,
       coordinates && !windowOnly ? "always" : "never",
+      { freshPixels: true },
     );
     if (
       live.window.id !== observed.window.id ||
@@ -2004,28 +2205,44 @@ export const createLinuxComputerUseSession = (
     const started = performance.now();
     const changeDeadline = recent.at + SETTLE_CHANGE_MS;
     let current = first;
-    let reread = false;
     while (
       performance.now() < changeDeadline &&
       stateIdOf(current) === recent.stateId
     ) {
       await sleepMs(SETTLE_POLL_MS);
       current = await readSnapshot(sessionId, target, "never");
-      reread = true;
     }
     if (stateIdOf(current) !== recent.stateId) {
       const stableDeadline = performance.now() + SETTLE_STABLE_MAX_MS;
       while (performance.now() < stableDeadline) {
-        await sleepMs(SETTLE_POLL_MS);
-        const next = await readSnapshot(sessionId, target, "never");
-        reread = true;
+        // The read that confirms the tree is stable takes the screenshot
+        // alongside it (in parallel), so the settled observation needs no
+        // capture of its own afterwards; whatever readies that capture runs
+        // during the wait before it.
+        const pixels =
+          policy === "always" ||
+          (policy === "auto" && current.accessibility !== "ok");
+        await Promise.all([
+          sleepMs(SETTLE_POLL_MS),
+          pixels
+            ? requireDesktop()
+                .primeCapture?.(current.window)
+                .catch(() => undefined)
+            : undefined,
+        ]);
+        const next = await readSnapshot(
+          sessionId,
+          target,
+          pixels ? policy : "never",
+        );
         const same = stateIdOf(next) === stateIdOf(current);
         current = next;
         if (same) break;
       }
     }
-    if (reread && policy !== "never")
-      current = await readSnapshot(sessionId, target, policy);
+    // No change showed (or it never held still): the screenshot goes with
+    // the last tree read. A no-op when the stability read already took it.
+    current = await applyCapturePolicy(current, policy);
     current.timings.settle_ms = Math.round(performance.now() - started);
     return current;
   };
@@ -2113,8 +2330,14 @@ export const createLinuxComputerUseSession = (
         sessionId,
         request.target,
         request.screenshotPolicy,
-        await readSnapshot(sessionId, request.target, request.screenshotPolicy),
+        await readSnapshot(
+          sessionId,
+          request.target,
+          request.screenshotPolicy,
+          { deferCaptureWhileSettling: true },
+        ),
       );
+      await materializeScreenshot(sessionId, request.target, snapshot);
       state.snapshots.set(alias, snapshot);
       state.committed.add(alias);
       return {
@@ -2165,17 +2388,21 @@ export const createLinuxComputerUseSession = (
         );
         const kinds: Array<"semantic" | "visual"> = [];
         if (stateIdOf(polled) !== stateIdOf(baseline)) kinds.push("semantic");
+        const polledVisual = visualStateIdOf(polled);
+        // A failed capture is no visual change: keep polling.
         if (
           request.afterVisualStateId &&
-          visualStateIdOf(polled) !== request.afterVisualStateId
+          polledVisual !== undefined &&
+          polledVisual !== request.afterVisualStateId
         ) {
           kinds.push("visual");
         }
         if (kinds.length > 0) {
-          const final =
-            request.screenshotPolicy === "always" && !polled.screenshot
-              ? await readSnapshot(sessionId, request.target, "always")
-              : polled;
+          const final = await applyCapturePolicy(
+            polled,
+            request.screenshotPolicy,
+          );
+          await materializeScreenshot(sessionId, request.target, final);
           state.snapshots.set(alias, final);
           state.committed.add(alias);
           return {

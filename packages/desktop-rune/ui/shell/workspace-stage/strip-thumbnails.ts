@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
@@ -7,16 +7,18 @@ import { driveFileLink } from "@/features/cloud/CloudFileSource";
 import { base64ToBytes } from "../../host/base64";
 
 const EDGE_PX = 120;
-const MAX_KEPT = 600;
+const MAX_KEPT = 160;
+const MAX_KEPT_BYTES = 8 * 1024 * 1024;
 const PAGE_RASTER_TIMEOUT_MS = 10_000;
 const RUNNING_AT_ONCE = 2;
 const START_DELAY_MS = 260;
 
 export type StripThumbKind = "image" | "video" | "pdf";
 
-type Thumb = { url: string | null; done: boolean; listeners: Set<() => void> };
+type Thumb = { url: string | null; bytes: number; done: boolean; listeners: Set<() => void> };
 
 const thumbs = new Map<string, Thumb>();
+let keptBytes = 0;
 const queue: Array<{ key: string; run: () => Promise<string | null> }> = [];
 let running = 0;
 let delayUntil = 0;
@@ -27,7 +29,7 @@ const driveKeyOf = (kind: StripThumbKind, drivePath: string, version: string) =>
 
 /** A video's poster frame, rasterized by main's evidence cards (ffmpeg / Quick Look) off the UI thread. */
 const videoThumb = async (filePath: string): Promise<string | null> => {
-  const set = await window.electronAPI?.chatEvidence?.cards([filePath]);
+  const set = await window.desktop?.chatEvidence?.cards([filePath]);
   return set?.cards[0]?.thumbnail ?? null;
 };
 
@@ -57,7 +59,7 @@ const pdfThumb = async (filePath: string): Promise<string | null> => {
 };
 
 const driveThumb = async (drivePath: string): Promise<string | null> => {
-  const host = window.electronAPI?.chatEvidence;
+  const host = window.desktop?.chatEvidence;
   if (!host?.driveCards) return null;
   const link = await driveFileLink(drivePath);
   const [card] = await host.driveCards([{ drivePath: link.path, url: link.url, sizeBytes: link.sizeBytes, contentType: link.contentType, version: link.version }]);
@@ -69,9 +71,11 @@ const notify = (thumb: Thumb) => {
 };
 
 const forgetOldest = () => {
+  if (thumbs.size <= MAX_KEPT && keptBytes <= MAX_KEPT_BYTES) return;
   for (const [key, thumb] of thumbs) {
-    if (thumbs.size <= MAX_KEPT) return;
+    if (thumbs.size <= MAX_KEPT && keptBytes <= MAX_KEPT_BYTES) return;
     if (!thumb.done || thumb.listeners.size > 0) continue;
+    keptBytes = Math.max(0, keptBytes - thumb.bytes);
     thumbs.delete(key);
   }
 };
@@ -104,8 +108,13 @@ const pump = () => {
       .then(({ url, failed }) => {
         running -= 1;
         thumb.url = url;
+        thumb.bytes = url ? url.length : 0;
         thumb.done = true;
-        if (failed && thumbs.get(job.key) === thumb) thumbs.delete(job.key);
+        if (failed && thumbs.get(job.key) === thumb) {
+          thumbs.delete(job.key);
+        } else {
+          keptBytes += thumb.bytes;
+        }
         notify(thumb);
         forgetOldest();
         pump();
@@ -124,7 +133,7 @@ const request = (key: string, run: () => Promise<string | null>): Thumb => {
     thumbs.set(key, existing);
     return existing;
   }
-  const thumb: Thumb = { url: null, done: false, listeners: new Set() };
+  const thumb: Thumb = { url: null, bytes: 0, done: false, listeners: new Set() };
   thumbs.set(key, thumb);
   queue.push({ key, run });
   queueMicrotask(pump);
@@ -148,10 +157,26 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
     update();
     return () => {
       thumb.listeners.delete(update);
+      forgetOldest();
     };
   }, [key]);
   return shown.key === key ? shown.url : null;
 };
+
+/** Read a revision off the paint thread when a local photo enters the strip, not on every draw.
+ * A close/reopen or recycling to another path cannot reuse the raster for the previous file. */
+export function useLocalThumbnailRevision(path: string): string | null | undefined {
+  const [measured, setMeasured] = useState<{ path: string; revision: string | null } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void stat(path, { bigint: true }).then(
+      (info) => info.isFile() ? `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` : null,
+      () => null,
+    ).then((revision) => { if (current) setMeasured({ path, revision }); });
+    return () => { current = false; };
+  }, [path]);
+  return measured?.path === path ? measured.revision : undefined;
+}
 
 /** desktop-ui's `useStripThumbnail`; a local image needs none (the engine draws the file itself, cover-cropped). */
 export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => {

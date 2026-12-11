@@ -1,4 +1,4 @@
-import { Button, Input, Press, T, tx } from "../../kit/compat";
+import { Button, TextField } from "../../kit";
 import { useEngineConnectPrompt } from "../cloud/EngineConnectPrompt.styles";
 import { useEffect, useState } from "react";
 import { useT } from "@/shared/i18n";
@@ -29,55 +29,40 @@ export function ClaudeLoginPrompt({ login }: { login: ClaudeLogin }) {
           })
         : t(`${K}.whereComputer`);
 
+  const inlineCancel = (starting || approving) && !failed;
+
   return (
     <col {...s.engineConnectPrompt} role="group" label={where}>
-      <T w="full" {...s.engineConnectPromptHint}>
-        {starting ? (
-          t(`${K}.starting`)
-        ) : failed && !flow ? (
-          where
-        ) : approving ? (
-          <>
-            {where} {t(`${K}.approve`)}{" "}
-            <Press text={tx(s.engineConnectPromptHint)} {...s.engineConnectPromptLink} onPress={login.reopen}>
-              {t(`${K}.useCode`)}
-            </Press>
-          </>
-        ) : (
-          <>
-            {where} {t(`${K}.opened`)}{" "}
-            {flow ? (
-              <Press text={tx(s.engineConnectPromptHint)} {...s.engineConnectPromptLink} onPress={login.reopen}>
-                {t(`${K}.reopen`)}
-              </Press>
-            ) : null}
-          </>
-        )}
-      </T>
-      {approving ? null : (
-        <Input {...s.engineConnectPromptInput} type="text" value={code} onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter" && flow) void login.submit(code);
-          }} placeholder={t(`${K}.codeLabel`)} label={t(`${K}.codeLabel`)} autoComplete="off" spellCheck={false} disabled={!flow || submitting} />
+      <row w="full" align="center" justify="between" gap={12}>
+        <text grow={1} minW={0} {...s.engineConnectPromptHint} spans={starting
+            ? [{ t: t(`${K}.starting`) }]
+            : failed && !flow
+              ? [{ t: where }]
+              : approving
+                ? [{ t: `${where} ${t(`${K}.approve`)} ` }, { t: t(`${K}.useCode`), href: "l0", u: s.engineConnectPromptLink.color, c: s.engineConnectPromptLink.color }]
+                : [{ t: `${where} ${t(`${K}.opened`)}${flow ? " " : ""}` }, ...(flow ? [{ t: t(`${K}.reopen`), href: "l0", u: s.engineConnectPromptLink.color, c: s.engineConnectPromptLink.color }] : [])]} onLink={login.reopen} />
+        {inlineCancel ? (
+          <Button variant="ghost" size="sm" onPress={login.cancel}>{t("common.cancel")}</Button>
+        ) : null}
+      </row>
+      {approving || starting ? null : (
+        <TextField id="claude-login-code" code value={code} onValueChange={setCode} onSubmit={() => { if (flow) void login.submit(code); }} placeholder={t(`${K}.codeLabel`)} label={t(`${K}.codeLabel`)} hideLabel spellcheck={false} disabled={!flow || submitting} />
       )}
       {failed ? (
-        <T w="full" {...s.engineConnectPromptError} role="alert">
+        <text w="full" {...s.engineConnectPromptError} role="alert">
           {error ?? t(`${K}.failed`)}
-        </T>
+        </text>
       ) : null}
-      <row {...s.engineConnectPromptActions}>
-        <Button variant="ghost" onClick={login.cancel}>
-          {t("common.cancel")}
-        </Button>
-        {failed ? (
-          <Button variant="primary" onClick={login.restart}>
-            {t(`${K}.startAgain`)}
-          </Button>
-        ) : approving ? null : (
-          <Button variant="primary" onClick={() => void login.submit(code)} disabled={!flow || submitting || !code.trim()}>
-            {submitting ? t(`${K}.submitting`) : t(`${K}.submit`)}
-          </Button>
-        )}
-      </row>
+      {inlineCancel ? null : (
+        <row {...s.engineConnectPromptActions}>
+          <Button variant="ghost" onPress={login.cancel}>{t("common.cancel")}</Button>
+          {failed ? (
+            <Button variant="primary" onPress={login.restart}>{t(`${K}.startAgain`)}</Button>
+          ) : (
+            <Button variant="primary" onPress={() => void login.submit(code)} disabled={!flow || submitting || !code.trim()}>{submitting ? t(`${K}.submitting`) : t(`${K}.submit`)}</Button>
+          )}
+        </row>
+      )}
     </col>
   );
 }

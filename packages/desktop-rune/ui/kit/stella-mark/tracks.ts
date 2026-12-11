@@ -37,19 +37,24 @@ const round = (v: Pose): Pose => {
   return r;
 };
 
-/** How long a stepped value takes to jump: short enough that a frame almost never lands inside it. */
-const JUMP_S = 1e-6;
+/**
+ * The step Stella's status motion shares (spinners, shimmering labels):
+ * on one beat, they all change on the same frames, so a window full of them draws 20 frames a
+ * second rather than 20 for each.
+ */
+export const STATUS_STEP_MS = 50;
+
 const F32_ULP_NEAR_1 = 2 ** -24;
 
 /**
- * An engine sequence that holds each of `values` (one per `stepMs`) and jumps to the next, so
- * it asks for a frame only when the value changes. Repeating loops wrap to the first value;
- * one-shots hold the last. Nothing moves when every value is the same: `null`, and the caller
- * shows `values[0]` as plain props.
+ * An engine sequence that holds each of `values` (one per `stepMs`) and jumps to the next using
+ * `ease: "step"` (`Steps(1, End)`), so it asks for a frame only when the value changes and emits
+ * a single keyframe per run (instead of two). Repeating loops wrap to the first value; one-shots
+ * hold the last. Nothing moves when every value is the same: `null`, and the caller shows
+ * `values[0]` as plain props.
  *
- * Each hold is two equal beats (so the engine sleeps through it) and a tiny jump to the next.
- * The engine wakes exactly where a hold ends, so its frame samples inside the jump: the jump
- * steps rather than slides, or a flip sheet's offset would land between two cells for a frame.
+ * It starts on the window's beat of `stepMs` (`beat`), so every stepped loop at the same rate
+ * steps on the same frames.
  */
 export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { repeat: boolean; origin?: [number, number] }): Loop | null {
   if (!values.length) return null;
@@ -59,7 +64,6 @@ export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { rep
   });
   if (runs.length < 2) return null;
   const period = (values.length * stepMs) / 1000;
-  const jump = Math.max(JUMP_S / period, F32_ULP_NEAR_1 * 8);
   const frames: Frame[] = [];
   let last = -1;
   const push = (frac: number, v: Pose) => {
@@ -69,11 +73,23 @@ export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { rep
     last = at;
     frames.push({ at, ...v });
   };
-  runs.forEach((run, i) => {
-    const start = run.at / values.length;
-    const end = i + 1 < runs.length ? runs[i + 1]!.at / values.length : 1;
-    push(start, run.v);
-    push(i + 1 < runs.length ? end - jump : 1, run.v);
-  });
-  return { kind: "sequence", period, ease: "step", ...(opts.repeat ? {} : { times: 1 }), ...(opts.origin ? { origin: opts.origin } : {}), frames };
+  for (const run of runs) {
+    push(run.at / values.length, run.v);
+  }
+  const tail = opts.repeat ? runs[0]!.v : runs[runs.length - 1]!.v;
+  if (last < 1) {
+    frames.push({ at: 1, ...tail });
+  } else if (frames.length > 0) {
+    frames[frames.length - 1] = { at: 1, ...tail };
+  }
+  return {
+    kind: "sequence",
+    essential: true,
+    period,
+    ease: "step",
+    beat: stepMs / 1000,
+    ...(opts.repeat ? {} : { times: 1 }),
+    ...(opts.origin ? { origin: opts.origin } : {}),
+    frames,
+  };
 }

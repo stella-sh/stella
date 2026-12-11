@@ -1,10 +1,80 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { SiteHeaderAccount } from "@/components/auth/site-header-account";
 import { StellaMark } from "@/components/stella-mark";
 import h from "./landing-header.module.css";
+
+const LINKS = [
+  { href: "/learn-more", label: "Learn" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/crew", label: "Crew" },
+] as const;
+
+/** Phones: the primary links live behind a menu button; closes on Escape, outside tap and navigation. */
+function MobileMenu() {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [openedAt, setOpenedAt] = useState(pathname);
+
+  if (open && openedAt !== pathname) setOpen(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !wrapRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    const onResize = () => {
+      if (window.innerWidth > 700) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [open]);
+
+  return (
+    <div ref={wrapRef} className={h.menuWrap}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={h.menuButton}
+        aria-expanded={open}
+        aria-controls="site-menu"
+        aria-label={open ? "Close menu" : "Menu"}
+        onClick={() => {
+          setOpenedAt(pathname);
+          setOpen((v) => !v);
+        }}
+      >
+        <span aria-hidden="true" data-open={open ? "1" : "0"} />
+      </button>
+      <nav id="site-menu" className={h.menu} data-open={open ? "1" : "0"} aria-label="Menu" hidden={!open}>
+        {LINKS.map((link) => (
+          <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>
+            {link.label}
+          </Link>
+        ))}
+        <Link href="/download" onClick={() => setOpen(false)}>
+          Download
+        </Link>
+      </nav>
+    </div>
+  );
+}
 
 export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
   const ref = useRef<HTMLElement>(null);
@@ -89,15 +159,18 @@ export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
         <span className={h.word}>Stella</span>
       </Link>
       <nav className={h.nav} aria-label="Primary">
-        <Link href="/learn-more">Learn</Link>
-        <Link href="/pricing">Pricing</Link>
-        <Link href="/crew">Crew</Link>
+        {LINKS.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
         <span className={h.account}>
           <SiteHeaderAccount />
         </span>
         <a href={getHref} className={h.get}>
           Get Stella
         </a>
+        <MobileMenu />
       </nav>
     </header>
   );

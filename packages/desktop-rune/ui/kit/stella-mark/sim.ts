@@ -85,28 +85,10 @@ const standbyAt = (tau: number, w: number) => 1 - (0.3 + 0.18 * Math.sin((tau / 
 
 /**
  * A window of the idle drift that loops back on itself with the least jump, on the 30 fps grid:
- * the drift's sines never share a period, so the loop is the window where they all come closest.
+ * the drift's sines never share a period, so the loop is the window where they all come closest
+ * (1885 steps at 30 fps = 62833.333... ms, verified against a 45–90 s grid search).
  */
-export const AMBIENT_WINDOW_MS = (() => {
-  const step = 100 / 3;
-  const probe = [0, 1700, 4100, 9300];
-  let best = 60000;
-  let bestErr = Infinity;
-  for (let w = 45000; w <= 90000; w += step) {
-    let err = 0;
-    for (const t of probe) {
-      const a = ambientTargets(t);
-      const b = ambientTargets(t + w);
-      err += Math.abs(a.bobX - b.bobX) + Math.abs(a.bobY - b.bobY) + Math.abs(a.breathe - b.breathe) * 200;
-      err += Math.abs(Math.sin(t * 0.0011) - Math.sin((t + w) * 0.0011)) * 4;
-    }
-    if (err < bestErr) {
-      bestErr = err;
-      best = w;
-    }
-  }
-  return Math.round(best / step) * step;
-})();
+export const AMBIENT_WINDOW_MS = (1885 * 100) / 3;
 const restPulseAt = (tau: number) => 1 + 0.05 * Math.sin(tau * 0.0011);
 
 export const BOUNCE_EASE = cubicBezier(0.22, 1, 0.36, 1);
@@ -178,8 +160,13 @@ const seedOf = (s: string) => {
   return h >>> 0;
 };
 
+const BLINK_CURVES = new Map<number, readonly number[]>();
+
 /** The blink's lids from its start, sampled every `stepMs`, until they are open again. */
-export function blinkCurve(stepMs: number): number[] {
+export function blinkCurve(stepMs: number): readonly number[] {
+  const key = Math.round(stepMs * 1000);
+  const cached = BLINK_CURVES.get(key);
+  if (cached) return cached;
   const s = spring(1);
   s.t = BLINK_CLOSED;
   const out = [1];
@@ -203,31 +190,54 @@ export function blinkCurve(stepMs: number): number[] {
       break;
     }
   }
-  return out;
+  const frozen = Object.freeze(out);
+  BLINK_CURVES.set(key, frozen);
+  return frozen;
 }
 
-export type EyeStep = { from: EyePoseName; to: EyePoseName; mix: number; blink: number };
+export type EyeStep = { readonly from: EyePoseName; readonly to: EyePoseName; readonly mix: number; readonly blink: number };
+
+const STEADY_EYE_STEPS = new Map<EyePoseName, EyeStep>();
+const steadyEyeStep = (pose: EyePoseName): EyeStep => {
+  let step = STEADY_EYE_STEPS.get(pose);
+  if (!step) {
+    step = Object.freeze({ from: pose, to: pose, mix: 1, blink: 1 });
+    STEADY_EYE_STEPS.set(pose, step);
+  }
+  return step;
+};
+
+const EYE_SCHEDULES = new Map<string, readonly EyeStep[]>();
 
 /**
  * A loop of the eyes' poses and blinks for `state`, every `stepMs`, from a schedule seeded by the
  * state so the same state always plays the same loop. It starts and ends on the state's first pose.
+ * When `alignSteps` is given, the loop's length is an exact multiple of `alignSteps` so eye motion
+ * can compose with an activity's body loop in one `FlipSlot` without drift.
  */
-export function eyeSchedule(state: StellaCharacterState, stepMs: number): EyeStep[] {
+export function eyeSchedule(state: StellaCharacterState, stepMs: number, alignSteps?: number): readonly EyeStep[] {
+  const key = `${state}|${Math.round(stepMs * 1000)}|${alignSteps ?? 0}`;
+  const cached = EYE_SCHEDULES.get(key);
+  if (cached) return cached;
   const pool = POSES[state] ?? POSES.idle;
   const blinks = BLINK_EVERY[state];
   const every = POSE_EVERY[state] ?? POSE_EVERY.idle;
-  if (pool.length < 2 && !blinks) return [{ from: pool[0]!, to: pool[0]!, mix: 1, blink: 1 }];
+  if (pool.length < 2 && !blinks) {
+    const out = Object.freeze([steadyEyeStep(pool[0]!)]);
+    EYE_SCHEDULES.set(key, out);
+    return out;
+  }
   const rand = mulberry(seedOf(state));
   const pick = (a: number, b: number) => a + rand() * (b - a);
   const grid = (ms: number) => Math.max(1, Math.round(ms / stepMs));
-  const window = grid(36000);
+  const baseWindow = alignSteps ? Math.max(alignSteps, Math.round(grid(20000) / alignSteps) * alignSteps) : grid(36000);
   const poseSteps = grid(posePickMs(state));
   const curve = blinkCurve(stepMs);
   const poseAt: { at: number; to: number }[] = [];
   let idx = 0;
   let t = grid(pick(every[0], every[1]));
   if (pool.length > 1) {
-    while (t < window) {
+    while (t < baseWindow) {
       idx = (idx + 1 + Math.floor(rand() * (pool.length - 1))) % pool.length;
       poseAt.push({ at: t, to: idx });
       t += grid(pick(every[0], every[1]));
@@ -237,10 +247,12 @@ export function eyeSchedule(state: StellaCharacterState, stepMs: number): EyeSte
       t += grid(every[0]);
     }
   }
-  const length = Math.max(t, window);
+  const rawLength = Math.max(t, baseWindow);
+  const length = alignSteps ? Math.ceil(rawLength / alignSteps) * alignSteps : rawLength;
   const blinkAt: number[] = [];
   if (blinks) for (let b = grid(pick(blinks[0], blinks[1])); b + curve.length < length; b += grid(pick(blinks[0], blinks[1]))) blinkAt.push(b);
-  const steps: EyeStep[] = [];
+  const steps: EyeStep[] = new Array(length);
+  const stepPool = new Map<string, EyeStep>();
   let from = 0,
     to = 0,
     start = -Infinity,
@@ -256,9 +268,25 @@ export function eyeSchedule(state: StellaCharacterState, stepMs: number): EyeSte
     while (bi < blinkAt.length && blinkAt[bi]! + curve.length <= k) bi++;
     const b = bi < blinkAt.length && k >= blinkAt[bi]! ? curve[k - blinkAt[bi]!]! : 1;
     const mix = k - start >= poseSteps ? 1 : easeInOutCubic((k - start) / poseSteps);
-    steps.push(mix >= 1 ? { from: pool[to]!, to: pool[to]!, mix: 1, blink: b } : { from: pool[from]!, to: pool[to]!, mix, blink: b });
+    if (mix >= 1 && b === 1) {
+      steps[k] = steadyEyeStep(pool[to]!);
+    } else {
+      const fPose = mix >= 1 ? pool[to]! : pool[from]!;
+      const tPose = pool[to]!;
+      const mVal = mix >= 1 ? 1 : mix;
+      const sk = `${fPose}|${tPose}|${mVal}|${b}`;
+      let entry = stepPool.get(sk);
+      if (!entry) {
+        entry = Object.freeze({ from: fPose, to: tPose, mix: mVal, blink: b });
+        stepPool.set(sk, entry);
+      }
+      steps[k] = entry;
+    }
   }
-  return steps;
+  const frozen = Object.freeze(steps);
+  EYE_SCHEDULES.set(key, frozen);
+  if (EYE_SCHEDULES.size > 48) EYE_SCHEDULES.delete(EYE_SCHEDULES.keys().next().value!);
+  return frozen;
 }
 
 export const eyeStepPoints = (s: EyeStep): readonly Point[] =>
@@ -291,8 +319,8 @@ export class MarkSim {
   ambientStart = 0;
   bounceStart: number | null = null;
   release: { at: number; from: Bounce[] } | null = null;
-  /** The eyes since the last change: settling onto the state's first pose, then its loop from `loopAt`. */
-  eyes: { from: readonly Point[]; at: number; loopAt: number; loop: EyeStep[] };
+  /** The eyes since the last change: settling onto the state's first pose, then its loop from `loopAt` (resolved lazily). */
+  eyes: { from: readonly Point[]; at: number; loopAt: number; loop?: readonly EyeStep[] };
 
   constructor(state: StellaCharacterState, shape: StellaCharacterShape, size: number, stepMs: number, now: number) {
     this.state = state;
@@ -306,7 +334,7 @@ export class MarkSim {
     this.activityStart = this.ambientStart = now - TRANSITION_MS;
     if (this.activity === "dots") this.bounceStart = this.activityStart;
     const pool = POSES[state] ?? POSES.idle;
-    this.eyes = { from: EYE_POSES[pool[0]!], at: now - EYE_INTRO_MS, loopAt: now, loop: eyeSchedule(state, stepMs) };
+    this.eyes = { from: EYE_POSES[pool[0]!], at: now - EYE_INTRO_MS, loopAt: now };
   }
 
   /** Grows the state's activity in from the bare body, as a freshly mounted mark does. */
@@ -325,6 +353,38 @@ export class MarkSim {
     c.blink = { ...this.blink };
     c.eyes = { ...this.eyes };
     return c;
+  }
+
+  /**
+   * A copy whose clock reads 0 now, its other times kept relative to now to a thousandth of a
+   * millisecond: the same motion from the same place then draws the same, wherever the clock
+   * happened to stand (each freshly mounted mark draws the same strip).
+   */
+  rebased(): MarkSim {
+    const c = this.clone();
+    const t0 = this.time;
+    const r = (v: number) => Math.round((v - t0) * 1000) / 1000;
+    c.time = 0;
+    c.activityStart = r(this.activityStart);
+    c.prevActivityStart = r(this.prevActivityStart);
+    c.ambientStart = r(this.ambientStart);
+    if (this.bounceStart !== null) c.bounceStart = r(this.bounceStart);
+    if (this.release) c.release = { ...this.release, at: r(this.release.at) };
+    c.eyes = { ...this.eyes, at: r(this.eyes.at), loopAt: r(this.eyes.loopAt) };
+    return c;
+  }
+
+  /** Everything `look` reads, for a sim at time 0 (`rebased`): two sims with the same one draw the same. */
+  signature(): string {
+    const shapeName = (shape: typeof this.shape) =>
+      shape === SHAPES.star ? "star" : shape === SHAPES.orb ? "orb" : (Object.keys(SHAPES).find((k) => SHAPES[k as StellaCharacterShape] === shape) ?? "");
+    const spring = (s: Spring) => [s.x, s.v, s.t];
+    return JSON.stringify([
+      this.time, this.state, this.shapeName, shapeName(this.shape), shapeName(this.shapeFrom), this.size, this.stepMs,
+      spring(this.env), spring(this.fade), spring(this.shapeMix), spring(this.blink),
+      this.activity, this.prevActivity, this.activityStart, this.prevActivityStart, this.ambientStart, this.bounceStart, this.release,
+      this.eyes.from, this.eyes.at, this.eyes.loopAt,
+    ]);
   }
 
   advance(to: number) {
@@ -353,8 +413,9 @@ export class MarkSim {
   eyeAt(t: number): { pts: readonly Point[]; blink: number } {
     const e = this.eyes;
     if (t >= e.loopAt) {
-      const k = Math.floor((t - e.loopAt) / this.stepMs + 1e-6) % e.loop.length;
-      const s = e.loop[k]!;
+      const loop = (e.loop ??= eyeSchedule(this.state, this.stepMs));
+      const k = Math.floor((t - e.loopAt) / this.stepMs + 1e-6) % loop.length;
+      const s = loop[k]!;
       return { pts: eyeStepPoints(s), blink: s.blink };
     }
     const pool = POSES[this.state] ?? POSES.idle;
@@ -404,7 +465,7 @@ export class MarkSim {
     this.env.t = nextActivity ? 1 : 0;
     this.state = next;
     this.blink = { x: eye.blink, v: 0, t: 1 };
-    this.eyes = { from: eye.pts, at: t, loopAt, loop: eyeSchedule(next, this.stepMs) };
+    this.eyes = { from: eye.pts, at: t, loopAt };
     return true;
   }
 
@@ -462,20 +523,27 @@ export class MarkSim {
       warp = squeezeWarp(band, wSqueeze);
       faceWarp = squeezeWarp(band, wSqueeze, SQ_FACE_GIVE);
     }
-    const twinkleClock = wTwinkle > 0.004 ? this.clockOf("twinkle", t) : 0;
-    const ring = buildActivityRing(
-      this.shape.profile,
-      this.shapeFrom.profile,
-      this.shapeMix.x,
-      0,
-      twinkleClock,
-      0,
-      wTwinkle,
-      new Float64Array(N),
-      Array.from({ length: N }, (): Point => [0, 0]),
-    );
     const morph = clamp(wDots / MORPH_END, 0, 1);
-    const layoutRing = morph <= 0 ? ring : morph >= 1 ? ORB_RING : lerpRing(ring, ORB_RING, easeInOutCubic(morph));
+    let layoutRing: Point[];
+    if (morph >= 1) {
+      layoutRing = ORB_RING;
+    } else if (this.shapeMix.x >= 0.999 && wTwinkle <= 0.004) {
+      layoutRing = morph <= 0 ? this.shape.ring : lerpRing(this.shape.ring, ORB_RING, easeInOutCubic(morph));
+    } else {
+      const twinkleClock = wTwinkle > 0.004 ? this.clockOf("twinkle", t) : 0;
+      const ring = buildActivityRing(
+        this.shape.profile,
+        this.shapeFrom.profile,
+        this.shapeMix.x,
+        0,
+        twinkleClock,
+        0,
+        wTwinkle,
+        new Float64Array(N),
+        Array.from({ length: N }, (): Point => [0, 0]),
+      );
+      layoutRing = morph <= 0 ? ring : lerpRing(ring, ORB_RING, easeInOutCubic(morph));
+    }
     const turn = wTurn > 0.004 ? turnAt(this.clockOf("turn", t)) : null;
     const bodyRing = turn && turn.angle ? turnRing(layoutRing, turn.angle * wTurn, layoutRing.map((): Point => [0, 0])) : layoutRing;
     const finalRing = warp ? bodyRing.map(([x, y]) => warp!(x, y)) : bodyRing;

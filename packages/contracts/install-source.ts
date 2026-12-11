@@ -39,6 +39,52 @@ export const installGuideFromUrl = (raw: string | null | undefined): string | nu
   return guideFromPath(url.pathname);
 };
 
+// A request the visitor asked Stella for in stella.sh's Ask Stella chat rides
+// the same way, as the download URL's `ask`: the first run opens with it one
+// tap away. Running installs get it as a `stella://ask?text=` link instead.
+
+/** The most of a carried request kept; Ask Stella's requests are far shorter. */
+export const INSTALL_ASK_MAX = 300;
+
+/** The guide id an install from an Ask Stella request reports (anonymous counts). */
+export const ASK_GUIDE_ID = "stella-sh/ask";
+
+/** A carried request as the app keeps it: one line of plain text, or null. */
+export const cleanAskText = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const text = value
+    // Control characters, bidi controls and invisible format characters (zero-width spaces, word
+    // joiners, tags) go, so what shows in the composer is what gets sent. The joiner and variation
+    // selectors that hold emoji together stay.
+    .replace(/\p{Cc}+/gu, " ")
+    .replace(/[\p{Bidi_Control}\p{Default_Ignorable_Code_Point}](?<![\u200d\ufe00-\ufe0f])/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return text && text.length <= INSTALL_ASK_MAX ? text : null;
+};
+
+/** The Ask Stella request on a URL the browser recorded on the download, if any. */
+export const installAskFromUrl = (raw: string | null | undefined): string | null => {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.trim());
+    return STELLA_HOSTS.has(url.hostname) ? cleanAskText(url.searchParams.get("ask")) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** The request in a `<protocol>://ask?text=…` link, if that's what the link is. */
+export const askLinkText = (raw: string, protocol = "stella"): string | null => {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol.toLowerCase() !== `${protocol.toLowerCase()}:` || url.hostname.toLowerCase() !== "ask") return null;
+    return cleanAskText(url.searchParams.get("text"));
+  } catch {
+    return null;
+  }
+};
+
 /** What the welcome needs to know about the guide, from stella.sh's /how/<guide>/start.json. */
 export type InstallGuide = {
   id: string;
@@ -50,7 +96,18 @@ export type InstallGuide = {
   needsTopModel: boolean;
   /** The plan the guide recommends, when it names one. */
   recommended?: InstallSourcePlan;
+  /** Not a guide: `prompt` is what the visitor asked in stella.sh's Ask Stella chat. */
+  ask?: true;
 };
+
+/** The welcome's "guide" for an install that carried an Ask Stella request. */
+export const askInstallGuide = (text: string): InstallGuide => ({
+  id: ASK_GUIDE_ID,
+  title: "Ask Stella",
+  prompt: text,
+  needsTopModel: false,
+  ask: true,
+});
 
 const TEXT_MAX = 600;
 
@@ -73,6 +130,7 @@ export const parseInstallGuide = (value: unknown): InstallGuide | null => {
     prompt,
     needsTopModel: raw.needsTopModel === true,
     ...(recommended ? { recommended } : {}),
+    ...(raw.ask === true ? { ask: true as const } : {}),
   };
 };
 

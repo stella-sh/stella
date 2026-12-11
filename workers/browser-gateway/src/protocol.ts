@@ -375,17 +375,34 @@ export const stableJson = (value: unknown): string => {
     .join(",")}}`;
 };
 
+const TEXT_ENCODER = new TextEncoder();
+const HEX_LUT = Array.from({ length: 256 }, (_, i) =>
+  i.toString(16).padStart(2, "0"),
+);
+
 export const sha256Hex = async (
   value: string | Uint8Array,
 ): Promise<string> => {
   const bytes =
-    typeof value === "string" ? new TextEncoder().encode(value) : value;
-  const buffer = new ArrayBuffer(bytes.byteLength);
-  new Uint8Array(buffer).set(bytes);
+    typeof value === "string" ? TEXT_ENCODER.encode(value) : value;
+  const buffer =
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer
+      : bytes.buffer instanceof ArrayBuffer
+        ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+        : (() => {
+            const copy = new ArrayBuffer(bytes.byteLength);
+            new Uint8Array(copy).set(bytes);
+            return copy;
+          })();
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", buffer));
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
-    "",
-  );
+  let hex = "";
+  for (let index = 0; index < digest.length; index += 1) {
+    hex += HEX_LUT[digest[index]!]!;
+  }
+  return hex;
 };
 
 export const profileObjectName = async (

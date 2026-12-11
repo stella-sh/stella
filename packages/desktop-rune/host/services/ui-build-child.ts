@@ -58,7 +58,7 @@ process.on("message", async (request: UiBuildRequest) => {
     }
     if (request.modules) {
       const modules = await buildModules(spec, request.modules);
-      return send({ id: request.id, ok: true, code: "", modules, inputs: request.cache ? modules.inputs : undefined, rssMb: rssMb() });
+      return send({ id: request.id, ok: true, code: "", modules, inputs: request.cache && modules.inputs.length > 0 ? modules.inputs : undefined, rssMb: rssMb() });
     }
     const result = await bundle(spec, {});
     if (!result.success) return send({ id: request.id, ok: false, error: result.logs.map(String).join("\n"), rssMb: rssMb() });

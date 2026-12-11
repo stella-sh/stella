@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react";
 import { CHAT_TEXT, CHAT_TEXT_COMPACT, type ChatText } from "../kit";
+import { radius } from "@/theme";
 
 /** `.chat-viewport-region`'s `--chat-text-*` metrics as an engine text look. */
 export const CHAT_TEXT_LOOK = {
@@ -43,16 +44,16 @@ const FULL_LOOK: ChatSurfaceLook = {
   text: CHAT_TEXT_LOOK,
   line: CHAT_LINE,
   markdown: { ...CHAT_TEXT, strongWeight: STREAMDOWN_BOLD },
-  user: { radius: 18, maxW: "85%", py: 5 + 1, px: 12 + 1 },
-  assistant: { radius: 18, maxW: "85%", py: 8, px: 14 },
+  user: { radius: radius["3xl"], maxW: "85%", py: 5 + 1, px: 12 + 1 },
+  assistant: { radius: radius["3xl"], maxW: "85%", py: 8, px: 14 },
 };
 
 const SIDEBAR_LOOK: ChatSurfaceLook = {
   text: textLook(CHAT_TEXT_COMPACT),
   line: textLook(CHAT_TEXT_COMPACT).lineHeight,
   markdown: { ...CHAT_TEXT_COMPACT, strongWeight: STREAMDOWN_BOLD },
-  user: { radius: 14, maxW: "88%", py: 5 + 1, px: 12 + 1 },
-  assistant: { radius: 14, maxW: "85%", py: 6, px: 12 },
+  user: { radius: radius["2xl"], maxW: "88%", py: 5 + 1, px: 12 + 1 },
+  assistant: { radius: radius["2xl"], maxW: "85%", py: 6, px: 12 },
 };
 
 export const useChatSurfaceLook = (): ChatSurfaceLook => (useContext(ChatVariantContext) === "sidebar" ? SIDEBAR_LOOK : FULL_LOOK);

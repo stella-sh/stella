@@ -61,26 +61,44 @@ const projectBoundedJsonValue = (
   }
   if (depth <= 0) return "[detail omitted]";
   if (Array.isArray(value)) {
-    return value
-      .slice(0, limits.arrayItems)
-      .map((item) => projectBoundedJsonValue(item, depth - 1, limits));
+    const count = Math.min(value.length, limits.arrayItems);
+    const out = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      out[i] = projectBoundedJsonValue(value[i], depth - 1, limits);
+    }
+    return out;
   }
   if (typeof value === "object") {
     const projected: Record<string, unknown> = {};
-    const entries = Object.entries(value).slice(0, limits.objectKeys);
-    for (const [key, item] of entries) {
-      projected[key] = projectBoundedJsonValue(item, depth - 1, limits);
+    const keys = Object.keys(value);
+    const take = Math.min(keys.length, limits.objectKeys);
+    for (let i = 0; i < take; i += 1) {
+      const key = keys[i]!;
+      projected[key] = projectBoundedJsonValue(value[key], depth - 1, limits);
     }
-    if (Object.keys(value).length > entries.length) {
-      projected.__truncatedKeys = Object.keys(value).length - entries.length;
+    if (keys.length > take) {
+      projected.__truncatedKeys = keys.length - take;
     }
     return projected;
   }
   return String(value);
 };
 
+const fitsJsonByteLimit = (json: string): boolean => {
+  if (json.length > EAGER_TOOL_EVENT_PAYLOAD_BYTES) return false;
+  if (json.length * 3 <= EAGER_TOOL_EVENT_PAYLOAD_BYTES) return true;
+  return Buffer.byteLength(json, "utf8") <= EAGER_TOOL_EVENT_PAYLOAD_BYTES;
+};
+
+const fitsEagerEnvelope = (value: unknown): boolean => {
+  const json = JSON.stringify(value);
+  if (json === undefined) return true;
+  return fitsJsonByteLimit(json);
+};
+
 const projectEagerEventPayload = (
   payload: any,
+  rawPayloadJson?: string | null,
 ): { payload: any; projected: boolean } => {
   if (!payload) return { payload, projected: false };
   const markProjected = (value: any) =>
@@ -93,14 +111,17 @@ const projectEagerEventPayload = (
           },
         }
       : value;
-  const fitsEnvelope = (value: unknown) =>
-    new TextEncoder().encode(JSON.stringify(value)).byteLength <=
-    EAGER_TOOL_EVENT_PAYLOAD_BYTES;
-  try {
-    if (fitsEnvelope(payload)) {
+  if (typeof rawPayloadJson === "string") {
+    if (fitsJsonByteLimit(rawPayloadJson)) {
       return { payload, projected: false };
     }
-  } catch {}
+  } else {
+    try {
+      if (fitsEagerEnvelope(payload)) {
+        return { payload, projected: false };
+      }
+    } catch {}
+  }
   const projected = markProjected(
     projectBoundedJsonValue(payload, 5, {
       stringChars: 768,
@@ -109,7 +130,7 @@ const projectEagerEventPayload = (
     }),
   );
   try {
-    if (fitsEnvelope(projected)) {
+    if (fitsEagerEnvelope(projected)) {
       return { payload: projected, projected: true };
     }
   } catch {}
@@ -121,7 +142,7 @@ const projectEagerEventPayload = (
     }),
   );
   try {
-    if (fitsEnvelope(minimal)) {
+    if (fitsEagerEnvelope(minimal)) {
       return { payload: minimal, projected: true };
     }
   } catch {}
@@ -139,6 +160,7 @@ const projectEagerEventPayload = (
 
 export const projectLocalChatUpdateEventWithMetadata = (
   event: LocalChatEventRecord,
+  rawPayloadJson?: string | null,
 ): { event: LocalChatEventRecord; payloadProjected: boolean } => {
   if (
     !event?.payload ||
@@ -147,7 +169,7 @@ export const projectLocalChatUpdateEventWithMetadata = (
   ) {
     return { event, payloadProjected: false };
   }
-  const projected = projectEagerEventPayload(event.payload);
+  const projected = projectEagerEventPayload(event.payload, rawPayloadJson);
   return {
     event: { ...event, payload: projected.payload },
     payloadProjected: projected.projected,

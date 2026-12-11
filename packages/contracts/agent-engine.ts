@@ -44,6 +44,10 @@ export type CloudExecutionSelection =
       provider: string;
     });
 
+/** Runs on the user's own Claude or ChatGPT plan: no Stella allowance, and no API key billed per request. */
+export const runsOnOwnAccountPlan = (execution: Pick<CloudExecutionSelection, "engine">): boolean =>
+  execution.engine === "anthropic" || execution.engine === "chatgpt";
+
 export type LegacyCloudExecutionSelection = Exclude<
   CloudExecutionSelection,
   { engine: "provider" }

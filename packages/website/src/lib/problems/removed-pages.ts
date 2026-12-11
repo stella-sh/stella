@@ -1,0 +1,103 @@
+// Guides cut on 2026-12-01: none had a search click in its first 16+ days and most were never
+// indexed. Their addresses answer 410 Gone (see next.config.ts) so search engines drop them for
+// good; the few with a live page for the same task redirect there instead.
+
+/** Whole hubs removed: /how/<hub> redirects to /how, every guide under it is gone. */
+export const REMOVED_HUBS = [
+  "pdf-excel",
+  "documents",
+  "printing-labels",
+  "reading-writing",
+];
+
+/** Single guides removed from hubs that stay ("<hub>/<guide>"). */
+export const REMOVED_GUIDES = [
+  "audio/change-key-of-song",
+  "audio/convert-midi-to-mp3",
+  "audio/convert-wma-to-mp3",
+  "audio/extract-audio-from-video",
+  "audio/make-ringtone",
+  "audio/normalize-audio-volume",
+  "audio/slow-down-song-without-changing-pitch",
+  "audio/trim-silence-from-recordings",
+  "chats-data-exports/export-whatsapp-chat-to-pdf",
+  "contacts-calendar-email/convert-eml-to-pdf",
+  "contacts-calendar-email/convert-vcf-to-excel",
+  "contacts-calendar-email/open-mbox-file",
+  "files-folders/compare-two-folders",
+  "files-folders/convert-gpx-to-kml",
+  "files-folders/open-7z-file",
+  "game-mods/find-all-minecraft-screenshots",
+  "game-mods/fix-corrupted-minecraft-world",
+  "game-mods/install-minecraft-map",
+  "game-mods/turn-on-cheats-in-minecraft-world",
+  "hobbies/scale-a-recipe",
+  "hobbies/transpose-chords",
+  "money-household/calculate-hours-worked-from-timesheet",
+  "money-household/find-duplicate-charges-on-credit-card",
+  "money-household/how-much-have-i-spent-on-amazon",
+  "money-household/mileage-log-for-taxes",
+  "pc-cleanup/delete-empty-folders",
+  "pc-cleanup/find-duplicate-files",
+  "pc-cleanup/free-up-space-on-c-drive",
+  "pc-cleanup/organize-downloads-folder",
+  "photos-files/add-date-stamp-to-photos",
+  "photos-files/add-watermark-to-photos",
+  "photos-files/combine-photos-into-one-pdf",
+  "photos-files/convert-raw-to-jpg",
+  "photos-files/convert-tiff-to-jpg",
+  "photos-files/fix-google-takeout-photo-dates",
+  "photos-files/fix-wrong-date-on-photos",
+  "photos-files/make-a-contact-sheet",
+  "photos-files/put-photos-side-by-side",
+  "photos-files/remove-background-from-photos",
+  "photos-files/remove-location-from-photos",
+  "photos-files/split-scanned-photos",
+  "study/make-a-bibliography-from-a-list-of-sources",
+  "study/make-a-class-timetable",
+  "study/make-a-crossword-puzzle",
+  "study/make-a-study-guide-from-notes",
+  "study/make-a-word-search",
+  "video/burn-subtitles-into-video-for-tiktok",
+  "video/combine-videos-into-one",
+  "video/convert-avi-to-mp4",
+  "video/convert-mov-to-mp4",
+  "video/convert-srt-to-vtt",
+  "video/convert-webm-to-mp4",
+  "video/extract-frames-from-video",
+  "video/make-slideshow-with-music",
+  "video/make-srt-subtitle-file",
+  "video/make-video-louder",
+  "video/rotate-video",
+  "weddings-events/count-wedding-rsvps",
+  "weddings-events/make-numbered-raffle-tickets",
+  "weddings-events/make-place-cards-from-guest-list",
+  "weddings-events/make-wedding-seating-chart",
+];
+
+/** /fix pages removed (the /fix index redirects to /how; moved ones stay in moved-fix.ts). */
+export const REMOVED_FIX_PAGES = [
+  "car-usb-music",
+  "creative-cloud-wont-open",
+  "download-email-attachments",
+  "game-mods-broken-after-patch",
+  "microphone-not-working-windows",
+  "missing-vst-plugins",
+  "onedrive-moved-my-files",
+  "path-too-long",
+  "photoshop-scratch-disk-full",
+  "stop-fake-virus-popups",
+  "website-data-to-excel",
+  "windows-start-menu-broken",
+];
+
+/** Removed pages with a live page for the same task: old address → new one. */
+export const MERGED_PAGES: Record<string, string> = {
+  "/fix/fix-music-tags": "/how/audio/edit-mp3-tags-in-bulk",
+  "/fix/plex-not-matching": "/how/torrenting/rename-organize-downloads-for-plex",
+  "/fix/steam-game-wont-launch": "/how/pc-gaming/black-screen-when-launching-games",
+  "/how/local-ai/run-ai-offline-on-your-computer": "/how/local-ai/best-ollama-model-for-your-pc",
+  "/how/money-household/make-a-budget-from-bank-statement": "/how/planning/make-a-notion-budget-from-your-bank-statement",
+  "/how/pdf-excel/find-subscriptions-in-bank-statement": "/how/money-household/cancel-forgotten-subscriptions",
+  "/how/pdf-excel/merge-pdf-files": "/how/files-folders/merge-pdf-files",
+};

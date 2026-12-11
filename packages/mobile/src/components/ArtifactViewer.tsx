@@ -38,7 +38,7 @@ import {
 import type { PopoverAction } from "./FloatingPopoverParts";
 import {
   canvasShareFailureReason,
-  canvasSlugFor,
+  canvasShareDocumentFor,
   useCanvasShareToggle,
 } from "../lib/use-canvas-share-toggle";
 import type { ChatArtifact } from "../types";
@@ -764,7 +764,7 @@ export function ArtifactViewerContent({
   );
   // The guide every app carries isn't the person's own canvas to share.
   const canvasShare = useCanvasShareToggle(
-    canvas && canvas.filePath !== MEET_STELLA_GUIDE_PATH ? canvasSlugFor(canvas.slug, canvas.filePath) : null,
+    canvas && canvas.filePath !== MEET_STELLA_GUIDE_PATH ? canvasShareDocumentFor(canvas) : null,
     loaded?.kind === "canvas-html" ? loaded.html : null,
     canvas?.title,
     canvas?.driveBacked ? canvas.filePath.replace(/^\/+/u, "") : null,

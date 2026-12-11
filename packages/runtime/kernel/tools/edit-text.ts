@@ -215,41 +215,61 @@ export const applyStringReplacement = (
     );
   }
 
-  const editAlreadyApplied =
-    normalizedNew.length >= 8 &&
-    content.includes(normalizedNew) &&
-    (normalizedOld === normalizedNew || !content.includes(normalizedOld));
-  if (editAlreadyApplied) {
-    return { content, replacements: 0, noChange: true };
-  }
-
   const exactLocations: number[] = [];
   let exactCursor = 0;
-  while (exactCursor <= content.length - normalizedOld.length) {
+  const oldLen = normalizedOld.length;
+  while (exactCursor <= content.length - oldLen) {
     const index = content.indexOf(normalizedOld, exactCursor);
     if (index === -1) break;
     exactLocations.push(index);
-    exactCursor = index + Math.max(1, normalizedOld.length);
+    exactCursor = index + Math.max(1, oldLen);
   }
 
-  if (!replaceAll && exactLocations.length > 1) {
-    throw duplicateMatchError(
-      content,
-      exactLocations.length,
-      exactLocations,
-      "Add surrounding context or set replace_all=true.",
-    );
+  if (exactLocations.length > 0) {
+    if (normalizedOld === normalizedNew && normalizedNew.length >= 8) {
+      return { content, replacements: 0, noChange: true };
+    }
+    if (replaceAll) {
+      const pieces: string[] = [];
+      let cursor = 0;
+      for (let i = 0; i < exactLocations.length; i++) {
+        const loc = exactLocations[i]!;
+        pieces.push(content.slice(cursor, loc), normalizedNew);
+        cursor = loc + oldLen;
+      }
+      pieces.push(content.slice(cursor));
+      return {
+        content: pieces.join(""),
+        replacements: exactLocations.length,
+      };
+    }
+    if (exactLocations.length > 1) {
+      throw duplicateMatchError(
+        content,
+        exactLocations.length,
+        exactLocations,
+        "Add surrounding context or set replace_all=true.",
+      );
+    }
+    if (normalizedOld === normalizedNew) {
+      throw new Error(
+        "old_string and new_string are identical — no changes made.",
+      );
+    }
+    const loc = exactLocations[0]!;
+    return {
+      content:
+        content.slice(0, loc) + normalizedNew + content.slice(loc + oldLen),
+      replacements: 1,
+    };
+  }
+
+  if (normalizedNew.length >= 8 && content.includes(normalizedNew)) {
+    return { content, replacements: 0, noChange: true };
   }
 
   if (replaceAll) {
-    const occurrences = content.split(normalizedOld).length - 1;
-    if (occurrences === 0) {
-      throw new Error("old_string not found in file.");
-    }
-    return {
-      content: content.split(normalizedOld).join(normalizedNew),
-      replacements: occurrences,
-    };
+    throw new Error("old_string not found in file.");
   }
 
   const matchResult = fuzzyFindText(content, normalizedOld);
@@ -289,8 +309,10 @@ type PlannedReplacement = {
 
 const lineStarts = (content: string): number[] => {
   const starts = [0];
-  for (let index = 0; index < content.length; index++) {
-    if (content.charCodeAt(index) === 10) starts.push(index + 1);
+  let pos = content.indexOf("\n", 0);
+  while (pos !== -1) {
+    starts.push(pos + 1);
+    pos = content.indexOf("\n", pos + 1);
   }
   return starts;
 };
@@ -338,12 +360,13 @@ export const applyEditsToContent = (
   content: string,
   edits: readonly EditSpec[],
 ): AppliedEditsSummary => {
-  const lines = content.split("\n");
+  const hasAnchorEdit = edits.some((edit) => edit.kind === "anchor");
+  const lines = hasAnchorEdit ? content.split("\n") : null;
   const starts = lineStarts(content);
   const planned: PlannedReplacement[] = edits.map((edit, editIndex) => {
     try {
       if (edit.kind === "anchor") {
-        return { editIndex, ...planAnchorEdit(content, lines, starts, edit) };
+        return { editIndex, ...planAnchorEdit(content, lines!, starts, edit) };
       }
       const oldText = normalizeToLF(edit.oldText);
       if (!oldText.trim()) {
@@ -388,14 +411,22 @@ export const applyEditsToContent = (
     }
   }
 
-  let next = content;
-  for (let index = ordered.length - 1; index >= 0; index--) {
+  const pieces: string[] = [];
+  let cursor = 0;
+  for (let index = 0; index < ordered.length; index++) {
     const replacement = ordered[index]!;
-    next =
-      next.slice(0, replacement.start) +
-      replacement.text +
-      next.slice(replacement.end);
+    if (replacement.start > cursor) {
+      pieces.push(content.slice(cursor, replacement.start));
+    }
+    if (replacement.text) {
+      pieces.push(replacement.text);
+    }
+    cursor = replacement.end;
   }
+  if (cursor < content.length) {
+    pieces.push(content.slice(cursor));
+  }
+  const next = pieces.join("");
   if (next === content) {
     throw new Error("The edits produced identical content; no changes made.");
   }

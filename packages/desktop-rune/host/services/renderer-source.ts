@@ -1,10 +1,10 @@
-// Rune's `serveRendererSource`. Electron main builds desktop-ui for Chromium in a source worker;
-// in Rune the UI is the host's hot-swapped `ui/`, so only the protocols WebViews read from
-// (stella-media, canvas) are served, and interface changes go to the host's UI swap.
+// `serveRendererSource`: the UI is the host's hot-swapped `ui/`, so only the protocols WebViews
+// read from (stella-media, canvas) are served, and interface changes go to the host's UI swap.
 
-import { serveCanvasProtocol } from "../../../desktop/electron/source/canvas-protocol";
-import { serveMediaProtocol } from "../../../desktop/electron/source/media-protocol";
+import { serveCanvasProtocol } from "../../main/source/canvas-protocol";
+import { serveMediaProtocol } from "../../main/source/media-protocol";
 import { RENDERER_ORIGIN } from "@stella/node-shared/renderer/origin";
+import { hostSwapHooks, type KernelUiSwapBridge } from "../kernel/platform-vault";
 
 export type RendererApplyOutcome =
   | { mode: "none" | "hot" }
@@ -13,21 +13,17 @@ export type RendererApplyOutcome =
   | { mode: "failed"; error: string; reloaded: boolean };
 
 type RendererSourceHandle = {
-  applyChanges(paths: string[], options?: { reload?: boolean }): Promise<RendererApplyOutcome>;
+  applyChanges(paths: string[], options?: { reload?: boolean; freshBuilder?: boolean }): Promise<RendererApplyOutcome>;
   quietFor(): Promise<number | null>;
+  freshBuilder(): void;
   dispose(): void;
 };
 
-export type UiSwapTarget = {
-  apply(paths: string[], options?: { reload?: boolean }): Promise<RendererApplyOutcome>;
-  quietFor(): Promise<number | null>;
-};
+export type UiSwapTarget = KernelUiSwapBridge;
 
-let target: UiSwapTarget | null = null;
-
-/** The host's UI loader registers here so app-source interface changes reach the running UI. */
+/** The host's UI loader registers here (on Kernel hostSwapHooks) so every host+main generation reaches it. */
 export function setUiSwapTarget(next: UiSwapTarget | null) {
-  target = next;
+  hostSwapHooks.uiBridge = next;
 }
 
 export const serveRendererSource = (options: { partition: string; log: (message: string) => void }): RendererSourceHandle => {
@@ -35,14 +31,16 @@ export const serveRendererSource = (options: { partition: string; log: (message:
   serveCanvasProtocol(options.partition);
   return {
     async applyChanges(paths, applyOptions) {
+      const target = hostSwapHooks.uiBridge;
       if (!target) return { mode: "reload", reason: "The interface host is not running." };
       return await target.apply(paths, applyOptions);
     },
     async quietFor() {
-      return (await target?.quietFor()) ?? null;
+      return (await hostSwapHooks.uiBridge?.quietFor()) ?? null;
     },
-    dispose() {
-      target = null;
+    freshBuilder() {
+      hostSwapHooks.uiBridge?.freshBuilder();
     },
+    dispose() {},
   };
 };

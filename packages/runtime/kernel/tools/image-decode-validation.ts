@@ -5,7 +5,12 @@ import {
   isCompleteImage,
   type SupportedImageMediaType,
 } from "../shared/image-payload.js";
-import { loadPhoton } from "../shared/photon.js";
+import {
+  getVerifiedDecodedImage,
+  imageBytesKey,
+  loadPhoton,
+  rememberVerifiedDecodedImage,
+} from "../shared/photon.js";
 
 export const MAX_GENERATED_IMAGE_BYTES = 64 * 1024 * 1024;
 export const MAX_IMAGE_EDGE_PIXELS = 16_384;
@@ -104,9 +109,13 @@ export const inspectEncodedImage = (
           index += 1
         ) {
           if (
-            String.fromCharCode(...bytes.subarray(index, index + 4)) === "ANMF"
-          )
+            bytes[index] === 0x41 &&
+            bytes[index + 1] === 0x4e &&
+            bytes[index + 2] === 0x4d &&
+            bytes[index + 3] === 0x46
+          ) {
             frames += 1;
+          }
         }
         frames = Math.max(1, frames);
       }
@@ -129,13 +138,35 @@ export const inspectEncodedImage = (
   return info;
 };
 
+const BASE64_BODY_CHARS = (() => {
+  const table = new Uint8Array(128);
+  for (let c = 0x41; c <= 0x5a; c += 1) table[c] = 1; // A-Z
+  for (let c = 0x61; c <= 0x7a; c += 1) table[c] = 1; // a-z
+  for (let c = 0x30; c <= 0x39; c += 1) table[c] = 1; // 0-9
+  table[0x2b] = 1; // +
+  table[0x2f] = 1; // /
+  return table;
+})();
+
+const isValidBase64String = (value: string, padding: number): boolean => {
+  const bodyEnd = value.length - padding;
+  for (let i = 0; i < bodyEnd; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 128 || BASE64_BODY_CHARS[code] !== 1) return false;
+  }
+  return true;
+};
+
 export const decodeBase64ImageBounded = (
   encoded: string,
   maxBytes = MAX_GENERATED_IMAGE_BYTES,
 ): Buffer => {
-  const normalized = encoded.replace(/\s+/gu, "");
-  if (!/^[A-Za-z0-9+/]*={0,2}$/u.test(normalized))
-    throw new Error("image base64 is invalid");
+  const hasWhitespace =
+    encoded.indexOf("\n") !== -1 ||
+    encoded.indexOf("\r") !== -1 ||
+    encoded.indexOf(" ") !== -1 ||
+    encoded.indexOf("\t") !== -1;
+  const normalized = hasWhitespace ? encoded.replace(/\s+/gu, "") : encoded;
   const padding = normalized.endsWith("==")
     ? 2
     : normalized.endsWith("=")
@@ -144,6 +175,8 @@ export const decodeBase64ImageBounded = (
   const decodedLength = Math.floor((normalized.length * 3) / 4) - padding;
   if (decodedLength <= 0 || decodedLength > maxBytes)
     throw new Error(`image exceeds the ${maxBytes} byte limit`);
+  if (!isValidBase64String(normalized, padding))
+    throw new Error("image base64 is invalid");
   const bytes = Buffer.from(normalized, "base64");
   if (bytes.length !== decodedLength)
     throw new Error("image base64 is invalid");
@@ -178,10 +211,14 @@ export const readResponseBodyBounded = async (
       }
       chunks.push(value);
     }
-    return Buffer.concat(
-      chunks.map((chunk) => Buffer.from(chunk)),
-      total,
-    );
+    if (chunks.length === 0) return Buffer.alloc(0);
+    if (chunks.length === 1) {
+      const only = chunks[0]!;
+      return Buffer.isBuffer(only)
+        ? only
+        : Buffer.from(only.buffer, only.byteOffset, only.byteLength);
+    }
+    return Buffer.concat(chunks, total);
   } finally {
     options.signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
@@ -200,6 +237,16 @@ export const decodeAndValidateImage = async (
     return null;
   }
   if (!encoded) return null;
+  const key = imageBytesKey(bytes);
+  const cached = getVerifiedDecodedImage(key);
+  if (
+    cached &&
+    cached.mimeType === mimeType &&
+    cached.width === encoded.width &&
+    cached.height === encoded.height
+  ) {
+    return { mimeType: cached.mimeType, width: cached.width, height: cached.height };
+  }
   const photon = await loadPhoton();
   if (!photon) return null;
   let image: ReturnType<typeof photon.PhotonImage.new_from_byteslice> | null =
@@ -217,7 +264,9 @@ export const decodeAndValidateImage = async (
       return null;
     }
     if (width !== encoded.width || height !== encoded.height) return null;
-    return { mimeType, width, height };
+    const info = { mimeType, width, height };
+    rememberVerifiedDecodedImage(key, info);
+    return info;
   } catch {
     return null;
   } finally {

@@ -59,15 +59,17 @@ export const TORRENTING_PAGES: ProblemPage[] = [
       "qbittorrent stalled downloading metadata",
       "qbittorrent stalled at 0",
       "how to fix qbittorrent stalled",
+      "qbittorrent stalled meaning",
+      "torrent stalled",
     ],
-    title: "qBittorrent stalled and not downloading: find and fix the cause",
+    title: "qBittorrent stalled? What it means and how to fix it",
     description:
-      "Downloads stuck on “stalled”? Ask Stella (stella.sh). It finds out why qBittorrent isn't downloading, fixes it on your computer and lets everything finish.",
+      "Stalled means nobody is sending you data: no seeds online, a block list, the wrong VPN network or forced encryption. Stella (stella.sh) finds which and fixes it.",
     h1: "qBittorrent stalled and not downloading",
     short: "Fix stalled qBittorrent downloads",
-    lede: "Stuck downloads moving again, without touching a setting yourself.",
+    lede: "Stuck downloads moving again, and the reason in plain words.",
     answer:
-      "When qBittorrent says stalled, something is blocking the download. Stella (stella.sh) finds what it is on your computer, fixes it and gets your torrents moving again.",
+      "Stalled means nobody is sending you the file right now: no one online has it, or a block list, a VPN setting or forced encryption shuts them out. Stella (stella.sh) finds which, fixes it and gets your torrents moving again.",
     gets: [
       "The reason your downloads stopped, in plain words",
       "Everything fixed and downloading",
@@ -127,9 +129,9 @@ export const TORRENTING_PAGES: ProblemPage[] = [
     demo: {
       ack: "On it. Measuring the speed before I change anything.",
       task: "Speeding up qBittorrent",
-      rows: ["Measuring today's speed", "Lifting three limits stacked up", "Letting the download finish"],
+      rows: ["Measuring today's speed", "Lifting four limits stacked up", "Letting the download finish"],
       reply:
-        "Fixed. A daily schedule, this download and the overall setting each had a speed limit.\n**Before:** 48 KiB/s. **After:** about 9.5 MiB/s, roughly 200 times faster.",
+        "Fixed. This download, the overall setting, the alternative limit and a daily schedule each had a speed limit.\n**Before:** 47 KiB/s. **After:** about 33 MiB/s, roughly 700 times faster.",
     },
     faq: [
       ["Why is qBittorrent so slow when my internet is fast?", "Often a speed limit someone turned on and forgot. Stella checks every one."],

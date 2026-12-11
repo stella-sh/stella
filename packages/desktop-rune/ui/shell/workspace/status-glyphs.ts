@@ -1,7 +1,7 @@
 import type { IconData } from "../../kit";
 
 /**
- * Lightweight, 1.5px-stroke status glyphs for the activity board and task rows, tuned to match
+ * Lightweight, 1.5px-stroke status glyphs for Activity's task rows, tuned to match
  * Stella's top chrome and composer rather than heavy 2px catalog circles.
  */
 export const STATUS_GLYPHS = {
@@ -14,11 +14,6 @@ export const STATUS_GLYPHS = {
     name: "activity/done",
     view: 24,
     body: '<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6.25 12.5 3.75 3.75 7.75-8.5"></path></g>',
-  },
-  parked: {
-    name: "activity/parked",
-    view: 24,
-    body: '<g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><circle cx="12" cy="12" r="6.75" stroke-dasharray="2.2 3.1"></circle></g>',
   },
   pending: {
     name: "activity/pending",
@@ -47,18 +42,12 @@ export const STATUS_GLYPHS = {
   },
 } as const satisfies Record<string, IconData>;
 
-/** A board row's own controls, drawn like the status glyphs. */
+/** A task row's own controls, drawn like the status glyphs. */
 export const ROW_GLYPHS = {
   /** Opens the row's task or message in focus. */
   open: {
     name: "activity/open",
     view: 24,
     body: '<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7.75 16.25 16 8M9.25 7.75h6.75v6.75"></path></g>',
-  },
-  /** Clears the row off the board. */
-  dismiss: {
-    name: "activity/dismiss",
-    view: 24,
-    body: '<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m8.25 8.25 7.5 7.5M15.75 8.25l-7.5 7.5"></path></g>',
   },
 } as const satisfies Record<string, IconData>;

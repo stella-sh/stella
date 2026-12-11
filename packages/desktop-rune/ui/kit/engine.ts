@@ -9,6 +9,13 @@ export const engine = {
   colorMotion(dur: number) {
     void api()?.colorMotion(dur);
   },
+  /** Stella's Reduce motion setting for every window; false where there is no engine yet. */
+  reduceMotion(pref: "system" | "on" | "off"): boolean {
+    const e = api();
+    // An older engine (the previous release's, for the moment an update swaps the UI in) has none.
+    void e?.reduceMotion?.(pref).catch(() => {});
+    return e !== undefined;
+  },
   webviewColorScheme(dark: boolean) {
     void api()?.webview.colorScheme(dark).catch(() => {});
   },

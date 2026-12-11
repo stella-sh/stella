@@ -50,6 +50,7 @@ import { Icon } from "../Icon";
 import { useServerFeatures } from "../../lib/server-features";
 import { setTopBarCovered, topBarCover } from "../../lib/top-bar-cover";
 import { AskSlotContext, type AskRoom, type AskSlot } from "./ask-slot";
+import { notePresenceUse } from "../../lib/presence";
 import {
   AttachmentFailedMark,
   AttachmentTileRow,
@@ -161,6 +162,7 @@ function ComposerTextInput({
   const value = useChatDraft(draftStore);
   const handleChangeText = useCallback(
     (next: string) => {
+      notePresenceUse();
       const inserted = onLongPaste ? insertedText(draftStore.get(), next) : null;
       if (inserted && onLongPaste && shouldAttachPastedText(inserted.text)) {
         draftStore.set(inserted.without);

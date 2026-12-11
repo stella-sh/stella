@@ -1,0 +1,109 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { siteEvent } from "@/components/download-button";
+import { clipPath, type TaskClip } from "@/lib/task-clips";
+import c from "./task-clip.module.css";
+
+const noop = () => () => {};
+
+const quiet = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+
+/**
+ * A real recording of Stella doing a job, muted, playing only while it is on screen. Nothing is
+ * downloaded until it scrolls into view; with reduced motion or Data Saver it waits for a tap.
+ * Several clips play one after another.
+ */
+export function TaskClips({ clips, className }: { clips: TaskClip[]; className?: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [index, setIndex] = useState(0);
+  const [visible, setVisible] = useState(false);
+  const quietMode = useSyncExternalStore(noop, quiet, () => false);
+  const [blocked, setBlocked] = useState(false);
+  const [started, setStarted] = useState(false);
+  const waiting = (quietMode || blocked) && !started;
+  const clip = clips[index] ?? clips[0];
+
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setVisible(Boolean(entry?.isIntersecting)), { threshold: 0.35 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (visible && !waiting) {
+      v.play().catch(() => setBlocked(true));
+    } else {
+      v.pause();
+    }
+  }, [visible, waiting, index]);
+
+  if (!clip) return null;
+  const style = {
+    "--clip-ar": `${clip.w} / ${clip.h}`,
+    "--clip-ar-phone": clip.phone ? "1 / 1" : `${clip.w} / ${clip.h}`,
+  } as CSSProperties;
+
+  return (
+    <figure className={[c.clip, className].filter(Boolean).join(" ")}>
+      <div ref={frame} className={c.frame} style={style}>
+        <video
+          key={clip.id}
+          ref={video}
+          className={c.video}
+          poster={clipPath(clip, "poster.jpg")}
+          muted
+          playsInline
+          loop={clips.length === 1}
+          preload="none"
+          aria-label={`Screen recording: ${clip.caption}`}
+          onEnded={() => setIndex((i) => (i + 1) % clips.length)}
+        >
+          {clip.phone ? <source src={clipPath(clip, "clip-phone.mp4")} type="video/mp4" media="(max-width: 640px)" /> : null}
+          <source src={clipPath(clip, "clip.webm")} type="video/webm" />
+          <source src={clipPath(clip, "clip.mp4")} type="video/mp4" />
+        </video>
+        {waiting ? (
+          <button
+            type="button"
+            className={c.play}
+            aria-label="Play the recording"
+            onClick={() => {
+              setStarted(true);
+              siteEvent("clip-play");
+              video.current?.play().catch(() => {});
+            }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <path d="M7 4.6v14.8c0 .8.9 1.3 1.6.8l11.5-7.4c.6-.4.6-1.3 0-1.7L8.6 3.8C7.9 3.3 7 3.8 7 4.6z" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+      <figcaption className={c.caption}>
+        <span>{clip.caption}</span>
+        {clips.length > 1 ? (
+          <span className={c.dots}>
+            {clips.map((other, i) => (
+              <button
+                key={other.id}
+                type="button"
+                className={c.dot}
+                aria-label={other.caption}
+                aria-current={i === index ? "true" : undefined}
+                onClick={() => setIndex(i)}
+              />
+            ))}
+          </span>
+        ) : null}
+      </figcaption>
+    </figure>
+  );
+}

@@ -1,87 +1,122 @@
 "use client";
 
-import {
-  AUTH_CAPTCHA_HEADER,
-  AUTH_CHALLENGE_PAGE_PATH,
-  AUTH_CHALLENGE_STATE_PARAM,
-} from "@stella/contracts/auth-challenge";
+import { AUTH_CAPTCHA_HEADER } from "@stella/contracts/auth-challenge";
 
 const TURNSTILE_SITE_KEY =
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ?? "";
+const TURNSTILE_SCRIPT_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js";
+const TURNSTILE_SCRIPT_ID = "stella-turnstile-script";
 const CHALLENGE_TIMEOUT_MS = 90_000;
 
-type TurnstileMessage = {
-  type: "stella-turnstile";
-  token: string;
-  state: string;
+type TurnstileApi = {
+  render: (
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      appearance: "interaction-only";
+      theme: "auto";
+      callback: (token: string) => void;
+      "error-callback": () => void;
+      "expired-callback": () => void;
+    },
+  ) => string;
+  remove: (widgetId: string) => void;
 };
 
-const readTurnstileMessage = (value: unknown): TurnstileMessage | null => {
-  if (!value || typeof value !== "object") return null;
-  if (!("type" in value) || value.type !== "stella-turnstile") return null;
-  if (!("token" in value) || typeof value.token !== "string") return null;
-  if (!("state" in value) || typeof value.state !== "string") return null;
-  const token = value.token.trim();
-  const state = value.state.trim();
-  if (!token || token.length > 4096 || !state) return null;
-  return { type: "stella-turnstile", token, state };
+const loadedTurnstile = () =>
+  (window as Window & { turnstile?: TurnstileApi }).turnstile;
+
+let scriptPromise: Promise<TurnstileApi> | null = null;
+
+const loadTurnstile = async (): Promise<TurnstileApi> => {
+  const ready = loadedTurnstile();
+  if (ready) return ready;
+  if (scriptPromise) return await scriptPromise;
+  scriptPromise = new Promise<TurnstileApi>((resolve, reject) => {
+    const failed = () => reject(new Error("Human verification could not load."));
+    const loaded = () => {
+      const api = loadedTurnstile();
+      if (api) resolve(api);
+      else failed();
+    };
+    const existing = document.getElementById(TURNSTILE_SCRIPT_ID);
+    if (existing) {
+      existing.addEventListener("load", loaded, { once: true });
+      existing.addEventListener("error", failed, { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = TURNSTILE_SCRIPT_ID;
+    script.src = TURNSTILE_SCRIPT_URL;
+    script.async = true;
+    script.addEventListener("load", loaded, { once: true });
+    script.addEventListener("error", failed, { once: true });
+    document.head.appendChild(script);
+  }).catch((cause: unknown) => {
+    scriptPromise = null;
+    throw cause;
+  });
+  return await scriptPromise;
 };
 
+/**
+ * Cloudflare's human check, run in this page: it passes on its own in a real browser and draws
+ * itself (centred over the page) only when it needs a click.
+ */
 export const getWebsiteChallengeToken = async (): Promise<
   string | undefined
 > => {
   if (!TURNSTILE_SITE_KEY) return undefined;
-
-  const state = crypto.randomUUID();
-  const challengeUrl = new URL(
-    AUTH_CHALLENGE_PAGE_PATH,
-    window.location.origin,
-  );
-  challengeUrl.searchParams.set("client", "web");
-  challengeUrl.searchParams.set(AUTH_CHALLENGE_STATE_PARAM, state);
-
-  const popup = window.open(
-    challengeUrl,
-    "stella-turnstile",
-    "popup,width=440,height=560,resizable=yes,scrollbars=yes",
-  );
-  if (!popup) {
-    throw new Error("Allow the verification window, then try again.");
-  }
+  const turnstile = await loadTurnstile();
+  const layer = document.createElement("div");
+  layer.setAttribute("aria-live", "polite");
+  Object.assign(layer.style, {
+    position: "fixed",
+    inset: "0",
+    zIndex: "2147483647",
+    display: "grid",
+    placeItems: "center",
+    pointerEvents: "none",
+  });
+  const container = document.createElement("div");
+  container.style.pointerEvents = "auto";
+  layer.appendChild(container);
+  document.body.appendChild(layer);
 
   return await new Promise<string>((resolve, reject) => {
     let settled = false;
+    let widgetId: string | null = null;
     const finish = (result: { token: string } | { error: Error }) => {
       if (settled) return;
       settled = true;
-      window.removeEventListener("message", onMessage);
       window.clearTimeout(timeoutId);
-      window.clearInterval(closedPollId);
-      if (!popup.closed) popup.close();
+      if (widgetId) turnstile.remove(widgetId);
+      layer.remove();
       if ("token" in result) resolve(result.token);
       else reject(result.error);
     };
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin || event.source !== popup) {
-        return;
-      }
-      const message = readTurnstileMessage(event.data);
-      if (!message || message.state !== state) return;
-      finish({ token: message.token });
-    };
-    const timeoutId = window.setTimeout(() => {
-      finish({
-        error: new Error("Human verification timed out. Please try again."),
-      });
-    }, CHALLENGE_TIMEOUT_MS);
-    const closedPollId = window.setInterval(() => {
-      if (popup.closed) {
+    const timeoutId = window.setTimeout(
+      () =>
         finish({
-          error: new Error("Human verification was closed before it finished."),
-        });
-      }
-    }, 250);
-    window.addEventListener("message", onMessage);
+          error: new Error("Human verification timed out. Please try again."),
+        }),
+      CHALLENGE_TIMEOUT_MS,
+    );
+    widgetId = turnstile.render(container, {
+      sitekey: TURNSTILE_SITE_KEY,
+      appearance: "interaction-only",
+      theme: "auto",
+      callback: (token) => finish({ token }),
+      "error-callback": () =>
+        finish({
+          error: new Error("Human verification failed. Please try again."),
+        }),
+      "expired-callback": () =>
+        finish({
+          error: new Error("Human verification expired. Please try again."),
+        }),
+    });
   });
 };
 

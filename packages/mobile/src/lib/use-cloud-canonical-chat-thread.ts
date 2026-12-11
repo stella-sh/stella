@@ -61,7 +61,7 @@ import {
   rebindCanonicalCloudMessages,
   recordedCloudSendIds,
 } from "./cloud-journal-projection";
-import { journalIndex } from "./journal-index";
+import { journalIndex } from "@stella/contracts/journal-index";
 import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import {
   REMOTE_ACCOUNT_SCOPE,
@@ -1070,9 +1070,10 @@ export const useCloudCanonicalChatThread = (
             requestAiConsent(
               () => resolve(sendPromptNowRef.current(prompt)),
               () => resolve(null),
+              remote ? "computer" : "cloud",
             ),
           ),
-    [sendPromptNow],
+    [sendPromptNow, remote],
   );
   const loadOlderMessages = useCallback(async () => {
     store.loadOlder();

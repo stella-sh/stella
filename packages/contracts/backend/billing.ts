@@ -39,6 +39,8 @@ export type BillingUsage = {
   monthlyResetsAt: number;
   reservedUsd: number;
   availableUsd: number | null;
+  /** Paid plans near a limit: new conversations use the lighter model until then. */
+  lighterModelUntil?: number | null;
 };
 
 export type BillingStatus = {
@@ -73,6 +75,8 @@ export type BillingStatus = {
     maxAmountCents: number;
     presetAmountCents: number[];
   };
+  /** Checkouts opened recently that Stripe hasn't confirmed to this account yet. */
+  checkouts?: { confirming: number };
 };
 
 export type BillingCalls = {

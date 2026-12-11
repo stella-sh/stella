@@ -42,19 +42,13 @@ jobs:
           STELLA_SKIP_OFFICE_HYDRATE: "1"
         run: bun install --frozen-lockfile
 
-      - name: Typecheck renderer
-        run: bun run routes:generate && node node_modules/typescript-7/bin/tsc --build packages/desktop-ui
-
-      - name: Check generated route tree
-        run: git diff --exit-code -- packages/desktop-ui/src/routeTree.gen.ts
+      - name: Typecheck the desktop app (host, main, interface, web)
+        run: bun run typecheck
 
       - name: Check generated contracts
         run: bun run check:generated
 
-      - name: Typecheck Electron and preload
-        run: bun run electron:typecheck
-
-      - name: Lint renderer
+      - name: Lint the interface
         run: bun run lint
 
   prompts:

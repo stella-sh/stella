@@ -3,6 +3,7 @@
 // the conversation stream comes from `channel`, and a send starts with `startTurn`.
 
 import type { BackendClient } from "./backend/client.js";
+import { isRemoteConversationId } from "./p2p.js";
 import type { ConversationChannelOpener } from "./conversation-channel.js";
 import type { CloudTurnContext } from "./turn-plane/turn-start.js";
 
@@ -24,8 +25,26 @@ export type RemoteTurn = {
 export type RemoteConversations = {
   owns(conversationId: string | null | undefined): boolean;
   channel(conversationId: string): ConversationChannelOpener;
-  /** Waits while the computer is away; `signal` withdraws a send that hasn't reached it yet. */
-  startTurn(conversationId: string, turn: RemoteTurn, signal?: AbortSignal): Promise<{ accepted: true; replayed: boolean }>;
+  /**
+   * Waits while the computer is away; `signal` withdraws a send that hasn't reached it yet.
+   * `onOffer` runs right before the request leaves: from then on the computer may hold it.
+   */
+  startTurn(
+    conversationId: string,
+    turn: RemoteTurn,
+    signal?: AbortSignal,
+    onOffer?: () => void,
+  ): Promise<{ accepted: true; replayed: boolean }>;
+  /**
+   * Withdraws a send startTurn offered whose answer never came: `withdrawn`, the computer never took
+   * it and never will; `stopped`, it took it and stopped it; `finished`, it had already run. Waits
+   * while the computer is away. Absent where the link can't ask.
+   */
+  withdrawTurn?(
+    conversationId: string,
+    clientMsgId: string,
+    signal?: AbortSignal,
+  ): Promise<{ state: "withdrawn" | "stopped" | "finished" }>;
   /** A copy on this device of a file the other computer's chat links to, or null. */
   localCopy?(conversationId: string, path: string): Promise<string | null>;
   /** The computer holding this chat is away (asleep, offline or not yet reached): sends wait for it. */
@@ -37,15 +56,28 @@ export type RemoteConversations = {
 };
 
 let provided: RemoteConversations | null = null;
+const providedListeners = new Set<() => void>();
 
 export const provideRemoteConversations = (remote: RemoteConversations | null): void => {
   provided = remote;
+  for (const listener of providedListeners) listener();
+};
+
+/** Fires when this device's paired computers are provided (or replaced). */
+export const onRemoteConversationsProvided = (listener: () => void): (() => void) => {
+  providedListeners.add(listener);
+  return () => void providedListeners.delete(listener);
 };
 
 export const remoteConversations = (): RemoteConversations | null => provided;
 
+/**
+ * Whether a chat is another computer's, by its id alone (`local_p2p-…` names nothing else). Not
+ * whether that computer is still paired: a chat of one forgotten (or not loaded yet) is still
+ * not this device's own, and must never run here; sending to it fails instead.
+ */
 export const isRemoteConversation = (conversationId: string | null | undefined): boolean =>
-  Boolean(conversationId && provided?.owns(conversationId));
+  isRemoteConversationId(conversationId);
 
 /** Whether a chat on another computer can't be reached right now; false for any other chat. */
 export const isRemoteConversationAway = (conversationId: string | null | undefined): boolean =>

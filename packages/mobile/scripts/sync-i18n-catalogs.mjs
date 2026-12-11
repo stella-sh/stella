@@ -14,13 +14,13 @@ import { isEntryPoint } from "../../../scripts/lib/entry-point.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const mobileRoot = resolve(here, "..");
-const desktopI18n = resolve(mobileRoot, "../desktop-ui/src/shared/i18n");
+const desktopI18n = resolve(mobileRoot, "../desktop-rune/ui/shared/i18n");
 
 const outDir = join(mobileRoot, "src", "i18n");
 
 const banner = (source) =>
   `// GENERATED FILE — DO NOT EDIT.\n` +
-  `// Copied from packages/desktop-ui/src/shared/i18n/${source}\n` +
+  `// Copied from packages/desktop-rune/ui/shared/i18n/${source}\n` +
   `// by packages/mobile/scripts/sync-i18n-catalogs.mjs.\n`;
 
 const PLURAL_CATEGORIES = new Set(["zero", "one", "two", "few", "many", "other"]);

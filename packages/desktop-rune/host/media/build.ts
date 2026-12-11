@@ -5,9 +5,9 @@ import type { BunPlugin } from "bun";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const DESKTOP_UI_SRC = resolve(import.meta.dir, "../../../desktop-ui/src");
+const UI_SRC = resolve(import.meta.dir, "../../ui");
 const PAGE_UI_STATE = join(import.meta.dir, "page/ui-state.ts");
-const DICTATION_PCM_WORKLET = resolve(import.meta.dir, "../../../desktop-ui/public/dictation-pcm-worklet.js");
+const DICTATION_PCM_WORKLET = resolve(import.meta.dir, "../../public/dictation-pcm-worklet.js");
 const EXTENSIONS = [".ts", ".tsx", ".js"];
 
 const resolveFile = (base: string) => {
@@ -17,12 +17,12 @@ const resolveFile = (base: string) => {
   return undefined;
 };
 
-const desktopUi: BunPlugin = {
-  name: "media-page-desktop-ui",
+const uiAlias: BunPlugin = {
+  name: "media-page-ui-alias",
   setup(build) {
     build.onResolve({ filter: /^@\// }, (args) => {
       if (args.path === "@/platform/ui-state") return { path: PAGE_UI_STATE };
-      const path = resolveFile(join(DESKTOP_UI_SRC, args.path.slice(2)));
+      const path = resolveFile(join(UI_SRC, args.path.slice(2)));
       return path ? { path } : undefined;
     });
   },
@@ -34,7 +34,7 @@ const result = await Bun.build({
   format: "iife",
   minify: true,
   define: { DICTATION_PCM_WORKLET: JSON.stringify(readFileSync(DICTATION_PCM_WORKLET, "utf8")) },
-  plugins: [desktopUi],
+  plugins: [uiAlias],
 });
 if (!result.success) {
   process.stderr.write(result.logs.map(String).join("\n"));

@@ -8,7 +8,7 @@ import {
   hasToolCalls,
   type JournalRecord,
 } from "@stella/contracts/conversation-protocol";
-import type { JournalView } from "./journal-index";
+import type { JournalView } from "@stella/contracts/journal-index";
 import {
   agentTaskStatus,
   type AgentLedger,

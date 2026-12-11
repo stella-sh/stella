@@ -154,10 +154,10 @@ export const localJournalRequest = async (
     }
     case "journal.range":
       return journals.range(request.conversationId, request.fromSeq, request.toSeq, Math.min(500, Math.max(1, request.limit)));
-    case "journal.cancel":
-      if (journals.turnOf(request.conversationId, request.turnId)) {
-        await chats.request({ op: "abort", conversationId: request.conversationId });
-      }
+    case "journal.cancel": {
+      const turn = journals.turnOf(request.conversationId, request.turnId);
+      if (turn) await chats.request({ op: "abort", conversationId: request.conversationId, localTurnId: turn.localTurnId });
       return { ok: true };
+    }
   }
 };

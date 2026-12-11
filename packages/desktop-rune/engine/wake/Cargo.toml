@@ -1,0 +1,13 @@
+[package]
+name = "stella-wake"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+description = "The \"Hey Stella\" wake word: a stage-1 streaming Conformer and a stage-2 verifier, with no dependencies"
+
+[lib]
+name = "stella_wake"
+path = "src/lib.rs"
+
+[dependencies]

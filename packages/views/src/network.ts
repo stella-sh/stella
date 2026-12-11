@@ -104,3 +104,19 @@ export const mayBePublicHost = (hostname: string): boolean => {
   if (isIpLiteral(host)) return isPublicAddress(host);
   return !LOCAL_NAME.test(host) && host.includes(".");
 };
+
+/** Whether an IP address is this computer's loopback (127.0.0.0/8, ::1, or IPv4-mapped 127.x). */
+export const isLoopbackAddress = (address: string): boolean => {
+  const v4 = v4Octets(address);
+  if (v4) return v4[0] === 127;
+  const g = v6Groups(address);
+  if (!g) return false;
+  if (g.slice(0, 7).every((x) => x === 0) && g[7] === 1) return true;
+  return g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff && g[6]! >> 8 === 127;
+};
+
+/** Whether a URL's host names this computer's loopback: `localhost` or a loopback IP literal. */
+export const isLoopbackHost = (hostname: string): boolean => {
+  const host = hostname.replace(/^\[|\]$/gu, "").replace(/\.$/u, "").toLowerCase();
+  return host === "localhost" || host.endsWith(".localhost") || (isIpLiteral(host) && isLoopbackAddress(host));
+};

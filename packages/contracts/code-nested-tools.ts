@@ -84,17 +84,89 @@ export const codeShownCalls = (toolName: unknown, details: unknown): CodeShownCa
   });
 };
 
+const resultShownCalls = new WeakMap<JournalMessageRecord, readonly CodeShownCall[]>();
+
+const shownCallsOfResult = (record: JournalMessageRecord): readonly CodeShownCall[] => {
+  let calls = resultShownCalls.get(record);
+  if (!calls) {
+    calls = codeShownCalls(record.payload.toolName, record.payload.details);
+    resultShownCalls.set(record, calls);
+  }
+  return calls;
+};
+
+const sameCalls = (left: readonly CodeShownCall[], right: readonly CodeShownCall[]): boolean =>
+  left.length === right.length && left.every((call, index) => call === right[index]);
+
+const callingRecords = new WeakMap<
+  JournalMessageRecord,
+  { shown: readonly CodeShownCall[]; record: JournalMessageRecord }
+>();
+const shownResultRecords = new WeakMap<
+  JournalMessageRecord,
+  { shown: readonly CodeShownCall[]; records: readonly JournalMessageRecord[] }
+>();
+
+/** The `code` call's assistant message with its chat-shown calls added, the same object for the same calls. */
+const withShownToolCalls = (
+  record: JournalMessageRecord,
+  content: readonly unknown[],
+  shown: readonly CodeShownCall[],
+): JournalMessageRecord => {
+  const cached = callingRecords.get(record);
+  if (cached && sameCalls(cached.shown, shown)) return cached.record;
+  const rewritten: JournalMessageRecord = {
+    ...record,
+    payload: {
+      ...record.payload,
+      content: [
+        ...content,
+        ...shown.map((call) => ({ type: "toolCall", id: call.id, name: call.toolName, arguments: call.args })),
+      ],
+    },
+  };
+  callingRecords.set(record, { shown, record: rewritten });
+  return rewritten;
+};
+
+/** The tool results written out for a `code` result's chat-shown calls, the same objects for the same calls. */
+const shownToolResults = (
+  record: JournalMessageRecord,
+  codeCallId: string,
+  shown: readonly CodeShownCall[],
+): readonly JournalMessageRecord[] => {
+  const cached = shownResultRecords.get(record);
+  if (cached && sameCalls(cached.shown, shown)) return cached.records;
+  const records = shown.map(
+    (call): JournalMessageRecord => ({
+      ...record,
+      payload: {
+        role: "toolResult",
+        toolCallId: call.id,
+        toolName: call.toolName,
+        content: [{ type: "text", text: call.text }],
+        ...(call.details !== undefined ? { details: call.details } : {}),
+        isError: call.isError === true,
+        shownIn: codeCallId,
+      },
+    }),
+  );
+  shownResultRecords.set(record, { shown, records });
+  return records;
+};
+
 /**
  * Journal records with each chat-shown call made inside `code` written out as its own call: a tool call on the
  * assistant message that made the `code` call (after its other calls) and a tool result right after the `code`
  * result, marked with `shownIn` (the `code` call's id). Every projection then shows it as it shows a direct call.
+ * A record written out again for the same calls is the same object, so projections can keep what they made of it.
  */
 export const withCodeShownCalls = (records: readonly JournalRecord[]): JournalRecord[] => {
-  const byCodeCall = new Map<string, CodeShownCall[]>();
+  const byCodeCall = new Map<string, readonly CodeShownCall[]>();
   for (const record of records) {
     if (record.kind !== "message" || record.role !== "toolResult") continue;
     const id = record.payload.toolCallId;
-    const calls = codeShownCalls(record.payload.toolName, record.payload.details);
+    const calls = shownCallsOfResult(record);
     if (typeof id === "string" && calls.length > 0) byCodeCall.set(id, calls);
   }
   if (byCodeCall.size === 0) return [...records];
@@ -105,44 +177,18 @@ export const withCodeShownCalls = (records: readonly JournalRecord[]): JournalRe
       continue;
     }
     if (record.role === "assistant" && Array.isArray(record.payload.content)) {
-      const shown = record.payload.content.flatMap((block) => {
+      const content: unknown[] = record.payload.content;
+      const shown = content.flatMap((block) => {
         const call = asRecord(block);
         return call?.type === "toolCall" && typeof call.id === "string" ? (byCodeCall.get(call.id) ?? []) : [];
       });
-      out.push(
-        shown.length === 0
-          ? record
-          : {
-              ...record,
-              payload: {
-                ...record.payload,
-                content: [
-                  ...record.payload.content,
-                  ...shown.map((call) => ({ type: "toolCall", id: call.id, name: call.toolName, arguments: call.args })),
-                ],
-              },
-            },
-      );
+      out.push(shown.length === 0 ? record : withShownToolCalls(record, content, shown));
       continue;
     }
     out.push(record);
     const codeCallId = record.role === "toolResult" ? record.payload.toolCallId : undefined;
     const shown = typeof codeCallId === "string" ? byCodeCall.get(codeCallId) : undefined;
-    for (const call of shown ?? []) {
-      const result: JournalMessageRecord = {
-        ...record,
-        payload: {
-          role: "toolResult",
-          toolCallId: call.id,
-          toolName: call.toolName,
-          content: [{ type: "text", text: call.text }],
-          ...(call.details !== undefined ? { details: call.details } : {}),
-          isError: call.isError === true,
-          shownIn: codeCallId,
-        },
-      };
-      out.push(result);
-    }
+    if (shown && typeof codeCallId === "string") out.push(...shownToolResults(record, codeCallId, shown));
   }
   return out;
 };

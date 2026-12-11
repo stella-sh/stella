@@ -3,8 +3,7 @@ import { appleMapsUrl, mapsEmbedUrl, type MapRouteArtifact as MapArtifact } from
 import { useT, useTPlural } from "@/shared/i18n";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { Icon, Icons } from "../../kit";
-import { APP_TRACKING } from "../../kit/compat";
-import { derive, mixOklch, radius, useTokens } from "../../theme";
+import { APP_TRACKING, derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { rune } from "../engine";
 
 type Translate = ReturnType<typeof useT>;
@@ -72,15 +71,15 @@ const MapCard = ({ map }: { map: MapArtifact }) => {
         <box w="full" h={selfHosted ? 72 : 280} fill={look.frame}>
           {selfHosted ? (
             offline(
-              <text size={12.5} color={tokens.c.textWeak}>
+              <text size={fontSize.sm} color={tokens.c.textWeak}>
                 {map.markers.map((marker) => marker.name).join(" · ")}
               </text>,
             )
           ) : frameFailed ? (
             offline(
               <>
-                <Icon icon={Icons.stella.AlertCircle} size={15} color={tokens.c.textWeak} />
-                <text size={12.5} color={tokens.c.textWeak}>
+                <Icon icon={Icons.stella.AlertCircle} size={15} color={tokens.c.textMuted} />
+                <text size={fontSize.sm} color={tokens.c.textWeak}>
                   {t("app.chat.mapCard.previewFailed")}
                 </text>
               </>,
@@ -92,10 +91,10 @@ const MapCard = ({ map }: { map: MapArtifact }) => {
       </col>
       <row align="center" justify="between" gap={12} py={9} px={12 + 1} pb={9 + 1} borderSides={[1, 0, 0, 0]} border={tokens.c.border}>
         <row align="end" gap={8} minW={0} shrink>
-          <text size={13} weight={600} tracking={APP_TRACKING} color={tokens.c.textStrong} title={title} minW={0} nowrap truncate>
+          <text size={fontSize.base} weight={600} tracking={APP_TRACKING} color={tokens.c.textStrong} title={title} minW={0} nowrap truncate>
             {title}
           </text>
-          <text size={12} tracking={APP_TRACKING} color={tokens.c.textWeak} nowrap shrink={false}>
+          <text size={fontSize.sm} tracking={APP_TRACKING} color={tokens.c.textWeak} nowrap shrink={false}>
             {summary}
           </text>
         </row>
@@ -116,11 +115,11 @@ const MapCard = ({ map }: { map: MapArtifact }) => {
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
           onPress={() => void rune().shell.openExternal(handoffUrl)}
         >
-          <text size={12} weight={500} tracking={APP_TRACKING} color={tokens.c.textWeak} hoverColor={tokens.c.textStrong}>
+          <text size={fontSize.sm} weight={500} tracking={APP_TRACKING} color={tokens.c.textWeak} hoverColor={tokens.c.textStrong}>
             {t("app.chat.mapCard.appleMapsLabel")}
           </text>
           <box hoverColor={tokens.c.textStrong}>
-            <Icon icon={Icons.stella.ExternalLink} size={13} color={tokens.c.textWeak} />
+            <Icon icon={Icons.stella.ExternalLink} size={13} color={tokens.c.textMuted} />
           </box>
         </row>
       </row>

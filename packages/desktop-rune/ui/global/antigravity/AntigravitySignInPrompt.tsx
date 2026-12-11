@@ -1,7 +1,7 @@
-import { Button, Input, Press, T, tx } from "../../kit/compat";
+import { Button, TextField } from "../../kit";
 import { useEngineConnectPrompt } from "../cloud/EngineConnectPrompt.styles";
 import { useEffect, useState } from "react";
-import { openExternalUrl } from "@/platform/electron/open-external";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useT } from "@/shared/i18n";
 import type { Antigravity } from "@/features/antigravity/use-antigravity";
 
@@ -38,45 +38,26 @@ export function AntigravitySignInPrompt({
   return (
     <col {...s.engineConnectPrompt} role="group" label={t(`${K}.antigravitySignIn`)}>
       {signIn.state === "failed" ? (
-        <T w="full" {...s.engineConnectPromptError} role="alert">
+        <text w="full" {...s.engineConnectPromptError} role="alert">
           {signIn.message || t(`${K}.errorGeneric`)}
-        </T>
+        </text>
       ) : (
-        <T w="full" {...s.engineConnectPromptHint}>
-          {page ? (
-            <>
-              {t(`${K}.antigravityOpened`)}{" "}
-              <Press text={tx(s.engineConnectPromptHint)} {...s.engineConnectPromptLink} onPress={() => openExternalUrl(page.url)}>
-                {t(`${LOGIN}.reopen`)}
-              </Press>
-            </>
-          ) : (
-            t(`${K}.antigravityPreparing`)
-          )}
-        </T>
+        <text w="full" {...s.engineConnectPromptHint} spans={page ? [{ t: `${t(`${K}.antigravityOpened`)} ` }, { t: t(`${LOGIN}.reopen`), href: "l0", u: s.engineConnectPromptLink.color, c: s.engineConnectPromptLink.color }] : [{ t: t(`${K}.antigravityPreparing`) }]} onLink={() => { if (page) openExternalUrl(page.url); }} />
       )}
       {page ? (
-        <Input {...s.engineConnectPromptInput} type="text" value={code} onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter") submit();
-          }} placeholder={t(`${K}.antigravityCode`)} label={t(`${K}.antigravityCode`)} autoComplete="off" spellCheck={false} disabled={submitting} />
+        <TextField id="antigravity-sign-in-code" code value={code} onValueChange={setCode} onSubmit={submit} placeholder={t(`${K}.antigravityCode`)} label={t(`${K}.antigravityCode`)} hideLabel spellcheck={false} disabled={submitting} />
       ) : null}
       {rejected ? (
-        <T w="full" {...s.engineConnectPromptError} role="alert">
+        <text w="full" {...s.engineConnectPromptError} role="alert">
           {rejected}
-        </T>
+        </text>
       ) : null}
       <row {...s.engineConnectPromptActions}>
-        <Button variant="ghost" onClick={antigravity.cancel}>
-          {t("common.cancel")}
-        </Button>
+        <Button variant="ghost" onPress={antigravity.cancel}>{t("common.cancel")}</Button>
         {signIn.state === "failed" ? (
-          <Button variant="primary" onClick={onStart}>
-            {t(`${LOGIN}.startAgain`)}
-          </Button>
+          <Button variant="primary" onPress={onStart}>{t(`${LOGIN}.startAgain`)}</Button>
         ) : page ? (
-          <Button variant="primary" onClick={submit} disabled={submitting || !code.trim()}>
-            {submitting ? t(`${LOGIN}.submitting`) : t(`${LOGIN}.submit`)}
-          </Button>
+          <Button variant="primary" onPress={submit} disabled={submitting || !code.trim()}>{submitting ? t(`${LOGIN}.submitting`) : t(`${LOGIN}.submit`)}</Button>
         ) : null}
       </row>
     </col>

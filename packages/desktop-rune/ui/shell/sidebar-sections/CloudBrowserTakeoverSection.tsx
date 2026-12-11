@@ -4,13 +4,12 @@ import { cloudBrowserLiveViewViewport, type CloudBrowserDeviceCodeDetail, type C
 import { useDisplayPanelOpen } from "@/features/workspace-display/tab-store";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { openExternalUrl } from "@/platform/electron/open-external";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { useT } from "@/shared/i18n";
 import { useCloudBrowserActions, useCloudBrowserInteraction } from "@/features/cloud/use-cloud-browser-interactions";
 import { parseCloudBrowserLiveViewUrl } from "@/features/cloud/cloud-browser-live-view";
-import { Icon, Icons, Pill, showToast } from "../../kit";
-import { Button } from "../../kit/compat";
-import { font, fontSize, look, mixOklch, useTokens } from "../../theme";
+import { Button, Icon, Icons, showToast } from "../../kit";
+import { font, fontSize, look, mixOklch, useTokens, radius, fixed } from "../../theme";
 
 const closeTakeoverTab = (interactionId: string) => {
   const tab = sidebarSections.getSnapshot().tabs.find((candidate) => candidate.kind === "takeover" && candidate.location === interactionId);
@@ -60,7 +59,7 @@ function Status({ role, alert = false, children }: { role: "alert" | "status"; a
   const t = useTokens();
   return (
     <col role={role} grow={1} minW={0} align="center" justify="center" gap={10} py={28} px={22}>
-      {alert ? <Icon icon={Icons.stella.AlertCircle} size={22} color={t.c.textWeak} /> : null}
+      {alert ? <Icon icon={Icons.stella.AlertCircle} size={22} color={t.c.textMuted} /> : null}
       <text {...look(fontSize.base, 700)} color={t.c.textStrong} textAlign="center">
         {children}
       </text>
@@ -106,7 +105,7 @@ function CloudBrowserLiveView({ detail }: { detail: Extract<CloudBrowserInteract
       ) : !capability ? (
         <Status role="status">{t("cloudBrowser.takeover.preparing")}</Status>
       ) : (
-        <webview key={capability.url} id="cloud-browser-takeover-frame" url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill="#ffffff" />
+        <webview key={capability.url} id="cloud-browser-takeover-frame" url={capability.url} title={t("cloudBrowser.takeover.frameTitle", { origin: detail.displayOrigin })} w="full" h="full" fill={fixed.page.light} />
       )}
     </col>
   );
@@ -126,25 +125,25 @@ function DeviceCodeSurface({ detail }: { detail: CloudBrowserDeviceCodeDetail })
   };
   return (
     <col id="cloud-browser-takeover-device" grow={1} minW={0} align="center" justify="center" gap={10} py={28} px={22}>
-      <Icon icon={Icons.stella.Lock} size={26} color={tk.c.textWeak} />
+      <Icon icon={Icons.stella.Lock} size={26} color={tk.c.textMuted} />
       <text role="heading" {...look(fontSize.base, 700)} color={tk.c.textStrong} textAlign="center" balance>
         {t("cloudBrowser.deviceCode.title", { origin: detail.displayOrigin })}
       </text>
       <text {...look(fontSize.base, 400, { lh: 1.5 })} maxW={34 * 7.4} color={tk.c.textWeak} textAlign="center" balance>
         {t("cloudBrowser.deviceCode.body")}
       </text>
-      <box py={9} px={12} radius={9} fill={mixOklch(tk.c.foreground, 7, "transparent")}>
+      <box py={9} px={12} radius={radius.md} fill={mixOklch(tk.c.foreground, 7, "transparent")}>
         <text size={fontSize.lg} weight={600} tracking={fontSize.lg * 0.1} family={font.mono} color={tk.c.textStrong} selectable>
           {detail.userCode}
         </text>
       </box>
       <row align="center" gap={7}>
-        <Pill id="cloud-browser-device-copy" icon={copied ? Icons.stella.Check : Icons.stella.Copy} gap={5} onPress={() => void copyTextToClipboard(detail.userCode).then(setCopied)}>
+        <Button id="cloud-browser-device-copy" size="sm" icon={copied ? Icons.stella.Check : Icons.stella.Copy} onPress={() => void copyTextToClipboard(detail.userCode).then(setCopied)}>
           {copied ? t("cloudBrowser.deviceCode.copied") : t("cloudBrowser.deviceCode.copy")}
-        </Pill>
-        <Pill id="cloud-browser-device-open" tone="primary" icon={Icons.stella.ExternalLink} gap={5} onPress={openVerification}>
+        </Button>
+        <Button id="cloud-browser-device-open" size="sm" variant="primary" icon={Icons.stella.ExternalLink} onPress={openVerification}>
           {t("cloudBrowser.deviceCode.open")}
-        </Pill>
+        </Button>
       </row>
     </col>
   );
@@ -182,7 +181,7 @@ export function CloudBrowserTakeoverSection({ location, active }: { location: st
       {detail ? (
         <row id="cloud-browser-takeover-controls" shrink={false} align="center" justify="between" gap={12} minH={48} py={7} px={10} fill={tk.c.background} border={tk.c.borderWeak} borderSides={[0, 0, 1, 0]}>
           <row align="center" gap={6} grow={1} minW={0} shrink>
-            <Icon icon={Icons.stella.Lock} size={12} color={tk.c.textWeak} />
+            <Icon icon={Icons.stella.Lock} size={12} color={tk.c.textMuted} />
             <text {...look(fontSize.xs, 500)} color={tk.c.textStrong} shrink minW={0} nowrap truncate>
               {detail.displayOrigin}
             </text>
@@ -193,16 +192,16 @@ export function CloudBrowserTakeoverSection({ location, active }: { location: st
             )}
           </row>
           <row align="center" gap={7} shrink={false}>
-            <Button id="cloud-browser-takeover-cancel" type="button" variant="ghost" className="pill-btn" disabled={Boolean(busyDecision)} onClick={() => void decideInteraction("cancel")}>
+            <Button id="cloud-browser-takeover-cancel" size="sm" disabled={Boolean(busyDecision)} onPress={() => void decideInteraction("cancel")}>
               {busyDecision === "cancel" ? t("cloudBrowser.actions.canceling") : t("common.cancel")}
             </Button>
-            <Button id="cloud-browser-takeover-done" type="button" variant="primary" className="pill-btn pill-btn--primary" disabled={Boolean(busyDecision)} onClick={() => void decideInteraction("done")}>
+            <Button id="cloud-browser-takeover-done" size="sm" variant="primary" disabled={Boolean(busyDecision)} onPress={() => void decideInteraction("done")}>
               {busyDecision === "done" ? t("cloudBrowser.actions.finishing") : t("cloudBrowser.actions.done")}
             </Button>
           </row>
         </row>
       ) : null}
-      <col id="cloud-browser-takeover-viewport" grow={1} minW={0} minH={0} fill="#ffffff">
+      <col id="cloud-browser-takeover-viewport" grow={1} minW={0} minH={0} fill={fixed.page.light}>
         {!location || detail === null ? (
           <Status role="alert" alert>
             {t("cloudBrowser.errors.expired")}

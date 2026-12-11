@@ -13,9 +13,11 @@ import {
   takeOrphanedAgentProcesses,
 } from "../kernel/shared/agent-process-registry.js";
 import { closeRuntimeTelemetry } from "../observability/runtime-telemetry.js";
+import { applyStellaNodeCompileCache } from "@stella/node-shared/shared/compile-cache.js";
+import { startCompileCacheUpkeep } from "../kernel/upkeep/compile-cache.js";
 import type { JsonRpcPeer } from "@stella/contracts/protocol/rpc-peer";
 import { STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION } from "@stella/contracts/protocol/runtime-client";
-import { sleepMs } from "./effect-runtime.js";
+import { forkDelayed, sleepMs } from "./effect-runtime.js";
 import {
   WorkerLifecycleServer,
 } from "./lifecycle-server.js";
@@ -32,8 +34,10 @@ import {
 import { ensureRuntimeAuthKey } from "./runtime-auth.js";
 import {
   parseWorkerListenUrl,
+  RuntimeSocketInUseError,
   startWorkerTransport,
 } from "./transport.js";
+import { WORKER_EXIT } from "./exit-codes.js";
 
 type ParsedArgs = {
   listenUrl: string;
@@ -73,11 +77,13 @@ const parseEntryArgs = (argv: string[]): ParsedArgs => {
 const SHUTDOWN_DEADLINE_MS = 5_000;
 
 const main = async () => {
+  // Every shell, agent and CLI the worker starts inherits this: their Bun and Node keep bytecode on disk, not in /tmp.
+  applyStellaNodeCompileCache(process.env);
   const cliArgs = parseEntryArgs(process.argv.slice(2));
   const transportResult = parseWorkerListenUrl(cliArgs.listenUrl);
   if (!transportResult.ok) {
     console.error(`[runtime-worker] ${transportResult.error}`);
-    process.exit(2);
+    process.exit(WORKER_EXIT.usage);
   }
   const transport = transportResult.transport;
 
@@ -112,15 +118,22 @@ const main = async () => {
   let serverIdentity: RuntimeServerIdentity | undefined;
   let authKey: Buffer | undefined;
   let detachedMode = false;
+  let clientServerModulePromise: Promise<typeof import("../host/client-server.js")> | null = null;
+  let hostModulePromise: Promise<typeof import("../host/index.js")> | null = null;
+  let detachedLogger: ReturnType<typeof initFileLogger> | null = null;
   if (transport.kind !== "stdio") {
     if (!cliArgs.stellaAppDir) {
       console.error(
         "[runtime-worker] detached --listen requires --stella-root <path>",
       );
-      process.exit(2);
+      process.exit(WORKER_EXIT.usage);
     }
     detachedMode = true;
+    // Start loading client-server and host modules in parallel with lifecycle lock/fs I/O.
+    clientServerModulePromise = import("../host/client-server.js");
+    hostModulePromise = import("../host/index.js");
     const logger = initFileLogger(cliArgs.stellaAppDir, "worker");
+    detachedLogger = logger;
     installWorkerCrashHandling(logger, {
       context: () => ({ agentProcesses: describeAgentProcesses() }),
       beforeFatalExit: () => {
@@ -134,6 +147,7 @@ const main = async () => {
     const runtimeBuildStamp = computeLoadedRuntimeBuildStamp(process.argv[1] ?? "");
     lifecycle = new WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
+      deferIdleTimer: true,
       ...(runtimeBuildStamp !== RUNTIME_BUILD_STAMP_UNAVAILABLE
         ? { runtimeBuildStamp }
         : {}),
@@ -164,7 +178,7 @@ const main = async () => {
       console.error(
         `[runtime-worker] Failed to acquire lifecycle lock: ${(error as Error).message}`,
       );
-      process.exit(3);
+      process.exit(WORKER_EXIT.contended);
     }
     const agentRegistryFile = path.join(
       lifecycle.paths.rootDir,
@@ -208,14 +222,14 @@ const main = async () => {
   let protocolVersion: string | undefined;
   if (lifecycle) {
     const runtimeLifecycle = lifecycle;
-    const [{ StellaRuntimeHost }, { RuntimeClientServer }] = await Promise.all([
-      import("../host/index.js"),
-      import("../host/client-server.js"),
-    ]);
+    const { RuntimeClientServer } = await (clientServerModulePromise ??
+      import("../host/client-server.js"));
+    const hostModPromise = hostModulePromise ?? import("../host/index.js");
     const clientServer = new RuntimeClientServer({
       ...(serverIdentity ? { identity: serverIdentity } : {}),
-      createHost: (params, hostHandlers) =>
-        new StellaRuntimeHost({
+      createHost: async (params, hostHandlers) => {
+        const { StellaRuntimeHost } = await hostModPromise;
+        return new StellaRuntimeHost({
           initializeParams: params.initializeParams,
           hostHandlers,
           workerMode: "inproc",
@@ -234,7 +248,8 @@ const main = async () => {
               });
             },
           },
-        }),
+        });
+      },
       onShutdownRequested: () => {
         void runtimeLifecycle.shutdown("restart");
       },
@@ -259,12 +274,34 @@ const main = async () => {
     onError: (error) => {
       console.error("[runtime-worker] transport error:", error);
     },
+  }).catch((error: unknown) => {
+    // Another process serves this root's socket: that one is the runtime,
+    // and the host must not take this exit for a broken build.
+    if (!(error instanceof RuntimeSocketInUseError)) throw error;
+    console.error(`[runtime-worker] ${error.message}`);
+    getFileLogger()?.process("worker.socket-in-use", { socketPath: error.socketPath });
+    process.exit(WORKER_EXIT.contended);
   });
   finalizers.push(async () => {
     await server.close().catch(() => undefined);
   });
 
-  runtimeServer.prefetchRunner();
+  if (lifecycle) {
+    const runtimeLifecycle = lifecycle;
+    const log = detachedLogger;
+    // Defer idle-shutdown timer and compile-cache upkeep to the next turn so
+    // the waiting client socket connects and authenticates before Effect loads.
+    const deferredArm = forkDelayed(0, () => {
+      if (shuttingDown) return;
+      runtimeLifecycle.armIdleShutdown();
+      if (log) {
+        finalizers.push(startCompileCacheUpkeep((event, data) => log.process(event, data)));
+      }
+    });
+    finalizers.push(() => deferredArm.cancel());
+  } else {
+    runtimeServer.prefetchRunner();
+  }
 
   if (detachedMode) {
     console.error(
@@ -291,7 +328,7 @@ const main = async () => {
 void main().catch((error) => {
   console.error("[runtime-worker] fatal:", error);
   getFileLogger()?.crash("worker.fatal", error);
-  process.exit(1);
+  process.exit(WORKER_EXIT.fatal);
 });
 
 export {

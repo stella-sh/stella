@@ -58,6 +58,7 @@ export type SqliteStatement = {
   run(...params: unknown[]): unknown;
   all(...params: unknown[]): unknown[];
   get(...params: unknown[]): unknown;
+  iterate?(...params: unknown[]): IterableIterator<unknown>;
 };
 
 export type SqliteDatabase = {
@@ -108,6 +109,14 @@ const requireBoundParams = (
       check(params);
       return statement.all(...params);
     },
+    ...(typeof statement.iterate === "function"
+      ? {
+          iterate: (...params: unknown[]) => {
+            check(params);
+            return statement.iterate!(...params);
+          },
+        }
+      : {}),
   };
 };
 
@@ -129,7 +138,14 @@ export class SqliteConnection implements SqliteDatabase {
     },
   };
 
+  private readonly closeHooks: Array<() => void> = [];
+
   constructor(private readonly driver: SqliteDriverDatabase) {}
+
+  /** Runs `hook` just before the connection closes. */
+  beforeClose(hook: () => void): void {
+    this.closeHooks.push(hook);
+  }
 
   exec(sql: string): void {
     this.driver.exec(sql);
@@ -140,6 +156,11 @@ export class SqliteConnection implements SqliteDatabase {
   }
 
   close(): void {
+    for (const hook of this.closeHooks.splice(0)) {
+      try {
+        hook();
+      } catch {}
+    }
     for (const statement of this.compiled.values()) statement.finalize?.();
     this.compiled.clear();
     this.bound.clear();

@@ -38,6 +38,23 @@ export const INTEGRATION_ACCOUNTS_MIGRATION = {
   ],
 };
 
+/** The mailbox the user wants default actions to use lives apart from its connections, which come and go as Composio reconnects. */
+export const INTEGRATION_ACCOUNT_PREFERENCE_MIGRATION = {
+  id: "integrations.5-account-preference",
+  statements: [
+    `CREATE TABLE integration_account_preferences (
+       integration_id TEXT PRIMARY KEY,
+       account_id TEXT NOT NULL,
+       email TEXT,
+       updated_at INTEGER NOT NULL
+     )`,
+    `INSERT OR IGNORE INTO integration_account_preferences (integration_id, account_id, email, updated_at)
+       SELECT integration_id, account_id, LOWER(email), created_at FROM integration_accounts
+        WHERE is_primary = 1 ORDER BY created_at, account_id`,
+    "ALTER TABLE integration_accounts ADD COLUMN active INTEGER NOT NULL DEFAULT 1",
+  ],
+};
+
 export type IntegrationRef = { id: string; toolkit: string };
 
 type AccountRow = {
@@ -46,6 +63,7 @@ type AccountRow = {
   session_id: string;
   email: string | null;
   is_primary: number;
+  active: number;
   created_at: number;
 };
 
@@ -141,19 +159,109 @@ export const ensureLinkSession = async (
 
 const accountRowsOf = (db: OwnerDbReader, integrationId: string): AccountRow[] =>
   db.all<AccountRow>(
-    `SELECT account_id, toolkit, session_id, email, is_primary, created_at
+    `SELECT account_id, toolkit, session_id, email, is_primary, active, created_at
        FROM integration_accounts WHERE integration_id = ? ORDER BY created_at, account_id`,
     integrationId,
   );
 
-const ensurePrimary = (ctx: OwnerContext, integrationId: string): void => {
+const isUsable = (row: AccountRow): boolean => row.account_id === LEGACY_ACCOUNT_ID || row.active === 1;
+
+const identityOf = (row: AccountRow): string | null => row.email?.toLowerCase() ?? null;
+
+type Preference = { account_id: string; email: string | null };
+
+const preferenceOf = (db: OwnerDbReader, integrationId: string): Preference | null =>
+  db.one<Preference>(
+    "SELECT account_id, email FROM integration_account_preferences WHERE integration_id = ?",
+    integrationId,
+  );
+
+const writePreference = (ctx: OwnerContext, integrationId: string, accountId: string, email: string | null): void => {
+  ctx.db.run(
+    `INSERT INTO integration_account_preferences (integration_id, account_id, email, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT(integration_id) DO UPDATE SET
+       account_id = excluded.account_id, email = excluded.email, updated_at = excluded.updated_at`,
+    integrationId,
+    accountId,
+    email?.toLowerCase() ?? null,
+    Date.now(),
+  );
+};
+
+const forgetPreference = (ctx: OwnerContext, integrationId: string): void => {
+  ctx.db.run("DELETE FROM integration_account_preferences WHERE integration_id = ?", integrationId);
+};
+
+type DefaultAccount =
+  | { kind: "none" }
+  | { kind: "account"; row: AccountRow; index: number }
+  | { kind: "unavailable"; label: string; email: string | null; row?: AccountRow };
+
+/** Replacements for the preferred mailbox: other usable connections signed in as that same identity. */
+const replacementsOf = (rows: AccountRow[], preference: Preference): AccountRow[] =>
+  preference.email
+    ? rows.filter(
+        (row) => row.account_id !== preference.account_id && isUsable(row) && identityOf(row) === preference.email,
+      )
+    : [];
+
+/**
+ * Default actions go to the mailbox the user prefers. When that mailbox isn't usable right now, nothing
+ * stands in for it: another account would silently act as the wrong person.
+ */
+const defaultAccountOf = (db: OwnerDbReader, integrationId: string): DefaultAccount => {
+  const rows = accountRowsOf(db, integrationId);
+  if (rows.length === 0) return { kind: "none" };
+  const preference = preferenceOf(db, integrationId);
+  if (!preference) {
+    const index = rows.findIndex(isUsable);
+    return index >= 0 ? { kind: "account", row: rows[index]!, index } : { kind: "none" };
+  }
+  const index = rows.findIndex((row) => row.account_id === preference.account_id);
+  const preferred = index >= 0 ? rows[index] : undefined;
+  if (preferred && isUsable(preferred)) return { kind: "account", row: preferred, index };
+  const replacement = replacementsOf(rows, preference).at(-1);
+  if (replacement) return { kind: "account", row: replacement, index: rows.indexOf(replacement) };
+  const email = preference.email ?? (preferred ? identityOf(preferred) : null);
+  return {
+    kind: "unavailable",
+    label: email ?? (preferred ? labelOf(preferred, index) : ""),
+    email,
+    ...(preferred ? { row: preferred } : {}),
+  };
+};
+
+/**
+ * Keeps the preference on the user's mailbox as its connection changes: it learns the mailbox's address once known,
+ * moves to the one usable reconnection of that mailbox, and starts on the first usable account when none was chosen.
+ * A fallback never becomes the preference.
+ */
+const settlePreference = (ctx: OwnerContext, integrationId: string): void => {
   const rows = accountRowsOf(ctx.db, integrationId);
-  const primaries = rows.filter((row) => row.is_primary === 1);
-  if (primaries.length === 1 || rows.length === 0) return;
-  const keep = primaries[0] ?? rows[0]!;
+  const preference = preferenceOf(ctx.db, integrationId);
+  if (!preference) {
+    const first = rows.find(isUsable);
+    if (first) writePreference(ctx, integrationId, first.account_id, identityOf(first));
+  } else {
+    const preferred = rows.find((row) => row.account_id === preference.account_id);
+    const email = preference.email ?? (preferred ? identityOf(preferred) : null);
+    if (email !== preference.email) writePreference(ctx, integrationId, preference.account_id, email);
+    if (!preferred || !isUsable(preferred)) {
+      const replacements = replacementsOf(rows, { account_id: preference.account_id, email });
+      if (replacements.length === 1) writePreference(ctx, integrationId, replacements[0]!.account_id, email);
+    }
+  }
+  mirrorPrimaryFlag(ctx, integrationId);
+};
+
+/** `is_primary` mirrors the preference so an older Worker rolled back onto this store keeps the same default. */
+const mirrorPrimaryFlag = (ctx: OwnerContext, integrationId: string): void => {
+  const current = defaultAccountOf(ctx.db, integrationId);
+  const primaryId =
+    current.kind === "account" ? current.row.account_id : current.kind === "unavailable" ? current.row?.account_id : undefined;
   ctx.db.run(
     "UPDATE integration_accounts SET is_primary = CASE WHEN account_id = ? THEN 1 ELSE 0 END WHERE integration_id = ?",
-    keep.account_id,
+    primaryId ?? null,
     integrationId,
   );
 };
@@ -196,10 +304,13 @@ const pinnedSession = async (
     connectedAccountId: accountId,
   });
 
-const lastSync = new Map<string, { at: number; active: ReadonlySet<string> }>();
+const lastSync = new Map<string, number>();
 const inflightSync = new Map<string, Promise<ReadonlySet<string>>>();
 
 const syncKey = (ctx: OwnerContext, integrationId: string) => `${ctx.ownerId}\0${integrationId}`;
+
+const usableAccountIds = (db: OwnerDbReader, integrationId: string): ReadonlySet<string> =>
+  new Set(accountRowsOf(db, integrationId).filter(isUsable).map((row) => row.account_id));
 
 const reconcile = async (
   ctx: OwnerContext,
@@ -230,6 +341,12 @@ const reconcile = async (
         integration.id,
         LEGACY_ACCOUNT_ID,
       );
+      ctx.db.run(
+        "UPDATE integration_account_preferences SET account_id = ? WHERE integration_id = ? AND account_id = ?",
+        candidate.id,
+        integration.id,
+        LEGACY_ACCOUNT_ID,
+      );
       known.delete(LEGACY_ACCOUNT_ID);
       known.add(candidate.id);
       if (legacySession && !sessionInUse(ctx.db, legacySession)) {
@@ -243,8 +360,8 @@ const reconcile = async (
     const sessionId = await pinnedSession(ctx, config, integration, account.id);
     ctx.db.run(
       `INSERT OR IGNORE INTO integration_accounts
-         (integration_id, account_id, toolkit, session_id, email, is_primary, created_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?)`,
+         (integration_id, account_id, toolkit, session_id, email, is_primary, active, created_at)
+       VALUES (?, ?, ?, ?, ?, 0, 1, ?)`,
       integration.id,
       account.id,
       integration.toolkit,
@@ -264,7 +381,21 @@ const reconcile = async (
   }
 
   for (const row of accountRowsOf(ctx.db, integration.id)) {
-    if (row.account_id === LEGACY_ACCOUNT_ID || remoteById.has(row.account_id)) continue;
+    if (row.account_id === LEGACY_ACCOUNT_ID) continue;
+    const listed = remoteById.get(row.account_id);
+    if (listed) {
+      const usable = listed.status === "ACTIVE" ? 1 : 0;
+      if (row.active !== usable || (!row.email && listed.identity)) {
+        ctx.db.run(
+          "UPDATE integration_accounts SET active = ?, email = COALESCE(email, ?) WHERE integration_id = ? AND account_id = ?",
+          usable,
+          listed.identity ?? null,
+          integration.id,
+          row.account_id,
+        );
+      }
+      continue;
+    }
     ctx.db.run(
       "DELETE FROM integration_accounts WHERE integration_id = ? AND account_id = ?",
       integration.id,
@@ -275,9 +406,8 @@ const reconcile = async (
     }
   }
 
-  const activeIds = new Set(active.map((account) => account.id));
   for (const row of accountRowsOf(ctx.db, integration.id)) {
-    if (row.email || !activeIds.has(row.account_id)) continue;
+    if (row.email || row.active !== 1 || row.account_id === LEGACY_ACCOUNT_ID) continue;
     const email = await probeIdentity(config, row.session_id, integration.toolkit);
     if (email) {
       ctx.db.run(
@@ -288,11 +418,8 @@ const reconcile = async (
       );
     }
   }
-  ensurePrimary(ctx, integration.id);
-  if (accountRowsOf(ctx.db, integration.id).some((row) => row.account_id === LEGACY_ACCOUNT_ID)) {
-    activeIds.add(LEGACY_ACCOUNT_ID);
-  }
-  return activeIds;
+  settlePreference(ctx, integration.id);
+  return usableAccountIds(ctx.db, integration.id);
 };
 
 export const syncIntegrationAccounts = async (
@@ -302,13 +429,15 @@ export const syncIntegrationAccounts = async (
   options: { force?: boolean } = {},
 ): Promise<ReadonlySet<string>> => {
   const key = syncKey(ctx, integration.id);
-  const cached = lastSync.get(key);
-  if (!options.force && cached && Date.now() - cached.at < SYNC_TTL_MS) return cached.active;
+  const syncedAt = lastSync.get(key);
+  if (!options.force && syncedAt !== undefined && Date.now() - syncedAt < SYNC_TTL_MS) {
+    return usableAccountIds(ctx.db, integration.id);
+  }
   let run = inflightSync.get(key);
   if (!run) {
     run = reconcile(ctx, config, integration)
       .then((active) => {
-        lastSync.set(key, { at: Date.now(), active });
+        lastSync.set(key, Date.now());
         return active;
       })
       .finally(() => inflightSync.delete(key));
@@ -328,14 +457,51 @@ export const integrationAccounts = (
   db: OwnerDbReader,
   integrationId: string,
   active: ReadonlySet<string>,
-): IntegrationAccount[] =>
-  accountRowsOf(db, integrationId).map((row, index) => ({
+): IntegrationAccount[] => {
+  const current = defaultAccountOf(db, integrationId);
+  const primaryId =
+    current.kind === "account" ? current.row.account_id : current.kind === "unavailable" ? current.row?.account_id : undefined;
+  return accountRowsOf(db, integrationId).map((row, index) => ({
     id: row.account_id || "primary",
     ...(row.email ? { email: row.email } : {}),
     label: labelOf(row, index),
-    primary: row.is_primary === 1,
+    primary: row.account_id === primaryId,
     connected: active.has(row.account_id),
   }));
+};
+
+export type IntegrationDefault =
+  | { kind: "none" }
+  | { kind: "account"; id: string; label: string; email?: string }
+  | { kind: "unavailable"; label: string; email?: string };
+
+/** The account unqualified actions use, after a sync; `unavailable` means the preferred mailbox can't be used now. */
+export const defaultIntegrationAccount = (db: OwnerDbReader, integrationId: string): IntegrationDefault => {
+  const current = defaultAccountOf(db, integrationId);
+  if (current.kind === "account") {
+    return {
+      kind: "account",
+      id: current.row.account_id || "primary",
+      label: labelOf(current.row, current.index),
+      ...(current.row.email ? { email: current.row.email.toLowerCase() } : {}),
+    };
+  }
+  if (current.kind === "unavailable") {
+    return { kind: "unavailable", label: current.label, ...(current.email ? { email: current.email } : {}) };
+  }
+  return current;
+};
+
+export const unavailablePrimaryError = (label: string, connected: string[]): RpcError => {
+  const subject = label ? `The primary account, ${label},` : "The primary account";
+  return connected.length > 0
+    ? new RpcError(
+        "CONFLICT",
+        `${subject} needs reconnecting. Reconnect it, or name one of the connected accounts: ${connected.join(", ")}.`,
+        { reason: "account_unavailable" },
+      )
+    : new RpcError("CONFLICT", `${subject} needs reconnecting. Reconnect it in Stella.`, { reason: "not_connected" });
+};
 
 const matches = (row: AccountRow, index: number, wanted: string): boolean =>
   row.account_id === wanted ||
@@ -343,10 +509,21 @@ const matches = (row: AccountRow, index: number, wanted: string): boolean =>
   row.email?.toLowerCase() === wanted ||
   labelOf(row, index).toLowerCase() === wanted;
 
-const describeAccounts = (db: OwnerDbReader, integrationId: string): string =>
-  accountRowsOf(db, integrationId)
-    .map((row, index) => `${labelOf(row, index)}${row.is_primary === 1 ? " (primary)" : ""}`)
+const describeAccounts = (db: OwnerDbReader, integrationId: string): string => {
+  const current = defaultAccountOf(db, integrationId);
+  return accountRowsOf(db, integrationId)
+    .map((row, index) => {
+      const notes = [
+        ...(current.kind !== "none" && current.row?.account_id === row.account_id ? ["primary"] : []),
+        ...(isUsable(row) ? [] : ["needs reconnecting"]),
+      ];
+      return `${labelOf(row, index)}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
+    })
     .join(", ");
+};
+
+const connectedLabels = (db: OwnerDbReader, integrationId: string): string[] =>
+  accountRowsOf(db, integrationId).flatMap((row, index) => (isUsable(row) ? [labelOf(row, index)] : []));
 
 const toResolved = (row: AccountRow, index: number): ResolvedIntegrationAccount => ({
   accountId: row.account_id,
@@ -356,23 +533,40 @@ const toResolved = (row: AccountRow, index: number): ResolvedIntegrationAccount 
   primary: row.is_primary === 1,
 });
 
-export const resolveIntegrationAccount = async (
+type Lookup =
+  | { kind: "found"; row: AccountRow; index: number }
+  | { kind: "unusable"; label: string }
+  | { kind: "unavailable"; label: string }
+  | { kind: "missing" }
+  | { kind: "none" };
+
+/** Names resolve to a usable connection first, so a stale connection to the same mailbox never shadows a live one. */
+const lookup = (db: OwnerDbReader, integrationId: string, requested: string | undefined, usableOnly: boolean): Lookup => {
+  const rows = accountRowsOf(db, integrationId);
+  if (rows.length === 0) return { kind: "none" };
+  const wanted = requested?.trim().toLowerCase();
+  if (!wanted) {
+    const current = defaultAccountOf(db, integrationId);
+    if (current.kind === "account") return { kind: "found", row: current.row, index: current.index };
+    if (current.kind === "unavailable") return { kind: "unavailable", label: current.label };
+    return { kind: "missing" };
+  }
+  const candidates = rows
+    .map((row, index) => ({ row, index }))
+    .filter(({ row, index }) => matches(row, index, wanted));
+  const pick = candidates.find(({ row }) => isUsable(row)) ?? (usableOnly ? undefined : candidates[0]);
+  if (pick) return { kind: "found", ...pick };
+  if (candidates[0]) return { kind: "unusable", label: labelOf(candidates[0].row, candidates[0].index) };
+  return { kind: "missing" };
+};
+
+const lookupAfterSync = async (
   ctx: OwnerContext,
   config: ComposioConfig,
   integration: IntegrationRef,
-  requested?: string,
-): Promise<ResolvedIntegrationAccount> => {
-  const pick = (): ResolvedIntegrationAccount | null => {
-    const rows = accountRowsOf(ctx.db, integration.id);
-    if (rows.length === 0) return null;
-    const wanted = requested?.trim().toLowerCase();
-    if (!wanted) {
-      const index = Math.max(0, rows.findIndex((row) => row.is_primary === 1));
-      return toResolved(rows[index]!, index);
-    }
-    const index = rows.findIndex((row, position) => matches(row, position, wanted));
-    return index >= 0 ? toResolved(rows[index]!, index) : null;
-  };
+  requested: string | undefined,
+  usableOnly: boolean,
+): Promise<{ row: AccountRow; index: number }> => {
   await syncIntegrationAccounts(ctx, config, integration).catch((error: unknown) => {
     console.error(JSON.stringify({
       event: "integration_accounts_sync_failed",
@@ -380,19 +574,41 @@ export const resolveIntegrationAccount = async (
       message: error instanceof Error ? error.message : String(error),
     }));
   });
-  let resolved = pick();
-  if (!resolved && requested) {
+  let found = lookup(ctx.db, integration.id, requested, usableOnly);
+  if (found.kind !== "found" && found.kind !== "none") {
     await syncIntegrationAccounts(ctx, config, integration, { force: true }).catch(() => undefined);
-    resolved = pick();
+    found = lookup(ctx.db, integration.id, requested, usableOnly);
   }
-  if (resolved) return resolved;
-  if (accountRowsOf(ctx.db, integration.id).length === 0) {
-    throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
+  switch (found.kind) {
+    case "found":
+      return found;
+    case "none":
+      throw new RpcError("CONFLICT", "Connect this integration before using it.", { reason: "not_connected" });
+    case "unavailable":
+      throw unavailablePrimaryError(found.label, connectedLabels(ctx.db, integration.id));
+    case "unusable":
+      throw new RpcError(
+        "CONFLICT",
+        `${found.label} needs reconnecting. Reconnect it in Stella, or name one of: ${describeAccounts(ctx.db, integration.id)}.`,
+        { reason: "account_unavailable" },
+      );
+    case "missing":
+      throw new RpcError(
+        "BAD_REQUEST",
+        `No connected account matches "${requested}". Connected: ${describeAccounts(ctx.db, integration.id)}.`,
+      );
   }
-  throw new RpcError(
-    "BAD_REQUEST",
-    `No connected account matches "${requested}". Connected: ${describeAccounts(ctx.db, integration.id)}.`,
-  );
+};
+
+/** Resolves the connection an action runs through: always one that is signed in right now. */
+export const resolveIntegrationAccount = async (
+  ctx: OwnerContext,
+  config: ComposioConfig,
+  integration: IntegrationRef,
+  requested?: string,
+): Promise<ResolvedIntegrationAccount> => {
+  const { row, index } = await lookupAfterSync(ctx, config, integration, requested, true);
+  return toResolved(row, index);
 };
 
 export const setPrimaryIntegrationAccount = async (
@@ -401,12 +617,9 @@ export const setPrimaryIntegrationAccount = async (
   integration: IntegrationRef,
   account: string,
 ): Promise<IntegrationAccount[]> => {
-  const target = await resolveIntegrationAccount(ctx, config, integration, account);
-  ctx.db.run(
-    "UPDATE integration_accounts SET is_primary = CASE WHEN account_id = ? THEN 1 ELSE 0 END WHERE integration_id = ?",
-    target.accountId,
-    integration.id,
-  );
+  const { row } = await lookupAfterSync(ctx, config, integration, account, false);
+  writePreference(ctx, integration.id, row.account_id, identityOf(row));
+  mirrorPrimaryFlag(ctx, integration.id);
   return integrationAccounts(ctx.db, integration.id, await syncIntegrationAccounts(ctx, config, integration));
 };
 
@@ -416,10 +629,10 @@ export const removeIntegrationAccount = async (
   integration: IntegrationRef,
   account: string,
 ): Promise<IntegrationAccount[]> => {
-  const target = await resolveIntegrationAccount(ctx, config, integration, account);
-  const remaining = accountRowsOf(ctx.db, integration.id).filter((row) => row.account_id !== target.accountId);
+  const { row: target } = await lookupAfterSync(ctx, config, integration, account, false);
+  const remaining = accountRowsOf(ctx.db, integration.id).filter((row) => row.account_id !== target.account_id);
   const link = linkSessionOf(ctx.db, integration.id);
-  if (target.accountId === LEGACY_ACCOUNT_ID || remaining.length === 0) {
+  if (target.account_id === LEGACY_ACCOUNT_ID || remaining.length === 0) {
     await purgeComposioConnection(config, {
       sessionId: link?.session_id ?? null,
       toolkit: integration.toolkit,
@@ -432,19 +645,28 @@ export const removeIntegrationAccount = async (
     }
     ctx.db.run("DELETE FROM integration_accounts WHERE integration_id = ?", integration.id);
     ctx.db.run("DELETE FROM integration_connections WHERE integration_id = ?", integration.id);
+    forgetPreference(ctx, integration.id);
     forgetIntegrationAccountSync(ctx, integration.id);
     return [];
   }
-  await deleteComposioAccount(config, target.accountId);
-  if (target.sessionId !== link?.session_id) {
-    await deleteComposioSession(config, target.sessionId).catch(() => undefined);
+  await deleteComposioAccount(config, target.account_id);
+  if (target.session_id !== link?.session_id) {
+    await deleteComposioSession(config, target.session_id).catch(() => undefined);
   }
   ctx.db.run(
     "DELETE FROM integration_accounts WHERE integration_id = ? AND account_id = ?",
     integration.id,
-    target.accountId,
+    target.account_id,
   );
-  ensurePrimary(ctx, integration.id);
+  const preference = preferenceOf(ctx.db, integration.id);
+  const removedEmail = identityOf(target);
+  const removedPreferred =
+    preference?.account_id === target.account_id ||
+    (removedEmail !== null &&
+      preference?.email === removedEmail &&
+      !remaining.some((row) => identityOf(row) === removedEmail));
+  if (removedPreferred) forgetPreference(ctx, integration.id);
+  settlePreference(ctx, integration.id);
   forgetIntegrationAccountSync(ctx, integration.id);
   return integrationAccounts(
     ctx.db,
@@ -465,6 +687,6 @@ export const purgeIntegrationAccountSessions = async (
     }
   }
   ctx.db.run("DELETE FROM integration_accounts WHERE integration_id = ?", integrationId);
+  forgetPreference(ctx, integrationId);
   forgetIntegrationAccountSync(ctx, integrationId);
 };
-

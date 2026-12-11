@@ -1,3 +1,4 @@
+import { LookRuntime } from "../looks/LookRuntime";
 import { memo, useEffect, type ReactNode } from "react";
 import { BackendAuthProvider } from "@/global/auth/BackendAuthProvider";
 import { I18nProvider } from "@/shared/i18n/RemoteI18nProvider";
@@ -15,6 +16,8 @@ import { CloudHomeSyncBridge } from "@/features/cloud/CloudHomeSyncBridge";
 import { CloudMemoryPreferenceBridge } from "@/features/cloud/CloudMemoryPreferenceBridge";
 import { CloudModelSelectionBridge } from "@/features/cloud/CloudModelSelectionBridge";
 import { TelemetryPreferenceBridge } from "@/features/cloud/TelemetryPreferenceBridge";
+import { PlanStartedBridge } from "@/features/anonymous-counts/PlanStartedBridge";
+import { EmotesPreferenceBridge } from "@/features/emotes/EmotesPreferenceBridge";
 import { SelfHostLayer } from "@/global/self-host/SelfHostLayer";
 import { NearbyRequestLayer } from "../global/devices/NearbyRequestLayer";
 import { platformCapabilities } from "@/platform/capabilities";
@@ -23,22 +26,26 @@ import { installRendererErrorReporting } from "@/platform/diagnostics/report-err
 import { ThemeProvider, useTokens } from "../theme";
 import { ToastRegion } from "../kit";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { mounted, Nothing } from "./mount";
 import { FullShell } from "../shell/FullShell";
 import { LaunchSplash } from "../shell/LaunchSplash";
 import { useNotificationToastSpace } from "../features/notifications/NotificationBell";
 import { UpdateTransitionLayer, useUpdateTransitionAppLook } from "../shell/update-transition/UpdateTransitionLayer";
 import { ViewsAccountBridge } from "../views/ViewsAccountBridge";
+import { ViewShots } from "../views/ViewShots";
+import { RemoteExecutionConsentLayer } from "../global/execution/RemoteExecutionConsentLayer";
+import { DeviceWorkOfferLayer } from "../global/execution/DeviceWorkOfferLayer";
+import { PresenceBridge } from "../features/presence/PresenceBridge";
+import { SavedValuesDeviceLayer } from "@/global/saved-values/SavedValuesDeviceLayer";
 
-const RemoteExecutionConsentLayer = mounted(import.meta.glob("../replace/global/execution/RemoteExecutionConsentLayer.tsx", { eager: true }), "RemoteExecutionConsentLayer", Nothing);
-const DeviceWorkOfferLayer = mounted(import.meta.glob("../replace/global/execution/DeviceWorkOfferLayer.tsx", { eager: true }), "DeviceWorkOfferLayer", Nothing);
-const SavedValuesDeviceLayer = mounted(import.meta.glob("../replace/features/saved-values/SavedValuesDeviceLayer.tsx", { eager: true }), "SavedValuesDeviceLayer", Nothing);
-const ToastProvider = mounted<{ children: ReactNode }>(import.meta.glob("../replace/ui/toast.tsx", { eager: true }), "ToastProvider", ({ children }) => (
-  <>
-    {children}
-    <AppToastRegion />
-  </>
-));
+/** The window's toasts, starting below the notification toast. */
+function ToastProvider({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {children}
+      <AppToastRegion />
+    </>
+  );
+}
 
 function AppToastRegion() {
   return <ToastRegion top={48 + useNotificationToastSpace()} />;
@@ -93,12 +100,16 @@ function App() {
     <col id="app" w="full" h="full" fill={t.c.background} dir={dir} {...transitionLook}>
       <ChatStoreProvider>
         <AppBootstrap />
+        <PresenceBridge />
         <CloudMemoryPreferenceBridge />
+        <EmotesPreferenceBridge />
         {platformCapabilities.nativeBridges ? <CloudModelSelectionBridge /> : null}
         {platformCapabilities.nativeBridges ? <TelemetryPreferenceBridge /> : null}
+        {platformCapabilities.nativeBridges ? <PlanStartedBridge /> : null}
         <CloudHomeSyncBridge />
         <UserAskEventsLayer />
         <ViewsAccountBridge />
+        <ViewShots />
         {platformCapabilities.nativeBridges ? <RemoteExecutionConsentLayer /> : null}
         {platformCapabilities.nativeBridges ? <DeviceWorkOfferLayer /> : null}
         {platformCapabilities.nativeBridges ? <SavedValuesDeviceLayer /> : null}
@@ -106,6 +117,7 @@ function App() {
         {platformCapabilities.nativeBridges ? <NearbyRequestLayer /> : null}
         <FullShell />
       </ChatStoreProvider>
+      <LookRuntime />
       <LaunchSplash />
     </col>
     <UpdateTransitionLayer />

@@ -408,7 +408,6 @@ export const SIDELOADING_PAGES: ProblemPage[] = [
     related: [
       "sideloading/install-apk-from-pc-to-android",
       "sideloading/youtube-revanced",
-      "pc-cleanup/free-up-space-on-c-drive",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",

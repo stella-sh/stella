@@ -10,24 +10,29 @@ name = "stella-engine"
 path = "src/main.rs"
 
 [dependencies]
-rune = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25", features = ["tooling"] }
-rune-kit = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-rune-fx = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-rune-light = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
+# Decoding: audio playback on Linux and Windows (audio.rs), and media.analyze everywhere.
+symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+rune = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49", features = ["tooling", "native-file-dialog"] }
+rune-kit = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+rune-fx = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+rune-light = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Direct device link (Iroh): ../p2p, shared with the phone engine.
 stella-p2p = { path = "../p2p" }
+# "Hey Stella" (src/wake.rs): the wake word's two models, no dependencies.
+stella-wake = { path = "wake" }
+# Microphone input: dictation on Linux and Windows (mic.rs), the wake word everywhere (wake.rs).
+cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
 # Stella Views: view programs run in PsychoScript live runs (src/views.rs). No GPU canvases here
 # (the default `widget-gpu` feature): views draw through Rune.
-psychoscript-mobile = { git = "https://github.com/anomalyco/psychoscript", rev = "9952eede6a9b199629099d064aed600dc7123ad8", default-features = false }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "231ff4d8ce550253f47ac5d2ae2ec7beb5cf95e1", default-features = false, features = ["locale"] }
 
-[build-dependencies]
-cc = "1"
+
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -49,8 +54,7 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = ["
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "SCShareableContent", "SCStream", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-cpal = "0.15.3"
-symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+stella-phonon = { path = "phonon" }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
@@ -71,6 +75,8 @@ windows = { version = "0.62", features = [
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_LibraryLoader",
+  "Win32_System_Power",
+  "Win32_System_SystemServices",
   "Win32_System_Threading",
   "Win32_System_WinRT",
   "Win32_System_WinRT_Direct3D11",
@@ -87,22 +93,27 @@ zbus = { version = "5.19", default-features = false, features = ["async-io", "bl
 gtk = { version = "0.19", optional = true }
 webkit2gtk = { version = "3", optional = true, features = ["v2_40"] }
 wayland-client = { version = "0.31", optional = true }
+# The web host's display (`nest`): a validating proxy to the real compositor.
+wayland-server = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", optional = true, features = ["client", "server", "unstable"] }
 
 [features]
 default = ["webview"]
-webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client"]
+webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
 [patch.crates-io]
 # wry as published plus `vendor/wry.patch` (IPC from data: and about:blank pages); re-made by `scripts/vendor-wry.sh`.
 wry = { path = "vendor/wry" }
-wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-naga = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-winit = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-parley_engine = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
-accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "1871f764a16043c4fbcc664936facb5b2bcc9e25" }
+wgpu-hal = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+naga = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+winit = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+sctk-adwaita = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+parley_engine = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+accesskit_windows = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+accesskit_atspi_common = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+# accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
+accesskit_unix = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
+accesskit_macos = { git = "https://github.com/1missthesun/rune", rev = "b6e44943bf67b251731c9487fd8363dabf96dc49" }
 
 [profile.release]
 codegen-units = 16

@@ -21,6 +21,7 @@ export type AdmittedCloudChat = {
 export type CloudChatPreparation = {
   homeContext?: OwnerHomeContext;
   destinations?: DevicesResponse;
+  spareThreadId?: string;
 };
 export type CloudChatHandoff =
   | { phase: "allocating"; turnId: string; leaseId: string }

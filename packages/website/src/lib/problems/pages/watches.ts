@@ -353,7 +353,7 @@ export const WATCHES_PAGES: ProblemPage[] = [
       "Join the official waitlist in your student portal if the class has one.",
       "Add the section on [Coursicle](https://www.coursicle.com) if your college is listed.",
     ],
-    related: ["watches/website-change-alert", "watches/global-entry-appointment-alerts", "study/make-a-class-timetable"],
+    related: ["watches/website-change-alert", "watches/global-entry-appointment-alerts"],
     costNote:
       "Yes, and it watches while your computer is on. Paid Stella plans, from $20 a month, also watch from the cloud overnight.",
     lastChecked: "2026-11-24",

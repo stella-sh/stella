@@ -408,6 +408,23 @@ const parseCredentials = (credentials: string): void => {
   }
 };
 
+const COMMIT_COMPARISONS = 4;
+
+/**
+ * A renewal from a turn that no longer holds the lease (its lease ran out and
+ * was taken over, or a killed turn's renewal handed in later by the next turn
+ * in its container) is taken whenever Claude Code renewed it later than the
+ * stored copy: once Anthropic renewed it, it holds the only live refresh
+ * token, whether or not the turn that took over has already found the stored
+ * one refused. It also ends any lease taken since, so that lease's holder
+ * can't overwrite it with a copy renewed from the spent token.
+ *
+ * Comparing awaits decryption, so another commit (such as the new holder's
+ * ended copy) can land meanwhile; the renewal is then compared again with what
+ * that commit stored. `lost` (on which the turn deletes its kept renewal) is
+ * answered only once the copy it was compared with is still the stored one;
+ * a row that keeps changing gets `busy`, so the turn hands it in again.
+ */
 export const claudeCloudLoginCommit = async (
   ctx: OwnerContext,
   key: string,
@@ -417,53 +434,56 @@ export const claudeCloudLoginCommit = async (
 ): Promise<CloudClaudeLoginAnswer> => {
   parseCredentials(credentials);
   const sealed = await seal(ctx, key, credentials);
-  const stored = fileOf(ctx.db, key);
-  // A renewal from a turn that no longer holds the lease (its lease ran out
-  // and was taken over, or a killed turn's renewal handed in later by the
-  // next turn in its container) is taken whenever Claude Code renewed it
-  // later than the stored copy: once Anthropic renewed it, it holds the only
-  // live refresh token, whether or not the turn that took over has already
-  // found the stored one refused. It also ends any lease taken since, so that
-  // lease's holder can't overwrite it with a copy renewed from the spent token.
-  const rescues =
-    stored !== null &&
-    stored.lease_id !== lease &&
-    renewedLater(credentials, await unseal(ctx, key, stored.sealed));
-  const now = Date.now();
-  const row = fileOf(ctx.db, key);
-  if (!row || row.version !== stored?.version || (row.lease_id !== lease && !rescues)) {
-    log("commit_lost", { key: key.slice(0, 8), holder, current: row?.lease_holder ?? null });
-    return { ok: false, reason: "lost", message: "This turn no longer holds the Claude sign-in's lease." };
+  for (let comparison = 0; comparison < COMMIT_COMPARISONS; comparison += 1) {
+    const stored = fileOf(ctx.db, key);
+    const rescues =
+      stored !== null &&
+      stored.lease_id !== lease &&
+      renewedLater(credentials, await unseal(ctx, key, stored.sealed));
+    const row = fileOf(ctx.db, key);
+    if (row && row.version !== stored?.version) continue;
+    if (!row || (row.lease_id !== lease && !rescues)) {
+      log("commit_lost", { key: key.slice(0, 8), holder, current: row?.lease_holder ?? null });
+      return { ok: false, reason: "lost", message: "This turn no longer holds the Claude sign-in's lease." };
+    }
+    const now = Date.now();
+    const health = healthOf(credentials);
+    ctx.db.run(
+      `UPDATE engine_claude_cloud_files SET sealed = ?, version = version + 1, expires_at = ?, ends_at = ?,
+         ended = ?, from_archive = 0, lease_id = NULL, lease_until = NULL, lease_holder = NULL,
+         renewals = renewals + 1, renewed_at = ?, renewed_by = ?, updated_at = ?
+       WHERE key = ? AND version = ?`,
+      sealed,
+      health.expiresAt,
+      health.endsAt,
+      health.ended ? 1 : 0,
+      now,
+      holder,
+      now,
+      key,
+      row.version,
+    );
+    log("renewed", {
+      key: key.slice(0, 8),
+      version: row.version + 1,
+      holder,
+      ended: health.ended,
+      ...(rescues ? { rescued: true, overLease: row.lease_holder } : {}),
+    });
+    await dropArchiveWhenDone(ctx).catch(() => undefined);
+    if (health.ended) return ended;
+    const file = claudeUseCopy(credentials);
+    return file
+      ? { ok: true, version: row.version + 1, file, expiresAt: health.expiresAt }
+      : { ok: false, reason: "unavailable", message: "The renewed Claude sign-in is unreadable." };
   }
-  const health = healthOf(credentials);
-  ctx.db.run(
-    `UPDATE engine_claude_cloud_files SET sealed = ?, version = version + 1, expires_at = ?, ends_at = ?,
-       ended = ?, from_archive = 0, lease_id = NULL, lease_until = NULL, lease_holder = NULL,
-       renewals = renewals + 1, renewed_at = ?, renewed_by = ?, updated_at = ?
-     WHERE key = ? AND version = ?`,
-    sealed,
-    health.expiresAt,
-    health.endsAt,
-    health.ended ? 1 : 0,
-    now,
-    holder,
-    now,
-    key,
-    row.version,
-  );
-  log("renewed", {
-    key: key.slice(0, 8),
-    version: row.version + 1,
-    holder,
-    ended: health.ended,
-    ...(rescues ? { rescued: true, overLease: row.lease_holder } : {}),
-  });
-  await dropArchiveWhenDone(ctx).catch(() => undefined);
-  if (health.ended) return ended;
-  const file = claudeUseCopy(credentials);
-  return file
-    ? { ok: true, version: row.version + 1, file, expiresAt: health.expiresAt }
-    : { ok: false, reason: "unavailable", message: "The renewed Claude sign-in is unreadable." };
+  log("commit_contended", { key: key.slice(0, 8), holder });
+  return {
+    ok: false,
+    reason: "busy",
+    message: "The Claude sign-in kept changing while this renewal was compared.",
+    retryMs: 1_000,
+  };
 };
 
 export const claudeCloudLoginRelease = (ctx: OwnerContext, key: string, lease: string): CloudClaudeLoginAnswer => {

@@ -178,6 +178,7 @@
   letter-spacing: -0.01em;
   box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.5);
   z-index: 2;
+  pointer-events: none;
 }
 
 .images .frame {
@@ -419,6 +420,39 @@
   .frame,
   .card::after {
     border-radius: 22px;
+  }
+
+  /* The card is short on phones: keep the player clear of the ask bubble at the bottom. */
+  .music {
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 18px 14% 66px;
+  }
+
+  .musicArt {
+    width: auto;
+    height: 34%;
+    min-height: 0;
+  }
+
+  .musicMeta b {
+    font-size: 17px;
+  }
+
+  .wave {
+    height: 26px;
+    flex: none;
+  }
+
+  .play {
+    flex: none;
+    width: 54px;
+    height: 54px;
+  }
+
+  .musicCard .ask {
+    left: 16px;
+    bottom: 14px;
   }
 }
 

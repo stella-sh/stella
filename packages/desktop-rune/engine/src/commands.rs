@@ -23,6 +23,13 @@ fn rid_of(v: &Value) -> Option<u64> {
     v.get("rid").and_then(|r| r.as_u64())
 }
 
+/// The blob a `webview.*` command names (`blob`), taken out of the engine before the command runs.
+#[cfg(feature = "webview")]
+fn webview_blob(v: &Value) -> Option<std::sync::Arc<[u8]>> {
+    let id = v.get("blob").and_then(Value::as_u64)? as u32;
+    engine::read(|e| e.blobs.get(&id).cloned())
+}
+
 /// The node a command names: `target` (an element `id` prop, in the `window` it names) or `n` (a
 /// node number).
 pub fn target(v: &Value) -> Option<u32> {
@@ -66,17 +73,29 @@ pub fn route(v: Value) {
     match cmd.as_str() {
         "fonts" => reply(rid, fonts(&v)),
         #[cfg(feature = "webview")]
-        "webview.respond" => reply(rid, engine::read(|e| crate::webview::command(&cmd, 0, &v, &e.blobs))),
+        "webview.respond" => reply(rid, crate::webview::command(&cmd, 0, &v, webview_blob(&v))),
         #[cfg(feature = "webview")]
         "webview.menuPicked" => reply(rid, crate::webview::menu_picked(&v)),
         #[cfg(feature = "webview")]
         "webview.dataDir" => {
-            crate::webview::set_data_dir(s(&v, "dir"));
-            reply(rid, Ok(Value::Null));
+            let prewarm = v.get("prewarm").and_then(Value::as_bool).unwrap_or(true);
+            reply(rid, crate::webview::set_data_dir(s(&v, "dir"), prewarm).map(|()| Value::Null));
         }
         #[cfg(feature = "webview")]
         "webview.colorScheme" => {
             crate::webview_look::set_color_scheme(v.get("dark").and_then(|d| d.as_bool()).unwrap_or(false));
+            reply(rid, Ok(Value::Null));
+        }
+        // Stella's Reduce motion setting: "system", "on" or "off" (motion.rs).
+        "motion.reduce" => {
+            if crate::motion::set(s(&v, "pref")) {
+                engine::with(|e| {
+                    for slot in e.windows.values_mut() {
+                        slot.dirty = true;
+                    }
+                });
+                windows::wake_all();
+            }
             reply(rid, Ok(Value::Null));
         }
         "colorMotion" => {
@@ -84,7 +103,7 @@ pub fn route(v: Value) {
             reply(rid, Ok(Value::Null));
         }
         "recStart" => {
-            crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).rec_start(v.get("label").and_then(|l| l.as_str()).unwrap_or("run"));
+            crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).rec_start(v.get("label").and_then(|l| l.as_str()).unwrap_or("run"), v.get("gpuLog").and_then(|l| l.as_bool()).unwrap_or(false));
             reply(rid, Ok(Value::Null));
         }
         "recStop" => {
@@ -92,15 +111,28 @@ pub fn route(v: Value) {
             engine::send(json!({ "t": "rec", "result": out }));
             reply(rid, Ok(out));
         }
+        // The textures the engine holds now, largest first, and the bytes of its textures and
+        // buffers (`wgpu::hal::work`).
+        "gpuMemory" => {
+            let textures: Vec<Value> = wgpu::hal::work::textures().into_iter().map(|(what, bytes)| json!([what, bytes])).collect();
+            reply(rid, Ok(json!({
+                "texture_mb": wgpu::hal::work::texture_bytes() as f64 / 1048576.0,
+                "buffer_mb": wgpu::hal::work::buffer_bytes() as f64 / 1048576.0,
+                "textures": textures,
+            })));
+        }
         "mark" => {
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).log(json!({ "mark": v.get("name"), "at": crate::metrics::epoch_ms() }));
         }
         "screen.displays" => reply(rid, Ok(displays())),
         "capture.sources" | "capture.start" | "capture.stop" => crate::capture::command(&cmd, rid, &v),
         "inputhook.start" | "inputhook.stop" => crate::inputhook::command(&cmd, rid, &v),
-        "audio.play" | "audio.control" | "audio.devices" => crate::audio::command(&cmd, rid, &v),
-        "mic.start" | "mic.stop" => crate::mic::command(&cmd, rid, &v),
+        "audio.play" | "audio.feed" | "audio.control" | "audio.devices" => crate::audio::command(&cmd, rid, &v),
+        "mic.start" | "mic.stop" | "mic.prepare" => crate::mic::command(&cmd, rid, &v),
+        c if c.starts_with("dictation.") => crate::dictation::command(c, rid, &v),
+        "wake.start" | "wake.stop" => crate::wake::command(&cmd, rid, &v),
         "media.probe" => crate::media::probe(rid, &v),
+        "media.analyze" => crate::analyze::command(rid, &v),
         "views.start" | "views.deliver" | "views.stop" | "views.pause" | "views.resume" => crate::views::command(&cmd, rid, &v),
         "location.get" => crate::location::command(rid, &v),
         c if c.starts_with("p2p.") => crate::p2p::command(c, rid, &v),
@@ -109,6 +141,9 @@ pub fn route(v: Value) {
             reply(rid, Ok(Value::Null));
         }
         "appearance.get" => reply(rid, Ok(windows::appearance())),
+        // How an update's relaunch left Stella when it wasn't in front ("minimized", "behind",
+        // "hidden"; null otherwise): the launch frame keeps the main window hidden for "hidden".
+        "launch.quiet" => reply(rid, Ok(windows::quiet_relaunch().map_or(Value::Null, |q| json!(q)))),
         // How long since Stella's windows last took a key, pointer, wheel or touch from the user
         // (milliseconds; null before any): the UI waits for a calm moment with it.
         "input.last" => reply(rid, Ok(rune::last_input().map_or(Value::Null, |at| json!(at.elapsed().as_millis() as u64)))),
@@ -127,10 +162,13 @@ pub fn route(v: Value) {
         "screen.cursorPoint" => reply(rid, Err("screen.cursorPoint: Rune doesn't report the pointer outside its windows".into())),
         "notify" => reply(rid, crate::services::notify(&v)),
         "app.setAppUserModelId" => reply(rid, crate::services::set_app_user_model_id(&v)),
+        "power.block" | "power.unblock" => crate::sleep_block::command(rid, &cmd, &v),
         "app.setBadge" => reply(rid, crate::services::badge(&v)),
         "tray.create" | "tray.setMenu" | "tray.setTooltip" | "tray.setIcon" | "tray.destroy" => reply(rid, crate::services::tray(&cmd, &v)),
         "shortcut.register" | "shortcut.unregister" | "shortcut.unregisterAll" => reply(rid, crate::services::shortcut(&cmd, &v)),
-        "quit" => quit(),
+        // The host's exit code: main failing at startup quits with a nonzero one, which the
+        // launcher must see as a failure rather than a person quitting.
+        "quit" => quit(v.get("code").and_then(Value::as_i64).map_or(0, |c| c as i32)),
         "swapfx.begin" => engine::with(crate::swapfx::begin),
         "swapfx.cancel" => engine::with(crate::swapfx::cancel),
         "swapfx.warm" => engine::with(crate::swapfx::warm),
@@ -155,13 +193,59 @@ pub fn route(v: Value) {
     }
 }
 
-pub fn quit() {
+/// The host's process ended (or closed the bridge) without asking to quit: a crash, or an exit
+/// before its "quit" reached the engine. Nothing can draw or answer any more, so the engine ends
+/// with the host's own exit status, which is how a launcher tells a Stella that failed to start
+/// from a person quitting. Keeping the last frame on screen instead left a window that never
+/// answered, and a launcher that saw exit 0 or waited out its ready timeout.
+pub fn host_gone() {
+    let Some(mut c) = engine::with(|e| e.child.take()) else { return };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let status = loop {
+        match c.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(10)),
+            _ => break None,
+        }
+    };
+    let code = match status {
+        Some(status) => exit_code(status),
+        None => {
+            // Its end of the bridge is closed but it still runs: it can't be reached any more.
+            eprintln!("stella-engine: the TS host closed the bridge but is still running; ending it");
+            crate::end_host(c);
+            1
+        }
+    };
+    eprintln!("stella-engine: the TS host ended without quitting ({code}); exiting with its status");
+    crate::p2p::close();
+    #[cfg(unix)]
+    crate::end_host_group();
+    std::process::exit(code);
+}
+
+/// A process's exit status as a shell reports it: its code, or 128 + the signal that ended it.
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        if let Some(sig) = status.signal() {
+            return 128 + sig;
+        }
+    }
+    1
+}
+
+pub fn quit(code: i32) {
     crate::p2p::close();
     if let Some(mut c) = engine::with(|e| e.child.take()) {
         let _ = c.kill();
         let _ = c.wait();
     }
-    std::process::exit(0);
+    std::process::exit(code);
 }
 
 fn fonts(v: &Value) -> Result<Value, String> {
@@ -221,20 +305,31 @@ pub(crate) fn display_id(name: &str, at: (i32, i32)) -> u32 {
     h.finish() as u32
 }
 
+/// A display's rect in Electron's DIP space from Rune's `(position, size)`. Rune's sizes are
+/// physical pixels everywhere, but its origins differ: Wayland gives the compositor's logical
+/// layout (already DIP: a 1.5x monitor right of a 1920-wide one starts at x=1920), while Windows,
+/// X11 and macOS give physical desktop pixels, which one monitor's scale turns into DIP. Dividing
+/// a Wayland origin by its scale put that monitor at x=1280, inside the first one.
+fn dip_rect(logical_origin: bool, k: f64, (x, y): (i32, i32), (w, h): (u32, u32)) -> Value {
+    let pt = |v: f64| (v / k).round();
+    let origin = |v: i32| if logical_origin { f64::from(v) } else { pt(f64::from(v)) };
+    json!({ "x": origin(x), "y": origin(y), "width": pt(f64::from(w)), "height": pt(f64::from(h)) })
+}
+
 fn displays() -> Value {
     let list: Vec<Value> = rune::displays()
         .into_iter()
         .map(|d| {
-            let ((wx, wy), (ww, wh)) = d.work_area();
+            let (work_at, work_size) = d.work_area();
             let k = if d.scale > 0.0 { d.scale } else { 1.0 };
-            let pt = |v: f64| (v / k).round();
+            let logical_origin = matches!(d.native_id(), Some(rune::NativeDisplayId::Wayland(_)));
             json!({
                 "id": display_id(d.name.as_deref().unwrap_or(""), d.position),
                 "label": d.name,
                 "primary": d.primary,
                 "scaleFactor": d.scale,
-                "bounds": { "x": pt(d.position.0 as f64), "y": pt(d.position.1 as f64), "width": pt(d.size.0 as f64), "height": pt(d.size.1 as f64) },
-                "workArea": { "x": pt(wx as f64), "y": pt(wy as f64), "width": pt(ww as f64), "height": pt(wh as f64) },
+                "bounds": dip_rect(logical_origin, k, d.position, d.size),
+                "workArea": dip_rect(logical_origin, k, work_at, work_size),
                 "physical": { "x": d.position.0, "y": d.position.1, "width": d.size.0, "height": d.size.1 },
             })
         })
@@ -298,6 +393,64 @@ fn menu_of(items: &[Value]) -> PopupMenu {
     m
 }
 
+/// [`menu_of`] the other way: a menu Rune built (a text field's) as the host's `MenuItem`s.
+fn items_of(menu: &PopupMenu) -> Vec<Value> {
+    menu.entries()
+        .iter()
+        .map(|entry| match entry {
+            rune::PopupEntry::Item(it) => {
+                let mut item = json!({ "id": it.id(), "label": it.title(), "enabled": it.is_enabled() });
+                // Only a checked item says so: the host draws any item with `checked` as a checkbox row.
+                if it.is_checked() {
+                    item["checked"] = json!(true);
+                }
+                item
+            }
+            rune::PopupEntry::Separator => json!({ "type": "separator" }),
+            rune::PopupEntry::Submenu { title, menu, enabled } => json!({ "label": title, "enabled": enabled, "submenu": items_of(menu) }),
+            // `PopupEntry` is non-exhaustive: an entry kind added later draws as a divider.
+            _ => json!({ "type": "separator" }),
+        })
+        .collect()
+}
+
+/// Linux has no native pop-up menus: a text field's own menu (spelling, Cut, Copy, Paste, Select
+/// all) goes to the host, which draws it in the field's window as it draws `menu.popup`, and the
+/// pick comes back as `menu.fieldPicked` (macOS and Windows open it natively; Rune never calls this there).
+pub fn field_menu(st: &mut Win, req: rune::FieldMenuRequest, _tx: &mut Tx) {
+    let at = req.point();
+    let window = engine::read(|e| e.tree.get(st.node).and_then(|n| n.props.id.clone()));
+    let token=FIELD_MENU_SEQ.with(|s| {
+        let next = s.get() + 1;
+        s.set(next);
+        next
+    });
+    FIELD_MENUS.with(|m| m.borrow_mut().insert(st.node, token));
+    engine::send(json!({ "t": "fieldMenu", "window": window, "n": st.node, "token": token, "x": at.x, "y": at.y, "items": items_of(req.menu()) }));
+}
+
+thread_local! {
+    static FIELD_MENU_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The field menu each window has open, by window node: an answer naming another (one the host
+    /// dropped when a newer menu opened, arriving after it) must not resolve the newer one.
+    static FIELD_MENUS: std::cell::RefCell<std::collections::HashMap<u32, u64>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Resolves the window's open field menu if `token` is still the one it has.
+fn field_menu_picked(st: &Win, tx: &mut Tx, token: Option<u64>, id: Option<&str>) {
+    let current = FIELD_MENUS.with(|m| {
+        let mut m = m.borrow_mut();
+        let open = m.get(&st.node).copied();
+        if open.is_some() && open == token {
+            m.remove(&st.node);
+        }
+        open
+    });
+    if current.is_some() && current == token {
+        tx.resolve_field_menu(id);
+    }
+}
+
 fn window_node(s: &Win) -> u32 {
     s.node
 }
@@ -313,6 +466,10 @@ fn key_of(n: u32) -> Option<String> {
 /// Runs a window command with that window's `Tx`.
 pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
     let cmd = s(&v, "cmd").to_owned();
+    // In the order asked: a later show, restore, focus, hide or close supersedes a parked minimize.
+    if crate::windows::supersedes_minimize(&cmd) {
+        crate::windows::cancel_minimize(window_node(st));
+    }
     let tkey = target(&v).and_then(key_of);
     let r: Result<Value, String> = (|| {
         match cmd.as_str() {
@@ -382,7 +539,16 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let (a, b) = crate::view::selection16(&state.edit);
                 return Ok(json!({ "value": state.edit.text, "start": a, "end": b }));
             }
-            "window.minimize" => tx.minimize(),
+            "window.minimize" => {
+                // Its show still on the way: minimized once it is on screen (windows.rs `park_minimize`).
+                let node = window_node(st);
+                if crate::windows::show_pending(node, tx) {
+                    crate::windows::park_minimize(node);
+                } else {
+                    crate::windows::cancel_minimize(node);
+                    tx.minimize();
+                }
+            }
             "window.maximize" | "window.unmaximize" | "window.toggleMaximize" => {
                 let maxed = handle(st).and_then(|h| h.placement()).map(|p| p.maximized).unwrap_or(false);
                 let want = match cmd.as_str() {
@@ -397,6 +563,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             "window.setFullScreen" => tx.set_full_screen(v.get("on").and_then(|x| x.as_bool()).unwrap_or(true)),
             "window.center" => tx.center_window(),
             "window.focus" => handle(st).ok_or("window not open")?.focus(),
+            "window.activate" => handle(st).ok_or("window not open")?.activate(s(&v, "token").to_owned()),
             "window.show" => handle(st).ok_or("window not open")?.show(),
             "window.restore" => {
                 let h = handle(st).ok_or("window not open")?;
@@ -497,6 +664,8 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 }
                 return Err(String::from("\u{0}pending"));
             }
+            // The pick from a text field's menu the host drew (`field_menu`); null dismisses it.
+            "menu.fieldPicked" => field_menu_picked(st, tx, v.get("token").and_then(Value::as_u64), v.get("id").and_then(Value::as_str)),
             "menu.popup" => {
                 let items = v.get("items").and_then(|i| i.as_array()).cloned().unwrap_or_default();
                 let menu = menu_of(&items);
@@ -535,7 +704,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 #[cfg(feature = "webview")]
                 {
                     let n = target(&v).ok_or("no target")?;
-                    return engine::read(|e| crate::webview::command(c, n, &v, &e.blobs));
+                    return crate::webview::command(c, n, &v, webview_blob(&v));
                 }
                 #[cfg(not(feature = "webview"))]
                 return Err("built without webviews".into());

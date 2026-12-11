@@ -53,18 +53,36 @@ export function placeAnchored(el: HTMLElement, anchor: Anchor) {
   }
   x = Math.max(VIEWPORT_MARGIN, Math.min(x, vw - r.width - VIEWPORT_MARGIN));
   y = Math.max(VIEWPORT_MARGIN, Math.min(y, vh - r.height - VIEWPORT_MARGIN));
-  if (side === "bottom" || side === "top") el.style.maxHeight = el.style.maxHeight || `${Math.max(120, (side === "bottom" ? vh - y : a.top - gap) - VIEWPORT_MARGIN)}px`;
-  el.style.left = `${Math.round(x)}px`;
-  el.style.top = `${Math.round(y)}px`;
-  el.dataset.side = side;
+  const nextLeft = `${Math.round(x)}px`;
+  const nextTop = `${Math.round(y)}px`;
+  if (side === "bottom" || side === "top") {
+    const nextMaxH = el.style.maxHeight || `${Math.max(120, (side === "bottom" ? vh - y : a.top - gap) - VIEWPORT_MARGIN)}px`;
+    if (el.style.maxHeight !== nextMaxH) el.style.maxHeight = nextMaxH;
+  }
+  if (el.style.left !== nextLeft) el.style.left = nextLeft;
+  if (el.style.top !== nextTop) el.style.top = nextTop;
+  if (el.dataset.side !== side) el.dataset.side = side;
 }
 
 /** Keeps an anchored element placed while its anchor, itself or the viewport move. */
 export function trackAnchor(el: HTMLElement, get: () => Anchor): () => void {
   let frame = 0;
+  let lastKey = "";
   const place = () => {
     frame = 0;
-    if (el.isConnected) placeAnchored(el, get());
+    if (!el.isConnected) return;
+    const anchor = get();
+    const target = elementOf(anchor.to);
+    if (target) {
+      const a = target.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const key = `${a.left}|${a.top}|${a.width}|${a.height}|${r.width}|${r.height}|${window.innerWidth}|${window.innerHeight}|${anchor.side ?? ""}|${anchor.align ?? ""}|${anchor.gap ?? ""}`;
+      if (key === lastKey) return;
+      lastKey = key;
+    } else {
+      lastKey = "";
+    }
+    placeAnchored(el, anchor);
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(place); };
   place();
@@ -72,7 +90,7 @@ export function trackAnchor(el: HTMLElement, get: () => Anchor): () => void {
   ro.observe(el);
   let stopWait = whenElement(get().to, (t) => { ro.observe(t); schedule(); });
   window.addEventListener("resize", schedule);
-  window.addEventListener("scroll", schedule, true);
+  window.addEventListener("scroll", schedule, { capture: true, passive: true });
   const interval = setInterval(schedule, 250);
   return () => {
     cancelAnimationFrame(frame);

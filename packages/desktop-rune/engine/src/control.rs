@@ -1,7 +1,8 @@
 //! Verification hooks: real input injected through Rune's input paths (`control.input`), the
 //! element tree as Rune sees it (`control.elements`), and the PoC's scripted bench motions.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,7 +15,10 @@ use crate::windows::Win;
 /// A scripted window resize: start, from, to, duration in seconds.
 type ResizeRun = (Instant, (f32, f32), (f32, f32), f32);
 
+const MAX_SCROLL_POS_KEYS: usize = 128;
+
 thread_local! {
+    static SCRIPT_ACTIVE: Cell<bool> = const { Cell::new(false) };
     static RESIZE: RefCell<Option<ResizeRun>> = const { RefCell::new(None) };
     static SCROLL: RefCell<Option<(String, Instant, f32, f32)>> = const { RefCell::new(None) };
     static SCROLL_POS: RefCell<std::collections::HashMap<String, f32>> = RefCell::new(std::collections::HashMap::new());
@@ -23,21 +27,38 @@ thread_local! {
 pub fn resize_anim(v: &Value) {
     let f = |k: &str, d: f32| v.get(k).and_then(|x| x.as_f64()).map(|x| x as f32).unwrap_or(d);
     RESIZE.with(|r| *r.borrow_mut() = Some((Instant::now(), (f("w", 1280.0), f("h", 820.0)), (f("w2", 900.0), f("h2", 640.0)), f("dur", 1.5))));
+    SCRIPT_ACTIVE.with(|a| a.set(true));
 }
 
 pub fn scroll_run(key: String, speed: f32, dur: f32, at: Instant) {
     SCROLL.with(|r| *r.borrow_mut() = Some((key, at, speed, dur)));
+    SCRIPT_ACTIVE.with(|a| a.set(true));
 }
 
 /// The last reported vertical scroll extent of a keyed viewport (for scripted scrolling).
+/// Updates in place when the key is already known so ordinary scrolling allocates nothing.
 pub fn note_scroll_max(key: &str, max: f32) {
-    SCROLL_POS.with(|m| m.borrow_mut().insert(key.to_owned(), max));
+    SCROLL_POS.with(|m| {
+        let mut m = m.borrow_mut();
+        if let Some(slot) = m.get_mut(key) {
+            *slot = max;
+            return;
+        }
+        if m.len() >= MAX_SCROLL_POS_KEYS {
+            let active = SCROLL.with(|r| r.borrow().as_ref().map(|(k, ..)| k.clone()));
+            if let Some(evict) = m.keys().find(|k| active.as_deref() != Some(k.as_str())).cloned() {
+                m.remove(&evict);
+            }
+        }
+        m.insert(key.to_owned(), max);
+    });
 }
 
 pub fn tick(s: &mut Win, tx: &mut Tx) {
-    if !s.main {
+    if !s.main || !SCRIPT_ACTIVE.with(Cell::get) {
         return;
     }
+    let mut still_active = false;
     let run = RESIZE.with(|r| *r.borrow());
     if let Some((start, from, to, dur)) = run {
         let t = (start.elapsed().as_secs_f32() / dur).min(1.0);
@@ -47,6 +68,7 @@ pub fn tick(s: &mut Win, tx: &mut Tx) {
             RESIZE.with(|r| *r.borrow_mut() = None);
             tx.resize_window(from);
         } else {
+            still_active = true;
             tx.wake_after(Duration::ZERO);
         }
     }
@@ -62,12 +84,19 @@ pub fn tick(s: &mut Win, tx: &mut Tx) {
         if t >= dur {
             SCROLL.with(|r| *r.borrow_mut() = None);
         } else {
+            still_active = true;
             tx.wake_after(Duration::ZERO);
         }
+    }
+    if !still_active {
+        SCRIPT_ACTIVE.with(|a| a.set(false));
     }
 }
 
 fn color(c: rune::Color) -> String {
+    if c.a == 0.0 && c.r == 0.0 && c.g == 0.0 && c.b == 0.0 {
+        return String::from("#00000000");
+    }
     c.hex()
 }
 
@@ -154,9 +183,15 @@ pub fn command(s: &mut Win, tx: &mut Tx, rid: Option<u64>, cmd: &str, v: &Value)
                 return Err("window not open".into());
             }
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let id = NEXT_RECORDING_ID.fetch_add(1, Ordering::Relaxed);
             let shots = Arc::new(Mutex::new(Arc::new(Vec::new())));
-            RECORDING.with(|r| r.borrow_mut().insert(s.node, Recording { every: Duration::from_secs_f64(1.0 / fps), last: None, busy: Arc::new(Mutex::new(false)), shots: shots.clone() }));
-            record(handle, s.node, dir, fps, seconds, shots, rid);
+            RECORDING.with(|r| {
+                let mut map = r.borrow_mut();
+                if map.insert(s.node, Recording { id, every: Duration::from_secs_f64(1.0 / fps), last: None, busy: Arc::new(Mutex::new(false)), shots: shots.clone() }).is_none() {
+                    RECORDING_ACTIVE.fetch_add(1, Ordering::Release);
+                }
+            });
+            record(handle, s.node, id, dir, fps, seconds, shots, rid);
             Err(String::from("\u{0}pending"))
         }
         #[cfg(target_os = "macos")]
@@ -175,6 +210,7 @@ pub fn command(s: &mut Win, tx: &mut Tx, rid: Option<u64>, cmd: &str, v: &Value)
 type Joined = (Option<Result<rune::CapturedFrame, String>>, Option<Vec<Shot>>);
 
 struct Recording {
+    id: u64,
     every: Duration,
     last: Option<Instant>,
     busy: Arc<Mutex<bool>>,
@@ -184,15 +220,23 @@ struct Recording {
 thread_local! {
     static RECORDING: RefCell<std::collections::HashMap<u32, Recording>> = RefCell::new(std::collections::HashMap::new());
 }
-static STOP_RECORDING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static NEXT_RECORDING_ID: AtomicU64 = AtomicU64::new(1);
+static RECORDING_ACTIVE: AtomicUsize = AtomicUsize::new(0);
+static STOP_RECORDING: Mutex<Vec<(u32, u64)>> = Mutex::new(Vec::new());
 
 /// Keeps a recording window's webview snapshots fresh, at most once per recorded frame.
 pub fn refresh_recording(window: u32) {
+    if RECORDING_ACTIVE.load(Ordering::Acquire) == 0 {
+        return;
+    }
     let stopped = std::mem::take(&mut *STOP_RECORDING.lock().unwrap_or_else(|e| e.into_inner()));
     let due = RECORDING.with(|r| {
         let mut r = r.borrow_mut();
-        for w in stopped {
-            r.remove(&w);
+        for (w, id) in stopped {
+            if r.get(&w).is_some_and(|rec| rec.id == id) {
+                r.remove(&w);
+                RECORDING_ACTIVE.fetch_sub(1, Ordering::AcqRel);
+            }
         }
         let rec = r.get_mut(&window)?;
         let mut busy = rec.busy.lock().unwrap_or_else(|e| e.into_inner());
@@ -269,9 +313,13 @@ fn composite(f: &mut rune::CapturedFrame, shots: &[Shot]) {
                     continue;
                 }
                 let src = img.get_pixel(px as u32, py as u32).0;
-                let a = f32::from(src[3]) / 255.0 * cover;
                 let i = ((gy * fw + gx) * 4) as usize;
                 let dst = &mut f.rgba[i..i + 4];
+                if cover >= 1.0 && src[3] == 255 {
+                    dst.copy_from_slice(&src);
+                    continue;
+                }
+                let a = f32::from(src[3]) / 255.0 * cover;
                 let da = f32::from(dst[3]) / 255.0;
                 let oa = a + da * (1.0 - a);
                 for c in 0..3 {
@@ -335,7 +383,7 @@ fn write_png_fast(path: &std::path::Path, f: &rune::CapturedFrame) -> Result<(),
 /// (numbered without gaps; `dropped` counts ticks skipped while encodes were behind), then
 /// replies with how many were written.
 #[allow(clippy::too_many_arguments)]
-fn record(handle: rune::WindowHandle, window: u32, dir: std::path::PathBuf, fps: f64, seconds: f64, shots: Arc<Mutex<Arc<Vec<Shot>>>>, rid: Option<u64>) {
+fn record(handle: rune::WindowHandle, window: u32, id: u64, dir: std::path::PathBuf, fps: f64, seconds: f64, shots: Arc<Mutex<Arc<Vec<Shot>>>>, rid: Option<u64>) {
     let spawned = std::thread::Builder::new().name("stella-record".into()).spawn(move || {
         let start = Instant::now();
         let step = Duration::from_secs_f64(1.0 / fps);
@@ -367,7 +415,7 @@ fn record(handle: rune::WindowHandle, window: u32, dir: std::path::PathBuf, fps:
             asked += 1;
         }
         drop(done_tx);
-        STOP_RECORDING.lock().unwrap_or_else(|e| e.into_inner()).push(window);
+        STOP_RECORDING.lock().unwrap_or_else(|e| e.into_inner()).push((window, id));
         let mut written = 0usize;
         let mut errors = Vec::new();
         while let Ok(r) = done_rx.recv_timeout(Duration::from_secs(5)) {
@@ -380,6 +428,13 @@ fn record(handle: rune::WindowHandle, window: u32, dir: std::path::PathBuf, fps:
         engine::reply_any_thread(rid, Ok(json!({ "dir": dir.to_string_lossy(), "frames": written, "asked": asked, "dropped": dropped, "fps": fps, "errors": errors })));
     });
     if let Err(e) = spawned {
+        RECORDING.with(|r| {
+            let mut map = r.borrow_mut();
+            if map.get(&window).is_some_and(|rec| rec.id == id) {
+                map.remove(&window);
+                RECORDING_ACTIVE.fetch_sub(1, Ordering::AcqRel);
+            }
+        });
         engine::reply_any_thread(rid, Err(e.to_string()));
     }
 }

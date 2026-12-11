@@ -6,8 +6,9 @@ import { Component, createContext, memo, useCallback, useContext, useEffect, use
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
 import { viewHrefUrl } from "@stella/views/links";
-import { Button, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Select, Switch, Tabs, TextField, type IconData } from "../kit";
-import { font, fontSize, hex, layer, look, mix, radius as radii, useTokens, type TextLook, type Tokens } from "../theme";
+import { isContainedSource, markdownContained } from "@stella/views/call-policy";
+import { Button, Checkbox, DISABLED_OPACITY, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, ImageLightbox, Markdown, Segmented, Select, Switch, Tabs, TextField, type IconData } from "../kit";
+import { font, fontSize, hex, layer, look, mix, radius as radii, useTokens, type TextLook, type Tokens, fixed } from "../theme";
 import type { Cursor } from "../rune";
 import { ViewCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
@@ -18,12 +19,23 @@ import { PreviewProblem } from "../shell/display/preview-states";
 import { reportRendererError } from "@/platform/diagnostics/report-error";
 import { driveImagePath } from "@stella/views/picked-files";
 import { viewDriveUrls as driveUrls } from "./view-drive";
+import { imageSize, noteImageSize, type ImageSize } from "./view-image-sizes";
 import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaControls";
 import { useEngineWindowId } from "../host/engine-window";
 
 type Dispatch = (handler: number, value?: unknown) => void;
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view" });
+/**
+ * How a surface draws the view, on top of what the views session already removed:
+ * - `sealed`: an inline view (a ```view block in a reply). It loads nothing from outside the tree:
+ *   images, video and audio show only data: sources, a Map draws no tiles, Markdown shows no images.
+ * - `still`: a picture of the view (a chat card's thumbnail). Nothing in it takes the keyboard, focus
+ *   or the window: no Modal, no autofocus, no autoplay, no zoom.
+ */
+export type ViewRenderMode = { sealed?: boolean; still?: boolean };
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false });
+/** The source a sealed surface may load: data: URIs only (`""` for anything else). */
+const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
 /** Whether this surface is the one that moves the view's List windows (view-front.ts); its own context, so a change re-renders only Lists. */
 const ListFront = createContext(true);
 /** True for the direct children of a Row: there a field, slider or bar with no width shares the row instead of filling it. */
@@ -58,22 +70,38 @@ export function paintFor(t: Tokens): Paint {
     border: c.border,
     background: c.background,
   };
+  const parsed = new Map<string, string>();
   const fn: Paint = (value) => {
     if (typeof value !== "string" || !value) return undefined;
     const token = named[value];
     if (token) return token;
+    const hit = parsed.get(value);
+    if (hit !== undefined) return hit;
+    let out: string;
     try {
-      return hex(value);
+      out = hex(value);
     } catch {
-      return value;
+      out = value;
     }
+    if (parsed.size >= 512) parsed.delete(parsed.keys().next().value!);
+    parsed.set(value, out);
+    return out;
   };
   paintCache.set(t, fn);
   return fn;
 }
 
 const RADIUS: Record<string, number> = { sm: radii.sm, md: radii.md, lg: radii.lg, xl: radii.xl, full: radii.full };
-const size = (v: unknown) => (typeof v === "number" || (typeof v === "string" && (v === "full" || v === "fit" || /^\d+(\.\d+)?%$/u.test(v))) ? (v as number | "full" | "fit" | `${number}%`) : undefined);
+const SIZE_PROPS = [
+  ["width", "w"],
+  ["height", "h"],
+  ["minWidth", "minW"],
+  ["maxWidth", "maxW"],
+  ["minHeight", "minH"],
+  ["maxHeight", "maxH"],
+] as const;
+const PERCENT_RE = /^\d+(\.\d+)?%$/u;
+const size = (v: unknown) => (typeof v === "number" || (typeof v === "string" && (v === "full" || v === "fit" || PERCENT_RE.test(v))) ? (v as number | "full" | "fit" | `${number}%`) : undefined);
 
 function boxProps(p: Record<string, unknown>, t: Tokens, paint: Paint): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -89,9 +117,10 @@ function boxProps(p: Record<string, unknown>, t: Tokens, paint: Paint): Record<s
   const grow = viewGrow(p.grow);
   if (grow !== undefined) out.grow = grow;
   if (p.shrink === 0 || p.shrink === false) out.shrink = false;
-  for (const [from, to] of [["width", "w"], ["height", "h"], ["minWidth", "minW"], ["maxWidth", "maxW"], ["minHeight", "minH"], ["maxHeight", "maxH"]] as const) {
-    const v = size(p[from]);
-    if (v !== undefined) out[to] = v;
+  for (let i = 0; i < SIZE_PROPS.length; i++) {
+    const pair = SIZE_PROPS[i]!;
+    const v = size(p[pair[0]]);
+    if (v !== undefined) out[pair[1]] = v;
   }
   if (typeof p.aspect === "number") out.aspect = p.aspect;
   const fill = paint(p.background);
@@ -180,7 +209,12 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   const p = node.p ?? {};
   const variant = variants[(p.variant as keyof typeof TEXT_VARIANTS) ?? "body"] ?? variants.body;
   const color = paint(p.color) ?? (p.variant === "caption" ? t.c.textWeak : (bodyColor ?? t.c.foreground));
-  const nested = (node.c ?? []).some((c) => typeof c !== "string");
+  const c = node.c;
+  const singleString = c !== undefined && c.length === 1 && typeof c[0] === "string";
+  const nested = !singleString && c !== undefined && c.some((child) => typeof child !== "string");
+  const grow = viewGrow(p.grow);
+  const width = size(p.width);
+  const maxWidth = size(p.maxWidth);
   const style: Record<string, unknown> = {
     ...variant,
     color,
@@ -193,9 +227,9 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
     ...(typeof p.align === "string" ? { textAlign: p.align } : {}),
     ...(typeof p.lines === "number" ? { maxLines: p.lines, truncate: true } : {}),
     ...(p.selectable ? { selectable: true } : {}),
-    ...(viewGrow(p.grow) !== undefined ? { grow: viewGrow(p.grow) } : {}),
-    ...(size(p.width) !== undefined ? { w: size(p.width) } : {}),
-    ...(size(p.maxWidth) !== undefined ? { maxW: size(p.maxWidth) } : {}),
+    ...(grow !== undefined ? { grow } : {}),
+    ...(width !== undefined ? { w: width } : {}),
+    ...(maxWidth !== undefined ? { maxW: maxWidth } : {}),
     ...(p.hidden ? { hidden: true } : {}),
   };
   if (nested || typeof p.href === "string") {
@@ -203,7 +237,7 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
     textRuns([node], paint, {}, runs);
     return <text {...style} spans={runs} onLink={openViewLink} />;
   }
-  return <text {...style}>{(node.c ?? []).join("")}</text>;
+  return <text {...style}>{singleString ? (c[0] as string) : c ? c.join("") : ""}</text>;
 }
 
 /** A web link in a view: the engine opens it where there is one, a page alone (a shared view) in a new tab. */
@@ -229,6 +263,7 @@ const catalogListeners = new Set<() => void>();
 function loadIconCatalog(): void {
   catalogLoad ??= import("@stella/views/icons").then((mod) => {
     catalog = mod;
+    iconNameCache.clear();
     for (const listener of catalogListeners) listener();
   });
 }
@@ -249,8 +284,13 @@ export function useViewIcon(name: string | null | undefined): IconData | null {
 
 let kitIndex: Map<string, IconData> | null = null;
 const lucideIcons = new Map<string, IconData>();
+const iconNameCache = new Map<string, IconData | null>();
 export function iconNamed(name: unknown): IconData | null {
-  if (typeof name !== "string" || !name.trim()) return null;
+  if (typeof name !== "string" || !name) return null;
+  const cached = iconNameCache.get(name);
+  if (cached !== undefined) return cached;
+  const trimmed = name.trim();
+  if (!trimmed) return null;
   if (!kitIndex) {
     kitIndex = new Map();
     for (const group of Object.values(Icons) as Record<string, IconData>[]) {
@@ -262,20 +302,25 @@ export function iconNamed(name: unknown): IconData | null {
       }
     }
   }
-  const key = name.trim().toLowerCase().replace(/[\s_]+/gu, "-");
+  const remember = (result: IconData | null): IconData | null => {
+    if (iconNameCache.size >= 512) iconNameCache.delete(iconNameCache.keys().next().value!);
+    iconNameCache.set(name, result);
+    return result;
+  };
+  const key = trimmed.toLowerCase().replace(/[\s_]+/gu, "-");
   const own = kitIndex.get(key);
-  if (own) return own;
+  if (own) return remember(own);
   if (!catalog) return null;
   const lucide = catalog.viewIconName(name);
-  if (!lucide) return null;
+  if (!lucide) return remember(null);
   const kit = kitIndex.get(lucide);
-  if (kit) return kit;
+  if (kit) return remember(kit);
   let icon = lucideIcons.get(lucide);
   if (!icon) {
     icon = { name: `lucide/${lucide}`, view: 24, body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${catalog.VIEW_ICONS[lucide]}</g>` };
     lucideIcons.set(lucide, icon);
   }
-  return icon;
+  return remember(icon);
 }
 
 // ------------------------------------------------------------------ nodes
@@ -297,7 +342,7 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, sealed, still } = useContext(RenderCtx);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -307,16 +352,16 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
   const fire = (name: string) => (h[name] !== undefined ? (value?: unknown) => dispatch(h[name]!, value) : undefined);
   const id = `${scope}${path}`;
   const inRow = useContext(InRow);
-  const kids = (
-    <InRow.Provider value={node.t === "Row"}>
-      <Children nodes={node.c} path={path} />
-    </InRow.Provider>
-  );
+  const renderKids = () => {
+    const nextInRow = node.t === "Row";
+    const children = <Children nodes={node.c} path={path} />;
+    return nextInRow === inRow ? children : <InRow.Provider value={nextInRow}>{children}</InRow.Provider>;
+  };
   switch (node.t) {
     case "Column":
-      return <col {...boxProps(p, t, paint)}>{kids}</col>;
+      return <col {...boxProps(p, t, paint)}>{renderKids()}</col>;
     case "Row":
-      return <row {...boxProps({ align: "center", ...p }, t, paint)}>{kids}</row>;
+      return <row {...boxProps({ align: "center", ...p }, t, paint)}>{renderKids()}</row>;
     case "Stack":
       return (
         <col {...boxProps(p, t, paint)}>
@@ -334,13 +379,13 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Grid":
       return (
         <col {...boxProps(p, t, paint)} columns={Math.max(1, Math.round(Number(p.columns) || 2))} rowGap={typeof p.gap === "number" ? p.gap : undefined}>
-          {kids}
+          {renderKids()}
         </col>
       );
     case "Scroll":
       return (
         <col {...boxProps({ grow: p.height === undefined && p.maxHeight === undefined ? 1 : undefined, ...p }, t, paint)} {...(p.horizontal ? { scrollX: true } : { scrollY: true })} {...(p.stickToBottom ? { stickBottom: true } : {})} minH={0}>
-          {p.horizontal ? <row gap={typeof p.gap === "number" ? p.gap : undefined}>{kids}</row> : kids}
+          {p.horizontal ? <row gap={typeof p.gap === "number" ? p.gap : undefined}>{renderKids()}</row> : renderKids()}
         </col>
       );
     case "Spacer":
@@ -349,26 +394,34 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       return p.vertical ? <box w={1} selfAlign="stretch" fill={t.c.border} /> : <box h={1} w="full" fill={t.c.border} />;
     case "Pressable": {
       const press = fire("onPress");
+      const doublePress = fire("onDoublePress");
+      const longPress = fire("onLongPress");
+      const hover = fire("onHover");
+      const drag = fire("onDrag");
+      const hoverBg = paint(p.hoverBackground);
+      const pressBg = paint(p.pressBackground);
       return (
         <col
           {...boxProps(p, t, paint)}
           {...(press && !p.disabled ? { onPress: () => press(), cursor: ((p.cursor as Cursor | undefined) ?? "pointer") } : p.cursor ? { cursor: p.cursor as Cursor } : {})}
-          {...(fire("onDoublePress") ? { onDoublePress: () => fire("onDoublePress")!() } : {})}
-          {...(fire("onLongPress") ? { onContextMenu: () => fire("onLongPress")!() } : {})}
-          {...(fire("onHover") ? { onHover: (inside: boolean) => fire("onHover")!(inside) } : {})}
-          {...(fire("onDrag") ? { onDrag: (d: unknown) => fire("onDrag")!(d) } : {})}
-          {...(paint(p.hoverBackground) ? { hoverFill: paint(p.hoverBackground) } : press ? { hoverFill: mix(t.c.foreground, 5, "transparent") } : {})}
-          {...(paint(p.pressBackground) ? { pressFill: paint(p.pressBackground) } : press ? { pressFill: mix(t.c.foreground, 9, "transparent") } : {})}
+          {...(doublePress ? { onDoublePress: () => doublePress() } : {})}
+          {...(longPress ? { onContextMenu: () => longPress() } : {})}
+          {...(hover ? { onHover: (inside: boolean) => hover(inside) } : {})}
+          {...(drag ? { onDrag: (d: unknown) => drag(d) } : {})}
+          {...(hoverBg ? { hoverFill: hoverBg } : press ? { hoverFill: mix(t.c.foreground, 5, "transparent") } : {})}
+          {...(pressBg ? { pressFill: pressBg } : press ? { pressFill: mix(t.c.foreground, 9, "transparent") } : {})}
           {...(p.disabled ? { opacity: 0.5 } : {})}
         >
-          <InPressable.Provider value={true}>{kids}</InPressable.Provider>
+          <InPressable.Provider value={true}>{renderKids()}</InPressable.Provider>
         </col>
       );
     }
     case "Text":
       return <ViewText node={node} paint={paint} t={t} />;
-    case "Markdown":
-      return <Markdown id={id} text={(node.c ?? []).filter((c) => typeof c === "string").join("")} onLink={openViewLink} />;
+    case "Markdown": {
+      const text = (node.c ?? []).filter((c) => typeof c === "string").join("");
+      return <Markdown id={id} text={sealed ? markdownContained(text) : text} onLink={openViewLink} />;
+    }
     case "Image":
       return <ViewImage id={id} p={p} t={t} />;
     case "Icon": {
@@ -392,11 +445,11 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Button": {
       const press = fire("onPress");
       const label = (node.c ?? []).filter((c) => typeof c === "string").join("");
-      const variant = p.variant === "primary" || p.variant === "ghost" ? p.variant : p.variant === "danger" ? "primary" : "secondary";
+      const variant = p.variant === "primary" || p.variant === "ghost" || p.variant === "danger" ? p.variant : "secondary";
       const icon = iconNamed(p.icon);
       const iconRight = iconNamed(p.iconRight);
       return (
-        <Button id={id} variant={variant} size={(p.size as "small" | "normal" | "large") ?? "normal"} disabled={Boolean(p.disabled)} {...(icon ? { icon } : {})} {...(iconRight ? { iconRight } : {})} {...(typeof p.tooltip === "string" ? { title: p.tooltip } : {})} {...(p.fullWidth ? { w: "full" as const } : {})} {...(press ? { onPress: () => press() } : {})}>
+        <Button id={id} variant={variant} size={p.size === "small" ? "sm" : p.size === "large" ? "lg" : "md"} disabled={Boolean(p.disabled)} {...(icon ? { icon } : {})} {...(iconRight ? { iconRight } : {})} {...(typeof p.tooltip === "string" ? { title: p.tooltip } : {})} {...(p.fullWidth ? { w: "full" as const } : {})} {...(press ? { onPress: () => press() } : {})}>
           {label || undefined}
         </Button>
       );
@@ -406,7 +459,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       const submit = fire("onSubmit");
       return (
         <col {...(viewGrow(p.grow) ? boxProps({ width: p.width, grow: p.grow }, t, paint) : fillMain(p.width, inRow))}>
-          <TextField id={id} value={String(p.value ?? "")} {...(typeof p.placeholder === "string" ? { placeholder: p.placeholder } : {})} {...(typeof p.label === "string" ? { label: p.label } : {})} {...(typeof p.error === "string" ? { error: p.error } : {})} multiline={Boolean(p.multiline)} secure={Boolean(p.secure)} disabled={Boolean(p.disabled)} autoFocus={Boolean(p.autoFocus)} onValueChange={(v) => change?.(v)} onSubmit={(v) => submit?.(v)} />
+          <TextField id={id} value={String(p.value ?? "")} {...(typeof p.placeholder === "string" ? { placeholder: p.placeholder } : {})} {...(typeof p.label === "string" ? { label: p.label } : {})} {...(typeof p.error === "string" ? { error: p.error } : {})} multiline={Boolean(p.multiline)} secure={Boolean(p.secure)} disabled={Boolean(p.disabled)} autoFocus={!still && Boolean(p.autoFocus)} onValueChange={(v) => change?.(v)} onSubmit={(v) => submit?.(v)} />
         </col>
       );
     }
@@ -421,14 +474,16 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Select":
       return <ViewSelect id={id} p={p} onChange={fire("onChange")} />;
     case "Segmented":
-      return <ViewSegmented id={id} p={p} t={t} onChange={fire("onChange")} />;
+      return <ViewSegmented id={id} p={p} onChange={fire("onChange")} />;
     case "Tabs": {
       const change = fire("onChange");
       return <Tabs id={id} value={String(p.value ?? "")} items={optionList(p.tabs)} onValueChange={(v) => change?.(v)} />;
     }
     case "Disclosure":
-      return <ViewDisclosure p={p} t={t} onToggle={fire("onToggle")}>{kids}</ViewDisclosure>;
+      return <ViewDisclosure p={p} t={t} onToggle={fire("onToggle")}>{renderKids()}</ViewDisclosure>;
     case "Modal": {
+      // A still never opens one: a dialog would take the keyboard from the page around the card.
+      if (still) return null;
       const close = fire("onClose");
       return (
         <Dialog id={id} open={Boolean(p.open)} onOpenChange={(open) => (!open ? close?.() : undefined)} size={p.size === "lg" ? "lg" : p.size === "xl" ? "xl" : "md"} fit label={typeof p.title === "string" ? p.title : "Dialog"}>
@@ -438,7 +493,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
           </DialogHeader>
           <DialogBody>
             <col px={24} pb={20} gap={14}>
-              {kids}
+              {renderKids()}
             </col>
           </DialogBody>
         </Dialog>
@@ -453,17 +508,18 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "Sparkline":
       return <ViewSparkline p={p} paint={paint} />;
     case "Map":
-      return <ViewMap id={id} p={p} paint={paint} fire={fire} />;
+      return <ViewMap id={id} p={p} paint={paint} fire={fire} tiles={!sealed} />;
     case "DatePicker":
       return <ViewDatePicker id={id} p={p} onChange={fire("onChange")} fill={fillMain(p.width, inRow)} />;
     case "Canvas":
-      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} />;
+      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} sealed={sealed} />;
     default:
-      return kids;
+      return renderKids();
   }
 });
 
-/** An Image `src` the engine can load: a Drive file's signed URL once it has one ("" until then). */
+/** A media `src` the engine can load: a Drive file's signed URL once it has one. While a new Drive file's URL is on its way it is the
+ *  last one this element had, so an `<image>` keeps its picture rather than going blank (and `""` only before the first). */
 function useImageSrc(src: string): string {
   const path = driveImagePath(src);
   const [resolved, setResolved] = useState<{ path: string; url: string | null } | null>(() => (path ? { path, url: driveUrls.peek(path) } : null));
@@ -478,7 +534,7 @@ function useImageSrc(src: string): string {
     };
   }, [path]);
   if (!path) return src;
-  return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? "");
+  return resolved?.path === path ? (resolved.url ?? "") : (driveUrls.peek(path) ?? resolved?.url ?? "");
 }
 
 /** Images open full size on press unless they sit in a Pressable, are icon-sized, or say `zoomable={false}`. */
@@ -488,31 +544,89 @@ function zoomsByDefault(p: Record<string, unknown>, inPressable: boolean) {
   return !["width", "height", "maxWidth", "maxHeight"].some((k) => typeof p[k] === "number" && (p[k] as number) < ZOOM_MIN);
 }
 
+/** The box an image with no size of its own holds before anything about it is known. */
+const PLACEHOLDER_ASPECT = 16 / 10;
+/** How many sources one Image's `preload` warms. */
+const PRELOAD_MAX = 16;
+
+/**
+ * An Image takes its final size on the first frame whenever its size is known (it loaded before, here or as a `preload`): the
+ * box follows the image's own ratio, as wide as its room up to its natural width. A new source keeps the old picture and box
+ * until it has loaded. Only an image never seen holds a quiet 16:10 box until its bytes arrive.
+ */
 function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: Tokens }) {
   const [open, setOpen] = useState(false);
+  const { sealed, still } = useContext(RenderCtx);
   const inPressable = useContext(InPressable);
-  const zoomable = typeof p.zoomable === "boolean" ? p.zoomable : zoomsByDefault(p, inPressable);
-  const src = useImageSrc(String(p.src ?? ""));
+  const inRow = useContext(InRow);
+  const given = sealedSrc(sealed, String(p.src ?? ""));
+  const zoomable = !still && given !== "" && (typeof p.zoomable === "boolean" ? p.zoomable : zoomsByDefault(p, inPressable));
+  const src = useImageSrc(given);
+  const known = imageSize(given);
+  const [seen, setSeen] = useState<ImageSize | undefined>(known);
+  const current = useRef({ given, src });
+  current.current = { given, src };
+  const onLoad = useCallback((e: { src: string; w: number; h: number }) => {
+    if (e.src !== current.current.src) return;
+    const size = { w: e.w, h: e.h };
+    noteImageSize(current.current.given, size);
+    setSeen((was) => (was && was.w === size.w && was.h === size.h ? was : size));
+  }, []);
   const r = typeof p.radius === "number" ? p.radius : typeof p.radius === "string" ? RADIUS[p.radius] : undefined;
+  const w = size(p.width);
+  const h = size(p.height);
+  const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : undefined;
+  const natural = known ?? (seen && seen.w > 0 ? seen : undefined);
+  // Seen but of no known size (an unreadable header): the engine sizes it from its pixels.
+  const unknown = !natural && seen !== undefined;
+  const pending = !natural && !unknown;
+  const ratio = aspect ?? (w !== undefined && h !== undefined ? undefined : natural ? natural.w / natural.h : pending ? PLACEHOLDER_ASPECT : undefined);
+  const box: Record<string, unknown> = {};
+  if (w !== undefined) box.w = w;
+  if (h !== undefined) box.h = h;
+  if (ratio !== undefined) box.aspect = ratio;
+  const maxW = size(p.maxWidth);
+  const maxH = size(p.maxHeight);
+  if (w === undefined && h === undefined && !unknown) {
+    Object.assign(box, inRow ? { grow: 1, basis: 0, minW: 0 } : { w: "full" });
+    let cap = typeof maxW === "number" ? maxW : Infinity;
+    if (natural) cap = Math.min(cap, natural.w);
+    if (typeof maxH === "number" && ratio) cap = Math.min(cap, maxH * ratio);
+    box.maxW = Number.isFinite(cap) ? cap : (maxW ?? "full");
+  } else box.maxW = maxW ?? "full";
+  if (maxH !== undefined) box.maxH = maxH;
+  const preload = Array.isArray(p.preload) ? [...new Set(p.preload.filter((s): s is string => typeof s === "string" && s !== "" && s !== given && (!sealed || isContainedSource(s))))].slice(0, PRELOAD_MAX) : [];
   return (
     <>
       <image
         src={src}
         referrer="none"
         fit={(p.fit as "cover" | "contain") ?? "cover"}
-        {...(size(p.width) !== undefined ? { w: size(p.width) } : {})}
-        {...(size(p.height) !== undefined ? { h: size(p.height) } : {})}
-        {...(size(p.maxWidth) !== undefined ? { maxW: size(p.maxWidth) } : { maxW: "full" })}
-        {...(size(p.maxHeight) !== undefined ? { maxH: size(p.maxHeight) } : {})}
-        {...(typeof p.aspect === "number" ? { aspect: p.aspect } : {})}
+        {...box}
         {...(r !== undefined ? { radius: r, clip: r } : {})}
         {...(p.border ? { border: t.c.border } : {})}
+        {...(pending ? { fill: mix(t.c.foreground, 4, t.c.background) } : {})}
         {...(zoomable ? { onPress: () => setOpen(true), cursor: "zoomIn" } : {})}
         {...(typeof p.alt === "string" ? { label: p.alt } : {})}
+        onLoad={onLoad}
       />
-      {zoomable ? <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} /> : null}
+      {preload.length ? (
+        <box absolute={{ left: 0, top: 0 }} w={0} h={0} opacity={0} inert>
+          {preload.map((s) => (
+            <PreloadImage key={s} given={s} />
+          ))}
+        </box>
+      ) : null}
+      {zoomable && open ? <ImageLightbox id={`${id}-zoom`} open={open} onOpenChange={setOpen} src={src} referrer="none" {...(typeof p.alt === "string" ? { alt: p.alt } : {})} /> : null}
     </>
   );
+}
+
+/** One of an Image's `preload` sources, fetched and decoded out of sight, its size noted for when the Image moves to it. */
+function PreloadImage({ given }: { given: string }) {
+  const src = useImageSrc(given);
+  const onLoad = useCallback((e: { src: string; w: number; h: number }) => noteImageSize(given, { w: e.w, h: e.h }), [given]);
+  return src ? <image src={src} referrer="none" w={0} h={0} preload onLoad={onLoad} /> : null;
 }
 
 /**
@@ -521,13 +635,14 @@ function ViewImage({ id, p, t }: { id: string; p: Record<string, unknown>; t: To
  * muted (the volume button unmutes); `controls={false}` is a bare picture for a decorative clip.
  */
 function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
-  const src = useImageSrc(String(p.src ?? ""));
+  const { sealed, still } = useContext(RenderCtx);
+  const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
   const windowId = useEngineWindowId();
   const [full, setFull] = useState(false);
   // Whether this player put the window into full screen, so leaving only undoes its own.
   const owned = useRef(false);
   const controls = p.controls !== false;
-  const autoplay = Boolean(p.autoplay);
+  const autoplay = !still && Boolean(p.autoplay);
   const r = typeof p.radius === "number" ? p.radius : typeof p.radius === "string" ? RADIUS[p.radius] : undefined;
   const leave = useCallback(() => {
     setFull(false);
@@ -581,6 +696,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
   const w = size(p.width);
   const h = size(p.height);
   const aspect = typeof p.aspect === "number" && p.aspect > 0 ? p.aspect : h === undefined ? 16 / 9 : undefined;
+  if (sealed && !src) return <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false} fill={fixed.black} {...(r !== undefined ? { radius: r } : {})} />;
   return (
     <box w={w ?? "full"} {...(h !== undefined ? { h } : {})} {...(aspect !== undefined ? { aspect } : {})} maxW="full" shrink={false}>
       <VideoPlayer
@@ -596,7 +712,7 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
         {...(controls ? { onFullSize: toggleFull, fullSized: full } : {})}
         frame={
           full
-            ? { fixed: true, inset: 0, raise: layer.lightbox, fill: "#000000", modal: { clickOutside: false }, onDismiss: leave }
+            ? { fixed: true, inset: 0, raise: layer.lightbox, fill: fixed.black, modal: { clickOutside: false }, onDismiss: leave }
             : { w: "full", h: "full", ...(r !== undefined ? { radius: r, clip: r } : {}) }
         }
       />
@@ -606,7 +722,9 @@ function ViewVideo({ id, p }: { id: string; p: Record<string, unknown> }) {
 
 /** `<Audio>`: play and pause, a timeline to scrub, time, volume and keys. It never starts by itself: sound waits for a press. */
 function ViewAudio({ id, p }: { id: string; p: Record<string, unknown> }) {
-  const src = useImageSrc(String(p.src ?? ""));
+  const { sealed } = useContext(RenderCtx);
+  const src = useImageSrc(sealedSrc(sealed, String(p.src ?? "")));
+  if (!src && sealed) return null;
   return <AudioPlayer key={src} id={`${id}-audio`} src={src} referrer="none" loop={Boolean(p.loop)} muted={Boolean(p.muted)} {...(typeof p.title === "string" && p.title ? { title: p.title } : {})} />;
 }
 
@@ -615,8 +733,8 @@ function ViewProgress({ p, t, paint }: { p: Record<string, unknown>; t: Tokens; 
   const value = typeof p.value === "number" ? Math.max(0, Math.min(1, p.value)) : null;
   const color = paint(p.color) ?? t.c.interactive;
   return (
-    <box {...fillMain(p.width, inRow)} h={4} radius={2} fill={mix(t.c.foreground, 10, "transparent")} clip={2}>
-      {value === null ? <box w="30%" h={4} radius={2} fill={color} loop={{ kind: "sequence", period: 1.4, ease: "easeInOut", frames: [{ at: 0, x: -120 }, { at: 1, x: 420 }] }} /> : <box w={`${Math.round(value * 1000) / 10}%`} h={4} radius={2} fill={color} motion={{ dur: 0.25, bounce: 0 }} />}
+    <box {...fillMain(p.width, inRow)} h={4} radius={radii.full} fill={mix(t.c.foreground, 10, "transparent")} clip={radii.full}>
+      {value === null ? <box w="30%" h={4} radius={radii.full} fill={color} loop={{ kind: "sequence", period: 1.4, ease: "easeInOut", frames: [{ at: 0, x: -120 }, { at: 1, x: 420 }] }} /> : <box w={`${Math.round(value * 1000) / 10}%`} h={4} radius={radii.full} fill={color} motion={{ dur: 0.25, bounce: 0 }} />}
     </box>
   );
 }
@@ -625,12 +743,15 @@ function ViewCheckbox({ id, p, t, onChange }: { id: string; p: Record<string, un
   const { variants, color: bodyColor } = useContext(TextScale);
   const checked = Boolean(p.checked);
   const disabled = Boolean(p.disabled);
+  const label = typeof p.label === "string" ? p.label : undefined;
   return (
-    <row id={id} gap={8} align="center" role="checkbox" checked={checked} focusable={!disabled} {...(!disabled ? { onPress: () => onChange?.(!checked), cursor: "pointer" } : { opacity: 0.5 })}>
-      <box w={16} h={16} radius={4} center fill={checked ? t.c.primary : t.c.background} border={checked ? t.c.primary : t.c.border} borderWidth={1}>
-        {checked ? <Icon icon={Icons.stella.Check} size={12} color={t.c.primaryForeground} strokeWidth={3} /> : null}
-      </box>
-      {typeof p.label === "string" ? <text {...variants.body} color={bodyColor ?? t.c.foreground}>{p.label}</text> : null}
+    <row gap={8} align="center">
+      <Checkbox id={id} checked={checked} disabled={disabled} label={label} hideLabel onCheckedChange={(v) => onChange?.(v)} />
+      {label ? (
+        <text {...variants.body} color={bodyColor ?? t.c.foreground} opacity={disabled ? DISABLED_OPACITY : undefined} {...(disabled ? {} : { onPress: () => onChange?.(!checked), cursor: "pointer" as const })}>
+          {label}
+        </text>
+      ) : null}
     </row>
   );
 }
@@ -681,10 +802,10 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
               },
             })}
       >
-        <box w="full" h={4} radius={2} fill={mix(t.c.foreground, 12, "transparent")}>
-          <box w={`${Math.round(frac * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
+        <box w="full" h={4} radius={radii.full} fill={mix(t.c.foreground, 12, "transparent")}>
+          <box w={`${Math.round(frac * 1000) / 10}%`} h={4} radius={radii.full} fill={t.c.primary} />
         </box>
-        <box absolute={{ left: Math.max(0, frac * width - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
+        <box absolute={{ left: Math.max(0, frac * width - 8), top: 2 }} w={16} h={16} radius={radii.full} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
       </box>
     </col>
   );
@@ -709,21 +830,8 @@ function ViewSelect({ id, p, onChange }: { id: string; p: Record<string, unknown
   );
 }
 
-function ViewSegmented({ id, p, t, onChange }: { id: string; p: Record<string, unknown>; t: Tokens; onChange?: (v: unknown) => void }) {
-  const value = String(p.value ?? "");
-  const text = useContext(TextScale).variants.label;
-  return (
-    <row id={id} role="radiogroup" pad={2} gap={2} radius={radii.md} fill={mix(t.c.foreground, 6, t.c.background)} focusGroup>
-      {optionList(p.options).map((o) => {
-        const on = o.value === value;
-        return (
-          <box key={o.value} grow={1} h={24} px={10} center radius={radii.sm} role="radio" checked={on} focusable cursor="pointer" fill={on ? t.c.background : undefined} shadows={on ? t.shadow.xsBorder : undefined} hoverFill={on ? undefined : mix(t.c.foreground, 5, "transparent")} onPress={() => (on ? undefined : onChange?.(o.value))} motion={{ dur: 0.2, bounce: 0 }}>
-            <text {...text} color={on ? t.c.foreground : t.c.textWeak} nowrap>{o.label}</text>
-          </box>
-        );
-      })}
-    </row>
-  );
+function ViewSegmented({ id, p, onChange }: { id: string; p: Record<string, unknown>; onChange?: (v: unknown) => void }) {
+  return <Segmented id={id} size="sm" value={String(p.value ?? "")} items={optionList(p.options)} disabled={Boolean(p.disabled)} {...(p.width === "full" ? { w: "full" as const } : {})} onValueChange={(v) => onChange?.(v)} />;
 }
 
 function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknown>; t: Tokens; onToggle?: (v: unknown) => void; children: ReactNode }) {
@@ -739,7 +847,7 @@ function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknow
     <col w="full">
       <row gap={6} py={6} align="center" cursor="pointer" role="button" expanded={open} focusable onPress={toggle}>
         <box rotate={open ? Math.PI / 2 : 0} motion={{ dur: 0.2, bounce: 0 }}>
-          <Icon icon={Icons.stella.ChevronRight} size={14} color={t.c.textWeak} />
+          <Icon icon={Icons.stella.ChevronRight} size={14} color={t.c.textMuted} />
         </box>
         <text {...variants.label} size={variants.body.size} color={bodyColor ?? t.c.foreground}>{String(p.title ?? "")}</text>
       </row>
@@ -756,6 +864,31 @@ function ViewDisclosure({ p, t, onToggle, children }: { p: Record<string, unknow
 const LIST_MARGIN = 6;
 /** How long a window move may go unanswered before it is asked for again. */
 const LIST_RETRY_MS = 500;
+
+const ViewListRow = memo(function ViewListRow({
+  id,
+  nodes,
+  path,
+  pb,
+  dividerColor,
+  dividerGap,
+  reorderProps,
+}: {
+  id: string;
+  nodes: ViewChild[] | undefined;
+  path: string;
+  pb: number;
+  dividerColor: string | null;
+  dividerGap: number;
+  reorderProps: Record<string, unknown> | null;
+}) {
+  return (
+    <col id={id} w="full" pb={pb} {...(reorderProps ?? undefined)}>
+      {dividerColor ? <box h={1} w="full" fill={dividerColor} mb={dividerGap} /> : null}
+      <Children nodes={nodes} path={path} />
+    </col>
+  );
+});
 
 function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: string; t: Tokens }) {
   const { dispatch } = useContext(RenderCtx);
@@ -836,10 +969,16 @@ function ViewList({ id, node, path, t }: { id: string; node: ViewNode; path: str
   if (!windowed || !seen || (seen.first >= start && seen.last < end) || kept.current?.count !== count) kept.current = { start, rows, keys, count };
   const reorder = useReorder(node, start, keys, gap, count, dispatch);
   const row = (i: number, nodes: ViewChild[] | undefined, key: string) => (
-    <col key={`k${key}`} id={`${id}/r${key}`} w="full" pb={i < count - 1 ? gap : 0} {...(reorder ? reorder.rowProps(i, key, t) : {})}>
-      {p.dividers && i > 0 ? <box h={1} w="full" fill={t.c.border} mb={gap} /> : null}
-      <Children nodes={nodes} path={`${path}.r${key}`} />
-    </col>
+    <ViewListRow
+      key={`k${key}`}
+      id={`${id}/r${key}`}
+      nodes={nodes}
+      path={`${path}.r${key}`}
+      pb={i < count - 1 ? gap : 0}
+      dividerColor={p.dividers && i > 0 ? t.c.border : null}
+      dividerGap={gap}
+      reorderProps={reorder ? reorder.rowProps(i, key, t) : null}
+    />
   );
   const old = kept.current.rows === rows ? null : kept.current;
   const live = old ? new Set(keys.map(String)) : null;
@@ -1008,11 +1147,13 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
 /** The whole view: the tree, scrolled when taller than its room, with the dispatch context. */
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; /** Whether this surface moves the view's List windows (view-front.ts). */ front?: boolean; subscribeCanvas?: SubscribeCanvas; /** The text the view sits among (a reply bubble's); its text variants scale to it. */ bodyText?: ViewBodyText; mode?: ViewRenderMode }) {
   useEffect(loadIconCatalog, []);
   // The catalog arriving re-renders every node through the context, past their memo.
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas }), [dispatch, scope, icons, subscribeCanvas]);
+  const sealed = Boolean(mode?.sealed);
+  const still = Boolean(mode?.still);
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still }), [dispatch, scope, icons, subscribeCanvas, sealed, still]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
   // In the panel the view fills its room; elsewhere (a chat card) it is as tall as its content
   // up to maxHeight, then scrolls.
@@ -1024,7 +1165,7 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
       <TextScale.Provider value={textScale}>
         <ListFront.Provider value={front}>
           {/* The room the view has (its `useViewport`), not its content's height. */}
-          <col id={`${scope}-root`} {...sizing} w="full" scrollY scrollFade={ROOT_FADE} {...(onSize ? { onSize: (r: { w: number; h: number }) => onSize(r.w, r.h) } : {})}>
+          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still ? {} : { scrollFade: ROOT_FADE })} {...(onSize ? { onSize: (r: { w: number; h: number }) => onSize(r.w, r.h) } : {})}>
             {shown === null ? null : (
               <ViewDrawBoundary tree={shown}>
                 <ViewNodeView node={shown} path="" />

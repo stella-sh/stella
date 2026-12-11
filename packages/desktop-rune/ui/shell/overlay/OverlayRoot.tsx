@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useReducer, useRef, type Dispatch } from "react";
-import { mix, useTokens } from "../../theme";
+import { memo, useCallback, useEffect, useMemo, useReducer, useRef, type Dispatch } from "react";
+import { mix, useTokens, radius } from "../../theme";
 import { useAuxWindow } from "../aux-window";
 import { RegionCapture } from "./RegionCapture";
 import { ShowStellaOverlay } from "./ShowStellaOverlay";
@@ -13,10 +13,20 @@ type OverlayAction = { type: "overlay:windowHighlight"; bounds: WindowBounds | n
 
 const initialState: OverlayState = { windowHighlightBounds: null, windowHighlightTone: "default", regionCaptureActive: false };
 
+const boundsEqual = (a: WindowBounds | null, b: WindowBounds | null): boolean =>
+  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+
+const RING_ENTER = { opacity: 0, dur: 0.12, bounce: 0 } as const;
+
 function overlayReducer(state: OverlayState, action: OverlayAction): OverlayState {
   switch (action.type) {
-    case "overlay:windowHighlight":
-      return { ...state, windowHighlightBounds: action.bounds, windowHighlightTone: action.bounds ? (action.tone ?? "default") : "default" };
+    case "overlay:windowHighlight": {
+      const nextTone: WindowHighlightTone = action.bounds ? (action.tone ?? "default") : "default";
+      if (state.windowHighlightTone === nextTone && boundsEqual(state.windowHighlightBounds, action.bounds)) {
+        return state;
+      }
+      return { ...state, windowHighlightBounds: action.bounds, windowHighlightTone: nextTone };
+    }
     case "region":
       return state.regionCaptureActive === action.active ? state : { ...state, regionCaptureActive: action.active };
     default:
@@ -42,40 +52,45 @@ function useOverlayIPC(dispatch: Dispatch<OverlayAction>) {
 }
 
 /** `.capture-window-ring`: a primary border with outer and inner glows. */
-function WindowRing({ bounds, tone }: { bounds: WindowBounds; tone: WindowHighlightTone }) {
+const WindowRing = memo(function WindowRing({ bounds, tone }: { bounds: WindowBounds; tone: WindowHighlightTone }) {
   const tokens = useTokens();
-  const p = tokens.c.primary;
-  const a = (pct: number) => mix(p, pct, "transparent");
+  const primary = tokens.c.primary;
   const subtle = tone === "subtle";
-  const glow = subtle
-    ? [
-        { x: 0, y: 0, blur: 0, spread: 1, color: a(20) },
-        { x: 0, y: 0, blur: 18, spread: 4, color: a(12) },
-        { x: 0, y: 0, blur: 38, spread: 8, color: a(7) },
-        { x: 0, y: 0, blur: 28, spread: 8, color: a(10), inset: true },
-        { x: 0, y: 0, blur: 56, spread: 14, color: a(5), inset: true },
-      ]
-    : [
-        { x: 0, y: 0, blur: 0, spread: 1, color: a(45) },
-        { x: 0, y: 0, blur: 30, spread: 6, color: a(28) },
-        { x: 0, y: 0, blur: 64, spread: 14, color: a(16) },
-        { x: 0, y: 0, blur: 52, spread: 14, color: a(22), inset: true },
-        { x: 0, y: 0, blur: 96, spread: 24, color: a(12), inset: true },
-      ];
+  const { borderColor, glow } = useMemo(() => {
+    const a = (pct: number) => mix(primary, pct, "transparent");
+    return {
+      borderColor: a(subtle ? 42 : 82),
+      glow: subtle
+        ? [
+            { x: 0, y: 0, blur: 0, spread: 1, color: a(20) },
+            { x: 0, y: 0, blur: 18, spread: 4, color: a(12) },
+            { x: 0, y: 0, blur: 38, spread: 8, color: a(7) },
+            { x: 0, y: 0, blur: 28, spread: 8, color: a(10), inset: true },
+            { x: 0, y: 0, blur: 56, spread: 14, color: a(5), inset: true },
+          ]
+        : [
+            { x: 0, y: 0, blur: 0, spread: 1, color: a(45) },
+            { x: 0, y: 0, blur: 30, spread: 6, color: a(28) },
+            { x: 0, y: 0, blur: 64, spread: 14, color: a(16) },
+            { x: 0, y: 0, blur: 52, spread: 14, color: a(22), inset: true },
+            { x: 0, y: 0, blur: 96, spread: 24, color: a(12), inset: true },
+          ],
+    };
+  }, [primary, subtle]);
   return (
     <box
       absolute={{ left: bounds.x, top: bounds.y }}
       w={bounds.width}
       h={bounds.height}
-      radius={10}
-      border={a(subtle ? 42 : 82)}
+      radius={radius.lg}
+      border={borderColor}
       borderWidth={3}
       shadows={glow}
       inert
-      enter={{ opacity: 0, dur: 0.12, bounce: 0 }}
+      enter={RING_ENTER}
     />
   );
-}
+});
 
 /** desktop-ui's `OverlayRoot`: the window highlight, Show Stella's marks and bar, and region capture. */
 export function OverlayRoot() {

@@ -15,6 +15,17 @@ pub fn spring(dur: f32, bounce: f32) -> Spring {
 
 const INSTANT: f32 = 0.001;
 
+fn curve(c: crate::props::CurveP) -> Anim {
+    let shape = if let Some([x1, y1, x2, y2]) = c.ease {
+        rune::Curve::tween(c.dur.unwrap_or(0.3).max(0.0), rune::Easing::cubic(x1, y1, x2, y2))
+    } else if let Some(k) = c.stiffness {
+        rune::Curve::from(Spring::from_stiffness_damping(k, c.damping.unwrap_or(10.0), c.mass.unwrap_or(1.0)))
+    } else {
+        rune::Curve::from(spring(c.dur.unwrap_or(0.3), c.bounce.unwrap_or(0.0)))
+    };
+    Anim { delay: c.delay.max(0.0), ..Anim::new(shape) }
+}
+
 /// `"N%"` or `"full"` as a fraction of the parent.
 fn frac(s: &Option<Size>) -> Option<f32> {
     match s {
@@ -238,6 +249,9 @@ pub fn paint(mut e: El, p: &Props) -> El {
     if let Some(b) = p.backdrop_blur {
         e = e.backdrop_blur(b);
     }
+    if p.cache {
+        e = e.cache();
+    }
     e
 }
 
@@ -271,6 +285,12 @@ pub fn states(mut e: El, p: &Props) -> El {
     }
     if let Some(s) = p.press_scale {
         e = e.press_scale(s);
+    }
+    if let Some(m) = p.press_motion {
+        e = e.press_motion(curve(m.down), curve(m.up));
+    }
+    if let Some(s) = p.hold_after {
+        e = crate::windows::touch_hold_after(e, s);
     }
     if let Some(f) = p.focus_ring {
         e = e.focus_ring(f.width, f.offset, f.color.0);
@@ -352,7 +372,7 @@ pub fn motion(mut e: El, p: &Props) -> El {
         e = e.offset(p.x.unwrap_or(0.0), p.y.unwrap_or(0.0));
     }
     if let Some(s) = p.scale {
-        e = e.scale(s);
+        e = e.scale(s).scale_in_flight(p.scale_in_flight);
     }
     if let Some(r) = p.rotate {
         e = e.rotate(r);
@@ -382,7 +402,7 @@ pub fn motion(mut e: El, p: &Props) -> El {
             if let Some([x, y]) = l.origin {
                 e = e.origin(x, y);
             }
-            return e;
+            return essential(e, l);
         }
         let spec = match l.kind.as_str() {
             "rotation" => LoopSpec::rotation(period),
@@ -393,9 +413,13 @@ pub fn motion(mut e: El, p: &Props) -> El {
         if let Some(n) = l.times {
             e = e.loop_times(n);
         }
+        e = essential(e, l);
     }
     if p.instant {
         e = e.instant_changes();
+    }
+    if p.fade_through {
+        e = e.fade_through();
     }
     if let Some(id) = &p.matched {
         e = e.matched(id.clone());
@@ -413,6 +437,12 @@ thread_local! {
 /// A keyframed loop. `at` is a fraction of `period` (0..1), or seconds when any exceeds 1.
 /// It repeats unless `times` is 1.
 /// Rune scales uniformly: `scale`, else the mean of `scaleX`/`scaleY`.
+/// A status indicator's loop keeps playing under the system's reduced motion, unless Stella's own
+/// Reduce motion is On (`motion.rs`).
+fn essential(e: El, l: &crate::props::LoopP) -> El {
+    if l.essential && crate::motion::essential_loops() { e.loop_essential() } else { e }
+}
+
 fn sequence(e: El, l: &crate::props::LoopP) -> El {
     if l.frames.len() < 2 {
         return e;
@@ -468,6 +498,9 @@ fn sequence(e: El, l: &crate::props::LoopP) -> El {
     }
     if let Some(d) = l.delay {
         seq = seq.delay(d as f64);
+    }
+    if let Some(b) = l.beat {
+        seq = seq.on_beat(f64::from(b));
     }
     e.sequence(seq)
 }
@@ -593,6 +626,9 @@ pub fn scroll(mut e: El, p: &Props) -> El {
     }
     if p.no_scroll_anchor {
         e = e.no_scroll_anchor();
+    }
+    if let Some(at) = p.follow_stop {
+        e = e.follow_stop(at);
     }
     if p.arrives_whole {
         e = e.arrives_whole();

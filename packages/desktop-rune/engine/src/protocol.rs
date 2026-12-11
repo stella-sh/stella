@@ -12,6 +12,8 @@
 //! | 10 CMD | len u32, JSON |
 //! | 11 BLOB | id u32, len u32, bytes (image bytes, referenced as `blob:<id>`) |
 //! | 12 FREE_BLOB | id u32 |
+//! | 13 TEXT | id u32, len u32, utf8 (a string props refer to as `{"$text": id}`, or JSON as `{"$json": id}`) |
+//! | 14 FREE_TEXT | id u32 |
 
 use std::io::Read;
 use std::sync::{Arc, Mutex, mpsc};
@@ -68,6 +70,118 @@ impl Cur<'_> {
         self.i += n;
         Some(s)
     }
+}
+
+/// Strings the host sends once and refers to from any number of props as `{"$text": id}` (a
+/// `<vector>`'s drawing, a long markdown source) or, when the text is JSON, as `{"$json": id}`
+/// (a markdown's style), by id. Frames decode in send order on the
+/// bridge thread, so a reference always finds its text here.
+static TEXTS: Mutex<Option<std::collections::HashMap<u32, Arc<str>>>> = Mutex::new(None);
+
+const TEXT_REF: &[u8] = b"{\"$text\":";
+const JSON_REF: &[u8] = b"{\"$json\":";
+
+/// `j` with each `{"$json": id}` replaced by the kept text it names, which is JSON. A JSON string
+/// escapes its quotes, so the pattern only ever matches a value.
+fn splice_json(j: &[u8]) -> Option<Vec<u8>> {
+    if !has(j, JSON_REF) {
+        return None;
+    }
+    let texts = TEXTS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut out = Vec::with_capacity(j.len());
+    let mut i = 0;
+    while i < j.len() {
+        if j[i..].starts_with(JSON_REF) {
+            let digits = i + JSON_REF.len();
+            let end = digits + j[digits..].iter().take_while(|b| b.is_ascii_digit()).count();
+            let id = std::str::from_utf8(&j[digits..end]).ok().and_then(|d| d.parse::<u32>().ok());
+            let text = id.and_then(|id| texts.as_ref().and_then(|t| t.get(&id)));
+            if let (Some(text), Some(b'}')) = (text, j.get(end)) {
+                out.extend_from_slice(text.as_bytes());
+                i = end + 1;
+                continue;
+            }
+            eprintln!("stella-engine: json text {id:?} isn't kept");
+        }
+        out.push(j[i]);
+        i += 1;
+    }
+    Some(out)
+}
+
+fn has(j: &[u8], needle: &[u8]) -> bool {
+    j.windows(needle.len()).any(|w| w == needle)
+}
+
+/// The id and text a `{"$text": id}` value refers to.
+fn shared_text(v: &serde_json::Value) -> Option<(u32, Arc<str>)> {
+    let o = v.as_object().filter(|o| o.len() == 1)?;
+    let id = o.get("$text")?.as_u64()? as u32;
+    let text = TEXTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|t| t.get(&id).cloned());
+    if text.is_none() {
+        eprintln!("stella-engine: text {id} isn't kept");
+    }
+    Some((id, text?))
+}
+
+/// A props object, with its shared texts (`{"$text": id}`) read back and a keyed `<vector>`
+/// drawing (`svgKey`, and `svgBase`/`svgEdits` for a pose sent as edits of a kept one) resolved
+/// to its SVG through `media::keep_drawing`. A shared or keyed drawing's `drawing_rest` hashes
+/// everything but the drawing, so a new pose with nothing else changed redraws in place; a
+/// shared one is known by its text's id (`svg_text`), so nothing hashes the drawing itself.
+fn decode_props(id: u32, j: &[u8]) -> serde_json::Result<Props> {
+    let spliced = splice_json(j);
+    let j = spliced.as_deref().unwrap_or(j);
+    let keyed = has(j, b"\"svgKey\":");
+    let shared = has(j, TEXT_REF);
+    if !keyed && !shared {
+        return serde_json::from_slice(j);
+    }
+    let mut v: serde_json::Value = serde_json::from_slice(j)?;
+    let Some(o) = v.as_object_mut() else { return serde_json::from_value(v) };
+    let mut svg_text = 0;
+    let mut svg = o.remove("svg").and_then(|s| match shared_text(&s) {
+        Some((id, text)) => {
+            svg_text = id;
+            Some(serde_json::Value::String(text.to_string()))
+        }
+        None if s.is_object() => None,
+        None => Some(s),
+    });
+    let key = o.remove("svgKey");
+    let base = o.remove("svgBase").and_then(|b| b.as_u64());
+    let edits = o.remove("svgEdits");
+    if let Some(k) = key.as_ref().and_then(|k| k.as_u64()) {
+        let svg_text = svg.and_then(|s| s.as_str().map(str::to_owned));
+        let edits = base.zip(edits.as_ref().and_then(|e| e.as_array()));
+        svg = crate::media::keep_drawing(id, k, svg_text, edits).map(serde_json::Value::String);
+    }
+    let rest = (keyed || svg.is_some()).then(|| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        v.to_string().hash(&mut h);
+        h.finish().max(1)
+    });
+    let o = v.as_object_mut().expect("an object");
+    if shared {
+        for value in o.values_mut() {
+            if let Some((_, text)) = shared_text(value) {
+                *value = serde_json::Value::String(text.to_string());
+            }
+        }
+    }
+    if let Some(svg) = svg {
+        o.insert("svg".into(), svg);
+    }
+    if let Some(key) = key {
+        o.insert("svgKey".into(), key);
+    }
+    let mut props: Props = serde_json::from_value(v)?;
+    if let Some(rest) = rest {
+        props.drawing_rest = rest;
+    }
+    props.svg_text = svg_text;
+    Ok(props)
 }
 
 /// Hashes a props object's JSON with a `<vector>`'s drawing left out (its `"svg"` string, else its
@@ -133,12 +247,11 @@ fn decode(frame: &[u8]) -> Vec<Op> {
             2 => {
                 let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
                 let Some(j) = c.bytes(n as usize) else { break };
-                let props = serde_json::from_slice::<Props>(j).unwrap_or_else(|e| {
+                let mut props = Box::new(decode_props(id, j).unwrap_or_else(|e| {
                     eprintln!("stella-engine: bad props for node {id}: {e}");
                     Props::default()
-                });
-                let mut props = Box::new(props);
-                if props.svg.is_some() || props.paths.is_some() {
+                }));
+                if props.drawing_rest == 0 && (props.svg.is_some() || props.paths.is_some()) {
                     props.drawing_rest = drawing_rest_hash(j);
                 }
                 Op::Props { id, props }
@@ -179,6 +292,20 @@ fn decode(frame: &[u8]) -> Vec<Op> {
                 let Some(id) = c.u32() else { break };
                 Op::FreeBlob { id }
             }
+            13 => {
+                let (Some(id), Some(n)) = (c.u32(), c.u32()) else { break };
+                let Some(b) = c.bytes(n as usize) else { break };
+                let text: Arc<str> = Arc::from(String::from_utf8_lossy(b));
+                TEXTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).insert(id, text);
+                continue;
+            }
+            14 => {
+                let Some(id) = c.u32() else { break };
+                if let Some(t) = TEXTS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                    t.remove(&id);
+                }
+                continue;
+            }
             other => {
                 eprintln!("stella-engine: unknown op {other}; dropping the rest of the frame");
                 break;
@@ -192,7 +319,15 @@ fn decode(frame: &[u8]) -> Vec<Op> {
 /// Largest frame the host sends (blobs included); anything bigger is a corrupted stream.
 const MAX_FRAME: usize = 256 << 20;
 
-pub fn read_loop(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>) {
+// The phone's engine (mobile-rune ffi.rs) reads with this; the desktop takes the views' commands on the way.
+#[allow(dead_code)]
+pub fn read_loop(out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>) {
+    read_loop_with(out, tx, waker, |_| {});
+}
+
+/// `read_loop`, with `take` running on this thread over each batch first: what it removes never
+/// waits for the UI thread (a batch it empties isn't sent on).
+pub fn read_loop_with(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Option<Waker>>>, take: impl Fn(&mut Vec<Op>)) {
     let mut len = [0u8; 4];
     let mut buf = Vec::new();
     loop {
@@ -208,7 +343,13 @@ pub fn read_loop(mut out: impl Read, tx: mpsc::Sender<Msg>, waker: Arc<Mutex<Opt
         if out.read_exact(&mut buf).is_err() {
             break;
         }
-        let ops = decode(&buf);
+        let mut ops = decode(&buf);
+        if !ops.is_empty() {
+            take(&mut ops);
+            if ops.is_empty() {
+                continue;
+            }
+        }
         if tx.send(Msg::Batch(ops, epoch_ms())).is_err() {
             break;
         }

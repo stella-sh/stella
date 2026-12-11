@@ -306,14 +306,12 @@ function ComputerChatView({ computerId }: { computerId: string }) {
       ) : null}
       <StellaActivityMenu
         visible={menuRunning !== null}
-        running={menuRunning ?? NO_RUNNING}
         onClose={() => setMenuRunning(null)}
       />
     </View>
   );
 }
 
-const NO_RUNNING: readonly ActivityIndicatorEntry[] = [];
 const hasRunningTasks = (hub: ActivityHubData | null): boolean =>
   Boolean(hub?.tasks && runningActivityIndicatorEntries(hub.tasks).length > 0);
 
@@ -351,7 +349,7 @@ function ComputerChatPane(props: {
   );
   const { conversationTasks, conversationArtifacts } = thread;
   // The computer's tasks and files feed the same activity pill and menu as the account's chat. No
-  // conversation is named: the activity board and replies to a task live in the account.
+  // conversation is named: step checklists and replies to a task live in the account.
   useEffect(() => {
     publishActivityHub({ tasks: conversationTasks, artifacts: conversationArtifacts, access: null, conversationId: null }, "computer");
   }, [conversationTasks, conversationArtifacts]);

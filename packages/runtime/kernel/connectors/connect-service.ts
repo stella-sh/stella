@@ -39,12 +39,13 @@ import {
   getConnectorStateRoot,
   listConfiguredApiConnectors,
   listConfiguredConnectorCommands,
-  removeConfiguredConnector,
-  saveConfiguredConnectorCommands,
+  updateConfiguredConnectorCommands,
 } from "./state.js";
 import {
-  deleteConnectorAccessTokens,
-  loadConnectorAccessToken,
+  claimConnectorTokenReference,
+  removeConnectorWithCredentials,
+  ConnectorRefreshRejectedError,
+  hasConnectorAccessToken,
   loadConnectorTokenPayload,
 } from "./oauth.js";
 import {
@@ -315,7 +316,7 @@ export const connectorAuthStatus = async (
 ) => {
   if (!auth || auth.type === "none") return "unsupported" as const;
   if (!auth.tokenKey) return "not_logged_in" as const;
-  return (await loadConnectorAccessToken(stellaAppDir, auth.tokenKey))
+  return (await hasConnectorAccessToken(stellaAppDir, auth.tokenKey))
     ? "connected"
     : "not_logged_in";
 };
@@ -487,7 +488,12 @@ export const callNativeConnector = async (
     }
     const config = getNativeOAuthProviderConfig(id);
     const tokenPayload = config?.tokenKey
-      ? await loadConnectorTokenPayload(stellaAppDir, config.tokenKey)
+      ? await loadConnectorTokenPayload(stellaAppDir, config.tokenKey).catch(
+          (error: unknown) => {
+            if (error instanceof ConnectorRefreshRejectedError) return null;
+            throw error;
+          },
+        )
       : null;
     const baseUrl = tokenPayload?.resourceUrl ?? config?.resourceUrl;
     const tokenKey = config?.tokenKey;
@@ -542,6 +548,7 @@ export const callNativeConnector = async (
       const tokenPayload = await loadConnectorTokenPayload(
         stellaAppDir,
         tokenKey,
+        { displayName: entry.name },
       );
       const baseUrl = tokenPayload?.resourceUrl ?? config?.resourceUrl;
       if (!baseUrl) {
@@ -766,43 +773,47 @@ export const addMcpConnector = async (
 ): Promise<AddMcpResult> => {
   const { stellaAppDir } = options;
   const { command } = parseAddMcpOptions(raw);
-
+  const releaseTokenKey = await claimConnectorTokenReference(stellaAppDir, command.auth?.tokenKey);
   let probe: ConnectorBridgeProbe = { tools: [] };
   let probeDeferred = false;
   let probeDeferredReason: string | undefined;
   try {
-    probe = await withConnectorBridgeCleanup(stellaAppDir, command, () =>
-      withAuthRetry(
-        options,
-        () => probeConnectorBridgeTools(stellaAppDir, command),
-        {
-          authType: command.auth?.type === "oauth" ? "oauth" : "api_key",
-          resourceUrl: command.url,
-        },
-      ),
-    );
-  } catch (error) {
-    if (
-      error instanceof ConnectorAuthError &&
-      command.auth &&
-      command.auth.type !== "none"
-    ) {
-      probeDeferred = true;
-      probeDeferredReason = error.message;
-    } else {
-      throw error;
+    try {
+      probe = await withConnectorBridgeCleanup(stellaAppDir, command, () =>
+        withAuthRetry(
+          options,
+          () => probeConnectorBridgeTools(stellaAppDir, command),
+          {
+            authType: command.auth?.type === "oauth" ? "oauth" : "api_key",
+            resourceUrl: command.url,
+          },
+        ),
+      );
+    } catch (error) {
+      if (
+        error instanceof ConnectorAuthError &&
+        command.auth &&
+        command.auth.type !== "none"
+      ) {
+        probeDeferred = true;
+        probeDeferredReason = error.message;
+      } else {
+        throw error;
+      }
     }
-  }
 
-  const existing = await listConfiguredConnectorCommands(stellaAppDir);
-  const next = new Map(existing.map((entry) => [entry.id, entry]));
-  next.set(command.id, command);
-  await saveConfiguredConnectorCommands(
-    stellaAppDir,
-    [...next.values()].sort((left, right) =>
-      left.displayName.localeCompare(right.displayName),
-    ),
-  );
+    await updateConfiguredConnectorCommands(stellaAppDir, (existing) => {
+      const next = new Map(existing.map((entry) => [entry.id, entry]));
+      next.set(command.id, command);
+      return [...next.values()].sort((left, right) =>
+        left.displayName.localeCompare(right.displayName),
+      );
+    });
+  } finally {
+    await releaseTokenKey().catch((error) => {
+      console.warn("[connectors] Could not release a pending credential reference; it lapses when this process exits.", error);
+    });
+  }
   if (probeDeferred) {
     await updateMcpToolsCache(stellaAppDir, (cache) => {
       delete cache.connectors[command.id];
@@ -1158,22 +1169,18 @@ const removeLocalMcp = async (
   stellaAppDir: string,
   id: string,
 ): Promise<{ removedCommands: ConnectorCommandConfig[]; removedApis: ApiConnectorConfig[]; tokenKeys: string[] }> => {
-  const removed = await removeConfiguredConnector(stellaAppDir, id);
+  const removal = await removeConnectorWithCredentials(stellaAppDir, id);
+  const removed = {
+    removedCommands: removal.removedCommands as ConnectorCommandConfig[],
+    removedApis: removal.removedApis as ApiConnectorConfig[],
+    tokenKeys: removal.deletedTokenKeys,
+  };
   await closeConnectorBridgeSessions(stellaAppDir, [id]);
   await updateMcpToolsCache(stellaAppDir, (cache) => {
     delete cache.connectors[id];
   }).catch(() => undefined);
   mcpProbeFailures.delete(mcpProbeKey(stellaAppDir, id));
-  const tokenKeys = [
-    ...new Set(
-      [
-        ...removed.removedCommands.map((entry) => entry.auth?.tokenKey),
-        ...removed.removedApis.map((entry) => entry.auth?.tokenKey),
-      ].filter((key): key is string => Boolean(key)),
-    ),
-  ];
-  await deleteConnectorAccessTokens(stellaAppDir, tokenKeys);
-  return { ...removed, tokenKeys };
+  return removed;
 };
 
 const recordToCommand = (record: McpServerRecord): ConnectorCommandConfig => ({
@@ -1312,15 +1319,13 @@ export const reconcileAccountMcp = (
       }
     }
     if (additions.length > 0) {
-      const current = await listConfiguredConnectorCommands(stellaAppDir);
-      const next = new Map(current.map((entry) => [entry.id, entry]));
-      for (const command of additions) next.set(command.id, command);
-      await saveConfiguredConnectorCommands(
-        stellaAppDir,
-        [...next.values()].sort((left, right) =>
+      await updateConfiguredConnectorCommands(stellaAppDir, (current) => {
+        const next = new Map(current.map((entry) => [entry.id, entry]));
+        for (const command of additions) next.set(command.id, command);
+        return [...next.values()].sort((left, right) =>
           left.displayName.localeCompare(right.displayName),
-        ),
-      );
+        );
+      });
       await updateMcpToolsCache(stellaAppDir, (cache) => {
         for (const command of additions) {
           const record = byId.get(command.id);

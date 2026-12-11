@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useViewport } from "../../kit/viewport";
 import type { OfficePreviewFormat, OfficePreviewRef, OfficePreviewSnapshot } from "@stella/contracts/office-preview";
 import { useT, useTPlural } from "@/shared/i18n";
+import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { useOfficePreview } from "@/features/chat/office-preview-store";
 import { useFilePreviewActions } from "@/features/chat/hooks/use-file-preview-actions";
-import { useRegisterViewerNav, useViewerDetailReporter } from "@/shell/workspace-stage/viewer-item-context";
+import { getViewerViewState, patchViewerViewState } from "@/features/workspace-display/tab-store";
+import { useRegisterViewerNav, useViewerDetailReporter, ViewerItemContext } from "@/shell/workspace-stage/viewer-item-context";
 import { Icon, Icons, Select, type IconData } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import type { WebviewMessage } from "../../../host/rune-jsx/props";
 import { PreviewProblem } from "./preview-states";
-import { injectOfficePreviewChrome, officeOutlinePreload, parseOfficeOutline, parseOfficePreviewMeta, type OfficeOutlineEntry, type OfficeOutlineKind } from "./office-preview-html";
+import { injectOfficePreviewChrome, officeOutlinePreload, parseOfficePreviewDocument, type OfficeOutlineEntry, type OfficeOutlineKind } from "./office-preview-html";
 
 const ZOOM_OPTIONS = [75, 100, 125, 150] as const;
 const ZOOM_SELECT_OPTIONS = ZOOM_OPTIONS.map((value) => ({ value: String(value), label: `${value}%` }));
@@ -100,8 +102,8 @@ function OfficeOutlineRail({ entries, kind, current, onJump }: { entries: Office
             py={6}
             pr={8}
             pl={entry.level === 3 ? 28 : entry.level === 2 ? 18 : 8}
-            radius={6}
-            clip={6}
+            radius={radius.sm}
+            clip={radius.sm}
             fill={isCurrent ? tone.railCurrent : undefined}
             hover={isCurrent ? undefined : tone.railHover}
             onPress={() => onJump(index)}
@@ -138,8 +140,11 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
   const tPlural = useTPlural();
   const tokens = useTokens();
   const tone = officeLook(tokens);
+  const viewerItemId = useContext(ViewerItemContext);
+  const viewStateKey = viewerItemId ?? `office:${previewRef.sessionId}`;
   const snapshot = useOfficePreview(previewRef.sessionId);
-  const [zoomPercent, setZoomPercent] = useState(100);
+  const savedView = getViewerViewState(viewStateKey);
+  const [zoomPercent, setZoomPercent] = useState(() => savedView?.officeZoomPercent ?? 100);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [panelWidth, setPanelWidth] = useState(0);
   const wideWindow = useViewport((w) => w > NARROW_WINDOW);
@@ -149,14 +154,30 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
   const title = titleForPreview(previewRef, snapshot);
   const { actionStatus, handleSave, handleCopy } = useFilePreviewActions({ sourcePath: previewRef.sourcePath, suggestedName: title });
 
-  const meta = useMemo(() => parseOfficePreviewMeta(snapshot?.html, kind), [snapshot?.html, kind]);
-  const [chosenSheet, setChosenSheet] = useState<number | null>(null);
+  const parsedDoc = useMemo(() => parseOfficePreviewDocument(snapshot?.html, kind), [snapshot?.html, kind]);
+  const meta = parsedDoc.meta;
+  const [chosenSheet, setChosenSheet] = useState<number | null>(() => savedView?.officeSheet ?? null);
   const sheet = chosenSheet !== null && meta.sheets.some((tab) => tab.index === chosenSheet) ? chosenSheet : meta.activeSheet;
-  const html = useMemo(() => (snapshot?.html ? injectOfficePreviewChrome(snapshot.html, zoomPercent, sheet) : undefined), [snapshot?.html, zoomPercent, sheet]);
+  const viewStateRef = useRef({ zoomPercent, sheet });
+  viewStateRef.current = { zoomPercent, sheet };
+  // Inject initial zoom/sheet into HTML once per snapshot; subsequent zoom/sheet changes update in-place via postMessage without reloading the WebView.
+  const html = useMemo(
+    () => (snapshot?.html ? injectOfficePreviewChrome(snapshot.html, viewStateRef.current.zoomPercent, viewStateRef.current.sheet) : undefined),
+    [snapshot?.html],
+  );
 
   const ready = snapshot?.status === "ready" && Boolean(html);
   const error = snapshot?.status === "error" ? snapshot.error || t("shell.display.office.sessionError") : null;
   const loading = !snapshot || snapshot.status === "starting";
+
+  useEffect(() => {
+    patchViewerViewState(viewStateKey, { officeZoomPercent: zoomPercent, officeSheet: chosenSheet });
+  }, [chosenSheet, viewStateKey, zoomPercent]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void stella.engine.webview.post(frameId, { type: "stella:office-view-state", zoomPercent, sheet }).catch(() => {});
+  }, [frameId, ready, sheet, zoomPercent]);
 
   const countLabel =
     kind === "spreadsheet" && meta.count > 0
@@ -166,9 +187,22 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
         : t(labelKeyForKind(kind));
 
   const outlineKind: OfficeOutlineKind | null = ready && kind !== "spreadsheet" ? kind : null;
-  const entries = useMemo(() => (outlineKind ? parseOfficeOutline(snapshot?.html, outlineKind) : []), [outlineKind, snapshot?.html]);
-  const [current, setCurrent] = useState(0);
+  const entries = outlineKind ? parsedDoc.outline : [];
+  const [current, setCurrent] = useState(() => savedView?.officeOutlineIndex ?? 0);
+  const restoredOutlineRef = useRef(false);
   const reportDetail = useViewerDetailReporter();
+
+  useEffect(() => {
+    patchViewerViewState(viewStateKey, { officeOutlineIndex: current });
+  }, [current, viewStateKey]);
+
+  useEffect(() => {
+    if (!ready || restoredOutlineRef.current) return;
+    restoredOutlineRef.current = true;
+    if (current > 0 && current < entries.length) {
+      void stella.engine.webview.post(frameId, { type: "stella:office-outline-jump", index: current }).catch(() => {});
+    }
+  }, [current, entries.length, frameId, ready]);
 
   useEffect(() => {
     if (entries.length < 2) {
@@ -204,7 +238,7 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
     if (data?.type === "stella:office-outline-current" && typeof data.index === "number") setCurrent(data.index);
   }, []);
 
-  const preload = useMemo(() => (outlineKind ? officeOutlinePreload(outlineKind) : undefined), [outlineKind]);
+  const preload = useMemo(() => officeOutlinePreload(outlineKind), [outlineKind]);
   const showRail = outlineKind !== null && entries.length >= 2 && panelWidth + RICH_PADDING * 2 >= OUTLINE_MIN_VIEWER_WIDTH;
 
   return (
@@ -242,7 +276,7 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
               trigger={{ h: 28, px: 7 + 1, fill: tokens.c.surfaceInset, hover: tone.hover, color: tokens.c.textBase }}
             />
           </box>
-          <HeaderAction id={`${frameId}-reveal`} label={t("shell.display.office.revealInFinder")} icon={Icons.stella.FolderOpen} onPress={() => window.electronAPI?.system?.showItemInFolder?.(previewRef.sourcePath)} />
+          <HeaderAction id={`${frameId}-reveal`} label={revealLabel()} icon={Icons.stella.FolderOpen} onPress={() => revealInFolder(previewRef.sourcePath)} />
           <HeaderAction id={`${frameId}-save`} label={t("common.save")} icon={Icons.stella.Download} onPress={handleSave} />
           <HeaderAction id={`${frameId}-copy`} label={t("common.copy")} icon={Icons.stella.Copy} onPress={handleCopy} />
         </row>
@@ -273,7 +307,7 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
           {meta.sheets.map((tab) => {
             const selected = tab.index === sheet;
             return (
-              <box key={tab.index} role="tab" selected={selected} focusable shrink={false} maxW={224} py={4} px={10} radius={6} fill={selected ? tone.sheetSelected : undefined} hover={selected ? undefined : tone.hover} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={() => setChosenSheet(tab.index)}>
+              <box key={tab.index} role="tab" selected={selected} focusable shrink={false} maxW={224} py={4} px={10} radius={radius.sm} fill={selected ? tone.sheetSelected : undefined} hover={selected ? undefined : tone.hover} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={() => setChosenSheet(tab.index)}>
                 <text {...look(fontSize.xs, selected ? 600 : 400)} nowrap truncate color={selected ? tokens.c.textBase : tokens.c.textWeak}>
                   {tab.name}
                 </text>

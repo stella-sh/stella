@@ -14,8 +14,22 @@ import {
   type CloudAgentTurnStartRequest,
   type CloudAgentTurnStartResponse,
 } from "@stella/contracts/turn-plane/turn-start";
-import type { OwnerGateAdmission } from "./owner-gate.js";
-import { executionUnavailableMessage, snapshotAllowsExecution } from "./owner-gate.js";
+import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
+import type {
+  OwnerGateAdmission,
+  OwnerGateAdmitAgentStartInput,
+  OwnerGateAdmitAgentStartResult,
+  PreclaimedAgentStart,
+} from "./owner-gate.js";
+import {
+  executionUnavailableMessage,
+  snapshotAllowsCloudSandbox,
+  snapshotAllowsExecution,
+} from "./owner-gate.js";
+import { releaseAgentContainerSlot, returnAgentSpare } from "./agent-container.js";
+import { ownerFenceClient } from "./owner-fence-client.js";
+import { ownerGateStub } from "./rpc-release.js";
+import { agentTurnSessionId } from "./workspace.js";
 import { HEADER_GATE_ADMITTED } from "./turn-start-request.js";
 import { parseCloudExecutionSelection } from "./turn-start-request.js";
 import { sha256Hex } from "./hash.js";
@@ -305,6 +319,8 @@ export type CloudAgentDispatchAttempt = Readonly<{
   originDeviceId?: string;
   originConversationId?: string;
   workspace?: AgentWorkspaceSize;
+  allowSpareThreadId?: boolean;
+  onThreadIdSelected?: (threadId: string) => Promise<void>;
 }>;
 
 export class CloudAgentDispatchRefused extends Error {
@@ -318,11 +334,19 @@ type CloudAgentDispatchEnv = Pick<
   Cloudflare.Env,
   "BUILD_SESSIONS" | "ORCHESTRATOR_SESSIONS"
 > &
-  Partial<Pick<Cloudflare.Env, "CLOUD_BUILDER_PUBLIC_URL">>;
+  Partial<
+    Pick<
+      Cloudflare.Env,
+      "CLOUD_BUILDER_PUBLIC_URL" | "OWNER_GATES" | "AGENT_SPARES"
+    >
+  >;
 
 export type CloudAgentDispatchDependencies = Readonly<{
   env: CloudAgentDispatchEnv;
   startPiThread?: (input: PiThreadStart) => Promise<void>;
+  admitAgentStart?: (
+    input: OwnerGateAdmitAgentStartInput,
+  ) => Promise<OwnerGateAdmitAgentStartResult>;
   ownerGateAdmit: (input: {
     ownerId: string;
     turnId: string;
@@ -352,6 +376,52 @@ export const toolScopedId = async (args: {
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
+type BuildSessionDispatchReconcileResult =
+  | "owned_active"
+  | "owned_inactive"
+  | "completed"
+  | "canceled"
+  | "absent"
+  | "unknown";
+
+const reconcileBuildSessionDispatch = async (
+  buildSessions: Cloudflare.Env["BUILD_SESSIONS"],
+  threadId: string,
+  probe: {
+    ownerId: string;
+    ownerGeneration: string;
+    turnId: string;
+    attemptGeneration: number;
+  },
+): Promise<BuildSessionDispatchReconcileResult> => {
+  try {
+    const response = await buildSessions
+      .getByName(threadId)
+      .fetch("https://build-session/dispatch-reconcile", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(probe),
+      });
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      return "unknown";
+    }
+    const body = (await response.json().catch(() => null)) as {
+      status?: unknown;
+      active?: unknown;
+    } | null;
+    if (body?.status === "owned") {
+      return body.active === true ? "owned_active" : "owned_inactive";
+    }
+    if (body?.status === "completed") return "completed";
+    if (body?.status === "canceled") return "canceled";
+    if (body?.status === "absent") return "absent";
+    return "unknown";
+  } catch {
+    return "unknown";
+  }
+};
+
 export const dispatchCloudAgentTurn = async (args: {
   dependencies: CloudAgentDispatchDependencies;
   caller: CloudAgentDispatchCaller;
@@ -359,28 +429,118 @@ export const dispatchCloudAgentTurn = async (args: {
   signal?: AbortSignal;
 }): Promise<CloudAgentControlReceipt> => {
   const { dependencies, caller, attempt } = args;
+  const startedAt = Date.now();
+  const t0 = performance.now();
   const agentDepth = caller.agentDepth + 1;
   if (agentDepth > MAX_AGENT_DEPTH) {
     throw new Error(CLOUD_AGENT_DEPTH_LIMIT_ERROR);
   }
-  const admission = await dependencies.ownerGateAdmit({
-    ownerId: caller.ownerId,
-    turnId: attempt.turnId,
-    conversationId: caller.conversationId,
-    expectedGeneration: caller.ownerGeneration,
-  });
-  if (!admission.ok) {
-    throw admission.retryable
-      ? new Error(admission.message)
-      : new CloudAgentDispatchRefused(admission.message);
+  let ownerSnapshot: Extract<OwnerGateAdmission, { ok: true }>["snapshot"];
+  let chosenThreadId = attempt.threadId;
+  let preclaimed: PreclaimedAgentStart | undefined;
+  let admissionReplayed = false;
+  if (dependencies.admitAgentStart && !runsAsPiAgent(attempt.execution)) {
+    const started = await dependencies.admitAgentStart({
+      turnId: attempt.turnId,
+      conversationId: caller.conversationId,
+      expectedGeneration: caller.ownerGeneration,
+      attemptGeneration: attempt.attemptGeneration,
+      execution: attempt.execution,
+      fallbackThreadId: attempt.threadId,
+      ...(attempt.allowSpareThreadId ? { allowSpareThreadId: true } : {}),
+      ...(attempt.originConversationId ? { originConversationId: attempt.originConversationId } : {}),
+      ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
+      leaseId: crypto.randomUUID(),
+    });
+    if (!started.ok) {
+      if (started.executionUnavailable) {
+        throw new CloudAgentDispatchRefused(started.executionUnavailable);
+      }
+      if (started.fenceRefused) {
+        const retryable =
+          started.fenceRefused.status === "refused" &&
+          started.fenceRefused.httpStatus >= 500;
+        const message =
+          started.fenceRefused.status === "refused" && started.fenceRefused.error
+            ? started.fenceRefused.error
+            : "Owner cloud activity is being purged.";
+        throw retryable
+          ? new Error(message)
+          : new CloudAgentDispatchRefused(message);
+      }
+      const refusal = started.refusal;
+      if (refusal) {
+        throw refusal.retryable
+          ? new Error(refusal.message)
+          : new CloudAgentDispatchRefused(refusal.message);
+      }
+      throw new Error("Starting the agent was refused.");
+    }
+    ownerSnapshot = started.snapshot;
+    chosenThreadId = started.threadId;
+    preclaimed = started.preclaimed;
+    admissionReplayed = started.replayed;
+  } else {
+    const admission = await dependencies.ownerGateAdmit({
+      ownerId: caller.ownerId,
+      turnId: attempt.turnId,
+      conversationId: caller.conversationId,
+      expectedGeneration: caller.ownerGeneration,
+    });
+    if (!admission.ok) {
+      throw admission.retryable
+        ? new Error(admission.message)
+        : new CloudAgentDispatchRefused(admission.message);
+    }
+    ownerSnapshot = admission.snapshot;
+    admissionReplayed = admission.replayed;
   }
-  const ownerSnapshot = admission.snapshot;
-  const release = () =>
-    dependencies.releaseOwnerGate({
+  const admitMs = Math.round(performance.now() - t0);
+  const effectiveAttempt: CloudAgentDispatchAttempt =
+    chosenThreadId === attempt.threadId
+      ? attempt
+      : { ...attempt, threadId: chosenThreadId };
+  const release = async (options?: { rollbackPreclaimed?: boolean }) => {
+    // Retries reuse the first attempt's durable allocation and must never roll back
+    // resources that the first attempt may already own or be committing.
+    if (admissionReplayed) return;
+    if (options?.rollbackPreclaimed && preclaimed && dependencies.env.OWNER_GATES) {
+      const gates = dependencies.env.OWNER_GATES;
+      const tasks: Promise<unknown>[] = [];
+      if (preclaimed.lease) {
+        tasks.push(
+          ownerFenceClient(gates, caller.ownerId)
+            .unregister({
+              leaseId: preclaimed.lease.leaseId,
+              sessionId: dependencies.env.BUILD_SESSIONS.idFromName(chosenThreadId).toString(),
+              turnId: attempt.turnId,
+              ownerGeneration: caller.ownerGeneration,
+              generation: preclaimed.lease.generation,
+            })
+            .catch(() => undefined),
+        );
+      }
+      if (preclaimed.acquiredSandboxId) {
+        tasks.push(
+          releaseAgentContainerSlot(
+            { OWNER_GATES: gates },
+            caller.ownerId,
+            preclaimed.acquiredSandboxId,
+            preclaimed.slotHolder ?? agentTurnSessionId(attempt.turnId),
+          ).catch(() => undefined),
+        );
+      }
+      if (preclaimed.spareClaim) {
+        tasks.push(returnAgentSpare({ OWNER_GATES: gates }, caller.ownerId, preclaimed.spareClaim));
+      }
+      await Promise.all(tasks);
+    }
+    await dependencies.releaseOwnerGate({
       ownerId: caller.ownerId,
       turnId: attempt.turnId,
     });
-  if (!snapshotAllowsExecution(ownerSnapshot, attempt.execution)) {
+  };
+  if (!preclaimed && !snapshotAllowsExecution(ownerSnapshot, attempt.execution)) {
     await release();
     throw new CloudAgentDispatchRefused(executionUnavailableMessage(attempt.execution));
   }
@@ -392,17 +552,20 @@ export const dispatchCloudAgentTurn = async (args: {
       conversationId: caller.conversationId,
       audience: ownerSnapshot.allowance.audience,
       budgetMicroCents: ownerSnapshot.allowance.budgetMicroCents,
+      ...(ownerSnapshot.allowance.lighterUntil !== undefined
+        ? { lighterUntil: ownerSnapshot.allowance.lighterUntil }
+        : {}),
       execution: attempt.execution,
       prompt: attempt.prompt,
       attempt: {
-        threadId: attempt.threadId,
-        description: attempt.description,
-        turnId: attempt.turnId,
-        attemptGeneration: attempt.attemptGeneration,
-        ...(attempt.originDeviceId
-          ? { originDeviceId: attempt.originDeviceId }
+        threadId: effectiveAttempt.threadId,
+        description: effectiveAttempt.description,
+        turnId: effectiveAttempt.turnId,
+        attemptGeneration: effectiveAttempt.attemptGeneration,
+        ...(effectiveAttempt.originDeviceId
+          ? { originDeviceId: effectiveAttempt.originDeviceId }
           : {}),
-        ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
+        ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
         lineage: {
           depth: agentDepth,
           ...(caller.parentThreadId
@@ -411,6 +574,7 @@ export const dispatchCloudAgentTurn = async (args: {
         },
       },
     };
+    const piDispatchStarted = performance.now();
     try {
       await (dependencies.startPiThread
         ? dependencies.startPiThread(start)
@@ -422,77 +586,148 @@ export const dispatchCloudAgentTurn = async (args: {
         `Starting the agent failed: ${errorMessage(error)}`.slice(0, 400),
       );
     }
-    return await projectSpawnedAttempt(dependencies, caller, attempt, agentDepth);
+    const dispatchMs = Math.round(performance.now() - piDispatchStarted);
+    const eventsStarted = performance.now();
+    const receipt = await projectSpawnedAttempt(dependencies, caller, effectiveAttempt, agentDepth);
+    console.log(
+      JSON.stringify({
+        level: "info",
+        event: "cloud_agent_dispatch_timing",
+        conversationId: caller.conversationId,
+        parentTurnId: caller.parentTurnId ?? null,
+        threadId: effectiveAttempt.threadId,
+        turnId: effectiveAttempt.turnId,
+        attemptGeneration: effectiveAttempt.attemptGeneration,
+        engine: effectiveAttempt.execution.engine,
+        model: effectiveAttempt.execution.model,
+        mode: "pi",
+        startedAt,
+        admitMs,
+        capsMs: 0,
+        dispatchMs,
+        deliverEventsMs: Math.round(performance.now() - eventsStarted),
+        totalMs: Math.round(performance.now() - t0),
+      }),
+    );
+    return receipt;
   }
+  if (!preclaimed && !snapshotAllowsCloudSandbox(ownerSnapshot)) {
+    await release();
+    throw new CloudAgentDispatchRefused(CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE);
+  }
+  const capsStarted = performance.now();
   try {
     await checkContainerCaps(dependencies.env as never);
   } catch (error) {
-    await release();
+    await release({ rollbackPreclaimed: true });
     if (error instanceof CloudAgentCapError) throw new CloudAgentDispatchRefused(error.message);
     throw error;
   }
+  const capsMs = Math.round(performance.now() - capsStarted);
   const publicOrigin = (dependencies.env.CLOUD_BUILDER_PUBLIC_URL ?? "")
     .trim()
     .replace(/\/+$/, "");
   if (!publicOrigin) {
-    await release();
+    await release({ rollbackPreclaimed: true });
     throw new Error(
       "Cloud agents are unavailable: the builder's public origin is not configured.",
     );
   }
-  const payload: CloudAgentTurnStartRequest = {
+  if (attempt.onThreadIdSelected) {
+    try {
+      await attempt.onThreadIdSelected(chosenThreadId);
+    } catch (error) {
+      await release({ rollbackPreclaimed: true });
+      throw error;
+    }
+  }
+  const payload: CloudAgentTurnStartRequest & { preclaimed?: PreclaimedAgentStart } = {
     protocol: TURN_PLANE_PROTOCOL,
     kind: "agent",
     ownerId: caller.ownerId,
     ownerGeneration: caller.ownerGeneration,
     conversationId: caller.conversationId,
-    threadId: attempt.threadId,
+    threadId: chosenThreadId,
     ...(caller.parentThreadId ? { parentThreadId: caller.parentThreadId } : {}),
     agentDepth,
-    attemptGeneration: attempt.attemptGeneration,
-    turnId: attempt.turnId,
-    prompt: attempt.prompt,
-    description: attempt.description,
-    execution: attempt.execution,
+    attemptGeneration: effectiveAttempt.attemptGeneration,
+    turnId: effectiveAttempt.turnId,
+    prompt: effectiveAttempt.prompt,
+    description: effectiveAttempt.description,
+    execution: effectiveAttempt.execution,
     audience: ownerSnapshot.allowance.audience,
     budgetMicroCents: ownerSnapshot.allowance.budgetMicroCents,
-    source: attempt.source ?? "agent-thread",
-    clientMsgId: attempt.clientMsgId,
+    source: effectiveAttempt.source ?? "agent-thread",
+    clientMsgId: effectiveAttempt.clientMsgId,
     ...(caller.parentTurnId ? { parentTurnId: caller.parentTurnId } : {}),
-    ...(attempt.originDeviceId ? { originDeviceId: attempt.originDeviceId } : {}),
-    ...(attempt.originConversationId
-      ? { originConversationId: attempt.originConversationId }
+    ...(effectiveAttempt.originDeviceId ? { originDeviceId: effectiveAttempt.originDeviceId } : {}),
+    ...(effectiveAttempt.originConversationId
+      ? { originConversationId: effectiveAttempt.originConversationId }
       : {}),
-    ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
+    ...(effectiveAttempt.workspace ? { workspace: effectiveAttempt.workspace } : {}),
+    ...(preclaimed ? { preclaimed } : {}),
   };
-  let response: Response;
+  let response: Response | undefined;
+  let reconciledAccepted = false;
+  const dispatchStarted = performance.now();
+  const reconcileProbe = {
+    ownerId: caller.ownerId,
+    ownerGeneration: caller.ownerGeneration,
+    turnId: effectiveAttempt.turnId,
+    attemptGeneration: effectiveAttempt.attemptGeneration,
+  };
   try {
     response = await dependencies.env.BUILD_SESSIONS.getByName(
-      attempt.threadId,
+      chosenThreadId,
     ).fetch("https://build-session/turn", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-stella-build-session-name": attempt.threadId,
-        "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(attempt.threadId)}/turn-broker`,
+        "x-stella-build-session-name": chosenThreadId,
+        "x-stella-turn-broker-endpoint": `${publicOrigin}/sessions/${encodeURIComponent(chosenThreadId)}/turn-broker`,
         [HEADER_GATE_ADMITTED]: "1",
       },
       body: JSON.stringify(payload),
       ...(args.signal ? { signal: args.signal } : {}),
     });
   } catch (error) {
-    await release();
-    throw new Error(
-      `Spawning the agent failed: ${errorMessage(error)}`.slice(0, 400),
+    const reconciled = await reconcileBuildSessionDispatch(
+      dependencies.env.BUILD_SESSIONS,
+      chosenThreadId,
+      reconcileProbe,
     );
+    if (reconciled === "owned_active" || reconciled === "completed") {
+      reconciledAccepted = true;
+    } else {
+      if (reconciled === "absent") {
+        await release({ rollbackPreclaimed: true });
+      }
+      if (reconciled === "canceled") {
+        throw new CloudAgentDispatchRefused("The agent was stopped.");
+      }
+      throw new Error(
+        `Spawning the agent failed: ${errorMessage(error)}`.slice(0, 400),
+      );
+    }
   }
-  if (!response.ok) {
+  if (!reconciledAccepted && response && !response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
       error?: unknown;
       message?: unknown;
       reason?: unknown;
     };
-    await release();
+    if (response.status === 400) {
+      await release({ rollbackPreclaimed: true });
+    } else if (response.status >= 500 || response.status === 429) {
+      const reconciled = await reconcileBuildSessionDispatch(
+        dependencies.env.BUILD_SESSIONS,
+        chosenThreadId,
+        reconcileProbe,
+      );
+      if (reconciled === "absent") {
+        await release({ rollbackPreclaimed: true });
+      }
+    }
     // The thread's previous turn is still ending (a Stop or a superseded run cancelling in its container): this one
     // starts once it has, so it is retried rather than refused (as a Claude Code orchestrator turn is).
     if (
@@ -511,22 +746,51 @@ export const dispatchCloudAgentTurn = async (args: {
       ? new Error(detail)
       : new CloudAgentDispatchRefused(detail);
   }
-  const accepted = (await response
-    .json()
-    .catch(() => null)) as Partial<CloudAgentTurnStartResponse> | null;
+  const accepted =
+    !reconciledAccepted && response
+      ? ((await response
+          .json()
+          .catch(() => null)) as Partial<CloudAgentTurnStartResponse> | null)
+      : null;
   if (
     accepted &&
     ((typeof accepted.turnId === "string" &&
-      accepted.turnId !== attempt.turnId) ||
+      accepted.turnId !== effectiveAttempt.turnId) ||
       (typeof accepted.attemptGeneration === "number" &&
-        accepted.attemptGeneration !== attempt.attemptGeneration))
+        accepted.attemptGeneration !== effectiveAttempt.attemptGeneration))
   ) {
     await release();
     throw new Error(
-      `${attempt.threadId} was continued while this request was in flight. Refresh its status and try again.`,
+      `${chosenThreadId} was continued while this request was in flight. Refresh its status and try again.`,
     );
   }
-  return await projectSpawnedAttempt(dependencies, caller, attempt, agentDepth);
+  const dispatchMs = Math.round(performance.now() - dispatchStarted);
+  const eventsStarted = performance.now();
+  const receipt = await projectSpawnedAttempt(dependencies, caller, effectiveAttempt, agentDepth);
+  console.log(
+    JSON.stringify({
+      level: "info",
+      event: "cloud_agent_dispatch_timing",
+      conversationId: caller.conversationId,
+      parentTurnId: caller.parentTurnId ?? null,
+      threadId: chosenThreadId,
+      turnId: effectiveAttempt.turnId,
+      attemptGeneration: effectiveAttempt.attemptGeneration,
+      engine: effectiveAttempt.execution.engine,
+      model: effectiveAttempt.execution.model,
+      mode: "container",
+      preclaimed: Boolean(preclaimed),
+      prewarmedThread: chosenThreadId !== attempt.threadId,
+      spareClaimed: Boolean(preclaimed?.spareClaim),
+      startedAt,
+      admitMs,
+      capsMs,
+      dispatchMs,
+      deliverEventsMs: Math.round(performance.now() - eventsStarted),
+      totalMs: Math.round(performance.now() - t0),
+    }),
+  );
+  return receipt;
 };
 
 const projectSpawnedAttempt = async (
@@ -560,6 +824,7 @@ const projectSpawnedAttempt = async (
       prompt: attempt.prompt,
       execution: attempt.execution,
       placement: "cloud",
+      ...(attempt.workspace ? { workspace: attempt.workspace } : {}),
       createdAt: now,
     },
   ]);
@@ -600,6 +865,7 @@ export type PiThreadStart = Readonly<{
   conversationId: string;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
+  lighterUntil?: number;
   execution: PiAgentExecution;
   prompt: string;
   attempt: PiThreadAttempt;
@@ -658,11 +924,20 @@ export type PiHarnessAgentControlResult =
   | "not_found";
 
 export type CloudAgentSteerResult =
-  | Readonly<{ accepted: true; turnId: string; attemptGeneration: number }>
+  | Readonly<{
+      accepted: true;
+      turnId: string;
+      attemptGeneration: number;
+      /** pi records it in the thread's own run; a container only takes it into its attempt's inbox. */
+      via?: "pi" | "container";
+    }>
   | Readonly<{ accepted: false; reason: "not_running" | "busy" }>;
 
+/** Only into this attempt: a container whose turn is any other refuses the message (not_running). */
+export type CloudAgentSteerExpectation = Readonly<{ turnId: string; attemptGeneration: number }>;
+
 export const steerContainerAgent = async (
-  args: PiThreadSteer & { env: Pick<Cloudflare.Env, "BUILD_SESSIONS"> },
+  args: PiThreadSteer & { env: Pick<Cloudflare.Env, "BUILD_SESSIONS">; expected?: CloudAgentSteerExpectation },
 ): Promise<CloudAgentSteerResult> => {
   const response = await args.env.BUILD_SESSIONS.getByName(args.threadId).fetch(
     "https://build-session/steer",
@@ -674,6 +949,9 @@ export const steerContainerAgent = async (
         ownerGeneration: args.ownerGeneration,
         messageId: args.messageId,
         text: args.text,
+        ...(args.expected
+          ? { turnId: args.expected.turnId, attemptGeneration: args.expected.attemptGeneration }
+          : {}),
       }),
     },
   );
@@ -694,6 +972,7 @@ export const steerCloudAgent = async (
   args: PiThreadSteer & {
     env: Pick<Cloudflare.Env, "BUILD_SESSIONS" | "ORCHESTRATOR_SESSIONS">;
     conversationId: string;
+    expected?: CloudAgentSteerExpectation;
   },
 ): Promise<CloudAgentSteerResult> => {
   const steered = await args.env.ORCHESTRATOR_SESSIONS.getByName(
@@ -705,11 +984,12 @@ export const steerCloudAgent = async (
     messageId: args.messageId,
     text: args.text,
   });
-  if (steered.accepted) return steered;
+  if (steered.accepted) return { ...steered, via: "pi" };
   if (steered.reason === "not_running") {
     return { accepted: false, reason: "not_running" };
   }
-  return await steerContainerAgent(args);
+  const contained = await steerContainerAgent(args);
+  return contained.accepted ? { ...contained, via: "container" } : contained;
 };
 
 export const cancelCloudAgentAttempt = async (args: {

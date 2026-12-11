@@ -2,7 +2,7 @@ import type { ChatMessage } from "../types";
 import { hasToolCalls } from "@stella/contracts/conversation-protocol";
 import type { ConversationState } from "./cloud-conversation-store";
 import { cloudTurnActivity, journalTurnUnsuccessful } from "./cloud-journal-projection";
-import type { JournalIndex } from "./journal-index";
+import type { JournalIndex } from "@stella/contracts/journal-index";
 
 export class ReplyArrivalHaptics {
   private pending = new Set<string>();

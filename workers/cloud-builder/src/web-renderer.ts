@@ -13,8 +13,27 @@ const MAX_TAR_BYTES = 64 * 1024 * 1024;
 const MAX_FILES = 800;
 const PUT_CONCURRENCY = 16;
 const FORK_NAME_PATTERN = /^u-[0-9a-f]{24}$/;
+const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
 type WebRendererEnv = Pick<Cloudflare.Env, "OWNER_GATES" | "CLOUD_BUILDER_PUBLIC_URL" | "APP_BUILDS">;
+
+type ForkRendererState = {
+  forkName: string | null;
+  treeSha?: string | null;
+  previousTreeSha?: string | null;
+  uploadingTreeShas?: string[];
+};
+
+type RecordWebRendererResult = {
+  retired: string | null;
+  retiredAt?: number;
+  reuploadRequired?: boolean;
+};
+
+type CompletionMarker = {
+  files: number;
+  sha256: string;
+};
 
 const CONTENT_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -51,6 +70,49 @@ const cleanPath = (raw: string): string | null => {
   if (!path || path.startsWith("/") || path.includes("\\")) return null;
   const parts = path.split("/");
   return parts.some((part) => part === "" || part === "." || part === "..") ? null : path;
+};
+
+const etagMatches = (ifNoneMatch: string | null, etag: string | null): boolean => {
+  if (!ifNoneMatch || !etag) return false;
+  const trimmed = ifNoneMatch.trim();
+  if (trimmed === "*") return true;
+  const target = etag.replace(/^W\//u, "");
+  return trimmed.split(",").some((part) => part.trim().replace(/^W\//u, "") === target);
+};
+
+// Stored outside `<treeSha>/` (and `_complete` never matches TREE_SHA_PATTERN), so it is never
+// publicly served, is purged with `webRendererPrefix(forkName)`, and is written only after every
+// asset object in the tree has succeeded.
+const completionMarkerKey = (forkName: string, treeSha: string) =>
+  `${webRendererPrefix(forkName)}_complete/${treeSha}.json`;
+
+const encoder = new TextEncoder();
+
+const sha256Hex = async (bytes: Uint8Array): Promise<string> => {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  let hex = "";
+  for (let i = 0; i < digest.length; i += 1) {
+    hex += digest[i]!.toString(16).padStart(2, "0");
+  }
+  return hex;
+};
+
+const manifestDigest = async (files: Array<{ path: string; bytes: Uint8Array }>): Promise<string> => {
+  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const lines: string[] = [];
+  for (const file of sorted) {
+    lines.push(`${file.path}\0${file.bytes.byteLength}\0${await sha256Hex(file.bytes)}`);
+  }
+  return sha256Hex(encoder.encode(lines.join("\n")));
+};
+
+const readCompletionMarker = async (bucket: R2Bucket, key: string): Promise<CompletionMarker | null> => {
+  const obj = await bucket.get(key);
+  if (!obj) return null;
+  const parsed = (await obj.json().catch(() => null)) as Partial<CompletionMarker> | null;
+  return parsed && typeof parsed.files === "number" && typeof parsed.sha256 === "string"
+    ? { files: parsed.files, sha256: parsed.sha256 }
+    : null;
 };
 
 const decoder = new TextDecoder();
@@ -105,6 +167,48 @@ const ownerInternal = async (
   return response.value;
 };
 
+const putFiles = async (
+  bucket: R2Bucket,
+  prefix: string,
+  files: Array<{ path: string; bytes: Uint8Array }>,
+): Promise<void> => {
+  const workers = Math.min(PUT_CONCURRENCY, files.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed) {
+      const index = next;
+      if (index >= files.length) return;
+      next = index + 1;
+      const file = files[index]!;
+      try {
+        await bucket.put(`${prefix}${file.path}`, file.bytes, {
+          httpMetadata: { contentType: contentTypeOf(file.path) },
+        });
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+};
+
+const writeCompleteTree = async (
+  bucket: R2Bucket,
+  forkName: string,
+  treeSha: string,
+  files: Array<{ path: string; bytes: Uint8Array }>,
+  sha256: string,
+): Promise<void> => {
+  const prefix = `${webRendererPrefix(forkName)}${treeSha}/`;
+  await putFiles(bucket, prefix, files);
+  const marker: CompletionMarker = { files: files.length, sha256 };
+  await bucket.put(completionMarkerKey(forkName, treeSha), JSON.stringify(marker), {
+    httpMetadata: { contentType: "application/json; charset=utf-8" },
+  });
+};
+
 const upload = async (
   request: Request,
   env: WebRendererEnv,
@@ -129,24 +233,49 @@ const upload = async (
 
   try {
     const ownerGeneration = (await ownerGateStub(env.OWNER_GATES, caller.ownerId).snapshot()).ownerGeneration;
-    const { forkName } = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.webRendererFork", {})) as {
-      forkName: string | null;
-    };
+    const {
+      forkName,
+      treeSha: currentTreeSha,
+      previousTreeSha,
+    } = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.webRendererFork", {
+      uploadingTreeSha: treeSha,
+    })) as ForkRendererState;
     if (!forkName) return fail(409, "You have no copy of Stella's source yet.");
-    const prefix = `${webRendererPrefix(forkName)}${treeSha}/`;
-    for (let index = 0; index < files.length; index += PUT_CONCURRENCY) {
-      await Promise.all(
-        files.slice(index, index + PUT_CONCURRENCY).map((file) =>
-          env.APP_BUILDS.put(`${prefix}${file.path}`, file.bytes, {
-            httpMetadata: { contentType: contentTypeOf(file.path) },
-          }),
-        ),
+
+    const sha256 = await manifestDigest(files);
+    const alreadyKnown = currentTreeSha === treeSha || previousTreeSha === treeSha;
+    const marker = alreadyKnown
+      ? await readCompletionMarker(env.APP_BUILDS, completionMarkerKey(forkName, treeSha))
+      : null;
+    const alreadyStored = marker !== null && marker.files === files.length && marker.sha256 === sha256;
+
+    let recorded: RecordWebRendererResult;
+    if (alreadyStored) {
+      // Never skip atomic DO activation: if another upload rotated `treeSha` out before we reached
+      // the DO, `requireReferenced` refuses activation so we perform a full upload before activating.
+      recorded = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.recordWebRenderer", {
+        treeSha,
+        requireReferenced: true,
+      })) as RecordWebRendererResult;
+      if (recorded.reuploadRequired) {
+        await writeCompleteTree(env.APP_BUILDS, forkName, treeSha, files, sha256);
+        recorded = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.recordWebRenderer", {
+          treeSha,
+        })) as RecordWebRendererResult;
+      }
+    } else {
+      await writeCompleteTree(env.APP_BUILDS, forkName, treeSha, files, sha256);
+      recorded = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.recordWebRenderer", {
+        treeSha,
+      })) as RecordWebRendererResult;
+    }
+
+    if (recorded.retired) {
+      const retiredAt = recorded.retiredAt ?? Date.now();
+      waitUntil(
+        sweepRetired(env, caller.ownerId, ownerGeneration, forkName, recorded.retired, retiredAt).catch(() => {}),
       );
     }
-    const { retired } = (await ownerInternal(env, caller.ownerId, ownerGeneration, "appSource.recordWebRenderer", {
-      treeSha,
-    })) as { retired: string | null };
-    if (retired) waitUntil(sweep(env.APP_BUILDS, `${webRendererPrefix(forkName)}${retired}/`));
     return Response.json({ path: `u/${forkName}/${treeSha}/`, files: files.length });
   } catch (error) {
     const code = (error as { code?: string }).code;
@@ -159,16 +288,70 @@ const upload = async (
   }
 };
 
-const sweep = async (bucket: R2Bucket, prefix: string) => {
+const isRetiredStillSafeToSweep = async (
+  env: WebRendererEnv,
+  ownerId: string,
+  ownerGeneration: string,
+  forkName: string,
+  retired: string,
+): Promise<boolean> => {
+  const live = (await ownerInternal(env, ownerId, ownerGeneration, "appSource.webRendererFork", {})) as ForkRendererState;
+  return (
+    live.forkName === forkName &&
+    live.treeSha !== retired &&
+    live.previousTreeSha !== retired &&
+    !live.uploadingTreeShas?.includes(retired)
+  );
+};
+
+const sweepRetired = async (
+  env: WebRendererEnv,
+  ownerId: string,
+  ownerGeneration: string,
+  forkName: string,
+  retired: string,
+  retiredAt: number,
+) => {
+  // Re-verify live DO state right before deleting so a concurrently reactivated or re-uploading
+  // renderer tree is never wiped by a delayed retirement sweep.
+  if (!(await isRetiredStillSafeToSweep(env, ownerId, ownerGeneration, forkName, retired))) return;
+
+  const markerKey = completionMarkerKey(forkName, retired);
+  const markerHead = await env.APP_BUILDS.head(markerKey);
+  if (markerHead && (!markerHead.uploaded || markerHead.uploaded.getTime() <= retiredAt)) {
+    if (!(await isRetiredStillSafeToSweep(env, ownerId, ownerGeneration, forkName, retired))) return;
+    // Delete completion marker first so an interrupted sweep never leaves a partial tree dedupable.
+    await env.APP_BUILDS.delete(markerKey);
+  }
+
+  const prefix = `${webRendererPrefix(forkName)}${retired}/`;
   let cursor: string | undefined;
   do {
-    const listing = await bucket.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
-    if (listing.objects.length > 0) await bucket.delete(listing.objects.map((entry) => entry.key));
+    const listing = await env.APP_BUILDS.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+    const staleKeys = listing.objects
+      .filter((entry) => !entry.uploaded || entry.uploaded.getTime() <= retiredAt)
+      .map((entry) => entry.key);
+    if (staleKeys.length > 0) {
+      if (!(await isRetiredStillSafeToSweep(env, ownerId, ownerGeneration, forkName, retired))) return;
+      await env.APP_BUILDS.delete(staleKeys);
+    }
     cursor = listing.truncated ? listing.cursor : undefined;
   } while (cursor);
 };
 
-const serve = async (request: Request, env: WebRendererEnv, rest: string): Promise<Response> => {
+const assetHeaders = (contentType: string, etag: string, size?: number): Record<string, string> => ({
+  "content-type": contentType,
+  "cache-control": IMMUTABLE_CACHE_CONTROL,
+  "x-content-type-options": "nosniff",
+  etag,
+  ...(typeof size === "number" ? { "content-length": String(size) } : {}),
+});
+
+const serve = async (
+  request: Request,
+  env: WebRendererEnv,
+  rest: string,
+): Promise<Response> => {
   if (request.method !== "GET" && request.method !== "HEAD") return fail(405, "Method not allowed.");
   const [forkName = "", treeSha = "", ...parts] = rest.split("/");
   const file = parts.length === 0 || parts.at(-1) === "" ? [...parts.filter(Boolean), "index.html"].join("/") : parts.join("/");
@@ -181,16 +364,47 @@ const serve = async (request: Request, env: WebRendererEnv, rest: string): Promi
   if (!FORK_NAME_PATTERN.test(forkName) || !TREE_SHA_PATTERN.test(treeSha) || !path) {
     return fail(404, "Not found.");
   }
-  const object = await env.APP_BUILDS.get(`${webRendererPrefix(forkName)}${treeSha}/${path}`);
+
+  // Always check authoritative R2 (never an unpurgeable edge-local cache) so owner account purge
+  // immediately stops serving deleted renderer assets, while preserving HEAD and conditional 304.
+  const ifNoneMatch = request.headers.get("if-none-match");
+  const key = `${webRendererPrefix(forkName)}${treeSha}/${path}`;
+  if (request.method === "HEAD") {
+    const head = await env.APP_BUILDS.head(key);
+    if (!head) return fail(404, "Not found.");
+    const headers = assetHeaders(head.httpMetadata?.contentType ?? contentTypeOf(path), head.httpEtag, head.size);
+    if (etagMatches(ifNoneMatch, head.httpEtag)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          "cache-control": IMMUTABLE_CACHE_CONTROL,
+          "x-content-type-options": "nosniff",
+          etag: head.httpEtag,
+        },
+      });
+    }
+    return new Response(null, { status: 200, headers });
+  }
+
+  const object = ifNoneMatch
+    ? await env.APP_BUILDS.get(key, { onlyIf: new Headers({ "if-none-match": ifNoneMatch }) })
+    : await env.APP_BUILDS.get(key);
   if (!object) return fail(404, "Not found.");
-  return new Response(request.method === "HEAD" ? null : object.body, {
-    headers: {
-      "content-type": object.httpMetadata?.contentType ?? contentTypeOf(path),
-      "cache-control": "public, max-age=31536000, immutable",
-      "x-content-type-options": "nosniff",
-      etag: object.httpEtag,
-    },
-  });
+  const headers = assetHeaders(object.httpMetadata?.contentType ?? contentTypeOf(path), object.httpEtag, object.size);
+  const body = "body" in object ? (object as R2ObjectBody).body : null;
+  if (!body || etagMatches(ifNoneMatch, object.httpEtag)) {
+    if (body) await body.cancel().catch(() => {});
+    return new Response(null, {
+      status: 304,
+      headers: {
+        "cache-control": IMMUTABLE_CACHE_CONTROL,
+        "x-content-type-options": "nosniff",
+        etag: object.httpEtag,
+      },
+    });
+  }
+
+  return new Response(body, { status: 200, headers });
 };
 
 export const handleWebRendererRoute = async (

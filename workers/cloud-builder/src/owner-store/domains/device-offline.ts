@@ -9,6 +9,9 @@ const NOTED_MARKER_MS = 30 * 24 * 60 * 60_000;
 
 const jobId = (deviceId: string) => `device-offline:${deviceId}`;
 
+/** The computer a task runs on: its executor, or the computer it was placed on until one takes it. */
+const RUNS_ON_SQL = "COALESCE(executor_device_id, CASE WHEN placement = 'computer' THEN origin_device_id END)";
+
 type WaitingThread = {
   thread_id: string;
   description: string;
@@ -20,18 +23,38 @@ type CheckPayload = { deviceId: string; lostAt: number; connectionId?: string; n
 
 const SAME_ABSENCE_MS = 3 * 60_000;
 
+const sameAbsence = (
+  prior: Partial<CheckPayload> | undefined,
+  current: { connectionId?: string | undefined; lostAt?: number | undefined },
+  now: number,
+): boolean => {
+  if (!prior) return false;
+  if (current.connectionId || prior.connectionId) {
+    return prior.connectionId === current.connectionId;
+  }
+  return (
+    typeof prior.lostAt === "number" &&
+    Math.abs((current.lostAt ?? now) - prior.lostAt) < SAME_ABSENCE_MS
+  );
+};
+
 const deviceLost = (
   ctx: OwnerContext,
   args: { deviceId: string; connectionId?: string | undefined },
 ): { scheduled: boolean } => {
+  const hasRunning =
+    ctx.db.one<{ present: number }>(
+      `SELECT 1 AS present FROM agent_threads
+        WHERE status = 'running' AND ${RUNS_ON_SQL} = ?
+        LIMIT 1`,
+      args.deviceId,
+    ) !== null;
+  if (!hasRunning) return { scheduled: false };
   const pending = ctx.db.one<{ payload: string }>("SELECT payload FROM owner_jobs WHERE id = ?", jobId(args.deviceId));
   const prior = pending ? (JSON.parse(pending.payload) as Partial<CheckPayload>) : undefined;
-  const same = prior
-    ? args.connectionId || prior.connectionId
-      ? prior.connectionId === args.connectionId
-      : typeof prior.lostAt === "number" && ctx.now - prior.lostAt < SAME_ABSENCE_MS
-    : false;
-  if (same) return { scheduled: false };
+  if (sameAbsence(prior, { connectionId: args.connectionId, lostAt: ctx.now }, ctx.now)) {
+    return { scheduled: false };
+  }
   ctx.jobs.schedule(
     DEVICE_OFFLINE_JOB,
     ctx.now + DEVICE_OFFLINE_NOTE_AFTER_MS,
@@ -43,6 +66,17 @@ const deviceLost = (
     { id: jobId(args.deviceId) },
   );
   return { scheduled: true };
+};
+
+const deviceBack = (
+  ctx: OwnerContext,
+  args: { deviceId: string },
+): { canceled: boolean } => {
+  const id = jobId(args.deviceId);
+  const pending = ctx.db.one<{ id: string }>("SELECT id FROM owner_jobs WHERE id = ?", id);
+  if (!pending) return { canceled: false };
+  ctx.jobs.cancel(id);
+  return { canceled: true };
 };
 
 export const deviceOfflineNoteText = (args: {
@@ -84,23 +118,22 @@ type Lead = {
 const noteLeads = async (
   ctx: OwnerContext,
   args: { deviceId: string; name: string; absence: Partial<CheckPayload> },
-): Promise<void> => {
+): Promise<number> => {
   const helpers = ctx.db.all<WaitingHelper>(
     `SELECT thread_id, description, parent_thread_id, COALESCE(origin_conversation_id, conversation_id) AS conversation, owner_generation
        FROM agent_threads
       WHERE status = 'running'
         AND parent_thread_id IS NOT NULL AND parent_thread_id <> thread_id
-        AND (executor_device_id = ?
-             OR (executor_device_id IS NULL AND placement = 'computer' AND origin_device_id = ?))
+        AND ${RUNS_ON_SQL} = ?
       ORDER BY updated_at ASC
       LIMIT 200`,
-    args.deviceId,
     args.deviceId,
   );
   const byLead = new Map<string, WaitingHelper[]>();
   for (const helper of helpers) {
     byLead.set(helper.parent_thread_id, [...(byLead.get(helper.parent_thread_id) ?? []), helper]);
   }
+  let noted = 0;
   for (const [leadId, waiting] of byLead) {
     const lead = ctx.db.one<Lead>(
       `SELECT thread_id, conversation_id, owner_generation, executor_device_id, origin_device_id, placement, status, result_json
@@ -131,7 +164,9 @@ const noteLeads = async (
         helpers: true,
       }),
     });
+    noted += 1;
   }
+  return noted;
 };
 
 const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
@@ -145,11 +180,9 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
        FROM agent_threads
       WHERE status = 'running'
         AND (parent_thread_id IS NULL OR parent_thread_id = thread_id)
-        AND (executor_device_id = ?
-             OR (executor_device_id IS NULL AND placement = 'computer' AND origin_device_id = ?))
+        AND ${RUNS_ON_SQL} = ?
       ORDER BY updated_at ASC
       LIMIT 200`,
-    deviceId,
     deviceId,
   );
   const byConversation = new Map<string, WaitingThread[]>();
@@ -157,7 +190,8 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
     byConversation.set(thread.conversation, [...(byConversation.get(thread.conversation) ?? []), thread]);
   }
   const name = device.label?.trim() || deviceId;
-  await noteLeads(ctx, { deviceId, name, absence });
+  const leadsNoted = await noteLeads(ctx, { deviceId, name, absence });
+  let conversationsNoted = 0;
   for (const [conversationId, waiting] of byConversation) {
     const ownerGeneration = waiting.find((thread) => thread.owner_generation)?.owner_generation;
     if (!ownerGeneration) continue;
@@ -173,7 +207,17 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
         tasks: waiting.map((thread) => ({ threadId: thread.thread_id, description: thread.description })),
       }),
     });
+    conversationsNoted += 1;
   }
+  if (leadsNoted === 0 && conversationsNoted === 0) return;
+  const currentRow = ctx.db.one<{ payload: string }>(
+    "SELECT payload FROM owner_jobs WHERE id = ?",
+    jobId(deviceId),
+  );
+  const current = currentRow
+    ? (JSON.parse(currentRow.payload) as Partial<CheckPayload>)
+    : undefined;
+  if (!current || !sameAbsence(current, absence, ctx.now)) return;
   ctx.jobs.schedule(DEVICE_OFFLINE_JOB, ctx.now + NOTED_MARKER_MS, { ...absence, deviceId, lostAt: lostAt ?? ctx.now, noted: true } satisfies CheckPayload, {
     id: jobId(deviceId),
   });
@@ -181,12 +225,20 @@ const check = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
 
 export const deviceOfflineDomain: OwnerDomain = {
   name: "device-offline",
+  migrations: [
+    {
+      id: "deviceOffline.1-running-on",
+      statements: [`CREATE INDEX IF NOT EXISTS agent_threads_running_on ON agent_threads (${RUNS_ON_SQL}, updated_at) WHERE status = 'running'`],
+    },
+  ],
   internal: {
     "deviceOffline.lost": (ctx, raw) =>
       deviceLost(
         ctx,
         object({ deviceId: string({ min: 1, max: 256 }), connectionId: optional(string({ min: 1, max: 256 })) })(raw),
       ),
+    "deviceOffline.back": (ctx, raw) =>
+      deviceBack(ctx, object({ deviceId: string({ min: 1, max: 256 }) })(raw)),
   },
   jobs: {
     [DEVICE_OFFLINE_JOB]: { run: check, maxAttempts: 12 },

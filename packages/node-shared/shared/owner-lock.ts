@@ -1,12 +1,19 @@
 import { savedAgeMs } from "@stella/contracts/server-clock";
 import {
+  type BigIntStats,
+  closeSync,
+  fstatSync,
+  fsyncSync,
+  ftruncateSync,
   linkSync,
+  openSync,
   readFileSync,
-  renameSync,
   statSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
+import { tryHoldKernelLock, type KernelLockHold } from "./kernel-lock.js";
 import {
   processIdentityIsLive,
   readProcessIdentity,
@@ -23,18 +30,11 @@ export type OwnerLockResult =
   | { readonly acquired: false; readonly holder: LockOwner | null };
 
 const UNREADABLE_LOCK_STALE_MS = 5_000;
+const PUBLISH_ATTEMPTS = 3;
 
-const readOwner = (file: string): { raw: string; owner: LockOwner | null } | null => {
-  let raw: string;
-  try {
-    raw = readFileSync(file, "utf8");
-  } catch {
-    return null;
-  }
+const parseOwner = (raw: string): LockOwner | null => {
   const trimmed = raw.trim();
-  if (/^\d+$/.test(trimmed)) {
-    return { raw, owner: { pid: Number(trimmed), identity: null } };
-  }
+  if (/^\d+$/.test(trimmed)) return { pid: Number(trimmed), identity: null };
   try {
     const parsed = JSON.parse(trimmed) as {
       pid?: unknown;
@@ -43,25 +43,21 @@ const readOwner = (file: string): { raw: string; owner: LockOwner | null } | nul
     };
     if (typeof parsed.pid === "number" && Number.isInteger(parsed.pid) && parsed.pid > 0) {
       return {
-        raw,
-        owner: {
-          pid: parsed.pid,
-          identity: typeof parsed.identity === "string" ? parsed.identity : null,
-          ...(typeof parsed.nonce === "string" ? { nonce: parsed.nonce } : {}),
-        },
+        pid: parsed.pid,
+        identity: typeof parsed.identity === "string" ? parsed.identity : null,
+        ...(typeof parsed.nonce === "string" ? { nonce: parsed.nonce } : {}),
       };
     }
   } catch {
   }
-  return { raw, owner: null };
+  return null;
 };
 
-const isStale = (file: string, read: { owner: LockOwner | null }): boolean => {
-  if (read.owner) return !processIdentityIsLive(read.owner.pid, read.owner.identity);
+const readOwner = (file: string): { owner: LockOwner | null } | null => {
   try {
-    return savedAgeMs(statSync(file).mtimeMs) > UNREADABLE_LOCK_STALE_MS;
+    return { owner: parseOwner(readFileSync(file, "utf8")) };
   } catch {
-    return false;
+    return null;
   }
 };
 
@@ -86,21 +82,64 @@ const createWithContent = (lockFile: string, content: string): boolean => {
   }
 };
 
-const takeOverStale = (lockFile: string, staleRaw: string): void => {
-  const tombstone = `${lockFile}.${process.pid}.stale`;
-  try {
-    renameSync(lockFile, tombstone);
-  } catch {
-    return;
-  }
-  const moved = readOwner(tombstone);
-  if (moved && moved.raw !== staleRaw) {
+let ownIdentity: string | null | undefined;
+
+const identityOfThisProcess = () => {
+  if (ownIdentity === undefined) ownIdentity = readProcessIdentity(process.pid);
+  return ownIdentity;
+};
+
+const isThisProcess = (owner: LockOwner) =>
+  owner.pid === process.pid && owner.identity === identityOfThisProcess();
+
+type Published = { published: true } | { published: false; holder: LockOwner | null };
+
+/**
+ * Writes the owner record readers and earlier Stella versions look at. Only
+ * the holder of the kernel lock calls this, so the only other writers of the
+ * path are versions that predate the kernel lock and claim it by creating the
+ * file. A record is never moved or unlinked here: an absent one is created
+ * exclusively, and one left by a dead owner is overwritten in place through a
+ * single descriptor and counts only while that file is still the one at the
+ * path. A live record of another process is an earlier version's holder.
+ */
+const publishOwnerRecord = (lockFile: string, content: string): Published => {
+  for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt += 1) {
+    if (createWithContent(lockFile, content)) return { published: true };
+    let fd: number;
     try {
-      linkSync(tombstone, lockFile);
-    } catch {
+      fd = openSync(lockFile, "r+");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw error;
+    }
+    try {
+      const existing = parseOwner(readFileSync(fd, "utf8"));
+      const opened = fstatSync(fd, { bigint: true });
+      if (existing) {
+        if (!isThisProcess(existing) && processIdentityIsLive(existing.pid, existing.identity)) {
+          return { published: false, holder: existing };
+        }
+      } else if (savedAgeMs(Number(opened.mtimeMs)) <= UNREADABLE_LOCK_STALE_MS) {
+        return { published: false, holder: null };
+      }
+      ftruncateSync(fd, 0);
+      writeSync(fd, content, 0, "utf8");
+      fsyncSync(fd);
+      let atPath: BigIntStats | undefined;
+      try {
+        atPath = statSync(lockFile, { bigint: true });
+      } catch {
+        atPath = undefined;
+      }
+      if (atPath && atPath.ino === opened.ino && atPath.dev === opened.dev) {
+        return { published: true };
+      }
+    } finally {
+      closeSync(fd);
     }
   }
-  removeQuietly(tombstone);
+  return { published: false, holder: readOwner(lockFile)?.owner ?? null };
 };
 
 export const readLiveLockOwner = (lockFile: string): LockOwner | null => {
@@ -108,34 +147,56 @@ export const readLiveLockOwner = (lockFile: string): LockOwner | null => {
   return owner && processIdentityIsLive(owner.pid, owner.identity) ? owner : null;
 };
 
-let ownIdentity: string | null | undefined;
+const holds = new Map<string, KernelLockHold>();
 
+const holdKey = (lockFile: string, nonce: string | undefined) => `${lockFile}\0${nonce ?? ""}`;
+
+/**
+ * Exclusivity comes from a kernel lock beside `lockFile` that the operating
+ * system releases when its holder exits or is killed, so a dead holder never
+ * needs recovering and no contender displaces another's claim. `lockFile`
+ * itself holds the owner record for readers (`readLiveLockOwner`) and for
+ * earlier versions that only know the record.
+ */
 export const tryAcquireOwnerLock = (lockFile: string): OwnerLockResult => {
-  if (ownIdentity === undefined) ownIdentity = readProcessIdentity(process.pid);
-  const owner: LockOwner = {
-    pid: process.pid,
-    identity: ownIdentity,
-    nonce: Math.random().toString(36).slice(2),
-  };
-  const content = JSON.stringify(owner);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (createWithContent(lockFile, content)) return { acquired: true, owner };
-    const read = readOwner(lockFile);
-    if (!read) continue;
-    if (!isStale(lockFile, read)) return { acquired: false, holder: read.owner };
-    takeOverStale(lockFile, read.raw);
+  const hold = tryHoldKernelLock(lockFile);
+  if (!hold) return { acquired: false, holder: readLiveLockOwner(lockFile) };
+  try {
+    const owner: LockOwner = {
+      pid: process.pid,
+      identity: identityOfThisProcess(),
+      nonce: `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`,
+    };
+    const published = publishOwnerRecord(lockFile, JSON.stringify(owner));
+    if (!published.published) {
+      hold.release();
+      return { acquired: false, holder: published.holder };
+    }
+    holds.set(holdKey(lockFile, owner.nonce), hold);
+    return { acquired: true, owner };
+  } catch (error) {
+    hold.release();
+    throw error;
   }
-  return { acquired: false, holder: readOwner(lockFile)?.owner ?? null };
 };
 
+/** Clears this owner's record while still holding the kernel lock, then lets it go. */
 export const releaseOwnerLock = (lockFile: string, owner: LockOwner): void => {
-  const read = readOwner(lockFile);
-  if (
-    read?.owner?.pid !== owner.pid ||
-    read.owner.identity !== owner.identity ||
-    read.owner.nonce !== owner.nonce
-  ) {
-    return;
+  const key = holdKey(lockFile, owner.nonce);
+  const hold = holds.get(key);
+  try {
+    const read = readOwner(lockFile);
+    if (
+      read?.owner?.pid === owner.pid &&
+      read.owner.identity === owner.identity &&
+      read.owner.nonce === owner.nonce
+    ) {
+      removeQuietly(lockFile);
+    }
+  } finally {
+    if (hold) {
+      holds.delete(key);
+      hold.release();
+    }
   }
-  removeQuietly(lockFile);
 };

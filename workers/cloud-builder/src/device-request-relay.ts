@@ -1,5 +1,6 @@
 import {
   DEVICE_REQUEST_ERROR_STATUS,
+  DEVICE_REQUEST_NOT_SENT_HEADER,
   DEVICE_REQUEST_IDLE_TIMEOUT_MS,
   DEVICE_REQUEST_LIMITS,
   deviceRequestStartTimeoutMs,
@@ -17,6 +18,7 @@ type Pending = {
   socket: WebSocket;
   bytes: number;
   cancelTimer: (() => void) | null;
+  cleanupAbort: (() => void) | null;
   resolveStart: ((response: Response) => void) | null;
   controller: ReadableStreamDefaultController<Uint8Array> | null;
 };
@@ -36,6 +38,13 @@ export const deviceRequestErrorResponse = (
   Response.json(
     { error: { code, message } },
     { status: DEVICE_REQUEST_ERROR_STATUS[code], headers: noStore },
+  );
+
+/** A refusal before the request was sent: nothing of it started on the computer. */
+const notSentResponse = (code: DeviceRequestErrorCode, message: string): Response =>
+  Response.json(
+    { error: { code, message } },
+    { status: DEVICE_REQUEST_ERROR_STATUS[code], headers: { ...noStore, [DEVICE_REQUEST_NOT_SENT_HEADER]: "1" } },
   );
 
 const decodeBase64 = (data: string): Uint8Array | null => {
@@ -65,18 +74,22 @@ export class DeviceRequestRelay {
     requestId: string;
     method: DeviceRequestMethod;
     paramsJson: string;
+    signal?: AbortSignal;
   }): Promise<Response> {
+    if (input.signal?.aborted) {
+      return notSentResponse("failed", "Request was canceled.");
+    }
     const socket = this.host.liveSocket(input.deviceId);
-    if (!socket) return deviceRequestErrorResponse("device_offline", OFFLINE_MESSAGE);
+    if (!socket) return notSentResponse("device_offline", OFFLINE_MESSAGE);
     if (this.pending.has(input.requestId)) {
-      return deviceRequestErrorResponse("bad_request", "That request id is already in use.");
+      return notSentResponse("bad_request", "That request id is already in use.");
     }
     let inFlight = 0;
     for (const entry of this.pending.values()) {
       if (entry.deviceId === input.deviceId) inFlight += 1;
     }
     if (inFlight >= DEVICE_REQUEST_LIMITS.concurrentPerDevice) {
-      return deviceRequestErrorResponse(
+      return notSentResponse(
         "device_busy",
         "Your computer is busy with other requests. Try again in a moment.",
       );
@@ -89,9 +102,17 @@ export class DeviceRequestRelay {
         socket,
         bytes: 0,
         cancelTimer: null,
+        cleanupAbort: null,
         resolveStart: resolve,
         controller: null,
       };
+      if (input.signal) {
+        const onAbort = () => {
+          this.fail(entry, "failed", "Request was canceled.", true);
+        };
+        input.signal.addEventListener("abort", onAbort, { once: true });
+        entry.cleanupAbort = () => input.signal?.removeEventListener("abort", onAbort);
+      }
       this.pending.set(input.requestId, entry);
       this.arm(entry, deviceRequestStartTimeoutMs(input.method));
       this.host.send(socket, {
@@ -199,6 +220,7 @@ export class DeviceRequestRelay {
   private arm(entry: Pending, ms: number): void {
     entry.cancelTimer?.();
     entry.cancelTimer = forkAbortTimer(ms, () => {
+      entry.cancelTimer = null;
       this.fail(entry, "timeout", "Your computer took too long to answer.");
     });
   }
@@ -206,6 +228,8 @@ export class DeviceRequestRelay {
   private finish(entry: Pending): void {
     entry.cancelTimer?.();
     entry.cancelTimer = null;
+    entry.cleanupAbort?.();
+    entry.cleanupAbort = null;
     this.pending.delete(entry.requestId);
   }
 

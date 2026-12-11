@@ -42,13 +42,13 @@ const easeOut = (t: number) => {
 };
 
 /** The entrance from `fromMs` into it (a row that mounts late picks it up where Electron's negative delay would). */
-export function bubblePopLoop(fromMs: number, origin: [number, number]): Loop {
+export function bubblePopLoop(fromMs: number, origin: [number, number], fade = true): Loop {
   const start = Math.min(BUBBLE_POP_MS - STEP_MS, Math.max(0, Math.round(fromMs / STEP_MS) * STEP_MS));
   const span = BUBBLE_POP_MS - start;
   const frames = [];
   for (let ms = start; ms <= BUBBLE_POP_MS; ms += STEP_MS) {
     const p = spring(ms / BUBBLE_POP_MS);
-    frames.push({ at: (ms - start) / span, opacity: easeOut(ms / FADE_MS), y: RISE * (1 - p), scale: FROM_SCALE + (1 - FROM_SCALE) * p });
+    frames.push({ at: (ms - start) / span, opacity: fade ? easeOut(ms / FADE_MS) : 1, y: RISE * (1 - p), scale: FROM_SCALE + (1 - FROM_SCALE) * p });
   }
   return { kind: "sequence", period: span / 1000, times: 1, ease: "linear", frames, origin };
 }
@@ -58,12 +58,12 @@ export function bubblePopLoop(fromMs: number, origin: [number, number]): Loop {
  * `fresh` stays true for a row that arrived within the entrance, as desktop-ui's `useEntrance`
  * reports a non-null delay.
  */
-export function useBubblePop(arrivedAt: number | undefined, origin: [number, number]): { fresh: boolean; loop: Loop | undefined } {
+export function useBubblePop(arrivedAt: number | undefined, origin: [number, number], fade = true): { fresh: boolean; loop: Loop | undefined } {
   const [pop, setPop] = useState<{ arrivedAt: number; loop: Loop | undefined; endsAt: number } | null>(null);
   let current = pop;
   if (arrivedAt !== undefined && pop?.arrivedAt !== arrivedAt) {
     const elapsed = performance.now() - arrivedAt;
-    current = { arrivedAt, loop: elapsed < BUBBLE_POP_MS - STEP_MS ? bubblePopLoop(elapsed, origin) : undefined, endsAt: arrivedAt + BUBBLE_POP_MS };
+    current = { arrivedAt, loop: elapsed < BUBBLE_POP_MS - STEP_MS ? bubblePopLoop(elapsed, origin, fade) : undefined, endsAt: arrivedAt + BUBBLE_POP_MS };
     setPop(current);
   }
   const playing = current?.loop !== undefined;
