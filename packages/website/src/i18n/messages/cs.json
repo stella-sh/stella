@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, váš",
-        "osobní",
-        "asistent."
-      ],
-      "sub": "Nejlepší způsob, jak využít předplatné ChatGPT, Claude nebo Gemini. Na jakémkoli zařízení.",
+      "title": "Nechte to na <b>Stelle.</b>",
+      "sub": "Osobní AI asistentka, která umí pracovat na vašem počítači.",
       "seePricing": "Ceník"
     },
     "showcase": {

@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, dein",
-        "persönlicher",
-        "Assistent."
-      ],
-      "sub": "Der beste Weg, dein ChatGPT-, Claude- oder Gemini-Abo zu nutzen. Auf jedem Gerät.",
+      "title": "Überlass es <b>Stella.</b>",
+      "sub": "Eine persönliche KI-Assistentin, die deinen Computer bedienen kann.",
       "seePricing": "Preise ansehen"
     },
     "showcase": {

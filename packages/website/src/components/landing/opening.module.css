@@ -1,341 +1,392 @@
 .hero {
-  --h: max(100svh, 680px);
-  --hero-top: clamp(92px, 14.5svh, 170px);
-  --title: clamp(44px, min(10.8vw, 15.4svh), 200px);
-  --cta-gap: clamp(30px, 5svh, 56px);
-  --cta-h: 64px;
-  --stage-gap: clamp(36px, 3.4vw, 64px);
-  --stage-top: calc(var(--hero-top) + clamp(56px, 8svh, 96px));
-  /* The app's column: what the title leaves (its longest line, "assistant.", is just under 4.95
-     title-heights wide), no taller than the hero has room for. */
-  --stage-w: min(
-    760px,
-    calc(100vw - 2 * var(--l-margin) - 4.95 * var(--title) - var(--stage-gap)),
-    calc((var(--h) - var(--stage-top) - 56px) * var(--stage-aspect))
-  );
-  /* Width over height of the tallest logical window the stage can pick at this width (see .window). */
-  --stage-aspect: 1.11;
   position: relative;
-  height: var(--h);
-  overflow-x: clip;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100svh;
+  padding: clamp(95px, 11.95svh, 162px) var(--l-margin) clamp(46px, 6svh, 96px);
+  background: #fff;
+  color: #0b1425;
 }
 
-@property --aurora-solid {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 50%;
-}
-
-@property --aurora-clear {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 97%;
-}
-
-.aurora {
-  --aurora-solid: 50%;
-  --aurora-clear: 97%;
+.coast {
   position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
-  animation: fadeIn 1600ms ease both;
-  -webkit-mask-image: linear-gradient(to bottom, #000 var(--aurora-solid), transparent var(--aurora-clear));
-  mask-image: linear-gradient(to bottom, #000 var(--aurora-solid), transparent var(--aurora-clear));
-  transition:
-    --aurora-solid 900ms cubic-bezier(0.4, 0, 0.2, 1),
-    --aurora-clear 900ms cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
 }
 
-:global([data-scene="dark"]) .aurora {
-  --aurora-solid: 55%;
-  --aurora-clear: 100%;
+.coast picture {
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(180deg, transparent, #000 63%);
 }
 
-.auroraCanvas {
-  display: block;
+.coast img {
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(60% 55% at 50% 105%, rgba(112, 60, 255, 0.55), transparent 70%),
-    radial-gradient(40% 40% at 30% 100%, rgba(0, 220, 255, 0.5), transparent 70%),
-    radial-gradient(40% 40% at 72% 100%, rgba(255, 74, 192, 0.45), transparent 70%);
 }
 
-.auroraCanvas[data-webgl="on"] {
-  background: none;
-}
-
-/*
- * The app itself (components/hero-app) in the right column, with the mascot perched on its top-left
- * corner, clear of the bell capsule and of the app's own centred Stella button.
- */
-.stage {
+.swifts {
   position: absolute;
-  z-index: 1;
-  inset-inline-end: var(--l-margin);
-  top: var(--stage-top);
-  width: var(--stage-w);
+  width: 11%;
+  top: 31%;
+  left: 8%;
+  color: #385678;
+  animation: glide 11s ease-in-out alternate infinite;
+}
+
+@keyframes glide {
+  from {
+    transform: translate(-15%, 12%) rotate(-8deg);
+  }
+  to {
+    transform: translate(35%, -14%) rotate(6deg);
+  }
+}
+
+.copy {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  text-align: center;
+}
+
+.hero .title {
+  margin: 0;
+  font-size: clamp(56px, min(9.4vw, 13.05svh), 166px);
+  font-weight: 740;
+  line-height: 1;
+  letter-spacing: -0.041em;
+  word-spacing: 0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  position: relative;
+  display: inline-block;
+}
+
+.name svg {
+  position: absolute;
+  top: 94%;
+  left: 0;
+  width: 100%;
+  height: 0.17em;
+  fill: #2777ec;
+  animation: stroke 680ms cubic-bezier(0.3, 0, 0.1, 1) 170ms backwards;
+}
+
+@keyframes stroke {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.hero .sub {
+  margin: clamp(21px, 3svh, 38px) auto 0;
+  max-width: 52ch;
+  font-size: clamp(19px, 1.63vw, 26px);
+  font-weight: 510;
+  line-height: 1.28;
+  letter-spacing: -0.026em;
+  color: #354259;
+  text-wrap: balance;
+}
+
+.cta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  margin-top: clamp(18px, 2.9svh, 34px);
+  flex-wrap: wrap;
+}
+
+.hero .cta :global(.button--download) {
+  color: white;
+  background: #11213b;
+  box-shadow:
+    0 1px 1px #ffffff25 inset,
+    0 3px 8px #12356025,
+    0 7px 14px -4px #1235602e;
+}
+
+.hero .cta :global(.button--download):hover {
+  background: #1c3458;
+  box-shadow:
+    0 2px 6px #12356026,
+    0 11px 20px -4px #12356035;
+}
+
+.hero .free {
+  display: block;
+  margin: 14px auto 0;
+  color: #49596e;
+  font-size: 14px;
+}
+
+.stage {
+  position: relative;
   container-type: inline-size;
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 320ms both;
+  width: min(78vw, max(670px, 89svh), 960px);
+  margin-block: clamp(36px, 5.4svh, 72px) auto;
+  direction: ltr;
+  pointer-events: none;
 }
 
-/*
- * Logical window sizes, picked so the app's own text lands near its real 15px, each tall enough that the
- * whole two-exchange chat sits below the glass top bar: under glass chrome the app has no top scroll fade
- * (ChatTimeline drops scrollFade when underGlass), so nothing may scroll up under the capsules.
- */
 .window {
-  --hero-app-w: 720;
-  --hero-app-h: 576;
+  --hero-app-w: 600;
+  --hero-app-h: 394;
+  width: 73%;
+  position: relative;
+  container-type: inline-size;
+  animation: lift 750ms cubic-bezier(0.17, 1, 0.32, 1) backwards;
 }
 
-@container (max-width: 599px) {
-  .window {
-    --hero-app-w: 600;
-    --hero-app-h: 540;
-  }
-}
-
-@container (max-width: 499px) {
-  .window {
-    --hero-app-w: 480;
-    --hero-app-h: 560;
-  }
-}
-
-@container (max-width: 419px) {
-  .window {
-    --hero-app-w: 400;
-    --hero-app-h: 580;
-  }
+.window > [data-theme] {
+  box-shadow:
+    0 1px 3px #07172825,
+    0 18px 45px -10px #0423503d,
+    0 44px 100px -10px #02245940;
+  border-radius: 3.2cqw;
 }
 
 .mascot {
-  --mascot: min(19cqw, 150px);
   position: absolute;
-  z-index: 3;
-  width: var(--mascot);
+  width: 20%;
   aspect-ratio: 1;
-  left: calc(var(--mascot) * -0.35);
-  top: calc(var(--mascot) * -0.92);
+  left: -6%;
+  bottom: 98%;
+  transform: rotate(-9deg);
+  transform-origin: 50% 90%;
+  animation: bob 5s 1s infinite;
   pointer-events: none;
 }
 
-:global(html[dir="rtl"]) .mascot {
-  left: auto;
-  right: calc(var(--mascot) * -0.35);
-}
-
-.mascotIn {
-  width: 100%;
-  height: 100%;
-  animation: mascotIn 1500ms cubic-bezier(0.2, 1, 0.3, 1) 200ms both;
-}
-
-.mascotMove {
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 82%;
-  will-change: transform;
-}
-
-.mascotMark {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.mascotMark > svg {
+.mark,
+.mark > svg {
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-.copy {
-  position: absolute;
-  left: var(--l-margin);
-  right: var(--l-margin);
-  top: var(--hero-top);
-  z-index: 1;
-}
-
-.title {
-  margin: 0;
-  font-family: var(--l-sans);
-  font-size: calc(var(--title) * var(--title-fit, 1));
-  font-weight: 820;
-  line-height: 0.84;
-  letter-spacing: -0.062em;
-  color: #0a0a0d;
-  transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* CJK glyphs run wider than the Latin the hero size was tuned for. */
-@media (max-width: 700px) {
-  :global(html:is([lang="ja"], [lang="ko"], [lang="zh-Hans"], [lang="zh-Hant"])) .title {
-    font-size: calc(var(--title) * 0.8 * var(--title-fit, 1));
-  }
-}
-
-:global([data-scene="dark"]) .title {
-  color: #ffffff;
-}
-
-.titleLine {
+.guide {
+  pointer-events: auto;
   display: block;
-  animation: titleRise 1100ms cubic-bezier(0.2, 1, 0.3, 1) both;
+  position: absolute;
+  width: 31%;
+  top: 6%;
+  right: 0;
+  transform: rotate(8deg);
+  transform-origin: 15% 85%;
+  animation: unfold 930ms cubic-bezier(0.18, 0.87, 0.2, 1.08) 1.05s backwards;
+  transition: transform 440ms cubic-bezier(0.17, 0.84, 0.26, 1.2);
+  border-radius: 1.5% 3% 3% 1.5%;
+  box-shadow:
+    0 1px #fff8 inset,
+    -1px 2px 0 #cfb78e,
+    -3px 5px 0 #fffbec,
+    -4px 6px 0 #c7a87e,
+    -5px 7px 7px #37221b36,
+    0 15px 30px #0217324a,
+    4px 45px 48px #021f445c;
 }
 
-.titleLine + .titleLine {
-  font-stretch: 125%;
-  letter-spacing: -0.07em;
-  animation-delay: 110ms;
+.guide img {
+  width: 100%;
+  height: auto;
+  border-radius: inherit;
 }
 
-.titleLine + .titleLine + .titleLine {
-  animation-delay: 220ms;
+.guide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #21171e32, #fff5 1%, #a17b4314 2.5%, #210f0138 3%, #fff3 3.6%, transparent 6%);
 }
 
-.sub {
-  max-width: 48ch;
-  text-wrap: balance;
-  margin: clamp(16px, 2.6svh, 30px) 0 0;
-  font-size: clamp(18px, 1.75vw, 28px);
-  font-weight: 520;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: rgba(10, 10, 13, 0.72);
-  transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 180ms both;
+.stage:is(:hover, :focus-visible) .guide {
+  transform: translate(2%, -6%) rotate(2deg) scale(1.04);
 }
 
-:global([data-scene="dark"]) .sub {
-  color: rgba(255, 255, 255, 0.78);
+.expand {
+  position: absolute;
+  bottom: 5%;
+  right: 6%;
+  width: 14%;
+  padding: 3%;
+  border-radius: 50%;
+  color: #102642;
+  background: #fff;
+  box-shadow: 0 3px 8px #0002;
 }
 
-.cta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 14px 22px;
-  min-height: var(--cta-h);
-  margin-top: var(--cta-gap);
-  /* Beside the app the row keeps to the left column: a long note wraps under the buttons instead of running under the window. */
-  max-width: calc(100vw - 2 * var(--l-margin) - var(--stage-w) - var(--stage-gap));
-  animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 260ms both;
-}
-
-.cta :global(.free-note) {
-  color: rgba(10, 10, 13, 0.55);
-  transition: color 900ms ease;
-}
-
-:global([data-scene="dark"]) .cta :global(.free-note) {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-@keyframes titleRise {
-  from {
-    opacity: 0.02;
-    transform: translateY(40px);
-  }
-}
-
-@keyframes rise {
+@keyframes lift {
   from {
     opacity: 0;
-    transform: translateY(40px);
+    transform: translateY(30px);
   }
 }
 
-@keyframes mascotIn {
+@keyframes unfold {
   from {
     opacity: 0;
-    transform: translateY(50px) scale(0.86) rotate(-6deg);
+    transform: translate(-41%, 2%) rotate(-9deg) scale(0.7);
+  }
+  45% {
+    opacity: 1;
   }
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
+@keyframes bob {
+  8%,
+  25% {
+    transform: rotate(-9deg);
+  }
+  11% {
+    transform: rotate(-9deg) scale(1.06, 0.93);
+  }
+  16% {
+    transform: translateY(-13%) rotate(5deg);
+  }
+  21% {
+    transform: rotate(-4deg) scale(1.03, 0.97);
   }
 }
 
-@media (max-width: 1279px) {
+@media (min-width: 701px) and (max-height: 810px) {
   .hero {
-    --stage-aspect: 0.69;
+    padding-top: 85px;
+    padding-bottom: 32px;
   }
-}
-
-/* Tablets and phones: the copy and Download first, the app under them across the column. */
-@media (max-width: 1099px) {
-  .hero {
-    --h: auto;
-    display: flex;
-    flex-direction: column;
-    padding-bottom: clamp(40px, 7vw, 72px);
-  }
-
-  .copy {
-    position: relative;
-    inset: auto;
-    margin: var(--hero-top) var(--l-margin) 0;
-  }
-
   .cta {
-    max-width: none;
+    margin-top: 18px;
   }
-
+  .hero .cta :global(.button) {
+    padding-block: 14px;
+  }
+  .hero .free {
+    margin-top: 10px;
+  }
   .stage {
-    position: relative;
-    inset: auto;
-    align-self: center;
-    width: min(720px, calc(100% - 2 * var(--l-margin)));
-    margin-top: calc(min(0.19 * min(720px, 100vw - 2 * var(--l-margin)), 150px) * 0.92 + clamp(28px, 5vw, 48px));
+    margin-top: 31px;
+  }
+}
+
+:global(html:not([lang="en"])) .title {
+  font-size: min(7.7vw, 12.5svh, 152px);
+}
+:global(html:not([lang="en"])) .swifts {
+  display: none;
+}
+:global(html:is([lang="ar"], [lang="hi"], [lang="th"])) .title {
+  letter-spacing: normal;
+  line-height: 1.22;
+}
+
+@media (max-width: 900px) {
+  .stage {
+    width: min(93%, 705px);
+  }
+  .coast picture {
+    inset: auto 0 0;
+    height: 90%;
+  }
+  .coast img {
+    object-fit: cover;
+    object-position: 67% 50%;
+  }
+  .swifts {
+    display: none;
+  }
+  .mascot {
+    left: 0;
+    width: 17%;
   }
 }
 
 @media (max-width: 700px) {
   .hero {
-    --title: 14.6vw;
-    --hero-top: 92px;
-    --h: auto;
-    --cta-gap: clamp(22px, 3.4svh, 34px);
-    display: flex;
-    flex-direction: column;
-    padding-bottom: 36px;
+    padding-top: clamp(86px, 11.5svh, 112px);
+    padding-bottom: 60px;
+    min-height: 100svh;
   }
-
-  .copy {
-    position: relative;
-    inset: auto;
-    order: 0;
-    margin: var(--hero-top) var(--l-margin) 0;
+  .hero .title {
+    font-size: min(16.7vw, 90px);
+    line-height: 0.99;
   }
-
-  .sub {
-    margin-top: 18px;
+  :global(html:not([lang="en"])) .title {
+    font-size: min(12.6vw, 80px);
+  }
+  .hero .sub {
     font-size: 18px;
+    max-width: 32ch;
+    margin-top: 22px;
   }
-
-  .copy {
-    z-index: 2;
+  .hero .free {
+    font-size: 13px;
+    max-width: 38ch;
+    margin-top: 12px;
   }
-
+  .hero .cta :global(.button) {
+    font-size: clamp(13px, 3.85vw, 17px);
+    gap: 7px;
+    padding: 15px 6px;
+  }
   .cta {
-    flex-wrap: wrap;
-    row-gap: 14px;
-    align-content: flex-start;
+    margin-top: 18px;
+  }
+  .stage {
+    margin-top: 29px;
+    width: min(100%, 450px);
+  }
+  .window {
+    width: 100%;
+  }
+  .window > [data-theme] {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .guide {
+    width: 38%;
+    margin: 2% auto 0 4%;
+    position: relative;
+    transform: rotate(-7deg);
+    transform-origin: center;
+  }
+  .mascot {
+    width: 16%;
+    top: 0.35rem;
+    bottom: auto;
+    left: -2%;
+  }
+  .expand {
+    width: 20%;
+    padding: 4%;
+  }
+  .coast picture {
+    height: 72%;
+  }
+  .coast img {
+    object-position: 81% 50%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora,
-  .titleLine,
-  .sub,
-  .cta,
-  .stage,
-  .mascotIn {
+  .window,
+  .mascot,
+  .guide,
+  .swifts,
+  .name svg {
     animation: none;
+    transition: none;
   }
 }

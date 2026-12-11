@@ -57,6 +57,7 @@ type Props = {
 };
 
 export function StellaApp({ script, ui, locale, theme = "light", loop = false, threshold = 0.45, labels = null, captionRef, controlRef, onState, className, style }: Props) {
+  const excerpt = script.beats.length === 0;
   const frameRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLSpanElement>(null);
@@ -83,6 +84,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
     }
     const label = todayAt(locale);
     if (dividerRef.current && label) dividerRef.current.textContent = label;
+    if (excerpt) return () => ro?.disconnect();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let player: AppPlayer | null = null;
     let io: IntersectionObserver | null = null;
@@ -156,7 +158,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
       player?.destroy();
       if (controlRef) controlRef.current = null;
     };
-  }, [parts, script, locale, loop, threshold, captionRef, controlRef]);
+  }, [parts, script, excerpt, locale, loop, threshold, captionRef, controlRef]);
 
   const set =
     <K extends keyof AppParts>(key: K) =>
@@ -176,7 +178,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
 
   return (
     <>
-      <div ref={frameRef} className={`${s.frame} ${t[theme]} ${className ?? ""}`} data-theme={theme} style={style} aria-hidden={labels ? undefined : true} suppressHydrationWarning>
+      <div ref={frameRef} className={`${s.frame} ${t[theme]} ${className ?? ""}`} data-theme={theme} data-excerpt={excerpt ? "" : undefined} style={style} aria-hidden={labels ? undefined : true} suppressHydrationWarning>
         <div className={s.app} ref={appRef}>
           <div className={s.scroller} ref={set("scroller")} data-scroller="">
             <div className={s.column}>
@@ -186,12 +188,14 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
                 </span>
               </div>
               {/* WelcomeMessage: the first message a new chat opens with, its intro (the guide it leads into left out). */}
-              <div className={s.row} data-kind="assistant">
-                <div className={`${s.bubble} ${s.assistant}`}>
-                  {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
-                  <Markdown text={ui.welcomeIntro} />
+              {!excerpt && (
+                <div className={s.row} data-kind="assistant">
+                  <div className={`${s.bubble} ${s.assistant}`}>
+                    {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
+                    <Markdown text={ui.welcomeIntro} />
+                  </div>
                 </div>
-              </div>
+              )}
               {script.rows.map((row, i) => {
                 return (
                   <div key={i} ref={rowRef(i)} className={s.row} data-kind={row.kind === "user" ? "user" : "assistant"} data-gap={gaps[i]} data-scripted="" data-text={row.kind === "user" ? row.text : undefined}>
@@ -297,7 +301,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
           </div>
         </div>
       </div>
-      <script dangerouslySetInnerHTML={{ __html: ARM_SCRIPT }} />
+      {!excerpt && <script dangerouslySetInnerHTML={{ __html: ARM_SCRIPT }} />}
     </>
   );
 }

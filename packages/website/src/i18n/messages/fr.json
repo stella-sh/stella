@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, votre",
-        "assistante",
-        "personnelle."
-      ],
-      "sub": "Le meilleur moyen d’utiliser votre abonnement ChatGPT, Claude ou Gemini. Sur tous vos appareils.",
+      "title": "Laissez faire <b>Stella.</b>",
+      "sub": "Une assistante IA personnelle qui peut utiliser votre ordinateur.",
       "seePricing": "Voir les tarifs"
     },
     "showcase": {

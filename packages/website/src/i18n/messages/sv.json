@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, din",
-        "personliga",
-        "assistent."
-      ],
-      "sub": "Det bästa sättet att använda din ChatGPT-, Claude- eller Gemini-plan. På alla enheter.",
+      "title": "Låt <b>Stella</b> ta hand om det.",
+      "sub": "En personlig AI-assistent som kan använda din dator.",
       "seePricing": "Se priser"
     },
     "showcase": {

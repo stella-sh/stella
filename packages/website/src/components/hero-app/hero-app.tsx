@@ -1,35 +1,21 @@
-"use client";
-
-import type { CSSProperties } from "react";
 import type { HeroAppUi } from "./app-ui.generated";
 import type { AppScript } from "./script";
 import { StellaApp } from "./stella-app";
 
 export type { HeroAppUi };
 
-/** The home hero's exchange (English on every page, as the site's other app demos), under the app's welcome message. */
-const HERO_SCRIPT: AppScript = {
+const TRIP: AppScript = {
   rows: [
-    { kind: "user", text: "Find my flight confirmation in my email" },
+    { kind: "user", text: "Make me a guide to the Italian Riviera. Three days, all by train." },
     {
       kind: "assistant",
-      text: "Your flight is **United 1542, SFO to JFK**, Friday at 7:05 AM. Confirmation code **K7XQ2M**. Want a check-in reminder Thursday night?",
+      text: "From **Genoa** to **Cinque Terre**, with a stop for focaccia in **Camogli**. Your guide is ready to print.",
+      files: ["Italian Riviera.pdf"],
     },
   ],
-  beats: [
-    { type: "send", row: 0 },
-    {
-      type: "work",
-      steps: [
-        { status: "Searching your email", pose: "searching" },
-        { status: "Reading the confirmation", pose: "reading" },
-      ],
-    },
-    { type: "show", row: 1, read: 4600 },
-  ],
+  beats: [],
 };
 
-/** The home hero: the replica, looping, decorative (the page's own words carry the message). */
-export function HeroApp({ ui, locale, className, style }: { ui: HeroAppUi; locale: string; className?: string; style?: CSSProperties }) {
-  return <StellaApp script={HERO_SCRIPT} ui={ui} locale={locale} loop threshold={0.2} className={className} style={style} />;
+export function HeroApp({ ui, locale }: { ui: HeroAppUi; locale: string }) {
+  return <StellaApp script={TRIP} ui={ui} locale={locale} />;
 }

@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella、",
-        "あなた専用の",
-        "アシスタント。"
-      ],
-      "sub": "ChatGPT、Claude、Gemini のプランを使うベストな方法。どのデバイスでも。",
+      "title": "<b>Stella</b>におまかせ。",
+      "sub": "あなたのパソコンを操作できる、パーソナルAIアシスタント。",
       "seePricing": "料金を見る"
     },
     "showcase": {

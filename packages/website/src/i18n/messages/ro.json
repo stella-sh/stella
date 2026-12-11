@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "asistenta ta",
-        "personală."
-      ],
-      "sub": "Cel mai bun mod de a-ți folosi planul ChatGPT, Claude sau Gemini. Pe orice dispozitiv.",
+      "title": "Lasă totul în seama <b>Stellei.</b>",
+      "sub": "O asistentă personală AI care îți poate folosi calculatorul.",
       "seePricing": "Vezi prețurile"
     },
     "showcase": {

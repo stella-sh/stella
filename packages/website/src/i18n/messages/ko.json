@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "나만의",
-        "비서."
-      ],
-      "sub": "ChatGPT, Claude, Gemini 요금제를 쓰는 가장 좋은 방법. 어떤 기기에서든.",
+      "title": "<b>Stella</b>에게 맡기세요.",
+      "sub": "내 컴퓨터를 직접 사용할 수 있는 개인 AI 비서.",
       "seePricing": "요금 보기"
     },
     "showcase": {

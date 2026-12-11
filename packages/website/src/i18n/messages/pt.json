@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, sua",
-        "assistente",
-        "pessoal."
-      ],
-      "sub": "O melhor jeito de usar o seu plano do ChatGPT, Claude ou Gemini. Em qualquer dispositivo.",
+      "title": "Deixe com a <b>Stella.</b>",
+      "sub": "Uma assistente pessoal de IA que sabe usar seu computador.",
       "seePricing": "Ver preços"
     },
     "showcase": {

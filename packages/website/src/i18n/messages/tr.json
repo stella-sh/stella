@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "kişisel",
-        "asistanın."
-      ],
-      "sub": "ChatGPT, Claude veya Gemini planını kullanmanın en iyi yolu. Her cihazda.",
+      "title": "<b>Stella</b>’ya bırak.",
+      "sub": "Bilgisayarını kullanabilen kişisel yapay zekâ asistanın.",
       "seePricing": "Fiyatları gör"
     },
     "showcase": {

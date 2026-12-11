@@ -745,3 +745,63 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.frame[data-excerpt] .pill {
+  pointer-events: auto;
+}
+
+.frame[data-excerpt] .column {
+  padding-top: 62px;
+}
+
+.frame[data-excerpt] .divider + .row {
+  margin-top: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .frame[data-excerpt] .bubble {
+    animation: arrive 430ms 320ms cubic-bezier(0.2, 0.95, 0.35, 1.28) backwards;
+    transform-origin: bottom right;
+  }
+
+  .frame[data-excerpt] .assistant {
+    transform-origin: bottom left;
+    animation-delay: 840ms;
+  }
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(14px) scale(0.84); }
+  40% { opacity: 1; }
+}
+@media (max-width: 700px) {
+  .frame[data-excerpt],
+  .frame[data-excerpt] .app,
+  .frame[data-excerpt] .scroller {
+    position: relative;
+    aspect-ratio: auto;
+    width: 100%;
+    height: auto;
+    transform: none;
+    background: none;
+    overflow: visible;
+  }
+
+  .frame[data-excerpt] :is(.topbar, .stack, .divider),
+  .frame[data-excerpt] .column::after {
+    display: none;
+  }
+
+  .frame[data-excerpt] .column {
+    padding: 0;
+  }
+
+  .frame[data-excerpt] .bubble {
+    max-width: 80%;
+    box-shadow: 0 6px 26px -7px #0027524d;
+  }
+
+  .frame[data-excerpt] .assistant {
+    background: #fff;
+  }
+}

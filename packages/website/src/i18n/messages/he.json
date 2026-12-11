@@ -155,12 +155,8 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "העוזרת האישית",
-        "שלכם."
-      ],
-      "sub": "הדרך הכי טובה להשתמש בתוכנית ה-ChatGPT, ה-Claude או ה-Gemini שלכם. בכל מכשיר.",
+      "title": "תנו ל־<b>Stella</b> לטפל בזה.",
+      "sub": "עוזרת AI אישית שיכולה להשתמש במחשב שלכם.",
       "seePricing": "למחירים"
     },
     "showcase": {
