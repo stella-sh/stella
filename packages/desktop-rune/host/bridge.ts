@@ -76,6 +76,8 @@ export {
 export type FileFilter = { name: string; extensions: string[] };
 export type DialogOptions = { title?: string; defaultPath?: string; filters?: FileFilter[]; window?: string };
 export type ClipboardRead = { text: string; html: string | null; files: string[]; image: string | null; formats: string[] };
+/** Where a window sits among other apps' windows: the nearest visible window of another app above it (a Windows HWND or macOS window number, null when it is in front or unknown), whether it is on the current virtual desktop / Space, and whether it is in native full screen. Null fields: this system can't tell. */
+export type WindowStacking = { above: string | null; onActiveDesktop: boolean | null; fullscreen: boolean | null };
 export type WindowBounds = { x: number; y: number; width: number; height: number; scaleFactor: number; maximized: boolean; minimized: boolean; fullScreen: boolean };
 export type ElementInfo = { key: string | null; path: string; role: string; label: string | null; text: string | null; rect: [number, number, number, number]; opacity: number; focused: boolean; focusable: boolean; inert: boolean; exiting: boolean; fill: string; textColor: string | null };
 export type FrameShot = { path: string; width: number; height: number; scale: number };
@@ -113,6 +115,7 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       getBounds: (id: string) => win<WindowBounds>(id, "getBounds"),
       isMaximized: async (id: string) => (await win<WindowBounds>(id, "getBounds")).maximized,
       isFocused: (id: string) => request<boolean>("window.isFocused", { window: id }),
+      stacking: (id: string) => win<WindowStacking>(id, "stacking"),
     },
     clipboard: {
       read: (window?: string) => request<ClipboardRead>("clipboard.read", { window }),

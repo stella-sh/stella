@@ -152,6 +152,8 @@ export const launcherVault = {
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
   relaunchRequested: false,
+  /** An unattended restart's window intent ("behind" | "minimized" | "hidden"), told to the launcher so it keeps the restart in the background. */
+  relaunchQuiet: null as string | null,
   relaunching: false,
   appDir: null as string | null,
   windowReadyHookInstalled: false,
