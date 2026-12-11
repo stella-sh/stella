@@ -1,5 +1,5 @@
 import path from "node:path";
-import { loadRendererEnv } from "@stella/node-shared/renderer/env";
+import { loadRendererEnv } from "../../../node-shared/renderer/env";
 import { uiBuildMode } from "./ui-mode";
 
 const ENV_DIR = path.resolve(import.meta.dir, "../..");
