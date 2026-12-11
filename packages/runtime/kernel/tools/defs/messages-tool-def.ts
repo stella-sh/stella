@@ -66,27 +66,35 @@ export type MessagesToolIo = {
   clientId?: string;
   /** The calling task's thread id, so the backend can hold a task to what it was started for. */
   task?: string;
+  /** The messages agent of an @stella mention: Drive files only, no files from this machine and no Views. */
+  replyOnly?: boolean;
 };
 
 const DRIVE_LINK_PREFIX = "stella://drive/";
 
+/** A path inside the Drive with `.` and empty parts dropped, or null when it would climb out of it (`..`). */
+export const cleanDrivePath = (inside: string): string | null => {
+  const parts = inside.split(/[/\\]+/u).filter((part) => part !== "" && part !== ".");
+  if (parts.length === 0 || parts.includes("..")) return null;
+  return parts.join("/");
+};
+
 export const drivePathFromLink = (path: string): string | null => {
   const trimmed = path.trim();
   if (!trimmed.startsWith(DRIVE_LINK_PREFIX)) return null;
-  const inside = trimmed.slice(DRIVE_LINK_PREFIX.length).replace(/^\/+/u, "");
+  const inside = trimmed.slice(DRIVE_LINK_PREFIX.length);
+  let decoded = inside;
   try {
-    return decodeURIComponent(inside) || null;
-  } catch {
-    return inside || null;
-  }
+    decoded = decodeURIComponent(inside);
+  } catch {}
+  return cleanDrivePath(decoded);
 };
 
 export const drivePathUnder = (root: string | undefined, path: string): string | null => {
-  const linked = drivePathFromLink(path);
-  if (linked) return linked;
+  if (path.trim().startsWith(DRIVE_LINK_PREFIX)) return drivePathFromLink(path);
   if (!root) return null;
   const base = root.replace(/\/+$/u, "");
-  return path.startsWith(`${base}/`) ? path.slice(base.length + 1) || null : null;
+  return path.startsWith(`${base}/`) ? cleanDrivePath(path.slice(base.length + 1)) : null;
 };
 
 const clientIdOf = (value: string | undefined): string | undefined => {
@@ -126,9 +134,17 @@ const send = async (io: MessagesToolIo, args: Record<string, unknown>): Promise<
   if (files.length > SOCIAL_LIMITS.attachmentsPerMessage) {
     return `A message holds up to ${SOCIAL_LIMITS.attachmentsPerMessage} files; send the rest in another message.`;
   }
+  const slug = typeof args.view === "string" ? args.view.trim() : "";
+  if (io.replyOnly && slug) return "Nothing sent: a View or App can't be sent from a Messages reply.";
   const drivePaths: string[] = [];
   const local: MessagesLocalFile[] = [];
   for (const file of files) {
+    if (io.replyOnly) {
+      const inDrive = io.drivePath(file);
+      if (!inDrive) return `Nothing sent: ${file} isn't in the Drive, and only Drive files your user named can be sent from here.`;
+      drivePaths.push(inDrive);
+      continue;
+    }
     const here = io.upload ? await io.readLocal?.(file) : null;
     if (here) {
       local.push(here);
@@ -140,7 +156,6 @@ const send = async (io: MessagesToolIo, args: Record<string, unknown>): Promise<
   }
   const tooBig = local.find((file) => file.bytes.byteLength > SOCIAL_LIMITS.attachmentMaxBytes);
   if (tooBig) return `Nothing sent: ${tooBig.name} is over ${SOCIAL_LIMITS.attachmentMaxBytes / (1024 * 1024)} MB.`;
-  const slug = typeof args.view === "string" ? args.view.trim() : "";
   let body = typeof args.text === "string" ? args.text.trim() : "";
   if (slug) body = body ? `${body}\n${await viewLink(io, slug)}` : await viewLink(io, slug);
   if (!body && files.length === 0) return "Nothing to send: give `text`, `files` or `view`.";
@@ -179,9 +194,19 @@ const send = async (io: MessagesToolIo, args: Record<string, unknown>): Promise<
 export const runMessagesTool = async (rawArgs: unknown, given: MessagesToolIo): Promise<string> => {
   const { task: _modelTask, ...args } = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
   const task = given.task;
-  const io: MessagesToolIo = task
-    ? { ...given, call: async (name, callArgs) => await given.call(name, name === "shares.saveView" ? callArgs : { ...callArgs, task }) }
-    : given;
+  const io: MessagesToolIo = given.replyOnly
+    ? {
+        ...given,
+        readLocal: undefined,
+        upload: undefined,
+        call: async (name, callArgs) => {
+          if (name !== "social.tool") throw new Error("Only Messages itself can be used from a Messages reply.");
+          return await given.call(name, task ? { ...callArgs, task } : callArgs);
+        },
+      }
+    : task
+      ? { ...given, call: async (name, callArgs) => await given.call(name, name === "shares.saveView" ? callArgs : { ...callArgs, task }) }
+      : given;
   if (args.action === "send") return await send(io, args);
   const { files: _files, view: _view, ...rest } = args;
   return text(await io.call("social.tool", rest));

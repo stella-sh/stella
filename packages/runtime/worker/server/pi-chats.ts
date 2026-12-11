@@ -972,7 +972,7 @@ export const piChatsFor = (
             agentId: agent.threadId,
             conversationId: agent.conversationId,
             description: agent.description,
-            agentType: "general",
+            agentType: agent.toolset ?? "general",
             attemptGeneration: agent.attempt,
             ownerGeneration: await runner.cloudJournal.ownerGeneration(),
             ...(agent.parentThreadId ? { parentAgentId: agent.parentThreadId } : {}),

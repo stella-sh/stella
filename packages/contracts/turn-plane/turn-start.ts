@@ -81,6 +81,8 @@ export type CloudPiAgentRequest = {
   reservation?: CloudPiAgentReservation;
   /** Its reports and messages never reach Stella's chat (scheduled-runs `noReport`). */
   noReport?: true;
+  /** `messages`: the reply-only agent of an @stella mention (MESSAGES_AGENT_TOOLS). */
+  agentType?: "messages";
 };
 
 /** The journaled prompt of a turn that only started a task; no conversation context imports it. */

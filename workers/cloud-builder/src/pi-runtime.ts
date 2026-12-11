@@ -91,6 +91,7 @@ import type { AgentLineage } from "@stella/contracts/agent-depth";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { findDeviceDestination } from "@stella/contracts/turn-plane/placement";
+import { MESSAGES_AGENT_TOOLS } from "@stella/contracts/messages-agent";
 import type { PiBrainHost } from "@stella/contracts/turn-plane/pi-brain";
 import {
   agentRunOutcome,
@@ -338,6 +339,8 @@ export type PiAgentInfo = {
   attempt: number;
   origin?: AgentOrigin;
   noReport?: true;
+  /** The reply-only messages agent: unreported, yet its start and end show in the user's chat. */
+  toolset?: "messages";
   files?: PiDeliveredFile[];
   running?: boolean;
 };
@@ -436,6 +439,8 @@ export type PiRuntimeOptions = {
   claimAgentSpare?: PiComputeHost["claimAgentSpare"];
   afterContainerSlotAcquired?: PiComputeHost["afterContainerSlotAcquired"];
   agentStopped?(event: PiAgentInfo & { threadId: string; turnId: string }): void;
+  /** An unreported task that still shows in the user's chat ended: its card, without what it wrote. */
+  agentEnded?(event: PiAgentInfo & { threadId: string; turnId: string; outcome: import("@stella/contracts/agent-status").AgentAttemptOutcome }): void;
   agentWaiting?(event: PiAgentInfo & { threadId: string; turnId: string; waitingFor: string }): void;
   wakeSources?(threadId: string, authority: PiAuthority): Promise<string[]>;
   agentsChanged?(): void;
@@ -463,7 +468,7 @@ export type PiRuntimeOptions = {
   };
   moveBrain?(authority: PiAuthority, host: Extract<PiBrainHost, { host: "device" }>, brief: string, model?: string): Promise<void>;
   heartbeat(): void;
-  agentTools(authority: PiAuthority, delivery?: PiAgentFileDelivery): Promise<readonly CloudCodeSourceAgentTool[]>;
+  agentTools(authority: PiAuthority, delivery?: PiAgentFileDelivery, options?: { replyOnly: true }): Promise<readonly CloudCodeSourceAgentTool[]>;
   browserHandoff?(handoff: PiBrowserHandoff, signal: AbortSignal | undefined): Promise<PiBrowserHandoffEnd>;
   agentGuard?(authority: PiAuthority, turnId: string): Promise<PiAgentGuard>;
   taskMemory?(authority: PiAuthority): Promise<{ main?: string; rules?: string } | null>;
@@ -976,7 +981,12 @@ export class PiConversationRuntime {
 
   #tools(): StellaToolHost {
     return {
-      specs: (role) => (role === "orchestrator" ? this.#state?.tools : this.#state?.agentTools) ?? [],
+      specs: (role) =>
+        (role === "orchestrator"
+          ? this.#state?.tools
+          : role === "messages"
+            ? this.#state?.agentTools?.filter((spec) => MESSAGES_AGENT_TOOLS.includes(spec.name))
+            : this.#state?.agentTools) ?? [],
       bridgeScope: this.#options.bridgeScope,
       trace: (threadId, update) => {
         const authority = this.#runOf(threadId)?.authority ?? this.#traceAuthority.get(threadId);
@@ -987,7 +997,8 @@ export class PiConversationRuntime {
         void this.#ownerCall(authority, "activity.trace", { conversationId: authority.conversationId, agentId: threadId, ...update }).catch(() => undefined);
       },
       run: async (call, context) => {
-        if (call.role !== "orchestrator" && call.name === ATTACHED_CODE_TOOL_NAME) return await this.#workerCode(call, context);
+        if (call.role === "messages" && !MESSAGES_AGENT_TOOLS.includes(call.name)) throw new Error(`${call.name} is not available here.`);
+        if (call.role === "general" && call.name === ATTACHED_CODE_TOOL_NAME) return await this.#workerCode(call, context);
         const signal = context.abortSignal;
         const active = call.role === "orchestrator" ? undefined : this.#runOf(call.threadId);
         const tools =
@@ -996,6 +1007,7 @@ export class PiConversationRuntime {
             : await this.#options.agentTools(
                 (await this.#agentState()).authority,
                 call.threadId ? this.#fileDelivery(call.threadId) : undefined,
+                call.role === "messages" ? { replyOnly: true } : undefined,
               );
         const found = tools.find((candidate) => candidate.name === call.name);
         if (!found) throw new Error(`${call.name} is not available here.`);
@@ -1365,6 +1377,8 @@ export class PiConversationRuntime {
         const info = await this.#agentInfo(report.threadId, context);
         if (info.noReport) {
           if (files) await this.#options.storage.delete(filesKey);
+          const cardTurnId = this.#cardTurnId(report.threadId, info);
+          if (cardTurnId) this.#options.agentEnded?.({ threadId: report.threadId, turnId: cardTurnId, ...info, outcome: report.status ?? "completed" });
           return;
         }
         this.#options.noteLedgerReport(
@@ -1544,12 +1558,13 @@ export class PiConversationRuntime {
       attempt: Math.max(1, calls),
       ...(agent?.origin ? { origin: agent.origin } : {}),
       ...(agent?.noReport ? { noReport: true as const } : {}),
+      ...(agent?.toolset ? { toolset: agent.toolset } : {}),
       running: live?.run !== undefined,
     };
   }
 
   #cardTurnId(threadId: string, info: PiAgentInfo): string | undefined {
-    if (info.origin || info.noReport) return undefined;
+    if (info.origin || (info.noReport && info.toolset !== "messages")) return undefined;
     return this.#binding?.turnId ?? this.#state?.lastTurnId;
   }
 
@@ -2510,7 +2525,7 @@ export class PiConversationRuntime {
   }
 
   async scheduledAgent(
-    request: { threadId: string; description?: string; model?: string; noReport?: true },
+    request: { threadId: string; description?: string; model?: string; noReport?: true; agentType?: "messages" },
     prompt: string,
     turnId: string,
     context: Context,
@@ -2532,7 +2547,7 @@ export class PiConversationRuntime {
         threadId: request.threadId,
         scheduled: true,
         ...(request.noReport ? { noReport: true as const } : {}),
-        ...(request.model ? { requestedModel: request.model } : {}),
+        ...(request.agentType === "messages" ? { toolset: "messages" as const } : request.model ? { requestedModel: request.model } : {}),
       },
       context,
     );

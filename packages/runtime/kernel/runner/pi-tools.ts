@@ -1,4 +1,5 @@
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
+import { MESSAGES_AGENT_TOOLS, MESSAGES_AGENT_TYPE } from "@stella/contracts/messages-agent";
 import type { TraceUpdate } from "@stella/contracts/backend/activity";
 import { ORCHESTRATOR_CODE_ONLY_TOOLS } from "@stella/contracts/code-nested-tools";
 import {
@@ -35,7 +36,7 @@ const HARNESS_TOOL_NAMES = new Set([
   "switch_destination",
 ]);
 
-export type PiToolAgentType = "orchestrator" | "general";
+export type PiToolAgentType = "orchestrator" | "general" | "messages";
 
 export type PiToolSpec = {
   name: string;
@@ -86,6 +87,7 @@ const computeOfferedTools = (
   agentType: PiToolAgentType,
   runnable: boolean,
 ): ToolMetadata[] => {
+  if (agentType === "messages") return catalog.filter((tool) => MESSAGES_AGENT_TOOLS.includes(tool.name));
   const allowed = new Set(allowlist ?? []);
   const demoted = new Set(
     collectVisibleDemotedTools(catalog, undefined).map((tool) => tool.name),
@@ -104,6 +106,7 @@ const workerCodeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean
   workerCodeMode(agentType) && !WORKER_MODEL_TOOLS.includes(tool.name);
 
 const codeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
+  agentType !== "messages" &&
   Boolean(
     tool.demoted ||
       (agentType === "orchestrator" && ORCHESTRATOR_CODE_ONLY_TOOLS.has(tool.name)) ||
@@ -228,7 +231,11 @@ export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => {
         } as AgentToolResult<unknown>;
       }
       const agentType =
-        call.agentType === "orchestrator" ? AGENT_IDS.ORCHESTRATOR : AGENT_IDS.GENERAL;
+        call.agentType === "orchestrator"
+          ? AGENT_IDS.ORCHESTRATOR
+          : call.agentType === "messages"
+            ? MESSAGES_AGENT_TYPE
+            : AGENT_IDS.GENERAL;
       const model = await resolveAgentModelRoute(context, agentType)
         .then(({ resolvedLlm }) => resolvedLlm.model)
         .catch(() => undefined);

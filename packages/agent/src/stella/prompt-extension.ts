@@ -71,7 +71,7 @@ const role = (input: PromptInput, context: Context): Promise<StellaAgentRole> =>
     .then((snapshot) => snapshot ?? { agentType: "orchestrator", depth: 0 }));
 
 const promptIdFor = (agent: StellaAgentRole): StellaAgentPromptId =>
-  agent.agentType === "orchestrator" ? "agents/orchestrator.md" : "agents/general.md";
+  agent.agentType === "orchestrator" ? "agents/orchestrator.md" : agent.toolset === "messages" ? "agents/messages.md" : "agents/general.md";
 
 const AGENTS_MD_MAX_CHARS = 32_000;
 
@@ -198,7 +198,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
       "preamble",
       async (input, context) => {
         const agent = await role(input, context);
-        if (workerCodeMode(agent.agentType)) {
+        if (workerCodeMode(agent.agentType) && agent.toolset !== "messages") {
           const historyOn = (await sources.codeHistory?.(agent.agentType, context)) ?? false;
           const memoryOn = sources.env !== "cloud" && (await memory(input, context)).enabled;
           const contract = renderPreambleCached(WORKER_PROMPT, WORKER_PROMPT_TOOLS, historyOn, memoryOn);

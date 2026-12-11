@@ -39,8 +39,10 @@ const STELLA_MODEL_ONLY_TOOLS: ReadonlySet<string> = new Set(["connect_plan"]);
 
 export const STELLA_ORCHESTRATOR_TOOLS = "stella-tools-orchestrator";
 export const STELLA_AGENT_TOOLS = "stella-tools-agent";
+/** The messages agent's tools (role `messages`): selected only by that agent, never by the host default. */
+export const STELLA_MESSAGES_TOOLS = "stella-tools-messages";
 
-export type StellaToolRole = "orchestrator" | "general";
+export type StellaToolRole = "orchestrator" | "general" | "messages";
 
 export const STELLA_HARNESS_TOOL_NAMES: ReadonlySet<string> = new Set([
   "spawn_agent",
@@ -221,7 +223,7 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
   ...providerSchema(spec),
   replay: spec.replay === "safe" || spec.replay === "keyed" ? "safe" : "unsafe",
   async execute(args, api, context) {
-    const agent = role === "general" ? await api.snapshot(StellaAgentDoc, api.conversationId, context) : undefined;
+    const agent = role !== "orchestrator" ? await api.snapshot(StellaAgentDoc, api.conversationId, context) : undefined;
     const provider =
       spec.name === STELLA_CODE_TOOL_NAME || STELLA_MODEL_ONLY_TOOLS.has(spec.name)
         ? (await api.snapshot(AgentDoc, api.conversationId, context).catch(() => undefined))?.model?.provider
@@ -238,7 +240,7 @@ const register = (role: StellaToolRole, spec: StellaToolSpec, host: StellaToolHo
     const agentTools = bridged.length > 0 ? await codeAgentToolSpecs(api, bridged, context).catch(() => undefined) : undefined;
     const bridgeThread =
       role === "orchestrator" ? (host.bridgeScope ? orchestratorBridgeThread(host.bridgeScope) : undefined) : agent?.threadId;
-    const nativeOff = codeMode && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
+    const nativeOff = (codeMode || role === "messages") && (provider === CLAUDE_CODE_PROVIDER_ID || provider === ANTIGRAVITY_CLI_PROVIDER_ID);
     const withheld = provider && !nativeOff ? WITHHELD_BY_PROVIDER[provider] : undefined;
     // pi-durable cancels a call's context when the call ends. Work a tool
     // leaves running (a code cell that yielded) must outlive the call, so the
@@ -416,7 +418,13 @@ export function stellaToolExtensions(host: StellaToolHost | undefined): Extensio
         : {}),
     });
   };
-  return [build("orchestrator", STELLA_ORCHESTRATOR_TOOLS), build("general", STELLA_AGENT_TOOLS)];
+  return [build("orchestrator", STELLA_ORCHESTRATOR_TOOLS), build("general", STELLA_AGENT_TOOLS), build("messages", STELLA_MESSAGES_TOOLS)];
 }
 
 export const agentToolSelection = { remove: [{ name: STELLA_ORCHESTRATOR_TOOLS }] } as const;
+
+/** The messages agent's extensions: its own tools in place of the orchestrator's and a general agent's. */
+export const messagesAgentToolSelection = {
+  remove: [{ name: STELLA_ORCHESTRATOR_TOOLS }, { name: STELLA_AGENT_TOOLS }],
+  add: [{ name: STELLA_MESSAGES_TOOLS }],
+} as const;

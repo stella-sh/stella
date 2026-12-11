@@ -197,7 +197,15 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
   const to = str(args, "to", 200);
   const direct = parseConversationId(to.trim()) ? ctx.db.one<{ conversation_id: string }>("SELECT conversation_id FROM social_inbox WHERE conversation_id = ?", to.trim()) : null;
   const resolution: Resolution = direct ? { target: { conversationId: direct.conversation_id, personId: null, label: "", keys: [] } } : resolveTo(ctx, to);
-  const refusal = await socialToolRefusal(ctx, task, action, "text" in resolution ? null : resolution.target.conversationId);
+  const drivePaths = Array.isArray(args.drivePaths) ? args.drivePaths.filter((entry): entry is string => typeof entry === "string").slice(0, 10) : [];
+  const attachmentIds = Array.isArray(args.attachmentIds) ? args.attachmentIds.filter((entry): entry is string => typeof entry === "string").slice(0, 10) : [];
+  const refusal = await socialToolRefusal(
+    ctx,
+    task,
+    action,
+    "text" in resolution ? null : resolution.target.conversationId,
+    action === "send" ? { drivePaths, attachmentIds } : undefined,
+  );
   if (refusal) return { text: refusal };
   if ("text" in resolution) return { text: resolution.text };
   const conversationId = await conversationFor(ctx, resolution.target);
@@ -205,8 +213,6 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
   if (action === "resolve") return { text: label, conversationId };
   if (action === "read") return { text: await readText(ctx, conversationId, label, args), conversationId };
   const text = str(args, "text");
-  const drivePaths = Array.isArray(args.drivePaths) ? args.drivePaths.filter((entry): entry is string => typeof entry === "string").slice(0, 10) : [];
-  const attachmentIds = Array.isArray(args.attachmentIds) ? args.attachmentIds.filter((entry): entry is string => typeof entry === "string").slice(0, 10) : [];
   const clientId = /^[\w.:-]{8,80}$/u.test(str(args, "clientId", 80)) ? str(args, "clientId", 80) : `stella-${crypto.randomUUID()}`;
   const sent = await send(ctx, { conversationId, clientId, text, attachmentIds, drivePaths, via: "stella" });
   const files = attachmentIds.length + drivePaths.length;

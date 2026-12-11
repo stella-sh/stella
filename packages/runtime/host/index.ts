@@ -1,5 +1,6 @@
 import { claudeFableUsesCredits, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { ALWAYS_ON_CAPABILITY, type AlwaysOnChoice } from "@stella/contracts/always-on";
+import { isMessagesAgentType, MESSAGES_AGENT_CAPABILITY } from "@stella/contracts/messages-agent";
 import { topTierPlansFrom } from "@stella/contracts/always-on-status";
 import type { BackendClient } from "@stella/contracts/backend/client";
 import { deviceEngineOfModel } from "@stella/contracts/execution-context";
@@ -1069,6 +1070,7 @@ export class StellaRuntimeHost {
             "chat-failover",
             "agent-model-switch",
             "memory-layout-2",
+            MESSAGES_AGENT_CAPABILITY,
             ...(this.stellaOnOwnPlan({ claudeCode, chatGpt, antigravity: Boolean(antigravity) }) ? (["upkeep"] as const) : []),
             ...(claudeCode ? (["claude-code"] as const) : []),
             ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),
@@ -1208,8 +1210,11 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; noReport?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; noReport?: unknown; agentType?: unknown })
             : null;
+        if (scheduledAgent?.agentType !== undefined && !isMessagesAgentType(scheduledAgent.agentType)) {
+          return { status: "error", error: "Update Stella on this computer to run this kind of task." };
+        }
         if (scheduledAgent) {
           try {
             await this.createBackgroundAgent({
@@ -1221,6 +1226,7 @@ export class StellaRuntimeHost {
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
               ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
               ...(scheduledAgent.noReport === true ? { noReport: true } : {}),
+              ...(isMessagesAgentType(scheduledAgent.agentType) ? { agentType: scheduledAgent.agentType } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;

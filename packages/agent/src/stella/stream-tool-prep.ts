@@ -820,7 +820,8 @@ export function createStreamToolPrep(options: StreamToolPrepOptions = {}): Strea
               : Promise.resolve(envOption),
             api.snapshot(StellaAgentDoc, api.conversationId, context).catch(() => undefined),
           ]);
-          const role: StellaToolRole = agentDoc?.agentType === "orchestrator" ? "orchestrator" : "general";
+          const role: StellaToolRole =
+            agentDoc?.agentType === "orchestrator" ? "orchestrator" : agentDoc?.toolset === "messages" ? "messages" : "general";
           const offeredTools = new Set(getCurrentTools(request.messages).map((tool) => tool.name));
           const binding: StreamBinding = {
             sessionId: sessionId ?? "",

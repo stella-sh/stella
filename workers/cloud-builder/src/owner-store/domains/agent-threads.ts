@@ -1,4 +1,5 @@
 import { isCloudClaudeAccountKey, parseCloudModelSwitch, type CloudModelSwitch } from "@stella/contracts/cloud-native-state";
+import { MESSAGES_AGENT_TYPE } from "@stella/contracts/messages-agent";
 import { Effect } from "effect";
 import {
   CLAUDE_USAGE_LIMIT_RESUME_PROMPT,
@@ -111,7 +112,7 @@ import { parseCloudExecutionSelection } from "../../turn-start-request.js";
 import { normalizeDrivePath } from "./drive.js";
 import { type AgentChangeApplied, agentChangeHooks, appendAgentEvent, endedKind, recordAgentChange, startedKind } from "./agent-events.js";
 import { agentInvariants } from "./agent-invariants.js";
-import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, isUnreported, liveDescendants, markUnreported, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, waitOf, waitOnStarter } from "./agent-reports.js";
+import { boundReportText, deriveAgentReport, endedWaiting, fileEarlierAttemptReport, fileLateOutcome, HELD_WHILE_STOPPED, isUnreported, liveDescendants, markUnreported, peerCanWakeRow, queueAgentNote, queueStellaNote, reportCommandSettled, resultTextOf, unreportedShowsCard, waitOf, waitOnStarter } from "./agent-reports.js";
 import {
   WAITING_FOR_MAX_CHARS,
   helperStoppedText,
@@ -521,13 +522,16 @@ const postAgentLifecycleCard = async (
   row: ThreadRow,
   outcome: Parameters<typeof agentLifecycleCard>[1],
 ): Promise<void> => {
-  if (row.parent_thread_id !== null || isUnreported(ctx.db, row.thread_id)) return;
+  if (row.parent_thread_id !== null) return;
+  // A task that works for something else (a Messages reply) still shows the user it ran, never what it wrote.
+  const unreported = isUnreported(ctx.db, row.thread_id);
+  if (unreported && !unreportedShowsCard(ctx.db, row.thread_id)) return;
   const conversationId = journalConversationOf(ctx.db, row);
   if (!conversationId || !row.owner_generation) return;
   await ctx.host.postConversationCard({
     conversationId,
     ownerGeneration: row.owner_generation,
-    ...agentLifecycleCard(row, outcome),
+    ...agentLifecycleCard(row, unreported && outcome.kind !== "started" && outcome.kind !== "waiting" ? { kind: outcome.kind } : outcome),
   });
 };
 
@@ -5178,7 +5182,7 @@ const startComputerThread = async (
       throw rejectStart("thread_identity_conflict", "That agent id belongs to a different agent.");
     }
     markScheduled(ctx.db, existing.thread_id, args.scheduled);
-    if (args.noReport) markUnreported(ctx.db, existing.thread_id, ctx.now);
+    if (args.noReport) markUnreported(ctx.db, existing.thread_id, ctx.now, args.agentType === MESSAGES_AGENT_TYPE ? { showsCard: true } : undefined);
     if (args.attemptGeneration === existing.attempt_generation) {
       if (existing.description !== args.description || existing.agent_type !== args.agentType) {
         throw rejectStart("attempt_replay_conflict", "That agent attempt was already started differently.");
@@ -5254,7 +5258,7 @@ const startComputerThread = async (
       ),
   );
   markScheduled(ctx.db, args.threadId, args.scheduled);
-  if (args.noReport) markUnreported(ctx.db, args.threadId, ctx.now);
+  if (args.noReport) markUnreported(ctx.db, args.threadId, ctx.now, args.agentType === MESSAGES_AGENT_TYPE ? { showsCard: true } : undefined);
   await postAgentLifecycleCard(ctx, readThread(ctx.db, args.threadId)!, { kind: "started" });
   return { threadId: args.threadId };
 };

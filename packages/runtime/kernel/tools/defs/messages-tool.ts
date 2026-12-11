@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { BackendClient } from "@stella/contracts/backend/client";
+import { MESSAGES_AGENT_TYPE } from "@stella/contracts/messages-agent";
 import type { NativeApiHttpResult } from "@stella/contracts/native-api-tools";
 import type { ToolDefinition, ToolHostOptions } from "../types.js";
 import { toolCallIdentity } from "../types.js";
@@ -31,10 +32,14 @@ const expandHome = (value: string): string =>
 
 export const createMessagesTool = (options: MessagesToolOptions): ToolDefinition => {
   const driveRoot = options.mediaFileRoots?.drive ?? path.join(options.stellaDataDir, "drive");
+  const driveBase = path.resolve(driveRoot);
   const readLocal = async (wanted: string): Promise<MessagesLocalFile | null> => {
-    const linked = drivePathFromLink(wanted);
-    const candidate = linked ? path.join(driveRoot, linked) : expandHome(wanted.trim());
+    const isLink = wanted.trim().startsWith("stella://drive/");
+    const linked = isLink ? drivePathFromLink(wanted) : null;
+    if (isLink && !linked) return null;
+    const candidate = linked ? path.resolve(driveBase, linked) : expandHome(wanted.trim());
     if (!path.isAbsolute(candidate)) return null;
+    if (linked && !candidate.startsWith(`${driveBase}${path.sep}`)) return null;
     const info = await stat(candidate).catch(() => null);
     if (!info?.isFile()) return null;
     return { name: path.basename(candidate), bytes: new Uint8Array(await readFile(candidate)) };
@@ -61,7 +66,10 @@ export const createMessagesTool = (options: MessagesToolOptions): ToolDefinition
       try {
         const result = await runMessagesTool(rawArgs, {
           call,
-          drivePath: (wanted) => drivePathUnder(driveRoot, expandHome(wanted.trim())),
+          drivePath: (wanted) => {
+            const expanded = expandHome(wanted.trim());
+            return drivePathUnder(driveBase, path.isAbsolute(expanded) ? path.resolve(expanded) : expanded);
+          },
           readLocal,
           upload: async (url, headers, bytes, contentType) => {
             const response = await fetch(url, {
@@ -75,6 +83,7 @@ export const createMessagesTool = (options: MessagesToolOptions): ToolDefinition
           ...(conversationId ? { conversationId } : {}),
           clientId: `stella:${toolCallIdentity(context)}`,
           ...(context.agentId && context.agentType !== "orchestrator" ? { task: context.agentId } : {}),
+          ...(context.agentType === MESSAGES_AGENT_TYPE ? { replyOnly: true } : {}),
         });
         return { result };
       } catch (error) {

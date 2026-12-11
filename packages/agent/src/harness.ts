@@ -29,7 +29,7 @@ import {
 } from "./stella/agents.ts";
 import { STELLA_CODING_EXTENSION, StellaCoding, StellaCodingFiles } from "./stella/coding.ts";
 import type { StellaContextSources } from "./stella/context.ts";
-import { STELLA_AGENT_TOOLS, stellaToolExtensions, type StellaToolHost, type StellaToolSpec } from "./stella/host-tools.ts";
+import { STELLA_AGENT_TOOLS, STELLA_MESSAGES_TOOLS, stellaToolExtensions, type StellaToolHost, type StellaToolSpec } from "./stella/host-tools.ts";
 import { stellaHandoffExtension } from "./stella/handoff.ts";
 import { createImageBudget } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
@@ -105,6 +105,8 @@ export type OpenStellaHarness = {
       lineage?: AgentLineage;
       requestedModel?: string;
       scheduled?: true;
+      noReport?: true;
+      toolset?: "messages";
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }>;
@@ -203,6 +205,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   let installedTools = false;
   let lastOrchSpecs: readonly StellaToolSpec[] | undefined;
   let lastGenSpecs: readonly StellaToolSpec[] | undefined;
+  let lastMessagesSpecs: readonly StellaToolSpec[] | undefined;
   let lastReadsImages: boolean | undefined;
   const refreshTools = () => {
     const host = options.tools;
@@ -214,21 +217,24 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     }
     const orchSpecs = host.specs("orchestrator");
     const genSpecs = host.specs("general");
+    const messagesSpecs = host.specs("messages");
     const readsImages = host.readsImages;
     if (
       installedTools &&
       lastReadsImages === readsImages &&
       sameSpecs(lastOrchSpecs, orchSpecs) &&
-      sameSpecs(lastGenSpecs, genSpecs)
+      sameSpecs(lastGenSpecs, genSpecs) &&
+      sameSpecs(lastMessagesSpecs, messagesSpecs)
     ) {
       return;
     }
     installedTools = true;
     lastOrchSpecs = orchSpecs;
     lastGenSpecs = genSpecs;
+    lastMessagesSpecs = messagesSpecs;
     lastReadsImages = readsImages;
     const cachedHost: StellaToolHost = {
-      specs: (role) => (role === "orchestrator" ? orchSpecs : genSpecs),
+      specs: (role) => (role === "orchestrator" ? orchSpecs : role === "messages" ? messagesSpecs : genSpecs),
       ...(readsImages !== undefined ? { readsImages } : {}),
       ...(host.bridgeScope ? { bridgeScope: host.bridgeScope } : {}),
       run: (call, runContext, onHeld) => host.run(call, runContext, onHeld),
@@ -247,7 +253,7 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
     ...base,
     get extensions() {
       return (base.extensions ?? registry.snapshot().installed()).filter(
-        (extension) => !CLI_ENGINE_EXTENSIONS.has(extension.name),
+        (extension) => !CLI_ENGINE_EXTENSIONS.has(extension.name) && extension.name !== STELLA_MESSAGES_TOOLS,
       );
     },
   };

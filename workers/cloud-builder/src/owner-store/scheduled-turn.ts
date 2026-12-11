@@ -1,3 +1,4 @@
+import { MESSAGES_AGENT_CAPABILITY } from "@stella/contracts/messages-agent";
 import { PLACEMENT_PROTOCOL } from "@stella/contracts/turn-plane/placement";
 import {
   TURN_OWNER_GENERATION_HEADER,
@@ -52,7 +53,11 @@ const startOnDesktop = async (
       targetDeviceId: input.targetDeviceId,
       ...(input.computerOnly?.ownDevice || input.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
       conversationId: input.conversationId,
-      requiredCapabilities: ["chat", ...(input.requiredCapabilities ?? [])],
+      requiredCapabilities: [
+        "chat",
+        ...(input.agent?.agentType === "messages" ? ([MESSAGES_AGENT_CAPABILITY] as const) : []),
+        ...(input.requiredCapabilities ?? []),
+      ],
       payload: {
         schemaVersion: 1,
         prompt: input.prompt,
@@ -65,6 +70,7 @@ const startOnDesktop = async (
                 ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
                 ...(input.agent.topTier ? { topTier: true as const } : {}),
                 ...(input.agent.noReport ? { noReport: true as const } : {}),
+                ...(input.agent.agentType ? { agentType: input.agent.agentType } : {}),
               },
             }
           : {}),
@@ -108,7 +114,8 @@ const startInCloud = async (
             description: input.agent.description.slice(0, 1_000),
             ...(input.agent.ownPlan ? { ownPlan: true as const } : {}),
             ...(input.agent.noReport ? { noReport: true as const } : {}),
-            ...(input.agent.cloudModel ? { model: input.agent.cloudModel } : {}),
+            ...(input.agent.agentType ? { agentType: input.agent.agentType } : {}),
+            ...(input.agent.cloudModel && !input.agent.agentType ? { model: input.agent.cloudModel } : {}),
             ...(input.reservation ? { reservation: input.reservation } : {}),
           },
         }

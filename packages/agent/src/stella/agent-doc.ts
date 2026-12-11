@@ -5,6 +5,8 @@ import { boundedReplay } from "./doc-checkpoint.ts";
 
 export type StellaAgentRole = {
   agentType: "orchestrator" | "general";
+  /** `messages`: the reply-only agent of an @stella mention; only MESSAGES_AGENT_TOOLS are enabled for it. */
+  toolset?: "messages";
   depth: number;
   description?: string;
   threadId?: string;

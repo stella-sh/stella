@@ -240,6 +240,7 @@ export const parseCloudTurnStartRequest = (
         (typeof agent.description !== "string" || agent.description.length > 1_000)) ||
       (agent.ownPlan !== undefined && agent.ownPlan !== true) ||
       (agent.noReport !== undefined && agent.noReport !== true) ||
+      (agent.agentType !== undefined && agent.agentType !== "messages") ||
       (agent.model !== undefined && (typeof agent.model !== "string" || !isValidCloudSpawnModel(agent.model))) ||
       (agent.reservation !== undefined && !isPiAgentReservation(agent.reservation))
     ) {
@@ -253,6 +254,7 @@ export const parseCloudTurnStartRequest = (
         : {}),
       ...(agent.ownPlan === true ? { ownPlan: true as const } : {}),
       ...(agent.noReport === true ? { noReport: true as const } : {}),
+      ...(agent.agentType === "messages" ? { agentType: "messages" as const } : {}),
       ...(typeof agent.model === "string" ? { model: agent.model } : {}),
       ...(isPiAgentReservation(agent.reservation)
         ? {

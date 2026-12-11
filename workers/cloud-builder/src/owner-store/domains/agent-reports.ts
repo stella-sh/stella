@@ -1281,10 +1281,28 @@ export const AGENT_REPORTS_UNREPORTED_MIGRATION = {
   statements: ["CREATE TABLE agent_unreported (thread_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)"],
 };
 
-/** A task working for something other than Stella's chat (a Messages conversation): its reports and its messages to her go nowhere. */
-export const markUnreported = (db: OwnerDb, threadId: string, now: number): void => {
-  db.run("INSERT INTO agent_unreported (thread_id, created_at) VALUES (?, ?) ON CONFLICT (thread_id) DO NOTHING", threadId, now);
+export const AGENT_REPORTS_UNREPORTED_CARD_MIGRATION = {
+  id: "agent-reports.6-unreported-card",
+  statements: ["ALTER TABLE agent_unreported ADD COLUMN shows_card INTEGER NOT NULL DEFAULT 0"],
 };
+
+/**
+ * A task working for something other than Stella's chat (a Messages conversation): its reports and its messages to her
+ * go nowhere. `showsCard`: the user still sees it start and end in their chat, without what it wrote.
+ */
+export const markUnreported = (db: OwnerDb, threadId: string, now: number, options?: { showsCard: true }): void => {
+  db.run(
+    `INSERT INTO agent_unreported (thread_id, created_at, shows_card) VALUES (?, ?, ?)
+     ON CONFLICT (thread_id) DO UPDATE SET shows_card = MAX(shows_card, excluded.shows_card)`,
+    threadId,
+    now,
+    options?.showsCard ? 1 : 0,
+  );
+};
+
+/** Unreported, and its start and end still show in the user's chat. */
+export const unreportedShowsCard = (db: OwnerDbReader, threadId: string): boolean =>
+  db.one<{ shows_card: number }>("SELECT shows_card FROM agent_unreported WHERE thread_id = ?", threadId)?.shows_card === 1;
 
 export const isUnreported = (db: OwnerDbReader, threadId: string): boolean =>
   db.one("SELECT 1 AS found FROM agent_unreported WHERE thread_id = ?", threadId) !== null;
@@ -1296,6 +1314,7 @@ export const agentReportsDomain = {
     AGENT_REPORTS_CARRY_MIGRATION,
     AGENT_REPORTS_TEAMMATE_WAITS_MIGRATION,
     AGENT_REPORTS_UNREPORTED_MIGRATION,
+    AGENT_REPORTS_UNREPORTED_CARD_MIGRATION,
   ],
   calls: {
     "agentReports.note": {

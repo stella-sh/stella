@@ -5,7 +5,7 @@ import type { AccountStanding } from "@stella/contracts/account-standing";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type { StellaAgentRole } from "./agent-doc.ts";
 
-export type StellaAgentPromptId = "agents/orchestrator.md" | "agents/general.md";
+export type StellaAgentPromptId = "agents/orchestrator.md" | "agents/general.md" | "agents/messages.md";
 
 export type StellaMemory = {
   enabled: boolean;

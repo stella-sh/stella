@@ -404,7 +404,11 @@ export const parseDispatchPayload = (
       ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}),
       ...(agent?.ownPlan === true && agent.topTier === true ? { topTier: true as const } : {}),
       ...(agent?.noReport === true ? { noReport: true as const } : {}),
+      ...(agent?.agentType === "messages" ? { agentType: "messages" as const } : {}),
     };
+    if (agent?.agentType !== undefined && agent.agentType !== "messages") {
+      return fail("payload.scheduledAgent.agentType is not an agent this dispatch can start.");
+    }
   }
   return { ok: true, payload };
 };

@@ -414,7 +414,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
                   agentId: event.threadId,
                   attemptGeneration: event.attempt,
                   description: event.description,
-                  agentType: "general",
+                  agentType: event.toolset ?? "general",
                   ...(event.attempt > 1 ? { isFollowUp: true } : {}),
                 },
               },
@@ -461,6 +461,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               { kind: "canceled", body: AGENT_STOPPED_REASON },
               event.turnId,
             ),
+          agentEnded: (event) => this.publishPiAgentTerminal(event.threadId, event, { kind: event.outcome, body: "" }, event.turnId),
           agentsChanged: () => this.refreshAgentsSoon(),
           agentLedger: (event) => {
             void this.recordPiAgentRun(event).catch((error: unknown) => {
@@ -490,7 +491,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
               log("error", "pi_agent_idle_failed", { threadId: event.threadId, message: errorMessage(error) });
             });
           },
-          agentTools: (authority, delivery) => this.createPiAgentTools(authority, delivery),
+          agentTools: (authority, delivery, options) => this.createPiAgentTools(authority, delivery, options),
           ...(slack
             ? {}
             : {
@@ -2366,6 +2367,7 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
       conversationId: string;
     },
     delivery?: import("../pi-runtime.js").PiAgentFileDelivery,
+    options?: { replyOnly: true },
   ): Promise<CloudCodeSourceAgentTool[]> {
     const crewScope = await crewScopeForConversation(this.env, authority.conversationId);
     const ownerInternal = async (name: string, args: unknown) =>
@@ -2378,6 +2380,17 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         }),
       );
     const web = createCloudWebTool({ ownerInternal });
+    if (options?.replyOnly) {
+      return [
+        web,
+        createCloudMessagesTool({
+          ownerInternal,
+          conversationId: authority.conversationId,
+          ...(delivery?.threadId ? { task: delivery.threadId } : {}),
+          replyOnly: true,
+        }),
+      ];
+    }
     const schedules = isSlackConversationId(authority.conversationId)
       ? []
       : createCloudScheduleTools({

@@ -130,6 +130,7 @@ export const EXECUTION_CAPABILITIES = [
   "upkeep",
   "always-on",
   "memory-layout-2",
+  "messages-agent",
 ] as const;
 export type ExecutionCapability = (typeof EXECUTION_CAPABILITIES)[number];
 
@@ -145,6 +146,7 @@ export const CLOUD_CAPABILITIES: readonly ExecutionCapability[] = [
   "chat",
   "agent",
   "attachments",
+  "messages-agent",
 ];
 
 export type ExecutionDeviceRegistration = {
@@ -222,7 +224,7 @@ export type DispatchPayload = {
   hidden?: true;
   brainEpoch?: number;
   /** `noReport`: its reports and messages to Stella go nowhere (it works for something other than her chat). */
-  scheduledAgent?: { description: string; ownPlan?: true; topTier?: true; noReport?: true };
+  scheduledAgent?: { description: string; ownPlan?: true; topTier?: true; noReport?: true; agentType?: "messages" };
   /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */
   scheduled?: true;
   /** The agent's thread still owes its starter an answer (Stella's cloud's ordered ledger); only its own dispatches set it. */

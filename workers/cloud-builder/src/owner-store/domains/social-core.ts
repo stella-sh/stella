@@ -2137,15 +2137,30 @@ export type SocialSendHooks = {
   afterSend: (ctx: OwnerContext, input: { hubId: string; channelId: string; seq: number; text: string }) => void;
 };
 
-export type SocialToolGuard = (ctx: OwnerContext, input: { task: string; action: string; conversationId: string | null }) => string | null | Promise<string | null>;
+export type SocialToolGuard = (
+  ctx: OwnerContext,
+  input: { task: string; action: string; conversationId: string | null; drivePaths?: readonly string[]; attachmentIds?: readonly string[] },
+) => string | null | Promise<string | null>;
 
 /** Filled in by modules that limit what a task may do (a mention task stays in its own conversation). A returned string refuses the action. */
 export const socialToolGuards: SocialToolGuard[] = [];
 
-export const socialToolRefusal = async (ctx: OwnerContext, task: string | undefined, action: string, conversationId: string | null): Promise<string | null> => {
+export const socialToolRefusal = async (
+  ctx: OwnerContext,
+  task: string | undefined,
+  action: string,
+  conversationId: string | null,
+  files?: { drivePaths: readonly string[]; attachmentIds: readonly string[] },
+): Promise<string | null> => {
   if (!task) return null;
   for (const guard of socialToolGuards) {
-    const refusal = await guard(ctx, { task, action, conversationId });
+    const refusal = await guard(ctx, {
+      task,
+      action,
+      conversationId,
+      ...(files?.drivePaths.length ? { drivePaths: files.drivePaths } : {}),
+      ...(files?.attachmentIds.length ? { attachmentIds: files.attachmentIds } : {}),
+    });
     if (refusal) return refusal;
   }
   return null;

@@ -87,7 +87,7 @@ import {
   safeguardTaskFailure,
 } from "@stella/contracts/safeguard-block";
 import { takeNativeToolCall } from "../engine/native-calls.ts";
-import { cliEnginePick, engineExtensionChange, onClaudeCode, onCliEngine } from "../engine/selection.ts";
+import { cliEnginePick, engineExtensionChange, onAntigravityCli, onClaudeCode, onCliEngine } from "../engine/selection.ts";
 import { parseStellaModelId, stellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
 import { MAX_AGENT_DEPTH, StellaAgentDoc, type StellaAgentRole, type StellaPendingNote, type SwitchedRunsOn } from "./agent-doc.ts";
 import { agentMoveModel } from "./agent-move-model.ts";
@@ -106,7 +106,9 @@ import {
   type DeviceStanding,
   type StellaExecutionHost,
 } from "./execution.ts";
-import { agentToolSelection } from "./host-tools.ts";
+import { agentToolSelection, messagesAgentToolSelection } from "./host-tools.ts";
+import { MESSAGES_AGENT_TOOLS } from "@stella/contracts/messages-agent";
+import { STELLA_DEFAULT_MODEL } from "@stella/contracts/stella-api";
 import { answersAsk, stellaFirstWraps, takeStellaReply, type StellaFirstHost } from "./stella-first.ts";
 import {
   describePlacement,
@@ -170,6 +172,8 @@ type AgentRecord = {
   scheduled?: true;
   /** It works for something other than this chat: its reports and messages never reach Stella here. */
   noReport?: true;
+  /** The reply-only messages agent of an @stella mention. */
+  toolset?: "messages";
 };
 
 export type AgentOrigin = { agentThread: true };
@@ -1078,6 +1082,13 @@ const abortableDelay = (ms: number, context: Context): Promise<void> =>
 
 const workerModelTools = (): ToolRegistration[] => WORKER_MODEL_TOOLS.map((name) => ({ name }) as ToolRegistration);
 
+const messagesAgentTools = (): ToolRegistration[] => MESSAGES_AGENT_TOOLS.map((name) => ({ name }) as ToolRegistration);
+
+const messagesAgentExtensions = (model: ModelRef | undefined) => ({
+  remove: messagesAgentToolSelection.remove,
+  add: [...messagesAgentToolSelection.add, ...(engineExtensionChange(model).add ?? [])],
+});
+
 export function stellaAgents(host: StellaAgentsHost) {
   const execution = host.execution;
   const agentsMove = execution?.moveAgent !== undefined && execution.agentTarget !== undefined;
@@ -1749,6 +1760,9 @@ export function stellaAgents(host: StellaAgentsHost) {
       .then(async () => {
         const agent = await store.snapshot(AgentDoc, agentConversationId, context);
         if (runsOnAlready(agent, runsOn)) return undefined;
+        if (onAntigravityCli(runsOn.model) && (await store.snapshot(StellaAgentDoc, agentConversationId, context))?.toolset === "messages") {
+          throw new Error("A Messages reply can't run on Antigravity: its own file tools can't be turned off.");
+        }
         await host.ensureModel?.(runsOn.model, context);
         const moved = agent?.model?.provider !== runsOn.model.provider || agent?.model?.modelId !== runsOn.model.modelId;
         const interrupted =
@@ -1771,7 +1785,14 @@ export function stellaAgents(host: StellaAgentsHost) {
           await configure(tx, agentConversationId, {
             model: runsOn.model,
             thinkingLevel: runsOn.thinkingLevel ?? null,
-            ...(moved ? { extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) } } : {}),
+            ...(moved
+              ? {
+                  extensions:
+                    (await tx.doc(StellaAgentDoc, agentConversationId)).toolset === "messages"
+                      ? messagesAgentExtensions(runsOn.model)
+                      : { ...agentToolSelection, ...engineExtensionChange(runsOn.model) },
+                }
+              : {}),
           });
           return undefined;
         }, context);
@@ -1868,6 +1889,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       origin?: AgentOrigin;
       scheduled?: true;
       noReport?: true;
+      toolset?: "messages";
       cwd?: string;
       startedBy?: AgentMessageSender;
       adoptAs?: string;
@@ -1905,17 +1927,22 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(cwd ? { cwd } : {}),
       ...(runsOn.model ? { model: runsOn.model } : {}),
       ...(runsOn.thinkingLevel ? { thinkingLevel: runsOn.thinkingLevel } : {}),
-      extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) },
-      tools: {
-        remove: [
-          ...(depth >= MAX_AGENT_DEPTH ? [spawnAgent, stopAgent] : []),
-          ...(switchTo && !agentsMove && !host.agentModel ? [switchTo] : []),
-        ],
-      },
-      modelTools: workerModelTools(),
+      ...(args.toolset === "messages"
+        ? { extensions: messagesAgentExtensions(runsOn.model), tools: messagesAgentTools(), modelTools: messagesAgentTools() }
+        : {
+            extensions: { ...agentToolSelection, ...engineExtensionChange(runsOn.model) },
+            tools: {
+              remove: [
+                ...(depth >= MAX_AGENT_DEPTH ? [spawnAgent, stopAgent] : []),
+                ...(switchTo && !agentsMove && !host.agentModel ? [switchTo] : []),
+              ],
+            },
+            modelTools: workerModelTools(),
+          }),
     });
     const role = await tx.doc(StellaAgentDoc, child.id);
     role.agentType = "general";
+    if (args.toolset === "messages") role.toolset = "messages";
     role.depth = depth;
     role.description = description;
     role.threadId = threadId;
@@ -1939,6 +1966,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       ...(args.origin ? { origin: args.origin } : {}),
       ...(args.scheduled ? { scheduled: true as const } : {}),
       ...(args.noReport ? { noReport: true as const } : {}),
+      ...(args.toolset ? { toolset: args.toolset } : {}),
     };
     if (args.detached) {
       state.calls[args.callKey] = { threadId, reporter: -1 };
@@ -2396,7 +2424,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   const workerToolsHook = hook(GenerationTask, {
     beforeRequest: async (_request, api, context) => {
       const role = await api.snapshot(StellaAgentDoc, api.conversationId, context);
-      if (role?.agentType !== "general") return undefined;
+      if (role?.agentType !== "general" || role.toolset === "messages") return undefined;
       const stored = (await api.snapshot(AgentDoc, api.conversationId, context))?.modelTools;
       if (Array.isArray(stored) && sameNames(stored, WORKER_MODEL_TOOLS)) return undefined;
       await boundHarness
@@ -3659,6 +3687,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       requestedModel?: string;
       scheduled?: true;
       noReport?: true;
+      toolset?: "messages";
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
@@ -3666,15 +3695,22 @@ export function stellaAgents(host: StellaAgentsHost) {
     const rootAgent = await root.agent(context);
     const requested = args.model ? undefined : (args.requestedModel ?? host.defaultAgentModel?.(rootAgent));
     const choice = requested ? await chooseAgentModel(requested, rootAgent, undefined, context) : undefined;
-    if (requested && choice && "engine" in choice) {
+    // Another engine (and Antigravity, whose own file tools can't be turned off) can't be held to the messages
+    // agent's tools, so that agent runs on Stella's model instead.
+    const replyOnly = args.toolset === "messages";
+    if (requested && choice && "engine" in choice && !replyOnly) {
       return await startOnEngine(harness, root.id, { ...args, model: requested, engine: choice.engine }, context);
     }
-    const runsOn: RunsOn = args.model
+    const chosen: RunsOn = args.model
       ? { model: args.model, ...(args.thinkingLevel ? { thinkingLevel: args.thinkingLevel } : {}) }
       : choice && "runsOn" in choice
         ? choice.runsOn
         : childRun(rootAgent);
-    if (args.model) await host.ensureModel?.(args.model, context);
+    const runsOn: RunsOn =
+      replyOnly && (!chosen.model || onAntigravityCli(chosen.model) || (choice !== undefined && "engine" in choice))
+        ? { model: { provider: STELLA_PROVIDER_ID, modelId: stellaModelId("general", STELLA_DEFAULT_MODEL) } }
+        : chosen;
+    if (runsOn.model && (args.model || runsOn !== chosen)) await host.ensureModel?.(runsOn.model, context);
     return await harness.commit(async (tx) => {
       const created = await createAgent(tx, {
         parentConversationId: root.id,
@@ -3689,6 +3725,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         ...(args.origin ? { origin: args.origin } : {}),
         ...(args.scheduled ? { scheduled: true as const } : {}),
         ...(args.noReport ? { noReport: true as const } : {}),
+        ...(replyOnly ? { toolset: "messages" as const } : {}),
       });
       if (args.catchUp && !created.existing) {
         const record = (await tx.doc(StellaAgentsDoc, root.id)).agents[created.threadId];

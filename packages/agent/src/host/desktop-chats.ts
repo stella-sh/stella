@@ -371,6 +371,7 @@ export type DesktopChatsOptions = {
     parentThreadId?: string;
     scheduled?: true;
     noReport?: true;
+    toolset?: "messages";
   }): void;
   agentRunEnded?(agent: {
     conversationId: string;
@@ -2332,6 +2333,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                     attempt: run.attempt,
                     ...(agent?.scheduled ? { scheduled: true as const } : {}),
                     ...(agent?.noReport ? { noReport: true as const } : {}),
+                    ...(agent?.toolset ? { toolset: agent.toolset } : {}),
                   });
                 },
                 ...(agentRunEnded || agentRecord
@@ -3925,9 +3927,11 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; noReport?: true },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; noReport?: true; toolset?: "messages" },
   ): Promise<{ threadId: string }> => {
-    const { ownPlan, topTier, ...start } = agent;
+    const { ownPlan: askedOwnPlan, topTier: askedTopTier, ...start } = agent;
+    const ownPlan = start.toolset === "messages" ? undefined : askedOwnPlan;
+    const topTier = start.toolset === "messages" ? undefined : askedTopTier;
     if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");
     const plan = topTier ? await topTierModel() : ownPlan ? await ownPlanModel() : undefined;
     if (plan && "refused" in plan) throw new OwnPlanRefused(plan.refused);

@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { BackendRequestError } from "@stella/contracts/backend/client";
+import { isMessagesAgentType } from "@stella/contracts/messages-agent";
 import type { AgentStopDeviceReceipt } from "@stella/contracts/turn-plane/placement";
 import {
   METHOD_NAMES,
@@ -360,6 +361,7 @@ export const runsHandlers: WorkerRpcHandlers = {
         ...(payload.ownPlan && payload.topTier ? { topTier: true as const } : {}),
         ...(payload.scheduled ? { scheduled: true as const } : {}),
         ...(payload.noReport ? { noReport: true as const } : {}),
+        ...(isMessagesAgentType(payload.agentType) ? { toolset: payload.agentType } : {}),
       },
     );
   },

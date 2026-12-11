@@ -2,6 +2,8 @@ import { history, readMe, setStellaActivity, setStellaNotice, socialStellaHooks,
 import { cloudSandboxAccess } from "./billing.js";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import { inertText } from "@stella/contracts/inert-text";
+import { MESSAGES_AGENT_CAPABILITY, MESSAGES_AGENT_TYPE } from "@stella/contracts/messages-agent";
+import type { DeviceDestination } from "@stella/contracts/turn-plane/placement";
 import { log } from "../../build-session/shared/keys.js";
 import { stellaAsked } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
@@ -66,7 +68,24 @@ export const MESSAGES_STELLA_ASKED_MIGRATION: Migration = {
   ],
 };
 
-const TABLES = ["messages_stella", "messages_stella_tasks"] as const;
+/** The user's own @stella messages, newest kept: a mention task may attach only Drive files one of them names. */
+export const MESSAGES_STELLA_ASKS_MIGRATION: Migration = {
+  id: "messages-stella.5-asks",
+  statements: [
+    `CREATE TABLE messages_stella_asks (
+       conversation_id TEXT NOT NULL,
+       seq INTEGER NOT NULL,
+       text TEXT NOT NULL,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (conversation_id, seq)
+     )`,
+  ],
+};
+
+const ASKS_KEPT = 20;
+const SCOPE_DEPTH_MAX = 8;
+
+const TABLES = ["messages_stella", "messages_stella_tasks", "messages_stella_asks"] as const;
 
 /** A name or title other people chose, as one quoted line with fence markers and direction overrides defused. */
 const quoteName = (value: string): string =>
@@ -184,12 +203,16 @@ const showWorking = async (ctx: OwnerContext, conversationId: string, working: b
 
 type Place = { kind: "device"; deviceId: string; own: boolean } | { kind: "cloud" } | { kind: "nowhere" };
 
+/** A computer whose Stella predates the messages agent would run a mention as a full task, so it never gets one. */
+const runsMessagesAgent = (device: DeviceDestination | undefined): device is DeviceDestination =>
+  Boolean(device?.online && device.availability?.capabilities?.includes(MESSAGES_AGENT_CAPABILITY));
+
 const placeTurn = async (ctx: OwnerContext, mainConversationId: string | null, mention: MentionJob): Promise<Place> => {
   const devices = await ctx.host.deviceDestinations().catch(() => []);
   const find = (deviceId: string | undefined) =>
     deviceId ? devices.find((candidate) => candidate.deviceId === resolveCurrentDeviceId(ctx.db, deviceId)) : undefined;
   const origin = find(mention.originDeviceId);
-  if (origin?.online) return { kind: "device", deviceId: origin.deviceId, own: true };
+  if (runsMessagesAgent(origin)) return { kind: "device", deviceId: origin.deviceId, own: true };
   const cloud = cloudSandboxAccess(ctx).enabled;
   const target = mainConversationId
     ? await ctx.host
@@ -198,7 +221,7 @@ const placeTurn = async (ctx: OwnerContext, mainConversationId: string | null, m
     : null;
   if (target?.kind === "cloud" && cloud) return { kind: "cloud" };
   const home = target?.kind === "device" ? find(target.deviceId) : devices.find((device) => device.brainHome && device.online);
-  if (home?.online && home.remoteExecution !== "declined") return { kind: "device", deviceId: home.deviceId, own: false };
+  if (runsMessagesAgent(home) && home.remoteExecution !== "declined") return { kind: "device", deviceId: home.deviceId, own: false };
   return cloud ? { kind: "cloud" } : { kind: "nowhere" };
 };
 
@@ -212,7 +235,7 @@ const startTask = async (
 ): Promise<Started> => {
   const clientMsgId = `${CLIENT_MSG_PREFIX}${crypto.randomUUID()}`;
   if (place.kind === "cloud") {
-    markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now);
+    markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now, { showsCard: true });
     ctx.db.run(
       "INSERT OR REPLACE INTO messages_stella_tasks (thread_id, conversation_id, created_at) VALUES (?, ?, ?)",
       scheduledAgentThreadId(clientMsgId),
@@ -236,14 +259,14 @@ const startTask = async (
             : { computerOnly: { ownDevice: place.own } }),
         }
       : {}),
-    agent: { description: description(mention), noReport: true },
+    agent: { description: description(mention), noReport: true, agentType: MESSAGES_AGENT_TYPE },
   });
   const threadId = started.agentThreadId ?? started.dispatchId ?? null;
   // A computer that can't take the dispatch hands it to the cloud, where its thread id derives from the dispatch id.
   const cloudThreadId = started.agentThreadId || !started.dispatchId ? null : scheduledAgentThreadId(started.dispatchId);
   for (const id of [threadId, cloudThreadId]) {
     if (!id) continue;
-    markUnreported(ctx.db, id, ctx.now);
+    markUnreported(ctx.db, id, ctx.now, { showsCard: true });
     ctx.db.run(
       "INSERT OR REPLACE INTO messages_stella_tasks (thread_id, conversation_id, created_at) VALUES (?, ?, ?)",
       id,
@@ -348,6 +371,7 @@ const runMention = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
   await showWorking(ctx, mention.conversationId, true);
   const row = readRow(ctx.db, mention.conversationId);
   if (row?.asked_seq !== mention.seq) asked(ctx.db, mention, ctx.now);
+  keepAsk(ctx.db, mention, ctx.now);
   if (row && row.starting_since !== null && ctx.now - row.starting_since < STARTING_MAX_MS) {
     ctx.jobs.schedule(MENTION_JOB, ctx.now + STARTING_WAIT_MS, mention, { id: mentionJobId(mention) });
     return;
@@ -368,15 +392,68 @@ export const stellaMentioned = (ctx: OwnerContext, mention: StellaMention): void
 
 socialStellaHooks.push(stellaMentioned);
 
-const SCOPED_ACTIONS = new Set(["read", "send", "resolve", "attach"]);
+const keepAsk = (db: OwnerDb, mention: MentionJob, now: number): void => {
+  db.run(
+    "INSERT INTO messages_stella_asks (conversation_id, seq, text, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation_id, seq) DO NOTHING",
+    mention.conversationId,
+    mention.seq,
+    mention.text.slice(0, 8_000),
+    now,
+  );
+  db.run(
+    `DELETE FROM messages_stella_asks WHERE conversation_id = ? AND seq NOT IN
+       (SELECT seq FROM messages_stella_asks WHERE conversation_id = ? ORDER BY seq DESC LIMIT ?)`,
+    mention.conversationId,
+    mention.conversationId,
+    ASKS_KEPT,
+  );
+};
 
-socialToolGuards.push((ctx, { task, action, conversationId }) => {
-  const scope = ctx.db.one<{ conversation_id: string }>(
-    "SELECT conversation_id FROM messages_stella_tasks WHERE thread_id = ?",
-    task,
-  )?.conversation_id;
-  if (!scope || (SCOPED_ACTIONS.has(action) && conversationId === scope)) return null;
-  return `Not done: this task was started by a mention in conversation ${scope}, and it can only read and send there.`;
+/** The conversation a mention task (or any task under it) is held to, or null for a task no mention started. */
+const mentionScope = (db: OwnerDbReader, task: string): string | null => {
+  let threadId: string | null = task;
+  for (let depth = 0; threadId && depth < SCOPE_DEPTH_MAX; depth += 1) {
+    const scope = db.one<{ conversation_id: string }>(
+      "SELECT conversation_id FROM messages_stella_tasks WHERE thread_id = ?",
+      threadId,
+    )?.conversation_id;
+    if (scope) return scope;
+    threadId = db.one<{ parent_thread_id: string | null }>(
+      "SELECT parent_thread_id FROM agent_threads WHERE thread_id = ?",
+      threadId,
+    )?.parent_thread_id ?? null;
+  }
+  return null;
+};
+
+const loose = (value: string): string => value.normalize("NFC").toLowerCase();
+
+/** A Drive file the user's own @stella messages there name, by its path or its file name. */
+const pickedByUser = (db: OwnerDbReader, conversationId: string, drivePath: string): boolean => {
+  const asks = db
+    .all<{ text: string }>("SELECT text FROM messages_stella_asks WHERE conversation_id = ?", conversationId)
+    .map((row) => loose(row.text));
+  const wanted = loose(drivePath.replace(/^\/+/u, ""));
+  const name = wanted.split("/").at(-1) ?? "";
+  return asks.some((text) => text.includes(wanted) || (name.length >= 3 && text.includes(name)));
+};
+
+const SCOPED_ACTIONS = new Set(["read", "send", "resolve"]);
+
+socialToolGuards.push((ctx, { task, action, conversationId, drivePaths, attachmentIds }) => {
+  const scope = mentionScope(ctx.db, task);
+  if (!scope) return null;
+  if (action === "attach" || attachmentIds?.length) {
+    return "Not done: a Messages reply can't send files from a computer; it can send only Drive files your user named in their message.";
+  }
+  if (!SCOPED_ACTIONS.has(action) || conversationId !== scope) {
+    return `Not done: this task was started by a mention in conversation ${scope}, and it can only read and send there.`;
+  }
+  const unpicked = (drivePaths ?? []).find((drivePath) => !pickedByUser(ctx.db, scope, drivePath));
+  if (unpicked) {
+    return `Not sent: ${JSON.stringify(unpicked)} isn't a Drive file your user named in their message, and only those can be sent from here.`;
+  }
+  return null;
 });
 
 const settleJobId = (conversationId: string): string => `stella-mention-settle:${conversationId}`;
@@ -497,7 +574,13 @@ const runWatch = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
 
 export const messagesStellaDomain = {
   name: "messages-stella",
-  migrations: [MESSAGES_STELLA_MIGRATION, MESSAGES_STELLA_CLOUD_THREAD_MIGRATION, MESSAGES_STELLA_TASKS_MIGRATION, MESSAGES_STELLA_ASKED_MIGRATION],
+  migrations: [
+    MESSAGES_STELLA_MIGRATION,
+    MESSAGES_STELLA_CLOUD_THREAD_MIGRATION,
+    MESSAGES_STELLA_TASKS_MIGRATION,
+    MESSAGES_STELLA_ASKED_MIGRATION,
+    MESSAGES_STELLA_ASKS_MIGRATION,
+  ],
   jobs: {
     [MENTION_JOB]: { run: runMention, maxAttempts: 3 },
     [SETTLE_JOB]: { run: runSettle, maxAttempts: 3 },
