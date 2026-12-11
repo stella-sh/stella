@@ -921,7 +921,9 @@ async function legAgedTransition(c: Candidate, launcher: string, list: Release[]
     await inst.waitLog(/asked to be started again/, 3 * 60_000, from);
     const rl = inst.logSince(from).split("\n");
     const exit75 = rl.find((x) => /asked to be started again/.test(x));
-    const readyAfter = exit75 ? rl.slice(rl.indexOf(exit75)).find((x) => /supervisor: ready/.test(x)) : undefined;
+    // The relaunched Stella is ready a few hundred ms after the exit 75: wait for it rather than read the log once.
+    const afterExit = exit75 ? offsetOfLast(inst, from, /asked to be started again/, true) : undefined;
+    const readyAfter = afterExit !== undefined ? (await inst.waitLog(/supervisor: ready/, 60_000, afterExit, START_FAIL)).line : undefined;
     const applied2 = appLogSince(inst, at2, /app-source\.plain-appl/, 3);
     run.check(exit75 && readyAfter && inst.slots()?.activePath === `releases/${r2.commit}`, `${r2.name}: restart into its slot`, `${p2.secs.toFixed(0)}s after the start${p2.tapped ? ` (tapped ${p2.tapped})` : ""}; exit 75 → ready in ${exit75 && readyAfter ? timeOf(readyAfter) - timeOf(exit75) : "?"} ms; slots.json releases/${r2.commit.slice(0, 12)}; ${applied2.map((x) => x.slice(25, 220)).join(" | ")}`, `exit 75: ${Boolean(exit75)}, ready after: ${Boolean(readyAfter)}, slots.json ${JSON.stringify(inst.slots())}; ${applied2.join(" | ")}`);
     const r2From = offsetOfLast(inst, from, /asked to be started again/) ?? from;
