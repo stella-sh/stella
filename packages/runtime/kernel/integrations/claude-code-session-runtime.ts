@@ -273,7 +273,7 @@ type PendingStep = {
   hasOutput?: boolean;
   idleTimer?: ReturnType<typeof setTimeout>;
   /** Claude Code is retrying a request it can't get through, and the model hasn't answered since: when that began. */
-  unreachable?: { timer: ReturnType<typeof setTimeout>; last: ClaudeApiRetry };
+  unreachable?: { cancel: () => void; last: ClaudeApiRetry };
   abortListener?: () => void;
   detachTurnControl?: () => void;
   intermediateResult?: ClaudeCodeStepResult;
@@ -4435,7 +4435,7 @@ class ClaudeCodeSessionRuntime {
       pending.idleTimer = undefined;
     }
     if (pending.unreachable) {
-      clearTimeout(pending.unreachable.timer);
+      pending.unreachable.cancel();
       pending.unreachable = undefined;
     }
     if (pending.abortListener && pending.request.abortSignal) {
@@ -4575,7 +4575,7 @@ class ClaudeCodeSessionRuntime {
         return;
       }
       const limitMs = configuredTimeoutMs("STELLA_CLAUDE_CODE_UNREACHABLE_TIMEOUT_MS", DEFAULT_UNREACHABLE_TIMEOUT_MS);
-      const timer = setTimeout(() => {
+      const cancel = forkCancelableTimeout(limitMs, () => {
         const index = processState.pending.indexOf(pending);
         if (index < 0 || !pending.unreachable) return;
         processState.pending.splice(index, 1);
@@ -4587,14 +4587,13 @@ class ClaudeCodeSessionRuntime {
         failure.code = "CLAUDE_CODE_UNREACHABLE";
         if (last.status !== null) failure.status = last.status;
         pending.reject(failure);
-      }, limitMs);
-      timer.unref?.();
-      pending.unreachable = { timer, last: retry };
+      });
+      pending.unreachable = { cancel, last: retry };
       console.warn("[claude-code] Claude Code can't get a request through; it is retrying", { status: retry.status, max: retry.max, giveUpAfterMs: limitMs });
       return;
     }
     if (!pending.unreachable || !isModelProgress(event)) return;
-    clearTimeout(pending.unreachable.timer);
+    pending.unreachable.cancel();
     pending.unreachable = undefined;
     pending.request.onStatusChange?.({ state: "running", text: CLAUDE_CODE_RUNNING_TEXT });
   }
