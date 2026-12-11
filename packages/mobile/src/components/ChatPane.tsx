@@ -1,5 +1,6 @@
 import { steadyNow } from "@stella/contracts/server-clock";
 import { ChatRowAnchors } from "@stella/contracts/chat-placement";
+import { setLatestReply } from "../lib/next-step";
 import { toReplyPreview, type ReplyRef } from "@stella/contracts/reply-refs";
 import { subscribeReplyFocusRequests } from "../lib/reply-focus-request";
 import { isAgentScheduleNotice } from "@stella/contracts/schedule-notice-group";
@@ -843,6 +844,9 @@ export function ChatPane({
     visibleMessages,
     headMessageIdRef.current,
   );
+
+  const latestReplyId = lastMessage?.role === "assistant" ? lastMessage.id : null;
+  useEffect(() => setLatestReply(latestReplyId), [latestReplyId]);
 
   if (lastMessage?.role === "assistant") {
     const isNewAssistant = lastMessage.id !== assistantIdRef.current;

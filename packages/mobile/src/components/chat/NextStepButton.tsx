@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { Colors } from "../../theme/colors";
 import { fonts } from "../../theme/fonts";
 import { tapLight } from "../../lib/haptics";
-import { sendNextStep } from "../../lib/next-step";
+import { sendNextStep, useIsLatestReply } from "../../lib/next-step";
 import { mix } from "../../views/view-style";
 import { Icon } from "../Icon";
 import { Text } from "../Text";
@@ -12,10 +12,15 @@ import { Text } from "../Text";
 export const NextStepButton = memo(function NextStepButton({
   text,
   colors,
+  messageKey,
 }: {
   text: string;
   colors: Colors;
+  /** The reply it ends; shown only while that is the chat's latest reply. */
+  messageKey: string | undefined;
 }) {
+  const latest = useIsLatestReply(messageKey);
+  if (!latest) return null;
   return (
     <Pressable
       accessibilityRole="button"
