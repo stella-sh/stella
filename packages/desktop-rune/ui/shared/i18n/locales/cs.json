@@ -6616,6 +6616,771 @@
       "others": "Ostatní"
     }
   },
+  "messages": {
+    "profile": {
+      "title": "Tvůj profil",
+      "save": "Uložit",
+      "setup": {
+        "title": "Nastav si profil",
+        "body": "Přátelé a členové tvých týmů uvidí ve Zprávách tvoje jméno, @uživatelské jméno a obrázek.",
+        "continue": "Pokračovat",
+        "findable": "Lidé tě najdou jen podle přesného @uživatelského jména nebo přes tvůj odkaz s pozvánkou."
+      },
+      "signIn": {
+        "title": "Přihlas se a používej Zprávy",
+        "body": "Zprávy tě s přáteli a členy tvých týmů spojují přes tvůj účet Stella.",
+        "action": "Přihlásit se"
+      },
+      "name": {
+        "label": "Jméno",
+        "placeholder": "Tvoje jméno"
+      },
+      "handle": {
+        "label": "Uživatelské jméno",
+        "placeholder": "jmeno",
+        "invalid": "{min}–{max} písmen, číslic nebo podtržítek",
+        "taken": "@{handle} je už zabrané",
+        "try": "Zkus"
+      },
+      "status": {
+        "label": "Stav",
+        "placeholder": "Co právě děláš?",
+        "clear": "Vymazat stav"
+      },
+      "picture": {
+        "add": "Přidat obrázek",
+        "change": "Změnit obrázek",
+        "remove": "Odebrat",
+        "filter": "Obrázky",
+        "failed": "Obrázek se nepodařilo nastavit"
+      },
+      "sections": {
+        "privacy": "Soukromí",
+        "invite": "Tvůj odkaz s pozvánkou",
+        "blocked": "Zablokovaní"
+      },
+      "showActive": {
+        "label": "Zobrazovat, když jsem aktivní",
+        "desc": "Když jsi tady, přátelé a členové tvých týmů uvidí tečku."
+      },
+      "requests": {
+        "label": "Kdo ti může poslat žádost o přátelství",
+        "everyone": "Kdokoli",
+        "shared": "Lidé z tvých skupin a týmů",
+        "nobody": "Nikdo"
+      },
+      "privacyNote": "Zprávy neposílají potvrzení o přečtení.",
+      "invite": {
+        "hint": "Kdokoli s tímto odkazem si tě může přidat do přátel.",
+        "rotate": "Nový odkaz",
+        "reset": "Tvůj starý odkaz už nefunguje",
+        "title": "Pozvánka",
+        "failedTitle": "Tato pozvánka nefunguje",
+        "friendBody": "{name} tě zve do přátel.",
+        "friends": "Ty a {name} jste přátelé.",
+        "requested": "Čeká se, až {name} přijme.",
+        "blocked": "{name} máš mezi zablokovanými. Nejdřív tuto osobu odblokuj.",
+        "yours": "Tohle je tvůj vlastní odkaz s pozvánkou.",
+        "teamBody": "Máš pozvánku do tohoto týmu.",
+        "teamJoined": "V tomto týmu už jsi.",
+        "join": "Připojit se k týmu",
+        "done": "Hotovo",
+        "teamFrom": "{name} tě zve do tohoto týmu.",
+        "groupBody": "Máš pozvánku do této skupiny.",
+        "groupFrom": "{name} tě zve do této skupiny.",
+        "groupJoined": "V této skupině už jsi.",
+        "joinGroup": "Připojit se ke skupině",
+        "notNow": "Teď ne",
+        "groupUntitled": "Skupina"
+      },
+      "blocked": {
+        "none": "Nikoho neblokuješ.",
+        "hint": "Zablokovaní se o tom nedozví. Jejich zprávy a žádosti se k tobě nedostanou."
+      },
+      "relation": {
+        "self": "Ty",
+        "friend": "Přátelé",
+        "outgoing": "Žádost odeslána",
+        "incoming": "Chce si tě přidat do přátel",
+        "blocked": "Blokuješ"
+      },
+      "card": {
+        "message": "Napsat zprávu",
+        "addFriend": "Přidat do přátel",
+        "requested": "Požádáno",
+        "cancelRequest": "Zrušit žádost",
+        "unblock": "Odblokovat",
+        "editProfile": "Upravit profil",
+        "more": "Více",
+        "setNickname": "Nastavit přezdívku",
+        "changeNickname": "Změnit přezdívku",
+        "nicknameLabel": "Přezdívka",
+        "nicknameHint": "Vidíš ji jen ty. Zná ji i Stella.",
+        "remove": "Odebrat z přátel",
+        "removeTitle": "Odebrat {name} z přátel?",
+        "removeBody": "Vaše dosavadní zprávy zůstanou.",
+        "block": "Zablokovat",
+        "report": "Nahlásit…"
+      },
+      "errors": {
+        "offline": "Nepodařilo se spojit se Stellou. Zkontroluj připojení a zkus to znovu.",
+        "generic": "Nepovedlo se. Zkus to znovu.",
+        "handleTaken": "Toto uživatelské jméno je už zabrané.",
+        "needsAccount": "Zprávy vyžadují účet Stella. Nejdřív se přihlas.",
+        "suspended": "Tvůj účet může Zprávy číst, ale teď nemůže nic posílat ani měnit.",
+        "limited": "Tvůj účet nemůže přidávat nové lidi, dokud neskončí kontrola.",
+        "noProfile": "Nejdřív si nastav profil.",
+        "rateLimited": "Příliš mnoho pokusů. Chvíli počkej a zkus to znovu.",
+        "unavailable": "Zprávy teď nejsou dostupné.",
+        "picturesUnavailable": "Obrázky zatím nejsou dostupné.",
+        "inviteGone": "Platnost tohoto odkazu s pozvánkou vypršela nebo byl vypnut.",
+        "notTakingRequests": "Tato osoba teď žádosti o přátelství nepřijímá.",
+        "cantMessage": "Psát můžeš přátelům a lidem ze svých týmů.",
+        "youBlocked": "Tuto osobu blokuješ. Nejdřív ji odblokuj.",
+        "ownInvite": "Tohle je tvůj vlastní odkaz s pozvánkou."
+      }
+    },
+    "search": {
+      "title": "Hledat",
+      "withPerson": "S: {name}",
+      "clear": "Vymazat hledání",
+      "placeholderIn": "Hledat: {place}",
+      "placeholderEverywhere": "Hledat ve všech zprávách",
+      "scope": {
+        "label": "Kde hledat",
+        "here": "Tady",
+        "hereTitle": "Jen v: {name}",
+        "team": "Tým",
+        "teamTitle": "Všechny kanály v týmu {team}, které vidíš",
+        "everywhere": "Všude",
+        "everywhereTitle": "Všechny tvoje konverzace, skupiny a týmy"
+      },
+      "fromAnyone": "Od kohokoli",
+      "fromAnyoneItem": "Kdokoli",
+      "fromPerson": "Od: {name}",
+      "idleTitleIn": "Hledat: {place}",
+      "idleTitleEverywhere": "Hledat ve všech zprávách",
+      "idleBody": "Napiš slovo nebo dvě. Kliknutím na výsledek na něj přejdeš.",
+      "noneTitle": "Žádné zprávy nenalezeny",
+      "noneBodyIn": "V {place} nic neodpovídá „{query}“.",
+      "noneBodyEverywhere": "Nic, co vidíš, neodpovídá „{query}“.",
+      "failed": "Hledání se nezdařilo. Zkontroluj připojení a zkus to znovu.",
+      "retry": "Zkusit znovu",
+      "end": "To je vše",
+      "today": "Dnes {time}",
+      "attachments": {
+        "few": "{count} přílohy",
+        "many": "{count} přílohy",
+        "one": "{count} příloha",
+        "other": "{count} příloh"
+      },
+      "pins": {
+        "title": "Připnuté zprávy",
+        "emptyTitle": "Zatím nic připnutého",
+        "emptyBody": "Připni zprávu z její nabídky a zůstane tady pro všechny v této konverzaci.",
+        "failed": "Připnuté zprávy se nenačetly. Zkontroluj připojení a zkus to znovu.",
+        "unpinFailed": "Zprávu se nepodařilo odepnout. Zkus to znovu."
+      },
+      "switcher": {
+        "label": "Přejít do konverzace",
+        "placeholder": "Kam? Osoba, skupina, kanál nebo tým",
+        "recent": "Nedávné",
+        "none": "Tomuto jménu nic neodpovídá",
+        "emptyInbox": "Zatím žádné konverzace",
+        "searchFor": "Hledat „{query}“ ve zprávách",
+        "hintMove": "Pohyb",
+        "hintOpen": "Otevřít",
+        "hintPeople": "Lidé",
+        "hintChannels": "Kanály",
+        "hintClose": "Zavřít"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Vlastník",
+        "admin": "Správce"
+      },
+      "add": "Přidat",
+      "addPeople": "Přidat lidi",
+      "back": "Zpět",
+      "done": "Hotovo",
+      "save": "Uložit",
+      "optional": "Nepovinné",
+      "loading": "Načítání…",
+      "copied": "Zkopírováno",
+      "copyLink": "Kopírovat odkaz",
+      "noMatches": "Nikdo neodpovídá",
+      "searchPeople": "Hledat lidi",
+      "searchFriends": "Hledat přátele",
+      "searchMembers": "Hledat členy",
+      "youHandle": "@{handle} · ty",
+      "message": "Zpráva pro {name}",
+      "report": "Nahlásit {name}…",
+      "memberActions": "Akce pro {name}",
+      "selected": {
+        "few": "Vybráno: {count}",
+        "many": "Vybráno: {count}",
+        "one": "Vybráno: {count}",
+        "other": "Vybráno: {count}"
+      },
+      "makeAdmin": "Udělat správcem",
+      "removeAdmin": "Odebrat roli správce",
+      "removeFromTeam": "Odebrat z týmu",
+      "removeFromGroup": "Odebrat ze skupiny",
+      "banFromTeam": "Zabanovat v týmu",
+      "banned": "Ban",
+      "unban": "Zrušit ban",
+      "kick": {
+        "title": "Odebrat {name}?",
+        "body": "{name} opustí tým {team} i jeho kanály. Vrátit se může přes odkaz s pozvánkou.",
+        "confirm": "Odebrat"
+      },
+      "ban": {
+        "title": "Zabanovat {name}?",
+        "body": "{name} opustí tým {team} a nebude se moct vrátit, ani přes odkaz s pozvánkou, dokud některý správce ban nezruší.",
+        "confirm": "Zabanovat"
+      },
+      "groupRemove": {
+        "title": "Odebrat {name}?",
+        "body": "{name} opustí skupinu {group}. Dosavadní zprávy uvidí dál.",
+        "confirm": "Odebrat"
+      },
+      "removeMessage": {
+        "title": "Odebrat tuto zprávu?",
+        "body": "Zmizí všem, kdo tu jsou. Autor se to nedozví.",
+        "confirm": "Odebrat"
+      },
+      "create": {
+        "title": "Vytvořit tým",
+        "body": "Tvoje organizace na jednom místě: kanály, do kterých se lidé můžou přidat, a #general pro všechny.",
+        "name": "Název týmu",
+        "namePlaceholder": "Studio Acme",
+        "submit": "Vytvořit tým",
+        "haveLink": "Máš odkaz s pozvánkou?"
+      },
+      "join": {
+        "title": "Připojit se k týmu",
+        "body": "Vlož odkaz s pozvánkou, který ti někdo poslal.",
+        "link": "Odkaz s pozvánkou",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Raději vytvořit tým",
+        "continue": "Pokračovat"
+      },
+      "invite": {
+        "title": "Pozvat lidi do týmu {team}",
+        "link": "Odkaz s pozvánkou",
+        "making": "Vytváří se odkaz…",
+        "editLink": "Nastavení odkazu",
+        "newLink": "Nový odkaz s pozvánkou",
+        "addFriends": "Přidat přátele přímo",
+        "noFriends": "Všichni tvoji přátelé už v tomto týmu jsou.",
+        "add": "Přidat",
+        "added": "Přidáno",
+        "notAdmin": "Zvát lidi můžou jen vlastník a správci týmu. Požádej někoho z nich o odkaz."
+      },
+      "invites": {
+        "active": "Aktivní odkazy",
+        "none": "Žádné aktivní odkazy s pozvánkou",
+        "expireAfter": "Platnost",
+        "maxUsesLabel": "Max. počet použití",
+        "noLimit": "Bez omezení",
+        "maxUses": "{count} použití",
+        "neverExpires": "Platnost nevyprší",
+        "expires": "Vyprší {when}",
+        "uses": "Použito {count}×",
+        "usesOf": "Použito {count} z {max}",
+        "expiry": {
+          "1h": "1 hodina",
+          "1d": "1 den",
+          "7d": "7 dní",
+          "30d": "30 dní",
+          "never": "Neomezená"
+        },
+        "revoke": "Zrušit odkaz",
+        "revokeTitle": "Zrušit tento odkaz?",
+        "revokeBody": "Hned přestane fungovat. Lidé, kteří se už připojili, v týmu zůstanou."
+      },
+      "browse": {
+        "title": "Procházet kanály",
+        "search": "Hledat kanály",
+        "none": "Zatím žádné kanály",
+        "everyone": "Všichni",
+        "joined": "Připojeno",
+        "join": "Připojit se",
+        "leave": "Odejít",
+        "lastActive": "Poslední zpráva: {when}",
+        "quiet": "Zatím žádné zprávy"
+      },
+      "channel": {
+        "createTitle": "Vytvořit kanál",
+        "createShort": "Nový kanál",
+        "create": "Vytvořit kanál",
+        "editTitle": "Upravit #{name}",
+        "edit": "Upravit kanál",
+        "name": "Název",
+        "namePlaceholder": "revize-designu",
+        "showsAs": "Zobrazí se jako #{name}",
+        "nameRule": "Použij písmena, číslice, pomlčky a podtržítka.",
+        "topic": "Téma",
+        "topicPlaceholder": "K čemu slouží",
+        "private": "Soukromý kanál",
+        "privateBody": "Uvidí ho jen lidé, kteří do něj byli přidáni. Později to nejde změnit.",
+        "privateTag": "Soukromý",
+        "isPrivate": "Soukromý: vidí ho jen přidaní lidé.",
+        "delete": "Smazat kanál",
+        "deleteTitle": "Smazat #{name}?",
+        "deleteBody": "Jeho zprávy se smažou všem. Nejde to vrátit zpět.",
+        "deleteConfirm": "Smazat kanál"
+      },
+      "members": {
+        "title": "Členové: {name}",
+        "addTitle": "Přidat lidi do {name}",
+        "everyone": "Všichni v týmu · {count}",
+        "allInChannel": "Všichni z týmu už tu jsou."
+      },
+      "group": {
+        "newTitle": "Nová skupina",
+        "name": "Název skupiny",
+        "namePlaceholder": "Víkendové lezení",
+        "create": "Vytvořit skupinu",
+        "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu.",
+        "open": "Otevřít skupinu",
+        "linkOff": "Vypnout",
+        "linkHint": "Do této skupiny se může připojit kdokoli s odkazem.",
+        "linkMake": "Vytvořit odkaz"
+      },
+      "leaveChannel": {
+        "title": "Odejít z #{name}?",
+        "body": "Znovu se můžeš připojit přes Procházet kanály.",
+        "privateBody": "Je soukromý: zpátky tě musí přidat někdo z jeho členů.",
+        "confirm": "Odejít z kanálu"
+      },
+      "leaveGroup": {
+        "title": "Odejít ze skupiny {name}?",
+        "body": "Přestanou ti chodit její zprávy a nebudeš do ní moct psát. Zpátky tě musí někdo přidat.",
+        "confirm": "Odejít ze skupiny"
+      },
+      "leave": {
+        "row": "Odejít z týmu",
+        "title": "Odejít z týmu {team}?",
+        "body": "Odejdeš ze všech kanálů. Pro návrat budeš potřebovat novou pozvánku.",
+        "ownerBody": "Odejdeš ze všech kanálů a vlastníkem se stane některý správce, případně nejdéle sloužící člen.",
+        "confirm": "Odejít z týmu"
+      },
+      "delete": {
+        "row": "Smazat tým",
+        "title": "Smazat tým {team}?",
+        "body": "Všechny kanály a zprávy se smažou všem a odkazy s pozvánkou přestanou fungovat. Nejde to vrátit zpět.",
+        "confirm": "Smazat tým"
+      },
+      "notify": {
+        "all": "Všechny zprávy",
+        "mentions": "Jen @zmínky",
+        "none": "Nic"
+      },
+      "menu": {
+        "label": "Možnosti týmu {team}",
+        "invite": "Pozvat lidi",
+        "settings": "Nastavení týmu",
+        "report": "Nahlásit tým…"
+      },
+      "settings": {
+        "title": "Nastavení týmu {team}",
+        "name": "Název týmu",
+        "notifications": "Oznámení",
+        "tabs": {
+          "general": "Obecné",
+          "channels": "Kanály",
+          "members": "Členové",
+          "invites": "Pozvánky"
+        },
+        "channelCount": {
+          "few": "{count} kanály z {max}",
+          "many": "{count} kanálu z {max}",
+          "one": "{count} kanál z {max}",
+          "other": "{count} kanálů z {max}"
+        }
+      },
+      "picture": {
+        "add": "Přidat obrázek",
+        "change": "Změnit obrázek",
+        "remove": "Odebrat obrázek",
+        "filter": "Obrázky",
+        "failed": "Obrázek se nepodařilo nastavit"
+      },
+      "cantAdd": "{name} teď nejde přidat"
+    },
+    "title": "Zprávy",
+    "someone": "Někdo",
+    "photo": "Fotka",
+    "edited": "upraveno",
+    "deleted": "Tato zpráva byla smazána",
+    "pinned": "Připnuto",
+    "viaStella": "Odeslala Stella",
+    "newMessages": "Nové",
+    "replyingTo": "Odpověď pro {name}",
+    "cancelReply": "Zrušit odpověď",
+    "members": {
+      "few": "{count} členové",
+      "many": "{count} člena",
+      "one": "{count} člen",
+      "other": "{count} členů"
+    },
+    "presence": {
+      "online": "Právě aktivní",
+      "idle": "Pryč"
+    },
+    "list": {
+      "you": "Ty",
+      "callLive": "V hovoru: {count}",
+      "browseChannels": "Procházet kanály",
+      "addFriend": "Přidat přítele",
+      "newConversation": "Nová konverzace",
+      "direct": "Přímé zprávy",
+      "teams": "Týmy",
+      "friendsBadge": {
+        "few": "{count} žádosti o přátelství",
+        "many": "{count} žádosti o přátelství",
+        "one": "{count} žádost o přátelství",
+        "other": "{count} žádostí o přátelství"
+      },
+      "setUp": "Nastavit Zprávy",
+      "jump": "Přejít na konverzaci",
+      "groupTag": "skupina",
+      "teamTag": "tým"
+    },
+    "requests": {
+      "accept": "Přijmout",
+      "decline": "Odmítnout"
+    },
+    "sidebar": {
+      "collapse": "Sbalit postranní panel",
+      "expand": "Rozbalit postranní panel"
+    },
+    "actions": {
+      "more": "Více",
+      "react": "Reagovat",
+      "reply": "Odpovědět",
+      "pin": "Připnout",
+      "unpin": "Odepnout",
+      "copy": "Kopírovat text",
+      "edit": "Upravit",
+      "delete": "Smazat",
+      "report": "Nahlásit zprávu…",
+      "block": "Zablokovat {name}",
+      "remove": "Odebrat zprávu"
+    },
+    "header": {
+      "call": "Zavolat",
+      "pins": "Připnuté zprávy",
+      "search": "Hledat v konverzaci",
+      "members": "Členové",
+      "more": "Více"
+    },
+    "system": {
+      "created": "{name} vytvořil(a) tuto skupinu",
+      "added": "{name} přidal(a) {people}",
+      "joined": "{name} se připojil(a)",
+      "left": "{name} odešel/odešla",
+      "removed": "{name} odebral(a) {person}",
+      "renamed": "{name} změnil(a) název na {title}",
+      "pinned": "{name} připnul(a) zprávu",
+      "callStarted": "{name} zahájil(a) hovor",
+      "callEnded": "Hovor skončil",
+      "youCreated": "Vytvořil(a) jsi tuto skupinu",
+      "youAdded": "Přidal(a) jsi {people}",
+      "addedYou": "{name} tě přidal(a)",
+      "addedYouAnd": "{name} přidal(a) tebe a {people}",
+      "youJoined": "Připojil(a) ses",
+      "youLeft": "Odešel/odešla jsi",
+      "youRemoved": "Odebral(a) jsi {person}",
+      "removedYou": "{name} tě odebral(a)",
+      "youRenamed": "Změnil(a) jsi název na {title}",
+      "youPinned": "Připnul(a) jsi zprávu",
+      "youCallStarted": "Zahájil(a) jsi hovor",
+      "createdChannel": "{name} vytvořil(a) tento kanál",
+      "youCreatedChannel": "Vytvořil(a) jsi tento kanál"
+    },
+    "activity": {
+      "typingOne": "{name} píše",
+      "typingMany": "{names} píšou",
+      "stellaWorking": "Stella ({name}) píše odpověď",
+      "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět",
+      "stellaFailed": "Stella tu nemohla odpovědět",
+      "stellaTimedOut": "Stella tu nestihla odpovědět včas"
+    },
+    "composer": {
+      "person": "Zpráva pro {name}",
+      "group": "Zpráva pro {name}",
+      "channel": "Zpráva do #{name}",
+      "readOnly": "Sem nemůžeš posílat zprávy"
+    },
+    "empty": {
+      "title": "Žádná otevřená konverzace",
+      "body": "Vyber někoho vlevo nebo si přidej přítele a začni.",
+      "firstTitle": "Zatím žádné konverzace",
+      "firstBody": "Přidej si přítele podle jeho @uživatelského jména nebo sdílej svůj odkaz s pozvánkou."
+    },
+    "addFriend": {
+      "byHandle": "@uživatelské jméno",
+      "send": "Odeslat žádost",
+      "notFound": "Nikdo takové uživatelské jméno nemá",
+      "yourLink": "Tvůj odkaz s pozvánkou",
+      "linkHint": "Kdokoli s tímto odkazem ti může poslat žádost o přátelství.",
+      "copy": "Kopírovat odkaz",
+      "copied": "Zkopírováno"
+    },
+    "failed": "Nepovedlo se. Zkus to znovu.",
+    "sendFailed": "Odeslání se nezdařilo. Tvoje zpráva je zpátky v poli.",
+    "uploadFailed": "Soubor se nepodařilo nahrát. Zkus to znovu.",
+    "editing": "Úprava",
+    "cancelEdit": "Zrušit úpravu",
+    "jumpLatest": "Přejít na nejnovější",
+    "jumpNew": {
+      "few": "{count} nové zprávy",
+      "many": "{count} nové zprávy",
+      "one": "{count} nová zpráva",
+      "other": "{count} nových zpráv"
+    },
+    "start": {
+      "dm": "Tady začíná tvoje konverzace s {name}",
+      "group": "Tady začíná {name}",
+      "channel": "Vítej v #{name}"
+    },
+    "new": {
+      "message": "Nová zpráva",
+      "group": "Nová skupina",
+      "team": "Nový tým"
+    },
+    "newConversation": {
+      "title": "Nová zpráva",
+      "search": "Hledat přátele",
+      "none": "Žádní odpovídající přátelé",
+      "noFriends": "Nejdřív si přidej přítele, pak mu tady napiš."
+    },
+    "dialogs": {
+      "cancel": "Zrušit",
+      "deleteTitle": "Smazat tuto zprávu?",
+      "deleteBody": "Zmizí všem v konverzaci.",
+      "blockTitle": "Zablokovat {name}?",
+      "blockBody": "Nebude ti moct psát, přidat si tě ani vidět, kdy jsi aktivní. Ty neuvidíš jeho zprávy. Nedozví se to.",
+      "blockConfirm": "Zablokovat",
+      "reportTitle": "Nahlásit",
+      "reportMessage": "Nahlásit zprávu",
+      "reportBody": "Hlášení kontroluje bezpečnostní tým Stelly. Nahlášená osoba se nedozví, kdo ji nahlásil.",
+      "reportNote": "Ještě něco, co bychom měli vědět (nepovinné)",
+      "reportSend": "Odeslat hlášení",
+      "reported": "Díky. Hlášení bylo odesláno.",
+      "alsoBlock": "Také zablokovat {name}",
+      "leaveTitle": "Opustit {title}?",
+      "leaveBody": "Přestanou ti chodit odtud zprávy. Někdo tě může později přidat zpátky.",
+      "leaveConfirm": "Opustit",
+      "openFileTitle": "Otevřít „{name}“?",
+      "openFileBody": "Soubory {ext} můžou na tomto počítači spouštět programy. Otevři ho, jen pokud {name} důvěřuješ a tento soubor jsi čekal.",
+      "openFileConfirm": "Přesto otevřít",
+      "reportPerson": "Nahlásit {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Obtěžování nebo šikana",
+      "sexual": "Sexuální obsah",
+      "violence": "Násilí nebo výhrůžky",
+      "self_harm": "Sebepoškozování",
+      "illegal": "Něco nezákonného",
+      "other": "Něco jiného"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Hledat emoji",
+      "noResults": "Nenalezena žádná emoji",
+      "skinTone": "Odstín pleti",
+      "sections": {
+        "recent": "Naposledy použité",
+        "smileys": "Smajlíci a emoce",
+        "people": "Lidé a tělo",
+        "nature": "Zvířata a příroda",
+        "food": "Jídlo a pití",
+        "travel": "Cestování a místa",
+        "activities": "Aktivity",
+        "objects": "Předměty",
+        "symbols": "Symboly",
+        "flags": "Vlajky"
+      },
+      "tones": {
+        "default": "Výchozí",
+        "light": "Světlý",
+        "mediumLight": "Středně světlý",
+        "medium": "Střední",
+        "mediumDark": "Středně tmavý",
+        "dark": "Tmavý"
+      }
+    },
+    "notify": {
+      "title": "Oznámení",
+      "all": "Všechny zprávy",
+      "mentions": "Jen @zmínky",
+      "none": "Žádná",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} v: {group}",
+      "channelTitle": "{name} v: {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
+    },
+    "more": {
+      "profile": "Zobrazit profil",
+      "report": "Nahlásit {name}",
+      "groupSettings": "Členové a nastavení",
+      "leaveGroup": "Opustit skupinu",
+      "leaveChannel": "Opustit kanál"
+    },
+    "friends": {
+      "title": "Přátelé",
+      "waiting": "Čekají na tebe",
+      "sent": "Odeslané",
+      "cancel": "Zrušit",
+      "handleOrLink": "@uživatelské jméno nebo odkaz s pozvánkou",
+      "openLink": "Otevřít pozvánku",
+      "already": "Přátelé",
+      "sentShort": "Žádost odeslána"
+    },
+    "problem": {
+      "signedOutTitle": "Jsi odhlášen(a)",
+      "signedOutBody": "Přihlas se znovu, abys viděl(a) své zprávy.",
+      "signIn": "Přihlásit se",
+      "failedTitle": "Zprávy se nenačetly",
+      "failedBody": "Zkontroluj připojení a otevři Zprávy znovu."
+    },
+    "emotes": {
+      "make": "Vytvořit emote",
+      "makeFrom": "Vytvořit „{prompt}“ jako emote",
+      "describe": "Popiš emote…",
+      "hint": "Napiš, co chceš, a stiskni Enter",
+      "making": "Vytváří se…",
+      "ready": "Enter ho ponechá",
+      "readyTap": "Klepni na Ponechat a uložíš ho",
+      "failed": "Tento emote se nepodařilo vytvořit",
+      "name": "Název emote",
+      "again": "Znovu",
+      "keep": "Ponechat",
+      "back": "Zpět na emoji",
+      "addToMine": "Přidat {name} ke svým",
+      "addToTeam": "Přidat {name} do tohoto týmu",
+      "removeFromTeam": "Odebrat {name} z tohoto týmu",
+      "report": "Nahlásit {name}",
+      "added": "{name} je teď tvůj",
+      "addedToTeam": "{name} přidán do tohoto týmu"
+    },
+    "fileTooBig": "{name} má přes 100 MB, takže ho nelze odeslat.",
+    "editFailed": "Úpravu se nepodařilo uložit. Text je zpět v poli.",
+    "outbox": {
+      "notSent": "Neodesláno",
+      "tooBig": "Neodesláno: soubor má přes 100 MB",
+      "retry": "Zkusit znovu",
+      "delete": "Smazat",
+      "cancel": "Zrušit",
+      "uploading": "Nahrávání {percent} %",
+      "sending": "Odesílání…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Skupina",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotka",
+      "attachments": "Přílohy: {count}",
+      "attachment": "Posílá přílohu",
+      "newMessage": "Nová zpráva",
+      "someone": "Někdo",
+      "friendRequest": "{name} (@{handle}) ti posílá žádost o přátelství",
+      "friendAccepted": "Žádost o přátelství přijata: {name} (@{handle})",
+      "friendsTitle": "Přátelé"
+    }
+  },
+  "calls": {
+    "call": "Zavolat",
+    "start": "Zahájit hovor",
+    "join": "Připojit se",
+    "joinVoice": "Připojit se k hlasovému chatu",
+    "joinHere": "Připojit se tady",
+    "joinFromComputer": "Připojit se z počítače",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "V hovoru",
+    "inCallTitle": "Jsi v tomto hovoru",
+    "goingOn": "Probíhá hovor",
+    "voiceGoingOn": "Probíhá hlasový chat",
+    "elsewhere": "V tomto hovoru jsi na jiném zařízení",
+    "twoNames": "{a} a {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} a {count} další",
+      "few": "{a}, {b} a {count} další",
+      "many": "{a}, {b} a {count} dalšího",
+      "other": "{a}, {b} a {count} dalších"
+    },
+    "you": "Ty",
+    "connecting": "Připojování…",
+    "reconnecting": "Opětovné připojování…",
+    "ringing": "Vyzvání…",
+    "waiting": "Čeká se na ostatní",
+    "ended": "Hovor skončil",
+    "errorTitle": "Problém s hovorem",
+    "openConversation": "Otevřít {title}",
+    "resize": "Změnit velikost hovoru",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Vypnout mikrofon",
+    "unmute": "Zapnout mikrofon",
+    "deafen": "Vypnout zvuk",
+    "undeafen": "Zapnout zvuk",
+    "cameraOn": "Zapnout kameru",
+    "cameraOff": "Vypnout kameru",
+    "chooseCamera": "Vybrat kameru",
+    "shareScreen": "Sdílet obrazovku",
+    "stopSharing": "Ukončit sdílení",
+    "leave": "Opustit hovor",
+    "settings": {
+      "title": "Nastavení hovoru",
+      "input": "Mikrofon",
+      "output": "Reproduktory",
+      "camera": "Kamera",
+      "volume": "Hlasitost hovoru",
+      "voiceProcessing": "Potlačení ozvěny a šumu",
+      "systemDefault": "Výchozí systémové",
+      "unnamedDevice": "Nepojmenované zařízení"
+    },
+    "person": {
+      "menu": "Hlasitost: {name}",
+      "volume": "Hlasitost: {name}",
+      "muteForMe": "Ztlumit pro mě",
+      "unmuteForMe": "Zrušit ztlumení pro mě"
+    },
+    "incoming": {
+      "title": "Příchozí hovor",
+      "group": "{name} volá skupině",
+      "notify": "ti volá",
+      "notifyGroup": "{name} volá skupině",
+      "accept": "Přijmout",
+      "decline": "Odmítnout"
+    },
+    "timeline": {
+      "call": "Hovor · {duration}",
+      "missed": "Zmeškaný hovor",
+      "noAnswer": "Bez odpovědi"
+    },
+    "picker": {
+      "title": "Sdílet obrazovku",
+      "screens": "Obrazovky",
+      "windows": "Okna",
+      "shareAudio": "Sdílet zvuk",
+      "share": "Sdílet",
+      "cancel": "Zrušit"
+    },
+    "errors": {
+      "lost": "Spojení hovoru bylo ztraceno.",
+      "elsewhere": "V tomto hovoru jste na jiném zařízení.",
+      "camera": "Kameru se nepodařilo spustit.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
+    }
+  },
   "chatgptLogin": {
     "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."
   },

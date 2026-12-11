@@ -62,7 +62,7 @@ html.lenis.lenis-smooth {
 }
 
 body {
-  --l-sans: var(--font-display);
+  --l-sans: var(--font-display), system-ui, sans-serif;
   /* Code and command blocks only; labels and captions use --l-sans. */
   --l-mono: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
   position: relative;

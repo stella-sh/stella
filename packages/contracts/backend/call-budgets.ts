@@ -38,6 +38,14 @@ const SLOW_CALLS = new Set<string>([
   "engines.disconnect",
   "schedules.reminderDone",
   "schedules.reminderSnooze",
+  "social.tool",
+  "social.search",
+  "social.attachDriveFile",
+  "social.createGroup",
+  "social.addMembers",
+  "social.addCommunityMembers",
+  "social.acceptInvite",
+  "social.setProfile",
 ]);
 
 const LOOKUP_SUFFIXES = [
@@ -95,15 +103,37 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "memory.files.read",
   "claudeSessions.readChunk",
   "skills.heads",
+  "social.send",
+  "social.markRead",
+  "social.focus",
+  "social.typing",
+  "social.setNotify",
+  "social.history",
+  "social.pins",
+  "social.members",
+  "social.bans",
+  "social.lookup",
+  "social.handleAvailable",
+  "social.previewInvite",
+  "social.browseChannels",
+  "social.attachmentUrl",
 ]);
 
 const REPLAYED_BY_REQUEST_ID = new Set<string>(["schedules.reminderDone", "schedules.reminderSnooze"]);
 
+/** Creating calls that return the first result for a repeated clientId. */
+const REPLAYED_BY_CLIENT_ID = new Set<string>(["social.createGroup", "social.createCommunity", "social.createChannel", "social.createInvite"]);
+
 const carriesRequestId = (args: unknown): boolean =>
   typeof args === "object" && args !== null && typeof (args as { requestId?: unknown }).requestId === "string";
 
+const carriesClientId = (args: unknown): boolean =>
+  typeof args === "object" && args !== null && typeof (args as { clientId?: unknown }).clientId === "string";
+
 const isIdempotent = (name: string, args: unknown): boolean =>
-  IDEMPOTENT_CALLS.has(name) || (REPLAYED_BY_REQUEST_ID.has(name) && carriesRequestId(args));
+  IDEMPOTENT_CALLS.has(name) ||
+  (REPLAYED_BY_REQUEST_ID.has(name) && carriesRequestId(args)) ||
+  (REPLAYED_BY_CLIENT_ID.has(name) && carriesClientId(args));
 
 const isLookup = (name: string): boolean => {
   const verb = name.slice(name.lastIndexOf(".") + 1);

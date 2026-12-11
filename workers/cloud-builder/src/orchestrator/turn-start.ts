@@ -1142,7 +1142,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
           : {}),
         agentType: "orchestrator",
         execution,
-        prompt: turn.prompt,
+        prompt: turn.piAgent?.noReport ? (turn.piAgent.description ?? "") : turn.prompt,
         createdAt: queuedAt,
       } satisfies TurnStartedEvent);
       await this.deferOwnerEvents(projections);

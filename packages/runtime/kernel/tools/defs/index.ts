@@ -27,6 +27,7 @@ import {
 } from "./secure-input.js";
 import { createScheduleTool } from "./schedule-manage.js";
 import { createEmailTool } from "./email-tool.js";
+import { createMessagesTool } from "./messages-tool.js";
 import { createConnectorStatusTool } from "./connector-status.js";
 import { connectPlanTool } from "./connect-plan.js";
 import { createStellaUsageTool } from "./stella-usage.js";
@@ -198,6 +199,16 @@ export const buildBuiltinTools = (
       ...(options.getCloudBackendAuth
         ? { getCloudBackendAuth: options.getCloudBackendAuth }
         : {}),
+    }),
+  );
+
+  tools.push(
+    createMessagesTool({
+      stellaDataDir: options.stellaDataDir,
+      ...(options.getCloudBackendAuth ? { getCloudBackendAuth: options.getCloudBackendAuth } : {}),
+      ...(options.requestMessages ? { requestMessages: options.requestMessages } : {}),
+      ...(options.mediaFileRoots ? { mediaFileRoots: options.mediaFileRoots } : {}),
+      ...(options.viewConversationId ? { viewConversationId: options.viewConversationId } : {}),
     }),
   );
 

@@ -417,6 +417,7 @@ export type RuntimeLocalAgentRequest = {
   inputId?: string;
   ownPlan?: true;
   topTier?: true;
+  noReport?: true;
 };
 
 export type RuntimeLocalAgentSteerRequest = {

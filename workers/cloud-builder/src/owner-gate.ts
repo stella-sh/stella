@@ -733,6 +733,15 @@ export class OwnerGate extends OwnerGateCloudDispatch {
 
   #adoptedCrewSpaces = new Set<string>();
 
+  async socialInternal(name: string, args: unknown): Promise<RpcResponse> {
+    if (!name.startsWith("social.")) {
+      return { ok: false, error: toBackendError(new RpcError("FORBIDDEN", "Only Messages operations are reachable here.")) };
+    }
+    const response = await this.ownerStore().internalCall(name, args);
+    await this.flushScheduledJobs(name, Date.now());
+    return response;
+  }
+
   async ownerCredential(input: {
     kind: OwnerCredentialKind;
     args: unknown;

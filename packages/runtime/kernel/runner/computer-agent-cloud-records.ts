@@ -19,6 +19,7 @@ type ComputerAgentStartPayload = {
   agentType: string;
   parentAgentId?: string;
   scheduled?: true;
+  noReport?: true;
 };
 
 type ComputerAgentTerminalPayload = {
@@ -74,6 +75,7 @@ export type ComputerAgentCloudRecords = {
     ownerGeneration: string;
     parentAgentId?: string;
     scheduled?: true;
+    noReport?: true;
   }) => Promise<{ agentId: string }>;
   complete: (args: {
     agentId: string;
@@ -360,6 +362,7 @@ export const createComputerAgentCloudRecords = (
           ownerGeneration: entry.ownerGeneration,
           ...(payload.parentAgentId ? { parentThreadId: payload.parentAgentId } : {}),
           ...(payload.scheduled ? { scheduled: true as const } : {}),
+          ...(payload.noReport ? { noReport: true as const } : {}),
         }),
       );
       if (asRecord(raw)?.threadId !== entry.threadId) {
@@ -659,6 +662,7 @@ export const createComputerAgentCloudRecords = (
           agentType: args.agentType,
           ...(args.parentAgentId ? { parentAgentId: args.parentAgentId } : {}),
           ...(args.scheduled ? { scheduled: true as const } : {}),
+          ...(args.noReport ? { noReport: true as const } : {}),
         } satisfies ComputerAgentStartPayload,
       });
       return { agentId: args.agentId };

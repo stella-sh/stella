@@ -6444,6 +6444,757 @@
       "others": "Andre"
     }
   },
+  "messages": {
+    "profile": {
+      "title": "Profilen din",
+      "save": "Lagre",
+      "setup": {
+        "title": "Sett opp profilen din",
+        "body": "Venner og teammedlemmer ser navnet, @brukernavnet og bildet ditt i Meldinger.",
+        "continue": "Fortsett",
+        "findable": "Andre kan bare finne deg med det nøyaktige @brukernavnet ditt eller invitasjonslenken din."
+      },
+      "signIn": {
+        "title": "Logg på for å bruke Meldinger",
+        "body": "Meldinger bruker Stella-kontoen din til å nå venner og teammedlemmer.",
+        "action": "Logg på"
+      },
+      "name": {
+        "label": "Navn",
+        "placeholder": "Navnet ditt"
+      },
+      "handle": {
+        "label": "Brukernavn",
+        "placeholder": "brukernavn",
+        "invalid": "{min}–{max} bokstaver, tall eller understreker",
+        "taken": "@{handle} er opptatt",
+        "try": "Prøv"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Hva holder du på med?",
+        "clear": "Fjern status"
+      },
+      "picture": {
+        "add": "Legg til bilde",
+        "change": "Bytt bilde",
+        "remove": "Fjern",
+        "filter": "Bilder",
+        "failed": "Kunne ikke lagre bildet ditt"
+      },
+      "sections": {
+        "privacy": "Personvern",
+        "invite": "Invitasjonslenken din",
+        "blocked": "Blokkerte"
+      },
+      "showActive": {
+        "label": "Vis når jeg er aktiv",
+        "desc": "Venner og teammedlemmer ser en prikk når du er her."
+      },
+      "requests": {
+        "label": "Hvem kan sende deg venneforespørsler",
+        "everyone": "Alle",
+        "shared": "Personer i gruppene og teamene dine",
+        "nobody": "Ingen"
+      },
+      "privacyNote": "Meldinger sender ikke lesebekreftelser.",
+      "invite": {
+        "hint": "Alle med denne lenken kan legge deg til som venn.",
+        "rotate": "Ny lenke",
+        "reset": "Den gamle lenken din virker ikke lenger",
+        "title": "Invitasjon",
+        "failedTitle": "Denne invitasjonen virker ikke",
+        "friendBody": "{name} har invitert deg til å bli venner.",
+        "friends": "Du og {name} er venner.",
+        "requested": "Venter på at {name} skal godta.",
+        "blocked": "Du har blokkert {name}. Fjern blokkeringen først.",
+        "yours": "Dette er din egen invitasjonslenke.",
+        "teamBody": "Du er invitert til å bli med i dette teamet.",
+        "teamJoined": "Du er allerede med i dette teamet.",
+        "join": "Bli med i teamet",
+        "done": "Ferdig",
+        "teamFrom": "{name} har invitert deg til dette teamet.",
+        "groupBody": "Du er invitert til denne gruppen.",
+        "groupFrom": "{name} har invitert deg til denne gruppen.",
+        "groupJoined": "Du er allerede med i denne gruppen.",
+        "joinGroup": "Bli med i gruppen",
+        "notNow": "Ikke nå",
+        "groupUntitled": "Gruppe"
+      },
+      "blocked": {
+        "none": "Du har ikke blokkert noen.",
+        "hint": "De du blokkerer, får ikke beskjed. Meldingene og forespørslene deres når ikke fram til deg."
+      },
+      "relation": {
+        "self": "Du",
+        "friend": "Venn",
+        "outgoing": "Forespørsel sendt",
+        "incoming": "Vil bli venner",
+        "blocked": "Blokkert"
+      },
+      "card": {
+        "message": "Melding",
+        "addFriend": "Legg til venn",
+        "requested": "Forespurt",
+        "cancelRequest": "Avbryt forespørsel",
+        "unblock": "Fjern blokkering",
+        "editProfile": "Rediger profil",
+        "more": "Mer",
+        "setNickname": "Angi kallenavn",
+        "changeNickname": "Endre kallenavn",
+        "nicknameLabel": "Kallenavn",
+        "nicknameHint": "Bare du ser dette. Stella kjenner det også.",
+        "remove": "Fjern venn",
+        "removeTitle": "Fjerne {name} som venn?",
+        "removeBody": "De tidligere meldingene deres blir værende.",
+        "block": "Blokker",
+        "report": "Rapporter…"
+      },
+      "errors": {
+        "offline": "Fikk ikke kontakt med Stella. Sjekk tilkoblingen og prøv igjen.",
+        "generic": "Det gikk ikke. Prøv igjen.",
+        "handleTaken": "Det brukernavnet er opptatt.",
+        "needsAccount": "Meldinger krever en Stella-konto. Logg på først.",
+        "suspended": "Kontoen din kan lese Meldinger, men kan ikke sende eller endre noe akkurat nå.",
+        "limited": "Kontoen din kan ikke legge til nye personer før en gjennomgang er ferdig.",
+        "noProfile": "Sett opp profilen din først.",
+        "rateLimited": "For mange forsøk. Vent litt og prøv igjen.",
+        "unavailable": "Meldinger er ikke tilgjengelig akkurat nå.",
+        "picturesUnavailable": "Bilder er ikke tilgjengelige ennå.",
+        "inviteGone": "Denne invitasjonslenken er utløpt eller slått av.",
+        "notTakingRequests": "Personen tar ikke imot venneforespørsler akkurat nå.",
+        "cantMessage": "Du kan sende meldinger til venner og personer i teamene dine.",
+        "youBlocked": "Du har blokkert denne personen. Fjern blokkeringen først.",
+        "ownInvite": "Dette er din egen invitasjonslenke."
+      }
+    },
+    "search": {
+      "title": "Søk",
+      "withPerson": "Med {name}",
+      "clear": "Tøm søket",
+      "placeholderIn": "Søk i {place}",
+      "placeholderEverywhere": "Søk i alle meldinger",
+      "scope": {
+        "label": "Hvor du søker",
+        "here": "Her",
+        "hereTitle": "Bare i {name}",
+        "team": "Team",
+        "teamTitle": "Alle kanaler du kan se i {team}",
+        "everywhere": "Overalt",
+        "everywhereTitle": "Alle samtalene, gruppene og teamene dine"
+      },
+      "fromAnyone": "Fra alle",
+      "fromAnyoneItem": "Alle",
+      "fromPerson": "Fra {name}",
+      "idleTitleIn": "Søk i {place}",
+      "idleTitleEverywhere": "Søk i alle meldinger",
+      "idleBody": "Skriv et ord eller to. Klikk på et resultat for å gå dit.",
+      "noneTitle": "Fant ingen meldinger",
+      "noneBodyIn": "Ingenting i {place} samsvarer med «{query}».",
+      "noneBodyEverywhere": "Ingenting du kan se, samsvarer med «{query}».",
+      "failed": "Søket gikk ikke gjennom. Sjekk tilkoblingen og prøv igjen.",
+      "retry": "Prøv igjen",
+      "end": "Det var alt",
+      "today": "I dag {time}",
+      "attachments": {
+        "one": "{count} vedlegg",
+        "other": "{count} vedlegg"
+      },
+      "pins": {
+        "title": "Festede meldinger",
+        "emptyTitle": "Ingenting festet ennå",
+        "emptyBody": "Fest en melding fra menyen dens, så blir den liggende her for alle i samtalen.",
+        "failed": "De festede meldingene ble ikke lastet inn. Sjekk tilkoblingen og prøv igjen.",
+        "unpinFailed": "Meldingen kunne ikke løsnes. Prøv igjen."
+      },
+      "switcher": {
+        "label": "Gå til en samtale",
+        "placeholder": "Hvor vil du? En person, gruppe, kanal eller et team",
+        "recent": "Nylige",
+        "none": "Ingen navn samsvarer",
+        "emptyInbox": "Ingen samtaler ennå",
+        "searchFor": "Søk etter «{query}» i meldinger",
+        "hintMove": "Flytt",
+        "hintOpen": "Åpne",
+        "hintPeople": "Personer",
+        "hintChannels": "Kanaler",
+        "hintClose": "Lukk"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Eier",
+        "admin": "Administrator"
+      },
+      "add": "Legg til",
+      "addPeople": "Legg til personer",
+      "back": "Tilbake",
+      "done": "Ferdig",
+      "save": "Lagre",
+      "optional": "Valgfritt",
+      "loading": "Laster…",
+      "copied": "Kopiert",
+      "copyLink": "Kopier lenke",
+      "noMatches": "Ingen samsvarer",
+      "searchPeople": "Søk etter personer",
+      "searchFriends": "Søk etter venner",
+      "searchMembers": "Søk etter medlemmer",
+      "youHandle": "@{handle} · du",
+      "message": "Send melding til {name}",
+      "report": "Rapporter {name}…",
+      "memberActions": "Handlinger for {name}",
+      "selected": {
+        "one": "{count} valgt",
+        "other": "{count} valgt"
+      },
+      "makeAdmin": "Gjør til administrator",
+      "removeAdmin": "Fjern som administrator",
+      "removeFromTeam": "Fjern fra teamet",
+      "removeFromGroup": "Fjern fra gruppen",
+      "banFromTeam": "Utesteng fra teamet",
+      "banned": "Utestengte",
+      "unban": "Opphev utestengelsen",
+      "kick": {
+        "title": "Fjerne {name}?",
+        "body": "{name} forlater {team} og kanalene der. Personen kan komme tilbake med en invitasjonslenke.",
+        "confirm": "Fjern"
+      },
+      "ban": {
+        "title": "Utestenge {name}?",
+        "body": "{name} forlater {team} og kan ikke bli med igjen, selv ikke med en invitasjonslenke, før en administrator opphever utestengelsen.",
+        "confirm": "Utesteng"
+      },
+      "groupRemove": {
+        "title": "Fjerne {name}?",
+        "body": "{name} forlater {group}. Personen beholder meldingene fra før.",
+        "confirm": "Fjern"
+      },
+      "removeMessage": {
+        "title": "Fjerne denne meldingen?",
+        "body": "Den fjernes for alle her. Den som skrev den, får ikke beskjed.",
+        "confirm": "Fjern"
+      },
+      "create": {
+        "title": "Opprett et team",
+        "body": "Organisasjonen din på ett sted: kanaler folk kan bli med i, og #general for alle.",
+        "name": "Teamnavn",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Opprett team",
+        "haveLink": "Har du en invitasjonslenke?"
+      },
+      "join": {
+        "title": "Bli med i et team",
+        "body": "Lim inn invitasjonslenken du har fått.",
+        "link": "Invitasjonslenke",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Opprett et team i stedet",
+        "continue": "Fortsett"
+      },
+      "invite": {
+        "title": "Inviter personer til {team}",
+        "link": "Invitasjonslenke",
+        "making": "Lager en lenke…",
+        "editLink": "Lenkeinnstillinger",
+        "newLink": "Ny invitasjonslenke",
+        "addFriends": "Legg til venner direkte",
+        "noFriends": "Alle vennene dine er allerede med i dette teamet.",
+        "add": "Legg til",
+        "added": "Lagt til",
+        "notAdmin": "Bare teamets eier og administratorer kan invitere personer. Be en av dem om en lenke."
+      },
+      "invites": {
+        "active": "Aktive lenker",
+        "none": "Ingen aktive invitasjonslenker",
+        "expireAfter": "Utløper etter",
+        "maxUsesLabel": "Maks antall bruk",
+        "noLimit": "Ingen grense",
+        "maxUses": "{count} bruk",
+        "neverExpires": "Utløper aldri",
+        "expires": "Utløper {when}",
+        "uses": "{count} brukt",
+        "usesOf": "{count} av {max} brukt",
+        "expiry": {
+          "1h": "1 time",
+          "1d": "1 dag",
+          "7d": "7 dager",
+          "30d": "30 dager",
+          "never": "Aldri"
+        },
+        "revoke": "Trekk tilbake lenken",
+        "revokeTitle": "Trekke tilbake denne lenken?",
+        "revokeBody": "Den slutter å virke med en gang. De som allerede har blitt med, blir værende i teamet."
+      },
+      "browse": {
+        "title": "Bla gjennom kanaler",
+        "search": "Søk etter kanaler",
+        "none": "Ingen kanaler ennå",
+        "everyone": "Alle",
+        "joined": "Medlem",
+        "join": "Bli med",
+        "leave": "Forlat",
+        "lastActive": "Siste melding: {when}",
+        "quiet": "Ingen meldinger ennå"
+      },
+      "channel": {
+        "createTitle": "Opprett en kanal",
+        "createShort": "Ny kanal",
+        "create": "Opprett kanal",
+        "editTitle": "Rediger #{name}",
+        "edit": "Rediger kanal",
+        "name": "Navn",
+        "namePlaceholder": "design-gjennomgang",
+        "showsAs": "Vises som #{name}",
+        "nameRule": "Bruk bokstaver, tall, bindestreker og understreker.",
+        "topic": "Emne",
+        "topicPlaceholder": "Hva den er til",
+        "private": "Privat kanal",
+        "privateBody": "Bare de som er lagt til, kan se den. Dette kan ikke endres senere.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: Bare de som er lagt til, kan se den.",
+        "delete": "Slett kanal",
+        "deleteTitle": "Slette #{name}?",
+        "deleteBody": "Meldingene i den slettes for alle. Dette kan ikke angres.",
+        "deleteConfirm": "Slett kanal"
+      },
+      "members": {
+        "title": "Medlemmer i {name}",
+        "addTitle": "Legg til personer i {name}",
+        "everyone": "Alle i teamet · {count}",
+        "allInChannel": "Alle i teamet er allerede her."
+      },
+      "group": {
+        "newTitle": "Ny gruppe",
+        "name": "Gruppenavn",
+        "namePlaceholder": "Helgeklatring",
+        "create": "Opprett gruppe",
+        "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først.",
+        "open": "Åpne gruppe",
+        "linkOff": "Slå av",
+        "linkHint": "Alle med lenken kan bli med i gruppen.",
+        "linkMake": "Lag en lenke"
+      },
+      "leaveChannel": {
+        "title": "Forlate #{name}?",
+        "body": "Du kan bli med igjen fra Bla gjennom kanaler.",
+        "privateBody": "Den er privat: Noen i den må legge deg til igjen.",
+        "confirm": "Forlat kanalen"
+      },
+      "leaveGroup": {
+        "title": "Forlate {name}?",
+        "body": "Du får ikke lenger meldingene derfra og kan ikke sende til den. Noen må legge deg til igjen.",
+        "confirm": "Forlat gruppen"
+      },
+      "leave": {
+        "row": "Forlat teamet",
+        "title": "Forlate {team}?",
+        "body": "Du forlater alle kanalene. Du trenger en ny invitasjon for å komme tilbake.",
+        "ownerBody": "Du forlater alle kanalene, og en administrator, eller medlemmet som har vært med lengst, blir eier.",
+        "confirm": "Forlat teamet"
+      },
+      "delete": {
+        "row": "Slett teamet",
+        "title": "Slette {team}?",
+        "body": "Alle kanaler og meldinger slettes for alle, og invitasjonslenkene slutter å virke. Dette kan ikke angres.",
+        "confirm": "Slett teamet"
+      },
+      "notify": {
+        "all": "Alle meldinger",
+        "mentions": "Bare @omtaler",
+        "none": "Ingenting"
+      },
+      "menu": {
+        "label": "Alternativer for {team}",
+        "invite": "Inviter personer",
+        "settings": "Teaminnstillinger",
+        "report": "Rapporter teamet…"
+      },
+      "settings": {
+        "title": "Innstillinger for {team}",
+        "name": "Teamnavn",
+        "notifications": "Varsler",
+        "tabs": {
+          "general": "Generelt",
+          "channels": "Kanaler",
+          "members": "Medlemmer",
+          "invites": "Invitasjoner"
+        },
+        "channelCount": {
+          "one": "{count} kanal av {max}",
+          "other": "{count} kanaler av {max}"
+        }
+      },
+      "picture": {
+        "add": "Legg til bilde",
+        "change": "Bytt bilde",
+        "remove": "Fjern bilde",
+        "filter": "Bilder",
+        "failed": "Kunne ikke angi bildet"
+      },
+      "cantAdd": "{name} kan ikke legges til akkurat nå"
+    },
+    "title": "Meldinger",
+    "someone": "Noen",
+    "photo": "Bilde",
+    "edited": "redigert",
+    "deleted": "Denne meldingen er slettet",
+    "pinned": "Festet",
+    "viaStella": "Sendt av Stella",
+    "newMessages": "Nye",
+    "replyingTo": "Svarer {name}",
+    "cancelReply": "Avbryt svar",
+    "members": {
+      "one": "{count} medlem",
+      "other": "{count} medlemmer"
+    },
+    "presence": {
+      "online": "Aktiv nå",
+      "idle": "Borte"
+    },
+    "list": {
+      "you": "Du",
+      "callLive": "{count} i anrop",
+      "browseChannels": "Bla gjennom kanaler",
+      "addFriend": "Legg til venn",
+      "newConversation": "Ny samtale",
+      "direct": "Direktemeldinger",
+      "teams": "Team",
+      "friendsBadge": {
+        "one": "{count} venneforespørsel",
+        "other": "{count} venneforespørsler"
+      },
+      "setUp": "Konfigurer Meldinger",
+      "jump": "Gå til en samtale",
+      "groupTag": "gruppe",
+      "teamTag": "team"
+    },
+    "requests": {
+      "accept": "Godta",
+      "decline": "Avslå"
+    },
+    "sidebar": {
+      "collapse": "Skjul sidepanelet",
+      "expand": "Vis sidepanelet"
+    },
+    "actions": {
+      "more": "Mer",
+      "react": "Reager",
+      "reply": "Svar",
+      "pin": "Fest",
+      "unpin": "Løsne",
+      "copy": "Kopier tekst",
+      "edit": "Rediger",
+      "delete": "Slett",
+      "report": "Rapporter melding…",
+      "block": "Blokker {name}",
+      "remove": "Fjern melding"
+    },
+    "header": {
+      "call": "Start anrop",
+      "pins": "Festede meldinger",
+      "search": "Søk i samtalen",
+      "members": "Medlemmer",
+      "more": "Mer"
+    },
+    "system": {
+      "created": "{name} opprettet denne gruppen",
+      "added": "{name} la til {people}",
+      "joined": "{name} ble med",
+      "left": "{name} forlot samtalen",
+      "removed": "{name} fjernet {person}",
+      "renamed": "{name} endret navnet til {title}",
+      "pinned": "{name} festet en melding",
+      "callStarted": "{name} startet et anrop",
+      "callEnded": "Anropet er avsluttet",
+      "youCreated": "Du opprettet denne gruppen",
+      "youAdded": "Du la til {people}",
+      "addedYou": "{name} la deg til",
+      "addedYouAnd": "{name} la til deg og {people}",
+      "youJoined": "Du ble med",
+      "youLeft": "Du forlot samtalen",
+      "youRemoved": "Du fjernet {person}",
+      "removedYou": "{name} fjernet deg",
+      "youRenamed": "Du endret navnet til {title}",
+      "youPinned": "Du festet en melding",
+      "youCallStarted": "Du startet et anrop",
+      "createdChannel": "{name} opprettet denne kanalen",
+      "youCreatedChannel": "Du opprettet denne kanalen"
+    },
+    "activity": {
+      "typingOne": "{name} skriver",
+      "typingMany": "{names} skriver",
+      "stellaWorking": "{name}s Stella skriver et svar",
+      "stellaNeedsComputer": "Stella trenger at datamaskinen din er på for å svare her",
+      "stellaFailed": "Stella kunne ikke svare her",
+      "stellaTimedOut": "Stella kunne ikke svare her i tide"
+    },
+    "composer": {
+      "person": "Melding til {name}",
+      "group": "Melding til {name}",
+      "channel": "Melding i #{name}",
+      "readOnly": "Du kan ikke sende meldinger her"
+    },
+    "empty": {
+      "title": "Ingen samtale åpen",
+      "body": "Velg noen til venstre, eller legg til en venn for å komme i gang.",
+      "firstTitle": "Ingen samtaler ennå",
+      "firstBody": "Legg til en venn med @brukernavnet deres, eller del invitasjonslenken din."
+    },
+    "addFriend": {
+      "byHandle": "Personens @brukernavn",
+      "send": "Send forespørsel",
+      "notFound": "Ingen har det brukernavnet",
+      "yourLink": "Invitasjonslenken din",
+      "linkHint": "Alle med denne lenken kan sende deg en venneforespørsel.",
+      "copy": "Kopier lenke",
+      "copied": "Kopiert"
+    },
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "sendFailed": "Kunne ikke sende. Meldingen din ligger i tekstfeltet igjen.",
+    "uploadFailed": "Kunne ikke laste opp filen. Prøv igjen.",
+    "editing": "Redigerer",
+    "cancelEdit": "Avbryt redigering",
+    "jumpLatest": "Gå til nyeste",
+    "jumpNew": {
+      "one": "{count} ny melding",
+      "other": "{count} nye meldinger"
+    },
+    "start": {
+      "dm": "Dette er starten på samtalen din med {name}",
+      "group": "Dette er starten på {name}",
+      "channel": "Velkommen til #{name}"
+    },
+    "new": {
+      "message": "Ny melding",
+      "group": "Ny gruppe",
+      "team": "Nytt team"
+    },
+    "newConversation": {
+      "title": "Ny melding",
+      "search": "Søk etter venner",
+      "none": "Ingen venner samsvarer",
+      "noFriends": "Legg til en venn først, så kan du skrive til dem her."
+    },
+    "dialogs": {
+      "cancel": "Avbryt",
+      "deleteTitle": "Slette denne meldingen?",
+      "deleteBody": "Den fjernes for alle i samtalen.",
+      "blockTitle": "Blokkere {name}?",
+      "blockBody": "Personen kan ikke sende deg meldinger, legge deg til eller se når du er aktiv. Du ser ikke meldingene deres. De får ikke beskjed.",
+      "blockConfirm": "Blokker",
+      "reportTitle": "Rapporter",
+      "reportMessage": "Rapporter melding",
+      "reportBody": "Stellas sikkerhetsteam går gjennom rapporter. Personen får ikke vite hvem som rapporterte dem.",
+      "reportNote": "Noe annet vi bør vite (valgfritt)",
+      "reportSend": "Send rapport",
+      "reported": "Takk. Rapporten din er sendt.",
+      "alsoBlock": "Blokker også {name}",
+      "leaveTitle": "Forlate {title}?",
+      "leaveBody": "Du får ikke flere meldinger derfra. Noen kan legge deg til igjen senere.",
+      "leaveConfirm": "Forlat",
+      "openFileTitle": "Åpne «{name}»?",
+      "openFileBody": "{ext}-filer kan kjøre programmer på denne datamaskinen. Åpne den bare hvis du stoler på {name} og ventet denne filen.",
+      "openFileConfirm": "Åpne likevel",
+      "reportPerson": "Rapporter {name}"
+    },
+    "reasons": {
+      "spam": "Søppelpost",
+      "harassment": "Trakassering eller mobbing",
+      "sexual": "Seksuelt innhold",
+      "violence": "Vold eller trusler",
+      "self_harm": "Selvskading",
+      "illegal": "Noe ulovlig",
+      "other": "Noe annet"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Søk etter emoji",
+      "noResults": "Fant ingen emojier",
+      "skinTone": "Hudfarge",
+      "sections": {
+        "recent": "Nylig brukt",
+        "smileys": "Smilefjes og følelser",
+        "people": "Mennesker og kropp",
+        "nature": "Dyr og natur",
+        "food": "Mat og drikke",
+        "travel": "Reiser og steder",
+        "activities": "Aktiviteter",
+        "objects": "Gjenstander",
+        "symbols": "Symboler",
+        "flags": "Flagg"
+      },
+      "tones": {
+        "default": "Standard",
+        "light": "Lys",
+        "mediumLight": "Middels lys",
+        "medium": "Middels",
+        "mediumDark": "Middels mørk",
+        "dark": "Mørk"
+      }
+    },
+    "notify": {
+      "title": "Varsler",
+      "all": "Alle meldinger",
+      "mentions": "Bare @omtaler",
+      "none": "Ingen",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} i {group}",
+      "channelTitle": "{name} i {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
+    },
+    "more": {
+      "profile": "Se profil",
+      "report": "Rapporter {name}",
+      "groupSettings": "Medlemmer og innstillinger",
+      "leaveGroup": "Forlat gruppen",
+      "leaveChannel": "Forlat kanalen"
+    },
+    "friends": {
+      "title": "Venner",
+      "waiting": "Venter på deg",
+      "sent": "Sendt",
+      "cancel": "Avbryt",
+      "handleOrLink": "@brukernavn eller invitasjonslenke",
+      "openLink": "Åpne invitasjon",
+      "already": "Venner",
+      "sentShort": "Forespørsel sendt"
+    },
+    "problem": {
+      "signedOutTitle": "Du er logget av",
+      "signedOutBody": "Logg på igjen for å se meldingene dine.",
+      "signIn": "Logg på",
+      "failedTitle": "Meldinger ble ikke lastet inn",
+      "failedBody": "Sjekk tilkoblingen, og åpne Meldinger igjen."
+    },
+    "emotes": {
+      "make": "Lag en emote",
+      "makeFrom": "Lag «{prompt}» som emote",
+      "describe": "Beskriv en emote…",
+      "hint": "Skriv hva du vil ha, og trykk Enter",
+      "making": "Lager den…",
+      "ready": "Enter beholder den",
+      "readyTap": "Trykk på Behold for å lagre den",
+      "failed": "Kunne ikke lage den emoten",
+      "name": "Navn på emoten",
+      "again": "Igjen",
+      "keep": "Behold",
+      "back": "Tilbake til emoji",
+      "addToMine": "Legg {name} til dine",
+      "addToTeam": "Legg {name} til dette teamet",
+      "removeFromTeam": "Fjern {name} fra dette teamet",
+      "report": "Rapporter {name}",
+      "added": "{name} er din nå",
+      "addedToTeam": "{name} er lagt til i teamet"
+    },
+    "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
+    "editFailed": "Endringen kunne ikke lagres. Teksten din er tilbake i feltet.",
+    "outbox": {
+      "notSent": "Ikke sendt",
+      "tooBig": "Ikke sendt: en fil er over 100 MB",
+      "retry": "Prøv igjen",
+      "delete": "Slett",
+      "cancel": "Avbryt",
+      "uploading": "Laster opp {percent} %",
+      "sending": "Sender…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Gruppe",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Bilde",
+      "attachments": "{count} vedlegg",
+      "attachment": "Sendte et vedlegg",
+      "newMessage": "Ny melding",
+      "someone": "Noen",
+      "friendRequest": "{name} (@{handle}) sendte deg en venneforespørsel",
+      "friendAccepted": "{name} (@{handle}) godtok venneforespørselen din",
+      "friendsTitle": "Venner"
+    }
+  },
+  "calls": {
+    "call": "Anrop",
+    "start": "Start anrop",
+    "join": "Bli med",
+    "joinVoice": "Bli med i talechat",
+    "joinHere": "Bli med her",
+    "joinFromComputer": "Bli med fra datamaskinen din",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "I anrop",
+    "inCallTitle": "Du er i dette anropet",
+    "goingOn": "Anrop pågår",
+    "voiceGoingOn": "Talechat pågår",
+    "elsewhere": "Du er i dette anropet på en annen enhet",
+    "twoNames": "{a} og {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} og {count} til",
+      "other": "{a}, {b} og {count} til"
+    },
+    "you": "Du",
+    "connecting": "Kobler til …",
+    "reconnecting": "Kobler til på nytt …",
+    "ringing": "Ringer …",
+    "waiting": "Venter på andre",
+    "ended": "Anropet er avsluttet",
+    "errorTitle": "Problem med anropet",
+    "openConversation": "Åpne {title}",
+    "resize": "Endre størrelsen på anropet",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Slå av mikrofonen",
+    "unmute": "Slå på mikrofonen",
+    "deafen": "Slå av lyden",
+    "undeafen": "Slå på lyden",
+    "cameraOn": "Slå på kameraet",
+    "cameraOff": "Slå av kameraet",
+    "chooseCamera": "Velg kamera",
+    "shareScreen": "Del skjermen din",
+    "stopSharing": "Stopp deling",
+    "leave": "Forlat anropet",
+    "settings": {
+      "title": "Anropsinnstillinger",
+      "input": "Mikrofon",
+      "output": "Høyttalere",
+      "camera": "Kamera",
+      "volume": "Anropsvolum",
+      "voiceProcessing": "Ekko- og støyreduksjon",
+      "systemDefault": "Systemstandard",
+      "unnamedDevice": "Enhet uten navn"
+    },
+    "person": {
+      "menu": "Volum for {name}",
+      "volume": "Volum for {name}",
+      "muteForMe": "Demp for meg",
+      "unmuteForMe": "Slå på lyd for meg"
+    },
+    "incoming": {
+      "title": "Innkommende anrop",
+      "group": "{name} ringer gruppen",
+      "notify": "ringer deg",
+      "notifyGroup": "{name} ringer gruppen",
+      "accept": "Godta",
+      "decline": "Avslå"
+    },
+    "timeline": {
+      "call": "Anrop · {duration}",
+      "missed": "Tapt anrop",
+      "noAnswer": "Ikke besvart"
+    },
+    "picker": {
+      "title": "Del skjermen din",
+      "screens": "Skjermer",
+      "windows": "Vinduer",
+      "shareAudio": "Del lyd",
+      "share": "Del",
+      "cancel": "Avbryt"
+    },
+    "errors": {
+      "lost": "Forbindelsen til samtalen ble brutt.",
+      "elsewhere": "Du er med i samtalen på en annen enhet.",
+      "camera": "Kameraet ditt startet ikke.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you."
+    }
+  },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-innlogging på denne datamaskinen krever Stella-skrivebordsappen."
   },

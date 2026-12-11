@@ -422,12 +422,6 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
   );
 }
 
-const VIEWS_ICON: IconData = {
-  name: "dock/views",
-  view: 24,
-  body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9.5h17"/><path d="M9.5 20.5v-11"/></g>`,
-};
-
 const popoverLabelKey: Record<DockMenu, string> = {
   files: "shell.dock.files",
   apps: "app.apps.tabApps",
@@ -624,14 +618,12 @@ export const LookPlaces = memo(function LookPlaces() {
 
 /* ── The row under the composer ─────────────────────────────────────────── */
 
-type CoreId = "files" | "views" | "stella" | "search";
+type CoreId = "files" | "stella";
 const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
   { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
-  { id: "views", labelKey: "shell.dock.views", icon: VIEWS_ICON },
   { id: "stella", labelKey: "shell.dock.stella", icon: STELLA_MARK_ICON },
-  { id: "search", labelKey: "shell.dock.search", icon: Icons.stella.Search },
 ];
-const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "views", "stella", "search", "more"];
+const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "stella", "more"];
 
 /** Room between the composer's glass and the row (the composer's own 4 below its glass comes first). */
 const DOCK_PT = 6;
@@ -1043,7 +1035,6 @@ export const ComposerDock = memo(function ComposerDock() {
             key={item.id}
             id={`dock-btn-${item.id}`}
             label={coreLabels[i]}
-            title={item.id === "search" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : coreLabels[i]}
             icon={item.icon}
             showLabel={showLabels}
             active={openPermanentCategory === item.id}
@@ -1070,7 +1061,7 @@ export const ComposerDock = memo(function ComposerDock() {
       </row>
       <Panel
         id="composer-dock-popover"
-        anchor={`dock-btn-${shownMenu}`}
+        anchor={`dock-btn-${shownMenu === "search" || shownMenu === "views" ? "files" : shownMenu}`}
         open={openMenu !== null && (openMenu !== "browser" || hasBrowserTabs)}
         onClose={closeMenu}
         side="top"

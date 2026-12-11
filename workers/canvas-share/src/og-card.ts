@@ -2,8 +2,8 @@ import { initSatori, satori, type Font, type VNode } from "@cf-wasm/satori/other
 import yogaWasm from "@cf-wasm/satori/yoga.wasm";
 import { initResvg, Resvg } from "@cf-wasm/resvg/others";
 import resvgWasm from "@cf-wasm/resvg/resvg.wasm";
-import monaMedium from "../../../packages/website/assets/og-fonts/MonaSans-Medium.ttf";
-import monaHeavy from "../../../packages/website/assets/og-fonts/MonaSans-ExtraBold.ttf";
+import monaMedium from "../../../packages/website/public/og-fonts/MonaSans-Medium.ttf";
+import monaHeavy from "../../../packages/website/public/og-fonts/MonaSans-ExtraBold.ttf";
 import stellaMark from "../../../packages/desktop-rune/public/stella-logo.svg";
 
 export const OG_CARD_WIDTH = 1200;

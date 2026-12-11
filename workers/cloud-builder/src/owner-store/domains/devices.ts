@@ -176,6 +176,12 @@ export const DEVICES_BRAIN_HOME_MIGRATION = {
   statements: [`ALTER TABLE devices ADD COLUMN brain_home INTEGER NOT NULL DEFAULT 0`],
 };
 
+/** The phone app's UI language per token, so server-made push text can be worded in it. */
+export const DEVICES_PUSH_LOCALE_MIGRATION = {
+  id: "devices.11-push-locale",
+  statements: [`ALTER TABLE push_tokens ADD COLUMN locale TEXT`],
+};
+
 export const DEVICES_SELECTED_AT_MIGRATION = {
   id: "devices.10-selected-at",
   statements: [`ALTER TABLE devices ADD COLUMN selected_at INTEGER`],
@@ -682,15 +688,17 @@ const registerPushToken = (
     sessionId: string;
     platform?: string;
     capabilities?: readonly string[];
+    locale?: string;
   },
 ) => {
   ctx.db.run(
-    `INSERT INTO push_tokens (token, mobile_device_id, session_id, platform, capabilities, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO push_tokens (token, mobile_device_id, session_id, platform, capabilities, updated_at, locale)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (token) DO UPDATE SET mobile_device_id = excluded.mobile_device_id,
        session_id = excluded.session_id,
        platform = COALESCE(excluded.platform, push_tokens.platform),
-       capabilities = excluded.capabilities, updated_at = excluded.updated_at`,
+       capabilities = excluded.capabilities, updated_at = excluded.updated_at,
+       locale = COALESCE(excluded.locale, push_tokens.locale)`,
     input.token,
     input.mobileDeviceId,
     input.sessionId,
@@ -699,6 +707,7 @@ const registerPushToken = (
       ? JSON.stringify(input.capabilities)
       : null,
     ctx.now,
+    input.locale ?? null,
   );
   ctx.db.run(
     "DELETE FROM push_tokens WHERE (mobile_device_id = ? OR session_id = ?) AND token != ?",
@@ -724,6 +733,8 @@ export type LivePushToken = {
   token: string;
   platform: string | null;
   capabilities: readonly string[];
+  /** The app's UI language tag, when the phone sent one. */
+  locale?: string | null;
 };
 
 const parseCapabilities = (raw: string | null): readonly string[] => {
@@ -740,14 +751,15 @@ const parseCapabilities = (raw: string | null): readonly string[] => {
 
 export const livePushTokens = (ctx: OwnerContext): LivePushToken[] =>
   ctx.db
-    .all<{ token: string; platform: string | null; capabilities: string | null }>(
-      "SELECT token, platform, capabilities FROM push_tokens WHERE session_id IS NOT NULL ORDER BY updated_at DESC LIMIT ?",
+    .all<{ token: string; platform: string | null; capabilities: string | null; locale: string | null }>(
+      "SELECT token, platform, capabilities, locale FROM push_tokens WHERE session_id IS NOT NULL ORDER BY updated_at DESC LIMIT ?",
       MAX_TOKENS,
     )
     .map((row) => ({
       token: row.token,
       platform: row.platform,
       capabilities: parseCapabilities(row.capabilities),
+      locale: row.locale,
     }));
 
 type PushDigest = {
@@ -1044,12 +1056,14 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
             .filter(Boolean)
             .slice(0, PUSH_TOKEN_CAPABILITY_LIMIT)
         : [];
+      const locale = optionalText(body.locale, 35);
       registerPushToken(ctx, {
         token,
         mobileDeviceId,
         sessionId: caller.sessionId,
         ...(platform ? { platform } : {}),
         capabilities,
+        ...(locale && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u.test(locale) ? { locale } : {}),
       });
       return { status: 200, body: { ok: true } };
     }
@@ -1108,6 +1122,7 @@ export const devicesDomain = {
     DEVICES_BRAIN_HOME_MIGRATION,
     DEVICES_SIGN_IN_ALERTS_MIGRATION,
     DEVICES_SELECTED_AT_MIGRATION,
+    DEVICES_PUSH_LOCALE_MIGRATION,
   ],
   calls: {
     "devices.identity": {

@@ -56,6 +56,7 @@ export async function runScheduled(
       async () => (await import("./billing/voice-hangup-refund-sweep.js")).wakeVoiceHangupRefundOwners(cfEnv),
     ],
     ["device pairings", async () => (await import("./selfhost/pairing.js")).sweepDevicePairings(cfEnv)],
+    ["messages reports", async () => (await import("./social/admin.js")).pruneSocialReports(cfEnv)],
   ];
   await Promise.all([runSequentially(authLane), ...independent.map(runSweep)]);
 }

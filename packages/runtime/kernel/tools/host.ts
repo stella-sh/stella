@@ -227,6 +227,11 @@ export const createToolHost = ({
   shootView,
   viewConversationId,
   activityWriter,
+  requestMedia,
+  requestXApi,
+  requestMessages,
+  mediaOutputDir,
+  mediaFileRoots,
 }: ToolHostOptions) => {
   const stateRoot = stellaDataDir ?? stellaAppDir;
   const toolCatalog = new Map<string, ToolMetadata>();
@@ -689,6 +694,11 @@ export const createToolHost = ({
     ...(shootView ? { shootView } : {}),
     ...(viewConversationId ? { viewConversationId } : {}),
     ...(activityWriter ? { activityWriter } : {}),
+    ...(requestMedia ? { requestMedia } : {}),
+    ...(requestXApi ? { requestXApi } : {}),
+    ...(requestMessages ? { requestMessages } : {}),
+    ...(mediaOutputDir ? { mediaOutputDir } : {}),
+    ...(mediaFileRoots ? { mediaFileRoots } : {}),
     shellState,
     nodeReplRegistry: getNodeReplRegistry,
     executeTool: executeNestedToolCall,

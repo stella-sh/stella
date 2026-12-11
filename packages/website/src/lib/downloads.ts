@@ -1,5 +1,5 @@
 import { catalogApp } from "@stella/contracts/catalog-apps";
-import { isInstallGuideId } from "@stella/contracts/install-source";
+import { cleanInviteCode, isInstallGuideId } from "@stella/contracts/install-source";
 import { PUBLIC_SITE } from "./site-url";
 
 const RELEASES_URL = (
@@ -29,11 +29,13 @@ export const MAC_APP_ZIP = `${LAUNCHER_STABLE_BASE}/Stella-macos.zip`;
 
 export const INSTALL_COMMAND = `curl -fsSL ${SITE_ORIGIN}/install.sh | sh`;
 
-/** The one-line install, carrying the guide it was copied from and the catalog App to open first. */
-export const installCommand = (guide?: string | null, app?: string | null): string => {
+/** The one-line install, carrying the guide it was copied from, the catalog App to open first and the Messages invite to show. */
+export const installCommand = (guide?: string | null, app?: string | null, invite?: string | null): string => {
+  const code = cleanInviteCode(invite);
   const args = [
     ...(guide && isInstallGuideId(guide) ? ["--from", guide] : []),
     ...(catalogApp(app) ? ["--app", app!] : []),
+    ...(code ? ["--invite", code] : []),
   ];
   return args.length ? `${INSTALL_COMMAND} -s -- ${args.join(" ")}` : INSTALL_COMMAND;
 };
