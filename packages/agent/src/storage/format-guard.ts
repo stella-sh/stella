@@ -19,7 +19,8 @@ import { PI_RELABEL_COMPAT } from "./pi-way-back.ts";
  *
  * - Restore: a store newer than this build reads (a rollback, an Undo, a copy from a newer computer) is set aside
  *   whole (never deleted) and the newest snapshot this build reads is put in its place; a later build that reads the
- *   set-aside store takes it back.
+ *   set-aside store takes it back. Either way Pi's id/seq allocator stays above what the replaced store issued, since
+ *   the transcript mirrors (local log, journals, the window) already hold those ids.
  * - Snapshot: before this open raises the store's format (Pi's schema migration, or a document kind's first write
  *   at a newer version), the file is cloned (copy-on-write where the disk can, else copied when small enough) beside
  *   it with the formats and app version it held.
@@ -232,14 +233,51 @@ const pruneSnapshots = async (file: string) => {
   }
 };
 
+type Allocator = { nextId: number; nextSeq: number };
+
+/** Pi's id and seq allocator (durable_metadata), or undefined when the store has none. */
+const readAllocator = (file: string): Allocator | undefined => {
+  try {
+    const database = new Database(file, { readonly: true, create: false });
+    try {
+      const row = database
+        .query<{ next_id: number; next_seq: number }, []>("SELECT next_id, next_seq FROM durable_metadata WHERE singleton = 1")
+        .get();
+      return row ? { nextId: Number(row.next_id), nextSeq: Number(row.next_seq) } : undefined;
+    } finally {
+      database.close();
+    }
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Raises the allocator of the store now in place to at least `floor`: the store it replaced issued ids and seqs up to
+ * there, and the transcript mirrors (local log, journals, the window) already hold those, so reusing one would show a
+ * new message as an old one or overwrite it.
+ */
+const raiseAllocator = (file: string, floor: Allocator | undefined) => {
+  if (!floor) return;
+  const database = new Database(file, { readwrite: true, create: false });
+  try {
+    database
+      .query("UPDATE durable_metadata SET next_id = max(next_id, ?1), next_seq = max(next_seq, ?2) WHERE singleton = 1")
+      .run(floor.nextId, floor.nextSeq);
+  } finally {
+    database.close();
+  }
+};
+
 /** Puts a saved copy in the store's place (cloned, so the saved copy stays as it is). */
-const putInPlace = async (saved: Saved, file: string): Promise<boolean> => {
+const putInPlace = async (saved: Saved, file: string, floor?: Allocator): Promise<boolean> => {
   if ((await cloneFile(saved.file, `${file}.restoring`)) === "skipped") return false;
   if (saved.meta.wal && (await exists(`${saved.file}-wal`))) await cloneFile(`${saved.file}-wal`, `${file}.restoring-wal`);
   await rm(`${file}-shm`, { force: true });
   await rename(`${file}.restoring`, file);
   if (await exists(`${file}.restoring-wal`)) await rename(`${file}.restoring-wal`, `${file}-wal`);
   else await rm(`${file}-wal`, { force: true });
+  raiseAllocator(file, floor);
   return true;
 };
 
@@ -268,10 +306,11 @@ export async function restoreReadableStore(file: string): Promise<"restored" | "
     const aside = (await listSaved(file)).find((saved) => saved.name === marker.aside);
     if (!aside || !readableHere(aside.meta.formats) || !newer(aside.meta.formats, formats)) return "none";
     checkpoint(file);
+    const floor = readAllocator(file);
     const now = Date.now();
     const app = await currentApp();
     await saveCopy(file, `aside-${stampOf(now)}`, { kind: "aside", formats, app, at: now, why: `replaced by ${aside.name} (taken back)` }, true);
-    if (!(await putInPlace(aside, file))) {
+    if (!(await putInPlace(aside, file, floor))) {
       log(`${file}: could not take back ${aside.name}; the copy restored earlier stays`);
       return "none";
     }
@@ -287,11 +326,12 @@ export async function restoreReadableStore(file: string): Promise<"restored" | "
   try {
     checkpoint(file);
   } catch {}
+  const floor = readAllocator(file);
   const now = Date.now();
   const app = await currentApp();
   const asideName = `aside-${stampOf(now)}`;
   await saveCopy(file, asideName, { kind: "aside", formats, app, at: now, why: `newer than ${app?.slice(0, 12) ?? "this build"} reads (${unreadable.join(",")})` }, true);
-  if (!(await putInPlace(snapshot, file))) {
+  if (!(await putInPlace(snapshot, file, floor))) {
     await rename(path.join(dir, `${asideName}.sqlite`), file);
     if (await exists(path.join(dir, `${asideName}.sqlite-wal`))) await rename(path.join(dir, `${asideName}.sqlite-wal`), `${file}-wal`);
     log(`${file}: could not put snapshot ${snapshot.name} in place; left the store as it was`);
