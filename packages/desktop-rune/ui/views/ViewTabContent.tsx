@@ -16,7 +16,7 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
+import { HtmlViewFrame, phoneWebViews } from "./HtmlViewFrame";
 import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } from "../shell/phone";
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { flushViewScreen, noteViewScreen } from "./ViewPreviewCard";
@@ -198,6 +198,13 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
       {phone ? bar : null}
     </col>
   );
+  if (snapshot?.html && !snapshot.tree && phone && !phoneWebViews()) {
+    return frame(
+      <col grow={1} center pad={24} gap={12} title={filePath}>
+        <PreviewProblem error={t("shell.display.preview.unavailable")} />
+      </col>,
+    );
+  }
   if (snapshot?.html && !snapshot.tree) {
     const page = snapshot as ViewSnapshot & { html: string };
     return frame(

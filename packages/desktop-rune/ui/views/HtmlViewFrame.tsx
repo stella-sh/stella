@@ -28,6 +28,13 @@ const withLayoutWidth = (html: string, width: number): string => {
   return meta + stripped;
 };
 
+/**
+ * Whether this phone's app draws a `<webview>`. Not the Android 1.1.7 binary this tree is for:
+ * its app has no NativeWebViews.kt (that came with 1.1.8), so a page there is an empty box. An
+ * HTML View or App says it can't show here instead, and its chat card keeps its icon.
+ */
+export const phoneWebViews = (): boolean => phonePlatform() !== "android";
+
 /** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. */
 export const nativeHtmlViews = (): boolean =>
   (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");

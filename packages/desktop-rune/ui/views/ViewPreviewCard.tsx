@@ -16,7 +16,7 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
-import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import { HtmlViewFrame, nativeHtmlViews, phoneWebViews } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { onPhone, usePhoneSafeTop } from "../shell/phone";
@@ -280,7 +280,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // page, which comes only once the page has shown: the engine hides a native view whose every
   // probe point finds something else on top until it has once found the view itself there
   // (mobile native.rs check_covers); after that an element in its own layer doesn't hide it.
-  const phonePage = page && onScreen && onPhone() ? page : null;
+  const phonePage = page && onScreen && onPhone() && phoneWebViews() ? page : null;
   // A native view sits over everything Rune draws, and glass (the top bar, the composer) doesn't
   // cut it out: the page hides while the tile runs under either, and the tile's fill shows there.
   const safeTop = usePhoneSafeTop();
