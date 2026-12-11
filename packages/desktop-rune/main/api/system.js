@@ -352,6 +352,55 @@ const watchLocalModelPreferences = (stellaAppDir, onChanged) => {
         getMainLogger()?.error("preferences.watch_failed", { error: String(error) });
     }
 };
+// The files this computer's model sign-ins live in. Something other than this app's own sign-in flow can change them
+// (a login arriving from another computer, another process), so the runtime and the window follow the files.
+const SIGN_IN_FILES = new Set(["llm_credentials.json", "llm_oauth_credentials.json", "chatgpt_profiles.json"]);
+const readSignInStamps = (stellaAppDir) => {
+    const read = (stamp) => {
+        try {
+            return JSON.stringify(stamp());
+        }
+        catch {
+            return null;
+        }
+    };
+    return {
+        credentials: read(() => ({
+            apiKeys: listLocalLlmCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
+            oauth: listLocalLlmOAuthCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
+            chatGpt: hasUsableChatGptProfile(stellaAppDir),
+        })),
+        chatGptProfiles: read(() => listChatGptProfiles(stellaAppDir).profiles.map(({ updatedAt: _updatedAt, ...profile }) => profile)),
+    };
+};
+const watchSignInFiles = (stellaAppDir, onChanged) => {
+    let stamps = readSignInStamps(stellaAppDir);
+    let timer = null;
+    const check = () => {
+        timer = null;
+        const next = readSignInStamps(stellaAppDir);
+        const credentials = next.credentials !== null && next.credentials !== stamps.credentials;
+        const chatGptProfiles = next.chatGptProfiles !== null && next.chatGptProfiles !== stamps.chatGptProfiles;
+        stamps = {
+            credentials: next.credentials ?? stamps.credentials,
+            chatGptProfiles: next.chatGptProfiles ?? stamps.chatGptProfiles,
+        };
+        if (credentials || chatGptProfiles)
+            onChanged({ credentials, chatGptProfiles });
+    };
+    try {
+        watch(stellaAppDir, { persistent: false }, (_event, name) => {
+            if (!name || !SIGN_IN_FILES.has(name))
+                return;
+            if (timer)
+                clearTimeout(timer);
+            timer = setTimeout(check, 100);
+        });
+    }
+    catch (error) {
+        getMainLogger()?.error("sign_in_files.watch_failed", { error: String(error) });
+    }
+};
 export const createSystemApi = (options) => {
     const activeOAuthLogins = new Map();
     const refreshLocalLlmCredentials = () => {
@@ -418,6 +467,14 @@ export const createSystemApi = (options) => {
         refreshLocalLlmCredentials();
         chatgptProfilesChanged.broadcast(BrowserWindow.getAllWindows());
     };
+    if (stellaAppDir) {
+        watchSignInFiles(stellaAppDir, (changed) => {
+            if (changed.chatGptProfiles)
+                chatGptProfilesChanged();
+            else
+                refreshLocalLlmCredentials();
+        });
+    }
 
 
 

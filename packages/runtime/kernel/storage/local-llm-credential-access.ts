@@ -18,6 +18,8 @@ export type LocalLlmCredentialAccessBroker = {
     options?: LocalLlmOAuthApiKeyAccessOptions,
   ): Promise<string | null>;
   getClaudeCodeConfig?(options?: ClaudeCodeConfigRequest): Promise<ClaudeCodeConfigAccess>;
+  /** Asks the host again (throttled) after a miss, so a sign-in added outside this process counts on its first use. */
+  relistOnMiss?(): Promise<void>;
 };
 
 export type ClaudeCodeConfigRequest = {
@@ -39,6 +41,18 @@ export type ClaudeCodeConfigAccess = {
 let broker: LocalLlmCredentialAccessBroker | null = null;
 
 const normalizeProvider = (provider: string) => provider.trim().toLowerCase();
+
+// The broker as it stands after a re-list on a miss (which installs a fresh one), or null when there's none.
+const brokerAfterMiss = async (
+  has: (current: LocalLlmCredentialAccessBroker) => boolean,
+): Promise<LocalLlmCredentialAccessBroker | null> => {
+  const current = broker;
+  if (!current) return null;
+  if (has(current)) return current;
+  await current.relistOnMiss?.();
+  const next = broker as LocalLlmCredentialAccessBroker | null;
+  return next && has(next) ? next : null;
+};
 
 export const setLocalLlmCredentialAccessBroker = (
   value: LocalLlmCredentialAccessBroker | null,
@@ -72,9 +86,8 @@ export const getAccessibleLocalLlmApiKey = async (
 ): Promise<string | null> => {
   const normalized = normalizeProvider(provider);
   if (!broker) return getLocalLlmCredential(stellaDataDirPath, normalized);
-  return broker.hasApiKey(normalized)
-    ? await broker.getApiKey(normalized)
-    : null;
+  const access = await brokerAfterMiss((current) => current.hasApiKey(normalized));
+  return access ? await access.getApiKey(normalized) : null;
 };
 
 export const getClaudeCodeConfig = async (
@@ -102,7 +115,6 @@ export const getAccessibleLocalLlmOAuthApiKey = async (
         await (await import("./llm-oauth-providers.js")).resolveLlmOAuthApiKey(...args),
     });
   }
-  return broker.hasOAuth(normalized)
-    ? await broker.getOAuthApiKey(normalized, options)
-    : null;
+  const access = await brokerAfterMiss((current) => current.hasOAuth(normalized));
+  return access ? await access.getOAuthApiKey(normalized, options) : null;
 };
