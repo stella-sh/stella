@@ -175,11 +175,19 @@ export class Install {
     // every install sharing this host's would share one trial, and a used-up one answers "Sign in to keep going").
     const machineId = path.join(this.dir, "machine-id");
     if (!existsSync(machineId)) writeFileSync(machineId, `${require("node:crypto").randomBytes(16).toString("hex")}\n`);
-    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--ro-bind", machineId, "/etc/machine-id", ...(existsSync("/var/lib/dbus/machine-id") ? ["--ro-bind", machineId, "/var/lib/dbus/machine-id"] : []), "--die-with-parent"];
+    // D-Bus's copy is often a symlink to /etc/machine-id (bwrap can't mount on a symlink); bind wherever it really lives.
+    let dbusId = "";
+    try { dbusId = require("node:fs").realpathSync("/var/lib/dbus/machine-id"); } catch {}
+    const jail = ["--dev-bind", "/", "/", "--tmpfs", "/home", "--tmpfs", "/run/user", "--ro-bind", machineId, "/etc/machine-id", ...(dbusId && dbusId !== "/etc/machine-id" ? ["--ro-bind", machineId, dbusId] : []), "--die-with-parent"];
     const child = spawn("/usr/bin/bwrap", [...jail, "/usr/bin/dbus-run-session", "--", "bash", inner, this.binary, this.run], { detached: true, stdio: ["ignore", fd, fd], env });
     child.unref();
     writeFileSync(path.join(this.run, "session.pid"), String(child.pid));
     return child.pid!;
+  }
+
+  /** Whether the jailed session (bwrap) started last is still running. */
+  sessionAlive() {
+    try { const p = Number(readFileSync(path.join(this.run, "session.pid"), "utf8")); return p > 0 && alive(p); } catch { return true; }
   }
 
   launcherPid() {
@@ -235,6 +243,10 @@ export class Install {
         if (bad) return { ok: false, why: bad };
       }
       if (!this.launcherAlive() && this.starts > 0 && existsSync(path.join(this.run, "launcher.exit"))) return { ok: false, why: `launcher exited (${this.exitCode()})` };
+      if (this.starts > 0 && !this.sessionAlive() && !this.lockHeld()) {
+        const out = (() => { try { return readFileSync(path.join(this.run, `out-${this.starts}.log`), "utf8").trim().split("\n").slice(-3).join(" | "); } catch { return ""; } })();
+        return { ok: false, why: `the install's session ended${out ? `: ${out}` : ""}` };
+      }
       await sleep(1000);
     }
     return { ok: false, why: `no line matching ${re} within ${Math.round(timeoutMs / 1000)}s` };
