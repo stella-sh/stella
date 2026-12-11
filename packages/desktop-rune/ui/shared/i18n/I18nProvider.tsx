@@ -19,7 +19,7 @@ import {
   type TranslateParams,
 } from "./catalogs";
 import { uiState } from "@/platform/ui-state";
-import { setActiveTranslators } from "./active-translator";
+import { activeLocaleNow, setActiveTranslators } from "./active-translator";
 import {
   DEFAULT_LOCALE,
   isRtlLocale,
@@ -181,7 +181,7 @@ export function I18nProviderBase({
       translatePlural(catalog, locale, key, count, params),
     [catalog, locale],
   );
-  useEffect(() => setActiveTranslators({ t, tPlural, tArray }), [t, tPlural, tArray]);
+  useEffect(() => setActiveTranslators({ t, tPlural, tArray }, locale), [t, tPlural, tArray, locale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({
@@ -219,8 +219,9 @@ export function useTPlural() {
   return useI18n().tPlural;
 }
 
+/** The interface's locale; outside the provider (a context menu's popup window is its own root) the app's active one. */
 export function useLocale(): Locale {
-  return useI18n().locale;
+  return useContext(I18nContext)?.locale ?? activeLocaleNow();
 }
 
 const FALLBACK: I18nContextValue = {
