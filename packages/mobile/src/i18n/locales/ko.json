@@ -22,7 +22,6 @@
         "removePastedText": "붙여 넣은 텍스트 제거"
       },
       "inlineView": {
-        "failed": "이 위젯을 표시할 수 없습니다.",
         "untitled": "위젯"
       },
       "miniModelPicker": {

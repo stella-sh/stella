@@ -22,7 +22,6 @@
         "removePastedText": "移除粘贴的文本"
       },
       "inlineView": {
-        "failed": "无法显示此小组件。",
         "untitled": "小组件"
       },
       "miniModelPicker": {

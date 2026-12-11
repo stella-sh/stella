@@ -22,7 +22,6 @@
         "removePastedText": "Xóa văn bản đã dán"
       },
       "inlineView": {
-        "failed": "Không thể hiển thị tiện ích này.",
         "untitled": "Tiện ích"
       },
       "miniModelPicker": {

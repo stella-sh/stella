@@ -27,7 +27,6 @@
         "removePastedText": "أزل النص الملصق"
       },
       "inlineView": {
-        "failed": "تعذّر عرض هذه الأداة.",
         "untitled": "أداة"
       },
       "miniModelPicker": {

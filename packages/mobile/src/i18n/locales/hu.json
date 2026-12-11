@@ -23,7 +23,6 @@
         "removePastedText": "Beillesztett szöveg eltávolítása"
       },
       "inlineView": {
-        "failed": "Ez a widget nem jeleníthető meg.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

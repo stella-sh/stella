@@ -22,7 +22,6 @@
         "removePastedText": "貼り付けたテキストを削除"
       },
       "inlineView": {
-        "failed": "このウィジェットを表示できませんでした。",
         "untitled": "ウィジェット"
       },
       "miniModelPicker": {

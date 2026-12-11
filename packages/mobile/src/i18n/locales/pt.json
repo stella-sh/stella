@@ -24,7 +24,6 @@
         "removePastedText": "Remover o texto colado"
       },
       "inlineView": {
-        "failed": "Não foi possível mostrar este widget.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

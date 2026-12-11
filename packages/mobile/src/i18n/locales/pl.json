@@ -25,7 +25,6 @@
         "removePastedText": "Usuń wklejony tekst"
       },
       "inlineView": {
-        "failed": "Nie udało się wyświetlić tego widżetu.",
         "untitled": "Widżet"
       },
       "miniModelPicker": {

@@ -23,7 +23,6 @@
         "removePastedText": "Geplakte tekst verwijderen"
       },
       "inlineView": {
-        "failed": "Deze widget kon niet worden weergegeven.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

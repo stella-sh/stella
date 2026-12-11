@@ -24,7 +24,6 @@
         "removePastedText": "Quitar el texto pegado"
       },
       "inlineView": {
-        "failed": "No se pudo mostrar este widget.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

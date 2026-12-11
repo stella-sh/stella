@@ -23,7 +23,6 @@
         "removePastedText": "Κατάργηση επικολλημένου κειμένου"
       },
       "inlineView": {
-        "failed": "Δεν ήταν δυνατή η εμφάνιση αυτού του widget.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

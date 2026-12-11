@@ -22,7 +22,6 @@
         "removePastedText": "移除貼上的文字"
       },
       "inlineView": {
-        "failed": "無法顯示此小工具。",
         "untitled": "小工具"
       },
       "miniModelPicker": {

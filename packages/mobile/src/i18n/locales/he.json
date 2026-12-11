@@ -24,7 +24,6 @@
         "removePastedText": "הסר את הטקסט שהודבק"
       },
       "inlineView": {
-        "failed": "לא ניתן להציג את הווידג'ט הזה.",
         "untitled": "ווידג'ט"
       },
       "miniModelPicker": {

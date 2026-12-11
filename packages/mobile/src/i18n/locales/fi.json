@@ -23,7 +23,6 @@
         "removePastedText": "Poista liitetty teksti"
       },
       "inlineView": {
-        "failed": "Tätä widgetiä ei voitu näyttää.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

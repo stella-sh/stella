@@ -22,7 +22,6 @@
         "removePastedText": "นำข้อความที่วางออก"
       },
       "inlineView": {
-        "failed": "ไม่สามารถแสดงวิดเจ็ตนี้ได้",
         "untitled": "วิดเจ็ต"
       },
       "miniModelPicker": {

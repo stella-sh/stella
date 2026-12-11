@@ -22,7 +22,6 @@
         "removePastedText": "Hapus teks tempelan"
       },
       "inlineView": {
-        "failed": "Tidak dapat menampilkan widget ini.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

@@ -23,7 +23,6 @@
         "removePastedText": "Fjern indsat tekst"
       },
       "inlineView": {
-        "failed": "Kunne ikke vise denne widget.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

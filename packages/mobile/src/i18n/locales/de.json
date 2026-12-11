@@ -23,7 +23,6 @@
         "removePastedText": "Eingefügten Text entfernen"
       },
       "inlineView": {
-        "failed": "Dieses Widget konnte nicht angezeigt werden.",
         "untitled": "Widget"
       },
       "miniModelPicker": {

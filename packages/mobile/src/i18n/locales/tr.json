@@ -23,7 +23,6 @@
         "removePastedText": "Yapıştırılan metni kaldır"
       },
       "inlineView": {
-        "failed": "Bu widget gösterilemedi.",
         "untitled": "Widget"
       },
       "miniModelPicker": {
