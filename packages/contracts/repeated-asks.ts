@@ -51,7 +51,7 @@ for (let from = FROM; from <= newest; ) {
 }
 \`\`\``;
   const act = input.alwaysOn
-    ? `Always-on is on, so set it up yourself when it is cheap and reversible: an AI-free watch on the event when its source can push (\`on\` for Gmail or a webhook), else a watch with a check script on a schedule, or a task (an AI run per fire) when doing it takes judgment; deliverTo "orchestrator", named for the ask, at the time of day it usually comes up. Mark the line "automated: <its name>". Anything that would spend, send, post, book or delete as them is offered instead.`
+    ? `Always-on is on, so set it up yourself when it is cheap and reversible: an AI-free watch on the event when its source can push (\`on\` for Gmail or a webhook), else a watch with a check script on a schedule, or a task (an AI run per fire) when doing it takes judgment; deliverTo "orchestrator", named for the ask, at the time of day it usually comes up. Mark the line "automated: <its name>". Anything that would spend, send, post, book, delete or change their files as them is offered instead.`
     : `Always-on is off, so don't set anything up: offer it. Put the offer in your report and mark the line "offered <date>".`;
   return `Routine upkeep, started by Stella on her own: find what the user keeps asking Stella for and make the worthwhile asks automatic. Nobody is waiting on it and the user isn't watching. Today is ${today(now, input.timeZone)}.
 
@@ -59,7 +59,7 @@ The ledger is ~/.stella/memories/${REPEATED_ASKS_LEDGER}: one line per ask that 
 
 1. ${reading}
 2. For each message that asks for something that could come back (a check, a catch-up, a report, a chore, "any news on…", a status they want each time, an order they repeat), add the day to the ledger line for that ask, matching by meaning, not wording, or add a line. Not: one-off work (build this, fix that bug, explain this link), chit-chat, answers to Stella's questions, corrections.
-3. An ask made on 3 or more different days, the latest within 3 weeks, that a schedule, watch or task could do without being asked is worth automating. First check it isn't already done: \`schedule\` list, and Stella's own upkeep (Memory upkeep, disk and computer cleanup, Reflection). Mark one already done "covered by <name>". One that needs their go each time (shipping a release, a payment) is marked "needs their go" and never automated.
+3. An ask made on 3 or more different days, the latest within 3 weeks, that a schedule, watch or task could do without being asked is worth automating. First check it isn't already done: \`schedule\` list, Stella's own upkeep (Memory upkeep, disk and computer cleanup, Reflection) and her built-in notices (a computer going offline). Mark one already done "covered by <name>". One that needs their go each time (shipping a release, a payment) is marked "needs their go" and never automated.
 4. ${act} Never offer or set up the same ask twice; a declined or removed one comes back only if they ask for it on 3 more days.
 5. Keep the ledger short: line format \`- <the ask in a few plain words> | <days, newest last, as MM-DD> | <status>\`, at most the last 8 days on a line, and drop lines whose latest day is over 60 days ago and that never reached 3 days. Set "Read through seq N" to the newest seq you read. Read the ledger just before you write it and write it in one go.
 
