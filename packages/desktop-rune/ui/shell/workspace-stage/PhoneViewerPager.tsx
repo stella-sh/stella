@@ -58,7 +58,9 @@ const PAGEABLE: ReadonlySet<DisplayTab["kind"]> = new Set(["image", "video", "au
  * page's, so the handoff only reaches them where Stella draws them itself (a CSV's table).
  * A page or a View takes its own touches and doesn't page.
  */
-const HANDS_OFF: ReadonlySet<DisplayTab["kind"]> = new Set(["pdf", "markdown", "text", "office-document", "office-spreadsheet", "office-slides"]);
+// None on this tree: the Android 1.1.7 binary's engine has no handoff (mobile/handoff.rs came with
+// 1.1.8), so an `onDrag` pager over a document would take its scrolls. Documents scroll and don't page.
+const HANDS_OFF: ReadonlySet<DisplayTab["kind"]> = new Set([]);
 
 export const pagesSideways = (kind: DisplayTab["kind"] | undefined): boolean => Boolean(kind && (PAGEABLE.has(kind) || HANDS_OFF.has(kind)));
 const handsOff = (kind: DisplayTab["kind"] | undefined): boolean => Boolean(kind && HANDS_OFF.has(kind));
