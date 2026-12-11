@@ -3,8 +3,8 @@
 use serde_json::{Value, json};
 
 /// `{ above, onActiveDesktop, fullscreen }`: the nearest visible normal window of another app above this one
-/// (an HWND on Windows, a window number on macOS, as a decimal string; null when this window is the front one
-/// or it's unknown), whether it's on the current virtual desktop or Space, and whether it's in full screen.
+/// (an HWND on Windows, a window number on macOS, as a decimal string; null when this window is the front one,
+/// hidden or minimized, or it's unknown), whether it's on the current virtual desktop or Space, and whether it's in full screen.
 pub fn of(h: &rune::WindowHandle) -> Value {
     let fullscreen = h.placement().map(|p| p.full_screen);
     let (above, on_active_desktop) = native(h);
@@ -27,6 +27,10 @@ fn native(h: &rune::WindowHandle) -> (Option<u64>, Option<bool>) {
         .flatten();
     let Some(hwnd) = hwnd else { return (None, None) };
     let mut above = None;
+    // SAFETY: read-only queries on our own window. A hidden or minimized window sits under nothing.
+    if unsafe { !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() } {
+        return (None, on_current_desktop(hwnd));
+    }
     // SAFETY: read-only window queries; a window that goes meanwhile answers as not visible and ends the walk.
     unsafe {
         let ours = GetCurrentProcessId();
@@ -100,7 +104,10 @@ fn native(h: &rune::WindowHandle) -> (Option<u64>, Option<bool>) {
         }
         let on_space: bool = msg_send![window, isOnActiveSpace];
         let number: isize = msg_send![window, windowNumber];
-        (mac_above(number), Some(on_space))
+        // A hidden or minimized window sits under nothing.
+        let shown: bool = msg_send![window, isVisible];
+        let minimized: bool = msg_send![window, isMiniaturized];
+        (if shown && !minimized { mac_above(number) } else { None }, Some(on_space))
     }
 }
 
@@ -113,7 +120,7 @@ unsafe extern "C" {
 #[cfg(target_os = "macos")]
 #[link(name = "CoreFoundation", kind = "framework")]
 unsafe extern "C" {
-    fn CFRelease(cf: *const std::ffi::c_void);
+    fn CFRelease(cf: *mut std::ffi::c_void);
 }
 
 /// The nearest on-screen window of another app above window `number` in the normal layer.
