@@ -718,6 +718,8 @@ export class AppSourceService {
   private linkedCheck: Promise<void> | null = null;
   private checkoutWired = false;
   private checkoutReadying: Promise<boolean> | null = null;
+  /** Bumped when the checkout is unwired (its .git about to be rebuilt): wiring begun before that doesn't land. */
+  private checkoutEpoch = 0;
   private gitDirs: { gitDir: string; commonDir: string } | null = null;
   private stopGitWatch: (() => void) | null = null;
   private stopAccountWatch: (() => void) | null = null;
@@ -838,6 +840,8 @@ export class AppSourceService {
             relaunch: () => options.relaunch(),
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
+            // The syncer is about to set the checkout's .git aside and build a new one: the watch on it lets go first.
+            beforeRebuildGit: () => this.unwireCheckout(),
             // Right after the syncer made or moved the checkout: the launcher signs its HEAD, and a checkout that
             // didn't exist at start (a fresh install's) gets the git watch, the checkout guard and the merge settings.
             afterSourceSync: async (dir) => {
@@ -982,10 +986,12 @@ export class AppSourceService {
    */
   private ensureCheckoutReady(): Promise<boolean> {
     if (this.checkoutWired) return Promise.resolve(true);
-    this.checkoutReadying ??= (async () => {
+    if (this.checkoutReadying) return this.checkoutReadying;
+    const epoch = this.checkoutEpoch;
+    this.checkoutReadying = (async () => {
       try {
         await this.checkLinkedCheckout();
-        if (!this.gitDirs || this.disposed) return false;
+        if (!this.gitDirs || this.disposed || epoch !== this.checkoutEpoch) return false;
         this.watchGit();
         if (this.checkoutWired) return true;
         this.checkoutWired = true;
@@ -1007,13 +1013,30 @@ export class AppSourceService {
         }
         return true;
       } finally {
-        this.checkoutReadying = null;
+        // Unwired meanwhile: checkoutReadying is already the next wiring's (or none).
+        if (epoch === this.checkoutEpoch) this.checkoutReadying = null;
       }
     })();
     return this.checkoutReadying;
   }
 
+  /**
+   * Lets go of the checkout before the source syncer rebuilds its .git: the git watch's directory handles closed (on
+   * Windows a folder with one open inside can't be renamed, and elsewhere the watch would stay on the old folder), and
+   * the checkout set up again from scratch by ensureCheckoutReady once the new .git is there (afterSourceSync).
+   */
+  private unwireCheckout() {
+    this.checkoutEpoch += 1;
+    this.stopGitWatch?.();
+    this.stopGitWatch = null;
+    this.gitDirs = null;
+    this.linkedCheck = null;
+    this.checkoutReadying = null;
+    this.checkoutWired = false;
+  }
+
   private async readLinkedCheckout() {
+    const epoch = this.checkoutEpoch;
     const dirs = await gitRaw(this.options.stellaAppDir, [
       "rev-parse",
       "--path-format=absolute",
@@ -1021,8 +1044,15 @@ export class AppSourceService {
       "--git-common-dir",
     ]).catch(() => null);
     const [gitDir = "", commonDir = ""] = dirs?.code === 0 ? dirs.stdout.trim().split("\n") : [];
+    // From a release slot, a .git with no commit on HEAD (an empty one a failed first sync left, or one git can't read)
+    // is the source syncer's to rebuild: it isn't watched until then (a watch's open folders would keep it in place).
+    const usable =
+      Boolean(gitDir && commonDir) &&
+      (!this.plainUpdater?.runsFromSlot ||
+        (await gitRaw(this.options.stellaAppDir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).catch(() => null))?.code === 0);
+    if (epoch !== this.checkoutEpoch) return;
     this.linkedCheckout = Boolean(gitDir && commonDir && path.resolve(gitDir) !== path.resolve(commonDir));
-    if (gitDir && commonDir) this.gitDirs = { gitDir, commonDir };
+    if (usable) this.gitDirs = { gitDir, commonDir };
     if (this.linkedCheckout) this.options.log("app-source.linked-worktree", { commonDir });
   }
 

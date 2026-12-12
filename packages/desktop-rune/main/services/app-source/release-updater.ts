@@ -111,6 +111,8 @@ export type ReleaseUpdaterOptions = {
   onChange: () => void;
   /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
   afterSourceSync?: (sourceAppDir: string) => Promise<void> | void;
+  /** Before the source syncer sets an unreadable checkout .git aside to build a new one: whatever holds it open lets go. */
+  beforeRebuildGit?: () => Promise<void> | void;
   /** Before the checkout moves to a commit: the launcher signs it (launcher IPC sign-commit; nothing without one). */
   signCommit?: (sourceAppDir: string, commit: string) => Promise<void> | void;
   /** After the checkout moved: the launcher signs its HEAD (launcher IPC sign; nothing without one). */
@@ -507,6 +509,7 @@ export class ReleaseUpdater {
         upstreamBranch: this.options.branch(),
         installDepsInBackground: true,
         allowLocalBaseUrl: this.options.allowLocal,
+        ...(this.options.beforeRebuildGit ? { beforeRebuildGit: this.options.beforeRebuildGit } : {}),
         signal: this.life.signal,
         log: (event, data) => this.options.log(event, data ?? {}),
       });

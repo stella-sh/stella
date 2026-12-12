@@ -76,6 +76,8 @@ export type SourceSyncOptions = {
   /** The Bun that installs node_modules (default: the one Stella's tools use). */
   bunPath?: string;
   allowLocalBaseUrl?: boolean;
+  /** Called before an unreadable .git is set aside to be rebuilt: whatever holds it open (a git watch) lets go of it. */
+  beforeRebuildGit?: () => Promise<void> | void;
   signal?: AbortSignal;
   log?: SyncLog;
 };
@@ -253,6 +255,45 @@ export const ensureCommitPresent = async (options: SourceSyncOptions): Promise<"
   throw new SyncStop("failed", `${targetCommit.slice(0, 12)} isn't here and couldn't be fetched (${problems.join("; ") || "no history source"})`, "later");
 };
 
+/** What Windows answers for a folder something still has open (a watch, Defender, a shell's working directory). */
+const isLocked = (error: unknown) => ["EPERM", "EBUSY", "EACCES"].includes((error as NodeJS.ErrnoException | null)?.code ?? "");
+const RENAME_RETRY_MS = [50, 150, 300, 600];
+
+/** fs.rename, tried again while Windows is still letting go of the folder (handles closing, a scan finishing). */
+const renameRetrying = async (from: string, to: string) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await fs.rename(from, to);
+      return;
+    } catch (error) {
+      const wait = RENAME_RETRY_MS[attempt];
+      if (wait === undefined || !isLocked(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+};
+
+/** Removes everything inside dir; a folder something still has open is emptied and stays (git init takes it as it is). */
+const emptyFolder = async (dir: string): Promise<void> => {
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    const at = path.join(dir, entry.name);
+    try {
+      await fs.rm(at, { recursive: true, force: true });
+    } catch (error) {
+      if (!isLocked(error) || !entry.isDirectory()) throw error;
+      await emptyFolder(at);
+    }
+  }
+};
+
+/** Puts the set-aside copy back into a .git folder that can't be moved: emptied, then filled from the copy. */
+const restoreInPlace = async (dotGit: string, copy: string) => {
+  await fs.mkdir(dotGit, { recursive: true });
+  await emptyFolder(dotGit);
+  for (const name of await fs.readdir(copy)) await fs.cp(path.join(copy, name), path.join(dotGit, name), { recursive: true });
+  await fs.rm(copy, { recursive: true, force: true });
+};
+
 /**
  * Replaces a .git nothing can read with a clean one holding the release's history: Stella's records in it
  * (stella-*, app-release-*) and every readable draft, change tag, fork and Stella ref move over, and the old
@@ -266,12 +307,34 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
   if (dirs && dirs.gitDir !== oldDotGit) throw new SyncStop("skipped", "the checkout is a worktree of another repository");
   const saved = isFolder ? await readRefsFromFiles(oldDotGit) : new Map<string, string>();
   const broken = path.join(sourceAppDir, `.git-broken-${Date.now()}-${process.pid}`);
-  if (await fs.stat(oldDotGit).then(() => true, () => false)) await fs.rename(oldDotGit, broken);
+  // A .git that can't be moved (Windows: something outside Stella has a folder in it open) is copied aside instead,
+  // then emptied and initialized where it is.
+  let evacuatedInPlace = false;
+  if (await fs.stat(oldDotGit).then(() => true, () => false)) {
+    await Promise.resolve(options.beforeRebuildGit?.()).catch((error: unknown) =>
+      log?.("app-source.sync-before-rebuild-failed", { message: errorMessage(error) }),
+    );
+    try {
+      await renameRetrying(oldDotGit, broken);
+    } catch (error) {
+      if (!isFolder || !isLocked(error)) throw error;
+      try {
+        await fs.cp(oldDotGit, broken, { recursive: true });
+      } catch (copyError) {
+        await fs.rm(broken, { recursive: true, force: true }).catch(() => undefined);
+        throw copyError;
+      }
+      evacuatedInPlace = true;
+      log?.("app-source.sync-git-evacuated-in-place", { why: (error as NodeJS.ErrnoException).code ?? errorMessage(error) });
+    }
+  }
   try {
+    if (evacuatedInPlace) await emptyFolder(oldDotGit);
     await gitOk(sourceAppDir, ["init", "-q", `--initial-branch=${upstreamBranch}`]);
     const records = isFolder ? await fs.readdir(broken).catch(() => [] as string[]) : [];
     for (const name of records) {
-      if (STELLA_GIT_RECORDS.test(name)) await fs.rename(path.join(broken, name), path.join(oldDotGit, name)).catch(() => undefined);
+      // Copied, not moved: the old folder stays whole for going back to when the rebuild doesn't finish.
+      if (STELLA_GIT_RECORDS.test(name)) await fs.cp(path.join(broken, name), path.join(oldDotGit, name), { recursive: true }).catch(() => undefined);
     }
     const oldConfig = path.join(broken, "config");
     const configReadable = isFolder && (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--list"], { timeoutMs: 10_000 })).code === 0;
@@ -314,8 +377,18 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
     // Nothing usable came of it: the old folder goes back as it was, and with none before, the new empty one goes (a
     // repository with no commits would otherwise stay behind as the checkout).
     if (await fs.stat(broken).then(() => true, () => false)) {
-      await fs.rm(oldDotGit, { recursive: true, force: true }).catch(() => undefined);
-      await fs.rename(broken, oldDotGit).catch(() => undefined);
+      let swappedBack = false;
+      if (!evacuatedInPlace) {
+        try {
+          await fs.rm(oldDotGit, { recursive: true, force: true });
+          await fs.rename(broken, oldDotGit);
+          swappedBack = true;
+        } catch (putBackError) {
+          if (!isLocked(putBackError)) throw error;
+        }
+      }
+      // The folder can't be swapped back (or never moved): the copy goes back into it.
+      if (!swappedBack) await restoreInPlace(oldDotGit, broken).catch(() => undefined);
     } else if (!isFolder) {
       await fs.rm(oldDotGit, { recursive: true, force: true }).catch(() => undefined);
     }

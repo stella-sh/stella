@@ -15,7 +15,8 @@
 //      environment): ReleaseUpdater finds its channel from app-release-state (or the upstream), makes <root>/app from
 //      the history pack without downloading the archive again, and a failed or half-made first checkout heals; with
 //      no state, remote or upstream (offline), the only pinned key's namespace names the channel and the floor settles
-//      once it answers, while two pinned key namespaces wait for the upstream;
+//      once it answers, while two pinned key namespaces wait for the upstream; an empty .git the git watch holds open
+//      is let go (beforeRebuildGit) and rebuilt, one that can never be renamed (Windows) is evacuated in place;
 //   7. Stella's git runtime (<root>/bin/git built without RUNTIME_PREFIX, as on macOS) getting its own
 //      LOCAL_GIT_DIRECTORY, GIT_EXEC_PATH and GIT_TEMPLATE_DIR from git-env.ts, through gitRaw, with system gits untouched.
 //
@@ -683,6 +684,104 @@ try {
     const after = await slots.readReleaseSlots(four.installRoot);
     check("6.12 a draft going in on the healed checkout moves slots.json to custom mode on app", moved.mode === "custom" && moved.restart && after.kind === "ok" && after.state.mode === "custom" && after.state.activePath === "app" && after.state.baseRelease === v2, JSON.stringify(after.kind === "ok" ? { mode: after.state.mode, activePath: after.state.activePath } : after));
     mover.dispose();
+
+    // The f9818 empty checkout as Windows meets it: the app-source git watch already has folders inside <root>/app/.git
+    // open (rev-parse passes on a 0-commit repository), and NTFS refuses to rename a folder with a directory handle open
+    // inside it. fs.promises.rename here refuses the same way while a watch is open on, or a lock held in, that folder.
+    const { watchGitState } = await import("../packages/desktop-rune/main/services/app-source/git-watch.ts");
+    const realRename = fs.promises.rename;
+    const lockedDirs = new Set();
+    const renameTries = new Map();
+    fs.promises.rename = async (from, to) => {
+      const at = path.resolve(String(from));
+      renameTries.set(at, (renameTries.get(at) ?? 0) + 1);
+      if (lockedDirs.has(at)) throw Object.assign(new Error(`EPERM: operation not permitted, rename '${from}' -> '${to}'`), { code: "EPERM" });
+      return realRename(from, to);
+    };
+    const waitFor = async (test, ms = 4000) => {
+      for (const until = Date.now() + ms; Date.now() < until && !test(); ) await new Promise((resolve) => setTimeout(resolve, 50));
+      return test();
+    };
+    try {
+      const five = await freshInstall("f-f9818-watched");
+      fs.mkdirSync(five.app, { recursive: true });
+      git(five.app, "init", "-q", `--initial-branch=${BRANCH}`);
+      const fiveGit = path.join(five.app, ".git");
+      let oldEvents = 0;
+      const stopOld = watchGitState(fiveGit, fiveGit, () => (oldEvents += 1), { settleMs: 50 });
+      lockedDirs.add(fiveGit);
+      const before = [];
+      const fiveLog = [];
+      const rebuilt = await syncLocalSourceToRelease({
+        installRoot: five.installRoot, sourceAppDir: five.app, targetCommit: v2, releaseSlotDir: five.slotDir,
+        historyJsonUrl: `${base()}/${NS}/${v2}/history.json`, historySha256: published[v2].manifest.history.sha256,
+        upstreamUrl, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: (event) => fiveLog.push(event),
+        beforeRebuildGit: () => {
+          before.push(Date.now());
+          stopOld();
+          lockedDirs.delete(fiveGit);
+        },
+      });
+      check(
+        "6.16 an empty .git with the git watch open: beforeRebuildGit closes it, .git moves aside and is rebuilt at the release",
+        before.length === 1 && rebuilt.status === "synced" && rebuilt.rebuiltGit && !fiveLog.includes("app-source.sync-git-evacuated-in-place") &&
+          git(five.app, "rev-parse", "HEAD") === v2 && gitTry(five.app, "status", "--porcelain").stdout.trim() === "" &&
+          !fs.readdirSync(five.app).some((name) => name.startsWith(".git-broken-")),
+        `${rebuilt.status} ${rebuilt.reason ?? ""} hook=${before.length}`,
+      );
+      let newEvents = 0;
+      const stopNew = watchGitState(fiveGit, fiveGit, () => (newEvents += 1), { settleMs: 50 });
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      oldEvents = 0;
+      git(five.app, "update-ref", "refs/heads/draft/test", v2);
+      const seen = await waitFor(() => newEvents > 0);
+      stopNew();
+      check("6.17 a git watch wired on the rebuilt .git sees refs/heads/draft/test being written (the closed one sees nothing)", seen && oldEvents === 0, `new=${newEvents} old=${oldEvents}`);
+
+      // A .git something outside Stella holds (a shell's working directory, a scanner): no rename ever goes through, so
+      // it is copied aside, emptied and initialized in place; Stella's records in it stay.
+      const six = await freshInstall("f-f9818-held");
+      fs.mkdirSync(six.app, { recursive: true });
+      git(six.app, "init", "-q", `--initial-branch=${BRANCH}`);
+      const sixGit = path.join(six.app, ".git");
+      write(path.join(sixGit, "stella-verify-record"), "kept\n");
+      lockedDirs.add(sixGit);
+      const sixLog = [];
+      const held = await syncLocalSourceToRelease({
+        installRoot: six.installRoot, sourceAppDir: six.app, targetCommit: v2, releaseSlotDir: six.slotDir,
+        historyJsonUrl: `${base()}/${NS}/${v2}/history.json`, historySha256: published[v2].manifest.history.sha256,
+        upstreamUrl, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: (event) => sixLog.push(event),
+      });
+      const asideRoot = path.join(sixGit, "stella-set-aside");
+      const keptBroken = exists(asideRoot) && fs.readdirSync(asideRoot).some((dir) => exists(path.join(asideRoot, dir, "broken-git", "HEAD")));
+      check(
+        "6.18 a .git that can never be renamed (5 tries) is evacuated in place and rebuilt at the release, the old one kept aside",
+        held.status === "synced" && held.rebuiltGit && sixLog.includes("app-source.sync-git-evacuated-in-place") && renameTries.get(sixGit) === 5 &&
+          git(six.app, "rev-parse", "HEAD") === v2 && gitTry(six.app, "status", "--porcelain").stdout.trim() === "" &&
+          git(six.app, "config", "--get", "remote.stella-upstream.url") === upstreamUrl && keptBroken &&
+          fs.readFileSync(path.join(sixGit, "stella-verify-record"), "utf8") === "kept\n" &&
+          !fs.readdirSync(six.app).some((name) => name.startsWith(".git-broken-")),
+        `${held.status} ${held.reason ?? ""} tries=${renameTries.get(sixGit)} aside=${keptBroken}`,
+      );
+
+      // The same held .git with no history source: the rebuild can't finish and the old folder's contents go back in place.
+      const seven = await freshInstall("f-f9818-held-offline");
+      fs.mkdirSync(seven.app, { recursive: true });
+      git(seven.app, "init", "-q", `--initial-branch=${BRANCH}`);
+      const sevenGit = path.join(seven.app, ".git");
+      write(path.join(sevenGit, "stella-verify-record"), "kept\n");
+      lockedDirs.add(sevenGit);
+      const stuck = await syncLocalSourceToRelease({ installRoot: seven.installRoot, sourceAppDir: seven.app, targetCommit: v2, releaseSlotDir: seven.slotDir, historyJsonUrl: null, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: quiet });
+      check(
+        "6.19 a held .git whose rebuild can't finish gets its old contents back in place (records too), nothing left beside it",
+        stuck.status === "failed" && exists(path.join(sevenGit, "HEAD")) && gitTry(seven.app, "rev-parse", "--git-dir").status === 0 &&
+          fs.readFileSync(path.join(sevenGit, "stella-verify-record"), "utf8") === "kept\n" && !exists(path.join(sevenGit, "stella-set-aside")) &&
+          !fs.readdirSync(seven.app).some((name) => name.startsWith(".git-broken-")),
+        `${stuck.status} ${stuck.reason ?? ""}`,
+      );
+    } finally {
+      fs.promises.rename = realRename;
+    }
   }
   // 7. Stella's git runtime finds its own helpers (git-env.ts): a git at <root>/bin/git built without RUNTIME_PREFIX
   //    (the macOS runtime) runs git-remote-https from the CI runner's path unless GIT_EXEC_PATH names its own
