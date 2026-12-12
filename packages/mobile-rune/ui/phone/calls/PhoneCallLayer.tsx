@@ -136,11 +136,13 @@ function arrange(a: Active, area: Area) {
       else put(tile, x + i * slot, y + h - strip + gap, slot - gap, strip - gap);
     });
   } else {
-    const cols = visible.length > 2 || (visible.length === 2 && wide) ? 2 : 1;
+    // On a landscape phone a second row reduces each face to a thin strip. Use the
+    // whole height for faces there; keep two rows for taller tablets and portrait.
+    const cols = w > h * 2 && visible.length > 2 ? visible.length : visible.length > 2 || (visible.length === 2 && wide) ? 2 : 1;
     const rows = Math.max(1, Math.ceil(visible.length / cols));
     const cellW = (w + gap) / cols;
     const cellH = (h + gap) / rows;
-    visible.forEach((item, i) => put(item, x + (i % cols) * cellW, y + Math.floor(i / cols) * cellH, visible.length === 3 && i === 2 ? w : cellW - gap, cellH - gap));
+    visible.forEach((item, i) => put(item, x + (i % cols) * cellW, y + Math.floor(i / cols) * cellH, cols === 2 && visible.length === 3 && i === 2 ? w : cellW - gap, cellH - gap));
   }
   return { tiles, pages, page };
 }
