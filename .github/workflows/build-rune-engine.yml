@@ -912,6 +912,22 @@ jobs:
           JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
         run: |
           set -euo pipefail
+          # Maven Central rate-limits hosted runners (429 on the Gradle classpath), and the Gradle cache above is often
+          # evicted by the engine caches, so most runs fetch everything cold. Google's mirror of Central is asked first;
+          # Central itself stays as the fallback for anything the mirror lacks.
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/central-mirror.gradle <<'GRADLE'
+          settingsEvaluated { settings ->
+            [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repos ->
+              def mirror = repos.maven {
+                name = 'CentralMirror'
+                url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+              }
+              repos.remove(mirror)
+              repos.addFirst(mirror)
+            }
+          }
+          GRADLE
           # Maven Central rate-limits hosted runners now and then (429 on the Gradle classpath). The engine library is
           # already built by then, so another try only repeats Gradle.
           for attempt in 1 2 3; do
