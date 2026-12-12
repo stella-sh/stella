@@ -1,5 +1,5 @@
 // wasm-bindgen 0.2.130 glue for psychoscript_web_bg.wasm, unchanged: built by PsychoScript's web/scripts/build-wasm.sh
-// at 1missthesun/psychoscript 78263158c5a83e6fab84109246611f72a4cea4eb (branch stella-views-upstream-ec9ee59-web). See README.md.
+// at 1missthesun/psychoscript 191f24b8181c7b2118b04b42d962de7e8c5d2627 (branch stella-views-upstream-bf593eb-web). See README.md.
 /* eslint-disable */
 
 /**
@@ -400,6 +400,10 @@ function __wbg_get_imports() {
         },
         __wbg_new_8a1847cd91d0d7fb: function(arg0, arg1) {
             const ret = new RangeError(getStringFromWasm0(arg0, arg1));
+            return ret;
+        },
+        __wbg_normalize_2d352f86793b4b5f: function(arg0, arg1, arg2) {
+            const ret = arg0.normalize(getStringFromWasm0(arg1, arg2));
             return ret;
         },
         __wbg_now_463ac581d2fc7ea3: function() {

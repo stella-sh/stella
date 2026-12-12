@@ -7091,8 +7091,8 @@ dependencies = [
 
 [[package]]
 name = "psychoscript"
-version = "0.7.0"
-source = "git+https://github.com/1missthesun/psychoscript?rev=4b7acbdb0a310c43a4131129926d6a3d367a9e8e#4b7acbdb0a310c43a4131129926d6a3d367a9e8e"
+version = "0.8.1"
+source = "git+https://github.com/1missthesun/psychoscript?rev=ea46fb4de15547aa51dcc94b71e054713c2e199f#ea46fb4de15547aa51dcc94b71e054713c2e199f"
 dependencies = [
  "fixed_decimal",
  "hashbrown 0.17.1",
@@ -7103,6 +7103,7 @@ dependencies = [
  "icu_locale_core",
  "icu_time",
  "idna_adapter",
+ "js-sys",
  "libc",
  "memchr",
  "num-bigint 0.5.1",
@@ -7128,8 +7129,8 @@ dependencies = [
 
 [[package]]
 name = "psychoscript-mobile"
-version = "0.4.4"
-source = "git+https://github.com/1missthesun/psychoscript?rev=4b7acbdb0a310c43a4131129926d6a3d367a9e8e#4b7acbdb0a310c43a4131129926d6a3d367a9e8e"
+version = "0.4.6"
+source = "git+https://github.com/1missthesun/psychoscript?rev=ea46fb4de15547aa51dcc94b71e054713c2e199f#ea46fb4de15547aa51dcc94b71e054713c2e199f"
 dependencies = [
  "libc",
  "psychoscript",
