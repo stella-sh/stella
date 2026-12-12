@@ -117,7 +117,16 @@ function arrange(a: Active, area: Area) {
     const labelH = height < 80 ? 0 : 24;
     tiles.push({ ...item, x: Math.round(left), y: Math.round(top), width: Math.floor(width), height: Math.floor(height - labelH), labelH });
   };
-  if (focus) {
+  if (focus?.share && !wide && a.focus !== focus.id && visible.length > 1 && h > w * 1.15) {
+    // A desktop is usually 16:9. Use the space below it for faces instead of letterboxing
+    // most of the screen. Tapping the share still opens the tall, zoomable spotlight.
+    const rows = Math.ceil(visible.length / 2);
+    const mediaH = Math.max(104, Math.min(h * 0.6, Math.max(w * 9 / 16 + 24, h - rows * (w * 0.5 + 24))));
+    const slotH = (h - mediaH) / rows;
+    const slotW = (w + gap) / 2;
+    put(focus, x, y, w, mediaH);
+    visible.forEach((item, index) => put(item, x + (index % 2) * slotW, y + mediaH + gap + Math.floor(index / 2) * slotH, index === 2 && visible.length === 3 ? w : slotW - gap, slotH - gap));
+  } else if (focus) {
     const strip = visible.length ? Math.min(135, (wide ? w : h) * 0.26) + gap : 0;
     put(focus, x, y, w - (wide ? strip : 0), h - (wide ? 0 : strip));
     const slot = ((wide ? h : w) + gap) / visible.length;
@@ -199,7 +208,7 @@ function CallBar({ a, i }: { a: Active; i: PhoneInsets }) {
 function Incoming({ ring, i }: { ring: SocialIncomingCall; i: PhoneInsets }) {
   const t = useT();
   const c = useRn();
-  return <row id="phone-incoming" fixed absolute={{ top: i.top + 8, left: i.left + 10, right: i.right + 10 }} raise={RAISE + 1} py={16} px={12} gap={10} fill={c.background} border={c.border} radius={24} align="center" enter={{ opacity: 0, y: -14, dur: 0.22 }}>
+  return <row id="phone-incoming" fixed absolute={{ top: i.top + 1, left: i.left + 6, right: i.right + 6 }} raise={RAISE + 1} py={16} px={12} gap={10} fill={c.background} border={c.border} radius={24} align="center" enter={{ opacity: 0, y: -14, dur: 0.22 }}>
     <PersonAvatar id={ring.from.id} name={ring.from.name} src={ring.from.avatarUrl} size={44} />
     <col minW={0} grow={1} gap={2}>
       <text {...rt(16, 650, -0.2, 20)} maxLines={1} color={c.text}>{caller(ring)}</text>

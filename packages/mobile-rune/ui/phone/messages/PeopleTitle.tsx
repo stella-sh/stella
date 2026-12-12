@@ -15,7 +15,7 @@ import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, Secti
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
 import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite, tellNotAdded } from "./ConversationsPanel";
-import { phoneCalls } from "../calls/controller";
+import { phoneCalls, useActiveConversation } from "../calls/controller";
 import { useCallsAvailable } from "./calls-available";
 import { blockPerson, report } from "./safety";
 
@@ -70,7 +70,8 @@ export function useSubtitle(conversation: SocialConversation | null | undefined)
 }
 
 export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth }: { conversationId: string; maxWidth: number }) {
-  const callsOn = useCallsAvailable();
+  const active = useActiveConversation();
+  const callsOn = useCallsAvailable() && active !== conversationId;
   const t = useT();
   const tk = useTokens();
   const c = useRn();

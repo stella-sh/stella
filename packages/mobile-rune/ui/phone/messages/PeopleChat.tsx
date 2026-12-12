@@ -42,7 +42,7 @@ import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
-import { phoneCalls, useCalls } from "../calls/controller";
+import { phoneCalls, useActiveConversation } from "../calls/controller";
 import { useCallsAvailable } from "./calls-available";
 import { report, reportMessage, blockPerson } from "./safety";
 
@@ -594,9 +594,7 @@ const CALL_LINE_SPACE = 52;
 function CallLine({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const c = useRn();
-  const { active } = useCalls();
-  const here = active?.conversationId === conversation.id;
-  const label = t(here ? "messages.phone.audioCall.back" : conversation.kind === "channel" ? "calls.joinVoice" : "calls.join");
+  const label = t(conversation.kind === "channel" ? "calls.joinVoice" : "calls.join");
   return (
     <row id="people-call-line" role="button" focusable label={label} w="full" h={44} px={14} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)} onPress={() => phoneCalls.start(conversation)}>
       <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
@@ -608,6 +606,7 @@ function CallLine({ conversation }: { conversation: SocialConversation }) {
 /** The conversation's messages: what is live (`social.thread`), what was read back before it (`social.history`), or the stretch around a message jumped to. */
 export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, topPad, bottomInset }: { conversationId: string; topPad: number; bottomInset: number }) {
   const callsOn = useCallsAvailable();
+  const inCallHere = useActiveConversation() === conversationId;
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -821,7 +820,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     return <col w="full" h="full" />;
   }
   const showNames = conversation.kind !== "dm";
-  const call = callsOn ? conversation.call : null;
+  const call = callsOn && !inCallHere ? conversation.call : null;
   return (
     <box w="full" h="full">
     <col

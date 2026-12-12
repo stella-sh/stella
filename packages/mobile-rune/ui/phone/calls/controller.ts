@@ -51,6 +51,7 @@ const subscribe = (listener: () => void) => {
 };
 export const useCalls = () => useSyncExternalStore(subscribe, () => snapshot);
 export const useCanCall = () => useSyncExternalStore(subscribe, () => snapshot.available);
+export const useActiveConversation = () => useSyncExternalStore(subscribe, () => snapshot.active?.conversationId);
 export const inPhoneCall = () => !!snapshot.active;
 export const callTitle = (c: SocialConversation) => c.kind === "channel" ? `#${c.title}` : c.kind === "dm" ? shownName(c.peer, c.title) : c.title;
 export const caller = (r: SocialIncomingCall) => r.kind === "dm" ? shownName(r.from, r.title) : r.title;
