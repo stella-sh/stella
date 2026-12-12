@@ -403,8 +403,17 @@ try {
   }
   git(["add", "-f", "AGENTS.md"]);
   const sourceTrees = ENGINE_SOURCE_DIRS.map((dir) => [dir, treeAt(repoRoot, sourceSha, dir)]).filter(([, tree]) => tree);
+  if (sourceTrees.length) git(["add", "-f", "--", ...sourceTrees.map(([dir]) => dir)]);
+  // Unpacked where files carry no executable bit (Windows: NTFS has none and git init sets core.filemode=false), every
+  // file is staged 100644: the source's executable files keep their mode, so the published tree is the source's.
+  {
+    const modes = (text) => new Map(text.split("\0").filter(Boolean).map((entry) => [entry.slice(entry.indexOf("\t") + 1), entry.split(" ")[0]]));
+    const source = modes(run("git", ["ls-tree", "-r", "-z", sourceSha], { cwd: repoRoot, maxBuffer: 1 << 28 }));
+    const staged = modes(run("git", ["ls-files", "-s", "-z"], { cwd: workDir, maxBuffer: 1 << 28 }));
+    const lost = [...source].filter(([file, mode]) => mode === "100755" && staged.get(file) === "100644").map(([file]) => file);
+    for (let i = 0; i < lost.length; i += 200) git(["update-index", "--chmod=+x", "--", ...lost.slice(i, i + 200)]);
+  }
   if (sourceTrees.length) {
-    git(["add", "-f", "--", ...sourceTrees.map(([dir]) => dir)]);
     const staged = git(["write-tree"]);
     for (const [dir, tree] of sourceTrees) {
       const stagedTree = spawnSync("git", ["rev-parse", "--verify", "--quiet", `${staged}:${dir}`], { cwd: workDir, encoding: "utf8" }).stdout.trim();

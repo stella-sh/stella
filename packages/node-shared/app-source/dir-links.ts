@@ -1,5 +1,6 @@
 import fs, { promises as fsp } from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { git, gitRaw } from "./git.js";
 
 /**
@@ -103,6 +104,20 @@ const removeFile = async (file: string) => {
   }
 };
 
+/** Windows: a folder or file something has open for a moment (an indexer, antivirus, a watcher reading a draft just
+ *  made) refuses removal with EBUSY/EPERM/ENOTEMPTY; tried again for a few seconds, as fs.rm's maxRetries does. */
+const retryLocked = async (work: () => Promise<void>) => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 10 || !["EBUSY", "EPERM", "ENOTEMPTY"].includes(code ?? "")) throw error;
+      await sleep(100 * (attempt + 1));
+    }
+  }
+};
+
 const removeWalk = async (entry: string): Promise<void> => {
   const stat = await fsp.lstat(entry).catch(() => null);
   if (!stat) return;
@@ -111,11 +126,11 @@ const removeWalk = async (entry: string): Promise<void> => {
     return;
   }
   if (!stat.isDirectory()) {
-    await removeFile(entry);
+    await retryLocked(() => removeFile(entry));
     return;
   }
   for (const name of await fsp.readdir(entry)) await removeWalk(path.join(entry, name));
-  await fsp.rmdir(entry);
+  await retryLocked(() => fsp.rmdir(entry));
 };
 
 /**

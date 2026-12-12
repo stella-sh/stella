@@ -197,6 +197,19 @@ export function localReleaseLine(opts: {
   return { git, releases: out };
 }
 
+/** The issuedAt of `commit`'s release note in `git` (refs/notes/stella-release), or null. */
+function noteIssuedAt(git: string, commit: string): number | null {
+  const note = sh("git", ["--git-dir", git, "notes", "--ref=stella-release", "show", commit]);
+  if (note.code !== 0) return null;
+  try {
+    const envelope = JSON.parse(note.stdout.trim()) as { statement?: string };
+    const issuedAt = (JSON.parse(Buffer.from(envelope.statement ?? "", "base64url").toString("utf8")) as { issuedAt?: unknown }).issuedAt;
+    return typeof issuedAt === "number" && Number.isSafeInteger(issuedAt) && issuedAt > 0 ? issuedAt : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The finished bundle of `commit` (publish-app-bundle.mjs build from the local line; --unpinned when the tree's
  * launcher.json engine pin isn't built for its engine source yet), its manifest signed with the rehearsal key at
@@ -220,17 +233,21 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   const archive = path.join(dir, entry.file);
   if (!existsSync(archive)) copyFileSync(path.join(out, opts.commit, entry.file), archive);
   const tree = must("git", ["--git-dir", opts.git, "rev-parse", `${opts.commit}^{tree}`]).trim();
+  // As publish-app-bundle.mjs signs a published bundle: its generation is the commit's release note issuedAt (the one
+  // generation of that commit on the branch), so the git path and the bundle path ratchet on the same numbers. A commit
+  // with no note (none published here) takes `generation`.
+  const generation = noteIssuedAt(opts.git, opts.commit) ?? opts.generation;
   const history = historyPack(opts.git, opts.commit, dir, `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}`);
   // Absolute, as published manifests carry it: the channel's copy (app-bundle-rune.json) sits one folder up.
   const platform = { file: entry.file, url: `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}/${entry.file}`, sha256: sha256(archive), bytes: statSync(archive).size, complete: true, ...(entry.engine ? { engine: entry.engine } : {}), ...(entry.files ? { files: entry.files } : {}) };
   const signed = sh("bun", [path.join(REPO, "scripts/app-release.ts"), "sign", "stella-app-bundle", "--key-file", opts.keys.appKeyFile, "--namespace", RV_NAMESPACE], {
     cwd: REPO,
-    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { [PLATFORM]: { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: { sha256: history.sha256 } }),
+    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: generation }, platforms: { [PLATFORM]: { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: { sha256: history.sha256 } }),
   });
   if (signed.code !== 0) throw new Error(`signing the bundle manifest of ${opts.commit.slice(0, 12)} failed: ${signed.stderr || signed.stdout}`);
   const manifest = { format: 1, complete: true, commit: opts.commit, history, platforms: { [PLATFORM]: platform }, release: JSON.parse(signed.stdout) };
   writeFileSync(path.join(dir, "app-bundle.json"), JSON.stringify(manifest, null, 2));
-  opts.log(`bundle ${opts.commit.slice(0, 12)}: ${(platform.bytes / 1e6).toFixed(1)} MB complete, signed (generation ${opts.generation})${Date.now() - t0 > 2000 ? `, built in ${((Date.now() - t0) / 1000).toFixed(0)}s` : ""}`);
+  opts.log(`bundle ${opts.commit.slice(0, 12)}: ${(platform.bytes / 1e6).toFixed(1)} MB complete, signed (generation ${generation}${generation === opts.generation ? "" : ", its release note's"})${Date.now() - t0 > 2000 ? `, built in ${((Date.now() - t0) / 1000).toFixed(0)}s` : ""}`);
   return { manifestRel: `app-bundles/${RV_NAMESPACE}/${opts.commit}/app-bundle.json`, manifest };
 }
 

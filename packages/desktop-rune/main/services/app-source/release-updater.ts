@@ -319,25 +319,25 @@ export class ReleaseUpdater {
   }
 
   /**
-   * The release channel's namespace: the launcher's environment, else the checkout's stella-upstream remote, else the
-   * install's app-release-state (the launcher writes it before Stella's first start, so a fresh install that has no
-   * checkout yet knows it), else the upstream Stella's account service names, else the namespace of the only pinned
-   * key. Only a namespace found is kept: one not
+   * The release channel's namespace, in the supervisor's order (launcher/supervisor/src/supervise.rs): the launcher's
+   * environment, else the install's app-release-state (the launcher writes it before Stella's first start, so a fresh
+   * install that has no checkout yet knows it), else the checkout's stella-upstream remote, else the upstream Stella's
+   * account service names, else the namespace of the only pinned key. Only a namespace found is kept: one not
    * found yet is looked for again next time (the checkout or the sign-in may be there by then).
    */
   private async namespace(): Promise<string | null> {
     if (this.namespaceFound) return this.namespaceFound;
     let found = process.env.STELLA_APP_RELEASE_NAMESPACE?.trim() || process.env.STELLA_LAUNCHER_APP_NAMESPACE?.trim() || null;
     if (!found) {
-      const url = await this.upstreamUrlInConfig();
-      found = url ? appSourceNamespaceOf(url) : null;
-    }
-    if (!found) {
       const state = await readReleaseState(this.stateFile()).catch(() => null);
       if (state?.kind === "ok") {
         const named = [...new Set(state.lines.map((line) => line.namespace))];
         found = state.lines.find((line) => line.branch === this.options.branch())?.namespace ?? (named.length === 1 ? named[0]! : null);
       }
+    }
+    if (!found) {
+      const url = await this.upstreamUrlInConfig();
+      found = url ? appSourceNamespaceOf(url) : null;
     }
     if (!found) {
       const upstream = await this.options.resolveUpstream?.().catch(() => null);
@@ -586,6 +586,15 @@ export class ReleaseUpdater {
   /** Waits for the background sync (a draft about to be applied needs the checkout on the running release). */
   async syncedSource(): Promise<SourceSyncResult | null> {
     return this.syncing.catch(() => null);
+  }
+
+  /** Runs `work` with no source sync going on (its bun install in the checkout included): after the one in flight,
+   *  and before any started meanwhile. */
+  async withSourceIdle<T>(work: () => Promise<T>): Promise<T> {
+    const previous = this.syncing;
+    const run = previous.catch(() => null).then(() => work());
+    this.syncing = run.then(() => previous, () => previous);
+    return run;
   }
 
   async prune() {
