@@ -2,10 +2,13 @@ import { backendClient, readBackendAccountSubject, subscribeBackendAccount } fro
 import { translateNow as t } from "@/shared/i18n";
 import { onPhoneEvent, phonePost, phoneRequest } from "../../native/app";
 import { postBackend, uuid } from "../../native/push";
-import { phoneCalls, type CallEvent } from "./controller";
+import { inPhoneCall, phoneCalls, type CallEvent } from "./controller";
 
 type Token = { kind: "token"; owner: string; token: string; apnsToken?: string; development: boolean; appId: string };
 const KEY = "stella-phone-call-registration";
+const stored = () => {
+  try { return JSON.parse(__native.storageGet(KEY) ?? "null") as typeof registered; } catch { return null; }
+};
 const pushes = () => __native.env.env.STELLA_PUSH !== "0";
 let registered: { owner: string; deviceId: string } | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
@@ -33,15 +36,15 @@ export function syncCallWords() {
 
 function register(owner: string) {
   if (registered?.owner === owner) return;
-  const last = __native.storageGet(KEY)?.split(":");
-  const deviceId = last?.[0] === owner && last[1] ? last[1] : uuid();
+  const last = stored();
+  const deviceId = last?.owner === owner ? last.deviceId : uuid();
   registered = { owner, deviceId };
-  __native.storageSet(KEY, `${owner}:${deviceId}`);
+  __native.storageSet(KEY, JSON.stringify(registered));
   syncCallWords();
 }
 
 export async function unregisterCalls() {
-  const registeredId = registered?.deviceId ?? __native.storageGet(KEY)?.split(":")[1];
+  const registeredId = registered?.deviceId ?? stored()?.deviceId;
   if (!registeredId) return;
   registered = null;
   latest = null;
@@ -59,9 +62,11 @@ export async function startPhoneCalls() {
   let inbox: (() => void) | undefined;
   let rings: (() => void) | undefined;
   let owner: string | null = null;
+  let unregisterAfterCall: (() => void) | undefined;
   function listen() {
     const subject = readBackendAccountSubject();
     if (owner === subject) return;
+    unregisterAfterCall?.();
     inbox?.();
     rings?.();
     rings = undefined;
@@ -72,12 +77,18 @@ export async function startPhoneCalls() {
     inbox = backendClient.watch("social.inbox", {}, (value) => {
       if (owner !== subject) return;
       const available = value.callsAvailable === true && !!value.me;
+      unregisterAfterCall?.();
       phoneCalls.available(available);
       if (!available || (value as { subscriber?: boolean }).subscriber === false) {
         rings?.();
         rings = undefined;
         phoneCalls.incoming([]);
-        void unregisterCalls();
+        if (!inPhoneCall()) void unregisterCalls();
+        else unregisterAfterCall = phoneCalls.subscribe(() => {
+          if (inPhoneCall()) return;
+          unregisterAfterCall?.();
+          void unregisterCalls();
+        });
         return;
       }
       register(subject);

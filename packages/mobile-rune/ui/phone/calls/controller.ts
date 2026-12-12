@@ -55,7 +55,7 @@ export const inPhoneCall = () => !!snapshot.active;
 export const callTitle = (c: SocialConversation) => c.kind === "channel" ? `#${c.title}` : c.kind === "dm" ? shownName(c.peer, c.title) : c.title;
 export const caller = (r: SocialIncomingCall) => r.kind === "dm" ? shownName(r.from, r.title) : r.title;
 const foreground = () => document.visibilityState !== "hidden";
-const clearRing = () => phonePost({ cmd: "rtc.ring", callId: null, title: "", conversationId: "", until: 0 });
+const clearRing = (answering?: string) => phonePost({ cmd: "rtc.ring", answering, callId: null, title: "", conversationId: "", until: 0 });
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function showPlanNote() {
@@ -172,6 +172,7 @@ class Joined {
     if (!this.live) return;
     if (e) console.warn("[rtc] rejoining", e instanceof BackendRequestError ? e.code : e instanceof PhoneRequestError ? e.code : "signaling");
     clearTimeout(this.disconnect);
+    this.disconnect = undefined;
     clearTimeout(this.watchdog);
     this.peer?.stop();
     this.peer = null;
@@ -322,11 +323,11 @@ class Joined {
 let current: Joined | null = null;
 let ringTimer: ReturnType<typeof setTimeout> | undefined;
 const dismissed = new Set<string>();
-function stopRing() {
+function stopRing(answering?: string) {
   clearTimeout(ringTimer);
   if (snapshot.incoming) {
     dismissed.add(snapshot.incoming.callId);
-    clearRing();
+    clearRing(answering);
     set({ incoming: null });
   }
 }
@@ -336,13 +337,14 @@ function join(conversationId: string, title: string, ring: boolean, answering?: 
   if (current && snapshot.active?.conversationId === conversationId) return current.expand(true);
   const inbox = backendClient.peek("social.inbox", {})?.value as { subscriber?: boolean } | undefined;
   if (inbox?.subscriber === false) return void showPlanNote();
-  stopRing();
+  const accepted = answering ?? (snapshot.incoming?.conversationId === conversationId ? snapshot.incoming.callId : undefined);
+  stopRing(accepted);
   current?.finish();
   phoneVoice.close();
   void rune().blur();
-  current = new Joined(conversationId, title, answering);
+  current = new Joined(conversationId, title, accepted);
   current.expand(true);
-  void current.connect(ring);
+  void current.connect(ring && !accepted);
 }
 
 function decline(conversationId: string, callId: string) {
@@ -361,6 +363,7 @@ export const phoneCalls = {
     if (snapshot.available !== value) set({ available: value });
   },
   incoming(rings: SocialIncomingCall[]) {
+    for (const id of dismissed) if (!rings.some((r) => r.callId === id)) dismissed.delete(id);
     const ring = rings.find((r) => r.until > Date.now() && !dismissed.has(r.callId) && r.conversationId !== snapshot.active?.conversationId);
     if (ring?.callId === snapshot.incoming?.callId) return;
     stopRing();
@@ -395,4 +398,5 @@ export const phoneCalls = {
   layout: (tiles: VideoRect[]) => current?.layout(tiles),
   visibility: () => current?.visibility(),
   clearError: () => set({ error: null }),
+  subscribe,
 };
