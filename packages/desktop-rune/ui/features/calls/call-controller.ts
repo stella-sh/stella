@@ -295,9 +295,11 @@ class CallController {
   }
 
   /** Start the conversation's call, or join the one going on. Direct and group calls ring the others when this starts them. */
-  async join(conversationId: string, options: { ring?: boolean } = {}) {
+  async join(conversationId: string, options: { ring?: boolean; expectedCallId?: string | null } = {}) {
     const inbox = backendClient.peek("social.inbox", {})?.value;
     if (inbox?.subscriber === false) return callPlanNote();
+    // An older cached summary can lack an ID. Never treat its Join as Start.
+    if (options.expectedCallId === null) return showToast(translateNow("calls.ended"));
     if (this.state.phase !== "idle") {
       if (this.state.conversationId === conversationId) return;
       await this.leave();
@@ -308,7 +310,7 @@ class CallController {
     this.set({ ...IDLE(this.state.prefs), phase: "joining", conversationId, connection: "connecting", devices: this.state.devices });
     callPage.open((message) => callPagePost(message));
     try {
-      await this.connect(conversationId, options.ring !== false, generation);
+      await this.connect(conversationId, generation, { ring: !options.expectedCallId && options.ring !== false, expectedCallId: options.expectedCallId });
       if (generation !== this.generation) return;
       this.heartbeat = setInterval(() => void this.beat(), SOCIAL_CALL_LIMITS.heartbeatMs);
       this.heartbeat.unref?.();
@@ -316,6 +318,7 @@ class CallController {
       if (generation !== this.generation) return;
       this.stopLocal();
       if (error instanceof BackendRequestError) {
+        if (error.code === "NOT_FOUND" && options.expectedCallId) return showToast(translateNow("calls.ended"));
         if (error.reason === "calls_subscription_required") return callPlanNote();
         if (error.reason === "calls_peer_unavailable") {
           const conversation = inbox?.conversations.find((item) => item.id === conversationId);
@@ -329,14 +332,14 @@ class CallController {
   }
 
   /** Joins at the hub and hands the page its session. `resume`: a reconnect, which must not take the call back from another device. */
-  private async connect(conversationId: string, ring: boolean, generation: number, resume = false) {
+  private async connect(conversationId: string, generation: number, { ring, expectedCallId, resume }: { ring: boolean; expectedCallId?: string; resume?: boolean }) {
     if (this.pageDead) {
       // The page's host is gone (Chromium exited, the WebView was lost): open() is a no-op while it is mounted.
       this.pageDead = false;
       console.error("[calls] the call page is gone; opening a new one");
       callPage.restart((message) => callPagePost(message));
     }
-    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted || this.state.micProblem !== null, ring, ...(resume ? { resume: true } : {}) });
+    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted || this.state.micProblem !== null, ring, ...(expectedCallId ? { expectedCallId } : {}), ...(resume ? { resume: true } : {}) });
     if (generation !== this.generation || this.state.phase === "idle") {
       // Left (or moved to another device) while this join was on its way: don't adopt it.
       void backendClient.call("social.callLeave", { conversationId, callId: result.call.callId, deviceId: DEVICE_ID }).catch(() => undefined);
@@ -397,7 +400,7 @@ class CallController {
   }
 
   async answer(ring: SocialIncomingCall) {
-    await this.join(ring.conversationId, { ring: false });
+    await this.join(ring.conversationId, { expectedCallId: ring.callId });
   }
 
   private async beat() {
@@ -750,7 +753,7 @@ class CallController {
       if (repeat) await new Promise((resolve) => setTimeout(resolve, 1_500));
       while (this.generation === generation && this.state.phase === "reconnecting") {
         try {
-          await this.connect(conversationId, false, generation, true);
+          await this.connect(conversationId, generation, { ring: false, expectedCallId: this.state.callId ?? undefined, resume: true });
           return;
         } catch (error) {
           if (this.generation !== generation) return;

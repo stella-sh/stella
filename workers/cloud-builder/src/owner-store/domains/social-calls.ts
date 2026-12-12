@@ -83,20 +83,16 @@ const storeCall = (ctx: OwnerContext, conversationId: string, call: SocialCall |
   return true;
 };
 
-const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean }) => {
+const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; expectedCallId?: string; resume?: boolean }) => {
   requireWriter(ctx);
   if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Calls come with a Stella plan.", { reason: "calls_subscription_required" });
   const identity = me(ctx);
   const { channelId } = target(args.conversationId);
-  // One call at a time: joining another call leaves the one this account is in.
   const own = mine(ctx);
-  if (own && own.conversation_id !== args.conversationId) {
-    await leaveCall(ctx, { conversationId: own.conversation_id, callId: own.call_id, deviceId: own.device_id }).catch(() => undefined);
-  }
   const { rev, ...result } = await askHub<{ call: SocialCall; rev: number; sessionId: string; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> }>(
     ctx,
     args.conversationId,
-    { op: "join", identity, channelId, deviceId: args.deviceId, muted: args.muted === true, ring: args.ring !== false && args.resume !== true, ...(args.resume ? { resume: true } : {}) },
+    { op: "join", identity, channelId, deviceId: args.deviceId, muted: args.muted === true, ring: args.ring !== false && !args.expectedCallId && args.resume !== true, expectedCallId: args.expectedCallId, ...(args.resume ? { resume: true } : {}) },
   );
   storeCall(ctx, args.conversationId, result.call, rev);
   ctx.db.run(
@@ -109,6 +105,11 @@ const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId:
     ctx.now,
   );
   clearRing(ctx, args.conversationId, result.call.callId);
+  // A stale Join must not evict a call on another device. Retire the old place only
+  // after admission; leaveCall checks the conversation before clearing the new one.
+  if (own && own.conversation_id !== args.conversationId) {
+    await leaveCall(ctx, { conversationId: own.conversation_id, callId: own.call_id, deviceId: own.device_id }).catch(() => undefined);
+  }
   return result;
 };
 
@@ -158,7 +159,7 @@ export const socialCallsDomain = {
   calls: {
     "social.callJoin": {
       scope: "owner",
-      parse: object({ conversationId: conversation(), deviceId: device(), muted: optional(boolean()), ring: optional(boolean()), resume: optional(boolean()) }),
+      parse: object({ conversationId: conversation(), deviceId: device(), muted: optional(boolean()), ring: optional(boolean()), expectedCallId: optional(callId()), resume: optional(boolean()) }),
       handler: join,
     },
     "social.callSignal": {

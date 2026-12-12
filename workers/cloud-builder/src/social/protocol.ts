@@ -1,6 +1,7 @@
 import type { BackendErrorCode } from "@stella/contracts/backend/protocol";
 import type {
   SocialAttachment,
+  SocialConversation,
   SocialMessagePreview,
   SocialPerson,
   SocialRole,
@@ -54,7 +55,7 @@ export type HubChannel = {
   joined: boolean;
   general: boolean;
   /** A call going on in this channel (social/calls). */
-  call: { participants: number; startedAt: number } | null;
+  call: SocialConversation["call"];
   /** The newest messages' seq and author (null for system lines), so a reader's unread can leave out its own, system lines and blocked people's. */
   recent?: HubRecent;
 };

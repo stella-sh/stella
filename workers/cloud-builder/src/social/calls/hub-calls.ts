@@ -13,7 +13,7 @@ import {
   type SocialIceServer,
   type SocialIncomingCall,
 } from "@stella/contracts/backend/social-calls";
-import type { SocialPerson, SocialSystemEvent } from "@stella/contracts/backend/social";
+import type { SocialConversation, SocialPerson, SocialSystemEvent } from "@stella/contracts/backend/social";
 import { HubError, type HubIdentity, type HubKind } from "../protocol.js";
 
 const REALTIME = "https://rtc.live.cloudflare.com/v1";
@@ -81,7 +81,7 @@ export type HubCallPush = {
 };
 
 export type HubCallInput =
-  | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean; resume?: boolean }
+  | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean; expectedCallId?: string; resume?: boolean }
   | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen"; sessionId?: string }
   | { op: "screen"; personId: string; channelId: string; callId: string; deviceId: string; open: boolean }
   | {
@@ -254,11 +254,11 @@ export class HubCalls {
   }
 
   /** The inbox mark for a channel: how many people are in its call and since when. */
-  summary(channelId: string, personId?: string): { participants: number; startedAt: number } | null {
+  summary(channelId: string, personId?: string): SocialConversation["call"] {
     const call = this.call(channelId);
     if (!call || (personId !== undefined && call.hidden_from === personId)) return null;
     const n = this.one<{ n: number }>("SELECT COUNT(*) AS n FROM call_people WHERE channel_id = ?", channelId)?.n ?? 0;
-    return n > 0 ? { participants: n, startedAt: call.started_at } : null;
+    return n > 0 ? { callId: call.call_id, participants: n, startedAt: call.started_at } : null;
   }
 
   /** When the hub's alarm should next look at calls (a ring running out, a device going quiet). */
@@ -319,18 +319,26 @@ export class HubCalls {
         fail("CONFLICT", `This call is full (${SOCIAL_CALL_LIMITS.participantsMax} people).`);
       }
     };
-    const resumable = () => {
-      if (!input.resume) return;
-      if (!this.call(channelId)) fail("NOT_FOUND", "This call has ended.");
-      const held = this.row(channelId, identity.id);
-      if (held && held.device_id !== input.deviceId) fail("CONFLICT", "You're in this call on another device.");
+    const kind = this.host.kind();
+    // Pin a Join to its original call across each await. Older clients omit the ID;
+    // a silent DM (or a reconnect) still cannot start a new call or make a missed row.
+    const joinOnly = !!input.expectedCallId || input.resume || (kind === "dm" && !input.ring);
+    let expected = input.expectedCallId;
+    const checkCall = () => {
+      if (!joinOnly) return;
+      const live = this.call(channelId);
+      if (!live || live.hidden_from === identity.id || (expected && live.call_id !== expected)) return fail("NOT_FOUND", "This call has ended.");
+      expected = live.call_id;
+      if (input.resume) {
+        const held = this.row(channelId, identity.id);
+        if (held && held.device_id !== input.deviceId) fail("CONFLICT", "You're in this call on another device.");
+      }
     };
     admit();
-    resumable();
+    checkCall();
     this.limit(identity.id);
     // Check the other gates before creating the SFU session. A DM to an
     // unavailable peer produces no ring, timeline entry or media session.
-    const kind = this.host.kind();
     const eligible = new Set<string>();
     if (kind === "dm" || (kind === "group" && input.ring && !this.call(channelId))) {
       const others = this.host.audience(channelId).filter((member) => member.personId !== identity.id);
@@ -341,6 +349,7 @@ export class HubCalls {
           if (kind === "dm") throw error; // A single unreachable member doesn't stop a group call.
         }
       }));
+      checkCall();
       if (kind === "dm" && !eligible.size && !this.call(channelId)) {
         throw new HubError("FORBIDDEN", "This person can’t join calls yet.", "calls_peer_unavailable");
       }
@@ -349,7 +358,7 @@ export class HubCalls {
     // The world may have moved while the SFU answered (a removal, another join filling the call).
     try {
       admit();
-      resumable();
+      checkCall();
     } catch (error) {
       this.retire(sessionId);
       throw error;

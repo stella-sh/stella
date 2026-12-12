@@ -121,7 +121,7 @@ export type SocialConversation = {
   private: boolean;
   topic: string;
   /** A call going on in this conversation right now. */
-  call: { participants: number; startedAt: number } | null;
+  call: { callId: string; participants: number; startedAt: number } | null;
 };
 
 export type SocialRole = "owner" | "admin" | "member";

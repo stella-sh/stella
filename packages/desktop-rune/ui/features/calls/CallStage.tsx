@@ -111,7 +111,7 @@ function CallStrip({ call }: { call: SocialCall }) {
         </col>
         <FaceStack call={call} max={5} size={24} />
         {canHostCalls() ? (
-          <JoinButton id="call-strip-join" label={elsewhere ? t("calls.joinHere") : t("calls.join")} onPress={() => void calls.join(call.conversationId, { ring: false })} />
+          <JoinButton id="call-strip-join" label={elsewhere ? t("calls.joinHere") : t("calls.join")} onPress={() => void calls.join(call.conversationId, { expectedCallId: call.callId })} />
         ) : (
           <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
             {t("calls.joinFromComputer")}

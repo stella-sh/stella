@@ -44,7 +44,7 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
     text = byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name });
     glyphColor = l.greenText;
   }
-  const live = available && !ended && conversation?.call && conversation.id && !(state.phase !== "idle" && state.conversationId === conversation.id);
+  const live = available && !ended && conversation && !(state.phase !== "idle" && state.conversationId === conversation.id) ? conversation.call : null;
   return (
     <row id={id} w="full" justify="center" align="center" gap={6} py={6}>
       <Icon icon={glyph} size={12} color={glyphColor} />
@@ -57,7 +57,7 @@ export const CallLine = memo(function CallLine({ id, started, ended, people, meI
         </text>
       ) : null}
       {live && conversation && canHostCalls() ? (
-        <row id={`call-line-join-${conversation.id.replace(/[^\w-]/gu, "_")}`} role="button" label={t("calls.join")} focusable h={22} px={10} center radius={radius.full} fill={l.green} hover={l.greenHover} pressScale={0.96} focusRing={{ width: 2, offset: 2, color: tk.c.ring }} onPress={() => void calls.join(conversation.id, { ring: false })}>
+        <row id={`call-line-join-${conversation.id.replace(/[^\w-]/gu, "_")}`} role="button" label={t("calls.join")} focusable h={22} px={10} center radius={radius.full} fill={l.green} hover={l.greenHover} pressScale={0.96} focusRing={{ width: 2, offset: 2, color: tk.c.ring }} onPress={() => void calls.join(conversation.id, { expectedCallId: live.callId ?? null })}>
           <text {...JOIN} color={l.onGreen} nowrap>
             {t("calls.join")}
           </text>

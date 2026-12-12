@@ -115,10 +115,13 @@ export type SocialCallCalls = {
    */
   "social.callJoin": {
     /**
+     * `expectedCallId` pins a Join action (including Answer) to the call the person saw. If it
+     * ended or was replaced the result is NOT_FOUND. Omit only for Start, including starting a
+     * quiet channel call. A non-ringing DM join always requires a live call.
      * `resume` is a re-join after a dropped connection: it never starts a call (NOT_FOUND when the
      * call ended) and never takes the call from another device (CONFLICT).
      */
-    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean };
+    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; expectedCallId?: string; resume?: boolean };
     result: { call: SocialCall; sessionId: string; iceServers: SocialIceServer[] };
   };
   "social.callSignal": {

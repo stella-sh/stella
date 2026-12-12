@@ -45,16 +45,17 @@ const CallHeaderButtonHere = memo(function CallHeaderButtonHere({ conversation }
       </row>
     );
   }
-  if (conversation.call) {
+  const live = conversation.call;
+  if (live) {
     const label = channel ? t("calls.joinVoice") : t("calls.join");
     return (
-      <row id="messages-header-call" role="button" label={label} title={label} focusable h={28} pl={9} pr={11} gap={6} align="center" radius={radius.full} fill={l.green} hover={l.greenHover} pressScale={0.96} focusRing={{ width: 2, offset: 2, color: tk.c.ring }} shrink={false} onPress={() => void calls.join(conversation.id, { ring: false })}>
+      <row id="messages-header-call" role="button" label={label} title={label} focusable h={28} pl={9} pr={11} gap={6} align="center" radius={radius.full} fill={l.green} hover={l.greenHover} pressScale={0.96} focusRing={{ width: 2, offset: 2, color: tk.c.ring }} shrink={false} onPress={() => void calls.join(conversation.id, { expectedCallId: live.callId ?? null })}>
         <Icon icon={channel ? CallIcons.Speaker : CallIcons.Phone} size={14} color={l.onGreen} />
         <text {...LABEL} color={l.onGreen} nowrap>
           {label}
         </text>
         <text {...LABEL} weight={500} features="'tnum' 1" color={l.onGreenWeak} nowrap>
-          {String(conversation.call.participants)}
+          {String(live.participants)}
         </text>
       </row>
     );

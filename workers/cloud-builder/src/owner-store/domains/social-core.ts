@@ -569,7 +569,7 @@ export const conversationView = (db: OwnerDbReader, row: InboxRow, me: MeRow | n
     joined: true,
     private: row.private === 1,
     topic: row.topic,
-    call: parse<{ participants: number; startedAt: number } | null>(row.call_json, null),
+    call: parse<SocialConversation["call"]>(row.call_json, null),
   };
 };
 
