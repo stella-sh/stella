@@ -17,11 +17,15 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 str0m = { version = "0.25.0", default-features = false, features = ["rust-crypto"] }
 base64 = "0.22"
+isocast-mux = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
+isocast-protocol = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 isocast-platform-windows = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 isocast-engine = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
-isocast-protocol = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 opus2 = { version = "=0.4.0", features = ["bundled"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
 windows-core = "0.62.2"
@@ -34,6 +38,7 @@ windows = { version = "0.62.2", features = [
     "Win32_Media_Audio",
     "Win32_Media_KernelStreaming",
     "Win32_Media_Multimedia",
+    "Win32_Storage_FileSystem",
     "Win32_Storage_Xps",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",

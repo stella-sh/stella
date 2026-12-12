@@ -58,7 +58,7 @@ impl Drop for AudioShare {
 
 /// Opens on its own thread so the video goes live without waiting for it; `on_open` hears
 /// whether it opened (and why not).
-pub fn start(from: AudioFrom, sender: MediaSender, on_open: impl Fn(Result<String, String>) + Send + 'static) -> AudioShare {
+pub fn start(from: AudioFrom, sender: MediaSender, recording: crate::record::Slot, on_open: impl Fn(Result<String, String>) + Send + 'static) -> AudioShare {
     let stop = Arc::new(AtomicBool::new(false));
     let thread = {
         let stop = stop.clone();
@@ -66,7 +66,7 @@ pub fn start(from: AudioFrom, sender: MediaSender, on_open: impl Fn(Result<Strin
             .name("share audio".into())
             .spawn(move || {
                 let opened = std::cell::Cell::new(false);
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&from, &sender, &stop, &|text| {
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&from, &sender, &recording, &stop, &|text| {
                     opened.set(true);
                     on_open(Ok(text));
                 })));
@@ -188,7 +188,7 @@ impl Drop for Com {
     }
 }
 
-fn run(from: &AudioFrom, sender: &MediaSender, stop: &AtomicBool, opened: &dyn Fn(String)) -> Result<()> {
+fn run(from: &AudioFrom, sender: &MediaSender, recording: &crate::record::Slot, stop: &AtomicBool, opened: &dyn Fn(String)) -> Result<()> {
     let _com = Com::new()?;
     let (pid, mode, description) = match *from {
         AudioFrom::App(pid) => (pid, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, format!("the app's process tree (PID {pid})")),
@@ -221,6 +221,7 @@ fn run(from: &AudioFrom, sender: &MediaSender, stop: &AtomicBool, opened: &dyn F
     let mut rtp: u64 = 0;
     while !stop.load(Ordering::Acquire) {
         unsafe { WaitForSingleObject(event.0, 50) };
+        let before = pending.len();
         loop {
             let frames = unsafe { capture.GetNextPacketSize() }.context("process loopback packet size")?;
             if frames == 0 {
@@ -237,6 +238,11 @@ fn run(from: &AudioFrom, sender: &MediaSender, stop: &AtomicBool, opened: &dyn F
                 pending.extend_from_slice(unsafe { std::slice::from_raw_parts(data as *const f32, count) });
             }
             unsafe { capture.ReleaseBuffer(frames) }.context("process loopback release")?;
+        }
+        if pending.len() > before
+            && let Some(recorder) = crate::record::current(recording)
+        {
+            recorder.audio(&pending[before..], Instant::now());
         }
         // Silence that delivers no packets leaves a gap: move the RTP clock to wall time so the
         // viewer plays the next sound when it happens, not late.

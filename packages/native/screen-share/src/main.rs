@@ -3,6 +3,7 @@
 //! hardware encoder and publishes it to the call's SFU session over WebRTC; `stop` ends it.
 
 mod out;
+mod record;
 mod rtc;
 #[cfg(windows)]
 mod win;
@@ -91,6 +92,32 @@ fn main() {
                 std::thread::spawn(move || out.emit(&rtc::probe_udp(&server)));
             }
             "signalRet" => signaller.resolve(&message),
+            "record" => {
+                let path = message.get("path").and_then(Value::as_str).unwrap_or("");
+                let result = match &share {
+                    Some(share) if !path.is_empty() => share.record(path),
+                    Some(_) => Err(anyhow::anyhow!("record: missing path")),
+                    None => Err(anyhow::anyhow!("nothing is being shared")),
+                };
+                if let Err(error) = result {
+                    let text = format!("{error:#}");
+                    let reason = if text.starts_with("disk_full") { "disk_full" } else { "failed" };
+                    out.emit(&json!({"t": "record", "state": "failed", "reason": reason, "detail": text}));
+                }
+            }
+            "stopRecord" => {
+                if let Some(share) = &share {
+                    share.stop_record("stopped");
+                }
+            }
+            "repairRecording" => {
+                let out = out.clone();
+                let path = message.get("path").and_then(Value::as_str).unwrap_or("").to_owned();
+                std::thread::spawn(move || {
+                    let reply = record::repair(std::path::Path::new(&path)).unwrap_or_else(|error| json!({"t": "repaired", "ok": false, "path": path, "error": format!("{error:#}")}));
+                    out.emit(&reply);
+                });
+            }
             "stop" => {
                 if let Some(old) = share.take() {
                     old.stop("stopped");
@@ -144,4 +171,8 @@ impl Share {
         Share
     }
     fn stop(self, _reason: &str) {}
+    fn record(&self, _path: &str) -> anyhow::Result<()> {
+        anyhow::bail!("recording needs the native share")
+    }
+    fn stop_record(&self, _reason: &str) {}
 }

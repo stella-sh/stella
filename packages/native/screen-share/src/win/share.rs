@@ -18,6 +18,7 @@ use super::Source;
 use super::audio::{self, AudioFrom};
 use super::scale::{Scaler, fit};
 use crate::out::{Out, Signaller};
+use crate::record;
 use crate::rtc::{self, Media};
 use crate::StartRequest;
 
@@ -25,19 +26,34 @@ pub struct Share {
     stop: Arc<AtomicBool>,
     reason: Arc<Mutex<Option<String>>>,
     thread: Option<JoinHandle<()>>,
+    hooks: RecordHooks,
+    out: Out,
+}
+
+/// What a recording needs from the running share: its encoded packets (the slot), a keyframe
+/// to start on, the encode size, and whether the share has sound.
+#[derive(Clone, Default)]
+struct RecordHooks {
+    slot: record::Slot,
+    want_key: Arc<AtomicBool>,
+    format: Arc<Mutex<Option<(u32, u32, u32)>>>,
+    audio_on: Arc<AtomicBool>,
 }
 
 impl Share {
     pub fn start(request: StartRequest, out: Out, signaller: Arc<Signaller>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let reason = Arc::new(Mutex::new(None));
+        let hooks = RecordHooks::default();
+        let share_out = out.clone();
         let thread = {
             let stop = stop.clone();
             let reason = reason.clone();
+            let hooks = hooks.clone();
             std::thread::Builder::new()
                 .name("share".into())
                 .spawn(move || {
-                    let ended = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&request, &out, &signaller, &stop))) {
+                    let ended = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&request, &out, &signaller, &stop, &hooks))) {
                         Ok(Ok(why)) => why,
                         Ok(Err(error)) => format!("{error:#}"),
                         Err(_) => "the share crashed".into(),
@@ -47,7 +63,31 @@ impl Share {
                 })
                 .expect("share thread")
         };
-        Self { stop, reason, thread: Some(thread) }
+        Self { stop, reason, thread: Some(thread), hooks, out: share_out }
+    }
+
+    /// Start saving what this share sends to `path` (an MP4 that must not exist yet).
+    pub fn record(&self, path: &str) -> Result<()> {
+        let (width, height, fps) = self.hooks.format.lock().unwrap_or_else(|e| e.into_inner()).context("the share isn't live yet")?;
+        let mut slot = self.hooks.slot.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() {
+            anyhow::bail!("already recording");
+        }
+        let aac: Option<record::AacFactory> = self.hooks.audio_on.load(Ordering::Acquire).then(|| Box::new(super::aac::open) as record::AacFactory);
+        let out = self.out.clone();
+        let recorder = record::Recorder::start(record::Start { path: path.into(), width, height, fps, aac }, move |event| out.emit(&event))?;
+        *slot = Some(recorder);
+        self.hooks.want_key.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    /// Finish the recording, if one is on (on its own thread: a slow disk may still be writing).
+    pub fn stop_record(&self, reason: &str) {
+        let taken = self.hooks.slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(recorder) = taken {
+            let reason = reason.to_owned();
+            std::thread::spawn(move || recorder.stop(&reason));
+        }
     }
 
     pub fn stop(mut self, reason: &str) {
@@ -101,7 +141,7 @@ fn spec(size: (u32, u32), fps: u32, profile: H264Profile) -> LiveVideoSpec {
     }
 }
 
-fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBool) -> Result<String> {
+fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBool, hooks: &RecordHooks) -> Result<String> {
     let opened = Instant::now();
     let source = super::Source::parse(&request.source)?;
     let target = match source {
@@ -170,7 +210,8 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
             format.0, format.1, size.0, size.1, request.fps, backend, device.name(), encoder.fallback_reasons(), profile, capture_ms, publish_ms),
     }));
 
-    let _audio = request.audio.then(|| start_audio(request, source, &publisher, out));
+    *hooks.format.lock().unwrap_or_else(|e| e.into_inner()) = Some((size.0, size.1, request.fps));
+    let _audio = request.audio.then(|| start_audio(request, source, &publisher, out, hooks));
 
     let sender = publisher.sender();
     let mut pool = TexturePool::new(device.clone());
@@ -189,6 +230,9 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
     let mut base: Option<Time> = None;
     let mut last_pts: i64 = -1_000_000;
     let reason = loop {
+        if hooks.want_key.swap(false, Ordering::AcqRel) {
+            feedback.keyframe.store(true, Ordering::Release);
+        }
         if stop.load(Ordering::Acquire) {
             break "stopped".to_string();
         }
@@ -201,7 +245,7 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
         if !live && feedback.connected.load(Ordering::Acquire) {
             live = true;
             feedback.keyframe.store(true, Ordering::Release);
-            out.emit(&json!({"t": "state", "state": "live", "reason": "", "encoder": backend, "w": size.0, "h": size.1, "connectMs": opened.elapsed().as_millis() as u64}));
+            out.emit(&json!({"t": "state", "state": "live", "reason": "", "encoder": backend, "w": size.0, "h": size.1, "connectMs": opened.elapsed().as_millis() as u64, "record": true}));
         }
         let mut fresh = None;
         match frames.recv_timeout(Duration::from_millis(2)) {
@@ -260,7 +304,11 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
             stats.encode += encode;
             stats.encoded += 1;
             let rtp_90k = (packet.pts.as_nanos().max(0) as u128 * 90_000 / 1_000_000_000) as u64;
-            sender.send(Media::Video { data: annex_b(&packet), rtp_90k, captured: wall });
+            let data = annex_b(&packet);
+            if let Some(recorder) = record::current(&hooks.slot) {
+                recorder.video(&data, packet.pts.as_nanos(), packet.keyframe, wall);
+            }
+            sender.send(Media::Video { data, rtp_90k, captured: wall });
         }
         if rate_checked.elapsed() > Duration::from_millis(250) {
             rate_checked = Instant::now();
@@ -276,6 +324,10 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
             stats.emit(out, &feedback, rate, capture.stats().received, dropped.load(Ordering::Relaxed));
         }
     };
+    let recorder = hooks.slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(recorder) = recorder {
+        recorder.stop("share_ended");
+    }
     drop(_audio);
     drop(capture);
     publisher.stop();
@@ -283,7 +335,7 @@ fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBo
 }
 
 /// A window's app by its process tree, or for a screen everything but Stella's own tree.
-fn start_audio(request: &StartRequest, source: Source, publisher: &rtc::Publisher, out: &Out) -> Option<audio::AudioShare> {
+fn start_audio(request: &StartRequest, source: Source, publisher: &rtc::Publisher, out: &Out, hooks: &RecordHooks) -> Option<audio::AudioShare> {
     let all = super::process::snapshot();
     let stella = request.exclude_pid.unwrap_or_else(|| super::process::stella_root(&all));
     let from = match source {
@@ -302,11 +354,16 @@ fn start_audio(request: &StartRequest, source: Source, publisher: &rtc::Publishe
     };
     let report = out.clone();
     let opened = Instant::now();
-    Some(audio::start(from, publisher.sender(), move |result| match result {
-        Ok(description) => report.emit(&json!({"t": "log", "level": "debug", "text": format!("share audio: {description}, open in {} ms", opened.elapsed().as_millis())})),
+    let audio_on = hooks.audio_on.clone();
+    Some(audio::start(from, publisher.sender(), hooks.slot.clone(), move |result| match result {
+        Ok(description) => {
+            audio_on.store(true, Ordering::Release);
+            report.emit(&json!({"t": "log", "level": "debug", "text": format!("share audio: {description}, open in {} ms", opened.elapsed().as_millis())}))
+        }
         Err(reason) => report.emit(&json!({"t": "audio", "ok": false, "reason": reason})),
     }))
 }
+
 fn captured_instant(at: Time) -> Instant {
     let now = isocast_platform_windows::now();
     let age = Duration::from_nanos(now.as_nanos().saturating_sub(at.as_nanos()).max(0) as u64);
