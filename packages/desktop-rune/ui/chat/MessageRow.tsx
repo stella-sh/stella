@@ -472,7 +472,7 @@ export const UserMessageRow = memo(
       ) : (
         <box key="text" w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice && !lifted ? dictationTextLook(revealed, reducedMotion) : undefined)}>
           <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
-            <UserMessageBody text={text} overflows={morphing ? measure?.overflows : undefined} />
+            <UserMessageBody text={text} viewAction={row.viewAction} overflows={morphing ? measure?.overflows : undefined} />
           </ChatTextColor.Provider>
         </box>
       );

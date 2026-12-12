@@ -30,6 +30,7 @@ export type UserRowViewModel = {
   windowPreviewImageUrl?: string;
   appSelectionLabels?: string[];
   activityLabel?: string;
+  viewAction?: import("@stella/contracts/backend/views").ViewAction;
   pastedTexts?: PastedTextDescriptor[];
   quotedText?: string;
   canvasAction?: { canvas: string; chip: string };

@@ -172,7 +172,7 @@ export function browserCapabilities(
       if (!text && !c.url) throw new Error("share needs text, a url or a title");
       command({ cmd: "share", ...(text ? { text } : {}), ...(c.url ? { url: string(c.url) } : {}) });
     },
-    send: async ([text], context) => {
+    send: async ([text, label], context) => {
       const message = string(text).trim();
       if (!message) return;
       const accepted = await new Promise<boolean>((resolve) => {
@@ -183,6 +183,7 @@ export function browserCapabilities(
               text: message,
               triggerKind: VIEW_SEND_TRIGGER,
               triggerSource: context.title,
+              ...(typeof label === "string" ? { viewLabel: label } : {}),
               onResult: (ok) => {
                 clearTimeout(timer);
                 resolve(ok);

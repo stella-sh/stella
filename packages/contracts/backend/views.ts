@@ -39,6 +39,25 @@ export const VIEW_ASK_MAX_BODY_BYTES =
 
 export const VIEW_SEND_TRIGGER = "view";
 
+/** Display only. View-authored labels are plain text, never a prompt or proof of permission. */
+export type ViewAction = { title: string; label?: string };
+
+const shortLabel = (value: unknown): string => {
+  if (typeof value !== "string") return "";
+  // eslint-disable-next-line no-control-regex
+  const text = value.slice(0, 512).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim();
+  const chars = Array.from(text);
+  return chars.length > 36 ? `${chars.slice(0, 35).join("").trimEnd()}…` : text;
+};
+
+export const readViewAction = (context: unknown): ViewAction | undefined => {
+  const action = (context as { viewAction?: { title?: unknown; label?: unknown } } | null)?.viewAction;
+  const title = shortLabel(action?.title);
+  if (!title) return undefined;
+  const label = shortLabel(action?.label);
+  return label && label !== title ? { title, label } : { title };
+};
+
 export const viewSendSource = (metadata: unknown): string | null => {
   const trigger = (metadata as { trigger?: { kind?: unknown; source?: unknown } } | null | undefined)?.trigger;
   if (trigger?.kind !== VIEW_SEND_TRIGGER) return null;

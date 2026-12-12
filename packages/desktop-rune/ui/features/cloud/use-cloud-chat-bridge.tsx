@@ -217,13 +217,15 @@ export const cloudSendFromSendArgs = (
         .join("\n")}`,
     );
   }
+  const viewAction = args.metadata?.context?.viewAction;
   const display: Record<string, unknown> = {
+    ...(viewAction ? { viewAction } : {}),
     ...(quoted ? { quotedText: quoted.slice(0, 2_000) } : {}),
     ...(pasted.length ? { pastedTexts: pasted.map(toPastedTextDescriptor) } : {}),
   };
-  const context: CloudTurnContext | undefined = hidden.length
+  const context: CloudTurnContext | undefined = hidden.length || viewAction
     ? {
-        text: hidden.join("\n\n"),
+        ...(hidden.length ? { text: hidden.join("\n\n") } : {}),
         ...(Object.keys(display).length ? { display } : {}),
       }
     : undefined;

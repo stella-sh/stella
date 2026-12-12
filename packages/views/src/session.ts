@@ -57,19 +57,20 @@ export type ViewCallContext = {
 const GESTURE_EVENTS: ReadonlySet<string> = new Set(["onPress", "onDoublePress", "onLongPress", "onSubmit", "onRowPress"]);
 const GESTURE_CHANGES: ReadonlySet<string> = new Set(["Checkbox", "Switch", "Select", "Segmented", "Tabs", "DatePicker"]);
 
-const gestureNodeCache = new WeakMap<ViewNode, number[]>();
+type Gesture = [handler: number, node: ViewNode];
+const gestureNodeCache = new WeakMap<ViewNode, Gesture[]>();
 
-const EMPTY_IDS: number[] = [];
+const EMPTY_IDS: Gesture[] = [];
 
-function collectNodeGestures(node: ViewChild | null): number[] {
+function collectNodeGestures(node: ViewChild | null): Gesture[] {
   if (node === null || typeof node === "string") return EMPTY_IDS;
   const cached = gestureNodeCache.get(node);
   if (cached !== undefined) return cached;
-  let ids: number[] | null = null;
+  let ids: Gesture[] | null = null;
   if (node.h) {
     for (const name in node.h) {
       if (GESTURE_EVENTS.has(name) || (name === "onChange" && GESTURE_CHANGES.has(node.t))) {
-        (ids ??= []).push(node.h[name]!);
+        (ids ??= []).push([node.h[name]!, node]);
       }
     }
   }
@@ -111,7 +112,7 @@ function collectNodeGestures(node: ViewChild | null): number[] {
   return out;
 }
 
-const gestureHandlers = (tree: ViewChild | null): Set<number> => new Set(collectNodeGestures(tree));
+const gestureHandlers = (tree: ViewChild | null): Map<number, ViewNode> => new Map(collectNodeGestures(tree));
 export type ViewCapability = (args: unknown[], context: ViewCallContext) => Promise<unknown>;
 export type ViewCapabilities = Partial<Record<ViewCallMethod, ViewCapability>>;
 
@@ -405,10 +406,11 @@ export class ViewSession {
   private storageRolledBack = new Set<string>();
   private repliesWhileStarting: ViewMessage[] = [];
   private freshIfStateBreaks = false;
+  private gestureLabel?: string;
   private gestureAt: number | null = null;
   private gestureUsed = new Set<ViewCallMethod>();
   private gestureCalls = new Map<ViewCallMethod, number[]>();
-  private gestures: { tree: ViewChild | null; ids: Set<number> } | null = null;
+  private gestures: { tree: ViewChild | null; ids: Map<number, ViewNode> } | null = null;
   private htmlMode = false;
   readonly logs: ViewLog[] = [];
 
@@ -884,7 +886,7 @@ export class ViewSession {
         const capability = this.options.capabilities[method];
         if (!capability) throw new Error(`${method} isn't available here`);
         this.takeGesture(method);
-        value = await capability(args, context);
+        value = await capability(method === "send" ? [args[0], this.gestureLabel] : args, context);
       }
       toCaller({ t: "reply", id, ok: true, v: value === undefined ? null : value });
     } catch (caught) {
@@ -959,7 +961,8 @@ export class ViewSession {
     this.run?.deliver([message]);
   }
 
-  private grantGesture() {
+  private grantGesture(node?: ViewNode) {
+    this.gestureLabel = node?.t === "Button" ? node.c?.filter((part) => typeof part === "string").join("") : undefined;
     this.gestureAt = this.options.now();
     this.gestureUsed.clear();
   }
@@ -977,10 +980,10 @@ export class ViewSession {
     if (rule.needs === "press") this.gestureUsed.add(method);
   }
 
-  private isGesture(handler: number): boolean {
+  private gestureNode(handler: number): ViewNode | undefined {
     const tree = this.snapshot.tree;
     if (this.gestures?.tree !== tree) this.gestures = { tree, ids: gestureHandlers(tree) };
-    return this.gestures.ids.has(handler);
+    return this.gestures.ids.get(handler);
   }
 
   report(phase: string, message: string) {
@@ -993,7 +996,8 @@ export class ViewSession {
    * walk of the whole tree.
    */
   dispatch(handler: number, value?: unknown, opts?: ViewDispatchOptions) {
-    if (opts?.gesture !== false && this.isGesture(handler)) this.grantGesture();
+    const node = opts?.gesture === false ? undefined : this.gestureNode(handler);
+    if (node) this.grantGesture(node);
     this.deliver(value === undefined ? { t: "event", h: handler } : { t: "event", h: handler, v: value });
   }
 
