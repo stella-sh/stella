@@ -4,9 +4,10 @@
 // boot bundles, so each one is built from that exact commit, on its own platform, with the exact
 // Bun the launcher installs there (the runtime bytecode is only taken by that Bun binary).
 //
-//   node scripts/publish-app-bundle.mjs build --namespace <ns> [--commit <sha> | --staged] [--out <dir>] [--upload] [--force] [--unpinned (with --out only)]
+//   node scripts/publish-app-bundle.mjs build --namespace <ns> [--commit <sha> | --staged] [--out <dir>] [--upload] [--force] [--intel] [--unpinned (with --out only)]
 //   node scripts/publish-app-bundle.mjs upload --namespace <ns> --dir <dir>
-//   node scripts/publish-app-bundle.mjs assemble --namespace <ns> [--commit <sha>] [--promote] [--out <dir>] [--force] [--force-history] [--withdraw <platform,…>] [--release-key <file>]
+//   node scripts/publish-app-bundle.mjs history --namespace <ns> --branch rune --commit <staged sha> [--out <dir>]
+//   node scripts/publish-app-bundle.mjs assemble --namespace <ns> [--commit <sha>] [--promote --proof-dir <folder>] [--out <dir>] [--force] [--force-history] [--withdraw <platform,…>] [--release-key <file>]
 //
 // --branch names the upstream branch (packages/contracts/app-source-channel.ts; default main, but
 // production must name it). A branch other than main has its own moving manifest,
@@ -63,13 +64,14 @@
 // assemble then reads the entries from <out> rather than the public URL); --source reads a git
 // remote instead of the namespace's upstream.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ELECTRON_ENTRY, PRODUCTION_NAMESPACES, engineKeyOf, requireApproval } from "./lib/release-approval.mjs";
+import { checkProof, checkLine } from "./lib/desktop-release.mjs";
 import { ensureReleaseNote, releaseSigner, verifiedReleaseNote } from "./lib/app-release.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,19 +97,24 @@ const RELEASES = (process.env.STELLA_RELEASES_URL || "https://dl.stella.sh").rep
 const BUN_MIRROR = `${RELEASES}/runtimes/github/`;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
-if (!["build", "upload", "assemble"].includes(mode)) {
-  fail("usage: publish-app-bundle.mjs build|upload|assemble --namespace <ns> [options] (see the top of the file)");
+if (!["build", "upload", "history", "assemble"].includes(mode)) {
+  fail("usage: publish-app-bundle.mjs build|upload|history|assemble --namespace <ns> [options] (see the top of the file)");
 }
 const namespace = option("namespace") || fail("Pass --namespace (stella-app-dev or stella-app-prod).");
 const backend = (option("backend") || NAMESPACE_BACKENDS[namespace] || fail(`No backend known for ${namespace}; pass --backend.`)).replace(/\/+$/, "");
 const prefix = `app-bundles/${namespace}`;
-const production = PRODUCTION_NAMESPACES.has(namespace) && !has("out");
+const production = PRODUCTION_NAMESPACES.has(namespace) && (!has("out") || has("upload") || mode === "upload");
 if (production && mode !== "upload" && !option("branch")) fail(`Pass --branch rune|main for ${namespace} ${mode}.`);
+if (production && has("source")) fail("Production uses its real upstream, never --source.");
 const branch = option("branch", "main");
 if (!/^[a-z][a-z0-9-]*$/.test(branch)) fail(`Bad --branch ${branch}.`);
 const MANIFEST = branch === "main" ? "app-bundle.json" : `app-bundle-${branch}.json`;
 const baseUrl = (option("base-url") || `${RELEASES}/${prefix}`).replace(/\/+$/, "");
-const platform = `${{ darwin: "darwin", linux: "linux", win32: "win" }[process.platform]}-${process.arch}`;
+// A native Node coordinator can supervise Rosetta. Only the launcher-pinned
+// Intel Bun executes the builder; the build manifest must say darwin-x64 too.
+if (has("fallback-line") && !/^[a-f0-9]{40}$/.test(option("commit"))) fail("A fallback requires the exact staged commit.");
+if (has("intel") && (mode !== "build" || process.platform !== "darwin")) fail("--intel is a Mac build option only.");
+const platform = has("intel") ? "darwin-x64" : `${{ darwin: "darwin", linux: "linux", win32: "win" }[process.platform]}-${process.arch}`;
 
 const sha256File = (file) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
@@ -387,7 +394,8 @@ const inspectUpstream = async (commit, tip, stagedTip) => {
         const electron = git(["ls-tree", "--name-only", commit, "--", ELECTRON_ENTRY]).stdout.trim() === ELECTRON_ENTRY;
         const source = git(["log", "-1", "--format=%B", commit]).stdout.match(/^Stella-Source: ([0-9a-f]{40})$/m)?.[1] ?? null;
         const tree = git(["rev-parse", `${commit}^{tree}`]).stdout.trim();
-        return { inBranch, staged: !inBranch && onTip, behind: !inBranch && !onTip, electron, source, tree };
+        const previous = branchNow ? git(["log", "-1", "--format=%B", branchNow]).stdout.match(/^Stella-Source: ([0-9a-f]{40})$/m)?.[1] : null;
+        return { previous, inBranch, staged: !inBranch && onTip, behind: !inBranch && !onTip, electron, source, tree };
       }
     }
     if (!tipOnly) {
@@ -417,7 +425,7 @@ const launcherBun = (tree, work) => {
   const zip = path.join(work, "bun.zip");
   const sources = asset.url.startsWith("https://github.com/") ? [BUN_MIRROR + asset.url.slice("https://github.com/".length), asset.url] : [asset.url];
   for (const url of sources) {
-    const got = spawnSync("curl", ["-fsSL", "--retry", "3", "-o", zip, url], { stdio: "inherit" });
+    const got = spawnSync("curl", ["-fsSL", "--connect-timeout", "8", "--max-time", "45", "--retry", "1", "-o", zip, url], { stdio: "inherit" });
     if (got.status === 0 && sha256File(zip) === asset.sha256) break;
     fs.rmSync(zip, { force: true });
   }
@@ -436,13 +444,20 @@ const launcherBun = (tree, work) => {
 };
 
 const buildEnv = () =>
-  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(STELLA_|BUN_|VITE_|GIT_|CLAUDE|NODE_OPTIONS$)/.test(key)));
+  Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(STELLA_|BUN_|VITE_|GIT_|CLAUDE|NODE_OPTIONS$|NODE_ENV$|NODE_COMPILE_CACHE$|CLOUDFLARE_|AWS_|R2_)/.test(key)));
 
-const r2Put = (key, file, contentType, cacheControl) => {
+// Independent immutable archives can upload together. Publish no entry until all
+// archives are present; keep catalog and live-manifest writes strictly ordered.
+const r2Put = async (key, file, contentType, cacheControl) => {
+  const send = (cmd, argv) => new Promise((resolve, reject) => {
+    const child = spawn(cmd, argv, { cwd: repoRoot, stdio: ["ignore", "ignore", "inherit"], timeout: 180_000 });
+    child.on("error", reject);
+    child.on("close", (code) => code === 0 ? resolve() : reject(new Error(`${cmd} failed on ${key} (${code})`)));
+  });
   if (process.env.R2_ENDPOINT && process.env.R2_BUCKET) {
-    run("aws", ["s3", "cp", file, `s3://${BUCKET}/${key}`, "--endpoint-url", process.env.R2_ENDPOINT, "--content-type", contentType, "--cache-control", cacheControl, "--only-show-errors"]);
+    await send("aws", ["s3", "cp", file, `s3://${BUCKET}/${key}`, "--endpoint-url", process.env.R2_ENDPOINT, "--content-type", contentType, "--cache-control", cacheControl, "--only-show-errors"]);
   } else {
-    run("bunx", ["wrangler", "r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote", "--content-type", contentType, "--cache-control", cacheControl], { cwd: repoRoot });
+    await send("bunx", ["wrangler", "r2", "object", "put", `${BUCKET}/${key}`, "--file", file, "--remote", "--content-type", contentType, "--cache-control", cacheControl]);
   }
   log(`uploaded ${key}`);
 };
@@ -505,7 +520,7 @@ const servedDigest = async (url) => {
 };
 
 const localDigest = (file) => (fs.existsSync(file) ? { sha256: sha256File(file), bytes: fs.statSync(file).size } : null);
-const uploadDir = (dir) => {
+const uploadDir = async (dir) => {
   const files = fs.readdirSync(dir, { recursive: true }).map((name) => String(name).replace(/\\/g, "/")).filter((name) => fs.statSync(path.join(dir, name)).isFile());
   const archives = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.tar\.gz$/.test(name));
   const entries = files.filter((name) => /^[0-9a-f]{40}\/app-[\w-]+\.json$/.test(name));
@@ -526,9 +541,40 @@ const uploadDir = (dir) => {
       log(`receipt for ${commit.slice(0, 12)} ${key} (${entry.sha256.slice(0, 16)})`);
     }
   }
-  for (const name of archives) r2Put(`${prefix}/${name}`, path.join(dir, name), "application/gzip", IMMUTABLE);
-  for (const name of entries) r2Put(`${prefix}/${name}`, path.join(dir, name), "application/json", "no-cache");
+  for (const [names, type, cache] of [[archives, "application/gzip", IMMUTABLE], [entries, "application/json", "no-cache"]]) {
+    for (let i = 0; i < names.length; i += 3) {
+      await Promise.all(names.slice(i, i + 3).map((name) => r2Put(`${prefix}/${name}`, path.join(dir, name), type, cache)));
+    }
+  }
 };
+// spawnSync's timeout still waits for a process in an uninterruptible kernel
+// wait (Rosetta on #107). Never block the release task or retry that copy.
+const boundedBuild = (bin, argv, ms) => new Promise((resolve, reject) => {
+  // Even posix_spawn itself can wait in Rosetta, before JS gets a PID.
+  // Start a native exec trampoline first so the timer owns the child's PID.
+  const [exe, args] = has("intel") ? ["/usr/bin/env", [bin, ...argv]] : [bin, argv];
+  const child = spawn(exe, args, { stdio: "inherit", env: buildEnv() });
+  const timer = setTimeout(() => {
+    child.kill("SIGKILL"); // only our exact child; it cannot upload or publish
+    child.unref();
+    const line = option("fallback-line");
+    if (production && has("intel") && has("staged") && has("upload") && /^release-only\/stella-[a-z0-9.-]+$/.test(line)) {
+      log(`Rosetta timeout after ${ms / 1000}s. Dispatching darwin-x64 only for ${option("commit")}.`);
+      run("gh", ["workflow", "run", "publish-app-bundles.yml", "--ref", line, "-f", `commit=${option("commit")}`, "-f", "platforms=darwin-x64", "-f", "publish=true", "-f", "uploadOnly=true"], { stdio: "inherit", timeout: 30_000 });
+      // Stop the local build. Never report a fallback dispatch as a finished archive.
+      reject(new Error("Intel lane handed to CI. Wait for its signed entry, not another local copy."));
+      return;
+    }
+    reject(new Error(`${platform}: pinned Bun timed out after ${ms / 1000}s; use the missing-target lane, not another local copy.`));
+  }, ms);
+  child.on("error", (error) => { clearTimeout(timer); reject(error); });
+  child.on("exit", (code, signal) => {
+    clearTimeout(timer);
+    if (code === 0) resolve();
+    else reject(new Error(`${platform}: pinned Bun exited ${signal || code}`));
+  });
+});
+
 if (mode === "build") {
   let requested = option("commit") || null;
   if (has("staged")) {
@@ -543,6 +589,12 @@ if (mode === "build") {
     process.exit(0);
   }
   if (has("unpinned") && (has("upload") || !has("out"))) fail("--unpinned is for a local build (--out) only; a published bundle keeps the engine pin check.");
+  const lock = requested && path.join(os.tmpdir(), `stella-app-build-${requested}-${platform}.lock`);
+  if (lock) {
+    try { fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx", mode: 0o600 }); }
+    catch { fail(`Already claimed: ${lock}. Use that result. Clear only after confirming the owner has ended.`); }
+    process.on("exit", () => fs.rmSync(lock, { force: true }));
+  }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-publish-"));
   try {
     const tree = path.join(work, "tree");
@@ -550,7 +602,8 @@ if (mode === "build") {
     log(`${namespace} ${commit.slice(0, 12)} for ${platform}, backend ${backend}`);
     const bun = launcherBun(tree, work);
     const staged = path.join(work, "out");
-    const built = spawnSync(
+    if (has("intel")) await boundedBuild(bun, ["--revision"], 8_000);
+    await boundedBuild(
       bun,
       [
         path.join(repoRoot, "scripts", "build-app-bundle.mjs"),
@@ -560,9 +613,8 @@ if (mode === "build") {
         // engine source yet; anything published keeps the strict pin check.
         ...(has("unpinned") ? ["--unpinned"] : []),
       ],
-      { stdio: "inherit", env: buildEnv() },
+      process.platform === "win32" ? 300_000 : 180_000,
     );
-    if (built.status !== 0) fail(`build-app-bundle.mjs exited ${built.status}`);
     const manifest = readJson(path.join(staged, commit, "app-bundle.json"));
     const entry = manifest.platforms?.[platform];
     if (!entry?.sha256) fail(`build-app-bundle.mjs wrote no ${platform} entry.`);
@@ -575,14 +627,32 @@ if (mode === "build") {
     if (signer) published.receipt = signReceipt(signer, platform, commit, published);
     fs.writeFileSync(path.join(outDir, commit, `app-${platform}.json`), `${JSON.stringify(published, null, 2)}\n`);
     log(`built ${commit.slice(0, 12)}/${file} (${(entry.bytes / 1e6).toFixed(1)} MB) in ${outDir}`);
-    if (has("upload")) uploadDir(outDir);
+    if (has("upload")) await uploadDir(outDir);
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
 }
 
 if (mode === "upload") {
-  uploadDir(path.resolve(option("dir") || fail("Pass --dir <build folder>.")));
+  await uploadDir(path.resolve(option("dir") || fail("Pass --dir <build folder>.")));
+}
+
+// The slow full-history fetch and delta compression depend only on the staged
+// commit, not on the last Windows archive. Start this beside all native builds.
+if (mode === "history") {
+  const commit = option("commit");
+  if (!/^[0-9a-f]{40}$/.test(commit) || commit !== await upstreamRef(STAGED_REF)) fail("History needs the exact staged commit.");
+  const local = option("out");
+  const target = local || fs.mkdtempSync(path.join(os.tmpdir(), "stella-history-"));
+  try {
+    const history = await buildHistory(commit, target);
+    if (!local) {
+      await r2Put(`${prefix}/${commit}/${history.file}`, path.join(target, commit, history.file), "application/x-git-packed-objects", IMMUTABLE);
+      await r2Put(`${prefix}/${commit}/history.json`, path.join(target, commit, "history.json"), "application/json", "no-cache");
+    }
+  } finally {
+    if (!local) fs.rmSync(target, { recursive: true, force: true });
+  }
 }
 
 if (mode === "assemble") {
@@ -591,7 +661,7 @@ if (mode === "assemble") {
     fail("--out writes locally and moves nothing: --promote with it needs --source <test remote> and a namespace other than production.");
   }
   const signer = signerFor(production);
-  const [tip, stagedTip] = [await upstreamRef(`refs/heads/${branch}`), await upstreamRef(STAGED_REF)];
+  const [tip, stagedTip] = await Promise.all([upstreamRef(`refs/heads/${branch}`), upstreamRef(STAGED_REF)]);
   const commit = option("commit") || (promote ? stagedTip : tip);
   if (!commit) fail(promote ? `${namespace} has nothing staged for ${branch} (${STAGED_REF}).` : `The upstream of ${namespace} has no ${branch} branch.`);
   if (!/^[0-9a-f]{40}$/.test(commit)) fail("--commit takes a full commit sha.");
@@ -617,6 +687,12 @@ if (mode === "assemble") {
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
+    if (promote && upstream.staged && branch === "rune") {
+      if (!upstream.previous || !tip) fail("No previous release for risk comparison and rollback.");
+      checkLine(source);
+      const plan = checkProof(option("proof-dir"), { base: upstream.previous, source, commit, tip });
+      log(`Release proof verified: ${plan.gates.map((g) => g.os).join(", ") || "no startup/update risk"}.`);
+    }
     log(`${commit.slice(0, 12)} is ${source.slice(0, 12)} (its signed release note), approved by ${approval.name}.`);
   }
   const local = option("out") ? path.resolve(option("out")) : null;
@@ -625,25 +701,24 @@ if (mode === "assemble") {
   const readLocal = (file) => (fs.existsSync(file) ? readJson(file) : null);
   const [catalogNow, live] = local
     ? [readLocal(path.join(local, commit, "app-bundle.json")), readLocal(path.join(local, MANIFEST))]
-    : [await getJson(`${baseUrl}/${commit}/app-bundle.json`), await getJson(`${baseUrl}/${MANIFEST}`)];
+    : await Promise.all([getJson(`${baseUrl}/${commit}/app-bundle.json`), getJson(`${baseUrl}/${MANIFEST}`)]);
   const offered = new Set();
   for (const previous of [catalogNow, live]) {
     if (previous?.commit === commit) for (const key of Object.keys(previous.platforms ?? {})) offered.add(key);
   }
-  const platforms = {};
-  for (const key of PLATFORMS) {
+  const checked = await Promise.all(PLATFORMS.map(async (key) => {
     const entry = local
       ? fs.existsSync(path.join(local, commit, `app-${key}.json`)) ? readJson(path.join(local, commit, `app-${key}.json`)) : null
       : await getJson(`${baseUrl}/${commit}/app-${key}.json`);
     if (withdrawn.has(key)) {
       log(`${key} withdrawn from ${commit.slice(0, 12)} (--withdraw)`);
-      continue;
+      return null;
     }
     if (!entry) {
       if (offered.has(key)) {
         fail(`${key} was offered for ${commit.slice(0, 12)} and its entry is gone; --withdraw ${key} drops it on purpose.`);
       }
-      continue;
+      return null;
     }
     if (signer) {
       const problem = receiptProblem(signer, key, commit, upstream.tree, entry);
@@ -662,11 +737,20 @@ if (mode === "assemble") {
       fail(`The ${key} bundle carries stella-engine ${entry.engine?.version ?? "none"}; ${approval.name} approved ${approval.engine ?? "none"}.`);
     }
     const { receipt: _receipt, ...shown } = entry;
-    platforms[key] = shown;
-  }
+    return [key, shown];
+  }));
+  const platforms = Object.fromEntries(checked.filter(Boolean));
   const found = Object.keys(platforms);
   if (!found.length) fail(`No platform is published for ${commit.slice(0, 12)}.`);
   const missing = PLATFORMS.filter((key) => !platforms[key]);
+  if (production && promote && branch === "rune" && missing.length) fail(`Missing signed platforms: ${missing.join(", ")}.`);
+  if (production && promote && upstream.staged && branch === "rune") {
+    const opened = live?.release && signer.verify("stella-app-bundle", live.release);
+    if (!opened?.ok || opened.statement.commit !== tip || live.commit !== tip || opened.statement.namespace !== namespace || opened.statement.branch !== branch) {
+      fail("Live rollback manifest does not verify against the current tip. Resolve the preceding publish first.");
+    }
+    fs.writeFileSync(path.join(option("proof-dir"), `rollback-${tip}.json`), JSON.stringify(live));
+  }
   const target = local ?? fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-manifest-"));
   fs.mkdirSync(path.join(target, commit), { recursive: true });
   let history = has("force-history")
@@ -700,8 +784,8 @@ if (mode === "assemble") {
   if (!history) {
     history = await buildHistory(commit, target);
     if (!local) {
-      r2Put(`${prefix}/${commit}/${history.file}`, path.join(target, commit, history.file), "application/x-git-packed-objects", IMMUTABLE);
-      r2Put(`${prefix}/${commit}/history.json`, path.join(target, commit, "history.json"), "application/json", "no-cache");
+      await r2Put(`${prefix}/${commit}/${history.file}`, path.join(target, commit, history.file), "application/x-git-packed-objects", IMMUTABLE);
+      await r2Put(`${prefix}/${commit}/history.json`, path.join(target, commit, "history.json"), "application/json", "no-cache");
     }
   }
   const waitingOn = live && live.commit !== commit
@@ -732,13 +816,13 @@ if (mode === "assemble") {
   fs.writeFileSync(path.join(target, commit, catalog), text);
   fs.writeFileSync(path.join(target, commit, "app-bundle.json"), text);
   if (!local) {
-    r2Put(`${prefix}/${commit}/${catalog}`, path.join(target, commit, catalog), "application/json", IMMUTABLE);
-    r2Put(`${prefix}/${commit}/app-bundle.json`, path.join(target, commit, "app-bundle.json"), "application/json", "no-cache");
+    await r2Put(`${prefix}/${commit}/${catalog}`, path.join(target, commit, catalog), "application/json", IMMUTABLE);
+    await r2Put(`${prefix}/${commit}/app-bundle.json`, path.join(target, commit, "app-bundle.json"), "application/json", "no-cache");
   }
   if (promote && upstream.staged) promoteBranch(commit, tip);
   if (!holds) {
     fs.writeFileSync(path.join(target, MANIFEST), text);
-    if (!local) r2Put(`${prefix}/${MANIFEST}`, path.join(target, MANIFEST), "application/json", "no-cache");
+    if (!local) await r2Put(`${prefix}/${MANIFEST}`, path.join(target, MANIFEST), "application/json", "no-cache");
   }
   if (!local) fs.rmSync(target, { recursive: true, force: true });
   if (promote && !local) await announce(commit);

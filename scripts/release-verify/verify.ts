@@ -2,17 +2,20 @@
 // Release verification: the paths users really take, on real installs, before a release is promoted.
 //
 //   bun scripts/release-verify/verify.ts [--candidate staged|<commit>] [--candidate-git <bare repo>] [--unsigned]
-//       [--known-good <release n|commit>] [--jump-back 3] [--legs fresh,jump,rollback,fetch,old-reader]
+//       [--known-good <release n|commit>] [--jump-back 3] [--legs startup|fresh,jump,rollback,fetch,old-reader] [--idle-chat]
 //       [--aged-git <.git>] [--aged-data <dir>] [--launcher <file>] [--out <proof dir>] [--work <dir>] [--keep]
 //
 // Contract (other tooling builds on it; keep it stable, extend it additively):
 // - Exit 0 = every leg run passed; 1 = some leg failed (the release must not be promoted); 2 = the verifier couldn't run.
-// - <out>/summary.json: { verdict: "pass"|"fail"|"error", candidate: {commit, release, source, signed}, startedAt,
+// - <out>/summary.json: { verdict: "pass"|"fail"|"error", candidate: {commit, release, source, signed}, platform, liveTip,
+//   launcher: {custom, version}, startedAt,
 //   finishedAt, host, legs: [{ leg, ok, skipped?, why?, secs, steps: [{ step, ok, detail, at }], proof: string[] }] }.
 //   <out>/summary.md says the same for people; each leg's logs and screenshots are in <out>/<leg>/.
 // - The last stdout line is `RELEASE-VERIFY <PASS|FAIL|ERROR> <out>/summary.json`.
 //
 // Legs (README.md beside this file says what each guarantees and its limits):
+//   startup    (opt-in) signed native first launch and previous install taking the candidate, each stable 40s.
+//              --idle-chat with startup or fresh: leave the real composer idle for 65s on first boot.
 //   fresh      a first install from the candidate's app bundle, nothing pre-installed (the bundle-first launcher path,
 //              hydration after start), boots to a Starter AI reply, then again after a cold relaunch.
 //   jump       an install of the release three back (its own published, signed bundle) takes the candidate through
@@ -57,10 +60,11 @@
 // fresh is zero-injection: the published (or --launcher) launcher with nothing set for it (no namespace, no test key,
 // no rehearsal setting) installs the candidate as a new user's computer would, a modify-stella draft lands on it, it
 // survives a cold relaunch, and the next published update arrives and keeps the draft (see legFresh).
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { processTable, same } from "../../packages/desktop-rune/scripts/process-table.ts";
 import { copyAgedData, deleteNamed, reflinkCopy, SCHEDULE_STATE, storesIn, swapInAgedGit } from "./lib/aged.ts";
 import { buildCLauncher, buildSignedBundle, isSupervisor, channelManifestUrl, lastCSource, launcherVersion, localReleaseLine, makeUntidy, platformKey, publishChannel, rehearsalEnv, rehearsalKeys, stageLauncherRelease, type Keys, type LocalRelease } from "./lib/rehearsal.ts";
 import { gateIdentity, hostFreeEnv, Install, LINUX, MAC, must, readGateIdentity, retireGateIdentity, sh, sleep, startDisplay, stopDisplay, WIN, type Display } from "./lib/rig.ts";
@@ -83,9 +87,10 @@ if (has("help")) {
 if (has("fresh-identity")) gateIdentity.off = true;
 if (opt("identity")) gateIdentity.dir = path.resolve(opt("identity"));
 
-const ALL_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
+const DEFAULT_LEGS = ["fresh", "jump", "rollback", "fetch", "old-reader", "aged-transition", "c-plain", "custom-fallback", "skip-five"] as const;
+const ALL_LEGS = [...DEFAULT_LEGS, "startup"] as const;
 type LegName = (typeof ALL_LEGS)[number];
-const legs = (opt("legs", ALL_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
+const legs = (opt("legs", DEFAULT_LEGS.join(",")).split(",").map((s) => s.trim()).filter(Boolean)) as LegName[];
 for (const l of legs) if (!ALL_LEGS.includes(l)) { console.log(`unknown leg ${l}`); process.exit(2); }
 const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
 const OUT = path.resolve(opt("out", path.join(os.homedir(), ".stella/outputs/release-verify", stamp)));
@@ -93,8 +98,14 @@ const OUT = path.resolve(opt("out", path.join(os.homedir(), ".stella/outputs/rel
 const PLATFORM = platformKey();
 const BASE = LINUX ? "/var/tmp/stella-rv" : MAC ? path.join(realpathSync("/tmp"), "stella-rv") : existsSync("C:\\stella-scratch") ? "C:\\stella-scratch\\stella-rv" : path.join(os.tmpdir(), "stella-rv");
 const WORK = path.resolve(opt("work", path.join(BASE, `run-${stamp}-${process.pid}`)));
-const MIRROR = path.join(BASE, "mirror.git");
+// Pinned historical proof from an existing upstream snapshot: no fetch, not the live staged ref.
+const snapshot = legs.length === 1 && legs[0] === "startup" && /^[a-f0-9]{40}$/.test(opt("candidate")) && opt("candidate-git");
+const MIRROR = snapshot ? path.resolve(snapshot) : path.join(BASE, "mirror.git");
 const DL = "https://dl.stella.sh/app-bundles/stella-app-prod";
+if (legs.includes("startup") && existsSync(WORK) && readdirSync(WORK).length) {
+  console.error(`startup requires an empty private --work directory; refusing to use or remove ${WORK}`);
+  process.exit(2);
+}
 mkdirSync(OUT, { recursive: true });
 mkdirSync(WORK, { recursive: true });
 const LOG = path.join(OUT, "verify.log");
@@ -209,20 +220,33 @@ async function manifestFor(commit: string, signed: boolean, name: string): Promi
   return `${standin!.url}/rv/files/${name}.json`;
 }
 
-/** The candidate's own linux-x64 bundle: its published staged catalog when there is one, else built here from the
- *  candidate commit with the release's own builder (publish-app-bundle.mjs build --out), served locally. */
+type SignedBundle = { url: string; commit: string; engine: string; generation: number };
+
+/** Fail before opening a window. The launcher and updater independently verify the signatures and archive bytes. */
+async function signedBundle(commit: string): Promise<SignedBundle> {
+  const url = `${DL}/${commit}/app-bundle.json`;
+  const r = await fetch(`${url}?nc=${Date.now()}`, { signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}; assemble the signed catalog before verification`);
+  const m = await r.json() as { commit?: string; release?: unknown; complete?: boolean; platforms?: Record<string, { sha256?: string; complete?: boolean }> };
+  const { appReleaseKeysFor, openAppRelease } = await import("../../packages/contracts/app-release.ts");
+  const { APP_RELEASE_PUBLIC_KEYS } = await import("../../packages/contracts/app-release-keys.ts");
+  const opened = openAppRelease("stella-app-bundle", m.release, appReleaseKeysFor(APP_RELEASE_PUBLIC_KEYS, "stella-app-prod"));
+  if (!opened.ok) throw new Error(`${url}: no valid signed catalog (${opened.reason})`);
+  const s = opened.statement;
+  const platform = s.platforms[PLATFORM];
+  const entry = m.platforms?.[PLATFORM];
+  if (s.namespace !== "stella-app-prod" || s.branch !== "rune" || s.commit !== commit || m.commit !== commit) throw new Error(`${url}: signed catalog does not name stella-app-prod/rune ${commit}`);
+  if (!platform || !entry || entry.sha256 !== platform.sha256) throw new Error(`${url}: missing or mismatched signed ${PLATFORM} archive; assemble the catalog with this platform`);
+  if (!platform.engine || !(entry.complete || m.complete)) throw new Error(`${url}: ${PLATFORM} is not a finished, engine-pinned bundle`);
+  return { url, commit, engine: platform.engine.version, generation: s.source.issuedAt };
+}
+
+/** A signed candidate must use its own published catalog. Only explicit unsigned local rehearsals may build. */
 async function candidateManifest(c: Candidate, run: LegRun): Promise<string> {
-  if (c.signed && !has("build-bundle")) {
-    const real = `${DL}/${c.commit}/app-bundle.json`;
-    const r = await fetch(`${real}?nc=${Date.now()}`, { signal: AbortSignal.timeout(30_000) });
-    if (r.status === 200) {
-      const m = (await r.json()) as { platforms?: Record<string, unknown> };
-      if (m.platforms?.[PLATFORM]) {
-        run.note("candidate bundle", `published catalog ${real}`);
-        return real;
-      }
-    }
-    run.note("candidate bundle", `no published ${PLATFORM} bundle for ${c.commit.slice(0, 12)} yet; building it here`);
+  if (c.signed) {
+    const { url } = await signedBundle(c.commit);
+    run.note("candidate bundle", `signed ${PLATFORM} catalog ${url}`);
+    return url;
   }
   const out = path.join(WORK, "bundles");
   const entryFile = path.join(out, c.commit, `app-${PLATFORM}.json`);
@@ -423,7 +447,169 @@ function releasesAll(gitDir: string, ref: string): Release[] {
   return out.split("\n").map((l) => l.split("\t")).filter(([commit, , n]) => commit && n?.trim() && notes.has(commit)).map(([commit, date, n]) => ({ n: n!.trim(), major: Number.parseInt(n!, 10), commit: commit!, date: date ?? "" }));
 }
 
-async function legFresh(c: Candidate, launcher: string, list: Release[]) {
+/** A first good frame isn't a pass: e.g. the Windows #107 engine panicked in spans.rs after 20–30 idle seconds.
+ *  Check the entire generation, not just lines since ready. A supervisor recovery must never rescue this verdict. */
+const BOOT_FAULT = /supervisor: (?:stella-engine (?:is exiting|exited)|Stella (?:asked to be started again|reported failure)|relaunching|no ready|ready after)|relaunch requested|install: installing packages|hydrate:|bun install/i;
+const APP_FAULT = /panicked at|fatal runtime error|panic in a function|thread .* panicked|Cannot find (?:module|package)|\[ui\] first load failed|app-source\.release-signature-refused/i;
+
+async function watchBoot(run: LegRun, inst: Install, target: SignedBundle, label: string, from: number, idle = false, duration = 40_000) {
+  const short = target.commit.slice(0, 12);
+  const state = () => {
+    const log = inst.logSince(from);
+    const bad = log.split("\n").find((l) => BOOT_FAULT.test(l) || START_FAIL.some((f) => f.test(l)));
+    const fault = appLogLines(inst, APP_FAULT, 1)[0];
+    if (bad || fault) run.fail(label, [bad, fault].filter(Boolean).join(" | "));
+    const spawns = log.split("\n").filter((l) => l.includes("supervisor: spawned "));
+    const m = /supervisor: spawned stella-engine (\S+) pid (\d+) for (\w+) \(releases[/\\]([a-f0-9]+)\), gen 1\b/.exec(spawns[0] ?? "");
+    const sl = inst.slots();
+    if (spawns.length !== 1 || !m || m[1] !== target.engine || m[3] !== short || m[4] !== target.commit ||
+        sl?.mode !== "slot" || sl.active !== target.commit || sl.activePath !== `releases/${target.commit}`) {
+      run.fail(label, `expected one first spawn of ${short} engine ${target.engine}; ${spawns.join(" | ") || "no spawn"}; slots ${JSON.stringify(sl)}`);
+    }
+    return Number(m![2]);
+  };
+  const ready = await inst.waitLog(/supervisor: ready \(/, 4 * 60_000, from, [...START_FAIL, BOOT_FAULT]);
+  if (!ready.ok) run.fail(label, `${ready.why}; ${appLogLines(inst, APP_FAULT, 2).join(" | ")}`);
+  const pid = state();
+  const table = processTable();
+  const engine = table.get(pid);
+  const parent = table.get(inst.launcherPid());
+  if (!engine || !parent || engine.ppid !== parent.pid) return run.fail(label, `no live engine ${pid} under launcher ${inst.launcherPid()}`);
+  const alive = () => {
+    const now = processTable();
+    if (state() !== pid || !same(now, engine) || !same(now, parent)) run.fail(label, `launcher ${parent.pid} or engine ${pid} exited or changed`);
+  };
+  if (!(await inst.waitCtl(45_000))) run.fail(label, "the native window did not answer");
+  if (idle) await inst.onboard();
+  const visible = async () => {
+    const els = await inst.els();
+    if (!els.length || (idle && !els.some((e) => e.role === "textbox" && e.key.startsWith("composer-input")))) {
+      run.fail(label, idle ? "the real chat composer is not visible" : "the window stopped answering");
+    }
+  };
+  // Onboarding can still be animating after the button is tapped. Start the clock only in the open chat.
+  if (idle) {
+    for (let i = 0; i < 20; i++) {
+      if ((await inst.els()).some((e) => e.role === "textbox" && e.key.startsWith("composer-input"))) break;
+      await sleep(500);
+    }
+  }
+  await visible();
+  alive();
+  const rec = releaseState(inst);
+  run.check(rec.text && rec.rows.some((r) => r.ns === "stella-app-prod" && r.branch === "rune" && Number(r.floor) === target.generation),
+    `${label}: ready`, `${short} engine ${target.engine} pid ${pid}, signed slot generation ${target.generation}; ${ready.line}`, `unexpected app-release-state ${rec.text || "missing"}`);
+  if (!duration) return;
+  const ms = idle ? 65_000 : duration;
+  const begin = performance.now();
+  do {
+    await sleep(Math.min(3000, Math.max(1, ms - (performance.now() - begin))));
+    alive();
+    await visible();
+  } while (performance.now() - begin < ms);
+  const shot = await inst.shot(path.join(run.dir, `${idle ? "idle-chat" : label}.png`));
+  if (shot) run.proof.push(path.relative(OUT, shot));
+  alive();
+  run.pass(idle ? "idle chat" : `${label}: stable`, `${Math.floor((performance.now() - begin) / 1000)} seconds on ${short}, ${idle ? "real composer open, " : ""}same live launcher and engine ${pid}, responsive window, no relaunch, exit or panic`);
+}
+
+/** Plain installs read the PUBLIC moving tip directly, not the launcher's bootstrap. Before promote that tip
+ *  cannot advertise the candidate. Run the previous slot's actual check/prepare/apply while closed, with only
+ *  its channel read routed to the immutable signed catalog. No changes to either slot or the launcher process.
+ *  The previous release supplies the signing keys, policy, data check, download, engine stage and slot switch. */
+function updateClosedInstall(run: LegRun, inst: Install, previous: SignedBundle, candidate: SignedBundle) {
+  if (inst.pids().length || inst.running() !== previous.commit) run.fail("update", "the previous install is not stopped on its original slot");
+  const slot = path.join(inst.root, "releases", previous.commit);
+  const pin = JSON.parse(readFileSync(path.join(slot, "packages/desktop/launcher.json"), "utf8"));
+  const bun = path.join(inst.root, "runtimes", `bun-${pin.bun.version}`, WIN ? "bun.exe" : "bun");
+  // The finished standalone host bundles these dependencies. Running its source directly needs them on the
+  // resolver's path, outside the immutable slot, just for this invocation (no package install in the app).
+  const modules = path.join(inst.dir, "node_modules");
+  mkdirSync(modules);
+  try {
+    for (const [workspace, name] of [["contracts", "@noble"], ["node-shared", "effect"]] as const) {
+      symlinkSync(path.join(REPO, "packages", workspace, "node_modules", name), path.join(modules, name), WIN ? "junction" : "dir");
+    }
+    const script = `
+      import { resolveInstallLayout, ReleaseUpdater } from "./packages/desktop-rune/main/services/app-source/release-updater.ts";
+      import { pinnedReleaseKeys } from "./packages/desktop-rune/main/services/app-source/release-signature.ts";
+      const layout = resolveInstallLayout(process.cwd(), ${JSON.stringify(inst.app)});
+      if (!layout.slot || layout.runningCommit !== "${previous.commit}") throw Error("not running the previous slot");
+      const get = globalThis.fetch;
+      globalThis.fetch = (input, options) => {
+        const url = new URL(String(input));
+        if (url.origin + url.pathname === "${DL}/app-bundle-rune.json") input = "${candidate.url}" + url.search;
+        return get(input, options);
+      };
+      let restart = false;
+      const updater = new ReleaseUpdater({
+        layout, branch: () => "rune", keys: () => pinnedReleaseKeys(false).keys,
+        baseUrl: "https://dl.stella.sh/app-bundles", allowLocal: false, stellaDataDir: ${JSON.stringify(inst.data)},
+        log: (event, data) => console.log(event, JSON.stringify(data)), onChange() {}, holdStateForRelaunch() {},
+        applyRelease() {}, applyRendererChanges() {}, reloadCatalogs() {}, relaunch() { restart = true; },
+      });
+      try {
+        const offer = await updater.check();
+        if (offer?.commit !== "${candidate.commit}") throw Error("candidate not offered: " + JSON.stringify(offer));
+        const applied = await updater.apply({ auto: true });
+        if (!restart || applied.from !== layout.runningCommit || applied.to !== offer.commit) throw Error("not applied: " + JSON.stringify(applied));
+      } finally { updater.dispose(); }
+    `;
+    const env = { ...hostFreeEnv(), HOME: inst.home, ...(WIN ? { USERPROFILE: inst.home } : {}), STELLA_SUPERVISOR_SLOTS: "1" };
+    const r = sh(bun, ["--no-install", "-e", script], { cwd: slot, env, timeoutMs: 4 * 60_000 });
+    writeFileSync(path.join(run.dir, "update.log"), r.stdout + r.stderr);
+    run.proof.push(path.relative(OUT, path.join(run.dir, "update.log")));
+    run.check(r.code === 0 && inst.running() === candidate.commit, "update", `previous release's updater checked and applied ${previous.commit.slice(0, 12)} → ${candidate.commit.slice(0, 12)} on the same install, restart requested`, (r.stdout + r.stderr).slice(-700));
+  } finally {
+    rmSync(modules, { recursive: true, force: true });
+  }
+}
+
+async function legStartup(c: Candidate, launcher: string) {
+  const run = new LegRun("startup");
+  let inst: Install | undefined;
+  try {
+    if (!supervisor || !c.signed) run.fail("launcher", "startup requires the native supervisor and a signed candidate");
+    const prev = releasesAll(MIRROR, "refs/heads/rune").find((r) => r.commit !== c.commit && sh("git", ["--git-dir", c.git, "merge-base", "--is-ancestor", r.commit, c.commit]).code === 0);
+    if (!prev) return run.fail("update", "no published signed ancestor of the candidate");
+    if (c.staged && prev.commit !== liveTip) run.fail("update", `previous signed release ${prev.commit} is not the live tip ${liveTip}`);
+    const [candidate, previous] = await Promise.all([signedBundle(c.commit), signedBundle(prev.commit)]);
+    run.pass("candidate bundle", `signed ${PLATFORM} catalog ${candidate.url}, engine ${candidate.engine}`);
+    const start = (install: Install, bundle: SignedBundle) => {
+      standin!.setManifest(bundle.url);
+      if (Object.keys(install.o.env ?? {}).length) run.fail("zero injection", "launcher has extra settings");
+      // A historical boot must not discover or auto-apply today's release. Deny the app's direct HTTPS fetches;
+      // curl alone still downloads the pinned archives. Neither the launcher nor the app gets a Stella override.
+      const historical = Boolean(snapshot) || (!c.staged && bundle.commit !== liveTip);
+      if (historical) writeFileSync(path.join(install.home, ".curlrc"), 'noproxy = "*"\n');
+      install.start(historical ? { HTTPS_PROXY: "http://127.0.0.1:1", NO_PROXY: "localhost,127.0.0.1" } : {});
+      run.pass("zero injection", `native supervisor, no namespace, key, or rehearsal setting${historical ? "; historical boot, direct app HTTPS offline" : ""}`);
+    };
+    inst = newInstall("startup", launcher);
+    routeInstall(inst.home, ARTIFACTS_PROD, served("startup", c.commit, c));
+    start(inst, candidate);
+    await watchBoot(run, inst, candidate, "first-launch", 0, has("idle-chat"));
+    await inst.stop();
+    keepLogs(run, inst, "first-launch");
+
+    inst = newInstall("startup-update", launcher);
+    const upstream = served("startup-update", previous.commit, c);
+    routeInstall(inst.home, ARTIFACTS_PROD, upstream);
+    start(inst, previous);
+    await watchBoot(run, inst, previous, "previous", 0, false, 0);
+    await inst.stop();
+    serveRune(upstream, c.commit);
+    updateClosedInstall(run, inst, previous, candidate);
+    const from = inst.logSize();
+    start(inst, candidate);
+    await watchBoot(run, inst, candidate, "after-update", from);
+    return finish(run, inst);
+  } catch (e) {
+    return finish(run, inst, e);
+  }
+}
+
+async function legFresh(c: Candidate, launcher: string) {
   const run = new LegRun("fresh");
   const used: Install[] = [];
   try {
@@ -552,6 +738,10 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   standin!.setManifest(await manifestOf(start));
   const t0 = Date.now();
   inst.start();
+  if (start === c.commit && has("idle-chat")) {
+    if (!slot || !c.signed) run.fail("idle chat", "requires the signed candidate on the native supervisor");
+    await watchBoot(run, inst, await signedBundle(start), "first-launch", 0, true);
+  }
   await bootAndTurn(run, inst, `${P}first boot`, prompt("1"), { hydrate: !slot, firstRun: true });
   if (slot) {
     const sl = inst.slots();
@@ -1015,7 +1205,7 @@ async function rehearsalKeysOnce() {
  * --engine <dir>: a local stella-engine build (a CI artifact: stella-engine-linux-x64 and its .json) served by the
  * stand-in and pinned in every local release's launcher.json, so the bundles build pinned (no --unpinned).
  */
-let enginePin: { version: string; edit: (launcherJson: Record<string, any>) => void } | undefined;
+let enginePin: { version: string; edit: (launcherJson: Record<string, unknown>) => void } | undefined;
 function enginePinOnce() {
   const dir = opt("engine");
   if (!dir || enginePin) return enginePin;
@@ -1602,6 +1792,7 @@ async function finish(run: LegRun, inst?: Install, error?: unknown): Promise<Leg
 // ── main ──
 const startedAt = new Date().toISOString();
 let candidate: Candidate | undefined;
+let launcherInfo: { custom: boolean; version: number } | undefined;
 let exitCode = 2;
 const LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 const cleanup = async () => {
@@ -1619,7 +1810,10 @@ try {
   log(`release-verify: out ${OUT}, work ${WORK}, legs ${legs.join(",")}`);
   { const id = readGateIdentity(); log(`gate identity: ${gateIdentity.off ? "off (--fresh-identity: every install starts a trial of its own)" : id ? `${gateIdentity.dir} (captured ${id.capturedAt}); installs share its signed-out trial` : `none yet; the first install that answers is kept in ${gateIdentity.dir}`}`); }
   mkdirSync(BASE, { recursive: true });
-  await syncMirror(MIRROR, log);
+  if (has("idle-chat") && !legs.some((l) => l === "startup" || l === "fresh")) throw new Error("--idle-chat requires --legs startup or fresh");
+  if (legs.includes("startup") && (has("unsigned") || has("build-bundle") || opt("candidate") === "local")) throw new Error("startup requires a signed candidate's published catalog");
+  if (snapshot) log(`read-only upstream snapshot: ${MIRROR}`);
+  else await syncMirror(MIRROR, log);
   standin = await startStandIn({ port: port(), files: path.join(WORK, "files"), log: path.join(OUT, "standin.log") });
   mkdirSync(path.join(WORK, "files"), { recursive: true });
   let want = opt("candidate", "staged");
@@ -1640,21 +1834,24 @@ try {
   if (!release) throw new Error(`the candidate ${commit.slice(0, 12)} has no Stella-Release trailer; pass --release <n>`);
   const signed = !has("unsigned");
   if (signed && !sh("git", ["--git-dir", git, "notes", "--ref", NOTES, "show", commit]).stdout.trim()) throw new Error(`the candidate ${commit.slice(0, 12)} carries no release note; pass --unsigned for an unsigned candidate (a test namespace or a local stage)`);
-  candidate = { commit, release, major: Number.parseInt(release, 10), source: git === MIRROR ? (staged ? "real Artifacts, staged" : "real Artifacts") : git, git, signed, staged: staged || refOf(MIRROR, "refs/stella/staged/rune") === commit };
+  candidate = { commit, release, major: Number.parseInt(release, 10), source: !snapshot && git === MIRROR ? (staged ? "real Artifacts, staged" : "real Artifacts") : git, git, signed, staged: !snapshot && (staged || refOf(MIRROR, "refs/stella/staged/rune") === commit) };
+  if ((candidate.staged && !signed) || (signed && has("build-bundle"))) throw new Error("a staged or signed release requires its own signed catalog, not an unsigned or locally built bundle");
   const list = releases(MIRROR, "refs/heads/rune").filter((r) => r.commit !== commit);
   liveTip = refOf(MIRROR, "refs/heads/rune");
   log(`candidate #${release} ${commit} (${candidate.source}, ${signed ? "signed" : "unsigned"}); live rune = #${trailer(MIRROR, liveTip, "Stella-Release") || "?"} ${liveTip.slice(0, 12)}`);
   const launcher = await launcherBinary();
+  launcherInfo = { custom: !!opt("launcher"), version: launcherVersion(launcher) };
   supervisor = isSupervisor(launcher);
-  log(`platform: ${PLATFORM} (${os.hostname()}); launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherVersion(launcher)})`);
-  if (legs.some((l) => ["fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
+  log(`platform: ${PLATFORM} (${os.hostname()}); launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherInfo.version})`);
+  if (legs.some((l) => ["startup", "fresh", "jump", "rollback", "aged-transition", "c-plain", "custom-fallback", "skip-five"].includes(l))) display = await startDisplay(WORK);
   for (const leg of legs) {
     // A launcher one leg published (aged-transition, skip-five) is not on the stand-in for the next: each leg's
     // installs start on the launcher it names and see a launcher release only when it publishes one.
     rmSync(path.join(standin.files, "launcher", "stable"), { recursive: true, force: true });
     const notHere = cantHere(leg);
     if (notHere) { skipLeg(leg, `on ${process.platform}: ${notHere}`); continue; }
-    if (leg === "fresh") await legFresh(candidate, launcher, list);
+    if (leg === "startup") await legStartup(candidate, launcher);
+    if (leg === "fresh") await legFresh(candidate, launcher);
     if (leg === "jump") await legJump(candidate, launcher, list);
     if (leg === "rollback") await legRollback(candidate, launcher, list);
     if (leg === "fetch") await legFetch(candidate, list);
@@ -1673,7 +1870,7 @@ try {
 }
 
 const verdict = exitCode === 0 ? "pass" : exitCode === 1 ? "fail" : "error";
-const summary = { verdict, candidate, startedAt, finishedAt: new Date().toISOString(), host: os.hostname(), legs: results };
+const summary = { verdict, candidate, platform: PLATFORM, launcher: launcherInfo, liveTip, startedAt, finishedAt: new Date().toISOString(), host: os.hostname(), legs: results };
 writeFileSync(path.join(OUT, "summary.json"), JSON.stringify(summary, null, 2));
 const md = [
   `# Release verify: ${verdict.toUpperCase()}`,

@@ -839,6 +839,108 @@ next release only needs to write the recorded time in (`GET
 names, commit hashes, branch names or people's names. The desktop shows it
 after the app-source publish; stella.sh after the website deploy.
 
+### Desktop release train (production, including hotfixes)
+
+**App by default.** A Rune catch-up, a green engine build or a pin on master is
+not permission to ship a new engine. Only an explicit engine go changes the
+engine; that track requires a real idle chat on all three operating systems.
+The release task owns the only production line. A normal release does not wait
+for other master pushes, unrelated CI, feature rechecks or a blanket rehearsal.
+
+**Before go** keep notes, holds, local machine availability and the signed
+previous source/engine ready. Finish notes together on the cut; reconcile the
+master notes and actual `at` time in one push off the critical path. Use one
+immutable reviewed input, never track a moving master during a release. Late
+additions go on the next line unless they block this one. Keep the source SHA
+(`BASE` in the live upstream commit's `Stella-Source` trailer, *not* a later
+notes stamp), upstream SHA `TIP`, signed catalog, launcher and worker versions
+for recovery. Resolve a branch/catalog mismatch or a rollback first.
+
+```sh
+# Full repository; CUT and PROOF are new absolute paths outside the checkout.
+# INPUT is the frozen master SHA. For point releases use --from-line on a
+# previously held release line, then cherry-pick only the approved fixes.
+node scripts/desktop-release.mjs cut --base "$BASE" --ref "$INPUT" --dir "$CUT"
+cd "$CUT"
+# Apply remaining holds / notes; commit. Push this exact commit once to
+# release-only/stella-<label>. No worktree of an installed Stella.
+bun run deps full
+node scripts/desktop-release.mjs plan --base "$BASE" --incoming "$INPUT"
+export STELLA_PUBLISH_BUN=/absolute/path/to/the/pinned/bun
+node scripts/desktop-release.mjs prepare --base "$BASE" --incoming "$INPUT" --dir "$PROOF"
+```
+
+`cut` replays the net Meetings and Catalog wave 2 holds and restores the
+shipped engine **source, p2p and asset pin** without undoing other launcher
+changes. Resolve any conflicts on that private line; recheck all current holds,
+including release-specific exclusions and notes for unshipped features. A
+missing hold, stale source or wrong engine stops the release. For a release
+**explicitly authorized to change engines**, pass `--engine-go` to cut, plan
+and prepare; sign/publish and pin the exact engine on the release line before
+preparing. Do not substitute a newer master engine. Never land a release-only
+engine freeze on master; automatic catch-up continues there.
+
+`plan` compares the two actual trees (not their common ancestor). Review the
+changed files as well as the rules: flag dynamic ABI calls, semantic changes,
+irreversible writes and old-client contracts a filename cannot prove. The
+unstripped INPUT matters: a new native capability in it can strand an app on
+the old engine. Hold such changes or prove the fallback on that shipped binary;
+`prepare` records findings in `review.json` and needs `engine-review.json`
+with exact `base`, `source`, `incoming` and a `proof` map from each flagged
+file to evidence. Never resolve a compatibility finding by upgrading the engine
+without authorization. Use the same repeated `--risk KIND:OS` additions for
+plan and prepare (OS = `win`, `darwin`, `linux`, `all`); detected risks cannot
+be subtracted. Prepare runs the local cut checks, the pinned clean-environment
+personal web build and, for update/installer work, the slot check concurrently.
+
+| Change capable of stopping launch/update | Required, only on affected OSes |
+| --- | --- |
+| In-app UI, copy, skill or chat behavior only | No OS rehearsal; fix forward |
+| `startup`: pre-window code, native dependencies | Signed first boot and previous-install update (`startup`) |
+| `updater`, `installer`, `launcher` | Full `fresh` instead, including personal edits; supply the actual candidate launcher when it changed |
+| `storage`: irreversible saved data | Boot/update and `old-reader` once on the relevant store; prove recovery before irreversible writes |
+| `compat`: backend contract relied on by older apps | Boot/update and exercise the previous client against a candidate Preview before deploying; record `compat.json` (`base`, `source`, `verdict: "pass"`, `evidence`) |
+| Explicit engine change | Add `--idle-chat` on Windows, Mac and Linux. The same engine must stay alive and responsive in a real chat for 65 seconds; a recovered panic also fails. |
+
+**At go** approve and stage only the prepared source. Use the normal release
+signing key on the coordinator; never send it to a helper. One `PROOF` folder
+per cut. See [release dispatch](scripts/release-verify/README.md#parallel-release-task)
+for the two parallel waves. Immediately start native builds, the history pack,
+missing-target builds and backend/website **preparation** together. No CI for
+a machine that can build locally. Sign/upload each native result on arrival.
+There is one catalog writer. Only if the plan has OS gates, assemble the staged
+catalog without promotion as soon as the gate platforms are signed; dispatch
+all those gates together, not after the slowest other architecture or after one
+OS passes. Save summaries as `PROOF/{win,linux,darwin}.json` as applicable.
+
+```sh
+node scripts/approve-release.mjs --branch rune --release "$N" --label "$LABEL" --ref "$SOURCE"
+node scripts/publish-app-source.mjs --namespace stella-app-prod --branch rune --release "$N" --ref "$SOURCE" --approval "$LABEL" --stage --proof-dir "$PROOF"
+# U = exact staged upstream SHA printed above. Start the build wave now.
+# Gate wave only: assemble --commit "$U" (no --promote), then dispatch.
+node scripts/desktop-release.mjs check --base "$BASE" --ref "$SOURCE" --commit "$U" --tip "$TIP" --dir "$PROOF"
+# After successful check: changed backends from this line and their smokes.
+# Promote only after all six signed archives, gates, and required backends.
+node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod --branch rune --commit "$U" --promote --proof-dir "$PROOF"
+```
+
+Promotion repeats the risk decision against the actual previous tip and
+approved source. A failure, missing/unsigned/wrong-platform, old or skipped
+proof blocks promotion. It saves the prior signed manifest to `rollback-<TIP>.json`
+before moving the leased branch. Check live branch, six-target manifest and
+release notice; restore service via the approved previous line and matching
+worker versions if needed. Do not just downgrade a signed manifest: updated
+clients enforce a generation floor. Stage a new signed forward recovery of the
+known-good content, with storage step-back/old-reader protections as applicable.
+
+No-write timing run: `node scripts/desktop-release.mjs dry-run --base "$BASE"
+--ref "$SOURCE" --incoming "$INPUT" --mirror "$BARE_SNAPSHOT" --tip "$TIP"
+--release "$N" --dir "$NEW_DIR"`. This runs the real source publisher, pack,
+host-platform bundle and signed local promotion for an in-app change, using a
+throwaway key and a private file remote. It does **not** measure production
+uploads, other architectures, CI or backend deployment.
+
+### Desktop publication details
 1. **App source** (any desktop/runtime change):
    `env -u CLOUDFLARE_API_TOKEN bun run app-source:publish -- --namespace stella-app-dev`
    (and `stella-app-prod` for prod, with `--release <n>`: the release number
@@ -852,11 +954,7 @@ after the app-source publish; stella.sh after the website deploy.
    **Production releases are staged** (`--stage`), so the version, its
    bundles and the release notice go live together and a first install
    never opens the previous version (or clones) while bundles build:
-   ```
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-source.mjs --namespace stella-app-prod --release <n> --stage
-   # every platform's bundle of the staged commit (see App bundles below: build --staged, workflow commit=staged)
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod --branch rune --promote
-   ```
+   use the exact staged command and proof folder above.
    `--stage` pushes the commit to `refs/stella/staged/<branch>` on top of the
    branch's tip (no backend, launcher or desktop reads that ref) and sends no
    notice. `assemble --promote` refuses until the staged commit has every
@@ -864,8 +962,7 @@ after the app-source publish; stella.sh after the website deploy.
    (a lease on the tip it was staged on: a branch that moved meanwhile
    refuses, stage again), moves the manifest a second later and sends the
    release notice. Rerunning it after a failure finishes the same steps
-   (`--commit <sha>` once the staged ref is gone). An unstaged publish (dev,
-   hotfixes in a hurry) still goes live at once, before its bundles.
+   (`--commit <sha>` once the staged ref is gone). Unstaged publication is for dev only.
    **Production needs an approval** (`scripts/lib/release-approval.mjs`):
    `stella-app-prod` publishes only a source commit approved with
    `node scripts/approve-release.mjs --release <n> --ref <commit> [--label <label>] [--branch rune|main]`,
@@ -968,21 +1065,9 @@ after the app-source publish; stella.sh after the website deploy.
    the namespace's upstream commit on its own platform, with the Bun
    `launcher.json` pins there (`scripts/publish-app-bundle.mjs` downloads and
    checks it; the runtime bytecode is only taken by that exact Bun binary):
-   ```
-   # on each machine (omarchy linux-x64, the Mac darwin-arm64, the Gram win-x64)
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs build --namespace stella-app-prod --branch rune --upload
-   # the platforms no machine here builds (linux-arm64, darwin-x64, win-arm64)
-   gh workflow run publish-app-bundles.yml --ref master -f namespace=stella-app-prod -f branch=rune -f platforms=linux-arm64,darwin-x64,win-arm64 -f publish=true
-   # once every platform is up (the workflow's publish job also assembles)
-   env -u CLOUDFLARE_API_TOKEN node scripts/publish-app-bundle.mjs assemble --namespace stella-app-prod --branch rune
-   ```
-   Pass the same `--commit <upstream sha>` everywhere if the upstream may
-   move while you build; `assemble` refuses a commit that isn't the tip
-   (first installs would open an old Stella and update at once) or the
-   staged one. For a staged release use `build --staged` on each machine and
-   the workflow with `-f commit=staged`; `assemble` of the staged commit
-   (the workflow's publish job) publishes only its catalog, and
-   `assemble --promote` puts it live (see App source above).
+   use the build wave above and pin `--commit <upstream sha>` everywhere.
+   The upload-only workflow writes no catalog. The release coordinator alone
+   runs `assemble` or `assemble --promote` (see App source above).
    In production (`stella-app-prod` without `--out`) `build` and
    `assemble` need an explicit `--branch`, and `assemble` writes a
    manifest only for a commit in that branch's history (a tree with Electron
