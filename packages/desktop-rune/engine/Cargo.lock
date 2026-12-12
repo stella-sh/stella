@@ -9424,9 +9424,11 @@ dependencies = [
  "parley 0.13.0",
  "peniko",
  "png",
+ "rayon",
  "regex",
  "serde_json",
  "stella-jsvm",
+ "stella-webgl",
  "ureq",
  "url",
 ]
@@ -9566,6 +9568,17 @@ dependencies = [
 [[package]]
 name = "stella-wake"
 version = "0.1.0"
+
+[[package]]
+name = "stella-webgl"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glow",
+ "khronos-egl",
+ "libc",
+ "serde_json",
+]
 
 [[package]]
 name = "str_indices"

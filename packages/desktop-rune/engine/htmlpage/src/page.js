@@ -2,6 +2,8 @@
   "use strict";
   var g = globalThis;
   var nodes = new Map();
+  var glBridge = null, visible = true;
+  if (N.glOpen) g.__installWebGL = function (bridge) { glBridge = bridge; delete g.__installWebGL; };
   var SVG = "http://www.w3.org/2000/svg", HTML = "http://www.w3.org/1999/xhtml", MATH = "http://www.w3.org/1998/Math/MathML";
   var hasProxy = typeof Proxy === "function";
   function report(e) {
@@ -21,7 +23,7 @@
   // The embedder and the page talk in JSON: post() sends to the embedder; receive, once the page sets it, gets each
   // message the embedder sent. Messages that came before receive was set wait (the newest 256) and go to the first
   // function assigned, in order.
-  var bridgeMessage = (function () {
+  var bridgeMessage = !N.hasBridge() ? function () {} : (function () {
     var waiting = [], recv = null;
     function deliver(v) { try { recv(v); } catch (e) { report(e); } }
     function flush() { while (recv && waiting.length) deliver(waiting.shift()); }
@@ -361,6 +363,7 @@
     n = aname(el, n); v = String(v);
     var old = observers.length ? N.attr(el._id, n) : null;
     N.setAttr(el._id, n, v);
+    if (el._gl && (n === "width" || n === "height")) glBridge.resize(el);
     if (n.slice(0, 2) === "on" && el._h) delete el._h[n.slice(2)];
     if (n.slice(0, 2) === "on") N.listen(n.slice(2), true);
     mutated("attributes", el, { attributeName: n, oldValue: old });
@@ -369,6 +372,7 @@
     n = aname(el, n);
     var old = observers.length ? N.attr(el._id, n) : null;
     N.removeAttr(el._id, n);
+    if (el._gl && (n === "width" || n === "height")) glBridge.resize(el);
     mutated("attributes", el, { attributeName: n, oldValue: old });
   }
   Object.assign(Element.prototype, {
@@ -819,7 +823,7 @@
     return new TextMetrics(m);
   };
   function source(img) {
-    if (img instanceof HTMLCanvasElement) { var c = img._ctx2d; if (c) c._flush(); return { id: img._id, w: img.width, h: img.height }; }
+    if (img instanceof HTMLCanvasElement) { if (img._gl) N.glSnapshot(img._id); var c = img._ctx2d; if (c) c._flush(); return { id: img._id, w: img.width, h: img.height }; }
     if (img && img._id != null) return { id: img._id, w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
     if (img && img._canvas) return source(img._canvas);
     return null;
@@ -853,12 +857,19 @@
   g.CanvasRenderingContext2D = Context2D;
   function b64(bytes) { var s = ""; for (var i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return g.btoa(s); }
   htmlClass("HTMLCanvasElement", ["canvas"], function (p) {
-    p.getContext = function (kind) {
+    p.getContext = function (kind, options) {
+      if (kind === "webgl2" && glBridge) {
+        if (this._ctx2d) return null;
+        var ctx = glBridge.context(this, options);
+        if (ctx) this._gl = true;
+        return ctx;
+      }
+      if (this._gl) return null;
       if (kind !== "2d") { if (/webgl|webgpu|bitmaprenderer/.test(String(kind))) N.fail("canvas " + kind); return null; }
       if (!this._ctx2d) this._ctx2d = new Context2D(this);
       return this._ctx2d;
     };
-    p.toDataURL = function () { var c = this._ctx2d; if (c) c._flush(); return "data:image/png;base64," + b64(N.canvasPng(this._id)); };
+    p.toDataURL = function () { if (this._gl) N.glSnapshot(this._id); var c = this._ctx2d; if (c) c._flush(); return "data:image/png;base64," + b64(N.canvasPng(this._id)); };
     p.toBlob = function (cb, type) { var url = this.toDataURL(type); var bin = g.atob(url.slice(url.indexOf(",") + 1)); var u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); var bl = typeof g.Blob === "function" ? new g.Blob([u], { type: "image/png" }) : u; setTimeout(function () { cb(bl); }, 0); };
     p.transferControlToOffscreen = function () { unsupported("OffscreenCanvas"); };
     p.captureStream = function () { unsupported("canvas capture"); };
@@ -1079,8 +1090,8 @@
     referrer: function () { return ""; },
     domain: function () { return location.hostname; },
     cookie: [function () { return Object.keys(cookie).map(function (k) { return k + "=" + cookie[k]; }).join("; "); }, function (v) { var kv = String(v).split(";")[0]; var i = kv.indexOf("="); if (i > 0) cookie[kv.slice(0, i).trim()] = kv.slice(i + 1).trim(); }],
-    hidden: function () { return false; },
-    visibilityState: function () { return "visible"; },
+    hidden: function () { return !visible; },
+    visibilityState: function () { return visible ? "visible" : "hidden"; },
     compatMode: function () { return "CSS1Compat"; },
     characterSet: function () { return "UTF-8"; },
     charset: function () { return "UTF-8"; },
@@ -1542,7 +1553,8 @@
   g.EventSource = function () { unsupported("EventSource"); };
   g.Worker = g.SharedWorker = function () { unsupported("workers"); };
   g.AudioContext = g.webkitAudioContext = function () { unsupported("web audio"); };
-  g.OffscreenCanvas = function () { unsupported("OffscreenCanvas"); };
+  // Leave optional browser features absent when libraries use feature detection.
+  if (!N.glOpen) g.OffscreenCanvas = function () { unsupported("OffscreenCanvas"); };
   g.WebGLRenderingContext = g.WebGL2RenderingContext = function () {};
   g.DOMParser = function () {};
   g.DOMParser.prototype.parseFromString = function (s, type) {
@@ -1931,6 +1943,7 @@
         case "frame": frame(); break;
         case "canvas": flushCanvases(); break;
         case "message": bridgeMessage(a); break;
+        case "visibility": visible = !!a; fireSimple(g.document, "visibilitychange", true, false); break;
         case "resize": mqUpdate(); fireSimple(win, "resize", false, false, UIEvent); break;
         case "ready": readyState = "interactive"; fireSimple(document, "readystatechange", false, false); fireSimple(document, "DOMContentLoaded", true, false); break;
         case "load":

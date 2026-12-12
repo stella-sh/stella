@@ -53,6 +53,8 @@ enum Scope {
     Folder { lexical: PathBuf, canonical: PathBuf },
     /// An HTML View or App, or a document whose folder can't be resolved: no files.
     NoFiles,
+    /// A verified, standalone App: no network, local files, custom schemes or URL code.
+    Offline,
 }
 
 /// What a page may load.
@@ -104,6 +106,14 @@ fn private_network_allowed() -> bool {
 }
 
 impl Policy {
+    pub(crate) fn offline() -> Policy {
+        Policy { scope: Scope::Offline }
+    }
+
+    pub(crate) fn is_offline(&self) -> bool {
+        matches!(self.scope, Scope::Offline)
+    }
+
     /// The policy for a page opened with `base_url`: a `file:` URL is a local document in that folder; anything
     /// else (an HTML View's `html=`) is a page with no folder.
     pub fn for_page(base_url: Option<&str>) -> Policy {
@@ -129,6 +139,13 @@ impl Policy {
 
     /// Whether `url` may be loaded for `dest`, and where it goes; the reason when not.
     pub fn check(&self, url: &Url, dest: Dest) -> Result<Allowed, String> {
+        if self.is_offline() {
+            return if url.scheme() == "data" && matches!(dest, Dest::Image | Dest::Font) {
+                Ok(Allowed::Data)
+            } else {
+                Err("standalone Apps can load only embedded images and fonts".into())
+            };
+        }
         if dest == Dest::Frame {
             return Err("pages can't load frames".into());
         }

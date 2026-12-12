@@ -399,6 +399,16 @@ pub(crate) fn pump() {
     }
 }
 
+/// During continuous animation, request the next display tick while this frame's
+/// GPU work is in flight. Waiting until after readback can miss every other vsync.
+/// Frames::post coalesces ticks; at most one frame can wait on the page thread.
+#[cfg(all(feature = "js",target_os = "macos"))]
+pub(crate) fn next_gpu_frame() {
+    if let Some(c) = ctx() && c.painted && !c.failed && c.shown.load(Ordering::Acquire) && crate::js_wants_frames() {
+        ask_frame(c);
+    }
+}
+
 /// One frame: animation frame callbacks, observers and canvas drawing, then style, layout and the raster when something
 /// changed or animates. Asks for the next frame while the document animates or scripts want frames.
 fn draw() {
@@ -468,6 +478,13 @@ fn hold_timers(c: &mut Ctx) {
     #[cfg(feature = "js")]
     if let Runner::Js(vm) = &c.runner {
         vm.handle.hold_timers(hold);
+        // Notify the document after releasing the host borrow. Listeners can
+        // change audio and issue other synchronous DOM calls.
+        c.runner.post(Box::new(move || {
+            #[cfg(target_os = "macos")]
+            crate::webaudio::visibility(!hold);
+            crate::js::visibility(!hold);
+        }));
     }
 }
 
@@ -484,6 +501,8 @@ pub(crate) fn fail(reason: String) {
         && !c.failed
     {
         c.failed = true;
+        #[cfg(all(feature = "js", target_os = "macos"))]
+        crate::webaudio::destroy();
         (c.embed.state)(PageState::Fallback(reason));
     }
 }
@@ -613,14 +632,38 @@ fn ui_event(input: Input) -> Option<UiEvent> {
 impl PageHost {
     /// Opens a page natively, or says why it can't (the caller then uses the WebView).
     pub fn open(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
+        let policy = crate::policy::Policy::for_page(o.base_url.as_deref());
+        Self::open_with_policy(o, embed, policy)
+    }
+
+    /// A single integrity-checked document, not a local file or a View with a bridge.
+    pub fn open_offline(mut o: Open, mut embed: Embed) -> Result<PageHost, Vec<String>> {
+        o.base_url = None;
+        embed.remote = false;
+        embed.custom = None;
+        embed.clipboard = None;
+        let state = embed.state;
+        embed.state = Arc::new(move |event| {
+            if !matches!(event, PageState::Message(_) | PageState::Navigate(_)) {
+                state(event);
+            }
+        });
+        Self::open_with_policy(o, embed, crate::policy::Policy::offline())
+    }
+
+    fn open_with_policy(o: Open, embed: Embed, policy: crate::policy::Policy) -> Result<PageHost, Vec<String>> {
         let verdict = crate::scan(&o.html, cfg!(feature = "js"));
+        if policy.is_offline() && !verdict.webgl {
+            return Err(vec!["standalone page requires the WebView".into()]);
+        }
         if !verdict.native() {
             return Err(verdict.reasons);
         }
         let closed = Arc::new(AtomicBool::new(false));
         let opened = Instant::now();
-        let policy = Arc::new(crate::policy::Policy::for_page(o.base_url.as_deref()));
-        let runner = start_runner(verdict.scripts)?;
+        let policy = Arc::new(policy);
+        let webgl = verdict.webgl;
+        let runner = start_runner(verdict.scripts, webgl)?;
         let r2 = runner.clone();
         let scripts = verdict.scripts;
         let frames = Arc::new(Frames { runner: runner.clone(), queued: AtomicBool::new(false) });
@@ -657,7 +700,7 @@ impl PageHost {
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
-                if let Err(e) = crate::js::boot() {
+                if let Err(e) = crate::js::boot(webgl) {
                     fail(e);
                     return;
                 }
@@ -722,6 +765,12 @@ impl PageHost {
             }
             let before = c.page.cursor();
             for input in batch {
+                #[cfg(all(feature = "js", target_os = "macos"))]
+                if matches!(input, Input::Down { .. } | Input::Key { down: true, repeat: false, .. })
+                    && ctx().is_some_and(|c| c.shown.load(Ordering::Acquire))
+                {
+                    crate::webaudio::activate();
+                }
                 if let Input::Wheel { x, y, dx, dy, mods, kind: WheelKind::Notch, .. } = input {
                     let Some(c) = ctx() else { return };
                     glide_add(c, x, y, dx, dy, mods);
@@ -748,7 +797,7 @@ impl PageHost {
     pub fn post(&self, json: String) {
         self.runner.post(Box::new(move || {
             let Some(c) = ctx() else { return };
-            if c.failed {
+            if c.failed || c.policy.is_offline() {
                 return;
             }
             #[cfg(feature = "js")]
@@ -781,6 +830,8 @@ impl Drop for PageHost {
             t.stop();
         }
         self.runner.post(Box::new(|| {
+            #[cfg(all(feature = "js", target_os = "macos"))]
+            crate::webaudio::destroy();
             let p = CTX.with(|p| p.replace(std::ptr::null_mut()));
             if !p.is_null() {
                 // SAFETY: the Box this thread made in `open`; nothing else holds it once CTX is cleared.
@@ -794,10 +845,10 @@ impl Drop for PageHost {
     }
 }
 
-fn start_runner(scripts: bool) -> Result<Runner, Vec<String>> {
+fn start_runner(scripts: bool, _webgl: bool) -> Result<Runner, Vec<String>> {
     #[cfg(feature = "js")]
     if scripts {
-        return crate::js::start().map(Runner::Js).map_err(|e| vec![e]);
+        return crate::js::start(_webgl).map(Runner::Js).map_err(|e| vec![e]);
     }
     let _ = scripts;
     let (tx, rx) = channel::<Task>();

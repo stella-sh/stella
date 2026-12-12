@@ -1,5 +1,5 @@
 //! The compatibility check a page passes before it opens natively: a scan of its HTML for what this
-//! engine doesn't draw (video, iframes, WebGL), script libraries built on those, and ES modules.
+//! engine doesn't draw (video, iframes, unsupported GL), script libraries built on those, and ES modules.
 //! What the scan can't see (a script that throws, an API the bridge doesn't have) is caught while the page
 //! loads, see `js`.
 
@@ -13,6 +13,8 @@ pub struct Verdict {
     pub reasons: Vec<String>,
     /// Whether the page has scripts (including inline event handlers) to run.
     pub scripts: bool,
+    /// This page should install the optional GL bindings.
+    pub webgl: bool,
 }
 
 impl Verdict {
@@ -69,7 +71,22 @@ fn script_re() -> &'static Regex {
 pub fn scan(html: &str, js: bool) -> Verdict {
     let mut v = Verdict { scripts: script_re().is_match(html), ..Default::default() };
     let code = without_view_bridge(html);
+    // Data URLs in inert media elements can accidentally spell a library name.
+    // Judge JS support from code, not from the encoded audio/image payload.
+    static DATA: OnceLock<Regex> = OnceLock::new();
+    let code = if code.len() > 4096 && code.contains(";base64,") {
+        DATA.get_or_init(|| Regex::new(r";base64,[A-Za-z0-9+/=]{64,}").unwrap()).replace_all(&code, ";base64,")
+    } else {
+        std::borrow::Cow::Borrowed(code.as_ref())
+    };
+    #[cfg(all(feature = "js", target_os = "macos"))]
+    {
+        v.webgl = js && v.scripts && code.contains("webgl2") && stella_webgl::available();
+    }
     for rule in rules() {
+        if v.webgl && matches!(rule.why, "WebGL" | "web audio") {
+            continue;
+        }
         if rule.re.is_match(&code) {
             v.reasons.push(rule.why.to_owned());
         }

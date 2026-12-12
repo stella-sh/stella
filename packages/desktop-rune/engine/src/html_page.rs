@@ -18,6 +18,9 @@
 //! `protocols` names schemes the UI serves the page (an HTML View's Drive pictures): a load of one is `pageRequest`
 //! `{ rid, url, scheme }`, answered with `htmlpage.respond` `{ req, status, body | blob }`. The page's policy lets only
 //! images reach them, so the page shows what they give and never reads it.
+//!
+//! An offline App bundle uses that same binary channel once, for its document only. Its opaque request URL is never
+//! the page's base URL. The page itself gets neither schemes nor a bridge and cannot load files or use the network.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -41,6 +44,9 @@ struct Slot {
     size: (u32, u32, f32),
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
+    /// An offline App's one-shot document request, scoped to this element and this opening of the page.
+    offline: bool,
+    bundle_request: Option<u64>,
     /// Schemes the UI answers for the page (`protocols`).
     protocols: Vec<String>,
     refused: bool,
@@ -75,6 +81,9 @@ struct Slot {
 /// a first animation frame, data it was sent) is in its picture.
 const STILL_SETTLE: Duration = Duration::from_millis(1200);
 
+const BUNDLE_SCHEME: &str = "stella-view-bundle";
+const MAX_BUNDLE_BYTES: usize = 48 << 20; // HtmlBundleFrame
+
 /// Messages a page may post to the UI, as JSON text; larger ones are dropped.
 const MAX_MESSAGE: usize = 1 << 20;
 /// Messages kept for a page that hasn't opened yet; the oldest go first.
@@ -86,6 +95,7 @@ impl Slot {
         self.live = Arc::new(AtomicBool::new(true));
         self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
+        self.bundle_request = None;
         self.told = None;
         self.seen = false;
         fail_requests(n);
@@ -263,8 +273,43 @@ fn serve_fonts() {
 
 fn open(n: u32, slot: &mut Slot) {
     let Some((html, base, dark)) = slot.doc.take() else { return };
+    if slot.offline {
+        // Only the UI knows the pinned file and verifies ownership, account epoch and SHA-256 before replying.
+        // Don't register this scheme as a resource loader: page code must never be able to make this request.
+        let rid = NEXT_REQUEST.fetch_add(1, Ordering::Relaxed);
+        slot.bundle_request = Some(rid);
+        slot.outbox.clear();
+        emit(n, "pageRequest", json!({ "rid": rid, "url": base, "scheme": BUNDLE_SCHEME }));
+        return;
+    }
     serve_fonts();
     let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
+    open_document(n, slot, html, base, dark);
+}
+
+fn respond_bundle(n: u32, slot: &mut Slot, rid: u64, status: u64, body: Option<&[u8]>) -> bool {
+    if slot.bundle_request != Some(rid) {
+        return false;
+    }
+    slot.bundle_request = None;
+    if status != 200 {
+        // Verification failed: the UI shows its error. Never retry the URL as a normal document.
+        slot.refused = true;
+        return true;
+    }
+    let bytes = body.filter(|b| !b.is_empty() && b.len() <= MAX_BUNDLE_BYTES);
+    match bytes.and_then(|b| std::str::from_utf8(b).ok()) {
+        Some(html) => open_document(n, slot, html.to_owned(), None, false),
+        None => {
+            slot.refused = true;
+            event(n, json!({ "state": "fallback", "reason": "invalid offline document" }));
+        }
+    }
+    true
+}
+
+fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, dark: bool) {
+    let offline = slot.offline;
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
     let live = slot.live.clone();
@@ -279,6 +324,7 @@ fn open(n: u32, slot: &mut Slot) {
                 PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
                 PageState::Painted { .. } | PageState::Cursor(_) => {}
                 PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
+                PageState::Navigate(_) | PageState::Message(_) if offline => {}
                 PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),
                 PageState::Message(text) if text.len() <= MAX_MESSAGE => {
                     if let Ok(data) = serde_json::from_str::<Value>(&text) {
@@ -288,15 +334,17 @@ fn open(n: u32, slot: &mut Slot) {
                 PageState::Message(_) => {}
             }
         }),
-        custom: custom_loads(n, &slot.protocols, slot.live.clone()),
-        remote: true,
+        custom: if offline { None } else { custom_loads(n, &slot.protocols, slot.live.clone()) },
+        remote: !offline,
         clipboard: None,
         frames: Some(Arc::new(move || {
             want.store(true, Ordering::Release);
             crate::windows::wake_all();
         })),
     };
-    match PageHost::open(Open { html, base_url: base, width, height, scale, dark }, embed) {
+    let document = Open { html, base_url: base, width, height, scale, dark };
+    let page = if offline { PageHost::open_offline(document, embed) } else { PageHost::open(document, embed) };
+    match page {
         Ok(host) => {
             for json in slot.outbox.drain(..) {
                 host.post(json);
@@ -323,6 +371,10 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
     match cmd {
         "htmlpage.respond" => {
             let rid = v.get("req").and_then(Value::as_u64).ok_or("htmlpage.respond: needs req")?;
+            let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
+            if with_slot(n, |slot| respond_bundle(n, slot, rid, status, blob.as_deref())) == Some(true) {
+                return Ok(Value::Null);
+            }
             let done = {
                 let mut map = REQUESTS.lock().unwrap_or_else(|e| e.into_inner());
                 let map = map.as_mut().ok_or("no such request")?;
@@ -332,7 +384,6 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
                 }
             }
             .ok_or("no such request")?;
-            let status = v.get("status").and_then(Value::as_u64).unwrap_or(200);
             if !(200..300).contains(&status) {
                 done(Err(format!("status {status}")));
                 return Ok(Value::Null);
@@ -352,6 +403,9 @@ pub fn command(cmd: &str, n: u32, v: &Value, blob: Option<Arc<[u8]>>) -> Result<
             PAGES.with(|m| {
                 let mut m = m.borrow_mut();
                 let slot = m.entry(n).or_insert_with(Slot::new);
+                if slot.offline {
+                    return;
+                }
                 match &slot.host {
                     Some(host) => {
                         host.post(json);
@@ -381,6 +435,8 @@ impl Slot {
             pixels: rune::Pixels::new(),
             size: (0, 0, 1.0),
             doc: None,
+            offline: false,
+            bundle_request: None,
             protocols: Vec::new(),
             refused: false,
             outbox: Vec::new(),
@@ -466,13 +522,16 @@ fn key(n: u32, down: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A user pressed something in the page: sent only from the element's real input handlers.
 fn press(n: u32, tx: &mut Tx) {
-    crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
+    if with_slot(n, |slot| slot.offline) != Some(true) {
+        crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
+    }
 }
 
 pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let html = p.html.clone().unwrap_or_default();
     let base = p.url.clone();
+    let offline = base.as_deref().is_some_and(|url| url.starts_with("stella-view-bundle://localhost/"));
     let dark = p.dark.unwrap_or(false);
     let still = p.still;
     let protocols = p.protocols.clone();
@@ -486,7 +545,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             slot.settle();
             slot.tell(Instant::now());
         }
-        if slot.key != k {
+        if slot.key != k || slot.offline != offline {
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
             if slot.key != 0 {
@@ -495,6 +554,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             slot.key = k;
             slot.retire(n);
             slot.refused = false;
+            slot.offline = offline;
             slot.doc = Some((html, base, dark));
             slot.protocols = protocols;
             if slot.size.0 > 0 {

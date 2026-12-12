@@ -41,6 +41,14 @@ for pair in "$@"; do
   cp "$binary" "$app/Contents/MacOS/stella-engine"
   chmod 755 "$app/Contents/MacOS/stella-engine"
   cp "$build/icon.icns" "$app/Contents/Resources/Stella.icns"
+  # The WebGL worker loads only the pinned ANGLE pair from the signed app.
+  # Keep its revision in engine/ so a pin change invalidates stored app builds.
+  libs="$app/Contents/Frameworks"
+  node "$repo/packages/desktop-rune/engine/webgl/angle/fetch.mjs" "$libs" "$platform"
+  mv "$libs/LICENSES.chromium.html.gz" "$app/Contents/Resources/"
+  # Keep the worker's sibling angle/ lookup identical to local builds. ditto
+  # preserves this in-bundle link while codesign seals the actual Frameworks.
+  ln -s ../Frameworks "$app/Contents/MacOS/angle"
   cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -63,12 +71,15 @@ for pair in "$@"; do
 </plist>
 PLIST
   plutil -lint "$app/Contents/Info.plist"
-  if [[ "$identity" == "-" ]]; then
-    codesign --force --deep --entitlements "$build/engine.entitlements.plist" --sign - "$app"
-  else
-    codesign --force --deep --timestamp --entitlements "$build/engine.entitlements.plist" --keychain "$keychain_path" --sign "$identity" "$app"
-    codesign --verify --deep --strict --verbose=2 -R="$requirement" "$app"
-  fi
+  # Sign inside-out. The engine's Hermes entitlement does not belong on EGL/GLES.
+  sign=(--force --sign "$identity")
+  if [[ "$identity" != "-" ]]; then sign+=(--timestamp --keychain "$keychain_path"); fi
+  for dylib in "$libs/libEGL.dylib" "$libs/libGLESv2.dylib"; do
+    codesign "${sign[@]}" "$dylib"
+  done
+  codesign "${sign[@]}" --entitlements "$build/engine.entitlements.plist" "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+  if [[ "$identity" != "-" ]]; then codesign --verify -R="$requirement" "$app"; fi
   (cd "$work" && ditto -c -k --keepParent Stella.app "$out/stella-engine-$platform.zip")
 done
 ls -la "$out"

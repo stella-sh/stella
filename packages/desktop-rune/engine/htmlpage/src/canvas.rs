@@ -130,6 +130,8 @@ struct Canvas {
     gradients: HashMap<u32, Gradient>,
     patterns: HashMap<u32, (PatternSrc, Extend, Extend)>,
     renderer: Option<VelloCpuImageRenderer>,
+    #[cfg(target_os = "macos")]
+    deferred: bool,
     /// It has drawn an image from a file or the network (or a canvas that had): its pixels can't be read back
     /// (`getImageData`, `toDataURL`), as a WebView's opaque-origin page can't read a cross-origin image's.
     tainted: bool,
@@ -148,6 +150,8 @@ impl Canvas {
             gradients: HashMap::new(),
             patterns: HashMap::new(),
             renderer: None,
+            #[cfg(target_os = "macos")]
+            deferred: false,
             tainted: false,
         }
     }
@@ -1236,8 +1240,37 @@ fn unpremultiply(px: &[u8]) -> Vec<u8> {
     out
 }
 
+#[cfg(target_os = "macos")]
+pub(crate) fn attached(doc: &mut BaseDocument) {
+    let connected = CANVASES.with_borrow_mut(|cs| {
+        let mut result = Vec::new();
+        for (&key, c) in &mut cs.map {
+            let id = NodeId::from_u64(key);
+            if c.deferred && doc.get_node(id).is_some_and(|n| n.flags.is_in_document()) {
+                c.deferred = false;
+                result.push(id);
+            }
+        }
+        result
+    });
+    for id in connected { publish(doc, id); }
+}
+
 /// Makes the canvas's pixels the element's raster image.
 fn publish(doc: &mut BaseDocument, id: NodeId) {
+    // Texture sources are often very large, detached 2D canvases. The readable
+    // backing store is sufficient for uploads and drawImage. Materialize the
+    // document raster only if this canvas is actually inserted into the page.
+    #[cfg(target_os = "macos")]
+    if crate::js::has_webgl() && !doc.get_node(id).is_some_and(|n| n.flags.is_in_document()) {
+        CANVASES.with_borrow_mut(|cs| {
+            if let Some(c) = cs.map.get_mut(&id.as_u64()) {
+                c.deferred = true;
+                c.renderer = None;
+            }
+        });
+        return;
+    }
     let (w, h, straight) = CANVASES
         .with_borrow(|cs| {
             let c = cs.map.get(&id.as_u64())?;
@@ -1424,4 +1457,62 @@ pub(crate) fn png(id: NodeId) -> Vec<u8> {
         let _ = wr.write_image_data(&data);
     }
     out
+}
+
+/// Publish the resolved drawing buffer using the same image representation
+/// as 2D. Don't retain a second full-size CPU copy on every animation tick.
+/// A script requesting a PNG or drawImage gets a fresh snapshot separately.
+#[cfg(target_os = "macos")]
+pub(crate) fn webgl_frame(
+    doc: &mut BaseDocument,
+    id: NodeId,
+    w: u32,
+    h: u32,
+    mut pixels: Vec<u8>,
+    premultiplied: bool,
+    alpha: bool,
+    snapshot: bool,
+) {
+    if snapshot {
+        if !premultiplied && alpha {
+            for p in pixels.chunks_exact_mut(4) {
+                let a = p[3] as u32;
+                for c in &mut p[..3] {
+                    *c = ((*c as u32 * a + 127) / 255) as u8;
+                }
+            }
+        }
+        CANVASES.with_borrow_mut(|cs| {
+            let mut c = Canvas::new(w, h);
+            c.pixels = Some(Arc::new(pixels));
+            cs.map.insert(id.as_u64(), c);
+        });
+        return;
+    }
+    if alpha && premultiplied {
+        for p in pixels.chunks_exact_mut(4) {
+            let a = p[3] as u32;
+            if a != 0 && a != 255 {
+                for c in &mut p[..3] {
+                    *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+        }
+    }
+    let Some(n) = doc.get_node_mut(id) else {
+        return;
+    };
+    let Some(e) = n.element_data_mut() else {
+        return;
+    };
+    e.special_data = if w == 0 || h == 0 {
+        SpecialElementData::None
+    } else {
+        SpecialElementData::Image(Box::new(DomImage::Raster(RasterImageData::new(
+            w,
+            h,
+            Arc::new(pixels),
+        ))))
+    };
+    n.mark_ancestors_dirty();
 }

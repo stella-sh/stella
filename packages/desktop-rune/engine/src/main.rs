@@ -539,8 +539,12 @@ fn process_alive(pid: u32) -> bool {
 }
 /// Words only builds with page scripts (Hermes) have: `html-page-bridge` is `<htmlpage>`'s message bridge
 /// (`htmlpage.post`, `pageMessage`, `pagePress`); `html-page-schemes` is its `protocols` the UI answers (`pageRequest`,
-/// `htmlpage.respond`).
-#[cfg(feature = "hermes")]
+/// `htmlpage.respond`). `html-page-webgl2` adds the verified binary App route and native renderer.
+#[cfg(all(feature = "hermes", target_os = "macos"))]
+macro_rules! hermes_features {
+    () => { " html-page-bridge html-page-schemes html-page-webgl2" };
+}
+#[cfg(all(feature = "hermes", not(target_os = "macos")))]
 macro_rules! hermes_features {
     () => {
         " html-page-bridge html-page-schemes"
@@ -746,6 +750,11 @@ fn dx12_pipeline_store() {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--webgl-worker")) {
+        stella_htmlpage::run_webgl_worker();
+        return;
+    }
     match std::env::args().nth(1).as_deref() {
         Some("--version" | "-V") => {
             println!("stella-engine {}", env!("CARGO_PKG_VERSION"));

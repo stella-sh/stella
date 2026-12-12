@@ -9,6 +9,13 @@ pub mod check;
 #[cfg(target_os = "macos")]
 mod fonts;
 pub mod host;
+#[cfg(target_os = "macos")]
+pub fn run_webgl_worker() {
+    #[cfg(feature = "js")]
+    stella_webgl::run_worker();
+}
+#[cfg(all(feature = "js", target_os = "macos"))]
+mod webaudio;
 pub mod net;
 pub mod page;
 pub mod policy;

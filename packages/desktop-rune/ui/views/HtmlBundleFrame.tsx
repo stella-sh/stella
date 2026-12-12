@@ -1,11 +1,12 @@
 import { open, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { HtmlViewBundle } from "@stella/views/html-view";
 import { backendClient, readBackendAccountEpoch } from "@/platform/backend/backend-client";
 import { lookUpDriveLocalCopy } from "@/features/cloud/DriveLocalCopy";
 import { useT } from "@/shared/i18n";
-import type { WebviewRequest } from "../../host/rune-jsx/props";
+import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
+import type { HtmlPageRequest, WebviewRequest } from "../../host/rune-jsx/props";
 import { ViewFailed } from "./ViewProblemNote";
 import { useIndexedOwner, type ViewDriveGrant } from "./view-drive-access";
 
@@ -80,19 +81,44 @@ function BundleDocument({ bundle, id, title, drive }: Props) {
   const t = useT();
   const [attempt, retry] = useState(0);
   const [failed, fail] = useState(false);
+  const [native, setNative] = useState(() => nativeHtmlAllowed(["html-page-schemes", "html-page-webgl2"]) && typeof stella.engine.htmlpage?.respond === "function");
   const [controller] = useState(() => new AbortController());
-  useEffect(() => () => controller.abort(), [controller]);
   const [epoch] = useState(readBackendAccountEpoch);
   const [instance] = useState(() => crypto.randomUUID());
+  const nativeId = `bundle-${instance}-native`;
   const url = `${SCHEME}://localhost/${instance}/${attempt}`;
-  const serve = async (request: WebviewRequest) => {
-    const allowed = () => epoch === readBackendAccountEpoch() && !controller.signal.aborted && drive.indexedOwner();
-    const respond = (body?: Uint8Array) => stella.engine.webview.respond(request.rid, body ? { status: 200, headers, body } : { status: 404, body: "" });
-    if (!allowed() || request.method !== "GET" || request.url !== url) return respond();
+  const allowed = () => epoch === readBackendAccountEpoch() && !controller.signal.aborted && drive.indexedOwner();
+  // A native refusal can be asynchronous. Hand the exact checked bytes to the WebView once instead
+  // of downloading them again. Don't keep a second copy in a running (or minimised) tab.
+  const startup = useRef<{ bytes: Uint8Array; expiry: ReturnType<typeof setTimeout> } | null>(null);
+  const release = useCallback(() => {
+    if (startup.current) clearTimeout(startup.current.expiry);
+    startup.current = null;
+  }, []);
+  useEffect(() => () => {
+    controller.abort();
+    release();
+  }, [controller, release]);
+
+  const serve = async (request: HtmlPageRequest | WebviewRequest) => {
+    const respond = (body?: Uint8Array) => {
+      const response = body ? { status: 200, headers, body } : { status: 404, body: "" };
+      return native ? stella.engine.htmlpage.respond(nativeId, request.rid, response) : stella.engine.webview.respond(request.rid, response);
+    };
+    const get = "method" in request ? request.method === "GET" : native; // the engine requests only the document
+    if (!get || request.scheme !== SCHEME || request.url !== url || !allowed()) return respond();
+    const cached = startup.current?.bytes;
+    if (cached && !native) {
+      release();
+      return respond(cached);
+    }
     try {
       const bytes = await bundleBytes(bundle.path, controller.signal);
       const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-      if (allowed() && Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === bundle.sha256) return respond(bytes);
+      if (allowed() && Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("") === bundle.sha256) {
+        if (native) startup.current = { bytes, expiry: setTimeout(release, 30_000) };
+        return respond(bytes);
+      }
     } catch {
       // Never fall through to loading a different version or exposing the failing URL to the page.
     }
@@ -100,6 +126,23 @@ function BundleDocument({ bundle, id, title, drive }: Props) {
     return respond();
   };
   if (failed) return <ViewFailed onRetry={() => { fail(false); retry(attempt + 1); }} />;
+  if (native) {
+    return (
+      <htmlpage
+        id={nativeId}
+        grow={1}
+        minH={0}
+        w="full"
+        label={title ?? t("shell.display.viewKit.view")}
+        url={url}
+        onPageRequest={(r) => void serve(r).catch(() => { if (allowed()) setNative(false); })}
+        onPageState={(e) => {
+          if (e.state === "painted") release();
+          else if (e.state === "fallback" && allowed()) setNative(false);
+        }}
+      />
+    );
+  }
   return (
     <webview
       id={id}

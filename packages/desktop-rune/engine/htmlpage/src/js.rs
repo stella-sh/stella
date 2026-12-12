@@ -20,6 +20,11 @@ use crate::host::{self, PageState, Task};
 #[repr(align(8))]
 struct Aligned<const N: usize>([u8; N]);
 static PAGE_HBC: &[u8] = &Aligned(*include_bytes!(concat!(env!("OUT_DIR"), "/page.hbc"))).0;
+#[cfg(target_os = "macos")]
+mod webgl;
+
+#[cfg(target_os = "macos")]
+pub(crate) fn has_webgl() -> bool { webgl::active() }
 
 /// The VM serving one page. Stopping it ends its thread once the tasks queued before have run.
 pub(crate) struct Vm {
@@ -272,7 +277,7 @@ fn button(b: MouseEventButton) -> f64 {
     }
 }
 
-fn module() -> Module {
+fn module(webgl_page: bool) -> Module {
     let m = Module::new("dom");
     let m = m
         .sync("bind", |_, a| {
@@ -315,6 +320,7 @@ fn module() -> Module {
             uncaught(a.string(0)?);
             Ok(Value::Undefined)
         })
+        .sync("hasBridge", |_, _| Ok(Value::Bool(host::ctx().is_some_and(|c| !c.policy.is_offline()))))
         .sync("bridgePost", |_, a| {
             let json = a.string(0)?;
             if let Some(state) = host::ctx().filter(|c| !c.failed).map(|c| c.embed.state.clone()) {
@@ -444,6 +450,10 @@ fn module() -> Module {
     let m = layout_natives(m);
     let m = form_natives(m);
     let m = canvas_natives(m);
+    #[cfg(target_os = "macos")]
+    let m = if webgl_page { crate::webaudio::natives(webgl::module(m)) } else { m };
+    #[cfg(not(target_os = "macos"))]
+    let _ = webgl_page;
     m.promise("fetch", |_, a, r| {
         let d = doc()?;
         let url = resolve_url(d, &a.string(0)?)?;
@@ -587,6 +597,8 @@ fn tree_natives(m: Module) -> Module {
                 m.append_children(parent, &kids);
             }
             drop(m);
+            #[cfg(target_os = "macos")]
+            if has_webgl() { crate::canvas::attached(d); }
             changed();
             Ok(Value::Undefined)
         })
@@ -1028,12 +1040,12 @@ fn canvas_natives(m: Module) -> Module {
 }
 
 /// Starts the Hermes host one page's scripts run on; its thread is the page's thread.
-pub(crate) fn start() -> Result<Arc<Vm>, String> {
+pub(crate) fn start(webgl_page: bool) -> Result<Arc<Vm>, String> {
     let config = Config {
         name: "html-page".into(),
         init_heap_mb: 1,
         max_heap_mb: 512,
-        modules: vec![Arc::new(module())],
+        modules: vec![Arc::new(module(webgl_page))],
         on_event: Arc::new(|_, e| match e {
             Event::Error { error, kind } => uncaught(format!("{kind}: {error}")),
             Event::Dead { reason } => host::fail(format!("the page's VM died: {reason}")),
@@ -1166,7 +1178,7 @@ fn run_script(s: Script, dynamic: bool) {
 
 /// Installs the DOM and queues the page's scripts in document order (deferred ones after), then DOMContentLoaded and
 /// load; the first frame waits for all of it, so errors while loading can still fall back.
-pub(crate) fn boot() -> Result<(), String> {
+pub(crate) fn boot(webgl_page: bool) -> Result<(), String> {
     let c = host::ctx().ok_or("no page")?;
     c.booting = true;
     ST.with_borrow_mut(|s| s.booting = true);
@@ -1183,12 +1195,29 @@ pub(crate) fn boot() -> Result<(), String> {
         ctl.load_unit(None, "stella:page.js", include_bytes!("page.js")).map(|_| ())
     }
     .map_err(|e| format!("page shim: {e}"))?;
+    #[cfg(target_os = "macos")]
+    if webgl_page {
+        ctl.load_unit(None, "stella:webgl.js", webgl::INSTALL.as_bytes()).map_err(|e| format!("WebGL setup: {e}"))?;
+        crate::webaudio::enable();
+        const AUDIO: &str = concat!("(", include_str!("webaudio/audio.js"), ")(globalThis.__stellaNative.dom,globalThis);");
+        ctl.load_unit(None, "stella:audio.js", AUDIO.as_bytes()).map_err(|e| format!("Audio setup: {e}"))?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = webgl_page;
+    let c = host::ctx().ok_or("no page")?;
     let d = &c.page.doc;
     let mut now = Vec::new();
     let mut later = Vec::new();
     let mut found = Vec::new();
     d.visit(|id, _| found.push(id));
     for id in found {
+        // The WebView enforces additional document CSPs and base URL rules.
+        // Decide from parsed attributes (including entity escapes), before any script runs.
+        if c.policy.is_offline() && let Some(el) = d.get_node(id).and_then(Node::element_data)
+            && (&*el.name.local == "base" || (&*el.name.local == "meta"
+                && el.attr(LocalName::from("http-equiv")).is_some())) {
+            return Err("unsupported offline document policy".into());
+        }
         if let Some((s, deferred)) = script_of(d, id) {
             if deferred { later.push(s) } else { now.push(s) }
         }
@@ -1390,16 +1419,27 @@ pub(crate) fn before_frame() {
     if (frames || observing) && !booting {
         call(vec!["frame".into()]);
     }
+    #[cfg(target_os = "macos")]
+    if has_webgl() {
+        webgl::submit();
+        host::next_gpu_frame();
+    }
     // Canvas drawing (from the frame callbacks just run, or earlier tasks) lands in this frame.
     if CANVAS_DIRTY.replace(false) {
         call(vec!["canvas".into()]);
     }
+    #[cfg(target_os = "macos")]
+    webgl::present();
 }
 
 /// A message from the embedder (JSON text) for `__stellaBridge.receive`. Errors receive throws take the uncaught path,
 /// which falls back only while the page loads (before its first frame).
 pub(crate) fn message(json: String) {
     call(vec!["message".into(), Value::String(json)]);
+}
+
+pub(crate) fn visibility(shown: bool) {
+    call(vec!["visibility".into(), Value::Bool(shown)]);
 }
 
 pub(crate) fn resized() {
