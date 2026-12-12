@@ -10,6 +10,7 @@ import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { useTheme } from "@/context/theme-context";
+import { PreviewProblem } from "../preview-states";
 
 /** Local HTML documents open in the engine's own renderer when it confines pages, unless STELLA_NATIVE_HTML=0. */
 const nativeHtmlPages = () => nativeHtmlAllowed();
@@ -184,6 +185,8 @@ export function CanvasFrame({
   const appDark = useTokens().dark;
   const [scheme, setScheme] = useState<string | null>(null);
   const [nativeRefused, setNativeRefused] = useState(false);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const documentSource = "src" in source ? source.src : source.html;
   const mountedAt = useRef(performance.now());
   const darkPage = useTheme().resolvedColorMode === "dark";
 
@@ -269,6 +272,9 @@ export function CanvasFrame({
       />
     );
   }
+  if (failedSource === documentSource) {
+    return <PreviewProblem onRetry={() => setFailedSource(null)} />;
+  }
   return (
     <webview
       id={id}
@@ -283,6 +289,7 @@ export function CanvasFrame({
       protocols={protocols}
       onRequest={(r: WebviewRequest) => web?.request(undefined, r)}
       onLoad={onLoad}
+      onError={() => setFailedSource(documentSource)}
       onMessage={onPageMessage}
       onLayout={(r) => {
         frameRect.current = r;

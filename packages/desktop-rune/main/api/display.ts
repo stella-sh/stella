@@ -1054,11 +1054,13 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       );
     }
     const copy = await locator.readCopy(drivePath, MAX_CANVAS_HTML_BYTES);
+    if (copy.bytes.byteLength < copy.sizeBytes) throw new Error(t("shell.display.canvas.loadFailed"));
     const html = Buffer.from(
       copy.bytes.buffer,
       copy.bytes.byteOffset,
       copy.bytes.byteLength,
     ).toString("utf8");
+    if (!html.trim()) throw new Error(t("shell.display.preview.emptyTitle"));
     const actions = readCanvasActionManifest(html);
     const url = registerCanvasHtml(html, `/${drivePath}`, "drive");
     driveCanvasCache.delete(cacheKey);
