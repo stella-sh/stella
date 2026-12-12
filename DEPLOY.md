@@ -588,8 +588,8 @@ reported message and five on each side, or the person's profile and their
 latest direct messages with the reporter, or a team's name, size and owner),
 then mails `STELLA_FEEDBACK_TO` from a retrying job on the reporter's owner
 store. A report filed by a test account (`@test.stella.local`, with
-`STELLA_TEST_ACCOUNTS=1`) is logged as `social_report_emailed` instead of
-mailed. The reported person is never told. Five different accounts reporting
+`STELLA_TEST_ACCOUNTS=1`) is logged as `social_report_emailed` (report id only)
+instead of mailed. Check the snapshot through the admin route, not logs. The reported person is never told. Five different accounts reporting
 one person's messages or profile within a day (team reports don't count, nor
 reports from before the last review) set D1 `social_moderation` to `limited`.
 A report counts only with contact the server itself saw: the reported

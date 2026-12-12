@@ -489,13 +489,13 @@ const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void
         .first<{ n: number; counting: number }>()
     : null;
   const reporters = { all: counted?.n ?? 1, counting: counted?.counting ?? row.counts };
-  const mail = buildReportMail(ctx.env, row, reporters);
   if (await fromTestAccount(ctx.env, row.reporter_owner)) {
     await db.prepare("UPDATE social_reports SET notified_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
-    console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider: "test_account_log", subject: mail.subject, text: mail.text }));
+    console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider: "test_account_log" }));
     return;
   }
   try {
+    const mail = buildReportMail(ctx.env, row, reporters);
     const provider = await sendEmail(ctx.env, { to, ...mail });
     await db.prepare("UPDATE social_reports SET notified_at = ?, notify_attempts = notify_attempts + 1 WHERE id = ?").bind(Date.now(), row.id).run();
     console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider }));
@@ -551,7 +551,6 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     push.seq,
     now,
   );
-  await logTestPushes(ctx, "message", messages, tokens.map((token) => token.locale));
   const result = await sendPushTickets(ctx, tokens, messages);
   console.log(JSON.stringify({ event: "social_push_sent", conversationId: push.conversationId, seq: push.seq, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
   const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
@@ -567,12 +566,6 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
 socialPushHooks.push(queuePush);
 
 type FriendPushPayload = SocialFriendPushInput & { at: number; sent?: string[]; attempt?: number };
-
-/** Test accounts log the worded pushes, so a run can check the language without a real phone. */
-const logTestPushes = async (ctx: OwnerContext, kind: string, pushes: { title: string; body: string }[], locales: (string | null | undefined)[]): Promise<void> => {
-  if (!(await testAccountEmail(ctx.env, ctx.ownerId))) return;
-  console.log(JSON.stringify({ event: "social_push_worded", kind, pushes: pushes.map((push, index) => ({ locale: locales[index] ?? null, title: push.title, body: push.body })) }));
-};
 
 const queueFriendPush = (ctx: OwnerContext, input: SocialFriendPushInput): void => {
   const payload: FriendPushPayload = { ...input, at: ctx.now };
@@ -618,7 +611,6 @@ const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void>
       priority: "high",
       ...(token.platform === "android" ? { tag: "stella-messages:friends" } : { threadId: "stella-messages:friends", badge: readInbox(ctx).unread }),
   }));
-  await logTestPushes(ctx, push.event, messages, tokens.map((token) => token.locale));
   const result = await sendPushTickets(ctx, tokens, messages);
   console.log(JSON.stringify({ event: "social_friend_push_sent", kind: push.event, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
   const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
