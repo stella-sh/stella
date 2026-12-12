@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icon, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Popover, PopoverHeader, Select, Switch, type IconData } from "../../kit";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
-import { calls, useCall, useCallLevels, useScreenShareSupport } from "./call-controller";
+import { calls, useCall, useCallLevels, useScreenShareSupport, useShareRemembered } from "./call-controller";
 import { CallIcons } from "./call-icons";
 
 export const CALL_GREEN = "#30a46c";
@@ -91,10 +91,38 @@ export function ScreenButton({ size }: { size?: number }) {
   const t = useT();
   const call = useCall();
   const support = useScreenShareSupport();
+  // The portal reshares a remembered choice without its picker, so another choice needs its own way in.
+  const remembered = useShareRemembered();
+  const tk = useTokens();
+  const l = callLook(tk);
+  const [open, setOpen] = useState(false);
   if (!call.screen && (!support || support.mode === "none")) return null;
   // Linux shares the picture only: the portal names no app for a window, so there is no sound to pick.
   const label = call.screen ? t("calls.stopSharing") : support?.mode === "native" && support.picker === "system" && !support.audio ? t("calls.shareScreenNoAudio") : t("calls.shareScreen");
-  return <ControlButton id="call-screen" icon={call.screen ? CallIcons.ScreenOff : CallIcons.Screen} label={label} state={call.screen ? "on" : "plain"} size={size} onPress={() => calls.setScreen(!call.screen)} />;
+  const button = <ControlButton id="call-screen" icon={call.screen ? CallIcons.ScreenOff : CallIcons.Screen} label={label} state={call.screen ? "on" : "plain"} size={size} onPress={() => calls.setScreen(!call.screen)} />;
+  if (call.screen || !remembered) return button;
+  return (
+    <row gap={2} align="center" shrink={false}>
+      {button}
+      <DropdownMenu
+        id="call-screen-menu"
+        open={open}
+        onOpenChange={setOpen}
+        side="top"
+        align="center"
+        minW={220}
+        trigger={(trigger) => (
+          <box id={trigger.id} role="button" label={t("calls.shareSomethingElse")} title={t("calls.shareSomethingElse")} titleSide="top" focusable expanded={trigger.open} w={18} h={size ?? 40} center radius={radius.full} hover={l.controlHover} noWindowDrag onPress={trigger.toggle}>
+            <Icon icon={CallIcons.ChevronUp} size={13} color={tk.c.textWeak} />
+          </box>
+        )}
+      >
+        <MenuItem id="call-screen-other" icon={CallIcons.Screen} onSelect={() => calls.setScreen(true, true)}>
+          {t("calls.shareSomethingElse")}
+        </MenuItem>
+      </DropdownMenu>
+    </row>
+  );
 }
 
 export function LeaveButton({ size = 40 }: { size?: number }) {

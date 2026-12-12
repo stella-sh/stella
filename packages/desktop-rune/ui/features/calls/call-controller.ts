@@ -97,6 +97,16 @@ const askShareSupport = () => {
     },
   );
 };
+/** Linux: the portal remembered the last choice, so Share reshares it without asking; the button then offers another choice. */
+let shareRemembered = false;
+export const useShareRemembered = (): boolean =>
+  useSyncExternalStore(
+    (listener) => {
+      shareSupportListeners.add(listener);
+      return () => void shareSupportListeners.delete(listener);
+    },
+    () => shareRemembered,
+  );
 /** How this computer shares a screen; the Share button shows only where it can work. */
 export const useScreenShareSupport = (): ScreenShareSupport | null =>
   useSyncExternalStore(
@@ -455,13 +465,14 @@ class CallController {
     if (callPage.isOpen) callPage.send({ t: "camera", on });
   }
 
-  setScreen(on: boolean) {
+  /** `fresh` asks the portal's picker again instead of reusing what it remembered (Linux). */
+  setScreen(on: boolean, fresh = false) {
     const native = hostScreenShare();
     const support = shareSupport;
     if (on && (!support || support.mode === "none")) return;
     // Linux: the desktop portal's own dialog is the picker (Wayland lets no app list windows), so Share goes straight to the helper.
     if (on && support?.mode === "native" && support.picker === "system" && !this.state.nativeShare) {
-      this.shareNative("system", support.audio);
+      this.shareNative("system", support.audio, fresh);
       return;
     }
     if (on && support?.mode === "native" && native?.available() && this.state.nativeUdp !== false && !this.state.nativeShare) {
@@ -503,7 +514,7 @@ class CallController {
   }
 
   /** Share a screen or window from Stella's picker on the native publisher (its own SFU session). */
-  shareNative(source: string, audio: boolean) {
+  shareNative(source: string, audio: boolean, fresh = false) {
     const native = hostScreenShare();
     const { conversationId, callId, me } = this.state;
     if (!native || !conversationId || !callId || !me) return;
@@ -511,13 +522,18 @@ class CallController {
     // The capture and encoder open while the backend opens the screen session; the publish waits for it.
     const session = backendClient.call("social.callScreen", { conversationId, callId, deviceId: DEVICE_ID, open: true });
     session.catch(() => undefined);
-    native.start({ source, audio, tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: socialCallTrackName(me, DEVICE_ID, "screenAudio") } }, async (signal) => {
+    native.start({ source, audio, ...(fresh ? { fresh } : {}), tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: socialCallTrackName(me, DEVICE_ID, "screenAudio") } }, async (signal) => {
       const { sessionId } = await session;
       return backendClient.call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal, leg: "screen", ...(sessionId ? { sessionId } : {}) });
     });
   }
 
   private onScreenShare(event: ScreenShareEvent) {
+    if (event.t === "remembered") {
+      shareRemembered = event.on;
+      for (const listener of shareSupportListeners) listener();
+      return;
+    }
     const share = this.state.nativeShare;
     const { me } = this.state;
     if (!share || !me) return;

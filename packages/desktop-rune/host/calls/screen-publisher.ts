@@ -32,7 +32,9 @@ export type ScreenShareEvent =
   /** The share's sound could not start; the picture goes on without it. */
   | { t: "audio"; ok: false; reason: string }
   | { t: "log"; level: "debug" | "warn" | "error"; text: string }
-  | ScreenRecordEvent;
+  | ScreenRecordEvent
+  /** Whether the portal gave a grant the next system share will reuse without its picker. */
+  | { t: "remembered"; on: boolean };
 
 /**
  * Recording the share's own outgoing stream to a file. `saved`/`failed` come once per recording; `reason` says why it
@@ -71,6 +73,8 @@ export type ScreenShareStart = {
   source: string;
   audio: boolean;
   tracks: { screen: string; screenAudio: string };
+  /** Ask the portal's picker again instead of reusing the remembered grant (which may silently share the same thing). */
+  fresh?: boolean;
 };
 
 type Raw = Record<string, unknown>;
@@ -175,6 +179,10 @@ export class ScreenPublisher {
     const child = this.ensure();
     this.signal = signal;
     this.sharing = true;
+    if (options.fresh && this.restoreToken) {
+      this.restoreToken = null;
+      this.emit({ t: "remembered", on: false });
+    }
     this.write(child, {
       t: "start",
       source: options.source,
@@ -301,6 +309,7 @@ export class ScreenPublisher {
     }
     if (message.t === "restoreToken") {
       this.restoreToken = text(message.token) || null;
+      this.emit({ t: "remembered", on: this.restoreToken !== null });
       return;
     }
     const resolvers = this.waiting.get(text(message.t));
