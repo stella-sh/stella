@@ -66,7 +66,8 @@ fn key() -> &'static str {
     }
 }
 
-/// `git --version` as (major, minor) and its text; None when it doesn't run.
+/// `git --version` as (major, minor) and its text; None when it doesn't run. Another git's directories (inherited)
+/// are dropped; `--version` needs none of its own.
 fn series(bin: &Path) -> Option<((u32, u32), String)> {
     let mut cmd = Command::new(bin);
     cmd.arg("--version").stdin(Stdio::null());
@@ -133,6 +134,47 @@ pub fn ensure(ctx: &mut crate::Ctx) -> Option<PathBuf> {
     }
 }
 
+/// A git runtime's own directories, for a git built without RUNTIME_PREFIX (Stella's macOS runtime is one): it
+/// finds its helpers (git-remote-https for every https remote) only at the absolute libexec/git-core it was
+/// compiled for, the CI runner's, unless GIT_EXEC_PATH names them. For `<root>/bin/git` with a
+/// `<root>/libexec/git-core` directory, outside `/`, `/usr` and `/usr/local` (a system git knows its own): (root,
+/// exec path, share/git-core/templates when there). The Swift launcher exported these as LOCAL_GIT_DIRECTORY,
+/// GIT_EXEC_PATH and GIT_TEMPLATE_DIR. None on Windows, whose PortableGit is relocatable.
+#[cfg(not(windows))]
+pub fn runtime_dirs(git_bin: &Path) -> Option<(PathBuf, PathBuf, Option<PathBuf>)> {
+    if !git_bin.is_absolute() || git_bin.file_name()? != "git" {
+        return None;
+    }
+    let bin_dir = git_bin.parent()?;
+    if bin_dir.file_name()? != "bin" {
+        return None;
+    }
+    let root = bin_dir.parent()?;
+    if [Path::new("/"), Path::new("/usr"), Path::new("/usr/local")].contains(&root) || root.as_os_str().is_empty() {
+        return None;
+    }
+    let exec = root.join("libexec").join("git-core");
+    if !exec.is_dir() {
+        return None;
+    }
+    let templates = root.join("share").join("git-core").join("templates");
+    Some((root.to_path_buf(), exec, templates.is_dir().then_some(templates)))
+}
+
+#[cfg(windows)]
+pub fn runtime_dirs(_git_bin: &Path) -> Option<(PathBuf, PathBuf, Option<PathBuf>)> {
+    None
+}
+
+/// `runtime_dirs` as the variables to export, in order.
+pub fn runtime_env(git_bin: &Path) -> Vec<(&'static str, String)> {
+    let Some((root, exec, templates)) = runtime_dirs(git_bin) else { return vec![] };
+    let mut env = vec![("LOCAL_GIT_DIRECTORY", root.display().to_string()), ("GIT_EXEC_PATH", exec.display().to_string())];
+    if let Some(t) = templates {
+        env.push(("GIT_TEMPLATE_DIR", t.display().to_string()));
+    }
+    env
+}
 fn staging(paths: &Paths) -> PathBuf {
     paths.runtimes().join(format!(".git-{GIT_VERSION}.partial"))
 }

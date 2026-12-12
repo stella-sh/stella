@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { constants, setPriority } from "node:os";
 import { waitForAppHydration } from "../integrations/app-hydration.js";
 import { cancellable, nullAfter } from "../shared/effect-timers.js";
-import { nonInteractiveGitEnv } from "./git-env.js";
+import { bundledGitRuntimeEnv, nonInteractiveGitEnv } from "./git-env.js";
 import { noteChild } from "./child-scope.js";
 
 export { nonInteractiveGitEnv };
@@ -45,7 +45,8 @@ export const run = (
     const [command, commandArgs] = options.background
       ? backgroundCommand(file, args)
       : [file, args];
-    const env = { ...process.env, ...options.env };
+    // A bundled git runtime's own helper directories (git-env.ts), even when nothing set them on this process.
+    const env = { ...process.env, ...bundledGitRuntimeEnv(file), ...options.env };
     // App-source commands (including their git hooks) run for Stella, never
     // for the agent that may have launched it. Strip after caller overrides.
     delete env.STELLA_AGENT_ID;
