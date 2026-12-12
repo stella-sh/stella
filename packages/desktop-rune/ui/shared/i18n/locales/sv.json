@@ -7162,7 +7162,8 @@
       "someone": "Någon",
       "friendRequest": "{name} (@{handle}) skickade en vänförfrågan till dig",
       "friendAccepted": "{name} (@{handle}) accepterade din vänförfrågan",
-      "friendsTitle": "Vänner"
+      "friendsTitle": "Vänner",
+      "missedCall": "Missat samtal"
     },
     "phone": {
       "add": "Nytt",

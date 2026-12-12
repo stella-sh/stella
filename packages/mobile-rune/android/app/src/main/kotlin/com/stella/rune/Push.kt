@@ -116,6 +116,11 @@ object Push {
         NotificationManagerCompat.from(ctx).cancel(m.optString("id"), 0)
         reply(m, null)
       }
+      // A Messages conversation's notification is tagged with its thread.
+      "push.forgetThread" -> {
+        NotificationManagerCompat.from(ctx).cancel(m.optString("thread"), 0)
+        reply(m, null)
+      }
       "push.clear" -> {
         NotificationManagerCompat.from(ctx).cancelAll()
         prefs(ctx).edit().remove("owner").remove("expo").apply()
@@ -295,6 +300,11 @@ object Push {
     val d = msg.data
     val n = msg.notification
     val data = (d["body"] ?: d["data"])?.let { try { JSONObject(it) } catch (_: Throwable) { null } }
+    // Read on some device (Stella Messages): that conversation's notification goes; nothing shows.
+    if (data?.optString("kind") == "social-read") {
+      NotificationManagerCompat.from(ctx).cancel(data.optString("thread").ifEmpty { "stella-messages:" + data.optString("conversationId") }, 0)
+      return
+    }
     val id = d["tag"]?.ifEmpty { null } ?: n?.tag ?: msg.messageId ?: UUID.randomUUID().toString()
     val notification = JSONObject()
       .put("id", id)

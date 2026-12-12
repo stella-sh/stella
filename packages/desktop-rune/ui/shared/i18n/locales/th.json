@@ -7070,7 +7070,8 @@
       "someone": "ใครบางคน",
       "friendRequest": "{name} (@{handle}) ส่งคำขอเป็นเพื่อนถึงคุณ",
       "friendAccepted": "{name} (@{handle}) ยอมรับคำขอเป็นเพื่อนของคุณแล้ว",
-      "friendsTitle": "เพื่อน"
+      "friendsTitle": "เพื่อน",
+      "missedCall": "สายที่ไม่ได้รับ"
     },
     "phone": {
       "add": "สร้างใหม่",

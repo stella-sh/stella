@@ -394,6 +394,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     Push.shared.didRegister(token)
   }
 
+  /// A silent push (content-available): Push.background acts on it while the app is in the background or not yet on screen.
+  func application(_ app: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler done: @escaping (UIBackgroundFetchResult) -> Void) {
+    Push.shared.background(userInfo, done)
+  }
+
   func application(_ app: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
     Push.shared.didFail(error)
   }

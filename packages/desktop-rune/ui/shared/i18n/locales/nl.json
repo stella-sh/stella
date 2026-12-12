@@ -7162,7 +7162,8 @@
       "someone": "Iemand",
       "friendRequest": "{name} (@{handle}) heeft je een vriendschapsverzoek gestuurd",
       "friendAccepted": "{name} (@{handle}) heeft je vriendschapsverzoek geaccepteerd",
-      "friendsTitle": "Vrienden"
+      "friendsTitle": "Vrienden",
+      "missedCall": "Gemiste oproep"
     },
     "phone": {
       "add": "Nieuw",

@@ -7070,7 +7070,8 @@
       "someone": "Seseorang",
       "friendRequest": "{name} (@{handle}) mengirimimu permintaan pertemanan",
       "friendAccepted": "{name} (@{handle}) menerima permintaan pertemananmu",
-      "friendsTitle": "Teman"
+      "friendsTitle": "Teman",
+      "missedCall": "Panggilan tak terjawab"
     },
     "phone": {
       "add": "Baru",

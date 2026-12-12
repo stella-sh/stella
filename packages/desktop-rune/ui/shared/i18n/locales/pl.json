@@ -7346,7 +7346,8 @@
       "someone": "Ktoś",
       "friendRequest": "{name} (@{handle}) zaprasza cię do znajomych",
       "friendAccepted": "Zaproszenie przyjęte: {name} (@{handle})",
-      "friendsTitle": "Znajomi"
+      "friendsTitle": "Znajomi",
+      "missedCall": "Nieodebrane połączenie"
     },
     "phone": {
       "add": "Nowe",

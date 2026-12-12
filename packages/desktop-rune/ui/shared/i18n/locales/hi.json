@@ -7162,7 +7162,8 @@
       "someone": "कोई",
       "friendRequest": "{name} (@{handle}) ने आपको फ़्रेंड रिक्वेस्ट भेजी",
       "friendAccepted": "{name} (@{handle}) ने आपकी फ़्रेंड रिक्वेस्ट स्वीकार की",
-      "friendsTitle": "दोस्त"
+      "friendsTitle": "दोस्त",
+      "missedCall": "मिस्ड कॉल"
     },
     "phone": {
       "add": "नया",

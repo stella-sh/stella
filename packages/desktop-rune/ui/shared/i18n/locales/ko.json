@@ -7070,7 +7070,8 @@
       "someone": "누군가",
       "friendRequest": "{name} (@{handle})님이 친구 요청을 보냈어요",
       "friendAccepted": "{name} (@{handle})님이 친구 요청을 수락했어요",
-      "friendsTitle": "친구"
+      "friendsTitle": "친구",
+      "missedCall": "부재중 통화"
     },
     "phone": {
       "add": "새로 만들기",

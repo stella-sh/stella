@@ -7162,7 +7162,8 @@
       "someone": "Jemand",
       "friendRequest": "{name} (@{handle}) hat dir eine Freundschaftsanfrage gesendet",
       "friendAccepted": "{name} (@{handle}) hat deine Freundschaftsanfrage angenommen",
-      "friendsTitle": "Freunde"
+      "friendsTitle": "Freunde",
+      "missedCall": "Verpasster Anruf"
     },
     "phone": {
       "add": "Neu",

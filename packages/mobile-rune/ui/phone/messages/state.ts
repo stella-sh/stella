@@ -24,6 +24,10 @@ export const traceMark = (name: string) => (globalThis as { __stellaTrace?: { ma
 export function openConversation(conversationId: string) {
   traceMark(`people.open ${conversationId}`);
   messagesNav.select(conversationId);
+  // Its notifications go now (the server's silent push does the same once the read lands, and on the other phones).
+  try {
+    __native.post(JSON.stringify({ cmd: "push.forgetThread", thread: `stella-messages:${conversationId}`.slice(0, 64) }));
+  } catch {}
   const nav = phoneNav.get();
   if (nav.tab !== "chat") phoneNav.selectTab("chat");
   if (nav.drawer) phoneNav.closeDrawer();

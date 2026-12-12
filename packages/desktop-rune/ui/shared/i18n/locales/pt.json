@@ -7231,7 +7231,8 @@
       "someone": "Alguém",
       "friendRequest": "{name} (@{handle}) enviou um pedido de amizade para você",
       "friendAccepted": "{name} (@{handle}) aceitou seu pedido de amizade",
-      "friendsTitle": "Amigos"
+      "friendsTitle": "Amigos",
+      "missedCall": "Chamada perdida"
     },
     "phone": {
       "add": "Novo",

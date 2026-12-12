@@ -72,6 +72,8 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     case "push.unnotify":
       if let id = m["id"] as? String { unnotify(id) }
       PhoneRequests.reply(m, nil)
+    case "push.forgetThread":
+      if let thread = m["thread"] as? String { forgetThread(thread) { PhoneRequests.reply(m, nil) } } else { PhoneRequests.reply(m, nil) }
     case "push.clear":
       UNUserNotificationCenter.current().removeAllDeliveredNotifications()
       UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
@@ -355,6 +357,38 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     if let data = n["data"] as? [String: Any] { content.userInfo = ["data": Push.plist(data)] }
     content.sound = .default
     UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+  }
+
+  /// Takes away every delivered notification of one thread (a Messages conversation read here or on another device).
+  private func forgetThread(_ thread: String, _ done: @escaping () -> Void = {}) {
+    let center = UNUserNotificationCenter.current()
+    center.getDeliveredNotifications { list in
+      let ids = list.filter { $0.request.content.threadIdentifier == thread }.map { $0.request.identifier }
+      if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+      DispatchQueue.main.async { done() }
+    }
+  }
+
+  /// A silent push (`aps.content-available`; Expo puts its data under `body`). The badge in `aps` is applied by iOS itself.
+  func background(_ userInfo: [AnyHashable: Any], _ done: @escaping (UIBackgroundFetchResult) -> Void) {
+    let data = (userInfo["body"] as? [String: Any]) ?? (userInfo["data"] as? [String: Any]) ?? [:]
+    switch data["kind"] as? String {
+    case "social-read":
+      // Read on some device: that conversation's notifications go.
+      guard let thread = data["thread"] as? String, !thread.isEmpty else { return done(.noData) }
+      forgetThread(thread) { done(.newData) }
+    case "social-ring-end":
+      // A ring ended elsewhere (calls: CallKit listens for this).
+      var info: [AnyHashable: Any] = userInfo
+      for (k, v) in data { info[k] = v }
+      DispatchQueue.main.async {
+        NotificationCenter.default.post(name: Notification.Name("StellaCallEnded"), object: nil, userInfo: info)
+        done(.newData)
+      }
+    default:
+      PhoneRequests.event("push", ["kind": "background", "data": Push.plist(data)])
+      done(.noData)
+    }
   }
 
   private func unnotify(_ id: String) {

@@ -7162,7 +7162,8 @@
       "someone": "Nogen",
       "friendRequest": "{name} (@{handle}) har sendt dig en venneanmodning",
       "friendAccepted": "{name} (@{handle}) har accepteret din venneanmodning",
-      "friendsTitle": "Venner"
+      "friendsTitle": "Venner",
+      "missedCall": "Ubesvaret opkald"
     },
     "phone": {
       "add": "Ny",

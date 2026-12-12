@@ -7070,7 +7070,8 @@
       "someone": "有人",
       "friendRequest": "{name} (@{handle}) 向你发送了好友请求",
       "friendAccepted": "{name} (@{handle}) 接受了你的好友请求",
-      "friendsTitle": "好友"
+      "friendsTitle": "好友",
+      "missedCall": "未接来电"
     },
     "phone": {
       "add": "新建",

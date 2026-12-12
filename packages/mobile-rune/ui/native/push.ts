@@ -119,7 +119,7 @@ async function expoPushToken(r: Registration): Promise<string> {
 }
 
 /** A backend route outside the RPC client, renewing the sign-in token once when it has run out (as the client does). */
-async function postBackend(path: string, body: unknown): Promise<Response> {
+export async function postBackend(path: string, body: unknown): Promise<Response> {
   const send = async (forceRefresh: boolean) => {
     const token = await getAuthToken({ forceRefresh });
     return await fetch(`${backendUrl!.replace(/\/+$/, "")}${path}`, {

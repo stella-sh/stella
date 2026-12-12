@@ -7162,7 +7162,8 @@
       "someone": "Valaki",
       "friendRequest": "{name} (@{handle}) barátnak jelölt",
       "friendAccepted": "{name} (@{handle}) elfogadta a barátkérelmedet",
-      "friendsTitle": "Barátok"
+      "friendsTitle": "Barátok",
+      "missedCall": "Nem fogadott hívás"
     },
     "phone": {
       "add": "Új",

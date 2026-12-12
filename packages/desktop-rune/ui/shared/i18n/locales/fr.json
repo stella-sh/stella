@@ -7249,7 +7249,8 @@
       "someone": "Quelqu’un",
       "friendRequest": "{name} (@{handle}) t’a envoyé une demande d’ami",
       "friendAccepted": "{name} (@{handle}) a accepté ta demande d’ami",
-      "friendsTitle": "Amis"
+      "friendsTitle": "Amis",
+      "missedCall": "Appel manqué"
     },
     "phone": {
       "add": "Nouveau",
