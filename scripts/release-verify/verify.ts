@@ -247,7 +247,10 @@ async function candidateManifest(c: Candidate, run: LegRun): Promise<string> {
 
 function served(name: string, rune: string, c: Candidate): Served {
   // The rehearsal's own releases after the candidate (lib/rehearsal.ts) are served from the same repo.
-  return makeServed(MIRROR, path.join(WORK, `${name}-upstream.git`), rune, c.signed, [...(c.git === MIRROR ? [] : [c.git]), ...(line ? [line.git] : [])]);
+  // A rehearsal line's releases carry its notes (signed with the rehearsal key): served from the line first, as the
+  // real upstream serves a published release's notes.
+  if (line) return makeServed(MIRROR, path.join(WORK, `${name}-upstream.git`), rune, true, [line.git, ...(c.git === MIRROR || c.git === line.git ? [] : [c.git])]);
+  return makeServed(MIRROR, path.join(WORK, `${name}-upstream.git`), rune, c.signed, [...(c.git === MIRROR ? [] : [c.git])]);
 }
 
 function newInstall(name: string, launcher: string, extraEnv: Record<string, string> = {}) {

@@ -588,6 +588,15 @@ export class ReleaseUpdater {
     return this.syncing.catch(() => null);
   }
 
+  /** Runs `work` with no source sync going on (its bun install in the checkout included): after the one in flight,
+   *  and before any started meanwhile. */
+  async withSourceIdle<T>(work: () => Promise<T>): Promise<T> {
+    const previous = this.syncing;
+    const run = previous.catch(() => null).then(() => work());
+    this.syncing = run.then(() => previous, () => previous);
+    return run;
+  }
+
   async prune() {
     const root = this.installRoot;
     if (!root) return;

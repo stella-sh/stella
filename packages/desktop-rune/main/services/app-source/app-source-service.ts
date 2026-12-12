@@ -3674,14 +3674,20 @@ export class AppSourceService {
     const cwd = this.options.stellaAppDir;
     const script = path.join(cwd, "packages", "desktop", "scripts", "tidy-packages.mjs");
     if (!(await fs.stat(script).catch(() => null))) return;
-    const startedAt = Date.now();
+    let startedAt = Date.now();
     try {
       const rendererCache = path.join(app.getPath("userData"), "Renderer Source Cache");
-      const result = await run(bunExecutable(), [script, cwd, "--renderer-cache", rendererCache], {
-        cwd,
-        timeoutMs: 10 * 60_000,
-        background: true,
-      });
+      const tidy = () => {
+        startedAt = Date.now();
+        return run(bunExecutable(), [script, cwd, "--renderer-cache", rendererCache], {
+          cwd,
+          timeoutMs: 10 * 60_000,
+          background: true,
+        });
+      };
+      // Never beside a source sync: the bun install it runs in the checkout links packages as it goes, and the walk
+      // would delete the store folders of links it hasn't made yet (sucrase's @jridgewell/gen-mapping on Windows).
+      const result = this.plainUpdater ? await this.plainUpdater.withSourceIdle(tidy) : await tidy();
       const summary = result.stdout.trim().split("\n").pop() ?? "";
       this.options.log("app-source.packages-tidied", {
         code: result.code,
