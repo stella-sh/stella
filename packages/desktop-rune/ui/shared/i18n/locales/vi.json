@@ -3598,7 +3598,6 @@
         "loadPreferences": "Không tải được cài đặt mô hình.",
         "refreshTitle": "Không làm mới được mô hình",
         "updateChatGptSpeed": "Không cập nhật được tốc độ ChatGPT.",
-        "updateDirectRuntime": "Không cập nhật được cài đặt {runtime} trực tiếp.",
         "updateEngine": "Không cập nhật được engine.",
         "updateImage": "Không cập nhật được cài đặt hình ảnh.",
         "updateModel": "Không cập nhật được cài đặt mô hình.",
@@ -3624,8 +3623,9 @@
       "verifyingChatGpt": "Đang xác minh mô hình ChatGPT…",
       "voiceProviderAriaLabel": "Nhà cung cấp giọng nói",
       "waitingForChatGpt": "Đang chờ ChatGPT…",
-      "nativeClaudeCodeHint": "Dùng cấu hình, kỹ năng và máy chủ MCP của Claude Code bạn đã cài đặt thay cho bộ khung chạy của Stella.",
-      "nativeClaudeCode": "Dùng Claude Code thay thế",
+      "fastMode": "Chế độ nhanh",
+      "fastModeClaude": "Claude có thể tính thêm phí.",
+      "fastModeChatGpt": "Dùng nhiều hạn mức ChatGPT hơn.",
       "stellaDefaultWithModel": "Mặc định của Stella ({model})"
     },
     "audio": {

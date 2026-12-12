@@ -87,7 +87,7 @@ import {
   safeguardTaskFailure,
 } from "@stella/contracts/safeguard-block";
 import { takeNativeToolCall } from "../engine/native-calls.ts";
-import { cliEnginePick, engineExtensionChange, onClaudeCode, onCliEngine } from "../engine/selection.ts";
+import { cliEnginePick, sameBaseModel, standardSpeed, engineExtensionChange, onClaudeCode, onCliEngine } from "../engine/selection.ts";
 import { parseStellaModelId, stellaModelId, STELLA_PROVIDER_ID } from "../provider/stella.ts";
 import { MAX_AGENT_DEPTH, StellaAgentDoc, type StellaAgentRole, type StellaPendingNote, type SwitchedRunsOn } from "./agent-doc.ts";
 import { agentMoveModel } from "./agent-move-model.ts";
@@ -1682,7 +1682,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   });
 
   const childRun = (caller: RunsOn): RunsOn => {
-    const parent = caller.model;
+    const parent = caller.model && standardSpeed(caller.model);
     const thinking = caller.thinkingLevel ? { thinkingLevel: caller.thinkingLevel } : {};
     if (parent?.provider !== STELLA_PROVIDER_ID) {
       return { model: parent, ...thinking };
@@ -1697,7 +1697,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   const sameEngine = (caller: RunsOn, placement: StellaPlacement): string | undefined => {
     if (!caller.model || !onCliEngine(caller.model)) return undefined;
     if (placement.kind === "cloud" && computerOnlyProviderOf(caller.model.provider)) return undefined;
-    return cliEnginePick(caller.model, caller.thinkingLevel);
+    return cliEnginePick(standardSpeed(caller.model), caller.thinkingLevel);
   };
 
   const chooseAgentModel = async (
@@ -1747,7 +1747,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         const agent = await store.snapshot(AgentDoc, agentConversationId, context);
         if (runsOnAlready(agent, runsOn)) return undefined;
         await host.ensureModel?.(runsOn.model, context);
-        const moved = agent?.model?.provider !== runsOn.model.provider || agent?.model?.modelId !== runsOn.model.modelId;
+        const moved = !sameBaseModel(agent?.model, runsOn.model);
         const interrupted =
           (await store.snapshot(LiveDoc, agentConversationId, context))?.run !== undefined &&
           (onCliEngine(agent?.model) || onCliEngine(runsOn.model));
@@ -1965,7 +1965,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       model: opt(
         str({
           description:
-            "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning.",
+            "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning. Append `:fast` last for Claude Code or Codex fast mode (uses more quota; never inherited).",
         }),
       ),
       destination: opt(
@@ -2024,7 +2024,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         throw new Error(`"${requested}" runs only where you are, not ${describePlacement(placement)}.`);
       }
       const runsOn = choice && "runsOn" in choice ? choice.runsOn : childRun(callerAgent);
-      if (choice && runsOn.model) await host.ensureModel?.(runsOn.model, context);
+      if (runsOn.model && (choice || runsOn.model !== callerAgent.model)) await host.ensureModel?.(runsOn.model, context);
       const engine = choice && "engine" in choice ? choice.engine : undefined;
       const engineHost = engine ? host.engine?.(engine) : undefined;
       if (engine && !engineHost) throw new Error(`"${requested}" runs on ${engine}, which this host cannot start agents on.`);
@@ -2615,7 +2615,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       model: opt(
         str({
           description:
-            'Optional, for an agent you started: the model to run it on from now on, as for spawn_agent ("<provider>/<model>", "claude-code[/<model>]", "antigravity/<model>", ":low" to ":max" for reasoning).',
+            'Optional, for an agent you started: the model to run it on from now on, as for spawn_agent ("<provider>/<model>", "claude-code[/<model>]", "antigravity/<model>", ":low" to ":max" for reasoning; append ":fast" last for Claude Code or Codex fast mode).',
         }),
       ),
       done: opt(bool({ description: SEND_MESSAGE_DONE_DESCRIPTION })),
@@ -3679,7 +3679,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       : choice && "runsOn" in choice
         ? choice.runsOn
         : childRun(rootAgent);
-    if (args.model) await host.ensureModel?.(args.model, context);
+    if (runsOn.model) await host.ensureModel?.(runsOn.model, context);
     return await harness.commit(async (tx) => {
       const created = await createAgent(tx, {
         parentConversationId: root.id,

@@ -13,7 +13,8 @@ const sameExecution = (
   left.engine === right.engine &&
   left.provider === right.provider &&
   left.model === right.model &&
-  left.reasoningEffort === right.reasoningEffort;
+  left.reasoningEffort === right.reasoningEffort &&
+  Boolean(left.fastMode) === Boolean(right.fastMode);
 
 const emit = (): void => {
   for (const listener of listeners) listener();

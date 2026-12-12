@@ -1,3 +1,4 @@
+import { LocalFastModeSwitch } from "../settings/FastModeSwitch";
 import { currentModelReference } from "@stella/contracts/engine-model-catalog";
 import { isPaidBillingPlan, normalizeBillingPlan } from "@stella/contracts/billing-plans";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -323,6 +324,8 @@ function MiniModelPickerPopoverBody({
 
   return (
     <>
+      <LocalFastModeSwitch id="mini-model-fast-mode" preferences={preferences} disabled={reasoningDisabled}
+        onPatch={(patch) => void onApplyPreferencesPatch(patch, t("app.chat.miniModelPicker.modelUpdateFailed"))} />
       {!isStellaPlanModel && reasoningEffortOptions.length > 0 ? (
         <row w="full" align="center" gap={6} py={2} px={4}>
           <Icon icon={Icons.stella.Lightbulb} size={14} strokeWidth={1.75} color={c.textMuted} />

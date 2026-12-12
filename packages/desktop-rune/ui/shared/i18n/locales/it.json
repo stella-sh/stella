@@ -3629,7 +3629,6 @@
         "loadPreferences": "Caricamento delle impostazioni dei modelli non riuscito.",
         "refreshTitle": "Impossibile aggiornare i modelli",
         "updateChatGptSpeed": "Aggiornamento della velocità di ChatGPT non riuscito.",
-        "updateDirectRuntime": "Aggiornamento dell'impostazione diretta di {runtime} non riuscito.",
         "updateEngine": "Aggiornamento del motore non riuscito.",
         "updateImage": "Aggiornamento dell'impostazione delle immagini non riuscito.",
         "updateModel": "Aggiornamento dell'impostazione del modello non riuscito.",
@@ -3655,8 +3654,9 @@
       "verifyingChatGpt": "Verifica dei modelli ChatGPT…",
       "voiceProviderAriaLabel": "Provider vocale",
       "waitingForChatGpt": "In attesa di ChatGPT…",
-      "nativeClaudeCodeHint": "Usa la configurazione, le skill e i server MCP del tuo Claude Code installato al posto dell'ambiente di Stella.",
-      "nativeClaudeCode": "Usa invece Claude Code",
+      "fastMode": "Modalità rapida",
+      "fastModeClaude": "Claude potrebbe addebitare un costo extra.",
+      "fastModeChatGpt": "Consuma una quota maggiore del tuo piano ChatGPT.",
       "stellaDefaultWithModel": "Predefinito di Stella ({model})"
     },
     "audio": {

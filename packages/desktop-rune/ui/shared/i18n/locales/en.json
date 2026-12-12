@@ -3619,7 +3619,6 @@
         "loadPreferences": "Failed to load model settings.",
         "refreshTitle": "Couldn't refresh models",
         "updateChatGptSpeed": "Failed to update ChatGPT speed.",
-        "updateDirectRuntime": "Failed to update direct {runtime} setting.",
         "updateEngine": "Failed to update the engine.",
         "updateImage": "Failed to update image setting.",
         "updateModel": "Failed to update model setting.",
@@ -3645,8 +3644,9 @@
       "verifyingChatGpt": "Verifying ChatGPT models…",
       "voiceProviderAriaLabel": "Voice provider",
       "waitingForChatGpt": "Waiting for ChatGPT…",
-      "nativeClaudeCodeHint": "Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness.",
-      "nativeClaudeCode": "Use Claude Code instead",
+      "fastMode": "Fast mode",
+      "fastModeClaude": "May cost extra on Claude.",
+      "fastModeChatGpt": "Uses more of your ChatGPT allowance.",
       "stellaDefaultWithModel": "Stella Default ({model})"
     },
     "audio": {

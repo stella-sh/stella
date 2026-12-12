@@ -1,3 +1,4 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
 import { MAX_AGENT_DEPTH } from "@stella/contracts/agent-depth";
@@ -63,6 +64,7 @@ export const parseCloudExecutionSelection = (
     candidate.trim().length > 0 &&
     candidate.length <= MAX_EXECUTION_FIELD_LENGTH;
   if (!bounded(value.model) || !bounded(value.reasoningEffort)) return null;
+  if (value.fastMode !== undefined && typeof value.fastMode !== "boolean") return null;
   const pair = `${String(value.engine)}/${String(value.provider)}`;
   if (
     pair !== "stella/stella" &&
@@ -76,6 +78,7 @@ export const parseCloudExecutionSelection = (
     engine: value.engine,
     provider: value.provider,
     model: value.model,
+    ...(value.fastMode && (value.engine === "chatgpt" || (value.engine === "anthropic" && supportsClaudeFastMode(value.model))) ? { fastMode: true } : {}),
     reasoningEffort:
       value.reasoningEffort === "none"
         ? "none"

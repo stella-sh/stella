@@ -125,7 +125,7 @@ import {
 } from "@stella/contracts/agent-waiting";
 import { resolveCurrentDeviceId } from "./devices.js";
 import { setAgentLogHolder } from "./agent-logs.js";
-import { resolveCloudSpawnExecution } from "../../cloud-spawn-model.js";
+import { defaultAgentExecution, resolveCloudSpawnExecution } from "../../cloud-spawn-model.js";
 import { moveEnds, relocatedAgentBrief } from "@stella/agent/stella/relocated-brief";
 import { AGENT_LOG_CLOUD_HOLDER, agentLogDeviceHolder } from "@stella/contracts/backend/agent-logs";
 import { array, boolean, literal, number, object, optional, string, type Parser } from "../args.js";
@@ -623,7 +623,7 @@ const runDispatch = async (ctx: OwnerContext, job: DispatchJob): Promise<void> =
   try {
     const execution = thread.execution_json
       ? (JSON.parse(thread.execution_json) as CloudExecutionSelection)
-      : (await ctx.host.snapshot()).execution;
+      : defaultAgentExecution((await ctx.host.snapshot()).execution);
     await ctx.host.dispatchAgentTurn({
       ownerGeneration: thread.owner_generation ?? "",
       conversationId: thread.conversation_id,
@@ -1457,7 +1457,7 @@ const spawnFromDesktop = async (ctx: OwnerContext, args: SpawnArgs): Promise<Age
   if (args.conversationId && !conversation) {
     throw new RpcError("NOT_FOUND", "Conversation not found.", { reason: "conversation_not_found" });
   }
-  const execution = args.execution ?? (await ctx.host.snapshot()).execution;
+  const execution = args.execution ?? defaultAgentExecution((await ctx.host.snapshot()).execution);
   if (!targetDeviceId) await assertExecutionAvailable(ctx, execution);
   const raced = replayAttempt(ctx.db, args.clientMsgId, fingerprint, args.ownerGeneration);
   if (raced) return raced;
@@ -1651,7 +1651,7 @@ const moveThread = async (ctx: OwnerContext, args: MoveInput): Promise<HandoffRe
     if (args.from.kind === "cloud") {
       throw new RpcError("BAD_REQUEST", "The agent already runs in the cloud.", { reason: "device_is_holder" });
     }
-    const execution = args.execution ?? (await ctx.host.snapshot()).execution;
+    const execution = args.execution ?? defaultAgentExecution((await ctx.host.snapshot()).execution);
     target = {
       holder: AGENT_LOG_CLOUD_HOLDER,
       where: "in Stella's cloud",
@@ -1833,7 +1833,7 @@ const executionForCloudMove = async (
   requested: CloudExecutionSelection | undefined,
 ): Promise<CloudExecutionSelection> => {
   const snapshot = await ctx.host.snapshot();
-  const fallback = requested ?? snapshot.execution;
+  const fallback = requested ?? defaultAgentExecution(snapshot.execution);
   const candidates: CloudExecutionSelection[] = [];
   if (thread.requested_model) {
     try {

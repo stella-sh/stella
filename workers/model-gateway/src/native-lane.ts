@@ -221,6 +221,9 @@ export const handleNativeRelay = async (args: {
       "The request body must name a model.",
     );
   }
+  if (requestJson.service_tier === "priority" && !turn.execution.fastMode) {
+    throw new GatewayError(403, "execution_mismatch", "This turn was not admitted for ChatGPT fast mode.");
+  }
   const binding = validateConnectedCloudBinding({
     execution: turn.execution,
     credentialProvider: credential,

@@ -3619,7 +3619,6 @@
         "loadPreferences": "Malliasetusten lataaminen epäonnistui.",
         "refreshTitle": "Malleja ei voitu päivittää",
         "updateChatGptSpeed": "ChatGPT-nopeuden päivitys epäonnistui.",
-        "updateDirectRuntime": "Suoran {runtime}-asetuksen päivitys epäonnistui.",
         "updateEngine": "Moottorin päivitys epäonnistui.",
         "updateImage": "Kuva-asetuksen päivitys epäonnistui.",
         "updateModel": "Malliasetuksen päivitys epäonnistui.",
@@ -3645,8 +3644,9 @@
       "verifyingChatGpt": "Vahvistetaan ChatGPT-malleja…",
       "voiceProviderAriaLabel": "Äänen palveluntarjoaja",
       "waitingForChatGpt": "Odotetaan ChatGPT:tä…",
-      "nativeClaudeCodeHint": "Käyttää asennettua Claude Code -kokoonpanoasi, taitojasi ja MCP-palvelimiasi Stellan oman ympäristön sijaan.",
-      "nativeClaudeCode": "Käytä sen sijaan Claude Codea",
+      "fastMode": "Nopea tila",
+      "fastModeClaude": "Claude voi veloittaa lisämaksun.",
+      "fastModeChatGpt": "Kuluttaa enemmän ChatGPT-kiintiötäsi.",
       "stellaDefaultWithModel": "Stellan oletus ({model})"
     },
     "audio": {

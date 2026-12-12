@@ -253,6 +253,7 @@ export const createCloudClaudeCodeTransport = (host: CloudClaudeCodeHost): Cloud
         ? {
             ...turn.execution,
             model: spec.model,
+            fastMode: spec.fastMode === true,
             ...(agentThreadId && isReasoningEffortLevel(spec.thinkingLevel)
               ? { reasoningEffort: spec.thinkingLevel }
               : {}),

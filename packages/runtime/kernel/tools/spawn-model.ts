@@ -1,3 +1,4 @@
+import { splitPlanSpeed } from "@stella/contracts/agent-engine";
 import type {
   AgentRuntimeEngine,
   SpawnEngineSelection,
@@ -22,6 +23,9 @@ const SPAWN_ENGINE_IDS: Record<
   Exclude<AgentRuntimeEngine, "default">
 > = {
   codex: "codex_cli",
+  chatgpt: "codex_cli",
+  "codex-cli": "codex_cli",
+  claude: "claude_code_local",
   "claude-code": "claude_code_local",
 };
 
@@ -31,6 +35,7 @@ export type SpawnModelSelection =
   | {
       kind: "engine";
       engine: SpawnEngineSelection;
+      fastMode?: boolean;
       reasoningEffort?: SpawnReasoningEffort;
     };
 
@@ -60,7 +65,7 @@ export const parseSpawnAgentModel = (
   value: unknown,
   canResolveModel: (modelName: string) => boolean = () => false,
 ): SpawnModelSelection => {
-  const raw = toOptionalString(value);
+  const { reference: raw, fastMode } = splitPlanSpeed(toOptionalString(value) ?? "");
   if (!raw) return { kind: "default" };
   const fullReferenceIsModel =
     isRegisteredModelReference(raw) || isOpenEndedModelReference(raw);
@@ -112,6 +117,7 @@ export const parseSpawnAgentModel = (
     return {
       kind: "engine",
       engine: { engine, ...(model ? { model } : {}) },
+      ...(fastMode ? { fastMode } : {}),
       ...(reasoningEffort ? { reasoningEffort } : {}),
     };
   }

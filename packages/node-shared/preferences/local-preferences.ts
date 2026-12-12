@@ -15,6 +15,7 @@ import {
 } from "@stella/contracts/local-preferences";
 import {
   coerceAgentRuntimeEngine,
+  splitPlanSpeed,
   DEFAULT_CODEX_MODEL,
   DEFAULT_CODEX_SERVICE_TIER,
   type AgentRuntimeEngine,
@@ -69,7 +70,7 @@ export type LocalPreferences = {
   stellaConversationModelOverrides: Record<string, string>;
   stellaConversationReasoningEfforts: Record<string, ReasoningEffort>;
   agentRuntimeEngine: AgentEngine;
-  useNativeClaudeCodeRuntime: boolean;
+  claudeCodeFastMode: boolean;
   codexModel: string;
   codexModelExplicit: boolean;
   modelRevision: number;
@@ -120,7 +121,7 @@ export type LocalModelPreferencesSnapshot = Pick<
   | "stellaConversationModelOverrides"
   | "stellaConversationReasoningEfforts"
   | "agentRuntimeEngine"
-  | "useNativeClaudeCodeRuntime"
+  | "claudeCodeFastMode"
   | "codexModel"
   | "codexModelExplicit"
   | "codexReasoningEffort"
@@ -147,7 +148,7 @@ const DEFAULT_PREFERENCES: LocalPreferences = {
   stellaConversationModelOverrides: {},
   stellaConversationReasoningEfforts: {},
   agentRuntimeEngine: "default",
-  useNativeClaudeCodeRuntime: false,
+  claudeCodeFastMode: false,
   codexModel: DEFAULT_CODEX_MODEL,
   codexModelExplicit: false,
   modelRevision: 0,
@@ -268,11 +269,7 @@ const normalizeCurrentPreferences = (
     parsed.stellaConversationReasoningEfforts,
   ),
   agentRuntimeEngine: normalizeEngine(parsed.agentRuntimeEngine),
-  useNativeClaudeCodeRuntime:
-    typeof parsed.useNativeClaudeCodeRuntime === "boolean"
-      ? parsed.useNativeClaudeCodeRuntime
-      : (parsed as { useNativeAgentRuntimes?: unknown })
-          .useNativeAgentRuntimes === true,
+  claudeCodeFastMode: parsed.claudeCodeFastMode === true,
   codexModel: normalizeCodexModel(parsed.codexModel),
   codexModelExplicit: parsed.codexModelExplicit === true,
   modelRevision:
@@ -704,17 +701,6 @@ export const getAgentRuntimeEngine = (stellaDataDir: string): AgentEngine => {
   return loadLocalPreferences(stellaDataDir).agentRuntimeEngine;
 };
 
-export const getSubscriptionHarnessEnabled = (
-  stellaDataDir: string,
-  engine: AgentEngine,
-): boolean => {
-  const prefs = loadLocalPreferences(stellaDataDir);
-  if (engine === "claude_code_local") {
-    return !prefs.useNativeClaudeCodeRuntime;
-  }
-  return false;
-};
-
 export const getImageGenerationPreferences = (
   stellaDataDir: string,
 ): ImageGenerationPreferences => {
@@ -746,7 +732,7 @@ const modelPreferencesOf = (
       ...prefs.stellaConversationReasoningEfforts,
     },
     agentRuntimeEngine: prefs.agentRuntimeEngine,
-    useNativeClaudeCodeRuntime: prefs.useNativeClaudeCodeRuntime,
+    claudeCodeFastMode: prefs.claudeCodeFastMode,
     codexModel: prefs.codexModel,
     codexModelExplicit: prefs.codexModelExplicit,
     modelRevision: prefs.modelRevision,
@@ -781,6 +767,8 @@ const MODEL_CHOICE_FIELDS = [
   "stellaConversationReasoningEfforts",
   "codexModel",
   "codexReasoningEffort",
+  "codexServiceTier",
+  "claudeCodeFastMode",
   "claudeCodeModel",
   "claudeCodeReasoningEffort",
 ] as const satisfies ReadonlyArray<keyof LocalModelPreferencesSnapshot>;
@@ -827,10 +815,10 @@ const writeModelPreferences = (
         patch.agentRuntimeEngine === undefined
           ? prefs.agentRuntimeEngine
           : normalizeEngine(patch.agentRuntimeEngine),
-      useNativeClaudeCodeRuntime:
-        patch.useNativeClaudeCodeRuntime === undefined
-          ? prefs.useNativeClaudeCodeRuntime
-          : patch.useNativeClaudeCodeRuntime === true,
+      claudeCodeFastMode:
+        patch.claudeCodeFastMode === undefined
+          ? prefs.claudeCodeFastMode
+          : patch.claudeCodeFastMode === true,
       codexModel:
         patch.codexModel === undefined
           ? prefs.codexModel
@@ -1362,17 +1350,19 @@ const REASONING_SUFFIX = /^(.+):(low|medium|high|xhigh|max)$/u;
 export const conversationModelPatch = (
   prefs: Pick<
     LocalModelPreferencesSnapshot,
-    "modelOverrides" | "stellaConversationModelOverrides" | "reasoningEfforts" | "stellaConversationReasoningEfforts" | "agentRuntimeEngine"
+    "modelOverrides" | "stellaConversationModelOverrides" | "reasoningEfforts" | "stellaConversationReasoningEfforts" | "agentRuntimeEngine" | "codexReasoningEffort"
   >,
   pick: string,
 ): Partial<LocalModelPreferencesSnapshot> => {
-  const suffixed = REASONING_SUFFIX.exec(pick.trim());
-  const reference = (suffixed?.[1] ?? pick).trim();
+  const speed = splitPlanSpeed(pick.trim());
+  const suffixed = REASONING_SUFFIX.exec(speed.reference);
+  const reference = (suffixed?.[1] ?? speed.reference).trim();
   const effort = suffixed?.[2] as ReasoningEffort | undefined;
   const claudeCode = /^claude-code(?:\/(.+))?$/u.exec(reference);
+  const chatGpt = /^(?:codex|codex-cli|chatgpt)\/(.+)$/u.exec(reference);
   const stellaOverrides = { ...prefs.stellaConversationModelOverrides };
   const stellaEfforts = { ...prefs.stellaConversationReasoningEfforts };
-  if (claudeCode) {
+  if (claudeCode || chatGpt) {
     if (prefs.agentRuntimeEngine === "default") {
       for (const key of CONVERSATION_AGENT_KEYS) {
         const current = prefs.modelOverrides[key];
@@ -1384,18 +1374,34 @@ export const conversationModelPatch = (
     }
     const efforts = { ...prefs.reasoningEfforts };
     for (const key of CONVERSATION_AGENT_KEYS) delete efforts[key];
+    // Keep both the runtime route and the picker in sync so a speed change made in chat can be undone in the UI.
+    if (chatGpt) {
+      const codexModel = chatGpt[1]!.trim();
+      const route = `chatgpt/${codexModel}`;
+      const codexReasoningEffort = effort ?? prefs.codexReasoningEffort;
+      return {
+        agentRuntimeEngine: "codex_cli",
+        codexModel,
+        codexModelExplicit: true,
+        codexServiceTier: speed.fastMode ? "fast" : "standard",
+        codexReasoningEffort,
+        reasoningEfforts: { ...efforts, orchestrator: codexReasoningEffort },
+        modelOverrides: { ...prefs.modelOverrides, orchestrator: route, general: route },
+        stellaConversationModelOverrides: stellaOverrides,
+        stellaConversationReasoningEfforts: stellaEfforts,
+      };
+    }
     return {
       agentRuntimeEngine: "claude_code_local",
-      claudeCodeModel: claudeCode[1]?.trim() || DEFAULT_CLAUDE_CODE_MODEL,
+      claudeCodeFastMode: speed.fastMode,
+      claudeCodeModel: claudeCode?.[1]?.trim() || DEFAULT_CLAUDE_CODE_MODEL,
       reasoningEfforts: efforts,
       stellaConversationModelOverrides: stellaOverrides,
       stellaConversationReasoningEfforts: stellaEfforts,
       ...(effort ? { claudeCodeReasoningEffort: effort } : {}),
     };
   }
-  const slash = reference.indexOf("/");
-  const provider = slash > 0 ? reference.slice(0, slash).toLowerCase() : "";
-  const model = provider === "codex" || provider === "codex-cli" ? `chatgpt/${reference.slice(slash + 1)}` : reference;
+  const model = reference;
   const overrides = { ...prefs.modelOverrides };
   const efforts = { ...prefs.reasoningEfforts };
   const stellaDefault = model.toLowerCase() === "stella";

@@ -1,9 +1,10 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { isLegacyCloudExecution, type CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import type { EngineConnection, EngineSettings } from "@stella/contracts/backend/engines";
 import { isAccountProviderId, isComputerOnlyProviderId, type AccountProvider, type ProviderModel, type ProviderSettings } from "@stella/contracts/backend/providers";
 import { getProviderDisplayName } from "@stella/contracts/provider-display";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
-import { empty, literal, object, string } from "../args.js";
+import { boolean, empty, literal, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { CoreDomain, OwnerDbReader } from "../core.js";
@@ -70,7 +71,7 @@ const record = (db: { one: OwnerDbReader["one"]; run(sql: string, ...params: unk
 };
 
 const parseExecution = (value: unknown, path = "execution"): CloudExecutionSelection => {
-  const raw = object({ engine: string({ max: MAX_FIELD }), provider: string({ max: MAX_FIELD }), model: string({ min: 1, max: MAX_FIELD }), reasoningEffort: string({ min: 1, max: MAX_FIELD }) })(value, path);
+  const raw = object({ fastMode: optional(boolean()), engine: string({ max: MAX_FIELD }), provider: string({ max: MAX_FIELD }), model: string({ min: 1, max: MAX_FIELD }), reasoningEffort: string({ min: 1, max: MAX_FIELD }) })(value, path);
   const pair = `${raw.engine}/${raw.provider}`;
   const known =
     pair === "stella/stella" ||
@@ -82,6 +83,7 @@ const parseExecution = (value: unknown, path = "execution"): CloudExecutionSelec
     engine: raw.engine,
     provider: raw.provider,
     model: raw.model.trim(),
+    ...(raw.fastMode && (raw.engine === "chatgpt" || (raw.engine === "anthropic" && supportsClaudeFastMode(raw.model))) ? { fastMode: true } : {}),
     reasoningEffort: raw.reasoningEffort === "none" ? "none" : normalizeReasoningEffortLevel(raw.reasoningEffort),
   } as CloudExecutionSelection;
 };

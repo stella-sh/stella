@@ -171,6 +171,7 @@ export const mintTurnCapability = async (
           provider: execution.provider,
           model: execution.model,
           reasoningEffort: execution.reasoningEffort,
+          ...(execution.fastMode ? { fastMode: true } : {}),
         } as CloudExecutionSelection,
       },
       ...(credential ? { credential } : {}),

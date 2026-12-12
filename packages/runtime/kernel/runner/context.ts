@@ -1,3 +1,4 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
 import path from "node:path";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
@@ -11,7 +12,6 @@ import {
   getAgentRuntimeEngine,
   getModelOverride,
   getReasoningEffort,
-  getSubscriptionHarnessEnabled,
 } from "@stella/node-shared/preferences/local-preferences.js";
 import type {
   RunnerContext,
@@ -297,11 +297,16 @@ export const createRunnerContext = ({
         reasoningEffort: selection.reasoningEffort ?? getReasoningEffort(stellaDataDir, AGENT_IDS.GENERAL),
       };
     }
-    return await resolveCloudExecutionSelection({
+    const execution = await resolveCloudExecutionSelection({
       ...(selection.kind === "model" ? { model: selection.model, spawnEngine: { engine: "default" } as const } : {}),
       ...(selection.kind === "engine" ? { spawnEngine: selection.engine } : {}),
       ...(selection.reasoningEffort ? { reasoningEffort: selection.reasoningEffort } : {}),
     });
+    if (selection.kind !== "engine" || !selection.fastMode) return execution;
+    if (execution.engine === "anthropic" && !supportsClaudeFastMode(execution.model)) {
+      throw new Error("Claude Code fast mode requires Opus or Fable, e.g. claude-code/opus:high:fast.");
+    }
+    return { ...execution, fastMode: true };
   };
 
   const piCloudAgentThreads: PiCloudAgentThreads = {
@@ -643,7 +648,6 @@ export const resolveEffectiveAgentExecutionConfig = (
     configuredAgentEngine?: AgentRuntimeEngine;
     configuredReasoningEffort?: string;
     sampledEngineConfig?: { engineModel?: string; reasoningEffort?: AgentModelReasoningEffort };
-    subscriptionHarnessEnabled?: boolean;
   },
 ) => {
   const restoredSpawnEngine =
@@ -654,18 +658,8 @@ export const resolveEffectiveAgentExecutionConfig = (
   const agentEngine =
     args.modelConfigSnapshot?.engine ??
     resolveAgentEngineForRun(configuredAgentEngine, restoredSpawnEngine);
-  const subscriptionHarnessEnabled =
-    agentEngine === "codex_cli" ||
-    (args.modelConfigSnapshot
-      ? args.modelConfigSnapshot.subscriptionHarnessEnabled === true
-      : (args.subscriptionHarnessEnabled ??
-        getSubscriptionHarnessEnabled(context.stellaDataDir, agentEngine)));
-  const capturedSubscriptionHarness =
-    subscriptionHarnessEnabled &&
-    (agentEngine === "codex_cli" || agentEngine === "claude_code_local");
   const usesInProcessSubscriptionHarness =
     args.agentType !== AGENT_IDS.ORCHESTRATOR &&
-    capturedSubscriptionHarness &&
     agentEngine === "codex_cli";
   const savedReasoningEffort =
     parseReasoningEffortLevel(args.configuredReasoningEffort) ??
@@ -707,7 +701,6 @@ export const resolveEffectiveAgentExecutionConfig = (
     ? agentEngine === "codex_cli"
       ? {
           ...args.modelConfigSnapshot,
-          subscriptionHarnessEnabled: true,
           routeModel: `chatgpt/${args.modelConfigSnapshot.engineModel}`,
         }
       : args.modelConfigSnapshot
@@ -715,7 +708,6 @@ export const resolveEffectiveAgentExecutionConfig = (
         stellaDataDir: context.stellaDataDir,
         agentType: args.agentType,
         engine: agentEngine,
-        subscriptionHarnessEnabled: capturedSubscriptionHarness,
         configuredModel: args.model,
         engineModelOverride:
           args.sampledEngineConfig?.engineModel ?? restoredSpawnEngine?.model,

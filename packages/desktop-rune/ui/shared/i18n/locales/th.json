@@ -3598,7 +3598,6 @@
         "loadPreferences": "โหลดการตั้งค่าโมเดลไม่สำเร็จ",
         "refreshTitle": "รีเฟรชโมเดลไม่สำเร็จ",
         "updateChatGptSpeed": "อัปเดตความเร็ว ChatGPT ไม่สำเร็จ",
-        "updateDirectRuntime": "อัปเดตการตั้งค่า {runtime} แบบตรงไม่สำเร็จ",
         "updateEngine": "อัปเดตเอนจินไม่สำเร็จ",
         "updateImage": "อัปเดตการตั้งค่ารูปภาพไม่สำเร็จ",
         "updateModel": "อัปเดตการตั้งค่าโมเดลไม่สำเร็จ",
@@ -3624,8 +3623,9 @@
       "verifyingChatGpt": "กำลังตรวจสอบโมเดล ChatGPT…",
       "voiceProviderAriaLabel": "ผู้ให้บริการเสียง",
       "waitingForChatGpt": "กำลังรอ ChatGPT…",
-      "nativeClaudeCodeHint": "ใช้การกำหนดค่า สกิล และเซิร์ฟเวอร์ MCP ของ Claude Code ที่คุณติดตั้งไว้ แทนฮาร์เนสของ Stella",
-      "nativeClaudeCode": "ใช้ Claude Code แทน",
+      "fastMode": "โหมดเร็ว",
+      "fastModeClaude": "Claude อาจคิดค่าบริการเพิ่ม",
+      "fastModeChatGpt": "ใช้โควตา ChatGPT มากขึ้น",
       "stellaDefaultWithModel": "ค่าเริ่มต้นของ Stella ({model})"
     },
     "audio": {

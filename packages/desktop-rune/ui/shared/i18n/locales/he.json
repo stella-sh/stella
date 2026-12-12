@@ -3640,7 +3640,6 @@
         "loadPreferences": "טעינת הגדרות המודלים נכשלה.",
         "refreshTitle": "לא ניתן היה לרענן את המודלים",
         "updateChatGptSpeed": "עדכון מהירות ChatGPT נכשל.",
-        "updateDirectRuntime": "עדכון ההגדרה הישירה של {runtime} נכשל.",
         "updateEngine": "עדכון המנוע נכשל.",
         "updateImage": "עדכון הגדרת התמונות נכשל.",
         "updateModel": "עדכון הגדרת המודל נכשל.",
@@ -3666,8 +3665,9 @@
       "verifyingChatGpt": "מאמת מודלים של ChatGPT…",
       "voiceProviderAriaLabel": "ספק קול",
       "waitingForChatGpt": "ממתין ל-ChatGPT…",
-      "nativeClaudeCodeHint": "משתמש בתצורה, בכישורים ובשרתי ה-MCP של Claude Code המותקן אצלכם במקום בסביבת ההרצה של Stella.",
-      "nativeClaudeCode": "שימוש ב-Claude Code במקום",
+      "fastMode": "מצב מהיר",
+      "fastModeClaude": "ייתכן חיוב נוסף ב-Claude.",
+      "fastModeChatGpt": "מנצל יותר ממכסת ChatGPT שלך.",
       "stellaDefaultWithModel": "ברירת המחדל של Stella ({model})"
     },
     "audio": {

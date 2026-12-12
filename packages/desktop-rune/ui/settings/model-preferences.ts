@@ -17,6 +17,8 @@ const CHAT_MODEL_KEYS = new Set<keyof LocalModelPreferences>([
   "codexModel",
   "codexModelExplicit",
   "codexReasoningEffort",
+  "codexServiceTier",
+  "claudeCodeFastMode",
   "claudeCodeModel",
   "claudeCodeReasoningEffort",
 ]);

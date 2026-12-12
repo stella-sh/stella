@@ -3598,7 +3598,6 @@
         "loadPreferences": "Gagal memuat pengaturan model.",
         "refreshTitle": "Tidak dapat menyegarkan model",
         "updateChatGptSpeed": "Gagal memperbarui kecepatan ChatGPT.",
-        "updateDirectRuntime": "Gagal memperbarui pengaturan {runtime} langsung.",
         "updateEngine": "Gagal memperbarui mesin.",
         "updateImage": "Gagal memperbarui pengaturan gambar.",
         "updateModel": "Gagal memperbarui pengaturan model.",
@@ -3624,8 +3623,9 @@
       "verifyingChatGpt": "Memverifikasi model ChatGPT…",
       "voiceProviderAriaLabel": "Penyedia suara",
       "waitingForChatGpt": "Menunggu ChatGPT…",
-      "nativeClaudeCodeHint": "Menggunakan konfigurasi, skill, dan server MCP dari Claude Code yang terpasang, bukan kerangka kerja Stella.",
-      "nativeClaudeCode": "Gunakan Claude Code saja",
+      "fastMode": "Mode cepat",
+      "fastModeClaude": "Claude mungkin mengenakan biaya tambahan.",
+      "fastModeChatGpt": "Menggunakan lebih banyak kuota ChatGPT Anda.",
       "stellaDefaultWithModel": "Default Stella ({model})"
     },
     "audio": {

@@ -1,3 +1,4 @@
+import { splitFastMode } from "@stella/contracts/agent-engine";
 import { raceAbort } from "./credential-abort.ts";
 import {
   createAssistantMessageEventStream,
@@ -25,7 +26,8 @@ export type ChatGptTransport = {
   fetch(request: Request, route: { sessionId?: string }): Promise<Response>;
 };
 
-export const chatGptModel = (modelId: string): Model<"openai-responses"> | undefined => {
+export const chatGptModel = (key: string): Model<"openai-responses"> | undefined => {
+  const { reference: modelId } = splitFastMode(key);
   const openai = (Object.values(OPENAI_MODELS) as Model<Api>[]).filter(
     (model): model is Model<"openai-responses"> => model.api === "openai-responses",
   );
@@ -34,7 +36,7 @@ export const chatGptModel = (modelId: string): Model<"openai-responses"> | undef
   if (!template) return undefined;
   return {
     ...template,
-    id: modelId,
+    id: key,
     name: known?.name ?? CHATGPT_ENGINE_MODELS.find((option) => option.id === modelId)?.name ?? modelId,
     provider: CHATGPT_PROVIDER_ID,
     baseUrl: OPENAI_BASE_URL,
@@ -192,7 +194,7 @@ export function chatGptProvider(options: {
     out.end(message);
     return out;
   };
-  const asOpenAI = <M extends Model<Api>>(model: M): M => ({ ...model, provider: "openai", baseUrl: OPENAI_BASE_URL });
+  const asOpenAI = <M extends Model<Api>>(model: M): M => ({ ...model, id: splitFastMode(model.id).reference, provider: "openai", baseUrl: OPENAI_BASE_URL });
   const routed = (sessionId: string | undefined): typeof fetch | undefined =>
     transport
       ? (((input: string | URL | Request, init?: RequestInit) => {
@@ -203,12 +205,14 @@ export function chatGptProvider(options: {
       : undefined;
   const sent = <O extends { sessionId?: string; fetch?: typeof fetch; onPayload?: PayloadHook }>(
     options: O | undefined,
+    key: string,
   ): O => {
     const fetch = routed(options?.sessionId);
     const given = options?.onPayload;
     const onPayload: PayloadHook = async (payload, model) => {
       const next = given ? ((await given(payload, model)) ?? payload) : payload;
-      return withPlanWebSearch(next);
+      const body = withPlanWebSearch(next);
+      return splitFastMode(key).fastMode && body && typeof body === "object" ? { ...body, service_tier: "priority" } : body;
     };
     return { ...options, ...(fetch ? { fetch } : {}), onPayload } as O;
   };
@@ -233,13 +237,13 @@ export function chatGptProvider(options: {
           signedOut(model, streamOptions) ??
           marked(
             model,
-            withRenewal(model, (o) => responses.stream(asOpenAI(model), context, sent(o)), streamOptions, renewKey, options.signInProblem),
+            withRenewal(model, (o) => responses.stream(asOpenAI(model), context, sent(o, model.id)), streamOptions, renewKey, options.signInProblem),
           ),
         streamSimple: (model, context, streamOptions) =>
           signedOut(model, streamOptions) ??
           marked(
             model,
-            withRenewal(model, (o) => responses.streamSimple(asOpenAI(model), context, sent(o)), streamOptions, renewKey, options.signInProblem),
+            withRenewal(model, (o) => responses.streamSimple(asOpenAI(model), context, sent(o, model.id)), streamOptions, renewKey, options.signInProblem),
           ),
       },
     },

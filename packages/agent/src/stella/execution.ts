@@ -179,7 +179,7 @@ export const switchToTool = (host: StellaExecutionHost, rootPlacement: StellaPla
       model: opt(
         str({
           description:
-            'The model to run on, as for spawn_agent: "<provider>/<model>", "claude-code" or "claude-code/<model>", "antigravity/<model>", "stella/<model>"; ":low" to ":max" sets reasoning.',
+            'The model to run on, as for spawn_agent: "<provider>/<model>", "claude-code" or "claude-code/<model>", "antigravity/<model>", "stella/<model>"; ":low" to ":max" sets reasoning. Append ":fast" last for Claude Code or Codex fast mode.',
         }),
       ),
       prompt: str({

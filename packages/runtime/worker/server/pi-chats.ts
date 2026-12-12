@@ -760,6 +760,10 @@ export const piChatsFor = (
           ? getClaudeCodeAgentModelId(dataDir, undefined, "orchestrator")
           : getModelOverride(dataDir, "orchestrator");
       },
+      fastMode: (provider) => {
+        const prefs = loadLocalPreferences(session.config.get().stellaDataDirPath);
+        return provider === "claude-code" ? prefs.claudeCodeFastMode : provider === "chatgpt" && prefs.codexServiceTier === "fast";
+      },
       claudeCodeEngine,
       claudeCodeProblem: async () => {
         const { checkClaudeCodeAuth } = await import("../../kernel/integrations/claude-code-session-runtime.js");

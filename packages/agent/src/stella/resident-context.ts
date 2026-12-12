@@ -99,7 +99,7 @@ const localRoute = (model: string): string => {
 // A ChatGPT-plan reply is stamped with pi-ai's own "openai" provider: the plan adapter calls the model as OpenAI.
 const routeOf = (model: string): string =>
   model.startsWith(`${CHATGPT_PROVIDER_ID}/`)
-    ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1)}`
+    ? `openai/${model.slice(CHATGPT_PROVIDER_ID.length + 1).replace(/:fast$/u, "")}`
     : model.startsWith(LOCAL_PREFIX)
       ? localRoute(model)
       : model;

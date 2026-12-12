@@ -3619,7 +3619,6 @@
         "loadPreferences": "Kunne ikke indlæse modelindstillinger.",
         "refreshTitle": "Kunne ikke opdatere modeller",
         "updateChatGptSpeed": "Kunne ikke opdatere ChatGPT-hastigheden.",
-        "updateDirectRuntime": "Kunne ikke opdatere den direkte {runtime}-indstilling.",
         "updateEngine": "Kunne ikke opdatere motoren.",
         "updateImage": "Kunne ikke opdatere billedindstillingen.",
         "updateModel": "Kunne ikke opdatere modelindstillingen.",
@@ -3645,8 +3644,9 @@
       "verifyingChatGpt": "Bekræfter ChatGPT-modeller…",
       "voiceProviderAriaLabel": "Stemmeudbyder",
       "waitingForChatGpt": "Venter på ChatGPT…",
-      "nativeClaudeCodeHint": "Bruger din installerede Claude Code-konfiguration med dine færdigheder og MCP-servere i stedet for Stellas eget agentmiljø.",
-      "nativeClaudeCode": "Brug Claude Code i stedet",
+      "fastMode": "Hurtig tilstand",
+      "fastModeClaude": "Kan koste ekstra hos Claude.",
+      "fastModeChatGpt": "Bruger mere af din ChatGPT-kvote.",
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {

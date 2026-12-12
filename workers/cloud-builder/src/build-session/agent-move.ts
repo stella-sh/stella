@@ -1,3 +1,4 @@
+import { fastModeModel } from "@stella/contracts/agent-engine";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import type { AgentThreadCalls } from "@stella/contracts/backend/agent-threads";
 import {
@@ -106,7 +107,7 @@ export const takeAgentMove = async (
         conversationId,
         targetDeviceId: request.deviceId,
         prompt: movedAgentBrief("Stella's cloud", moveEnds({ name: "Stella's cloud" }, request).where, request.brief),
-        model,
+        model: fastModeModel(model, execution?.fastMode),
       },
       ownerGeneration: turn.ownerGeneration,
     })) as RpcResponse<AgentThreadCalls["agentThreads.handoff"]["result"]>;

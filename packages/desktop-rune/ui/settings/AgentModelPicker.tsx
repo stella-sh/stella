@@ -1,4 +1,4 @@
-import { Button, Icon, Icons, Notice, Segmented, Switch, showToast, withStroke } from "../kit";
+import { Button, Icon, Icons, Notice, Segmented, showToast, withStroke } from "../kit";
 import { useAgentModelPicker } from "./AgentModelPicker.styles";
 import { useEnginePlace } from "../global/execution-placement/engine-place.styles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -33,6 +33,7 @@ import { useChatGptProfiles } from "@/features/chatgpt/use-chatgpt-profiles";
 import { useT } from "@/shared/i18n";
 import { buildEngineReasoningPatch, buildEngineRoutingPatch, buildEngineTransitionReasoningPatch, buildModelSelectionPatch, DEFAULT_CHATGPT_MODEL, DEFAULT_CLAUDE_CODE_MODEL, formatRecentEngineModelId, fromChatGptModelId, getActiveEngineModelId, isStellaModelId, listChatGptCatalogModels, CHATGPT_PROVIDER, resolveChatGptEngineModel, type ModelPickerEngine, } from "@/global/settings/lib/engine-model-routing";
 import { isWebsiteHost } from "@/platform/capabilities";
+import { LocalFastModeSwitch } from "./FastModeSwitch";
 import { WebsiteModelPicker } from "./WebsiteModelPicker";
 import { settingsPlace } from "@/global/settings/settings-place";
 import { steadyNow } from "@stella/contracts/server-clock";
@@ -74,7 +75,6 @@ const ASSISTANT_TARGET = "__assistant__";
 const IMAGE_TARGET = "__image__";
 const VOICE_TARGET = "__voice__";
 const ENGINE_PENDING_TARGET = "__engine__";
-const NATIVE_CLAUDE_CODE_RUNTIME_PENDING_TARGET = "__native_claude_code_runtime__";
 const CHATGPT_SECTION_KEY = "chatgpt-engine";
 const CLAUDE_CODE_SECTION_KEY = "claude-code-engine";
 const ANTIGRAVITY_SECTION_KEY = "antigravity";
@@ -867,16 +867,14 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
         setPreferences,
         t,
     ]);
-    const handleNativeClaudeCodeRuntimeChange = useCallback(async (enabled: boolean) => {
+    const handleFastModeChange = useCallback(async (patch: Partial<LocalModelPreferences>) => {
         if (!preferences || pendingAgent)
             return;
         const scope = captureModelScope();
-        const lock = beginModelMutation(NATIVE_CLAUDE_CODE_RUNTIME_PENDING_TARGET);
+        const lock = beginModelMutation(activeAgent);
         if (lock === null)
             return;
-        const previous = preferences.useNativeClaudeCodeRuntime === true;
         setError(null);
-        const patch = { useNativeClaudeCodeRuntime: enabled };
         setPreferences({ ...preferences, ...patch }, scope);
         try {
             const saved = await modelPreferences.set(patch, scope);
@@ -888,18 +886,14 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
         }
         catch (caught) {
             if (isModelMutationCurrent(lock, scope)) {
-                setPreferences((current) => current ? { ...current, useNativeClaudeCodeRuntime: previous } : current, scope);
-                setError(caught instanceof Error
-                    ? caught.message
-                    : t("settings.agentModelPicker.errors.updateDirectRuntime", {
-                        runtime: "Claude Code",
-                    }));
+                setPreferences(preferences, scope);
+                setError(caught instanceof Error ? caught.message : t("settings.agentModelPicker.errors.updateModel"));
             }
         }
         finally {
             endModelMutation(lock);
         }
-    }, [pendingAgent, preferences, setPreferences, t]);
+    }, [activeAgent, pendingAgent, preferences, setPreferences, t]);
     const ready = preferences !== null &&
         (activeProviderSetting || modelDefaults !== undefined);
     const imagePreferences = preferences?.imageGeneration ?? DEFAULT_IMAGE_GENERATION;
@@ -981,14 +975,14 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
         <Icon icon={withStroke(Icons.stella.Lightbulb, 1.75)} size={14} color={s.agentModelPickerReasoningIcon.color} />
         <Segmented id="agent-model-reasoning" size="sm" w="full" label={t("settings.modelPicker.reasoning.label")} value={currentReasoningEffort} disabled={reasoningDisabled} items={reasoningEffortOptions.map((option) => ({ value: option.id, label: t(option.labelKey) }))} onValueChange={(value) => void handleReasoningEffortSelect(value as typeof currentReasoningEffort)} />
       </row>);
+    const fastModeControl = (<LocalFastModeSwitch id="agent-model-fast-mode" preferences={preferences} disabled={reasoningDisabled} onPatch={handleFastModeChange} />);
     const claudeCodeSelectionControls = (<col {...s.agentModelPickerSelectedControls}>
         {reasoningControl}
-        <row {...s.agentModelPickerEngineOptions}>
-          <row title={t("settings.agentModelPicker.nativeClaudeCodeHint")}><Switch id="agent-model-native-claude-code" label={t("settings.agentModelPicker.nativeClaudeCode")} checked={preferences?.useNativeClaudeCodeRuntime === true} disabled={!preferences || pendingAgent !== null} onCheckedChange={(checked) => void handleNativeClaudeCodeRuntimeChange(checked)} /></row>
-        </row>
+        {fastModeControl}
       </col>);
     const chatGptSelectionControls = (<col {...s.agentModelPickerSelectedControls}>
         {reasoningControl}
+        {fastModeControl}
         {chatGptConnection === "connected" && !runsElsewhere ? (<ChatGptPlanInUse label={t("settings.agentModelPicker.chatGptPlanInUse")} manageLabel={t("settings.agentModelPicker.chatGptManageUsage")} />) : null}
       </col>);
     const handleExtraSectionExpanded = useCallback((key: string, expanded: boolean) => {

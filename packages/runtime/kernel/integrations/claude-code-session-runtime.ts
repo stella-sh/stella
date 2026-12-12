@@ -160,6 +160,7 @@ export type ClaudeCodeTurnRequest = {
   persistSession?: boolean;
   denyTools?: boolean;
   effortLevel?: string;
+  fastMode?: boolean;
   prompt: string;
   resumeFallbackPrompt?: string;
   reseed?: () => Promise<{ sessionId: string; prompt: string } | undefined>;
@@ -944,9 +945,11 @@ export const CLAUDE_CODE_LONG_RUN_ENV: Readonly<Record<string, string>> = {
   BASH_MAX_TIMEOUT_MS: "2147483647",
   CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS: "600000",
 };
-const buildClaudeCodeHookSettingsObject = () => {
+const buildClaudeCodeHookSettingsObject = (fastMode: boolean) => {
   const command = `"${bunExecutable()}" -e ""`;
   return {
+    // Always override user/project speed settings, including for standard-speed agents.
+    fastMode,
     workflowKeywordTriggerEnabled: false,
     disableWorkflows: true,
     hooks: {
@@ -955,9 +958,6 @@ const buildClaudeCodeHookSettingsObject = () => {
     } as Record<string, unknown[]>,
   };
 };
-const CLAUDE_CODE_HOOK_SETTINGS = JSON.stringify(
-  buildClaudeCodeHookSettingsObject(),
-);
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const claudeCodeNativeToolMatcher = (stellaToolNames: readonly string[]) =>
   stellaToolNames.length > 0
@@ -1034,9 +1034,10 @@ const getDenyToolsHookCommand = (): string => {
 const buildClaudeCodeRedactingSettings = (
   hook: ClaudeCodeToolMcpHost["postToolUseHook"],
   stellaToolNames: readonly string[],
-  denyTools = false,
+  denyTools: boolean,
+  fastMode: boolean,
 ) => {
-  const settings = buildClaudeCodeHookSettingsObject();
+  const settings = buildClaudeCodeHookSettingsObject(fastMode);
   if (denyTools) {
     settings.hooks.PreToolUse = [
       { matcher: ".*", hooks: [{ type: "command", command: getDenyToolsHookCommand() }] },
@@ -3369,7 +3370,7 @@ class ClaudeCodeSessionRuntime {
       "--settings",
       !request.vanilla && session.settingsPath
         ? session.settingsPath
-        : CLAUDE_CODE_HOOK_SETTINGS,
+        : JSON.stringify(buildClaudeCodeHookSettingsObject(request.fastMode === true)),
     ];
     if (!request.vanilla) {
       if (!mcpHost) {
@@ -3422,6 +3423,7 @@ class ClaudeCodeSessionRuntime {
     return JSON.stringify([
       session.modelOverride ?? parseClaudeCodeModel(request.modelId) ?? (session.pinDefault ? "default" : ""),
       request.effortLevel?.trim() ?? "",
+      request.fastMode === true,
       Boolean(request.vanilla),
       mcpHost?.toolCatalogHash ?? "",
       normalizeNativeTools(request.nativeTools),
@@ -3450,7 +3452,7 @@ class ClaudeCodeSessionRuntime {
     }
     const catalogKey = crypto
       .createHash("sha256")
-      .update(JSON.stringify([request.tools, Boolean(request.denyTools)]))
+      .update(JSON.stringify([request.tools, Boolean(request.denyTools), request.fastMode === true]))
       .digest("hex");
     if (session.mcpHost && session.mcpToolCatalogKey === catalogKey) {
       writeSessionSettings(session);
@@ -3474,6 +3476,7 @@ class ClaudeCodeSessionRuntime {
       session.mcpHost.postToolUseHook,
       session.mcpHost.claudeToolNames,
       request.denyTools === true,
+      request.fastMode === true,
     );
     session.settingsPath = undefined;
     writeSessionSettings(session);

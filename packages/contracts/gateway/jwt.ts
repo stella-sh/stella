@@ -277,7 +277,8 @@ export const validateCapabilityClaims = (
       !isNonEmptyString(execution.engine) ||
       !isNonEmptyString(execution.provider) ||
       !isNonEmptyString(execution.model) ||
-      !isNonEmptyString(execution.reasoningEffort)
+      !isNonEmptyString(execution.reasoningEffort) ||
+      (execution.fastMode !== undefined && typeof execution.fastMode !== "boolean")
     ) {
       return false;
     }

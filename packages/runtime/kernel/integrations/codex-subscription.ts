@@ -1,7 +1,5 @@
 import {
   DEFAULT_CODEX_MODEL,
-  DEFAULT_CODEX_SERVICE_TIER,
-  type CodexServiceTier,
 } from "@stella/contracts/agent-engine";
 import {
   parseReasoningEffortLevel,
@@ -25,7 +23,6 @@ export const getCodexSubscriptionPreferences = (
 ): {
   model: string;
   reasoningEffort?: CodexReasoningEffort;
-  serviceTier: CodexServiceTier;
 } => {
   const prefs = stellaDataDir ? loadLocalPreferences(stellaDataDir) : null;
   const lightDefault =
@@ -49,6 +46,5 @@ export const getCodexSubscriptionPreferences = (
   return {
     model,
     ...(reasoningEffort ? { reasoningEffort } : {}),
-    serviceTier: prefs?.codexServiceTier ?? DEFAULT_CODEX_SERVICE_TIER,
   };
 };

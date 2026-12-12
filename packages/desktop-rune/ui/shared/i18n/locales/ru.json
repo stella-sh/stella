@@ -3661,7 +3661,6 @@
         "loadPreferences": "Не удалось загрузить настройки моделей.",
         "refreshTitle": "Не удалось обновить список моделей",
         "updateChatGptSpeed": "Не удалось обновить скорость ChatGPT.",
-        "updateDirectRuntime": "Не удалось обновить прямую настройку {runtime}.",
         "updateEngine": "Не удалось обновить движок.",
         "updateImage": "Не удалось обновить настройку изображений.",
         "updateModel": "Не удалось обновить настройку модели.",
@@ -3687,8 +3686,9 @@
       "verifyingChatGpt": "Проверка моделей ChatGPT…",
       "voiceProviderAriaLabel": "Провайдер голоса",
       "waitingForChatGpt": "Ожидание ChatGPT…",
-      "nativeClaudeCodeHint": "Использует конфигурацию, навыки и MCP-серверы установленного у вас Claude Code вместо собственной среды Stella.",
-      "nativeClaudeCode": "Использовать вместо этого Claude Code",
+      "fastMode": "Быстрый режим",
+      "fastModeClaude": "Claude может взимать дополнительную плату.",
+      "fastModeChatGpt": "Быстрее расходует лимит ChatGPT.",
       "stellaDefaultWithModel": "Stella по умолчанию ({model})"
     },
     "audio": {

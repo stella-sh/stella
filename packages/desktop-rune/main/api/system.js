@@ -566,9 +566,9 @@ export const createSystemApi = (options) => {
         if (payload?.claudeCodeReasoningEffort !== undefined) {
             patch.claudeCodeReasoningEffort = sanitizeReasoningEffort(payload.claudeCodeReasoningEffort);
         }
-        if (payload?.useNativeClaudeCodeRuntime !== undefined) {
-            patch.useNativeClaudeCodeRuntime =
-                payload.useNativeClaudeCodeRuntime === true;
+        if (payload?.claudeCodeFastMode !== undefined) {
+            patch.claudeCodeFastMode =
+                payload.claudeCodeFastMode === true;
         }
         if (payload?.maxAgentConcurrency !== undefined) {
             patch.maxAgentConcurrency = maxAgentConcurrency;

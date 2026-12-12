@@ -247,7 +247,7 @@ export type LocalModelPreferences = {
   codexServiceTier: "standard" | "fast";
   claudeCodeModel: string;
   claudeCodeReasoningEffort: ReasoningEffortPreference;
-  useNativeClaudeCodeRuntime: boolean;
+  claudeCodeFastMode: boolean;
   maxAgentConcurrency: number;
   imageGeneration: {
     provider: "stella" | "openai" | "openrouter" | "fal";

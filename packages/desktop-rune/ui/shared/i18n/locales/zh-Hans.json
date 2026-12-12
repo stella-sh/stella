@@ -3598,7 +3598,6 @@
         "loadPreferences": "加载模型设置失败。",
         "refreshTitle": "无法刷新模型",
         "updateChatGptSpeed": "更新 ChatGPT 速度失败。",
-        "updateDirectRuntime": "更新直连 {runtime} 设置失败。",
         "updateEngine": "更新引擎失败。",
         "updateImage": "更新图像设置失败。",
         "updateModel": "更新模型设置失败。",
@@ -3624,8 +3623,9 @@
       "verifyingChatGpt": "正在验证 ChatGPT 模型…",
       "voiceProviderAriaLabel": "语音提供商",
       "waitingForChatGpt": "正在等待 ChatGPT…",
-      "nativeClaudeCodeHint": "使用你已安装的 Claude Code 配置、技能和 MCP 服务器，而不是 Stella 自己的运行框架。",
-      "nativeClaudeCode": "改用 Claude Code",
+      "fastMode": "快速模式",
+      "fastModeClaude": "Claude 可能会额外收费。",
+      "fastModeChatGpt": "消耗更多 ChatGPT 用量额度。",
       "stellaDefaultWithModel": "Stella 默认（{model}）"
     },
     "audio": {

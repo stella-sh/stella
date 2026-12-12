@@ -3619,7 +3619,6 @@
         "loadPreferences": "Model ayarları yüklenemedi.",
         "refreshTitle": "Modeller yenilenemedi",
         "updateChatGptSpeed": "ChatGPT hızı güncellenemedi.",
-        "updateDirectRuntime": "Doğrudan {runtime} ayarı güncellenemedi.",
         "updateEngine": "Motor güncellenemedi.",
         "updateImage": "Görsel ayarı güncellenemedi.",
         "updateModel": "Model ayarı güncellenemedi.",
@@ -3645,8 +3644,9 @@
       "verifyingChatGpt": "ChatGPT modelleri doğrulanıyor…",
       "voiceProviderAriaLabel": "Ses sağlayıcısı",
       "waitingForChatGpt": "ChatGPT bekleniyor…",
-      "nativeClaudeCodeHint": "Stella'nın kendi altyapısı yerine yüklü Claude Code yapılandırmanızı, becerilerinizi ve MCP sunucularınızı kullanır.",
-      "nativeClaudeCode": "Bunun yerine Claude Code'u kullan",
+      "fastMode": "Hızlı mod",
+      "fastModeClaude": "Claude ek ücret alabilir.",
+      "fastModeChatGpt": "ChatGPT kotanızdan daha fazla harcar.",
       "stellaDefaultWithModel": "Stella Varsayılanı ({model})"
     },
     "audio": {
