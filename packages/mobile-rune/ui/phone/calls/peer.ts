@@ -1,6 +1,6 @@
 import { backendClient } from "@/platform/backend/backend-client";
 import { socialCallTrackName, type SocialCall, type SocialCallMedia, type SocialCallSignal } from "@stella/contracts/backend/social-calls";
-import { phonePost, phoneRequest } from "../../native/app";
+import { phonePost, phoneRequest, PhoneRequestError } from "../../native/app";
 
 export type PeerKey = { conversationId: string; callId: string; deviceId: string };
 export type VideoRect = { id: string; x: number; y: number; width: number; height: number; share: boolean };
@@ -97,7 +97,14 @@ export class PhonePeer {
 
   private async native<T>(verb: string, args: Record<string, unknown>) {
     if (this.stopped) throw new Error("Retired peer");
-    return phoneRequest<T>(`rtc.${verb}`, { peer: this.peer, ...args });
+    try {
+      return await phoneRequest<T>(`rtc.${verb}`, { peer: this.peer, ...args });
+    } catch (error) {
+      // Never log WebRTC error text (it can include SDP). The phase alone
+      // tells us which side of a renegotiation failed on a device.
+      if (error instanceof PhoneRequestError && !error.code) throw new PhoneRequestError(error.message, verb);
+      throw error;
+    }
   }
 
   private async signal(signal: SocialCallSignal) {

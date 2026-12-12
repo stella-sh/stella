@@ -108,7 +108,9 @@ class Joined {
   }
 
   private media() {
-    if (this.opened && this.state.call) this.peer?.update(this.state.call, this.camera !== null, this.state.expanded && foreground() ? this.tiles : []);
+    if (!this.opened || !this.state.call) return;
+    const visible = foreground();
+    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.expanded && visible ? this.tiles : []);
   }
 
   private observe = (call: SocialCall | null) => {
@@ -314,9 +316,16 @@ class Joined {
   }
 
   visibility() {
-    this.media();
-    void this.capture();
-    if (foreground()) this.update();
+    // Retire all video mids in one offer on lock. On wake restore the sender
+    // before subscribing again, so an SFU offer can't reuse its old m-line
+    // in the other direction while the camera restarts.
+    if (foreground()) {
+      this.update();
+      void this.capture().then(() => this.media());
+    } else {
+      this.media();
+      void this.capture();
+    }
   }
 
   finish(error: string | null = null, leave = true) {
