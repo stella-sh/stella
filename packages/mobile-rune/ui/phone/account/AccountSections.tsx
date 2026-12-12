@@ -23,7 +23,7 @@ import { SavedLoginsPage } from "./SavedLoginsPage";
 import { ServerPage, useServerName } from "./ServerPage";
 import { SubscriptionPage } from "./SubscriptionPage";
 import { savedValuesNeedsAnswer, useSavedValuesTrust } from "../../saved-values/trust";
-import { leaveAccount } from "../../servers/switch";
+import { leaveAccount, reloadApp } from "../../servers/switch";
 import { forgetAccountFiles } from "../../servers/account-files";
 import { diagnosticsSharing } from "../../../js/diagnostics";
 import { phoneAlert, phoneSheet } from "../ask";
@@ -205,6 +205,9 @@ export function useAccountActions() {
       // signing out (a thumbnail, a media job's file) goes too.
       forgetAccountFiles();
       accountHintChanged();
+      // Give the next login a fresh JS context and renderer, as for a server switch. Reusing
+      // the old tree also left plain sign-in labels blank on iOS until the next foreground.
+      await reloadApp();
     } catch (e) {
       void phoneAlert(t("mobile.settings.signOutLabel"), errorText(e), t("common.gotIt"));
     } finally {
@@ -254,7 +257,7 @@ export function useAccountActions() {
     forgetAccountFiles();
     accountHintChanged();
     setDeleting(false);
-    void phoneAlert(
+    await phoneAlert(
       t(scheduled ? "mobile.settings.deletionScheduledTitle" : "mobile.settings.deleteConfirmTitle"),
       [
         t(scheduled ? "settings.account.toasts.deletionScheduled" : "settings.account.toasts.accountDeleted"),
@@ -262,6 +265,7 @@ export function useAccountActions() {
       ].join("\n\n"),
       t("common.gotIt"),
     );
+    await reloadApp();
   };
 
   const confirmDelete = async () => {
