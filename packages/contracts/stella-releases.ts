@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-11",
     release: 105,
+    at: "2026-12-12T00:30:37.747Z",
     title: "Updates that just arrive, and Music on a tap",
     summary: "Updates now arrive ready to run and often switch in without a restart, and Music starts with a tap and fades from song to song.",
     tags: ["New", "Improvements", "Fixes"],
