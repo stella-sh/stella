@@ -1,3 +1,4 @@
+import { DictationInk, useDictationInk } from "./DictationInk";
 import { useT } from "@/shared/i18n";
 import type { InputKeyEvent } from "../../host/rune-jsx/props";
 import { IconButton, Icons } from "../kit";
@@ -51,6 +52,7 @@ export function ComposerSubmitButton({ disabled, id, title, label, onPress }: Bu
 }
 
 export type ComposerTextareaProps = {
+  dictationPartial?: string;
   id: string;
   value: string;
   placeholder?: string;
@@ -78,22 +80,32 @@ export type ComposerTextareaProps = {
   onLines?: (e: { lines: number; height: number }) => void;
 };
 
-export function ComposerTextarea({ tone = "default", disabled, color, ...props }: ComposerTextareaProps) {
+export function ComposerTextarea({ dictationPartial = "", tone = "default", disabled, color, ...props }: ComposerTextareaProps) {
   const tokens = useTokens();
+  const foreground = color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong);
+  const style = { size: fontSize.md, lineHeight: fontSize.md * 1.5, tracking: APP_TRACKING };
+  const ink = useDictationInk(dictationPartial, props.value);
+  const marks = ink.length
+    ? [...(props.marks ?? []), ...ink.map(({ start, end }) => ({ start, end, color: "transparent" }))]
+    : props.marks;
   return (
-    <input
-      {...props}
-      multiline
-      spellcheck
-      readOnly={disabled}
-      size={fontSize.md}
-      lineHeight={fontSize.md * 1.5}
-      tracking={APP_TRACKING}
-      color={color ?? (tone === "orb" ? tokens.c.foreground : tokens.c.textStrong)}
-      placeholderColor={tokens.c.textWeaker}
-      caretColor={tokens.c.textStrong}
-      w="full"
-      minW={0}
-    />
+    <>
+      <input
+        {...props}
+        {...style}
+        marks={marks}
+        multiline
+        spellcheck
+        readOnly={disabled}
+        color={foreground}
+        placeholderColor={tokens.c.textWeaker}
+        caretColor={tokens.c.textStrong}
+        w="full"
+        minW={0}
+      />
+      {ink.length > 0 ? (
+        <DictationInk value={props.value} ink={ink} color={foreground} text={style} pt={props.pt} pb={props.pb} px={props.px} maxH={props.maxH} />
+      ) : null}
+    </>
   );
 }

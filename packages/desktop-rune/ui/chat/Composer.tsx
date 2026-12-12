@@ -543,6 +543,7 @@ function ComposerImpl({
       <ComposerTextarea
         id={inputId}
         value={fieldValue}
+        dictationPartial={dictation.partial}
         placeholder={placeholder}
         disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}
