@@ -1,7 +1,7 @@
 /**
- * HTML Views: a View or App whose source is a complete HTML document (HTML + CSS + JS, with a native
- * 2D `<canvas>`), drawn by the engine's own HTML renderer on desktop (Blitz + Hermes) and by the
- * platform WebView where that can't take it (web, phones, pages the native check refuses). It keeps
+ * HTML Views: a View or App whose source is a complete HTML document (HTML + CSS + JS, with a
+ * 2D `<canvas>` or WebGL), drawn by the engine's own HTML renderer on desktop (Blitz + Hermes) and by the
+ * platform WebView where that can't take it (WebGL, web, phones, other unsupported pages). It keeps
  * a View's identity, kind, data, history, storage and calls: the document gets `window.stella`
  * (this file's bridge), whose calls go to the same view session a TSX view's do.
  *
@@ -17,7 +17,7 @@
  * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
-import { viewDrivePicturePath, viewHrefProblem } from "./links";
+import { viewDriveHrefPath, viewDrivePicturePath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -70,17 +70,35 @@ export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessag
   return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready";
 };
 
+/** A large offline App keeps a small, ordinary HTML cover in history and the view index. Only an
+ * exact declaration on the document root names a bundle; never search scripts, data or markup for a
+ * Drive link. This is an immutable document, not permission for the page to read a file. */
+export type HtmlViewBundle = { path: string; sha256: string };
+const BUNDLE_ROOT = /^\s*<!doctype\s+html\s*>\s*<html\s+data-stella-bundle\b/iu;
+const BUNDLE_VALUE = /^\s*=\s*(["'])sha256:([a-f\d]{64}) (stella:\/\/drive\/[^\s"'<>]+)\1(?=[\s>])/iu;
+
+export function htmlViewBundle(source: string): HtmlViewBundle | null {
+  const start = source.slice(0, 4096);
+  const root = BUNDLE_ROOT.exec(start);
+  if (!root) return null;
+  const match = BUNDLE_VALUE.exec(start.slice(root[0].length));
+  const path = match && viewDriveHrefPath(match[3]);
+  if (!match || !path || path.split("/").some((part) => part.startsWith(".")) || !/\.html?$/iu.test(path)) return null;
+  return { path, sha256: match[2]!.toLowerCase() };
+}
+
 /** Why an HTML view can't be saved, or none. */
 export function htmlViewProblems(source: string): string[] {
   const problems: string[] = [];
   if (!isHtmlViewSource(source)) problems.push("An HTML view is a whole document: start it with <!doctype html>.");
-  if (source.length > VIEW_LIMITS.maxSourceBytes) problems.push(`It is ${Math.round(source.length / 1024)} KB; an HTML view can be at most ${VIEW_LIMITS.maxSourceBytes / 1024} KB. Draw with <canvas> and keep data in the view's data instead of inlining it.`);
+  if (BUNDLE_ROOT.test(source.slice(0, 4096)) && !htmlViewBundle(source)) problems.push('A bundle starts with <!doctype html><html data-stella-bundle="sha256:<64 hex digits> stella://drive/Games/Game.html">. Use a non-hidden HTML file.');
+  if (source.length > VIEW_LIMITS.maxSourceBytes) problems.push(`It is ${Math.round(source.length / 1024)} KB; an HTML view can be at most ${VIEW_LIMITS.maxSourceBytes / 1024} KB. Keep data separate. For a large offline desktop game, use a pinned data-stella-bundle cover (see the stella-views skill).`);
   if (!/<\/html\s*>/iu.test(source) && !/<body[\s>]/iu.test(source)) problems.push("The document has no <body>.");
   const external = [...source.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\//giu)].length;
-  if (external > 0) problems.push("Scripts load from nowhere: an HTML view runs only its own inline <script>s (draw charts on a <canvas> yourself).");
+  if (external > 0) problems.push("Scripts load from nowhere: an HTML view runs only its own inline <script>s (bundle dependencies inline).");
   if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
-  if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
+  if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b/iu.test(source)) problems.push("WebSocket and Worker don't work in a view; use stella.fetch and inline scripts.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
   // link must name a Drive file, a picture a Drive image.
   const stellaLinks = new Set<string>();

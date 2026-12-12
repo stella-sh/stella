@@ -203,7 +203,7 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
     const slug = htmlCanvasSlug(slugArg, title);
     const sourceBytes = new TextEncoder().encode(source);
     if (sourceBytes.byteLength > MAX_VIEW_BYTES) {
-      return failure(`The view is ${sourceBytes.byteLength} bytes; keep it under ${MAX_VIEW_BYTES}. Put bulky data in \`data\` instead.`);
+      return failure(`The view is ${sourceBytes.byteLength} bytes; keep it under ${MAX_VIEW_BYTES}. Keep data separate. For a large offline desktop game, use a pinned data-stella-bundle cover (see the stella-views skill).`);
     }
     const hasData = args.data !== undefined;
     const dataBytes = hasData ? new TextEncoder().encode(JSON.stringify(args.data, null, 2)) : null;

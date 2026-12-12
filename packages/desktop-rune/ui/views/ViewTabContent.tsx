@@ -10,6 +10,9 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
+import { htmlViewBundle } from "@stella/views/html-view";
+import { stellaHostKind } from "@/platform/capabilities";
+import { HtmlBundleFrame } from "./HtmlBundleFrame";
 import { HtmlViewFrame } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
@@ -121,9 +124,14 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   );
   if (snapshot?.html && !snapshot.tree) {
     const page = snapshot as ViewSnapshot & { html: string };
+    // A card, old version, shared page or unsupported device shows the small HTML cover, not the bundle.
+    const cover = <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />;
+    const bundle = !preview && stellaHostKind() === "desktop" ? htmlViewBundle(page.html) : null;
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />
+        {bundle ? (
+          <HtmlBundleFrame key={`${target}:${bundle.path}:${bundle.sha256}`} id={`${scope}-bundle`} bundle={bundle} cover={cover} title={title || undefined} drive={ownViewDrive(filePath)} />
+        ) : cover}
       </col>,
     );
   }

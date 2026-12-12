@@ -144,7 +144,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     [id, native],
   );
 
-  const { audio, player } = useHtmlViewAudio(html, () => !still && !!driveGrantRef.current?.audioAllowed(), post);
+  const { audio, player } = useHtmlViewAudio(html, () => !still && !!driveGrantRef.current?.indexedOwner(), post);
 
   useEffect(() => {
     const page = known.current;

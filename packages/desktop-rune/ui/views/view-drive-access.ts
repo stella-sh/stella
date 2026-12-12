@@ -126,8 +126,8 @@ export type ViewDriveGrant = {
   open: OpenViewDrive;
   allowed(): Promise<boolean>;
   allowedNow(): boolean;
-  /** Stream only after the account index positively identifies this as an owned document. */
-  audioAllowed(): boolean;
+  /** Serve private media and bundles only after the account index positively identifies this as an owned document. */
+  indexedOwner(): boolean;
 };
 
 const grants = new Map<string, ViewDriveGrant>();
@@ -142,7 +142,7 @@ export const ownViewDrive = (filePath: string): ViewDriveGrant => {
       },
       allowed: () => allowed(filePath),
       allowedNow: () => allowedNow(filePath),
-      audioAllowed: () => allowedNow(filePath) && indexedOwn.has(filePath),
+      indexedOwner: () => allowedNow(filePath) && indexedOwn.has(filePath),
     };
     grants.set(filePath, grant);
   }
@@ -167,3 +167,13 @@ export const useOwnViewDriveOpener = (filePath: string): OpenViewDrive | undefin
   );
   return ok ? openOwnViewDriveLink : undefined;
 };
+
+/** A pinned App may start only with positive ownership; unmount it on revocation or account change. */
+export const useIndexedOwner = (grant: ViewDriveGrant): boolean | null => useSyncExternalStore(
+  subscribe,
+  () => {
+    start();
+    return settled() ? grant.indexedOwner() : null;
+  },
+  () => null,
+);
