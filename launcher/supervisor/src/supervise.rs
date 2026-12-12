@@ -196,6 +196,62 @@ fn release_namespace(root: &std::path::Path, branch: &str) -> Option<String> {
     lines.iter().all(|(ns, _)| *ns == first).then_some(first)
 }
 
+/// The namespace for an install with no release record (an install a launcher before #105.1 made from the bundle:
+/// slots.json, no app-release-state, a checkout with no remote): the launcher's namespace override, the checkout's
+/// stella-upstream remote, else what the backend offers (or, offline, the published app's namespace).
+fn fallback_namespace(ctx: &Ctx) -> Option<String> {
+    if let Some(ns) = std::env::var("STELLA_LAUNCHER_APP_NAMESPACE").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
+        return Some(ns);
+    }
+    if let Some(ns) = upstream_remote_url(&ctx.paths.app()).and_then(|u| crate::install::namespace_from_url(&u)) {
+        return Some(ns);
+    }
+    if ctx.opts.source.is_some() {
+        return None;
+    }
+    crate::install::known_or_bootstrap_namespace(&ctx.backend_url())
+}
+
+/// remote.stella-upstream.url from a checkout's git config (its .git folder, or the common dir a .git file names).
+fn upstream_remote_url(app: &std::path::Path) -> Option<String> {
+    let dot = app.join(".git");
+    let gitdir = if dot.is_dir() {
+        dot
+    } else {
+        let line = std::fs::read_to_string(&dot).ok()?;
+        let p = std::path::PathBuf::from(line.trim().strip_prefix("gitdir:")?.trim());
+        let p = if p.is_absolute() { p } else { app.join(p) };
+        match std::fs::read_to_string(p.join("commondir")) {
+            Ok(c) => {
+                let c = std::path::PathBuf::from(c.trim());
+                if c.is_absolute() { c } else { p.join(c) }
+            }
+            Err(_) => p,
+        }
+    };
+    let text = std::fs::read_to_string(gitdir.join("config")).ok()?;
+    let mut inside = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            let header: String = line.trim_start_matches('[').trim_end_matches(']').split_whitespace().collect::<Vec<_>>().join(" ");
+            inside = header == "remote \"stella-upstream\"";
+            continue;
+        }
+        if inside {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim().eq_ignore_ascii_case("url") {
+                    let v = v.trim().trim_matches('"').to_string();
+                    if !v.is_empty() {
+                        return Some(v);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, channel_name: &str) -> Vec<(String, String)> {
     let c = crate::config::get();
     let mut env = base_env(ctx);
@@ -255,7 +311,7 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
         set(&mut env, "STELLA_LAUNCHER_UPSTREAM_BRANCH", "rune");
     }
     if !env.iter().any(|(k, v)| k == "STELLA_APP_RELEASE_NAMESPACE" && !v.trim().is_empty()) {
-        if let Some(ns) = release_namespace(&ctx.paths.root, "rune") {
+        if let Some(ns) = release_namespace(&ctx.paths.root, "rune").or_else(|| fallback_namespace(ctx)) {
             set(&mut env, "STELLA_APP_RELEASE_NAMESPACE", ns);
         }
     }

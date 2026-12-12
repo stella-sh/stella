@@ -21,6 +21,8 @@ const BUILT_VERSION: u32 = parse_u32(env!("SUP_LAUNCHER_VERSION"));
 const BUILT_PUBLISHED: bool = matches!(env!("SUP_LAUNCHER_PUBLISHED").as_bytes(), b"1");
 pub const DEFAULT_BACKEND_URL: &str = "https://stella-v2-cloud-builder-prod.fromyou.workers.dev";
 pub const DEFAULT_RELEASES_URL: &str = "https://dl.stella.sh";
+/// The namespace the published app's releases are signed for (packages/contracts/app-release-keys.ts pins its key).
+pub const PROD_APP_NAMESPACE: &str = "stella-app-prod";
 pub const RELAUNCH_EXIT_CODE: i32 = 75;
 pub const FONTS_DIR: &str = env!("SUP_FONTS_DIR");
 

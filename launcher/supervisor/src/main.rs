@@ -129,7 +129,18 @@ fn current_slots(ctx: &mut Ctx) -> Result<Slots, String> {
     setup::step("bundle");
     let p = install::published(&ctx.paths, &ctx.backend_url())?;
     install::stage_release(ctx, &p)?;
-    write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))
+    let s = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
+    record_floor(ctx, &p);
+    Ok(s)
+}
+
+/// After slots.json adopts a published bundle: its generation goes into app-release-state, so the app (and the
+/// launcher's next start) know the install's release namespace before the first spawn. A record that can't be written
+/// now is written by the app once it runs.
+fn record_floor(ctx: &Ctx, p: &install::Published) {
+    if let Err(e) = install::commit_floor(&ctx.paths, p) {
+        log!("install: app-release-state not recorded for {}: {e}", short(&p.commit));
+    }
 }
 
 /// A version that runs the checkout (activePath "app") may have moved it itself since slots.json was written: an app
@@ -407,6 +418,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
             match install::stage_release(ctx, p) {
                 Ok(_) => {
                     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
+                    record_floor(ctx, p);
                     log!("recovery: rung 3: a newer release {} is published; starting it", short(&p.commit));
                     return Ok(());
                 }
@@ -480,6 +492,7 @@ fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
             match install::stage_release(ctx, p) {
                 Ok(_) => {
                     write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit))?;
+                    record_floor(ctx, p);
                     log!("recovery: rung 5: starting a fresh copy of the published release {}", short(&p.commit));
                     return Ok(());
                 }
@@ -673,7 +686,9 @@ fn recovery_window(ctx: &mut Ctx, why: &str, out: &Outcome) -> i32 {
             if let Ok(p) = install::published(&ctx.paths, &ctx.backend_url()) {
                 util::remove_tree(&ctx.paths.releases().join(&p.commit));
                 if install::stage_release(ctx, &p).is_ok() {
-                    let _ = write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit));
+                    if write_slots_fresh(&ctx.paths, &p.commit, &format!("releases/{}", p.commit)).is_ok() {
+                        record_floor(ctx, &p);
+                    }
                 }
             }
             ctx.opts.recovery_choice = cli::Choice::Quit;
