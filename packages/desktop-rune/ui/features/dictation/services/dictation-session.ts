@@ -147,6 +147,7 @@ const aboveRoomNoise = (rms: number): number =>
 
 type DictationCallbacks = {
   onNeedsKey?: () => void;
+  onPartialTranscript?: (text: string) => void;
   onFinalTranscript?: (text: string) => void;
   onStateChange?: (state: DictationSessionState, error?: string, reason?: DictationErrorReason) => void;
 };
@@ -915,6 +916,9 @@ export class DictationSession {
           void this.failWhileListening(error);
         }
       },
+      (text) => {
+        if (this.stream === stream && !this.cancelled) this.callbacks.onPartialTranscript?.(text);
+      },
     );
     this.stream = stream;
     const ingress = new DictationIngressQueue((bytes) => stream.send(bytes));
@@ -962,9 +966,24 @@ export class DictationSession {
     else this.forward(pcm);
   }
 
+  private nextApplePreview = 0;
+
   private forward(pcm: Int16Array): void {
-    if (this.onDevice) this.onDevice.send(pcm);
-    else if (this.streaming) this.ingress?.push(pcm);
+    if (this.onDevice) {
+      const stream = this.onDevice;
+      stream.send(pcm);
+      // Apple Speech keeps a cumulative hypothesis. Other local engines' peek
+      // would run another transcription of just the tail, not a live result.
+      if (window.desktop?.platform === "darwin" && this.state === "listening" && performance.now() >= this.nextApplePreview) {
+        this.nextApplePreview = Infinity;
+        void stream.peek(new Int16Array(0)).then((text) => {
+          this.nextApplePreview = performance.now() + 200;
+          if (text !== null && this.onDevice === stream && this.state === "listening" && !this.cancelled) {
+            this.callbacks.onPartialTranscript?.(text.trim());
+          }
+        });
+      }
+    } else if (this.streaming) this.ingress?.push(pcm);
   }
 
   private resetOnDevice(): void {

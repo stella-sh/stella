@@ -10,8 +10,8 @@ import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/c
 import { attachPastedText, shouldAttachPastedText } from "@/features/chat/lib/paste-context";
 import { PASTE_AS_ATTACHMENT_MIN_CHARS, PASTE_AS_ATTACHMENT_MIN_LINES } from "@stella/contracts/pasted-text";
 import { findDelegatedModelMentions } from "@stella/contracts/model-mentions";
-import { useDictation } from "@/features/dictation/hooks/use-dictation";
-import type { VoiceSendTarget } from "@/features/dictation/services/voice-sends";
+import { useDictation, useDictationInput } from "@/features/dictation/hooks/use-dictation";
+import { joinTranscriptOntoBase, type VoiceSendTarget } from "@/features/dictation/services/voice-sends";
 import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import { useDictationPaste } from "@/features/dictation/hooks/use-dictation-paste";
 import { DictationCancelButton, DictationRecordingBar } from "./DictationRecordingBar";
@@ -367,6 +367,7 @@ function ComposerImpl({
   const canSubmitWithDictation = canSubmit || dictationShown;
   useDictationPaste({ active: dictationInFlight, setMessage, setChatContext });
   const hasText = message.length > 0 && NON_WHITESPACE_RE.test(message);
+  const fieldValue = joinTranscriptOntoBase(message, dictation.partial);
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
   const dictationOwnsControls = dictationBelow && dictation.showControls;
   const modelPinned = useComposerModelPinned();
@@ -375,12 +376,12 @@ function ComposerImpl({
   const allowAsciiFastPath = !wornLook?.fonts;
   const boxed = wornLook?.layout?.chat?.composer === "box";
   const [nativeLines, setNativeLines] = useState(1);
-  if (message.length === 0 && nativeLines !== 1) setNativeLines(1);
+  if (fieldValue.length === 0 && nativeLines !== 1) setNativeLines(1);
   const onInputLines = useCallback((e: { lines: number }) => setNativeLines((prev) => (prev === e.lines ? prev : e.lines)), []);
   const forceExpanded = dictationBelow || transcribingShown || modelPinned || boxed;
-  const pill = usePillExpansion(message, forceExpanded, allowAsciiFastPath, nativeLines);
+  const pill = usePillExpansion(fieldValue, forceExpanded, allowAsciiFastPath, nativeLines);
   const isExpanded = pill.expanded || forceExpanded;
-  const wrap = useWrapReserve(message, isExpanded, nativeLines);
+  const wrap = useWrapReserve(fieldValue, isExpanded, nativeLines);
   const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
 
   useEffect(() => () => composerTabMemory.flush(), []);
@@ -450,7 +451,7 @@ function ComposerImpl({
     }
   }, []);
 
-  const onInput = useCallback(
+  const onEdit = useCallback(
     (value: string) => {
       const prevValue = valueRef.current;
       const prevCaret = caretRef.current;
@@ -466,6 +467,7 @@ function ComposerImpl({
     [refreshModelMentionTrigger, setMessage],
   );
 
+  const onInput = useDictationInput(message, fieldValue, onEdit);
   const onSelection = useCallback(
     (sel: { start: number; end: number }) => {
       caretRef.current = sel.start;
@@ -550,7 +552,7 @@ function ComposerImpl({
       {wrap.measure}
       <ComposerTextarea
         id={inputId}
-        value={message}
+        value={fieldValue}
         placeholder={placeholder}
         disabled={inputDisabled}
         minH={isExpanded ? FIELD_MIN_H : 28}

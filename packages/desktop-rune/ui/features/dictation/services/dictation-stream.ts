@@ -157,6 +157,7 @@ export class DictationStream {
 
   constructor(
     private readonly onFailure?: (error: Error) => void,
+    private readonly onPartial?: (text: string) => void,
   ) {}
 
   private fail(error: Error): void {
@@ -315,6 +316,7 @@ export class DictationStream {
         : typeof frame.text === "string"
           ? frame.text
           : "";
+    if (frame.final !== true && text !== this.transcript) this.onPartial?.(text.trim());
     this.transcript = text;
     const audioMs = typeof frame.audioProcessedMs === "number" ? frame.audioProcessedMs : null;
     if (audioMs !== null) {
