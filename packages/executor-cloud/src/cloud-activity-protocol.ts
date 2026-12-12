@@ -1,10 +1,16 @@
-import type { TraceUpdate } from "@stella/contracts/backend/activity";
+import type { StepOp, TaskStep, TraceUpdate } from "@stella/contracts/backend/activity";
 
 export const CLOUD_ACTIVITY_PATH = "/api/cloud/activity";
 
 export type CloudTraceRequest = { turnId: string; trace: TraceUpdate };
 
 export type CloudTraceResponse = { ok: true } | { ok: false; error: string };
+
+export type CloudActivityStepsRequest = { turnId: string; ops: StepOp[] };
+
+export type CloudStepsResponse = { ok: true; steps: TaskStep[] } | { ok: false; error: string };
+
+// Turn history uses a separate endpoint from the task checklist.
 export const CLOUD_STEPS_PATH = "/api/cloud/steps";
 
 export const stepKey = (message: { ordinal: number; role: string; payloadJson: string }): string => {

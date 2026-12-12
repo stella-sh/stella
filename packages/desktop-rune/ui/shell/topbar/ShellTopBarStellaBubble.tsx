@@ -114,6 +114,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { ac
           {preview.task ? (
             <ActivityPreview
               task={preview.task}
+              steps={activity.steps[preview.task.id]?.steps}
               trace={activity.trace[preview.task.id]}
               onOpen={openMenu}
               onHover={preview.setHovered}

@@ -1,3 +1,34 @@
+export const STEP_LIMITS = {
+  maxSteps: 12,
+  maxTextChars: 80,
+  maxOutcomeChars: 120,
+  maxOpsPerCall: 20,
+} as const;
+
+export type StepStatus = "pending" | "in_progress" | "done" | "skipped";
+
+export type TaskStep = {
+  /** Stable per task: Claude's task number, or the plan's position. */
+  key: string;
+  subject: string;
+  activeForm?: string;
+  status: StepStatus;
+  outcome?: string;
+};
+
+export type StepOp =
+  /** A plan (re)written: steps already done or skipped with the same subject keep their state. */
+  | { plan: Array<{ subject: string; activeForm?: string }> }
+  /** Step n (1-based) finished; the next pending step starts by itself. */
+  | { done: number; outcome?: string }
+  | { skip: number }
+  /** Claude Code's TaskCreate. */
+  | { add: { key: string; subject: string; activeForm?: string } }
+  /** Claude Code's TaskUpdate; `deleted` removes the step. */
+  | { set: { key: string; status?: StepStatus | "completed" | "deleted"; subject?: string; activeForm?: string; outcome?: string } }
+  /** Claude Code's TodoWrite: the whole list. */
+  | { todos: Array<{ content: string; activeForm?: string; status: string }> };
+
 export const TRACE_SLOT_MS = 20_000;
 export const TRACE_SLOTS = 36;
 export const TRACE_LIMITS = { maxLineChars: 120, maxTimesPerCall: 400 } as const;
@@ -23,8 +54,8 @@ export type ActivitySnapshot = {
    * the field, so it stays as an empty list.
    */
   items: readonly never[];
-  /** Always empty: the step checklists this held were replaced by `trace`. Apps from before read it. */
-  steps: Record<string, never>;
+  /** Step checklists per task (thread id). */
+  steps: Record<string, { steps: TaskStep[]; updatedAt: number }>;
   trace: Record<string, TaskTrace>;
   tasks: Record<string, ActivityTaskStatus>;
 };
@@ -40,10 +71,9 @@ export type ActivityCalls = {
     args: { conversationId: string; ops: unknown[]; defaultSeq?: number };
     result: { results: LegacyBoardOpResult[]; items: readonly never[] };
   };
-  /** Kept only so apps from before the checklist's removal get an answer; it stores nothing. */
   "activity.steps": {
-    args: { conversationId: string; agentId: string; ops: unknown[] };
-    result: { steps: readonly never[] };
+    args: { conversationId: string; agentId: string; ops: StepOp[] };
+    result: { steps: TaskStep[] };
   };
   "activity.trace": {
     args: { conversationId: string; agentId: string } & TraceUpdate;
@@ -114,4 +144,157 @@ export const addTraceTimes = (trace: TaskTrace | undefined, times: readonly numb
   const acts = Array.from({ length: TRACE_SLOTS }, (_, index) => counts.get(last - TRACE_SLOTS + 1 + index) ?? 0);
   const firstBusy = acts.findIndex((count) => count > 0);
   return { acts: firstBusy < 0 ? [] : acts.slice(firstBusy), at: last * TRACE_SLOT_MS };
+};
+
+const clip = (text: string, max: number): string => {
+  const flat = plainLine(text);
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+};
+
+const stepText = (value: unknown, max: number = STEP_LIMITS.maxTextChars): string =>
+  typeof value === "string" ? clip(value, max) : "";
+
+const normalizeStatus = (status: unknown): StepStatus | "deleted" | undefined => {
+  switch (status) {
+    case "pending":
+      return "pending";
+    case "in_progress":
+      return "in_progress";
+    case "done":
+    case "completed":
+      return "done";
+    case "skipped":
+      return "skipped";
+    case "deleted":
+      return "deleted";
+    default:
+      return undefined;
+  }
+};
+
+/** At most one step runs, and when none does and work is left, the first pending one starts. */
+const settleSteps = (steps: TaskStep[]): TaskStep[] => {
+  let running = false;
+  const settled = steps.map((step) => {
+    if (step.status !== "in_progress") return step;
+    if (running) return { ...step, status: "pending" as const };
+    running = true;
+    return step;
+  });
+  if (!running) {
+    const first = settled.findIndex((step) => step.status === "pending");
+    if (first >= 0) settled[first] = { ...settled[first]!, status: "in_progress" };
+  }
+  return settled.slice(0, STEP_LIMITS.maxSteps);
+};
+
+/** Applies a task's step ops (its `steps` tool, or Claude Code's own task tools) to its checklist. */
+export const applyStepOps = (current: readonly TaskStep[], ops: readonly unknown[]): TaskStep[] => {
+  let steps = current.map((step) => ({ ...step }));
+  for (const raw of ops.slice(0, STEP_LIMITS.maxOpsPerCall)) {
+    if (!raw || typeof raw !== "object") continue;
+    const op = raw as Record<string, unknown>;
+    if (Array.isArray(op.plan)) {
+      const previous = new Map(steps.map((step) => [step.subject.toLowerCase(), step]));
+      steps = op.plan
+        .map((entry, index): TaskStep | undefined => {
+          const e = (entry ?? {}) as Record<string, unknown>;
+          const subject = stepText(typeof entry === "string" ? entry : e.subject);
+          if (!subject) return undefined;
+          const activeForm = stepText(e.activeForm);
+          const before = previous.get(subject.toLowerCase());
+          const kept = before && (before.status === "done" || before.status === "skipped") ? before : undefined;
+          return {
+            key: String(index + 1),
+            subject,
+            ...(activeForm ? { activeForm } : {}),
+            status: kept?.status ?? "pending",
+            ...(kept?.outcome ? { outcome: kept.outcome } : {}),
+          };
+        })
+        .filter((step): step is TaskStep => step !== undefined)
+        .slice(0, STEP_LIMITS.maxSteps);
+      // A new plan's first open step is what runs next.
+      steps = settleSteps(steps.map((step) => (step.status === "in_progress" ? { ...step, status: "pending" } : step)));
+      continue;
+    }
+    if (typeof op.done === "number" || typeof op.skip === "number") {
+      const n = (typeof op.done === "number" ? op.done : op.skip) as number;
+      const index = Math.trunc(n) - 1;
+      const step = steps[index];
+      if (!step) continue;
+      const outcome = stepText(op.outcome, STEP_LIMITS.maxOutcomeChars);
+      steps[index] = {
+        ...step,
+        status: typeof op.done === "number" ? "done" : "skipped",
+        ...(outcome ? { outcome } : {}),
+      };
+      if (steps.some((s, i) => i !== index && s.status === "in_progress")) continue;
+      const next = steps.findIndex((s, i) => i > index && s.status === "pending");
+      const fallback = next >= 0 ? next : steps.findIndex((s) => s.status === "pending");
+      if (fallback >= 0) steps[fallback] = { ...steps[fallback]!, status: "in_progress" };
+      continue;
+    }
+    if (op.add && typeof op.add === "object") {
+      const add = op.add as Record<string, unknown>;
+      const subject = stepText(add.subject);
+      const key = typeof add.key === "string" && add.key ? add.key.slice(0, 40) : String(steps.length + 1);
+      if (!subject || steps.length >= STEP_LIMITS.maxSteps) continue;
+      const activeForm = stepText(add.activeForm);
+      steps = steps.filter((step) => step.key !== key);
+      steps.push({ key, subject, ...(activeForm ? { activeForm } : {}), status: "pending" });
+      continue;
+    }
+    if (op.set && typeof op.set === "object") {
+      const set = op.set as Record<string, unknown>;
+      const key = typeof set.key === "string" ? set.key : undefined;
+      const index = key === undefined ? -1 : steps.findIndex((step) => step.key === key);
+      if (index < 0) continue;
+      const status = normalizeStatus(set.status);
+      if (status === "deleted") {
+        steps = steps.filter((_, i) => i !== index);
+        continue;
+      }
+      const subject = stepText(set.subject);
+      const activeForm = stepText(set.activeForm);
+      const outcome = stepText(set.outcome, STEP_LIMITS.maxOutcomeChars);
+      steps[index] = {
+        ...steps[index]!,
+        ...(status ? { status } : {}),
+        ...(subject ? { subject } : {}),
+        ...(activeForm ? { activeForm } : {}),
+        ...(outcome ? { outcome } : {}),
+      };
+      continue;
+    }
+    if (Array.isArray(op.todos)) {
+      steps = op.todos
+        .map((entry, index): TaskStep | undefined => {
+          const e = (entry ?? {}) as Record<string, unknown>;
+          const subject = stepText(e.content ?? e.subject);
+          if (!subject) return undefined;
+          const activeForm = stepText(e.activeForm);
+          const status = normalizeStatus(e.status);
+          return {
+            key: String(index + 1),
+            subject,
+            ...(activeForm ? { activeForm } : {}),
+            status: status && status !== "deleted" ? status : "pending",
+          };
+        })
+        .filter((step): step is TaskStep => step !== undefined)
+        .slice(0, STEP_LIMITS.maxSteps);
+      continue;
+    }
+  }
+  // Claude's own updates say exactly which step runs; only a plan's own ops start the next by themselves.
+  const running = steps.filter((step) => step.status === "in_progress").length;
+  return running > 1 ? settleSteps(steps) : steps.slice(0, STEP_LIMITS.maxSteps);
+};
+
+/** What a checklist is on now ("Running the tests"), undefined between steps or without one. */
+export const currentStepText = (steps: readonly TaskStep[] | undefined): string | undefined => {
+  const current = steps?.find((step) => step.status === "in_progress");
+  const text = current ? plainLine(current.activeForm ?? current.subject) : "";
+  return text || undefined;
 };
