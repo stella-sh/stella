@@ -565,8 +565,10 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
     // The source syncer makes app/ at the running release behind the open window (signed by the launcher) and
     // installs its packages, so changing Stella starts from exactly what runs.
     const signedNoteOf = () => ["stella-signed", "stella-signed-hybrid"].find((ref) => inst.git(["notes", `--ref=${ref}`, "show", "HEAD"]).code === 0);
-    // node_modules/@stella/node-shared: bun install has linked the workspace packages too (draft-deps.ts needs them).
-    const made = await waitFor(() => inst.head() === rel && existsSync(path.join(inst.app, "node_modules", "@stella", "node-shared")) && Boolean(signedNoteOf()), 3 * 60_000);
+    // packages/desktop/node_modules/@stella/node-shared: bun install has linked the workspace packages too (draft-deps.ts
+    // imports it from there; bun's isolated linker keeps workspace links beside each package, not in app/node_modules).
+    const depsLinked = path.join(inst.app, "packages", "desktop", "node_modules", "@stella", "node-shared");
+    const made = await waitFor(() => inst.head() === rel && existsSync(depsLinked) && Boolean(signedNoteOf()), 3 * 60_000);
     const state = releaseState(inst);
     const ns = state.rows.find((r) => r.branch === "rune")?.ns ?? state.rows[0]?.ns ?? "";
     run.check(state.text && ns, `${L}: namespace`, `app-release-state: ${state.rows.map((r) => `${r.ns} ${r.branch} ${r.key} ${r.floor}`).join("; ")}`, `app-release-state ${state.text ? `has no valid row: ${state.text.slice(0, 200)}` : "is missing"} (the install has no namespace)`);
@@ -594,7 +596,7 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
       made && count > 0 && upstreamMain === rel && (remoteOk || rel !== c.commit) && !dirty && Boolean(signedNote),
       `${L}: the checkout`,
       `app/ HEAD = stella-upstream/main = ${rel.slice(0, 12)} (${count} commits), packages installed, remote ${remoteNs || "unset (noted above)"}, clean, signed (${signedNote})`,
-      `app/ HEAD ${inst.head().slice(0, 12) || "none"} (${count} commits), node_modules/@stella/node-shared ${existsSync(path.join(inst.app, "node_modules", "@stella", "node-shared"))}, stella-upstream/main ${upstreamMain.slice(0, 12) || "none"}, remote ${remote || "none"} (namespace ${remoteNs || "none"} vs ${ns || "none"}), status ${dirty.slice(0, 120) || "clean"}, signed ${signedNote ?? "no"}; ${syncLog.map((l) => l.slice(25, 200)).join(" | ")}`,
+      `app/ HEAD ${inst.head().slice(0, 12) || "none"} (${count} commits), packages/desktop/node_modules/@stella/node-shared ${existsSync(depsLinked)}, stella-upstream/main ${upstreamMain.slice(0, 12) || "none"}, remote ${remote || "none"} (namespace ${remoteNs || "none"} vs ${ns || "none"}), status ${dirty.slice(0, 120) || "clean"}, signed ${signedNote ?? "no"}; ${syncLog.map((l) => l.slice(25, 200)).join(" | ")}`,
     );
   };
   if (slot && !arrives) await checkoutChecks(start, `${P}first boot`);
