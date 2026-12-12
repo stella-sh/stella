@@ -178,7 +178,7 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
   requireWriter(ctx);
   const prompt = oneLine(args.prompt).slice(0, SOCIAL_EMOTE_LIMITS.promptMaxChars);
   if (!prompt) throw new RpcError("BAD_REQUEST", "Say what the emote should be.");
-  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Make emotes with a plan.", { reason: "emotes_subscription_required" });
+  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Emotes come with a Stella plan.", { reason: "emotes_subscription_required" });
   const access = billingAccess(ctx);
   const audience = toCapabilityAudience(access.audience) ?? "free";
   if (!hasCapability(audience, "image_generation")) {

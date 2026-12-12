@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Emote maken",
       "makeFrom": "‘{prompt}’ als emote maken",
-      "planRequired": "Maak emotes met een abonnement.",
+      "planRequired": "Emotes maken zit bij een Stella-abonnement.",
       "usesCredit": "Elke afbeelding kost tegoed.",
       "needCredit": "Voeg tegoed toe om nog een emote te maken.",
       "describe": "Beschrijf een emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Opname stoppen",
       "recording": "Bezig met opnemen",
       "saved": "Opname opgeslagen",
-      "savedDiskFull": "De schijf is vol, dus de opname is gestopt",
+      "savedDiskFull": "Opname opgeslagen tot de schijf vol was",
       "diskFull": "Niet genoeg vrije ruimte om op te nemen",
       "failed": "De opname kon niet worden opgeslagen",
       "mark": "{name} neemt het eigen gedeelde scherm op"

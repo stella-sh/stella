@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Emote készítése",
       "makeFrom": "„{prompt}” elkészítése emote-ként",
-      "planRequired": "Emote-ot csomaggal készíthetsz.",
+      "planRequired": "Emote-ok készítése a Stella-csomagokkal érhető el.",
       "usesCredit": "Minden kép kreditet használ.",
       "needCredit": "Adj hozzá kreditet egy újabb emote-hoz.",
       "describe": "Írj le egy emote-ot…",
@@ -7456,7 +7456,7 @@
       "stop": "Felvétel leállítása",
       "recording": "Felvétel folyamatban",
       "saved": "Felvétel mentve",
-      "savedDiskFull": "Megtelt a lemez, ezért a felvétel leállt",
+      "savedDiskFull": "A felvétel a lemez megteléséig mentve",
       "diskFull": "Nincs elég szabad hely a felvételhez",
       "failed": "Nem sikerült menteni a felvételt",
       "mark": "{name} felveszi a saját képernyőmegosztását"

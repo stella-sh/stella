@@ -7230,7 +7230,7 @@
     "emotes": {
       "make": "Tạo emote",
       "makeFrom": "Tạo “{prompt}” thành emote",
-      "planRequired": "Tạo emote khi có gói.",
+      "planRequired": "Tạo emote có trong các gói Stella.",
       "usesCredit": "Mỗi ảnh dùng tín dụng.",
       "needCredit": "Thêm tín dụng để tạo emote khác.",
       "describe": "Mô tả emote…",
@@ -7367,7 +7367,7 @@
       "stop": "Dừng ghi hình",
       "recording": "Đang ghi hình",
       "saved": "Đã lưu bản ghi hình",
-      "savedDiskFull": "Ổ đĩa đầy nên đã dừng ghi hình",
+      "savedDiskFull": "Đã lưu bản ghi hình đến lúc ổ đĩa đầy",
       "diskFull": "Không đủ dung lượng trống để ghi hình",
       "failed": "Không lưu được bản ghi hình",
       "mark": "{name} đang ghi lại màn hình mình chia sẻ"

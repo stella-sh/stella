@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Emote oluştur",
       "makeFrom": "“{prompt}” emote olarak oluştur",
-      "planRequired": "Emote oluşturmak için plan gerekir.",
+      "planRequired": "Emote oluşturma Stella planlarına dahildir.",
       "usesCredit": "Her görsel kredi kullanır.",
       "needCredit": "Yeni bir emote oluşturmak için kredi ekle.",
       "describe": "Bir emote tarif et…",
@@ -7456,7 +7456,7 @@
       "stop": "Kaydı durdur",
       "recording": "Kaydediliyor",
       "saved": "Kayıt kaydedildi",
-      "savedDiskFull": "Disk dolu olduğu için kayıt durdu",
+      "savedDiskFull": "Kayıt, disk dolana kadar kaydedildi",
       "diskFull": "Kayıt için yeterli boş alan yok",
       "failed": "Kayıt kaydedilemedi",
       "mark": "{name} kendi ekran paylaşımını kaydediyor"

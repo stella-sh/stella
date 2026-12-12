@@ -7414,7 +7414,7 @@
     "emotes": {
       "make": "Creează un emote",
       "makeFrom": "Creează „{prompt}” ca emote",
-      "planRequired": "Creează emote-uri cu un plan.",
+      "planRequired": "Crearea de emote-uri vine cu un plan Stella.",
       "usesCredit": "Fiecare imagine consumă credit.",
       "needCredit": "Adaugă credit ca să creezi încă un emote.",
       "describe": "Descrie un emote…",
@@ -7552,7 +7552,7 @@
       "stop": "Oprește înregistrarea",
       "recording": "Se înregistrează",
       "saved": "Înregistrare salvată",
-      "savedDiskFull": "Discul e plin, așa că înregistrarea s-a oprit",
+      "savedDiskFull": "Înregistrare salvată până la umplerea discului",
       "diskFull": "Nu e destul spațiu liber pentru înregistrare",
       "failed": "Înregistrarea nu a putut fi salvată",
       "mark": "{name} își înregistrează partajarea ecranului"

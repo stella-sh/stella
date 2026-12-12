@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Emote erstellen",
       "makeFrom": "„{prompt}“ als Emote erstellen",
-      "planRequired": "Emotes erstellen kannst du mit einem Abo.",
+      "planRequired": "Emotes erstellen gehört zum Stella-Abo.",
       "usesCredit": "Jedes Bild kostet Guthaben.",
       "needCredit": "Lade Guthaben auf, um ein weiteres Emote zu erstellen.",
       "describe": "Beschreibe ein Emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Aufnahme beenden",
       "recording": "Aufnahme läuft",
       "saved": "Aufnahme gespeichert",
-      "savedDiskFull": "Kein Speicherplatz mehr, daher wurde die Aufnahme beendet",
+      "savedDiskFull": "Aufnahme gespeichert, bis der Speicher voll war",
       "diskFull": "Nicht genug freier Speicherplatz für eine Aufnahme",
       "failed": "Die Aufnahme konnte nicht gespeichert werden",
       "mark": "{name} nimmt die eigene Bildschirmfreigabe auf"

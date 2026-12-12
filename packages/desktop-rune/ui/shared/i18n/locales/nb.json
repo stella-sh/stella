@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Lag en emote",
       "makeFrom": "Lag «{prompt}» som emote",
-      "planRequired": "Lag emoter med et abonnement.",
+      "planRequired": "Å lage emoter følger med et Stella-abonnement.",
       "usesCredit": "Hvert bilde bruker kreditt.",
       "needCredit": "Fyll på kreditt for å lage en emote til.",
       "describe": "Beskriv en emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Stopp opptak",
       "recording": "Tar opp",
       "saved": "Opptaket er lagret",
-      "savedDiskFull": "Disken er full, så opptaket stoppet",
+      "savedDiskFull": "Opptaket er lagret frem til disken ble full",
       "diskFull": "Det er ikke nok ledig plass til å ta opp",
       "failed": "Opptaket kunne ikke lagres",
       "mark": "{name} tar opp sin egen skjermdeling"

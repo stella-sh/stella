@@ -7407,7 +7407,7 @@
     "emotes": {
       "make": "Créer une émote",
       "makeFrom": "Créer « {prompt} » en émote",
-      "planRequired": "Crée des émotes avec un forfait.",
+      "planRequired": "La création d’émotes est incluse dans les forfaits Stella.",
       "usesCredit": "Chaque image utilise du crédit.",
       "needCredit": "Ajoute du crédit pour créer une autre émote.",
       "describe": "Décris une émote…",
@@ -7545,7 +7545,7 @@
       "stop": "Arrêter l’enregistrement",
       "recording": "Enregistrement en cours",
       "saved": "Enregistrement sauvegardé",
-      "savedDiskFull": "Le disque est plein, l’enregistrement s’est arrêté",
+      "savedDiskFull": "Enregistrement sauvegardé jusqu’à ce que le disque soit plein",
       "diskFull": "Pas assez d’espace libre pour enregistrer",
       "failed": "Impossible de sauvegarder l’enregistrement",
       "mark": "{name} enregistre son partage d’écran"

@@ -7389,7 +7389,7 @@
     "emotes": {
       "make": "Criar um emote",
       "makeFrom": "Criar “{prompt}” como emote",
-      "planRequired": "Crie emotes com um plano.",
+      "planRequired": "Criar emotes vem com um plano da Stella.",
       "usesCredit": "Cada imagem usa crédito.",
       "needCredit": "Adicione crédito para criar outro emote.",
       "describe": "Descreva um emote…",
@@ -7527,7 +7527,7 @@
       "stop": "Parar de gravar",
       "recording": "Gravando",
       "saved": "Gravação salva",
-      "savedDiskFull": "O disco está cheio, então a gravação parou",
+      "savedDiskFull": "Gravação salva até o disco encher",
       "diskFull": "Não há espaço livre suficiente para gravar",
       "failed": "Não foi possível salvar a gravação",
       "mark": "{name} está gravando a própria tela compartilhada"

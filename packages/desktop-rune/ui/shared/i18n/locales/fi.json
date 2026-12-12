@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Tee emote",
       "makeFrom": "Tee ”{prompt}” emotena",
-      "planRequired": "Tee emoteja tilauksella.",
+      "planRequired": "Emotejen tekeminen kuuluu Stella-tilaukseen.",
       "usesCredit": "Jokainen kuva kuluttaa saldoa.",
       "needCredit": "Lisää saldoa tehdäksesi uuden emoten.",
       "describe": "Kuvaile emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Lopeta nauhoitus",
       "recording": "Nauhoitetaan",
       "saved": "Nauhoite tallennettu",
-      "savedDiskFull": "Levy on täynnä, joten nauhoitus pysähtyi",
+      "savedDiskFull": "Nauhoite tallennettu siihen asti, kun levy täyttyi",
       "diskFull": "Vapaata tilaa ei ole tarpeeksi nauhoitukseen",
       "failed": "Nauhoitetta ei voitu tallentaa",
       "mark": "{name} nauhoittaa oman näytönjakonsa"

@@ -7224,7 +7224,7 @@
     "emotes": {
       "make": "制作表情",
       "makeFrom": "把“{prompt}”做成表情",
-      "planRequired": "有套餐即可制作表情。",
+      "planRequired": "Stella 套餐包含制作表情功能。",
       "usesCredit": "每张图片都会消耗额度。",
       "needCredit": "添加额度后可再制作一个表情。",
       "describe": "描述一个表情…",
@@ -7360,7 +7360,7 @@
       "stop": "停止录制",
       "recording": "正在录制",
       "saved": "录制已保存",
-      "savedDiskFull": "磁盘已满，录制已停止",
+      "savedDiskFull": "已保存磁盘写满前的录制内容",
       "diskFull": "可用空间不足，无法录制",
       "failed": "无法保存录制",
       "mark": "{name} 正在录制自己共享的屏幕"

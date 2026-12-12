@@ -7509,7 +7509,7 @@
     "emotes": {
       "make": "Vytvořit emote",
       "makeFrom": "Vytvořit „{prompt}“ jako emote",
-      "planRequired": "Emoty můžeš vytvářet s plánem.",
+      "planRequired": "Vytváření emotů je součástí plánů Stella.",
       "usesCredit": "Každý obrázek čerpá kredit.",
       "needCredit": "Přidej kredit a vytvoř další emote.",
       "describe": "Popiš emote…",
@@ -7648,7 +7648,7 @@
       "stop": "Zastavit nahrávání",
       "recording": "Nahrává se",
       "saved": "Nahrávka uložena",
-      "savedDiskFull": "Disk je plný, takže se nahrávání zastavilo",
+      "savedDiskFull": "Nahrávka uložena do chvíle, kdy se zaplnil disk",
       "diskFull": "Na nahrávání není dost volného místa",
       "failed": "Nahrávku se nepodařilo uložit",
       "mark": "{name} nahrává své sdílení obrazovky"

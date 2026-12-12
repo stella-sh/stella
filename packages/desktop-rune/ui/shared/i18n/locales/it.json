@@ -7386,7 +7386,7 @@
     "emotes": {
       "make": "Crea un’emote",
       "makeFrom": "Crea “{prompt}” come emote",
-      "planRequired": "Crea emote con un piano.",
+      "planRequired": "La creazione di emote è inclusa nei piani Stella.",
       "usesCredit": "Ogni immagine usa credito.",
       "needCredit": "Aggiungi credito per creare un’altra emote.",
       "describe": "Descrivi un’emote…",
@@ -7524,7 +7524,7 @@
       "stop": "Interrompi registrazione",
       "recording": "Registrazione in corso",
       "saved": "Registrazione salvata",
-      "savedDiskFull": "Il disco è pieno, quindi la registrazione si è interrotta",
+      "savedDiskFull": "Registrazione salvata fino al riempimento del disco",
       "diskFull": "Non c’è abbastanza spazio libero per registrare",
       "failed": "Impossibile salvare la registrazione",
       "mark": "{name} sta registrando la propria condivisione schermo"

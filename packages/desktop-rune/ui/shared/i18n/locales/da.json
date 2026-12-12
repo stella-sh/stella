@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Lav en emote",
       "makeFrom": "Lav “{prompt}” som emote",
-      "planRequired": "Lav emotes med et abonnement.",
+      "planRequired": "At lave emotes følger med et Stella-abonnement.",
       "usesCredit": "Hvert billede bruger kredit.",
       "needCredit": "Tilføj kredit for at lave en emote mere.",
       "describe": "Beskriv en emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Stop optagelse",
       "recording": "Optager",
       "saved": "Optagelsen er gemt",
-      "savedDiskFull": "Disken er fuld, så optagelsen stoppede",
+      "savedDiskFull": "Optagelsen er gemt, indtil disken blev fuld",
       "diskFull": "Der er ikke nok ledig plads til at optage",
       "failed": "Optagelsen kunne ikke gemmes",
       "mark": "{name} optager sin skærmdeling"

@@ -7224,7 +7224,7 @@
     "emotes": {
       "make": "Buat emote",
       "makeFrom": "Buat “{prompt}” sebagai emote",
-      "planRequired": "Buat emote dengan paket.",
+      "planRequired": "Membuat emote tersedia dengan paket Stella.",
       "usesCredit": "Setiap gambar memakai kredit.",
       "needCredit": "Tambah kredit untuk membuat emote lagi.",
       "describe": "Jelaskan emote…",
@@ -7360,7 +7360,7 @@
       "stop": "Berhenti merekam",
       "recording": "Merekam",
       "saved": "Rekaman disimpan",
-      "savedDiskFull": "Disk penuh, jadi perekaman berhenti",
+      "savedDiskFull": "Rekaman disimpan sampai disk penuh",
       "diskFull": "Ruang kosong tidak cukup untuk merekam",
       "failed": "Rekaman tidak bisa disimpan",
       "mark": "{name} sedang merekam layar yang dibagikannya"

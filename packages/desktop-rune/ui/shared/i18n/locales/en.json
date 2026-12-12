@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Make an emote",
       "makeFrom": "Make “{prompt}” as an emote",
-      "planRequired": "Make emotes with a plan.",
+      "planRequired": "Emotes come with a Stella plan.",
       "usesCredit": "Each picture uses credit.",
       "needCredit": "Add credit to make another emote.",
       "describe": "Describe an emote…",
@@ -7458,7 +7458,7 @@
       "stop": "Stop recording",
       "recording": "Recording",
       "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
+      "savedDiskFull": "Recording saved up to where the disk filled",
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"

@@ -7509,7 +7509,7 @@
     "emotes": {
       "make": "Utwórz emotkę",
       "makeFrom": "Utwórz emotkę „{prompt}”",
-      "planRequired": "Twórz emotki z planem.",
+      "planRequired": "Tworzenie emotek jest dostępne w planach Stella.",
       "usesCredit": "Każdy obrazek zużywa środki.",
       "needCredit": "Dodaj środki, żeby utworzyć kolejną emotkę.",
       "describe": "Opisz emotkę…",
@@ -7648,7 +7648,7 @@
       "stop": "Zatrzymaj nagrywanie",
       "recording": "Nagrywanie",
       "saved": "Nagranie zapisane",
-      "savedDiskFull": "Dysk jest pełny, więc nagrywanie się zatrzymało",
+      "savedDiskFull": "Nagranie zapisane do chwili zapełnienia dysku",
       "diskFull": "Za mało wolnego miejsca, żeby nagrywać",
       "failed": "Nie udało się zapisać nagrania",
       "mark": "{name} nagrywa swoje udostępnianie ekranu"

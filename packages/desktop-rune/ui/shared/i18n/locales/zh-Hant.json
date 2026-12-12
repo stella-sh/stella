@@ -7224,7 +7224,7 @@
     "emotes": {
       "make": "製作表情貼",
       "makeFrom": "把「{prompt}」做成表情貼",
-      "planRequired": "有方案即可製作表情貼。",
+      "planRequired": "Stella 方案包含製作表情貼功能。",
       "usesCredit": "每張圖片都會使用額度。",
       "needCredit": "新增額度後可再製作一個表情貼。",
       "describe": "描述一個表情貼…",
@@ -7360,7 +7360,7 @@
       "stop": "停止錄製",
       "recording": "正在錄製",
       "saved": "錄製內容已儲存",
-      "savedDiskFull": "磁碟已滿，錄製已停止",
+      "savedDiskFull": "已儲存磁碟滿載前的錄製內容",
       "diskFull": "可用空間不足，無法錄製",
       "failed": "無法儲存錄製內容",
       "mark": "{name} 正在錄製自己分享的螢幕"

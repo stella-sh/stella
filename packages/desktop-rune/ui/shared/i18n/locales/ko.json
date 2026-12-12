@@ -7224,7 +7224,7 @@
     "emotes": {
       "make": "이모트 만들기",
       "makeFrom": "'{prompt}' 이모트 만들기",
-      "planRequired": "요금제가 있으면 이모트를 만들 수 있어요.",
+      "planRequired": "이모트 만들기는 Stella 요금제에 포함돼요.",
       "usesCredit": "이미지마다 크레딧이 사용돼요.",
       "needCredit": "이모트를 더 만들려면 크레딧을 추가하세요.",
       "describe": "이모트를 설명하세요…",
@@ -7360,7 +7360,7 @@
       "stop": "녹화 중지",
       "recording": "녹화 중",
       "saved": "녹화를 저장했어요",
-      "savedDiskFull": "디스크가 가득 차서 녹화가 중지됐어요",
+      "savedDiskFull": "디스크가 가득 찰 때까지 녹화한 내용을 저장했어요",
       "diskFull": "녹화할 여유 공간이 부족해요",
       "failed": "녹화를 저장하지 못했어요",
       "mark": "{name} 님이 자신의 화면 공유를 녹화하고 있어요"

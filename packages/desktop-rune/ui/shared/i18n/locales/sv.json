@@ -7319,7 +7319,7 @@
     "emotes": {
       "make": "Skapa en emote",
       "makeFrom": "Skapa ”{prompt}” som emote",
-      "planRequired": "Skapa emotes med en plan.",
+      "planRequired": "Att skapa emotes ingår i en Stella-plan.",
       "usesCredit": "Varje bild drar från saldot.",
       "needCredit": "Fyll på saldot för att skapa en emote till.",
       "describe": "Beskriv en emote…",
@@ -7456,7 +7456,7 @@
       "stop": "Sluta spela in",
       "recording": "Spelar in",
       "saved": "Inspelningen har sparats",
-      "savedDiskFull": "Disken är full, så inspelningen stoppades",
+      "savedDiskFull": "Inspelningen sparades fram till att disken blev full",
       "diskFull": "Det finns inte tillräckligt med ledigt utrymme för att spela in",
       "failed": "Inspelningen kunde inte sparas",
       "mark": "{name} spelar in sin skärmdelning"
