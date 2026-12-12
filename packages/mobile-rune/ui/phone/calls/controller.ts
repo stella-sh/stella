@@ -94,7 +94,7 @@ class Joined {
   private nativePeer = "";
   private state: Active;
 
-  constructor(conversationId: string, title: string, private readonly answering?: string) {
+  constructor(conversationId: string, title: string, private readonly answering?: string, private readonly expectedCallId?: string) {
     this.state = { conversationId, title, phase: "joining", since: Date.now(), call: null, me: "", muted: false, deafened: false, route: "earpiece", routes: [], video: false, front: true, expanded: true, page: 0, focus: null };
   }
 
@@ -129,14 +129,15 @@ class Joined {
     const generation = ++this.attempt;
     const now = () => this.live && generation === this.attempt;
     const { conversationId } = this.state;
+    const expected = this.key?.callId ?? this.expectedCallId;
     try {
       const result = await backendClient.call("social.callJoin", {
         conversationId, deviceId: this.deviceId, ring, muted: this.state.muted || this.state.deafened,
+        ...(expected ? { expectedCallId: expected } : {}),
         ...(resume || this.answering ? { resume: true } : {}),
       }, { timeoutMs: 12_000 });
       const { call, sessionId: peer, iceServers } = result;
       const key = { conversationId, callId: call.callId, deviceId: this.deviceId };
-      const expected = this.key?.callId ?? this.answering;
       if (!now() || (expected && expected !== call.callId)) {
         if (this.owner === readBackendAccountOwner()) void backendClient.call("social.callLeave", key).catch(() => {});
         if (now()) this.finish(null, false);
@@ -172,7 +173,7 @@ class Joined {
         void showPlanNote();
       } else if (e instanceof BackendRequestError && e.reason === "calls_peer_unavailable") this.finish(translateNow("calls.peerUnavailable", { name: this.state.title }));
       else if (e instanceof PhoneRequestError && e.code === "denied") this.finish(translateNow("calls.micBlocked"));
-      else if (e instanceof BackendRequestError && e.code === "NOT_FOUND") this.finish(null, false);
+      else if (e instanceof BackendRequestError && e.code === "NOT_FOUND") this.finish(expected && !resume ? translateNow("calls.ended") : null, false);
       else if (e instanceof BackendRequestError && e.code === "CONFLICT" && resume) this.finish(translateNow("calls.errors.elsewhere"), false);
       else if (resume && (!(e instanceof BackendRequestError) || e.retryable)) this.reconnect(e);
       else this.finish(e instanceof Error ? e.message : translateNow("calls.errors.lost"));
@@ -355,16 +356,20 @@ function stopRing(answering?: string) {
   }
 }
 
-function join(conversationId: string, title: string, ring: boolean, answering?: string) {
+function join(conversationId: string, title: string, ring: boolean, options: { answering?: string; expectedCallId?: string | null } = {}) {
   if (!snapshot.available) return;
   if (current && snapshot.active?.conversationId === conversationId) return current.expand(true);
   if (!subscriber) return void showPlanNote();
-  const accepted = answering ?? (snapshot.incoming?.conversationId === conversationId ? snapshot.incoming.callId : undefined);
+  // An old inbox summary or tap must never answer a newer ring, or silently start a call.
+  const expected = options.answering ?? options.expectedCallId;
+  const incoming = snapshot.incoming?.conversationId === conversationId ? snapshot.incoming.callId : undefined;
+  if (expected === null || (expected && incoming && incoming !== expected)) return set({ error: translateNow("calls.ended") });
+  const accepted = options.answering ?? incoming;
   stopRing(accepted);
   current?.finish();
   phoneVoice.close();
   void rune().blur();
-  current = new Joined(conversationId, title, accepted);
+  current = new Joined(conversationId, title, accepted, expected ?? accepted);
   current.expand(true);
   void current.connect(ring && !accepted);
 }
@@ -401,12 +406,12 @@ export const phoneCalls = {
       dismissed.add(e.callId);
       const ring = snapshot.incoming;
       const title = backendClient.peek("social.inbox", {})?.value?.conversations.find((c) => c.id === e.conversationId);
-      join(e.conversationId, title ? callTitle(title) : ring ? caller(ring) : translateNow("calls.call"), false, e.callId);
+      join(e.conversationId, title ? callTitle(title) : ring ? caller(ring) : translateNow("calls.call"), false, { answering: e.callId });
     } else if (e.kind === "decline") decline(e.conversationId, e.callId);
     else current?.event(e);
   },
-  start: (c: SocialConversation) => join(c.id, callTitle(c), !c.call && c.kind !== "channel"),
-  answer: (r: SocialIncomingCall) => join(r.conversationId, caller(r), false, r.callId),
+  start: (c: SocialConversation) => join(c.id, callTitle(c), !c.call && c.kind !== "channel", { expectedCallId: c.call ? c.call.callId ?? null : undefined }),
+  answer: (r: SocialIncomingCall) => join(r.conversationId, caller(r), false, { answering: r.callId }),
   decline: (r: SocialIncomingCall) => decline(r.conversationId, r.callId),
   leave: () => current?.finish(),
   mute: () => current?.mute(!(snapshot.active?.muted || snapshot.active?.deafened)),
