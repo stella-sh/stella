@@ -208,6 +208,9 @@ export function CanvasFrame({
   const activeRef = useRef(active);
   activeRef.current = active;
   const appDark = useTokens().dark;
+  // The phone hides a native view covered by controls in another layer. A scroll
+  // inset moves the document, not its native view: give the page a real viewport
+  // above the filename row and composer. Opening the filmstrip must not reflow it.
   const viewerInsets = useViewerInsets();
   const [scheme, setScheme] = useState<string | null>(null);
   const [pageBg, setPageBg] = useState<{ dark: boolean; bg: string } | null>(null);
@@ -224,10 +227,10 @@ export function CanvasFrame({
 }, [active, host]);
 
   useEffect(() => {
-    if (viewerInsets.top > 0 || viewerInsets.bottom > 0) {
-      host.post({ type: "stella:web-insets", top: viewerInsets.top, bottom: viewerInsets.bottom, safeTop: viewerInsets.safeTop });
+    if (viewerInsets.top > 0) {
+      host.post({ type: "stella:web-insets", top: viewerInsets.top, bottom: 0, safeTop: viewerInsets.safeTop });
     }
-  }, [host, viewerInsets.top, viewerInsets.bottom, viewerInsets.safeTop]);
+  }, [host, viewerInsets.top, viewerInsets.safeTop]);
 
   useEffect(
     () => () => {
@@ -239,8 +242,8 @@ export function CanvasFrame({
   const onLoad = useCallback(
     (e: { phase: "started" | "finished" }) => {
       if (e.phase !== "finished") return;
-      if (insetsRef.current.top > 0 || insetsRef.current.bottom > 0) {
-        host.post({ type: "stella:web-insets", top: insetsRef.current.top, bottom: insetsRef.current.bottom, safeTop: insetsRef.current.safeTop });
+      if (insetsRef.current.top > 0) {
+        host.post({ type: "stella:web-insets", top: insetsRef.current.top, bottom: 0, safeTop: insetsRef.current.safeTop });
       }
       if (loads.current === 0) console.info(`[html-page] ${id} WebView loaded ${Math.round(performance.now() - mountedAt.current)} ms after mount`);
       const saved = scrollMemory.get(id);
@@ -313,6 +316,7 @@ export function CanvasFrame({
   }
   return (
     <webview
+      mb={viewerInsets.mediaBottom}
       id={id}
       grow={1}
       minH={0}

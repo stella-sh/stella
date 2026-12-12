@@ -284,6 +284,9 @@ if (!result.success) {
   for (const log of result.logs) console.error(log.position ? `${log.position.file}:${log.position.line}: ${log.message}` : String(log));
   throw new Error("The phone bundle failed.");
 }
+// Check phone-only callers too: a desktop merge can remove a key from every catalog.
+const translations = Bun.spawnSync([process.execPath, path.join(REPO, "scripts/check-i18n-parity.mjs"), "--calls-only"], { stderr: "inherit" });
+if (!translations.success) throw new Error("Unknown translation keys in the phone UI.");
 // The phone's catalog loader reads the selected local JSON from the same signed bundle
 // as app.js; keep other languages off JSC/V8's startup path, not off the phone.
 const assetDir = path.join(outDir, "assets");
