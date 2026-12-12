@@ -7084,7 +7084,10 @@
       "removeFromTeam": "Poista {name} tästä tiimistä",
       "report": "Raportoi {name}",
       "added": "{name} on nyt sinun",
-      "addedToTeam": "{name} lisättiin tähän tiimiin"
+      "addedToTeam": "{name} lisättiin tähän tiimiin",
+      "planRequired": "Luo emoteja tilauksella.",
+      "usesCredit": "Jokainen kuva kuluttaa saldoa.",
+      "needCredit": "Lisää saldoa luodaksesi uuden emoten."
     },
     "fileTooBig": "{name} on yli 100 Mt, joten sitä ei voi lähettää.",
     "editFailed": "Muokkausta ei voitu tallentaa. Tekstisi on palautettu kenttään.",
@@ -7110,7 +7113,12 @@
       "friendAccepted": "{name} (@{handle}) hyväksyi ystäväpyyntösi",
       "friendsTitle": "Ystävät",
       "missedCall": "Vastaamaton puhelu"
-    }
+    },
+    "seePlans": "Näytä tilaukset",
+    "driveFull": "Tila ei riitä. Poista Driven tiedostoja tai lähettämiäsi liitteitä tai valitse suurempi tilaus.",
+    "driveStorage": "Driven tallennustila",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Lähetetty Viesteissä"
   },
   "calls": {
     "call": "Soita",
@@ -7207,7 +7215,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Puhelut sisältyvät Stella-tilaukseen.",
+    "peerUnavailable": "{name} ei voi vielä liittyä puheluihin."
   },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-kirjautuminen tällä tietokoneella vaatii Stellan työpöytäsovelluksen."

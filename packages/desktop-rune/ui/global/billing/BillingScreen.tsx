@@ -314,7 +314,9 @@ function DriveStorage() {
   // Keep a nearly-full Drive distinct from a full one even when the plan is measured in TB.
   const total = storageSize(storage.quota.totalBytes);
   const used = storage.totalBytes < storage.quota.totalBytes && storageSize(storage.totalBytes) === total
-    ? new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }).format(storage.totalBytes / 1024 ** 2)
+    ? storage.quota.totalBytes >= 1024 ** 4
+      ? `${Math.floor(storage.totalBytes / 1024 ** 4 * 100) / 100} TB`
+      : `${Math.floor(storage.totalBytes / 1024 ** 3 * 100) / 100} GB`
     : storageSize(storage.totalBytes);
   return (
     <col id="billing-drive-storage" {...s.billingSection} gap={8}>

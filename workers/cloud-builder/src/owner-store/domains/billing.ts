@@ -624,8 +624,8 @@ const billingOff = (env: Cloudflare.Env): boolean => {
 };
 
 /** Like the cloud sandbox, a subscription is not implied by credit, identity level or usage mode. */
-export const billingSubscriber = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): boolean =>
-  billingOff(ctx.env) || hasLiveSubscription(readAccount(ctx.db, ctx.now));
+export const billingSubscriber = (ctx: { db: OwnerDbReader; now: number }): boolean =>
+  hasLiveSubscription(readAccount(ctx.db, ctx.now));
 
 export const billingPlan = (ctx: {
   db: OwnerDbReader;
@@ -769,12 +769,11 @@ const pruneGrants = (ctx: OwnerContext): void => {
 
 // A credit-only hold must fit the purchased balance, even if the plan still has headroom.
 // Ordinary grants use included headroom first. Both kinds count against the combined budget.
-const unreservedCredit = (ctx: OwnerContext): number => {
-  const row = readAccount(ctx.db, ctx.now);
+const unreservedCredit = (ctx: OwnerContext, balance = readAccount(ctx.db, ctx.now).credit_balance): number => {
   const held = ctx.db.one<{ credit: number | null }>(
     "SELECT SUM(MAX(0, budget - settled)) AS credit FROM billing_grants WHERE category = 'media-credit'",
   )?.credit ?? 0;
-  return Math.max(0, row.credit_balance - held);
+  return Math.max(0, balance - held);
 };
 
 export const reserveSpend = (
@@ -792,7 +791,7 @@ export const reserveSpend = (
   const access = billingAccess(ctx);
   const wanted = Math.max(0, Math.ceil(input.microCents));
   if (!access.allowed || spendCancelled(ctx, input.id)) return { ...access, reserved: false, reservedMicroCents: 0 };
-  const creditOnly = input.creditOnly && !billingOff(ctx.env);
+  const creditOnly = input.creditOnly;
   if (access.availableMicroCents === null && !creditOnly) return { ...access, reserved: true, reservedMicroCents: wanted };
   const existing = ctx.db.one<{ budget: number; settled: number }>(
     "SELECT budget, settled FROM billing_grants WHERE jti = ?",
@@ -848,11 +847,12 @@ const charge = (ctx: OwnerContext, costMicroCents: number, creditOnly = false): 
   const cost = Math.max(0, Math.floor(costMicroCents));
   const row = ensureAccount(ctx.db, ctx.now);
   const snapshot = usageSnapshot(billingConfig(ctx.env), row, ctx.now, freeAllowanceWithheld(ctx.db));
-  const fromCredit = creditOnly && !billingOff(ctx.env)
+  const excess = cost - includedHeadroom(snapshot);
+  const fromCredit = creditOnly
     ? cost
-    : row.usage_mode === "unlimited"
+    : row.usage_mode === "unlimited" || row.credit_balance <= 0 || excess <= 0
       ? 0
-      : Math.min(unreservedCredit(ctx), Math.max(0, cost - includedHeadroom(snapshot)));
+      : Math.min(unreservedCredit(ctx, row.credit_balance), excess);
   const included = cost - fromCredit;
   updateAccount(ctx.db, {
     ...snapshot.normalized,
@@ -1016,10 +1016,10 @@ export const settleSpend = (
 ): { charged: boolean } => {
   pruneReceipts(ctx);
   const amount = Math.max(0, Math.floor(input.chargeMicroCents));
-  if (input.creditOnly && amount && !billingOff(ctx.env) && receiptCharged(ctx, input.receiptId) === null &&
+  if (input.creditOnly && amount && receiptCharged(ctx, input.receiptId) === null &&
       amount > unreservedCredit(ctx) + (input.reservationId ? reservationHeld(ctx, input.reservationId) : 0)) {
     if (input.reservationId) releaseSpend(ctx, input.reservationId);
-    throw new RpcError("RATE_LIMITED", "Add credit to make another emote.", { reason: "usage_limit" });
+    throw new RpcError("RATE_LIMITED", "Not enough credit.", { reason: "usage_limit" });
   }
   const fresh = claimReceipt(ctx, input.receiptId, amount);
   if (!fresh) {

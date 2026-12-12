@@ -6992,7 +6992,10 @@
       "removeFromTeam": "{name} をこのチームから削除",
       "report": "{name} を報告",
       "added": "{name} があなたのものになりました",
-      "addedToTeam": "{name} をこのチームに追加しました"
+      "addedToTeam": "{name} をこのチームに追加しました",
+      "planRequired": "有料プランでスタンプを作成できます。",
+      "usesCredit": "画像ごとにクレジットを使います。",
+      "needCredit": "もう一つ作るにはクレジットを追加してください。"
     },
     "fileTooBig": "{name} は 100 MB を超えているため送信できません。",
     "editFailed": "編集を保存できませんでした。テキストは入力欄に戻してあります。",
@@ -7018,7 +7021,12 @@
       "friendAccepted": "{name} (@{handle}) が友達リクエストを承認しました",
       "friendsTitle": "友達",
       "missedCall": "不在着信"
-    }
+    },
+    "seePlans": "プランを見る",
+    "driveFull": "空き容量が足りません。ドライブのファイルや送信済みの添付ファイルを削除するか、容量の大きいプランを選んでください。",
+    "driveStorage": "ドライブの容量",
+    "storageUsed": "{total} 中 {used}",
+    "sentStorage": "メッセージで送信した分"
   },
   "calls": {
     "call": "通話",
@@ -7114,7 +7122,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "通話は Stella の有料プランで利用できます。",
+    "peerUnavailable": "{name}さんはまだ通話に参加できません。"
   },
   "chatgptLogin": {
     "needsDesktop": "このコンピュータで ChatGPT にサインインするには、Stella デスクトップアプリが必要です。"

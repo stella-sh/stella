@@ -1783,7 +1783,7 @@ export const hubDeliver = (ctx: OwnerContext, raw: unknown): { gone?: boolean; a
   if (!me || me.person_id !== delivery.personId || state.closed || state.purge?.mode === "delete") return { gone: true, ack: delivery.rev };
   const { pushes } = applySummary(ctx, me, delivery.summary, delivery.messages, delivery.people);
   for (const push of pushes) {
-    if (push.bodyPart?.key === "missedCall" && !billingSubscriber(ctx)) continue;
+    if (push.bodyPart && "key" in push.bodyPart && push.bodyPart.key === "missedCall" && !billingSubscriber(ctx)) continue;
     for (const hook of socialPushHooks) hook(ctx, push);
   }
   return { ack: delivery.rev };
@@ -2286,18 +2286,30 @@ export const send = async (
   }
   const emotes = await emotesFor(ctx, hubId, text);
   const asked = args.via === "stella" || socialStellaHooks.length === 0 ? null : stellaAsked(text);
-  const hold = attachments.length ? holdStorage(ctx, hubId, attachments.reduce((sum, file) => sum + file.bytes, 0)) : null;
-  const receipt = await hubStub(ctx.env, hubId).post({
-      author: selfOrThrow(ctx),
-      ...(Object.keys(emotes).length ? { emotes } : {}),
-      channelId,
-      clientId: args.clientId,
-      text,
-      attachments,
-      ...(args.replyToSeq !== undefined ? { replyToSeq: args.replyToSeq } : {}),
-      ...(args.via ? { via: args.via } : {}),
-      ...(asked === "word" ? { askStellaNamed: true } : {}),
-    });
+  const hub = hubStub(ctx.env, hubId);
+  let hold: string | null = null;
+  if (attachments.length) {
+    try {
+      hold = holdStorage(ctx, hubId, attachments.reduce((sum, file) => sum + file.bytes, 0));
+    } catch (error) {
+      if (error instanceof RpcError && error.reason === "social_drive_full") {
+        const ack = await hubValue(hub.postReceipt({ personId: me.person_id, channelId, clientId: args.clientId }));
+        if (ack) return ack;
+      }
+      throw error;
+    }
+  }
+  const receipt = await hub.post({
+    author: selfOrThrow(ctx),
+    ...(Object.keys(emotes).length ? { emotes } : {}),
+    channelId,
+    clientId: args.clientId,
+    text,
+    attachments,
+    ...(args.replyToSeq !== undefined ? { replyToSeq: args.replyToSeq } : {}),
+    ...(args.via ? { via: args.via } : {}),
+    ...(asked === "word" ? { askStellaNamed: true } : {}),
+  });
   if (hold && (receipt.ok ? receipt.value.storage : receipt.code !== "INTERNAL")) {
     settleStorage(ctx, hold, receipt.ok ? receipt.value.storage : undefined);
   }

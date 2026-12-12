@@ -7452,7 +7452,10 @@
       "removeFromTeam": "إزالة {name} من هذا الفريق",
       "report": "الإبلاغ عن {name}",
       "added": "أصبح {name} لك الآن",
-      "addedToTeam": "تمت إضافة {name} إلى هذا الفريق"
+      "addedToTeam": "تمت إضافة {name} إلى هذا الفريق",
+      "planRequired": "أنشئ رموزًا بخطة مدفوعة.",
+      "usesCredit": "كل صورة تستهلك من الرصيد.",
+      "needCredit": "أضف رصيدًا لإنشاء رمز آخر."
     },
     "fileTooBig": "{name} أكبر من 100 ميغابايت، لذا لا يمكن إرساله.",
     "editFailed": "تعذّر حفظ التعديل. نصّك عاد إلى المربع.",
@@ -7478,7 +7481,12 @@
       "friendAccepted": "تم قبول طلب الصداقة الذي أرسلته إلى {name} (@{handle})",
       "friendsTitle": "الأصدقاء",
       "missedCall": "مكالمة فائتة"
-    }
+    },
+    "seePlans": "عرض الخطط",
+    "driveFull": "المساحة غير كافية. احذف ملفات من Drive أو مرفقات أرسلتها، أو اختر خطة أكبر.",
+    "driveStorage": "مساحة Drive",
+    "storageUsed": "{used} من {total}",
+    "sentStorage": "أُرسلت في الرسائل"
   },
   "calls": {
     "call": "اتصال",
@@ -7579,7 +7587,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "تشمل خطط Stella المكالمات.",
+    "peerUnavailable": "لا يمكن لـ{name} الانضمام إلى المكالمات بعد."
   },
   "chatgptLogin": {
     "needsDesktop": "تسجيل الدخول إلى ChatGPT على هذا الكمبيوتر يتطلب تطبيق Stella لسطح المكتب."

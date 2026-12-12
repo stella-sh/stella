@@ -178,7 +178,7 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
   requireWriter(ctx);
   const prompt = oneLine(args.prompt).slice(0, SOCIAL_EMOTE_LIMITS.promptMaxChars);
   if (!prompt) throw new RpcError("BAD_REQUEST", "Say what the emote should be.");
-  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Making emotes comes with a Stella plan.", { reason: "emotes_subscription_required" });
+  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Make emotes with a plan.", { reason: "emotes_subscription_required" });
   const access = billingAccess(ctx);
   const audience = toCapabilityAudience(access.audience) ?? "free";
   if (!hasCapability(audience, "image_generation")) {
@@ -216,9 +216,9 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
     const out = await toWebp(ctx.env, fitted);
     const picture = await storePicture(ctx.env, out.bytes);
     stored = { pictureId: picture.pictureId, preview: `data:${out.type};base64,${base64(out.bytes)}` };
-  } catch (error) {
+  } catch {
     settle(ctx, draftId, "failed", 0, cost, generated.usage, "output_store_failed");
-    console.error(JSON.stringify({ event: "social_emote_store_failed", message: error instanceof Error ? error.message : String(error) }));
+    console.error(JSON.stringify({ event: "social_emote_store_failed" }));
     throw new RpcError("UNAVAILABLE", "The emote couldn't be saved just now. Try again.");
   }
   try {

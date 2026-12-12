@@ -7268,7 +7268,10 @@
       "removeFromTeam": "Usuń {name} z tego zespołu",
       "report": "Zgłoś {name}",
       "added": "{name} jest teraz twoja",
-      "addedToTeam": "Dodano {name} do tego zespołu"
+      "addedToTeam": "Dodano {name} do tego zespołu",
+      "planRequired": "Twórz emotki z planem.",
+      "usesCredit": "Każdy obraz zużywa środki.",
+      "needCredit": "Doładuj konto, aby stworzyć kolejną emotkę."
     },
     "fileTooBig": "{name} ma ponad 100 MB, więc nie można go wysłać.",
     "editFailed": "Nie udało się zapisać edycji. Twój tekst wrócił do pola.",
@@ -7294,7 +7297,12 @@
       "friendAccepted": "Zaproszenie przyjęte: {name} (@{handle})",
       "friendsTitle": "Znajomi",
       "missedCall": "Nieodebrane połączenie"
-    }
+    },
+    "seePlans": "Zobacz plany",
+    "driveFull": "Brakuje miejsca. Usuń pliki z Dysku lub wysłane załączniki albo wybierz większy plan.",
+    "driveStorage": "Miejsce na Dysku",
+    "storageUsed": "{used} z {total}",
+    "sentStorage": "Wysłane w Wiadomościach"
   },
   "calls": {
     "call": "Połączenie",
@@ -7393,7 +7401,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Rozmowy są częścią planów Stella.",
+    "peerUnavailable": "{name} nie może jeszcze dołączać do rozmów."
   },
   "chatgptLogin": {
     "needsDesktop": "Logowanie do ChatGPT na tym komputerze wymaga aplikacji desktopowej Stelli."

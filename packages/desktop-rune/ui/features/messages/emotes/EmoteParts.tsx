@@ -280,45 +280,45 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
               <Button id={`${id}-plans`} size="sm" variant="secondary" onPress={() => planUsageDialog.openPlans()}>{t("messages.seePlans")}</Button>
             </>
           ) : (
-          <>
-          {making.state === "failed" ? (
-            <text {...SMALL} color={tk.c.danger ?? tk.c.textWeak} maxLines={3} truncate>
-              {making.message}
-            </text>
-          ) : (
-            <text {...SMALL} color={tk.c.textWeak} maxLines={2} truncate>
-              {busy ? t("messages.emotes.making") : making.state === "ready" ? t(isMobileRuneHost() ? "messages.emotes.readyTap" : "messages.emotes.ready") : t("messages.emotes.usesCredit")}
-            </text>
-          )}
-          <row h={30} px={8} align="center" radius={radius.md} border={tk.c.borderWeak}>
-            <input
-              id={`${id}-name`}
-              value={shownName}
-              placeholder=":name:"
-              placeholderColor={tk.c.textWeaker}
-              label={t("messages.emotes.name")}
-              {...FIELD}
-              color={tk.c.textStrong}
-              grow={1}
-              shrink
-              minW={0}
-              enter="none"
-              onInput={(value: string) => {
-                setNamed(true);
-                setName(value.toLowerCase().replace(/[^a-z0-9_]/gu, ""));
-              }}
-              onSubmit={keep}
-            />
-          </row>
-          <row gap={6}>
-            <Button id={`${id}-again`} size="sm" variant="secondary" disabled={subscriber === false || busy || !prompt.trim()} onPress={() => make(prompt)}>
-              {t("messages.emotes.again")}
-            </Button>
-            <Button id={`${id}-keep`} size="sm" disabled={making.state !== "ready" || keeping || name.length < 2} onPress={keep}>
-              {t("messages.emotes.keep")}
-            </Button>
-          </row>
-          </>
+            <>
+              {making.state === "failed" ? (
+                <text {...SMALL} color={tk.c.danger ?? tk.c.textWeak} maxLines={3} truncate>
+                  {making.message}
+                </text>
+              ) : (
+                <text {...SMALL} color={tk.c.textWeak} maxLines={2} truncate>
+                  {busy ? t("messages.emotes.making") : making.state === "ready" ? t(isMobileRuneHost() ? "messages.emotes.readyTap" : "messages.emotes.ready") : t("messages.emotes.usesCredit")}
+                </text>
+              )}
+              <row h={30} px={8} align="center" radius={radius.md} border={tk.c.borderWeak}>
+                <input
+                  id={`${id}-name`}
+                  value={shownName}
+                  placeholder=":name:"
+                  placeholderColor={tk.c.textWeaker}
+                  label={t("messages.emotes.name")}
+                  {...FIELD}
+                  color={tk.c.textStrong}
+                  grow={1}
+                  shrink
+                  minW={0}
+                  enter="none"
+                  onInput={(value: string) => {
+                    setNamed(true);
+                    setName(value.toLowerCase().replace(/[^a-z0-9_]/gu, ""));
+                  }}
+                  onSubmit={keep}
+                />
+              </row>
+              <row gap={6}>
+                <Button id={`${id}-again`} size="sm" variant="secondary" disabled={subscriber === false || busy || !prompt.trim()} onPress={() => make(prompt)}>
+                  {t("messages.emotes.again")}
+                </Button>
+                <Button id={`${id}-keep`} size="sm" disabled={making.state !== "ready" || keeping || name.length < 2} onPress={keep}>
+                  {t("messages.emotes.keep")}
+                </Button>
+              </row>
+            </>
           )}
         </col>
       </row>

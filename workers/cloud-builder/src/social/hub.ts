@@ -210,7 +210,8 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
     END`);
     sql.exec(`DELETE FROM attachments WHERE channel_id IN (SELECT channel_id FROM channels WHERE deleted = 1)
       OR EXISTS (SELECT 1 FROM meta WHERE k = 'deleted' AND v = '1')`);
-  },];
+  },
+];
 
 const previewEmotes = (text: string, emotes: Record<string, string>): { emotes?: Record<string, string> } => {
   const used = Object.fromEntries(Object.entries(emotes).filter(([name]) => text.includes(`:${name}:`)));
@@ -857,6 +858,17 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
+  /** A lost acknowledgement must be recoverable even when that last file filled its sender's Drive. */
+  async postReceipt(input: { personId: string; channelId: string; clientId: string }): Promise<HubResult<{ id: string; seq: number; createdAt: number } | null>> {
+    return this.guard(() => {
+      this.activeMember(input.personId);
+      return this.one<{ id: string; seq: number; createdAt: number }>(
+        "SELECT id, seq, created_at AS createdAt FROM messages WHERE author_id = ? AND channel_id = ? AND client_id = ?",
+        input.personId, input.channelId, input.clientId,
+      );
+    });
+  }
+
   async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean; storage?: HubStorage; stellaNamed?: boolean }>> {
     return await this.guard(() => {
       const author = this.activeMember(input.author.id);
@@ -995,10 +1007,6 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           this.run("UPDATE messages SET link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
           if (preview.imageAttachmentId) {
             this.run("DELETE FROM attachments WHERE attachment_id = ?", preview.imageAttachmentId);
-            if (this.env.DRIVE) {
-              const key = socialAttachmentKey(this.meta("id")!, preview.imageAttachmentId);
-              this.ctx.waitUntil(this.env.DRIVE.delete([key, key + SOCIAL_THUMB_SUFFIX, key + SOCIAL_NO_THUMB_SUFFIX]).catch(() => undefined));
-            }
           }
         }
         const emotes = input.emotes ?? {};

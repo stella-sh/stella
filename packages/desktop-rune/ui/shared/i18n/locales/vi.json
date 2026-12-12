@@ -6998,7 +6998,10 @@
       "removeFromTeam": "Gỡ {name} khỏi đội nhóm này",
       "report": "Báo cáo {name}",
       "added": "{name} giờ là của bạn",
-      "addedToTeam": "Đã thêm {name} vào đội nhóm này"
+      "addedToTeam": "Đã thêm {name} vào đội nhóm này",
+      "planRequired": "Tạo biểu cảm khi đăng ký gói.",
+      "usesCredit": "Mỗi ảnh dùng tín dụng.",
+      "needCredit": "Nạp tín dụng để tạo thêm biểu cảm."
     },
     "fileTooBig": "{name} lớn hơn 100 MB nên không gửi được.",
     "editFailed": "Không lưu được chỉnh sửa. Văn bản của bạn đã được đưa lại vào ô.",
@@ -7024,7 +7027,12 @@
       "friendAccepted": "{name} (@{handle}) đã chấp nhận lời mời kết bạn của bạn",
       "friendsTitle": "Bạn bè",
       "missedCall": "Cuộc gọi nhỡ"
-    }
+    },
+    "seePlans": "Xem các gói",
+    "driveFull": "Không đủ chỗ. Hãy xóa tệp trên Drive hoặc tệp đính kèm đã gửi, hoặc chọn gói lớn hơn.",
+    "driveStorage": "Dung lượng Drive",
+    "storageUsed": "{used} trên {total}",
+    "sentStorage": "Đã gửi trong Tin nhắn"
   },
   "calls": {
     "call": "Cuộc gọi",
@@ -7121,7 +7129,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Các gói Stella bao gồm tính năng gọi.",
+    "peerUnavailable": "{name} chưa thể tham gia cuộc gọi."
   },
   "chatgptLogin": {
     "needsDesktop": "Đăng nhập ChatGPT trên máy tính này cần ứng dụng Stella trên máy tính."

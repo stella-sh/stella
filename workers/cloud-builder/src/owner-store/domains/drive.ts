@@ -693,10 +693,13 @@ export const getFile = (db: OwnerDbReader, space: string, path: string): FileRow
 const NOT_THUMBNAIL = `path NOT LIKE '${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/%'`;
 
 const usage = (db: OwnerDbReader, includeHolds = true) => {
+  if (includeHolds && db.one("SELECT 1 AS x FROM social_storage WHERE version = -1 LIMIT 1")) {
+    throw new RpcError("UNAVAILABLE", "Stella is checking your Drive storage. Try again in a moment.");
+  }
   const row = db.one<{ files: number | null; bytes: number | null }>(
     "SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM drive_usage",
   );
-  const sentBytes = db.one<{ n: number | null }>("SELECT SUM(bytes) AS n FROM social_storage")?.n ?? 0;
+  const sentBytes = db.one<{ n: number | null }>("SELECT SUM(bytes) AS n FROM social_storage WHERE bytes > 0")?.n ?? 0;
   const held = includeHolds ? db.one<{ n: number | null }>("SELECT SUM(bytes) AS n FROM social_storage_holds")?.n ?? 0 : 0;
   return { fileCount: row?.files ?? 0, sentBytes, totalBytes: (row?.bytes ?? 0) + sentBytes + held };
 };

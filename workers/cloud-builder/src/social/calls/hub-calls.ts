@@ -48,8 +48,9 @@ export type CallHost = {
   conversationId(channelId: string): string;
   /** Throws (HubError) unless the person is an active member who is in this channel. */
   requireInChannel(personId: string, channelId: string): void;
-  /** Active members who can be in this channel's call, with their gate and whether this channel is open on one of their devices. */
+  /** Ask a peer's own gate; subscription details never travel to the caller. */
   canRing(ownerId: string, personId: string): Promise<boolean>;
+  /** Active members who can be in this channel's call, with their gate and whether this channel is open on one of their devices. */
   audience(channelId: string): Array<{ personId: string; ownerId: string; focused: boolean }>;
   person(personId: string): SocialPerson | null;
   /** The conversation's own title (a group's name or a channel's), empty for a direct conversation. */

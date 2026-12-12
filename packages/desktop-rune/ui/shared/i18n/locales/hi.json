@@ -7084,7 +7084,10 @@
       "removeFromTeam": "{name} को इस टीम से हटाएँ",
       "report": "{name} की रिपोर्ट करें",
       "added": "{name} अब आपका है",
-      "addedToTeam": "{name} इस टीम में जुड़ गया"
+      "addedToTeam": "{name} इस टीम में जुड़ गया",
+      "planRequired": "प्लान लेकर इमोट बनाएँ।",
+      "usesCredit": "हर तस्वीर में क्रेडिट लगता है।",
+      "needCredit": "एक और इमोट बनाने के लिए क्रेडिट जोड़ें।"
     },
     "fileTooBig": "{name} 100 MB से बड़ी है, इसलिए इसे भेजा नहीं जा सकता।",
     "editFailed": "बदलाव सेव नहीं हो सका। आपका टेक्स्ट बॉक्स में वापस है।",
@@ -7110,7 +7113,12 @@
       "friendAccepted": "{name} (@{handle}) ने आपकी फ़्रेंड रिक्वेस्ट स्वीकार की",
       "friendsTitle": "दोस्त",
       "missedCall": "मिस्ड कॉल"
-    }
+    },
+    "seePlans": "प्लान देखें",
+    "driveFull": "जगह कम है। Drive की फ़ाइलें या भेजे गए अटैचमेंट हटाएँ या बड़ा प्लान चुनें।",
+    "driveStorage": "Drive स्टोरेज",
+    "storageUsed": "{total} में से {used}",
+    "sentStorage": "मैसेज में भेजा गया"
   },
   "calls": {
     "call": "कॉल करें",
@@ -7207,7 +7215,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Stella प्लान में कॉल शामिल हैं।",
+    "peerUnavailable": "{name} अभी कॉल में शामिल नहीं हो सकते।"
   },
   "chatgptLogin": {
     "needsDesktop": "इस कंप्यूटर पर ChatGPT साइन-इन के लिए Stella डेस्कटॉप ऐप आवश्यक है।"

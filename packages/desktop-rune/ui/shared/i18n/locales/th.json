@@ -6992,7 +6992,10 @@
       "removeFromTeam": "นำ {name} ออกจากทีมนี้",
       "report": "รายงาน {name}",
       "added": "{name} เป็นของคุณแล้ว",
-      "addedToTeam": "เพิ่ม {name} ในทีมนี้แล้ว"
+      "addedToTeam": "เพิ่ม {name} ในทีมนี้แล้ว",
+      "planRequired": "สร้างอีโมตเมื่อสมัครแพ็กเกจ",
+      "usesCredit": "แต่ละภาพใช้เครดิต",
+      "needCredit": "เติมเครดิตเพื่อสร้างอีโมตอีกครั้ง"
     },
     "fileTooBig": "{name} มีขนาดเกิน 100 MB จึงส่งไม่ได้",
     "editFailed": "บันทึกการแก้ไขไม่ได้ ข้อความของคุณกลับไปอยู่ในช่องแล้ว",
@@ -7018,7 +7021,12 @@
       "friendAccepted": "{name} (@{handle}) ยอมรับคำขอเป็นเพื่อนของคุณแล้ว",
       "friendsTitle": "เพื่อน",
       "missedCall": "สายที่ไม่ได้รับ"
-    }
+    },
+    "seePlans": "ดูแพ็กเกจ",
+    "driveFull": "พื้นที่ไม่พอ ลบไฟล์ในไดรฟ์หรือไฟล์แนบที่ส่งไปแล้ว หรือเลือกแพ็กเกจที่มีพื้นที่มากขึ้น",
+    "driveStorage": "พื้นที่ในไดรฟ์",
+    "storageUsed": "{used} จาก {total}",
+    "sentStorage": "ส่งในข้อความ"
   },
   "calls": {
     "call": "การโทร",
@@ -7114,7 +7122,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "แพ็กเกจ Stella รวมการโทรด้วย",
+    "peerUnavailable": "{name} ยังเข้าร่วมสายไม่ได้"
   },
   "chatgptLogin": {
     "needsDesktop": "การลงชื่อเข้าใช้ ChatGPT บนคอมพิวเตอร์เครื่องนี้ต้องใช้แอป Stella บนเดสก์ท็อป"

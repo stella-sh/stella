@@ -392,7 +392,7 @@ const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string
 
 const sealDrive = async (ctx: OwnerContext, hubId: string, rawPath: string, clientId: string): Promise<SealedAttachment> => {
   const { path, file } = driveFile(ctx, rawPath);
-  const attachmentId = `f${await base32OfDigest(`social-drive:${hubId}:${clientId}:${path}`, 25)}`;
+  const attachmentId = `f${await base32OfDigest(`social-drive:${ctx.ownerId}:${hubId}:${clientId}:${file.r2_key}:${path}`, 25)}`;
   const existing = fileRow(ctx, attachmentId);
   if (existing?.state === "sealed" && existing.hub_id === hubId) {
     const sealed = sealedOf(existing);

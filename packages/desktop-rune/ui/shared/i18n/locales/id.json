@@ -6992,7 +6992,10 @@
       "removeFromTeam": "Hapus {name} dari tim ini",
       "report": "Laporkan {name}",
       "added": "{name} sekarang milikmu",
-      "addedToTeam": "{name} ditambahkan ke tim ini"
+      "addedToTeam": "{name} ditambahkan ke tim ini",
+      "planRequired": "Buat emote dengan paket.",
+      "usesCredit": "Setiap gambar memakai kredit.",
+      "needCredit": "Tambah kredit untuk membuat emote lagi."
     },
     "fileTooBig": "{name} lebih dari 100 MB, jadi tidak bisa dikirim.",
     "editFailed": "Suntingan tidak bisa disimpan. Teksmu kembali ke kotak.",
@@ -7018,7 +7021,12 @@
       "friendAccepted": "{name} (@{handle}) menerima permintaan pertemananmu",
       "friendsTitle": "Teman",
       "missedCall": "Panggilan tak terjawab"
-    }
+    },
+    "seePlans": "Lihat paket",
+    "driveFull": "Ruang tidak cukup. Hapus file di Drive atau lampiran yang kamu kirim, atau pilih paket yang lebih besar.",
+    "driveStorage": "Penyimpanan Drive",
+    "storageUsed": "{used} dari {total}",
+    "sentStorage": "Dikirim di Pesan"
   },
   "calls": {
     "call": "Panggil",
@@ -7114,7 +7122,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Panggilan termasuk dalam paket Stella.",
+    "peerUnavailable": "{name} belum bisa ikut panggilan."
   },
   "chatgptLogin": {
     "needsDesktop": "Masuk ke ChatGPT di komputer ini memerlukan aplikasi desktop Stella."

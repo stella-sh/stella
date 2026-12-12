@@ -12,6 +12,8 @@ export const SOCIAL_STORAGE_MIGRATION = {
   id: "social.12-storage",
   statements: [
     `CREATE TABLE social_storage (hub_id TEXT PRIMARY KEY, version INTEGER NOT NULL, bytes INTEGER NOT NULL)`,
+    `CREATE INDEX social_storage_pending ON social_storage(hub_id) WHERE version = -1`,
+    `CREATE INDEX social_storage_used ON social_storage(bytes) WHERE bytes > 0`,
     `CREATE TABLE social_storage_holds (id TEXT PRIMARY KEY, hub_id TEXT NOT NULL, bytes INTEGER NOT NULL)`,
     `INSERT INTO social_storage SELECT DISTINCT hub_id, -1, 0 FROM social_inbox`,
     `INSERT OR IGNORE INTO social_storage SELECT DISTINCT hub_id, -1, 0 FROM social_files WHERE hub_id IS NOT NULL`,
@@ -67,9 +69,6 @@ export const socialStorageJobs = {
 
 /** Before issuing an upload URL and again, atomically with a hold, before committing the whole message. */
 export const checkStorage = (ctx: OwnerContext, bytes: number): void => {
-  if (ctx.db.one("SELECT 1 AS x FROM social_storage WHERE version = -1 LIMIT 1")) {
-    throw new RpcError("UNAVAILABLE", "Stella is checking your Drive storage. Try again in a moment.");
-  }
   const { totalBytes, quota } = driveStorage(ctx, true);
   if (totalBytes + bytes > quota.totalBytes) {
     throw new RpcError("FORBIDDEN", "Not enough space. Delete files in Drive or attachments you sent, or choose a larger plan.", { reason: "social_drive_full" });

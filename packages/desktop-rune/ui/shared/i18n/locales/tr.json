@@ -7084,7 +7084,10 @@
       "removeFromTeam": "{name} emote'unu bu ekipten kaldır",
       "report": "Bildir: {name}",
       "added": "{name} artık senin",
-      "addedToTeam": "{name} bu ekibe eklendi"
+      "addedToTeam": "{name} bu ekibe eklendi",
+      "planRequired": "Planla ifade oluştur.",
+      "usesCredit": "Her görsel kredi kullanır.",
+      "needCredit": "Yeni bir ifade için kredi ekle."
     },
     "fileTooBig": "{name} 100 MB'tan büyük olduğu için gönderilemez.",
     "editFailed": "Düzenleme kaydedilemedi. Metnin kutuya geri kondu.",
@@ -7110,7 +7113,12 @@
       "friendAccepted": "{name} (@{handle}) arkadaşlık isteğini kabul etti",
       "friendsTitle": "Arkadaşlar",
       "missedCall": "Cevapsız arama"
-    }
+    },
+    "seePlans": "Planları gör",
+    "driveFull": "Yeterli alan yok. Drive dosyalarını veya gönderdiğin ekleri sil ya da daha büyük bir plan seç.",
+    "driveStorage": "Drive depolama alanı",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Mesajlar’da gönderilenler"
   },
   "calls": {
     "call": "Arama",
@@ -7207,7 +7215,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Aramalar Stella planına dahildir.",
+    "peerUnavailable": "{name} henüz aramalara katılamıyor."
   },
   "chatgptLogin": {
     "needsDesktop": "Bu bilgisayarda ChatGPT oturumu açmak için Stella masaüstü uygulaması gerekir."
