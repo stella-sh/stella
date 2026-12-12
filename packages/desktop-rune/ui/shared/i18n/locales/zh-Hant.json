@@ -3545,6 +3545,9 @@
       "verifyingChatGpt": "正在驗證 ChatGPT 模型…",
       "voiceProviderAriaLabel": "語音供應商",
       "waitingForChatGpt": "正在等待 ChatGPT…",
+      "fastMode": "快速模式",
+      "fastModeClaude": "Claude 可能會額外收費。",
+      "fastModeChatGpt": "消耗更多 ChatGPT 使用額度。",
       "nativeClaudeCodeHint": "使用你已安裝的 Claude Code 設定、技能和 MCP 伺服器，而不是 Stella 自己的執行框架。",
       "nativeClaudeCode": "改用 Claude Code",
       "stellaDefaultWithModel": "Stella 預設（{model}）"

@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "ChatGPT-Modelle werden geprüft…",
       "voiceProviderAriaLabel": "Sprachanbieter",
       "waitingForChatGpt": "Warten auf ChatGPT…",
+      "fastMode": "Schnellmodus",
+      "fastModeClaude": "Bei Claude können Zusatzkosten anfallen.",
+      "fastModeChatGpt": "Verbraucht mehr von deinem ChatGPT-Kontingent.",
       "nativeClaudeCodeHint": "Verwendet deine installierte Claude-Code-Konfiguration samt Skills und MCP-Servern statt Stellas eigener Umgebung.",
       "nativeClaudeCode": "Stattdessen Claude Code verwenden",
       "stellaDefaultWithModel": "Stella-Standard ({model})"

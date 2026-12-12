@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "Επαλήθευση μοντέλων ChatGPT…",
       "voiceProviderAriaLabel": "Πάροχος φωνής",
       "waitingForChatGpt": "Αναμονή για ChatGPT…",
+      "fastMode": "Γρήγορη λειτουργία",
+      "fastModeClaude": "Ενδέχεται να κοστίζει επιπλέον στο Claude.",
+      "fastModeChatGpt": "Καταναλώνει μεγαλύτερο μέρος του ορίου σας στο ChatGPT.",
       "nativeClaudeCodeHint": "Χρησιμοποιεί τη διαμόρφωση, τις δεξιότητες και τους διακομιστές MCP του εγκατεστημένου σας Claude Code αντί για το περιβάλλον πράκτορα της Stella.",
       "nativeClaudeCode": "Χρήση του Claude Code στη θέση του",
       "stellaDefaultWithModel": "Προεπιλογή Stella ({model})"

@@ -3545,6 +3545,9 @@
       "verifyingChatGpt": "Đang xác minh mô hình ChatGPT…",
       "voiceProviderAriaLabel": "Nhà cung cấp giọng nói",
       "waitingForChatGpt": "Đang chờ ChatGPT…",
+      "fastMode": "Chế độ nhanh",
+      "fastModeClaude": "Claude có thể tính thêm phí.",
+      "fastModeChatGpt": "Dùng nhiều hạn mức ChatGPT hơn.",
       "nativeClaudeCodeHint": "Dùng cấu hình, kỹ năng và máy chủ MCP của Claude Code bạn đã cài đặt thay cho bộ khung chạy của Stella.",
       "nativeClaudeCode": "Dùng Claude Code thay thế",
       "stellaDefaultWithModel": "Mặc định của Stella ({model})"

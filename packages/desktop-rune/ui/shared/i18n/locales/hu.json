@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "ChatGPT-modellek ellenőrzése…",
       "voiceProviderAriaLabel": "Hangszolgáltató",
       "waitingForChatGpt": "Várakozás a ChatGPT-re…",
+      "fastMode": "Gyors mód",
+      "fastModeClaude": "A Claude felárat számíthat fel.",
+      "fastModeChatGpt": "Többet használ a ChatGPT-keretből.",
       "nativeClaudeCodeHint": "A Stella saját keretrendszere helyett a telepített Claude Code konfigurációdat, készségeidet és MCP-szervereidet használja.",
       "nativeClaudeCode": "Inkább a Claude Code használata",
       "stellaDefaultWithModel": "Stella alapértelmezett ({model})"

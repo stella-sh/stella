@@ -3652,6 +3652,9 @@
       "verifyingChatGpt": "Verifying ChatGPT models…",
       "voiceProviderAriaLabel": "Voice provider",
       "waitingForChatGpt": "Waiting for ChatGPT…",
+      "fastMode": "Fast mode",
+      "fastModeClaude": "May cost extra on Claude.",
+      "fastModeChatGpt": "Uses more of your ChatGPT allowance.",
       "nativeClaudeCodeHint": "Uses your installed Claude Code configuration, skills, and MCP servers instead of Stella's harness.",
       "nativeClaudeCode": "Use Claude Code instead",
       "stellaDefaultWithModel": "Stella Default ({model})"

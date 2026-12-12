@@ -22,6 +22,7 @@ export type AgentModelConfigSnapshot = {
 };
 
 type CloudExecutionSelectionBase = {
+  fastMode?: boolean;
   model: string;
   reasoningEffort: AgentModelReasoningEffort;
 };

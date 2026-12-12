@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "ChatGPT modelleri doğrulanıyor…",
       "voiceProviderAriaLabel": "Ses sağlayıcısı",
       "waitingForChatGpt": "ChatGPT bekleniyor…",
+      "fastMode": "Hızlı mod",
+      "fastModeClaude": "Claude ek ücret alabilir.",
+      "fastModeChatGpt": "ChatGPT kotanızdan daha fazla harcar.",
       "nativeClaudeCodeHint": "Stella'nın kendi altyapısı yerine yüklü Claude Code yapılandırmanızı, becerilerinizi ve MCP sunucularınızı kullanır.",
       "nativeClaudeCode": "Bunun yerine Claude Code'u kullan",
       "stellaDefaultWithModel": "Stella Varsayılanı ({model})"

@@ -3545,6 +3545,9 @@
       "verifyingChatGpt": "Memverifikasi model ChatGPT…",
       "voiceProviderAriaLabel": "Penyedia suara",
       "waitingForChatGpt": "Menunggu ChatGPT…",
+      "fastMode": "Mode cepat",
+      "fastModeClaude": "Claude mungkin mengenakan biaya tambahan.",
+      "fastModeChatGpt": "Menggunakan lebih banyak kuota ChatGPT Anda.",
       "nativeClaudeCodeHint": "Menggunakan konfigurasi, skill, dan server MCP dari Claude Code yang terpasang, bukan kerangka kerja Stella.",
       "nativeClaudeCode": "Gunakan Claude Code saja",
       "stellaDefaultWithModel": "Default Stella ({model})"

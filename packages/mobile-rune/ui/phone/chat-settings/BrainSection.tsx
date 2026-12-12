@@ -1,3 +1,4 @@
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import { useEffect } from "react";
 import type { EngineConnection, EngineProvider } from "@stella/contracts/backend/engines";
 import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
@@ -5,7 +6,7 @@ import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { glyph } from "../icons";
-import { Button, ChoiceRow, rt, SectionLabel, TEXT, useRn, WordPicker } from "../kit";
+import { Button, ChoiceRow, rt, SectionLabel, SettingsRow, TEXT, Toggle, useRn, WordPicker } from "../kit";
 import { Note, openMenu, Spinner, Switcher, tapLight, type MenuChoice } from "../kit";
 import { ProviderMark } from "./ProviderMark";
 import { REASONING_OPTIONS, type Brain, type ModelSettings } from "./use-model-settings";
@@ -206,6 +207,10 @@ export function EngineAccountRow({ provider, onPress }: { provider: EngineProvid
 }
 
 export function ThinkingRow({ settings }: { settings: ModelSettings }) {
+  const t = useT();
+  const { execution } = settings;
+  const claude = execution?.engine === "anthropic" && supportsClaudeFastMode(execution.model);
+  const label = t("settings.agentModelPicker.fastMode");
   return (
     <col w="full">
       <SectionLabel>Thinking</SectionLabel>
@@ -220,6 +225,11 @@ export function ThinkingRow({ settings }: { settings: ModelSettings }) {
           settings.selectEffort(next);
         }}
       />
+      {claude || execution?.engine === "chatgpt" ? (
+        <SettingsRow label={label} sub={claude ? t("settings.agentModelPicker.fastModeClaude") : t("settings.agentModelPicker.fastModeChatGpt")}>
+          <Toggle id="phone-chat-settings-fast-mode" label={label} value={execution.fastMode === true} onChange={settings.selectFastMode} />
+        </SettingsRow>
+      ) : null}
     </col>
   );
 }

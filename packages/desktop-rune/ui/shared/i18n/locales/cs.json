@@ -3602,6 +3602,9 @@
       "verifyingChatGpt": "Ověřování modelů ChatGPT…",
       "voiceProviderAriaLabel": "Poskytovatel hlasu",
       "waitingForChatGpt": "Čekání na ChatGPT…",
+      "fastMode": "Rychlý režim",
+      "fastModeClaude": "Claude může účtovat příplatek.",
+      "fastModeChatGpt": "Rychleji vyčerpá váš limit ChatGPT.",
       "nativeClaudeCodeHint": "Použije konfiguraci, dovednosti a servery MCP z vaší instalace Claude Code místo vlastního běhového prostředí Stelly.",
       "nativeClaudeCode": "Použít místo toho Claude Code",
       "stellaDefaultWithModel": "Výchozí Stella ({model})"

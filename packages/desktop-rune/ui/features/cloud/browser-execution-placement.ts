@@ -34,6 +34,7 @@ const canonicalExecution = (
         provider: execution.provider,
         model: execution.model,
         reasoningEffort: execution.reasoningEffort,
+        ...(execution.fastMode ? { fastMode: true } : {}),
       } as CloudExecutionSelection)
     : null;
 

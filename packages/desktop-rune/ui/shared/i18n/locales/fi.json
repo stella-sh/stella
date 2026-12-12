@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "Vahvistetaan ChatGPT-malleja…",
       "voiceProviderAriaLabel": "Äänen palveluntarjoaja",
       "waitingForChatGpt": "Odotetaan ChatGPT:tä…",
+      "fastMode": "Nopea tila",
+      "fastModeClaude": "Claude voi veloittaa lisämaksun.",
+      "fastModeChatGpt": "Kuluttaa enemmän ChatGPT-kiintiötäsi.",
       "nativeClaudeCodeHint": "Käyttää asennettua Claude Code -kokoonpanoasi, taitojasi ja MCP-palvelimiasi Stellan oman ympäristön sijaan.",
       "nativeClaudeCode": "Käytä sen sijaan Claude Codea",
       "stellaDefaultWithModel": "Stellan oletus ({model})"

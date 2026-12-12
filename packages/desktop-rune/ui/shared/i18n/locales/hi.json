@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "ChatGPT मॉडल सत्यापित हो रहे हैं…",
       "voiceProviderAriaLabel": "आवाज़ प्रदाता",
       "waitingForChatGpt": "ChatGPT की प्रतीक्षा…",
+      "fastMode": "तेज़ मोड",
+      "fastModeClaude": "Claude पर अतिरिक्त शुल्क लग सकता है।",
+      "fastModeChatGpt": "आपका ChatGPT कोटा जल्दी खर्च होता है।",
       "nativeClaudeCodeHint": "Stella के हार्नेस की जगह आपके इंस्टॉल किए गए Claude Code का कॉन्फ़िगरेशन, स्किल्स और MCP सर्वर इस्तेमाल करता है।",
       "nativeClaudeCode": "इसके बजाय Claude Code इस्तेमाल करें",
       "stellaDefaultWithModel": "Stella डिफ़ॉल्ट ({model})"

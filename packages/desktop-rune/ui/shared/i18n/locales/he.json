@@ -3583,6 +3583,9 @@
       "verifyingChatGpt": "מאמת מודלים של ChatGPT…",
       "voiceProviderAriaLabel": "ספק קול",
       "waitingForChatGpt": "ממתין ל-ChatGPT…",
+      "fastMode": "מצב מהיר",
+      "fastModeClaude": "ייתכן חיוב נוסף ב-Claude.",
+      "fastModeChatGpt": "מנצל יותר ממכסת ChatGPT שלך.",
       "nativeClaudeCodeHint": "משתמש בתצורה, בכישורים ובשרתי ה-MCP של Claude Code המותקן אצלכם במקום בסביבת ההרצה של Stella.",
       "nativeClaudeCode": "שימוש ב-Claude Code במקום",
       "stellaDefaultWithModel": "ברירת המחדל של Stella ({model})"

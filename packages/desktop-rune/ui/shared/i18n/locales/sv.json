@@ -3564,6 +3564,9 @@
       "verifyingChatGpt": "Verifierar ChatGPT-modeller…",
       "voiceProviderAriaLabel": "Röstleverantör",
       "waitingForChatGpt": "Väntar på ChatGPT…",
+      "fastMode": "Snabbläge",
+      "fastModeClaude": "Kan kosta extra hos Claude.",
+      "fastModeChatGpt": "Använder mer av din ChatGPT-kvot.",
       "nativeClaudeCodeHint": "Använder din installerade Claude Code-konfiguration med färdigheter och MCP-servrar i stället för Stellas egen agentmiljö.",
       "nativeClaudeCode": "Använd Claude Code i stället",
       "stellaDefaultWithModel": "Stella-standard ({model})"

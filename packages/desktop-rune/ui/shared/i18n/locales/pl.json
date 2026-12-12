@@ -3602,6 +3602,9 @@
       "verifyingChatGpt": "Weryfikowanie modeli ChatGPT…",
       "voiceProviderAriaLabel": "Dostawca głosu",
       "waitingForChatGpt": "Czekanie na ChatGPT…",
+      "fastMode": "Tryb szybki",
+      "fastModeClaude": "Claude może naliczyć dodatkową opłatę.",
+      "fastModeChatGpt": "Zużywa więcej z limitu ChatGPT.",
       "nativeClaudeCodeHint": "Używa konfiguracji, umiejętności i serwerów MCP z zainstalowanego u Ciebie Claude Code zamiast własnego środowiska Stelli.",
       "nativeClaudeCode": "Użyj zamiast tego Claude Code",
       "stellaDefaultWithModel": "Domyślny Stelli ({model})"

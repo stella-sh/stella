@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import {
   ANTIGRAVITY_MODEL_IDS,
@@ -129,7 +130,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
   const serverExecution = engines ? (engines.selection ?? engines.execution) : null;
   useEffect(() => {
     if (!writing.current) setLocal(null);
-  }, [serverExecution?.engine, serverExecution?.provider, serverExecution?.model, serverExecution?.reasoningEffort]);
+  }, [serverExecution?.engine, serverExecution?.provider, serverExecution?.model, serverExecution?.reasoningEffort, serverExecution?.fastMode]);
 
   const execution = (local?.scope === scope ? local.execution : null) ?? serverExecution;
   const current = loaded?.scope === scope ? loaded : null;
@@ -257,7 +258,11 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
         return;
       }
       if (!engineModelList(engineModels, targetEngine).some((entry) => entry.id === model)) return;
-      apply(targetEngine === "anthropic" ? { engine: "anthropic", provider: "anthropic", model, reasoningEffort: effort } : { engine: "chatgpt", provider: "chatgpt", model, reasoningEffort: effort });
+      const speed = execution.engine === targetEngine && execution.fastMode && (targetEngine === "chatgpt" || supportsClaudeFastMode(model))
+        ? { fastMode: true } : {};
+      apply(targetEngine === "anthropic"
+        ? { engine: "anthropic", provider: "anthropic", model, reasoningEffort: effort, ...speed }
+        : { engine: "chatgpt", provider: "chatgpt", model, reasoningEffort: effort, ...speed });
     },
     [apply, catalog, effort, engineModels, execution],
   );
@@ -276,6 +281,15 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
     const target: ModelEngine | null = connectedProviders.includes("anthropic") ? "anthropic" : connectedProviders.includes("chatgpt") ? "chatgpt" : null;
     if (target) selectEngine(target);
   }, [managedModels, serverExecution, connectedProviders, selectEngine]);
+
+  const selectFastMode = useCallback(
+    (fastMode: boolean) => {
+      if (execution?.engine === "chatgpt" || (execution?.engine === "anthropic" && supportsClaudeFastMode(execution.model))) {
+        apply({ ...execution, fastMode });
+      }
+    },
+    [apply, execution],
+  );
 
   const selectEffort = useCallback(
     (next: ReasoningEffortLevel) => {
@@ -356,6 +370,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
       selectEngineModel,
       selectEngine,
       selectEffort,
+      selectFastMode,
     }),
     [
       antigravityModels,
@@ -373,6 +388,7 @@ export function useModelSettings(scope: string | null, destination: PhoneDestina
       providers,
       refresh,
       selectEffort,
+      selectFastMode,
       selectEngine,
       selectEngineModel,
       selectProviderModel,

@@ -178,6 +178,7 @@ const isExecution = (value: unknown): value is CloudExecutionSelection => {
       : candidate.engine === "provider" &&
         isAccountProviderId(candidate.provider)) &&
     isBoundedString(candidate.model, 192) &&
+    (candidate.fastMode === undefined || typeof candidate.fastMode === "boolean") &&
     isBoundedString(candidate.reasoningEffort, 32) &&
     REASONING_EFFORTS.has(candidate.reasoningEffort)
   );

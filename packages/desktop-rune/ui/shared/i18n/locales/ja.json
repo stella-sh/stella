@@ -3545,6 +3545,9 @@
       "verifyingChatGpt": "ChatGPT のモデルを確認中…",
       "voiceProviderAriaLabel": "音声プロバイダ",
       "waitingForChatGpt": "ChatGPT を待っています…",
+      "fastMode": "高速モード",
+      "fastModeClaude": "Claude で追加料金が発生する場合があります。",
+      "fastModeChatGpt": "ChatGPT の利用枠をより多く消費します。",
       "nativeClaudeCodeHint": "Stella のハーネスの代わりに、インストール済みの Claude Code の設定、スキル、MCP サーバーを使います。",
       "nativeClaudeCode": "代わりに Claude Code を使う",
       "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
