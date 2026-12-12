@@ -1,4 +1,5 @@
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
+import { useFastModeConsent } from "../../../../desktop-rune/ui/settings/use-fast-mode-consent";
 import { useEffect } from "react";
 import type { EngineConnection, EngineProvider } from "@stella/contracts/backend/engines";
 import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
@@ -211,6 +212,8 @@ export function ThinkingRow({ settings }: { settings: ModelSettings }) {
   const { execution } = settings;
   const claude = execution?.engine === "anthropic" && supportsClaudeFastMode(execution.model);
   const label = t("settings.agentModelPicker.fastMode");
+  const id = "phone-chat-settings-fast-mode";
+  const { change, dialog } = useFastModeConsent(id, claude && !execution.fastMode ? execution.model : null, settings.selectFastMode);
   return (
     <col w="full">
       <SectionLabel>Thinking</SectionLabel>
@@ -227,9 +230,10 @@ export function ThinkingRow({ settings }: { settings: ModelSettings }) {
       />
       {claude || execution?.engine === "chatgpt" ? (
         <SettingsRow label={label} sub={claude ? t("settings.agentModelPicker.fastModeClaude") : t("settings.agentModelPicker.fastModeChatGpt")}>
-          <Toggle id="phone-chat-settings-fast-mode" label={label} value={execution.fastMode === true} onChange={settings.selectFastMode} />
+          <Toggle id={id} label={label} value={execution.fastMode === true} onChange={change} />
         </SettingsRow>
       ) : null}
+      {dialog}
     </col>
   );
 }
