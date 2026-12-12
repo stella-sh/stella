@@ -7022,7 +7022,8 @@
       "someone": "Ai đó",
       "friendRequest": "{name} (@{handle}) đã gửi cho bạn lời mời kết bạn",
       "friendAccepted": "{name} (@{handle}) đã chấp nhận lời mời kết bạn của bạn",
-      "friendsTitle": "Bạn bè"
+      "friendsTitle": "Bạn bè",
+      "missedCall": "Cuộc gọi nhỡ"
     }
   },
   "calls": {

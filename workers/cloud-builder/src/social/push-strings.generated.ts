@@ -9,6 +9,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "الأصدقاء",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · مجموعة",
+    "missedCall": "مكالمة فائتة",
     "newMessage": "رسالة جديدة",
     "photo": "صورة",
     "someone": "شخص ما"
@@ -22,6 +23,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Přátelé",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Skupina",
+    "missedCall": "Zmeškaný hovor",
     "newMessage": "Nová zpráva",
     "photo": "Fotka",
     "someone": "Někdo"
@@ -35,6 +37,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Venner",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Gruppe",
+    "missedCall": "Ubesvaret opkald",
     "newMessage": "Ny besked",
     "photo": "Billede",
     "someone": "Nogen"
@@ -48,6 +51,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Freunde",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Gruppe",
+    "missedCall": "Verpasster Anruf",
     "newMessage": "Neue Nachricht",
     "photo": "Foto",
     "someone": "Jemand"
@@ -61,6 +65,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Φίλοι",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Γκρουπ",
+    "missedCall": "Αναπάντητη κλήση",
     "newMessage": "Νέο μήνυμα",
     "photo": "Φωτογραφία",
     "someone": "Κάποιος"
@@ -74,6 +79,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Friends",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Group",
+    "missedCall": "Missed call",
     "newMessage": "New message",
     "photo": "Photo",
     "someone": "Someone"
@@ -87,6 +93,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Amigos",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grupo",
+    "missedCall": "Llamada perdida",
     "newMessage": "Mensaje nuevo",
     "photo": "Foto",
     "someone": "Alguien"
@@ -100,6 +107,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Ystävät",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Ryhmä",
+    "missedCall": "Vastaamaton puhelu",
     "newMessage": "Uusi viesti",
     "photo": "Kuva",
     "someone": "Joku"
@@ -113,6 +121,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Amis",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Groupe",
+    "missedCall": "Appel manqué",
     "newMessage": "Nouveau message",
     "photo": "Photo",
     "someone": "Quelqu’un"
@@ -126,6 +135,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "חברים",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · קבוצה",
+    "missedCall": "שיחה שלא נענתה",
     "newMessage": "הודעה חדשה",
     "photo": "תמונה",
     "someone": "מישהו"
@@ -139,6 +149,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "दोस्त",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · ग्रुप",
+    "missedCall": "मिस्ड कॉल",
     "newMessage": "नया मैसेज",
     "photo": "फ़ोटो",
     "someone": "कोई"
@@ -152,6 +163,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Barátok",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Csoport",
+    "missedCall": "Nem fogadott hívás",
     "newMessage": "Új üzenet",
     "photo": "Fotó",
     "someone": "Valaki"
@@ -165,6 +177,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Teman",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grup",
+    "missedCall": "Panggilan tak terjawab",
     "newMessage": "Pesan baru",
     "photo": "Foto",
     "someone": "Seseorang"
@@ -178,6 +191,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Amici",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Gruppo",
+    "missedCall": "Chiamata persa",
     "newMessage": "Nuovo messaggio",
     "photo": "Foto",
     "someone": "Qualcuno"
@@ -191,6 +205,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "友達",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · グループ",
+    "missedCall": "不在着信",
     "newMessage": "新しいメッセージ",
     "photo": "写真",
     "someone": "誰か"
@@ -204,6 +219,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "친구",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · 그룹",
+    "missedCall": "부재중 통화",
     "newMessage": "새 메시지",
     "photo": "사진",
     "someone": "누군가"
@@ -217,6 +233,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Venner",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Gruppe",
+    "missedCall": "Tapt anrop",
     "newMessage": "Ny melding",
     "photo": "Bilde",
     "someone": "Noen"
@@ -230,6 +247,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Vrienden",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Groep",
+    "missedCall": "Gemiste oproep",
     "newMessage": "Nieuw bericht",
     "photo": "Foto",
     "someone": "Iemand"
@@ -243,6 +261,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Znajomi",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grupa",
+    "missedCall": "Nieodebrane połączenie",
     "newMessage": "Nowa wiadomość",
     "photo": "Zdjęcie",
     "someone": "Ktoś"
@@ -256,6 +275,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Amigos",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grupo",
+    "missedCall": "Chamada perdida",
     "newMessage": "Nova mensagem",
     "photo": "Foto",
     "someone": "Alguém"
@@ -269,6 +289,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Prieteni",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grup",
+    "missedCall": "Apel pierdut",
     "newMessage": "Mesaj nou",
     "photo": "Fotografie",
     "someone": "Cineva"
@@ -282,6 +303,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Друзья",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Группа",
+    "missedCall": "Пропущенный звонок",
     "newMessage": "Новое сообщение",
     "photo": "Фото",
     "someone": "Кто-то"
@@ -295,6 +317,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Vänner",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grupp",
+    "missedCall": "Missat samtal",
     "newMessage": "Nytt meddelande",
     "photo": "Bild",
     "someone": "Någon"
@@ -308,6 +331,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "เพื่อน",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · กลุ่ม",
+    "missedCall": "สายที่ไม่ได้รับ",
     "newMessage": "ข้อความใหม่",
     "photo": "รูปภาพ",
     "someone": "ใครบางคน"
@@ -321,6 +345,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Arkadaşlar",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Grup",
+    "missedCall": "Cevapsız arama",
     "newMessage": "Yeni mesaj",
     "photo": "Fotoğraf",
     "someone": "Biri"
@@ -334,6 +359,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "Bạn bè",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · Nhóm",
+    "missedCall": "Cuộc gọi nhỡ",
     "newMessage": "Tin nhắn mới",
     "photo": "Ảnh",
     "someone": "Ai đó"
@@ -347,6 +373,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "好友",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · 群组",
+    "missedCall": "未接来电",
     "newMessage": "新消息",
     "photo": "照片",
     "someone": "有人"
@@ -360,6 +387,7 @@ export const SOCIAL_PUSH_CATALOG: Readonly<Record<string, Readonly<Record<string
     "friendsTitle": "好友",
     "groupTitle": "{name} · {group}",
     "groupUntitled": "{name} · 群組",
+    "missedCall": "未接來電",
     "newMessage": "新訊息",
     "photo": "照片",
     "someone": "有人"

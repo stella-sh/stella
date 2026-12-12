@@ -13,7 +13,7 @@ import { hubKindOf, parseConversationId } from "../../social/protocol.js";
 import { callsConfigured } from "../../social/calls/hub-calls.js";
 import * as core from "./social-core.js";
 import { attach, attachDriveFile, attachmentUrl, purgeSocialFiles, SOCIAL_FILES_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION, socialFilesJobs } from "./social-files.js";
-import { report, setStanding, socialSafetyJobs } from "./social-safety.js";
+import { report, setStanding, SOCIAL_PUSHED_MIGRATION, socialSafetyJobs } from "./social-safety.js";
 import { socialTool } from "./social-tool.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
@@ -144,7 +144,7 @@ const stellaActivity = async (ctx: OwnerContext, raw: unknown): Promise<null> =>
 
 export const socialDomain = {
   name: "social",
-  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION, core.SOCIAL_CHANGED_MIGRATION, core.SOCIAL_PUSH_SETTINGS_MIGRATION, core.SOCIAL_FOCUS_HUB_UNTIL_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION],
+  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION, core.SOCIAL_CHANGED_MIGRATION, core.SOCIAL_PUSH_SETTINGS_MIGRATION, core.SOCIAL_FOCUS_HUB_UNTIL_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION, SOCIAL_PUSHED_MIGRATION],
   calls: {
     "social.setProfile": {
       scope: "owner",

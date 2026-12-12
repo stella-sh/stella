@@ -7292,7 +7292,8 @@
       "someone": "Někdo",
       "friendRequest": "{name} (@{handle}) ti posílá žádost o přátelství",
       "friendAccepted": "Žádost o přátelství přijata: {name} (@{handle})",
-      "friendsTitle": "Přátelé"
+      "friendsTitle": "Přátelé",
+      "missedCall": "Zmeškaný hovor"
     }
   },
   "calls": {

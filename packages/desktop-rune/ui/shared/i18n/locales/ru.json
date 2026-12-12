@@ -7292,7 +7292,8 @@
       "someone": "Кто-то",
       "friendRequest": "{name} (@{handle}) хочет добавить тебя в друзья",
       "friendAccepted": "Заявка в друзья принята: {name} (@{handle})",
-      "friendsTitle": "Друзья"
+      "friendsTitle": "Друзья",
+      "missedCall": "Пропущенный звонок"
     }
   },
   "calls": {

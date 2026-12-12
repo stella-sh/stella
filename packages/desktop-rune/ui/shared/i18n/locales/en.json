@@ -7108,7 +7108,8 @@
       "someone": "Someone",
       "friendRequest": "{name} (@{handle}) sent you a friend request",
       "friendAccepted": "{name} (@{handle}) accepted your friend request",
-      "friendsTitle": "Friends"
+      "friendsTitle": "Friends",
+      "missedCall": "Missed call"
     }
   },
   "calls": {

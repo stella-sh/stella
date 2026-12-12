@@ -308,6 +308,9 @@ const friendPush = (ctx: OwnerContext, event: SocialFriendPushInput["event"], fr
 /** Phone push is delivered by the safety module; the core only decides that a message deserves one. */
 export const socialPushHooks: Array<(ctx: OwnerContext, input: SocialPushInput) => void> = [];
 
+/** Called when the viewer reads a conversation on any device: the safety module takes away the phone's notifications for it. */
+export const socialReadHooks: Array<(ctx: OwnerContext, conversationId: string) => void> = [];
+
 const parse = <T>(text: string | null, fallback: T): T => {
   if (!text) return fallback;
   try {
@@ -1632,13 +1635,26 @@ const upsertConversation = (
     now,
   );
   if (peerId && summary.kind === "dm" && contact && contact.dm_hub !== summary.hubId) db.run("UPDATE social_contacts SET dm_hub = ? WHERE person_id = ?", summary.hubId, peerId);
-  const newest = others.at(-1);
+  // A call here that nobody answered, placed by someone else (not blocked): it pushes "Missed call" like a message would.
+  const missed =
+    kind === "channel"
+      ? undefined
+      : fresh
+          .filter((message) => {
+            const event = message.system;
+            return event?.event === "call_ended" && event.durationMs === 0 && !!event.startedBy && event.startedBy !== me.person_id && !blocked.has(event.startedBy);
+          })
+          .at(-1);
+  const newestMessage = others.at(-1);
+  const newest = missed && (!newestMessage || missed.seq > newestMessage.seq) ? missed : newestMessage;
   if (!newest || !prev || focusedHere(db, conversationId, now)) return null;
   const own = prev.notify === "all" && prev.community_id ? communityNotify(db, prev.community_id) : prev.notify;
   const notify = stricterNotify(own, me.notify ?? "all");
   const mentionsMe = others.some((message) => message.mentions.includes(me.person_id));
-  if (notify === "none" || ((notify === "mentions" || kind === "channel") && !mentionsMe)) return null;
-  const name = people.get(newest.authorId ?? "")?.name;
+  // "All messages" means every message (a Team channel's follows its Team); "Only @mentions" a mention, or a missed call.
+  if (notify === "none" || (notify === "mentions" && !mentionsMe && newest !== missed)) return null;
+  const pushedAuthor = newest === missed && missed.system?.event === "call_ended" ? (missed.system.startedBy ?? "") : (newest.authorId ?? "");
+  const name = people.get(pushedAuthor)?.name;
   const author: SocialPushPart = name ? { text: name } : { key: "someone", args: {} };
   const authorText = renderSocialPush(author);
   const titlePart: SocialPushPart =
@@ -1650,7 +1666,9 @@ const upsertConversation = (
           : { key: "groupUntitled", args: { name: authorText } }
         : { key: "channelTitle", args: { name: authorText, team: summary.title, channel: channel.name } };
   const files = newest.attachments;
-  const bodyPart: SocialPushPart = newest.text
+  const bodyPart: SocialPushPart = newest === missed
+    ? { key: "missedCall", args: {} }
+    : newest.text
     ? { text: newest.text.replace(/\s+/gu, " ").slice(0, 180) }
     : files.length > 1
       ? { key: "attachments", args: { count: String(files.length) } }
@@ -1770,8 +1788,8 @@ export const hubHead = (ctx: OwnerContext, raw: unknown): { pull?: boolean } | n
   const me = readMe(ctx.db);
   if (!me || me.person_id !== input.personId) return { pull: true };
   const conversationId = conversationIdOf(input.hubId, input.channelId);
-  const row = ctx.db.one<{ last_seq: number; last_read_seq: number; unread: number; last_json: string | null }>(
-    "SELECT last_seq, last_read_seq, unread, last_json FROM social_inbox WHERE conversation_id = ?",
+  const row = ctx.db.one<{ last_seq: number; last_read_seq: number; unread: number; last_json: string | null; notify: SocialNotify; community_id: string | null; title: string }>(
+    "SELECT last_seq, last_read_seq, unread, last_json, notify, community_id, title FROM social_inbox WHERE conversation_id = ?",
     conversationId,
   );
   if (!row) return { pull: true };
@@ -1786,7 +1804,44 @@ export const hubHead = (ctx: OwnerContext, raw: unknown): { pull?: boolean } | n
     input.lastAt,
     conversationId,
   );
+  const push = headPush(ctx, me, conversationId, row, input.lastSeq, input.last);
+  if (push) for (const hook of socialPushHooks) hook(ctx, push);
   return null;
+};
+
+/**
+ * A channel the viewer doesn't have open only gets its head (newest message's preview); where the channel (or its Team) is
+ * set to "All messages", that newest message pushes. Mentions come with the message itself (upsertConversation).
+ */
+const headPush = (
+  ctx: OwnerContext,
+  me: MeRow,
+  conversationId: string,
+  row: { last_seq: number; last_read_seq: number; notify: SocialNotify; community_id: string | null; title: string },
+  lastSeq: number,
+  last: SocialMessagePreview | null,
+): SocialPushInput | null => {
+  if (!last || last.system || !last.authorId || last.authorId === me.person_id || last.seq !== lastSeq) return null;
+  if (lastSeq <= Math.max(row.last_seq, row.last_read_seq)) return null;
+  if (blockedIds(ctx.db).has(last.authorId) || focusedHere(ctx.db, conversationId, ctx.now)) return null;
+  const own = row.notify === "all" && row.community_id ? communityNotify(ctx.db, row.community_id) : row.notify;
+  if (stricterNotify(own, me.notify ?? "all") !== "all") return null;
+  const team = row.community_id ? (ctx.db.one<{ name: string }>("SELECT name FROM social_communities WHERE community_id = ?", row.community_id)?.name ?? "") : "";
+  const author: SocialPushPart = last.authorName ? { text: last.authorName } : { key: "someone", args: {} };
+  const titlePart: SocialPushPart = { key: "channelTitle", args: { name: renderSocialPush(author), team, channel: row.title } };
+  const files = last.attachments;
+  const bodyPart: SocialPushPart = files
+    ? files.count > 1
+      ? { key: "attachments", args: { count: String(files.count) } }
+      : files.image
+        ? { key: "photo", args: {} }
+        : files.name
+          ? { text: files.name.slice(0, 180) }
+          : { key: "attachment", args: {} }
+    : last.text
+      ? { text: last.text.replace(/\s+/gu, " ").slice(0, 180) }
+      : { key: "newMessage", args: {} };
+  return { conversationId, seq: lastSeq, title: renderSocialPush(titlePart), body: renderSocialPush(bodyPart), titlePart, bodyPart };
 };
 
 export const hubActivity = (ctx: OwnerContext, raw: unknown): null => {
@@ -2035,6 +2090,7 @@ export const markRead = async (ctx: OwnerContext, args: Args<"social.markRead">)
     seq,
     args.conversationId,
   );
+  for (const hook of socialReadHooks) hook(ctx, args.conversationId);
   return { ok: true };
 };
 
@@ -2886,8 +2942,11 @@ const peerInviteAccepted = (ctx: OwnerContext, raw: unknown): { friend: boolean 
   const me = readMe(ctx.db);
   const contact = contactOf(ctx.db, input.from.person.id);
   if (!me || contact?.blocked) return { friend: false };
+  const wasFriend = contact?.relation === "friend";
   rememberPerson(ctx, input.from.person, input.from.ownerId);
   becomeFriends(ctx, input.from.person.id);
+  // The link's owner hears that someone took it, as when a request they sent is accepted.
+  if (!wasFriend) friendPush(ctx, "accepted", input.from);
   return { friend: true };
 };
 

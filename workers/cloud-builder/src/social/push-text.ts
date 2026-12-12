@@ -13,6 +13,7 @@ export const SOCIAL_PUSH_ENGLISH = {
   friendsTitle: "Friends",
   friendRequest: "{name} (@{handle}) sent you a friend request",
   friendAccepted: "{name} (@{handle}) accepted your friend request",
+  missedCall: "Missed call",
 } as const;
 
 export type SocialPushKey = keyof typeof SOCIAL_PUSH_ENGLISH;

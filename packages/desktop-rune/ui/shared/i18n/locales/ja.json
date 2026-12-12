@@ -7016,7 +7016,8 @@
       "someone": "誰か",
       "friendRequest": "{name} (@{handle}) から友達リクエストが届きました",
       "friendAccepted": "{name} (@{handle}) が友達リクエストを承認しました",
-      "friendsTitle": "友達"
+      "friendsTitle": "友達",
+      "missedCall": "不在着信"
     }
   },
   "calls": {

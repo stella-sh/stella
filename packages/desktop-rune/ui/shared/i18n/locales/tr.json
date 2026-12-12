@@ -7108,7 +7108,8 @@
       "someone": "Biri",
       "friendRequest": "{name} (@{handle}) sana arkadaşlık isteği gönderdi",
       "friendAccepted": "{name} (@{handle}) arkadaşlık isteğini kabul etti",
-      "friendsTitle": "Arkadaşlar"
+      "friendsTitle": "Arkadaşlar",
+      "missedCall": "Cevapsız arama"
     }
   },
   "calls": {

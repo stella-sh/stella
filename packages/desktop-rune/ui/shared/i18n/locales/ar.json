@@ -7476,7 +7476,8 @@
       "someone": "شخص ما",
       "friendRequest": "وصلك طلب صداقة من {name} (@{handle})",
       "friendAccepted": "تم قبول طلب الصداقة الذي أرسلته إلى {name} (@{handle})",
-      "friendsTitle": "الأصدقاء"
+      "friendsTitle": "الأصدقاء",
+      "missedCall": "مكالمة فائتة"
     }
   },
   "calls": {

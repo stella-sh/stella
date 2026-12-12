@@ -7200,7 +7200,8 @@
       "someone": "Cineva",
       "friendRequest": "{name} (@{handle}) ți-a trimis o cerere de prietenie",
       "friendAccepted": "{name} (@{handle}) ți-a acceptat cererea de prietenie",
-      "friendsTitle": "Prieteni"
+      "friendsTitle": "Prieteni",
+      "missedCall": "Apel pierdut"
     }
   },
   "calls": {

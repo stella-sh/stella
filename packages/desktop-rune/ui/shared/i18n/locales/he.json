@@ -7200,7 +7200,8 @@
       "someone": "מישהו",
       "friendRequest": "קיבלתם בקשת חברות מ-{name} (@{handle})",
       "friendAccepted": "בקשת החברות ששלחתם אל {name} (@{handle}) אושרה",
-      "friendsTitle": "חברים"
+      "friendsTitle": "חברים",
+      "missedCall": "שיחה שלא נענתה"
     }
   },
   "calls": {

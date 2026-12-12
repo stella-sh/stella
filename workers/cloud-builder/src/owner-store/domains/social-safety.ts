@@ -17,7 +17,7 @@ import { livePushTokens, sendPushTickets } from "./devices.js";
 import { feedbackInbox } from "./feedback.js";
 import { emoteMaker } from "./social-emotes.js";
 import { pictureUrl } from "./social-core.js";
-import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialFriendPushHooks, socialPushHooks, type MeRow, type SocialFriendPushInput, type SocialPushInput } from "./social-core.js";
+import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, readInbox, requireMe, socialFriendPushHooks, socialPushHooks, socialReadHooks, type MeRow, type SocialFriendPushInput, type SocialPushInput } from "./social-core.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
 type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
@@ -35,6 +35,17 @@ const REPORT_MAIL_JOB = "social.reportMail";
 const STANDING_JOB = "social.standingSync";
 const PUSH_JOB = "social.push";
 const FRIEND_PUSH_JOB = "social.friendPush";
+const READ_PUSH_JOB = "social.readPush";
+/** A read waits this long so a burst of reads (scrolling, several devices) sends one silent push. */
+const READ_PUSH_DELAY_MS = 3_000;
+/** Kind of the silent push that takes a read conversation's notifications off a phone and sets its badge. */
+export const SOCIAL_READ_PUSH_KIND = "social-read";
+
+/** Conversations whose message pushed to the phones and hasn't been read since: a read sends the silent push only for these. */
+export const SOCIAL_PUSHED_MIGRATION = {
+  id: "social.11-pushed",
+  statements: ["CREATE TABLE social_pushed (conversation_id TEXT PRIMARY KEY, seq INTEGER NOT NULL, at INTEGER NOT NULL)"],
+};
 const FRIEND_PUSHES_PER_DAY = 5;
 
 export type SocialStanding = "ok" | "limited" | "suspended";
@@ -522,7 +533,9 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     seq: push.seq,
     ...(titleL10n || socialPushL10n(bodyPart) ? { l10n: { title: titleL10n ?? { key: "", args: {} }, body: socialPushL10n(bodyPart) } } : {}),
   };
-  const thread = `stella-messages:${push.conversationId}`.slice(0, 64);
+  const thread = socialThread(push.conversationId);
+  const badge = readInbox(ctx).unread;
+  // iOS groups by thread and sets the app badge; Android keeps one notification per conversation (its tag), which a read takes away.
   const messages = tokens.map((token) => ({
       to: token.token,
       title: renderSocialPush(titlePart, token.locale),
@@ -530,8 +543,14 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
       data,
       sound: "default",
       priority: "high",
-      ...(token.platform === "android" ? {} : { threadId: thread }),
+      ...(token.platform === "android" ? { tag: thread } : { threadId: thread, badge }),
   }));
+  ctx.db.run(
+    "INSERT INTO social_pushed (conversation_id, seq, at) VALUES (?, ?, ?) ON CONFLICT (conversation_id) DO UPDATE SET seq = MAX(seq, excluded.seq), at = excluded.at",
+    push.conversationId,
+    push.seq,
+    now,
+  );
   await logTestPushes(ctx, "message", messages, tokens.map((token) => token.locale));
   const result = await sendPushTickets(ctx, tokens, messages);
   console.log(JSON.stringify({ event: "social_push_sent", conversationId: push.conversationId, seq: push.seq, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
@@ -597,7 +616,7 @@ const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void>
       data,
       sound: "default",
       priority: "high",
-      ...(token.platform === "android" ? {} : { threadId: "stella-messages:friends" }),
+      ...(token.platform === "android" ? { tag: "stella-messages:friends" } : { threadId: "stella-messages:friends", badge: readInbox(ctx).unread }),
   }));
   await logTestPushes(ctx, push.event, messages, tokens.map((token) => token.locale));
   const result = await sendPushTickets(ctx, tokens, messages);
@@ -613,9 +632,46 @@ const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void>
 
 socialFriendPushHooks.push(queueFriendPush);
 
+/** A conversation's notifications on the phones, grouped (iOS thread) and kept one per conversation (Android tag). */
+const socialThread = (conversationId: string): string => ("stella-messages:" + conversationId).slice(0, 64);
+
+const queueReadPush = (ctx: OwnerContext, conversationId: string): void => {
+  if (!ctx.db.one("SELECT 1 AS x FROM social_pushed WHERE conversation_id = ?", conversationId)) return;
+  ctx.jobs.schedule(READ_PUSH_JOB, ctx.now + READ_PUSH_DELAY_MS, { conversationId }, { id: READ_PUSH_JOB + ":" + conversationId });
+};
+
+/**
+ * Read on any device: a silent push takes that conversation's notifications off every phone and sets the app badge to
+ * what's still unread (iOS sets the badge even while the app isn't running; removing notifications needs the app woken).
+ */
+const deliverReadPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
+  const conversationId = (raw as { conversationId?: unknown }).conversationId;
+  if (typeof conversationId !== "string") return;
+  const pushed = ctx.db.one<{ seq: number }>("SELECT seq FROM social_pushed WHERE conversation_id = ?", conversationId);
+  if (!pushed) return;
+  const inbox = ctx.db.one<{ last_read_seq: number }>("SELECT last_read_seq FROM social_inbox WHERE conversation_id = ?", conversationId);
+  // Read up to the pushed message (or the conversation is gone): its notifications go.
+  if (inbox && inbox.last_read_seq < pushed.seq) return;
+  ctx.db.run("DELETE FROM social_pushed WHERE conversation_id = ?", conversationId);
+  const tokens = livePushTokens(ctx);
+  if (tokens.length === 0) return;
+  const badge = readInbox(ctx).unread;
+  const data = { kind: SOCIAL_READ_PUSH_KIND, conversationId, thread: socialThread(conversationId) };
+  const messages = tokens.map((token) =>
+    token.platform === "android"
+      ? { to: token.token, data, priority: "high" }
+      : { to: token.token, data, badge, _contentAvailable: true, priority: "normal" },
+  );
+  const result = await sendPushTickets(ctx, tokens, messages);
+  console.log(JSON.stringify({ event: "social_read_push_sent", conversationId, tokens: tokens.length, outcomes: result.outcomes }));
+};
+
+socialReadHooks.push(queueReadPush);
+
 export const socialSafetyJobs: Record<string, JobDef> = {
   [REPORT_MAIL_JOB]: { run: sendReportMail, maxAttempts: 8 },
   [STANDING_JOB]: { run: syncStanding, maxAttempts: 12 },
   [PUSH_JOB]: { run: deliverPush, maxAttempts: 1 },
   [FRIEND_PUSH_JOB]: { run: deliverFriendPush, maxAttempts: 1 },
+  [READ_PUSH_JOB]: { run: deliverReadPush, maxAttempts: 2 },
 };

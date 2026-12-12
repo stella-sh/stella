@@ -954,6 +954,35 @@ export type PushOutcome = "accepted" | "failed" | "rejected" | "unregistered" | 
 
 const PERMANENT_TICKET_ERRORS = new Set(["MessageTooBig", "InvalidProviderToken"]);
 
+/** Expo learns that a device is gone only after handing the push to Apple or Google: its receipt says so a little later. */
+const PUSH_RECEIPTS_JOB = "devices.pushReceipts";
+const PUSH_RECEIPTS_AFTER_MS = 15 * 60_000;
+const EXPO_RECEIPTS_ENDPOINT = "https://exp.host/--/api/v2/push/getReceipts";
+type ReceiptCheck = { tickets: Array<{ id: string; token: string }> };
+
+/** Drops the tokens whose receipts say the device no longer takes pushes (uninstalled, notifications reset). */
+const checkPushReceipts = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
+  const tickets = ((raw as ReceiptCheck | null)?.tickets ?? []).filter((t) => typeof t?.id === "string" && typeof t?.token === "string");
+  if (tickets.length === 0 || !expoPushEnabled(ctx.env)) return;
+  const response = await fetch(EXPO_RECEIPTS_ENDPOINT, {
+    method: "POST",
+    headers: expoPushHeaders(ctx.env),
+    body: JSON.stringify({ ids: tickets.map((t) => t.id) }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`push receipts: ${response.status}`);
+  const receipts = ((await response.json()) as { data?: Record<string, { status?: string; details?: { error?: string } }> }).data ?? {};
+  let dropped = 0;
+  for (const ticket of tickets) {
+    const receipt = receipts[ticket.id];
+    if (receipt?.status === "error" && receipt.details?.error === "DeviceNotRegistered") {
+      ctx.db.run("DELETE FROM push_tokens WHERE token = ?", ticket.token);
+      dropped++;
+    }
+  }
+  if (dropped) console.log(JSON.stringify({ event: "push_tokens_pruned", dropped, checked: tickets.length }));
+};
+
 export const sendPushTickets = async (
   ctx: OwnerContext,
   tokens: readonly LivePushToken[],
@@ -977,7 +1006,11 @@ export const sendPushTickets = async (
     data?: Array<{ status?: string; details?: { error?: string } }>;
   } | null;
   if (!parsed) return { delivered: true, outcomes: messages.map(() => "failed"), replyLost: true };
-  const tickets = parsed?.data ?? [];
+  const tickets = (parsed?.data ?? []) as Array<{ status?: string; id?: string; details?: { error?: string } }>;
+  const checks = tickets
+    .map((ticket, index) => ({ id: ticket?.status === "ok" ? ticket.id : undefined, token: messages[index]?.to }))
+    .filter((t): t is { id: string; token: string } => typeof t.id === "string" && typeof t.token === "string");
+  if (checks.length) ctx.jobs.schedule(PUSH_RECEIPTS_JOB, Date.now() + PUSH_RECEIPTS_AFTER_MS, { tickets: checks } satisfies ReceiptCheck, { id: `${PUSH_RECEIPTS_JOB}:${checks[0]!.id}` });
   const outcomes = messages.map((_message, index): PushOutcome => {
     const ticket = tickets[index];
     if (ticket?.status === "ok") return "accepted";
@@ -1210,5 +1243,6 @@ export const devicesDomain = {
   },
   jobs: {
     [DEVICES_PUSH_DIGEST_JOB]: { run: (ctx) => flushDigest(ctx), maxAttempts: 3 },
+    [PUSH_RECEIPTS_JOB]: { run: checkPushReceipts, maxAttempts: 3 },
   },
 } satisfies OwnerDomain;

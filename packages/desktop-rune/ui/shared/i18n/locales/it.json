@@ -7174,7 +7174,8 @@
       "someone": "Qualcuno",
       "friendRequest": "{name} (@{handle}) ti ha inviato una richiesta di amicizia",
       "friendAccepted": "{name} (@{handle}) ha accettato la tua richiesta di amicizia",
-      "friendsTitle": "Amici"
+      "friendsTitle": "Amici",
+      "missedCall": "Chiamata persa"
     }
   },
   "calls": {

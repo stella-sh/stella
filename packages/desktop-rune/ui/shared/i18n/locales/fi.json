@@ -7108,7 +7108,8 @@
       "someone": "Joku",
       "friendRequest": "{name} (@{handle}) lähetti sinulle ystäväpyynnön",
       "friendAccepted": "{name} (@{handle}) hyväksyi ystäväpyyntösi",
-      "friendsTitle": "Ystävät"
+      "friendsTitle": "Ystävät",
+      "missedCall": "Vastaamaton puhelu"
     }
   },
   "calls": {
