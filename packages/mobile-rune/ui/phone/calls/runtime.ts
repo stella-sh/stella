@@ -1,4 +1,5 @@
-import { backendClient, readBackendAccountSubject, subscribeBackendAccount } from "@/platform/backend/backend-client";
+import { backendClient, readBackendAccountSubject } from "@/platform/backend/backend-client";
+import { messagesOwner, messagesSignedOut, subscribeMessagesOwner } from "../../../../desktop-rune/ui/features/messages/messages-owner";
 import { translateNow as t } from "@/shared/i18n";
 import { onPhoneEvent, phonePost, phoneRequest } from "../../native/app";
 import { postBackend, uuid } from "../../native/push";
@@ -64,8 +65,14 @@ export async function startPhoneCalls() {
   let owner: string | null = null;
   let unregisterAfterCall: (() => void) | undefined;
   function listen() {
-    const subject = readBackendAccountSubject();
-    if (owner === subject) return;
+    const subject = messagesOwner();
+    // Wait for both identity sources on launch; a refresh of the same
+    // authenticated account must not hang up a call still in progress.
+    if (!subject && !messagesSignedOut() && (!owner || owner === readBackendAccountSubject())) return;
+    if (owner === subject) {
+      if (!subject && stored()) void unregisterCalls();
+      return;
+    }
     unregisterAfterCall?.();
     inbox?.();
     rings?.();
@@ -96,6 +103,6 @@ export async function startPhoneCalls() {
       rings ??= backendClient.watch("social.calls", {}, (state) => phoneCalls.incoming(state.incoming));
     });
   }
-  subscribeBackendAccount(listen);
+  subscribeMessagesOwner(listen);
   listen();
 }

@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
 import type { SocialActivity, SocialContact, SocialInbox, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
-import { backendClient, LOCAL_OWNER, readBackendAccountOwner, subscribeBackendAccount } from "@/platform/backend/backend-client";
-import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { backendClient } from "@/platform/backend/backend-client";
+import { messagesOwner, messagesSignedOut, subscribeMessagesOwner } from "./messages-owner";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
-import { useBackendAccountEpoch, useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { useBackendAccountEpoch, useBackendView } from "@/platform/backend/use-backend-view";
 
 type SocialCallName = Extract<CallName, `social.${string}`>;
 
@@ -20,26 +20,20 @@ let storedInbox: { owner: string; inbox: SocialInbox } | null = (() => {
 })();
 let inboxWrite: ReturnType<typeof setTimeout> | undefined;
 
-function rememberInbox(inbox: SocialInbox): void {
-  const owner = readBackendAccountOwner();
-  if (!owner || owner === LOCAL_OWNER || storedInbox?.inbox === inbox) return;
+function rememberInbox(inbox: SocialInbox, owner: string): void {
+  if (storedInbox?.inbox === inbox) return;
   storedInbox = { owner, inbox };
   clearTimeout(inboxWrite);
   inboxWrite = setTimeout(() => {
     try {
-      if (storedInbox) storage()?.setItem(INBOX_KEY, JSON.stringify(storedInbox));
+      if (storedInbox?.owner === owner && owner === messagesOwner()) storage()?.setItem(INBOX_KEY, JSON.stringify(storedInbox));
     } catch {
       /* a full store only costs the instant list at the next launch */
     }
   }, 1_000);
 }
 
-/** The last inbox this desktop saw, drawn until the live one arrives. Only the account that stored it sees it; while sign-in is still loading at launch the owner isn't known yet, and the stored one is the last account signed in (signing out or switching clears it). */
-function storedInboxFor(authLoading: boolean): SocialInbox | undefined {
-  if (!storedInbox) return undefined;
-  const owner = readBackendAccountOwner();
-  return owner === storedInbox.owner || (owner === null && authLoading) ? storedInbox.inbox : undefined;
-}
+const storedInboxFor = (owner: string) => owner === storedInbox?.owner ? storedInbox.inbox : undefined;
 
 const RETAINED_THREADS = 4;
 const retainedThreads = new Map<string, () => void>();
@@ -61,7 +55,7 @@ const prefetchedThreads = new Map<string, () => void>();
 
 /** Starts loading a conversation the pointer is on, so a click usually finds its messages already here. Kept apart from the opened ones, so passing over rows never pushes those out. */
 export function prefetchThread(conversationId: string): void {
-  if (retainedThreads.has(conversationId) || prefetchedThreads.has(conversationId)) return;
+  if (!messagesOwner() || retainedThreads.has(conversationId) || prefetchedThreads.has(conversationId)) return;
   prefetchedThreads.set(conversationId, backendClient.watch("social.thread", { conversationId, activity: false }, () => {}, () => {}));
   for (const [id, stop] of prefetchedThreads) {
     if (prefetchedThreads.size <= PREFETCHED_THREADS) break;
@@ -70,14 +64,18 @@ export function prefetchThread(conversationId: string): void {
   }
 }
 
-let lastOwner = readBackendAccountOwner();
-subscribeBackendAccount(() => {
-  const owner = readBackendAccountOwner();
-  if (owner === lastOwner) return;
-  for (const stop of [...retainedThreads.values(), ...prefetchedThreads.values()]) stop();
-  retainedThreads.clear();
-  prefetchedThreads.clear();
-  if (storedInbox && (lastOwner !== null || (owner !== null && owner !== storedInbox.owner))) {
+let lastOwner: string | null = null;
+const ownerChanged = () => {
+  const owner = messagesOwner();
+  if (owner !== lastOwner) {
+    lastOwner = owner;
+    for (const stop of [...retainedThreads.values(), ...prefetchedThreads.values()]) stop();
+    retainedThreads.clear();
+    prefetchedThreads.clear();
+    forgetAttachmentUrls();
+    forgetFocus();
+  }
+  if (storedInbox && (messagesSignedOut() || (owner !== null && owner !== storedInbox.owner))) {
     storedInbox = null;
     clearTimeout(inboxWrite);
     try {
@@ -86,38 +84,37 @@ subscribeBackendAccount(() => {
       /* nothing stored to clear */
     }
   }
-  lastOwner = owner;
-});
+};
+subscribeMessagesOwner(ownerChanged);
+queueMicrotask(ownerChanged);
 
-/** The account's Messages inbox (`social.inbox`, live), or the stored one until the live one arrives. */
+/** A stored list is only a speed-up after the session and backend agree on the owner. */
 export function useSocialInbox(): SocialInbox | undefined {
-  const available = useSocialAvailable();
-  const { isLoading } = useAuthSessionState();
-  const live = useBackendView("social.inbox", available ? {} : "skip").value;
+  const owner = useSyncExternalStore(subscribeMessagesOwner, messagesOwner);
+  const live = useBackendView("social.inbox", owner ? {} : "skip").value;
   useEffect(() => {
-    if (live) rememberInbox(live);
-  }, [live]);
-  return available ? (live ?? storedInboxFor(isLoading)) : undefined;
+    if (live && owner && owner === messagesOwner()) rememberInbox(live, owner);
+  }, [live, owner]);
+  return owner ? (live ?? storedInboxFor(owner)) : undefined;
 }
 
-/** One value picked from the inbox, so a component re-renders only when that value changes, not on every inbox update. `pick` must return a primitive (or a value kept the same while unchanged). Watches nothing while Messages can't be used. */
+/** Select without carrying the previous account's selected value into even one render. */
 export function useSocialInboxValue<T>(pick: (inbox: SocialInbox | undefined) => T): T {
-  const available = useSocialAvailable();
-  const { isLoading } = useAuthSessionState();
+  const owner = useSyncExternalStore(subscribeMessagesOwner, messagesOwner);
   const epoch = useBackendAccountEpoch();
   const pickRef = useRef(pick);
   pickRef.current = pick;
-  const known = () => backendClient.peek("social.inbox", {})?.value ?? storedInboxFor(isLoading);
-  const [value, setValue] = useState(() => pick(available ? known() : undefined));
+  const known = () => owner ? (backendClient.peek("social.inbox", {})?.value ?? storedInboxFor(owner)) : undefined;
+  const [held, setHeld] = useState(() => ({ owner, epoch, value: pick(known()) }));
   useEffect(() => {
-    if (!available) {
-      setValue(() => pickRef.current(undefined));
-      return;
-    }
-    setValue(() => pickRef.current(known()));
-    return backendClient.watch("social.inbox", {}, (inbox) => setValue(() => pickRef.current(inbox)), () => {});
-  }, [available, epoch]);
-  return value;
+    const update = (inbox: SocialInbox | undefined) => {
+      const value = pickRef.current(inbox);
+      setHeld((before) => before.owner === owner && before.epoch === epoch && Object.is(before.value, value) ? before : { owner, epoch, value });
+    };
+    update(known());
+    if (owner) return backendClient.watch("social.inbox", {}, update, () => {});
+  }, [owner, epoch]);
+  return owner && held.epoch === epoch && held.owner === owner ? held.value : pick(known());
 }
 
 /** Why the inbox couldn't load, while it has nothing to show: "signedOut" when the session lapsed, else "failed". */
@@ -131,7 +128,9 @@ export function useSocialInboxProblem(): "signedOut" | "failed" | null {
 
 /** Friends and blocked people (`social.contacts`, live). */
 export function useSocialContacts(): { friends: SocialContact[]; blocked: SocialContact[] } | undefined {
-  return useBackendView("social.contacts", useSocialAvailable() ? {} : "skip").value;
+  const available = useSocialAvailable();
+  const state = useBackendView("social.contacts", available ? {} : "skip");
+  return available ? state.value : undefined;
 }
 
 /** One conversation's newest messages and the people in them (`social.thread`, live). Typing and Stella activity come from `useSocialActivity`, so they don't re-send the thread. */
@@ -139,21 +138,21 @@ export function useSocialThread(conversationId: string | null): SocialThread | u
   const available = useSocialAvailable();
   const state = useBackendView("social.thread", conversationId && available ? { conversationId, activity: false } : "skip");
   useEffect(() => {
-    if (conversationId && available) retainThread(conversationId);
+    if (conversationId && available && messagesOwner()) retainThread(conversationId);
   }, [conversationId, available]);
-  return state.value?.conversation?.id === conversationId ? state.value : undefined;
+  return available && state.value?.conversation?.id === conversationId ? state.value : undefined;
 }
 
 /** Who is typing in a conversation, and whose Stella is working on a reply there (`social.activity`, live). */
 export function useSocialActivity(conversationId: string): { activity: SocialActivity[]; people: Record<string, SocialPerson> } | undefined {
-  return useBackendView("social.activity", useSocialAvailable() ? { conversationId } : "skip").value;
+  const available = useSocialAvailable();
+  const state = useBackendView("social.activity", available ? { conversationId } : "skip");
+  return available ? state.value : undefined;
 }
 
 /** Messages needs a signed-in Stella account: a local-only desktop, a signed-out one or a trial without an account has none. */
 export function useSocialAvailable(): boolean {
-  const localOwner = useLocalOwnerMode();
-  const { hasConnectedAccount, isLoading } = useAuthSessionState();
-  return !localOwner && (hasConnectedAccount || isLoading);
+  return useSyncExternalStore(subscribeMessagesOwner, messagesOwner) !== null;
 }
 
 export function socialCall<K extends SocialCallName>(name: K, args: CallArgs<K>): Promise<CallResult<K>> {
@@ -185,6 +184,8 @@ const keep = (key: string, signed: SignedAttachment) => {
  * server's small copy of a picture; the answer says when it is the original instead (not a picture, or none could be made).
  */
 export function signedAttachment(conversationId: string, attachmentId: string, variant?: "thumb"): Promise<SignedAttachment | undefined> {
+  const owner = messagesOwner();
+  if (!owner) return Promise.resolve(undefined);
   const key = `${variant ?? "original"}:${attachmentId}`;
   const held = urls.get(key);
   if (held && held.expiresAt - REFRESH_EARLY_MS > Date.now()) return Promise.resolve(held);
@@ -192,11 +193,12 @@ export function signedAttachment(conversationId: string, attachmentId: string, v
   if (inflight) return inflight;
   const request = socialCall("social.attachmentUrl", { conversationId, attachmentId, ...(variant ? { variant } : {}) })
     .then((r) => {
+      if (pending.get(key) !== request || messagesOwner() !== owner) return undefined;
       keep(key, r);
       return r;
     })
     .catch(() => undefined)
-    .finally(() => pending.delete(key));
+    .finally(() => { if (pending.get(key) === request) pending.delete(key); });
   pending.set(key, request);
   return request;
 }
@@ -204,20 +206,23 @@ export function signedAttachment(conversationId: string, attachmentId: string, v
 export const attachmentUrl = (conversationId: string, attachmentId: string): Promise<string | undefined> => signedAttachment(conversationId, attachmentId).then((r) => r?.url);
 
 export function useAttachmentSource(conversationId: string, attachmentId: string | null): string | undefined {
-  const held = attachmentId ? urls.get(`original:${attachmentId}`) : undefined;
-  const [url, setUrl] = useState<string | undefined>(held && held.expiresAt > Date.now() ? held.url : undefined);
+  const owner = useSyncExternalStore(subscribeMessagesOwner, messagesOwner);
+  const epoch = useBackendAccountEpoch();
+  const key = owner && attachmentId ? `${epoch}:${conversationId}:${attachmentId}` : null;
+  const [held, setHeld] = useState<{ key: string; url: string } | null>(null);
   useEffect(() => {
-    if (!attachmentId) return;
+    if (!key || !attachmentId) return;
     let live = true;
-    void attachmentUrl(conversationId, attachmentId).then((next) => {
-      if (live && next) setUrl(next);
+    void attachmentUrl(conversationId, attachmentId).then((url) => {
+      if (live && url) setHeld({ key, url });
     });
-    return () => {
-      live = false;
-    };
-  }, [conversationId, attachmentId]);
-  return url;
+    return () => { live = false; };
+  }, [key, conversationId, attachmentId]);
+  if (!key) return undefined;
+  const cached = urls.get(`original:${attachmentId}`);
+  return held?.key === key ? held.url : cached && cached.expiresAt > Date.now() ? cached.url : undefined;
 }
+
 export const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 /** One clientId per user action, kept while the call fails so pressing again after a lost reply returns the first result instead of making a second one. */
@@ -278,5 +283,8 @@ export function holdFocus(conversationId: string): () => void {
 
 /** Another account signed in: the next hold starts from nothing. */
 export function forgetFocus(): void {
+  focusHolder = null;
+  if (focusTimer !== null) clearInterval(focusTimer);
+  focusTimer = null;
   focusSent = null;
 }

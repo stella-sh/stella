@@ -426,6 +426,7 @@ export type SocialCalls = {
 };
 
 export type SocialViews = {
+  "social.awareness": { args: Record<string, never>; result: import("../messages-awareness.js").MessagesAwareness | null };
   "social.inbox": { args: Record<string, never>; result: SocialInbox };
   "social.contacts": { args: Record<string, never>; result: { friends: SocialContact[]; blocked: SocialContact[] } };
   /** `activity: false` leaves typing and Stella activity out (read them from social.activity), so typing doesn't re-send the thread. */

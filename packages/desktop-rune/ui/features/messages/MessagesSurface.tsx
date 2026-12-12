@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useState, useSyncExternalStore } from "react";
 import { useT } from "@/shared/i18n";
 import { useViewport } from "../../kit/viewport";
 import { EmptyState } from "../../kit";
@@ -6,6 +6,7 @@ import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
 import { useTokens } from "../../theme";
 import { ConversationList, ConversationRail, ListHeader, listLook } from "./ConversationList";
 import { ConversationHeader, ConversationTimeline } from "./ConversationView";
+import { messagesOwner, subscribeMessagesOwner } from "./messages-owner";
 import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { useSocialInboxProblem, useSocialInbox, useSocialThread } from "./social-source";
@@ -60,6 +61,7 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
   const needsProfile = useNeedsProfile();
   const inbox = useSocialInbox();
   const problem = useSocialInboxProblem();
+  const owner = useSyncExternalStore(subscribeMessagesOwner, messagesOwner);
   const thread = useSocialThread(nav.conversationId);
   const listedConversation = nav.conversationId === null || !inbox ? undefined : (inbox.conversations.find((c) => c.id === nav.conversationId) ?? inbox.communities.flatMap((team) => team.channels).find((c) => c.id === nav.conversationId));
   const conversation = thread?.conversation ?? listedConversation ?? null;
@@ -105,7 +107,7 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
     );
   }
   return (
-    <col w="full" h="full" pt={SHELL_TOPBAR_HEIGHT}>
+    <col key={owner ?? undefined} w="full" h="full" pt={SHELL_TOPBAR_HEIGHT}>
       <ConversationHeader conversation={conversation} />
       <CallStage conversationId={conversation.id} />
       <row w="full" grow={1} minH={0}>
