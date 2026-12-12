@@ -487,6 +487,8 @@ export type RunningTaskShell = {
   startedAt: number;
   conversationId: string;
   agentId: string;
+  /** The launch has returned a running session, so its exit now needs a separate notification. */
+  background: boolean;
   pid?: number;
 };
 
@@ -501,6 +503,7 @@ export const listRunningTaskShells = (state: ShellState): RunningTaskShell[] => 
       startedAt: shell.startedAt,
       conversationId: shell.owner.conversationId,
       agentId: shell.owner.agentId,
+      background: shell.untold === true,
       ...((shell.child?.pid ?? shell.pty?.process.pid) ? { pid: shell.child?.pid ?? shell.pty?.process.pid } : {}),
     });
   }

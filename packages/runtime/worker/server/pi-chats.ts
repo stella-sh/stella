@@ -427,7 +427,7 @@ const shellsOwner = (ledger: ShellsLedger): "self" | "live" | "unknown" | "dead"
 };
 const quittingSessions = new WeakSet<OpenSession>();
 
-type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string };
+type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string; background?: boolean };
 const crashEndings = new WeakMap<OpenSession, Promise<Set<string>>>();
 
 /**
@@ -472,9 +472,13 @@ const endCrashedShells = async (shells: readonly CrashedShell[]): Promise<Set<st
 const addPausedShells = (
   session: OpenSession,
   stoppedAt: number,
-  shells: readonly unknown[],
+  running: readonly CrashedShell[],
   ended: readonly unknown[] = [],
 ): void => {
+  // Track and reap every process, but only wake for work handed off to the background. A foreground
+  // call already gets Pi's interrupted result (or its yielded code cell's wake). Older ledgers don't
+  // distinguish them; keep their notifications rather than strand a task waiting for a real exit.
+  const shells = running.filter((shell) => shell.background !== false);
   if (shells.length === 0 && ended.length === 0) return;
   const paused = pausedShellsFile(session);
   let earlier: { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] } | undefined;
@@ -584,9 +588,12 @@ export const trackTaskShells = (
       console.warn("[pi-chat] recording task commands failed", error);
     }
   };
-  runner.onTaskShellsChanged(() => {
+  const changed = () => {
     writing = writing.then(record, record);
-  });
+  };
+  runner.onTaskShellsChanged(changed);
+  // The first launch can itself have triggered lazy installation of this listener.
+  changed();
 };
 
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
@@ -1205,7 +1212,7 @@ const tellTasksOfStoppedShells = async (
       ),
       "",
       shells.length > 0
-        ? "If you were working, you have picked up where you were. If you were waiting on one of them, check directly whether what it was for has happened. Start again any you still need (a code cell's variables are gone too); their earlier sessions and output are gone."
+        ? "This is a status update, not a request to repeat work. Check what already happened, including any recovery since the restart. Retry only unfinished work that is safe to repeat. The old sessions, output and code cell variables are gone."
         : "Carry on from these results.",
     ].join("\n");
     await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
@@ -1244,7 +1251,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
   };
   const found: string[] = [];
   for (const shell of session.runnerCell.get()?.runningTaskShells() ?? []) {
-    if (shell.agentId === threadId) found.push(`your background command \`${clip(shell.command)}\``);
+    if (shell.background && shell.agentId === threadId) found.push(`your background command \`${clip(shell.command)}\``);
   }
   for (const shell of session.runnerCell.get()?.backgroundExits.untold(threadId) ?? []) {
     if (shell.ended) found.push(`your background command \`${clip(shell.command)}\`, which just ended`);
@@ -1269,7 +1276,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
 
 const taskStartedWakeSince = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, since: number): Promise<boolean> => {
   const runner = session.runnerCell.get();
-  if (runner?.runningTaskShells().some((shell) => shell.agentId === threadId && shell.startedAt >= since)) return true;
+  if (runner?.runningTaskShells().some((shell) => shell.background && shell.agentId === threadId && shell.startedAt >= since)) return true;
   if (runner?.backgroundExits.untold(threadId).some((shell) => shell.startedAt >= since)) return true;
   if (claudeCodeBackgroundStartedSince(threadId, since)) return true;
   const listed = await listWakeJobs(hostBus);

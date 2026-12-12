@@ -475,6 +475,8 @@ export const handleExecCommand = async (
     const drained = drainUnreadOutput(record);
     const payload = buildExecToolPayload(state, record, drained, callStartedAt);
     record.untold = payload.running;
+    // Both explicit background launches and foreground commands that timed out hand off here.
+    if (payload.running && record.owner?.agentId) noteTaskShellsChanged(state);
     const result: ToolResult = {
       result: formatExecToolResult(state, payload, drained),
       details: buildExecToolDetails(payload, drained),

@@ -2342,10 +2342,21 @@ export function stellaAgents(host: StellaAgentsHost) {
 
   const UNREAD_RESULT_CODES: ReadonlySet<string> = new Set(["aborted", "abandoned", "interrupted", "restart_limit"]);
 
-  const endedCommandsHook = hook(ToolTask, {
+  const commandResultsHook = hook(ToolTask, {
     afterTool: async (call, result, api, context) => {
       const native = takeNativeToolCall(call.id);
-      if (!host.endedCommands || native || call.parent || result.control) return undefined;
+      if (native || call.parent || result.control) return undefined;
+      if (result.diagnostics?.some((note) => note.code === "interrupted")) {
+        return {
+          ...result,
+          diagnostics: result.diagnostics.map((note) =>
+            note.code === "interrupted"
+              ? { ...note, message: note.message + ". Check what already happened before retrying. Do not repeat side effects." }
+              : note,
+          ),
+        };
+      }
+      if (!host.endedCommands) return undefined;
       if (call.name === SWITCH_TO_TOOL_NAME || call.name === LEGACY_SWITCH_DESTINATION_TOOL_NAME) return undefined;
       if (result.diagnostics?.some((note) => note.code !== undefined && UNREAD_RESULT_CODES.has(note.code))) return undefined;
       const role = await api.snapshot(StellaAgentDoc, api.conversationId, context);
@@ -4840,7 +4851,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   const extension = defineExtension({
     name: STELLA_AGENTS_EXTENSION,
     tasks: [Anchor, Reporter],
-    hooks: [endedCommandsHook, longCallHook, contextGaugeHook, workerToolsHook],
+    hooks: [commandResultsHook, longCallHook, contextGaugeHook, workerToolsHook],
     wraps: [...stellaFirstWraps({ tellStella }), sendsNoted],
     tools: [
       spawnAgent,

@@ -4521,6 +4521,7 @@ export class NodeReplKernelRegistry {
     startedAt: number;
     conversationId: string;
     agentId: string;
+    background: true;
   }[] {
     return [...this.jobs.values()]
       .filter((job) => !job.exit)
@@ -4531,6 +4532,7 @@ export class NodeReplKernelRegistry {
         startedAt: job.startedAtMs,
         conversationId: job.conversationId,
         agentId: job.agentId,
+        background: true,
       }));
   }
 
