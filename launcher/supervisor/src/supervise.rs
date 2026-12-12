@@ -138,6 +138,8 @@ fn reader(id: u64, conn: Conn, tx: Sender<Ev>) {
 
 fn base_env(ctx: &Ctx) -> Vec<(String, String)> {
     let stripped = [
+        // An agent restarting Stella must not make the updater look like that agent to the checkout guard.
+        "STELLA_AGENT_ID", "STELLA_DRAFTS_DIR", "STELLA_RUNNING_APP_DIR",
         "STELLA_LAUNCHER_KEY_FILE", "STELLA_LAUNCHER_ROOT", "ELECTRON_RUN_AS_NODE", "STELLA_V2_DEV_DATA_DIR", "STELLA_APP_DIR",
         "STELLA_RUNTIME_STATE_DIR", "STELLA_DEV_RESTART_REQUEST_FILE", "STELLA_DEV_USER_QUIT_REQUEST_FILE", "STELLA_ELECTRON_DEV_RUNNER_PID",
         "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS", "STELLA_LAUNCHER_RTTIME_RELAUNCHED", "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN",
@@ -150,7 +152,7 @@ fn base_env(ctx: &Ctx) -> Vec<(String, String)> {
     ];
     let test_key = std::env::var("STELLA_LAUNCHER_KEY_FILE").map(|v| !v.is_empty()).unwrap_or(false);
     let mut env: Vec<(String, String)> = std::env::vars()
-        .filter(|(k, _)| !stripped.contains(&k.as_str()))
+        .filter(|(k, _)| !stripped.iter().any(|key| k.eq_ignore_ascii_case(key)))
         .filter(|(k, _)| (ctx.paths.isolated && test_key) || !harness.contains(&k.as_str()))
         .filter(|(k, _)| !(ctx.paths.isolated && k == "STELLA_DATA_DIR"))
         .collect();
