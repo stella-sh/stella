@@ -110,7 +110,7 @@ class Joined {
   private media() {
     if (!this.opened || !this.state.call) return;
     const visible = foreground();
-    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.video, this.state.expanded && visible ? this.tiles : []);
+    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.expanded && visible ? this.tiles : []);
   }
 
   private observe = (call: SocialCall | null) => {

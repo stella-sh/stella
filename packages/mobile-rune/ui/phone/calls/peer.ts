@@ -39,9 +39,9 @@ function wanted(call: SocialCall, me: string, tiles: VideoRect[]) {
 export class PhonePeer {
   private readonly subscriptions = new Map<string, Subscribed>();
   private microphone = false;
-  private cameraMid: string | null = null;
+  private cameraTrack: string | null = null;
   private cameraListed = false;
-  private demand: { call: SocialCall; camera: boolean; keepCamera: boolean; tiles: VideoRect[] } | null = null;
+  private demand: { call: SocialCall; camera: boolean; tiles: VideoRect[] } | null = null;
   private lastTiles = "";
   private retry?: ReturnType<typeof setTimeout>;
   private recheck = false;
@@ -51,16 +51,16 @@ export class PhonePeer {
 
   constructor(readonly peer: string, private readonly hooks: Hooks) {}
 
-  update(call: SocialCall, camera: boolean, keepCamera: boolean, tiles: VideoRect[]) {
+  update(call: SocialCall, camera: boolean, tiles: VideoRect[]) {
     if (this.stopped) return;
-    this.demand = { call, camera, keepCamera, tiles };
+    this.demand = { call, camera, tiles };
     this.render();
     this.recheck = true;
     if (!this.running) void this.drain();
   }
 
-  // Camera-off stops capture immediately. Before starting it again, let any old sender finish
-  // retiring: on both platforms retiring a sender also releases the capture it owned.
+  // Let the current offer/answer finish before starting capture. Turning off
+  // never waits for this — it immediately releases the camera hardware.
   readyForCamera() {
     if (!this.running || this.stopped) return Promise.resolve();
     return new Promise<void>((resolve) => this.idle.add(resolve));
@@ -120,7 +120,7 @@ export class PhonePeer {
     if (result.sdp?.type !== "answer" || result.tracks?.some((t) => t.error)) throw new Error(`SFU refused ${media}`);
     await this.native("answer", { sdp: result.sdp.sdp });
     if (media === "mic" && !this.stopped) this.hooks.publish(media, trackName);
-    return mid;
+    return trackName;
   }
 
   private async retire(mids: string[]) {
@@ -167,20 +167,16 @@ export class PhonePeer {
       this.microphone = true;
     }
     if (!this.demand) return;
-    if (this.demand.camera && !this.cameraMid) this.cameraMid = await this.publish("camera");
+    if (this.demand.camera && !this.cameraTrack) this.cameraTrack = await this.publish("camera");
     const closing: string[] = [];
     if (!this.demand) return;
-    // On lock, capture is physically stopped and peers must not see a camera.
+    // On lock or camera-off, capture stops and peers must not see a camera.
     // Keep only the negotiated sender: retiring and re-offering it on wake can
     // recycle an SFU m-line with conflicting BUNDLE extension IDs.
-    const listed = this.demand.camera && !!this.cameraMid;
+    const listed = this.demand.camera && !!this.cameraTrack;
     if (listed !== this.cameraListed) {
       this.cameraListed = listed;
-      this.hooks.publish("camera", listed ? socialCallTrackName(this.hooks.me, this.hooks.key.deviceId, "camera") : null);
-    }
-    if (!this.demand.keepCamera && !this.demand.camera && this.cameraMid) {
-      closing.push(this.cameraMid);
-      this.cameraMid = null;
+      this.hooks.publish("camera", listed ? this.cameraTrack : null);
     }
     const need = wanted(this.demand.call, this.hooks.me, this.demand.tiles);
     const changes: Array<{ mid: string; sessionId: string; trackName: string; simulcast: { preferredRid: string } }> = [];
