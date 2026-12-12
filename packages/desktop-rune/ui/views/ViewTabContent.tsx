@@ -191,7 +191,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     const page = snapshot as ViewSnapshot & { html: string };
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
+        <HtmlViewFrame ownAudio={!preview} key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} openDrive={ownViewDriveOpener(filePath)} />
       </col>,
     );
   }

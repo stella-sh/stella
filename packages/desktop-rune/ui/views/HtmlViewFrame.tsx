@@ -1,3 +1,5 @@
+import { useHtmlViewAudio } from "./html-view-audio";
+import { useOwnAudioGrant } from "./view-audio-grant";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
@@ -73,6 +75,8 @@ const messageData = (raw: unknown): unknown => {
 export type HtmlViewFrameProps = {
   id: string;
   filePath: string;
+  /** Only an opened View or App in this account. Never a share, a still or an inline reply. */
+  ownAudio?: boolean;
   snapshot: ViewSnapshot & { html: string };
   theme: Theme;
   title?: string;
@@ -121,7 +125,7 @@ const withInlineBase = (html: string, textColor: string): string => {
  * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
  * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded, onPainted, onShown, inline, openDrive }: HtmlViewFrameProps) {
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
   // A page on the phone hears its own platform, so it can lay out for touch.
@@ -218,6 +222,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     if (webH !== null) inlineRef.current?.onFramed();
   }, [webH, inlineH]);
 
+  const grant = useOwnAudioGrant(ownAudio && !still && !inline ? filePath : null);
+  const { audio, player } = useHtmlViewAudio(html, grant, post);
+
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
@@ -243,6 +250,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       }
       if (m.type === "stella:view-press") {
         if (fromWebview && nonce.current !== null && m.nonce === nonce.current) {
+          audio.pressed();
           drive.pressed();
           views.press?.(filePath);
         }
@@ -269,6 +277,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
         .then(() => {
+          if (method === "drive.audio") return audio.command(args);
           if (!views.call) throw new Error("This Stella can't answer an HTML view's calls.");
           return views.call(filePath, method, args, progress);
         })
@@ -277,52 +286,56 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still, drive],
+    [views, filePath, post, audio, still, drive],
   );
 
   if (native) {
     return (
-      <htmlpage
-        id={`${id}-native`}
-        {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
-        w="full"
-        html={html}
-        dark={theme.dark}
-        {...(still ? { inert: true } : {})}
-        onPageState={(e: HtmlPageState) => {
-          if (e.state === "fallback") {
-            console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
-            onPaintedRef.current?.({ native: false, reason: e.reason });
-            setRefused(e.reason);
-          } else if (e.state === "navigate") {
-            if (still) return;
-            if (/^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
-            else if (viewDriveHrefPath(e.url)) {
-              // A Drive link the bridge didn't take (`location.href = …`): the same rule, one file per press.
-              try {
-                drive.open(e.url);
-              } catch {
-                // Not after a press, or not on the owner's own surface: the link does nothing.
+      <>
+        <htmlpage
+          id={`${id}-native`}
+          {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
+          w="full"
+          html={html}
+          dark={theme.dark}
+          {...(still ? { inert: true } : {})}
+          onPageState={(e: HtmlPageState) => {
+            if (e.state === "fallback") {
+              console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
+              onPaintedRef.current?.({ native: false, reason: e.reason });
+              setRefused(e.reason);
+            } else if (e.state === "navigate") {
+              if (still) return;
+              if (/^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+              else if (viewDriveHrefPath(e.url)) {
+                // A Drive link the bridge didn't take (`location.href = …`): the same rule, one file per press.
+                try {
+                  drive.open(e.url);
+                } catch {
+                  // Not after a press, or not on the owner's own surface: the link does nothing.
+                }
               }
+            } else if (e.state === "painted") {
+              console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
+              onPaintedRef.current?.({ native: true, ms: e.ms });
+              onShownRef.current?.();
+              inlineRef.current?.onFramed();
+            } else if (e.state === "resized") {
+              inlineRef.current?.onFramed();
+            } else if (e.state === "content") {
+              inlineRef.current?.onContent(e.h);
             }
-          } else if (e.state === "painted") {
-            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
-            onPaintedRef.current?.({ native: true, ms: e.ms });
-            onShownRef.current?.();
-            inlineRef.current?.onFramed();
-          } else if (e.state === "resized") {
-            inlineRef.current?.onFramed();
-          } else if (e.state === "content") {
-            inlineRef.current?.onContent(e.h);
-          }
-        }}
-        onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
-        onPagePress={() => {
-          if (still) return;
-          drive.pressed();
-          views?.press?.(filePath);
-        }}
-      />
+          }}
+          onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
+          onPagePress={() => {
+            if (still) return;
+            audio.pressed();
+            drive.pressed();
+            views?.press?.(filePath);
+          }}
+        />
+        {player}
+      </>
     );
   }
   // A still in the WebView only on the phone, laid out at `layoutWidth` and scaled by the WebView (calls refused):
@@ -332,33 +345,34 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   // again when it comes near. The engine's pages do the same at this level (`pageSleep` 2).
   if (inline?.sleep === 2) return <box w="full" h={inline.h} />;
   return (
-    <webview
-      id={id}
-      {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
-      w="full"
-      {...(radius ? { radius } : {})}
-      label={title ?? translateNow("shell.display.viewKit.view")}
-      {...(onLoaded || onShown
-        ? {
-            onLoad: (e: { phase: string }) => {
-              if (e.phase !== "finished") return;
-              onLoaded?.();
-              onShownRef.current?.();
-            },
+    <>
+      <webview
+        id={id}
+        {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
+        w="full"
+        {...(radius ? { radius } : {})}
+        label={title ?? translateNow("shell.display.viewKit.view")}
+        onLoad={(e: { phase: string }) => {
+          if (e.phase === "started") audio.reset();
+          if (e.phase !== "finished") return;
+          onLoaded?.();
+          onShownRef.current?.();
+        }}
+        transparent
+        html={html}
+        onMessage={(m: WebviewMessage) => {
+          // The phone's WebView says whether the user's own tap or typing in the page made this
+          // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
+          // the engine's pagePress is on the desktop. The page can't set it.
+          if (m.activated && !still) {
+            audio.pressed();
+            drive.pressed();
+            views?.press?.(filePath);
           }
-        : {})}
-      transparent
-      html={html}
-      onMessage={(m: WebviewMessage) => {
-        // The phone's WebView says whether the user's own tap or typing in the page made this
-        // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
-        // the engine's pagePress is on the desktop. The page can't set it.
-        if (m.activated && !still) {
-          drive.pressed();
-          views?.press?.(filePath);
-        }
-        onPage(m.data, true);
-      }}
-    />
+          onPage(m.data, true);
+        }}
+      />
+      {player}
+    </>
   );
 }
