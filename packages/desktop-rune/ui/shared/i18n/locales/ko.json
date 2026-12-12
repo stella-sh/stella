@@ -7046,7 +7046,10 @@
       "removeFromTeam": "{name}을(를) 이 팀에서 삭제",
       "report": "{name} 신고",
       "added": "{name}이(가) 이제 내 거예요",
-      "addedToTeam": "{name}을(를) 이 팀에 추가했어요"
+      "addedToTeam": "{name}을(를) 이 팀에 추가했어요",
+      "planRequired": "유료 요금제로 이모티콘 만들기",
+      "usesCredit": "이미지마다 크레딧이 사용돼요.",
+      "needCredit": "이모티콘을 더 만들려면 크레딧을 충전하세요."
     },
     "fileTooBig": "{name}은(는) 100MB를 넘어서 보낼 수 없어요.",
     "editFailed": "수정을 저장하지 못했어요. 입력한 내용은 입력창에 다시 넣어 두었어요.",
@@ -7073,6 +7076,11 @@
       "friendsTitle": "친구",
       "missedCall": "부재중 통화"
     },
+    "seePlans": "요금제 보기",
+    "driveFull": "공간이 부족해요. 드라이브 파일이나 보낸 첨부 파일을 삭제하거나 더 큰 요금제를 선택하세요.",
+    "driveStorage": "드라이브 저장 공간",
+    "storageUsed": "{total} 중 {used}",
+    "sentStorage": "메시지에서 보낸 파일",
     "phone": {
       "add": "새로 만들기",
       "addPeople": "사람 추가",
@@ -7264,6 +7272,7 @@
     "cameraOn": "카메라 켜기",
     "cameraOff": "카메라 끄기",
     "chooseCamera": "카메라 선택",
+    "shareSomethingElse": "다른 항목 공유",
     "leave": "통화 나가기",
     "settings": {
       "title": "통화 설정",
@@ -7311,7 +7320,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Stella 유료 요금제에 통화가 포함돼요.",
+    "peerUnavailable": "{name} 님은 아직 통화에 참여할 수 없어요."
   },
   "chatgptLogin": {
     "needsDesktop": "이 컴퓨터에서 ChatGPT에 로그인하려면 Stella 데스크톱 앱이 필요합니다."

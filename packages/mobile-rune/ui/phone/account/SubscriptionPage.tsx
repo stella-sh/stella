@@ -3,6 +3,7 @@ import type { BillingStatus } from "@stella/contracts/backend/billing";
 import {
   PLAN_CATALOG,
   PLAN_ORDER,
+  formatStorageSize,
   isPaidBillingPlan,
   normalizeBillingPlan,
   planLabel,
@@ -134,7 +135,7 @@ const signedInStatus = (status: BillingStatus | undefined): status is BillingSta
 
 const trackFill = (c: RnColors) => alpha(c.text, c.dark ? 0.14 : 0.09);
 
-function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: number; danger: boolean }) {
+function UsageTrack({ metrics, height, danger }: { metrics: Pick<Metrics, "percent" | "heldPercent">; height: number; danger: boolean }) {
   const c = useRn();
   const r = height / 2;
   // Avoid `clip` on a rounded track (even `clip={0}` inherits `radius` in Rune and spawns an
@@ -145,6 +146,40 @@ function UsageTrack({ metrics, height, danger }: { metrics: Metrics; height: num
       {metrics.percent > 0 ? <box w={`${metrics.percent}%`} minW={height} h="full" radius={r} fill={danger ? c.danger : c.text} /> : null}
       {metrics.heldPercent > 0 ? <box w={`${metrics.heldPercent}%`} h="full" radius={r} fill={c.textMuted} opacity={0.45} /> : null}
     </row>
+  );
+}
+
+const storageSize = (bytes: number) =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : formatStorageSize(bytes);
+
+/** The same Drive total as desktop, including attachments. Reserve both rows while it loads. */
+function DriveStorage() {
+  const c = useRn();
+  const t = useT();
+  const storage = useBackendValue("drive.storage", {});
+  if (!storage) return <box h={75} shrink={false} />;
+  const { totalBytes: bytes, sentBytes, quota } = storage;
+  const limit = quota.totalBytes;
+  const total = storageSize(limit);
+  // Don't round an almost-full Drive up to the quota shown beside it.
+  const used = bytes < limit && storageSize(bytes) === total
+    ? limit >= 1024 ** 4
+      ? `${Math.floor(bytes / 1024 ** 4 * 100) / 100} TB`
+      : `${Math.floor(bytes / 1024 ** 3 * 100) / 100} GB`
+    : storageSize(bytes);
+  const percent = usedPercent(bytes, limit);
+  return (
+    <col id="phone-account-drive-storage" h={75} shrink={false} gap={4}>
+      <row h={36} align="center" justify="between" gap={8}>
+        <text {...S.usageLabel} color={c.textMuted} minW={0} shrink maxLines={2}>{t("messages.driveStorage")}</text>
+        <text {...S.usageValue} color={c.text} features={TNUM} nowrap>{t("messages.storageUsed", { used, total })}</text>
+      </row>
+      <UsageTrack metrics={{ percent, heldPercent: 0 }} height={5} danger={percent >= 100} />
+      <row h={26} align="center" justify="between" gap={8}>
+        <text {...S.usageMuted} color={c.textMuted} minW={0} shrink maxLines={2}>{t("messages.sentStorage")}</text>
+        <text {...S.usageMuted} color={c.textMuted} features={TNUM} nowrap>{storageSize(sentBytes)}</text>
+      </row>
+    </col>
   );
 }
 
@@ -527,6 +562,8 @@ export function SubscriptionPage() {
             </row>
           </col>
         ) : null}
+
+        <DriveStorage />
 
         {metrics?.blocked
           ? notice(

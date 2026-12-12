@@ -13,6 +13,7 @@
 //     removed upstream are removed here. The phone never edits these: phone layouts live in
 //     `packages/mobile-rune/ui/phone/messages/`, and a phone stand-in for one desktop file goes in
 //     `packages/mobile-rune/js/replace/ui/features/messages/<file>` (js/build.ts swaps it in).
+//     Also copies the drive.storage view used for the attachment breakdown.
 //  3. Takes the `messages` namespace of every desktop locale as upstream has it (keys it removed go),
 //     keeping the phone-only `messages.phone.*` (upstream wins where it carries one of them too),
 //     and the `calls` namespace (except the desktop screen picker and sharing controls).
@@ -80,6 +81,21 @@ for (const p of upstreamFiles) {
   if (dry) continue;
   mkdirSync(dirname(at), { recursive: true });
   writeFileSync(at, data);
+}
+
+// The phone's Drive contract predates drive.move and other desktop changes.
+// Carry only the storage breakdown the phone's Subscription page uses.
+const drive = "packages/contracts/backend/drive.ts";
+const view = /^  "drive\.storage": \{\n[\s\S]*?^  \};\n/mu;
+const member = git("show", `${sha}:${drive}`).match(view)?.[0];
+const localDrive = readFileSync(join(root, drive), "utf8");
+const views = "export type DriveViews = {\n";
+if (!member || !localDrive.includes(views)) throw new Error("drive.storage view changed shape; update its phone sync");
+const withStorage = view.test(localDrive) ? localDrive.replace(view, member) : localDrive.replace(views, views + member);
+if (withStorage !== localDrive) {
+  console.log("  updated: drive.storage");
+  if (!dry) writeFileSync(join(root, drive), withStorage);
+  changed++;
 }
 
 // 3. Locales: deep-merge the `messages` namespace.

@@ -7138,7 +7138,10 @@
       "removeFromTeam": "Ta bort {name} från det här teamet",
       "report": "Rapportera {name}",
       "added": "{name} är din nu",
-      "addedToTeam": "{name} har lagts till i teamet"
+      "addedToTeam": "{name} har lagts till i teamet",
+      "planRequired": "Skapa emotes med abonnemang.",
+      "usesCredit": "Varje bild drar från saldot.",
+      "needCredit": "Fyll på saldot för att skapa en emote till."
     },
     "fileTooBig": "{name} är större än 100 MB och kan inte skickas.",
     "editFailed": "Ändringen kunde inte sparas. Din text är tillbaka i rutan.",
@@ -7165,6 +7168,11 @@
       "friendsTitle": "Vänner",
       "missedCall": "Missat samtal"
     },
+    "seePlans": "Se abonnemang",
+    "driveFull": "För lite utrymme. Ta bort filer i Drive eller bilagor du skickat, eller välj ett större abonnemang.",
+    "driveStorage": "Lagring i Drive",
+    "storageUsed": "{used} av {total}",
+    "sentStorage": "Skickat i Meddelanden",
     "phone": {
       "add": "Nytt",
       "addPeople": "Lägg till personer",
@@ -7359,6 +7367,7 @@
     "cameraOn": "Slå på kameran",
     "cameraOff": "Stäng av kameran",
     "chooseCamera": "Välj kamera",
+    "shareSomethingElse": "Dela något annat",
     "leave": "Lämna samtalet",
     "settings": {
       "title": "Samtalsinställningar",
@@ -7406,7 +7415,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Samtal ingår i ett Stella-abonnemang.",
+    "peerUnavailable": "{name} kan inte delta i samtal än."
   },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-inloggning på den här datorn kräver Stellas skrivbordsapp."

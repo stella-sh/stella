@@ -7230,7 +7230,10 @@
       "removeFromTeam": "הסרת {name} מהצוות הזה",
       "report": "דיווח על {name}",
       "added": "{name} עכשיו שלכם",
-      "addedToTeam": "{name} נוסף לצוות הזה"
+      "addedToTeam": "{name} נוסף לצוות הזה",
+      "planRequired": "יצירת סמלים זמינה עם מינוי.",
+      "usesCredit": "כל תמונה מנצלת קרדיט.",
+      "needCredit": "יש להוסיף קרדיט כדי ליצור סמל נוסף."
     },
     "fileTooBig": "{name} גדול מ-100 MB ולכן אי אפשר לשלוח אותו.",
     "editFailed": "לא ניתן היה לשמור את העריכה. הטקסט שלך חזר לתיבה.",
@@ -7257,6 +7260,11 @@
       "friendsTitle": "חברים",
       "missedCall": "שיחה שלא נענתה"
     },
+    "seePlans": "הצגת מסלולים",
+    "driveFull": "אין מספיק מקום. אפשר למחוק קבצים ב־Drive או קבצים ששלחת, או לבחור מסלול גדול יותר.",
+    "driveStorage": "אחסון ב־Drive",
+    "storageUsed": "{used} מתוך {total}",
+    "sentStorage": "נשלח בהודעות",
     "phone": {
       "add": "חדש",
       "addPeople": "הוספת אנשים",
@@ -7454,6 +7462,7 @@
     "cameraOn": "הפעלת המצלמה",
     "cameraOff": "כיבוי המצלמה",
     "chooseCamera": "בחירת מצלמה",
+    "shareSomethingElse": "שיתוף משהו אחר",
     "leave": "עזיבת השיחה",
     "settings": {
       "title": "הגדרות שיחה",
@@ -7501,7 +7510,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "שיחות כלולות במינוי ל־Stella.",
+    "peerUnavailable": "עדיין אין אפשרות לצרף את {name} לשיחות."
   },
   "chatgptLogin": {
     "needsDesktop": "התחברות ל-ChatGPT במחשב הזה דורשת את אפליקציית שולחן העבודה של Stella."

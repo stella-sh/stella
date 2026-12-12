@@ -7322,7 +7322,10 @@
       "removeFromTeam": "Убрать {name} из этой команды",
       "report": "Пожаловаться на {name}",
       "added": "{name} теперь твой",
-      "addedToTeam": "{name} добавлен в эту команду"
+      "addedToTeam": "{name} добавлен в эту команду",
+      "planRequired": "Создавайте эмоции с подпиской.",
+      "usesCredit": "Каждое изображение расходует баланс.",
+      "needCredit": "Пополните баланс, чтобы создать ещё одну эмоцию."
     },
     "fileTooBig": "{name} больше 100 МБ, поэтому его нельзя отправить.",
     "editFailed": "Не удалось сохранить правку. Текст вернулся в поле ввода.",
@@ -7349,6 +7352,11 @@
       "friendsTitle": "Друзья",
       "missedCall": "Пропущенный звонок"
     },
+    "seePlans": "Посмотреть тарифы",
+    "driveFull": "Недостаточно места. Удалите файлы с Диска или отправленные вложения либо выберите тариф с бо́льшим объёмом.",
+    "driveStorage": "Место на Диске",
+    "storageUsed": "{used} из {total}",
+    "sentStorage": "Отправлено в Сообщениях",
     "phone": {
       "add": "Новое",
       "addPeople": "Добавить людей",
@@ -7549,6 +7557,7 @@
     "cameraOn": "Включить камеру",
     "cameraOff": "Выключить камеру",
     "chooseCamera": "Выбрать камеру",
+    "shareSomethingElse": "Показать что-то другое",
     "leave": "Выйти из звонка",
     "settings": {
       "title": "Настройки звонков",
@@ -7596,7 +7605,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Звонки входят в подписку Stella.",
+    "peerUnavailable": "{name} пока не может участвовать в звонках."
   },
   "chatgptLogin": {
     "needsDesktop": "Для входа в ChatGPT на этом компьютере нужно настольное приложение Stella."

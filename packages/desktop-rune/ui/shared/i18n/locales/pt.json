@@ -7207,7 +7207,10 @@
       "removeFromTeam": "Remover {name} desta equipe",
       "report": "Denunciar {name}",
       "added": "{name} agora é seu",
-      "addedToTeam": "{name} adicionado a esta equipe"
+      "addedToTeam": "{name} adicionado a esta equipe",
+      "planRequired": "Crie emotes com um plano.",
+      "usesCredit": "Cada imagem usa créditos.",
+      "needCredit": "Adicione créditos para criar outro emote."
     },
     "fileTooBig": "{name} tem mais de 100 MB, por isso não pode ser enviado.",
     "editFailed": "Não foi possível guardar a edição. O teu texto voltou para a caixa.",
@@ -7234,6 +7237,11 @@
       "friendsTitle": "Amigos",
       "missedCall": "Chamada perdida"
     },
+    "seePlans": "Ver planos",
+    "driveFull": "Espaço insuficiente. Exclua arquivos do Drive ou anexos enviados, ou escolha um plano maior.",
+    "driveStorage": "Armazenamento do Drive",
+    "storageUsed": "{used} de {total}",
+    "sentStorage": "Enviado em Mensagens",
     "phone": {
       "add": "Novo",
       "addPeople": "Adicionar pessoas",
@@ -7431,6 +7439,7 @@
     "cameraOn": "Ativar câmera",
     "cameraOff": "Desativar câmera",
     "chooseCamera": "Escolher câmera",
+    "shareSomethingElse": "Compartilhar outra coisa",
     "leave": "Sair da chamada",
     "settings": {
       "title": "Configurações de chamada",
@@ -7478,7 +7487,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "As chamadas estão incluídas nos planos da Stella.",
+    "peerUnavailable": "{name} ainda não pode participar de chamadas."
   },
   "chatgptLogin": {
     "needsDesktop": "O login do ChatGPT neste computador exige o app da Stella para computador."

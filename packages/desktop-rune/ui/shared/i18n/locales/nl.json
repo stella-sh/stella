@@ -7138,7 +7138,10 @@
       "removeFromTeam": "{name} uit dit team verwijderen",
       "report": "{name} melden",
       "added": "{name} is nu van jou",
-      "addedToTeam": "{name} toegevoegd aan dit team"
+      "addedToTeam": "{name} toegevoegd aan dit team",
+      "planRequired": "Maak emotes met een abonnement.",
+      "usesCredit": "Elke afbeelding kost tegoed.",
+      "needCredit": "Voeg tegoed toe voor nog een emote."
     },
     "fileTooBig": "{name} is groter dan 100 MB en kan niet worden verstuurd.",
     "editFailed": "De wijziging kon niet worden opgeslagen. Je tekst staat weer in het vak.",
@@ -7165,6 +7168,11 @@
       "friendsTitle": "Vrienden",
       "missedCall": "Gemiste oproep"
     },
+    "seePlans": "Abonnementen bekijken",
+    "driveFull": "Niet genoeg ruimte. Verwijder bestanden uit Drive of verstuurde bijlagen, of kies een groter abonnement.",
+    "driveStorage": "Drive-opslag",
+    "storageUsed": "{used} van {total}",
+    "sentStorage": "Verstuurd in Berichten",
     "phone": {
       "add": "Nieuw",
       "addPeople": "Mensen toevoegen",
@@ -7359,6 +7367,7 @@
     "cameraOn": "Camera aanzetten",
     "cameraOff": "Camera uitzetten",
     "chooseCamera": "Camera kiezen",
+    "shareSomethingElse": "Iets anders delen",
     "leave": "Oproep verlaten",
     "settings": {
       "title": "Oproepinstellingen",
@@ -7406,7 +7415,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Bellen hoort bij een Stella-abonnement.",
+    "peerUnavailable": "{name} kan nog niet deelnemen aan gesprekken."
   },
   "chatgptLogin": {
     "needsDesktop": "Voor inloggen bij ChatGPT op deze computer is de Stella-desktopapp nodig."

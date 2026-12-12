@@ -7322,7 +7322,10 @@
       "removeFromTeam": "Odebrat {name} z tohoto týmu",
       "report": "Nahlásit {name}",
       "added": "{name} je teď tvůj",
-      "addedToTeam": "{name} přidán do tohoto týmu"
+      "addedToTeam": "{name} přidán do tohoto týmu",
+      "planRequired": "Vlastní emoce s tarifem.",
+      "usesCredit": "Každý obrázek čerpá kredit.",
+      "needCredit": "Pro další obrázek si dobijte kredit."
     },
     "fileTooBig": "{name} má přes 100 MB, takže ho nelze odeslat.",
     "editFailed": "Úpravu se nepodařilo uložit. Text je zpět v poli.",
@@ -7349,6 +7352,11 @@
       "friendsTitle": "Přátelé",
       "missedCall": "Zmeškaný hovor"
     },
+    "seePlans": "Zobrazit tarify",
+    "driveFull": "Nedostatek místa. Smažte soubory na Disku nebo odeslané přílohy, případně zvolte vyšší tarif.",
+    "driveStorage": "Úložiště Disku",
+    "storageUsed": "{used} z {total}",
+    "sentStorage": "Odesláno ve Zprávách",
     "phone": {
       "add": "Nové",
       "addPeople": "Přidat lidi",
@@ -7549,6 +7557,7 @@
     "cameraOn": "Zapnout kameru",
     "cameraOff": "Vypnout kameru",
     "chooseCamera": "Vybrat kameru",
+    "shareSomethingElse": "Sdílet něco jiného",
     "leave": "Opustit hovor",
     "settings": {
       "title": "Nastavení hovoru",
@@ -7596,7 +7605,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Volání je součástí tarifů Stella.",
+    "peerUnavailable": "{name} se zatím nemůže připojit k hovorům."
   },
   "chatgptLogin": {
     "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."

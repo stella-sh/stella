@@ -151,6 +151,8 @@ export type SocialInbox = {
    * no call buttons, rings or call bar; call lines already in a conversation still show.
    */
   callsAvailable?: boolean;
+  /** This account has a live plan (calls and creating emotes). Existing emotes are free. */
+  subscriber?: boolean;
 };
 
 export type SocialAttachment = {
@@ -380,7 +382,7 @@ export type SocialCalls = {
   /** Without a conversation the upload can only become a picture (profile, group or team). */
   "social.attach": {
     /** `task`: the calling Stella task's thread id, set by the messages tool host so task limits apply. */
-    args: { conversationId?: string; name: string; contentType: string; bytes: number; width?: number; height?: number; task?: string };
+    args: { conversationId?: string; name: string; contentType: string; bytes: number; draftBytes?: number; width?: number; height?: number; task?: string };
     result: SocialAttachmentUpload;
   };
   "social.attachDriveFile": { args: { conversationId: string; path: string }; result: SocialAttachment };

@@ -6588,6 +6588,11 @@
     }
   },
   "messages": {
+    "seePlans": "See plans",
+    "driveFull": "Not enough space. Delete files in Drive or attachments you sent, or choose a larger plan.",
+    "driveStorage": "Drive storage",
+    "storageUsed": "{used} of {total}",
+    "sentStorage": "Sent in Messages",
     "profile": {
       "title": "Your profile",
       "save": "Save",
@@ -7212,6 +7217,9 @@
     "emotes": {
       "make": "Make an emote",
       "makeFrom": "Make “{prompt}” as an emote",
+      "planRequired": "Make emotes with a plan.",
+      "usesCredit": "Each picture uses credit.",
+      "needCredit": "Add credit to make another emote.",
       "describe": "Describe an emote…",
       "hint": "Type what you want and press Enter",
       "making": "Making it…",
@@ -7413,6 +7421,8 @@
     }
   },
   "calls": {
+    "planRequired": "Calls come with a Stella plan.",
+    "peerUnavailable": "{name} can’t join calls yet.",
     "call": "Call",
     "start": "Start a call",
     "join": "Join",
@@ -7448,6 +7458,7 @@
     "cameraOn": "Turn on camera",
     "cameraOff": "Turn off camera",
     "chooseCamera": "Choose camera",
+    "shareSomethingElse": "Share something else",
     "leave": "Leave call",
     "settings": {
       "title": "Call settings",

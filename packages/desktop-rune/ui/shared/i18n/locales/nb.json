@@ -7138,7 +7138,10 @@
       "removeFromTeam": "Fjern {name} fra dette teamet",
       "report": "Rapporter {name}",
       "added": "{name} er din nå",
-      "addedToTeam": "{name} er lagt til i teamet"
+      "addedToTeam": "{name} er lagt til i teamet",
+      "planRequired": "Lag emoter med abonnement.",
+      "usesCredit": "Hvert bilde bruker kreditt.",
+      "needCredit": "Fyll på kreditt for å lage en emote til."
     },
     "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
     "editFailed": "Endringen kunne ikke lagres. Teksten din er tilbake i feltet.",
@@ -7165,6 +7168,11 @@
       "friendsTitle": "Venner",
       "missedCall": "Tapt anrop"
     },
+    "seePlans": "Se abonnementer",
+    "driveFull": "Ikke nok plass. Slett filer i Disk eller vedlegg du har sendt, eller velg et større abonnement.",
+    "driveStorage": "Lagring i Disk",
+    "storageUsed": "{used} av {total}",
+    "sentStorage": "Sendt i Meldinger",
     "phone": {
       "add": "Ny",
       "addPeople": "Legg til personer",
@@ -7359,6 +7367,7 @@
     "cameraOn": "Slå på kameraet",
     "cameraOff": "Slå av kameraet",
     "chooseCamera": "Velg kamera",
+    "shareSomethingElse": "Del noe annet",
     "leave": "Forlat anropet",
     "settings": {
       "title": "Anropsinnstillinger",
@@ -7406,7 +7415,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Anrop følger med et Stella-abonnement.",
+    "peerUnavailable": "{name} kan ikke delta i samtaler ennå."
   },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-innlogging på denne datamaskinen krever Stella-skrivebordsappen."

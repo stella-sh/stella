@@ -7230,7 +7230,10 @@
       "removeFromTeam": "Elimină {name} din această echipă",
       "report": "Raportează {name}",
       "added": "{name} e al tău acum",
-      "addedToTeam": "{name} a fost adăugat în echipă"
+      "addedToTeam": "{name} a fost adăugat în echipă",
+      "planRequired": "Creează emote-uri cu un plan.",
+      "usesCredit": "Fiecare imagine consumă credit.",
+      "needCredit": "Adaugă credit pentru încă un emote."
     },
     "fileTooBig": "{name} depășește 100 MB, așa că nu poate fi trimis.",
     "editFailed": "Modificarea nu a putut fi salvată. Textul tău a revenit în casetă.",
@@ -7257,6 +7260,11 @@
       "friendsTitle": "Prieteni",
       "missedCall": "Apel pierdut"
     },
+    "seePlans": "Vezi planurile",
+    "driveFull": "Spațiu insuficient. Șterge fișiere din Drive sau atașamente trimise ori alege un plan mai mare.",
+    "driveStorage": "Spațiu Drive",
+    "storageUsed": "{used} din {total}",
+    "sentStorage": "Trimise în Mesaje",
     "phone": {
       "add": "Nou",
       "addPeople": "Adaugă persoane",
@@ -7454,6 +7462,7 @@
     "cameraOn": "Pornește camera",
     "cameraOff": "Oprește camera",
     "chooseCamera": "Alege camera",
+    "shareSomethingElse": "Partajează altceva",
     "leave": "Ieși din apel",
     "settings": {
       "title": "Setări pentru apeluri",
@@ -7501,7 +7510,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Apelurile sunt incluse în planurile Stella.",
+    "peerUnavailable": "{name} nu se poate alătura încă apelurilor."
   },
   "chatgptLogin": {
     "needsDesktop": "Conectarea la ChatGPT pe acest computer necesită aplicația desktop Stella."

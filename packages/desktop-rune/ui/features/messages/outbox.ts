@@ -14,7 +14,7 @@ import { forgetAttachmentUrls, forgetFocus, newClientId, socialCall } from "./so
 /** Who a reply quotes; the same shape the conversation's Reply action makes. */
 export type ReplyTarget = { conversationId: string; seq: number; authorName?: string; text?: string };
 
-export type UploadFailure = "tooBig" | "unreadable" | "changed" | "network" | "rejected" | "canceled";
+export type UploadFailure = "driveFull" | "tooBig" | "unreadable" | "changed" | "network" | "rejected" | "canceled";
 
 /** One file on its way to a conversation: attached in the composer, then carried by the message that sends it. */
 export type OutboxUpload = {
@@ -163,6 +163,7 @@ class UploadStop extends Error {
 
 const failureOf = (error: unknown): UploadFailure => {
   if (error instanceof UploadStop) return error.failure;
+  if ((error as { reason?: string })?.reason === "social_drive_full") return "driveFull";
   const failure = (error as { failure?: unknown } | null)?.failure;
   return failure === "canceled" || failure === "changed" || failure === "unreadable" || failure === "rejected" ? failure : "network";
 };
@@ -210,7 +211,10 @@ function startUpload(key: string, conversationId: string, source: { dataUrl?: st
       if (info.size > SOCIAL_LIMITS.attachmentMaxBytes) throw new UploadStop("tooBig");
       if (!live()) throw new UploadStop("canceled");
       upload = findUpload(key, conversationId) ?? upload;
+      patchUpload(key, conversationId, { bytes: info.size });
+      const draftBytes = composerUploads.get(conversationId)?.reduce((total, file) => total + file.bytes, 0);
       const ticket = await socialCall("social.attach", {
+        ...(draftBytes && draftBytes > info.size ? { draftBytes } : {}),
         conversationId,
         name: upload.name,
         contentType: upload.contentType,
@@ -432,7 +436,9 @@ async function drive(conversationId: string, clientId: string) {
       const message = (error as Error | null)?.message ?? "";
       const stale = NOT_READY.test(message);
       const current = findEntry(conversationId, clientId);
-      if (stale && current) patchEntry(conversationId, clientId, { state: "failed", files: current.files.map((f) => ({ ...f, state: "failed" as const, attachmentId: undefined, failure: "network" as const })) });
+      if (failureOf(error) === "driveFull" && current) {
+        patchEntry(conversationId, clientId, { state: "failed", files: current.files.map((file) => ({ ...file, failure: "driveFull" as const })) });
+      } else if (stale && current) patchEntry(conversationId, clientId, { state: "failed", files: current.files.map((f) => ({ ...f, state: "failed" as const, attachmentId: undefined, failure: "network" as const })) });
       else patchEntry(conversationId, clientId, { state: "failed" });
     }
   } finally {
@@ -533,6 +539,11 @@ export const messagesOutbox = {
   uploadFor: (conversationId: string, item: object): OutboxUpload | undefined => {
     const key = keyOfItem.get(item);
     return key ? composerUploads.get(conversationId)?.find((u) => u.key === key) : undefined;
+  },
+  retryStorage(conversationId: string) {
+    for (const upload of composerUploads.get(conversationId) ?? []) {
+      if (upload.failure === "driveFull") void startUpload(upload.key, conversationId, sources.get(conversationId)?.get(upload.key) ?? {});
+    }
   },
   onTooBig(listener: (name: string) => void) {
     onTooBig = listener;

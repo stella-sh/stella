@@ -7138,7 +7138,10 @@
       "removeFromTeam": "Fjern {name} fra dette team",
       "report": "Rapportér {name}",
       "added": "{name} er din nu",
-      "addedToTeam": "{name} er føjet til dette team"
+      "addedToTeam": "{name} er føjet til dette team",
+      "planRequired": "Lav emotes med et abonnement.",
+      "usesCredit": "Hvert billede bruger kredit.",
+      "needCredit": "Tilføj kredit for at lave en emote mere."
     },
     "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
     "editFailed": "Redigeringen kunne ikke gemmes. Din tekst er tilbage i feltet.",
@@ -7165,6 +7168,11 @@
       "friendsTitle": "Venner",
       "missedCall": "Ubesvaret opkald"
     },
+    "seePlans": "Se abonnementer",
+    "driveFull": "Ikke nok plads. Slet filer i Drev eller vedhæftninger, du har sendt, eller vælg et større abonnement.",
+    "driveStorage": "Lagerplads i Drev",
+    "storageUsed": "{used} af {total}",
+    "sentStorage": "Sendt i Beskeder",
     "phone": {
       "add": "Ny",
       "addPeople": "Tilføj personer",
@@ -7359,6 +7367,7 @@
     "cameraOn": "Slå kamera til",
     "cameraOff": "Slå kamera fra",
     "chooseCamera": "Vælg kamera",
+    "shareSomethingElse": "Del noget andet",
     "leave": "Forlad opkald",
     "settings": {
       "title": "Opkaldsindstillinger",
@@ -7406,7 +7415,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Opkald følger med et Stella-abonnement.",
+    "peerUnavailable": "{name} kan ikke deltage i opkald endnu."
   },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-login på denne computer kræver Stella-computerappen."

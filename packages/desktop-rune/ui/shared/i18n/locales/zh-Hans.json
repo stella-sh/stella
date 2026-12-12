@@ -7046,7 +7046,10 @@
       "removeFromTeam": "从此团队移除 {name}",
       "report": "举报 {name}",
       "added": "{name} 现在归你了",
-      "addedToTeam": "已把 {name} 添加到此团队"
+      "addedToTeam": "已把 {name} 添加到此团队",
+      "planRequired": "订阅套餐即可制作表情。",
+      "usesCredit": "每张图片都会消耗额度。",
+      "needCredit": "请充值后再制作表情。"
     },
     "fileTooBig": "{name} 超过 100 MB，无法发送。",
     "editFailed": "无法保存修改。你的文字已放回输入框。",
@@ -7073,6 +7076,11 @@
       "friendsTitle": "好友",
       "missedCall": "未接来电"
     },
+    "seePlans": "查看套餐",
+    "driveFull": "空间不足。请删除云盘文件或已发送的附件，或选择容量更大的套餐。",
+    "driveStorage": "云盘空间",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "在消息中发送的文件",
     "phone": {
       "add": "新建",
       "addPeople": "添加成员",
@@ -7264,6 +7272,7 @@
     "cameraOn": "打开摄像头",
     "cameraOff": "关闭摄像头",
     "chooseCamera": "选择摄像头",
+    "shareSomethingElse": "共享其他内容",
     "leave": "离开通话",
     "settings": {
       "title": "通话设置",
@@ -7311,7 +7320,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "订阅 Stella 套餐即可通话。",
+    "peerUnavailable": "{name} 暂时无法加入通话。"
   },
   "chatgptLogin": {
     "needsDesktop": "在这台电脑上登录 ChatGPT 需要 Stella 桌面应用。"

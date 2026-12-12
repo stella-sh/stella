@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useLocale, useT, useTPlural } from "@/shared/i18n";
@@ -562,7 +563,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   );
 });
 
-const failed = (t: ReturnType<typeof useT>, e: unknown) => void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
+const failed = (t: ReturnType<typeof useT>, e: unknown) => void phoneSheet({ title: t("messages.phone.failed"), message: e instanceof BackendRequestError && e.reason === "social_drive_full" ? t("messages.driveFull") : errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
 
 async function confirmDelete(conversationId: string, seq: number, t: ReturnType<typeof useT>) {
   const sure = await phoneSheet({ title: t("messages.phone.deleteTitle"), actions: [{ id: "delete", label: t("messages.actions.delete") }], destructive: "delete", cancel: t("mobile.common.cancel"), alert: true });

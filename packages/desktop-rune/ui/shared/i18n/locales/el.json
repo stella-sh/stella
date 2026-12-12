@@ -7138,7 +7138,10 @@
       "removeFromTeam": "Αφαίρεση {name} από αυτή την ομάδα",
       "report": "Αναφορά: {name}",
       "added": "Το {name} είναι πλέον δικό σου",
-      "addedToTeam": "Το {name} προστέθηκε στην ομάδα"
+      "addedToTeam": "Το {name} προστέθηκε στην ομάδα",
+      "planRequired": "Φτιάξε emotes με συνδρομή.",
+      "usesCredit": "Κάθε εικόνα καταναλώνει μονάδες.",
+      "needCredit": "Πρόσθεσε μονάδες για άλλο emote."
     },
     "fileTooBig": "Το {name} ξεπερνά τα 100 MB, οπότε δεν μπορεί να σταλεί.",
     "editFailed": "Δεν ήταν δυνατή η αποθήκευση της επεξεργασίας. Το κείμενό σου επέστρεψε στο πλαίσιο.",
@@ -7165,6 +7168,11 @@
       "friendsTitle": "Φίλοι",
       "missedCall": "Αναπάντητη κλήση"
     },
+    "seePlans": "Δες τα πλάνα",
+    "driveFull": "Δεν υπάρχει χώρος. Διάγραψε αρχεία από το Drive ή συνημμένα που έστειλες ή επίλεξε μεγαλύτερο πλάνο.",
+    "driveStorage": "Χώρος στο Drive",
+    "storageUsed": "{used} από {total}",
+    "sentStorage": "Στάλθηκαν στα Μηνύματα",
     "phone": {
       "add": "Νέο",
       "addPeople": "Προσθήκη ατόμων",
@@ -7359,6 +7367,7 @@
     "cameraOn": "Ενεργοποίηση κάμερας",
     "cameraOff": "Απενεργοποίηση κάμερας",
     "chooseCamera": "Επιλογή κάμερας",
+    "shareSomethingElse": "Κοινοποίηση κάτι άλλου",
     "leave": "Αποχώρηση από την κλήση",
     "settings": {
       "title": "Ρυθμίσεις κλήσης",
@@ -7406,7 +7415,9 @@
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
       "mark": "{name} is recording their screen share"
-    }
+    },
+    "planRequired": "Οι κλήσεις περιλαμβάνονται στα πλάνα Stella.",
+    "peerUnavailable": "Ο χρήστης {name} δεν μπορεί ακόμα να συμμετάσχει σε κλήσεις."
   },
   "chatgptLogin": {
     "needsDesktop": "Η σύνδεση στο ChatGPT σε αυτόν τον υπολογιστή απαιτεί την εφαρμογή Stella για υπολογιστή."
