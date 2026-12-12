@@ -11,7 +11,7 @@ import { broadcastLocalChatUpdated, broadcastScheduleUpdated, getAllWindows, pen
 import { startOfficePreviewBridge } from "./office-preview-bridge.js";
 import { showStellaNotification } from "../services/notification-service.js";
 import { serveDeviceRequest } from "../services/device-request-service.js";
-import { requestMacPermission } from "../utils/macos-permissions.js";
+import { hasMacPermission, requestMacPermission } from "../utils/macos-permissions.js";
 import { getMainLogger } from "../observability/main-logger.js";
 import { deliverConnectorSignIn } from "../services/integration-flows.js";
 import { deliverAppServiceProgress, resolveLlmOAuthApiKeyInRuntime, } from "../services/runtime-app-services.js";
@@ -77,12 +77,12 @@ export const loadStellaDeviceSigner = async (context) => {
 
 // macOS attributes TCC (Accessibility) checks to the "responsible process",
 // which is inherited at spawn time. The detached runtime worker outlives the
-// Electron process that spawned it, so any desktop_automation daemon spawned
+// host process that spawned it, so any desktop_automation daemon spawned
 // from the worker's process tree loses Stella's TCC attribution after an app
 // restart and fails AXIsProcessTrusted() even though the user granted
-// Accessibility to Stella. Spawning the daemon from the Electron main process
+// Accessibility to Stella. Spawning the daemon from the live desktop host
 // keeps it under the single "Stella" identity. The worker side lives in
-// stella-computer-executor.ts (ensureAutomationDaemon); it records the
+// kernel/computer-use/mac/daemon.ts; it records the
 // returned hostPid so a daemon whose spawning host has exited is restarted
 // by the next live host.
 const spawnAutomationDaemonFromHost = async (params) => {
@@ -242,7 +242,11 @@ export const createHostRunnerHandlers = (context, options) => ({
             silent: true,
         });
     },
-    requestDesktopPermission: async (kind) => requestMacPermission(kind),
+    requestDesktopPermission: async (kind) => {
+        if (kind !== "accessibility-status") return requestMacPermission(kind);
+        const granted = hasMacPermission("accessibility");
+        return { granted, alreadyGranted: granted };
+    },
     notifyRemoteExecutionRequest: (payload) => {
         const fresh = !pendingRemoteExecutionRequest(context);
         context.state.pendingRemoteExecutionRequest = {

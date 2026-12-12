@@ -39,8 +39,14 @@ const TCC_SERVICE_BY_KIND: Record<
   microphone: 'Microphone',
 }
 
-const checkAccessibility = (prompt: boolean): boolean =>
-  systemPreferences.isTrustedAccessibilityClient(prompt)
+// A worker retry, another agent or Show Stella must not stack system dialogs.
+// Only an explicit Enable click can re-prompt while the same denial persists.
+let requestedAccessibility = false
+const checkAccessibility = (prompt: boolean): boolean => {
+  const granted = systemPreferences.isTrustedAccessibilityClient(prompt)
+  if (granted) requestedAccessibility = false
+  return granted
+}
 
 const checkScreenRecordingViaElectron = (): boolean =>
   systemPreferences.getMediaAccessStatus('screen') === 'granted'
@@ -169,23 +175,11 @@ export const resetMacMicrophonePermissions = (): Promise<boolean> =>
 export const hasMacPermission = (kind: MacPermissionKind, prompt = false): boolean => {
   if (process.platform !== 'darwin') return true
 
-  const cached = permissionCache.get(kind)
-  if (cached) return true
-
-  let granted: boolean
-  switch (kind) {
-    case 'accessibility':
-      granted = checkAccessibility(prompt)
-      break
-    case 'screen':
-      granted = checkScreenRecording()
-      break
-  }
-
-  if (granted) {
-    permissionCache.set(kind, true)
-  }
-
+  // A grant can be revoked while Stella runs. Check AX live, including on retries.
+  if (kind === 'accessibility') return checkAccessibility(prompt)
+  if (permissionCache.get(kind)) return true
+  const granted = checkScreenRecording()
+  if (granted) permissionCache.set(kind, true)
   return granted
 }
 
@@ -202,7 +196,7 @@ export type PermissionRequestResult = {
   alreadyGranted: boolean
 }
 
-export const requestMacPermission = async (kind: MacPermissionKind): Promise<PermissionRequestResult> => {
+export const requestMacPermission = async (kind: MacPermissionKind, source: 'automatic' | 'user' = 'automatic'): Promise<PermissionRequestResult> => {
   if (process.platform !== 'darwin') return { granted: true, alreadyGranted: true }
 
   clearPermissionCache(kind)
@@ -210,10 +204,11 @@ export const requestMacPermission = async (kind: MacPermissionKind): Promise<Per
   switch (kind) {
     case 'accessibility': {
       if (checkAccessibility(false)) return { granted: true, alreadyGranted: true }
-      checkAccessibility(true)
+      if (requestedAccessibility && source === 'automatic') return { granted: false, alreadyGranted: false }
+      requestedAccessibility = true
+      if (checkAccessibility(true)) return { granted: true, alreadyGranted: false }
       await delay(300)
       const granted = checkAccessibility(false)
-      if (granted) permissionCache.set('accessibility', true)
       return { granted, alreadyGranted: false }
     }
     case 'screen': {
