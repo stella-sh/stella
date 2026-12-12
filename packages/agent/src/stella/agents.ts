@@ -1,5 +1,5 @@
 import { executionMismatchText, modelUnavailableText } from "@stella/contracts/gateway/model-unavailable";
-import { WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
+import { SPAWN_AGENT_MODEL_DESCRIPTION, WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
 import { historyReadFromEnd, historyReadRange } from "@stella/contracts/history-search";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { AssistantMessage, ModelThinkingLevel, TextContent } from "@earendil-works/pi-ai";
@@ -1964,8 +1964,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       }),
       model: opt(
         str({
-          description:
-            "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning. Append `:fast` last for Claude Code or Codex fast mode (uses more quota; never inherited).",
+          description: SPAWN_AGENT_MODEL_DESCRIPTION,
         }),
       ),
       destination: opt(

@@ -2,11 +2,14 @@ export const WORKER_MODEL_TOOLS: readonly string[] = ["code", "send_message"];
 
 export const workerCodeMode = (agentType: string | undefined): boolean => agentType === "general";
 
+export const SPAWN_AGENT_MODEL_DESCRIPTION =
+  "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning. Append `:fast` last for Claude Code or Codex fast mode (uses more quota; never inherited).";
+
 export const WORKER_CODE_DESCRIPTION =
   "Your one workspace tool: JavaScript (top-level await) in a persistent runtime on the computer you run on; `var` bindings persist between calls until your task ends or goes 30 minutes without a cell (the next cell says when they are gone). " +
   "Shell: `const r = await sh`git -C ${dir} status`` (interpolations are shell-quoted) or `await sh(cmd, { cwd, timeout, background, check })` returns `{ stdout, stderr, exitCode, ok }` (string form is stdout; `check: true` throws on a non-zero exit; a command still running after `timeout` ms, default 2 minutes, keeps running in the background and returns `running: true`). Put whole steps in one cell: several commands, checks and file edits, and look at several images at once (`Promise.all` of `tools.Read`). Run independent work concurrently with `Promise.allSettled`; await everything whose result matters. " +
   "`process.env`, `process.cwd()`; files with `node:fs` on absolute paths; `tools.Read({ file_path })` shows you images and PDFs. " +
-  "Agents: `tools.spawn_agent({ description, prompt, model? })`, `tools.stop_agent({ thread_id })`, `tools.switch_to({ prompt, destination?, model? })`, `tools.send_message({ thread_id, message, model?, done? })`. Append `:fast` last in `model` for Claude Code or Codex fast mode; agents never inherit it. " +
+  "Agents: `tools.spawn_agent({ description, prompt, model? })`, `tools.stop_agent({ thread_id })`, `tools.switch_to({ prompt, destination?, model? })`, `tools.send_message({ thread_id, message, done? })`. Append `:fast` last in `model` for Claude Code or Codex fast mode; agents never inherit it. " +
   "Everything else Stella offers (views, browser, computer use, web search, generated media, X, drive, schedules, ask_user, steps, secure values) is `tools.<name>(args)`: " +
   "`tools.$describe(name)` gives its schema, `tools.$search({ query })` finds one; globals `browser`, `sky`, `connect`, `history` as their skills describe. " +
   "Print only what you need to read (console.log); end with an expression to return it. " +

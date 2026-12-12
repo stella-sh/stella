@@ -1,3 +1,4 @@
+import { SPAWN_AGENT_MODEL_DESCRIPTION } from "@stella/contracts/worker-code-mode";
 import type { ToolMetadata, ToolResult } from "@stella/runtime/kernel/tools/types.js";
 import { AGENT_WORKSPACE_CHOICES } from "@stella/contracts/turn-plane/turn-start";
 import {
@@ -23,8 +24,7 @@ export const cloudSpawnAgentTool: ToolMetadata = {
       prompt: { type: "string", description: "The brief: the request and what the agent can't know." },
       model: {
         type: "string",
-        description:
-          "Omit to use the configured model. Otherwise `stella/default`, `<provider>/<model>` on the user's own key or plan (e.g. `codex/gpt-6.2-sol`), or `claude-code` / `claude-code/<model>`; append `:low`, `:medium`, `:high`, `:xhigh` or `:max` for reasoning.",
+        description: SPAWN_AGENT_MODEL_DESCRIPTION,
       },
       destination: {
         type: "string",
