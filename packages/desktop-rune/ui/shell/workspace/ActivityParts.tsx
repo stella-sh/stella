@@ -10,6 +10,7 @@ import { translateNow } from "@/shared/i18n";
 import { stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { ROW_GLYPHS } from "./status-glyphs";
 
+const EMPTY_STEPS: ActivitySnapshot["steps"] = {};
 const EMPTY_TRACE: Readonly<Record<string, TaskTrace>> = {};
 const EMPTY_WORKING_ENTRIES: readonly RunningActivityEntry[] = [];
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -23,6 +24,7 @@ const sameWorkingEntries = (a: readonly RunningActivityEntry[], b: readonly Runn
   return true;
 };
 export type ActivityModel = {
+  steps: ActivitySnapshot["steps"];
   trace: Readonly<Record<string, TaskTrace>>;
   workingEntries: readonly RunningActivityEntry[];
 };
@@ -36,11 +38,12 @@ const computeActivity = (snapshot: ActivitySnapshot | undefined, tasks: readonly
   const cacheKey = conversationId ?? "__none__";
   const prev = modelCache.get(cacheKey);
   if (prev && prev.snapshot === snapshot && prev.tasks === tasks) return prev.model;
+  const steps = snapshot?.steps ?? EMPTY_STEPS;
   const trace = snapshot?.trace ?? EMPTY_TRACE;
   const rawEntries = deriveRunningActivityIndicatorEntries(tasks);
   const workingEntries =
     prev && sameWorkingEntries(prev.model.workingEntries, rawEntries) ? prev.model.workingEntries : rawEntries.length === 0 ? EMPTY_WORKING_ENTRIES : rawEntries;
-  const model = prev && prev.model.trace === trace && prev.model.workingEntries === workingEntries ? prev.model : { trace, workingEntries };
+  const model = prev && prev.model.steps === steps && prev.model.trace === trace && prev.model.workingEntries === workingEntries ? prev.model : { steps, trace, workingEntries };
   modelCache.delete(cacheKey);
   modelCache.set(cacheKey, { snapshot, tasks, model });
   while (modelCache.size > MAX_CACHED_CONVERSATIONS) {

@@ -37,12 +37,13 @@ import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
 import { agentPauseKey, type AgentPause } from "@stella/contracts/agent-pause";
 import { nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { StepChecklist } from "./StepChecklist";
 import { currentTaskLine } from "./task-line-text";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons } from "../../kit";
 import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
-import type { TaskTrace } from "@stella/contracts/backend/activity";
+import { currentStepText, type ActivitySnapshot, type TaskStep, type TaskTrace } from "@stella/contracts/backend/activity";
 import { OpenAction, Reveal, useActivity, useRowControls } from "./ActivityParts";
 import { TaskInk } from "./TaskInk";
 
@@ -207,6 +208,7 @@ const TaskRow = memo(function TaskRow({
   compactFailurePriority = false,
   isTopLevel,
   trace,
+  steps,
   nestedListProps,
 }: {
   task: TaskItem;
@@ -222,10 +224,12 @@ const TaskRow = memo(function TaskRow({
   compactFailurePriority?: boolean;
   isTopLevel: boolean;
   trace?: TaskTrace;
+  steps?: readonly TaskStep[];
   nestedListProps?: {
     isTaskExpanded: (task: TaskItem) => boolean;
     isCompactTaskExpanded: (task: TaskItem) => boolean;
     agentFiles: ReadonlyMap<string, ConversationFileEntry[]>;
+    allSteps: ActivitySnapshot["steps"];
     allTrace?: Readonly<Record<string, TaskTrace>>;
   };
 }) {
@@ -265,10 +269,11 @@ const TaskRow = memo(function TaskRow({
   const compactSummary = useMemo(() => (compactTasks ? summarizeCompactActivity(compactTasks) : undefined), [compactTasks]);
   const compactMotionActive = windowFocused && effectiveTask.status === "running" && (compactSummary?.runningCount ?? 0) > 0;
   const hasNestedChildren = Boolean(childContent) || Boolean(compactChildren && compactChildren.length > 0 && nestedListProps);
-  const hasDetail = hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles;
+  const hasSteps = !!steps?.length && effectiveTask.status === "running";
+  const hasDetail = hasSteps || hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles;
   const detailOpen = expanded && hasDetail;
   const running = effectiveTask.status === "running";
-  const foldedLine = running ? currentTaskLine(effectiveTask, trace, agentUpdates) : undefined;
+  const foldedLine = running ? currentStepText(steps) ?? currentTaskLine(effectiveTask, trace, agentUpdates) : undefined;
   const thread = running && trace && trace.acts.length > 0 && !compactChildren ? trace : undefined;
   const threadW = Math.round(Math.min(112, Math.max(80, s.menu.w * 0.25)) / 4) * 4;
   const toggleText = text.label;
@@ -372,14 +377,15 @@ const TaskRow = memo(function TaskRow({
       </row>
       <Reveal open={detailOpen}>
         <col gap={4} pt={4} pl={indent} minW={0}>
+          {hasSteps ? <StepChecklist steps={steps} paused={paused || waiting} /> : null}
           {parentDetail ? (
             <text {...text.meta} color={t.c.textWeak} maxLines={2} truncate>
               {parentDetail}
             </text>
           ) : null}
-          {hasAgentUpdates || hasFiles ? (
+          {(!hasSteps && hasAgentUpdates) || hasFiles ? (
             <col gap={4} minW={0}>
-              {hasAgentUpdates ? <AgentAssistantUpdates messages={agentUpdates} max={AGENT_UPDATE_CAP} /> : null}
+              {!hasSteps && hasAgentUpdates ? <AgentAssistantUpdates messages={agentUpdates} max={AGENT_UPDATE_CAP} /> : null}
               {hasFiles ? (
                 <col gap={2}>
                   {previewFiles.map((file) => (
@@ -418,6 +424,7 @@ const TaskRow = memo(function TaskRow({
                 agentFiles={nestedListProps.agentFiles}
                 onOpenFile={onOpenFile}
                 nested
+                steps={nestedListProps.allSteps}
                 {...(nestedListProps.allTrace ? { trace: nestedListProps.allTrace } : {})}
               />
             </col>
@@ -438,6 +445,7 @@ const TasksList = memo(function TasksList({
   agentFiles,
   onOpenFile,
   nested = false,
+  steps,
   trace,
 }: {
   rows: ReadonlyArray<ActivityRow>;
@@ -448,13 +456,14 @@ const TasksList = memo(function TasksList({
   agentFiles: ReadonlyMap<string, ConversationFileEntry[]>;
   onOpenFile: (entry: ConversationFileEntry) => void;
   nested?: boolean;
+  steps: ActivitySnapshot["steps"];
   trace?: Readonly<Record<string, TaskTrace>>;
 }) {
   const t = useT();
   const s = useActivityScale();
   const nestedListProps = useMemo(
-    () => ({ isTaskExpanded, isCompactTaskExpanded, agentFiles, allTrace: trace }),
-    [isTaskExpanded, isCompactTaskExpanded, agentFiles, trace],
+    () => ({ isTaskExpanded, isCompactTaskExpanded, agentFiles, allSteps: steps, allTrace: trace }),
+    [isTaskExpanded, isCompactTaskExpanded, agentFiles, steps, trace],
   );
   return (
     <col role="list" gap={2} mt={nested ? 6 : 0} pl={nested ? s.iconBox + s.rowGap - 3 : 0} layout={0.32}>
@@ -463,6 +472,7 @@ const TasksList = memo(function TasksList({
           <TaskRow
             key={activityRowKey(row)}
             task={row.task}
+            steps={steps[row.task.id]?.steps}
             expanded={isTaskExpanded(row.task)}
             onToggle={onToggleTask}
             onSelect={onSelectTask}
@@ -482,6 +492,7 @@ const TasksList = memo(function TasksList({
           <TaskRow
             key={activityRowKey(row)}
             task={row.hierarchy.owner}
+            steps={steps[row.hierarchy.owner.id]?.steps}
             statusOverride={row.hierarchy.status}
             expanded={isCompactTaskExpanded(row.hierarchy.owner)}
             onToggle={onToggleTask}
@@ -639,7 +650,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     });
   }, [expansion, tasksLoaded]);
 
-  const { trace } = useActivity(conversationId, chat.conversation.tasks);
+  const { trace, steps } = useActivity(conversationId, chat.conversation.tasks);
   const groupedRows = useMemo(() => groupActivityTasks(deriveTopLevelActivityTasks(allTasks)), [allTasks]);
 
   const runningRows = useMemo(() => {
@@ -746,7 +757,10 @@ export const WorkspaceSections = memo(function WorkspaceSections({
     [conversationId, onNavigate],
   );
 
-  const isRunningTaskExpanded = useCallback((task: TaskItem): boolean => expandOverrides.get(task.id) ?? false, [expandOverrides]);
+  const isRunningTaskExpanded = useCallback(
+    (task: TaskItem): boolean => expandOverrides.get(task.id) ?? (progressOnly && runningRows.length === 1 && !!steps[task.id]?.steps.length),
+    [expandOverrides, progressOnly, runningRows.length, steps],
+  );
 
   if (!hasNeedsYou && !hasActivity && !hasFiles && !hasSchedule) return renderEmpty ? <>{renderEmpty()}</> : null;
 
@@ -760,6 +774,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
       agentFiles={agentFiles}
       onOpenFile={handleOpenFile}
       trace={trace}
+      steps={steps}
     />
   );
 

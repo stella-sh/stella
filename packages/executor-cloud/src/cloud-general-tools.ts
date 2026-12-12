@@ -14,6 +14,7 @@ const CLOUD_GENERAL_TOOLS = [
   "request_secure_input",
   "use_secure_value",
   "code",
+  "steps",
 ] as const;
 
 const CLOUD_TOOL_NAMES: readonly string[] = [...CLOUD_GENERAL_TOOLS, ...NATIVE_API_TOOL_NAMES];

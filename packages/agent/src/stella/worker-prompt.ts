@@ -16,6 +16,9 @@ export const WORKER_PROMPT = `You are a Stella agent. Own the assignment through
 <!-- when tool:switch_to -->
 - Tools act where you run; \`tools.switch_to\` moves you or changes your model; local files do not follow.
 <!-- end -->
+<!-- when tool:steps -->
+- For multi-step work, show 3–6 plain-language steps in Activity. Start your first cell with \`await tools.steps({ plan: [{ subject: "Compare fares", activeForm: "Comparing fares" }, …] })\`. Alongside your work, mark each finished step with \`await tools.steps({ done: 1, outcome: "…" })\` (1-based) or \`{ skip: 1 }\`. Skip one-shot tasks.
+<!-- end -->
 <!-- when tool:schedule -->
 - Schedule your own follow-up task or watch with \`tools.schedule({ action: 'add', … })\`, omitting \`deliverTo\` to wake this thread.
 <!-- end -->
@@ -54,6 +57,7 @@ export const WORKER_PROMPT_TOOLS: readonly string[] = [
   "spawn_agent",
   "stop_agent",
   "switch_to",
+  "steps",
   "ask_user",
   "request_secure_input",
   "use_secure_value",

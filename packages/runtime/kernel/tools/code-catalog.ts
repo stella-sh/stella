@@ -221,6 +221,7 @@ const namespaceOf = (tool: DemotedToolCatalogEntry): string => {
 
 export const CODE_CATALOG_SIGNATURE_TOOLS: ReadonlySet<string> = new Set([
   "schedule",
+  "steps",
   "view",
 ]);
 
