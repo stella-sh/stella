@@ -2110,6 +2110,12 @@
       "signedInToStellaAs": "已用 {email} 登录 Stella"
     },
     "agentModelPicker": {
+      "fastMode": "快速模式",
+      "fastModeClaude": "消耗 Claude 付费点数。",
+      "fastModeClaudeTitle": "为 Claude 开启快速模式？",
+      "fastModeClaudeBody": "Anthropic 将快速模式计为额外用量，按快速模式的 API 费率收费。费用从付费点数中扣除，不占用 Claude 订阅内的额度。",
+      "fastModeTurnOn": "开启快速模式",
+      "fastModeChatGpt": "消耗更多 ChatGPT 用量额度。",
       "assistantPickerAriaLabel": "助手模型选择器",
       "byokDescription": "使用你自己的 {provider} API 密钥。",
       "chatGptManageUsage": "管理用量",

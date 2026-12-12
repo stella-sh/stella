@@ -2140,6 +2140,12 @@
       "signedInToStellaAs": "Вход в Stella выполнен как {email}"
     },
     "agentModelPicker": {
+      "fastMode": "Быстрый режим",
+      "fastModeClaude": "Расходует платные кредиты Claude.",
+      "fastModeClaudeTitle": "Включить быстрый режим для Claude?",
+      "fastModeClaudeBody": "Anthropic взимает плату за быстрый режим отдельно по тарифам API для этого режима. Оплата списывается с платных кредитов. Лимит, включённый в вашу подписку Claude, не расходуется.",
+      "fastModeTurnOn": "Включить быстрый режим",
+      "fastModeChatGpt": "Быстрее расходует лимит ChatGPT.",
       "assistantPickerAriaLabel": "Выбор модели ассистента",
       "byokDescription": "Используйте свой ключ API {provider}.",
       "chatGptManageUsage": "Управлять использованием",

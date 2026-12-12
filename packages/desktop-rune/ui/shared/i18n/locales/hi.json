@@ -2120,6 +2120,12 @@
       "signedInToStellaAs": "Stella में {email} के रूप में साइन इन"
     },
     "agentModelPicker": {
+      "fastMode": "तेज़ मोड",
+      "fastModeClaude": "Claude के सशुल्क क्रेडिट इस्तेमाल होते हैं।",
+      "fastModeClaudeTitle": "Claude के लिए फ़ास्ट मोड चालू करें?",
+      "fastModeClaudeBody": "Anthropic फ़ास्ट मोड को अतिरिक्त उपयोग मानकर इसकी API दरों पर शुल्क लेता है। इसके लिए सशुल्क क्रेडिट इस्तेमाल होते हैं, आपके Claude सब्सक्रिप्शन में शामिल कोटा नहीं।",
+      "fastModeTurnOn": "फ़ास्ट मोड चालू करें",
+      "fastModeChatGpt": "आपका ChatGPT कोटा जल्दी खर्च होता है।",
       "assistantPickerAriaLabel": "सहायक मॉडल पिकर",
       "byokDescription": "अपनी खुद की {provider} API कुंजी उपयोग करें।",
       "chatGptManageUsage": "उपयोग प्रबंधित करें",

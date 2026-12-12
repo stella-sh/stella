@@ -2208,6 +2208,12 @@
       "signedInToStellaAs": "Signed in to Stella as {email}"
     },
     "agentModelPicker": {
+      "fastMode": "Fast mode",
+      "fastModeClaude": "Uses paid Claude credits.",
+      "fastModeClaudeTitle": "Turn on Fast mode for Claude?",
+      "fastModeClaudeBody": "Anthropic bills Fast mode as extra usage at its Fast mode API rates. It uses paid credits, not the usage included in your Claude subscription.",
+      "fastModeTurnOn": "Turn on Fast mode",
+      "fastModeChatGpt": "Uses more of your ChatGPT allowance.",
       "assistantPickerAriaLabel": "Assistant model picker",
       "byokDescription": "Use your own {provider} API key.",
       "chatGptManageUsage": "Manage usage",

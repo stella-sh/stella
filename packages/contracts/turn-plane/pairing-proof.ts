@@ -328,6 +328,7 @@ export const canonicalDispatchPayloadJson = (
             provider: payload.execution.provider,
             model: payload.execution.model,
             reasoningEffort: payload.execution.reasoningEffort,
+            ...(payload.execution.fastMode ? { fastMode: true } : {}),
           },
         }
       : {}),

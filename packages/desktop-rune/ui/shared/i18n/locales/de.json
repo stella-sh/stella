@@ -2120,6 +2120,12 @@
       "signedInToStellaAs": "Bei Stella angemeldet als {email}"
     },
     "agentModelPicker": {
+      "fastMode": "Schnellmodus",
+      "fastModeClaude": "Verbraucht kostenpflichtiges Claude-Guthaben.",
+      "fastModeClaudeTitle": "Schnellmodus für Claude aktivieren?",
+      "fastModeClaudeBody": "Anthropic berechnet den Schnellmodus als zusätzliche Nutzung zu den API-Preisen für den Schnellmodus. Die Kosten werden vom bezahlten Guthaben abgezogen, nicht vom Inklusivvolumen deines Claude-Abos.",
+      "fastModeTurnOn": "Schnellmodus aktivieren",
+      "fastModeChatGpt": "Verbraucht mehr von deinem ChatGPT-Kontingent.",
       "assistantPickerAriaLabel": "Modellauswahl für Assistent",
       "byokDescription": "Verwende deinen eigenen {provider}-API-Schlüssel.",
       "chatGptManageUsage": "Nutzung verwalten",

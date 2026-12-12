@@ -2120,6 +2120,12 @@
       "signedInToStellaAs": "Συνδεδεμένος στη Stella ως {email}"
     },
     "agentModelPicker": {
+      "fastMode": "Γρήγορη λειτουργία",
+      "fastModeClaude": "Χρησιμοποιεί αγορασμένες πιστώσεις Claude.",
+      "fastModeClaudeTitle": "Ενεργοποίηση γρήγορης λειτουργίας για το Claude;",
+      "fastModeClaudeBody": "Η Anthropic χρεώνει τη γρήγορη λειτουργία ως επιπλέον χρήση με τις τιμές API της γρήγορης λειτουργίας. Χρησιμοποιεί αγορασμένες πιστώσεις, όχι τη χρήση που περιλαμβάνει η συνδρομή σας στο Claude.",
+      "fastModeTurnOn": "Ενεργοποίηση",
+      "fastModeChatGpt": "Καταναλώνει μεγαλύτερο μέρος του ορίου σας στο ChatGPT.",
       "assistantPickerAriaLabel": "Επιλογέας μοντέλου βοηθού",
       "byokDescription": "Χρησιμοποιήστε το δικό σας κλειδί API {provider}.",
       "chatGptManageUsage": "Διαχείριση χρήσης",

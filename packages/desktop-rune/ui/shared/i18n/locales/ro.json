@@ -2130,6 +2130,12 @@
       "signedInToStellaAs": "Conectat la Stella ca {email}"
     },
     "agentModelPicker": {
+      "fastMode": "Mod rapid",
+      "fastModeClaude": "Folosește credite Claude plătite.",
+      "fastModeClaudeTitle": "Activezi modul rapid pentru Claude?",
+      "fastModeClaudeBody": "Anthropic facturează modul rapid ca utilizare suplimentară, la tarifele API pentru acest mod. Se consumă credite plătite, nu cota inclusă în abonamentul Claude.",
+      "fastModeTurnOn": "Activează modul rapid",
+      "fastModeChatGpt": "Consumă mai mult din limita ChatGPT.",
       "assistantPickerAriaLabel": "Selector de model pentru asistent",
       "byokDescription": "Folosește propria ta cheie API {provider}.",
       "chatGptManageUsage": "Gestionează utilizarea",
