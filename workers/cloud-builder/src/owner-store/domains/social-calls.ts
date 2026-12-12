@@ -9,6 +9,8 @@ import { boolean, empty, json, literal, nullable, object, optional, string } fro
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { parseConversationId } from "../../social/protocol.js";
+import { clearRing, phoneRingJobs, storeRing } from "./social-rings.js";
+import { callsConfigured } from "../../social/calls/hub-calls.js";
 import type { HubCallInput, HubCallPush } from "../../social/calls/hub-calls.js";
 import { blockedIds, hubStub, hubValue, readMe, requireWriter, socialSelf } from "./social-core.js";
 
@@ -104,7 +106,7 @@ const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId:
     args.deviceId,
     ctx.now,
   );
-  ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", args.conversationId);
+  clearRing(ctx, args.conversationId, result.call.callId);
   return result;
 };
 
@@ -124,20 +126,14 @@ const hubCall = (ctx: OwnerContext, raw: unknown): null => {
   if (!storeCall(ctx, input.conversationId, input.call, input.rev)) return null;
   const ring: SocialIncomingCall | null = input.ring;
   // Rung by someone this account blocked: decline on its behalf, so the call doesn't list them as ringing.
-  if (ring && blockedIds(ctx.db).has(ring.from.id)) {
+  const blocked = ring && blockedIds(ctx.db).has(ring.from.id);
+  if (ring && blocked) {
     const { channelId } = target(input.conversationId);
     void askHub(ctx, input.conversationId, { op: "decline", personId: input.personId, channelId, callId: ring.callId }).catch(() => undefined);
   }
-  if (ring && ring.until > ctx.now && !blockedIds(ctx.db).has(ring.from.id) && mine(ctx)?.conversation_id !== input.conversationId) {
-    ctx.db.run(
-      `INSERT INTO social_call_rings (conversation_id, call_id, ring_json, until) VALUES (?, ?, ?, ?)
-       ON CONFLICT (conversation_id) DO UPDATE SET call_id = excluded.call_id, ring_json = excluded.ring_json, until = excluded.until`,
-      input.conversationId,
-      ring.callId,
-      JSON.stringify(ring),
-      ring.until,
-    );
-  } else ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", input.conversationId);
+  if (ring && ring.until > ctx.now && !blocked && callsConfigured(ctx.env) && mine(ctx)?.conversation_id !== input.conversationId) {
+    storeRing(ctx, ring);
+  } else clearRing(ctx, input.conversationId);
   return null;
 };
 
@@ -244,8 +240,8 @@ export const socialCallsDomain = {
       handler: async (ctx, args) => {
         const identity = me(ctx);
         const { channelId } = target(args.conversationId);
-        ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", args.conversationId);
         await askHub(ctx, args.conversationId, { op: "decline", personId: identity.id, channelId, callId: args.callId });
+        clearRing(ctx, args.conversationId, args.callId);
         return { ok: true as const };
       },
     },
@@ -261,6 +257,13 @@ export const socialCallsDomain = {
     },
     "social.calls": { parse: empty(), tables: [...TABLES, "social_contacts"], clock: true, read: (ctx) => readCalls(ctx) },
   },
+  jobs: phoneRingJobs(async (ctx, ring) => {
+    const self = readMe(ctx.db);
+    if (!self) return false;
+    const { channelId } = target(ring.conversationId);
+    const call = await askHub<SocialCall | null>(ctx, ring.conversationId, { op: "state", personId: self.person_id, channelId }).catch(() => null);
+    return call?.callId === ring.callId && call.ringing.includes(self.person_id);
+  }),
   internal: { "social.hubCall": hubCall },
   purge: (ctx) => {
     for (const table of TABLES) ctx.db.run(`DELETE FROM ${table}`);

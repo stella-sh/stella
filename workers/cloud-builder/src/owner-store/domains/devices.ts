@@ -1,3 +1,4 @@
+import { registerCallToken, unregisterCallToken } from "../../social/calls/mobile.js";
 import { EXPO_PUSH_ENDPOINT, expoPushEnabled, expoPushHeaders } from "../../push-expo.js";
 import type {
   ActivityNotificationKind,
@@ -1075,6 +1076,10 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
   const caller = requireAccountCaller(input.caller);
   const body = input.body;
   switch (input.route) {
+    case "POST call-token":
+      return registerCallToken(ctx, caller.sessionId, body);
+    case "POST call-token/unregister":
+      return unregisterCallToken(ctx, caller.sessionId, body.mobileDeviceId);
     case "POST push-token": {
       const token = text(body.token, 512);
       const mobileDeviceId = text(body.mobileDeviceId, 256) || text(input.headers["x-stella-mobile-device-id"], 256);
@@ -1106,7 +1111,10 @@ export const handleMobileRoute = async (ctx: OwnerContext, input: MobileRouteInp
       if (!mobileDeviceId && !token && !caller.sessionId) return error(400, "mobileDeviceId required");
       if (mobileDeviceId) ctx.db.run("DELETE FROM push_tokens WHERE mobile_device_id = ?", mobileDeviceId);
       if (token) ctx.db.run("DELETE FROM push_tokens WHERE token = ?", token);
-      if (caller.sessionId) forgetSessionPushTokens(ctx, caller.sessionId);
+      if (caller.sessionId) {
+        forgetSessionPushTokens(ctx, caller.sessionId);
+        await unregisterCallToken(ctx, caller.sessionId, mobileDeviceId);
+      }
       return { status: 200, body: { ok: true } };
     }
     case "POST pairing/attach": {

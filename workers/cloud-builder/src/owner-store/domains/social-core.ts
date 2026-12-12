@@ -23,6 +23,7 @@ import {
   type SocialThread,
   type SocialActivity,
 } from "@stella/contracts/backend/social";
+import { clearBlockedRings } from "./social-rings.js";
 import { ANON_TRIAL_SUBJECT_PREFIX } from "@stella/contracts/anon-trial";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { ownerGateStub } from "../../rpc-release.js";
@@ -1243,6 +1244,7 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
     contact = contactOf(ctx.db, args.personId)!;
   }
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
+  clearBlockedRings(ctx, args.personId);
   await hideDm(ctx, me, contact, true);
   if (contact.relation !== "none") await dropRelation(ctx, me, contact, { block: true });
   else {
