@@ -97,6 +97,7 @@ const askShareSupport = () => {
     (support) => {
       shareSupport = support;
       if (support.mode === "none" && support.reason) console.info(`[calls] no screen sharing here: ${support.reason}`);
+      if (support.mode === "page" && support.reason) console.info(`[calls] screen sharing through the call page's picker: ${support.reason}`);
       for (const listener of shareSupportListeners) listener();
     },
     () => {
