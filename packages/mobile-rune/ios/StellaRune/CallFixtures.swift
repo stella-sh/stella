@@ -24,7 +24,7 @@ private final class CallFixtureAudio: NSObject, RTCAudioDevice {
   let isRecordingInitialized = true, isPlayoutInitialized = true
   private var recording = false, playing = false
   private var device: RTCAudioDeviceDelegate?
-  private let lock = NSLock()
+  private let lock = NSCondition()
   private var thread: Thread?
   var isInitialized: Bool { device != nil }
   var isPlaying: Bool { lock.withLock { playing } }
@@ -35,31 +35,44 @@ private final class CallFixtureAudio: NSObject, RTCAudioDevice {
       var samples = [Int16](repeating: 0, count: 480)
       let wave = (0..<2400).map { Int16(5000 * sin(Double($0) * 440 * 2 * .pi / 48000)) }
       var tick = 0
-      var at = CACurrentMediaTime()
-      while !Thread.current.isCancelled {
+      var timebase = mach_timebase_info_data_t()
+      mach_timebase_info(&timebase)
+      let interval = 10_000_000 * UInt64(timebase.denom) / UInt64(timebase.numer)
+      var at = mach_absolute_time()
+      while let self, !Thread.current.isCancelled {
+        self.lock.lock()
+        while !self.playing && !self.recording && !Thread.current.isCancelled { self.lock.wait() }
+        self.lock.unlock()
+        if Thread.current.isCancelled { break }
         var flags = AudioUnitRenderActionFlags(), stamp = AudioTimeStamp()
         stamp.mSampleTime = Double(tick * 480); stamp.mFlags = .sampleTimeValid
         samples.withUnsafeMutableBytes { raw in
           var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: 960, mData: raw.baseAddress))
-          if self?.isPlaying == true { _ = delegate.getPlayoutData(&flags, &stamp, 0, 480, &list) }
-          if self?.isRecording == true {
+          if self.isPlaying { _ = delegate.getPlayoutData(&flags, &stamp, 0, 480, &list) }
+          if self.isRecording {
             let pcm = raw.bindMemory(to: Int16.self)
             for i in 0..<480 { pcm[i] = tick % 100 < 65 ? wave[(tick % 5) * 480 + i] : 0 }
             _ = delegate.deliverRecordedData(&flags, &stamp, 1, 480, &list, nil, nil)
           }
         }
-        tick += 1; at = max(at + 0.01, CACurrentMediaTime())
-        Thread.sleep(forTimeInterval: max(0, at - CACurrentMediaTime()))
+        // NSThread sleep coalesces to ~100 ms in a background simulator.
+        // Follow the hardware's 10 ms cadence instead; do not spin when idle.
+        tick += 1; at = max(at + interval, mach_absolute_time())
+        mach_wait_until(at)
       }
     }
+    worker.qualityOfService = .userInteractive
     thread = worker; worker.start(); return true
   }
-  func terminateDevice() -> Bool { thread?.cancel(); thread = nil; device = nil; return true }
+  func terminateDevice() -> Bool {
+    lock.withLock { thread?.cancel(); recording = false; playing = false; lock.broadcast() }
+    thread = nil; device = nil; return true
+  }
   func initializeRecording() -> Bool { true }
   func initializePlayout() -> Bool { true }
-  func startPlayout() -> Bool { lock.withLock { playing = true }; return true }
+  func startPlayout() -> Bool { lock.withLock { playing = true; lock.signal() }; return true }
   func stopPlayout() -> Bool { lock.withLock { playing = false }; return true }
-  func startRecording() -> Bool { lock.withLock { recording = true }; return true }
+  func startRecording() -> Bool { lock.withLock { recording = true; lock.signal() }; return true }
   func stopRecording() -> Bool { lock.withLock { recording = false }; return true }
 }
 

@@ -173,7 +173,7 @@ final class Mic {
   /// Live voice takes the microphone (`true`): dictation stops and hands the session back, and
   /// warms up again once the call is over (`false`).
   func holdForVoice(_ held: Bool) {
-    if !held && Calls.shared.active { return }
+    if !held && (Calls.shared.active || VoicePeer.shared.isOpen) { return }
     guard held != heldForVoice else { return }
     heldForVoice = held
     if held {

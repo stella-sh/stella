@@ -16,6 +16,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     var accepted = false, reported = false, outgoing = false, started = false, connected = false
     var reporting = false, answerRequested = false
     var muted = false
+    var selfMuteActions = Set<UUID>()
     var peerID: String?
     var media: CallMedia?
     var deadline: Timer?
@@ -267,7 +268,10 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     if report && c.reported { provider.reportCall(with: c.uuid, endedAt: Date(), reason: reason) }
     if c.accepted {
       audio.close()
-      Mic.shared.holdForVoice(false)
+      // Let CallKit hand back the audio session before warming dictation.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        Mic.shared.holdForVoice(false)
+      }
       App.shared.window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
   }
@@ -302,6 +306,13 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   func providerDidReset(_ provider: CXProvider) {
     if let c = current, c.reported { endFromSystem(c) }
   }
+  func provider(_ provider: CXProvider, timedOutPerforming action: CXAction) {
+    guard let a = action as? CXCallAction, let c = current, a.callUUID == c.uuid else { return }
+    // A start/answer that CallKit timed out cannot safely continue capturing.
+    if a is CXStartCallAction || a is CXAnswerCallAction || a is CXEndCallAction {
+      grace(); self.action(c.accepted ? "end" : "decline", c); finish(c, reason: .failed)
+    }
+  }
   func provider(_ provider: CXProvider, perform a: CXStartCallAction) {
     guard let c = current, c.uuid == a.callUUID else { return a.fail() }
     provider.reportCall(with: c.uuid, updated: c.update)
@@ -317,7 +328,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     c.started = true
     Mic.shared.afterRelease { [self] in
       guard current === c, audio.configure() else {
-        a.fail()
+        if !a.isComplete { a.fail() }
         if current === c { action("end", c); finish(c, reason: .failed) }
         return
       }
@@ -332,7 +343,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   }
   func provider(_ provider: CXProvider, perform a: CXSetMutedCallAction) {
     guard let c = current, c.uuid == a.callUUID else { return a.fail() }
-    if c.muted != a.isMuted {
+    if c.selfMuteActions.remove(a.uuid) == nil, c.muted != a.isMuted {
       c.muted = a.isMuted; c.media?.mute(c.muted)
       action("mute", c, ["muted": c.muted])
     }
@@ -340,7 +351,13 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   }
   private func syncMute(_ c: Call) {
     guard c.started, controller.callObserver.calls.first(where: { $0.uuid == c.uuid }) != nil else { return }
-    controller.request(CXTransaction(action: CXSetMutedCallAction(call: c.uuid, muted: c.muted))) { _ in }
+    // A rapid mute/unmute can echo the earlier transaction after the next
+    // button press. Fulfill it, but never feed it back into the microphone.
+    let change = CXSetMutedCallAction(call: c.uuid, muted: c.muted)
+    c.selfMuteActions.insert(change.uuid)
+    controller.request(CXTransaction(action: change)) { error in
+      if error != nil { DispatchQueue.main.async { c.selfMuteActions.remove(change.uuid) } }
+    }
   }
   func provider(_ provider: CXProvider, didActivate session: AVAudioSession) {
     audio.activated(session, active: active)

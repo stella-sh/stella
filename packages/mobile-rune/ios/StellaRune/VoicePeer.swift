@@ -19,6 +19,7 @@ final class VoicePeer: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigat
 
   weak var container: UIView?
   private var view: WKWebView?
+  var isOpen: Bool { view != nil }
   private var opening: [String: Any]?
   private var observers: [NSObjectProtocol] = []
 
