@@ -1,3 +1,5 @@
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
+import { useFileAudio } from "./FileAudio";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { MediaAsset } from "@stella/contracts/desktop/display-payload";
 import { chatAttachmentDisplayName } from "@stella/contracts/chat-attachments";
@@ -19,7 +21,7 @@ import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-s
 import { Button, EmptyState, Icon, Icons, PICTURE_MOTION, useImageZoom, withStroke, ZOOM_MAX, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
 import { onPhone, useViewerInsets } from "../../phone";
-import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
+import { AudioControls, AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./MediaControls";
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
 import { mediaDock, type DockClip } from "./media-dock";
@@ -487,6 +489,37 @@ const clipTitleOf = (filePath: string): string => {
 };
 
 function AudioView({ filePath }: { filePath: string }) {
+  const source = useContext(DisplayFileSourceContext);
+  return source?.drivePath ? (
+    <DriveAudioView filePath={filePath} path={driveLinkTarget(source.drivePath)} owner={source.driveOwner} />
+  ) : <LocalAudioView filePath={filePath} />;
+}
+
+function DriveAudioView({ filePath, path, owner }: { filePath: string; path: string; owner?: string }) {
+  const t = useT();
+  const { controls, failed, toggle, playing } = useFileAudio(path, owner, true);
+  return (
+    <col w="full" py={4} px={2}>
+      {failed ? (
+        <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={t("shell.display.media.couldntPlay", { name: filenameOf(filePath) })} />
+      ) : controls ? (
+        <DockedAudio filePath={filePath} controls={controls} toggle={toggle} playing={playing} />
+      ) : <AudioPlayerFace />}
+    </col>
+  );
+}
+
+function DockedAudio({ filePath, controls, toggle, playing }: {
+  filePath: string;
+  controls: NonNullable<ReturnType<typeof useFileAudio>["controls"]>;
+  toggle: () => void;
+  playing: boolean;
+}) {
+  usePauseWhenHidden(controls.id, "audio", filePath);
+  return <AudioControls {...controls} press={toggle} playing={playing} />;
+}
+
+function LocalAudioView({ filePath }: { filePath: string }) {
   const t = useT();
   const { url, failure: loadFailure } = useMediaStream(filePath, "audio file");
   const [playFailure, onError] = usePlaybackFailure(url);

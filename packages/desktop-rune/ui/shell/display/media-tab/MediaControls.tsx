@@ -1,3 +1,4 @@
+import { onPhone } from "../../phone";
 import type { NowPlaying } from "@/shell/media-session";
 import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Insets, KeyEvent, SurfacePointer } from "../../../../host/rune-jsx/props";
@@ -185,7 +186,7 @@ function useMediaClock(
 }
 
 /** The engine player's transport; `onError` hears once why a clip can't play. */
-function useTransport(
+export function useTransport(
   id: string,
   options: MediaClockOptions,
   onError?: (message: string) => void,
@@ -252,7 +253,7 @@ function useTransport(
 }
 
 /** Mute and volume, as the player's own state: the engine takes them as props. */
-function useVolume(startMuted: boolean) {
+export function useVolume(startMuted: boolean) {
   const [muted, setMuted] = useState(startMuted);
   const [volume, setVolumeState] = useState(1);
   const setVolume = useCallback((v: number) => {
@@ -296,8 +297,9 @@ function playerKey(
  * The hit area of a timeline or volume bar: a press lands the playhead where it is and a drag
  * follows the pointer, also past the bar's ends (the surface keeps the pointer while held).
  */
-function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, phase: "start" | "move" | "end") => void }) {
+export function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, phase: "start" | "move" | "end") => void }) {
   const held = useRef(false);
+  const pending = useRef<{ x: number; y: number } | null>(null);
   return (
     <surface
       absolute={inset}
@@ -305,8 +307,25 @@ function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, pha
       cursor="pointer"
       onPointer={(e: SurfacePointer) => {
         if (e.kind === "down" && e.button === "left") {
+          // On the phone a vertical pan here still scrolls the chat. Wait for
+          // horizontal intent (or a tap) before touching the playback position.
+          if (onPhone()) {
+            pending.current = { x: e.x, y: e.y };
+            return;
+          }
           held.current = true;
           onScrub(e.x, "start");
+        } else if (pending.current) {
+          const dx = Math.abs(e.x - pending.current.x);
+          const dy = Math.abs(e.y - pending.current.y);
+          if (e.kind === "move" && !e.cancelled && Math.max(dx, dy) < 6) return;
+          pending.current = null;
+          if (e.cancelled || (dy >= 6 && dy >= dx)) return;
+          if (e.kind === "up") onScrub(e.x, "end");
+          else if (e.kind === "move" && e.buttons & 1) {
+            held.current = true;
+            onScrub(e.x, "start");
+          }
         } else if (e.kind === "move" && held.current) {
           if (e.buttons & 1) onScrub(e.x, "move");
           else {
@@ -378,15 +397,32 @@ export type AudioPlayerProps = {
 /** desktop-ui's `AudioPlayer`: round play button, scrubber with a knob on hover, elapsed and remaining time, and mute with a volume slider. Keys: Space/K play and pause, arrows and J/L seek, ↑/↓ volume, M mute. */
 export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: startMuted = false, referrer, nowPlaying }: AudioPlayerProps) {
   const playing = nowPlaying ?? (title ? { title } : undefined);
-  const t = useT();
-  const tk = useTokens();
   const surfaceActive = useRetainedSurfaceActive();
-  const { clock, toggle, seekTo, seekBy, seekRatio } = useTransport(
+  const transport = useTransport(
     id,
     { active: surfaceActive, hasControls: true, controlsVisibleWhenPlaying: true, needsErrors: Boolean(onError) },
     onError,
   );
   const volume = useVolume(startMuted);
+  return (
+    <AudioControls id={id} title={title} transport={transport} volume={volume} press={transport.toggle} playing={transport.clock.playing}>
+      <audio id={id} src={src} {...(referrer ? { referrer } : {})} {...(playing ? { nowPlaying: playing } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
+    </AudioControls>
+  );
+}
+
+export function AudioControls({ id, title, transport, volume, press, playing, children }: {
+  id: string;
+  title?: string;
+  transport: ReturnType<typeof useTransport>;
+  volume: Volume;
+  press: () => void;
+  playing: boolean;
+  children?: ReactNode;
+}) {
+  const t = useT();
+  const tk = useTokens();
+  const { clock, seekTo, seekBy, seekRatio } = transport;
   // In the phone viewer a sideways drag anywhere on the card but its timeline turns the page.
   const pageDrag = useViewerPager()?.drag;
   const [hover, setHover] = useState(false);
@@ -407,13 +443,13 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
       fill={alpha(tk.c.foreground, 0.04)}
       onDrag={pageDrag}
       keys={PLAYER_KEYS}
-      onKey={({ key }: KeyEvent) => playerKey(key, { clock, toggle, seekTo, seekBy, volume })}
+      onKey={({ key }: KeyEvent) => playerKey(key, { clock, toggle: press, seekTo, seekBy, volume })}
     >
-      <audio id={id} src={src} {...(referrer ? { referrer } : {})} {...(playing ? { nowPlaying: playing } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
+      {children}
       <box
         role="button"
         focusable
-        label={clock.playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")}
+        label={playing ? t("shell.audioPlayer.pause") : t("shell.audioPlayer.play")}
         shrink={false}
         w={42}
         h={42}
@@ -423,10 +459,10 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
         hoverFill={alpha(tk.c.foreground, 0.14)}
         pressScale={0.93}
         motion={EASE}
-        onPress={toggle}
+        onPress={press}
         onDrag={pageDrag}
       >
-        {clock.playing ? <Icon icon={Icons.stella.Pause} size={17} color={tk.c.textStrong} /> : <icon svg={PLAY_FILLED} view={24} size={17} color={tk.c.textStrong} />}
+        {playing ? <Icon icon={Icons.stella.Pause} size={17} color={tk.c.textStrong} /> : <icon svg={PLAY_FILLED} view={24} size={17} color={tk.c.textStrong} />}
       </box>
       <col grow={1} minW={0} gap={9}>
         {title ? (
