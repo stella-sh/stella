@@ -7323,10 +7323,10 @@
       "handlePlaceholder": "@felhasználónév",
       "audioCall": {
         "speaker": "Kihangosító",
-        "earpiece": "Telefonhangszóró",
+        "earpiece": "Fülhangszóró",
         "bluetooth": "Bluetooth",
         "flip": "Kameraváltás",
-        "minimize": "Hívás kis méretre",
+        "minimize": "Hívás kicsinyítése",
         "back": "Vissza a híváshoz"
       }
     }
