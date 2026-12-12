@@ -25,6 +25,7 @@ import {
 } from "@stella/runtime/kernel/integrations/claude-code-session-runtime.js";
 import { stellaToolNameFromClaudeCode } from "@stella/contracts/claude-code-tool-names";
 import { createClaudeCodeToolMcpHost } from "@stella/runtime/kernel/integrations/claude-code-tool-mcp-host.js";
+import { createClaudePlanMeter } from "@stella/runtime/kernel/integrations/claude-plan-usage.js";
 import { createClaudeCodeCompactionDetector } from "@stella/runtime/kernel/integrations/claude-code-compaction.js";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
@@ -307,11 +308,13 @@ export class CliAssistantAssembler {
     private readonly fallbackModel: string,
     private readonly isStellaTool: (toolName: string) => boolean = (toolName) =>
       toolName.startsWith("mcp__"),
+    private readonly meter?: ReturnType<typeof createClaudePlanMeter>,
   ) {}
 
   readonly #compaction = createClaudeCodeCompactionDetector();
 
   observe(event: ClaudeStreamJsonEvent, pickedModel = this.fallbackModel): void {
+    if (event.type === "rate_limit_event") this.meter?.observe(event);
     if (
       event.type === "system" &&
       event.subtype === "init" &&
@@ -362,6 +365,7 @@ export class CliAssistantAssembler {
       if (source?.type === "message_start") {
         const message = asRecord(source.message);
         this.#start(message);
+        this.meter?.observe(event);
       } else if (source?.type === "message_delta" && this.#open) {
         const delta = asRecord(source.delta);
         if (typeof delta?.stop_reason === "string") {
@@ -369,7 +373,8 @@ export class CliAssistantAssembler {
         }
         mergeUsage(this.#open.usage, source.usage);
       } else if (source?.type === "message_stop") {
-        this.#finalize();
+        // Let a final text reply include the trailing rate_limit_event at result. Never hold up tools.
+        if (!this.meter || this.#open?.toolUseIds.length) this.#finalize();
       }
       return;
     }
@@ -523,6 +528,7 @@ export class CliAssistantAssembler {
         model: open.model,
         ...(open.id ? { responseId: open.id } : {}),
         usage,
+        ...(this.meter ? { planUsage: this.meter.receipt() } : {}),
         ...stopReasonOf(open.stopReason),
         timestamp: Date.now(),
       },
@@ -685,6 +691,7 @@ export const runOrchestratorTurn = async (args: {
     (event) => lane.emit(event),
     execution.model,
     isStellaTool,
+    claudeAccount.seeded ? undefined : createClaudePlanMeter(claudeAccount),
   );
   const correlator = createClaudeNativeToolUseCorrelator(isStellaTool);
   const nativeTools = spec.webTools && !spec.compact ? CLOUD_CLI_WEB_TOOLS : [];

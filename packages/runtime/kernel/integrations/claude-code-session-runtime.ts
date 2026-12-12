@@ -1,3 +1,4 @@
+import { createClaudePlanMeter } from "./claude-plan-usage.js";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { spawn, spawnSync } from "child_process";
@@ -3702,6 +3703,9 @@ class ClaudeCodeSessionRuntime {
         this.refreshPendingIdleTimer(processState, pending);
       }
     };
+    const meter = !isStandInActive(childEnv) && claudeConfig.signedIn && (claudeConfig.email || claudeConfig.plan)
+      ? createClaudePlanMeter(claudeConfig)
+      : undefined;
     const handleLine = (parsedLine: ClaudeStreamEvent): "stop" | undefined => {
       if (
         typeof parsedLine.session_id === "string" &&
@@ -3883,7 +3887,10 @@ class ClaudeCodeSessionRuntime {
           current.request.onStatusChange?.(status);
         }
         try {
-          current.request.onStreamEvent?.(parsedLine);
+          meter?.observe(parsedLine);
+          const measured = parsedLine.type === "rate_limit_event" ||
+            (parsedLine.type === "stream_event" && parsedLine.event?.type === "message_delta");
+          current.request.onStreamEvent?.(meter && measured ? { ...parsedLine, planUsage: meter.receipt() } : parsedLine);
         } catch {}
         if (modelFallback && !session.modelFallbackNotified) {
           session.modelFallbackNotified = true;

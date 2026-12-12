@@ -11,10 +11,11 @@ import {
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
-import { chatGptBareBadRequest, chatGptRefusedSignIn, CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
+import type { PlanUsage } from "@stella/contracts/plan-usage";
+import { chatGptAccessPlan, chatGptBareBadRequest, chatGptRefusedSignIn, CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
 import { siblingModel } from "@stella/contracts/provider-live-models";
 import { CHATGPT_ENGINE_MODELS } from "@stella/contracts/engine-model-catalog";
-import { isChatGptUsageLimitText } from "@stella/contracts/always-on";
+import { chatGptTierOfModels, isChatGptUsageLimitText } from "@stella/contracts/always-on";
 import { noteChatGptOutOfUsage } from "./chatgpt-usage.ts";
 
 export const CHATGPT_PROVIDER_ID = "chatgpt";
@@ -160,10 +161,39 @@ const markedError = (message: AssistantMessage): AssistantMessage => {
     : message;
 };
 
-const marked = (model: Model<Api>, inner: AssistantMessageEventStream): AssistantMessageEventStream => {
+const planReceipt = async (model: Model<Api>, key: string | undefined, cloudPlan: boolean): Promise<PlanUsage | undefined> => {
+  const identity = !cloudPlan && key ? await chatGptAccessPlan(key) : undefined;
+  if (!cloudPlan && !identity) return undefined;
+  // SIWC has no allowance endpoint. A paid-only model proves paid access, not a particular subscription.
+  const tier = identity?.tier ?? (chatGptTierOfModels([model]) === "paid" ? "paid" : undefined);
+  return {
+    provider: "chatgpt",
+    ...(identity?.account ? { account: identity.account } : {}),
+    ...(tier ? { tier: tier.charAt(0).toUpperCase() + tier.slice(1).toLowerCase() } : {}),
+  };
+};
+
+const marked = <O extends { apiKey?: string; signal?: AbortSignal }>(
+  model: Model<Api>,
+  run: (options: O | undefined) => AssistantMessageEventStream,
+  options: O | undefined,
+  renewKey: RenewKey | undefined,
+  signInProblem: (() => string | undefined) | undefined,
+  cloudPlan: boolean,
+): AssistantMessageEventStream => {
+  let receipt: Promise<PlanUsage | undefined> | undefined;
+  const inner = withRenewal(model, (attempt) => {
+    receipt = planReceipt(model, attempt?.apiKey, cloudPlan).catch(() => undefined);
+    return run(attempt);
+  }, options, renewKey, signInProblem);
   const out = createAssistantMessageEventStream();
   void (async () => {
     for await (const event of inner) {
+      const message = event.type === "done" ? event.message : event.type === "error" ? event.error : undefined;
+      if (message && message.usage.totalTokens > 0) {
+        const planUsage = await receipt;
+        if (planUsage) Object.assign(message, { planUsage });
+      }
       out.push(event.type === "error" ? { ...event, error: markedError(event.error) } : event);
     }
     out.end(markedError(await inner.result()));
@@ -237,13 +267,21 @@ export function chatGptProvider(options: {
           signedOut(model, streamOptions) ??
           marked(
             model,
-            withRenewal(model, (o) => responses.stream(asOpenAI(model), context, sent(o, model.id)), streamOptions, renewKey, options.signInProblem),
+            (o) => responses.stream(asOpenAI(model), context, sent(o, model.id)),
+            streamOptions,
+            renewKey,
+            options.signInProblem,
+            Boolean(transport),
           ),
         streamSimple: (model, context, streamOptions) =>
           signedOut(model, streamOptions) ??
           marked(
             model,
-            withRenewal(model, (o) => responses.streamSimple(asOpenAI(model), context, sent(o, model.id)), streamOptions, renewKey, options.signInProblem),
+            (o) => responses.streamSimple(asOpenAI(model), context, sent(o, model.id)),
+            streamOptions,
+            renewKey,
+            options.signInProblem,
+            Boolean(transport),
           ),
       },
     },

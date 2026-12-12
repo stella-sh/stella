@@ -44,6 +44,7 @@ import { splitFastMode } from "@stella/contracts/agent-engine";
 import { ANTIGRAVITY_MODEL_IDS } from "@stella/contracts/engine-model-catalog";
 import { isPiAgentInput, type PiUserMessage } from "@stella/contracts/pi-chat";
 import { isSafeguardBlockText, markSafeguardBlock } from "@stella/contracts/safeguard-block";
+import type { PlanUsage } from "@stella/contracts/plan-usage";
 import type { UsageLimitChoice, UsageLimitOffer } from "@stella/contracts/claude-usage-limit";
 import {
   claudeCodeAutoCompactWindow,
@@ -1432,7 +1433,7 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
     signal: AbortSignal | undefined,
   ): Promise<void> => {
     let turn = first;
-    const output: AssistantMessage = {
+    const output: AssistantMessage & { planUsage?: PlanUsage } = {
       role: "assistant",
       content: [],
       api: modelInfo.api,
@@ -1591,6 +1592,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
           return;
         }
         const event = item.event;
+        // Claude Code can report the allowance after message_stop but before the final result.
+        if (event.type === "rate_limit_event" && event.planUsage && usage.totalTokens > 0) output.planUsage = event.planUsage;
         if (event.type !== "stream_event") continue;
         const source = asRecord(event.event);
         if (!source) continue;
@@ -1680,6 +1683,8 @@ export function createClaudeCodeEngine(options: ClaudeCodeEngineOptions) {
             const delta = asRecord(source.delta);
             if (typeof delta?.stop_reason === "string") messageStop = delta.stop_reason;
             addUsage(asRecord(source.usage));
+            const planUsage = event.planUsage ?? source.planUsage;
+            if (planUsage) output.planUsage = planUsage;
             noteContext(asRecord(source.context));
             break;
           }

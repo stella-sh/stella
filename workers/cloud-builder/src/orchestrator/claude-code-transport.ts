@@ -153,6 +153,7 @@ const streamEventsOf = (message: CloudCliAssistantMessage): Record<string, unkno
       type: "message_delta",
       delta: { stop_reason: STOP_REASONS[message.stopReason] },
       usage: { output_tokens: message.usage.output },
+      ...(message.planUsage ? { planUsage: message.planUsage } : {}),
     }),
     event({ type: "message_stop" }),
   );

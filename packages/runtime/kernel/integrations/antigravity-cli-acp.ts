@@ -1,3 +1,4 @@
+import type { PlanUsage } from "@stella/contracts/plan-usage";
 import { steadyNow } from "@stella/contracts/server-clock";
 import { spawn, type ChildProcess } from "node:child_process";
 import crypto from "node:crypto";
@@ -31,6 +32,7 @@ import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { watchNetwork } from "../shared/network-watch.js";
 import { adoptContainedProcess, createTaskContainment, releaseContainment } from "../shared/task-containment.js";
 import { antigravityCliExecutable, antigravityCliKeeper } from "./antigravity-cli-install.js";
+import { sampleAntigravityPlan } from "./antigravity-plan-usage.js";
 import type { CliLaunch } from "./cli-keeper.js";
 import {
   ACP_INITIALIZE,
@@ -615,7 +617,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
     turn.blockKind = undefined;
   };
 
-  const closeMessage = (turn: TurnState, stopReason: string, usage?: Record<string, number>) => {
+  const closeMessage = (turn: TurnState, stopReason: string, usage?: Record<string, number>, planUsage?: PlanUsage) => {
     turn.closeTimer?.();
     turn.closeTimer = undefined;
     if (!turn.messageOpen) return;
@@ -625,6 +627,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       type: "message_delta",
       delta: { stop_reason: stopReason },
       ...(usage ? { usage } : {}),
+      ...(planUsage ? { planUsage } : {}),
       ...(context ? { context } : {}),
     });
     emit(turn, { type: "message_stop" });
@@ -1234,6 +1237,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       };
     };
     const asked = () => outgoing(firstText, images, text.startsWith("/"));
+    const planUsage = isAntigravityStandIn() ? undefined : sampleAntigravityPlan(launch.executable, cliHome(), live.plan);
     let prompts = asked();
     const turn: TurnState & { reject?: (error: Error) => void } = {
       request,
@@ -1409,6 +1413,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
               cache_read_input_tokens: Number(usage.cachedReadTokens ?? 0),
             }
           : undefined,
+        usage ? planUsage?.() : undefined,
       );
       if (result?.stopReason === "cancelled" || request.signal.aborted) throw new Error("Stopped.");
       if (wire && fitted.wire && wire !== fitted.wire) quotaLimits.tell(request, fitted.wire, wire);

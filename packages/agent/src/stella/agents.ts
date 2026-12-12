@@ -1,3 +1,4 @@
+import { remoteUsageOf, taskPlanUsage, type RemoteUsage } from "./task-plan-usage.ts";
 import { executionMismatchText, modelUnavailableText } from "@stella/contracts/gateway/model-unavailable";
 import { SPAWN_AGENT_MODEL_DESCRIPTION, WORKER_MODEL_TOOLS } from "@stella/contracts/worker-code-mode";
 import { historyReadFromEnd, historyReadRange } from "@stella/contracts/history-search";
@@ -131,6 +132,7 @@ type AgentRecord = {
   reported: number[];
   remote?: true;
   remoteRun?: RemoteRun;
+  remoteUsage?: RemoteUsage;
   answered?: string[];
   outcome?: AgentAttemptOutcome;
   failed?: true;
@@ -372,6 +374,8 @@ export const noteRemoteReport = async (
     if (report.status === "canceled") noteRemote(state, report.threadId, { kind: "stopped", requestId: report.requestId });
     return true;
   }
+  const usage = remoteUsageOf(agentReportBody(report.text) ?? report.text);
+  if (usage) state.agents[report.threadId]!.remoteUsage = usage;
   noteRemote(state, report.threadId, { kind: "reported", requestId: report.requestId, outcome: reportStatusOf(report) });
   return true;
 };
@@ -1400,7 +1404,8 @@ export function stellaAgents(host: StellaAgentsHost) {
             wasFinished && wakersAtEnd !== undefined && wakersAtEnd.length > 0
               ? await (host.startedWakeSince?.(threadId, runStartedAt) ?? Promise.resolve(false)).catch(() => false)
               : false;
-          const hostNote = answered !== undefined ? await host.runNote?.(run, context).catch(() => undefined) : undefined;
+          const usage = boundHarness ? await planUsage.note(boundHarness, agentConversationId, context) : undefined;
+          const hostNote = usage ?? (answered !== undefined ? await host.runNote?.(run, context).catch(() => undefined) : undefined);
           await runtime.commit(async (tx) => {
             const send = await settleNotes(tx, agentConversationId);
             const next = (report?: string, status?: AgentAttemptOutcome): { status: "running"; checkpoint: ReporterState } => ({
@@ -2378,6 +2383,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   });
 
   let boundHarness: Harness | undefined;
+  const planUsage = taskPlanUsage(async (harness, id, context) => Object.values((await harness.snapshot(StellaAgentsDoc, id, context))?.agents ?? {}));
   const longCallTimers = new Map<string, ReturnType<typeof setTimeout>>();
   const LONG_CALLS_TOLD_KEPT = 16;
   const LONG_CALL_RECHECK_MS = 60_000;
@@ -4127,6 +4133,10 @@ export function stellaAgents(host: StellaAgentsHost) {
     /** Names, by cloud id, the starter inputs its ledger now counts as answered, so the cloud credits exactly those. */
     const withAnswered = async (result: PlacedAgentResult & { status: "ok" }): Promise<PlacedAgentResult> => {
       const record = (await harness.snapshot(StellaAgentsDoc, root.id, context))?.agents[threadId];
+      if (result.finalText) {
+        const note = await planUsage.note(harness, agent.id, context);
+        if (note) result = { ...result, finalText: result.finalText + "\n\n" + note };
+      }
       const ids = record ? answeredStarterIds(record) : [];
       return ids.length > 0 ? { ...result, starterAnswered: ids.slice(-200) } : result;
     };
@@ -4868,6 +4878,11 @@ export function stellaAgents(host: StellaAgentsHost) {
     waitingExtension,
     bind: (harness: Harness) => {
       boundHarness = harness;
+      try {
+        planUsage.observe(harness);
+      } catch {
+        // An unavailable observer must not stop the harness. The reporter can still read committed receipts.
+      }
     },
     startAgent,
     agentRecords,
