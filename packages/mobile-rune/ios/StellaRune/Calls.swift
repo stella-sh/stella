@@ -79,7 +79,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
 
   func jsGone() {
     ready = false
-    if let c = current, c.media != nil { finish(c, reason: .failed) }
+    if let c = current, c.accepted { finish(c, reason: .failed) }
   }
 
   // TS reasserts ownership once it has the signed-in account and calls are
@@ -205,7 +205,12 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   }
   private func ring(_ m: Message) {
     guard let c = Call(m) else {
-      if let c = current, !c.accepted { finish(c, reason: .remoteEnded) }
+      if let c = current, !c.accepted {
+        // An in-app answer must keep the same CallKit UUID through the SFU
+        // join. Ending and reporting it again flashes a second system ring.
+        if m["answering"] as? String == c.id { accept(c) }
+        else { finish(c, reason: .remoteEnded) }
+      }
       return
     }
     guard current == nil, c.until > now, dismissed[c.id] == nil else { return }
@@ -345,7 +350,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   private func open(_ m: Message, peer: String) {
     guard let candidate = Call(m), current == nil || current?.id == candidate.id else { return PhoneRequests.fail(m, "Call unavailable") }
     let c = current ?? candidate
-    let begin = !c.accepted
+    let begin = c.peerID == nil && !c.started
     current = c; accept(c)
     c.media?.close(); c.media = nil; c.peerID = peer; c.connected = false
     c.muted = m["muted"] as? Bool == true
@@ -367,7 +372,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         self.endGrace()
       }
       self.audio.bind(peer)
-      if begin {
+      if begin && !c.started {
         #if STELLA_DEV && targetEnvironment(simulator)
         // The simulator has no InCallService. callservicesd automatically
         // ends even successful transactions (disconnect reason 55).
@@ -422,7 +427,9 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     case "rtc.ring": ring(m)
     case "rtc.open": open(m, peer: peer)
     case "rtc.close":
-      if let c = current, c.id == m["callId"] as? String, c.peerID == nil || c.peerID == peer { finish(c, reason: .remoteEnded) }
+      if let c = current, c.id == m["callId"] as? String, c.peerID == nil || c.peerID == peer {
+        finish(c, reason: .remoteEnded)
+      }
     default:
       guard let c = current, c.peerID == peer, let media = c.media else { PhoneRequests.fail(m, "Call closed"); return true }
       switch command {

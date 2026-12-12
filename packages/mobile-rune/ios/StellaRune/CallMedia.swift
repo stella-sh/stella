@@ -54,8 +54,8 @@ final class CallMedia: NSObject, RTCPeerConnectionDelegate {
     return pc.addTransceiver(with: track, init: options)
   }
   func mute(_ muted: Bool, deafened: Bool? = nil) {
-    microphone.isEnabled = !muted
     if let deafened { self.deafened = deafened; applyDeafen() }
+    microphone.isEnabled = !muted && !self.deafened
   }
   private func applyDeafen() {
     for receiver in pc.receivers {
