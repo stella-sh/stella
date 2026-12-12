@@ -18,7 +18,7 @@ import { empty, object, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDbReader, OwnerDomain } from "../registry.js";
-import { billingAccess, reserveSpend, settleSpend } from "./billing.js";
+import { billingAccess, billingSubscriber, reserveSpend, settleSpend } from "./billing.js";
 import { costEnding } from "../../billing/cost-ending.js";
 import { deletePictures, pictureIdOfUrl, PICTURE_ID_PATTERN, storePicture } from "../../social/pictures.js";
 import { decodePng, encodePng, fitEmote } from "../../social/emote-image.js";
@@ -156,6 +156,7 @@ const settle = (ctx: OwnerContext, draftId: string, outcome: CostOutcome, charge
     reservationId: `emote:${draftId}`,
     release: true,
     chargeMicroCents: charge,
+    creditOnly: true,
     cost: {
       id: `emote:${draftId}`,
       category: "media",
@@ -177,6 +178,7 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
   requireWriter(ctx);
   const prompt = oneLine(args.prompt).slice(0, SOCIAL_EMOTE_LIMITS.promptMaxChars);
   if (!prompt) throw new RpcError("BAD_REQUEST", "Say what the emote should be.");
+  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Making emotes comes with a Stella plan.", { reason: "emotes_subscription_required" });
   const access = billingAccess(ctx);
   const audience = toCapabilityAudience(access.audience) ?? "free";
   if (!hasCapability(audience, "image_generation")) {
@@ -186,9 +188,9 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
   if (!apiKey) throw new RpcError("UNAVAILABLE", "Making emotes isn't available right now.");
   for (const spec of MAKE_LIMITS) enforceOwnerRateLimit(ctx.db, ctx.now, spec.scope, spec, spec.message);
   const draftId = randomBase32(20);
-  const hold = reserveSpend(ctx, { id: `emote:${draftId}`, microCents: Math.round(RESERVE_USD * 100_000_000), expiresAt: ctx.now + 10 * 60_000, category: "media" });
+  const hold = reserveSpend(ctx, { id: `emote:${draftId}`, microCents: Math.round(RESERVE_USD * 100_000_000), expiresAt: ctx.now + 10 * 60_000, category: "media", creditOnly: true });
   if (!hold.reserved) {
-    throw new RpcError("RATE_LIMITED", hold.allowed ? "This needs more of your budget than is free right now." : hold.message || "Your Stella usage limit is reached.", {
+    throw new RpcError("RATE_LIMITED", "Add credit to make another emote.", {
       retryAfterMs: hold.retryAfterMs,
       reason: "usage_limit",
     });
@@ -219,7 +221,12 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
     console.error(JSON.stringify({ event: "social_emote_store_failed", message: error instanceof Error ? error.message : String(error) }));
     throw new RpcError("UNAVAILABLE", "The emote couldn't be saved just now. Try again.");
   }
-  settle(ctx, draftId, "succeeded", cost, cost, generated.usage, "completed");
+  try {
+    settle(ctx, draftId, "succeeded", cost, cost, generated.usage, "completed");
+  } catch (error) {
+    await deletePictures(ctx.env, [stored.pictureId]);
+    throw error;
+  }
   const url = pictureUrl(ctx.env, stored.pictureId);
   ctx.db.run("INSERT INTO social_emote_drafts (draft_id, picture_id, url, prompt, created_at) VALUES (?, ?, ?, ?, ?)", draftId, stored.pictureId, url, prompt, ctx.now);
   ctx.jobs.schedule(DRAFTS_JOB, ctx.now + DRAFT_TTL_MS + 60_000, {}, { id: DRAFTS_JOB });

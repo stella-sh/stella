@@ -49,6 +49,7 @@ export type CallHost = {
   /** Throws (HubError) unless the person is an active member who is in this channel. */
   requireInChannel(personId: string, channelId: string): void;
   /** Active members who can be in this channel's call, with their gate and whether this channel is open on one of their devices. */
+  canRing(ownerId: string, personId: string): Promise<boolean>;
   audience(channelId: string): Array<{ personId: string; ownerId: string; focused: boolean }>;
   person(personId: string): SocialPerson | null;
   /** The conversation's own title (a group's name or a channel's), empty for a direct conversation. */
@@ -326,6 +327,23 @@ export class HubCalls {
     admit();
     resumable();
     this.limit(identity.id);
+    // Check the other gates before creating the SFU session. A DM to an
+    // unavailable peer produces no ring, timeline entry or media session.
+    const kind = this.host.kind();
+    const eligible = new Set<string>();
+    if (kind === "dm" || (kind === "group" && input.ring && !this.call(channelId))) {
+      const others = this.host.audience(channelId).filter((member) => member.personId !== identity.id);
+      await Promise.all(others.map(async ({ ownerId, personId }) => {
+        try {
+          if (await this.host.canRing(ownerId, personId)) eligible.add(personId);
+        } catch (error) {
+          if (kind === "dm") throw error; // A single unreachable member doesn't stop a group call.
+        }
+      }));
+      if (kind === "dm" && !eligible.size && !this.call(channelId)) {
+        throw new HubError("FORBIDDEN", "This person can’t join calls yet.", "calls_peer_unavailable");
+      }
+    }
     const [sessionId, iceServers] = await Promise.all([this.newSession(), this.iceServers()]);
     // The world may have moved while the SFU answered (a removal, another join filling the call).
     try {
@@ -336,7 +354,6 @@ export class HubCalls {
       throw error;
     }
     const now = Date.now();
-    const kind = this.host.kind();
     let call = this.call(channelId);
     if (call?.hidden_from === identity.id) {
       // They start a call while a call they can't see is ringing them (from someone they hid from): that one ends unanswered first.
@@ -345,12 +362,16 @@ export class HubCalls {
       await this.settle(channelId, now);
       call = this.call(channelId);
     }
+    if (!call && kind === "dm" && !eligible.size) {
+      this.retire(sessionId);
+      throw new HubError("FORBIDDEN", "This person can’t join calls yet.", "calls_peer_unavailable");
+    }
     const replaced = this.row(channelId, identity.id);
     if (replaced) this.retire(replaced.session_id, replaced.screen_session_id);
     if (!call) {
       const ringing =
         input.ring && kind !== "community"
-          ? this.host.audience(channelId).map((member) => member.personId).filter((id) => id !== identity.id)
+          ? this.host.audience(channelId).map((member) => member.personId).filter((id) => eligible.has(id))
           : [];
       // Calling someone who hid this conversation from you (a one-sided block): it rings and goes unanswered on
       // your side exactly like any other call, and nothing of it ever reaches them.

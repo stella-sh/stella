@@ -43,7 +43,7 @@ export type SocialEmoteDraft = {
 type Ok = { ok: true };
 
 export type SocialEmoteCalls = {
-  /** Makes a picture from a description with the image model, charged as the caller's media generation. */
+  /** Makes a picture from a description with the image model, subscribers only, using the caller's credit balance. */
   "social.makeEmote": { args: { prompt: string }; result: SocialEmoteDraft };
   "social.keepEmote": { args: { draftId: string; name: string }; result: SocialEmote };
   /** "Add to mine": copies an emote seen anywhere (a message, a reaction, a Team) by its picture; no generation. */

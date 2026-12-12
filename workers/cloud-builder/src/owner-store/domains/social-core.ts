@@ -357,7 +357,7 @@ export const hubStub = (env: Cloudflare.Env, hubId: string) => ownerGateStub(env
 
 export const hubValue = async <T>(result: Promise<HubResult<T>> | HubResult<T>): Promise<T> => {
   const settled = (await result) as HubResult<T>;
-  if (!settled.ok) throw new RpcError(settled.code, settled.message);
+  if (!settled.ok) throw new RpcError(settled.code, settled.message, { reason: settled.reason });
   return settled.value;
 };
 

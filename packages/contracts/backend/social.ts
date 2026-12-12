@@ -151,6 +151,8 @@ export type SocialInbox = {
    * no call buttons, rings or call bar; call lines already in a conversation still show.
    */
   callsAvailable?: boolean;
+  /** This account has a live plan (calls and creating emotes). Existing emotes are free. */
+  subscriber?: boolean;
 };
 
 export type SocialAttachment = {

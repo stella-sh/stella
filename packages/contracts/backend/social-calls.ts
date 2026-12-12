@@ -109,7 +109,8 @@ type Ok = { ok: true };
 export type SocialCallCalls = {
   /**
    * Start or join the conversation's call from this device. `ring` (direct and group
-   * conversations) rings the others when this starts the call. Joining from a second device moves
+   * conversations) rings eligible subscribers when this starts the call.
+   * FORBIDDEN reasons: calls_subscription_required (viewer), calls_peer_unavailable (DM). Joining from a second device moves
    * the person's place to it.
    */
   "social.callJoin": {

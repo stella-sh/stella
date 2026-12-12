@@ -107,12 +107,12 @@ export type HubDelivery = {
 export type HubPerson = SocialPerson & { activeAt?: number; awayAt?: number; showActive?: boolean };
 
 export type HubOk<T> = { ok: true; value: T };
-export type HubFail = { ok: false; code: BackendErrorCode; message: string };
+export type HubFail = { ok: false; code: BackendErrorCode; message: string; reason?: string };
 export type HubResult<T> = HubOk<T> | HubFail;
 
 export class HubError extends Error {
   readonly code: BackendErrorCode;
-  constructor(code: BackendErrorCode, message: string) {
+  constructor(code: BackendErrorCode, message: string, readonly reason?: string) {
     super(message);
     this.code = code;
   }

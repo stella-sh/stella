@@ -292,6 +292,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.run("UPDATE channels SET rev = ? WHERE channel_id = ?", rev, channelId);
         this.flag(rev, now, { channelId });
       },
+      canRing: async (ownerId, personId) => {
+        const answer = await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.canRing", { personId });
+        if (!answer.ok) throw new HubError("UNAVAILABLE", "Couldn't reach this person. Try calling again.");
+        return answer.value === true;
+      },
       push: async (ownerId, payload) => {
         await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.hubCall", payload);
       },
@@ -355,7 +360,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       return { ok: true, value };
     } catch (error) {
       await this.armAlarm().catch(() => undefined);
-      if (error instanceof HubError) return { ok: false, code: error.code, message: error.message };
+      if (error instanceof HubError) return { ok: false, code: error.code, message: error.message, reason: error.reason };
       console.error(JSON.stringify({ event: "social_hub_failed", message: error instanceof Error ? error.message : String(error) }));
       return { ok: false, code: "INTERNAL", message: "Messages hit an error. Try again." };
     }

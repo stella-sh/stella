@@ -12,6 +12,7 @@ import { parseConversationId } from "../../social/protocol.js";
 import { clearRing, phoneRingJobs, storeRing } from "./social-rings.js";
 import { callsConfigured } from "../../social/calls/hub-calls.js";
 import type { HubCallInput, HubCallPush } from "../../social/calls/hub-calls.js";
+import { billingSubscriber } from "./billing.js";
 import { blockedIds, hubStub, hubValue, readMe, requireWriter, socialSelf } from "./social-core.js";
 
 const conversation = () => string({ min: 26, max: 40 });
@@ -84,6 +85,7 @@ const storeCall = (ctx: OwnerContext, conversationId: string, call: SocialCall |
 
 const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean }) => {
   requireWriter(ctx);
+  if (!billingSubscriber(ctx)) throw new RpcError("FORBIDDEN", "Calls come with a Stella plan.", { reason: "calls_subscription_required" });
   const identity = me(ctx);
   const { channelId } = target(args.conversationId);
   // One call at a time: joining another call leaves the one this account is in.
@@ -124,7 +126,7 @@ const hubCall = (ctx: OwnerContext, raw: unknown): null => {
   const self = readMe(ctx.db);
   if (!self || self.person_id !== input.personId) return null;
   if (!storeCall(ctx, input.conversationId, input.call, input.rev)) return null;
-  const ring: SocialIncomingCall | null = input.ring;
+  const ring: SocialIncomingCall | null = input.ring && billingSubscriber(ctx) ? input.ring : null;
   // Rung by someone this account blocked: decline on its behalf, so the call doesn't list them as ringing.
   const blocked = ring && blockedIds(ctx.db).has(ring.from.id);
   if (ring && blocked) {
@@ -255,16 +257,19 @@ export const socialCallsDomain = {
         return row ? (JSON.parse(row.call_json) as SocialCall) : null;
       },
     },
-    "social.calls": { parse: empty(), tables: [...TABLES, "social_contacts"], clock: true, read: (ctx) => readCalls(ctx) },
+    "social.calls": { parse: empty(), tables: [...TABLES, "social_contacts", "billing_account"], clock: true, read: (ctx) => {
+      const calls = readCalls(ctx);
+      return calls.incoming.length && !billingSubscriber(ctx) ? { ...calls, incoming: [] } : calls;
+    } },
   },
   jobs: phoneRingJobs(async (ctx, ring) => {
     const self = readMe(ctx.db);
-    if (!self) return false;
+    if (!self || !billingSubscriber(ctx)) return false;
     const { channelId } = target(ring.conversationId);
     const call = await askHub<SocialCall | null>(ctx, ring.conversationId, { op: "state", personId: self.person_id, channelId }).catch(() => null);
     return call?.callId === ring.callId && call.ringing.includes(self.person_id);
   }),
-  internal: { "social.hubCall": hubCall },
+  internal: { "social.hubCall": hubCall, "social.canRing": (ctx, args) => readMe(ctx.db)?.person_id === (args as { personId: string }).personId && billingSubscriber(ctx) },
   purge: (ctx) => {
     for (const table of TABLES) ctx.db.run(`DELETE FROM ${table}`);
     return { pending: false };

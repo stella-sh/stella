@@ -12,6 +12,7 @@ import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { hubKindOf, parseConversationId } from "../../social/protocol.js";
 import { callsConfigured } from "../../social/calls/hub-calls.js";
 import * as core from "./social-core.js";
+import { billingSubscriber } from "./billing.js";
 import { attach, attachDriveFile, attachmentUrl, purgeSocialFiles, SOCIAL_FILES_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION, socialFilesJobs } from "./social-files.js";
 import { report, setStanding, SOCIAL_PUSHED_MIGRATION, socialSafetyJobs } from "./social-safety.js";
 import { socialTool } from "./social-tool.js";
@@ -336,7 +337,7 @@ export const socialDomain = {
     "social.tool": { scope: "owner", parse: toolArgs, handler: socialTool },
   },
   views: {
-    "social.inbox": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.inbox, clock: true, read: (ctx) => ({ ...core.readInbox(ctx), callsAvailable: callsConfigured(ctx.env) }) },
+    "social.inbox": { parse: empty(), tables: [...core.SOCIAL_VIEW_TABLES.inbox, "billing_account"], clock: true, read: (ctx) => ({ ...core.readInbox(ctx), callsAvailable: callsConfigured(ctx.env), subscriber: billingSubscriber(ctx) }) },
     "social.contacts": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.contacts, clock: true, read: (ctx) => core.readContacts(ctx) },
     "social.thread": {
       parse: object({ conversationId: conversation(), activity: optional(boolean()) }),
