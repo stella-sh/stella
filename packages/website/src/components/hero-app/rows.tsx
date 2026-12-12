@@ -69,7 +69,7 @@ function FilePills({ files }: { files: string[] }) {
 export type RowLabels = { you: string; stella: string };
 
 /** One chat row; `labels` names the speaker for screen readers where the chat is read out. */
-export function AppRowView({ row, labels }: { row: AppRow; labels?: RowLabels | null }) {
+export function AppRowView({ row, labels, onPreview }: { row: AppRow; labels?: RowLabels | null; onPreview?: (src: string, alt: string) => void }) {
   if (row.kind === "user") {
     return (
       <div className={`${s.bubble} ${s.user}`}>
@@ -80,11 +80,23 @@ export function AppRowView({ row, labels }: { row: AppRow; labels?: RowLabels | 
   }
   if (row.kind === "assistant") {
     return (
-      <div className={`${s.bubble} ${s.assistant}`}>
-        {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
-        <Markdown text={row.text} />
-        {row.files?.length ? <FilePills files={row.files} /> : null}
-      </div>
+      <>
+        <div className={`${s.bubble} ${s.assistant}`}>
+          {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
+          <Markdown text={row.text} />
+          {row.files?.length ? <FilePills files={row.files} /> : null}
+        </div>
+        {row.previews && (
+          <div className={s.previews}>
+            {row.previews.map(({ src, alt }) => (
+              <button type="button" key={src} data-preview="" onClick={() => onPreview?.(src, alt)}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- fixed-size optimized demo files */}
+                <img src={src} alt={alt} width="160" height="120" loading="lazy" />
+              </button>
+            ))}
+          </div>
+        )}
+      </>
     );
   }
   // FilePreviewCardShell (actions hidden): an eyebrow and title over the card's body.

@@ -26,6 +26,9 @@ export type AppParts = {
   placeholder: HTMLElement;
   send: HTMLElement;
   topBubble: HTMLElement;
+  taskWide: HTMLElement;
+  taskNarrow: HTMLElement;
+  taskLabel(count: number): string;
   mark: RefObject<StellaMarkHandle | null>;
   topMark: RefObject<StellaMarkHandle | null>;
   caption?: HTMLElement | null;
@@ -184,6 +187,11 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
     const rtl = getComputedStyle(row).direction === "rtl";
     bubble.style.transformOrigin = (user !== rtl ? "100%" : "0%") + " 100%";
     animate(bubble, popFrames(!user), { duration: BUBBLE_POP_MS, easing: "linear" });
+    row.querySelectorAll("[data-preview]").forEach((preview, i) => {
+      animate(preview, [{ opacity: 0, transform: "translateY(9px) scale(.97)" }, { opacity: 1, transform: "none" }], {
+        delay: 160 + i * 85, duration: 380, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards",
+      });
+    });
     following = true;
   };
 
@@ -266,9 +274,14 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
   };
 
   // ── the top bar's Stella bubble: a running task widens it to the mark + "1 task in progress" ──
-  const task = (on: boolean) => {
-    if (p.topBubble.hasAttribute("data-running") === on) return;
+  let runningTasks = 0;
+  const task = (count: number) => {
+    if (runningTasks === count) return;
+    runningTasks = count;
+    const on = count > 0;
     const from = p.topBubble.offsetWidth;
+    p.taskWide.textContent = p.taskLabel(count);
+    p.taskNarrow.textContent = String(count);
     p.topBubble.toggleAttribute("data-running", on);
     const to = p.topBubble.offsetWidth;
     animate(p.topBubble, [{ width: `${from}px` }, { width: `${to}px` }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
@@ -299,7 +312,7 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
     for (const row of p.rows) row.hidden = true;
     indicator("vacated");
     setField("", false);
-    task(false);
+    task(0);
     if (p.caption) p.caption.innerHTML = "";
     clearance();
     p.scroller.scrollTop = 0;
@@ -308,7 +321,7 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
 
   // ── script ──
   const rand = seeded(1031);
-  let t = PACE.lead;
+  let t = beats[0]?.type === "show" ? 0 : PACE.lead;
   let lastType: AppBeat["type"] | null = null;
   for (const beat of beats) {
     if (beat.type === "caption") {
@@ -324,13 +337,14 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
         const slice = text.slice(0, k + 1);
         at(t, () => setField(slice, true));
         const ch = text[k]!;
-        t += PACE.typeMin + rand() * (PACE.typeMax - PACE.typeMin) + (ch === " " ? 22 : 0) + (ch === "," ? 140 : 0);
+        t += beat.typeMs ? beat.typeMs / text.length : PACE.typeMin + rand() * (PACE.typeMax - PACE.typeMin) + (ch === " " ? 22 : 0) + (ch === "," ? 140 : 0);
       }
-      t += PACE.holdBeforeSend;
+      t += beat.typeMs ? 220 : PACE.holdBeforeSend;
       at(t, () => {
         setField("", false);
         showRow(row);
         indicator("reserved");
+        if (beat.running) task(beat.running);
       });
       t += INDICATOR_SHOW_DELAY_MS;
       at(t, () => indicator("shown"));
@@ -341,8 +355,8 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
         t += INDICATOR_SHOW_DELAY_MS;
         at(t, () => indicator("shown"));
       }
-      if (beat.task) at(t, () => task(true));
-      if (!beat.steps.length) t += PACE.quickTurn;
+      if (beat.task) at(t, () => task(1));
+      if (!beat.steps.length) t += beat.duration ?? PACE.quickTurn;
       else {
         t += PACE.thinkBeforeTool;
         for (const step of beat.steps) {
@@ -357,7 +371,7 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
       const row = p.rows[beat.row]!;
       at(t, () => {
         indicator("vacated");
-        task(false);
+        task(beat.running ?? 0);
         showRow(row);
       });
       t += beat.read;
@@ -379,6 +393,7 @@ export function playApp(parts: AppParts, beats: AppBeat[], options: { loop: bool
     clock = 0;
     next = 0;
     reset();
+    for (const effect of p.scroller.getAnimations()) effect.cancel();
     animate(p.scroller, [{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: "ease-out" });
   };
 

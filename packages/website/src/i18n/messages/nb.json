@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT og Gemini samlet i Stella.",
       "seePricing": "Se priser"
     },
+    "reel": {
+      "slidesAsk": "lag lysbilder av notatene mine om Lisboa",
+      "gameAsk": "lag et lite racingspill til meg også",
+      "slidesReply": "Lysbildene dine er klare. Her er en forhåndsvisning.",
+      "gameReply": "Jeg har laget et racingspill. Unngå kassene!",
+      "slidesAlt": "Lysbilder fra turen til Lisboa",
+      "gameAlt": "Racingspill",
+      "play": "Spill av",
+      "pause": "Sett på pause",
+      "title": "Se Stella i aksjon"
+    },
     "showcase": {
       "designTitle": "<span>Form</span> <span>din Stella.</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "Bestilte Northside Auto kl. 11 i dag, 59 $. Det ligger i kalenderen din."
     },
     "parallel": {
-      "title": "Ti ting <span>samtidig.</span>",
+      "title": "Gi Stella en ny oppgave <span>uten å vente.</span>",
       "tasksInProgress": {
         "one": "{count} oppgave pågår",
         "other": "{count} oppgaver pågår"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Spør her. <span>Gjort der.</span>",
+      "title": "Styr datamaskinen <span>fra mobilen.</span>",
       "steps": [
         "Start på laptopen.",
         "Fortsett på telefonen.",
@@ -445,7 +456,7 @@
       "dragToTurn": "Dra for å snu"
     },
     "models": {
-      "title": "Ditt <span>abonnement.</span>",
+      "title": "Bruk KI-abonnementet <span>du allerede betaler for.</span>",
       "otherModels": "Og andre modeller"
     },
     "faq": {

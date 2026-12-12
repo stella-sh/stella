@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT और Gemini, सब Stella में।",
       "seePricing": "कीमतें देखें"
     },
+    "reel": {
+      "slidesAsk": "लिस्बन के मेरे नोट्स से स्लाइड बनाओ",
+      "gameAsk": "मेरे लिए एक छोटा सा रेसिंग गेम भी बनाओ",
+      "slidesReply": "आपकी स्लाइड तैयार हैं। ये रही एक झलक।",
+      "gameReply": "मैंने रेसिंग गेम बनाया है। बक्सों से बचें!",
+      "slidesAlt": "लिस्बन की यात्रा की स्लाइड",
+      "gameAlt": "रेसिंग गेम",
+      "play": "चलाएँ",
+      "pause": "रोकें",
+      "title": "देखें Stella कैसे काम करती है"
+    },
     "showcase": {
       "designTitle": "<span>अपनी Stella</span> <span>खुद डिज़ाइन करें।</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "आज 11 बजे के लिए Northside Auto बुक कर दिया, $59। आपके कैलेंडर में है।"
     },
     "parallel": {
-      "title": "एक साथ <span>दस काम।</span>",
+      "title": "Stella को अगला काम दें <span>बिना इंतज़ार किए।</span>",
       "tasksInProgress": {
         "one": "{count} काम जारी",
         "other": "{count} काम जारी"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "यहाँ कहें। <span>वहाँ हो जाए।</span>",
+      "title": "अपना कंप्यूटर चलाएँ <span>फ़ोन से।</span>",
       "steps": [
         "लैपटॉप पर शुरू करें।",
         "फ़ोन पर आगे बढ़ाएँ।",
@@ -445,7 +456,7 @@
       "dragToTurn": "घुमाने के लिए खींचें"
     },
     "models": {
-      "title": "आपका <span>प्लान।</span>",
+      "title": "वही AI प्लान इस्तेमाल करें <span>जिसके लिए आप पहले से पैसे देते हैं।</span>",
       "otherModels": "और दूसरे मॉडल"
     },
     "faq": {

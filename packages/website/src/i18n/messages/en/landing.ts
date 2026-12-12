@@ -11,6 +11,17 @@ export const landing = {
     sub: "Claude, ChatGPT and Gemini, all in Stella.",
     seePricing: "See pricing",
   },
+  reel: {
+    slidesAsk: "turn my Lisbon notes into slides",
+    gameAsk: "also make me a little racing game",
+    slidesReply: "Your slides are ready. Here’s a preview.",
+    gameReply: "I made a racing game. Dodge the crates!",
+    slidesAlt: "Lisbon travel slides",
+    gameAlt: "Racing game",
+    play: "Play",
+    pause: "Pause",
+    title: "See Stella at work",
+  },
   showcase: {
     designTitle: "<span>Design</span> <span>your Stella.</span>",
   },
@@ -100,7 +111,7 @@ export const landing = {
     toast: "Booked Northside Auto for 11 today, $59. It's in your calendar.",
   },
   parallel: {
-    title: "Ten things <span>at once.</span>",
+    title: "Give Stella another task <span>without waiting.</span>",
     tasksInProgress: { one: "{count} task in progress", other: "{count} tasks in progress" },
     activity: "Activity",
     tasks: [
@@ -117,7 +128,7 @@ export const landing = {
     ],
   },
   devices: {
-    title: "Ask here. <span>Done there.</span>",
+    title: "Run your computer <span>from your phone.</span>",
     steps: ["Start on your laptop.", "Pick up on your phone.", "Stella goes to your other computer."],
     planParty: "Plan Mia's birthday party",
     venues: "Three venues and a guest list are in <file>Party.doc</file>. Hold the 9th?",
@@ -155,7 +166,7 @@ export const landing = {
     dragToTurn: "Drag to turn",
   },
   models: {
-    title: "Your <span>plan.</span>",
+    title: "Use the AI plan <span>you already pay for.</span>",
     otherModels: "And other models",
   },
   faq: {

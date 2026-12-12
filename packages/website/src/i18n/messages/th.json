@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT และ Gemini รวมอยู่ใน Stella",
       "seePricing": "ดูราคา"
     },
+    "reel": {
+      "slidesAsk": "ช่วยทำสไลด์จากโน้ตเรื่องลิสบอนให้หน่อย",
+      "gameAsk": "แล้วก็ทำเกมแข่งรถเล็ก ๆ ให้ด้วยนะ",
+      "slidesReply": "สไลด์พร้อมแล้ว นี่คือตัวอย่างค่ะ",
+      "gameReply": "ทำเกมแข่งรถให้แล้วค่ะ อย่าลืมหลบลังนะ!",
+      "slidesAlt": "สไลด์ทริปลิสบอน",
+      "gameAlt": "เกมแข่งรถ",
+      "play": "เล่น",
+      "pause": "หยุดชั่วคราว",
+      "title": "ดู Stella ทำงาน"
+    },
     "showcase": {
       "designTitle": "<span>ออกแบบ</span> <span>Stella ของคุณ</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "จอง Northside Auto วันนี้ 11 โมงแล้ว $59 ใส่ในปฏิทินให้แล้ว"
     },
     "parallel": {
-      "title": "สิบอย่าง<span>พร้อมกัน</span>",
+      "title": "สั่งงาน Stella เพิ่มได้<span>โดยไม่ต้องรอ</span>",
       "tasksInProgress": {
         "one": "กำลังทำ {count} งาน",
         "other": "กำลังทำ {count} งาน"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "ขอที่นี่ <span>เสร็จที่นั่น</span>",
+      "title": "ควบคุมคอมพิวเตอร์<span>จากมือถือของคุณ</span>",
       "steps": [
         "เริ่มบนแล็ปท็อป",
         "ทำต่อบนโทรศัพท์",
@@ -445,7 +456,7 @@
       "dragToTurn": "ลากเพื่อหมุน"
     },
     "models": {
-      "title": "<span>แพ็กเกจ</span>ของคุณ",
+      "title": "ใช้แพ็กเกจ AI <span>ที่คุณจ่ายอยู่แล้ว</span>",
       "otherModels": "และโมเดลอื่น"
     },
     "faq": {

@@ -12,6 +12,8 @@ import { MakesAct } from "./makes-act";
 import { ModelsAct } from "./models-act";
 import { Opening } from "./opening";
 import { ParallelAct } from "./parallel-act";
+import { HERO_APP_UI } from "../hero-app/app-ui.generated";
+import { Reel } from "./reel";
 import { Showcase } from "./showcase";
 import l from "./landing.module.css";
 
@@ -22,6 +24,7 @@ export function Landing({ locale }: { locale: Locale }) {
       <LandingHeader />
       <main>
         <Opening />
+        <Reel ui={HERO_APP_UI[locale] ?? HERO_APP_UI.en!} />
         <Showcase />
         <ComputerAct />
         <ParallelAct />
