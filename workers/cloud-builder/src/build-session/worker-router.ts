@@ -953,6 +953,16 @@ const isRoutineRequestLogPath = (path: string): boolean =>
   path.endsWith("/history/query") ||
   path.endsWith("/pi-brain");
 
+// Invite codes and public picture ids grant access. R2 paths contain private object keys.
+const requestLogPath = (path: string): string => {
+  if (path.startsWith("/workspace-apps/")) return "/workspace-apps/[session]";
+  if (path.startsWith("/drive-pages/")) return "/drive-pages/[session]";
+  if (path.startsWith("/api/social/invite/")) return "/api/social/invite/[code]";
+  if (path.startsWith("/api/social/picture/")) return "/api/social/picture/[id]";
+  if (path.startsWith("/api/r2/")) return "/api/r2/[object]";
+  return path;
+};
+
 const app = new Hono<RouterEnv>();
 
 app.use(async (c, next) => {
@@ -964,11 +974,7 @@ app.use(async (c, next) => {
   } finally {
     const ms = Date.now() - startedAt;
     const status = c.res.status;
-    const path = c.req.path.startsWith("/workspace-apps/")
-      ? "/workspace-apps/[session]"
-      : c.req.path.startsWith("/drive-pages/")
-        ? "/drive-pages/[session]"
-        : new URL(c.req.url).pathname;
+    const path = requestLogPath(new URL(c.req.url).pathname);
     if (
       status >= 400 ||
       ms >= SLOW_REQUEST_LOG_MS ||
