@@ -44,12 +44,6 @@ const PHONE_WORKING_FPS = 60;
 
 const engineFeatures = typeof process === "undefined" ? [] : (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u);
 
-// Rune in 1.2.0 can miss a sprite sheet on an atlas page added after a small damage patch
-// bound its images. Force the pill and chat mark into their own layer there to avoid blinking.
-// Rune aa2af4ebd rebinds those pages. Don't isolate on fixed engines: a layer overlapping
-// the mark blocks compact damage patches. Retire this workaround with the old binaries.
-export const PHONE_MARK_LAYER_OPACITY = engineFeatures.includes("subtarget-atlas-updates") ? 1 : 0.999;
-
 const spins = new Map<string, Loop | null>();
 /** A spinner's turn in steps of `stepMs`, all on the same beat. */
 function steppedSpin(period: number, stepMs: number): Loop | null {

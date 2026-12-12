@@ -4,6 +4,13 @@ import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 /** Whether this UI runs as the phone app (packages/mobile-rune sets `stella.phone` before the UI loads). */
 export const onPhone = (): boolean => Boolean((globalThis as { stella?: { phone?: unknown } }).stella?.phone);
 
+// The 1.2.0 renderer can miss image pages added after a small redraw first bound its
+// textures. This affects sprite sheets and thumbnails first revealed by scrolling.
+// Opacity just below 1 puts the group on its own layer, which binds the images it uses.
+// Rune aa2af4ebd refreshes those bindings natively; don't add a layer on fixed engines.
+const engineFeatures = typeof process === "undefined" ? [] : (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/u);
+export const PHONE_ATLAS_LAYER_OPACITY = engineFeatures.includes("subtarget-atlas-updates") ? 1 : 0.999;
+
 /**
  * Tells the phone's lag recorder (`LagRecorder.swift`) that the next `seconds` are a send, a
  * fullscreen viewer opening or closing, or a sheet, so their frames are measured apart. A no-op

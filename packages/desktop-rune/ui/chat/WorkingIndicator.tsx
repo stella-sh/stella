@@ -2,7 +2,7 @@ import { steadyNow } from "@stella/contracts/server-clock";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
-import { PHONE_MARK_LAYER_OPACITY, StellaCharacter } from "../kit/StellaCharacter";
+import { StellaCharacter } from "../kit/StellaCharacter";
 import {
   getWorkingIndicatorCharacterState,
   getWorkingIndicatorDisplayStatus,
@@ -20,7 +20,7 @@ import {
 } from "@/features/chat/working-indicator-state";
 import { useT } from "@/shared/i18n";
 import { radius, useTokens, fontSize } from "../theme";
-import { isChatCovered, onPhone, subscribeChatCovered } from "../shell/phone";
+import { isChatCovered, onPhone, PHONE_ATLAS_LAYER_OPACITY, subscribeChatCovered } from "../shell/phone";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
 import { useChatSurfaceLook } from "./chat-text";
@@ -140,7 +140,7 @@ export function WorkingIndicator({
       maxW="full"
       minW={0}
     >
-      <box w={mark} h={pill ? mark : surface.line} center shrink={false} {...(onPhone() ? { opacity: PHONE_MARK_LAYER_OPACITY } : {})}>
+      <box w={mark} h={pill ? mark : surface.line} center shrink={false} {...(onPhone() ? { opacity: PHONE_ATLAS_LAYER_OPACITY } : {})}>
         <StellaCharacter workingIndicator size={mark} state={held.characterState} eyeColor={t.c.background} paused={animationPaused} />
       </box>
       {dotsOnly ? null : (
