@@ -14,6 +14,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     let id: String, conversation: String, title: String, uuid = UUID()
     var until: Double = 0
     var accepted = false, reported = false, outgoing = false, started = false, connected = false
+    var reporting = false, answerRequested = false
     var muted = false
     var peerID: String?
     var media: CallMedia?
@@ -176,10 +177,12 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     stopSound()
     let duplicate = c.reported
     c.reported = true
+    if !duplicate { c.reporting = true }
     provider.reportNewIncomingCall(with: c.uuid, update: c.update) { [self] error in
       DispatchQueue.main.async {
         defer { done() }
         guard !duplicate else { return }
+        c.reporting = false
         guard self.current === c else {
           if error == nil { self.provider.reportCall(with: c.uuid, endedAt: Date(), reason: .remoteEnded) }
           return
@@ -272,7 +275,11 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     let start = CXStartCallAction(call: c.uuid, handle: c.handle)
     request(start, c)
   }
-  private func answer(_ c: Call) { request(CXAnswerCallAction(call: c.uuid), c) }
+  private func answer(_ c: Call) {
+    guard !c.reporting && !c.started && !c.answerRequested else { return }
+    c.answerRequested = true
+    request(CXAnswerCallAction(call: c.uuid), c)
+  }
   private func request(_ a: CXCallAction, _ c: Call) {
     controller.request(CXTransaction(action: a)) { [self] error in
       guard error != nil else { return }
@@ -311,7 +318,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
       }
       a.fulfill()
       if c.connected && c.outgoing { provider.reportOutgoingCall(with: c.uuid, connectedAt: Date()) }
-      syncMute(c)
+      if c.muted { syncMute(c) }
     }
   }
   func provider(_ provider: CXProvider, perform a: CXEndCallAction) {
@@ -361,6 +368,13 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
       }
       self.audio.bind(peer)
       if begin {
+        #if STELLA_DEV && targetEnvironment(simulator)
+        // The simulator has no InCallService. callservicesd automatically
+        // ends even successful transactions (disconnect reason 55).
+        if CallFixtures.enabled && !c.reported {
+          self.audio.startWithoutSystemCall(); PhoneRequests.reply(m, nil); return
+        }
+        #endif
         if c.reported { self.answer(c) }
         else if m["answering"] as? Bool == true { self.report(c) }
         else { self.start(c) }
