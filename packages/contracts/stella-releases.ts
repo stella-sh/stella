@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-12",
     release: 107,
+    at: "2026-12-12T22:36:57.017Z",
     title: "Fast mode for Claude and ChatGPT, and 3D games in Stella",
     summary: "Turn on Fast mode for Claude or ChatGPT, for Stella and each agent on its own, and 3D games and scenes now run right inside Stella.",
     tags: ["New", "Improvements", "Fixes"],
