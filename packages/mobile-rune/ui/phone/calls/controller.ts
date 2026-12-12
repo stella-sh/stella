@@ -218,6 +218,10 @@ class Joined {
         if (want === this.camera) break;
         const generation = this.attempt;
         try {
+          if (want !== null && this.camera === null) {
+            await this.peer?.readyForCamera();
+            if (!this.live || generation !== this.attempt || !foreground() || !this.state.video) continue;
+          }
           await phoneRequest("rtc.camera", { peer: this.nativePeer, on: want !== null, front: want ?? this.state.front });
           if (!this.live || generation !== this.attempt) continue;
           this.camera = want;

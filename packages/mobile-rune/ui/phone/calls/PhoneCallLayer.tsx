@@ -4,6 +4,7 @@ import { useLocale, useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../../../desktop-rune/ui/kit";
 import { layer } from "../../../../desktop-rune/ui/theme";
 import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
+import { phonePost } from "../../native/app";
 import { phoneMenu, phoneSheet } from "../ask";
 import { glyph } from "../icons";
 import { rt, PRESS, tapLight, useRn } from "../kit";
@@ -169,6 +170,11 @@ function TileCard({ tile, a }: { tile: Tile; a: Active }) {
 function Stage({ a, i, obscured }: { a: Active; i: PhoneInsets; obscured: boolean }) {
   const t = useT();
   const { w, h } = useWindowSize();
+  useLayoutEffect(() => {
+    if (__native.env.platform !== "android") return;
+    phonePost({ cmd: "rtc.stage", expanded: true });
+    return () => phonePost({ cmd: "rtc.stage", expanded: false });
+  }, []);
   const width = w - i.left - i.right - 24;
   const bottom = Math.max(i.bottom, 10);
   const top = Math.max(4, i.top) + 54;

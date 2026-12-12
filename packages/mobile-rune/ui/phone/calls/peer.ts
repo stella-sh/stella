@@ -45,6 +45,7 @@ export class PhonePeer {
   private retry?: ReturnType<typeof setTimeout>;
   private recheck = false;
   private running = false;
+  private idle = new Set<() => void>();
   private stopped = false;
 
   constructor(readonly peer: string, private readonly hooks: Hooks) {}
@@ -57,10 +58,23 @@ export class PhonePeer {
     if (!this.running) void this.drain();
   }
 
+  // Camera-off stops capture immediately. Before starting it again, let any old sender finish
+  // retiring: on both platforms retiring a sender also releases the capture it owned.
+  readyForCamera() {
+    if (!this.running || this.stopped) return Promise.resolve();
+    return new Promise<void>((resolve) => this.idle.add(resolve));
+  }
+
+  private settled() {
+    for (const resolve of this.idle) resolve();
+    this.idle.clear();
+  }
+
   stop() {
     this.stopped = true;
     clearTimeout(this.retry);
     this.demand = null;
+    this.settled();
   }
 
   tileId(mid: string) {
@@ -191,6 +205,7 @@ export class PhonePeer {
       if (!this.stopped) this.hooks.failed(error);
     } finally {
       this.running = false;
+      this.settled();
     }
   }
 }
