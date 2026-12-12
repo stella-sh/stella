@@ -9,6 +9,7 @@ import {
   type SocialSystemEvent,
 } from "@stella/contracts/backend/social";
 import { ownerGateStub } from "../rpc-release.js";
+import { firstLink } from "./link-preview.js";
 import { deletePictures, pictureIdOfUrl, REPLACED_PICTURE_GRACE_MS } from "./pictures.js";
 import { HubCalls, type CallHost, type HubCallInput, type RealtimeEnv } from "./calls/hub-calls.js";
 import {
@@ -957,6 +958,18 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         if (row.deleted) fail("CONFLICT", "That message was deleted.");
         if (!input.text.trim() && parseJson<unknown[]>(row.attachments, []).length === 0) fail("BAD_REQUEST", "A message needs text or an attachment.");
         this.keyLegacyEmoteReactions(row);
+        const preview = parseJson<HubLinkPreview | null>(row.link_preview, null);
+        if (preview && preview.url !== firstLink(input.text)) {
+          // An edit that takes out a link also takes out its old title, description and picture.
+          this.run("UPDATE messages SET link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+          if (preview.imageAttachmentId) {
+            this.run("DELETE FROM attachments WHERE attachment_id = ?", preview.imageAttachmentId);
+            if (this.env.DRIVE) {
+              const key = socialAttachmentKey(this.meta("id")!, preview.imageAttachmentId);
+              this.ctx.waitUntil(this.env.DRIVE.delete([key, key + SOCIAL_THUMB_SUFFIX, key + SOCIAL_NO_THUMB_SUFFIX]).catch(() => undefined));
+            }
+          }
+        }
         const emotes = input.emotes ?? {};
         this.run(
           "UPDATE messages SET text = ?, edited_at = ?, emotes = ? WHERE channel_id = ? AND seq = ?",
@@ -1547,10 +1560,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const member = this.reader(input.personId);
       const row = this.one<{ r2_key: string; name: string; content_type: string; bytes: number; created_at: number; channel_id: string }>(
         `SELECT a.r2_key, a.name, a.content_type, a.bytes, a.channel_id, m.created_at FROM attachments a
-           JOIN messages m ON m.channel_id = a.channel_id AND m.seq = a.seq WHERE a.attachment_id = ?`,
+           JOIN messages m ON m.channel_id = a.channel_id AND m.seq = a.seq WHERE a.attachment_id = ? AND m.deleted = 0 AND (m.hidden_from IS NULL OR m.hidden_from <> ?)`,
         input.attachmentId,
+        member.person_id,
       );
-      const channel = row ? this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ?", row.channel_id) : null;
+      const channel = row ? this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ? AND deleted = 0", row.channel_id) : null;
       if (!row || !channel || !this.canReadChannel(member.person_id, channel) || row.created_at > this.visibleUntil(member)) fail("NOT_FOUND", "That file isn't in this conversation.");
       return { key: row!.r2_key, name: row!.name, contentType: row!.content_type, bytes: row!.bytes };
     });
@@ -1689,6 +1703,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.channel(input.channelId);
       this.changeMessage(input.channelId, input.seq, (row) => {
         if (row.author_id !== input.personId || row.deleted) fail("FORBIDDEN", "That message can't get a preview.");
+        // A queued fetch can complete after the author has removed or suppressed the link.
+        if (firstLink(row.text) !== input.preview.url) fail("CONFLICT", "The link changed.");
         if (input.image) {
           this.run(
             `INSERT OR REPLACE INTO attachments (attachment_id, channel_id, seq, r2_key, name, content_type, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
