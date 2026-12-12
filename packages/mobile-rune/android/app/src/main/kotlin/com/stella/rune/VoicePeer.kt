@@ -86,6 +86,7 @@ object VoicePeer {
   }
 
   private fun open(m: JSONObject) {
+    if (Rtc.active) return fail(m, "The microphone is in use.", "busy")
     val html = m.optString("html").ifEmpty { return fail(m, "The voice page is missing.", "failed") }
     close()
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {

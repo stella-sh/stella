@@ -3,6 +3,8 @@
 // under packages/mobile-rune/build/android/ and then runs this build.
 import com.android.build.api.variant.ResValue
 import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.HexFormat
 
 plugins {
   id("com.android.application")
@@ -155,7 +157,22 @@ val checkRelease = tasks.register("checkReleaseConfig") {
 }
 tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkRelease) }
 
+// The SDK AAR includes the JNI library on both supported ABIs (16 KiB pages).
+val rtcArtifact = "io.github.webrtc-sdk:android:150.7871.10@aar"
+val rtcArchive = configurations.detachedConfiguration(dependencies.create(rtcArtifact))
+val verifyRtc by tasks.registering {
+  inputs.files(rtcArchive)
+  doLast {
+    val digest = MessageDigest.getInstance("SHA-256").digest(inputs.files.singleFile.readBytes())
+    check(HexFormat.of().formatHex(digest) == "a7fce0bd117e52e7dcf5f89a8a706ff4b7c03fb54f496fb404a03f87b215e343") {
+      "Unexpected WebRTC AAR"
+    }
+  }
+}
+tasks.named("preBuild") { dependsOn(verifyRtc) }
+
 dependencies {
+  implementation(rtcArtifact)
   // V8 (with Intl) for the JS thread: JIT, ES2024+, the engine Chrome runs.
   implementation("com.caoccao.javet:javet-v8-android-i18n:6.0.4")
   implementation("com.squareup.okhttp3:okhttp:5.5.1")

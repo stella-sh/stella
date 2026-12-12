@@ -283,7 +283,8 @@ object Pickers {
    * A photo taken with the phone's own camera app (as iOS's UIImagePickerController camera): the
    * app writes the full-size photo to a file of ours it is lent for that one shot (a
    * `content://` URI of the FileProvider's `capture/` folder, write access to that URI alone,
-   * so Stella needs no camera permission). Without a camera, nothing is picked and a short note
+   * but declaring CAMERA for calls means ACTION_IMAGE_CAPTURE now needs its grant too).
+   * Without a camera, nothing is picked and a short note
    * says why.
    */
   private fun camera(l: Launchers, rid: Long?) {
@@ -291,6 +292,12 @@ object Pickers {
       Toast.makeText(l.owner, "No camera on this phone", Toast.LENGTH_SHORT).show()
       return reply(rid, null)
     }
+    CallCameraPermission.ensure { ok ->
+      if (ok && launchers === l && open == null) take(l, rid) else reply(rid, null)
+    }
+  }
+
+  private fun take(l: Launchers, rid: Long?) {
     val dir = File(appContext.filesDir, "capture/${UUID.randomUUID()}").also { it.mkdirs() }
     val shot = File(dir, "photo.jpg")
     val uri = try {

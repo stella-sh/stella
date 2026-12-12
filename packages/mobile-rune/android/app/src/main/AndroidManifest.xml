@@ -5,6 +5,15 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+  <!-- Camera is stopped off screen. Telecom routes Bluetooth; no device scans. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+  <uses-feature android:name="android.hardware.microphone" android:required="false" />
   <!-- Dictation keeps recording with the app in the background (MicService). -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -70,6 +79,17 @@
         <data android:scheme="stella-mobile" android:host="turnstile" />
       </intent-filter>
     </activity>
+    <!-- Never put the rest of the app over the keyguard. Only our call controls can show there. -->
+    <activity android:name=".CallActivity" android:exported="false" android:showWhenLocked="true"
+      android:turnScreenOn="true" android:excludeFromRecents="true" android:taskAffinity="${applicationId}.calls"
+      android:launchMode="singleTask" />
+    <receiver android:name=".CallAction" android:exported="false" />
+    <service android:name=".CallService" android:exported="false" android:foregroundServiceType="phoneCall|microphone" />
+    <service android:name=".CallConnections" android:exported="true" android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+      <intent-filter>
+        <action android:name="android.telecom.ConnectionService" />
+      </intent-filter>
+    </service>
     <!-- Notification taps open the app through this alias: it isn't exported, so only the app's own
          notifications (PendingIntents) can deliver a push response; MainActivity checks for it. -->
     <activity-alias

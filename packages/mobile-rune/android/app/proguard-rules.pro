@@ -47,3 +47,13 @@
 -keepclassmembers class * {
   @android.webkit.JavascriptInterface <methods>;
 }
+
+# libjingle looks up Java classes, callbacks and enum constants by name.
+-keep class org.webrtc.** { *; }
+-keep interface org.webrtc.** { *; }
+# Chromium JNI generated bindings are bootstrapped by libjingle at library load.
+-keep class org.jni_zero.** {
+  @org.jni_zero.CalledByNative <methods>;
+  @org.jni_zero.CalledByNativeUnchecked <methods>;
+  @org.jni_zero.AccessedByNative <fields>;
+}

@@ -238,7 +238,7 @@ object Playback {
   }
 
   /** A recording or a live call owns the audio: a clip never plays over it. */
-  internal fun blocked() = Mic.isRecording || VoicePeer.isActive
+  internal fun blocked() = Mic.isRecording || VoicePeer.isActive || Rtc.active
 
   private fun play(item: Item) {
     if (blocked()) {

@@ -144,6 +144,7 @@ object Mic {
     ensurePermission { ok, message ->
       if (gen != g) return@ensurePermission fail(m, "Another dictation started.", "superseded")
       if (!ok) return@ensurePermission fail(m, message ?: SETTINGS_HINT, "denied")
+      if (Rtc.active) return@ensurePermission fail(m, "The microphone is in use.", "busy")
       begin(m, g)
     }
   }
@@ -164,7 +165,7 @@ object Mic {
         val opened = r
         AppLog.write("info", "[mic] started in ${SystemClock.uptimeMillis() - t0} ms")
         main.post {
-          if (gen != g) {
+          if (gen != g || Rtc.active) {
             closeLater(opened)
             return@post fail(m, "Another dictation started.", "superseded")
           }

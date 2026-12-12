@@ -298,6 +298,7 @@ object Push {
   /** A notification FCM delivered: Expo's data message (`title`, `message`, `body` = the JSON `data`, `channelId`, `categoryId`, `tag`). */
   fun received(ctx: Context, msg: RemoteMessage) {
     val d = msg.data
+    if (CallSystem.receive(ctx, d)) return
     val n = msg.notification
     val data = (d["body"] ?: d["data"])?.let { try { JSONObject(it) } catch (_: Throwable) { null } }
     // Read on some device (Stella Messages): that conversation's notification goes; nothing shows.
@@ -514,6 +515,7 @@ class StellaMessagingService : FirebaseMessagingService() {
   }
 
   override fun onNewToken(token: String) {
+    CallSystem.refreshToken(applicationContext, token)
     Push.newToken(applicationContext, token)
   }
 }

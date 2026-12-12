@@ -211,6 +211,7 @@ object App : Engine.Callbacks {
     reloads += 1
     NativeFields.removeAll()
     NativeWebViews.removeAll()
+    Rtc.reset()
     VoicePeer.handle(JSONObject().put("cmd", "voice.close"))
     val next = JSRuntime(appContext)
     next.onAppCommand = { command(it) }
@@ -243,6 +244,7 @@ object App : Engine.Callbacks {
   fun setVisible(on: Boolean) {
     if (on == visible) return
     visible = on
+    Rtc.visible(on)
     visibilityEpoch += 1
     // Only the video with sound that plays goes on behind the app, sound only (Videos.kt).
     if (on) Videos.appReturned() else Videos.appLeft()
@@ -319,7 +321,7 @@ object App : Engine.Callbacks {
    * unsupported, so its caller moves on instead of waiting.
    */
   fun command(m: JSONObject) {
-    if (Push.handle(m) || Mic.handle(m) || VoicePeer.handle(m) || WebSession.handle(m) || Pickers.handle(m) || Menus.handle(m) || Scanner.handle(m) || DeviceFilesGate.handle(m) || VideoPoster.handle(m) || PdfPages.handle(m) || FileThumbs.handle(m) || Playback.handle(m) || Videos.handle(m)) return
+    if (Rtc.handle(m) || Push.handle(m) || Mic.handle(m) || VoicePeer.handle(m) || WebSession.handle(m) || Pickers.handle(m) || Menus.handle(m) || Scanner.handle(m) || DeviceFilesGate.handle(m) || VideoPoster.handle(m) || PdfPages.handle(m) || FileThumbs.handle(m) || Playback.handle(m) || Videos.handle(m)) return
     val a = activity
     val cmd = m.optString("cmd").ifEmpty { m.optString("t") }
     when (cmd) {
@@ -473,6 +475,7 @@ class MainActivity : ComponentActivity() {
     Pickers.register(this)
     Push.registerActivity(this)
     Mic.registerActivity(this)
+    CallCameraPermission.register(this)
     // Edge to edge: the engine draws under the status and navigation bars and the cutout, and
     // lays out by the insets below. Android 15+ does this for every app targeting it; before 15
     // the window opts in here, and the theme (values/themes.xml) makes the bars transparent. No
@@ -497,6 +500,7 @@ class MainActivity : ComponentActivity() {
     NativeFields.attach(root)
     NativeWebViews.attach(root)
     VoicePeer.attach(root)
+    Rtc.attach(root)
 
     root.setOnApplyWindowInsetsListener { _, insets ->
       val d = resources.displayMetrics.density
@@ -724,6 +728,8 @@ class MainActivity : ComponentActivity() {
     NativeFields.detach(root)
     NativeWebViews.detach(root)
     VoicePeer.detach(root)
+    Rtc.detach(root)
+    CallCameraPermission.detach(this)
     Pip.detach(this)
     super.onDestroy()
   }
@@ -731,7 +737,7 @@ class MainActivity : ComponentActivity() {
   /** Dark status and navigation bar icons over a light app, light ones over a dark app (the bars are transparent). */
   fun applySystemBars() {
     val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-    window.insetsController?.setSystemBarsAppearance(if (App.uiDark) 0 else light, light)
+    window.insetsController?.setSystemBarsAppearance(if (App.uiDark || Rtc.stage) 0 else light, light)
   }
 
   private fun isDark(c: Configuration) = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
