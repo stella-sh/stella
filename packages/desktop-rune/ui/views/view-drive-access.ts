@@ -19,6 +19,7 @@ const SETTLE_MS = 10_000;
 const taken = new Set<string>();
 let localSettled = false;
 let indexSettled = false;
+let indexedOwn = new Set<string>();
 let indexTaken = new Set<string>();
 let indexStop: (() => void) | null = null;
 let version = 0;
@@ -57,6 +58,7 @@ const start = () => {
     indexStop?.();
     indexStop = null;
     indexSettled = false;
+    indexedOwn.clear();
     indexTaken = new Set();
     changed();
     followIndex();
@@ -72,12 +74,14 @@ const followIndex = () => {
       if (stopped) return;
       const next = new Set<string>();
       for (const view of views ?? []) if (view.conversationId === SHARED_VIEWS_CONVERSATION && view.filePath) next.add(view.filePath);
+      indexedOwn = new Set((views ?? []).filter((v) => v.conversationId !== SHARED_VIEWS_CONVERSATION).map((v) => v.filePath));
       indexTaken = next;
       indexSettled = true;
       changed();
     },
     () => {
       if (stopped) return;
+      indexedOwn.clear();
       // No account index to read (signed out): only this computer's own list says what was taken.
       indexSettled = true;
       changed();
@@ -122,6 +126,8 @@ export type ViewDriveGrant = {
   open: OpenViewDrive;
   allowed(): Promise<boolean>;
   allowedNow(): boolean;
+  /** Stream only after the account index positively identifies this as an owned document. */
+  audioAllowed(): boolean;
 };
 
 const grants = new Map<string, ViewDriveGrant>();
@@ -136,6 +142,7 @@ export const ownViewDrive = (filePath: string): ViewDriveGrant => {
       },
       allowed: () => allowed(filePath),
       allowedNow: () => allowedNow(filePath),
+      audioAllowed: () => allowedNow(filePath) && indexedOwn.has(filePath),
     };
     grants.set(filePath, grant);
   }
