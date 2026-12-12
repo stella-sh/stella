@@ -4,15 +4,13 @@
 
 export type HeroPlural = { [form: string]: string; other: string };
 
-export type HeroAppUi = { [K in "placeholder" | "files" | "views" | "stella" | "search" | "email" | "music" | "welcomeIntro"]: string } & { [K in "tasks"]: HeroPlural };
+export type HeroAppUi = { [K in "placeholder" | "files" | "stella" | "email" | "music" | "welcomeIntro"]: string } & { [K in "tasks"]: HeroPlural };
 
 export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ar": {
     "placeholder": "افعل أي شيء",
     "files": "الملفات",
-    "views": "العروض",
     "stella": "Stella",
-    "search": "بحث",
     "email": "البريد",
     "music": "الموسيقى",
     "welcomeIntro": "مرحبًا، أنا Stella. على عكس روبوتات الدردشة العادية، أستطيع فعلًا إنجاز أشياء على حاسوبك وعلى الويب من أجلك بينما نتحدث.",
@@ -28,9 +26,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "cs": {
     "placeholder": "Udělejte cokoli",
     "files": "Soubory",
-    "views": "Zobrazení",
     "stella": "Stella",
-    "search": "Hledat",
     "email": "E-mail",
     "music": "Hudba",
     "welcomeIntro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
@@ -44,9 +40,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "da": {
     "placeholder": "Gør hvad som helst",
     "files": "Filer",
-    "views": "Visninger",
     "stella": "Stella",
-    "search": "Søg",
     "email": "E-mail",
     "music": "Musik",
     "welcomeIntro": "Hej, jeg er Stella. I modsætning til en almindelig chatbot kan jeg faktisk gøre ting på din computer og på nettet for dig, mens vi snakker.",
@@ -58,9 +52,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "de": {
     "placeholder": "Mach irgendwas",
     "files": "Dateien",
-    "views": "Ansichten",
     "stella": "Stella",
-    "search": "Suche",
     "email": "E-Mail",
     "music": "Musik",
     "welcomeIntro": "Hey, ich bin Stella. Anders als ein normaler Chatbot kann ich auf deinem Computer und im Web wirklich Dinge für dich erledigen, während wir reden.",
@@ -72,9 +64,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "el": {
     "placeholder": "Κάνε οτιδήποτε",
     "files": "Αρχεία",
-    "views": "Προβολές",
     "stella": "Stella",
-    "search": "Αναζήτηση",
     "email": "Email",
     "music": "Μουσική",
     "welcomeIntro": "Γεια, είμαι η Stella. Σε αντίθεση με ένα συνηθισμένο chatbot, μπορώ πραγματικά να κάνω πράγματα για σένα στον υπολογιστή σου και στο διαδίκτυο, όσο μιλάμε.",
@@ -86,9 +76,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "en": {
     "placeholder": "Do anything",
     "files": "Files",
-    "views": "Views",
     "stella": "Stella",
-    "search": "Search",
     "email": "Email",
     "music": "Music",
     "welcomeIntro": "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
@@ -100,9 +88,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "es": {
     "placeholder": "Haz lo que sea",
     "files": "Archivos",
-    "views": "Vistas",
     "stella": "Stella",
-    "search": "Buscar",
     "email": "Correo",
     "music": "Música",
     "welcomeIntro": "Hola, soy Stella. A diferencia de un chatbot normal, puedo hacer cosas de verdad por ti en tu ordenador y en la web mientras hablamos.",
@@ -115,9 +101,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "fi": {
     "placeholder": "Tee mitä tahansa",
     "files": "Tiedostot",
-    "views": "Näkymät",
     "stella": "Stella",
-    "search": "Haku",
     "email": "Sähköposti",
     "music": "Musiikki",
     "welcomeIntro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
@@ -129,9 +113,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "fr": {
     "placeholder": "Faites n’importe quoi",
     "files": "Fichiers",
-    "views": "Vues",
     "stella": "Stella",
-    "search": "Recherche",
     "email": "E-mail",
     "music": "Musique",
     "welcomeIntro": "Salut, je suis Stella. Contrairement à un chatbot classique, je peux vraiment faire des choses pour toi sur ton ordinateur et sur le web pendant qu'on discute.",
@@ -144,9 +126,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "he": {
     "placeholder": "עשו כל דבר",
     "files": "קבצים",
-    "views": "תצוגות",
     "stella": "Stella",
-    "search": "חיפוש",
     "email": "דוא״ל",
     "music": "מוזיקה",
     "welcomeIntro": "היי, אני Stella. בניגוד לצ'אטבוט רגיל, אני באמת יכולה לעשות בשבילך דברים במחשב ובאינטרנט בזמן שאנחנו מדברים.",
@@ -159,9 +139,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "hi": {
     "placeholder": "कुछ भी करें",
     "files": "फ़ाइलें",
-    "views": "व्यू",
     "stella": "Stella",
-    "search": "खोज",
     "email": "ईमेल",
     "music": "संगीत",
     "welcomeIntro": "नमस्ते, मैं Stella हूँ। किसी आम चैटबॉट के उलट, मैं बातचीत के दौरान आपके कंप्यूटर और वेब पर सच में आपके लिए काम कर सकती हूँ।",
@@ -173,9 +151,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "hu": {
     "placeholder": "Bármit megtehetsz",
     "files": "Fájlok",
-    "views": "Nézetek",
     "stella": "Stella",
-    "search": "Keresés",
     "email": "E-mail",
     "music": "Zene",
     "welcomeIntro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
@@ -187,9 +163,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "id": {
     "placeholder": "Lakukan apa saja",
     "files": "Berkas",
-    "views": "Tampilan",
     "stella": "Stella",
-    "search": "Cari",
     "email": "Email",
     "music": "Musik",
     "welcomeIntro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
@@ -200,9 +174,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "it": {
     "placeholder": "Fai qualsiasi cosa",
     "files": "File",
-    "views": "Viste",
     "stella": "Stella",
-    "search": "Cerca",
     "email": "Email",
     "music": "Musica",
     "welcomeIntro": "Ciao, sono Stella. A differenza di un normale chatbot, posso davvero fare cose per te sul tuo computer e sul web mentre parliamo.",
@@ -215,9 +187,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ja": {
     "placeholder": "なんでもどうぞ",
     "files": "ファイル",
-    "views": "ビュー",
     "stella": "Stella",
-    "search": "検索",
     "email": "メール",
     "music": "ミュージック",
     "welcomeIntro": "こんにちは、Stellaです。普通のチャットボットと違って、話している間にあなたのパソコンやウェブで実際に作業ができます。",
@@ -228,9 +198,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ko": {
     "placeholder": "무엇이든 해 보세요",
     "files": "파일",
-    "views": "뷰",
     "stella": "Stella",
-    "search": "검색",
     "email": "이메일",
     "music": "음악",
     "welcomeIntro": "안녕하세요, Stella예요. 일반 챗봇과 달리, 대화하는 동안 컴퓨터와 웹에서 실제로 일을 대신 해 드릴 수 있어요.",
@@ -241,9 +209,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "nb": {
     "placeholder": "Gjør hva som helst",
     "files": "Filer",
-    "views": "Visninger",
     "stella": "Stella",
-    "search": "Søk",
     "email": "E-post",
     "music": "Musikk",
     "welcomeIntro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
@@ -255,9 +221,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "nl": {
     "placeholder": "Doe wat je wilt",
     "files": "Bestanden",
-    "views": "Weergaven",
     "stella": "Stella",
-    "search": "Zoeken",
     "email": "E-mail",
     "music": "Muziek",
     "welcomeIntro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
@@ -269,9 +233,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "pl": {
     "placeholder": "Zrób cokolwiek",
     "files": "Pliki",
-    "views": "Widoki",
     "stella": "Stella",
-    "search": "Szukaj",
     "email": "E-mail",
     "music": "Muzyka",
     "welcomeIntro": "Cześć, jestem Stella. W przeciwieństwie do zwykłego chatbota naprawdę potrafię robić za ciebie różne rzeczy na komputerze i w sieci, kiedy rozmawiamy.",
@@ -285,9 +247,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "pt": {
     "placeholder": "Faça qualquer coisa",
     "files": "Arquivos",
-    "views": "Visualizações",
     "stella": "Stella",
-    "search": "Pesquisar",
     "email": "E-mail",
     "music": "Música",
     "welcomeIntro": "Oi, eu sou a Stella. Ao contrário de um chatbot comum, eu realmente faço coisas por você no seu computador e na web enquanto conversamos.",
@@ -300,9 +260,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ro": {
     "placeholder": "Fă orice",
     "files": "Fișiere",
-    "views": "Vizualizări",
     "stella": "Stella",
-    "search": "Căutare",
     "email": "E-mail",
     "music": "Muzică",
     "welcomeIntro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
@@ -315,9 +273,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ru": {
     "placeholder": "Делайте что угодно",
     "files": "Файлы",
-    "views": "Представления",
     "stella": "Stella",
-    "search": "Поиск",
     "email": "Почта",
     "music": "Музыка",
     "welcomeIntro": "Привет, я Stella. В отличие от обычного чат-бота, я правда могу делать дела за тебя на компьютере и в интернете, пока мы разговариваем.",
@@ -331,9 +287,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "sv": {
     "placeholder": "Gör vad som helst",
     "files": "Filer",
-    "views": "Vyer",
     "stella": "Stella",
-    "search": "Sök",
     "email": "E-post",
     "music": "Musik",
     "welcomeIntro": "Hej, jag är Stella. Till skillnad från en vanlig chattbot kan jag faktiskt göra saker åt dig på datorn och på webben medan vi pratar.",
@@ -345,9 +299,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "th": {
     "placeholder": "ทำอะไรก็ได้",
     "files": "ไฟล์",
-    "views": "มุมมอง",
     "stella": "Stella",
-    "search": "ค้นหา",
     "email": "อีเมล",
     "music": "เพลง",
     "welcomeIntro": "สวัสดี ฉันชื่อ Stella ต่างจากแชตบอตทั่วไป ฉันลงมือทำงานให้คุณบนคอมพิวเตอร์และบนเว็บได้จริงๆ ระหว่างที่เราคุยกัน",
@@ -358,9 +310,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "tr": {
     "placeholder": "Her şeyi yap",
     "files": "Dosyalar",
-    "views": "Görünümler",
     "stella": "Stella",
-    "search": "Ara",
     "email": "E-posta",
     "music": "Müzik",
     "welcomeIntro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
@@ -372,9 +322,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "vi": {
     "placeholder": "Làm bất cứ điều gì",
     "files": "Tệp",
-    "views": "Chế độ xem",
     "stella": "Stella",
-    "search": "Tìm kiếm",
     "email": "Email",
     "music": "Âm nhạc",
     "welcomeIntro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
@@ -385,9 +333,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "zh-Hans": {
     "placeholder": "做任何事",
     "files": "文件",
-    "views": "视图",
     "stella": "Stella",
-    "search": "搜索",
     "email": "邮件",
     "music": "音乐",
     "welcomeIntro": "嗨，我是 Stella。和普通聊天机器人不同，我们聊天时，我能真正在你的电脑和网上替你把事情办好。",
@@ -398,9 +344,7 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "zh-Hant": {
     "placeholder": "做任何事",
     "files": "檔案",
-    "views": "檢視",
     "stella": "Stella",
-    "search": "搜尋",
     "email": "郵件",
     "music": "音樂",
     "welcomeIntro": "嗨，我是 Stella。和一般聊天機器人不同，我們聊天的同時，我能真的在你的電腦和網路上幫你把事情辦好。",

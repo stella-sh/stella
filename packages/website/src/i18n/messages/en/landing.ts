@@ -20,7 +20,7 @@ export const landing = {
     gameAlt: "Racing game",
     play: "Play",
     pause: "Pause",
-    title: "See Stella at work",
+    title: "See what Stella can do",
   },
   showcase: {
     designTitle: "<span>Design</span> <span>your Stella.</span>",
