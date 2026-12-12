@@ -1,14 +1,24 @@
-// The Linux rig: a private headless Wayland display, and launcher installs that each run in their own folder with their
-// own HOME, D-Bus session, keyring and control port, started and stopped like a person would (the launcher binary, then
-// the app's own quit). Nothing here touches the user's own Stella, ~/.stella or session: every process the rig starts is
-// found again by the install's private HOME in its environment and stopped by that exact PID.
+// The rig: launcher installs that each run in their own folder with their own HOME and control port, started and
+// stopped like a person would (the launcher binary, then the app's own quit). Nothing here touches the user's own
+// Stella, ~/.stella or session.
+// - Linux: a private headless Wayland display (sway), and each install jailed (bwrap) with its own D-Bus session and
+//   keyring; every process it starts is found again by the install's private HOME in its environment.
+// - macOS and Windows: the native session draws the window (the control port reads and drives it); each install runs
+//   with its own HOME (Windows: USERPROFILE, APPDATA, LOCALAPPDATA under it), a launcher key file instead of the OS key
+//   store, and on macOS a scratch keychain file of its own. Its processes are the launcher started (by PID and birth
+//   time), what descends from it, and anything that names or holds files under its root (process-table.ts).
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { descendants, holdingFilesUnder, mentions, processTable, protectedFrom, same, type Proc } from "../../../packages/desktop-rune/scripts/process-table.ts";
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
+export const LINUX = process.platform === "linux";
+export const MAC = process.platform === "darwin";
+export const WIN = process.platform === "win32";
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 export const now = () => new Date().toISOString();
@@ -24,8 +34,9 @@ export function must(cmd: string, args: string[], opts: Parameters<typeof sh>[2]
   return r.stdout;
 }
 
-/** PIDs whose environment holds exactly `KEY=value` (our own processes only: /proc/<pid>/environ of others is unreadable). */
+/** PIDs whose environment holds exactly `KEY=value` (our own processes only: /proc/<pid>/environ of others is unreadable). Linux. */
 export function pidsWithEnv(key: string, value: string): number[] {
+  if (!LINUX) return [];
   const needle = Buffer.from(`${key}=${value}\0`);
   const out: number[] = [];
   for (const name of readdirSync("/proc")) {
@@ -45,13 +56,16 @@ const TOOL_PATHS = /^STELLA_(NODE_BIN|NODE_SHIM_DIR|BUN_PATH|GIT_BIN|REAL_GIT_BI
 export const hostFreeEnv = (): Record<string, string> => {
   const env = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && (TOOL_PATHS.test(e[0]) || !/^(STELLA_|VITE_)/.test(e[0]))));
   // Stella's shell shims (node as its Electron, git through its wrapper) belong to the Stella around this process.
-  if (env.PATH) env.PATH = env.PATH.split(":").filter((dir) => !/[/\\]\.stella[/\\]shell-shims\/?$/.test(dir)).join(":");
+  for (const key of Object.keys(env).filter((k) => k.toUpperCase() === "PATH")) env[key] = env[key]!.split(path.delimiter).filter((dir) => !/[/\\]\.stella[/\\]shell-shims[/\\]?$/.test(dir)).join(path.delimiter);
   return env;
 };
 
 export const alive = (pid: number) => {
+  if (!(pid > 0)) return false;
+  if (WIN) return processTable().has(pid);
   try {
     process.kill(pid, 0);
+    if (!LINUX) return true;
     return !readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1]?.startsWith("Z");
   } catch {
     return false;
@@ -68,8 +82,10 @@ function swayBinary() {
 
 export type Display = { pid: number; socket: string; runtime: string };
 
-/** A private headless sway (wlroots headless backend, pixman), like session.ts gives test copies. */
+/** A private headless sway (wlroots headless backend, pixman), like session.ts gives test copies. On macOS and Windows
+ *  the native session draws the window (the control port reads it and takes screenshots): nothing to start. */
 export async function startDisplay(work: string): Promise<Display> {
+  if (!LINUX) return { pid: 0, socket: "", runtime: "" };
   const runtime = path.join(work, "wl");
   rmSync(runtime, { recursive: true, force: true });
   mkdirSync(runtime, { recursive: true, mode: 0o700 });
@@ -89,7 +105,7 @@ export async function startDisplay(work: string): Promise<Display> {
 }
 
 export function stopDisplay(d: Display | undefined) {
-  if (!d) return;
+  if (!d?.pid) return;
   try { process.kill(d.pid, "SIGTERM"); } catch {}
 }
 
@@ -112,10 +128,79 @@ export type InstallOptions = {
  * (bootstrap_access in launcher/linux/stella-launcher.c). This curl, first on the install's PATH, sends only that one
  * request to RV_BOOTSTRAP_URL and passes every other call (downloads, the app's own uses) to the real curl unchanged.
  */
-function bootstrapWrapper(dir: string) {
+function bootstrapWrapper(dir: string, work: string) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "curl"), CURL_WRAPPER, { mode: 0o755 });
+  if (!WIN) return writeFileSync(path.join(dir, "curl"), CURL_WRAPPER, { mode: 0o755 });
+  // Windows: a curl.exe of the same kind (the launcher runs curl.exe from Path), built once per run.
+  const exe = windowsCurlWrapper(path.join(work, "curl-wrap"));
+  if (!existsSync(path.join(dir, "curl.exe"))) copyFileSync(exe, path.join(dir, "curl.exe"));
 }
+
+let curlExe = "";
+/** <work>\curl-wrap\curl.exe: compiled with Windows' own C# compiler (.NET Framework 4, on every Windows 10/11), or
+ *  with `bun build --compile` where it is missing. */
+function windowsCurlWrapper(dir: string) {
+  if (curlExe && existsSync(curlExe)) return curlExe;
+  mkdirSync(dir, { recursive: true });
+  const exe = path.join(dir, "curl.exe");
+  const sys = process.env.SystemRoot || "C:\\Windows";
+  const csc = path.join(sys, "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+  if (!existsSync(exe) && existsSync(csc)) {
+    const src = path.join(dir, "curl-wrap.cs");
+    writeFileSync(src, CURL_WRAPPER_CS);
+    const r = sh(csc, ["/nologo", "/target:exe", "/optimize+", `/out:${exe}`, src], { cwd: dir, timeoutMs: 120_000 });
+    if (r.code !== 0) rmSync(exe, { force: true });
+  }
+  if (!existsSync(exe)) {
+    const src = path.join(dir, "curl-wrap.ts");
+    writeFileSync(src, CURL_WRAPPER_TS);
+    must(process.execPath, ["build", "--compile", src, "--outfile", exe], { cwd: dir, timeoutMs: 300_000 });
+  }
+  curlExe = exe;
+  return exe;
+}
+
+/** The Windows wrapper: the bootstrap URL argument becomes RV_BOOTSTRAP_URL; System32's curl.exe does the rest with
+ *  this process's stdin, stdout and stderr, and its exit code is ours. */
+const CURL_WRAPPER_CS = `using System;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+class CurlWrap {
+  static int Main(string[] args) {
+    string to = Environment.GetEnvironmentVariable("RV_BOOTSTRAP_URL");
+    StringBuilder line = new StringBuilder();
+    foreach (string a in args) {
+      string arg = !string.IsNullOrEmpty(to) && Regex.IsMatch(a, "^https?://[^\\\\s]+/api/app-source/bootstrap$") ? to : a;
+      if (line.Length > 0) line.Append(' ');
+      line.Append(Quote(arg));
+    }
+    string sys = Environment.GetEnvironmentVariable("SystemRoot") ?? @"C:\\Windows";
+    ProcessStartInfo info = new ProcessStartInfo(System.IO.Path.Combine(sys, @"System32\\curl.exe"), line.ToString());
+    info.UseShellExecute = false;
+    using (Process p = Process.Start(info)) { p.WaitForExit(); return p.ExitCode; }
+  }
+  static string Quote(string s) {
+    if (s.Length > 0 && s.IndexOfAny(new char[] { ' ', '\\t', '\\n', '\\v', '"' }) < 0) return s;
+    StringBuilder b = new StringBuilder("\\"");
+    for (int i = 0; ; i++) {
+      int slashes = 0;
+      while (i < s.Length && s[i] == '\\\\') { i++; slashes++; }
+      if (i == s.Length) { b.Append('\\\\', slashes * 2); break; }
+      if (s[i] == '"') b.Append('\\\\', slashes * 2 + 1).Append('"');
+      else b.Append('\\\\', slashes).Append(s[i]);
+    }
+    return b.Append('"').ToString();
+  }
+}
+`;
+
+const CURL_WRAPPER_TS = `const to = process.env.RV_BOOTSTRAP_URL;
+const args = process.argv.slice(2).map((a) => (to && /^https?:\\/\\/\\S+\\/api\\/app-source\\/bootstrap$/.test(a) ? to : a));
+const sys = process.env.SystemRoot || "C:\\\\Windows";
+const r = Bun.spawnSync([sys + "\\\\System32\\\\curl.exe", ...args], { stdio: ["inherit", "inherit", "inherit"] });
+process.exit(r.exitCode ?? 1);
+`;
 
 const CURL_WRAPPER = `#!/bin/bash
 # release-verify: routes the launcher's bootstrap POST to the scenario's stand-in; everything else is plain curl.
@@ -141,7 +226,7 @@ exec /usr/bin/curl "\${args[@]}"
 export const gateIdentity = {
   dir: process.env.STELLA_RV_IDENTITY && process.env.STELLA_RV_IDENTITY !== "off"
     ? path.resolve(process.env.STELLA_RV_IDENTITY)
-    : path.join(os.homedir(), ".local/state/stella-release-verify/identity"),
+    : path.join(os.homedir(), ".local/state/stella-release-verify", MAC ? "identity-mac" : WIN ? "identity-win" : "identity"),
   off: process.env.STELLA_RV_IDENTITY === "off",
 };
 type IdentityManifest = { capturedAt: string; from: string; files: string[] };
@@ -163,10 +248,18 @@ function deviceFiles(data: string, rel = "", depth = 0): string[] {
   return out;
 }
 
+/** The kept identity: identity.json (written by captureIdentity), or a Mac gate's hand-kept folder (test.keychain-db and
+ *  stella-home/device*.json, from a launcher test root), read as the same manifest. */
 export function readGateIdentity(): IdentityManifest | null {
   if (gateIdentity.off) return null;
-  try { return JSON.parse(readFileSync(path.join(gateIdentity.dir, "identity.json"), "utf8")) as IdentityManifest; } catch { return null; }
+  try { return JSON.parse(readFileSync(path.join(gateIdentity.dir, "identity.json"), "utf8")) as IdentityManifest; } catch {}
+  if (!MAC || !existsSync(path.join(gateIdentity.dir, "test.keychain-db"))) return null;
+  const files = deviceFiles(path.join(gateIdentity.dir, "stella-home"));
+  return files.length ? { capturedAt: "", from: gateIdentity.dir, files } : null;
 }
+
+/** Where the kept identity's device key files are: data/ (captured here) or stella-home/ (a Mac gate's folder). */
+const identityData = () => (existsSync(path.join(gateIdentity.dir, "data")) ? path.join(gateIdentity.dir, "data") : path.join(gateIdentity.dir, "stella-home"));
 
 /** Retires a used-up identity (kept beside it for a look, never reused). */
 export function retireGateIdentity(why: string) {
@@ -210,10 +303,16 @@ export class Install {
   private seedIdentity() {
     if (!readGateIdentity()) return;
     try {
-      copyFileSync(path.join(gateIdentity.dir, "machine-id"), path.join(this.dir, "machine-id"));
-      const keyrings = path.join(this.home, ".local/share/keyrings");
-      mkdirSync(keyrings, { recursive: true, mode: 0o700 });
-      cpSync(path.join(gateIdentity.dir, "keyrings"), keyrings, { recursive: true });
+      if (LINUX) {
+        copyFileSync(path.join(gateIdentity.dir, "machine-id"), path.join(this.dir, "machine-id"));
+        const keyrings = path.join(this.home, ".local/share/keyrings");
+        mkdirSync(keyrings, { recursive: true, mode: 0o700 });
+        cpSync(path.join(gateIdentity.dir, "keyrings"), keyrings, { recursive: true });
+      } else if (MAC) {
+        // The scratch keychain that sealed the device files ("Stella Safe Storage"); unlocked before the start.
+        copyFileSync(path.join(gateIdentity.dir, "test.keychain-db"), this.keychain);
+      }
+      // Windows: the device files are sealed for this Windows user (DPAPI), so the files alone carry the identity.
       this.seeded = true;
       this.seedDeviceFiles();
     } catch (error) {
@@ -231,7 +330,7 @@ export class Install {
     for (const old of deviceFiles(this.data)) rmSync(path.join(this.data, old), { force: true });
     for (const rel of id.files) {
       mkdirSync(path.dirname(path.join(this.data, rel)), { recursive: true, mode: 0o700 });
-      copyFileSync(path.join(gateIdentity.dir, "data", rel), path.join(this.data, rel));
+      copyFileSync(path.join(identityData(), rel), path.join(this.data, rel));
     }
   }
 
@@ -240,7 +339,7 @@ export class Install {
     const id = (file: string) => { try { return (JSON.parse(readFileSync(file, "utf8")) as { deviceId?: string }).deviceId ?? ""; } catch { return ""; } };
     const mine = deviceFiles(this.data).find((f) => path.basename(f) === "device.json");
     const kept = readGateIdentity()?.files.find((f) => path.basename(f) === "device.json");
-    return Boolean(this.seeded && mine && kept && id(path.join(this.data, mine)) === id(path.join(gateIdentity.dir, "data", kept)) && id(path.join(this.data, mine)));
+    return Boolean(this.seeded && mine && kept && id(path.join(this.data, mine)) === id(path.join(identityData(), kept)) && id(path.join(this.data, mine)));
   }
 
   /** Keeps this install's identity as the gate's, when there is none yet (call after Starter answered it). */
@@ -248,12 +347,17 @@ export class Install {
     if (gateIdentity.off || readGateIdentity() || this.seeded) return false;
     const files = deviceFiles(this.data);
     const keyrings = path.join(this.home, ".local/share/keyrings");
-    if (!files.some((f) => path.basename(f) === "device.json") || !existsSync(keyrings) || !existsSync(path.join(this.dir, "machine-id"))) return false;
+    if (!files.some((f) => path.basename(f) === "device.json")) return false;
+    if (LINUX && (!existsSync(keyrings) || !existsSync(path.join(this.dir, "machine-id")))) return false;
+    if (MAC && !existsSync(this.keychain)) return false;
     const tmp = `${gateIdentity.dir}.tmp-${process.pid}-${Date.now()}`;
     try {
       mkdirSync(tmp, { recursive: true, mode: 0o700 });
-      copyFileSync(path.join(this.dir, "machine-id"), path.join(tmp, "machine-id"));
-      cpSync(keyrings, path.join(tmp, "keyrings"), { recursive: true });
+      if (LINUX) {
+        copyFileSync(path.join(this.dir, "machine-id"), path.join(tmp, "machine-id"));
+        cpSync(keyrings, path.join(tmp, "keyrings"), { recursive: true });
+      }
+      if (MAC) copyFileSync(this.keychain, path.join(tmp, "test.keychain-db"));
       for (const rel of files) {
         mkdirSync(path.dirname(path.join(tmp, "data", rel)), { recursive: true, mode: 0o700 });
         copyFileSync(path.join(this.data, rel), path.join(tmp, "data", rel));
@@ -271,6 +375,7 @@ export class Install {
     if (this.launcherAlive()) throw new Error(`${this.dir}: the launcher is still running`);
     if (this.starts === 0) this.seedIdentity();
     this.starts++;
+    if (!LINUX) return this.startNative(extra);
     const rt = path.join(this.run, `rt-${this.starts}`);
     rmSync(rt, { recursive: true, force: true });
     mkdirSync(rt, { recursive: true, mode: 0o700 });
@@ -285,7 +390,7 @@ export class Install {
       ...this.o.env, ...extra,
     };
     try { symlinkSafe(this.o.display.socket, path.join(rt, "wayland-0")); } catch {}
-    if (this.o.bootstrapUrl) bootstrapWrapper(path.join(this.run, "bin"));
+    if (this.o.bootstrapUrl) bootstrapWrapper(path.join(this.run, "bin"), path.dirname(this.dir));
     rmSync(path.join(this.run, "launcher.exit"), { force: true });
     const fd = require("node:fs").openSync(path.join(this.run, `out-${this.starts}.log`), "a");
     // The install runs jailed: /home and /run/user are empty tmpfs inside, so nothing it does (or any absolute path
@@ -306,8 +411,106 @@ export class Install {
     return child.pid!;
   }
 
+  // ── macOS and Windows: no jail; the launcher runs in the person's session with this install's own HOME ──
+
+  /** The keychain file this install's Stella keeps "Stella Safe Storage" in (macOS, STELLA_RUNE_KEYCHAIN). */
+  get keychain() { return path.join(this.home, "test.keychain-db"); }
+  /** The launcher process start() made (PID and birth time: a PID alone may be reused). */
+  private launcherProc: Proc | null = null;
+  private firstStartAt = 0;
+
+  /** A keychain of this install's own, by path (never the login keychain, never the search list), unlocked and set to
+   *  stay unlocked: a locked one would put a SecurityAgent password prompt on the person's screen. */
+  private prepareKeychain() {
+    const env = { ...process.env, HOME: this.home };
+    if (!existsSync(this.keychain)) must("security", ["create-keychain", "-p", "", this.keychain], { env });
+    must("security", ["unlock-keychain", "-p", "", this.keychain], { env });
+    must("security", ["set-keychain-settings", this.keychain], { env });
+  }
+
+  /** The launcher's environment: this install's HOME and root, a launcher key file instead of the OS key store, the
+   *  control port, and (Windows) the system's own settings with every per-user folder under HOME. Nothing of the
+   *  computer's own Stella or of the shell running this script. */
+  private nativeEnv(extra: Record<string, string>): Record<string, string> {
+    const bin = path.join(this.run, "bin");
+    const common: Record<string, string> = {
+      HOME: this.home,
+      STELLA_LAUNCHER_ROOT: this.root,
+      STELLA_LAUNCHER_KEY_FILE: path.join(this.root, "launcher.key"),
+      STELLA_RUNE_CTL_PORT: String(this.o.ctlPort),
+      ...(this.o.bootstrapUrl ? { RV_BOOTSTRAP_URL: this.o.bootstrapUrl } : {}),
+    };
+    if (MAC) {
+      const tmp = path.join(this.home, "tmp");
+      mkdirSync(tmp, { recursive: true });
+      return {
+        ...common,
+        USER: process.env.USER ?? "stella", LOGNAME: process.env.LOGNAME ?? process.env.USER ?? "stella", LANG: "en_US.UTF-8", TMPDIR: tmp,
+        PATH: `${this.o.bootstrapUrl ? `${bin}:` : ""}/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+        STELLA_RUNE_KEYCHAIN: this.keychain,
+        ...this.o.env, ...extra,
+      };
+    }
+    const sys = process.env.SystemRoot || process.env.SYSTEMROOT || "C:\\Windows";
+    const local = path.join(this.home, "AppData", "Local");
+    const roaming = path.join(this.home, "AppData", "Roaming");
+    const temp = path.join(local, "Temp");
+    for (const d of [local, roaming, temp]) mkdirSync(d, { recursive: true });
+    const KEEP = /^(SystemDrive|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|ProgramData|CommonProgramFiles|CommonProgramFiles\(x86\)|CommonProgramW6432|PROCESSOR_[A-Z_]+|NUMBER_OF_PROCESSORS|OS|COMPUTERNAME|USERNAME|USERDOMAIN|PUBLIC|ALLUSERSPROFILE|DriverData|PATHEXT|COMSPEC)$/i;
+    const kept = Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && KEEP.test(e[0])));
+    const host = Object.entries(hostFreeEnv()).find(([k]) => k.toUpperCase() === "PATH")?.[1] ?? "";
+    const system = [path.join(sys, "System32"), sys, path.join(sys, "System32", "Wbem"), path.join(sys, "System32", "WindowsPowerShell", "v1.0"), path.join(sys, "System32", "OpenSSH")];
+    const Path = [...new Set([...(this.o.bootstrapUrl ? [bin] : []), ...system, ...host.split(";").filter(Boolean)])].join(";");
+    return {
+      ...kept,
+      ...common,
+      USERPROFILE: this.home, SystemRoot: sys, WINDIR: sys, COMSPEC: process.env.COMSPEC || path.join(sys, "System32", "cmd.exe"),
+      PATHEXT: process.env.PATHEXT || ".COM;.EXE;.BAT;.CMD;.VBS;.JS;.WSF;.MSC", TEMP: temp, TMP: temp, APPDATA: roaming, LOCALAPPDATA: local, Path,
+      ...this.o.env, ...extra,
+    };
+  }
+
+  private startNative(extra: Record<string, string>) {
+    if (MAC) this.prepareKeychain();
+    if (this.o.bootstrapUrl) bootstrapWrapper(path.join(this.run, "bin"), path.dirname(this.dir));
+    const exitFile = path.join(this.run, "launcher.exit");
+    rmSync(exitFile, { force: true });
+    const fd = openSync(path.join(this.run, `out-${this.starts}.log`), "a");
+    const child = spawn(this.binary, [], { detached: true, stdio: ["ignore", fd, fd], env: this.nativeEnv(extra), cwd: this.home });
+    const pid = child.pid ?? 0;
+    if (!pid) throw new Error(`${this.dir}: ${this.binary} didn't start`);
+    child.on("exit", (code, signal) => { try { writeFileSync(exitFile, String(code ?? (signal ? 128 : 1))); } catch {} });
+    child.unref();
+    writeFileSync(path.join(this.run, "launcher.pid"), String(pid));
+    this.launcherProc = processTable().get(pid) ?? { pid, ppid: process.pid, born: Date.now(), command: this.binary };
+    this.firstStartAt ||= Date.now();
+    return pid;
+  }
+
+  /** macOS and Windows: what this install runs now: the launcher start() made and its descendants, and any process
+   *  (not this script's own ancestry, not the computer's installed Stella) that names this install's root or, on
+   *  macOS, holds files under it (an engine the launcher relaunched outside its tree). */
+  private ownedProcs(): Proc[] {
+    const table = processTable();
+    const isProtected = protectedFrom(table);
+    const out = new Map<number, Proc>();
+    const add = (p: Proc) => {
+      if (out.has(p.pid) || isProtected(p)) return;
+      out.set(p.pid, p);
+      for (const d of descendants(p, table)) out.set(d.pid, d);
+    };
+    if (this.launcherProc && same(table, this.launcherProc)) add(table.get(this.launcherProc.pid)!);
+    for (const p of table.values()) if (p.pid !== process.pid && mentions(p, this.root)) add(p);
+    if (MAC && this.firstStartAt) {
+      const recent = [...table.values()].filter((p) => !out.has(p.pid) && !isProtected(p) && p.born >= this.firstStartAt - 2000 && /stella|bun/i.test(p.command));
+      for (const p of holdingFilesUnder(this.root, recent)) add(p);
+    }
+    return [...out.values()];
+  }
+
   /** Whether the jailed session (bwrap) started last is still running. */
   sessionAlive() {
+    if (!LINUX) return this.launcherAlive();
     try { const p = Number(readFileSync(path.join(this.run, "session.pid"), "utf8")); return p > 0 && alive(p); } catch { return true; }
   }
 
@@ -318,23 +521,31 @@ export class Install {
    *  still holds this install's lock; inner.sh keeps the session up for as long. */
   launcherAlive() {
     if (existsSync(path.join(this.run, "launcher.exit"))) return false;
+    if (!LINUX) return Boolean(this.launcherProc && same(processTable(), this.launcherProc));
     const p = this.launcherPid();
     return (p > 0 && alive(p)) || this.lockHeld();
   }
   /** Whether a process holds <root>/launcher.lock (read from /proc/locks, so looking never takes the lock itself). */
   lockHeld() {
+    // No /proc/locks on macOS and Windows: there the launcher start() made is followed by its process (launcherAlive).
+    if (!LINUX) return false;
     let ino: number;
     try { ino = statSync(path.join(this.root, "launcher.lock")).ino; } catch { return false; }
     try { return readFileSync("/proc/locks", "utf8").split("\n").some((l) => / FLOCK /.test(l) && l.includes(`:${ino} `)); } catch { return false; }
   }
   exitCode() { try { return Number(readFileSync(path.join(this.run, "launcher.exit"), "utf8")); } catch { return null; } }
 
-  /** Every process of this install still running (found by its private HOME). */
-  pids() { return pidsWithEnv("HOME", this.home); }
+  /** Every process of this install still running (Linux: found by its private HOME; elsewhere ownedProcs). */
+  pids() { return LINUX ? pidsWithEnv("HOME", this.home) : this.ownedProcs().map((p) => p.pid); }
 
   /** The engine the launcher supervises: a stella-engine whose parent is a stella-launcher of this install (the one
    *  started, or the one it handed over to). */
   enginePid(): number {
+    if (!LINUX) {
+      const procs = this.ownedProcs();
+      const byPid = new Map(procs.map((p) => [p.pid, p]));
+      return procs.find((p) => /stella-engine/i.test(p.command) && /stella-launcher|StellaLauncher|Stella\.exe/i.test(byPid.get(p.ppid)?.command ?? ""))?.pid ?? 0;
+    }
     for (const pid of this.pids()) {
       try {
         const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -392,8 +603,13 @@ export class Install {
   }
   texts(e: El[]) { return e.filter((x) => x.role === "text" && x.text).map((x) => x.text!); }
   async shot(file: string) {
-    try { await fetch(`${this.ctl}/control/screenshot?path=${encodeURIComponent(file)}`, { signal: AbortSignal.timeout(30_000) }); } catch {}
-    return existsSync(file) ? file : undefined;
+    // Taken into the install's own run folder (the Linux jail hides /home, where proof folders live), then copied out.
+    const inside = path.join(this.run, `shot-${Date.now()}.png`);
+    try { await fetch(`${this.ctl}/control/screenshot?path=${encodeURIComponent(inside)}`, { signal: AbortSignal.timeout(30_000) }); } catch {}
+    if (!existsSync(inside)) return undefined;
+    mkdirSync(path.dirname(file), { recursive: true });
+    copyFileSync(inside, file);
+    return file;
   }
   async waitCtl(timeoutMs: number) {
     const end = Date.now() + timeoutMs;
@@ -469,13 +685,33 @@ export class Install {
     if (this.launcherAlive()) {
       try { await fetch(`${this.ctl}/quit`, { method: "POST", signal: AbortSignal.timeout(10_000) }); } catch {}
       const end = Date.now() + graceMs;
-      while (Date.now() < end && this.launcherAlive()) await sleep(500);
+      let asked = false;
+      while (Date.now() < end && this.launcherAlive()) {
+        // The host's own quit too, when the window's didn't end it.
+        if (!asked && Date.now() > end - graceMs + 5000) {
+          asked = true;
+          try { await fetch(`${this.ctl}/eval`, { method: "POST", body: "platform.app.quit()", signal: AbortSignal.timeout(10_000) }); } catch {}
+        }
+        await sleep(500);
+      }
     }
     this.kill("SIGTERM");
     for (let i = 0; i < 20 && this.pids().length; i++) await sleep(500);
     this.kill("SIGKILL");
   }
   kill(sig: NodeJS.Signals) {
+    if (!LINUX) {
+      // Only processes ownedProcs found (never protected), each signalled while its PID still has its birth time.
+      const procs = this.ownedProcs();
+      const table = processTable();
+      for (const p of procs) {
+        if (!same(table, p)) continue;
+        // Each of its processes by its own PID (not /T: Windows' parent links outlive a dead parent, ids are reused).
+        if (WIN) sh("taskkill", ["/PID", String(p.pid), "/F"], { timeoutMs: 30_000 });
+        else try { process.kill(p.pid, sig); } catch {}
+      }
+      return;
+    }
     for (const pid of this.pids()) try { process.kill(pid, sig); } catch {}
     try { const s = Number(readFileSync(path.join(this.run, "session.pid"), "utf8")); if (s > 0 && alive(s)) process.kill(s, sig); } catch {}
   }

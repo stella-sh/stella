@@ -8,7 +8,7 @@
 // (the list below), the account session needs the Secret Service key the copy's private keyring doesn't have, and the
 // install runs jailed with /home hidden. Its HEAD is the known-good release itself (the aged install's own commits stay
 // in its history and refs but aren't checked out), so an update is the fast-forward every unmodified install takes.
-import { appendFileSync, cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { must, sh } from "./rig.ts";
 
@@ -28,11 +28,26 @@ export const DATA_LEFT_OUT = [
   "office-previews", "chat-evidence", "background-exits", "task-processes", "memwatch", "telemetry", "models",
 ];
 
-const reflinkCopy = (from: string, to: string) => must("cp", ["-a", "--reflink=auto", from, to], { timeoutMs: 30 * 60_000 });
+/** A copy that shares blocks where the filesystem can: cp --reflink on Linux, clonefile (cp -c) on macOS, a plain copy on Windows. */
+export const reflinkCopy = (from: string, to: string) => {
+  if (process.platform === "win32") return cpSync(from, to, { recursive: true, preserveTimestamps: true });
+  must("cp", process.platform === "darwin" ? ["-cRp", from, to] : ["-a", "--reflink=auto", from, to], { timeoutMs: 30 * 60_000 });
+};
+
+/** Deletes every file under `dir` whose name `match`es (find -name … -delete, on every OS). */
+export function deleteNamed(dir: string, match: (name: string) => boolean) {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) deleteNamed(p, match);
+    else if (match(e.name)) rmSync(p, { force: true });
+  }
+}
 
 export function copyAgedData(src: string, dest: string, log: (s: string) => void) {
   rmSync(dest, { recursive: true, force: true });
-  must("mkdir", ["-p", dest]);
+  mkdirSync(dest, { recursive: true });
   const skip = new Set(DATA_LEFT_OUT.filter((p) => !p.includes("/")));
   const t0 = Date.now();
   for (const name of readdirSync(src)) {
@@ -41,7 +56,7 @@ export function copyAgedData(src: string, dest: string, log: (s: string) => void
   }
   for (const nested of DATA_LEFT_OUT.filter((p) => p.includes("/"))) rmSync(path.join(dest, nested), { recursive: true, force: true });
   // Writer locks and live-process markers belong to the user's running Stella, not to this copy.
-  sh("find", [dest, "(", "-name", "*.writer", "-o", "-name", "*.writer-lock", "-o", "-name", "*.writer-lock-journal", ")", "-delete"]);
+  deleteNamed(dest, (n) => /\.(writer|writer-lock|writer-lock-journal)$/.test(n));
   log(`aged data: copied ${src} (minus ${DATA_LEFT_OUT.length} credential/bulky entries) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
@@ -67,7 +82,7 @@ export function swapInAgedGit(app: string, agedGit: string, known: string, log: 
   // Nothing in the copy may point at the user's own folders (draft worktrees, alternates).
   rmSync(path.join(fresh, "worktrees"), { recursive: true, force: true });
   for (const f of ["index.lock", "HEAD.lock", "packed-refs.lock", "objects/info/alternates"]) rmSync(path.join(fresh, f), { force: true });
-  sh("find", [path.join(fresh, "refs"), "-name", "*.lock", "-delete"]);
+  deleteNamed(path.join(fresh, "refs"), (n) => n.endsWith(".lock"));
   // What this launcher root signed: its tree-signing key material and its notes on the known-good release.
   for (const own of ["tree-signing-hybrid"]) {
     rmSync(path.join(fresh, own), { recursive: true, force: true });

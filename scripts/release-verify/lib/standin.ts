@@ -6,6 +6,14 @@
 import { existsSync, appendFileSync } from "node:fs";
 import path from "node:path";
 import { bootstrap, PROD_BACKEND } from "./upstream.ts";
+import { RV_NAMESPACE } from "./rehearsal.ts";
+
+/** The upstream a bootstrap offers with `manifest`: prod's, or for a rehearsal release (a manifest in the
+ *  stella-app-rvtest namespace) the same upstream in that namespace, so the install finds its namespace the way a real
+ *  fresh install does (from the bootstrap's remote, recorded in app-release-state), never from a test setting. */
+export function upstreamFor(remote: string, manifest: string) {
+  return manifest.includes(`/app-bundles/${RV_NAMESPACE}/`) ? remote.replace("/stella-app-prod/upstream.git", `/${RV_NAMESPACE}/upstream.git`) : remote;
+}
 
 type Pipe = { target: string; protocols: string[]; upstream?: WebSocket; queued: (string | ArrayBuffer | Uint8Array)[] };
 
@@ -65,7 +73,7 @@ export async function startStandIn(opts: { port: number; files: string; log: str
         }
         note(`bootstrap -> manifest ${manifest || "(none)"}`);
         const bundle = manifest ? { manifest } : undefined;
-        return Response.json({ upstream: { ...access, expiresAt: Date.now() + 3600_000 }, ...(bundle ? { bundle, channels: { rune: { bundle } } } : {}) });
+        return Response.json({ upstream: { ...access, remote: upstreamFor(access.remote, manifest), expiresAt: Date.now() + 3600_000 }, ...(bundle ? { bundle, channels: { rune: { bundle } } } : {}) });
       }
       const headers = new Headers(req.headers);
       headers.delete("host");

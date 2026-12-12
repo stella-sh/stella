@@ -17,12 +17,14 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { hostFreeEnv, must, sh } from "./rig.ts";
+import { fileUrl } from "./upstream.ts";
 
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const REPO = path.resolve(HERE, "../../..");
 /** The namespace the rehearsal's own releases are signed for: the release keys pin stella-app-prod, and a rehearsal
- *  key may sign only for a namespace no key is pinned to (scripts/app-release.ts). Installs are pointed at it through
- *  their test settings (STELLA_APP_RELEASE_NAMESPACE, STELLA_LAUNCHER_APP_NAMESPACE). */
+ *  key may sign only for a namespace no key is pinned to (scripts/app-release.ts). Installs find it the way real ones
+ *  find theirs: the stand-in's bootstrap offers the upstream in this namespace with a manifest in it (lib/standin.ts),
+ *  and the launcher records it in app-release-state. No namespace is ever set through the environment. */
 export const RV_NAMESPACE = "stella-app-rvtest";
 const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
@@ -72,7 +74,13 @@ export function launcherVersion(file: string) {
 
 /** Whether `file` is the one Rust supervisor (#105, launcher/supervisor) rather than a C launcher. */
 export function isSupervisor(file: string) {
-  return launcherVersion(file) >= 305 && sh("grep", ["-c", "rust supervisor", file]).stdout.trim() !== "0";
+  return launcherVersion(file) >= 305 && readFileSync(file).includes(Buffer.from("rust supervisor"));
+}
+
+/** This computer's app bundle platform key, as launchers and publish-app-bundle.mjs name it. */
+export function platformKey(platform: NodeJS.Platform = process.platform, arch: string = process.arch) {
+  const cpu = arch === "arm64" ? "arm64" : "x64";
+  return platform === "darwin" ? `darwin-${cpu}` : platform === "win32" ? `win-${cpu}` : `linux-${cpu}`;
 }
 
 /** The newest commit whose tree still has the C launcher (the parent of the one that retired it). */
@@ -168,7 +176,7 @@ export function localReleaseLine(opts: {
   const out: LocalRelease[] = [];
   const publish = (name: string, n: string) => {
     const ref = must("git", ["-C", src, "rev-parse", "HEAD"]).trim();
-    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", `file://${git}`, "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, env: { ...hostFreeEnv(), STELLA_APP_RELEASE_SIGNING_KEY: "" }, timeoutMs: 20 * 60_000 });
+    const r = sh("node", [path.join(src, "scripts/publish-app-source.mjs"), "--namespace", "stella-app-rvtest", "--remote", fileUrl(git), "--branch", "rune", "--ref", ref, "--release", n, "--release-key", opts.keys.appKeyFile], { cwd: src, env: { ...hostFreeEnv(), STELLA_APP_RELEASE_SIGNING_KEY: "" }, timeoutMs: 20 * 60_000 });
     if (r.code !== 0) throw new Error(`publish-app-source.mjs for ${name} failed: ${(r.stderr || r.stdout).slice(-1200)}`);
     const commit = must("git", ["--git-dir", git, "rev-parse", "refs/heads/rune"]).trim();
     out.push({ name, n, commit, source: ref });
@@ -195,12 +203,13 @@ export function localReleaseLine(opts: {
  */
 export function buildSignedBundle(opts: { commit: string; git: string; work: string; files: string; filesUrl: string; keys: Keys; generation: number; unpinned: boolean; log: (s: string) => void; logFile: string }) {
   const out = path.join(opts.work, "bundles");
-  const entryFile = path.join(out, opts.commit, "app-linux-x64.json");
+  const PLATFORM = platformKey();
+  const entryFile = path.join(out, opts.commit, `app-${PLATFORM}.json`);
   const t0 = Date.now();
   if (!existsSync(entryFile)) {
     const env: Record<string, string | undefined> = hostFreeEnv();
     for (const k of ["CLOUDFLARE_API_TOKEN", "NODE_ENV", "STELLA_APP_RELEASE_SIGNING_KEY"]) delete env[k];
-    const r = sh("node", [path.join(REPO, "scripts/publish-app-bundle.mjs"), "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", opts.commit, "--source", `file://${opts.git}`, "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out, ...(opts.unpinned ? ["--unpinned"] : [])], { cwd: REPO, env, timeoutMs: 40 * 60_000 });
+    const r = sh("node", [path.join(REPO, "scripts/publish-app-bundle.mjs"), "build", "--namespace", "stella-app-rvtest", "--branch", "rune", "--commit", opts.commit, "--source", fileUrl(opts.git), "--backend", "https://stella-v2-cloud-builder-prod.fromyou.workers.dev", "--out", out, ...(opts.unpinned ? ["--unpinned"] : [])], { cwd: REPO, env, timeoutMs: 40 * 60_000 });
     writeFileSync(opts.logFile, r.stdout + r.stderr);
     if (r.code !== 0 || !existsSync(entryFile)) throw new Error(`publish-app-bundle.mjs build of ${opts.commit.slice(0, 12)} failed: ${(r.stderr || r.stdout).trim().split("\n").slice(-4).join(" | ")}`);
   }
@@ -215,10 +224,10 @@ export function buildSignedBundle(opts: { commit: string; git: string; work: str
   const platform = { file: entry.file, url: `${opts.filesUrl}/app-bundles/${RV_NAMESPACE}/${opts.commit}/${entry.file}`, sha256: sha256(archive), bytes: statSync(archive).size, complete: true, ...(entry.engine ? { engine: entry.engine } : {}), ...(entry.files ? { files: entry.files } : {}) };
   const signed = sh("bun", [path.join(REPO, "scripts/app-release.ts"), "sign", "stella-app-bundle", "--key-file", opts.keys.appKeyFile, "--namespace", RV_NAMESPACE], {
     cwd: REPO,
-    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { "linux-x64": { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: { sha256: history.sha256 } }),
+    input: JSON.stringify({ namespace: RV_NAMESPACE, branch: "rune", commit: opts.commit, tree, source: { issuedAt: opts.generation }, platforms: { [PLATFORM]: { sha256: platform.sha256, ...(platform.engine ? { engine: platform.engine } : {}) } }, history: { sha256: history.sha256 } }),
   });
   if (signed.code !== 0) throw new Error(`signing the bundle manifest of ${opts.commit.slice(0, 12)} failed: ${signed.stderr || signed.stdout}`);
-  const manifest = { format: 1, complete: true, commit: opts.commit, history, platforms: { "linux-x64": platform }, release: JSON.parse(signed.stdout) };
+  const manifest = { format: 1, complete: true, commit: opts.commit, history, platforms: { [PLATFORM]: platform }, release: JSON.parse(signed.stdout) };
   writeFileSync(path.join(dir, "app-bundle.json"), JSON.stringify(manifest, null, 2));
   opts.log(`bundle ${opts.commit.slice(0, 12)}: ${(platform.bytes / 1e6).toFixed(1)} MB complete, signed (generation ${opts.generation})${Date.now() - t0 > 2000 ? `, built in ${((Date.now() - t0) / 1000).toFixed(0)}s` : ""}`);
   return { manifestRel: `app-bundles/${RV_NAMESPACE}/${opts.commit}/app-bundle.json`, manifest };
@@ -258,13 +267,12 @@ export function publishChannel(files: string, commit: string) {
   copyFileSync(path.join(ns, commit, "app-bundle.json"), path.join(ns, "app-bundle-rune.json"));
 }
 
-/** What a rehearsal install's environment needs to trust and find the rehearsal's releases (test overrides only). */
+/** What a rehearsal install's environment needs to trust and download the rehearsal's releases (test overrides only:
+ *  its key and where its files are). Never a namespace: the install finds stella-app-rvtest through its bootstrap. */
 export function rehearsalEnv(keys: Keys, standinUrl: string): Record<string, string> {
   return {
     STELLA_APP_RELEASE_PUBLIC_KEY: keys.appPublic,
     STELLA_APP_BUNDLES_URL: `${standinUrl}/rv/files/app-bundles`,
-    STELLA_LAUNCHER_APP_NAMESPACE: RV_NAMESPACE,
-    STELLA_APP_RELEASE_NAMESPACE: RV_NAMESPACE,
     STELLA_LAUNCHER_UPDATE_URL: `${standinUrl}/rv/files/launcher/stable`,
     STELLA_LAUNCHER_UPDATE_DELAY_SECONDS: "0",
   };

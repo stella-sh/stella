@@ -10,6 +10,14 @@ import path from "node:path";
 import { must, sh } from "./rig.ts";
 
 export const PROD_BACKEND = "https://stella-v2-cloud-builder-prod.fromyou.workers.dev";
+const ARTIFACTS_GIT = "https://f34b91c9c7dc22f0aef0ba855a9f026f.artifacts.cloudflare.net/git";
+/** The real upstream a published install fetches (namespace stella-app-prod), and the one a rehearsal release's install
+ *  finds through the stand-in's bootstrap (stella-app-rvtest): both reach the install's served repo (routeInstall). */
+export const ARTIFACTS_PROD = `${ARTIFACTS_GIT}/stella-app-prod/upstream.git`;
+export const ARTIFACTS_RVTEST = `${ARTIFACTS_GIT}/stella-app-rvtest/upstream.git`;
+
+/** A local directory as a git URL: file:///C:/… on Windows (so git.exe reads insteadOf and remotes cleanly). */
+export const fileUrl = (dir: string) => (process.platform === "win32" ? `file:///${dir.replace(/\\/g, "/")}` : `file://${dir}`);
 export const NOTES = "refs/notes/stella-release";
 
 export type Access = { remote: string; token: string };
@@ -99,7 +107,7 @@ export function makeServed(mirror: string, dir: string, rune: string, signed: bo
       must("git", ["--git-dir", dir, "update-ref", name!, sha!]);
     }
   }
-  return { dir, url: `file://${dir}` };
+  return { dir, url: fileUrl(dir) };
 }
 
 /** Moves what the served repo offers as the upstream branch (a release being published, from the install's view). */
@@ -107,8 +115,10 @@ export function serveRune(s: Served, commit: string) {
   must("git", ["--git-dir", s.dir, "update-ref", "refs/heads/rune", commit]);
 }
 
-/** Points an install's HOME at a served repo instead of real Artifacts (all git it runs reads $HOME/.gitconfig). */
+/** Points an install's HOME at a served repo instead of real Artifacts (all git it runs reads $HOME/.gitconfig): the
+ *  upstream named, and both namespaces' (whichever the install found through its bootstrap, prod or the rehearsal's). */
 export function routeInstall(home: string, artifactsUrl: string, s: Served) {
   mkdirSync(home, { recursive: true });
-  writeFileSync(path.join(home, ".gitconfig"), [`[url "${s.url}"]`, `\tinsteadOf = ${artifactsUrl}`, "[protocol \"file\"]", "\tallow = always", ""].join("\n"));
+  const from = [...new Set([artifactsUrl, ARTIFACTS_PROD, ARTIFACTS_RVTEST])];
+  writeFileSync(path.join(home, ".gitconfig"), [`[url "${s.url}"]`, ...from.map((u) => `\tinsteadOf = ${u}`), "[protocol \"file\"]", "\tallow = always", ""].join("\n"));
 }
