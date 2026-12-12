@@ -7,7 +7,8 @@ import { translateNow } from "@/shared/i18n/active-translator";
 import { Button, IconButton, Icons, MenuItem, MenuSeparator, showToast } from "../../../kit";
 import { chromeGlass } from "../../../shell/glass";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
-import { socialCall } from "../social-source";
+import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
+import { socialCall, useSocialInboxValue } from "../social-source";
 import { messageDialogs } from "../MessageDialogs";
 import { MessagesIcons } from "../icons";
 import { PeopleMarkdown } from "../PeopleMarkdown";
@@ -195,6 +196,7 @@ type Making = { state: "idle" } | { state: "making"; prompt: string; startedAt: 
 export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: { id: string; initialPrompt: string; communityId: string | null; onKept: (shortcode: string) => void; onBack: () => void }) {
   const t = useT();
   const tk = useTokens();
+  const subscriber = useSocialInboxValue((inbox) => inbox?.subscriber);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [name, setName] = useState(() => (initialPrompt ? suggestEmoteName(initialPrompt) : ""));
   const [named, setNamed] = useState(false);
@@ -204,7 +206,7 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
   const make = useCallback(
     (words: string) => {
       const text = words.trim().slice(0, SOCIAL_EMOTE_LIMITS.promptMaxChars);
-      if (!text) return;
+      if (!text || subscriber === false) return;
       const mine = ++run.current;
       const startedAt = Date.now();
       setMaking({ state: "making", prompt: text, startedAt });
@@ -217,10 +219,16 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
         })
         .catch((error: unknown) => {
           if (run.current !== mine) return;
+          const reason = (error as { reason?: string })?.reason;
+          if (reason === "usage_limit") {
+            setMaking({ state: "failed", prompt: text, message: t("messages.emotes.needCredit") });
+            planUsageDialog.open();
+            return;
+          }
           setMaking({ state: "failed", prompt: text, message: error instanceof Error && error.message ? error.message : t("messages.emotes.failed") });
         });
     },
-    [named, t],
+    [named, subscriber, t],
   );
   const keep = useCallback(() => {
     if (making.state !== "ready" || keeping) return;
@@ -266,13 +274,20 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
           )}
         </box>
         <col grow={1} minW={0} gap={8}>
+          {subscriber === false && making.state !== "ready" ? (
+            <>
+              <text {...SMALL} color={tk.c.textWeak}>{t("messages.emotes.planRequired")}</text>
+              <Button id={`${id}-plans`} size="sm" variant="secondary" onPress={() => planUsageDialog.openPlans()}>{t("messages.seePlans")}</Button>
+            </>
+          ) : (
+          <>
           {making.state === "failed" ? (
             <text {...SMALL} color={tk.c.danger ?? tk.c.textWeak} maxLines={3} truncate>
               {making.message}
             </text>
           ) : (
             <text {...SMALL} color={tk.c.textWeak} maxLines={2} truncate>
-              {busy ? t("messages.emotes.making") : making.state === "ready" ? t(isMobileRuneHost() ? "messages.emotes.readyTap" : "messages.emotes.ready") : t("messages.emotes.hint")}
+              {busy ? t("messages.emotes.making") : making.state === "ready" ? t(isMobileRuneHost() ? "messages.emotes.readyTap" : "messages.emotes.ready") : t("messages.emotes.usesCredit")}
             </text>
           )}
           <row h={30} px={8} align="center" radius={radius.md} border={tk.c.borderWeak}>
@@ -296,13 +311,15 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
             />
           </row>
           <row gap={6}>
-            <Button id={`${id}-again`} size="sm" variant="secondary" disabled={busy || !prompt.trim()} onPress={() => make(prompt)}>
+            <Button id={`${id}-again`} size="sm" variant="secondary" disabled={subscriber === false || busy || !prompt.trim()} onPress={() => make(prompt)}>
               {t("messages.emotes.again")}
             </Button>
             <Button id={`${id}-keep`} size="sm" disabled={making.state !== "ready" || keeping || name.length < 2} onPress={keep}>
               {t("messages.emotes.keep")}
             </Button>
           </row>
+          </>
+          )}
         </col>
       </row>
     </col>

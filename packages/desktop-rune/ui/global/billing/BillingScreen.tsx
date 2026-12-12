@@ -295,6 +295,7 @@ export function BillingPanel() {
           </text>
         ) : null}
         <UsageSection status={status} plan={plan} now={now} f={f} t={t} busy={busy} layout={layout} onCheckout={checkout} onPortal={portal} />
+        <DriveStorage />
         <PlanSection status={status} plan={plan} f={f} t={t} busy={busy} layout={layout} first={!usageShown} onCheckout={checkout} onPortal={portal} />
         <CreditSection status={status} f={f} t={t} busy={busy} layout={layout} onBuy={buyCredit} />
       </>
@@ -302,6 +303,33 @@ export function BillingPanel() {
   );
 }
 
+const storageSize = (bytes: number) =>
+  bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : formatStorageSize(bytes);
+
+function DriveStorage() {
+  const storage = useBackendValue("drive.storage", {});
+  const t = useT();
+  const s = useBillingScreen();
+  if (!storage) return <box h={105} shrink={false} />;
+  // Keep a nearly-full Drive distinct from a full one even when the plan is measured in TB.
+  const total = storageSize(storage.quota.totalBytes);
+  const used = storage.totalBytes < storage.quota.totalBytes && storageSize(storage.totalBytes) === total
+    ? new Intl.NumberFormat(undefined, { style: "unit", unit: "megabyte", maximumFractionDigits: 1 }).format(storage.totalBytes / 1024 ** 2)
+    : storageSize(storage.totalBytes);
+  return (
+    <col id="billing-drive-storage" {...s.billingSection} gap={8}>
+      <row {...s.billingWindowHead}>
+        <text {...s.billingWindowLabel}>{t("messages.driveStorage")}</text>
+        <text {...s.billingWindowMetaText}>{t("messages.storageUsed", { used, total })}</text>
+      </row>
+      <MeterTrack label={t("messages.driveStorage")} used={storage.totalBytes} limit={storage.quota.totalBytes} reserved={0} />
+      <row {...s.billingWindowHead}>
+        <text {...s.billingWindowMetaText} {...s.billingMuted}>{t("messages.sentStorage")}</text>
+        <text {...s.billingWindowMetaText} {...s.billingMuted}>{storageSize(storage.sentBytes)}</text>
+      </row>
+    </col>
+  );
+}
 function UsageWindow({ label, used, limit, resetsAt, f, t, resets }: { label: string; used: number; limit: number; resetsAt: number; f: Formatters; t: Translate; resets: (at: number | undefined) => string }) {
   const s = useBillingScreen();
   return (

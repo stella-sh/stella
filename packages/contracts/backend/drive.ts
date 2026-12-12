@@ -218,6 +218,10 @@ export type DriveCalls = {
 };
 
 export type DriveViews = {
+  "drive.storage": {
+    args: Record<string, never>;
+    result: { fileCount: number; totalBytes: number; sentBytes: number; quota: { totalBytes: number; maxFileBytes: number } };
+  };
   "drive.files": {
     args: { prefix?: string; limit?: number };
     result: DriveFile[];

@@ -9,7 +9,8 @@ import {
 import { array, boolean, empty, json, literal, nullable, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
-import { hubKindOf, parseConversationId } from "../../social/protocol.js";
+import { adoptStorage, SOCIAL_STORAGE_MIGRATION, socialStorageJobs } from "./social-storage.js";
+import { hubKindOf, parseConversationId, type HubStorage } from "../../social/protocol.js";
 import { callsConfigured } from "../../social/calls/hub-calls.js";
 import * as core from "./social-core.js";
 import { billingSubscriber } from "./billing.js";
@@ -145,7 +146,7 @@ const stellaActivity = async (ctx: OwnerContext, raw: unknown): Promise<null> =>
 
 export const socialDomain = {
   name: "social",
-  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION, core.SOCIAL_CHANGED_MIGRATION, core.SOCIAL_PUSH_SETTINGS_MIGRATION, core.SOCIAL_FOCUS_HUB_UNTIL_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION, SOCIAL_PUSHED_MIGRATION],
+  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION, core.SOCIAL_CHANGED_MIGRATION, core.SOCIAL_PUSH_SETTINGS_MIGRATION, core.SOCIAL_FOCUS_HUB_UNTIL_MIGRATION, SOCIAL_SENT_BYTES_MIGRATION, SOCIAL_PUSHED_MIGRATION, SOCIAL_STORAGE_MIGRATION],
   calls: {
     "social.setProfile": {
       scope: "owner",
@@ -262,6 +263,7 @@ export const socialDomain = {
         name: free(255),
         contentType: free(255),
         bytes: number({ int: true, min: 0, max: SOCIAL_LIMITS.attachmentMaxBytes }),
+        draftBytes: optional(number({ int: true, min: 0 })),
         width: optional(number({ int: true, min: 0, max: 100_000 })),
         height: optional(number({ int: true, min: 0, max: 100_000 })),
         task: optional(free(200)),
@@ -356,8 +358,9 @@ export const socialDomain = {
       read: (ctx, args) => core.readActivity(ctx, args.conversationId),
     },
   },
-  jobs: { ...core.socialOpsJob, ...socialFilesJobs, ...socialSafetyJobs },
+  jobs: { ...core.socialOpsJob, ...socialFilesJobs, ...socialStorageJobs, ...socialSafetyJobs },
   internal: {
+    "social.hubStorage": (ctx, raw) => adoptStorage(ctx, raw as HubStorage),
     "social.hubDeliver": core.hubDeliver,
     "social.hubActivity": core.hubActivity,
     "social.hubHead": core.hubHead,

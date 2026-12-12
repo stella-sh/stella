@@ -692,11 +692,18 @@ export const getFile = (db: OwnerDbReader, space: string, path: string): FileRow
 
 const NOT_THUMBNAIL = `path NOT LIKE '${EVIDENCE_THUMBNAIL_DRIVE_ROOT}/%'`;
 
-const usage = (db: OwnerDbReader): { fileCount: number; totalBytes: number } => {
+const usage = (db: OwnerDbReader, includeHolds = true) => {
   const row = db.one<{ files: number | null; bytes: number | null }>(
     "SELECT SUM(files) AS files, SUM(bytes) AS bytes FROM drive_usage",
   );
-  return { fileCount: row?.files ?? 0, totalBytes: row?.bytes ?? 0 };
+  const sentBytes = db.one<{ n: number | null }>("SELECT SUM(bytes) AS n FROM social_storage")?.n ?? 0;
+  const held = includeHolds ? db.one<{ n: number | null }>("SELECT SUM(bytes) AS n FROM social_storage_holds")?.n ?? 0 : 0;
+  return { fileCount: row?.files ?? 0, sentBytes, totalBytes: (row?.bytes ?? 0) + sentBytes + held };
+};
+
+export const driveStorage = (ctx: Parameters<typeof billingPlan>[0], includeHolds = false) => {
+  const { plan, unlimited } = billingPlan(ctx);
+  return { ...usage(ctx.db, includeHolds), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };
 };
 
 const fileRecord = (row: FileRow): DriveFileRecord => ({
@@ -4014,6 +4021,11 @@ export const driveDomain = {
     },
   },
   views: {
+    "drive.storage": {
+      parse: object({}),
+      tables: ["drive_files", "social_storage", "billing_account"],
+      read: (ctx) => driveStorage(ctx),
+    },
     "drive.files": {
       parse: object({
         prefix: optional(string({ max: 4_000 })),
@@ -4033,10 +4045,7 @@ export const driveDomain = {
     },
   },
   internal: {
-    "drive.usage": (ctx: OwnerContext) => {
-      const { plan, unlimited } = billingPlan(ctx);
-      return { ...usage(ctx.db), plan, unlimited, quota: unlimited ? UNLIMITED_QUOTA : planQuota(plan) };
-    },
+    "drive.usage": (ctx: OwnerContext) => driveStorage(ctx),
     "drive.fileUrl": (ctx: OwnerContext, raw: unknown) => {
       const input = record(raw);
       if (typeof input.path !== "string") throw invalid("A drive path is required.");

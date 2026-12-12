@@ -5,7 +5,7 @@ import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { translateNow, useLocale, useT, useTPlural } from "@/shared/i18n";
 import { Composer } from "../../chat/Composer";
-import { IconButton, Icons, showToast } from "../../kit";
+import { Button, IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
@@ -168,6 +168,9 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
   const chatContext = useComposerContext(conversationId);
   const setChatContext = useCallback((next: SetStateAction<ChatContext | null>) => messagesOutbox.setContext(conversationId, next), [conversationId]);
   const uploads = useComposerUploads(conversationId);
+  const tk = useTokens();
+  const driveFull = uploads.some((upload) => upload.failure === "driveFull");
+  const checkingStorage = uploads.some((upload) => upload.state === "preparing");
   const [selectedText, setSelectedText] = useState<string | null>(null);
   const [focusAsk, setFocusAsk] = useState(0);
   const editing = nav.editing?.conversationId === conversationId ? nav.editing : null;
@@ -260,13 +263,13 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
       });
       return;
     }
-    if (!text && uploads.length === 0) return;
+    if (driveFull || checkingStorage || (!text && uploads.length === 0)) return;
     const replyTo = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
     messagesOutbox.send(conversationId, text, replyTo);
     setMessage("");
     messagesNav.replyTo(null);
     typedAt.current = 0;
-  }, [conversationId, message, nav.replyTo, setMessage, uploads.length, t]);
+  }, [conversationId, message, nav.replyTo, setMessage, uploads.length, t, driveFull, checkingStorage]);
 
   const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
   const replySeq = replyTarget?.seq;
@@ -380,6 +383,12 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
       ) : null}
       <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
       <ColonSuggestions choices={colon} active={colonAt} onPick={pickColon} maxW={BAR_W} />
+      {driveFull ? (
+        <row id="messages-drive-full" selfAlign="center" w="full" maxW={BAR_W} align="center" px={10} py={6} gap={8}>
+          <text {...SMALL} color={tk.c.textBase} grow={1} shrink minW={0}>{t("messages.driveFull")}</text>
+          <Button id="messages-drive-retry" variant="secondary" size="sm" onPress={() => messagesOutbox.retryStorage(conversationId)}>{t("messages.outbox.retry")}</Button>
+        </row>
+      ) : null}
       <AttachmentProgressContext.Provider value={progressOf}>
       <Composer
         message={message}
@@ -390,7 +399,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
         selectedText={selectedText}
         setSelectedText={setSelectedText}
         isStreaming={false}
-        canSubmit={(message.trim().length > 0 || uploads.length > 0) && !tooLong && conversation?.canSend !== false}
+        canSubmit={(message.trim().length > 0 || uploads.length > 0) && !tooLong && !driveFull && !checkingStorage && conversation?.canSend !== false}
         conversationId={conversationId}
         onSend={onSend}
         onStop={() => undefined}

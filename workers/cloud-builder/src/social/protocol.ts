@@ -106,6 +106,7 @@ export type HubDelivery = {
 
 export type HubPerson = SocialPerson & { activeAt?: number; awayAt?: number; showActive?: boolean };
 
+export type HubStorage = { personId: string; hubId: string; bytes: number; version: number };
 export type HubOk<T> = { ok: true; value: T };
 export type HubFail = { ok: false; code: BackendErrorCode; message: string; reason?: string };
 export type HubResult<T> = HubOk<T> | HubFail;

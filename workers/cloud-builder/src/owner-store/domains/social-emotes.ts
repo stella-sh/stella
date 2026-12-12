@@ -203,7 +203,7 @@ const makeEmote = async (ctx: OwnerContext, args: Args<"social.makeEmote">): Pro
     const usage = (error as { usage?: Generated["usage"] }).usage ?? null;
     const refused = error instanceof EmoteRefused;
     settle(ctx, draftId, "failed", 0, usage ? nanoBanana3CostMicroCents(usage) : 0, usage, refused ? "moderation_refused" : "provider_error");
-    console.log(JSON.stringify({ event: "social_emote_failed", refused, ms: Date.now() - started, message: error instanceof Error ? error.message.slice(0, 200) : String(error) }));
+    console.log(JSON.stringify({ event: "social_emote_failed", refused, ms: Date.now() - started }));
     if (refused) throw new RpcError("BAD_REQUEST", "That one can't be made. Try describing something else.", { reason: "emote_refused" });
     throw new RpcError("UNAVAILABLE", "The emote couldn't be made just now. Try again.");
   }

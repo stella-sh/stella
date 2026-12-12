@@ -32,12 +32,13 @@ export function OutboxStatus({ conversationId, clientId }: { conversationId: str
   if (!entry || entry.state === "sent") return null;
   const id = clientId.replace(/[^\w-]/gu, "_");
   if (entry.state === "failed") {
+    const driveFull = entry.files.some((file) => file.failure === "driveFull");
     const tooBig = entry.files.some((f) => f.failure === "tooBig");
     return (
       <row id={`messages-outbox-${id}`} gap={6} align="center" px={4} pt={3}>
         <Icon icon={Icons.stella.AlertCircle} size={12} color={tk.c.danger} />
-        <text {...SMALL} color={tk.c.danger} nowrap>
-          {tooBig ? t("messages.outbox.tooBig") : t("messages.outbox.notSent")}
+        <text {...SMALL} color={tk.c.danger} shrink minW={0} nowrap={!driveFull}>
+          {driveFull ? t("messages.driveFull") : tooBig ? t("messages.outbox.tooBig") : t("messages.outbox.notSent")}
         </text>
         {tooBig ? null : <Action id={`messages-outbox-retry-${id}`} label={t("messages.outbox.retry")} color={tk.c.textBase} onPress={() => messagesOutbox.retry(conversationId, clientId)} />}
         <Action id={`messages-outbox-delete-${id}`} label={t("messages.outbox.delete")} color={tk.c.textWeak} onPress={() => messagesOutbox.discard(conversationId, clientId)} />

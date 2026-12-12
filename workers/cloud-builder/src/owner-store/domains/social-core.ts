@@ -1,3 +1,5 @@
+import { billingSubscriber } from "./billing.js";
+import { holdStorage, settleStorage } from "./social-storage.js";
 import {
   SOCIAL_CHANNEL_NAME_PATTERN,
   SOCIAL_INVITE_CODE_PATTERN,
@@ -1780,7 +1782,10 @@ export const hubDeliver = (ctx: OwnerContext, raw: unknown): { gone?: boolean; a
   const state = readOwnerState(ctx.db);
   if (!me || me.person_id !== delivery.personId || state.closed || state.purge?.mode === "delete") return { gone: true, ack: delivery.rev };
   const { pushes } = applySummary(ctx, me, delivery.summary, delivery.messages, delivery.people);
-  for (const push of pushes) for (const hook of socialPushHooks) hook(ctx, push);
+  for (const push of pushes) {
+    if (push.bodyPart?.key === "missedCall" && !billingSubscriber(ctx)) continue;
+    for (const hook of socialPushHooks) hook(ctx, push);
+  }
   return { ack: delivery.rev };
 };
 
@@ -2281,8 +2286,8 @@ export const send = async (
   }
   const emotes = await emotesFor(ctx, hubId, text);
   const asked = args.via === "stella" || socialStellaHooks.length === 0 ? null : stellaAsked(text);
-  const posted = await hubValue(
-    hubStub(ctx.env, hubId).post({
+  const hold = attachments.length ? holdStorage(ctx, hubId, attachments.reduce((sum, file) => sum + file.bytes, 0)) : null;
+  const receipt = await hubStub(ctx.env, hubId).post({
       author: selfOrThrow(ctx),
       ...(Object.keys(emotes).length ? { emotes } : {}),
       channelId,
@@ -2292,8 +2297,11 @@ export const send = async (
       ...(args.replyToSeq !== undefined ? { replyToSeq: args.replyToSeq } : {}),
       ...(args.via ? { via: args.via } : {}),
       ...(asked === "word" ? { askStellaNamed: true } : {}),
-    }),
-  );
+    });
+  if (hold && (receipt.ok ? receipt.value.storage : receipt.code !== "INTERNAL")) {
+    settleStorage(ctx, hold, receipt.ok ? receipt.value.storage : undefined);
+  }
+  const posted = await hubValue(receipt);
   const message = posted.message;
   const conversationId = args.conversationId;
   storeMessages(ctx.db, conversationId, [message]);
@@ -2966,10 +2974,10 @@ export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean
       d1(ctx.env).prepare("DELETE FROM social_profiles WHERE person_id = ?").bind(me.person_id),
       d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL").bind(Date.now(), me.person_id),
     ]);
-    const hubs = myHubIds(ctx.db);
+    const hubs = new Set([...myHubIds(ctx.db), ...ctx.db.all<{ hub_id: string }>("SELECT hub_id FROM social_storage WHERE bytes > 0 OR version = -1 UNION SELECT hub_id FROM social_storage_holds").map((row) => row.hub_id)]);
     const failed: string[] = [];
     await Promise.all(
-      hubs.map(async (hubId) => {
+      [...hubs].map(async (hubId) => {
         const result = await hubStub(ctx.env, hubId).forget({ personId: me.person_id }).catch(() => null);
         if (!result || (!result.ok && (result.code === "UNAVAILABLE" || result.code === "INTERNAL"))) failed.push(hubId);
       }),
@@ -2979,7 +2987,7 @@ export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean
       await peerCall(ctx.env, contact.owner_id, "social.peerForget", { personId: me.person_id }).catch(() => undefined);
     }
   }
-  for (const table of ["social_me", "social_contacts", "social_inbox", "social_communities", "social_messages", "social_people", "social_focus", "social_activity", "social_ops"]) {
+  for (const table of ["social_storage", "social_storage_holds", "social_me", "social_contacts", "social_inbox", "social_communities", "social_messages", "social_people", "social_focus", "social_activity", "social_ops"]) {
     ctx.db.run(`DELETE FROM ${table}`);
   }
   return { pending: false };

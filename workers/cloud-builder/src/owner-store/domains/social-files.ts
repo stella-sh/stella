@@ -15,6 +15,7 @@ import {
 import { base32OfDigest, randomBase32, socialAttachmentKey, SOCIAL_NO_THUMB_SUFFIX, SOCIAL_THUMB_SUFFIX } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext } from "../registry.js";
+import { checkStorage } from "./social-storage.js";
 import { getFile, normalizeDrivePath, PERSONAL_DRIVE_SPACE } from "./drive.js";
 import {
   conversationRef,
@@ -64,34 +65,6 @@ export const SOCIAL_FILES_MIGRATION = {
 export const SOCIAL_SENT_BYTES_MIGRATION = {
   id: "social.10-sent-bytes",
   statements: [`CREATE TABLE social_sent_bytes (at INTEGER NOT NULL, bytes INTEGER NOT NULL)`, `CREATE INDEX social_sent_bytes_at ON social_sent_bytes (at)`],
-};
-
-/**
- * Sent files stay with their conversations, so how much an account may send is bounded: far above anyone sharing
- * photos and documents with friends, well below using Messages as free bulk storage.
- */
-export const SENT_BYTES_BUDGETS = [
-  { windowMs: 24 * HOUR, bytes: 10 * 1024 ** 3, label: "today" },
-  { windowMs: 30 * 24 * HOUR, bytes: 50 * 1024 ** 3, label: "this month" },
-] as const;
-
-const sentWithin = (ctx: Pick<OwnerContext, "db">, since: number): number =>
-  ctx.db.one<{ n: number }>("SELECT COALESCE(SUM(bytes), 0) AS n FROM social_sent_bytes WHERE at > ?", since)?.n ?? 0;
-
-/** Refuses a file that would take this account past a sent-files budget. */
-const guardSentBytes = (ctx: Pick<OwnerContext, "db" | "now">, adding: number): void => {
-  for (const budget of SENT_BYTES_BUDGETS) {
-    if (sentWithin(ctx, ctx.now - budget.windowMs) + adding > budget.bytes) {
-      throw new RpcError("RATE_LIMITED", `You've sent ${Math.round(budget.bytes / 1024 ** 3)} GB of files in Messages ${budget.label}, the most an account can. Try again later.`, {
-        reason: "social_sent_bytes",
-      });
-    }
-  }
-};
-
-const recordSentBytes = (ctx: Pick<OwnerContext, "db" | "now">, bytes: number): void => {
-  ctx.db.run("DELETE FROM social_sent_bytes WHERE at <= ?", ctx.now - SENT_BYTES_BUDGETS[SENT_BYTES_BUDGETS.length - 1]!.windowMs);
-  ctx.db.run("INSERT INTO social_sent_bytes (at, bytes) VALUES (?, ?)", ctx.now, bytes);
 };
 
 type FileState = "pending" | "sealing" | "sealed" | "picture";
@@ -248,7 +221,7 @@ export const attach = async (ctx: OwnerContext, args: Args<"social.attach">): Pr
     if (args.bytes > PICTURE_MAX_SOURCE_BYTES) throw new RpcError("BAD_REQUEST", "A picture can be up to 10 MB.");
   }
   guardPending(ctx, args.bytes);
-  if (hubId) guardSentBytes(ctx, args.bytes);
+  if (hubId) checkStorage(ctx, Math.max(args.bytes, args.draftBytes ?? 0));
   const attachmentId = newAttachmentId();
   const key = stagingKey(attachmentId);
   const contentType = inlineDeclared(args.contentType) ? args.contentType.split(";")[0]!.trim().toLowerCase() : declaredType(args.contentType);
@@ -291,6 +264,7 @@ export const attachDriveFile = async (ctx: OwnerContext, args: Args<"social.atta
   const hubId = sendableHub(ctx, args.conversationId);
   guardPending(ctx);
   const { file } = driveFile(ctx, args.path);
+  checkStorage(ctx, file.size_bytes);
   const bucket = bucketOf(ctx);
   const typed = await fileTyping(bucket, file.r2_key, file.content_type, {});
   if (!typed) throw new RpcError("NOT_FOUND", "That Drive file isn't stored in the cloud.");
@@ -396,10 +370,9 @@ const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string
     const typed = await fileTyping(bucket, staging, row.content_type, row);
     if (!typed) throw new RpcError("BAD_REQUEST", `${row.name} hasn't finished uploading.`);
     if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes || typed.bytes !== row.bytes) await dropMisfit(ctx, bucket, attachmentId, staging, row.name);
-    guardSentBytes(ctx, typed.bytes);
+    checkStorage(ctx, typed.bytes);
     const key = socialAttachmentKey(hubId, attachmentId);
     await copyR2Object(signerOf(ctx), { from: staging, to: key, contentType: typed.contentType });
-    recordSentBytes(ctx, typed.bytes);
     const sealed: SealedAttachment = {
       id: attachmentId,
       name: typedName(row.name, typed.contentType),
@@ -429,10 +402,9 @@ const sealDrive = async (ctx: OwnerContext, hubId: string, rawPath: string, clie
   const typed = await fileTyping(bucket, file.r2_key, file.content_type, {});
   if (!typed) throw new RpcError("NOT_FOUND", `${path} isn't stored in the cloud.`);
   if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes) throw tooBig();
-  guardSentBytes(ctx, typed.bytes);
+  checkStorage(ctx, typed.bytes);
   const key = socialAttachmentKey(hubId, attachmentId);
   await copyR2Object(signerOf(ctx), { from: file.r2_key, to: key, contentType: typed.contentType });
-  recordSentBytes(ctx, typed.bytes);
   const sealed: SealedAttachment = {
     id: attachmentId,
     name: typedName(cleanName(file.name || path.split("/").pop() || "file"), typed.contentType),

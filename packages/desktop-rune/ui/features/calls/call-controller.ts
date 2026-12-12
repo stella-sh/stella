@@ -8,8 +8,15 @@ import { BackendRequestError } from "@stella/contracts/backend/client";
 import { backendClient } from "@/platform/backend/backend-client";
 import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
+import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
+import { translateNow } from "@/shared/i18n/active-translator";
+import { showToast } from "../../kit";
 import { nameInText } from "../messages/person-name";
 import type { ScreenPublisher, ScreenShareEvent, ScreenShareSupport, ScreenSources } from "../../../host/calls/screen-publisher";
+
+function callPlanNote() {
+  showToast({ title: translateNow("calls.planRequired"), action: { label: translateNow("messages.seePlans"), onClick: () => planUsageDialog.openPlans() } });
+}
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
 
@@ -289,6 +296,8 @@ class CallController {
 
   /** Start the conversation's call, or join the one going on. Direct and group calls ring the others when this starts them. */
   async join(conversationId: string, options: { ring?: boolean } = {}) {
+    const inbox = backendClient.peek("social.inbox", {})?.value;
+    if (inbox?.subscriber === false) return callPlanNote();
     if (this.state.phase !== "idle") {
       if (this.state.conversationId === conversationId) return;
       await this.leave();
@@ -306,6 +315,15 @@ class CallController {
     } catch (error) {
       if (generation !== this.generation) return;
       this.stopLocal();
+      if (error instanceof BackendRequestError) {
+        if (error.reason === "calls_subscription_required") return callPlanNote();
+        if (error.reason === "calls_peer_unavailable") {
+          const conversation = inbox?.conversations.find((item) => item.id === conversationId);
+          const name = nameInText(conversation?.peer, conversation?.title || translateNow("messages.someone"));
+          showToast(translateNow("calls.peerUnavailable", { name }));
+          return;
+        }
+      }
       this.set({ error: error instanceof Error ? error.message : String(error) });
     }
   }

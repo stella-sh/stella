@@ -32,6 +32,7 @@ import {
   type HubRecent,
   HUB_RECENT_SEQS,
   type HubSummary,
+  type HubStorage,
   nameReadsStella,
   SOCIAL_NO_THUMB_SUFFIX,
   SOCIAL_THUMB_SUFFIX,
@@ -186,7 +187,30 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
        channel_id TEXT PRIMARY KEY, due_at INTEGER, sent_at INTEGER NOT NULL DEFAULT 0, sent_json TEXT,
        cursor TEXT NOT NULL DEFAULT '', again INTEGER NOT NULL DEFAULT 0)`);
   },
-];
+  (sql) => {
+    // Only user attachments count. Preview thumbnails and link unfurls are not sent files.
+    sql.exec("ALTER TABLE attachments ADD COLUMN sender_id TEXT");
+    sql.exec("CREATE INDEX attachments_message ON attachments(channel_id, seq)");
+    sql.exec("CREATE INDEX attachments_sender ON attachments(sender_id)");
+    sql.exec(`UPDATE attachments AS a SET sender_id = (
+      SELECT m.author_id FROM messages m WHERE m.channel_id = a.channel_id AND m.seq = a.seq
+        AND EXISTS (SELECT 1 FROM json_each(m.attachments) WHERE json_extract(value, '$.id') = a.attachment_id))`);
+    sql.exec("CREATE TABLE sent_storage (person_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, version INTEGER NOT NULL, due_at INTEGER)");
+    sql.exec("CREATE INDEX sent_storage_due ON sent_storage(due_at)");
+    sql.exec(`INSERT INTO sent_storage SELECT sender_id, SUM(bytes), 1, 0 FROM attachments WHERE sender_id IS NOT NULL GROUP BY sender_id`);
+    sql.exec("CREATE TABLE attachment_trash (r2_key TEXT PRIMARY KEY, due_at INTEGER NOT NULL)");
+    sql.exec("CREATE INDEX attachment_trash_due ON attachment_trash(due_at)");
+    sql.exec(`CREATE TRIGGER sent_insert AFTER INSERT ON attachments WHEN NEW.sender_id IS NOT NULL BEGIN
+      INSERT INTO sent_storage (person_id, bytes, version) VALUES (NEW.sender_id, NEW.bytes, 1)
+        ON CONFLICT(person_id) DO UPDATE SET bytes = bytes + NEW.bytes, version = version + 1;
+    END`);
+    sql.exec(`CREATE TRIGGER sent_delete AFTER DELETE ON attachments BEGIN
+      UPDATE sent_storage SET bytes = bytes - OLD.bytes, version = version + 1, due_at = 0 WHERE person_id = OLD.sender_id;
+      INSERT OR IGNORE INTO attachment_trash SELECT OLD.r2_key, 0 WHERE NOT EXISTS (SELECT 1 FROM meta WHERE k = 'erase_due');
+    END`);
+    sql.exec(`DELETE FROM attachments WHERE channel_id IN (SELECT channel_id FROM channels WHERE deleted = 1)
+      OR EXISTS (SELECT 1 FROM meta WHERE k = 'deleted' AND v = '1')`);
+  },];
 
 const previewEmotes = (text: string, emotes: Record<string, string>): { emotes?: Record<string, string> } => {
   const used = Object.fromEntries(Object.entries(emotes).filter(([name]) => text.includes(`:${name}:`)));
@@ -295,7 +319,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       canRing: async (ownerId, personId) => {
         const answer = await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.canRing", { personId });
         if (!answer.ok) throw new HubError("UNAVAILABLE", "Couldn't reach this person. Try calling again.");
-        return answer.value === true;
+        return "value" in answer && answer.value === true;
       },
       push: async (ownerId, payload) => {
         await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.hubCall", payload);
@@ -472,8 +496,9 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity UNION ALL SELECT MIN(due_at) FROM heads UNION ALL SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'erase_due')",
       )?.at ?? null;
     const calls = this.calls.nextAt();
-    const next = delivery === null ? calls : calls === null ? delivery : Math.min(delivery, calls);
-    if (next === null) return;
+    const files = this.one<{ at: number | null }>("SELECT MIN(at) AS at FROM (SELECT MIN(due_at) AS at FROM sent_storage UNION ALL SELECT MIN(due_at) FROM attachment_trash)")?.at;
+    const next = Math.min(delivery ?? Infinity, calls ?? Infinity, files ?? Infinity);
+    if (!Number.isFinite(next)) return;
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
   }
@@ -832,7 +857,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean; stellaNamed?: boolean }>> {
+  async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean; storage?: HubStorage; stellaNamed?: boolean }>> {
     return await this.guard(() => {
       const author = this.activeMember(input.author.id);
       const kind = this.kind();
@@ -846,7 +871,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.clientId,
       );
       if (repeat && repeat.channel_id !== input.channelId) fail("CONFLICT", "This message id was already used in another conversation.");
-      if (repeat) return { message: this.render([repeat], author.person_id)[0]!, repeated: true };
+      if (repeat) return { message: this.render([repeat], author.person_id)[0]!, repeated: true, storage: this.sentStorage(author.person_id) };
       const attachmentIds = input.attachments.map((attachment) => attachment.id);
       if (new Set(attachmentIds).size !== attachmentIds.length) fail("BAD_REQUEST", "The same file is attached twice.");
       if (attachmentIds.length && this.one("SELECT 1 AS x FROM attachments WHERE attachment_id IN (SELECT value FROM json_each(?))", JSON.stringify(attachmentIds))) {
@@ -919,8 +944,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         );
         for (const attachment of input.attachments) {
           this.run(
-            `INSERT OR REPLACE INTO attachments (attachment_id, channel_id, seq, r2_key, name, content_type, bytes)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT OR REPLACE INTO attachments (attachment_id, channel_id, seq, r2_key, name, content_type, bytes, sender_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             attachment.id,
             channel.channel_id,
             seq,
@@ -928,6 +953,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
             attachment.name,
             attachment.contentType,
             attachment.bytes,
+            author.person_id,
           );
         }
         this.run("UPDATE channels SET last_seq = ?, rev = ? WHERE channel_id = ?", seq, rev, channel.channel_id);
@@ -936,7 +962,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.flag(rev, now, { channelId: channel.channel_id, mentions });
         row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, seq)!;
       });
-      return { message: this.render([row], author.person_id)[0]!, repeated: false, ...(stellaNamed !== undefined ? { stellaNamed } : {}) };
+      return { message: this.render([row], author.person_id)[0]!, repeated: false, ...(input.attachments.length ? { storage: this.sentStorage(author.person_id) } : {}), ...(stellaNamed !== undefined ? { stellaNamed } : {}) };
     });
   }
 
@@ -993,7 +1019,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
 
   async remove(input: { personId: string; channelId: string; seq: number; moderator: boolean }): Promise<HubResult<null>> {
     return await this.guard(() => {
-      const actor = this.activeMember(input.personId);
+      const actor = input.moderator ? this.activeMember(input.personId) : this.reader(input.personId);
       this.channel(input.channelId);
       this.changeMessage(input.channelId, input.seq, (row) => {
         if (input.moderator) {
@@ -1014,12 +1040,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.run("DELETE FROM reaction_emotes WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("DELETE FROM messages_fts WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("UPDATE messages SET pinned_at = NULL, link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
-        const keys = this.all<{ r2_key: string }>("SELECT r2_key FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("DELETE FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
-        if (keys.length && this.env.DRIVE) {
-          const all = keys.flatMap((entry) => [entry.r2_key, `${entry.r2_key}${SOCIAL_THUMB_SUFFIX}`, `${entry.r2_key}${SOCIAL_NO_THUMB_SUFFIX}`]);
-          this.ctx.waitUntil(this.env.DRIVE.delete(all).catch(() => undefined));
-        }
       });
       return null;
     });
@@ -1430,6 +1451,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const now = Date.now();
       const rev = this.nextRev();
       this.run("UPDATE channels SET deleted = 1 WHERE channel_id = ?", input.channelId);
+      this.run("DELETE FROM attachments WHERE channel_id = ?", input.channelId);
       this.flag(rev, now);
       this.ctx.waitUntil(this.calls.drop(null, input.channelId));
       return null;
@@ -1538,7 +1560,9 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           if (member.role === "owner") this.passOwnership(rev);
           if (this.kind() !== "dm") this.appendSystem(this.systemChannel(), { event: "left", actorId: input.personId }, now, rev);
         }
-        this.run("UPDATE messages SET author_id = NULL, rev = ? WHERE author_id = ?", rev, input.personId);
+        this.run("DELETE FROM attachments WHERE sender_id = ?", input.personId);
+        this.run("DELETE FROM sent_storage WHERE person_id = ?", input.personId);
+        this.run("UPDATE messages SET author_id = NULL, attachments = '[]', rev = ? WHERE author_id = ?", rev, input.personId);
         this.run("DELETE FROM reactions WHERE person_id = ?", input.personId);
         this.run("DELETE FROM members WHERE person_id = ?", input.personId);
         this.run("DELETE FROM bans WHERE person_id = ?", input.personId);
@@ -1547,14 +1571,45 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       });
       this.ctx.waitUntil(this.kind() === "dm" ? this.calls.drop(null) : this.calls.drop(input.personId));
       if (this.activeCount() === 0 && !this.deleted()) {
-        this.setMeta("deleted", "1");
-        this.setMeta("erase_due", String(Date.now()));
+        this.wipe();
         this.ctx.waitUntil(this.eraseNow());
       }
       return null;
     });
   }
 
+  private sentStorage(personId: string): HubStorage {
+    const row = this.one<{ bytes: number; version: number }>("SELECT bytes, version FROM sent_storage WHERE person_id = ?", personId);
+    return { personId, hubId: this.hubId(), bytes: row?.bytes ?? 0, version: row?.version ?? 0 };
+  }
+
+  /** Only the sender's own gate asks, including after leaving a group or a lost post acknowledgement. */
+  async storageFor(input: { personId: string }): Promise<HubResult<HubStorage>> {
+    return this.guard(() => this.sentStorage(input.personId));
+  }
+
+  /** Versioned totals, not deltas: a retry, a newer post or a concurrent moderator removal cannot double-charge. */
+  private async flushStorage(now: number): Promise<void> {
+    const due = this.all<{ person_id: string; owner_id: string | null }>(
+      `SELECT s.person_id, m.owner_id FROM sent_storage s LEFT JOIN members m ON m.person_id = s.person_id
+         WHERE s.due_at <= ? ORDER BY s.due_at LIMIT 24`, now,
+    );
+    await Promise.all(due.map(async (row) => {
+      const usage = this.sentStorage(row.person_id);
+      const delivered = !row.owner_id || await ownerGateStub(this.env.OWNER_GATES, row.owner_id)
+        .socialInternal("social.hubStorage", usage).then((r) => r.ok, () => false);
+      this.run("UPDATE sent_storage SET due_at = ? WHERE person_id = ? AND version = ?", delivered ? null : now + 30_000, row.person_id, usage.version);
+    }));
+    const keys = this.all<{ r2_key: string }>("SELECT r2_key FROM attachment_trash WHERE due_at <= ? ORDER BY due_at LIMIT 300", now).map((row) => row.r2_key);
+    if (!keys.length) return;
+    try {
+      if (!this.env.DRIVE) throw new Error("Drive unavailable");
+      await this.env.DRIVE.delete(keys.flatMap((key) => [key, `${key}${SOCIAL_THUMB_SUFFIX}`, `${key}${SOCIAL_NO_THUMB_SUFFIX}`]));
+      this.run("DELETE FROM attachment_trash WHERE r2_key IN (SELECT value FROM json_each(?))", JSON.stringify(keys));
+    } catch {
+      this.run("UPDATE attachment_trash SET due_at = ? WHERE r2_key IN (SELECT value FROM json_each(?))", now + 60_000, JSON.stringify(keys));
+    }
+  }
   /** Whether a file is in a message here, whoever can see it now (for its sender's cleanup, not for reading it). */
   async holdsAttachment(input: { attachmentId: string }): Promise<HubResult<boolean>> {
     return await this.guard(() => this.one<{ n: number }>("SELECT 1 AS n FROM attachments WHERE attachment_id = ?", input.attachmentId) !== null);
@@ -1878,6 +1933,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     const now = Date.now();
     const eraseDue = this.meta("erase_due");
     if (eraseDue !== null && Number(eraseDue) <= now) await this.eraseNow();
+    await this.flushStorage(now);
     await this.expireActivity(now);
     await this.calls.alarm(now).catch((error: unknown) =>
       console.error(JSON.stringify({ event: "social_call_alarm_failed", message: error instanceof Error ? error.message : String(error) })),
