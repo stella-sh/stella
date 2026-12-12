@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-12",
     release: 106,
+    at: "2026-12-12T06:07:10.699Z",
     title: "Cards when Stella needs your OK, and tidy results",
     summary: "When Stella needs your OK she shows a card to pay, send, approve or take over, and products, flights, hotels and bookings in her replies show as tidy cards.",
     tags: ["New", "Improvements", "Fixes"],
