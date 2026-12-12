@@ -669,7 +669,8 @@ class CallController {
           this.set({ camera: false, picking: this.pickingMedia !== null && this.state.picking, ...(message.starting ? { error: "calls.errors.camera" } : {}) });
         } else {
           if (this.pickingMedia === "screen") this.pickingMedia = null;
-          this.set({ screen: false, picking: false });
+          // A share that failed to start says so (a picker that never opened, a capture error); a cancel or a stop just ends.
+          this.set({ screen: false, picking: false, ...(message.starting ? { error: "calls.errors.share" } : {}) });
         }
         return;
       case "log":

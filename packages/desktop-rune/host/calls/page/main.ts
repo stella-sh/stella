@@ -18,6 +18,8 @@ const STATS_MS = 5_000;
 const FIRST_AUDIO_WAIT_MS = 30_000;
 /** A camera that hasn't started by then (a permission prompt nobody can see, a driver that hangs) is reported off. */
 const CAMERA_START_MS = 10_000;
+/** How long the platform's screen picker may stay unanswered before the share gives up. */
+const SCREEN_PICK_MS = 120_000;
 
 type Connect = Extract<ToCallPage, { t: "connect" }>;
 type Screen = { video: MediaStreamTrack; audio: MediaStreamTrack | null };
@@ -459,7 +461,9 @@ const startScreen = async () => {
   }
   screenWanted = true;
   try {
-    const stream = await navigator.mediaDevices.getDisplayMedia({
+    // The platform's picker answers or the share gives up (a picker that never opens must not leave Share stuck).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const request = navigator.mediaDevices.getDisplayMedia({
       video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: 30, max: 30 } },
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true } as MediaTrackConstraints,
       systemAudio: "include",
@@ -467,6 +471,15 @@ const startScreen = async () => {
       selfBrowserSurface: "exclude",
       monitorTypeSurfaces: "include",
     } as DisplayMediaStreamOptions);
+    const stream = await Promise.race([
+      request,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void request.then((late) => late.getTracks().forEach((track) => track.stop()), () => {});
+          reject(new DOMException("The screen picker didn't open.", "TimeoutError"));
+        }, SCREEN_PICK_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
     const video = stream.getVideoTracks()[0];
     const sound = stream.getAudioTracks()[0] ?? null;
     if (!video || !screenWanted || closed) {
@@ -486,7 +499,8 @@ const startScreen = async () => {
     refresh();
   } catch (error) {
     screenWanted = false;
-    send({ t: "ended", media: "screen", reason: (error as Error)?.name === "NotAllowedError" ? "cancelled" : errorText(error) });
+    const cancelled = (error as Error)?.name === "NotAllowedError";
+    send({ t: "ended", media: "screen", reason: cancelled ? "cancelled" : errorText(error), ...(cancelled ? {} : { starting: true }) });
   }
 };
 

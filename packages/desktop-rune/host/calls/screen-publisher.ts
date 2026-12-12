@@ -6,6 +6,7 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
+import { release } from "node:os";
 import readline from "node:readline";
 import type { SocialCallSignal, SocialCallSignalResult } from "@stella/contracts/backend/social-calls";
 import { mainContext } from "../services/main-context";
@@ -94,7 +95,14 @@ export class ScreenPublisher {
 
   private async checkSupport(): Promise<ScreenShareSupport> {
     const platform = process.platform;
-    if (platform === "darwin") return { mode: "page", picker: "system", audio: true, fallback: false };
+    if (platform === "darwin") {
+      // WKWebView's getDisplayMedia (the system's own picker) is denied outright while the app answers camera and
+      // microphone requests itself, as the engine does, before WebKit's fix (bug 274896) reached macOS 14.6 (Darwin 23.6).
+      const [major = 0, minor = 0] = release().split(".").map(Number);
+      if (major < 23 || (major === 23 && minor < 6)) return { mode: "none", picker: "system", audio: false, fallback: false, reason: "Screen sharing needs macOS 14.6 or later." };
+      // WebKit's getDisplayMedia sends no sound.
+      return { mode: "page", picker: "system", audio: false, fallback: false };
+    }
     if (platform !== "win32" && platform !== "linux") return { mode: "none", picker: "system", audio: false, fallback: false, reason: `No screen sharing on ${platform}.` };
     const windows = platform === "win32";
     // Windows always has the WebView2 page as a fallback; Linux's call page is headless Chromium, whose
