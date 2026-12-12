@@ -13,7 +13,7 @@ import { glyph, tabIcon } from "./icons";
 import { useDropUnaskedViews } from "./unasked-views";
 import { GlassCircle, BRAND_TOP, BRAND_ROW, TEXT, useRn } from "./kit";
 import { StatusPill } from "./StatusPill";
-import { useIncomingConversation } from "./calls/controller";
+import { useCallStage, useIncomingConversation } from "./calls/controller";
 import { PhoneCallLayer } from "./calls/PhoneCallLayer";
 import { PhoneVoiceScreen } from "./voice/VoiceScreen";
 import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageBlurTracks, pageTracks, PANEL_DIM, panelBlurTracks, revealTracks, sideOf, signOf, setStageBackground, blurMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
@@ -486,8 +486,9 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
   const focused = usePhoneFocusOpen();
   useDropUnaskedViews();
   useEffect(() => setStageBackground(bg), [bg]);
-  // A tab page is opaque over the chat: the chat isn't drawn under it.
-  useLayoutEffect(() => setChatCovered(tab !== "chat"), [tab]);
+  // Don't draw the chat or mark its messages read behind an opaque page.
+  const calling = useCallStage();
+  useLayoutEffect(() => setChatCovered(tab !== "chat" || calling), [tab, calling]);
   useLayoutEffect(() => setPhoneSafeTop(insets.top), [insets.top]);
   useLayoutEffect(() => setPhoneSafeBottom(insets.bottom), [insets.bottom]);
   // The chat's composer stack stands on the keyboard (or the bottom bar) and may reach up to just

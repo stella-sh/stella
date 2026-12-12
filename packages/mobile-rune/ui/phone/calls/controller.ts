@@ -52,6 +52,7 @@ const subscribe = (listener: () => void) => {
 export const useCalls = () => useSyncExternalStore(subscribe, () => snapshot);
 export const useCanCall = () => useSyncExternalStore(subscribe, () => snapshot.available);
 export const useActiveConversation = () => useSyncExternalStore(subscribe, () => snapshot.active?.conversationId);
+export const useCallStage = () => useSyncExternalStore(subscribe, () => snapshot.active?.expanded === true);
 export const inPhoneCall = () => !!snapshot.active;
 export function callDuration(ms: number) {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
@@ -333,6 +334,7 @@ class Joined {
 }
 
 let current: Joined | null = null;
+let subscriber = false;
 let ringTimer: ReturnType<typeof setTimeout> | undefined;
 const dismissed = new Set<string>();
 function stopRing(answering?: string) {
@@ -347,8 +349,7 @@ function stopRing(answering?: string) {
 function join(conversationId: string, title: string, ring: boolean, answering?: string) {
   if (!snapshot.available) return;
   if (current && snapshot.active?.conversationId === conversationId) return current.expand(true);
-  const inbox = backendClient.peek("social.inbox", {})?.value as { subscriber?: boolean } | undefined;
-  if (inbox?.subscriber === false) return void showPlanNote();
+  if (!subscriber) return void showPlanNote();
   const accepted = answering ?? (snapshot.incoming?.conversationId === conversationId ? snapshot.incoming.callId : undefined);
   stopRing(accepted);
   current?.finish();
@@ -366,7 +367,8 @@ function decline(conversationId: string, callId: string) {
 }
 
 export const phoneCalls = {
-  available(value: boolean) {
+  available(value: boolean, entitled = false) {
+    subscriber = entitled;
     if (!value) {
       stopRing();
       current?.finish();

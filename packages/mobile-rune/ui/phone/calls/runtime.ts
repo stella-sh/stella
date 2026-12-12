@@ -78,8 +78,9 @@ export async function startPhoneCalls() {
       if (owner !== subject) return;
       const available = value.callsAvailable === true && !!value.me;
       unregisterAfterCall?.();
-      phoneCalls.available(available);
-      if (!available || (value as { subscriber?: boolean }).subscriber === false) {
+      const subscriber = (value as { subscriber?: boolean }).subscriber !== false;
+      phoneCalls.available(available, subscriber);
+      if (!available || !subscriber) {
         rings?.();
         rings = undefined;
         phoneCalls.incoming([]);

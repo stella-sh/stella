@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useInterfacePreferences } from "@/shared/lib/interface-preferences";
+import { useCallStage } from "./phone/calls/controller";
+import { CoveredSurface } from "../../desktop-rune/ui/kit";
 import { engine } from "../../desktop-rune/ui/kit/engine";
 import { FullWindow } from "../../desktop-rune/ui/app/FullWindow";
 import { chatAtEnd, chatFit } from "../../desktop-rune/ui/chat/chat-at-end";
@@ -74,7 +76,10 @@ export function PhoneRoot() {
   const size = useWindowSize();
   const travel = drawerTravel(size.w);
   const swipeZones = useDrawerSwipeZones(size.w);
-  const zones = onboarding ? undefined : swipeZones;
+  // An opaque call can cover the animated welcome, a View or any tab. Let the
+  // covered surfaces suspend their frames, preserving the page to return to.
+  const calling = useCallStage();
+  const zones = onboarding || calling ? undefined : swipeZones;
   const live = shown !== null;
   const tracks = useMemo(() => pageTracks(travel), [travel]);
   const card = useMemo(() => pageCardTracks(size.w, t.dark), [size.w, t.dark]);
@@ -108,7 +113,9 @@ export function PhoneRoot() {
           keyboard={rides.current && !onboarding ? { lift: base, slack: slack.current } : { pad: [base, 0] }}
         >
           <WindowPaintsBackground.Provider value>
-            <ToastPlacementContext.Provider value={toastPlace}>{app}</ToastPlacementContext.Provider>
+            <ToastPlacementContext.Provider value={toastPlace}>
+              <CoveredSurface covered={calling}>{app}</CoveredSurface>
+            </ToastPlacementContext.Provider>
           </WindowPaintsBackground.Provider>
         </col>
       </col>
