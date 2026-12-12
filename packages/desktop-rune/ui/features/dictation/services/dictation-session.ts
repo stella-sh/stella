@@ -147,6 +147,7 @@ const aboveRoomNoise = (rms: number): number =>
 
 type DictationCallbacks = {
   onNeedsKey?: () => void;
+  onPartialTranscript?: (text: string) => void;
   onFinalTranscript?: (text: string) => void;
   onStateChange?: (state: DictationSessionState, error?: string, reason?: DictationErrorReason) => void;
 };
@@ -914,6 +915,9 @@ export class DictationSession {
         if (this.state === "listening" && !this.cancelled) {
           void this.failWhileListening(error);
         }
+      },
+      (text) => {
+        if (this.stream === stream && !this.cancelled) this.callbacks.onPartialTranscript?.(text);
       },
     );
     this.stream = stream;
