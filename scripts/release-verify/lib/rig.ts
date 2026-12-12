@@ -252,6 +252,8 @@ function deviceFiles(data: string, rel = "", depth = 0): string[] {
  *  stella-home/device*.json, from a launcher test root), read as the same manifest. */
 export function readGateIdentity(): IdentityManifest | null {
   if (gateIdentity.off) return null;
+  // Windows: without the Local State that sealed them the device files are unreadable (the app makes a new key).
+  if (WIN && !existsSync(path.join(gateIdentity.dir, "Local State"))) return null;
   try { return JSON.parse(readFileSync(path.join(gateIdentity.dir, "identity.json"), "utf8")) as IdentityManifest; } catch {}
   if (!MAC || !existsSync(path.join(gateIdentity.dir, "test.keychain-db"))) return null;
   const files = deviceFiles(path.join(gateIdentity.dir, "stella-home"));
@@ -290,6 +292,8 @@ export class Install {
   get app() { return path.join(this.root, "app"); }
   /** The app's data dir: a launcher root set by STELLA_LAUNCHER_ROOT keeps it at <root>/stella-home (a real install's is ~/.stella). */
   get data() { return path.join(this.root, "stella-home"); }
+  /** Electron's userData for a launcher root (the supervisor's isolated_user_data: <root>/user-data). */
+  get userData() { return path.join(this.root, "user-data"); }
   get launcherLog() { return path.join(this.root, "logs", "launcher.log"); }
   get installedLauncher() { return path.join(this.root, "bin", "stella-launcher"); }
   /** The binary start() runs. */
@@ -311,8 +315,12 @@ export class Install {
       } else if (MAC) {
         // The scratch keychain that sealed the device files ("Stella Safe Storage"); unlocked before the start.
         copyFileSync(path.join(gateIdentity.dir, "test.keychain-db"), this.keychain);
+      } else if (WIN) {
+        // The device files are sealed (os_crypt v10, AES-GCM) with the key in Electron's "Local State", which DPAPI
+        // protects for this Windows user: the same Local State in the install's userData unseals them.
+        mkdirSync(this.userData, { recursive: true });
+        copyFileSync(path.join(gateIdentity.dir, "Local State"), path.join(this.userData, "Local State"));
       }
-      // Windows: the device files are sealed for this Windows user (DPAPI), so the files alone carry the identity.
       this.seeded = true;
       this.seedDeviceFiles();
     } catch (error) {
@@ -350,6 +358,7 @@ export class Install {
     if (!files.some((f) => path.basename(f) === "device.json")) return false;
     if (LINUX && (!existsSync(keyrings) || !existsSync(path.join(this.dir, "machine-id")))) return false;
     if (MAC && !existsSync(this.keychain)) return false;
+    if (WIN && !existsSync(path.join(this.userData, "Local State"))) return false;
     const tmp = `${gateIdentity.dir}.tmp-${process.pid}-${Date.now()}`;
     try {
       mkdirSync(tmp, { recursive: true, mode: 0o700 });
@@ -358,11 +367,14 @@ export class Install {
         cpSync(keyrings, path.join(tmp, "keyrings"), { recursive: true });
       }
       if (MAC) copyFileSync(this.keychain, path.join(tmp, "test.keychain-db"));
+      if (WIN) copyFileSync(path.join(this.userData, "Local State"), path.join(tmp, "Local State"));
       for (const rel of files) {
         mkdirSync(path.dirname(path.join(tmp, "data", rel)), { recursive: true, mode: 0o700 });
         copyFileSync(path.join(this.data, rel), path.join(tmp, "data", rel));
       }
       writeFileSync(path.join(tmp, "identity.json"), JSON.stringify({ capturedAt: now(), from: this.dir, files } satisfies IdentityManifest, null, 1));
+      // A folder readGateIdentity doesn't accept (e.g. a Windows one kept before Local State was) can't be used; set it aside.
+      if (existsSync(gateIdentity.dir)) renameSync(gateIdentity.dir, `${gateIdentity.dir}.retired-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
       renameSync(tmp, gateIdentity.dir);
       return true;
     } catch {
@@ -470,19 +482,33 @@ export class Install {
     };
   }
 
+  /** What startNative runs. Windows: Rust's Command::new("curl.exe") looks in the launcher's own folder, then System32,
+   *  and only then Path, so System32's curl.exe would answer the bootstrap and the wrapper on Path is never used. The
+   *  install's launcher therefore runs from a copy beside the wrapper (<run>\bin\Stella.exe): the same file, nothing set
+   *  for it, only where a person might have saved it. */
+  private nativeBinary() {
+    if (!WIN || !this.o.bootstrapUrl) return this.binary;
+    const copy = path.join(this.run, "bin", path.basename(this.binary));
+    if (!existsSync(copy) || statSync(copy).size !== statSync(this.binary).size || statSync(copy).mtimeMs < statSync(this.binary).mtimeMs) copyFileSync(this.binary, copy);
+    return copy;
+  }
+
   private startNative(extra: Record<string, string>) {
     if (MAC) this.prepareKeychain();
     if (this.o.bootstrapUrl) bootstrapWrapper(path.join(this.run, "bin"), path.dirname(this.dir));
     const exitFile = path.join(this.run, "launcher.exit");
     rmSync(exitFile, { force: true });
     const fd = openSync(path.join(this.run, `out-${this.starts}.log`), "a");
-    const child = spawn(this.binary, [], { detached: true, stdio: ["ignore", fd, fd], env: this.nativeEnv(extra), cwd: this.home });
+    const binary = this.nativeBinary();
+    const child = spawn(binary, [], { detached: true, stdio: ["ignore", fd, fd], env: this.nativeEnv(extra), cwd: this.home });
     const pid = child.pid ?? 0;
-    if (!pid) throw new Error(`${this.dir}: ${this.binary} didn't start`);
-    child.on("exit", (code, signal) => { try { writeFileSync(exitFile, String(code ?? (signal ? 128 : 1))); } catch {} });
+    if (!pid) throw new Error(`${this.dir}: ${binary} didn't start`);
+    // Only while this child is still the launcher start() made: an earlier start's exit, reported after the next start
+    // cleared launcher.exit, would otherwise mark the new launcher as exited.
+    child.on("exit", (code, signal) => { if (this.launcherProc?.pid !== pid) return; try { writeFileSync(exitFile, String(code ?? (signal ? 128 : 1))); } catch {} });
     child.unref();
     writeFileSync(path.join(this.run, "launcher.pid"), String(pid));
-    this.launcherProc = processTable().get(pid) ?? { pid, ppid: process.pid, born: Date.now(), command: this.binary };
+    this.launcherProc = processTable().get(pid) ?? { pid, ppid: process.pid, born: Date.now(), command: binary };
     this.firstStartAt ||= Date.now();
     return pid;
   }
@@ -563,10 +589,11 @@ export class Install {
     try { return readFileSync(this.launcherLog).subarray(offset).toString("utf8"); } catch { return ""; }
   }
 
-  /** Waits for a launcher log line (after `offset`) matching `re`; fails early on any of `fail`. */
-  async waitLog(re: RegExp, timeoutMs: number, offset = 0, fail: RegExp[] = []): Promise<{ ok: boolean; line?: string; why?: string }> {
+  /** Waits for a launcher log line (after `offset`) matching `re`; fails early on any of `fail`; calls `each` every pass. */
+  async waitLog(re: RegExp, timeoutMs: number, offset = 0, fail: RegExp[] = [], each?: () => void): Promise<{ ok: boolean; line?: string; why?: string }> {
     const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
+      each?.();
       const text = this.logSince(offset);
       const hit = text.split("\n").find((l) => re.test(l));
       if (hit) return { ok: true, line: hit };

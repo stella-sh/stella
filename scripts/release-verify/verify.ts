@@ -340,7 +340,7 @@ async function takeCandidate(run: LegRun, inst: Install, s: Served, c: Candidate
   let moved = false;
   for (const end = Date.now() + 10 * 60_000; Date.now() < end; await sleep(3000)) {
     if ((moved = inst.head() === c.commit)) break;
-    if (tapped || !appLogLines(inst, /app-source\.update-waiting .*waitingOn=window/, 20).some((l) => timeOf(l) >= t0)) continue;
+    if (tapped || !appLogLines(inst, /app-source\.update-waiting .*waitingOn=(window|in-use)/, 20).some((l) => timeOf(l) >= t0)) continue;
     const b = (await inst.els().catch(() => [])).find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
     if (b) { tapped = b.label!; await inst.post("/control/input", { events: [{ type: "tap", key: b.key }] }).catch(() => undefined); }
   }
@@ -447,7 +447,13 @@ async function legFresh(c: Candidate, launcher: string, list: Release[]) {
     }
     // The candidate is the newest release: its own fresh install, then the release before it updating to it.
     const prev = published.find((r) => ancestor(r.commit, c.commit));
-    run.note("route", `the candidate #${c.release} ${c.commit.slice(0, 12)} is the newest release: (1) its fresh install → draft → relaunch; (2) #${prev?.n ?? "?"} ${prev?.commit.slice(0, 12) ?? "?"} fresh → draft → relaunch → the candidate arrives and keeps the draft`);
+    // Once the candidate is promoted, prod's channel (which the app reads itself, nothing injected) offers it to the
+    // release before it at that install's first start, before a checkout exists to make a draft in: that install takes
+    // the candidate as a finished bundle first, and the draft goes onto the candidate.
+    const promoted = c.signed && (await liveChannelCommit()) === c.commit;
+    run.note("route", promoted
+      ? `the candidate #${c.release} ${c.commit.slice(0, 12)} is the newest release and prod's channel already announces it: (1) its fresh install → draft → relaunch; (2) #${prev?.n ?? "?"} ${prev?.commit.slice(0, 12) ?? "?"} fresh → the candidate arrives by itself from prod's channel → draft → relaunch (a draft made on #${prev?.n ?? "?"} before the candidate can't be staged with nothing injected once it is announced)`
+      : `the candidate #${c.release} ${c.commit.slice(0, 12)} is the newest release: (1) its fresh install → draft → relaunch; (2) #${prev?.n ?? "?"} ${prev?.commit.slice(0, 12) ?? "?"} fresh → draft → relaunch → the candidate arrives and keeps the draft`);
     const inst = newInstall("fresh", launcher);
     used.push(inst);
     await runZeroInjectionFreshLifecycle(run, inst, c, c.commit, null, "candidate: ");
@@ -456,7 +462,7 @@ async function legFresh(c: Candidate, launcher: string, list: Release[]) {
     if (!prev) run.fail("the release before the candidate", "no published ancestor of the candidate on rune");
     const instUpdate = newInstall("fresh-update", launcher);
     used.push(instUpdate);
-    await runZeroInjectionFreshLifecycle(run, instUpdate, c, prev!.commit, c.commit, `#${prev!.n} → candidate: `);
+    await runZeroInjectionFreshLifecycle(run, instUpdate, c, prev!.commit, promoted ? null : c.commit, `#${prev!.n} → candidate: `, promoted ? c.commit : null);
     return finish(run, instUpdate);
   } catch (e) {
     for (const i of used.slice(0, -1)) try { await i.stop(); } catch {}
@@ -464,12 +470,21 @@ async function legFresh(c: Candidate, launcher: string, list: Release[]) {
   }
 }
 
+/** The commit prod's release channel announces now (the app reads it itself: DEFAULT_BUNDLE_BASE_URL), or "". */
+async function liveChannelCommit(): Promise<string> {
+  const r = await fetch(`${DL}/app-bundle-rune.json`, { signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
+  if (!r?.ok) return "";
+  return ((await r.json().catch(() => ({}))) as { commit?: string }).commit ?? "";
+}
+
 const DRAFT_LABEL = "Personal Draft (rv)";
 const DRAFT_NAME = "rv-personal";
 const UPDATE_BUTTON = /^(Update|Restart to update|Update now|Restart|Add now|Put it in)$/i;
 
 /** Taps the window's Update button when the app holds what it's applying for the open window (Linux: a restarted
- *  window can't come back exactly where it was), or after \`afterMs\` still waiting for its moment, as the person would. */
+ *  window can't come back exactly where it was, waitingOn=window; Windows: a newly started Stella.exe is in front, so
+ *  it waits for the person, waitingOn=in-use), or after \`afterMs\` still waiting for its moment, as the person would.
+ *  A hold counts only once 8 s have passed since \`since\`: an unfocused window (macOS) applies on its own first. */
 function updateTapper(inst: Install, since: number, afterMs = 4 * 60_000) {
   let tapped = "";
   let busy = false;
@@ -477,7 +492,7 @@ function updateTapper(inst: Install, since: number, afterMs = 4 * 60_000) {
     get tapped() { return tapped; },
     async poll() {
       if (tapped || busy) return;
-      const held = appLogLines(inst, /app-source\.update-waiting .*waitingOn=window/, 20).some((l) => timeOf(l) >= since);
+      const held = Date.now() - since >= 8_000 && appLogLines(inst, /app-source\.update-waiting .*waitingOn=(window|in-use)/, 20).some((l) => timeOf(l) >= since);
       if (!held && Date.now() - since < afterMs) return;
       busy = true;
       try {
@@ -512,7 +527,7 @@ function releaseState(inst: Install) {
  *  4. (\`next\`) the next release is published: the install merges it onto the draft (the draft kept, the release in),
  *     stays custom, shows the draft, answers, and starts cleanly on it again after a cold relaunch.
  */
-async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Candidate, start: string, next: string | null, P: string) {
+async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Candidate, start: string, next: string | null, P: string, arrives: string | null = null) {
   const slot = supervisor && sh("git", ["--git-dir", c.git, "cat-file", "-e", `${start}:packages/desktop-rune/main/services/app-source/release-slots.ts`]).code === 0;
   const rehearsal = !c.signed && Boolean(line) && slot;
   const tag = P ? P.replace(/[^a-z0-9]+/gi, "").slice(0, 6).toLowerCase() : "c";
@@ -526,7 +541,8 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   };
 
   // ── 1. fresh install of start ──
-  const s = served(inst.dir.split(path.sep).pop()!, start, c);
+  // With an arrival the release is already promoted: the real upstream's rune names it, as prod's channel does.
+  const s = served(inst.dir.split(path.sep).pop()!, arrives ?? start, c);
   routeInstall(inst.home, ARTIFACTS_PROD, s);
   standin!.setManifest(await manifestOf(start));
   const t0 = Date.now();
@@ -536,19 +552,33 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
     const sl = inst.slots();
     const unpacked = inst.logSince(0).split("\n").find((l) => /install: release .* unpacked at releases\//.test(l));
     const ready = inst.logSince(0).split("\n").find((l) => /supervisor: ready/.test(l));
-    run.check(sl?.mode === "slot" && sl.active === start && sl.activePath === `releases/${start}`, `${P}first boot: version`, `slots.json starts releases/${start.slice(0, 12)} (${unpacked?.slice(25, 120) ?? "unpacked"}; ready ${ready ? ((timeOf(ready) - t0) / 1000).toFixed(1) : "?"}s after the launch)`, `slots.json ${JSON.stringify(sl)}`);
+    // With an arrival (the channel offers a newer release at this first start) slots.json may already have moved on:
+    // the first start is judged by the supervisor's first spawn.
+    const gen1 = inst.logSince(0).split("\n").find((l) => /supervisor: spawned .* gen 1\b/.test(l));
+    const firstOk = arrives ? new RegExp(`\\(releases[/\\\\]${start}\\)`).test(gen1 ?? "") : sl?.mode === "slot" && sl.active === start && sl.activePath === `releases/${start}`;
+    run.check(firstOk, `${P}first boot: version`, `${arrives ? "the first start runs" : "slots.json starts"} releases/${start.slice(0, 12)} (${unpacked?.slice(25, 120) ?? "unpacked"}; ready ${ready ? ((timeOf(ready) - t0) / 1000).toFixed(1) : "?"}s after the launch)`, arrives ? `first spawn: ${gen1 ?? "none"}` : `slots.json ${JSON.stringify(sl)}`);
     const hydration = inst.logSince(0).split("\n").filter((l) => /hydrat|bun install|install-deps/.test(l));
     run.check(!hydration.length, `${P}first boot: nothing to hydrate`, "0 hydration, 0 bun install: the finished bundle runs as unpacked", hydration.slice(0, 3).join(" | "));
+  }
+  // sinceMs: judge the app's logs only from then on (a release that arrived at `sinceMs`); the release before it is noted.
+  const checkoutChecks = async (rel: string, L: string, sinceMs = 0) => {
     // The source syncer makes app/ at the running release behind the open window (signed by the launcher) and
     // installs its packages, so changing Stella starts from exactly what runs.
     const signedNoteOf = () => ["stella-signed", "stella-signed-hybrid"].find((ref) => inst.git(["notes", `--ref=${ref}`, "show", "HEAD"]).code === 0);
-    const made = await waitFor(() => inst.head() === start && existsSync(path.join(inst.app, "node_modules")) && Boolean(signedNoteOf()), 3 * 60_000);
+    // node_modules/@stella/node-shared: bun install has linked the workspace packages too (draft-deps.ts needs them).
+    const made = await waitFor(() => inst.head() === rel && existsSync(path.join(inst.app, "node_modules", "@stella", "node-shared")) && Boolean(signedNoteOf()), 3 * 60_000);
     const state = releaseState(inst);
     const ns = state.rows.find((r) => r.branch === "rune")?.ns ?? state.rows[0]?.ns ?? "";
-    run.check(state.text && ns, `${P}first boot: namespace`, `app-release-state: ${state.rows.map((r) => `${r.ns} ${r.branch} ${r.key} ${r.floor}`).join("; ")}`, `app-release-state ${state.text ? `has no valid row: ${state.text.slice(0, 200)}` : "is missing"} (the install has no namespace)`);
-    const noHistory = appLogLines(inst, /no history source/, 5);
-    const undecided = appLogLines(inst, /app-source\.(plain-undecided|customization-undecided|slots-undecided)|namespace[=:" ]+(null|undefined)\b|no (release )?namespace/i, 5);
-    run.check(!noHistory.length && !undecided.length, `${P}first boot: no null namespace`, `0 "no history source", 0 undecided / null-namespace lines in the app's logs`, [...noHistory, ...undecided].slice(0, 4).map((l) => l.slice(0, 200)).join(" | "));
+    run.check(state.text && ns, `${L}: namespace`, `app-release-state: ${state.rows.map((r) => `${r.ns} ${r.branch} ${r.key} ${r.floor}`).join("; ")}`, `app-release-state ${state.text ? `has no valid row: ${state.text.slice(0, 200)}` : "is missing"} (the install has no namespace)`);
+    const noHistoryRe = /no history source/;
+    const undecidedRe = /app-source\.(plain-undecided|customization-undecided|slots-undecided)|namespace[=:" ]+(null|undefined)\b|no (release )?namespace/i;
+    const noHistory = sinceMs > 0 ? appLogSince(inst, sinceMs, noHistoryRe, 5) : appLogLines(inst, noHistoryRe, 5);
+    const undecided = sinceMs > 0 ? appLogSince(inst, sinceMs, undecidedRe, 5) : appLogLines(inst, undecidedRe, 5);
+    // #105.0 on Windows (fixed in 35ca73d164) tried to fetch over its own running releases/<it> (EPERM) and logged "no
+    // history source" before the candidate arrived: that release's lines are noted, the arrived one's must be clean.
+    const earlier = sinceMs > 0 ? appLogLines(inst, noHistoryRe, 100_000).filter((l) => timeOf(l) < sinceMs).slice(-3) : [];
+    if (earlier.length) run.note(`${L}: earlier start release`, `before the candidate arrived the release it replaced logged: ${earlier.map((l) => l.slice(0, 200)).join(" | ")}`);
+    run.check(!noHistory.length && !undecided.length, `${L}: no null namespace`, `0 "no history source", 0 undecided / null-namespace lines in the app's logs`, [...noHistory, ...undecided].slice(0, 4).map((l) => l.slice(0, 200)).join(" | "));
     const count = Number(inst.git(["rev-list", "--count", "HEAD"]).stdout.trim() || 0);
     const upstreamMain = inst.git(["rev-parse", "--verify", "--quiet", "refs/remotes/stella-upstream/main"]).stdout.trim();
     const remote = inst.git(["config", "--get", "remote.stella-upstream.url"]).stdout.trim();
@@ -559,14 +589,16 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
     // A release before the candidate may have shipped without what this checks (#105.0 made its checkout with no
     // stella-upstream remote): noted there, and required again once the candidate has arrived (step 4).
     const remoteOk = Boolean(remoteNs && remoteNs === ns);
-    if (!remoteOk && start !== c.commit) run.note(`${P}first boot: the checkout's remote`, `${start.slice(0, 12)} made its checkout with remote.stella-upstream.url ${remote || "unset"} (a defect of that release); the candidate must set it when it arrives`);
+    if (!remoteOk && rel !== c.commit) run.note(`${L}: the checkout's remote`, `${rel.slice(0, 12)} made its checkout with remote.stella-upstream.url ${remote || "unset"} (a defect of that release); the candidate must set it when it arrives`);
     run.check(
-      made && count > 0 && upstreamMain === start && (remoteOk || start !== c.commit) && !dirty && Boolean(signedNote),
-      `${P}first boot: the checkout`,
-      `app/ HEAD = stella-upstream/main = ${start.slice(0, 12)} (${count} commits), packages installed, remote ${remoteNs || "unset (noted above)"}, clean, signed (${signedNote})`,
-      `app/ HEAD ${inst.head().slice(0, 12) || "none"} (${count} commits), node_modules ${existsSync(path.join(inst.app, "node_modules"))}, stella-upstream/main ${upstreamMain.slice(0, 12) || "none"}, remote ${remote || "none"} (namespace ${remoteNs || "none"} vs ${ns || "none"}), status ${dirty.slice(0, 120) || "clean"}, signed ${signedNote ?? "no"}; ${syncLog.map((l) => l.slice(25, 200)).join(" | ")}`,
+      made && count > 0 && upstreamMain === rel && (remoteOk || rel !== c.commit) && !dirty && Boolean(signedNote),
+      `${L}: the checkout`,
+      `app/ HEAD = stella-upstream/main = ${rel.slice(0, 12)} (${count} commits), packages installed, remote ${remoteNs || "unset (noted above)"}, clean, signed (${signedNote})`,
+      `app/ HEAD ${inst.head().slice(0, 12) || "none"} (${count} commits), node_modules/@stella/node-shared ${existsSync(path.join(inst.app, "node_modules", "@stella", "node-shared"))}, stella-upstream/main ${upstreamMain.slice(0, 12) || "none"}, remote ${remote || "none"} (namespace ${remoteNs || "none"} vs ${ns || "none"}), status ${dirty.slice(0, 120) || "clean"}, signed ${signedNote ?? "no"}; ${syncLog.map((l) => l.slice(25, 200)).join(" | ")}`,
     );
-  } else run.check(inst.head() === start, `${P}first boot: version`, `HEAD = ${start.slice(0, 12)}`, `HEAD = ${inst.head().slice(0, 12)}`);
+  };
+  if (slot && !arrives) await checkoutChecks(start, `${P}first boot`);
+  if (!slot) run.check(inst.head() === start, `${P}first boot: version`, `HEAD = ${start.slice(0, 12)}`, `HEAD = ${inst.head().slice(0, 12)}`);
   const boot = appLogLines(inst, /\[ui\] boot |\[ui\] first load failed/, 3);
   run.check(boot.length && /\(boot file\)/.test(boot[0]!), `${P}first boot: UI from the boot file`, boot[0]?.slice(0, 160) ?? "", boot.length ? boot.join(" | ").slice(0, 400) : "no [ui] boot line in the app's logs");
   const missing = appLogLines(inst, /Cannot find module|Cannot find package/, 5);
@@ -575,6 +607,34 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   if (missing.length && start !== c.commit) run.note(`${P}first boot: modules`, `${start.slice(0, 12)} (not the candidate) logged: ${missing.slice(0, 2).map((l) => l.slice(0, 220)).join(" | ")}`);
   else run.check(!missing.length, `${P}first boot: modules`, "no missing module", missing.join(" | "));
 
+  // ── 1b. (arrives) prod's channel offers a newer release at this first start: it comes in by itself ──
+  if (slot && arrives) {
+    const a12 = arrives.slice(0, 12);
+    const spawnedRe = new RegExp(`supervisor: spawned .* for ${a12} \\(releases[/\\\\]${arrives}\\)`);
+    // The restart it asks for holds for the open window on Linux (waitingOn=window) and for the focused window on
+    // Windows (waitingOn=in-use): the person's Update button, pressed as they would. macOS applies it unfocused.
+    const tap1b = updateTapper(inst, t0, 90_000);
+    const took = await inst.waitLog(spawnedRe, 10 * 60_000, 0, START_FAIL, () => void tap1b.poll());
+    const plain = appLogLines(inst, /app-source\.(plain-offer|plain-prepared|plain-apply|plain-applied|applied|update-wait)/, 12);
+    writeFileSync(path.join(run.dir, `${tag}-arrival-app.txt`), plain.join("\n"));
+    if (!took.ok) run.fail(`${P}the candidate arrives`, `${took.why ?? `no start of releases/${a12} in 10 min`}; app: ${plain.slice(-4).map((l) => l.slice(25, 220)).join(" | ") || "nothing on updates"}`);
+    const tookAt = offsetOfLast(inst, 0, spawnedRe) ?? 0;
+    if (tap1b.tapped) run.note(`${P}the candidate arrives: held for the window`, `tapped "${tap1b.tapped}" as the person would (app-source.plain-applied auto=false)`);
+    const exit75 = /asked to be started again/.test(inst.logSince(0).slice(0, Math.max(0, tookAt)));
+    // The restarted window first plays the relaunch transition over the held frame; a turn typed before it ends is lost
+    // (step 4 settles the same way).
+    const tookMs = took.line ? timeOf(took.line) : Date.now();
+    await waitFor(() => appLogSince(inst, tookMs, /app-source\.relaunch-transition/, 1).length > 0, 15_000);
+    await sleep(2500);
+    await bootAndTurn(run, inst, `${P}the candidate arrives`, prompt("1c"), { from: tookAt });
+    const sla = await waitFor(() => inst.slots()?.mode === "slot" && inst.slots()?.active === arrives && inst.slots()?.activePath === `releases/${arrives}`, 2 * 60_000).then(() => inst.slots());
+    const applied = plain.filter((l) => /plain-offer|plain-applied/.test(l)).map((l) => l.replace(/^.*?event=/, "")).join(" | ");
+    const refusedA = appLogLines(inst, /app-source\.release-signature-refused/, 3);
+    run.check(exit75 && sla?.active === arrives && sla.mode === "slot" && !refusedA.length, `${P}the candidate arrives: slot → slot`, `from prod's channel with nothing injected: ${applied.slice(0, 260)}; exit 75 → ready; slots.json slot releases/${a12}; no release refused`, `exit 75 ${exit75}, slots.json ${JSON.stringify(sla)}; ${applied}; refused: ${refusedA.map((l) => l.slice(25, 220)).join(" | ") || "none"}`);
+    run.kept(await inst.shows(`rv-${tag}-1`), `${P}the candidate arrives: chat kept`, "the first boot's chat is open with its turn");
+    start = arrives;
+    await checkoutChecks(start, `${P}the candidate arrives`, tookMs);
+  }
   // ── 2. a modify-stella draft lands ──
   // The app watches its checkout's git state (app-source.git-watch) to find finished drafts. #105.0 wired that only at
   // its second start (fixed in 35ca73d164): an older release gets one restart first; the candidate never does.
@@ -600,7 +660,13 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   const branch = step("git", ["-C", inst.app, "branch", "--show-current"], inst.app, "branch").trim();
   if (!branch) run.fail(`${P}draft: branch`, "the checkout is on no branch");
   step("git", ["-C", inst.app, "worktree", "add", draftDir, "-b", `draft/${DRAFT_NAME}`, branch], inst.app, "worktree add");
-  step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], draftDir, "draft-deps.ts");
+  // A launch sync can still be relinking app/node_modules: once on "Cannot find module", wait and run it again.
+  const deps = sh(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], { cwd: draftDir, env: skillEnv, timeoutMs: 10 * 60_000 });
+  if (deps.code !== 0 && /Cannot find (module|package)/.test(deps.stderr + deps.stdout)) {
+    run.note(`${P}draft: draft-deps.ts`, `first run: ${(deps.stderr || deps.stdout).trim().split("\n").find((l) => /Cannot find/.test(l))?.slice(0, 200) ?? "Cannot find module"}; ran again after 3 s`);
+    await sleep(3000);
+    step(process.execPath, [path.join(inst.app, "packages/desktop/scripts/draft-deps.ts"), "."], draftDir, "draft-deps.ts");
+  } else if (deps.code !== 0) run.fail(`${P}draft: draft-deps.ts`, `${process.execPath} draft-deps.ts . (${deps.code}): ${(deps.stderr || deps.stdout).trim().slice(-500)}`);
   const fullWindow = path.join(draftDir, "packages/desktop-rune/ui/app/FullWindow.tsx");
   const src = readFileSync(fullWindow, "utf8");
   if (!src.includes("<LookRuntime />")) run.fail(`${P}draft: edit`, "FullWindow.tsx has no <LookRuntime /> to put the label after");
@@ -631,6 +697,9 @@ async function runZeroInjectionFreshLifecycle(run: LegRun, inst: Install, c: Can
   if (!(await inst.waitCtl(120_000))) run.fail(`${P}draft: window`, "the control port never answered after the draft went in");
   let shows = false;
   for (let i = 0; i < 40 && !(shows = await inst.shows(DRAFT_LABEL)); i++) await sleep(3000);
+  // The proof shot waits out the relaunch transition (it frosts the held frame over the new window).
+  await waitFor(() => appLogSince(inst, at, /app-source\.relaunch-transition/, 1).length > 0, 30_000);
+  await sleep(1500);
   const shot = await inst.shot(path.join(run.dir, `${tag}-draft.png`));
   if (shot) run.proof.push(path.relative(OUT, shot));
   run.check(shows && inst.head() === draft, `${P}draft: the window shows it`, `"${DRAFT_LABEL}" on screen, HEAD ${draft.slice(0, 12)}`, `"${DRAFT_LABEL}" ${shows ? "shown" : "not on screen"}, HEAD ${inst.head().slice(0, 12)}`);
@@ -1161,7 +1230,7 @@ async function killTwice(run: LegRun, inst: Install, from: number, label: string
 async function waitPlain(run: LegRun, inst: Install, commit: string, label: string) {
   const t0 = Date.now();
   let tapped = "";
-  const held = () => appLogLines(inst, /app-source\.update-waiting .*waitingOn=window/, 20).some((l) => timeOf(l) >= t0);
+  const held = () => appLogLines(inst, /app-source\.update-waiting .*waitingOn=(window|in-use)/, 20).some((l) => timeOf(l) >= t0);
   const ok = await waitFor(() => {
     if (!tapped && (Date.now() - t0 > 4 * 60_000 || held())) {
       void inst.els().then((e) => {
@@ -1373,7 +1442,7 @@ async function legCPlain(c: Candidate, list: Release[]) {
     // Linux holds an automatic restart while the window is open: the person's Update button (or nobody at the computer).
     let tapped = "";
     const moved = await waitFor(() => {
-      if (!tapped && appLogSince(inst!, at, /app-source\.update-waiting .*waitingOn=window/, 5).length) {
+      if (!tapped && appLogSince(inst!, at, /app-source\.update-waiting .*waitingOn=(window|in-use)/, 5).length) {
         void inst!.els().then((e) => {
           const b = e.find((x) => x.role === "button" && /^(Update|Restart to update|Update now|Restart)$/i.test(x.label ?? ""));
           if (b && !tapped) { tapped = b.label!; void inst!.post("/control/input", { events: [{ type: "tap", key: b.key }] }); }
@@ -1555,7 +1624,7 @@ try {
   candidate = { commit, release, major: Number.parseInt(release, 10), source: git === MIRROR ? (staged ? "real Artifacts, staged" : "real Artifacts") : git, git, signed, staged: staged || refOf(MIRROR, "refs/stella/staged/rune") === commit };
   const list = releases(MIRROR, "refs/heads/rune").filter((r) => r.commit !== commit);
   liveTip = refOf(MIRROR, "refs/heads/rune");
-  log(`candidate #${release} ${commit} (${candidate.source}, ${signed ? "signed" : "unsigned"}); live rune = #${list[0]?.n} ${list[0]?.commit.slice(0, 12)}`);
+  log(`candidate #${release} ${commit} (${candidate.source}, ${signed ? "signed" : "unsigned"}); live rune = #${trailer(MIRROR, liveTip, "Stella-Release") || "?"} ${liveTip.slice(0, 12)}`);
   const launcher = await launcherBinary();
   supervisor = isSupervisor(launcher);
   log(`platform: ${PLATFORM} (${os.hostname()}); launcher: ${launcher}${opt("launcher") ? "" : " (dl.stella.sh/launcher/stable)"} (${supervisor ? "the Rust supervisor" : "C"} ${launcherVersion(launcher)})`);

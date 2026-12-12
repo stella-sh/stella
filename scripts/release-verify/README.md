@@ -41,6 +41,9 @@ logs per leg. Default proof folder: `~/.stella/outputs/release-verify/<time>/`. 
 | `custom-fallback` | A fresh #105 install applies a modify-stella draft (mode `custom`) whose host throws before ready. | The supervisor tries it once more (rung 1), then starts the clean `releases/<base>` (rung 2: mode `slot`, `customFallbackFrom`, `refs/stella/returned-from`), the draft branch is kept, and Starter answers in the earlier chat. |
 | `skip-five` | An install five releases back (`--skip-back`) takes the candidate at once, then the candidate launcher. | The old chat opens and Starter answers in it, on the candidate and again on the supervisor (`slots.json` mode `slot`). |
 
+`fresh` part (2) before the promote (every G4): the release before the candidate goes fresh → draft → relaunch → the candidate arrives and keeps the draft.
+After the promote (prod's `app-bundle-rune.json` already names the candidate): that release takes the candidate by itself at its first start (slot → slot, exit 75 → ready, chat kept), then the draft goes onto the candidate and survives a cold relaunch.
+
 The releases after the candidate are made from its source on a local release line (`lib/rehearsal.ts`: the release's
 own `publish-app-source.mjs` onto a local copy of the real upstream), every bundle signed with a rehearsal app key in
 the `stella-app-rvtest` namespace and served by the stand-in beside a moving channel manifest. Pre-#105 installs run
