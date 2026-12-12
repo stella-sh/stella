@@ -15,11 +15,12 @@ import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { closeSync, openSync } from "node:fs";
 import { hostFreeEnv, must, sh } from "./rig.ts";
 import { fileUrl } from "./upstream.ts";
 
-const HERE = path.dirname(new URL(import.meta.url).pathname);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "../../..");
 /** The namespace the rehearsal's own releases are signed for: the release keys pin stella-app-prod, and a rehearsal
  *  key may sign only for a namespace no key is pinned to (scripts/app-release.ts). Installs find it the way real ones
@@ -44,7 +45,7 @@ export async function rehearsalKeys(dir: string): Promise<Keys> {
   mkdirSync(dir, { recursive: true });
   const appKeyFile = path.join(dir, "app-release.key");
   if (!existsSync(appKeyFile)) must("bun", [path.join(REPO, "scripts/app-release.ts"), "keygen", "--key-id", "rv-rehearsal", "--out", appKeyFile], { cwd: REPO });
-  const { releaseSigner } = await import(path.join(REPO, "scripts/lib/app-release.mjs"));
+  const { releaseSigner } = await import(pathToFileURL(path.join(REPO, "scripts/lib/app-release.mjs")).href);
   const appPublic = String(releaseSigner({ keyFile: appKeyFile, required: true, namespace: RV_NAMESPACE, log: () => {} }).publicKey).trim();
   const pemFile = path.join(dir, "launcher-ed25519.pem");
   const seedFile = path.join(dir, "launcher-mldsa65.seed");
@@ -58,7 +59,7 @@ export async function rehearsalKeys(dir: string): Promise<Keys> {
   const { createPrivateKey, createPublicKey } = await import("node:crypto");
   const spki = createPublicKey(createPrivateKey(launcherPem)).export({ format: "der", type: "spki" }) as Buffer;
   const launcherEd25519 = spki.subarray(spki.length - 32).toString("base64");
-  const { hybridPublicKey } = await import(path.join(REPO, "packages/contracts/pq-hybrid.ts"));
+  const { hybridPublicKey } = await import(pathToFileURL(path.join(REPO, "packages/contracts/pq-hybrid.ts")).href);
   const der = createPrivateKey(launcherPem).export({ format: "der", type: "pkcs8" }) as Buffer;
   const secret = new Uint8Array([...der.subarray(der.length - 32), ...Buffer.from(launcherSeed, "base64")]);
   const launcherHybrid = Buffer.from(hybridPublicKey("ed25519+mldsa65", secret)).toString("base64");

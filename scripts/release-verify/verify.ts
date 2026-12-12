@@ -429,10 +429,12 @@ async function legFresh(c: Candidate, launcher: string, list: Release[]) {
       await rehearsalKeysOnce();
       const l = await prepareLine(c, run);
       const next = l.byName[`${c.release}.1`]!;
-      run.note("route", `unsigned candidate on its rehearsal line: #${c.release} ${c.commit.slice(0, 12)} fresh → draft → relaunch → ${next.name} ${next.commit.slice(0, 12)} (rvtest key and files; the namespace comes from the bootstrap)`);
+      // The line's candidate: c.commit when it was published already, else the release prepareLine published from it.
+      const candCommit = l.byName["candidate"]?.commit ?? c.commit;
+      run.note("route", `unsigned candidate on its rehearsal line: #${c.release} ${candCommit.slice(0, 12)}${candCommit === c.commit ? "" : ` (published from ${c.commit.slice(0, 12)})`} fresh → draft → relaunch → ${next.name} ${next.commit.slice(0, 12)} (rvtest key and files; the namespace comes from the bootstrap)`);
       const inst = newRehearsalInstall("fresh", launcher);
       used.push(inst);
-      await runZeroInjectionFreshLifecycle(run, inst, c, c.commit, next.commit, "");
+      await runZeroInjectionFreshLifecycle(run, inst, { ...c, commit: candCommit, git: l.git }, candCommit, next.commit, "");
       return finish(run, inst);
     }
     // Every published commit on rune counts here, not one per release number: #105.0 and #105.1 are both releases.
@@ -1040,14 +1042,22 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
   const k = await rehearsalKeysOnce();
   const t0 = Date.now();
   const major = c.major;
+  // A candidate already published on a release line (staged, or --candidate local) continues it from its source; a raw
+  // source commit (a master SHA) is published here first, so the line's candidate is a signed release commit.
+  const published = trailer(c.git, c.commit, "Stella-Source");
+  const inRepo = sh("git", ["-C", REPO, "rev-parse", "--verify", "--quiet", `${c.commit}^{commit}`]).code === 0;
+  // .2 and .3 only for the legs that use them (two bundle builds fewer for --legs fresh / custom-fallback).
+  const later = legs.some((l) => l === "aged-transition" || l === "c-plain");
   const made = localReleaseLine({
     mirror: MIRROR,
     work: path.join(WORK, "line"),
     // With --engine the candidate's source is this checkout plus the pin commit made in its own line: start from the
     // checkout again and pin the same build (the same tree).
-    sourceRef: (opt("engine") ? "" : trailer(c.git, c.commit, "Stella-Source")) || opt("candidate-source", "HEAD"),
+    sourceRef: published
+      ? (opt("engine") ? "" : published) || opt("candidate-source", "HEAD")
+      : opt("candidate-source", c.git !== MIRROR || inRepo ? c.commit : "HEAD"),
     enginePin: enginePinOnce(),
-    candidateCommit: c.commit,
+    candidateCommit: published ? c.commit : undefined,
     candidateGit: c.git,
     release: c.release,
     keys: k,
@@ -1059,16 +1069,18 @@ async function prepareLine(c: Candidate, run: LegRun): Promise<Line> {
         // a label the window draws as text (the composer's placeholder isn't in its element tree)
         editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"music": "Music"`, `"music": "Music (rv ${c.release}.1)"`)(tree);
       } },
+      ...(!later ? [] : [
       // main and runtime: a restart (an install still starting its checkout moves onto the release's slot here)
-      { name: `${c.release}.2`, n: String(major + 2), edit: (tree) => {
+      { name: `${c.release}.2`, n: String(major + 2), edit: (tree: string) => {
         appendFile("packages/desktop-rune/main/app-paths.ts", `\nexport const RV_REHEARSAL_MAIN_MARK = "${c.release}.2";\n`)(tree);
         appendFile("packages/runtime/kernel/shared/runtime-bytecode.ts", `\nexport const RV_REHEARSAL_RUNTIME_MARK = "${c.release}.2";\n`)(tree);
       } },
       // interface only: swapped into the open window, slot to slot
-      { name: `${c.release}.3`, n: String(major + 3), edit: (tree) => {
+      { name: `${c.release}.3`, n: String(major + 3), edit: (tree: string) => {
         editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"default": "Do anything (rv ${c.release}.1)"`, `"default": "Do anything (rv ${c.release}.3)"`)(tree);
         editFile("packages/desktop-rune/ui/shared/i18n/locales/en.json", `"music": "Music (rv ${c.release}.1)"`, `"music": "Music (rv ${c.release}.3)"`)(tree);
       } },
+      ]),
     ],
   });
   let generation = Date.now();
@@ -1482,13 +1494,15 @@ async function legCPlain(c: Candidate, list: Release[]) {
     return finish(run, inst, e);
   }
 }
-async function legCustomFallback(c: Candidate, launcher: string) {
-  const why = cant105(c);
+async function legCustomFallback(c0: Candidate, launcher: string) {
+  const why = cant105(c0);
   if (why) return skipLeg("custom-fallback", why);
   const run = new LegRun("custom-fallback");
   let inst: Install | undefined;
   try {
-    await prepareLine(c, run);
+    const l = await prepareLine(c0, run);
+    // The line's candidate (published by prepareLine when c0 is a raw source commit).
+    const c: Candidate = { ...c0, commit: l.byName["candidate"]?.commit ?? c0.commit, git: l.git };
     channelTo(c.commit);
     inst = newRehearsalInstall("custom-fallback", launcher);
     routeInstall(inst.home, ARTIFACTS_PROD, served("custom-fallback", c.commit, c));
