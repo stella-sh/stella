@@ -33,6 +33,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   static let retryCategory = "push_retry"
 
   func setUp() {
+    _ = journal() // retire any legacy taps without a matching owner
     UNUserNotificationCenter.current().delegate = self
     // The network coming back: TS applies what the journal holds.
     monitor.pathUpdateHandler = { [weak self] path in
@@ -79,6 +80,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
       UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
       if #available(iOS 16.0, *) { UNUserNotificationCenter.current().setBadgeCount(0) }
       defaults.removeObject(forKey: Push.ownerKey)
+      _ = journal()
       PhoneRequests.reply(m, nil)
     default:
       return AskReplies.shared.handle(m)
@@ -96,8 +98,16 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
 
   /// Asks for permission (once; iOS remembers the answer), then for the APNs token.
   private func register(_ m: [String: Any]) {
-    if let owner = m["owner"] as? String, !owner.isEmpty { defaults.set(owner, forKey: Push.ownerKey) }
     let center = UNUserNotificationCenter.current()
+    if let owner = m["owner"] as? String, !owner.isEmpty {
+      if let old = defaults.string(forKey: Push.ownerKey), old != owner {
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
+        center.setBadgeCount(0)
+      }
+      defaults.set(owner, forKey: Push.ownerKey)
+      _ = journal()
+    }
     center.getNotificationSettings { s in
       let ask = s.authorizationStatus == .notDetermined && (m["prompt"] as? Bool) != false
       let proceed: (Bool) -> Void = { granted in
@@ -224,12 +234,15 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
       DispatchQueue.main.async { done(Calls.shared.playSound ? [.sound] : []) }
       return
     }
-    PhoneRequests.event("push", ["kind": "received", "notification": Push.describe(n)])
+    let notification = Push.describe(n)
+    if staleTap(notification) { return done([]) }
+    PhoneRequests.event("push", ["kind": "received", "notification": notification])
     done(PhoneScreen.isActive ? [] : [.banner, .list, .sound])
   }
 
   func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let n = Push.describe(r.notification)
+    if staleTap(n) { return done() }
     let category = n["category"] as? String ?? ""
     if r.actionIdentifier == UNNotificationDismissActionIdentifier { return done() }
     // An answer from a user ask's notification goes straight to the backend, without the JS.
@@ -255,7 +268,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     let action = r.actionIdentifier == UNNotificationDefaultActionIdentifier ? "default" : r.actionIdentifier
     guard action == "default" || action == AskReplies.openAction else { return }
     let n = Push.describe(r.notification)
-    guard (n["category"] as? String ?? "") != Push.retryCategory else { return }
+    guard !staleTap(n), (n["category"] as? String ?? "") != Push.retryCategory else { return }
     let key = "\(n["id"] as? String ?? ""):\(action)"
     let known = journal().contains { ($0["key"] as? String) == key }
     let entry = record(n, action: action, tap: true, text: nil)
@@ -267,10 +280,38 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
 
   // MARK: the journal (main thread)
 
+  // Unprocessed reminder actions can wait for their owner to return. A tap on
+  // a message or friend request, including its text, must not survive logout.
+  private func isMessage(_ n: [String: Any]) -> Bool {
+    guard let data = n["data"] as? [String: Any], let kind = data["kind"] as? String else { return false }
+    return kind == "social-message" || kind == "social-friend"
+  }
+  private func staleTap(_ n: [String: Any]) -> Bool {
+    defaults.string(forKey: Push.ownerKey) == nil && isMessage(n)
+  }
+
+  #if STELLA_DEV
+  /// Counts only; no notification content, owner, or system identifiers.
+  func debugCounts() {
+    let messages = journal().filter { isMessage($0["notification"] as? [String: Any] ?? [:]) }.count
+    Task {
+      let center = UNUserNotificationCenter.current()
+      let delivered = await center.deliveredNotifications().count
+      let pending = await center.pendingNotificationRequests().count
+      let counts = ["delivered": delivered, "pending": pending, "messagesInJournal": messages]
+      let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("push-counts.json")
+      try? JSONSerialization.data(withJSONObject: counts).write(to: file, options: .atomic)
+    }
+  }
+  #endif
+
   private func journal() -> [[String: Any]] {
     let raw = defaults.array(forKey: Push.journalKey) as? [[String: Any]] ?? []
     let now = Date().timeIntervalSince1970 * 1000
+    let owner = defaults.string(forKey: Push.ownerKey)
     let kept = raw.filter { e in
+      if let n = e["notification"] as? [String: Any], isMessage(n),
+         owner == nil || (e["owner"] as? String) != owner { return false }
       let ttl = (e["tap"] as? Bool) == true ? Push.tapTTL : Push.actionTTL
       return now - ((e["at"] as? Double) ?? 0) < ttl * 1000
     }
