@@ -3,10 +3,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-#[cfg(all(feature = "js", target_os = "macos"))]
-#[path = "composite.rs"]
-mod composite;
-
 use anyrender::ImageRenderer;
 use anyrender_vello_cpu::VelloCpuImageRenderer;
 use blitz_dom::{BaseDocument, DocumentConfig, EventDriver, EventHandler};
@@ -78,8 +74,6 @@ impl Page {
             net_provider: Some(c.net),
             shell_provider: Some(c.shell.clone() as Arc<dyn ShellProvider>),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
-            #[cfg(target_os = "macos")]
-            font_ctx: crate::fonts::page_fonts(),
             ..Default::default()
         };
         let doc = HtmlDocument::from_html(&c.html, config).into_inner();
@@ -128,18 +122,14 @@ impl Page {
     /// Paints the viewport into [`Page::frame`] (opaque: the page lies on white, as in a browser).
     pub fn render(&mut self) {
         let (w, h) = self.size;
-        let len = (w * h * 4) as usize;
-        self.frame.resize(len, 0);
-        let doc = &mut self.doc;
-        let scale = self.scale as f64;
-        #[cfg(all(feature = "js", target_os = "macos"))]
-        if crate::js::has_webgl() && composite::present(doc, scale, w, h, &mut self.frame).is_some() {
-            return;
-        }
         let renderer = self.renderer.get_or_insert_with(|| VelloCpuImageRenderer::new(w, h));
+        let len = (w * h * 4) as usize;
         // The renderer keeps the draw commands it was given until reset: without this every repaint draws all earlier
         // frames again underneath (stale text showing through, antialiased edges thickening, paint time growing).
         renderer.reset();
+        self.frame.resize(len, 0);
+        let doc = &mut self.doc;
+        let scale = self.scale as f64;
         renderer.render(|scene| blitz_paint::paint_scene(scene, doc, scale, w, h, 0, 0), &mut self.frame);
         // Premultiplied over the canvas colour.
         let base: u16 = if self.dark { 0 } else { 255 };
