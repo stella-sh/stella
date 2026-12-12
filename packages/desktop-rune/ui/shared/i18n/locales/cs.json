@@ -7334,6 +7334,7 @@
     "cameraOff": "Vypnout kameru",
     "chooseCamera": "Vybrat kameru",
     "shareScreen": "Sdílet obrazovku",
+    "shareScreenNoAudio": "Sdílet obrazovku (jen obraz)",
     "stopSharing": "Ukončit sdílení",
     "leave": "Opustit hovor",
     "settings": {
@@ -7378,7 +7379,8 @@
       "elsewhere": "V tomto hovoru jste na jiném zařízení.",
       "camera": "Kameru se nepodařilo spustit.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Sdílení obrazovky se nespustilo."
     }
   },
   "chatgptLogin": {

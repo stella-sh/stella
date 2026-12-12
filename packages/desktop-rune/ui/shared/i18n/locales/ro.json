@@ -7241,6 +7241,7 @@
     "cameraOff": "Oprește camera",
     "chooseCamera": "Alege camera",
     "shareScreen": "Partajează ecranul",
+    "shareScreenNoAudio": "Partajează ecranul (doar imagine)",
     "stopSharing": "Oprește partajarea",
     "leave": "Ieși din apel",
     "settings": {
@@ -7285,7 +7286,8 @@
       "elsewhere": "Ești în acest apel pe alt dispozitiv.",
       "camera": "Camera nu a pornit.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Partajarea ecranului nu a pornit."
     }
   },
   "chatgptLogin": {

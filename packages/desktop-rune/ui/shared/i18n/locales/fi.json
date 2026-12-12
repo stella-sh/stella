@@ -7148,6 +7148,7 @@
     "cameraOff": "Kytke kamera pois",
     "chooseCamera": "Valitse kamera",
     "shareScreen": "Jaa näyttösi",
+    "shareScreenNoAudio": "Jaa näyttö (vain kuva)",
     "stopSharing": "Lopeta jakaminen",
     "leave": "Poistu puhelusta",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "Olet tässä puhelussa toisella laitteella.",
       "camera": "Kamerasi ei käynnistynyt.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Näytön jakaminen ei käynnistynyt."
     }
   },
   "chatgptLogin": {

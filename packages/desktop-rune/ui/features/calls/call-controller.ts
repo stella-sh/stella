@@ -9,7 +9,7 @@ import { backendClient } from "@/platform/backend/backend-client";
 import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
 import { nameInText } from "../messages/person-name";
-import type { ScreenPublisher, ScreenShareEvent, ScreenSources } from "../../../host/calls/screen-publisher";
+import type { ScreenPublisher, ScreenShareEvent, ScreenShareSupport, ScreenSources } from "../../../host/calls/screen-publisher";
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
 
@@ -74,8 +74,39 @@ const ATTACHED = Symbol.for("stella.calls.controller");
 
 const hostCallPage = (): CallPageApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.calls);
 
-type ScreenShareApi = Pick<ScreenPublisher, "available" | "probe" | "sources" | "start" | "stop" | "close" | "onEvent">;
+type ScreenShareApi = Pick<ScreenPublisher, "available" | "support" | "probe" | "sources" | "start" | "stop" | "close" | "onEvent">;
 const hostScreenShare = (): ScreenShareApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.screenShare);
+
+/** How this computer shares a screen (asked of the host once); null until known, and where there is no host. */
+let shareSupport: ScreenShareSupport | null = null;
+let shareSupportAsked = false;
+const shareSupportListeners = new Set<() => void>();
+const askShareSupport = () => {
+  if (shareSupportAsked) return;
+  const host = hostScreenShare();
+  if (!host?.support) return;
+  shareSupportAsked = true;
+  void host.support().then(
+    (support) => {
+      shareSupport = support;
+      if (support.mode === "none" && support.reason) console.info(`[calls] no screen sharing here: ${support.reason}`);
+      for (const listener of shareSupportListeners) listener();
+    },
+    () => {
+      shareSupportAsked = false;
+    },
+  );
+};
+/** How this computer shares a screen; the Share button shows only where it can work. */
+export const useScreenShareSupport = (): ScreenShareSupport | null =>
+  useSyncExternalStore(
+    (listener) => {
+      shareSupportListeners.add(listener);
+      askShareSupport();
+      return () => void shareSupportListeners.delete(listener);
+    },
+    () => shareSupport,
+  );
 
 /**
  * Whether this device can be in a call: only where the host carries the call page (Stella on a
@@ -426,7 +457,14 @@ class CallController {
 
   setScreen(on: boolean) {
     const native = hostScreenShare();
-    if (on && native?.available() && this.state.nativeUdp !== false && !this.state.nativeShare) {
+    const support = shareSupport;
+    if (on && (!support || support.mode === "none")) return;
+    // Linux: the desktop portal's own dialog is the picker (Wayland lets no app list windows), so Share goes straight to the helper.
+    if (on && support?.mode === "native" && support.picker === "system" && !this.state.nativeShare) {
+      this.shareNative("system", support.audio);
+      return;
+    }
+    if (on && support?.mode === "native" && native?.available() && this.state.nativeUdp !== false && !this.state.nativeShare) {
       this.set({ pickingNative: true });
       return;
     }
@@ -436,6 +474,8 @@ class CallController {
       this.set({ pickingNative: false });
       return;
     }
+    // The call page's own getDisplayMedia only where it shows a real picker: never Linux's headless Chromium.
+    if (on && support && support.mode !== "page" && !support.fallback) return;
     this.pickingMedia = on ? "screen" : null;
     this.set({ screen: on, picking: on });
     if (callPage.isOpen) callPage.send({ t: "screen", on });
@@ -492,12 +532,17 @@ class CallController {
       this.update({ tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: share.audio ? socialCallTrackName(me, DEVICE_ID, "screenAudio") : null } });
       return;
     }
-    const failedToStart = share.phase === "starting" && event.reason !== "stopped";
+    const failedToStart = share.phase === "starting" && event.reason !== "stopped" && event.reason !== "cancelled";
     this.endNative(share.phase === "live");
     if (failedToStart) {
-      console.error(`[calls] native screen share failed (${event.reason}); using the call page's share`);
       if (/UDP/i.test(event.reason)) this.set({ nativeUdp: false });
-      this.fallbackToPageShare();
+      if (shareSupport?.fallback) {
+        console.error(`[calls] native screen share failed (${event.reason}); using the call page's share`);
+        this.fallbackToPageShare();
+      } else {
+        console.error(`[calls] native screen share failed: ${event.reason}`);
+        this.set({ error: "calls.errors.share" });
+      }
     }
   }
 
@@ -513,6 +558,11 @@ class CallController {
   /** The platform's own picker and getDisplayMedia in the call page. */
   private fallbackToPageShare() {
     hostScreenShare()?.close();
+    // Only where the call page can show a real picker (never Linux's headless Chromium).
+    if (shareSupport && shareSupport.mode !== "page" && !shareSupport.fallback) {
+      this.set({ pickingNative: false, nativeShare: null, screen: false });
+      return;
+    }
     this.pickingMedia = "screen";
     this.set({ pickingNative: false, nativeShare: null, screen: true, picking: true });
     if (callPage.isOpen) callPage.send({ t: "screen", on: true });

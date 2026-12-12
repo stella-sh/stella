@@ -7055,6 +7055,7 @@
     "cameraOff": "카메라 끄기",
     "chooseCamera": "카메라 선택",
     "shareScreen": "화면 공유",
+    "shareScreenNoAudio": "화면 공유(화면만)",
     "stopSharing": "공유 중지",
     "leave": "통화 나가기",
     "settings": {
@@ -7099,7 +7100,8 @@
       "elsewhere": "다른 기기에서 이 통화에 참여 중입니다.",
       "camera": "카메라가 켜지지 않았습니다.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "화면 공유를 시작하지 못했어요."
     }
   },
   "chatgptLogin": {

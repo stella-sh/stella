@@ -7055,6 +7055,7 @@
     "cameraOff": "Matikan kamera",
     "chooseCamera": "Pilih kamera",
     "shareScreen": "Bagikan layarmu",
+    "shareScreenNoAudio": "Bagikan layar (gambar saja)",
     "stopSharing": "Berhenti berbagi",
     "leave": "Keluar dari panggilan",
     "settings": {
@@ -7099,7 +7100,8 @@
       "elsewhere": "Anda ada di panggilan ini di perangkat lain.",
       "camera": "Kamera Anda tidak menyala.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Berbagi layar tidak dimulai."
     }
   },
   "chatgptLogin": {

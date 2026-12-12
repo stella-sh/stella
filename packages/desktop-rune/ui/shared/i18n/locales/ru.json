@@ -7334,6 +7334,7 @@
     "cameraOff": "Выключить камеру",
     "chooseCamera": "Выбрать камеру",
     "shareScreen": "Показать экран",
+    "shareScreenNoAudio": "Показать экран (только изображение)",
     "stopSharing": "Остановить показ",
     "leave": "Выйти из звонка",
     "settings": {
@@ -7378,7 +7379,8 @@
       "elsewhere": "Вы в этом звонке на другом устройстве.",
       "camera": "Камера не включилась.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Демонстрация экрана не запустилась."
     }
   },
   "chatgptLogin": {

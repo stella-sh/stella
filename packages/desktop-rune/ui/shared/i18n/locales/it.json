@@ -7215,6 +7215,7 @@
     "cameraOff": "Disattiva videocamera",
     "chooseCamera": "Scegli videocamera",
     "shareScreen": "Condividi lo schermo",
+    "shareScreenNoAudio": "Condividi lo schermo (solo immagine)",
     "stopSharing": "Interrompi condivisione",
     "leave": "Esci dalla chiamata",
     "settings": {
@@ -7259,7 +7260,8 @@
       "elsewhere": "Sei in questa chiamata su un altro dispositivo.",
       "camera": "La fotocamera non si è avviata.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "La condivisione dello schermo non è partita."
     }
   },
   "chatgptLogin": {

@@ -7148,6 +7148,7 @@
     "cameraOff": "Απενεργοποίηση κάμερας",
     "chooseCamera": "Επιλογή κάμερας",
     "shareScreen": "Κοινή χρήση οθόνης",
+    "shareScreenNoAudio": "Κοινή χρήση οθόνης (μόνο εικόνα)",
     "stopSharing": "Διακοπή κοινής χρήσης",
     "leave": "Αποχώρηση από την κλήση",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "Βρίσκεστε σε αυτή την κλήση από άλλη συσκευή.",
       "camera": "Η κάμερά σας δεν ξεκίνησε.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Η κοινή χρήση οθόνης δεν ξεκίνησε."
     }
   },
   "chatgptLogin": {

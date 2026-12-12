@@ -1,5 +1,6 @@
-// Stella's native screen-share publisher on Windows (packages/native/screen-share, on Isocast's
-// capture and encoders): lists screens and windows for Stella's own picker, and sends one of them
+// Stella's native screen-share publisher (packages/native/screen-share): on Windows (Isocast's capture and
+// encoders) it lists screens and windows for Stella's own picker; on Linux the desktop portal's own dialog is the
+// picker (Wayland lets no app list windows). Either way it sends the chosen screen or window
 // to the call's second SFU session (`social.callScreen`) over its own WebRTC connection, signalled
 // through the controller (`social.callSignal`, leg "screen"). JSON lines over the helper's stdio.
 
@@ -31,6 +32,21 @@ export type ScreenShareEvent =
   | { t: "audio"; ok: false; reason: string }
   | { t: "log"; level: "debug" | "warn" | "error"; text: string };
 
+/**
+ * How this computer can share a screen in a call: "native" through the helper (Stella's own picker on Windows, the
+ * system's portal dialog on Linux), "page" through the call page's getDisplayMedia (macOS, and Windows without
+ * the helper), "none" where nothing can (Linux without the helper, the portal or PipeWire: no Share button).
+ */
+export type ScreenShareSupport = {
+  mode: "native" | "page" | "none";
+  picker: "own" | "system";
+  /** The share can carry its sound. */
+  audio: boolean;
+  /** A native share that can't start falls back to the call page's getDisplayMedia (Windows only). */
+  fallback: boolean;
+  reason?: string;
+};
+
 export type ScreenShareStart = {
   source: string;
   audio: boolean;
@@ -40,6 +56,7 @@ export type ScreenShareStart = {
 type Raw = Record<string, unknown>;
 
 const BINARY = "stella-screen-share";
+const CAPS_TIMEOUT_MS = 4_000;
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const number = (value: unknown): number => (typeof value === "number" ? value : 0);
@@ -60,9 +77,38 @@ export class ScreenPublisher {
   private sharing = false;
   private statsLogged = 0;
 
-  /** Windows with the helper installed. */
+  private supportCheck: Promise<ScreenShareSupport> | null = null;
+  /** The portal's restore token from this app session's last Linux share: the next one needs no second permission. */
+  private restoreToken: string | null = null;
+
+  /** The helper can share here (Windows or Linux, installed and able). */
   available(): boolean {
-    return process.platform === "win32" && binaryPath() !== null;
+    return (process.platform === "win32" || process.platform === "linux") && binaryPath() !== null;
+  }
+
+  /** How this computer shares a screen, asked of the helper once per app session (again after `refresh`). */
+  support(refresh = false): Promise<ScreenShareSupport> {
+    if (!this.supportCheck || refresh) this.supportCheck = this.checkSupport();
+    return this.supportCheck;
+  }
+
+  private async checkSupport(): Promise<ScreenShareSupport> {
+    const platform = process.platform;
+    if (platform === "darwin") return { mode: "page", picker: "system", audio: true, fallback: false };
+    if (platform !== "win32" && platform !== "linux") return { mode: "none", picker: "system", audio: false, fallback: false, reason: `No screen sharing on ${platform}.` };
+    const windows = platform === "win32";
+    // Windows always has the WebView2 page as a fallback; Linux's call page is headless Chromium, whose
+    // getDisplayMedia can't show a picker (it hangs or sends screen 0 unasked), so Linux shares natively or not at all.
+    const none = (reason: string): ScreenShareSupport =>
+      windows ? { mode: "page", picker: "system", audio: true, fallback: false, reason } : { mode: "none", picker: "system", audio: false, fallback: false, reason };
+    if (!binaryPath()) return none("The screen-share helper isn't installed.");
+    const idle = !this.child;
+    const reply = await this.request({ t: "caps" }, "caps", CAPS_TIMEOUT_MS).catch(() => null);
+    if (idle && !this.sharing) this.close();
+    // An older Windows helper has no `caps`: it shares with its own picker.
+    if (!reply || reply.t !== "caps") return windows ? { mode: "native", picker: "own", audio: true, fallback: true } : none("The screen-share helper didn't answer.");
+    if (reply.share !== true) return none(text(reply.reason) || "Screen sharing isn't available here.");
+    return { mode: "native", picker: reply.picker === "own" ? "own" : "system", audio: reply.audio === true, fallback: windows };
   }
 
   onEvent(listener: (event: ScreenShareEvent) => void) {
@@ -109,6 +155,7 @@ export class ScreenPublisher {
       fps: 30,
       maxHeight: 1080,
       tracks: options.tracks,
+      ...(options.source === "system" && this.restoreToken ? { restoreToken: this.restoreToken } : {}),
     });
   }
 
@@ -168,6 +215,10 @@ export class ScreenPublisher {
         (value) => this.write(child, { t: "signalRet", id: message.id, ok: true, value }),
         (error: Error) => this.write(child, { t: "signalRet", id: message.id, ok: false, error: error.message }),
       );
+      return;
+    }
+    if (message.t === "restoreToken") {
+      this.restoreToken = text(message.token) || null;
       return;
     }
     const resolvers = this.waiting.get(text(message.t));

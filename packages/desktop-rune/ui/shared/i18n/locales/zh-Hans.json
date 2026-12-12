@@ -7055,6 +7055,7 @@
     "cameraOff": "关闭摄像头",
     "chooseCamera": "选择摄像头",
     "shareScreen": "共享屏幕",
+    "shareScreenNoAudio": "共享屏幕（仅画面）",
     "stopSharing": "停止共享",
     "leave": "离开通话",
     "settings": {
@@ -7099,7 +7100,8 @@
       "elsewhere": "你正在另一台设备上参加此通话。",
       "camera": "你的摄像头未能启动。",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "屏幕共享没有开始。"
     }
   },
   "chatgptLogin": {

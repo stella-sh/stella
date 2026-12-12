@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icon, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, Popover, PopoverHeader, Select, Switch, type IconData } from "../../kit";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
-import { calls, useCall, useCallLevels } from "./call-controller";
+import { calls, useCall, useCallLevels, useScreenShareSupport } from "./call-controller";
 import { CallIcons } from "./call-icons";
 
 export const CALL_GREEN = "#30a46c";
@@ -86,10 +86,15 @@ export function DeafenButton({ size }: { size?: number }) {
   return <ControlButton id="call-deafen" icon={deafened ? CallIcons.HeadphonesOff : CallIcons.Headphones} label={label} title={t("calls.withShortcut", { label, keys: shortcutText("D") })} state={deafened ? "off" : "plain"} size={size} onPress={() => calls.toggleDeafen()} />;
 }
 
+/** Share, only where this computer can share a screen (the host says how); stopping is always offered while sharing. */
 export function ScreenButton({ size }: { size?: number }) {
   const t = useT();
   const call = useCall();
-  return <ControlButton id="call-screen" icon={call.screen ? CallIcons.ScreenOff : CallIcons.Screen} label={call.screen ? t("calls.stopSharing") : t("calls.shareScreen")} state={call.screen ? "on" : "plain"} size={size} onPress={() => calls.setScreen(!call.screen)} />;
+  const support = useScreenShareSupport();
+  if (!call.screen && (!support || support.mode === "none")) return null;
+  // Linux shares the picture only: the portal names no app for a window, so there is no sound to pick.
+  const label = call.screen ? t("calls.stopSharing") : support?.mode === "native" && support.picker === "system" && !support.audio ? t("calls.shareScreenNoAudio") : t("calls.shareScreen");
+  return <ControlButton id="call-screen" icon={call.screen ? CallIcons.ScreenOff : CallIcons.Screen} label={label} state={call.screen ? "on" : "plain"} size={size} onPress={() => calls.setScreen(!call.screen)} />;
 }
 
 export function LeaveButton({ size = 40 }: { size?: number }) {

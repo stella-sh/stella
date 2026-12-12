@@ -7148,6 +7148,7 @@
     "cameraOff": "कैमरा बंद करें",
     "chooseCamera": "कैमरा चुनें",
     "shareScreen": "अपनी स्क्रीन शेयर करें",
+    "shareScreenNoAudio": "अपनी स्क्रीन शेयर करें (सिर्फ़ तस्वीर)",
     "stopSharing": "शेयर करना बंद करें",
     "leave": "कॉल छोड़ें",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "आप इस कॉल में किसी दूसरे डिवाइस पर हैं।",
       "camera": "आपका कैमरा शुरू नहीं हुआ।",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "स्क्रीन शेयरिंग शुरू नहीं हुई।"
     }
   },
   "chatgptLogin": {

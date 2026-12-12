@@ -7148,6 +7148,7 @@
     "cameraOff": "Slå av kameraet",
     "chooseCamera": "Velg kamera",
     "shareScreen": "Del skjermen din",
+    "shareScreenNoAudio": "Del skjermen (bare bilde)",
     "stopSharing": "Stopp deling",
     "leave": "Forlat anropet",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "Du er med i samtalen på en annen enhet.",
       "camera": "Kameraet ditt startet ikke.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Skjermdeling startet ikke."
     }
   },
   "chatgptLogin": {

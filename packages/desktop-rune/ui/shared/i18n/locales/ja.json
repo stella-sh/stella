@@ -7055,6 +7055,7 @@
     "cameraOff": "カメラをオフ",
     "chooseCamera": "カメラを選択",
     "shareScreen": "画面を共有",
+    "shareScreenNoAudio": "画面を共有（映像のみ）",
     "stopSharing": "共有を停止",
     "leave": "通話から退出",
     "settings": {
@@ -7099,7 +7100,8 @@
       "elsewhere": "別のデバイスでこの通話に参加しています。",
       "camera": "カメラを起動できませんでした。",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "画面共有を開始できませんでした。"
     }
   },
   "chatgptLogin": {

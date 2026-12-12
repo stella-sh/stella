@@ -7148,6 +7148,7 @@
     "cameraOff": "Kamera kikapcsolása",
     "chooseCamera": "Kamera kiválasztása",
     "shareScreen": "Képernyő megosztása",
+    "shareScreenNoAudio": "Képernyő megosztása (csak kép)",
     "stopSharing": "Megosztás leállítása",
     "leave": "Kilépés a hívásból",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "Egy másik eszközön vagy ebben a hívásban.",
       "camera": "A kamerád nem indult el.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "A képernyőmegosztás nem indult el."
     }
   },
   "chatgptLogin": {

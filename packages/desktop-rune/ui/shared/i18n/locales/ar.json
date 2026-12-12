@@ -7520,6 +7520,7 @@
     "cameraOff": "إيقاف الكاميرا",
     "chooseCamera": "اختيار الكاميرا",
     "shareScreen": "مشاركة شاشتك",
+    "shareScreenNoAudio": "شارك شاشتك (الصورة فقط)",
     "stopSharing": "إيقاف المشاركة",
     "leave": "مغادرة المكالمة",
     "settings": {
@@ -7564,7 +7565,8 @@
       "elsewhere": "أنت في هذه المكالمة على جهاز آخر.",
       "camera": "لم تعمل الكاميرا.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "لم تبدأ مشاركة الشاشة."
     }
   },
   "chatgptLogin": {

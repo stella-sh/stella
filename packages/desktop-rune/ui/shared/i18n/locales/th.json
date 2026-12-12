@@ -7055,6 +7055,7 @@
     "cameraOff": "ปิดกล้อง",
     "chooseCamera": "เลือกกล้อง",
     "shareScreen": "แชร์หน้าจอของคุณ",
+    "shareScreenNoAudio": "แชร์หน้าจอ (ภาพเท่านั้น)",
     "stopSharing": "หยุดแชร์",
     "leave": "ออกจากสาย",
     "settings": {
@@ -7099,7 +7100,8 @@
       "elsewhere": "คุณอยู่ในการโทรนี้บนอุปกรณ์อื่น",
       "camera": "กล้องของคุณไม่ทำงาน",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "การแชร์หน้าจอไม่เริ่มทำงาน"
     }
   },
   "chatgptLogin": {

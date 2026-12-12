@@ -7148,6 +7148,7 @@
     "cameraOff": "Kamerayı kapat",
     "chooseCamera": "Kamera seç",
     "shareScreen": "Ekranını paylaş",
+    "shareScreenNoAudio": "Ekranını paylaş (yalnızca görüntü)",
     "stopSharing": "Paylaşımı durdur",
     "leave": "Aramadan ayrıl",
     "settings": {
@@ -7192,7 +7193,8 @@
       "elsewhere": "Bu aramaya başka bir cihazdan katılıyorsun.",
       "camera": "Kameran başlamadı.",
       "noMic": "No microphone found. Others can't hear you.",
-      "micDenied": "Stella can't use your microphone. Others can't hear you."
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Ekran paylaşımı başlamadı."
     }
   },
   "chatgptLogin": {
