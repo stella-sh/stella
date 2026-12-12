@@ -619,6 +619,7 @@ function ComposerImpl({
         <ComposerTextarea
           id={inputId}
           value={sentFromDictation ? "" : fieldValue}
+          dictationPartial={sentFromDictation ? "" : dictation.partial}
           placeholder={placeholder}
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}

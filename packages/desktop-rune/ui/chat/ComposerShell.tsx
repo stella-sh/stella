@@ -10,6 +10,7 @@ const SHELL_SPRING = { dur: 0.35, bounce: 0 };
 
 export type ComposerShellProps = {
   value: string;
+  dictationPartial?: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   placeholder?: string;
@@ -28,7 +29,7 @@ export type ComposerShellProps = {
   lines?: number;
 };
 
-export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, toolbar, keys, onKey, marks, lines }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, dictationPartial, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, toolbar, keys, onKey, marks, lines }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
@@ -79,6 +80,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
             <ComposerTextarea
               id={id}
               value={value}
+              dictationPartial={dictationPartial}
               placeholder={placeholder}
               disabled={disabled}
               minH={expanded ? 36 : 28}

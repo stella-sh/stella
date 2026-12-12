@@ -58,6 +58,7 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
         bare
         inputId={inputId}
         value={value}
+        dictationPartial={dictation.partial}
         onChange={onInput}
         onSubmit={submit}
         placeholder={t("companion.composer.placeholder")}
