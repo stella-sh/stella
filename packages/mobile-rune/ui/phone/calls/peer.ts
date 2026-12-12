@@ -38,6 +38,7 @@ function wanted(call: SocialCall, me: string, tiles: VideoRect[]) {
 // change during that exchange: keep only the latest demand, never queue a series of layouts.
 export class PhonePeer {
   private readonly subscriptions = new Map<string, Subscribed>();
+  private readonly stalled = new Set<string>();
   private microphone = false;
   private cameraTrack: string | null = null;
   private cameraListed = false;
@@ -81,6 +82,17 @@ export class PhonePeer {
   tileId(mid: string) {
     if (mid === "self") return `${this.hooks.me}:camera`;
     return [...this.subscriptions.values()].find((track) => track.mid === mid)?.id;
+  }
+
+  // Android can keep decoding a remote video without delivering frames to
+  // its sink after renegotiation. Replace only that visible subscription.
+  refreshVideo(mid: string) {
+    if (this.stopped || !this.demand || this.stalled.has(mid)) return;
+    const id = this.tileId(mid);
+    if (!id || mid === "self" || !this.demand.tiles.some((tile) => tile.id === id)) return;
+    this.stalled.add(mid);
+    this.recheck = true;
+    if (!this.running) void this.drain();
   }
 
   private render() {
@@ -182,7 +194,7 @@ export class PhonePeer {
     const changes: Array<{ mid: string; sessionId: string; trackName: string; simulcast: { preferredRid: string } }> = [];
     for (const [id, current] of this.subscriptions) {
       const next = need.get(id);
-      if (!next || next.sessionId !== current.sessionId || next.trackName !== current.trackName) {
+      if (this.stalled.delete(current.mid) || !next || next.sessionId !== current.sessionId || next.trackName !== current.trackName) {
         this.subscriptions.delete(id);
         closing.push(current.mid);
       } else if (next.rid && next.rid !== current.rid) {

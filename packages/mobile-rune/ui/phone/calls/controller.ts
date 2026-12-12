@@ -16,7 +16,7 @@ export type Route = "speaker" | "earpiece" | "bluetooth";
 export type CallEvent =
   | { kind: "connection"; peer: string; state: string }
   | { kind: "routes"; peer: string; route: Route; routes: Route[] }
-  | { kind: "tap"; peer: string; mid: string }
+  | { kind: "tap" | "stalled"; peer: string; mid: string }
   | { kind: "mute"; callId: string; muted: boolean }
   | { kind: "answer" | "decline" | "end" | "show"; callId: string; conversationId: string };
 
@@ -256,6 +256,7 @@ class Joined {
       case "show": return this.expand(true);
       case "end": return this.finish();
       case "routes": return this.patch({ route: e.route, routes: e.routes });
+      case "stalled": return this.peer?.refreshVideo(e.mid);
       case "tap": {
         const id = this.peer?.tileId(e.mid);
         if (id) this.focus(id);
