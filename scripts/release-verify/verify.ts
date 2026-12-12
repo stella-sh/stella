@@ -369,7 +369,8 @@ async function legFresh(c: Candidate, launcher: string) {
   // #105 on the supervisor: the finished bundle unpacks into releases/<commit> and starts there (no hydration).
   const slot = supervisor && is105(c);
   if (slot) { await rehearsalKeysOnce(); await prepareLine(c, run); channelTo(c.commit); }
-  const inst = slot ? newRehearsalInstall("fresh", launcher) : newInstall("fresh", launcher);
+  // No STELLA_APP_RELEASE_NAMESPACE (production sets none): the app finds its channel the way a real fresh install does.
+  const inst = slot ? newRehearsalInstall("fresh", launcher, { STELLA_APP_RELEASE_NAMESPACE: "" }) : newInstall("fresh", launcher);
   try {
     const s = served("fresh", c.commit, c);
     routeInstall(inst.home, ARTIFACTS_PROD, s);
@@ -384,6 +385,19 @@ async function legFresh(c: Candidate, launcher: string) {
       run.check(sl?.mode === "slot" && sl.active === c.commit && sl.activePath === `releases/${c.commit}`, "first boot: version", `slots.json starts releases/${c.commit.slice(0, 12)} (${unpacked?.slice(25, 120) ?? "unpacked"}; ready ${ready ? ((timeOf(ready) - t0) / 1000).toFixed(1) : "?"}s after the launch)`, `slots.json ${JSON.stringify(sl)}`);
       const hydration = inst.logSince(0).split("\n").filter((l) => /hydrat|bun install|install-deps/.test(l));
       run.check(!hydration.length, "first boot: nothing to hydrate", "0 hydration, 0 bun install: the finished bundle runs as unpacked", hydration.slice(0, 3).join(" | "));
+      // The source syncer makes app/ at the running release behind the open window, signed by the launcher, so
+      // changing Stella starts from exactly what runs.
+      const made = await waitFor(() => inst.head() === c.commit, 3 * 60_000);
+      const upstreamMain = inst.git(["rev-parse", "--verify", "--quiet", "refs/remotes/stella-upstream/main"]).stdout.trim();
+      const dirty = inst.git(["status", "--porcelain"]).stdout.trim();
+      const signedNote = ["stella-signed", "stella-signed-hybrid"].find((ref) => inst.git(["notes", `--ref=${ref}`, "show", "HEAD"]).code === 0);
+      const syncLog = appLogLines(inst, /app-source\.(source-sync|source-synced|sync-checkout-new|source-sync-stopped)/, 3);
+      run.check(
+        made && upstreamMain === c.commit && !dirty && Boolean(signedNote),
+        "first boot: the checkout",
+        `app/ HEAD = stella-upstream/main = ${c.commit.slice(0, 12)}, clean, signed (${signedNote})`,
+        `app/ HEAD ${inst.head().slice(0, 12) || "none"}, stella-upstream/main ${upstreamMain.slice(0, 12) || "none"}, status ${dirty.slice(0, 120) || "clean"}, signed ${signedNote ?? "no"}; ${syncLog.map((l) => l.slice(25, 200)).join(" | ")}`,
+      );
     } else run.check(inst.head() === c.commit, "first boot: version", `HEAD = candidate ${c.commit.slice(0, 12)}`, `HEAD = ${inst.head().slice(0, 12)}`);
     // Since #100: the first window must come from the bundle's UI boot file, not a build (a miss is a long blank window).
     const boot = appLogLines(inst, /\[ui\] boot |\[ui\] first load failed/, 3);

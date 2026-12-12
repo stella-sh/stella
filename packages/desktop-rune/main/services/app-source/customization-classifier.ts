@@ -50,7 +50,8 @@ export type InstallCustomization = {
    * Why: "none" (nothing of the person's own), a recorded reason ("draft", "fork", "migrated-commits"),
    * "undone" (the record said customized, git shows it's back on the release, the record was cleared),
    * "net-empty" (own commits whose changes were all taken back), "launcher-only" (only the launcher's own
-   * returns to a working version), or why git couldn't say ("git-unreadable", "no-upstream", "timeout").
+   * returns to a working version), "no-checkout" / "empty-checkout" (no checkout, or one with no commit and no ref yet),
+   * or why git couldn't say ("git-unreadable", "no-upstream", "timeout").
    */
   reason: string;
   customCommits: string[];
@@ -236,7 +237,8 @@ const probeHistory = async (sourceAppDir: string, branch: string, timeoutMs: num
 
 type FileFacts =
   | { checkout: "none" }
-  | { checkout: "present"; head: string | null; upstreams: string[]; evidence: boolean };
+  /** hasRefs: any ref at all (heads, drafts, tags, remotes, Stella's); true when the files can't be read. */
+  | { checkout: "present"; head: string | null; upstreams: string[]; evidence: boolean; hasRefs: boolean };
 
 const readText = (file: string) => fs.readFile(file, "utf8").catch(() => null);
 
@@ -281,7 +283,7 @@ const readFileFacts = async (sourceAppDir: string): Promise<FileFacts> => {
   const dotGit = await fs.lstat(path.join(sourceAppDir, ".git")).catch(() => null);
   if (!dotGit) return { checkout: "none" };
   const dirs = await gitDirsOf(sourceAppDir).catch(() => null);
-  if (!dirs) return { checkout: "present", head: null, upstreams: [], evidence: false };
+  if (!dirs) return { checkout: "present", head: null, upstreams: [], evidence: false, hasRefs: true };
   const packed = (await readText(path.join(dirs.commonDir, "packed-refs"))) ?? "";
   const headText = ((await readText(path.join(dirs.gitDir, "HEAD"))) ?? "").trim();
   const symbolic = /^ref: (refs\/\S+)$/.exec(headText)?.[1];
@@ -289,7 +291,9 @@ const readFileFacts = async (sourceAppDir: string): Promise<FileFacts> => {
   const upstreams = [...(await refsUnder(dirs.commonDir, packed, UPSTREAM_REF_PREFIX)).values()];
   const recorded = await fs.readdir(path.join(dirs.commonDir, COMMIT_AGENTS_DIR)).catch(() => [] as string[]);
   const tags = await refsUnder(dirs.commonDir, packed, CHANGE_TAG_PREFIX);
-  return { checkout: "present", head, upstreams, evidence: recorded.some((name) => isCommit(name)) || tags.size > 0 };
+  // Only asked of a repository with no HEAD commit and no release ref (whether it is empty); others count as having refs.
+  const hasRefs = head || upstreams.length > 0 ? true : (await refsUnder(dirs.commonDir, packed, "refs/")).size > 0;
+  return { checkout: "present", head, upstreams, evidence: recorded.some((name) => isCommit(name)) || tags.size > 0, hasRefs };
 };
 
 /** The release the checkout's files name (stella-upstream/main first), for a base when git isn't asked. */
@@ -329,6 +333,11 @@ export const classifyInstallCustomization = async (options: {
       return answer({ customized: false, provablyPlain: true, reason: "no-checkout", baseRelease: state?.baseRelease ?? null, gitHealthy: false });
     }
     const evidence = facts.evidence;
+    if (!state?.customized && !evidence && !facts.head && facts.upstreams.length === 0 && !facts.hasRefs) {
+      // A repository with no commit and no ref at all (one a fresh install's first sync began and never finished):
+      // nothing of anyone's is in it, so it is rebuilt like a missing checkout.
+      return answer({ customized: false, provablyPlain: true, reason: "empty-checkout", baseRelease: state?.baseRelease ?? null, gitHealthy: false });
+    }
     if (facts.head && facts.upstreams.includes(facts.head)) {
       // HEAD is a release: nothing of the person's is on it, whatever git would take to say so.
       if (state?.customized) await recordCustomizationCleared({ installRoot, baseRelease: facts.head }).catch(() => undefined);

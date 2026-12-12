@@ -275,12 +275,8 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
     }
     const oldConfig = path.join(broken, "config");
     const configReadable = isFolder && (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--list"], { timeoutMs: 10_000 })).code === 0;
-    if (configReadable) {
-      const remote = (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--get", "remote.stella-upstream.url"])).stdout.trim();
-      if (remote) await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", remote]);
-    } else if (options.upstreamUrl) {
-      await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", options.upstreamUrl]);
-    }
+    const remote = configReadable ? (await gitRaw(sourceAppDir, ["config", "-f", oldConfig, "--get", "remote.stella-upstream.url"])).stdout.trim() : "";
+    if (remote || options.upstreamUrl) await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", remote || options.upstreamUrl!]);
     await ensureCommitPresent(options);
     const missing: string[] = [];
     for (const [ref, sha] of saved) {
@@ -315,13 +311,31 @@ const rebuildGit = async (options: SourceSyncOptions): Promise<void> => {
     });
     log?.("app-source.sync-git-rebuilt", { refs: saved.size, restored, keptAt: aside });
   } catch (error) {
-    // Nothing usable came of it: the old folder goes back as it was.
+    // Nothing usable came of it: the old folder goes back as it was, and with none before, the new empty one goes (a
+    // repository with no commits would otherwise stay behind as the checkout).
     if (await fs.stat(broken).then(() => true, () => false)) {
       await fs.rm(oldDotGit, { recursive: true, force: true }).catch(() => undefined);
       await fs.rename(broken, oldDotGit).catch(() => undefined);
+    } else if (!isFolder) {
+      await fs.rm(oldDotGit, { recursive: true, force: true }).catch(() => undefined);
     }
     throw error;
   }
+};
+
+/**
+ * The checkout's stella-upstream remote, when it has none yet (a fresh install's first checkout, or one rebuilt with no
+ * remote to keep), and its release branch tracking it, so the app's fetches and the launchers find the upstream.
+ */
+const ensureUpstreamRemote = async (sourceAppDir: string, upstreamUrl: string, upstreamBranch: string, log?: SyncLog) => {
+  const config = async (key: string) => (await gitRaw(sourceAppDir, ["config", "--get", key])).stdout.trim();
+  if (!(await config("remote.stella-upstream.url"))) {
+    if (await config("remote.stella-upstream.fetch")) await gitOk(sourceAppDir, ["config", "remote.stella-upstream.url", upstreamUrl]);
+    else await gitOk(sourceAppDir, ["remote", "add", "stella-upstream", upstreamUrl]);
+    log?.("app-source.sync-upstream-remote", { branch: upstreamBranch });
+  }
+  if (!(await config(`branch.${upstreamBranch}.remote`))) await gitOk(sourceAppDir, ["config", `branch.${upstreamBranch}.remote`, "stella-upstream"]);
+  if (!(await config(`branch.${upstreamBranch}.merge`))) await gitOk(sourceAppDir, ["config", `branch.${upstreamBranch}.merge`, `refs/heads/${upstreamBranch}`]);
 };
 
 type StatusEntry = { code: string; file: string };
@@ -417,6 +431,7 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
     deps: "skipped",
   };
   const started = Date.now();
+  let madeCheckout = false;
   try {
     if (!COMMIT.test(targetCommit)) throw new SyncStop("failed", `${targetCommit} is not a commit sha`);
     if (!/^[a-z][a-z0-9-]*$/.test(upstreamBranch)) throw new SyncStop("failed", `bad upstream branch ${upstreamBranch}`);
@@ -449,6 +464,7 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       judge(await classifyInstallCustomization({ installRoot, sourceAppDir, upstreamBranch }));
     } else {
       await fs.mkdir(sourceAppDir, { recursive: true });
+      madeCheckout = true;
       log?.("app-source.sync-checkout-new", { to: targetCommit.slice(0, 12) });
     }
     if (signal?.aborted) throw new SyncStop("skipped", "aborted");
@@ -471,6 +487,11 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
       if (!provablyPlain) throw new SyncStop("skipped", "whether the install carries its own changes can't be told yet", "later");
     }
     result.fetched = await ensureCommitPresent(options);
+    if (options.upstreamUrl) {
+      await ensureUpstreamRemote(sourceAppDir, options.upstreamUrl, upstreamBranch, log).catch((error: unknown) =>
+        log?.("app-source.sync-upstream-remote-failed", { message: errorMessage(error) }),
+      );
+    }
     const refsBefore = await preservedRefs(sourceAppDir);
     const dirs = await gitDirsOf(sourceAppDir);
     if (!dirs) throw new SyncStop("failed", "the checkout has no .git");
@@ -540,6 +561,18 @@ const syncOnce = async (options: SourceSyncOptions): Promise<SourceSyncResult> =
     result.reason = errorMessage(error);
     const retry = error instanceof SyncStop ? error.retry : "later";
     if (retry) result.retry = retry;
+    // A checkout this sync began that never got a commit (offline, no history source) isn't left behind half-made:
+    // an empty folder reads as no checkout, and the next try starts it again.
+    if (madeCheckout && !result.head) {
+      const head = await gitRaw(sourceAppDir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutMs: 10_000 }).catch(() => null);
+      if (!head || head.code !== 0) {
+        const dotGit = path.join(sourceAppDir, ".git");
+        const facts = await gitDirsOf(sourceAppDir).catch(() => null);
+        const refs = facts ? await readRefsFromFiles(facts.commonDir) : new Map<string, string>();
+        if (refs.size === 0) await fs.rm(dotGit, { recursive: true, force: true }).catch(() => undefined);
+      }
+      await fs.rmdir(sourceAppDir).catch(() => undefined);
+    }
     log?.("app-source.source-sync-stopped", { status: result.status, reason: result.reason, ms: Date.now() - started });
     return result;
   }

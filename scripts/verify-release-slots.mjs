@@ -10,7 +10,10 @@
 //   3. the background source syncer (source-syncer.ts) healing a locked, dirty, HEAD-corrupted checkout and a
 //      checkout whose .git can't be read, keeping drafts and setting the person's files aside;
 //   4. the pre-#105 bridge (mirrorPrebuiltSlotToAppCheckout) laying a verified slot into <installRoot>/app with its
-//      prebuilt caches, with no bun install and no build.
+//      prebuilt caches, with no bun install and no build;
+//   6. a fresh install a launcher unpacked into releases/<commit> (no slot mark, no checkout, no namespace in the
+//      environment): ReleaseUpdater finds its channel from app-release-state (or the upstream), makes <root>/app from
+//      the history pack without downloading the archive again, and a failed or half-made first checkout heals.
 //
 //   bun scripts/verify-release-slots.mjs [--keep]
 //
@@ -140,6 +143,8 @@ try {
     write(path.join(stage, "packages/desktop-rune/.cache/host/current.json"), JSON.stringify({ file: `host-${commit.slice(0, 8)}/main.js` }));
     write(path.join(stage, `packages/desktop-rune/.cache/host/host-${commit.slice(0, 8)}/main.js`), `// host boot ${commit}\n`);
     write(path.join(stage, "packages/desktop/dist/runtime-bytecode/current.json"), JSON.stringify({ commit }));
+    // The release marker every finished build carries (scripts/build-app-bundle.mjs).
+    write(path.join(stage, ".stella-prebuilt-release.json"), JSON.stringify({ format: 1, complete: true, commit, platform: PLATFORM, backend: "", bunSha256: "" }));
     write(path.join(stage, "packages/desktop-rune/node_modules/react/package.json"), `{"name":"react","version":"19.0.0-${commit.slice(0, 6)}"}\n`);
     write(path.join(stage, "packages/desktop-rune/node_modules/react/index.js"), "module.exports = {};\n");
     write(path.join(stage, "packages/desktop-rune/node_modules/undici/package.json"), '{"name":"undici","version":"7.0.0"}\n');
@@ -182,12 +187,14 @@ try {
   // ---- the local release server: Range requests, one cut-off download, tampered bytes on request
   const cutOnce = new Set();
   const tampered = new Set();
+  const archiveRequests = [];
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
       const url = new URL(request.url);
       const file = path.resolve(serveRoot, `.${decodeURIComponent(url.pathname)}`);
+      if (url.pathname.endsWith(".tar.gz")) archiveRequests.push(url.pathname);
       if (!file.startsWith(`${serveRoot}${path.sep}`) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response("no", { status: 404 });
       let data = fs.readFileSync(file);
       if (tampered.has(url.pathname)) {
@@ -524,6 +531,110 @@ try {
     check("5.3 a recorded app engine is reused", again.staged === false && again.bin === bin);
     await expectRefusal("5.4 an app name that isn't one plain .app is refused", "engine", () =>
       fetcher.stageReleaseEngine({ runtimesDir: path.join(macRoot, "runtimes"), version: "verify-x", sha256: sha256(macEngineZip), member: null, app: "../Evil.app", url: `${base()}/x`, allowLocal: true }));
+  }
+
+  // ==== 6. a fresh install started from a slot the launcher unpacked: no mark, no checkout, no namespace in the env
+  {
+    const { ReleaseUpdater, resolveInstallLayout } = await import("../packages/desktop-rune/main/services/app-source/release-updater.ts");
+    const { resolveSourceAppDir, isPrebuiltReleaseDir } = await import("../packages/node-shared/shared/prebuilt-release.ts");
+    for (const name of ["STELLA_APP_RELEASE_NAMESPACE", "STELLA_LAUNCHER_APP_NAMESPACE", "STELLA_LAUNCHER_DATA_DIR", "STELLA_SOURCE_DIR", "STELLA_APP_ROOT", "STELLA_PREBUILT_RELEASE"]) delete process.env[name];
+    const generationsRaised = (installRoot) => readReleaseState(path.join(installRoot, "app-release-state"));
+    // As launcher 315's install.rs stage_release leaves it: the verified archive unpacked, no .stella-release.json,
+    // slots.json naming it, and app-release-state written (namespace, branch, key, floor) before Stella's first start.
+    const freshInstall = async (name, { state = true } = {}) => {
+      const installRoot = path.join(root, "installs", name);
+      const slotDir = path.join(installRoot, "releases", v2);
+      fs.mkdirSync(slotDir, { recursive: true });
+      execFileSync("tar", ["-xzf", path.join(nsDir, v2, `app-${PLATFORM}.tar.gz`), "-C", slotDir]);
+      await slots.updateReleaseSlots(installRoot, () => ({
+        format: 1, mode: "slot", active: v2, activePath: `releases/${v2}`, knownGood: v2, knownGoodPath: `releases/${v2}`,
+        baseRelease: null, baseReleasePath: null, customFallbackFrom: null, updatedAt: Date.now(),
+      }));
+      if (state) fs.writeFileSync(path.join(installRoot, "app-release-state"), `stella-app-release-state 1\n${NS} ${BRANCH} verify-slots ${generations[v0]}\n`);
+      return { installRoot, slotDir, app: path.join(installRoot, "app") };
+    };
+    const runUpdater = async (install, resolveUpstream) => {
+      const synced = [];
+      const asked = [];
+      const layout = resolveInstallLayout(install.slotDir, resolveSourceAppDir(install.slotDir));
+      const updater = new ReleaseUpdater({
+        layout,
+        branch: () => BRANCH,
+        keys: () => keys,
+        baseUrl: base(),
+        allowLocal: true,
+        log: quiet,
+        applyRelease: () => undefined,
+        applyRendererChanges: () => undefined,
+        reloadCatalogs: () => undefined,
+        relaunch: () => undefined,
+        holdStateForRelaunch: () => undefined,
+        onChange: () => undefined,
+        afterSourceSync: (dir) => void synced.push(dir),
+        resolveUpstream: async () => {
+          asked.push(Date.now());
+          return resolveUpstream?.() ?? null;
+        },
+      });
+      await updater.start();
+      await updater.syncedSource();
+      return { updater, layout, synced, asked };
+    };
+
+    const one = await freshInstall("f-fresh-slot");
+    check("6.0 a launcher-unpacked slot is a release slot; its source is <root>/app before that exists", isPrebuiltReleaseDir(one.slotDir) && resolveSourceAppDir(one.slotDir) === one.app && !exists(one.app));
+    const upstreamUrl = `https://git.example.invalid/${NS}/stella.git`;
+    archiveRequests.length = 0;
+    const first = await runUpdater(one, () => ({ remote: upstreamUrl }));
+    check("6.1 layout: slot, installRoot and the slot's commit, from the marker alone", first.layout.slot && first.layout.installRoot === one.installRoot && first.layout.runningCommit === v2 && first.layout.sourceAppDir === one.app);
+    check("6.2 <root>/app made at the running release from the history pack (namespace from app-release-state)", exists(path.join(one.app, ".git")) && git(one.app, "rev-parse", "HEAD") === v2 && gitTry(one.app, "status", "--porcelain").stdout.trim() === "", gitTry(one.app, "log", "--oneline", "-1").stdout.trim());
+    check("6.3 the platform archive was never downloaded again", archiveRequests.length === 0, archiveRequests.join(","));
+    const stamped = JSON.parse(fs.readFileSync(path.join(one.slotDir, fetcher.SLOT_MARK), "utf8"));
+    check("6.4 the unpacked slot got its .stella-release.json in place", stamped.commit === v2 && stamped.generation === generations[v2] && stamped.platform === PLATFORM && exists(path.join(one.slotDir, "packages/desktop-rune/host/main.tsx")));
+    check("6.5 the checkout's stella-upstream remote and its branch tracking are set", git(one.app, "config", "--get", "remote.stella-upstream.url") === upstreamUrl && git(one.app, "config", "--get", `branch.${BRANCH}.remote`) === "stella-upstream" && git(one.app, "config", "--get", `branch.${BRANCH}.merge`) === `refs/heads/${BRANCH}`);
+    check("6.6 stella-upstream/main names the release; afterSourceSync ran on <root>/app", git(one.app, "rev-parse", "refs/remotes/stella-upstream/main") === v2 && first.synced.length === 1 && first.synced[0] === one.app);
+    let floor = 0;
+    for (let i = 0; i < 50 && floor !== generations[v2]; i++) {
+      const state = await generationsRaised(one.installRoot);
+      floor = state.kind === "ok" ? Math.max(0, ...state.lines.filter((line) => line.namespace === NS && line.branch === BRANCH).map((line) => line.floor)) : 0;
+      if (floor !== generations[v2]) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    check("6.7 the running release's floor is settled from the manifest alone", floor === generations[v2] && archiveRequests.length === 0, `floor=${floor}`);
+    first.updater.dispose();
+
+    const two = await freshInstall("f-fresh-no-state", { state: false });
+    archiveRequests.length = 0;
+    const second = await runUpdater(two, () => ({ remote: upstreamUrl }));
+    check("6.8 with no app-release-state the namespace comes from the upstream; the checkout is made", second.asked.length > 0 && exists(path.join(two.app, ".git")) && git(two.app, "rev-parse", "HEAD") === v2 && archiveRequests.length === 0, `asked=${second.asked.length}`);
+    second.updater.dispose();
+
+    const three = await freshInstall("f-fresh-offline");
+    const failed = await syncLocalSourceToRelease({ installRoot: three.installRoot, sourceAppDir: three.app, targetCommit: v2, releaseSlotDir: three.slotDir, historyJsonUrl: null, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: quiet });
+    check("6.9 a first sync with no history source fails and leaves no empty .git (nor an empty app) behind", failed.status === "failed" && !exists(path.join(three.app, ".git")) && !exists(three.app), `${failed.status} ${failed.reason ?? ""}`);
+
+    // What f9818 left on fresh launcher-315 installs: <root>/app with an empty repository (no commit, no ref).
+    const four = await freshInstall("f-f9818-empty");
+    fs.mkdirSync(four.app, { recursive: true });
+    git(four.app, "init", "-q", `--initial-branch=${BRANCH}`);
+    const empty = await classifyInstallCustomization({ installRoot: four.installRoot, sourceAppDir: four.app, upstreamBranch: BRANCH });
+    check("6.10 an empty 0-commit .git classifies as plain by proof (empty-checkout)", !empty.customized && empty.provablyPlain && empty.reason === "empty-checkout", empty.reason);
+    const healed = await syncLocalSourceToRelease({
+      installRoot: four.installRoot, sourceAppDir: four.app, targetCommit: v2, releaseSlotDir: four.slotDir,
+      historyJsonUrl: `${base()}/${NS}/${v2}/history.json`, historySha256: published[v2].manifest.history.sha256,
+      upstreamUrl, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: quiet,
+    });
+    check("6.11 the empty checkout is rebuilt at the release, clean, with its upstream remote", healed.status === "synced" && healed.rebuiltGit && git(four.app, "rev-parse", "HEAD") === v2 && gitTry(four.app, "status", "--porcelain").stdout.trim() === "" && git(four.app, "config", "--get", "remote.stella-upstream.url") === upstreamUrl, `${healed.status} ${healed.reason ?? ""}`);
+    const draftHead = draftOn(four.app, "fresh-ui", "export const Fresh = 1;\n");
+    const layout = resolveInstallLayout(four.slotDir, resolveSourceAppDir(four.slotDir));
+    const mover = new ReleaseUpdater({
+      layout, branch: () => BRANCH, keys: () => keys, baseUrl: base(), allowLocal: true, log: quiet,
+      applyRelease: () => undefined, applyRendererChanges: () => undefined, reloadCatalogs: () => undefined, relaunch: () => undefined,
+      holdStateForRelaunch: () => undefined, onChange: () => undefined,
+    });
+    const moved = await mover.noteCheckoutMoved(draftHead, "draft");
+    const after = await slots.readReleaseSlots(four.installRoot);
+    check("6.12 a draft going in on the healed checkout moves slots.json to custom mode on app", moved.mode === "custom" && moved.restart && after.kind === "ok" && after.state.mode === "custom" && after.state.activePath === "app" && after.state.baseRelease === v2, JSON.stringify(after.kind === "ok" ? { mode: after.state.mode, activePath: after.state.activePath } : after));
+    mover.dispose();
   }
 } catch (error) {
   check("harness ran to the end", false, error instanceof Error ? `${error.message}\n${error.stack}` : String(error));

@@ -48,18 +48,19 @@ const launchedAppDir = (): string | null => {
 };
 
 /**
- * Whether `appDir` is a finished release's slot: it carries the marker, or it is the very folder the launcher started
- * with the environment flag and has no `.git`. The flag is inherited by everything Stella starts, so it never speaks
+ * Whether `appDir` is a finished release's slot: it has no `.git` and carries the marker, or is the very folder the
+ * launcher started with the environment flag. The flag is inherited by everything Stella starts, so it never speaks
  * for another folder: a draft copy, a source checkout, or a scratch copy of a version being checked before it goes in
- * (which has no `.git` either) is never a release slot.
+ * (which has no `.git` either) is never a release slot. A folder with a `.git` (a checkout, or a draft worktree whose
+ * `.git` is a file) is never one, whatever marker it carries.
  */
 export const isPrebuiltReleaseDir = (appDir: string): boolean => {
   const dir = path.resolve(appDir);
   let verdict = verdicts.get(dir);
   if (verdict === undefined) {
     verdict =
-      existsSync(path.join(dir, PREBUILT_RELEASE_MARKER)) ||
-      (process.env[PREBUILT_RELEASE_ENV] === "1" && launchedAppDir() === realOrResolved(dir) && !existsSync(path.join(dir, ".git")));
+      !existsSync(path.join(dir, ".git")) &&
+      (existsSync(path.join(dir, PREBUILT_RELEASE_MARKER)) || (process.env[PREBUILT_RELEASE_ENV] === "1" && launchedAppDir() === realOrResolved(dir)));
     verdicts.set(dir, verdict);
   }
   return verdict;
@@ -67,7 +68,9 @@ export const isPrebuiltReleaseDir = (appDir: string): boolean => {
 
 /**
  * The editable source checkout behind the app running from `runningAppDir`: the folder itself unless it is a release
- * slot, else `STELLA_SOURCE_DIR`, else `<root>/app` beside `<root>/releases/<commit>`, else the slot itself.
+ * slot, else `STELLA_SOURCE_DIR`, else `<root>/app` beside `<root>/releases/<commit>`, else the slot itself. `<root>/app`
+ * counts before it exists when `<root>` is an install (its slots.json is there): a fresh install starting from a slot
+ * has no checkout until the source syncer makes it, and it is still where that checkout goes.
  */
 export const resolveSourceAppDir = (runningAppDir: string): string => {
   const running = path.resolve(runningAppDir);
@@ -77,11 +80,11 @@ export const resolveSourceAppDir = (runningAppDir: string): string => {
   const releases = path.dirname(running);
   if (path.basename(releases) === "releases") {
     const beside = path.join(path.dirname(releases), "app");
-    if (existsSync(beside)) return beside;
+    if (existsSync(beside) || existsSync(path.join(path.dirname(releases), "slots.json"))) return beside;
   }
   const root = process.env.STELLA_APP_ROOT?.trim();
-  if (root && existsSync(path.join(root, "app")) && running.startsWith(path.resolve(root, "releases") + path.sep)) {
-    return path.join(root, "app");
+  if (root && running.startsWith(path.resolve(root, "releases") + path.sep) && (existsSync(path.join(root, "app")) || existsSync(path.join(root, "slots.json")))) {
+    return path.join(path.resolve(root), "app");
   }
   return running;
 };

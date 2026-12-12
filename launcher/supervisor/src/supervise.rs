@@ -167,6 +167,35 @@ fn set(env: &mut Vec<(String, String)>, k: &str, v: impl Into<String>) {
     env.push((k.into(), v.into()));
 }
 
+/// The app release namespace the install's ratchet names (app-release-state, then app-release-floors: the launcher
+/// writes them when it installs a release, before Stella's first start): the branch's line, else the only namespace
+/// there. A fresh install has no checkout to read its upstream remote from, and without the namespace the app can't
+/// find its release channel.
+fn release_namespace(root: &std::path::Path, branch: &str) -> Option<String> {
+    let token = |s: &str, max: usize| !s.is_empty() && s.len() <= max && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    let mut lines: Vec<(String, String)> = vec![];
+    for (file, header) in [("app-release-state", "stella-app-release-state 1"), ("app-release-floors", "stella-app-release-floors 1")] {
+        let Ok(text) = std::fs::read_to_string(root.join(file)) else { continue };
+        let mut rows = text.lines();
+        if rows.next() != Some(header) {
+            continue;
+        }
+        for row in rows {
+            let parts: Vec<&str> = row.split(' ').collect();
+            if let [ns, br, key, floor] = parts[..] {
+                if token(ns, 95) && ns != "." && ns != ".." && token(br, 63) && token(key, 95) && !floor.is_empty() && floor.chars().all(|c| c.is_ascii_digit()) {
+                    lines.push((ns.to_string(), br.to_string()));
+                }
+            }
+        }
+    }
+    if let Some((ns, _)) = lines.iter().find(|(_, br)| br == branch) {
+        return Some(ns.clone());
+    }
+    let first = lines.first()?.0.clone();
+    lines.iter().all(|(ns, _)| *ns == first).then_some(first)
+}
+
 pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, channel_name: &str) -> Vec<(String, String)> {
     let c = crate::config::get();
     let mut env = base_env(ctx);
@@ -220,6 +249,11 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     }
     if !ctx.opts.source.is_some() {
         set(&mut env, "STELLA_LAUNCHER_UPSTREAM_BRANCH", "rune");
+    }
+    if !env.iter().any(|(k, v)| k == "STELLA_APP_RELEASE_NAMESPACE" && !v.trim().is_empty()) {
+        if let Some(ns) = release_namespace(&ctx.paths.root, "rune") {
+            set(&mut env, "STELLA_APP_RELEASE_NAMESPACE", ns);
+        }
     }
     set(&mut env, "CHROME_DESKTOP", "stella.desktop");
     if ctx.paths.isolated {
