@@ -53,6 +53,7 @@ function nativeUiState() {
     snapshot() {
       const out: Record<string, string> = {};
       for (const k of __native.storageKeys()) {
+        if (isSecretStored(k)) continue; // only ever from the Keychain
         const key = fromStored(k);
         if (key === null) continue;
         const v = __native.storageGet(k);

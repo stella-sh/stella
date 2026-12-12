@@ -164,31 +164,38 @@ export const SECRET_KEYS = [BROWSER_SESSION_TOKEN_KEY, "stella_auth_cached_sessi
 
 const keychain = typeof __native.secureGet === "function";
 
-/** A stored key (scope included) that belongs in the Keychain. */
+/** A stored key (scope included) that is a session secret: it lives only in the Keychain (Android: SecureValues), never in plain storage. */
 export const isSecretStored = (stored: string): boolean =>
-  keychain && SECRET_KEYS.some((key) => stored === key || (stored.startsWith("srv.") && stored.endsWith(`.${key}`)));
+  SECRET_KEYS.some((key) => stored === key || (stored.startsWith("srv.") && stored.endsWith(`.${key}`)));
 
-/** The app's storage with the session's keys in the Keychain. Plain storage is still read and cleared for them: a build before the Keychain kept them there, and a Keychain write that fails (it never should) falls back to it. */
-export const storedGet = (stored: string): string | null =>
-  isSecretStored(stored) ? (__native.secureGet!(stored) ?? __native.storageGet(stored)) : __native.storageGet(stored);
+/**
+ * The app's storage with the session's keys in the Keychain only. Fails closed: a session secret is
+ * never read from or written to plain storage (which backups carry onto other phones); if the
+ * Keychain has no value, or a write fails, the session is gone and the person signs in again.
+ */
+export const storedGet = (stored: string): string | null => {
+  if (!isSecretStored(stored)) return __native.storageGet(stored);
+  return keychain ? __native.secureGet!(stored) : null;
+};
 
 export const storedSet = (stored: string, value: string) => {
   if (!isSecretStored(stored)) return __native.storageSet(stored, value);
-  if (__native.secureSet!(stored, value)) __native.storageRemove(stored);
-  else __native.storageSet(stored, value);
+  __native.storageRemove(stored);
+  if (!keychain || !__native.secureSet!(stored, value)) console.warn(`[servers] secure storage refused ${stored}; the session is not kept`);
 };
 
 export const storedRemove = (stored: string) => {
-  if (isSecretStored(stored)) __native.secureRemove!(stored);
+  if (isSecretStored(stored) && keychain) __native.secureRemove!(stored);
   __native.storageRemove(stored);
 };
 
-/** Moves sessions an earlier build left in plain storage into the Keychain, every server's. */
+/** Moves sessions an earlier build left in plain storage into the Keychain, every server's; the plain copy goes either way (a failed move means signing in again). */
 export const moveSecretsToKeychain = () => {
   for (const stored of __native.storageKeys()) {
     if (!isSecretStored(stored)) continue;
     const value = __native.storageGet(stored);
-    if (value !== null && __native.secureSet!(stored, value)) __native.storageRemove(stored);
+    if (value !== null && keychain) __native.secureSet!(stored, value);
+    __native.storageRemove(stored);
   }
 };
 
