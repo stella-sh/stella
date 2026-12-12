@@ -191,6 +191,7 @@ export const socialCallsDomain = {
         muted: optional(boolean()),
         deafened: optional(boolean()),
         tracks: optional(object({ mic: track(), camera: track(), screen: track(), screenAudio: track() })),
+        recording: optional(boolean()),
       }),
       handler: async (ctx, args) => {
         const identity = me(ctx);
@@ -207,6 +208,7 @@ export const socialCallsDomain = {
           ...(args.muted === undefined ? {} : { muted: args.muted }),
           ...(args.deafened === undefined ? {} : { deafened: args.deafened }),
           ...(tracks ? { tracks } : {}),
+          ...(args.recording === undefined ? {} : { recording: args.recording }),
         });
         if (!result.inCall) {
           const own = mine(ctx);

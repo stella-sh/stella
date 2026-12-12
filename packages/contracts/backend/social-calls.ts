@@ -40,6 +40,8 @@ export type SocialCallParticipant = {
   screenSessionId: string | null;
   /** The SFU track names this device publishes, by kind. Present only while that media is on. */
   tracks: Partial<Record<SocialCallMedia, string>>;
+  /** This person is saving their own screen share to a file (only what they send; shown on their share). */
+  recording?: boolean;
 };
 
 export type SocialCall = {
@@ -136,6 +138,8 @@ export type SocialCallCalls = {
       muted?: boolean;
       deafened?: boolean;
       tracks?: Partial<Record<SocialCallMedia, string | null>>;
+      /** Saving this device's own screen share to a file; ends by itself when the share stops. */
+      recording?: boolean;
     };
     result: { inCall: boolean };
   };

@@ -91,6 +91,7 @@ export type HubCallInput =
       muted?: boolean;
       deafened?: boolean;
       tracks?: Partial<Record<SocialCallMedia, string | null>>;
+      recording?: boolean;
     }
   | { op: "leave"; personId: string; channelId: string; callId: string; deviceId: string }
   | { op: "decline"; personId: string; channelId: string; callId: string }
@@ -120,6 +121,7 @@ type PersonRow = {
   muted: number;
   deafened: number;
   tracks: string;
+  recording: number | null;
 };
 
 export const CALL_SCHEMA = [
@@ -152,7 +154,7 @@ const callKind = (kind: HubKind): SocialCall["kind"] => (kind === "community" ? 
 export class HubCalls {
   constructor(private readonly host: CallHost) {
     for (const statement of CALL_SCHEMA) host.sql.exec(statement);
-    for (const column of ["ALTER TABLE call_people ADD COLUMN screen_session_id TEXT", "ALTER TABLE calls ADD COLUMN pushed TEXT NOT NULL DEFAULT '{}'", "ALTER TABLE calls ADD COLUMN hidden_from TEXT"]) {
+    for (const column of ["ALTER TABLE call_people ADD COLUMN screen_session_id TEXT", "ALTER TABLE calls ADD COLUMN pushed TEXT NOT NULL DEFAULT '{}'", "ALTER TABLE calls ADD COLUMN hidden_from TEXT", "ALTER TABLE call_people ADD COLUMN recording INTEGER NOT NULL DEFAULT 0"]) {
       try {
         host.sql.exec(column);
       } catch {
@@ -370,7 +372,7 @@ export class HubCalls {
       `INSERT INTO call_people (channel_id, person_id, device_id, session_id, joined_at, seen_at, muted, deafened, tracks)
        VALUES (?, ?, ?, ?, ?, ?, ?, 0, '{}')
        ON CONFLICT (channel_id, person_id) DO UPDATE SET session_id = excluded.session_id, seen_at = excluded.seen_at,
-         muted = excluded.muted, tracks = '{}', screen_session_id = NULL,
+         muted = excluded.muted, tracks = '{}', screen_session_id = NULL, recording = 0,
          joined_at = CASE WHEN call_people.device_id = excluded.device_id THEN call_people.joined_at ELSE excluded.joined_at END,
          device_id = excluded.device_id`,
       channelId,
@@ -508,7 +510,7 @@ export class HubCalls {
   private async screen(input: Extract<HubCallInput, { op: "screen" }>): Promise<{ sessionId: string | null; iceServers: SocialIceServer[] }> {
     const held = this.mine(input.personId, input.channelId, input.callId, input.deviceId);
     if (!input.open) {
-      this.run("UPDATE call_people SET screen_session_id = NULL WHERE channel_id = ? AND person_id = ?", input.channelId, input.personId);
+      this.run("UPDATE call_people SET screen_session_id = NULL, recording = 0 WHERE channel_id = ? AND person_id = ?", input.channelId, input.personId);
       this.retire(held.screen_session_id);
       await this.settle(input.channelId, Date.now(), false);
       return { sessionId: null, iceServers: [] };
@@ -560,13 +562,17 @@ export class HubCalls {
     }
     const muted = input.muted === undefined ? row.muted : input.muted ? 1 : 0;
     const deafened = input.deafened === undefined ? row.deafened : input.deafened ? 1 : 0;
-    if (muted !== row.muted || deafened !== row.deafened) changed = true;
+    // A recording is of the person's own share, so it can't outlast that share.
+    const wanted = input.recording === undefined ? (row.recording ?? 0) : input.recording ? 1 : 0;
+    const recording = wanted === 1 && tracks.screen !== undefined ? 1 : 0;
+    if (muted !== row.muted || deafened !== row.deafened || recording !== (row.recording ?? 0)) changed = true;
     this.run(
-      "UPDATE call_people SET seen_at = ?, muted = ?, deafened = ?, tracks = ? WHERE channel_id = ? AND person_id = ?",
+      "UPDATE call_people SET seen_at = ?, muted = ?, deafened = ?, tracks = ?, recording = ? WHERE channel_id = ? AND person_id = ?",
       now,
       muted,
       deafened,
       JSON.stringify(tracks),
+      recording,
       input.channelId,
       input.personId,
     );
@@ -637,6 +643,7 @@ export class HubCalls {
       sessionId: row.session_id,
       screenSessionId: row.screen_session_id ?? null,
       tracks: parse(row.tracks, {}),
+      ...(row.recording === 1 ? { recording: true } : {}),
     }));
     const ringing = parse<string[]>(call.ringing, []);
     const people: Record<string, SocialPerson> = {};
