@@ -495,6 +495,12 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
     updater::start(ctx);
     updater::before_start(ctx);
     ctx.git = git_runtime::ensure(ctx);
+    // The launcher's own git commands (clones, the source keeper's fetches) find the runtime's helpers too.
+    if let Some(g) = &ctx.git {
+        for (k, v) in git_runtime::runtime_env(g) {
+            std::env::set_var(k, v);
+        }
+    }
     let mut s = match current_slots(ctx) {
         Ok(s) => s,
         Err(e) => {

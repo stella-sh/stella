@@ -12,6 +12,7 @@ import { isStellaShellShim, isStellaShellShimDir } from "./shims.js";
 import { withHeavyShimPath } from "./heavy-lease.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
 import { agentGitConfigEnvironment } from "./git-config-env.js";
+import { applyBundledGitRuntimeEnv } from "@stella/node-shared/app-source/git-env.js";
 import { GIT_GUARD_SOURCE_PREFIX } from "./git-guard.js";
 
 const DEFERRED_DELETE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -225,6 +226,10 @@ export const buildShellEnv = (
       mergedEnv.STELLA_WINDOWS_CLI_SHIM_DIR = options.windowsCliShimDir;
     }
   }
+
+  // The git the shell's git runs (Stella's git runtime on macOS) finds its helpers, so an agent's
+  // `git fetch https://…` works (node-shared/app-source/git-env.ts).
+  applyBundledGitRuntimeEnv(mergedEnv, mergedEnv.STELLA_GIT_BIN?.trim() || mergedEnv.STELLA_REAL_GIT_BIN);
 
   return mergedEnv;
 };

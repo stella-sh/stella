@@ -13,7 +13,9 @@
 //      prebuilt caches, with no bun install and no build;
 //   6. a fresh install a launcher unpacked into releases/<commit> (no slot mark, no checkout, no namespace in the
 //      environment): ReleaseUpdater finds its channel from app-release-state (or the upstream), makes <root>/app from
-//      the history pack without downloading the archive again, and a failed or half-made first checkout heals.
+//      the history pack without downloading the archive again, and a failed or half-made first checkout heals;
+//   7. Stella's git runtime (<root>/bin/git built without RUNTIME_PREFIX, as on macOS) getting its own
+//      LOCAL_GIT_DIRECTORY, GIT_EXEC_PATH and GIT_TEMPLATE_DIR from git-env.ts, through gitRaw, with system gits untouched.
 //
 //   bun scripts/verify-release-slots.mjs [--keep]
 //
@@ -636,7 +638,65 @@ try {
     check("6.12 a draft going in on the healed checkout moves slots.json to custom mode on app", moved.mode === "custom" && moved.restart && after.kind === "ok" && after.state.mode === "custom" && after.state.activePath === "app" && after.state.baseRelease === v2, JSON.stringify(after.kind === "ok" ? { mode: after.state.mode, activePath: after.state.activePath } : after));
     mover.dispose();
   }
-} catch (error) {
+  // 7. Stella's git runtime finds its own helpers (git-env.ts): a git at <root>/bin/git built without RUNTIME_PREFIX
+  //    (the macOS runtime) runs git-remote-https from the CI runner's path unless GIT_EXEC_PATH names its own
+  //    libexec/git-core. The stand-in runtime here wraps the computer's git, with its real git-core linked in.
+  {
+    const { bundledGitRuntimeEnv, applyBundledGitRuntimeEnv } = await import("../packages/node-shared/app-source/git-env.ts");
+    const { gitRaw } = await import("../packages/node-shared/app-source/git.ts");
+    const realExec = git(root, "--exec-path");
+    // git itself, never a shell shim (an agent shell's git on PATH runs STELLA_GIT_BIN, which is set to the stand-in below).
+    const realGit = [path.join(realExec, "git"), process.env.STELLA_REAL_GIT_BIN, "/usr/bin/git"].find((g) => g && exists(g) && !/shell-shims/.test(g)) ?? "git";
+    const runtime = path.join(root, "runtimes", "git-test");
+    const bin = path.join(runtime, "bin", "git");
+    const execPath = path.join(runtime, "libexec", "git-core");
+    const templates = path.join(runtime, "share", "git-core", "templates");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.mkdirSync(path.dirname(execPath), { recursive: true });
+    fs.symlinkSync(realExec, execPath, "dir");
+    write(path.join(templates, "info", "stella-runtime-template"), "from the runtime's templates\n");
+    fs.writeFileSync(bin, `#!/bin/sh\nexec ${JSON.stringify(realGit)} "$@"\n`, { mode: 0o755 });
+    if (process.platform === "win32") {
+      check("7.1 a POSIX git runtime exports its directories", true, "skipped on Windows");
+    } else {
+      const derived = bundledGitRuntimeEnv(bin);
+      check("7.1 <root>/bin/git with libexec/git-core exports LOCAL_GIT_DIRECTORY, GIT_EXEC_PATH and GIT_TEMPLATE_DIR",
+        derived.LOCAL_GIT_DIRECTORY === runtime && derived.GIT_EXEC_PATH === execPath && derived.GIT_TEMPLATE_DIR === templates && Object.keys(derived).length === 3, JSON.stringify(derived));
+      check("7.2 system gits, relative names and Windows export nothing",
+        ["/usr/bin/git", "/usr/local/bin/git", "/bin/git", "git", "", null].every((g) => Object.keys(bundledGitRuntimeEnv(g)).length === 0) &&
+          Object.keys(bundledGitRuntimeEnv(bin, "win32")).length === 0 &&
+          Object.keys(bundledGitRuntimeEnv("C:\\Stella\\runtimes\\git-2.53.0\\cmd\\git.exe", "win32")).length === 0);
+      const noTemplates = path.join(root, "runtimes", "git-bare", "bin", "git");
+      fs.mkdirSync(path.join(root, "runtimes", "git-bare", "libexec", "git-core"), { recursive: true });
+      write(noTemplates, "");
+      const bare = bundledGitRuntimeEnv(noTemplates);
+      check("7.3 a runtime with no templates exports no GIT_TEMPLATE_DIR; one with no libexec/git-core nothing",
+        bare.GIT_EXEC_PATH && !("GIT_TEMPLATE_DIR" in bare) && Object.keys(bundledGitRuntimeEnv(path.join(root, "nowhere", "bin", "git"))).length === 0, JSON.stringify(bare));
+      const env = { STELLA_GIT_BIN: bin, GIT_EXEC_PATH: path.join(root, "gone") };
+      applyBundledGitRuntimeEnv(env);
+      const kept = { STELLA_GIT_BIN: bin, GIT_EXEC_PATH: realExec };
+      applyBundledGitRuntimeEnv(kept);
+      check("7.4 applyBundledGitRuntimeEnv replaces a stale GIT_EXEC_PATH and keeps one that exists",
+        env.GIT_EXEC_PATH === execPath && env.LOCAL_GIT_DIRECTORY === runtime && kept.GIT_EXEC_PATH === realExec && kept.GIT_TEMPLATE_DIR === templates);
+      const saved = Object.fromEntries(["STELLA_GIT_BIN", "LOCAL_GIT_DIRECTORY", "GIT_EXEC_PATH", "GIT_TEMPLATE_DIR"].map((k) => [k, process.env[k]]));
+      try {
+        for (const k of Object.keys(saved)) delete process.env[k];
+        process.env.STELLA_GIT_BIN = bin;
+        const shown = await gitRaw(root, ["--exec-path"]);
+        check("7.5 gitRaw runs the runtime with GIT_EXEC_PATH at its own libexec/git-core", shown.code === 0 && shown.stdout.trim() === execPath, shown.stdout.trim() || shown.stderr.trim());
+        const fresh = path.join(root, "template-check");
+        const made = await gitRaw(root, ["init", "-q", fresh]);
+        check("7.6 gitRaw's git init takes the runtime's templates (GIT_TEMPLATE_DIR)", made.code === 0 && exists(path.join(fresh, ".git", "info", "stella-runtime-template")), made.stderr.trim());
+        const helper = await gitRaw(root, ["remote-https"]);
+        check("7.7 the runtime finds git-remote-https (no \"is not a git command\")", !/is not a git command/.test(helper.stderr), helper.stderr.trim().split("\n")[0]);
+      } finally {
+        for (const [k, v] of Object.entries(saved)) {
+          if (v === undefined) delete process.env[k];
+          else process.env[k] = v;
+        }
+      }
+    }
+  }} catch (error) {
   check("harness ran to the end", false, error instanceof Error ? `${error.message}\n${error.stack}` : String(error));
 } finally {
   server?.stop(true);

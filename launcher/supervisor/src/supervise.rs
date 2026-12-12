@@ -240,6 +240,10 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     set(&mut env, "STELLA_BUN_PATH", launch.bun.display().to_string());
     if let Some(g) = &ctx.git {
         set(&mut env, "STELLA_GIT_BIN", g.display().to_string());
+        // The runtime's helpers (git-remote-https), as the Swift launcher exported them.
+        for (k, v) in crate::git_runtime::runtime_env(g) {
+            set(&mut env, k, v);
+        }
     }
     if let Some(k) = &ctx.keeper {
         set(&mut env, "STELLA_LAUNCHER_PUBKEY", k.spki());
