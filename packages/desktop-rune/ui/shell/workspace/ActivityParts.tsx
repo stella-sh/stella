@@ -3,8 +3,7 @@ import type { ActivitySnapshot, TaskTrace } from "@stella/contracts/backend/acti
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { localOwnerHost } from "@/platform/backend/local-owner-transport";
 import { isPrivateConversationId } from "@/features/chat/services/chat-storage-preference";
-import { deriveRunningActivityIndicatorEntries, type TaskItem } from "@/features/chat/lib/event-transforms";
-import type { ActivityIndicatorEntry } from "@stella/contracts/activity-indicator";
+import { deriveRunningActivityIndicatorEntries, type RunningActivityEntry, type TaskItem } from "@/features/chat/lib/event-transforms";
 import { Icon, Icons, type IconData } from "../../kit";
 import { useTokens } from "../../theme";
 import { translateNow } from "@/shared/i18n";
@@ -12,20 +11,20 @@ import { stripLook, useActivityScale, useActivityText } from "./activity-rows";
 import { ROW_GLYPHS } from "./status-glyphs";
 
 const EMPTY_TRACE: Readonly<Record<string, TaskTrace>> = {};
-const EMPTY_WORKING_ENTRIES: readonly ActivityIndicatorEntry[] = [];
+const EMPTY_WORKING_ENTRIES: readonly RunningActivityEntry[] = [];
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
-const sameWorkingEntries = (a: readonly ActivityIndicatorEntry[], b: readonly ActivityIndicatorEntry[]): boolean => {
+const sameWorkingEntries = (a: readonly RunningActivityEntry[], b: readonly RunningActivityEntry[]): boolean => {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i]!.id !== b[i]!.id || a[i]!.title !== b[i]!.title) return false;
+    if (a[i]!.id !== b[i]!.id || a[i]!.title !== b[i]!.title || a[i]!.startedAtMs !== b[i]!.startedAtMs) return false;
   }
   return true;
 };
 export type ActivityModel = {
   trace: Readonly<Record<string, TaskTrace>>;
-  workingEntries: readonly ActivityIndicatorEntry[];
+  workingEntries: readonly RunningActivityEntry[];
 };
 
 type CachedModel = { snapshot: ActivitySnapshot | undefined; tasks: readonly TaskItem[]; model: ActivityModel };

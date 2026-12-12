@@ -37,12 +37,12 @@ import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
 import { agentPauseKey, type AgentPause } from "@stella/contracts/agent-pause";
 import { nextRunText } from "@/shell/sidebar-sections/schedule-labels";
-import { taskLineText } from "./task-line-text";
+import { currentTaskLine } from "./task-line-text";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons } from "../../kit";
 import { look, mixOklch, useTokens } from "../../theme";
 import { ActivityTaskLabel, AgentAssistantUpdates, CompactChildState, TaskStatusIcon, stripLook, useActivityScale, useActivityText } from "./activity-rows";
-import { plainLine, type TaskTrace } from "@stella/contracts/backend/activity";
+import type { TaskTrace } from "@stella/contracts/backend/activity";
 import { OpenAction, Reveal, useActivity, useRowControls } from "./ActivityParts";
 import { TaskInk } from "./TaskInk";
 
@@ -268,13 +268,7 @@ const TaskRow = memo(function TaskRow({
   const hasDetail = hasNestedChildren || Boolean(parentDetail) || hasAgentUpdates || hasFiles;
   const detailOpen = expanded && hasDetail;
   const running = effectiveTask.status === "running";
-  const foldedLine = !running
-    ? undefined
-    : trace?.line
-      ? taskLineText(plainLine(trace.line)) || undefined
-      : hasAgentUpdates
-        ? plainLine(agentUpdates[agentUpdates.length - 1]!) || undefined
-        : undefined;
+  const foldedLine = running ? currentTaskLine(effectiveTask, trace, agentUpdates) : undefined;
   const thread = running && trace && trace.acts.length > 0 && !compactChildren ? trace : undefined;
   const threadW = Math.round(Math.min(112, Math.max(80, s.menu.w * 0.25)) / 4) * 4;
   const toggleText = text.label;
