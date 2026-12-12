@@ -38,6 +38,7 @@ import { dismissLaunchSplash } from "../../shell/launch-splash";
 import { ShellTopBarFull } from "../../shell/ShellTopBarFull";
 import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
+import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
 import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
@@ -439,7 +440,9 @@ export function RootLayout() {
         {platformCapabilities.nativeBridges && platformCapabilities.onboarding ? (
           <UsageNudges />
         ) : null}
-        <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        <FileAudioHost>
+          <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        </FileAudioHost>
       </ChatRuntimeProvider>
     </>
   );
