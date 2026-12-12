@@ -1,13 +1,42 @@
-//! Native WebGL 2. One disposable, sandboxed GPU process per context. No GPU
+//! Native WebGL 1 and 2. One disposable, sandboxed GPU process per context. No GPU
 //! libraries are loaded in the UI process and pages never get native pointers.
-#![cfg(target_os = "macos")]
+#[cfg_attr(target_os = "linux", path = "linux/angle.rs")]
+#[cfg_attr(windows, path = "windows/angle.rs")]
 mod angle;
 mod client;
 mod dispatch;
+#[cfg(unix)]
 mod mailbox;
+#[cfg(unix)]
+#[cfg_attr(target_os = "linux", path = "linux/sandbox.rs")]
 mod sandbox;
 mod service;
+#[cfg(unix)]
+#[cfg_attr(target_os = "linux", path = "linux/spawn.rs")]
 mod spawn;
+
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(target_os = "linux")]
+pub use linux as backend;
+#[cfg(all(target_os = "macos", feature = "desktop"))]
+pub mod metal;
+#[cfg(all(target_os = "macos", feature = "desktop"))]
+pub use metal as backend;
+#[cfg(windows)]
+pub mod windows;
+#[cfg(windows)]
+pub use windows as backend;
+#[cfg(windows)]
+mod windows_sandbox;
+#[cfg(unix)]
+use std::os::unix::net::UnixStream as Socket;
+#[cfg(windows)]
+use windows_sandbox as sandbox;
+#[cfg(windows)]
+use windows_sandbox::Socket;
+#[cfg(feature = "desktop")]
+pub mod gpu;
 const MAX_PIXELS: u64 = 8_388_608;
 
 pub use client::{Attributes, Context, available};
@@ -23,6 +52,8 @@ const SUBMIT: u8 = 2;
 const RESIZE: u8 = 3;
 const PRESENT: u8 = 4;
 const SNAPSHOT: u8 = 5;
+#[cfg(feature = "desktop")]
+const GPU_PRESENT: u8 = 6;
 
 #[derive(Default)]
 pub struct Reply {

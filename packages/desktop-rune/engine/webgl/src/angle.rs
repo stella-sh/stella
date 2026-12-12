@@ -1,4 +1,4 @@
-//! One thread-affine, offscreen GLES 3 context per WebGL worker. No GL driver
+//! One thread-affine, offscreen GLES 2/3 context per WebGL worker. No GL driver
 //! discovery, library search via cwd, or fallback to a less restricted context.
 use khronos_egl as egl;
 use std::{ffi::c_void, ptr};
@@ -21,9 +21,9 @@ pub(crate) fn library_dir() -> Option<std::path::PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join("angle"))
 }
 
-struct Display {
-    egl: egl::DynamicInstance,
-    handle: egl::Display,
+pub(crate) struct Display {
+    pub(crate) egl: egl::DynamicInstance,
+    pub(crate) handle: egl::Display,
 }
 
 impl Drop for Display {
@@ -34,7 +34,9 @@ impl Drop for Display {
 }
 
 pub struct Surface {
-    display: Display,
+    pub(crate) display: Display,
+    #[cfg(feature = "desktop")]
+    pub(crate) webgl1: bool,
     config: egl::Config,
     context: egl::Context,
     buffer: Option<egl::Surface>,
@@ -42,7 +44,7 @@ pub struct Surface {
 
 impl Surface {
     // Metal pbuffers are always RGBA8. The dispatch layer handles opaque alpha
-    // on framebuffer zero and converts non-premultiplied pixels for display.
+    // on framebuffer zero; the display compositor handles premultiplication.
     pub fn new(
         width: u32,
         height: u32,
@@ -51,6 +53,7 @@ impl Surface {
         stencil: bool,
         antialias: bool,
         _premultiplied: bool,
+        webgl1: bool,
     ) -> Result<Self, String> {
         let file = library_dir()
             .ok_or("WebGL worker has no directory")?
@@ -82,7 +85,7 @@ impl Surface {
         #[rustfmt::skip]
         let config_attrs = [
             egl::SURFACE_TYPE, egl::PBUFFER_BIT,
-            egl::RENDERABLE_TYPE, egl::OPENGL_ES3_BIT,
+            egl::RENDERABLE_TYPE, egl::OPENGL_ES2_BIT | egl::OPENGL_ES3_BIT,
             egl::RED_SIZE, 8, egl::GREEN_SIZE, 8, egl::BLUE_SIZE, 8, egl::ALPHA_SIZE, 8,
             egl::DEPTH_SIZE, depth_bits, egl::STENCIL_SIZE, stencil_bits,
             egl::SAMPLES, samples, egl::NONE,
@@ -103,7 +106,7 @@ impl Surface {
         }
         #[rustfmt::skip]
         let context_attrs = [
-            egl::CONTEXT_MAJOR_VERSION, 3, egl::CONTEXT_MINOR_VERSION, 0,
+            egl::CONTEXT_MAJOR_VERSION, if webgl1 { 2 } else { 3 }, egl::CONTEXT_MINOR_VERSION, 0,
             BACKWARDS_COMPATIBLE, 0,
             WEBGL_COMPATIBILITY, 1, HARDENED, 1,
             egl::CONTEXT_OPENGL_ROBUST_ACCESS, 1,
@@ -120,6 +123,8 @@ impl Surface {
             config,
             context,
             buffer: None,
+            #[cfg(feature = "desktop")]
+            webgl1,
         };
         result.resize(width, height)?;
         Ok(result)

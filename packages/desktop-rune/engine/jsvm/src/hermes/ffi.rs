@@ -63,6 +63,7 @@ unsafe extern "C-unwind" {
     pub fn sth_on_fatal(hook: unsafe extern "C-unwind" fn(*const c_char));
     pub fn sth_create(c: *const sth_config) -> *mut c_void;
     pub fn sth_env(rt: *mut c_void, host: *mut c_void) -> napi_env;
+    pub fn sth_interrupt(rt: *mut c_void);
     pub fn sth_destroy(rt: *mut c_void);
     pub fn sth_guard(f: unsafe extern "C" fn(*mut c_void), data: *mut c_void, msg: *mut c_char, cap: usize) -> i32;
     pub fn sth_drain(rt: *mut c_void) -> i32;
@@ -76,7 +77,7 @@ unsafe extern "C-unwind" {
     #[link_name = "sth_run_bytecode"]
     pub fn hermes_run_bytecode(env: napi_env, data: *const u8, size: usize, finalize: buffer_finalize, hint: *mut c_void, url: *const c_char, flags: *const hermes_bytecode_flags, result: *mut napi_value) -> napi_status;
     pub fn sth_free_bytecode(b: *mut u8);
-    pub fn sth_run_source(env: napi_env, src: *const u8, size: usize, url: *const c_char, lazy: i32, result: *mut napi_value) -> napi_status;
+    pub fn sth_run_source(env: napi_env, src: *const u8, size: usize, url: *const c_char, lazy: i32, interruptible: i32, result: *mut napi_value) -> napi_status;
     pub fn sth_compile_free(src: *const u8, size: usize, url: *const c_char, optimize: i32, out: *mut *mut u8, out_size: *mut usize, err: *mut c_char, cap: usize) -> i32;
 
     #[link_name = "sth_napi_create_bigint_int64"]
@@ -143,6 +144,8 @@ unsafe extern "C-unwind" {
     pub fn napi_is_dataview(env: napi_env, v: napi_value, r: *mut bool) -> napi_status;
     #[link_name = "sth_napi_get_dataview_info"]
     pub fn napi_get_dataview_info(env: napi_env, v: napi_value, len: *mut usize, data: *mut *mut c_void, ab: *mut napi_value, off: *mut usize) -> napi_status;
+    #[link_name = "sth_napi_detach_arraybuffer"]
+    pub fn napi_detach_arraybuffer(env: napi_env, buffer: napi_value) -> napi_status;
     #[link_name = "sth_napi_create_arraybuffer"]
     pub fn napi_create_arraybuffer(env: napi_env, len: usize, data: *mut *mut c_void, r: *mut napi_value) -> napi_status;
     #[link_name = "sth_napi_create_external_arraybuffer"]

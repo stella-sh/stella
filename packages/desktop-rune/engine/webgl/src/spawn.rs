@@ -8,7 +8,10 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::net::UnixStream;
 use std::ptr::null_mut;
 
-pub(super) struct Worker(libc::pid_t);
+pub(super) struct Worker(
+    libc::pid_t,
+    #[cfg(feature = "desktop")] pub(crate) crate::metal::Pool,
+);
 
 fn check(code: libc::c_int) -> io::Result<()> {
     if code == 0 {
@@ -60,6 +63,8 @@ impl Worker {
                     &mut actions,
                     c"/".as_ptr(),
                 ))?;
+                #[cfg(feature = "desktop")]
+                let pool = crate::metal::Pool::register(&mut attr)?;
                 let mut pid = 0;
                 check(libc::posix_spawn(
                     &mut pid,
@@ -69,7 +74,11 @@ impl Worker {
                     argv.as_ptr(),
                     envp.as_ptr(),
                 ))?;
-                Ok(Self(pid))
+                Ok(Self(
+                    pid,
+                    #[cfg(feature = "desktop")]
+                    pool,
+                ))
             })();
             libc::posix_spawnattr_destroy(&mut attr);
             libc::posix_spawn_file_actions_destroy(&mut actions);

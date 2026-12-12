@@ -90,9 +90,15 @@ impl Dispatch {
         }
     }
     fn vao_id(&self) -> u64 {
+        if self.webgl1 && !self.extra.has("OES_vertex_array_object") {
+            return 0;
+        }
         unsafe { self.gl.get_parameter_i32(gl::VERTEX_ARRAY_BINDING) as u32 as u64 }
     }
     fn feedback_id(&self) -> u64 {
+        if self.webgl1 {
+            return feedback_owner(0);
+        }
         feedback_owner(unsafe { self.gl.get_parameter_i32(gl::TRANSFORM_FEEDBACK_BINDING) as u32 })
     }
     fn in_bounds(&self, target: u32, offset: i32, size: usize) -> Result<bool, String> {
@@ -107,6 +113,23 @@ impl Dispatch {
     }
     pub(super) fn buffer_call(&mut self, op: &str, a: Args, data: &[u8]) -> Response {
         let gl = &self.gl;
+        if self.webgl1
+            && matches!(
+                op,
+                "bindBuffer" | "bufferData" | "bufferSubData" | "getBufferParameter"
+            )
+            && !matches!(a.u(0)?, gl::ARRAY_BUFFER | gl::ELEMENT_ARRAY_BUFFER)
+        {
+            return self.error(gl::INVALID_ENUM);
+        }
+        if matches!(
+            op,
+            "bufferData" | "bufferSubData" | "getBufferSubData" | "copyBufferSubData"
+        ) && (binding(a.u(0)?).is_err()
+            || (op == "copyBufferSubData" && binding(a.u(1)?).is_err()))
+        {
+            return self.error(gl::INVALID_ENUM);
+        }
         unsafe {
             match op {
                 "createBuffer" => return self.objects.add(gl.create_buffer()?),

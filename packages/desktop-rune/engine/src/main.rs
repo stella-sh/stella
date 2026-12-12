@@ -19,6 +19,10 @@ mod engine;
 mod font_files;
 mod fx;
 mod html_page;
+#[cfg(feature = "hermes")]
+mod gl_compositor;
+#[cfg(feature = "hermes")]
+mod gl_paint;
 mod input;
 mod js_host;
 #[cfg(feature = "js-vm")]
@@ -540,15 +544,9 @@ fn process_alive(pid: u32) -> bool {
 /// Words only builds with page scripts (Hermes) have: `html-page-bridge` is `<htmlpage>`'s message bridge
 /// (`htmlpage.post`, `pageMessage`, `pagePress`); `html-page-schemes` is its `protocols` the UI answers (`pageRequest`,
 /// `htmlpage.respond`). `html-page-webgl2` adds the verified binary App route and native renderer.
-#[cfg(all(feature = "hermes", target_os = "macos"))]
+#[cfg(feature = "hermes")]
 macro_rules! hermes_features {
     () => { " html-page-bridge html-page-schemes html-page-webgl2" };
-}
-#[cfg(all(feature = "hermes", not(target_os = "macos")))]
-macro_rules! hermes_features {
-    () => {
-        " html-page-bridge html-page-schemes"
-    };
 }
 #[cfg(not(feature = "hermes"))]
 macro_rules! hermes_features {
@@ -750,7 +748,7 @@ fn dx12_pipeline_store() {
 }
 
 fn main() {
-    #[cfg(target_os = "macos")]
+    #[cfg(feature = "hermes")]
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--webgl-worker")) {
         stella_htmlpage::run_webgl_worker();
         return;

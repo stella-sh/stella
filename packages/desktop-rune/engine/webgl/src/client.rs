@@ -1,7 +1,11 @@
+#[cfg(unix)]
 use super::spawn::Worker;
+#[cfg(windows)]
+use super::windows::Worker;
 use super::*;
-use std::os::unix::net::UnixStream;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(unix)]
 use std::time::Duration;
 
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
@@ -30,6 +34,7 @@ pub struct Attributes {
     pub antialias: bool,
     pub premultiplied: bool,
     pub preserve: bool,
+    pub webgl1: bool,
 }
 impl Attributes {
     pub fn json(self) -> String {
@@ -37,6 +42,11 @@ impl Attributes {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn available() -> bool {
+    backend::available()
+}
+#[cfg(target_os = "macos")]
 pub fn available() -> bool {
     let Some(dir) = crate::angle::library_dir() else {
         return false;
@@ -48,22 +58,28 @@ pub fn available() -> bool {
 
 struct Transport {
     _worker: Worker,
-    socket: UnixStream,
+    socket: Socket,
     _permit: Permit,
 }
 impl Transport {
     fn start() -> Result<Self, String> {
         let permit = Permit::try_acquire()?;
-        let (socket, peer) = UnixStream::pair().map_err(io_error)?;
-        socket
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .map_err(io_error)?;
-        socket
-            .set_write_timeout(Some(Duration::from_secs(5)))
-            .map_err(io_error)?;
-        // Fixed-role invocation. The worker has no file, account or environment
-        // capabilities and only speaks on the inherited full-duplex socket.
-        let worker = Worker::spawn(peer).map_err(io_error)?;
+        #[cfg(windows)]
+        let (worker, socket) = Worker::spawn().map_err(io_error)?;
+        #[cfg(unix)]
+        let (worker, socket) = {
+            let (socket, peer) = Socket::pair().map_err(io_error)?;
+            socket
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .map_err(io_error)?;
+            socket
+                .set_write_timeout(Some(Duration::from_secs(5)))
+                .map_err(io_error)?;
+            // Fixed-role invocation. The worker has no file, account or environment
+            // capabilities and only speaks on the inherited full-duplex socket.
+            let worker = Worker::spawn(peer).map_err(io_error)?;
+            (worker, socket)
+        };
         Ok(Self {
             _worker: worker,
             socket,
@@ -100,12 +116,16 @@ impl Transport {
 impl Drop for Transport {
     fn drop(&mut self) {
         // A wedged shader/driver must never keep the VM or the UI alive.
+        #[cfg(unix)]
         let _ = self.socket.shutdown(std::net::Shutdown::Both);
     }
 }
 
 pub struct Context {
     transport: Transport,
+    #[cfg(feature = "desktop")]
+    in_flight: Option<backend::Frame>,
+    #[cfg(unix)]
     mailbox: mailbox::Reader,
     pending: bool,
     draw_framebuffer: f64,
@@ -119,6 +139,7 @@ impl Context {
     pub fn new(width: u32, height: u32, attrs: Attributes) -> Result<Self, String> {
         dims(width, height)?;
         let mut transport = Transport::start()?;
+        #[cfg(unix)]
         let mailbox = mailbox::Reader::create(&transport.socket)?;
         let mut config = vec![OPEN];
         config.extend(width.to_le_bytes());
@@ -130,10 +151,14 @@ impl Context {
             attrs.antialias as u8,
             attrs.premultiplied as u8,
             attrs.preserve as u8,
+            attrs.webgl1 as u8,
         ]);
         transport.exchange(&config, 0)?;
         Ok(Self {
             transport,
+            #[cfg(feature = "desktop")]
+            in_flight: None,
+            #[cfg(unix)]
             mailbox,
             pending: false,
             draw_framebuffer: 0.,
@@ -225,17 +250,50 @@ impl Context {
         }
         reply
     }
+    /// Submit the page's actual draws and a private slot token. The token is
+    /// sent by the host, never supplied by a script or returned by the worker.
+    #[cfg(feature = "desktop")]
+    pub fn submit_gpu(&mut self) -> Result<(), String> {
+        self.idle()?;
+        let t = &mut self.transport;
+        let (frame, slot) =
+            t._worker
+                .frame(&mut t.socket, self.width.max(1), self.height.max(1))?;
+        self.buf[0] = GPU_PRESENT;
+        self.buf.push(slot);
+        send(&mut t.socket, &self.buf)?;
+        t._worker.sent(&mut t.socket, slot)?;
+        self.in_flight = Some(frame);
+        self.pending = true;
+        self.reset_queue();
+        Ok(())
+    }
+    #[cfg(feature = "desktop")]
+    pub fn submitted_gpu(&self) -> bool {
+        self.in_flight.is_some()
+    }
+    #[cfg(feature = "desktop")]
+    pub fn acquire(&mut self) -> Result<backend::Frame, String> {
+        let frame = self.in_flight.take().ok_or("missing GPU frame")?;
+        self.transport.receive(0)?;
+        self.pending = false;
+        self.dirty = false;
+        Ok(frame)
+    }
     pub fn submit(&mut self, present: bool) -> Result<(), String> {
         self.idle()?;
         self.buf[0] = if present { PRESENT } else { SNAPSHOT };
         send(&mut self.transport.socket, &self.buf)?;
         self.pending = true;
+        self.reset_queue();
+        Ok(())
+    }
+    fn reset_queue(&mut self) {
         self.buf.clear();
         if self.buf.capacity() > 1 << 20 {
             self.buf.shrink_to(65536)
         }
         self.buf.push(SUBMIT);
-        Ok(())
     }
     pub fn pixels(&mut self, present: bool) -> Result<Vec<u8>, String> {
         if !present {
@@ -244,11 +302,37 @@ impl Context {
         if !self.pending {
             self.submit(present)?;
         }
+        #[cfg(unix)]
         self.transport.receive(0)?;
+        #[cfg(windows)]
+        let frame = {
+            let expected = dims(self.width.max(1), self.height.max(1))?;
+            let r = self.transport.receive(expected)?;
+            if r.bytes.len() != expected {
+                return Err("invalid frame size".into());
+            }
+            // GLES returns scanlines bottom-up. Match Unix mailbox::frame,
+            // including empty canvases backed by a one-texel pbuffer.
+            let mut pixels = r.bytes;
+            if self.width == 0 || self.height == 0 {
+                pixels.clear()
+            } else {
+                let row = self.width as usize * 4;
+                let count = self.height as usize;
+                for y in 0..count / 2 {
+                    let (top, bottom) = pixels.split_at_mut((count - 1 - y) * row);
+                    top[y * row..(y + 1) * row].swap_with_slice(&mut bottom[..row]);
+                }
+            }
+            pixels
+        };
         self.pending = false;
         if present {
             self.dirty = false;
         }
+        #[cfg(windows)]
+        return Ok(frame);
+        #[cfg(unix)]
         self.mailbox.frame(self.width, self.height)
     }
 }

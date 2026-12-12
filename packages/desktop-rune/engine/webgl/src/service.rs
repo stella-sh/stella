@@ -1,8 +1,8 @@
 //! GPU worker. This process never hosts the page VM. It consumes only bounded
 //! drawing-buffer attributes before acquiring its platform sandbox.
 use super::*;
+#[cfg(unix)]
 use std::os::fd::AsFd;
-use std::os::unix::net::UnixStream;
 
 fn take<'a>(r: &mut &'a [u8], n: usize) -> Result<&'a [u8], String> {
     let (head, tail) = r.split_at_checked(n).ok_or("truncated WebGL command")?;
@@ -17,7 +17,7 @@ fn size(r: &mut &[u8]) -> Result<(u32, u32), String> {
     dims(w, h)?;
     Ok((w, h))
 }
-fn reply(socket: &mut UnixStream, value: &Reply) -> Result<(), String> {
+fn reply(socket: &mut Socket, value: &Reply) -> Result<(), String> {
     let data = if value.value.is_null() {
         Vec::new()
     } else {
@@ -48,12 +48,15 @@ fn commands(d: &mut dispatch::Dispatch, mut packet: &[u8]) -> Result<Reply, Stri
     }
     Ok(result)
 }
-fn serve(socket: &mut UnixStream) -> Result<(), String> {
+fn serve(socket: &mut Socket) -> Result<(), String> {
+    #[cfg(windows)]
+    crate::windows::select_adapter(socket)?;
+    #[cfg(unix)]
     let mut mailbox = mailbox::Writer::receive(socket)?;
-    if length(socket, 15)? != 15 {
+    if length(socket, 16)? != 16 {
         return Err("invalid WebGL setup".into());
     }
-    let mut preamble = [0; 15];
+    let mut preamble = [0; 16];
     socket.read_exact(&mut preamble).map_err(io_error)?;
     let mut init = &preamble[1..];
     let (mut w, mut h) = size(&mut init)?;
@@ -69,11 +72,18 @@ fn serve(socket: &mut UnixStream) -> Result<(), String> {
         init[2] != 0,
         init[3] != 0,
         init[4] != 0,
+        init[6] != 0,
     )?;
-    // SAFETY: Surface has made the thread's own WebGL-compatible ES3
+    // SAFETY: Surface has made the thread's own WebGL-compatible GLES
     // context current. Its library and context outlive every use of `gl`.
-    let gl = unsafe { glow::Context::from_loader_function(|name| surface.proc(name)) };
+    let gl = unsafe {
+        glow::Context::from_loader_function(|name| {
+            surface.proc(dispatch::entry_point(init[6] != 0, name))
+        })
+    };
     let mut d = dispatch::Dispatch::new(gl, |name| surface.proc(name), alpha);
+    #[cfg(feature = "desktop")]
+    let mut exporter = backend::Exporter::new(&surface)?;
     sandbox::lock_down()?;
     d.resize(w.max(1), h.max(1))?;
     reply(socket, &Reply::default())?;
@@ -94,11 +104,33 @@ fn serve(socket: &mut UnixStream) -> Result<(), String> {
                 d.resize(w.max(1), h.max(1))?;
                 Reply::default()
             }
+            #[cfg(feature = "desktop")]
+            GPU_PRESENT => {
+                let (&slot, queue) = body.split_last().ok_or("missing GPU slot")?;
+                commands(&mut d, queue)?;
+                exporter.present(socket, &surface, &mut d, w.max(1), h.max(1), preserve, slot)?;
+                Reply::default()
+            }
             PRESENT | SNAPSHOT => {
                 commands(&mut d, body)?;
+                #[cfg(unix)]
                 let frame = mailbox.pixels(w.max(1), h.max(1))?;
+                #[cfg(windows)]
+                let mut data = vec![0; dims(w.max(1), h.max(1))?];
+                #[cfg(windows)]
+                let frame = data.as_mut_slice();
                 d.present(w.max(1), h.max(1), preserve || packet[0] == SNAPSHOT, frame)?;
-                Reply::default()
+                #[cfg(windows)]
+                {
+                    Reply {
+                        bytes: data,
+                        ..Reply::default()
+                    }
+                }
+                #[cfg(unix)]
+                {
+                    Reply::default()
+                }
             }
             _ => return Err("unknown WebGL message".into()),
         };
@@ -111,16 +143,24 @@ fn serve(socket: &mut UnixStream) -> Result<(), String> {
 
 /// Invoked before any desktop or account runtime is initialized.
 pub fn run_worker() {
-    if sandbox::check_inheritance().is_err() {
-        return;
-    }
-    let Ok(inherited) = std::io::stdin().as_fd().try_clone_to_owned() else {
+    #[cfg(windows)]
+    let Ok(mut socket) = sandbox::inherited() else {
         return;
     };
-    let mut socket = UnixStream::from(inherited);
-    if socket.peer_addr().is_err() {
-        return;
-    }
+    #[cfg(unix)]
+    let mut socket = {
+        if sandbox::check_inheritance().is_err() {
+            return;
+        }
+        let Ok(inherited) = std::io::stdin().as_fd().try_clone_to_owned() else {
+            return;
+        };
+        let socket = Socket::from(inherited);
+        if socket.peer_addr().is_err() {
+            return;
+        }
+        socket
+    };
     if let Err(error) = serve(&mut socket) {
         let _ = reply(
             &mut socket,

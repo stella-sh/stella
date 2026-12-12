@@ -1,4 +1,4 @@
-//! WebGL 2 command decoder. The page and all bytes on the wire are untrusted.
+//! WebGL command decoder. The page and all bytes on the wire are untrusted.
 //! Each decoder is confined to one current ANGLE WebGL-compatible context. No
 //! GL object or pointer is shared with the host or another canvas.
 use crate::Reply;
@@ -213,7 +213,27 @@ impl Storage {
     }
 }
 
+// ANGLE also exports the GLES 3 symbols on an ES2 context. They are not
+// aliases: issuing one there raises INVALID_OPERATION even after requesting
+// the matching extension. glow uses core spellings for these signatures.
+pub(crate) fn entry_point(webgl1: bool, name: &str) -> &str {
+    if !webgl1 {
+        return name;
+    }
+    match name {
+        "glGenVertexArrays" => "glGenVertexArraysOES",
+        "glBindVertexArray" => "glBindVertexArrayOES",
+        "glDeleteVertexArrays" => "glDeleteVertexArraysOES",
+        "glIsVertexArray" => "glIsVertexArrayOES",
+        "glDrawArraysInstanced" => "glDrawArraysInstancedANGLE",
+        "glDrawElementsInstanced" => "glDrawElementsInstancedANGLE",
+        "glVertexAttribDivisor" => "glVertexAttribDivisorANGLE",
+        "glDrawBuffers" => "glDrawBuffersEXT",
+        _ => name,
+    }
+}
 pub struct Dispatch {
+    webgl1: bool,
     gl: gl::Context,
     objects: Objects,
     buffers: Storage,
@@ -231,9 +251,15 @@ pub struct Dispatch {
 }
 
 impl Dispatch {
-    pub fn new(gl: gl::Context, loader: impl FnMut(&str) -> *const c_void, alpha: bool) -> Self {
-        let extra = parameters::Extra::new(&gl, loader);
+    pub fn new(
+        gl: gl::Context,
+        mut loader: impl FnMut(&str) -> *const c_void,
+        alpha: bool,
+    ) -> Self {
+        let webgl1 = gl.version().major == 2;
+        let extra = parameters::Extra::new(&gl, |name| loader(entry_point(webgl1, name)));
         Self {
+            webgl1,
             gl,
             alpha,
             mask: [true; 4],

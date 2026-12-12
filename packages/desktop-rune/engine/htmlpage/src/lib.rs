@@ -9,12 +9,13 @@ pub mod check;
 #[cfg(target_os = "macos")]
 mod fonts;
 pub mod host;
-#[cfg(target_os = "macos")]
+#[cfg(feature = "desktop")]
+pub use stella_webgl::{gpu, backend::Frame as GlFrame};
 pub fn run_webgl_worker() {
     #[cfg(feature = "js")]
     stella_webgl::run_worker();
 }
-#[cfg(all(feature = "js", target_os = "macos"))]
+#[cfg(feature = "js")]
 mod webaudio;
 pub mod net;
 pub mod page;
@@ -32,4 +33,27 @@ pub(crate) fn js_wants_frames() -> bool {
     return js::wants_frames();
     #[cfg(not(feature = "js"))]
     false
+}
+/// A completed set of layers. The retained GPU frames are also capability
+/// leases: the renderer keeps them through GPU completion, not just encoding.
+#[cfg(feature = "desktop")]
+pub struct GpuPage {
+    pub width: u32,
+    pub height: u32,
+    pub dark: bool,
+    pub layers: Vec<page::Layer>,
+    pub images: std::collections::HashMap<u64, GpuImage>,
+}
+#[cfg(feature = "desktop")]
+#[derive(Clone)]
+pub struct GpuImage {
+    pub frame: GlFrame,
+    pub alpha: bool,
+    pub premultiplied: bool,
+}
+#[cfg(feature = "desktop")]
+impl std::fmt::Debug for GpuPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GpuPage").field("dimensions", &[self.width,self.height]).field("layers", &self.layers.len()).finish()
+    }
 }

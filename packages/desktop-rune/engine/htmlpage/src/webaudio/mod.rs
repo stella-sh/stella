@@ -1,14 +1,21 @@
 //! Audio bridge for a WebGL page on its VM thread. Activation and visibility
 //! come only from PageHost; neither is a callable JS native. The audio queue
 //! reads PCM without entering JS or retaining pointers into the JS heap.
-mod coreaudio;
+//!
+//! One 48 kHz context, an acyclic stereo graph and up to two streaming inline
+//! elements per page. The JS wrappers own disconnected nodes. Native limits
+//! apply independently to all commands; unknown graphs/codecs must use the
+//! existing WebView fallback, never a placeholder node or device.
+mod decoder;
+mod output;
 mod synth;
 
-use coreaudio::{Decoder, Output};
+use decoder::Decoder;
+use output::Output;
 use std::cell::RefCell;
 use std::sync::MutexGuard;
 use stella_jsvm::{JsError, Module, Value};
-use synth::Voice;
+use synth::{Graph, Node};
 
 const RATE: f64 = 48_000.0;
 const MAX_SAMPLES: usize = 4 * 1024 * 1024;
@@ -21,6 +28,7 @@ struct Track {
     volume: f32,
     looping: bool,
     playing: bool,
+    routed: bool,
     ended: bool,
     time: f64,
 }
@@ -73,7 +81,7 @@ struct Mix {
     context: bool,
     suspended: bool,
     frame: u64,
-    voices: Vec<Voice>,
+    graph: Graph,
     tracks: Vec<Track>,
 }
 impl Mix {
@@ -88,14 +96,21 @@ impl Mix {
             return;
         }
         if self.running() {
-            self.voices
-                .retain_mut(|voice| voice.render(self.frame, output));
-            self.frame += (output.len() / 2) as u64;
-        }
-        for track in &mut self.tracks {
-            if !track.render(output) {
+            if !self.graph.render(self.frame, output, &mut self.tracks) {
                 self.failed = true;
             }
+            self.frame += (output.len() / 2) as u64;
+        }
+        // Suspending a context silences its graph, not the media element's own
+        // timeline. The visibility gate instead stops the entire output clock.
+        let running = self.running();
+        for track in &mut self.tracks {
+            let ok = if !track.routed {
+                track.render(output)
+            } else {
+                running || track.render(&mut [0.; 2 * synth::FRAMES])
+            };
+            self.failed |= !ok;
         }
         for sample in output {
             *sample = if sample.is_finite() {
@@ -110,6 +125,7 @@ impl Mix {
 #[derive(Default)]
 struct Session {
     output: Output,
+    decodes: std::sync::Arc<()>,
     activated: bool,
     visible: bool,
 }
@@ -209,6 +225,19 @@ fn media_bytes(src: &str) -> Result<Vec<u8>, String> {
     Ok(b)
 }
 
+fn settings(bytes: &[u8]) -> Result<Vec<f64>, String> {
+    if bytes.len() % 8 != 0 || bytes.len() > 80 {
+        return Err("audio settings limit".into());
+    }
+    Ok(bytes
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .copied()
+        .map(f64::from_le_bytes)
+        .collect())
+}
+
 pub(crate) fn natives(m: Module) -> Module {
     m.sync("audioAllowed", |_, _| call(|s| Ok(s.allowed().into())))
         .sync("audioContext", |_, a| {
@@ -225,7 +254,7 @@ pub(crate) fn natives(m: Module) -> Module {
                     "suspend" if m.context => m.suspended = true,
                     "close" => {
                         m.context = false;
-                        m.voices.clear();
+                        m.graph = Graph::default();
                     }
                     "running" => return Ok((m.running() && s.allowed()).into()),
                     "time" => return Ok(m.time().into()),
@@ -236,46 +265,87 @@ pub(crate) fn natives(m: Module) -> Module {
                 Ok(Value::Undefined)
             })
         })
-        .sync("audioVoice", |_, a| {
-            let (id, wave, looping, start, filter) =
-                (a.u32(0)?, a.u32(1)?, a.bool(2)?, a.f64(3)?, a.u32(4)?);
-            let raw = a.bytes(5)?;
-            let events = a.bytes(6)?;
+        .task("audioDecode", |_, a| {
+            let bytes = a.bytes(0)?;
+            if bytes.len() > decoder::MAX_BYTES {
+                return Err(JsError::range_error("audio input limit"));
+            }
+            // Decoding an existing ArrayBuffer is allowed during loading. It
+            // does not grant permission to play or open an output device.
+            let guard = SESSION
+                .with_borrow(|s| {
+                    let s = s.as_ref()?;
+                    (std::sync::Arc::strong_count(&s.decodes) <= 4).then(|| s.decodes.clone())
+                })
+                .ok_or_else(|| JsError::named("EncodingError", "too many audio decodes"))?;
+            let bytes = bytes.to_vec();
+            Ok(Box::new(move || {
+                let _guard = guard;
+                let pcm = Decoder::decode(bytes).map_err(|e| JsError::named("EncodingError", e))?;
+                Ok(Value::Array(pcm.into_iter().map(Value::U8Array).collect()))
+            }))
+        })
+        .sync("audioNode", |_, a| {
+            let (id, kind) = (a.u32(0)?, a.string(1)?);
+            let options = a.bytes(2)?;
+            let raw = a.bytes(3)?;
+            let events = a.bytes(4)?;
             call(|s| {
                 let m = s.mix()?;
                 if !m.context
-                    || m.voices.len() >= MAX_VOICES
-                    || m.voices.iter().any(|v| v.id == id)
                     || raw.len() % 4 != 0
-                    || raw.len() / 4 + m.voices.iter().map(|v| v.samples.len()).sum::<usize>()
-                        > MAX_SAMPLES
                     || events.len() % 40 != 0
                     || events.len() > 40 * 1024
                 {
-                    return Err("voice or buffer limit".into());
+                    return Err("audio node limit".into());
                 }
+                m.graph.check(id, &kind, raw.len() / 4)?;
                 let now = m.time();
-                // Only this page thread can add sources. Copy and validate the
-                // caller’s PCM outside the render lock.
                 drop(m);
-                let samples = raw
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .copied()
-                    .map(f32::from_le_bytes)
-                    .collect();
-                let mut v = Voice::new(id, now, wave, samples, looping, start, filter)?;
-                for event in events.as_chunks::<40>().0 {
-                    let mut fields = [0.0_f64; 5];
-                    for (field, bytes) in fields.iter_mut().zip(event.as_chunks::<8>().0) {
-                        *field = f64::from_le_bytes(*bytes);
+                let mut node = Node::new(id, &kind, now, &settings(options)?, raw)?;
+                for e in events.as_chunks::<40>().0 {
+                    let mut fields = [0.; 5];
+                    for (field, b) in fields.iter_mut().zip(e.as_chunks::<8>().0) {
+                        *field = f64::from_le_bytes(*b);
                     }
                     let [index, kind, value, at, tau] = fields;
-                    v.param(index as usize, kind as u32, value, at, tau)?;
+                    node.param(index as usize)?
+                        .schedule(kind as u32, value, at, tau)?;
                 }
-                s.mix()?.voices.push(v);
+                s.mix()?.graph.push(node);
                 Ok(Value::Undefined)
+            })
+        })
+        .sync("audioRoute", |_, a| {
+            let bytes = a.bytes(0)?;
+            call(|s| {
+                s.mix()?.graph.route(bytes)?;
+                Ok(Value::Undefined)
+            })
+        })
+        .sync("audioConfigure", |_, a| {
+            let (id, opts) = (a.u32(0)?, a.bytes(1)?);
+            call(|s| {
+                s.mix()?.graph.node(id)?.configure(&settings(opts)?)?;
+                Ok(Value::Undefined)
+            })
+        })
+        .sync("audioWave", |_, a| {
+            let (id, bytes) = (a.u32(0)?, a.bytes_mut(1)?);
+            call(|s| {
+                s.mix()?.graph.node(id)?.wave(bytes)?;
+                Ok(Value::Undefined)
+            })
+        })
+        .sync("audioTimeline", |_, a| {
+            let (id, index) = (a.u32(0)?, a.u32(1)? as usize);
+            call(|s| {
+                let mut m = s.mix()?;
+                let now = m.time();
+                let fields = m.graph.param(id, index)?.timeline(index, now);
+                Ok(Value::Array(
+                    fields.into_iter().map(Value::Number).collect(),
+                ))
             })
         })
         .sync("audioParam", |_, a| {
@@ -290,19 +360,17 @@ pub(crate) fn natives(m: Module) -> Module {
             call(|s| {
                 let mut m = s.mix()?;
                 let now = m.time();
-                let Some(v) = m.voices.iter_mut().find(|v| v.id == id) else {
-                    return Ok(Value::Undefined);
-                };
+                let p = m.graph.param(id, index)?;
                 if kind == 5 {
-                    return Ok(v.value(index, now)?.into());
+                    return Ok(p.sample(now).into());
                 }
-                v.param(index, kind, value, at, tau)?;
+                p.schedule(kind, value, at, tau)?;
                 Ok(Value::Undefined)
             })
         })
         .sync("audioAlive", |_, a| {
             let id = a.u32(0)?;
-            call(|s| Ok(s.mix()?.voices.iter().any(|v| v.id == id).into()))
+            call(|s| Ok(s.mix()?.graph.node(id)?.alive().into()))
         })
         .sync("audioStop", |_, a| {
             let (id, when) = (a.u32(0)?, a.f64(1)?);
@@ -310,9 +378,7 @@ pub(crate) fn natives(m: Module) -> Module {
                 if !(0.0..=1e10).contains(&when) {
                     return Err("invalid stop time".into());
                 }
-                if let Some(v) = s.mix()?.voices.iter_mut().find(|v| v.id == id) {
-                    v.stop = when;
-                }
+                s.mix()?.graph.node(id)?.stop(when);
                 Ok(Value::Undefined)
             })
         })
@@ -325,6 +391,7 @@ pub(crate) fn natives(m: Module) -> Module {
                 ));
             }
             let src = a.string(3)?;
+            let routed = a.bool(4)?;
             call(|s| {
                 let m = s.mix()?;
                 if m.tracks.len() >= MAX_TRACKS
@@ -342,6 +409,7 @@ pub(crate) fn natives(m: Module) -> Module {
                     volume: volume as f32,
                     looping,
                     playing: false,
+                    routed,
                     ended: false,
                     time: 0.0,
                 });
@@ -369,6 +437,7 @@ pub(crate) fn natives(m: Module) -> Module {
                             track.playing = true;
                         }
                         "volume" if (0.0..=1.0).contains(&value) => track.volume = value as f32,
+                        "route" => track.routed = true,
                         "loop" => track.looping = value != 0.0,
                         "time" => return Ok(track.time.into()),
                         "seek" => track.seek(value)?,

@@ -37,6 +37,7 @@ psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+rune-gpu = { git = "https://github.com/stella-sh/rune", rev = "733a35eae90ffb405554b4a5e98f7f4141c8bd23" }
 objc2 = "0.6"
 block2 = "0.6"
 dispatch2 = "0.3"
@@ -102,7 +103,7 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 default = ["webview", "views-bytecode-cache"]
 views-bytecode-cache = []
 js-vm = ["dep:stella-jsvm", "dep:stella-native"]
-hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes", "stella-htmlpage/js"]
+hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes", "stella-htmlpage/desktop"]
 jsc = ["js-vm", "stella-jsvm/jsc"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 

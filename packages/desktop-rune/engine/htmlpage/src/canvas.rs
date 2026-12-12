@@ -113,8 +113,12 @@ impl Default for State {
     }
 }
 
-enum PatternSrc {
-    Node(NodeId),
+/// Immutable paint source pinned by a queued drawImage or createPattern. Canvas
+/// pixels are shared until the source is redrawn, resized or transferred.
+#[derive(Clone)]
+struct Capture {
+    image: ImageData,
+    tainted: bool,
 }
 
 struct Canvas {
@@ -122,15 +126,15 @@ struct Canvas {
     h: u32,
     /// Premultiplied RGBA, `w * h * 4`; `None` while fully transparent.
     pixels: Option<Arc<Vec<u8>>>,
+    opaque: bool,
     state: State,
     stack: Vec<State>,
     /// The current path, in canvas pixels (points are transformed as they're added).
     path: BezPath,
     saved_paths: Vec<BezPath>,
     gradients: HashMap<u32, Gradient>,
-    patterns: HashMap<u32, (PatternSrc, Extend, Extend)>,
+    patterns: HashMap<u32, (ImageData, Extend, Extend)>,
     renderer: Option<VelloCpuImageRenderer>,
-    #[cfg(target_os = "macos")]
     deferred: bool,
     /// It has drawn an image from a file or the network (or a canvas that had): its pixels can't be read back
     /// (`getImageData`, `toDataURL`), as a WebView's opaque-origin page can't read a cross-origin image's.
@@ -143,6 +147,7 @@ impl Canvas {
             w,
             h,
             pixels: None,
+            opaque: false,
             state: State::default(),
             stack: Vec::new(),
             path: BezPath::new(),
@@ -150,9 +155,18 @@ impl Canvas {
             gradients: HashMap::new(),
             patterns: HashMap::new(),
             renderer: None,
-            #[cfg(target_os = "macos")]
             deferred: false,
             tainted: false,
+        }
+    }
+    fn enforce_opaque(&mut self) {
+        if self.opaque {
+            let pixels = self
+                .pixels
+                .get_or_insert_with(|| Arc::new(vec![0; (self.w * self.h * 4) as usize]));
+            for pixel in Arc::make_mut(pixels).chunks_exact_mut(4) {
+                pixel[3] = 255;
+            }
         }
     }
     fn bounds(&self) -> Rect {
@@ -162,12 +176,13 @@ impl Canvas {
 
 struct Canvases {
     map: HashMap<u64, Canvas>,
+    captures: HashMap<u64, Vec<Option<Capture>>>,
     lcx: LayoutContext<[u8; 0]>,
     measured: HashMap<(String, String, u32), [f64; 12]>,
 }
 
 thread_local! {
-    static CANVASES: RefCell<Canvases> = RefCell::new(Canvases { map: HashMap::new(), lcx: LayoutContext::new(), measured: HashMap::new() });
+    static CANVASES: RefCell<Canvases> = RefCell::new(Canvases { map: HashMap::new(), captures: HashMap::new(), lcx: LayoutContext::new(), measured: HashMap::new() });
 }
 
 fn color(s: &str) -> Option<Color> {
@@ -369,8 +384,15 @@ fn taints(doc: &BaseDocument, id: NodeId, canvases: &HashMap<u64, Canvas>) -> bo
     if let Some(c) = canvases.get(&id.as_u64()) {
         return c.tainted;
     }
-    let src = doc.get_node(id).and_then(|n| n.element_data()).and_then(|e| e.attr(blitz_dom::LocalName::from("src")));
-    !src.is_some_and(|s| s.trim_start().get(..5).is_some_and(|p| p.eq_ignore_ascii_case("data:")))
+    let src = doc
+        .get_node(id)
+        .and_then(|n| n.element_data())
+        .and_then(|e| e.attr(blitz_dom::LocalName::from("src")));
+    !src.is_some_and(|s| {
+        s.trim_start()
+            .get(..5)
+            .is_some_and(|p| p.eq_ignore_ascii_case("data:"))
+    })
 }
 
 fn image_of(
@@ -405,6 +427,126 @@ fn image_of(
         img.width,
         img.height,
     ))
+}
+
+/// Only a standalone OffscreenCanvas owns its detached node. The JS finalizer
+/// for the last controller releases it, never a transferred DOM placeholder.
+pub(crate) fn release(doc: &mut BaseDocument, id: NodeId) {
+    let Some(node) = doc.get_node(id) else { return };
+    if node.parent.is_some()
+        || !node
+            .element_data()
+            .is_some_and(|e| &*e.name.local == "canvas")
+    {
+        return;
+    }
+    CANVASES.with_borrow_mut(|cs| {
+        cs.map.remove(&id.as_u64());
+        cs.captures.remove(&id.as_u64());
+    });
+    doc.mutate().remove_node_if_unparented(id);
+}
+
+/// Keep strides, allocations and Vello tile indices bounded on native entry too.
+pub(crate) fn valid_size(w: u32, h: u32) -> bool {
+    w <= 16384 && h <= 16384 && u64::from(w) * u64::from(h) <= 1 << 24
+}
+
+/// Return an index into this destination's next operation batch. The queued
+/// paint must not observe a future frame of the source (or a closed bitmap).
+pub(crate) fn capture(doc: &BaseDocument, dst: NodeId, src: NodeId) -> usize {
+    CANVASES.with_borrow_mut(|cs| {
+        let image = image_of(doc, src, &cs.map).map(|(image, _, _)| Capture {
+            image,
+            tainted: taints(doc, src, &cs.map),
+        });
+        let list = cs.captures.entry(dst.as_u64()).or_default();
+        list.push(image);
+        list.len() - 1
+    })
+}
+
+pub(crate) fn capture_bitmap(dst: NodeId, w: u32, h: u32, data: Vec<u8>) -> usize {
+    let image = ImageData {
+        data: peniko::Blob::new(Arc::new(data)),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width: w,
+        height: h,
+    };
+    CANVASES.with_borrow_mut(|cs| {
+        let list = cs.captures.entry(dst.as_u64()).or_default();
+        list.push(Some(Capture {
+            image,
+            tainted: false,
+        }));
+        list.len() - 1
+    })
+}
+
+/// Copy straight-alpha pixels, optionally giving up the entire output bitmap.
+/// A transfer clears only the bitmap, not the context's transform, path or styles.
+pub(crate) fn snapshot(
+    doc: &mut BaseDocument,
+    id: NodeId,
+    take: bool,
+) -> Option<(u32, u32, Vec<u8>)> {
+    let result = CANVASES.with_borrow_mut(|cs| {
+        if let Some(c) = cs.map.get_mut(&id.as_u64()) {
+            if c.tainted {
+                return None;
+            }
+            let px = c
+                .pixels
+                .as_ref()
+                .map_or_else(|| vec![0; (c.w * c.h * 4) as usize], |p| unpremultiply(p));
+            if take {
+                c.pixels = None;
+                c.enforce_opaque();
+            }
+            return Some((c.w, c.h, px));
+        }
+        let el = doc.get_node(id)?.element_data()?;
+        let img = el.raster_image_data()?;
+        if take || !valid_size(img.width, img.height) || taints(doc, id, &cs.map) {
+            return None;
+        }
+        Some((img.width, img.height, img.data.as_ref().to_vec()))
+    });
+    if take && result.is_some() {
+        publish(doc, id);
+    }
+    result
+}
+
+/// bitmaprenderer replaces its output bitmap; it does not draw over the old
+/// frame, and the next read or capture sees exactly the transferred image.
+pub(crate) fn replace(
+    doc: &mut BaseDocument,
+    id: NodeId,
+    w: u32,
+    h: u32,
+    bytes: Option<Vec<u8>>,
+    alpha: bool,
+) {
+    let mut c = Canvas::new(w, h);
+    c.opaque = !alpha;
+    if let Some(mut data) = bytes {
+        for p in data.chunks_exact_mut(4) {
+            let a = p[3] as u32;
+            if a != 255 {
+                for ch in &mut p[..3] {
+                    *ch = ((*ch as u32 * a + 127) / 255) as u8;
+                }
+            }
+        }
+        c.pixels = Some(Arc::new(data));
+    }
+    c.enforce_opaque();
+    CANVASES.with_borrow_mut(|cs| {
+        cs.map.insert(id.as_u64(), c);
+    });
+    publish(doc, id);
 }
 
 /// Shapes one line of canvas text.
@@ -473,15 +615,14 @@ enum Brush {
 }
 
 impl Canvas {
-    fn brush(&self, src: &Src, doc: &BaseDocument, all: &HashMap<u64, Canvas>) -> Option<Brush> {
+    fn brush(&self, src: &Src) -> Option<Brush> {
         Some(match src {
             Src::Color(c) => Brush::Solid(*c),
             Src::Gradient(g) => Brush::Gradient(self.gradients.get(g)?.clone()),
             Src::Pattern(p) => {
-                let (PatternSrc::Node(id), x, y) = self.patterns.get(p)?;
-                let (img, _, _) = image_of(doc, *id, all)?;
+                let (img, x, y) = self.patterns.get(p)?;
                 Brush::Image(ImageBrush {
-                    image: img,
+                    image: img.clone(),
                     sampler: ImageSampler {
                         x_extend: *x,
                         y_extend: *y,
@@ -554,9 +695,11 @@ fn stroke_style(st: &State) -> Stroke {
 pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -> bool {
     let fcx = doc.font_ctx();
     let changed = CANVASES.with_borrow_mut(|cs| {
-        let Canvases { map, lcx, .. } = cs;
+        let Canvases {
+            map, lcx, captures, ..
+        } = cs;
         let key = id.as_u64();
-        // The canvas being drawn leaves the map while it draws, so it can read the others (drawImage).
+        let images = captures.remove(&key).unwrap_or_default();
         let mut c = map.remove(&key).unwrap_or_else(|| Canvas::new(300, 150));
         let mut scene = Scene::new();
         let mut base = c.pixels.clone();
@@ -692,9 +835,9 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     c.gradients.insert(gid, g);
                 }
                 28 => {
-                    // pattern definition: id node repeatX repeatY
+                    // pattern definition: id capture repeatX repeatY
                     let pid = r.n() as u32;
-                    let node = NodeId::from_u64(r.n() as u64);
+                    let capture = images.get(r.n() as usize).and_then(Option::as_ref);
                     let ext = |v: f64| {
                         if v != 0.0 {
                             Extend::Repeat
@@ -703,10 +846,10 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                         }
                     };
                     let (x, y) = (ext(r.n()), ext(r.n()));
-                    if taints(doc, node, map) {
-                        c.tainted = true;
+                    if let Some(source) = capture {
+                        c.tainted |= source.tainted;
+                        c.patterns.insert(pid, (source.image.clone(), x, y));
                     }
-                    c.patterns.insert(pid, (PatternSrc::Node(node), x, y));
                 }
                 29 => c.state.fill = Src::Pattern(r.n() as u32),
                 62 => c.state.stroke = Src::Pattern(r.n() as u32),
@@ -856,7 +999,7 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     } else {
                         c.state.stroke.clone()
                     };
-                    let Some(brush) = c.brush(&src, doc, map) else {
+                    let Some(brush) = c.brush(&src) else {
                         continue;
                     };
                     let st = &c.state;
@@ -932,7 +1075,7 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     } else {
                         st.stroke.clone()
                     };
-                    let Some(brush) = c.brush(&src, doc, map) else {
+                    let Some(brush) = c.brush(&src) else {
                         continue;
                     };
                     with_layer(&mut scene, st, full, |s| {
@@ -1008,7 +1151,7 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     } else {
                         st.stroke.clone()
                     };
-                    let Some(brush) = c.brush(&src, doc, map) else {
+                    let Some(brush) = c.brush(&src) else {
                         continue;
                     };
                     let t = st.t
@@ -1073,19 +1216,13 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                     drew = true;
                 }
                 58 => {
-                    // drawImage node sx sy sw sh dx dy dw dh
-                    let node = NodeId::from_u64(r.n() as u64);
+                    // drawImage capture sx sy sw sh dx dy dw dh
+                    let capture = images.get(r.n() as usize).and_then(Option::as_ref);
                     let v = [r.n(), r.n(), r.n(), r.n(), r.n(), r.n(), r.n(), r.n()];
-                    let Some((img, iw, ih)) = (if node.as_u64() == key {
-                        None
-                    } else {
-                        image_of(doc, node, map)
-                    }) else {
-                        continue;
-                    };
-                    if taints(doc, node, map) {
-                        c.tainted = true;
-                    }
+                    let Some(source) = capture else { continue };
+                    let img = source.image.clone();
+                    let (iw, ih) = (img.width, img.height);
+                    c.tainted |= source.tainted;
                     let [mut sx, mut sy, mut sw, mut sh, dx, dy, mut dw, mut dh] = v;
                     if sw.is_nan() {
                         (sx, sy, sw, sh) = (0.0, 0.0, iw as f64, ih as f64);
@@ -1138,22 +1275,16 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
                 70 => {
                     // reset: new size, transparent, default state
                     let (w, h) = (r.n().max(0.0) as u32, r.n().max(0.0) as u32);
+                    let (w, h) = if valid_size(w, h) { (w, h) } else { (0, 0) };
                     while open > 0 {
                         scene.pop_layer();
                         open -= 1;
                     }
                     scene.reset();
                     let renderer = c.renderer.take().filter(|_| (w, h) == (c.w, c.h));
-                    let (gradients, patterns, tainted) = (
-                        std::mem::take(&mut c.gradients),
-                        std::mem::take(&mut c.patterns),
-                        c.tainted,
-                    );
                     c = Canvas::new(w, h);
-                    c.tainted = tainted;
+                    c.opaque = r.n() == 0.;
                     c.renderer = renderer;
-                    c.gradients = gradients;
-                    c.patterns = patterns;
                     base = None;
                     drew = true;
                 }
@@ -1169,6 +1300,7 @@ pub(crate) fn run(doc: &mut BaseDocument, id: NodeId, ops: &[f64], strs: &str) -
         }
         if drew {
             c.pixels = raster(&mut c, base, scene);
+            c.enforce_opaque();
         }
         map.insert(key, c);
         drew
@@ -1229,7 +1361,12 @@ fn raster(c: &mut Canvas, base: Option<Arc<Vec<u8>>>, scene: Scene) -> Option<Ar
 
 fn unpremultiply(px: &[u8]) -> Vec<u8> {
     let mut out = px.to_vec();
-    for p in out.chunks_exact_mut(4) {
+    straight_alpha(&mut out);
+    out
+}
+
+pub(crate) fn straight_alpha(data: &mut [u8]) {
+    for p in data.chunks_exact_mut(4) {
         let a = p[3] as u32;
         if a != 0 && a != 255 {
             for ch in &mut p[..3] {
@@ -1237,10 +1374,8 @@ fn unpremultiply(px: &[u8]) -> Vec<u8> {
             }
         }
     }
-    out
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn attached(doc: &mut BaseDocument) {
     let connected = CANVASES.with_borrow_mut(|cs| {
         let mut result = Vec::new();
@@ -1253,7 +1388,9 @@ pub(crate) fn attached(doc: &mut BaseDocument) {
         }
         result
     });
-    for id in connected { publish(doc, id); }
+    for id in connected {
+        publish(doc, id);
+    }
 }
 
 /// Makes the canvas's pixels the element's raster image.
@@ -1261,8 +1398,8 @@ fn publish(doc: &mut BaseDocument, id: NodeId) {
     // Texture sources are often very large, detached 2D canvases. The readable
     // backing store is sufficient for uploads and drawImage. Materialize the
     // document raster only if this canvas is actually inserted into the page.
-    #[cfg(target_os = "macos")]
-    if crate::js::has_webgl() && !doc.get_node(id).is_some_and(|n| n.flags.is_in_document()) {
+    if !doc.get_node(id).is_some_and(|n| n.flags.is_in_document()) {
+
         CANVASES.with_borrow_mut(|cs| {
             if let Some(c) = cs.map.get_mut(&id.as_u64()) {
                 c.deferred = true;
@@ -1375,7 +1512,7 @@ pub(crate) fn write(
                 for k in 0..3 {
                     px[di + k] = ((s[k] as u32 * a + 127) / 255) as u8;
                 }
-                px[di + 3] = a as u8;
+                px[di + 3] = if c.opaque { 255 } else { a as u8 };
             }
         }
         c.pixels = Some(Arc::new(px));
@@ -1462,7 +1599,6 @@ pub(crate) fn png(id: NodeId) -> Vec<u8> {
 /// Publish the resolved drawing buffer using the same image representation
 /// as 2D. Don't retain a second full-size CPU copy on every animation tick.
 /// A script requesting a PNG or drawImage gets a fresh snapshot separately.
-#[cfg(target_os = "macos")]
 pub(crate) fn webgl_frame(
     doc: &mut BaseDocument,
     id: NodeId,
@@ -1490,14 +1626,7 @@ pub(crate) fn webgl_frame(
         return;
     }
     if alpha && premultiplied {
-        for p in pixels.chunks_exact_mut(4) {
-            let a = p[3] as u32;
-            if a != 0 && a != 255 {
-                for c in &mut p[..3] {
-                    *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
-                }
-            }
-        }
+        straight_alpha(&mut pixels);
     }
     let Some(n) = doc.get_node_mut(id) else {
         return;
@@ -1515,4 +1644,18 @@ pub(crate) fn webgl_frame(
         ))))
     };
     n.mark_ancestors_dirty();
+}
+
+/// Blitz uses the dimensions and stable image identity to place this canvas
+/// in the normal CSS paint stream. The renderer intercepts that image rather
+/// than sampling its transparent backing. Allocate once, not once per frame.
+#[cfg(feature = "desktop")]
+pub(crate) fn gpu_placeholder(doc: &mut BaseDocument, id: NodeId, w: u32, h: u32) -> Result<u64, String> {
+    let node = doc.get_node_mut(id).ok_or("missing WebGL node")?;
+    let el = node.element_data_mut().ok_or("missing WebGL canvas")?;
+    let raster = RasterImageData::new(w,h,Arc::new(vec![0;w as usize * h as usize * 4]));
+    let image_id = raster.data.id();
+    el.special_data = SpecialElementData::Image(Box::new(DomImage::Raster(raster)));
+    node.mark_ancestors_dirty();
+    Ok(image_id)
 }

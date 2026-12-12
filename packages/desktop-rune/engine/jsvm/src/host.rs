@@ -187,6 +187,13 @@ impl Control<'_> {
     pub fn engine(&self) -> &'static str {
         self.vm.engine()
     }
+    /// Enable loop and function-entry interrupt checks for subsequent uncached Hermes source
+    /// in this generation. The returned function may request termination from another thread;
+    /// the VM throws an uncatchable timeout at a check. No effect after disposal.
+    pub fn enable_interrupts(&mut self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        if self.cache.is_some() { return None; }
+        self.vm.enable_interrupts()
+    }
     /// Evaluates one unit (a T2c factory expression or any script) through the bytecode cache and
     /// returns its completion value when that is a function.
     pub fn load_unit(&mut self, key: Option<&str>, url: &str, code: &[u8]) -> Result<Option<FnId>, JsError> {

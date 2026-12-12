@@ -205,6 +205,12 @@ napi_env sth_env(void *h, hermes_napi_host *host) {
   return hermes_napi_create_env(&*static_cast<Holder *>(h)->rt, host);
 }
 
+// The caller holds a lifetime guard across this request. Hermes permits this
+// atomic notification from a foreign thread; only the VM processes the break.
+void sth_interrupt(void *h) {
+  static_cast<Holder *>(h)->rt->triggerTimeoutAsyncBreak();
+}
+
 void sth_destroy(void *h) {
   try {
     delete static_cast<Holder *>(h);
@@ -273,6 +279,7 @@ napi_status sth_napi_is_arraybuffer(napi_env env, napi_value value, bool* result
 napi_status sth_napi_get_arraybuffer_info(napi_env env, napi_value arraybuffer, void** data, size_t* byte_length) { STH_SAFE(napi_get_arraybuffer_info(env, arraybuffer, data, byte_length)) }
 napi_status sth_napi_is_dataview(napi_env env, napi_value value, bool* result) { STH_SAFE(napi_is_dataview(env, value, result)) }
 napi_status sth_napi_get_dataview_info(napi_env env, napi_value dataview, size_t* bytelength, void** data, napi_value* arraybuffer, size_t* byte_offset) { STH_SAFE(napi_get_dataview_info(env, dataview, bytelength, data, arraybuffer, byte_offset)) }
+napi_status sth_napi_detach_arraybuffer(napi_env env, napi_value buffer) { STH_SAFE(napi_detach_arraybuffer(env, buffer)) }
 napi_status sth_napi_create_arraybuffer(napi_env env, size_t byte_length, void** data, napi_value* result) { STH_SAFE(napi_create_arraybuffer(env, byte_length, data, result)) }
 napi_status sth_napi_create_external_arraybuffer(napi_env env, void* external_data, size_t byte_length, node_api_basic_finalize finalize_cb, void* finalize_hint, napi_value* result) { STH_SAFE(napi_create_external_arraybuffer(env, external_data, byte_length, finalize_cb, finalize_hint, result)) }
 napi_status sth_napi_create_typedarray(napi_env env, napi_typedarray_type type, size_t length, napi_value arraybuffer, size_t byte_offset, napi_value* result) { STH_SAFE(napi_create_typedarray(env, type, length, arraybuffer, byte_offset, result)) }
@@ -488,13 +495,13 @@ void sth_free_bytecode(uint8_t *b) {
   hermes_free_bytecode(b);
 }
 
-static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result);
+static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, int interruptible, napi_value *result);
 
-napi_status sth_run_source(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result) {
-  STH_SAFE(runSource(env, src, size, url, lazy, result))
+napi_status sth_run_source(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, int interruptible, napi_value *result) {
+  STH_SAFE(runSource(env, src, size, url, lazy, interruptible, result))
 }
 
-static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, napi_value *result) {
+static napi_status runSource(napi_env env, const uint8_t *src, size_t size, const char *url, int lazy, int interruptible, napi_value *result) {
   NAPI_PREAMBLE(env);
   using namespace hermes::vm;
   Runtime &runtime = env->runtime;
@@ -507,6 +514,7 @@ static napi_status runSource(napi_env env, const uint8_t *src, size_t size, cons
   flags.enableAsyncGenerators = true;
   flags.enableTDZ = true;
   flags.lazy = lazy != 0;
+  flags.emitAsyncBreakCheck = interruptible != 0;
   llvh::StringRef sourceURL = url ? url : "";
   auto bc = hermes::hbc::createBCProviderFromSrc(std::move(buffer), sourceURL, {}, flags);
   if (!bc.first) {

@@ -13,7 +13,7 @@ import { useIndexedOwner, type ViewDriveGrant } from "./view-drive-access";
 const SCHEME = "stella-view-bundle";
 const PROTOCOLS = [SCHEME];
 const MAX_BYTES = 48 * 1024 * 1024; // same ceiling as a desktop HTML file, never a view-index or chat payload
-const POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
+const POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; worker-src data: blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'";
 // A sandboxed script error often leaves an unresponsive poster and no usable stack. Offer the
 // standard retry UI only for a boot failure; don't terminate a running game for a handler error.
 // This is the only signal we listen for. It conveys no authority even if the document sends it.

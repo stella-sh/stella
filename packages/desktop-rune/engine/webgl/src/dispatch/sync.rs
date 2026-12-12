@@ -123,7 +123,20 @@ impl Dispatch {
                     if !matches!(p, gl::QUERY_RESULT | gl::QUERY_RESULT_AVAILABLE) {
                         return self.error(gl::INVALID_ENUM);
                     }
-                    let result = g.get_query_parameter_u32(self.objects.get(a.u(0)?)?, p);
+                    // glow 0.17 selects the EXT entry point when a desktop-only
+                    // query-buffer symbol is absent. In hardened GLES 3 that
+                    // extension is disabled; use the core scalar getter.
+                    let q = self.objects.get::<gl::NativeQuery>(a.u(0)?)?;
+                    let mut result = 0;
+                    self.collect_errors()?;
+                    self.extra
+                        .query_object
+                        .ok_or("missing glGetQueryObjectuiv")?(
+                        q.id(), p, &mut result
+                    );
+                    if self.collect_errors()? {
+                        return Ok(Default::default());
+                    }
                     return Ok(if p == gl::QUERY_RESULT_AVAILABLE {
                         json!(result != 0)
                     } else {

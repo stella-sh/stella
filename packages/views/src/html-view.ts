@@ -1,7 +1,7 @@
 /**
  * HTML Views: a View or App whose source is a complete HTML document (HTML + CSS + JS, with a
  * 2D `<canvas>` or WebGL), drawn by the engine's own HTML renderer on desktop (Blitz + Hermes) and by the
- * platform WebView where that can't take it (WebGL, web, phones, other unsupported pages). It keeps
+ * platform WebView where that can't take it (web, phones and unsupported desktop pages). It keeps
  * a View's identity, kind, data, history, storage and calls: the document gets `window.stella`
  * (this file's bridge), whose calls go to the same view session a TSX view's do.
  *
@@ -95,10 +95,9 @@ export function htmlViewProblems(source: string): string[] {
   if (source.length > VIEW_LIMITS.maxSourceBytes) problems.push(`It is ${Math.round(source.length / 1024)} KB; an HTML view can be at most ${VIEW_LIMITS.maxSourceBytes / 1024} KB. Keep data separate. For a large offline desktop game, use a pinned data-stella-bundle cover (see the stella-views skill).`);
   if (!/<\/html\s*>/iu.test(source) && !/<body[\s>]/iu.test(source)) problems.push("The document has no <body>.");
   const external = [...source.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']?\s*(https?:)?\/\//giu)].length;
-  if (external > 0) problems.push("Scripts load from nowhere: an HTML view runs only its own inline <script>s (bundle dependencies inline).");
-  if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
+  if (external > 0) problems.push("An HTML view runs only its own scripts. Bundle scripts inline or use JavaScript data: modules.");
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
-  if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b/iu.test(source)) problems.push("WebSocket and Worker don't work in a view; use stella.fetch and inline scripts.");
+  if (/\bnew\s+WebSocket\b/iu.test(source)) problems.push("WebSocket doesn't work in a view; use stella.fetch.");
   // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
   // link must name a Drive file, a picture a Drive image.
   const stellaLinks = new Set<string>();

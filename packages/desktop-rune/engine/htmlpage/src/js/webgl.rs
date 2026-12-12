@@ -17,7 +17,7 @@ pub(super) fn active() -> bool {
 pub(super) const INSTALL: &str = concat!(
     "globalThis.__installWebGL((",
     include_str!("../webgl.js"),
-    ")(globalThis.__stellaNative.dom,globalThis));"
+    "));"
 );
 
 fn fatal(reason: String) -> JsError {
@@ -54,6 +54,7 @@ pub(super) fn module(m: Module) -> Module {
                 antialias: a.bool(6)?,
                 premultiplied: a.bool(7)?,
                 preserve: a.bool(8)?,
+                webgl1: a.bool(9)?,
             };
             CONTEXTS
                 .with_borrow_mut(|map| {
@@ -77,11 +78,82 @@ pub(super) fn module(m: Module) -> Module {
         .sync("glClose", |_, a| {
             let id = nid(a, 0)?;
             CONTEXTS.with_borrow_mut(|m| m.remove(&id.as_u64()));
+            #[cfg(feature = "desktop")]
+            DISPLAY.with_borrow_mut(|m| m.remove(&id.as_u64()));
             Ok(Value::Undefined)
+        })
+        .sync("glWorkerFrame", |_, a| {
+            let id = nid(a, 0)?;
+            #[cfg(feature = "desktop")]
+            let token = a.u32(1)?;
+            access(id, |g| {
+                if !g.dirty {
+                    return Ok(Value::Null);
+                }
+                if g.width == 0 || g.height == 0 {
+                    g.flush(0)?;
+                    g.dirty = false;
+                    return Ok(Value::U8Array(Vec::new()));
+                }
+                #[cfg(feature = "desktop")]
+                {
+                    g.submit_gpu()?;
+                    let frame = g.acquire()?;
+                    super::worker::present_gl(
+                        token,
+                        crate::GpuImage {
+                            frame,
+                            alpha: g.attrs.alpha,
+                            premultiplied: g.attrs.premultiplied,
+                        },
+                    )?;
+                    Ok(Value::Null)
+                }
+                #[cfg(not(feature = "desktop"))]
+                {
+                    let mut data = g.pixels(true)?;
+                    if g.attrs.premultiplied && g.attrs.alpha {
+                        crate::canvas::straight_alpha(&mut data);
+                    }
+                    Ok(Value::U8Array(data))
+                }
+            })
         })
         .sync("glSnapshot", |_, a| {
             let id = nid(a, 0)?;
             access(id, |g| publish(id, g, false))?;
+            Ok(Value::Undefined)
+        });
+    #[cfg(feature = "desktop")]
+    let mut m = m
+        .sync("glAttachDelivery", |_, a| {
+            let id = nid(a, 0)?;
+            let image = DELIVERY.take().ok_or_else(|| err("no GPU delivery"))?;
+            attach(id, image).map_err(fatal)?;
+            Ok(Value::Undefined)
+        })
+        .sync("glClearDelivery", |_, a| {
+            let id = nid(a, 0)?;
+            DISPLAY.with_borrow_mut(|m| m.remove(&id.as_u64()));
+            Ok(Value::Undefined)
+        })
+        .sync("glPlaceholderSnapshot", |_, a| {
+            let id = nid(a, 0)?;
+            let image = DISPLAY
+                .with_borrow(|display| display.get(&id.as_u64()).map(|(_, image)| image.clone()));
+            if let Some(image) = image {
+                let rgba = stella_webgl::gpu::snapshot(&image.frame).map_err(fatal)?;
+                crate::canvas::webgl_frame(
+                    doc()?,
+                    id,
+                    image.frame.width(),
+                    image.frame.height(),
+                    rgba,
+                    image.premultiplied,
+                    image.alpha,
+                    true,
+                );
+            }
             Ok(Value::Undefined)
         });
     for (name, payload, query, bytes) in [
@@ -150,6 +222,19 @@ fn publish(id: NodeId, g: &mut Context, present: bool) -> Result<(), String> {
     );
     Ok(())
 }
+#[cfg(feature = "desktop")]
+pub(super) fn submit() {
+    if let Err(reason) = submit_attached() {
+        host::fail(reason)
+    }
+}
+#[cfg(feature = "desktop")]
+pub(super) fn present() {
+    if let Err(reason) = publish_attached() {
+        host::fail(reason)
+    }
+}
+#[cfg(not(feature = "desktop"))]
 pub(super) fn submit() {
     let result: Result<(), String> = CONTEXTS.with_borrow_mut(|m| {
         for g in m.values_mut() {
@@ -163,6 +248,7 @@ pub(super) fn submit() {
         host::fail(reason)
     }
 }
+#[cfg(not(feature = "desktop"))]
 pub(super) fn present() {
     let result: Result<(), String> = CONTEXTS.with_borrow_mut(|contexts| {
         for (&key, g) in contexts.iter_mut() {
@@ -177,4 +263,116 @@ pub(super) fn present() {
     if let Err(reason) = result {
         host::fail(reason)
     }
+}
+
+#[cfg(feature = "desktop")]
+thread_local! {
+    // Node key -> (Blitz image id, most recent immutable drawing buffer).
+    static DISPLAY: RefCell<HashMap<u64, (u64,crate::GpuImage)>> = RefCell::new(HashMap::new());
+}
+
+#[cfg(feature = "desktop")]
+fn connected(key: u64) -> bool {
+    doc()
+        .ok()
+        .and_then(|d| d.get_node(NodeId::from_u64(key)))
+        .is_some_and(|node| node.flags.is_in_document())
+}
+
+#[cfg(feature = "desktop")]
+fn submit_attached() -> Result<(), String> {
+    CONTEXTS.with_borrow_mut(|contexts| {
+        DISPLAY.with_borrow_mut(|display| {
+            for (&key, g) in contexts.iter_mut() {
+                if g.width == 0 || g.height == 0 || !connected(key) {
+                    // A detached canvas still has a drawing buffer. Only explicit
+                    // snapshots may copy it to the CPU; don't present or discard it.
+                    display.remove(&key);
+                    g.flush(0)?;
+                    g.dirty = false;
+                    continue;
+                }
+                if g.dirty || !display.contains_key(&key) {
+                    g.submit_gpu()?;
+                } else {
+                    g.flush(0)?;
+                }
+            }
+            Ok(())
+        })
+    })
+}
+
+#[cfg(feature = "desktop")]
+fn publish_attached() -> Result<(), String> {
+    CONTEXTS.with_borrow_mut(|contexts| {
+        for (&key, g) in contexts.iter_mut() {
+            if !g.submitted_gpu() {
+                continue;
+            }
+            let frame = g.acquire()?;
+            if (frame.width(), frame.height()) != (g.width, g.height) {
+                return Err("WebGL presentation size mismatch".into());
+            }
+            attach(
+                NodeId::from_u64(key),
+                crate::GpuImage {
+                    frame,
+                    alpha: g.attrs.alpha,
+                    premultiplied: g.attrs.premultiplied,
+                },
+            )?;
+        }
+        Ok(())
+    })
+}
+
+// A worker delivers a lease only during the owner VM's trusted dispatch. JS
+// verifies the Worker and per-transfer token, then names its own placeholder;
+// it never receives a texture handle or a node belonging to another document.
+#[cfg(feature = "desktop")]
+thread_local! { static DELIVERY: RefCell<Option<crate::GpuImage>> = const { RefCell::new(None) }; }
+#[cfg(feature = "desktop")]
+pub(super) fn set_delivery(image: Option<crate::GpuImage>) {
+    DELIVERY.set(image);
+}
+
+#[cfg(feature = "desktop")]
+fn attach(id: NodeId, image: crate::GpuImage) -> Result<(), String> {
+    let d = doc().map_err(|_| "page closed")?;
+    let key = id.as_u64();
+    let (w, h) = (image.frame.width(), image.frame.height());
+    DISPLAY.with_borrow_mut(|display| {
+        let image_id = match display.get(&key) {
+            Some((raster, prev)) if (prev.frame.width(), prev.frame.height()) == (w, h) => *raster,
+            _ => crate::canvas::gpu_placeholder(d, id, w, h)?,
+        };
+        display.insert(key, (image_id, image));
+        Ok::<_, String>(())
+    })?;
+    host::invalidate();
+    Ok(())
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn display_page(page: &mut crate::Page) -> Result<Option<crate::GpuPage>, String> {
+    DISPLAY.with_borrow(|display| {
+        if display.is_empty() {
+            return Ok(None);
+        }
+        let (width, height) = page.size();
+        let opaque = display.values().map(|(id, im)| (*id, !im.alpha)).collect();
+        let layers = page.gpu_layers(&opaque)?;
+        let images = display
+            .values()
+            .map(|(id, image)| (*id, image.clone()))
+            .collect();
+        Ok(Some(crate::GpuPage {
+            width,
+            height,
+            dark: page.dark,
+            layers,
+            images,
+        }))
+    })
 }
