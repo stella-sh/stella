@@ -50,7 +50,7 @@ const builds = {
 const platform = process.argv[3] ?? `${process.platform}-${process.arch}`;
 if (!Object.hasOwn(builds, platform)) throw new Error(`No ANGLE build for ${platform}`);
 const { archive, ...libraries } = builds[platform];
-const cache = join(homedir(), '.cache', 'stella-angle', platform);
+const cache = join(process.env.STELLA_ANGLE_CACHE || join(homedir(), '.cache', 'stella-angle'), platform);
 const destination = resolve(process.argv[2] ?? cache);
 const notices = 'LICENSES.chromium.html';
 const hashes = { [notices]: '8adbe85f5043ba1ea2d6a97c04a38b3c45fb4263daba3da259b708737bb73dca', ...libraries };
