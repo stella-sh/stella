@@ -10,7 +10,7 @@ import {
 } from "@stella/contracts/app-release";
 import { noteChild } from "@stella/node-shared/app-source/child-scope.js";
 import { gitRaw } from "@stella/node-shared/app-source/git.js";
-import { PREBUILT_RELEASE_MARKER } from "@stella/node-shared/shared/prebuilt-release";
+import { PREBUILT_RELEASE_MARKER, readPrebuiltRelease } from "@stella/node-shared/shared/prebuilt-release";
 import { classifyInstallCustomization } from "./customization-classifier.js";
 import { raiseReleaseFloor, readReleaseState, type ReleaseState } from "./release-signature.js";
 import { isReleaseCommit, releasesDirOf, releaseSlotDir, releaseSlotPath, type ReleaseSlotPath } from "./release-slots.js";
@@ -337,6 +337,36 @@ const readMark = async (slotDir: string): Promise<SlotMark | null> => {
 const markMatches = (mark: SlotMark | null, commit: string, platform: string, sha256: string) =>
   Boolean(mark && mark.commit === commit && mark.platform === platform && mark.sha256 === sha256);
 
+/**
+ * Whether slotDir already holds the release `mark` describes, so nothing is downloaded or replaced: it carries a
+ * matching mark, or it was unpacked by a launcher (its install.rs stage_release verifies the archive and writes no
+ * mark) and its own release marker names the commit, it holds what a slot needs and no link leaves it. Such a slot
+ * gets its mark here, in place (the folder may be the one running now: it is never moved or deleted).
+ */
+const adoptSlot = async (slotDir: string, mark: SlotMark, log?: SyncLog): Promise<boolean> => {
+  const had = await readMark(slotDir);
+  if (had) {
+    if (!markMatches(had, mark.commit, mark.platform, mark.sha256) || (await slotProblem(slotDir))) return false;
+    // A slot staged before the links were made in place holds junctions into a staging folder that is gone.
+    await makeReleaseLinks(slotDir);
+    return true;
+  }
+  if (readPrebuiltRelease(slotDir)?.commit !== mark.commit) return false;
+  if ((await slotProblem(slotDir)) || (await escapingLink(slotDir))) return false;
+  await makeReleaseLinks(slotDir);
+  const temp = path.join(slotDir, `${SLOT_MARK}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`);
+  try {
+    await fs.writeFile(temp, `${JSON.stringify(mark, null, 2)}\n`);
+    await fs.rename(temp, path.join(slotDir, SLOT_MARK));
+    log?.("app-source.prebuilt-slot-adopted", { commit: mark.commit.slice(0, 12), platform: mark.platform });
+  } catch (error) {
+    // Best effort: the slot is this release either way; the next look writes the mark again.
+    await fs.rm(temp, { force: true }).catch(() => undefined);
+    log?.("app-source.prebuilt-slot-mark-failed", { commit: mark.commit.slice(0, 12), message: error instanceof Error ? error.message : String(error) });
+  }
+  return true;
+};
+
 const engineBinName = () => (process.platform === "win32" ? "stella-engine.exe" : "stella-engine");
 
 const engineRecorded = async (bin: string, mark: string, pinnedSha: string) => {
@@ -491,15 +521,27 @@ export const discoverPrebuiltRelease = async (options: FetchPrebuiltOptions): Pr
   return { commit: manifest.commit!, tree: verified.statement.tree, generation: verified.statement.source.issuedAt, keyId: verified.keyId, platform };
 };
 
-/** Downloads, verifies and unpacks a signed prebuilt release into <installRoot>/releases/<commit> (see the top of the file). */
-export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions): Promise<StagedPrebuiltRelease> => {
-  const { installRoot, namespace, branch, signal, log } = options;
-  const allowLocal = options.allowLocalBaseUrl === true;
+export type InspectedRelease = DiscoveredRelease & {
+  sha256: string;
+  bytes: number;
+  floor: ReleaseFloorToken;
+  /** Commits the ratchet to this release: only for a release that runs (or is activated), never before. */
+  raiseFloor: () => Promise<{ engagedNow: boolean }>;
+  /** The release's history.json, for the source syncer (source-syncer.ts). */
+  historyJsonUrl: string | null;
+  historySha256: string | null;
+  /** adoptSlotDir holds this release (marked now if it had no mark); null when none was given. */
+  adopted: boolean | null;
+};
+
+/** One signed manifest read and checked, with the archive entry it names (nothing downloaded). */
+const loadRelease = async (options: FetchPrebuiltOptions) => {
   const platform = options.platform ?? currentBundlePlatform();
   if (!platform) throw new PrebuiltReleaseError("no-platform", `no Stella build for ${process.platform}-${process.arch}`);
   if (options.commit && !isReleaseCommit(options.commit)) throw new PrebuiltReleaseError("mismatch", `${options.commit} is not a commit sha`);
+  const { namespace, branch } = options;
   const manifestUrl = bundleManifestUrl({ baseUrl: options.baseUrl, namespace, branch, commit: options.commit });
-  const manifest = await fetchManifest(manifestUrl, allowLocal, signal);
+  const manifest = await fetchManifest(manifestUrl, options.allowLocalBaseUrl === true, options.signal);
   const commit = manifest.commit!;
   if (options.commit && commit !== options.commit) {
     throw new PrebuiltReleaseError("mismatch", `the manifest is for ${commit.slice(0, 12)}, not ${options.commit.slice(0, 12)}`);
@@ -514,16 +556,65 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
   const generation = statement.source.issuedAt;
   const floor: ReleaseFloorToken = { file: options.releaseStateFile, namespace: statement.namespace, branch: statement.branch, keyId: verified.keyId, issuedAt: generation };
   const historyJsonUrl = new URL(`${commit}/history.json`, bundleManifestUrl({ baseUrl: options.baseUrl, namespace, branch, commit: null }).replace(/[^/]+$/, "")).href;
+  const bytes: number = entry.bytes;
+  const mark: SlotMark = { commit, platform, sha256, bytes, tree: statement.tree, generation, at: Date.now() };
+  return {
+    platform,
+    manifestUrl,
+    commit,
+    entry,
+    bytes,
+    verified,
+    statement,
+    sha256,
+    generation,
+    floor,
+    mark,
+    historyJsonUrl: manifest.history ? historyJsonUrl : null,
+    historySha256: statement.history?.sha256 ?? null,
+  };
+};
+
+/**
+ * A release's signed manifest only (a few KB; the archive is never downloaded): what it is, its history pack and its
+ * floor. With adoptSlotDir, says whether that folder holds it, and marks a slot a launcher unpacked without a mark, so
+ * the running release is never downloaded again (or its folder replaced) only to learn what it is.
+ */
+export const inspectPrebuiltRelease = async (options: FetchPrebuiltOptions & { adoptSlotDir?: string | null }): Promise<InspectedRelease> => {
+  const found = await loadRelease(options);
+  const { floor } = found;
+  const adopted = options.adoptSlotDir ? await adoptSlot(options.adoptSlotDir, found.mark, options.log) : null;
+  return {
+    commit: found.commit,
+    tree: found.statement.tree,
+    generation: found.generation,
+    keyId: found.verified.keyId,
+    platform: found.platform,
+    sha256: found.sha256,
+    bytes: found.bytes,
+    floor,
+    raiseFloor: () => raiseReleaseFloor(floor.file, floor.namespace, floor.branch, floor.keyId, floor.issuedAt),
+    historyJsonUrl: found.historyJsonUrl,
+    historySha256: found.historySha256,
+    adopted,
+  };
+};
+
+/** Downloads, verifies and unpacks a signed prebuilt release into <installRoot>/releases/<commit> (see the top of the file). */
+export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions): Promise<StagedPrebuiltRelease> => {
+  const { installRoot, signal, log } = options;
+  const allowLocal = options.allowLocalBaseUrl === true;
+  const loaded = await loadRelease(options);
+  const { platform, manifestUrl, commit, entry, bytes, verified, statement, sha256, generation, floor } = loaded;
 
   const releases = releasesDirOf(installRoot);
   await fs.mkdir(releases, { recursive: true });
   const slotDir = releaseSlotDir(installRoot, commit);
   let reused = false;
   let resumed = false;
-  if (markMatches(await readMark(slotDir), commit, platform, sha256) && !(await slotProblem(slotDir))) {
+  // Already there (marked, or unpacked by a launcher and marked now): never downloaded again nor replaced.
+  if (await adoptSlot(slotDir, loaded.mark, log)) {
     reused = true;
-    // A slot staged before the links were made in place holds junctions into a staging folder that is gone.
-    await makeReleaseLinks(slotDir);
   } else {
     const archiveUrl = resolveUrl(entry.url, entry.file, manifestUrl);
     if (!archiveUrl) throw new PrebuiltReleaseError("manifest", `the ${platform} entry names no archive`);
@@ -535,7 +626,7 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
       try {
         // Named by what it must hash to, so a later try (this run's or the next check's) resumes it with a Range request.
         const partialFile = path.join(releases, `.partial-${sha256}.tar.gz`);
-        resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes: entry.bytes, allowLocal, partialFile, signal, log })).resumed;
+        resumed = (await downloadVerified({ url: archiveUrl, file: archive, sha256, bytes, allowLocal, partialFile, signal, log })).resumed;
       } catch (error) {
         if (error instanceof DownloadError) {
           throw new PrebuiltReleaseError(error.why === "digest" || error.why === "size" ? "digest" : error.why === "untrusted-url" ? "untrusted-url" : error.why === "disk" ? "disk" : "download", error.message);
@@ -548,7 +639,7 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
       if (unpacked.code !== 0) throw new PrebuiltReleaseError("unpack", `tar exited ${unpacked.code}: ${unpacked.stderr.trim().slice(-300)}`);
       const problem = (await slotProblem(staging)) ?? (await escapingLink(staging));
       if (problem) throw new PrebuiltReleaseError("incomplete", `the ${platform} build of ${commit.slice(0, 12)}: ${problem}`);
-      const mark: SlotMark = { commit, platform, sha256, bytes: entry.bytes, tree: statement.tree, generation, at: Date.now() };
+      const mark: SlotMark = { ...loaded.mark, at: Date.now() };
       await fs.writeFile(path.join(staging, SLOT_MARK), `${JSON.stringify(mark, null, 2)}\n`);
       try {
         await fs.rename(staging, slotDir);
@@ -594,15 +685,15 @@ export const fetchAndStagePrebuiltRelease = async (options: FetchPrebuiltOptions
     slotDir,
     slotPath: releaseSlotPath(commit),
     sha256,
-    bytes: entry.bytes,
+    bytes,
     reused,
     resumed,
     signed: { keyId: verified.keyId, generation, namespace: statement.namespace, branch: statement.branch },
     floor,
     raiseFloor: () => raiseReleaseFloor(floor.file, floor.namespace, floor.branch, floor.keyId, floor.issuedAt),
     engine,
-    historyJsonUrl: manifest.history ? historyJsonUrl : null,
-    historySha256: statement.history?.sha256 ?? null,
+    historyJsonUrl: loaded.historyJsonUrl,
+    historySha256: loaded.historySha256,
   };
 };
 

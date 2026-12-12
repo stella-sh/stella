@@ -17,6 +17,7 @@ import { classifyPrepareError, DEFAULT_PREPARE_POLICY, PrepareLedger, type Prepa
 import {
   discoverPrebuiltRelease,
   fetchAndStagePrebuiltRelease,
+  inspectPrebuiltRelease,
   mirrorPrebuiltSlotToAppCheckout,
   PrebuiltReleaseError,
   readSlotMark,
@@ -114,6 +115,11 @@ export type ReleaseUpdaterOptions = {
   signCommit?: (sourceAppDir: string, commit: string) => Promise<void> | void;
   /** After the checkout moved: the launcher signs its HEAD (launcher IPC sign; nothing without one). */
   signHead?: (sourceAppDir: string) => Promise<void> | void;
+  /**
+   * Stella's upstream repository (and git's environment for it, its token header), asked for when the checkout has no
+   * stella-upstream remote yet: a fresh install's first checkout gets it, and its namespace names the release channel.
+   */
+  resolveUpstream?: () => Promise<{ remote: string; gitEnv?: NodeJS.ProcessEnv } | null>;
   /** Where the finished-release downloads' failures are kept across restarts (prepare-ledger.ts), and their policy. */
   ledgerFile?: string;
   policy?: PreparePolicy;
@@ -204,7 +210,7 @@ export class ReleaseUpdater {
   private current: string | null;
   private currentDir: string;
   private syncing: Promise<SourceSyncResult | null> = Promise.resolve(null);
-  private namespaceFound: string | null | undefined;
+  private namespaceFound: string | null = null;
   private readonly life = new AbortController();
   private readonly ledger: PrepareLedger | null;
   private diskHold: { at: number; free: number } | null = null;
@@ -299,20 +305,44 @@ export class ReleaseUpdater {
     return { commit: offer.commit, generation: offer.generation, staged: this.staged?.commit === offer.commit, preparing: this.preparing !== null, error: this.lastError };
   }
 
-  private async namespace(): Promise<string | null> {
-    if (this.namespaceFound !== undefined) return this.namespaceFound;
-    const configured = process.env.STELLA_APP_RELEASE_NAMESPACE?.trim();
-    if (configured) return (this.namespaceFound = configured);
-    // Read from the checkout's config file without taking any git lock (a broken repository still has its config).
+  /** The checkout's stella-upstream remote, read from its config file without any git lock (a broken repository still has its config). */
+  private async upstreamUrlInConfig(): Promise<string | null> {
     const config = path.join(this.options.layout.sourceAppDir, ".git", "config");
+    if (!existsSync(config)) return null;
     const url = (await gitRaw(this.installRoot ?? this.options.layout.sourceAppDir, ["config", "--file", config, "--get", "remote.stella-upstream.url"], { timeoutMs: 5_000 }).catch(() => null))?.stdout.trim();
-    const found = url ? appSourceNamespaceOf(url) : null;
-    this.namespaceFound = found;
+    return url || null;
+  }
+
+  /**
+   * The release channel's namespace: the launcher's environment, else the checkout's stella-upstream remote, else the
+   * install's app-release-state (the launcher writes it before Stella's first start, so a fresh install that has no
+   * checkout yet knows it), else the upstream Stella's account service names. Only a namespace found is kept: one not
+   * found yet is looked for again next time (the checkout or the sign-in may be there by then).
+   */
+  private async namespace(): Promise<string | null> {
+    if (this.namespaceFound) return this.namespaceFound;
+    let found = process.env.STELLA_APP_RELEASE_NAMESPACE?.trim() || process.env.STELLA_LAUNCHER_APP_NAMESPACE?.trim() || null;
+    if (!found) {
+      const url = await this.upstreamUrlInConfig();
+      found = url ? appSourceNamespaceOf(url) : null;
+    }
+    if (!found) {
+      const state = await readReleaseState(this.stateFile()).catch(() => null);
+      if (state?.kind === "ok") {
+        const named = [...new Set(state.lines.map((line) => line.namespace))];
+        found = state.lines.find((line) => line.branch === this.options.branch())?.namespace ?? (named.length === 1 ? named[0]! : null);
+      }
+    }
+    if (!found) {
+      const upstream = await this.options.resolveUpstream?.().catch(() => null);
+      found = upstream?.remote ? appSourceNamespaceOf(upstream.remote) : null;
+    }
+    if (found) this.namespaceFound = found;
     return found;
   }
 
   private stateFile() {
-    return releaseStateFile(path.join(this.options.layout.sourceAppDir, ".git"));
+    return releaseStateFile(this.installRoot ?? path.join(this.options.layout.sourceAppDir, ".git"));
   }
 
   private async fetchOptions(commit: string | null) {
@@ -391,16 +421,18 @@ export class ReleaseUpdater {
       const slots = await readReleaseSlots(root);
       if (slots.kind !== "ok" || slots.state.active !== commit || slots.state.activePath !== releaseSlotPath(commit)) return;
       const mark = await readSlotMark(this.options.layout.runningAppDir);
-      if (!mark || mark.commit !== commit) return;
+      if (mark && mark.commit !== commit) return;
       const options = await this.fetchOptions(commit);
       if (!options) return;
       const state = await readReleaseState(options.releaseStateFile);
       const floor = state.kind === "ok" ? Math.max(0, ...state.lines.filter((line) => line.namespace === options.namespace && line.branch === options.branch).map((line) => line.floor)) : 0;
-      if (state.kind === "broken" || floor >= mark.generation) return;
-      const staged = await fetchAndStagePrebuiltRelease({ ...options, stageEngine: false, expectedGeneration: mark.generation });
-      if (staged.commit !== commit || !staged.reused) return;
-      const { engagedNow } = await staged.raiseFloor();
-      this.options.log("app-source.floor-settled", { commit: commit.slice(0, 12), generation: staged.signed.generation, from: floor, engagedNow });
+      if (state.kind === "broken" || (mark && floor >= mark.generation)) return;
+      // Only the signed manifest is read: the running slot is checked to be this release (a slot the launcher unpacked
+      // gets its mark here), never downloaded again or replaced.
+      const found = await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: this.options.layout.runningAppDir, ...(mark ? { expectedGeneration: mark.generation } : {}) });
+      if (found.commit !== commit || !found.adopted || floor >= found.generation) return;
+      const { engagedNow } = await found.raiseFloor();
+      this.options.log("app-source.floor-settled", { commit: commit.slice(0, 12), generation: found.generation, from: floor, engagedNow });
     } catch (error) {
       this.options.log("app-source.floor-settle-failed", { commit: commit.slice(0, 12), why: error instanceof PrebuiltReleaseError ? error.why : "unexpected", message: errorText(error) });
     }
@@ -415,12 +447,21 @@ export class ReleaseUpdater {
       let historyJsonUrl = history?.url ?? null;
       let historySha256 = history?.sha256 ?? null;
       if (!history) {
-        // The release's history pack, so a checkout without the commit gets it from the CDN, not a git fetch.
+        // The release's history pack, so a checkout without the commit gets it from the CDN, not a git fetch. Only the
+        // signed manifest is read (the slot is already unpacked: one the launcher unpacked gets its mark here).
         const options = await this.fetchOptions(commit);
-        const staged = options ? await fetchAndStagePrebuiltRelease({ ...options, stageEngine: false }).catch(() => null) : null;
-        historyJsonUrl = staged?.historyJsonUrl ?? null;
-        historySha256 = staged?.historySha256 ?? null;
+        const found = options
+          ? await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: slotDir }).catch((error: unknown) => {
+              this.options.log("app-source.source-sync-manifest-failed", { to: commit.slice(0, 12), why: error instanceof PrebuiltReleaseError ? error.why : "unexpected", message: errorText(error) });
+              return null;
+            })
+          : null;
+        historyJsonUrl = found?.historyJsonUrl ?? null;
+        historySha256 = found?.historySha256 ?? null;
       }
+      // A checkout with no stella-upstream remote yet (a fresh install's first) gets it, and git can fetch the release
+      // from there when there is no history pack.
+      const upstream = !historyJsonUrl || !(await this.upstreamUrlInConfig()) ? await this.options.resolveUpstream?.().catch(() => null) : null;
       const result = await syncLocalSourceToRelease({
         installRoot: root,
         sourceAppDir: this.options.layout.sourceAppDir,
@@ -428,6 +469,8 @@ export class ReleaseUpdater {
         releaseSlotDir: slotDir,
         historyJsonUrl,
         historySha256,
+        upstreamUrl: upstream?.remote ?? null,
+        ...(upstream?.gitEnv ? { gitEnv: upstream.gitEnv } : {}),
         upstreamBranch: this.options.branch(),
         installDepsInBackground: true,
         allowLocalBaseUrl: this.options.allowLocal,

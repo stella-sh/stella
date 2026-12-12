@@ -11,7 +11,7 @@ import {
   type UpstreamBranch,
 } from "@stella/contracts/app-source-channel";
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { hostname } from "node:os";
 import path from "node:path";
 import { app } from "../../../host/platform/index.ts";
@@ -708,6 +708,8 @@ export class AppSourceService {
   private upstreamTracked = false;
   private linkedCheckout: boolean | null = null;
   private linkedCheck: Promise<void> | null = null;
+  private checkoutWired = false;
+  private checkoutReadying: Promise<boolean> | null = null;
   private gitDirs: { gitDir: string; commonDir: string } | null = null;
   private stopGitWatch: (() => void) | null = null;
   private stopAccountWatch: (() => void) | null = null;
@@ -828,7 +830,18 @@ export class AppSourceService {
             relaunch: () => options.relaunch(),
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
-            ...(options.afterApply ? { afterSourceSync: options.afterApply, signHead: options.afterApply } : {}),
+            // Right after the syncer made or moved the checkout: the launcher signs its HEAD, and a checkout that
+            // didn't exist at start (a fresh install's) gets the git watch, the checkout guard and the merge settings.
+            afterSourceSync: async (dir) => {
+              await options.afterApply?.(dir);
+              await this.ensureCheckoutReady();
+            },
+            ...(options.afterApply ? { signHead: options.afterApply } : {}),
+            resolveUpstream: async () => {
+              if (this.upstreamRemoteUrl) return { remote: this.upstreamRemoteUrl };
+              const access = await this.sourceAccess().catch(() => null);
+              return access ? { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) } : null;
+            },
             ...(options.beforeMove ? { signCommit: options.beforeMove } : {}),
             ledgerFile: `${options.updateScratchDir}-plain-ledger.json`,
             policy: preparePolicy(this.testOverrides),
@@ -902,7 +915,8 @@ export class AppSourceService {
       tidy.unref?.();
       this.timers.push(tidy);
     }
-    if (this.options.installed) {
+    // Before the launch settle reads the checkout (a fresh install's checkout, made later, gets it in ensureCheckoutReady).
+    if (this.options.installed && existsSync(path.join(this.options.stellaAppDir, ".git"))) {
       const dir = this.options.stellaAppDir;
       this.queue = this.queue.then(() =>
         excludeMergeTemps(dir).catch((error: unknown) =>
@@ -937,24 +951,58 @@ export class AppSourceService {
     }
     this.syncNotBefore = steadyNow() + LAUNCH_SYNC_DELAY_MS;
     this.wantSync("launch");
-    void this.checkLinkedCheckout().then(() => {
+    // The backend is followed whether or not the checkout exists yet (a fresh install starting from a release slot
+    // has none until the source syncer makes it; afterSourceSync finishes this then).
+    void this.ensureCheckoutReady().then(() => {
       this.followBackend();
-      this.watchGit();
-      if (this.linkedCheckout !== false || process.env.STELLA_DRAFT_COPY === "1") return;
-      void installCheckoutGuard(this.options.stellaAppDir, this.options.log).catch(
-        (error: unknown) =>
-          this.options.log("app-source.checkout-guard-failed", {
-            error: error instanceof Error ? error.message : String(error),
-          }),
-      );
     });
-    void this.rememberResolutions();
     void this.refresh();
   }
 
   private checkLinkedCheckout(): Promise<void> {
-    this.linkedCheck ??= this.readLinkedCheckout();
+    this.linkedCheck ??= this.readLinkedCheckout().then(() => {
+      // No repository yet: looked at again next time (the source syncer may have made it by then).
+      if (!this.gitDirs) this.linkedCheck = null;
+    });
     return this.linkedCheck;
+  }
+
+  /**
+   * Sets the checkout up once it is there: the git watch (drafts finishing, HEAD moving), the merge temp excludes,
+   * rerere and the checkout guard. Idempotent; a checkout that doesn't exist yet is set up when it is called again
+   * (at start, and after the source syncer made it).
+   */
+  private ensureCheckoutReady(): Promise<boolean> {
+    if (this.checkoutWired) return Promise.resolve(true);
+    this.checkoutReadying ??= (async () => {
+      try {
+        await this.checkLinkedCheckout();
+        if (!this.gitDirs || this.disposed) return false;
+        this.watchGit();
+        if (this.checkoutWired) return true;
+        this.checkoutWired = true;
+        if (this.options.installed) {
+          const dir = this.options.stellaAppDir;
+          this.queue = this.queue.then(() =>
+            excludeMergeTemps(dir).catch((error: unknown) =>
+              this.options.log("app-source.merge-temps-exclude-failed", { message: errorMessage(error) }),
+            ),
+          );
+          void this.rememberResolutions();
+        }
+        if (this.linkedCheckout === false && process.env.STELLA_DRAFT_COPY !== "1") {
+          void installCheckoutGuard(this.options.stellaAppDir, this.options.log).catch((error: unknown) =>
+            this.options.log("app-source.checkout-guard-failed", {
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+        return true;
+      } finally {
+        this.checkoutReadying = null;
+      }
+    })();
+    return this.checkoutReadying;
   }
 
   private async readLinkedCheckout() {
@@ -2602,7 +2650,9 @@ export class AppSourceService {
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
         // The restarted runtime worker loads its bytecode instead of transforming its sources; it is stamped by the
         // files on disk, so it is built here, after the move and the install.
-        const runtimeBuilt = runtimeRestarts ? this.buildRuntimeBytecodeFor(cwd, to) : null;
+        // Into another folder (a release slot → the checkout) the bytecode is built there whatever changed: the
+        // checkout's own was never built.
+        const runtimeBuilt = runtimeRestarts || leavesFolder ? this.buildRuntimeBytecodeFor(cwd, to) : null;
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
           : false;
@@ -6353,6 +6403,11 @@ export class AppSourceService {
     let forkWait: number | null = null;
     let forkFailed = false;
     try {
+      // From a release slot the checkout may still be being made or moved by the source syncer: git here waits for it.
+      if (this.plainUpdater?.runsFromSlot) {
+        await this.plainUpdater.syncedSource();
+        await this.ensureCheckoutReady();
+      }
       await this.clearStaleGitLocks(cwd);
       const drafting = (await this.listWorktreesFast(cwd)).some((tree) => tree.branch?.startsWith(DRAFT_REF_PREFIX));
       this.pushHeldForDraft = drafting;
