@@ -1,3 +1,5 @@
+import { readViewAction, VIEW_SEND_TRIGGER, type ViewAction } from "@stella/contracts/backend/views";
+
 export const STELLA_SEND_MESSAGE_EVENT = "stella:send-message";
 
 export type StellaSendMessageDetail = {
@@ -6,13 +8,17 @@ export type StellaSendMessageDetail = {
   triggerKind?: string;
   triggerSource?: string;
   targetAgentId?: string;
+  viewPath?: string;
+  viewLabel?: string;
   onResult?: (accepted: boolean) => void;
 };
 
 export function toStellaMessageMetadata(
   detail: StellaSendMessageDetail,
+  viewTitle?: string,
 ): {
   ui?: { visibility?: "visible" | "hidden" };
+  context?: { viewAction: ViewAction };
   trigger?: { kind?: string; source?: string };
 } | undefined {
   const uiVisibility = detail.uiVisibility;
@@ -24,7 +30,11 @@ export function toStellaMessageMetadata(
     return undefined;
   }
 
+  const viewAction = triggerKind === VIEW_SEND_TRIGGER
+    ? readViewAction({ viewAction: { title: viewTitle || triggerSource, label: detail.viewLabel } })
+    : undefined;
   return {
+    ...(viewAction ? { context: { viewAction } } : {}),
     ...(uiVisibility ? { ui: { visibility: uiVisibility } } : {}),
     ...((triggerKind || triggerSource || targetAgentId)
       ? {

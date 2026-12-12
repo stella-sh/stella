@@ -1,4 +1,6 @@
 import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ViewAction } from "@stella/contracts/backend/views";
+import { Icon, Icons } from "../kit";
 import { useT } from "@/shared/i18n";
 import { isUserMessageOverflowing, shouldShowUserMessageToggle } from "@/app/chat/user-message-clamp";
 import { derive, fontSize, mix, radius, useTokens } from "../theme";
@@ -122,7 +124,7 @@ export const USER_MESSAGE_TOGGLE_H = 6 + 2 * 2 + fontSize.sm;
 // classifier's base-size estimate can't see: a message it thinks fits is measured there instead.
 const fitsUnmeasured = <C extends string>(clamp: C): C | "maybe" => (clamp === "never" && onPhone() ? "maybe" : clamp);
 
-export const UserMessageBody = memo(function UserMessageBody({ text, ghost = false, standIn = false, overflows }: { text: string; ghost?: boolean; standIn?: boolean; overflows?: boolean }) {
+export const UserMessageBody = memo(function UserMessageBody({ text, viewAction, ghost = false, standIn = false, overflows }: { text: string; viewAction?: ViewAction; ghost?: boolean; standIn?: boolean; overflows?: boolean }) {
   const t = useT();
   const tokens = useTokens();
   const c = bodyLook(tokens);
@@ -152,7 +154,7 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
     prevTextRef.current = text;
     setExpanded(false);
   }, [text]);
-  const needsMeasure = !expanded && clampClass === "maybe";
+  const needsMeasure = !viewAction && !expanded && clampClass === "maybe";
   useLayoutEffect(() => {
     if (!needsMeasure) {
       fullHRef.current = 0;
@@ -190,7 +192,8 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
     setWasOverflowing(overflowing);
   }
   const showToggle = shouldShowUserMessageToggle({ overflowing: expanded ? wasOverflowing : overflowing, expanded });
-  const runs = useMemo(() => withLinkRuns(modelMentionRuns(text, c.mention, USER_MENTION_BOX), c.link), [c.mention, c.link, text]);
+  const shownText = viewAction && !expanded ? "" : text;
+  const runs = useMemo(() => withLinkRuns(modelMentionRuns(shownText, c.mention, USER_MENTION_BOX), c.link), [c.mention, c.link, shownText]);
   const onLink = useCallback((link: string) => openUserMessageLink(linkHref(runs, link)), [runs]);
   const look = useMemo(
     () => ({ ...surfaceText, color: tokens.c.chatUserBubbleText, features: BUBBLE_FEATURES, wrapAnywhere: true }),
@@ -198,7 +201,18 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
   );
   return (
     <col w="full" minW={0}>
-      <col w="full" minW={0} align="stretch">
+      {viewAction ? (
+        <row align="center" gap={6} minW={0} role="button" focusable expanded={expanded}
+          label={`${viewAction.title} ${viewAction.label ?? ""} · ${t(expanded ? "app.chat.userMessage.showLess" : "app.chat.userMessage.showMore")}`}
+          onPress={() => setExpanded((v) => !v)} mb={expanded ? 8 : 0}>
+          <text {...look} maxLines={2} truncate="end" minW={0} spans={[
+            { t: viewAction.title, c: viewAction.label ? c.toggle : look.color },
+            ...(viewAction.label ? [{ t: "  ·  ", c: c.toggle }, { t: viewAction.label, w: 600 }] : []),
+          ]} />
+          <Icon icon={expanded ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={c.toggle} />
+        </row>
+      ) : null}
+      {!viewAction || expanded ? <col w="full" minW={0} align="stretch">
         <text
           {...look}
           spans={runs}
@@ -211,8 +225,8 @@ export const UserMessageBody = memo(function UserMessageBody({ text, ghost = fal
           onLink={ghost || standIn ? undefined : onLink}
         />
         {needsMeasure ? <text {...look} spans={runs} absolute={SHADOW_ABSOLUTE} hidden inert onSize={handleFullSize} /> : null}
-      </col>
-      {showToggle && (ghost || standIn) ? (
+      </col> : null}
+      {viewAction ? null : showToggle && (ghost || standIn) ? (
         <box selfAlign="end" mt={6} py={2} hidden={ghost || undefined} inert>
           <text size={fontSize.sm} weight={500} lineHeight={fontSize.sm} color={c.toggle}>
             {t("app.chat.userMessage.showMore")}

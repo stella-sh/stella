@@ -128,6 +128,15 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     },
     { ...(options.relayFetch ? { relayFetch: options.relayFetch } : {}), ...(options.drive ? { drive: options.drive } : {}) },
   );
+  // A view may start before its card arrives. Resolve the published title at the press.
+  const platformSend = browserCaps.send;
+  if (platformSend) {
+    browserCaps.send = (args, context) => {
+      const viewPath = [...entries.values()].find((e) => e.session.id === context.viewId)?.filePath;
+      const title = viewPath ? history.latest(viewPath)?.title ?? known.get(viewPath)?.title : undefined;
+      return platformSend(args, title ? { ...context, title } : context);
+    };
+  }
   let remoteHelpers: RemoteHelpers | null = null;
   // A desktop App's helper runs on one of the person's computers: its calls go there.
   const caps = withRemoteHelpers(options.capabilities ? options.capabilities(browserCaps) : browserCaps, {

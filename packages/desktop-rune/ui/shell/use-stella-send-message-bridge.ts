@@ -25,7 +25,9 @@ export function useStellaSendMessageBridge({
     const handleSuggestionMessage = (event: Event) => {
       const detail = (event as CustomEvent<StellaSendMessageDetail>).detail
       if (!detail?.text) return
-      const metadata = toStellaMessageMetadata(detail)
+      // A local View can start before its card arrives. Resolve its published title at the press, not from its slug.
+      const title = detail.viewPath ? globalThis.stella.views?.history?.(detail.viewPath).at(-1)?.title : undefined
+      const metadata = toStellaMessageMetadata(detail, title)
       if (detail.targetAgentId) {
         sendAgentInputMessage(detail, metadata)
         return

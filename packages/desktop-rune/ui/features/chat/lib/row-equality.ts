@@ -370,6 +370,8 @@ const userRowEqual = (a: UserRowViewModel, b: UserRowViewModel): boolean =>
   (a.windowLabel ?? null) === (b.windowLabel ?? null) &&
   (a.windowPreviewImageUrl ?? null) === (b.windowPreviewImageUrl ?? null) &&
   appSelectionLabelsEqual(a.appSelectionLabels, b.appSelectionLabels) &&
+  a.viewAction?.title === b.viewAction?.title &&
+  a.viewAction?.label === b.viewAction?.label &&
   a.canvasAction?.chip === b.canvasAction?.chip &&
   a.canvasAction?.canvas === b.canvasAction?.canvas &&
   (a.activityLabel ?? null) === (b.activityLabel ?? null) &&

@@ -1,3 +1,4 @@
+import { readViewAction, type ViewAction } from "./backend/views.js";
 import { ATTACHED_FILES_ONLY_PROMPT, splitAttachmentPreamble } from "./chat-attachments.js";
 import { messageText } from "./conversation-protocol.js";
 import { PASTED_TEXT_ONLY_PROMPT } from "./pasted-text.js";
@@ -9,6 +10,7 @@ export type JournalUserDisplayContext = {
   appSelectionLabels?: string[];
   appSelectionLabel?: string;
   activityLabel?: string;
+  viewAction?: ViewAction;
   quotedText?: string;
 };
 
@@ -81,7 +83,9 @@ const displayContextOf = (
   const appSelectionLabel = nonEmpty(context.appSelectionLabel);
   const activityLabel = nonEmpty(context.activityLabel);
   const quotedText = nonEmpty(context.quotedText);
+  const viewAction = readViewAction(context);
   const result: JournalUserDisplayContext = {
+    ...(viewAction ? { viewAction } : {}),
     ...(pastedTexts.length ? { pastedTexts } : {}),
     ...(appSelectionLabels.length ? { appSelectionLabels } : {}),
     ...(appSelectionLabel ? { appSelectionLabel } : {}),
