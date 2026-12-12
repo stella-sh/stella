@@ -1089,6 +1089,8 @@ export class UiHostVault {
         start: (...args: any[]) => runInHostScope(self.scope, () => (live().start as (...a: any[]) => void)(...args)),
         stop: () => runInHostScope(self.scope, () => live().stop()),
         close: () => runInHostScope(self.scope, () => live().close()),
+        record: (name: string) => runInHostScope(self.scope, () => live().record(name)),
+        stopRecord: () => runInHostScope(self.scope, () => live().stopRecord()),
       };
     };
 

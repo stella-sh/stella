@@ -27,11 +27,30 @@ export type ScreenSource = {
 export type ScreenSources = { screens: ScreenSource[]; windows: ScreenSource[] };
 
 export type ScreenShareEvent =
-  | { t: "state"; state: "live" | "ended"; reason: string; encoder?: string; w?: number; h?: number; connectMs?: number }
+  | { t: "state"; state: "live" | "ended"; reason: string; encoder?: string; w?: number; h?: number; connectMs?: number; record?: boolean }
   | { t: "stats"; fps: number; kbps: number; encodeMs: number; captureToSendMs: number; targetKbps: number; estimateKbps: number }
   /** The share's sound could not start; the picture goes on without it. */
   | { t: "audio"; ok: false; reason: string }
-  | { t: "log"; level: "debug" | "warn" | "error"; text: string };
+  | { t: "log"; level: "debug" | "warn" | "error"; text: string }
+  | ScreenRecordEvent;
+
+/**
+ * Recording the share's own outgoing stream to a file. `saved`/`failed` come once per recording; `reason` says why it
+ * ended ("stopped", "share_ended", "disk_full"); `repaired` marks a file finished after the helper died mid-recording.
+ */
+export type ScreenRecordEvent = {
+  t: "record";
+  state: "recording" | "saved" | "failed";
+  path?: string;
+  reason?: string;
+  detail?: string;
+  seconds?: number;
+  bytes?: number;
+  audio?: boolean;
+  droppedFrames?: number;
+  gaps?: number;
+  repaired?: boolean;
+};
 
 /**
  * How this computer can share a screen in a call: "native" through the helper (Stella's own picker on Windows, the
@@ -172,6 +191,57 @@ export class ScreenPublisher {
     this.write(this.child, { t: "stop" });
   }
 
+  // ── Recording (its own block: the share's packets saved to Videos/Stella by the helper) ──
+  private recording: { child: ChildProcessWithoutNullStreams; path: string | null } | null = null;
+
+  /** Save what the live share sends to `name` (an .mp4 file name) in the Videos folder's Stella folder. */
+  record(name: string) {
+    const child = this.child;
+    if (!child || !this.sharing) return this.emit({ t: "record", state: "failed", reason: "failed", detail: "Nothing is being shared." });
+    this.recording = { child, path: null };
+    this.write(child, { t: "record", name });
+  }
+
+  stopRecord() {
+    if (this.child) this.write(this.child, { t: "stopRecord" });
+  }
+
+  private recorded(child: ChildProcessWithoutNullStreams, event: ScreenRecordEvent) {
+    if (event.state === "recording" && this.recording?.child === child) this.recording.path = event.path ?? null;
+    if (event.state !== "recording" && this.recording?.child === child) this.recording = null;
+    this.emit(event);
+  }
+
+  /** The helper died with a recording open: a fresh helper finishes the file up to its last complete fragment. */
+  private repairAfter(child: ChildProcessWithoutNullStreams) {
+    const open = this.recording;
+    if (!open || open.child !== child) return;
+    this.recording = null;
+    const path = open.path;
+    if (!path) return this.emit({ t: "record", state: "failed", reason: "failed", detail: "The screen-share helper stopped before the recording began." });
+    const helper = binaryPath();
+    if (!helper) return this.emit({ t: "record", state: "failed", reason: "failed", path });
+    const fixer = spawn(helper, [], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let answered = false;
+    readline.createInterface({ input: fixer.stdout }).on("line", (line) => {
+      let reply: Raw;
+      try {
+        reply = JSON.parse(line) as Raw;
+      } catch {
+        return;
+      }
+      if (reply.t !== "repaired" || answered) return;
+      answered = true;
+      fixer.stdin.end();
+      if (reply.ok === true) this.emit({ t: "record", state: "saved", reason: "helper_stopped", repaired: true, path, seconds: number(reply.seconds), bytes: number(reply.bytes) });
+      else this.emit({ t: "record", state: "failed", reason: "failed", path, detail: text(reply.error) });
+    });
+    fixer.on("exit", () => {
+      if (!answered) this.emit({ t: "record", state: "failed", reason: "failed", path });
+    });
+    fixer.stdin.write(`${JSON.stringify({ t: "repairRecording", path })}\n`);
+  }
+
   /** The helper is no longer needed (picker closed without a share, or the share ended). */
   close() {
     const child = this.child;
@@ -180,7 +250,8 @@ export class ScreenPublisher {
     this.signal = null;
     if (!child) return;
     child.stdin.end();
-    const kill = setTimeout(() => child.kill(), 3_000);
+    // A recording still being written finishes its file on the way out; give a slow disk time.
+    const kill = setTimeout(() => child.kill(), this.recording?.child === child ? 30_000 : 3_000);
     kill.unref?.();
     child.once("exit", () => clearTimeout(kill));
   }
@@ -194,7 +265,10 @@ export class ScreenPublisher {
     readline.createInterface({ input: child.stdout }).on("line", (line) => this.receive(child, line));
     readline.createInterface({ input: child.stderr }).on("line", (line) => console.error(`[screen-share] ${line}`));
     child.on("error", (error) => this.exited(child, error.message));
-    child.on("exit", (code) => this.exited(child, `The screen-share helper exited (${code}).`));
+    child.on("exit", (code) => {
+      this.exited(child, `The screen-share helper exited (${code}).`);
+      this.repairAfter(child);
+    });
     return child;
   }
 
@@ -235,6 +309,7 @@ export class ScreenPublisher {
       return;
     }
     if (message.t === "state" && message.state === "ended") this.sharing = false;
+    if (message.t === "record") return this.recorded(child, message as unknown as ScreenRecordEvent);
     if (message.t === "state" || message.t === "stats" || message.t === "audio" || message.t === "log") this.emit(message as ScreenShareEvent);
   }
 

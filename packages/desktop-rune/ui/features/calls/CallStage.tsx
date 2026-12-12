@@ -15,6 +15,7 @@ import { calls, callDeviceId, canHostCalls, useCall, useIsSpeaking } from "./cal
 import { CallIcons } from "./call-icons";
 import { callSplit, callUi, formatDuration, useCallSplit, useCallUi, useNow } from "./call-ui";
 import { callLook, CameraButton, DeafenButton, LeaveButton, MuteButton, ScreenButton, SettingsButton, VolumeSlider } from "./CallControls";
+import { RecordButton, RecordingMark } from "./ScreenRecord";
 import { useCallsAvailable } from "./calls-available";
 
 const NAME = look(fontSize.sm, 550, { lh: 1.3 });
@@ -187,6 +188,7 @@ function PersonChip({ call, personId, me, onMenu }: { call: SocialCall; personId
         </text>
       ) : null}
       {screen ? <Icon icon={CallIcons.Screen} size={14} color={l.greenText} /> : null}
+      <RecordingMark me={me} recording={Boolean(p?.recording)} name={name} />
       {camera ? <Icon icon={CallIcons.Video} size={14} color={tk.c.textWeak} /> : null}
       {deafened ? <Icon icon={CallIcons.HeadphonesOff} size={14} color={l.red} /> : muted ? <Icon icon={CallIcons.MicOff} size={14} color={l.red} /> : null}
       {!me && volume === 0 ? <Icon icon={CallIcons.SpeakerOff} size={14} color={tk.c.textWeak} /> : null}
@@ -255,6 +257,7 @@ function Controls() {
       <DeafenButton />
       <CameraButton />
       <ScreenButton />
+      <RecordButton />
       <SettingsButton />
       <box w={4} />
       <LeaveButton />

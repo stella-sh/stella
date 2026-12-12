@@ -7567,6 +7567,16 @@
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
       "share": "لم تبدأ مشاركة الشاشة."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

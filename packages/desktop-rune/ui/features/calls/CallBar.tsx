@@ -17,6 +17,7 @@ import { CallIcons } from "./call-icons";
 import { formatDuration, useNow } from "./call-ui";
 import { callLook, DeafenButton, LeaveButton, MuteButton, ScreenButton } from "./CallControls";
 import { FaceStack } from "./CallStage";
+import { RecordButton } from "./ScreenRecord";
 import { useCallsAvailable } from "./calls-available";
 
 /** The bar's faces with rings on whoever speaks (their own store: the bar doesn't redraw with the level). */
@@ -88,6 +89,7 @@ const CallBarHere = memo(function CallBarHere({ onScreen }: { onScreen: string |
         <MuteButton size={36} />
         <DeafenButton size={36} />
         <ScreenButton size={36} />
+        <RecordButton size={36} />
         <LeaveButton size={36} />
       </row>
     </ComposerWidth>

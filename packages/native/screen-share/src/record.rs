@@ -377,6 +377,43 @@ fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mute
     })
 }
 
+/// A new file `<Videos>/Stella/<name>`, with " (2)", " (3)"… before the extension if it exists.
+pub fn new_file(name: &str) -> Option<PathBuf> {
+    let clean: String = name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
+    let clean = clean.trim().trim_end_matches('.');
+    let stem = clean.strip_suffix(".mp4").unwrap_or(clean);
+    let stem = if stem.is_empty() { "Screen recording" } else { stem };
+    let folder = videos_dir()?.join("Stella");
+    let mut path = folder.join(format!("{stem}.mp4"));
+    let mut n = 2;
+    while path.exists() {
+        path = folder.join(format!("{stem} ({n}).mp4"));
+        n += 1;
+    }
+    Some(path)
+}
+
+#[cfg(windows)]
+fn videos_dir() -> Option<PathBuf> {
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::{FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_Videos, KF_FLAG_DEFAULT, None).ok()?;
+        let text = path.to_string().ok();
+        CoTaskMemFree(Some(path.0 as *const _));
+        text.map(PathBuf::from)
+    }
+}
+
+#[cfg(unix)]
+fn videos_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"));
+    let line = std::fs::read_to_string(config.join("user-dirs.dirs")).ok().and_then(|text| text.lines().find(|l| l.starts_with("XDG_VIDEOS_DIR=")).map(str::to_owned));
+    let from_config = line.map(|l| l["XDG_VIDEOS_DIR=".len()..].trim_matches('"').replace("$HOME", &home.to_string_lossy())).map(PathBuf::from);
+    Some(from_config.filter(|p| p != &home).unwrap_or_else(|| home.join("Videos")))
+}
+
 /// Finish a recording a crash left open, up to its last complete fragment.
 pub fn repair(path: &Path) -> Result<Value> {
     let folder = path.parent().context("no folder")?;

@@ -28,6 +28,8 @@ pub struct Share {
     thread: Option<JoinHandle<()>>,
     hooks: RecordHooks,
     out: Out,
+    /// Recordings being finished after Stop; the share waits for them before the helper exits.
+    finishing: Mutex<Vec<JoinHandle<()>>>,
 }
 
 /// What a recording needs from the running share: its encoded packets (the slot), a keyframe
@@ -63,7 +65,7 @@ impl Share {
                 })
                 .expect("share thread")
         };
-        Self { stop, reason, thread: Some(thread), hooks, out: share_out }
+        Self { stop, reason, thread: Some(thread), hooks, out: share_out, finishing: Mutex::new(Vec::new()) }
     }
 
     /// Start saving what this share sends to `path` (an MP4 that must not exist yet).
@@ -86,7 +88,8 @@ impl Share {
         let taken = self.hooks.slot.lock().unwrap_or_else(|e| e.into_inner()).take();
         if let Some(recorder) = taken {
             let reason = reason.to_owned();
-            std::thread::spawn(move || recorder.stop(&reason));
+            let finishing = std::thread::spawn(move || recorder.stop(&reason));
+            self.finishing.lock().unwrap_or_else(|e| e.into_inner()).push(finishing);
         }
     }
 
@@ -95,6 +98,9 @@ impl Share {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
+        }
+        for finishing in self.finishing.get_mut().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            let _ = finishing.join();
         }
     }
 }

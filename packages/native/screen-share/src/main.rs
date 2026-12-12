@@ -93,11 +93,12 @@ fn main() {
             }
             "signalRet" => signaller.resolve(&message),
             "record" => {
-                let path = message.get("path").and_then(Value::as_str).unwrap_or("");
-                let result = match &share {
-                    Some(share) if !path.is_empty() => share.record(path),
-                    Some(_) => Err(anyhow::anyhow!("record: missing path")),
-                    None => Err(anyhow::anyhow!("nothing is being shared")),
+                let name = message.get("name").and_then(Value::as_str).unwrap_or("");
+                let path = message.get("path").and_then(Value::as_str).map(std::path::PathBuf::from).or_else(|| record::new_file(name));
+                let result = match (&share, path) {
+                    (Some(share), Some(path)) => share.record(&path.to_string_lossy()),
+                    (Some(_), None) => Err(anyhow::anyhow!("record: no Videos folder or file name")),
+                    (None, _) => Err(anyhow::anyhow!("nothing is being shared")),
                 };
                 if let Err(error) = result {
                     let text = format!("{error:#}");

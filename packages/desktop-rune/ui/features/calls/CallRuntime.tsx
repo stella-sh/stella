@@ -21,6 +21,7 @@ import { CallIcons } from "./call-icons";
 import { callUi, useCallUi, type Rect } from "./call-ui";
 import { CALL_GREEN, callLook } from "./CallControls";
 import { ScreenPicker } from "./ScreenPicker";
+import { ScreenRecordRuntime } from "./ScreenRecord";
 import { useCallsAvailable } from "./calls-available";
 
 const NAME = look(fontSize.md, 650, { lh: 1.25, em: -0.01 });
@@ -360,6 +361,7 @@ const CallRuntimeHere = memo(function CallRuntimeHere() {
     <>
       {callPage.kind === "chromium" ? <CallScreencast /> : <CallWebView />}
       <ScreenPicker />
+      <ScreenRecordRuntime />
       <IncomingCalls rings={rings} />
     </>
   );
