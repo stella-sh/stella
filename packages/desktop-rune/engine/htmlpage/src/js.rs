@@ -17,7 +17,9 @@ use stella_jsvm::{Args, Config, Control, Event, FnId, Host, HostHandle, JsError,
 
 use crate::host::{self, PageState, Task};
 
-const PAGE_JS: &str = include_str!("page.js");
+#[repr(align(8))]
+struct Aligned<const N: usize>([u8; N]);
+static PAGE_HBC: &[u8] = &Aligned(*include_bytes!(concat!(env!("OUT_DIR"), "/page.hbc"))).0;
 
 /// The VM serving one page. Stopping it ends its thread once the tasks queued before have run.
 pub(crate) struct Vm {
@@ -1174,7 +1176,13 @@ pub(crate) fn boot() -> Result<(), String> {
     }
     // SAFETY: as in `call`.
     let ctl = unsafe { &mut *p };
-    ctl.load_unit(None, "stella:page.js", PAGE_JS.as_bytes()).map_err(|e| format!("page shim: {e}"))?;
+    if ctl.engine() == "hermes" {
+        // SAFETY: Only our aligned, statically linked page.js, compiled by the VM's own pinned hermesc.
+        unsafe { ctl.load_builtin("stella:page.js", PAGE_HBC) }
+    } else {
+        ctl.load_unit(None, "stella:page.js", include_bytes!("page.js")).map(|_| ())
+    }
+    .map_err(|e| format!("page shim: {e}"))?;
     let d = &c.page.doc;
     let mut now = Vec::new();
     let mut later = Vec::new();

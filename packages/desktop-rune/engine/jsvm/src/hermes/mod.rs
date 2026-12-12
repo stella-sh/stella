@@ -991,13 +991,17 @@ impl Vm for Hermes {
         let url = CString::new(url).unwrap_or_default();
         self.entry_call(|s| {
             let mut result = null_mut();
+            let mut run_bytecode = |ptr, len, finalize: buffer_finalize, hint| {
+                let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false, names_frames_by_source_url: true, reserved: [0; 8] };
+                unsafe { hermes_run_bytecode(s.env, ptr, len, finalize, hint, url.as_ptr(), &flags, &mut result) }
+            };
             let status = match code {
                 Code::Source(src) => unsafe { sth_run_source(s.env, src.as_ptr(), src.len(), url.as_ptr(), (src.len() > LAZY_ABOVE) as i32, &mut result) },
+                Code::Builtin(bytes) => run_bytecode(bytes.as_ptr(), bytes.len(), None, null_mut()),
                 Code::Bytecode(slice) => {
                     let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
                     let hint = Box::into_raw(Box::new(Owned::Slice(slice))) as *mut c_void;
-                    let flags = hermes_bytecode_flags { struct_size: std::mem::size_of::<hermes_bytecode_flags>(), persistent: true, hides_epilogue: false, funcs_are_builtins: false, names_frames_by_source_url: true, reserved: [0; 8] };
-                    unsafe { hermes_run_bytecode(s.env, ptr, len, Some(free_owned), hint, url.as_ptr(), &flags, &mut result) }
+                    run_bytecode(ptr, len, Some(free_owned), hint)
                 }
             };
             s.check(status)?;

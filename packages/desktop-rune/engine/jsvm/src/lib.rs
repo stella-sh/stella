@@ -74,6 +74,8 @@ pub(crate) enum Code<'a> {
     Source(&'a [u8]),
     #[cfg_attr(not(feature = "hermes"), allow(dead_code))]
     Bytecode(cache::Slice),
+    #[cfg(feature = "hermes")]
+    Builtin(&'static [u8]),
 }
 
 pub(crate) enum Failure {

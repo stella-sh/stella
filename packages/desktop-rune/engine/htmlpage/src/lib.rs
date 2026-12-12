@@ -6,6 +6,8 @@
 #[cfg(feature = "js")]
 mod canvas;
 pub mod check;
+#[cfg(target_os = "macos")]
+mod fonts;
 pub mod host;
 pub mod net;
 pub mod page;

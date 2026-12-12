@@ -199,6 +199,16 @@ impl Control<'_> {
         };
         r.map_err(|f| self.note(f))
     }
+    /// Runs a statically linked Hermes unit without putting the VM's other scripts in a cache.
+    ///
+    /// # Safety
+    /// `bytes` must be trusted, aligned Hermes bytecode produced by the matching compiler at build time.
+    #[cfg(feature = "hermes")]
+    pub unsafe fn load_builtin(&mut self, url: &str, bytes: &'static [u8]) -> Result<(), JsError> {
+        self.alive()?;
+        self.vm.eval(Code::Builtin(bytes), url).map(|_| ()).map_err(|f| self.note(f))
+    }
+
     /// Calls `f`; a function from an earlier VM generation is dropped, as its VM is gone.
     pub fn call(&mut self, f: FnId, args: Vec<Value>) -> Result<(), JsError> {
         self.alive()?;

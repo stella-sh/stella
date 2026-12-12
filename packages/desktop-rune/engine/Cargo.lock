@@ -9419,6 +9419,8 @@ dependencies = [
  "fontique 0.13.0",
  "keyboard-types",
  "kurbo",
+ "objc2-core-foundation",
+ "objc2-core-text",
  "parley 0.13.0",
  "peniko",
  "png",

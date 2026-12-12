@@ -31,6 +31,10 @@ cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFDictionary", "CFNotificationCenter", "CFString"] }
+objc2-core-text = { version = "0.3", default-features = false, features = ["std", "CTFontManager"] }
+
 # The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique = { version = "0.13", default-features = false, features = ["std", "system", "fontconfig-dlopen"] }

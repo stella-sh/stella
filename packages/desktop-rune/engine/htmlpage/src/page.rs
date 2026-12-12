@@ -74,6 +74,8 @@ impl Page {
             net_provider: Some(c.net),
             shell_provider: Some(c.shell.clone() as Arc<dyn ShellProvider>),
             html_parser_provider: Some(Arc::new(HtmlProvider)),
+            #[cfg(target_os = "macos")]
+            font_ctx: crate::fonts::page_fonts(),
             ..Default::default()
         };
         let doc = HtmlDocument::from_html(&c.html, config).into_inner();
