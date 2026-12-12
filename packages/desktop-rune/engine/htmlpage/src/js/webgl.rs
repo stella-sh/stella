@@ -36,7 +36,7 @@ fn access<T>(id: NodeId, f: impl FnOnce(&mut Context) -> Result<T, String>) -> R
 }
 
 pub(super) fn module(m: Module) -> Module {
-    let mut m = m
+    let m = m
         .sync("glOpen", |_, a| {
             let id = nid(a, 0)?;
             if !node(doc()?, id)?
@@ -125,7 +125,7 @@ pub(super) fn module(m: Module) -> Module {
             Ok(Value::Undefined)
         });
     #[cfg(feature = "desktop")]
-    let mut m = m
+    let m = m
         .sync("glAttachDelivery", |_, a| {
             let id = nid(a, 0)?;
             let image = DELIVERY.take().ok_or_else(|| err("no GPU delivery"))?;
@@ -156,6 +156,7 @@ pub(super) fn module(m: Module) -> Module {
             }
             Ok(Value::Undefined)
         });
+    let mut m = m;
     for (name, payload, query, bytes) in [
         ("gl", false, false, false),
         ("glData", true, false, false),

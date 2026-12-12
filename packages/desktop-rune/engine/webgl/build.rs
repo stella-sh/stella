@@ -14,11 +14,20 @@ fn main() {
         other => panic!("no ANGLE build for {os} {other}"),
     };
     let platform = format!("{os}-{arch}");
-    let status = std::process::Command::new("node")
-        .arg("angle/fetch.mjs")
-        .arg(std::env::var_os("OUT_DIR").unwrap())
-        .arg(&platform)
-        .status()
-        .expect("provision ANGLE with node");
+    println!("cargo:rerun-if-env-changed=STELLA_ANGLE_CACHE");
+    // The Linux compatibility image mounts Bun for Hermes, not Node. Keep
+    // Node support for standalone local and Windows builds.
+    let provision = |runtime| {
+        std::process::Command::new(runtime)
+            .arg("angle/fetch.mjs")
+            .arg(std::env::var_os("OUT_DIR").unwrap())
+            .arg(&platform)
+            .status()
+    };
+    let status = match provision("node") {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => provision("bun"),
+        other => other,
+    }
+    .expect("provision ANGLE with Node or Bun");
     assert!(status.success(), "could not provision ANGLE for {platform}");
 }
