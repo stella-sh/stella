@@ -1,6 +1,7 @@
 import { useEffect, useId, type Dispatch, type SetStateAction } from "react";
 import type { ChatContext } from "@/shared/types/desktop";
-import type { useDictation } from "@/features/dictation/hooks/use-dictation";
+import { joinTranscriptOntoBase } from "@/features/dictation/services/voice-sends";
+import { useDictationInput, type useDictation } from "@/features/dictation/hooks/use-dictation";
 import { useT } from "@/shared/i18n";
 import { ComposerAddMenu } from "../../chat/ComposerAddMenu";
 import { ComposerAttachmentTilesSection } from "../../chat/ComposerContextSections";
@@ -32,6 +33,8 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
   const hasText = message.trim().length > 0;
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
   const canSubmit = hasText || attached || dictationInFlight;
+  const value = joinTranscriptOntoBase(message, dictation.partial);
+  const onInput = useDictationInput(message, value, setMessage);
   const recording = dictation.isRecordingVisible;
 
   useEffect(() => {
@@ -54,8 +57,8 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
       <ComposerShell
         bare
         inputId={inputId}
-        value={message}
-        onChange={setMessage}
+        value={value}
+        onChange={onInput}
         onSubmit={submit}
         placeholder={t("companion.composer.placeholder")}
         canSubmit={canSubmit}
@@ -70,7 +73,7 @@ export function CompanionComposer({ message, setMessage, attachments, setAttachm
             </row>
           ) : undefined
         }
-        replace={
+        toolbar={
           recording ? (
             <row w="full" minH={44} py={6} px={8} align="center">
               <DictationRecordingBar readLevel={dictation.readLevel} elapsedMs={dictation.elapsedMs} onCancel={dictation.cancel} onConfirm={dictation.toggle} onSend={dictation.commitAndSend} showControls={dictation.showControls} />
