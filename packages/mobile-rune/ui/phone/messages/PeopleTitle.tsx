@@ -15,6 +15,7 @@ import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, Secti
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
 import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite, tellNotAdded } from "./ConversationsPanel";
+import { phoneCalls } from "../calls/controller";
 import { useCallsAvailable } from "./calls-available";
 import { blockPerson, report } from "./safety";
 
@@ -79,7 +80,8 @@ export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth 
   const g = phoneGlass(tk);
   if (!conversation) return null;
   return (
-    <row id="phone-people-title" role="button" label={t("messages.phone.detailsFor", { name: conversation.title })} focusable maxW={maxWidth} h={44} pl={4} pr={14} gap={8} align="center" radius={22} {...g} {...PRESS} onPress={() => openConversationSheet(conversationId)}>
+    <row maxW={maxWidth} align="center" gap={6}>
+    <row id="phone-people-title" role="button" label={t("messages.phone.detailsFor", { name: conversation.title })} focusable maxW={Math.max(72, maxWidth - (callsOn && conversation.canSend ? 50 : 0))} h={44} pl={4} pr={14} gap={8} align="center" radius={22} {...g} {...PRESS} onPress={() => openConversationSheet(conversationId)}>
       <Avatar conversation={conversation} size={34} />
       <col minW={0} shrink>
         <text {...rt(15, 700, -0.3, 19)} color={c.text} maxLines={1}>
@@ -91,7 +93,8 @@ export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth 
           </text>
         ) : null}
       </col>
-      {callsOn && conversation.call ? <Icon icon={glyph("phone-call")} size={14} color={c.ok} /> : null}
+    </row>
+    {callsOn && conversation.canSend ? <GlassCircle id="phone-call-start" icon={glyph("phone-call")} iconSize={20} label={t(conversation.call ? "calls.join" : "calls.start")} onPress={() => phoneCalls.start(conversation)} /> : null}
     </row>
   );
 });
@@ -241,11 +244,11 @@ function MainPage({ conversation, go }: { conversation: SocialConversation; go: 
         {conversation.kind === "dm" ? null : <ActionTile id="phone-people-sheet-members" icon="people" label={t("messages.header.members")} onPress={() => go("members")} />}
         <ActionTile id="phone-people-sheet-notify" icon={conversation.notify === "none" ? "bell-slash" : "bell"} label={notifyLabel} onPress={() => void pickNotify({ conversationId: conversation.id }, conversation.notify, t)} />
       </row>
-      {callsOn && conversation.call ? (
-        <row w="full" mt={12} px={14} h={52} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
+      {callsOn && conversation.canSend ? (
+        <row id="phone-call-from-sheet" role="button" onPress={() => { setSheet(null); phoneCalls.start(conversation); }} w="full" mt={12} px={14} h={52} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
           <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
           <text {...TEXT.listDetail} color={c.text} grow={1}>
-            {t("messages.phone.callJoinOnComputer")}
+            {t(conversation.call ? "calls.join" : "calls.start")}
           </text>
         </row>
       ) : null}

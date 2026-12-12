@@ -43,6 +43,7 @@ import { messagesPage, openConversation as openPeopleConversation, openStella } 
 import { computerMode } from "../computer/computer-mode";
 import { phoneNav } from "../phone/nav";
 import { emailTarget } from "../phone/pages/email/email-target";
+import { unregisterCalls } from "../phone/calls/runtime";
 import { onPhoneEvent, phoneRequest } from "./app";
 
 /** The Expo project the backend's push service belongs to (packages/mobile/app.json, set by js/build.ts). */
@@ -74,7 +75,7 @@ type PushEvent = { kind: "response" | "received" | "retry" | "token" | "online";
 
 const log = (msg: string) => console.info(`[push] ${msg}`);
 
-function uuid(): string {
+export function uuid(): string {
   const b = __native.random(16);
   b[6] = (b[6]! & 0x0f) | 0x40;
   b[8] = (b[8]! & 0x3f) | 0x80;
@@ -172,7 +173,7 @@ function register(subject: string, { force = false, prompt = true }: { force?: b
 
 /** Stops this server's notifications to this phone (signing out, or leaving the server: servers.ts). */
 export async function tearDownPush(): Promise<void> {
-  return tearDown();
+  await Promise.all([tearDown(), unregisterCalls()]);
 }
 
 async function tearDown(): Promise<void> {

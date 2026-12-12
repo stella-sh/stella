@@ -13,6 +13,7 @@ import { glyph, tabIcon } from "./icons";
 import { useDropUnaskedViews } from "./unasked-views";
 import { GlassCircle, BRAND_TOP, BRAND_ROW, TEXT, useRn } from "./kit";
 import { StatusPill } from "./StatusPill";
+import { PhoneCallLayer } from "./calls/PhoneCallLayer";
 import { PhoneVoiceScreen } from "./voice/VoiceScreen";
 import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageBlurTracks, pageTracks, PANEL_DIM, panelBlurTracks, revealTracks, sideOf, signOf, setStageBackground, blurMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
 import { SettingsPanel } from "./SettingsPanel";
@@ -506,6 +507,7 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
       {host ? elementPortal(<Drawers insets={insets} />, host, "phone-drawers") : null}
       <PhoneVoiceScreen />
       <ConversationSheetLayer />
+      <PhoneCallLayer />
     </>
   );
 });

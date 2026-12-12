@@ -4,6 +4,17 @@ import { useSyncExternalStore } from "react";
 export type PhoneInsets = { top: number; right: number; bottom: number; left: number; keyboard: number };
 
 let insets: PhoneInsets = { top: 0, right: 0, bottom: 0, left: 0, keyboard: 0 };
+let safe = insets;
+let callInset = 0;
+function publish() {
+  safe = callInset === 0 ? insets : { ...insets, top: insets.top + callInset };
+  for (const l of listeners) l();
+}
+export function setCallInset(height: number) {
+  if (height === callInset) return;
+  callInset = height;
+  publish();
+}
 const listeners = new Set<() => void>();
 
 type Appearance = { safeArea?: Partial<Omit<PhoneInsets, "keyboard">>; keyboard?: number };
@@ -20,7 +31,7 @@ export function notePhoneAppearance(a: Appearance) {
   };
   if ((Object.keys(next) as (keyof PhoneInsets)[]).every((k) => Math.abs(next[k] - insets[k]) < 0.5)) return;
   insets = next;
-  for (const l of listeners) l();
+  publish();
 }
 
 const subscribe = (l: () => void) => {
@@ -29,7 +40,9 @@ const subscribe = (l: () => void) => {
     listeners.delete(l);
   };
 };
-const read = () => insets;
+const read = () => safe;
+const raw = () => insets;
+export const useRawInsets = () => useSyncExternalStore(subscribe, raw, raw);
 
 export const usePhoneInsets = () => useSyncExternalStore(subscribe, read, read);
 /** The insets now and each change of them, outside React (ui/phone/keyboard-reveal.ts). */

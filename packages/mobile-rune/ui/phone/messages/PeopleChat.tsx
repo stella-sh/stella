@@ -1,3 +1,4 @@
+import type { SocialConversation } from "@stella/contracts/backend/social";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import type { SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
@@ -41,6 +42,7 @@ import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
+import { phoneCalls, useCalls } from "../calls/controller";
 import { useCallsAvailable } from "./calls-available";
 import { report, reportMessage, blockPerson } from "./safety";
 
@@ -589,25 +591,20 @@ function ActivityLine({ conversationId, fallback, people: threadPeople, meId, no
 /** The call line's height and gap under it, kept clear at the top of the conversation it floats over. */
 const CALL_LINE_SPACE = 52;
 
-/** A call going on here: on the phone it shows, and joining it needs the computer for now. */
-function CallLine({ participants }: { participants: number }) {
+function CallLine({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const c = useRn();
+  const { active } = useCalls();
+  const here = active?.conversationId === conversation.id;
+  const label = t(here ? "messages.phone.audioCall.back" : conversation.kind === "channel" ? "calls.joinVoice" : "calls.join");
   return (
-    <row id="people-call-line" w="full" h={44} px={14} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)}>
+    <row id="people-call-line" role="button" focusable label={label} w="full" h={44} px={14} gap={10} align="center" radius={radius["2xl"]} fill={alpha(c.ok, 0.14)} onPress={() => phoneCalls.start(conversation)}>
       <Icon icon={glyph("phone-call")} size={16} color={c.ok} />
-      <col grow={1} minW={0}>
-        <text {...rt(14, 600, -0.1, 18)} color={c.text} maxLines={1}>
-          {t("messages.phone.callGoing", { count: participants })}
-        </text>
-        <text {...SMALL} color={c.textMuted} maxLines={1}>
-          {t("messages.phone.callJoinOnComputer")}
-        </text>
-      </col>
+      <text {...rt(14, 600, -0.1, 18)} color={c.text} grow={1} minW={0} maxLines={1}>{t("messages.phone.callGoing", { count: conversation.call?.participants ?? 0 })}</text>
+      <text {...rt(14, 700, -0.1, 18)} color={c.ok} maxLines={1}>{label}</text>
     </row>
   );
 }
-
 /** The conversation's messages: what is live (`social.thread`), what was read back before it (`social.history`), or the stretch around a message jumped to. */
 export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, topPad, bottomInset }: { conversationId: string; topPad: number; bottomInset: number }) {
   const callsOn = useCallsAvailable();
@@ -899,7 +896,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     </col>
     {call ? (
       <box absolute={{ left: 12, right: 12, top: topPad }} radius={radius["2xl"]} fill={c.background}>
-        <CallLine participants={call.participants} />
+        <CallLine conversation={conversation} />
       </box>
     ) : null}
     </box>

@@ -11,6 +11,7 @@ import { createStore, makeUseStore } from "../../desktop-rune/host/store";
 import * as app from "../ui/App";
 import { notePhoneAppearance } from "../ui/phone/insets";
 import { createPhoneViews } from "./views";
+import { startPhoneCalls } from "../ui/phone/calls/runtime";
 import { startPush } from "../ui/native/push";
 import { installBackButton } from "../ui/phone/back";
 import { installAudioHost } from "./audio-host";
@@ -109,6 +110,7 @@ try {
   __native.post(JSON.stringify({ cmd: "firstContent" }));
   (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace?.mark("js.first.render");
   console.info(`[phone] first render ${(__native.now() - t0).toFixed(1)} ms after app start`);
+  if (env.env.STELLA_PHONE_UI !== "probe") void startPhoneCalls();
   // Dev launches can pass STELLA_PUSH=0 to leave notifications alone (no permission prompt).
   if (env.env.STELLA_PHONE_UI !== "probe" && env.env.STELLA_PUSH !== "0") startPush();
 } catch (e) {
