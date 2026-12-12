@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -139,8 +139,33 @@ const checkRoot = ({ name, dir }) => {
   };
 };
 
-const results = CATALOG_ROOTS.map(checkRoot);
+// Catalog parity alone misses a key removed from every language while a caller still
+// uses it (notably when the phone merges desktop’s catalogs). Check literal calls
+// against English; dynamic keys are assembled at runtime and are not inferred here.
+const checkCalls = (root, keys) => {
+  if (!existsSync(root)) return;
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!/\.tsx?$/.test(file) || file.endsWith(".d.ts")) continue;
+    const path = join(root, file);
+    const source = readFileSync(path, "utf8");
+    const calls = /\b(?:t|tr|translateNow|translatePluralNow|translateArrayNow|tPlural|tArray)\(\s*["']([\w-]+(?:\.[\w-]+)+)["']\s*[,)]/g;
+    for (const match of source.matchAll(calls)) {
+      if (keys.has(match[1])) continue;
+      const line = source.slice(0, match.index).split("\n").length;
+      console.error(`${relative(repoRoot, path)}:${line}: unknown translation key ${match[1]}`);
+      process.exitCode = 1;
+    }
+  }
+};
+const keys = leafPaths(readCatalog(CATALOG_ROOTS[0].dir, "en"));
+for (const root of ["desktop-rune/ui", "mobile-rune/ui", "mobile-rune/js"]) {
+  checkCalls(join(repoRoot, "packages", root), keys);
+}
 
+// The phone ships some English-only copy. It can fall back to English, never to a raw key.
+if (process.argv.includes("--calls-only")) process.exit(process.exitCode ?? 0);
+
+const results = CATALOG_ROOTS.map(checkRoot);
 if (process.argv.includes("--json")) {
   console.log(JSON.stringify(results, null, 2));
 } else {

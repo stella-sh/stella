@@ -545,6 +545,10 @@ function LocalAudioView({ filePath }: { filePath: string }) {
 function DownloadView({ filePath, label, variant }: { filePath: string; label: string; variant: "model3d" | "download" }) {
   const tk = useTokens();
   const onComputer = !useContext(DisplayFileSourceContext)?.drivePath;
+  const t = useT();
+  if (onPhone()) {
+    return <EmptyState motif="unavailable" title={t("shell.display.preview.failedTitle")} body={chatAttachmentDisplayName(filePath)} />;
+  }
   return (
     <row gap={12} py={14} px={4} align="center">
       <box w={48} h={48} radius={radius.xl} center fill={tk.c.surfaceBase} border={tk.c.borderWeak}>

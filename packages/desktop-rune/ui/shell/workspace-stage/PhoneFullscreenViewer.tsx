@@ -848,8 +848,8 @@ function FilenameOptionsMenu({
           <ViewSharePage filePath={viewFile} />
         </MenuSubPage>
       ) : page === "links" ? (
-        <MenuSubPage title={tr("shell.display.canvasShare.sharedLinks")} onBack={() => setPage("menu")}>
-          <SharedLinksPanel />
+        <MenuSubPage title={tr("shell.display.canvasShare.allSharedLinks")} onBack={() => setPage("menu")}>
+          <SharedLinksPanel showTitle={false} />
         </MenuSubPage>
       ) : page === "history" && viewFile ? (
         <MenuSubPage title={tr("shell.display.viewHistory.title")} onBack={() => setPage("menu")}>
@@ -868,7 +868,7 @@ function FilenameOptionsMenu({
       ) : null}
       {viewFile ? <AppsMenuRow filePath={viewFile} onDone={onDismiss} /> : null}
       {viewShare ? <OptionsMenuRow id="phone-viewer-menu-share" icon={Icons.stella.Share} label={tr("shell.display.canvasShare.share")} onPress={() => setPage("share")} /> : null}
-      {sharedLinks ? <OptionsMenuRow id="phone-viewer-menu-shared-links" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.sharedLinks")} onPress={() => setPage("links")} /> : null}
+      {sharedLinks ? <OptionsMenuRow id="phone-viewer-menu-shared-links" icon={Icons.stella.Link} label={tr("shell.display.canvasShare.allSharedLinks")} onPress={() => setPage("links")} /> : null}
       {undo && viewFile ? (
         <OptionsMenuRow
           id="phone-viewer-menu-undo"
