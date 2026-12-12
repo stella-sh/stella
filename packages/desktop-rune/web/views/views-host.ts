@@ -130,7 +130,8 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       if (sending.length === 0) window.addEventListener(STELLA_SEND_MESSAGE_EVENT, stamp);
       sending.push(viewPath);
       try {
-        return platformSend(args, context);
+        const title = history.latest(viewPath)?.title ?? known.get(viewPath)?.title;
+        return platformSend(args, title ? { ...context, title } : context);
       } finally {
         sending.pop();
         if (sending.length === 0) window.removeEventListener(STELLA_SEND_MESSAGE_EVENT, stamp);

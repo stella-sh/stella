@@ -1,3 +1,4 @@
+import { readViewAction } from "@stella/contracts/backend/views";
 import { canvasActionDisplay } from "@stella/contracts/canvas-actions";
 import { assistantRowHasOwnContent, eventRowRendersContent } from "../lib/assistant-row-content";
 import { withReplyContext } from "../lib/reply-context";
@@ -828,11 +829,13 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
         const userSpawnedThreadIds = getSpawnedThreadIds(message.toolEvents);
         const userSpawnedDescriptions = getSpawnedDescriptions(message.toolEvents);
         const userText = getDisplayUserText(message);
-        const canvasAction = canvasActionDisplay(userText);
+        const viewAction = readViewAction(contextMetadata);
+        const canvasAction = viewAction ? null : canvasActionDisplay(userText);
         const row: UserRowViewModel = {
           kind: "user",
           id: message._id,
           text: canvasAction ? canvasAction.text : userText,
+          ...(viewAction ? { viewAction } : {}),
           ...(canvasAction
             ? { canvasAction: { canvas: canvasAction.canvas, chip: canvasAction.chip } }
             : {}),

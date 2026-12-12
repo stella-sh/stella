@@ -142,6 +142,23 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
       ? function (m) { window.parent.postMessage(m, "*"); }
       : function () {};
 
+  // Snapshot the control before the page changes its caption (e.g. to "Loading...").
+  // Separate from press authorization; this optional string is untrusted display data.
+  var actionLabel = "";
+  function rememberAction(event) {
+    if (!event.isTrusted) return;
+    actionLabel = "";
+    try {
+      var control = event.target.closest('button,[role="button"],a,input[type="submit"],input[type="button"],[onclick]');
+      if (!control) return;
+      var caption = control.tagName === "INPUT" ? control.value : control.innerText;
+      actionLabel = ((caption || "").trim() || control.getAttribute("aria-label") || control.title || "").slice(0, 512);
+    } catch (e) {}
+  }
+  window.addEventListener("pointerdown", rememberAction, true);
+  window.addEventListener("keydown", rememberAction, true);
+  window.addEventListener("click", rememberAction, true);
+
   var nextId = 1;
   var waiting = {};
   var listeners = { storage: [], data: [], theme: [] };
@@ -572,7 +589,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     removeFile: function (src) { return call("removeFile", [src && typeof src === "object" ? src.src : src]); },
     sound: sound,
     ask: ask,
-    send: function (message) { return call("send", [String(message)]); },
+    send: function (message) { return call("send", [String(message), actionLabel]); },
     location: function () { return call("location", []); },
     helper: function () { return call("helper.url", []); },
     pickFolder: function () { return call("pickFolder", []).then(folderHandle); },
