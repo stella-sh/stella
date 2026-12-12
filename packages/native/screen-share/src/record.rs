@@ -27,6 +27,9 @@ const QUEUE_BYTES: u64 = 16 << 20;
 /// Below this much free space on the recording's drive it stops cleanly instead of failing.
 pub const MIN_FREE_BYTES: u64 = 512 << 20;
 const STOP_FREE_BYTES: u64 = 200 << 20;
+/// After Stop, a disk that can't keep up gets this long to write what is queued; the rest of the tail is dropped so the
+/// file is ready (and announced) within seconds rather than after the whole backlog.
+const STOP_DRAIN: Duration = Duration::from_secs(5);
 
 /// A platform AAC-LC encoder at 48 kHz stereo.
 pub trait AacEncode: Send {
@@ -61,6 +64,7 @@ pub struct Recorder {
     gaps: AtomicU64,
     dropped_audio: AtomicU64,
     stop_reason: Arc<Mutex<Option<String>>>,
+    stopped_at: Arc<std::sync::OnceLock<Instant>>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -86,6 +90,7 @@ impl Recorder {
         let (tx, rx) = mpsc::sync_channel(QUEUE);
         let queued = Arc::new(AtomicU64::new(0));
         let stop_reason = Arc::new(Mutex::new(None));
+        let stopped_at = Arc::new(std::sync::OnceLock::new());
         let recorder = Arc::new(Self {
             tx: Mutex::new(Some(tx)),
             queued: queued.clone(),
@@ -94,13 +99,20 @@ impl Recorder {
             gaps: AtomicU64::new(0),
             dropped_audio: AtomicU64::new(0),
             stop_reason: stop_reason.clone(),
+            stopped_at: stopped_at.clone(),
             thread: Mutex::new(None),
         });
         let weak = Arc::downgrade(&recorder);
         let thread = std::thread::Builder::new().name("share recording".into()).spawn(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(start, rx, &queued, &stop_reason, &emit)));
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(start, rx, &queued, &stop_reason, &stopped_at, &emit)));
             let counts = weak.upgrade().map(|r| (r.dropped_frames.load(Ordering::Relaxed), r.gaps.load(Ordering::Relaxed)));
-            let (dropped, gaps) = counts.unwrap_or((0, 0));
+            let (mut dropped, mut gaps) = counts.unwrap_or((0, 0));
+            if let Ok(Ok(saved)) = &result
+                && saved.tail_dropped > 0
+            {
+                dropped += saved.tail_dropped;
+                gaps += 1;
+            }
             let reason = stop_reason.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| "stopped".into());
             emit(match result {
                 Ok(Ok(saved)) => json!({
@@ -158,6 +170,7 @@ impl Recorder {
     /// Finish the file (writes what is queued, then the index) and wait for it.
     pub fn stop(&self, reason: &str) {
         self.stop_reason.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| reason.to_owned());
+        let _ = self.stopped_at.set(Instant::now());
         self.tx.lock().unwrap_or_else(|e| e.into_inner()).take();
         if let Some(thread) = self.thread.lock().unwrap_or_else(|e| e.into_inner()).take() {
             let _ = thread.join();
@@ -170,6 +183,8 @@ struct Saved {
     seconds: f64,
     bytes: u64,
     audio: bool,
+    /// Pictures still queued when the stop's drain time ran out.
+    tail_dropped: u64,
 }
 
 fn classify(error: &anyhow::Error) -> &'static str {
@@ -266,7 +281,7 @@ impl Audio {
     }
 }
 
-fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mutex<Option<String>>, emit: &dyn Fn(Value)) -> Result<Saved> {
+fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mutex<Option<String>>, stopped_at: &std::sync::OnceLock<Instant>, emit: &dyn Fn(Value)) -> Result<Saved> {
     let delay = std::env::var("STELLA_SCREEN_SHARE_RECORD_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).map(Duration::from_millis);
     let mut audio_encoder = match start.aac {
         Some(factory) => match factory() {
@@ -285,6 +300,7 @@ fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mute
     let mut last_ticks: Option<u64> = None;
     let mut first_audio = true;
     let mut checked = Instant::now();
+    let mut tail_dropped = 0u64;
     let failed_free = |stop_reason: &Mutex<Option<String>>| {
         stop_reason.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| "disk_full".into());
     };
@@ -351,6 +367,10 @@ fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mute
                 a.feed(&samples[skip..], w)?;
             }
         }
+        if stopped_at.get().is_some_and(|at| at.elapsed() > STOP_DRAIN) {
+            tail_dropped = rx.try_iter().filter(|m| matches!(m, Msg::Video { .. })).count() as u64;
+            break;
+        }
         if checked.elapsed() > Duration::from_secs(2) {
             checked = Instant::now();
             if let Some(free) = free_bytes(&folder)
@@ -374,6 +394,7 @@ fn write(start: Start, rx: Receiver<Msg>, queued: &AtomicU64, stop_reason: &Mute
         seconds: progress.committed.map(|d| d.as_secs_f64()).unwrap_or(0.0),
         bytes,
         audio: has_audio,
+        tail_dropped,
     })
 }
 
