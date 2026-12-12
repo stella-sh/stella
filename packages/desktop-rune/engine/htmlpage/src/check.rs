@@ -1,5 +1,5 @@
 //! The compatibility check a page passes before it opens natively: a scan of its HTML for what this
-//! engine doesn't draw (video, iframes, unsupported GL), script libraries built on those, and ES modules.
+//! engine doesn't draw (video, iframes, unsupported GL) and script libraries built on those.
 //! What the scan can't see (a script that throws, an API the bridge doesn't have) is caught while the page
 //! loads, see `js`.
 
@@ -38,7 +38,6 @@ fn rules() -> &'static [Rule] {
             r("iframe", r"(?i)<iframe[\s>]"),
             r("embedded object", r"(?i)<(object|embed)[\s>]"),
             r("WebGL", r"(?i)webgl|three(\.module)?(\.min)?\.js|babylon"),
-            r("ES module script", r#"(?i)<script[^>]*type\s*=\s*["']?module"#),
             r(
                 "chart library",
                 r"(?i)echarts|highcharts|apexcharts|plotly|vega(-lite)?(\.min)?\.js|chartist|uplot",
@@ -51,7 +50,7 @@ fn rules() -> &'static [Rule] {
             r("document.write", r"\bdocument\.write(ln)?\s*\("),
             // SVG paints come from usvg, which takes presentation attributes literally: var() there paints black.
             r("svg var() paint", r#"(?i)\s(fill|stroke|stop-color)\s*=\s*["']\s*var\("#),
-            r("workers", r"\bnew\s+(Shared)?Worker\s*\(|serviceWorker"),
+            r("shared or service worker", r"\bnew\s+SharedWorker\s*\(|serviceWorker"),
             r("web audio", r"\b(AudioContext|webkitAudioContext)\b"),
             r("media capture", r"\bgetUserMedia\b|RTCPeerConnection"),
         ]
@@ -61,6 +60,22 @@ fn rules() -> &'static [Rule] {
 fn script_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?i)<script[\s>]|\son[a-z]+\s*=\s*["']|href\s*=\s*["']?javascript:"#).expect("script re"))
+}
+
+/// Cheap candidate check shared with the embedder. This only provisions the
+/// optional bindings and paint slot, never creates a device or a GL process.
+pub fn gpu_candidate(code: &str) -> bool {
+    static GL: OnceLock<Regex> = OnceLock::new();
+    let gl = GL.get_or_init(|| {
+        Regex::new(r#"(?i:webgl|<script\b[^>]*\b(?:type\s*=\s*["']?module|src\s*=))|\b(?:OffscreenCanvas|Worker)\b|\bimport\s*\("#)
+            .expect("GPU script indicator")
+    });
+    if let Some((head, bridge)) = code.split_once(BRIDGE_OPEN)
+        && let Some((_, body)) = bridge.split_once("</script>")
+    {
+        return gl.is_match(head) || gl.is_match(body);
+    }
+    gl.is_match(code)
 }
 
 /// Scans a page's HTML; `js` says whether this build can run page scripts.
@@ -79,9 +94,11 @@ pub fn scan(html: &str, js: bool) -> Verdict {
     } else {
         std::borrow::Cow::Borrowed(code.as_ref())
     };
-    #[cfg(all(feature = "js", target_os = "macos"))]
+    #[cfg(feature = "js")]
     {
-        v.webgl = js && v.scripts && code.contains("webgl2") && stella_webgl::available();
+        v.webgl = js && v.scripts
+            && gpu_candidate(&code)
+            && stella_webgl::available();
     }
     for rule in rules() {
         if v.webgl && matches!(rule.why, "WebGL" | "web audio") {

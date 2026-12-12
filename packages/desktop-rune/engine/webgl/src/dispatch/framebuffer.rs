@@ -3,6 +3,9 @@ use super::*;
 impl Dispatch {
     pub(super) fn active_framebuffers(&self) -> [u64; 2] {
         unsafe {
+            if self.webgl1 {
+                return [self.gl.get_parameter_i32(gl::FRAMEBUFFER_BINDING) as u32 as u64; 2];
+            }
             [gl::READ_FRAMEBUFFER_BINDING, gl::DRAW_FRAMEBUFFER_BINDING]
                 .map(|p| self.gl.get_parameter_i32(p) as u32 as u64)
         }
@@ -86,20 +89,29 @@ impl Dispatch {
         Ok(())
     }
 
-    // Clearing via glClearBuffer* leaves the user's clear values untouched.
+    // Discard framebuffer zero independent of page state, including scissor and masks.
     fn discard(&self) {
         let g = &self.gl;
         unsafe {
+            let target = if self.webgl1 {
+                gl::FRAMEBUFFER
+            } else {
+                gl::DRAW_FRAMEBUFFER
+            };
             let draw = g.get_parameter_framebuffer(gl::DRAW_FRAMEBUFFER_BINDING);
             if draw.is_some() {
-                g.bind_framebuffer(gl::DRAW_FRAMEBUFFER, None)
+                g.bind_framebuffer(target, None)
             }
-            let buf = g.get_parameter_i32(gl::DRAW_BUFFER0) as u32;
+            let buf = if !self.webgl1 || self.extra.has("WEBGL_draw_buffers") {
+                g.get_parameter_i32(gl::DRAW_BUFFER0) as u32
+            } else {
+                gl::BACK
+            };
             if buf != gl::BACK {
                 g.draw_buffers(&[gl::BACK])
             }
             let scissor = g.is_enabled(gl::SCISSOR_TEST);
-            let discard = g.is_enabled(gl::RASTERIZER_DISCARD);
+            let discard = !self.webgl1 && g.is_enabled(gl::RASTERIZER_DISCARD);
             let depth = g.get_parameter_bool(gl::DEPTH_WRITEMASK);
             let front = g.get_parameter_i32(gl::STENCIL_WRITEMASK) as u32;
             let back = g.get_parameter_i32(gl::STENCIL_BACK_WRITEMASK) as u32;
@@ -112,12 +124,24 @@ impl Dispatch {
             g.color_mask(true, true, true, true);
             g.depth_mask(true);
             g.stencil_mask(u32::MAX);
-            g.clear_buffer_f32_slice(
-                gl::COLOR,
-                0,
-                &[0., 0., 0., if self.alpha { 0. } else { 1. }],
-            );
-            g.clear_buffer_depth_stencil(gl::DEPTH_STENCIL, 0, 1., 0);
+            let alpha = if self.alpha { 0. } else { 1. };
+            if self.webgl1 {
+                // ES2 has no glClearBuffer*. Restore the user's clear values.
+                let mut color = [0.; 4];
+                g.get_parameter_f32_slice(gl::COLOR_CLEAR_VALUE, &mut color);
+                let depth_value = g.get_parameter_f32(gl::DEPTH_CLEAR_VALUE);
+                let stencil = g.get_parameter_i32(gl::STENCIL_CLEAR_VALUE);
+                g.clear_color(0., 0., 0., alpha);
+                g.clear_depth_f32(1.);
+                g.clear_stencil(0);
+                g.clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT | gl::STENCIL_BUFFER_BIT);
+                g.clear_color(color[0], color[1], color[2], color[3]);
+                g.clear_depth_f32(depth_value);
+                g.clear_stencil(stencil);
+            } else {
+                g.clear_buffer_f32_slice(gl::COLOR, 0, &[0., 0., 0., alpha]);
+                g.clear_buffer_depth_stencil(gl::DEPTH_STENCIL, 0, 1., 0);
+            }
             g.stencil_mask_separate(gl::FRONT, front);
             g.stencil_mask_separate(gl::BACK, back);
             g.depth_mask(depth);
@@ -131,10 +155,63 @@ impl Dispatch {
                 g.draw_buffers(&[buf])
             }
             if draw.is_some() {
-                g.bind_framebuffer(gl::DRAW_FRAMEBUFFER, draw)
+                g.bind_framebuffer(target, draw)
             }
             self.restore_mask();
         }
+    }
+    /// The export target is private to the platform blitter. Neither its GL
+    /// names nor the blit itself may change a subsequent page draw or read.
+    pub fn present_gpu(
+        &mut self,
+        width: u32,
+        height: u32,
+        preserve: bool,
+        blit: impl FnOnce(&gl::Context) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if crate::dims(width, height)? == 0 {
+            return Err("empty GPU frame".into());
+        }
+        self.collect_errors()?;
+        let g = &self.gl;
+        if self.webgl1 && !self.extra.request_gl("ANGLE_framebuffer_blit", g)? {
+            return Err("framebuffer blit unavailable".into());
+        }
+        unsafe {
+            let read = g.get_parameter_framebuffer(gl::READ_FRAMEBUFFER_BINDING);
+            let draw = g.get_parameter_framebuffer(gl::DRAW_FRAMEBUFFER_BINDING);
+            let scissor = g.is_enabled(gl::SCISSOR_TEST);
+            if scissor {
+                g.disable(gl::SCISSOR_TEST);
+            }
+            g.bind_framebuffer(gl::READ_FRAMEBUFFER, None);
+            let src = if self.webgl1 {
+                gl::BACK
+            } else {
+                g.get_parameter_i32(gl::READ_BUFFER) as u32
+            };
+            if src != gl::BACK {
+                g.read_buffer(gl::BACK);
+            }
+            let result = blit(g);
+            if src != gl::BACK {
+                g.bind_framebuffer(gl::READ_FRAMEBUFFER, None);
+                g.read_buffer(src);
+            }
+            g.bind_framebuffer(gl::READ_FRAMEBUFFER, read);
+            g.bind_framebuffer(gl::DRAW_FRAMEBUFFER, draw);
+            if scissor {
+                g.enable(gl::SCISSOR_TEST);
+            }
+            result?;
+        }
+        if !preserve {
+            self.discard();
+        }
+        if self.collect_errors()? {
+            return Err("GPU frame export failed".into());
+        }
+        Ok(())
     }
     pub fn present(
         &mut self,
@@ -154,68 +231,90 @@ impl Dispatch {
         self.collect_errors()?;
         let g = &self.gl;
 
-        // SAFETY: override the page's packing state and bind a private, sized
-        // pack buffer. ANGLE resolves MSAA and packs RGBA8 on the GPU. Map
-        // exactly that range and copy to the private pixel mailbox.
-        unsafe {
-            let read = g.get_parameter_framebuffer(gl::READ_FRAMEBUFFER_BINDING);
-            if read.is_some() {
-                g.bind_framebuffer(gl::READ_FRAMEBUFFER, None)
+        if self.webgl1 {
+            // No pixel pack buffers or separate read binding on WebGL 1.
+            // The output was checked against exactly width*height*4 above.
+            unsafe {
+                let old = g.get_parameter_framebuffer(gl::FRAMEBUFFER_BINDING);
+                let alignment = g.get_parameter_i32(gl::PACK_ALIGNMENT);
+                g.bind_framebuffer(gl::FRAMEBUFFER, None);
+                g.pixel_store_i32(gl::PACK_ALIGNMENT, 4);
+                g.read_pixels(
+                    0,
+                    0,
+                    width as i32,
+                    height as i32,
+                    gl::RGBA,
+                    gl::UNSIGNED_BYTE,
+                    gl::PixelPackData::Slice(Some(frame)),
+                );
+                g.pixel_store_i32(gl::PACK_ALIGNMENT, alignment);
+                g.bind_framebuffer(gl::FRAMEBUFFER, old);
             }
-            let src = g.get_parameter_i32(gl::READ_BUFFER) as u32;
-            if src != gl::BACK {
-                g.read_buffer(gl::BACK)
-            }
-            let pbo = g.get_parameter_buffer(gl::PIXEL_PACK_BUFFER_BINDING);
-            let (staging, capacity) = match self.staging {
-                Some(x) => x,
-                None => (g.create_buffer()?, 0),
-            };
-            g.bind_buffer(gl::PIXEL_PACK_BUFFER, Some(staging));
-            if capacity != bytes {
-                g.buffer_data_size(gl::PIXEL_PACK_BUFFER, bytes as i32, gl::STREAM_READ);
-                self.staging = Some((staging, bytes));
-            }
-            let state = [
-                (gl::PACK_ALIGNMENT, 4),
-                (gl::PACK_ROW_LENGTH, 0),
-                (gl::PACK_SKIP_PIXELS, 0),
-                (gl::PACK_SKIP_ROWS, 0),
-            ]
-            .map(|(p, v)| {
-                let old = g.get_parameter_i32(p);
-                if old != v {
-                    g.pixel_store_i32(p, v)
+        } else {
+            // SAFETY: override the page's packing state and bind a private, sized
+            // pack buffer. ANGLE resolves MSAA and packs RGBA8 on the GPU. Map
+            // exactly that range and copy to the private pixel mailbox.
+            unsafe {
+                let read = g.get_parameter_framebuffer(gl::READ_FRAMEBUFFER_BINDING);
+                if read.is_some() {
+                    g.bind_framebuffer(gl::READ_FRAMEBUFFER, None)
                 }
-                (p, old, v)
-            });
-            g.read_pixels(
-                0,
-                0,
-                width as i32,
-                height as i32,
-                gl::RGBA,
-                gl::UNSIGNED_BYTE,
-                gl::PixelPackData::BufferOffset(0),
-            );
-            let src_ptr =
-                g.map_buffer_range(gl::PIXEL_PACK_BUFFER, 0, bytes as i32, gl::MAP_READ_BIT);
-            if src_ptr.is_null() {
-                return Err("WebGL picture mapping unavailable".into());
-            }
-            std::ptr::copy_nonoverlapping(src_ptr, frame.as_mut_ptr(), bytes);
-            g.unmap_buffer(gl::PIXEL_PACK_BUFFER);
-            for (p, old, v) in state {
-                if old != v {
-                    g.pixel_store_i32(p, old)
+                let src = g.get_parameter_i32(gl::READ_BUFFER) as u32;
+                if src != gl::BACK {
+                    g.read_buffer(gl::BACK)
                 }
-            }
-            g.bind_buffer(gl::PIXEL_PACK_BUFFER, pbo);
-            if src != gl::BACK {
-                g.read_buffer(src)
-            }
-            if read.is_some() {
-                g.bind_framebuffer(gl::READ_FRAMEBUFFER, read)
+                let pbo = g.get_parameter_buffer(gl::PIXEL_PACK_BUFFER_BINDING);
+                let (staging, capacity) = match self.staging {
+                    Some(x) => x,
+                    None => (g.create_buffer()?, 0),
+                };
+                g.bind_buffer(gl::PIXEL_PACK_BUFFER, Some(staging));
+                if capacity != bytes {
+                    g.buffer_data_size(gl::PIXEL_PACK_BUFFER, bytes as i32, gl::STREAM_READ);
+                    self.staging = Some((staging, bytes));
+                }
+                let state = [
+                    (gl::PACK_ALIGNMENT, 4),
+                    (gl::PACK_ROW_LENGTH, 0),
+                    (gl::PACK_SKIP_PIXELS, 0),
+                    (gl::PACK_SKIP_ROWS, 0),
+                ]
+                .map(|(p, v)| {
+                    let old = g.get_parameter_i32(p);
+                    if old != v {
+                        g.pixel_store_i32(p, v)
+                    }
+                    (p, old, v)
+                });
+                g.read_pixels(
+                    0,
+                    0,
+                    width as i32,
+                    height as i32,
+                    gl::RGBA,
+                    gl::UNSIGNED_BYTE,
+                    gl::PixelPackData::BufferOffset(0),
+                );
+                let src_ptr =
+                    g.map_buffer_range(gl::PIXEL_PACK_BUFFER, 0, bytes as i32, gl::MAP_READ_BIT);
+                if src_ptr.is_null() {
+                    return Err("WebGL picture mapping unavailable".into());
+                }
+                std::ptr::copy_nonoverlapping(src_ptr, frame.as_mut_ptr(), bytes);
+                g.unmap_buffer(gl::PIXEL_PACK_BUFFER);
+                for (p, old, v) in state {
+                    if old != v {
+                        g.pixel_store_i32(p, old)
+                    }
+                }
+                g.bind_buffer(gl::PIXEL_PACK_BUFFER, pbo);
+                if src != gl::BACK {
+                    g.read_buffer(src)
+                }
+                if read.is_some() {
+                    g.bind_framebuffer(gl::READ_FRAMEBUFFER, read)
+                }
             }
         }
         if !preserve {
@@ -229,6 +328,21 @@ impl Dispatch {
 
     pub(super) fn framebuffer_call(&mut self, op: &str, a: Args, data: &[u8]) -> Response {
         let g = &self.gl;
+        // Internal ANGLE framebuffer blits must not grant separate ES3
+        // framebuffer bindings to a WebGL1 page, even via raw numeric enums.
+        if self.webgl1
+            && matches!(
+                op,
+                "bindFramebuffer"
+                    | "framebufferTexture2D"
+                    | "framebufferRenderbuffer"
+                    | "getFramebufferAttachmentParameter"
+                    | "checkFramebufferStatus"
+            )
+            && a.u(0)? != gl::FRAMEBUFFER
+        {
+            return self.error(gl::INVALID_ENUM);
+        }
         unsafe {
             match op {
                 "getInternalformatParameter" => {
@@ -313,6 +427,12 @@ impl Dispatch {
                     let index = 1 + multi as usize;
                     let samples = if multi { a.i(1)? } else { 0 };
                     let (format, w, h) = (a.u(index)?, a.i(index + 1)?, a.i(index + 2)?);
+                    // WebGL2 accepts the unsized WebGL1 token; ES3 requires the sized format.
+                    let format = if !self.webgl1 && format == gl::DEPTH_STENCIL {
+                        gl::DEPTH24_STENCIL8
+                    } else {
+                        format
+                    };
                     if !(0..=16384).contains(&w)
                         || !(0..=16384).contains(&h)
                         || !(0..=16).contains(&samples)

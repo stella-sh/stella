@@ -140,10 +140,10 @@ impl Policy {
     /// Whether `url` may be loaded for `dest`, and where it goes; the reason when not.
     pub fn check(&self, url: &Url, dest: Dest) -> Result<Allowed, String> {
         if self.is_offline() {
-            return if url.scheme() == "data" && matches!(dest, Dest::Image | Dest::Font) {
+            return if url.scheme() == "data" && matches!(dest, Dest::Image | Dest::Font | Dest::Connect) {
                 Ok(Allowed::Data)
             } else {
-                Err("standalone Apps can load only embedded images and fonts".into())
+                Err("standalone Apps can load only embedded resources".into())
             };
         }
         if dest == Dest::Frame {

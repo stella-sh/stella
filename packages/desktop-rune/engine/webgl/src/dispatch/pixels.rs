@@ -1,5 +1,6 @@
 //! Pixel transfers for the WebGL bridge. The native GL API has no slice lengths:
 //! derive every byte range from the actual current context, not page state.
+mod compressed;
 use super::{Args, Dispatch, MAX_BYTES, Response, Storage};
 use glow::{self as gl, HasContext, PixelPackData, PixelUnpackData};
 use serde_json::json;
@@ -13,6 +14,8 @@ const NULL: i32 = -1;
 const VIEW: i32 = -2;
 const DOM: i32 = -3;
 const MAX_DIM: i32 = 16384;
+const HALF_FLOAT_OES: u32 = 0x8D61;
+const SRGB_ALPHA_EXT: u32 = 0x8C42;
 
 #[derive(Default)]
 pub(super) struct Pixels {
@@ -79,9 +82,9 @@ impl Image {
 }
 
 // RGB formats may be backed by RGBA, including the 16/32-bit variants.
-fn storage_bpp(internal: u32, ty: u32) -> Result<usize, String> {
+fn storage_bpp(internal: u32, ty: u32) -> Option<usize> {
     use gl::*;
-    Ok(match internal {
+    Some(match internal {
         RGBA32I | RGBA32UI | RGBA32F | RGB32I | RGB32UI | RGB32F => 16,
         RGBA16I | RGBA16UI | RGBA16F | RGB16I | RGB16UI | RGB16F | RG32I | RG32UI | RG32F
         | DEPTH32F_STENCIL8 => 8,
@@ -91,12 +94,13 @@ fn storage_bpp(internal: u32, ty: u32) -> Result<usize, String> {
         | RGBA8UI | SRGB8_ALPHA8 | RGBA4 | RGB5_A1 | RGB10_A2 | RGB10_A2UI | DEPTH_COMPONENT16
         | DEPTH_COMPONENT24 | DEPTH_COMPONENT32F | DEPTH24_STENCIL8 | DEPTH_COMPONENT
         | DEPTH_STENCIL => 4,
+        SRGB | SRGB_ALPHA_EXT => 4,
         ALPHA | LUMINANCE | LUMINANCE_ALPHA | RED | RG | RGB | RGBA => match ty {
             FLOAT => 16,
-            HALF_FLOAT => 8,
+            HALF_FLOAT | HALF_FLOAT_OES => 8,
             _ => 4,
         },
-        _ => return Err(format!("unsupported texture format {internal:#x}")),
+        _ => return None,
     })
 }
 
@@ -105,8 +109,8 @@ fn transfer_bpp(format: u32, ty: u32) -> Option<usize> {
     let channels = match format {
         RED | RED_INTEGER | ALPHA | LUMINANCE | DEPTH_COMPONENT => 1,
         RG | RG_INTEGER | LUMINANCE_ALPHA => 2,
-        RGB | RGB_INTEGER => 3,
-        RGBA | RGBA_INTEGER => 4,
+        RGB | RGB_INTEGER | SRGB => 3,
+        RGBA | RGBA_INTEGER | SRGB_ALPHA_EXT => 4,
         DEPTH_STENCIL => {
             return match ty {
                 UNSIGNED_INT_24_8 => Some(4),
@@ -118,7 +122,7 @@ fn transfer_bpp(format: u32, ty: u32) -> Option<usize> {
     };
     Some(match ty {
         BYTE | UNSIGNED_BYTE => channels,
-        SHORT | UNSIGNED_SHORT | HALF_FLOAT => channels * 2,
+        SHORT | UNSIGNED_SHORT | HALF_FLOAT | HALF_FLOAT_OES => channels * 2,
         INT | UNSIGNED_INT | FLOAT => channels * 4,
         UNSIGNED_SHORT_5_6_5 if format == RGB => 2,
         UNSIGNED_SHORT_4_4_4_4 | UNSIGNED_SHORT_5_5_5_1 if format == RGBA => 2,
@@ -138,8 +142,14 @@ impl Layout {
         use gl::*;
         let Image { w, h, d, bpp } = image;
         let (w, h, d) = (w as usize, h as usize, d as usize);
-        // SAFETY: Only scalar, core GLES 3 pixel-store queries are used here.
-        let get = |p| unsafe { gl.get_parameter_i32(p) as usize };
+        // GLES 2 only has the alignment pnames. It has no row/skip state.
+        let get = |p| {
+            if gl.version().major == 2 && !matches!(p, PACK_ALIGNMENT | UNPACK_ALIGNMENT) {
+                0
+            } else {
+                unsafe { gl.get_parameter_i32(p) as usize }
+            }
+        };
         let align = get(if pack {
             PACK_ALIGNMENT
         } else {
@@ -222,7 +232,8 @@ impl Dispatch {
         let face = (TEXTURE_CUBE_MAP_POSITIVE_X..=TEXTURE_CUBE_MAP_NEGATIVE_Z).contains(&target);
         let volume = matches!(target, TEXTURE_3D | TEXTURE_2D_ARRAY);
         let single_image = op.ends_with("2D") && op != "texStorage2D";
-        if (face && !single_image)
+        if (volume && self.webgl1)
+            || (face && !single_image)
             || (target == TEXTURE_CUBE_MAP && single_image)
             || (op.ends_with("3D") && !volume)
             || (op.ends_with("2D") && volume)
@@ -238,6 +249,12 @@ impl Dispatch {
             "texParameteri" | "texParameterf" | "getTexParameter" => self.texture_parameter(op, a),
             "generateMipmap" => self.mipmap(target, id),
             "texStorage2D" | "texStorage3D" => self.texture_storage(a, id, volume),
+            "compressedTexImage2D"
+            | "compressedTexImage3D"
+            | "compressedTexSubImage2D"
+            | "compressedTexSubImage3D" => {
+                self.compressed_upload(a, id, volume, op.starts_with("compressedTexSub"), data)
+            }
             "texImage2D" | "texImage3D" | "texSubImage2D" | "texSubImage3D" => {
                 self.upload(a, id, volume, op.starts_with("texSub"), data)
             }
@@ -322,7 +339,10 @@ impl Dispatch {
             w: a.i(3)?,
             h: a.i(4)?,
             d: if volume { a.i(5)? } else { 1 },
-            bpp: storage_bpp(internal, 0)?,
+            bpp: match storage_bpp(internal, 0).or_else(|| self.compressed_storage(internal)) {
+                Some(bpp) => bpp,
+                None => return self.error(gl::INVALID_ENUM),
+            },
         };
         if !image.dimensions_ok() || image.bytes() == 0 || !(1..=15).contains(&levels) {
             return self.error(gl::INVALID_VALUE);
@@ -375,11 +395,17 @@ impl Dispatch {
             unsafe { self.gl.generate_mipmap(target) }
             return Ok(Default::default());
         };
-        let base = unsafe {
-            self.gl
-                .get_tex_parameter_i32(target, gl::TEXTURE_BASE_LEVEL)
+        let (base, max) = if self.webgl1 {
+            (0, 14)
+        } else {
+            let base = unsafe {
+                self.gl
+                    .get_tex_parameter_i32(target, gl::TEXTURE_BASE_LEVEL)
+            };
+            let max =
+                unsafe { self.gl.get_tex_parameter_i32(target, gl::TEXTURE_MAX_LEVEL) }.min(14);
+            (base, max)
         };
-        let max = unsafe { self.gl.get_tex_parameter_i32(target, gl::TEXTURE_MAX_LEVEL) }.min(14);
         let faces = if target == gl::TEXTURE_CUBE_MAP {
             gl::TEXTURE_CUBE_MAP_POSITIVE_X..=gl::TEXTURE_CUBE_MAP_NEGATIVE_Z
         } else {
@@ -436,7 +462,10 @@ impl Dispatch {
                 w,
                 h,
                 d: 1,
-                bpp: storage_bpp(internal, gl::FLOAT)?,
+                bpp: match storage_bpp(internal, gl::FLOAT) {
+                    Some(bpp) => bpp,
+                    None => return self.error(gl::INVALID_ENUM),
+                },
             },
         );
         self.redefine(id, levels, |gl| unsafe {
@@ -467,7 +496,8 @@ impl Dispatch {
         let Some(layout) = Layout::new(&self.gl, image, true, false) else {
             return self.error(gl::INVALID_OPERATION);
         };
-        let pbo = unsafe { self.gl.get_parameter_i32(gl::PIXEL_PACK_BUFFER_BINDING) != 0 };
+        let pbo = !self.webgl1
+            && unsafe { self.gl.get_parameter_i32(gl::PIXEL_PACK_BUFFER_BINDING) != 0 };
         let mut result = crate::Reply::default();
         let dst = if pbo {
             if !self.pbo_range(true, offset, layout.end) {
@@ -512,6 +542,28 @@ impl Dispatch {
         );
         let f = dim + 2 + usize::from(volume) + usize::from(!sub);
         let (format, ty, source) = (a.u(f)?, a.u(f + 1)?, a.i(f + 2)?);
+        if self.webgl1 {
+            if (!sub && a.u(2)? != format)
+                || (source == DOM && matches!(format, gl::DEPTH_COMPONENT | gl::DEPTH_STENCIL))
+            {
+                return self.error(gl::INVALID_OPERATION);
+            }
+            if (ty == HALF_FLOAT_OES && !self.extra.has("OES_texture_half_float"))
+                || (ty == gl::FLOAT && !self.extra.has("OES_texture_float"))
+                || ty == gl::HALF_FLOAT
+                || (matches!(format, gl::SRGB | SRGB_ALPHA_EXT) && !self.extra.has("EXT_sRGB"))
+            {
+                return self.error(gl::INVALID_ENUM);
+            }
+            if matches!(format, gl::DEPTH_COMPONENT | gl::DEPTH_STENCIL) {
+                if !self.extra.has("WEBGL_depth_texture") {
+                    return self.error(gl::INVALID_ENUM);
+                }
+                if source != NULL || sub || target != gl::TEXTURE_2D || level != 0 {
+                    return self.error(gl::INVALID_OPERATION);
+                }
+            }
+        }
         let Some(bpp) = transfer_bpp(format, ty) else {
             return self.error(gl::INVALID_ENUM);
         };
@@ -519,11 +571,33 @@ impl Dispatch {
         if !image.dimensions_ok() || !(0..=14).contains(&level) || (!sub && a.i(f - 1)? != 0) {
             return self.error(gl::INVALID_VALUE);
         }
-        let pbo = unsafe { self.gl.get_parameter_i32(gl::PIXEL_UNPACK_BUFFER_BINDING) != 0 };
+        let pbo = !self.webgl1
+            && unsafe { self.gl.get_parameter_i32(gl::PIXEL_UNPACK_BUFFER_BINDING) != 0 };
         if pbo != (source >= 0) || (source == NULL && sub) {
             return self.error(gl::INVALID_OPERATION);
         }
         let convert = self.pixels.flip || self.pixels.premultiply;
+        // Integer component arrays have no normalized alpha channel. Refuse
+        // unsupported conversions as GL errors, never a host/page failure.
+        if source == VIEW
+            && self.pixels.premultiply
+            && matches!(
+                format,
+                gl::RGBA | gl::LUMINANCE_ALPHA | gl::RGBA_INTEGER | SRGB_ALPHA_EXT
+            )
+            && !matches!(
+                ty,
+                gl::UNSIGNED_BYTE
+                    | gl::FLOAT
+                    | gl::HALF_FLOAT
+                    | HALF_FLOAT_OES
+                    | gl::UNSIGNED_SHORT_4_4_4_4
+                    | gl::UNSIGNED_SHORT_5_5_5_1
+                    | gl::UNSIGNED_INT_2_10_10_10_REV
+            )
+        {
+            return self.error(gl::INVALID_OPERATION);
+        }
         if convert && (pbo || (volume && source == VIEW)) {
             return self.error(gl::INVALID_OPERATION);
         }
@@ -532,10 +606,32 @@ impl Dispatch {
         let pixels = if source == NULL {
             PixelUnpackData::Slice(None)
         } else if source == DOM {
+            // Only conversions defined for a DOM color source can reach the
+            // packer; no implicit reinterpretation as raw integer/depth data.
+            if !matches!(
+                ty,
+                gl::UNSIGNED_BYTE
+                    | gl::FLOAT
+                    | gl::HALF_FLOAT
+                    | HALF_FLOAT_OES
+                    | gl::UNSIGNED_SHORT_5_6_5
+                    | gl::UNSIGNED_SHORT_4_4_4_4
+                    | gl::UNSIGNED_SHORT_5_5_5_1
+                    | gl::UNSIGNED_INT_2_10_10_10_REV
+            ) || matches!(format, gl::DEPTH_COMPONENT | gl::DEPTH_STENCIL)
+                || (matches!(
+                    format,
+                    gl::RED_INTEGER | gl::RG_INTEGER | gl::RGB_INTEGER | gl::RGBA_INTEGER
+                ) && ty != gl::UNSIGNED_BYTE)
+            {
+                return self.error(gl::INVALID_OPERATION);
+            }
             let size = (a.u(f + 3)? as usize, a.u(f + 4)? as usize);
-            let Some(selection) = Selection::new(&self.gl, image, size, volume, data.len()) else {
+            let Some(mut selection) = Selection::new(&self.gl, image, size, volume, data.len())
+            else {
                 return self.error(gl::INVALID_OPERATION);
             };
+            selection.bitmap = a.u(f + 5)?;
             staging = self
                 .pixels
                 .convert_dom(data, selection, image, format, ty)?;
@@ -603,7 +699,10 @@ impl Dispatch {
             levels.insert(
                 (target, level),
                 Image {
-                    bpp: storage_bpp(internal, ty)?,
+                    bpp: match storage_bpp(internal, ty) {
+                        Some(bpp) => bpp,
+                        None => return this.error(gl::INVALID_ENUM),
+                    },
                     ..image
                 },
             );
@@ -638,6 +737,7 @@ impl Dispatch {
     // state, including on an error before the command reaches GL.
     fn tight_unpack(&mut self, issue: impl FnOnce(&mut Self) -> Response) -> Response {
         use gl::*;
+        let webgl1 = self.webgl1;
         let state = [
             (UNPACK_ALIGNMENT, 1),
             (UNPACK_ROW_LENGTH, 0),
@@ -647,6 +747,9 @@ impl Dispatch {
             (UNPACK_SKIP_IMAGES, 0),
         ]
         .map(|(p, new)| unsafe {
+            if webgl1 && p != UNPACK_ALIGNMENT {
+                return (p, new, new);
+            }
             let old = self.gl.get_parameter_i32(p);
             if old != new {
                 self.gl.pixel_store_i32(p, new)
@@ -671,6 +774,7 @@ impl Dispatch {
 }
 
 struct Selection {
+    bitmap: u32,
     width: usize,
     height: usize,
     x: usize,
@@ -685,7 +789,13 @@ impl Selection {
         volume: bool,
         len: usize,
     ) -> Option<Self> {
-        let get = |p| unsafe { gl.get_parameter_i32(p) as usize };
+        let get = |p| {
+            if gl.version().major == 2 {
+                0
+            } else {
+                unsafe { gl.get_parameter_i32(p) as usize }
+            }
+        };
         let x = get(gl::UNPACK_SKIP_PIXELS);
         let y = get(gl::UNPACK_SKIP_ROWS);
         let z = if volume {
@@ -710,6 +820,7 @@ impl Selection {
             return None;
         }
         Some(Self {
+            bitmap: 0,
             width,
             height,
             x,
@@ -737,48 +848,61 @@ impl Pixels {
         if image.bytes() == 0 {
             return Ok(Vec::new());
         }
+        let flip = src.bitmap == 0 && self.flip;
+        let multiply = if src.bitmap == 0 {
+            self.premultiply
+        } else {
+            src.bitmap == 2
+        };
         let channels = match format {
             RED | RED_INTEGER | ALPHA | LUMINANCE => 1,
             RG | RG_INTEGER | LUMINANCE_ALPHA => 2,
-            RGB | RGB_INTEGER => 3,
-            RGBA | RGBA_INTEGER => 4,
+            RGB | RGB_INTEGER | SRGB => 3,
+            RGBA | RGBA_INTEGER | SRGB_ALPHA_EXT => 4,
             _ => return Err("unsupported DOM texture format".into()),
         };
-        if !matches!(ty, UNSIGNED_BYTE | FLOAT)
-            || (ty == FLOAT && !matches!(format, RED | RG | RGB | RGBA))
-        {
-            return Err("unsupported DOM texture type".into());
-        }
         let Image { w, h, d, bpp } = image;
         let (w, h, d) = (w as usize, h as usize, d as usize);
         let mut out = vec![0; image.bytes()];
         for z in 0..d {
             for y in 0..h {
                 let sy = src.y + z * src.rows + y;
-                let sy = if self.flip { src.height - 1 - sy } else { sy };
+                let sy = if flip { src.height - 1 - sy } else { sy };
                 let start = (sy * src.width + src.x) * 4;
                 let row = &data[start..start + w * 4];
                 let dst = (z * h + y) * w * bpp;
                 let out = &mut out[dst..dst + w * bpp];
-                if ty == UNSIGNED_BYTE && channels == 4 && !self.premultiply {
+                if ty == UNSIGNED_BYTE && channels == 4 && !multiply {
                     out.copy_from_slice(row);
                     continue;
                 }
                 for (rgba, pixel) in row.chunks_exact(4).zip(out.chunks_exact_mut(bpp)) {
                     let [r, g, b, a] = [rgba[0], rgba[1], rgba[2], rgba[3]];
                     let mut rgba = [r, g, b, a];
-                    if self.premultiply {
+                    if multiply {
                         premultiply(&mut rgba[..3], a)
                     }
-                    match (format, ty) {
-                        (ALPHA, _) => pixel[0] = a,
-                        (LUMINANCE_ALPHA, _) => pixel.copy_from_slice(&[rgba[0], a]),
-                        (_, UNSIGNED_BYTE) => pixel.copy_from_slice(&rgba[..channels]),
-                        _ => {
+                    if format == ALPHA {
+                        rgba[0] = a;
+                    }
+                    if format == LUMINANCE_ALPHA {
+                        rgba[1] = a;
+                    }
+                    match ty {
+                        UNSIGNED_BYTE => pixel.copy_from_slice(&rgba[..channels]),
+                        FLOAT => {
                             for (dst, c) in pixel.chunks_exact_mut(4).zip(rgba) {
                                 dst.copy_from_slice(&(f32::from(c) / 255.).to_ne_bytes());
                             }
                         }
+                        HALF_FLOAT | HALF_FLOAT_OES => {
+                            for (dst, c) in pixel.chunks_exact_mut(2).zip(rgba) {
+                                dst.copy_from_slice(
+                                    &half::f16::from_f32(f32::from(c) / 255.).to_ne_bytes(),
+                                );
+                            }
+                        }
+                        _ => pack(rgba, ty, pixel),
                     }
                 }
             }
@@ -806,7 +930,10 @@ impl Pixels {
             let row = &mut out[dst..dst + w * bpp];
             row.copy_from_slice(&data[src..src + w * bpp]);
             if self.premultiply
-                && matches!(format, gl::RGBA | gl::LUMINANCE_ALPHA | gl::RGBA_INTEGER)
+                && matches!(
+                    format,
+                    gl::RGBA | gl::LUMINANCE_ALPHA | gl::RGBA_INTEGER | SRGB_ALPHA_EXT
+                )
             {
                 for pixel in row.chunks_exact_mut(bpp) {
                     match ty {
@@ -821,6 +948,21 @@ impl Pixels {
                                 c.copy_from_slice(&(value * alpha).to_ne_bytes());
                             }
                         }
+                        gl::HALF_FLOAT | HALF_FLOAT_OES => {
+                            let half = |bytes: &[u8]| {
+                                half::f16::from_bits(bytemuck::pod_read_unaligned(bytes)).to_f32()
+                            };
+                            let alpha = half(&pixel[bpp - 2..]);
+                            for c in pixel[..bpp - 2].chunks_exact_mut(2) {
+                                let value = half(c);
+                                c.copy_from_slice(
+                                    &half::f16::from_f32(value * alpha).to_ne_bytes(),
+                                );
+                            }
+                        }
+                        gl::UNSIGNED_SHORT_4_4_4_4
+                        | gl::UNSIGNED_SHORT_5_5_5_1
+                        | gl::UNSIGNED_INT_2_10_10_10_REV => multiply_packed(pixel, ty),
                         _ => return Err("unsupported texture premultiplication".into()),
                     }
                 }
@@ -832,5 +974,49 @@ impl Pixels {
 fn premultiply(rgb: &mut [u8], alpha: u8) {
     for c in rgb {
         *c = ((u16::from(*c) * u16::from(alpha) + 127) / 255) as u8;
+    }
+}
+
+// DOM sources are straight RGBA8. Packed types use the same component layout
+// as their GLES enums (REV stores red in the least significant bits).
+fn pack(rgba: [u8; 4], ty: u32, dst: &mut [u8]) {
+    let [r, g, b, a] = rgba.map(u32::from);
+    let value = match ty {
+        gl::UNSIGNED_SHORT_5_6_5 => (r >> 3) << 11 | (g >> 2) << 5 | b >> 3,
+        gl::UNSIGNED_SHORT_4_4_4_4 => (r >> 4) << 12 | (g >> 4) << 8 | (b >> 4) << 4 | a >> 4,
+        gl::UNSIGNED_SHORT_5_5_5_1 => (r >> 3) << 11 | (g >> 3) << 6 | (b >> 3) << 1 | a >> 7,
+        gl::UNSIGNED_INT_2_10_10_10_REV => {
+            let ten = |v: u32| (v * 1023 + 127) / 255;
+            ten(r) | ten(g) << 10 | ten(b) << 20 | ((a * 3 + 127) / 255) << 30
+        }
+        _ => unreachable!(),
+    };
+    if dst.len() == 2 {
+        dst.copy_from_slice(&(value as u16).to_ne_bytes());
+    } else {
+        dst.copy_from_slice(&value.to_ne_bytes());
+    }
+}
+
+fn multiply_packed(pixel: &mut [u8], ty: u32) {
+    let (value, bits, alpha_bits, shift) = match ty {
+        gl::UNSIGNED_SHORT_4_4_4_4 => (bytemuck::pod_read_unaligned::<u16>(pixel) as u32, 4, 4, 4),
+        gl::UNSIGNED_SHORT_5_5_5_1 => (bytemuck::pod_read_unaligned::<u16>(pixel) as u32, 5, 1, 1),
+        gl::UNSIGNED_INT_2_10_10_10_REV => (bytemuck::pod_read_unaligned::<u32>(pixel), 10, 2, 0),
+        _ => unreachable!(),
+    };
+    let alpha_shift = if shift == 0 { 30 } else { 0 };
+    let max = (1u32 << alpha_bits) - 1;
+    let alpha = (value >> alpha_shift) & max;
+    let mut out = alpha << alpha_shift;
+    for component in 0..3 {
+        let at = shift + component * bits;
+        let color = (value >> at) & ((1u32 << bits) - 1);
+        out |= ((color * alpha + max / 2) / max) << at;
+    }
+    if pixel.len() == 2 {
+        pixel.copy_from_slice(&(out as u16).to_ne_bytes());
+    } else {
+        pixel.copy_from_slice(&out.to_ne_bytes());
     }
 }

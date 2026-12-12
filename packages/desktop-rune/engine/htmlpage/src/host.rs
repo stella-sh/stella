@@ -22,6 +22,8 @@ use crate::page::{CursorIcon, Page, PageConfig, Shell};
 /// What a page tells its embedder.
 #[derive(Debug, Clone)]
 pub enum PageState {
+    #[cfg(feature = "desktop")]
+    Gpu(Arc<crate::GpuPage>),
     /// A frame went out; `first` once, with the time from [`PageHost::open`] to it.
     Painted { first: bool, ms: f64 },
     /// The page can't stay native (a script failed while loading, or used what this engine lacks).
@@ -350,6 +352,11 @@ pub(crate) fn ctx() -> Option<&'static mut Ctx> {
 /// the page hasn't painted yet.
 #[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn invalidate() {
+    #[cfg(feature = "js")]
+    if ctx().is_none() {
+        crate::js::worker::invalidate();
+        return;
+    }
     if let Some(c) = ctx() {
         c.dirty = true;
         if c.in_frame {
@@ -385,6 +392,12 @@ fn ask_frame(c: &mut Ctx) {
     }
 }
 
+/// A worker needs the display clock; the page doesn't need repainting until pixels arrive.
+#[cfg(feature = "js")]
+pub(crate) fn worker_frame() {
+    if let Some(c) = ctx() && !c.failed && !c.held { ask_frame(c); }
+}
+
 /// Takes in what changed (input, a message, a resize, a load). Until the first frame is out the page paints at once,
 /// so it shows as soon as it can; after that what changed waits for the next frame.
 pub(crate) fn pump() {
@@ -402,7 +415,7 @@ pub(crate) fn pump() {
 /// During continuous animation, request the next display tick while this frame's
 /// GPU work is in flight. Waiting until after readback can miss every other vsync.
 /// Frames::post coalesces ticks; at most one frame can wait on the page thread.
-#[cfg(all(feature = "js",target_os = "macos"))]
+#[cfg(feature = "js")]
 pub(crate) fn next_gpu_frame() {
     if let Some(c) = ctx() && c.painted && !c.failed && c.shown.load(Ordering::Acquire) && crate::js_wants_frames() {
         ask_frame(c);
@@ -450,10 +463,19 @@ fn draw() {
     }
     if c.dirty || animating || !c.painted {
         c.dirty = false;
-        c.page.render();
-        let (w, h) = c.page.size();
-        // The raster goes to the embedder as it is; the next render fills a new one.
-        (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+        #[cfg(feature = "desktop")]
+        let presented = match crate::js::webgl::display_page(&mut c.page) {
+            Ok(Some(page)) => { (c.embed.state)(PageState::Gpu(Arc::new(page))); true }
+            Ok(None) => false,
+            Err(reason) => { fail(reason); return; }
+        };
+        #[cfg(not(feature = "desktop"))]
+        let presented = false;
+        if !presented {
+            c.page.render();
+            let (w, h) = c.page.size();
+            (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+        }
         let first = !c.painted;
         c.painted = true;
         (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
@@ -478,10 +500,10 @@ fn hold_timers(c: &mut Ctx) {
     #[cfg(feature = "js")]
     if let Runner::Js(vm) = &c.runner {
         vm.handle.hold_timers(hold);
+        crate::js::worker::hold(hold);
         // Notify the document after releasing the host borrow. Listeners can
         // change audio and issue other synchronous DOM calls.
         c.runner.post(Box::new(move || {
-            #[cfg(target_os = "macos")]
             crate::webaudio::visibility(!hold);
             crate::js::visibility(!hold);
         }));
@@ -497,11 +519,15 @@ pub(crate) fn want_frames() {
 /// Tells the embedder the page must leave; nothing more is painted.
 #[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn fail(reason: String) {
+    #[cfg(feature = "js")]
+    if crate::js::worker::report(&reason) { return; }
     if let Some(c) = ctx()
         && !c.failed
     {
         c.failed = true;
-        #[cfg(all(feature = "js", target_os = "macos"))]
+        #[cfg(feature = "js")]
+        crate::js::worker::stop_all();
+        #[cfg(feature = "js")]
         crate::webaudio::destroy();
         (c.embed.state)(PageState::Fallback(reason));
     }
@@ -765,7 +791,7 @@ impl PageHost {
             }
             let before = c.page.cursor();
             for input in batch {
-                #[cfg(all(feature = "js", target_os = "macos"))]
+                #[cfg(feature = "js")]
                 if matches!(input, Input::Down { .. } | Input::Key { down: true, repeat: false, .. })
                     && ctx().is_some_and(|c| c.shown.load(Ordering::Acquire))
                 {
@@ -830,8 +856,10 @@ impl Drop for PageHost {
             t.stop();
         }
         self.runner.post(Box::new(|| {
-            #[cfg(all(feature = "js", target_os = "macos"))]
+            #[cfg(feature = "js")]
             crate::webaudio::destroy();
+            #[cfg(feature = "js")]
+            crate::js::worker::stop_all();
             let p = CTX.with(|p| p.replace(std::ptr::null_mut()));
             if !p.is_null() {
                 // SAFETY: the Box this thread made in `open`; nothing else holds it once CTX is cleared.

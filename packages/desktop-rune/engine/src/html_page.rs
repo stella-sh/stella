@@ -1,5 +1,5 @@
 //! `<htmlpage>`: an HTML document drawn natively (stella-htmlpage: Blitz, vello_cpu, Hermes for its
-//! scripts) as a pixel surface in Rune's own frame, instead of an OS WebView. The page opens once the
+//! scripts) as a pixel surface or ordered GPU layers in Rune’s own frame, not an OS WebView. It opens once the
 //! element has a size; a page the engine can't draw (refused by the check, or failing while it loads)
 //! is reported as `pageState` `{ state: "fallback", reason }` and the UI shows it in a `<webview>`.
 //!
@@ -41,6 +41,10 @@ struct Slot {
     key: u64,
     host: Option<PageHost>,
     pixels: rune::Pixels,
+    #[cfg(feature = "hermes")]
+    display: Arc<Mutex<Option<Arc<stella_htmlpage::GpuPage>>>>,
+    #[cfg(feature = "hermes")]
+    may_draw_gpu: bool,
     size: (u32, u32, f32),
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
@@ -96,6 +100,8 @@ impl Slot {
         self.want = Arc::new(AtomicBool::new(false));
         self.host = None;
         self.bundle_request = None;
+        #[cfg(feature = "hermes")]
+        { self.display = Arc::default(); }
         self.told = None;
         self.seen = false;
         fail_requests(n);
@@ -314,13 +320,30 @@ fn open_document(n: u32, slot: &mut Slot, html: String, base: Option<String>, da
     let pixels = slot.pixels.clone();
     let live = slot.live.clone();
     let want = slot.want.clone();
+    #[cfg(feature = "hermes")]
+    let display = slot.display.clone();
+    #[cfg(feature = "hermes")]
+    let raster = slot.display.clone();
+    #[cfg(feature = "hermes")]
+    let damage = slot.pixels.clone();
     let embed = Embed {
-        frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
+        frame: Arc::new(move |w, h, rgba| {
+            #[cfg(feature = "hermes")]
+            { raster.lock().unwrap_or_else(|e| e.into_inner()).take(); }
+            pixels.set(w,h,rgba);
+        }),
         state: Arc::new(move |s| {
             if !live.load(Ordering::Acquire) {
                 return;
             }
             match s {
+                #[cfg(feature = "hermes")]
+                PageState::Gpu(page) => {
+                    *display.lock().unwrap_or_else(|e| e.into_inner()) = Some(page);
+                    // Pixels is the slot's normal wake/damage source. Only a
+                    // transparent texel changes here, never the GL drawing buffer.
+                    damage.set(1, 1, vec![0;4]);
+                }
                 PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
                 PageState::Painted { .. } | PageState::Cursor(_) => {}
                 PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
@@ -433,6 +456,10 @@ impl Slot {
             key: 0,
             host: None,
             pixels: rune::Pixels::new(),
+            #[cfg(feature = "hermes")]
+            display: Arc::default(),
+            #[cfg(feature = "hermes")]
+            may_draw_gpu: false,
             size: (0, 0, 1.0),
             doc: None,
             offline: false,
@@ -551,6 +578,12 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             if slot.key != 0 {
                 slot.outbox.clear();
             }
+            #[cfg(feature = "hermes")]
+            {
+                // Only inspect source when the document changes, never during
+                // repeated builds of the surrounding UI.
+                slot.may_draw_gpu = offline || (html.is_empty() && base.is_some()) || stella_htmlpage::check::gpu_candidate(&html);
+            }
             slot.key = k;
             slot.retire(n);
             slot.refused = false;
@@ -561,10 +594,21 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
                 open(n, slot);
             }
         }
+        #[cfg(feature = "hermes")]
+        return (slot.pixels.clone(), slot.may_draw_gpu);
+        #[cfg(not(feature = "hermes"))]
         slot.pixels.clone()
     });
-    el().pixels(&pixels)
-        .on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
+    #[cfg(feature = "hermes")]
+    let (pixels, gpu) = pixels;
+    let page = el().pixels(&pixels);
+    #[cfg(feature = "hermes")]
+    let page = if gpu {
+        let layer = rune::effect(n).effect_data([0.0, crate::gl_compositor::ROLE, 0.0, 0.0])
+            .pin(Some(0.),Some(0.),Some(0.),Some(0.)).transition(rune::Transition::none());
+        page.child(layer)
+    } else {page};
+    page.on_layout_tx(move |s: &mut Win, r: [f32; 4], _tx: &mut Tx| {
             let scale = crate::engine::read(|e| e.windows.get(&s.node).and_then(|w| w.handle.as_ref()?.scale())).unwrap_or(1.0) as f32;
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
             with_slot(n, |slot| {
@@ -661,4 +705,20 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
         .focusable(true)
         .on_key(move |_s: &mut Win, ev: &KeyEvent, tx: &mut Tx| key(n, true, ev, tx))
         .on_key_up(move |_s: &mut Win, ev: &KeyEvent, tx: &mut Tx| key(n, false, ev, tx))
+}
+#[cfg(feature = "hermes")]
+pub fn gpu_page(n: u32) -> Option<Arc<stella_htmlpage::GpuPage>> {
+    PAGES.with_borrow(|m| m.get(&n)?.display.lock().unwrap_or_else(|e| e.into_inner()).clone())
+}
+
+#[cfg(feature = "hermes")]
+pub fn gpu_failure(n: u32, reason: String) {
+    if let Some(()) = with_slot(n, |s| {s.retire(n); s.refused=true;}) {
+        event(n,json!({"state":"fallback","reason":reason}));
+    }
+}
+
+#[cfg(feature = "hermes")]
+pub fn needs_gpu(window:u32) -> bool {
+    PAGES.with(|m| m.try_borrow().is_ok_and(|pages| pages.values().any(|s| s.may_draw_gpu && s.window == Some(window))))
 }

@@ -1,4 +1,4 @@
-(function (N, g) {
+(function (N, g, bitmapPixels) {
   "use strict";
   // A page owns a set of independent contexts. Keep all native names private:
   // even identical GL names on two canvases must not be interchangeable.
@@ -20,6 +20,7 @@
   var GL1 = api("WebGLRenderingContext"), GL = api("WebGL2RenderingContext"), proto = GL.prototype;
   var GLObject = api("WebGLObject"), classes = {};
   Object.keys(types).forEach(function (t) { classes[t] = api("WebGL" + types[t], GLObject); });
+  var VaoOES = api("WebGLVertexArrayObjectOES", GLObject);
   classes.L = api("WebGLUniformLocation");
   var ActiveInfo = api("WebGLActiveInfo"), Precision = api("WebGLShaderPrecisionFormat");
   function record(C, values) {
@@ -210,20 +211,50 @@
     if (op === "getVertexAttribOffset") return 0;
     if (/^(get|create|fenceSync)/.test(op)) return null;
   }
+  // The two WebIDL interfaces include a common mixin; neither inherits the
+  // other. In particular old renderers branch on prototype and feature tests.
+  var only2 = new Set((
+    "beginQuery beginTransformFeedback bindBufferBase bindBufferRange bindSampler bindTransformFeedback " +
+    "bindVertexArray blitFramebuffer clearBufferfi clearBufferfv clearBufferiv clearBufferuiv " +
+    "clientWaitSync compressedTexImage3D compressedTexSubImage3D copyBufferSubData copyTexSubImage3D " +
+    "createQuery createSampler createTransformFeedback createVertexArray deleteQuery deleteSampler " +
+    "deleteSync deleteTransformFeedback deleteVertexArray drawArraysInstanced drawBuffers drawElementsInstanced " +
+    "drawRangeElements endQuery endTransformFeedback fenceSync framebufferTextureLayer getActiveUniformBlockName " +
+    "getActiveUniformBlockParameter getActiveUniforms getBufferSubData getFragDataLocation getIndexedParameter " +
+    "getInternalformatParameter getQuery getQueryParameter getSamplerParameter getSyncParameter " +
+    "getTransformFeedbackVarying getUniformBlockIndex getUniformIndices invalidateFramebuffer " +
+    "invalidateSubFramebuffer isQuery isSampler isSync isTransformFeedback isVertexArray pauseTransformFeedback " +
+    "readBuffer renderbufferStorageMultisample resumeTransformFeedback samplerParameterf samplerParameteri " +
+    "texImage3D texStorage2D texStorage3D texSubImage3D transformFeedbackVaryings uniform1ui uniform1uiv " +
+    "uniform2ui uniform2uiv uniform3ui uniform3uiv uniform4ui uniform4uiv uniformBlockBinding " +
+    "uniformMatrix2x3fv uniformMatrix2x4fv uniformMatrix3x2fv uniformMatrix3x4fv uniformMatrix4x2fv " +
+    "uniformMatrix4x3fv vertexAttribDivisor vertexAttribI4i vertexAttribI4iv vertexAttribI4ui " +
+    "vertexAttribI4uiv vertexAttribIPointer waitSync"
+  ).split(" "));
+  var operations = Object.create(null);
   function method(op, arity, fn) {
-    var wrapper = function () {
-      var s = state(this);
-      if (arguments.length < arity) throw new TypeError(op + " requires at least " + arity + " arguments");
+    function invoke(s, args) {
+      if (args.length < arity) throw new TypeError(op + " requires at least " + arity + " arguments");
       if (s.lost && op !== "getError" && op !== "isContextLost") return lostResult(op);
-      return fn(s, arguments);
-    };
-    Object.defineProperty(wrapper, "name", { value: op });
-    Object.defineProperty(wrapper, "length", { value: arity });
-    Object.defineProperty(proto, op, { value: wrapper, configurable: true, writable: true, enumerable: true });
+      return fn(s, args);
+    }
+    function install(C) {
+      var wrapper = function () {
+        var s = state(this);
+        if (s.webgl1 !== (C === GL1)) throw new TypeError("Illegal invocation");
+        return invoke(s, arguments);
+      };
+      Object.defineProperty(wrapper, "name", { value: op });
+      Object.defineProperty(wrapper, "length", { value: arity });
+      Object.defineProperty(C.prototype, op, { value: wrapper, configurable: true, writable: true, enumerable: true });
+    }
+    operations[op] = invoke;
+    install(GL);
+    if (!only2.has(op)) install(GL1);
   }
   function open(s) {
     var a = s.request, canvas = s.canvas;
-    var raw = N.glOpen(s.id, canvas.width, canvas.height, a.alpha, a.depth, a.stencil, a.antialias, a.premultipliedAlpha, a.preserveDrawingBuffer);
+    var raw = N.glOpen(s.id, canvas.width, canvas.height, a.alpha, a.depth, a.stencil, a.antialias, a.premultipliedAlpha, a.preserveDrawingBuffer, s.webgl1);
     var actual = parse(raw, "open");
     if (!actual) fail("context unavailable");
     s.attrs = Object.assign({}, a, actual);
@@ -239,9 +270,10 @@
     s.store[GL.PACK_ALIGNMENT] = 4;
     s.lost = false;
   }
-  function context(canvas, attrs) {
+  function context(canvas, attrs, kind) {
+    var webgl1 = kind === "webgl" || kind === "experimental-webgl";
     var ctx = canvases.get(canvas);
-    if (ctx) return ctx;
+    if (ctx) return state(ctx).webgl1 === webgl1 ? ctx : null;
     var request = { alpha: true, depth: true, stencil: false, antialias: true, premultipliedAlpha: true,
       preserveDrawingBuffer: false, desynchronized: false, failIfMajorPerformanceCaveat: false, powerPreference: "default" };
     if (attrs) Object.keys(request).forEach(function (key) {
@@ -256,9 +288,9 @@
     });
     if (attrs && attrs.xrCompatible) fail("XR context");
     request.desynchronized = false;
-    var s = { canvas: canvas, id: canvas._id, request: request };
+    var s = { canvas: canvas, id: canvas._id, request: request, webgl1: webgl1 };
     open(s);
-    ctx = Object.create(proto);
+    ctx = Object.create(webgl1 ? GL1.prototype : proto);
     contexts.set(ctx, s); canvases.set(canvas, ctx);
     return ctx;
   }
@@ -285,17 +317,15 @@
     canvases.delete(canvas);
   }
   function attribute(key, get, set) {
-    Object.defineProperty(proto, key, { configurable: true, enumerable: true, get: get, set: set });
+    var descriptor = { configurable: true, enumerable: true, get: get, set: set };
+    Object.defineProperty(proto, key, descriptor);
+    Object.defineProperty(GL1.prototype, key, descriptor);
   }
   attribute("canvas", function () { return state(this).canvas; });
   attribute("drawingBufferWidth", function () { var s = state(this); return s.lost ? 0 : Math.max(1, s.canvas.width); });
   attribute("drawingBufferHeight", function () { var s = state(this); return s.lost ? 0 : Math.max(1, s.canvas.height); });
-  ["drawingBufferColorSpace", "unpackColorSpace"].forEach(function (key) {
-    attribute(key, function () { state(this); return "srgb"; }, function (value) {
-      state(this);
-      if (value === "display-p3") fail(key + " display-p3");
-    });
-  });
+  // No wide-gamut color pipeline: leave optional color-space attributes
+  // off the interface so capability tests select the native sRGB path.
   method("getContextAttributes", 0, function (s) { return Object.assign({}, s.attrs); });
   method("isContextLost", 0, function (s) { return s.lost; });
   method("getError", 0, function (s) {
@@ -305,6 +335,18 @@
 
   // Only expose extensions supported by both the device and the JS bindings.
   var extensions = {
+    ANGLE_instanced_arrays: { VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE: 0x88FE },
+    OES_vertex_array_object: { VERTEX_ARRAY_BINDING_OES: 0x85B5 },
+    WEBGL_draw_buffers: { MAX_COLOR_ATTACHMENTS_WEBGL: 0x8CDF, MAX_DRAW_BUFFERS_WEBGL: 0x8824 },
+    OES_standard_derivatives: { FRAGMENT_SHADER_DERIVATIVE_HINT_OES: 0x8B8B },
+    OES_texture_half_float: { HALF_FLOAT_OES: 0x8D61 },
+    OES_texture_half_float_linear: {}, OES_texture_float: {}, OES_element_index_uint: {},
+    EXT_frag_depth: {}, EXT_shader_texture_lod: {},
+    EXT_blend_minmax: { MIN_EXT: 0x8007, MAX_EXT: 0x8008 },
+    EXT_sRGB: { SRGB_EXT: 0x8C40, SRGB_ALPHA_EXT: 0x8C42, SRGB8_ALPHA8_EXT: 0x8C43, FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT: 0x8210 },
+    WEBGL_color_buffer_float: { RGBA32F_EXT: 0x8814, FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE_EXT: 0x8211, UNSIGNED_NORMALIZED_EXT: 0x8C17 },
+    WEBGL_depth_texture: { UNSIGNED_INT_24_8_WEBGL: 0x84FA },
+    WEBGL_compressed_texture_astc: {},
     EXT_texture_filter_anisotropic: {
       TEXTURE_MAX_ANISOTROPY_EXT: 0x84FE, MAX_TEXTURE_MAX_ANISOTROPY_EXT: 0x84FF
     },
@@ -352,6 +394,32 @@
     },
     WEBGL_render_shared_exponent: {}, OES_fbo_render_mipmap: {}, WEBGL_lose_context: {}
   };
+  for (var i = 0; i < 16; i++) {
+    extensions.WEBGL_draw_buffers["COLOR_ATTACHMENT" + i + "_WEBGL"] = GL.COLOR_ATTACHMENT0 + i;
+    extensions.WEBGL_draw_buffers["DRAW_BUFFER" + i + "_WEBGL"] = GL.DRAW_BUFFER0 + i;
+  }
+  ["4x4", "5x4", "5x5", "6x5", "6x6", "8x5", "8x6", "8x8", "10x5", "10x6", "10x8", "10x10", "12x10", "12x12"].forEach(function (size, i) {
+    extensions.WEBGL_compressed_texture_astc["COMPRESSED_RGBA_ASTC_" + size + "_KHR"] = 0x93B0 + i;
+    extensions.WEBGL_compressed_texture_astc["COMPRESSED_SRGB8_ALPHA8_ASTC_" + size + "_KHR"] = 0x93D0 + i;
+  });
+  var extensionMethods = {
+    ANGLE_instanced_arrays: ["ANGLE", "drawArraysInstanced", "drawElementsInstanced", "vertexAttribDivisor"],
+    OES_vertex_array_object: ["OES", "createVertexArray", "deleteVertexArray", "bindVertexArray", "isVertexArray"],
+    WEBGL_draw_buffers: ["WEBGL", "drawBuffers"]
+  };
+  function installExtension(s, key, ext) {
+    var aliases = extensionMethods[key], epoch = s.epoch;
+    if (aliases) aliases.slice(1).forEach(function (op) {
+      ext[op + aliases[0]] = function () {
+        if (epoch !== s.epoch) return lostResult(op);
+        return operations[op](s, arguments);
+      };
+    });
+    if (key === "WEBGL_compressed_texture_astc") {
+      ext.getSupportedProfiles = function () { return ["ldr"]; };
+    }
+    if (typeof Symbol === "function" && Symbol.toStringTag) Object.defineProperty(ext, Symbol.toStringTag, { value: key });
+  }
   function supported(s) {
     if (!s.supported) {
       var native = parse(N.glGet(s.id, "getSupportedExtensions"), "getSupportedExtensions");
@@ -387,6 +455,7 @@
           }, 0);
         };
       } else if (!parse(N.glGetData(s.id, "getExtension", key), "getExtension")) return null;
+      installExtension(s, key, ext);
       constants(ext, extensions[key]);
       s.extensions[key] = ext;
       return ext;
@@ -399,7 +468,7 @@
   }
   function create(s, t, id) {
     if (!id) return null;
-    var obj = Object.create(classes[t].prototype);
+    var obj = Object.create(t === "V" && s.webgl1 ? VaoOES.prototype : classes[t].prototype);
     names.set(obj, { epoch: s.epoch, type: t, id: id, version: 0 });
     s.objects[t].set(id, obj);
     return obj;
@@ -686,12 +755,12 @@
       if (a[1] < 0) { error(s, GL.INVALID_VALUE); return; }
       N.gl(s.id, "bufferData", a[0] >>> 0, Math.trunc(a[1]) || 0, a[2] >>> 0, 0);
     } else {
-      var data = buffer(s, a[1], a[3], a[4]);
+      var data = buffer(s, a[1], s.webgl1 ? 0 : a[3], s.webgl1 ? 0 : a[4]);
       if (data) N.glData(s.id, "bufferData", data, a[0] >>> 0, data.byteLength, a[2] >>> 0, 1);
     }
   });
   method("bufferSubData", 3, function (s, a) {
-    var data = buffer(s, a[2], a[3], a[4]);
+    var data = buffer(s, a[2], s.webgl1 ? 0 : a[3], s.webgl1 ? 0 : a[4]);
     if (data) N.glData(s.id, "bufferSubData", data, a[0] >>> 0, Math.trunc(+a[1]));
   });
   method("getBufferSubData", 3, function (s, a) {
@@ -708,7 +777,7 @@
       var loc = location(s, a[0], s.program);
       if (loc === null) return;
       if (vector) {
-        var data = list(s, C, a[at], a[at + 1], a[at + 2]);
+        var data = list(s, C, a[at], s.webgl1 ? 0 : a[at + 1], s.webgl1 ? 0 : a[at + 2]);
         if (!data) return;
         if (data.byteLength % (count * 4)) { error(s, GL.INVALID_VALUE); return; }
         if (matrix) N.glData(s.id, op, data, loc, a[1] ? 1 : 0);
@@ -776,7 +845,7 @@
   method("pixelStorei", 2, function (s, a) {
     var key = a[0] >>> 0, v = a[1] | 0;
     if (key === GL.PACK_ALIGNMENT && (v === 1 || v === 2 || v === 4 || v === 8)) s.store[key] = v;
-    if ((key === GL.PACK_ROW_LENGTH || key === GL.PACK_SKIP_ROWS || key === GL.PACK_SKIP_PIXELS) && v >= 0) s.store[key] = v;
+    if (!s.webgl1 && (key === GL.PACK_ROW_LENGTH || key === GL.PACK_SKIP_ROWS || key === GL.PACK_SKIP_PIXELS) && v >= 0) s.store[key] = v;
     N.gl(s.id, "pixelStorei", key, v);
   });
   function pixelType(type) {
@@ -784,7 +853,7 @@
       case GL.BYTE: return Int8Array;
       case GL.UNSIGNED_BYTE: return Uint8Array;
       case GL.SHORT: return Int16Array;
-      case GL.UNSIGNED_SHORT: case GL.HALF_FLOAT: case GL.UNSIGNED_SHORT_5_6_5:
+      case GL.UNSIGNED_SHORT: case GL.HALF_FLOAT: case 0x8D61: case GL.UNSIGNED_SHORT_5_6_5:
       case GL.UNSIGNED_SHORT_4_4_4_4: case GL.UNSIGNED_SHORT_5_5_5_1: return Uint16Array;
       case GL.INT: return Int32Array;
       case GL.UNSIGNED_INT: case GL.UNSIGNED_INT_2_10_10_10_REV: case GL.UNSIGNED_INT_10F_11F_11F_REV:
@@ -802,8 +871,10 @@
   var scratch;
   function sourcePixels(source) {
     if (source instanceof g.ImageData) return source;
+    var special = bitmapPixels && bitmapPixels(source);
+    if (special) return special;
     var w, h, ctx;
-    if (source instanceof g.HTMLCanvasElement) {
+    if (g.HTMLCanvasElement && source instanceof g.HTMLCanvasElement) {
       w = source.width; h = source.height;
       // Reading an untouched canvas must not bind it permanently to a 2D context.
       ctx = source._ctx2d;
@@ -811,11 +882,12 @@
         if (w * h > 16 * 1024 * 1024) fail("pixel data limit");
         return new g.ImageData(w, h);
       }
-    } else if (source instanceof g.HTMLImageElement) {
+    } else if (g.HTMLImageElement && source instanceof g.HTMLImageElement) {
       w = source.naturalWidth; h = source.naturalHeight;
-      if (!w || !h) fail("image not decoded");
+      if (!w || !h) return null;
     } else {
-      fail("unsupported TexImageSource");
+      if (g.HTMLVideoElement && source instanceof g.HTMLVideoElement) fail("video texture");
+      throw new TypeError("Expected a TexImageSource");
     }
     if (w * h > 16 * 1024 * 1024) fail("pixel data limit");
     if (!ctx) {
@@ -841,17 +913,19 @@
       if (!short && a.length <= at) throw new TypeError("Invalid " + op + " overload");
       var source = a[short ? min - 1 : at], pixels, data, marker;
       if (typeof source === "number" && !short) {
+        if (s.webgl1) throw new TypeError("Expected texture data");
         marker = Math.trunc(source);
         if (marker < 0) { error(s, GL.INVALID_VALUE); return; }
       } else if (source == null && !short) {
         if (sub) { error(s, GL.INVALID_VALUE); return; }
         marker = -1;
       } else if (ArrayBuffer.isView(source) && !short) {
-        data = pixelView(s, a[at - 1] >>> 0, source, a[at + 1]);
+        data = pixelView(s, a[at - 1] >>> 0, source, s.webgl1 ? 0 : a[at + 1]);
         if (!data) return;
         marker = -2;
       } else {
         pixels = sourcePixels(source);
+        if (!pixels) { error(s, GL.INVALID_VALUE); return; }
         data = bytes(s, pixels.data);
         if (!data) return;
         marker = -3;
@@ -868,7 +942,7 @@
         for (var i = 0; i < at; i++) args.push(i === 0 || i >= at - 2 ? a[i] >>> 0 : a[i] | 0);
       }
       args.push(marker);
-      if (pixels) args.push(pixels.width | 0, pixels.height | 0);
+      if (pixels) args.push(pixels.width | 0, pixels.height | 0, pixels._bitmap ? (pixels._premultiplied ? 2 : 1) : 0);
       (data ? N.glData : N.gl).apply(N, args);
     });
   }
@@ -876,10 +950,10 @@
     method(op, at + 1, function (s, a) {
       var args = [s.id, op], data;
       if (typeof a[at] !== "number") {
-        data = bytes(s, a[at], a[at + 1], a[at + 2]);
+        data = bytes(s, a[at], s.webgl1 ? 0 : a[at + 1], s.webgl1 ? 0 : a[at + 2]);
         if (!data) return;
         args.push(data);
-      } else if (a.length < at + 2) throw new TypeError("Missing PBO offset");
+      } else if (s.webgl1 || a.length < at + 2) throw new TypeError("Missing PBO offset");
       for (var i = 0; i < at; i++) args.push(a[i] | 0);
       if (data) args.push(data.byteLength, -2);
       else {
@@ -900,10 +974,10 @@
     var n = pixelType(type).BYTES_PER_ELEMENT;
     switch (type) {
       case GL.UNSIGNED_BYTE: case GL.BYTE: case GL.UNSIGNED_SHORT: case GL.SHORT:
-      case GL.UNSIGNED_INT: case GL.INT: case GL.FLOAT: case GL.HALF_FLOAT:
+      case GL.UNSIGNED_INT: case GL.INT: case GL.FLOAT: case GL.HALF_FLOAT: case 0x8D61:
         switch (format) {
-          case GL.RGBA: case GL.RGBA_INTEGER: return n * 4;
-          case GL.RGB: case GL.RGB_INTEGER: return n * 3;
+          case GL.RGBA: case GL.RGBA_INTEGER: case 0x8C42: return n * 4;
+          case GL.RGB: case GL.RGB_INTEGER: case GL.SRGB: return n * 3;
           case GL.RG: case GL.RG_INTEGER: case GL.LUMINANCE_ALPHA: return n * 2;
         }
     }
@@ -912,13 +986,14 @@
   method("readPixels", 7, function (s, a) {
     var x = a[0] | 0, y = a[1] | 0, w = a[2] | 0, h = a[3] | 0, format = a[4] >>> 0, type = a[5] >>> 0;
     if (typeof a[6] === "number") {
+      if (s.webgl1) throw new TypeError("Expected an ArrayBufferView");
       var offset = Math.trunc(a[6]);
       if (offset < 0) { error(s, GL.INVALID_VALUE); return; }
       N.gl(s.id, "readPixels", x, y, w, h, format, type, offset, 0);
       return;
     }
     if (a[6] == null) { error(s, GL.INVALID_VALUE); return; }
-    var dst = pixelView(s, type, a[6], a[7]);
+    var dst = pixelView(s, type, a[6], s.webgl1 ? 0 : a[7]);
     if (!dst) return;
     var bpp = pixelSize(type, format), align = s.store[GL.PACK_ALIGNMENT];
     var stride = Math.ceil((s.store[GL.PACK_ROW_LENGTH] || w) * bpp / align) * align;

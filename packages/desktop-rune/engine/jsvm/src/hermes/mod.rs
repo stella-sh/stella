@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr::null_mut;
 use std::rc::Rc;
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, Once};
 
 use ffi::*;
 
@@ -88,6 +88,7 @@ pub struct Hermes {
     state: Rc<State>,
     entries: Vec<Box<Entry>>,
     builtins: Vec<Box<Builtin>>,
+    interrupt: Option<Arc<Mutex<Option<usize>>>>,
     cache: Option<Arc<BytecodeCache>>,
 }
 
@@ -109,6 +110,7 @@ const GC: u8 = 1;
 const HEAP_STATS: u8 = 2;
 const HEAP_CENSUS: u8 = 3;
 const HEAP_SNAPSHOT: u8 = 4;
+const DETACH_ARRAY_BUFFER: u8 = 5;
 
 unsafe extern "C" fn builtin(env: napi_env, info: napi_callback_info, data: *mut c_void) -> napi_value {
     let mut argc = 3usize;
@@ -129,6 +131,11 @@ unsafe extern "C" fn builtin(env: napi_env, info: napi_callback_info, data: *mut
             let mut h = sth_heap::default();
             unsafe { sth_heap_info(b.rt, &mut h) };
             state.to_js(Value::Json(format!("{{\"allocated\":{},\"heapSize\":{},\"va\":{},\"malloc\":{},\"external\":{},\"collections\":{}}}", h.allocated, h.heap_size, h.va, h.malloc_estimate, h.external, h.collections)))
+        }
+        DETACH_ARRAY_BUFFER => {
+            let &buffer = args.argv.first().ok_or_else(|| JsError::type_error("expected ArrayBuffer"))?;
+            state.check(unsafe { napi_detach_arraybuffer(env, buffer) })?;
+            state.to_js(Value::Undefined)
         }
         HEAP_CENSUS => state.to_js(Value::Json(census(b.rt))),
         HEAP_SNAPSHOT => args.string(0).and_then(|path| {
@@ -196,7 +203,7 @@ fn load_unit(state: &State, b: &Builtin, args: &NapiArgs) -> Result<napi_value, 
         }
         None => {
             let lazy = source.len() > LAZY_ABOVE;
-            let status = unsafe { sth_run_source(state.env, source.as_ptr(), source.len(), curl.as_ptr(), lazy as i32, &mut result) };
+            let status = unsafe { sth_run_source(state.env, source.as_ptr(), source.len(), curl.as_ptr(), lazy as i32, 0, &mut result) };
             if status == NAPI_OK
                 && let Some(cache) = &b.cache
             {
@@ -895,7 +902,7 @@ impl Hermes {
             json_stringify: RefCell::new(null_mut()),
             cx: RefCell::new(None),
         });
-        let h = Hermes { rt, state, entries: Vec::new(), builtins: Vec::new(), cache };
+        let h = Hermes { rt, state, entries: Vec::new(), builtins: Vec::new(), interrupt: None, cache };
         let s = h.state.clone();
         guard(|| -> Result<(), JsError> {
             let _scope = Scope::open(env);
@@ -930,11 +937,25 @@ impl Vm for Hermes {
         "hermes"
     }
 
+    fn enable_interrupts(&mut self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let guard = self.interrupt.get_or_insert_with(|| Arc::new(Mutex::new(Some(self.rt as usize))));
+        let weak = Arc::downgrade(guard);
+        Some(Arc::new(move || {
+            let Some(guard) = weak.upgrade() else { return };
+            let rt = guard.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(ptr) = *rt {
+                // SAFETY: dispose clears this slot under the same lock before releasing the runtime.
+                // Hermes documents triggerTimeoutAsyncBreak as safe to call from any thread.
+                unsafe { sth_interrupt(ptr as *mut c_void) };
+            }
+        }))
+    }
+
     fn install(&mut self, modules: &[Arc<Module>], cx: CxShared) -> Result<(), Failure> {
         *self.state.cx.borrow_mut() = Some(cx);
         let state_ptr = Rc::as_ptr(&self.state);
         let mut entries = Vec::new();
-        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS, HEAP_SNAPSHOT].into_iter().map(|kind| Box::new(Builtin { call: builtin, state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
+        let builtins: Vec<Box<Builtin>> = [LOAD_UNIT, GC, HEAP_STATS, HEAP_CENSUS, HEAP_SNAPSHOT, DETACH_ARRAY_BUFFER].into_iter().map(|kind| Box::new(Builtin { call: builtin, state: state_ptr, rt: self.rt, cache: self.cache.clone(), kind })).collect();
         for m in modules {
             for index in 0..m.functions.len() {
                 entries.push(Box::new(Entry { call: trampoline, state: state_ptr, rt: self.rt, module: m.clone(), index }));
@@ -972,7 +993,7 @@ impl Vm for Hermes {
                     s.check(unsafe { napi_set_property(env, obj, key, f) })?;
                 }
                 if m.name == "core" {
-                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus", "heapSnapshot"]) {
+                    for (b, name) in builtins.iter().zip(["loadUnit", "gc", "heapStats", "heapCensus", "heapSnapshot", "detachArrayBuffer"]) {
                         let mut f = null_mut();
                         s.check(unsafe { sth_create_native(env, name.as_ptr() as *const c_char, name.len(), &**b as *const Builtin as *mut c_void, &mut f) })?;
                         let key = s.string(name)?;
@@ -989,6 +1010,7 @@ impl Vm for Hermes {
 
     fn eval(&mut self, code: Code<'_>, url: &str) -> Result<Option<FnId>, Failure> {
         let url = CString::new(url).unwrap_or_default();
+        let interruptible = self.interrupt.is_some();
         self.entry_call(|s| {
             let mut result = null_mut();
             let mut run_bytecode = |ptr, len, finalize: buffer_finalize, hint| {
@@ -996,7 +1018,7 @@ impl Vm for Hermes {
                 unsafe { hermes_run_bytecode(s.env, ptr, len, finalize, hint, url.as_ptr(), &flags, &mut result) }
             };
             let status = match code {
-                Code::Source(src) => unsafe { sth_run_source(s.env, src.as_ptr(), src.len(), url.as_ptr(), (src.len() > LAZY_ABOVE) as i32, &mut result) },
+                Code::Source(src) => unsafe { sth_run_source(s.env, src.as_ptr(), src.len(), url.as_ptr(), (src.len() > LAZY_ABOVE) as i32, interruptible as i32, &mut result) },
                 Code::Builtin(bytes) => run_bytecode(bytes.as_ptr(), bytes.len(), None, null_mut()),
                 Code::Bytecode(slice) => {
                     let (ptr, len) = (slice.bytes().as_ptr(), slice.len);
@@ -1074,6 +1096,9 @@ impl Vm for Hermes {
     }
 
     fn dispose(self: Box<Self>, leak: bool) {
+        if let Some(guard) = &self.interrupt {
+            *guard.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
         if leak {
             std::mem::forget(self);
             return;
