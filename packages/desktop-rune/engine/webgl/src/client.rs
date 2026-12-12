@@ -1,7 +1,6 @@
+use super::spawn::Worker;
 use super::*;
-use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
-use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -48,7 +47,7 @@ pub fn available() -> bool {
 }
 
 struct Transport {
-    child: Child,
+    _worker: Worker,
     socket: UnixStream,
     _permit: Permit,
 }
@@ -64,17 +63,9 @@ impl Transport {
             .map_err(io_error)?;
         // Fixed-role invocation. The worker has no file, account or environment
         // capabilities and only speaks on the inherited full-duplex socket.
-        let child = Command::new(std::env::current_exe().map_err(io_error)?)
-            .arg("--webgl-worker")
-            .env_clear()
-            .current_dir("/")
-            .stdin(Stdio::from(OwnedFd::from(peer)))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(io_error)?;
+        let worker = Worker::spawn(peer).map_err(io_error)?;
         Ok(Self {
-            child,
+            _worker: worker,
             socket,
             _permit: permit,
         })
@@ -110,8 +101,6 @@ impl Drop for Transport {
     fn drop(&mut self) {
         // A wedged shader/driver must never keep the VM or the UI alive.
         let _ = self.socket.shutdown(std::net::Shutdown::Both);
-        let _ = self.child.kill();
-        let _ = self.child.wait();
     }
 }
 

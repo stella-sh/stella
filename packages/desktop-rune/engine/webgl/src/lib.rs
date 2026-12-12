@@ -7,6 +7,7 @@ mod dispatch;
 mod mailbox;
 mod sandbox;
 mod service;
+mod spawn;
 const MAX_PIXELS: u64 = 8_388_608;
 
 pub use client::{Attributes, Context, available};
