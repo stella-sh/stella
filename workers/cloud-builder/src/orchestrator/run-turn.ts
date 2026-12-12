@@ -1,6 +1,5 @@
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
-import { messagesAwarenessOf } from "@stella/contracts/messages-awareness";
-import type { SocialInbox } from "@stella/contracts/backend/social";
+import { readMessagesAwareness } from "@stella/contracts/messages-awareness";
 import { modelUnavailableNotice } from "@stella/contracts/gateway/model-unavailable";
 import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
@@ -1023,8 +1022,8 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
       slackTurn
         ? undefined
         : this.ownerGate(turn.ownerId)
-            .ownerInternal({ name: "social.inbox", args: {}, ownerGeneration: turn.ownerGeneration })
-            .then((response) => messagesAwarenessOf(unwrapRpc(response) as SocialInbox | null))
+            .ownerInternal({ name: "social.awareness", args: {}, ownerGeneration: turn.ownerGeneration })
+            .then((response) => readMessagesAwareness(unwrapRpc(response)))
             .catch(() => undefined),
     ]);
     await assertExactTurnActive();

@@ -339,6 +339,7 @@ export const socialDomain = {
     "social.tool": { scope: "owner", parse: toolArgs, handler: socialTool },
   },
   views: {
+    "social.awareness": { parse: empty(), tables: [...core.SOCIAL_VIEW_TABLES.inbox, "social_people"], read: core.readAwareness },
     "social.inbox": { parse: empty(), tables: [...core.SOCIAL_VIEW_TABLES.inbox, "billing_account"], clock: true, read: (ctx) => ({ ...core.readInbox(ctx), callsAvailable: callsConfigured(ctx.env), subscriber: billingSubscriber(ctx) }) },
     "social.contacts": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.contacts, clock: true, read: (ctx) => core.readContacts(ctx) },
     "social.thread": {
@@ -368,7 +369,7 @@ export const socialDomain = {
     ...core.socialPeerInternals2,
     "social.tool": socialTool,
     "social.attach": (ctx, raw) => attach(ctx, raw as Args<"social.attach">),
-    "social.inbox": (ctx) => core.readInbox(ctx),
+    "social.awareness": core.readAwareness,
     "social.stellaActivity": stellaActivity,
     "social.setStanding": setStanding,
   },

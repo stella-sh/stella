@@ -1,3 +1,4 @@
+import { messageFailure } from "./log-fields.js";
 import { DurableObject } from "cloudflare:workers";
 import {
   SOCIAL_LIMITS,
@@ -34,6 +35,7 @@ import {
   type HubSummary,
   type HubStorage,
   nameReadsStella,
+  stellaAsked,
   SOCIAL_NO_THUMB_SUFFIX,
   SOCIAL_THUMB_SUFFIX,
 } from "./protocol.js";
@@ -386,7 +388,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     } catch (error) {
       await this.armAlarm().catch(() => undefined);
       if (error instanceof HubError) return { ok: false, code: error.code, message: error.message, reason: error.reason };
-      console.error(JSON.stringify({ event: "social_hub_failed", message: error instanceof Error ? error.message : String(error) }));
+      console.error(JSON.stringify({ event: "social_hub_failed", ...messageFailure(error) }));
       return { ok: false, code: "INTERNAL", message: "Messages hit an error. Try again." };
     }
   }
@@ -858,6 +860,26 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
+  private audienceNamesStella(channelId: string): boolean {
+    return this.all<{ name: string }>(`SELECT name FROM members WHERE state = 'active' AND person_id IN (${this.channelAudience(channelId)})`)
+      .some((member) => nameReadsStella(member.name));
+  }
+
+  /** Revalidate an already queued mention at the source, never against a lagging owner copy. */
+  async currentMention(input: { personId: string; channelId: string; seq: number }): Promise<HubResult<string | null>> {
+    return await this.guard(() => {
+      if (this.deleted() || this.member(input.personId)?.state !== "active") return null;
+      const channel = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ? AND deleted = 0", input.channelId);
+      if (!channel || !this.inChannel(input.personId, channel)) return null;
+      const row = this.one<{ text: string }>(
+        "SELECT text FROM messages WHERE channel_id = ? AND seq = ? AND author_id = ? AND deleted = 0 AND via IS NULL AND system IS NULL",
+        input.channelId, input.seq, input.personId,
+      );
+      const asked = row && stellaAsked(row.text);
+      return row && (asked === "handle" || (asked === "word" && !this.audienceNamesStella(input.channelId))) ? row.text : null;
+    });
+  }
+
   /** A lost acknowledgement must be recoverable even when that last file filled its sender's Drive. */
   async postReceipt(input: { personId: string; channelId: string; clientId: string }): Promise<HubResult<{ id: string; seq: number; createdAt: number } | null>> {
     return this.guard(() => {
@@ -913,9 +935,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
             ).map((row) => row.person_id)
           : [];
       const mentions = everyone || named.length <= MENTIONS_PER_MESSAGE || (kind === "community" && ROLE_RANK[author.role] >= ROLE_RANK.admin) ? named : [];
-      const stellaNamed = input.askStellaNamed
-        ? this.all<{ name: string }>(`SELECT name FROM members WHERE state = 'active' AND person_id IN (${audience})`).some((member) => nameReadsStella(member.name))
-        : undefined;
+      const stellaNamed = input.askStellaNamed ? this.audienceNamesStella(channel.channel_id) : undefined;
       const now = Date.now();
       let row!: MessageRow;
       this.ctx.storage.transactionSync(() => {
@@ -1532,7 +1552,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.run("DELETE FROM meta WHERE k = 'erase_due'");
     } catch (error) {
       this.setMeta("erase_due", String(Date.now() + 10 * 60_000));
-      console.error(JSON.stringify({ event: "social_hub_erase_failed", message: error instanceof Error ? error.message : String(error) }));
+      console.error(JSON.stringify({ event: "social_hub_erase_failed", ...messageFailure(error) }));
     }
   }
 
@@ -1944,7 +1964,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     await this.flushStorage(now);
     await this.expireActivity(now);
     await this.calls.alarm(now).catch((error: unknown) =>
-      console.error(JSON.stringify({ event: "social_call_alarm_failed", message: error instanceof Error ? error.message : String(error) })),
+      console.error(JSON.stringify({ event: "social_call_alarm_failed", ...messageFailure(error) })),
     );
     const due = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?",
@@ -1958,7 +1978,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       await Promise.all(due.slice(index, index + DELIVERY_PARALLEL).map((personId) => this.deliver(personId)));
     }
     await this.sendHeads(now).catch((error: unknown) =>
-      console.error(JSON.stringify({ event: "social_heads_failed", message: error instanceof Error ? error.message : String(error) })),
+      console.error(JSON.stringify({ event: "social_heads_failed", ...messageFailure(error) })),
     );
     await this.armAlarm();
   }
@@ -2126,7 +2146,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const at = Date.now() + backoff;
       this.run("UPDATE members SET attempts = ?, next_at = COALESCE(MIN(next_at, ?), ?) WHERE person_id = ?", attempts, at, at, personId);
       console.error(
-        JSON.stringify({ event: "social_delivery_failed", attempts, message: error instanceof Error ? error.message : String(error) }),
+        JSON.stringify({ event: "social_delivery_failed", attempts, ...messageFailure(error) }),
       );
     } finally {
       this.inflight.delete(personId);

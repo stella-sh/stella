@@ -1,3 +1,4 @@
+import { messageFailure } from "./log-fields.js";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { ownerGateStub } from "../rpc-release.js";
 
@@ -37,6 +38,6 @@ export class SocialHeadRelay extends WorkerEntrypoint<Cloudflare.Env> {
     );
     await ownerGateStub(this.env.SOCIAL_HUBS, input.hubId)
       .headsDone({ channelId: input.channelId, rev: input.rev, reached, missed, ms: Date.now() - started })
-      .catch((error: unknown) => console.error(JSON.stringify({ event: "social_heads_report_failed", message: error instanceof Error ? error.message : String(error) })));
+      .catch((error: unknown) => console.error(JSON.stringify({ event: "social_heads_report_failed", ...messageFailure(error) })));
   }
 }

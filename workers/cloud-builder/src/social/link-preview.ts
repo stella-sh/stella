@@ -12,9 +12,9 @@ const MAX_REDIRECTS = 4;
 const USER_AGENT = "Mozilla/5.0 (compatible; StellaLinkPreview/1.0; +https://stella.sh)";
 const REDIRECT = new Set([301, 302, 303, 307, 308]);
 
-const LINK = /<?\bhttps?:\/\/[^\s<>"'`]+>?/giu;
+const LINK = /<?\bhttps:\/\/[^\s<>"'`]+>?/giu;
 
-/** The first http(s) link in a message, unless it is written `<https://…>` to suppress its preview. */
+/** The first HTTPS link in a message, unless it is written `<https://…>` to suppress its preview. */
 export const firstLink = (text: string): string | null => {
   for (const match of text.matchAll(LINK)) {
     const raw = match[0];
@@ -30,7 +30,7 @@ export const firstLink = (text: string): string | null => {
     }
     try {
       const url = new URL(link);
-      if ((url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".")) return url.toString();
+      if (url.protocol === "https:" && url.hostname.includes(".")) return url.toString();
     } catch {
       continue;
     }
@@ -48,6 +48,8 @@ type Guard = { ownHosts: readonly string[] };
 const fetchPublic = async (start: URL, guard: Guard, accept: string, signal: AbortSignal): Promise<{ response: Response; url: URL }> => {
   let url = start;
   for (let hop = 0; ; hop += 1) {
+    // Enforce before even a DNS lookup, including previously queued jobs and every redirect.
+    if (url.protocol !== "https:") throw new Error("Previews require HTTPS.");
     await checkPublicHop(url, { ownHosts: guard.ownHosts }, signal);
     const response = await fetch(url.toString(), {
       method: "GET",
@@ -194,11 +196,11 @@ const fetchImage = async (
   }
 };
 
-const httpUrl = (value: string | undefined, base: URL): URL | null => {
+const httpsUrl = (value: string | undefined, base: URL): URL | null => {
   if (!value) return null;
   try {
     const url = new URL(decodeEntities(value.trim()), base);
-    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+    return url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
@@ -247,7 +249,7 @@ export const fetchLinkPreview = async (
   const title = clean(meta["og:title"] ?? meta["twitter:title"] ?? meta["<title>"], 200);
   const description = clean(meta["og:description"] ?? meta["twitter:description"] ?? meta["description"], 300);
   const siteName = clean(meta["og:site_name"] ?? meta["application-name"], 80) || siteNameOf(url);
-  const imageUrl = httpUrl(meta["og:image:secure_url"] ?? meta["og:image"] ?? meta["og:image:url"] ?? meta["twitter:image"] ?? meta["twitter:image:src"] ?? meta["image_src"], url);
+  const imageUrl = httpsUrl(meta["og:image:secure_url"] ?? meta["og:image"] ?? meta["og:image:url"] ?? meta["twitter:image"] ?? meta["twitter:image:src"] ?? meta["image_src"], url);
   const image = imageUrl ? await fetchImage(env, imageUrl, guard) : null;
   if (!title && !description && !image) return null;
   return { preview: { url: link, title, description, siteName }, image };

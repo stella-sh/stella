@@ -1,3 +1,4 @@
+import { messageFailure } from "./log-fields.js";
 import { Effect } from "effect";
 import { SOCIAL_INVITE_CODE_PATTERN, type SocialPublicInvite } from "@stella/contracts/backend/social";
 import { invitePerson, resolveInvite } from "../owner-store/domains/social-core.js";
@@ -125,7 +126,7 @@ export const publicInviteResponse = async (request: Request, env: Cloudflare.Env
   try {
     answer = SOCIAL_INVITE_CODE_PATTERN.test(code) ? await answerOf(env, code, now) : { status: "invalid" };
   } catch (error) {
-    if (!(error instanceof RpcError)) console.error(JSON.stringify({ event: "social_invite_lookup_failed", error: String(error) }));
+    if (!(error instanceof RpcError)) console.error(JSON.stringify({ event: "social_invite_lookup_failed", ...messageFailure(error) }));
     return settle(json(503, { status: "busy", retryAfterSec: 5 }, { "retry-after": "5" }));
   }
   if (answer.status === "invalid") await db.batch([count(db, key, "networkMisses", now), count(db, "all", "allMisses", now)]);

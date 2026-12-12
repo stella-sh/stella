@@ -757,10 +757,7 @@ export class HubCalls {
       console.error(
         JSON.stringify({
           event: "social_call_realtime_failed",
-          path: path.replace(/[A-Za-z0-9]{32,}/gu, ":id"),
           status: response.status,
-          error: json?.errorCode,
-          description: json?.errorDescription,
         }),
       );
       return fail("UNAVAILABLE", "The call service didn't answer. Try again.");
@@ -775,7 +772,7 @@ export class HubCalls {
           ...(typeof track.mid === "string" ? { mid: track.mid } : {}),
           ...(typeof track.trackName === "string" ? { trackName: track.trackName } : {}),
           ...(typeof track.sessionId === "string" ? { sessionId: track.sessionId } : {}),
-          ...(typeof track.errorCode === "string" ? { error: String(track.errorDescription ?? track.errorCode) } : {}),
+          ...(track.errorCode ? { error: "That track is unavailable." } : {}),
         }))
       : undefined;
     return {

@@ -1,3 +1,4 @@
+import { messageFailure } from "../social/log-fields.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import {
   LIVE_CLOSE,
@@ -833,7 +834,7 @@ export class OwnerStore {
       if (!(error instanceof RpcError)) {
         this.log("error", "owner_call_failed", {
           name,
-          message: error instanceof Error ? error.message : String(error),
+          ...(name.startsWith("social.") ? messageFailure(error) : { message: error instanceof Error ? error.message : String(error) }),
         });
       }
       return { ok: false, error: toBackendError(error) };
@@ -869,7 +870,7 @@ export class OwnerStore {
       if (!(error instanceof RpcError)) {
         this.log("error", "owner_internal_failed", {
           name,
-          message: error instanceof Error ? error.message : String(error),
+          ...(name.startsWith("social.") ? messageFailure(error) : { message: error instanceof Error ? error.message : String(error) }),
         });
       }
       return { ok: false, error: toBackendError(error) };
@@ -1747,7 +1748,7 @@ export class OwnerStore {
       if (!(error instanceof RpcError)) {
         this.log("error", "owner_view_failed", {
           view,
-          message: error instanceof Error ? error.message : String(error),
+          ...(view.startsWith("social.") ? messageFailure(error) : { message: error instanceof Error ? error.message : String(error) }),
         });
       }
       const backendError = toBackendError(error);
@@ -1895,13 +1896,15 @@ export class OwnerStore {
       );
     } catch (error) {
       const attempts = job.attempts + 1;
-      const message = error instanceof Error ? error.message : String(error);
+      const fields = job.kind.startsWith("social.") || job.kind.startsWith("messagesStella.")
+        ? messageFailure(error)
+        : { message: error instanceof Error ? error.message : String(error) };
       if (attempts >= (def.maxAttempts ?? JOB_DEFAULT_MAX_ATTEMPTS)) {
-        this.log("error", "owner_job_dropped", { id: job.id, kind: job.kind, attempts, message });
+        this.log("error", "owner_job_dropped", { id: job.id, kind: job.kind, attempts, ...fields });
         this.sql.exec("DELETE FROM owner_jobs WHERE id = ? AND run_at = ? AND stamp IS ?", job.id, job.run_at, job.stamp);
       } else {
         const backoff = Math.min(JOB_MAX_BACKOFF_MS, JOB_RETRY_BASE_MS * 2 ** (attempts - 1));
-        this.log("error", "owner_job_failed", { id: job.id, kind: job.kind, attempts, message });
+        this.log("error", "owner_job_failed", { id: job.id, kind: job.kind, attempts, ...fields });
         this.sql.exec(
           "UPDATE owner_jobs SET attempts = ?, run_at = ? WHERE id = ? AND run_at = ? AND stamp IS ?",
           attempts,

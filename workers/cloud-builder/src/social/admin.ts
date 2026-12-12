@@ -1,3 +1,4 @@
+import { messageFailure } from "./log-fields.js";
 import { fail, json } from "../http/response.js";
 import { ownerGateStub } from "../rpc-release.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
@@ -139,9 +140,9 @@ export const dismissReport = async (request: Request, env: Cloudflare.Env): Prom
 const pushStanding = async (env: Cloudflare.Env, ownerId: string): Promise<{ pushed: boolean; detail?: string }> => {
   try {
     const response = (await ownerGateStub(env.OWNER_GATES, ownerId).socialInternal("social.setStanding", {})) as RpcResponse;
-    return response.ok ? { pushed: true } : { pushed: false, detail: response.error.message };
+    return response.ok ? { pushed: true } : { pushed: false, detail: messageFailure(response.error).code };
   } catch (error) {
-    return { pushed: false, detail: error instanceof Error ? error.message : String(error) };
+    return { pushed: false, detail: messageFailure(error).code };
   }
 };
 

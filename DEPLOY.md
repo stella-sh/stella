@@ -587,7 +587,9 @@ A report (`social.report`) lands in D1 `social_reports` with a snapshot (the
 reported message and five on each side, or the person's profile and their
 latest direct messages with the reporter, or a team's name, size and owner),
 then mails `STELLA_FEEDBACK_TO` from a retrying job on the reporter's owner
-store. A report filed by a test account (`@test.stella.local`, with
+store. The email includes only the report id, reason category and review URL;
+use the admin API credentials below to retrieve evidence (never put them in the link).
+A report filed by a test account (`@test.stella.local`, with
 `STELLA_TEST_ACCOUNTS=1`) is logged as `social_report_emailed` (report id only)
 instead of mailed. Check the snapshot through the admin route, not logs.
 The reported person is never told. Five different accounts reporting

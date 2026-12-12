@@ -243,6 +243,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["messages-stella.3-tasks","bdcbb979b9f25a23"],
     ["messages-stella.4-asked","25242ba60708c633"],
     ["messages-stella.5-asks","c0c45a2063d454c2"],
+    ["messages-stella.6-retire-conversation","bbee13af1c869eec"],
   ],
   tables: [
     "owner_rate_limits",
@@ -788,6 +789,8 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TRIGGER schedule_watch_update AFTER UPDATE OF kind, status, script, script_rev, script_alone_rev ON schedules\n     WHEN (OLD.kind = 'watch' OR NEW.kind = 'watch')\n       AND (OLD.kind IS NOT NEW.kind OR OLD.status IS NOT NEW.status OR OLD.script_rev IS NOT NEW.script_rev\n         OR OLD.script_alone_rev IS NOT NEW.script_alone_rev OR OLD.script IS NOT NEW.script)\n     BEGIN\n       UPDATE schedule_watch_generation SET generation = generation + 1 WHERE id = 1;\n     END",
     "CREATE TRIGGER google_accounts_grant_guard\n       BEFORE UPDATE OF access_token, refresh_token, scopes, access_token_expires_at, needs_reconnect, google_user_id, grant_id\n       ON google_accounts\n       WHEN NEW.grant_writes IS OLD.grant_writes\n     BEGIN\n       SELECT RAISE(ABORT, 'google_accounts: a writer without grant ids may not change a Google grant');\n     END",
     "CREATE TRIGGER google_accounts_grant_on_insert\n       AFTER INSERT ON google_accounts\n       WHEN NEW.grant_id IS NULL\n     BEGIN\n       UPDATE google_accounts SET grant_id = lower(hex(randomblob(16))), grant_writes = grant_writes + 1\n       WHERE email = NEW.email;\n     END",
+    "CREATE TRIGGER messages_stella_remove AFTER DELETE ON social_inbox BEGIN\n       DELETE FROM messages_stella_asks WHERE conversation_id = OLD.conversation_id;\n       DELETE FROM messages_stella WHERE conversation_id = OLD.conversation_id;\n     END",
+    "CREATE TRIGGER messages_stella_leave AFTER UPDATE OF can_send ON social_inbox\n     WHEN NEW.kind = 'group' AND NEW.can_send = 0 BEGIN\n       DELETE FROM messages_stella_asks WHERE conversation_id = NEW.conversation_id;\n       DELETE FROM messages_stella WHERE conversation_id = NEW.conversation_id;\n     END",
   ],
   seeds: [
     "INSERT INTO owner_jobs (id, kind, run_at, payload, attempts)\n     VALUES ('drive.markDeviceCopies', 'drive.markDeviceCopies', 0, '{}', 0)\n     ON CONFLICT (id) DO NOTHING",

@@ -1,3 +1,4 @@
+import { messageFailure } from "../../social/log-fields.js";
 import { ANON_TRIAL_SUBJECT_PREFIX } from "@stella/contracts/anon-trial";
 import { SOCIAL_LIMITS, type SocialAttachment, type SocialCalls } from "@stella/contracts/backend/social";
 import { presignR2Url, copyR2Object, r2Signer, type R2Signer } from "../../r2-presign.js";
@@ -497,7 +498,7 @@ const thumbnailOf = async (ctx: OwnerContext, file: { key: string; contentType: 
     await bucket.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
     return key;
   } catch (error) {
-    console.error(JSON.stringify({ event: "social_thumb_failed", message: error instanceof Error ? error.message : String(error) }));
+    console.error(JSON.stringify({ event: "social_thumb_failed", ...messageFailure(error) }));
     await bucket.put(`${file.key}${SOCIAL_NO_THUMB_SUFFIX}`, new Uint8Array(0)).catch(() => undefined);
     return null;
   }

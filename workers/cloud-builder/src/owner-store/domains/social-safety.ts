@@ -7,7 +7,7 @@ import {
   type SocialPushData,
   type SocialReportTarget,
 } from "@stella/contracts/backend/social";
-import { sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/config.js";
+import { backendUrl, sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/config.js";
 import { HUB_ID_PATTERN, MAIN_CHANNEL, hubKindOf, type HubMessage } from "../../social/protocol.js";
 import { renderSocialPush, socialPushL10n } from "../../social/push-text.js";
 import { RpcError } from "../errors.js";
@@ -392,84 +392,15 @@ export const parseSnapshot = (text: string): ReportSnapshot => {
   }
 };
 
-const who = (snapshot: ReportSnapshot, personId: string | null): string =>
-  personId ? `@${snapshot.handles[personId] ?? "unknown"} (${personId})` : "a deleted account";
-
-const stamp = (at: number): string => new Date(at).toISOString().replace("T", " ").slice(0, 16);
-
-const messageLine = (snapshot: ReportSnapshot, message: ReportSnapshotMessage): string => {
-  const author = message.authorId ? `@${snapshot.handles[message.authorId] ?? message.authorId}` : message.system ? "" : "(deleted account)";
-  const body = message.system
-    ? `[${message.system}]`
-    : message.deleted
-      ? "[deleted]"
-      : [message.text, ...message.attachments.map((file) => `[file: ${file.name}, ${file.contentType}, ${file.bytes} bytes]`)].filter(Boolean).join(" ");
-  const marks = [message.via === "stella" ? "via Stella" : "", message.edited ? "edited" : ""].filter(Boolean).join(", ");
-  return `${message.reported ? "►" : " "} #${message.seq} ${stamp(message.at)} ${author}${marks ? ` (${marks})` : ""}${author ? ":" : ""} ${body}`;
+// Mail is a pointer, never a second copy of evidence. The route still requires administrator authorization.
+const buildReportMail = (env: Cloudflare.Env, row: Pick<ReportRow, "id" | "reason">) => {
+  const link = new URL("/api/admin/social/report", backendUrl(env));
+  link.searchParams.set("id", row.id);
+  const subject = `${isProduction(env) ? "" : "[dev] "}Messages report ${row.id}: ${row.reason}`;
+  const text = `Report id: ${row.id}\nReason: ${row.reason}\nReview: ${link.href}`;
+  const html = `<p>Report id: ${escapeHtml(row.id)}<br>Reason: ${escapeHtml(row.reason)}</p><a href="${escapeHtml(link.href)}">Review report</a>`;
+  return { subject, text, html };
 };
-
-export const reportSubject = (snapshot: ReportSnapshot, row: Pick<ReportRow, "target_kind" | "target_person" | "reason">): string => {
-  const target =
-    row.target_kind === "community"
-      ? `team "${snapshot.community?.name ?? ""}"`
-      : `${row.target_kind === "message" ? "message by" : row.target_kind === "emote" ? "emote by" : "person"} @${row.target_person ? (snapshot.handles[row.target_person] ?? "unknown") : "unknown"}`;
-  return `${row.reason}: ${target}`;
-};
-
-const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: { all: number; counting: number }) => {
-  const snapshot = parseSnapshot(row.snapshot);
-  const where = snapshot.conversation
-    ? snapshot.conversation.kind === "dm"
-      ? "a direct conversation"
-      : snapshot.conversation.kind === "group"
-        ? `the group "${snapshot.conversation.title}"`
-        : `the team channel ${snapshot.conversation.title}`
-    : null;
-  const facts: Array<[string, string]> = [
-    ["Reason", row.reason],
-    ...(row.note ? ([["Note", row.note]] as Array<[string, string]>) : []),
-    [
-      "Reported",
-      row.target_kind === "community"
-        ? `team "${snapshot.community?.name ?? ""}" (${row.community_id}), ${snapshot.community?.memberCount ?? 0} members, owner ${who(snapshot, snapshot.community?.ownerId ?? null)}`
-        : row.target_kind === "message"
-          ? `a message by ${who(snapshot, row.target_person)} in ${where ?? "a conversation"}`
-          : row.target_kind === "emote"
-            ? `an emote made by ${who(snapshot, row.target_person)}: ${snapshot.emote?.url ?? ""}`
-            : `the person ${who(snapshot, row.target_person)}`,
-    ],
-    ...(snapshot.person
-      ? ([
-          ["Their name", snapshot.person.name],
-          ["Their bio", snapshot.person.bio || "(none)"],
-        ] as Array<[string, string]>)
-      : []),
-    ["Reported by", who(snapshot, row.reporter_person)],
-    ["Counts toward the automatic limit", row.counts === 1 ? `yes (${snapshot.evidence ?? "contact"})` : snapshot.evidence ? "no: a new email-only account" : "no: no contact the server saw"],
-    ...(row.target_kind !== "community" ? ([["People reporting this account, last day", `${reporters.all} (${reporters.counting} counting toward the limit of ${AUTO_LIMIT_REPORTERS})`]] as Array<[string, string]>) : []),
-    ["Sent", new Date(row.created_at).toUTCString()],
-    ["Report id", row.id],
-  ];
-  const transcript = snapshot.messages.map((message) => messageLine(snapshot, message));
-  const review = `Review: GET /api/admin/social/report?id=${row.id} · decide: POST /api/admin/social/standing or /api/admin/social/report/dismiss${
-    row.target_kind === "community" ? " or /api/admin/social/team/remove" : row.target_kind === "emote" ? " or /api/admin/social/emote/remove (the picture stops drawing everywhere)" : ""
-  } (DEPLOY.md, "Messages reports").`;
-  const text = [
-    ...facts.map(([label, value]) => `${label}: ${value}`),
-    ...(transcript.length ? ["", `Messages${transcript.some((line) => line.startsWith("►")) ? " (► is the reported one)" : ""}:`, ...transcript] : []),
-    "",
-    review,
-  ].join("\n");
-  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#111">
-<table style="border-collapse:collapse">${facts
-    .map(([label, value]) => `<tr><td style="padding:2px 12px 2px 0;vertical-align:top;color:#555">${escapeHtml(label)}</td><td style="padding:2px 0;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`)
-    .join("")}</table>
-${transcript.length ? `<pre style="font-size:13px;background:#f6f6f6;padding:12px;white-space:pre-wrap">${escapeHtml(transcript.join("\n"))}</pre>` : ""}
-<p style="font-size:13px;color:#555">${escapeHtml(review)}</p>
-</div>`;
-  return { subject: `${isProduction(env) ? "" : "[dev] "}Messages report: ${reportSubject(snapshot, row)}`, text, html };
-};
-
 
 const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const reportId = (payload as { reportId?: unknown }).reportId;
@@ -477,32 +408,22 @@ const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void
   const to = feedbackInbox(ctx.env);
   if (!to) return;
   const db = d1(ctx.env);
-  const row = await db.prepare("SELECT * FROM social_reports WHERE id = ?").bind(reportId).first<ReportRow>();
+  const row = await db.prepare("SELECT id, reason, reporter_owner, notified_at FROM social_reports WHERE id = ?").bind(reportId).first<ReportRow>();
   if (!row || row.notified_at !== null) return;
-  const counted = row.target_owner
-    ? await db
-        .prepare(
-          `SELECT COUNT(DISTINCT reporter_owner) AS n, COUNT(DISTINCT CASE WHEN counts = 1 THEN reporter_owner END) AS counting
-             FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?`,
-        )
-        .bind(row.target_owner, row.created_at - DAY)
-        .first<{ n: number; counting: number }>()
-    : null;
-  const reporters = { all: counted?.n ?? 1, counting: counted?.counting ?? row.counts };
   if (await fromTestAccount(ctx.env, row.reporter_owner)) {
     await db.prepare("UPDATE social_reports SET notified_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
     console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider: "test_account_log" }));
     return;
   }
   try {
-    const mail = buildReportMail(ctx.env, row, reporters);
+    const mail = buildReportMail(ctx.env, row);
     const provider = await sendEmail(ctx.env, { to, ...mail });
     await db.prepare("UPDATE social_reports SET notified_at = ?, notify_attempts = notify_attempts + 1 WHERE id = ?").bind(Date.now(), row.id).run();
     console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider }));
-  } catch (error) {
+  } catch {
     await db.prepare("UPDATE social_reports SET notify_attempts = notify_attempts + 1 WHERE id = ?").bind(row.id).run().catch(() => undefined);
-    console.error(JSON.stringify({ event: "social_report_email_failed", id: row.id, message: error instanceof Error ? error.message : String(error) }));
-    throw error;
+    console.error(JSON.stringify({ event: "social_report_email_failed", id: row.id }));
+    throw new Error("Report notification failed.");
   }
 };
 

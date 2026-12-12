@@ -1,5 +1,7 @@
+import { messageFailure } from "../../social/log-fields.js";
 import { billingSubscriber } from "./billing.js";
 import { holdStorage, settleStorage } from "./social-storage.js";
+import { awarenessName, MESSAGES_AWARENESS_LIMIT, type MessagesAwareness } from "@stella/contracts/messages-awareness";
 import {
   SOCIAL_CHANNEL_NAME_PATTERN,
   SOCIAL_INVITE_CODE_PATTERN,
@@ -586,6 +588,42 @@ export const profileView = (me: MeRow, now: number): SocialProfile => ({
   ...(now ? {} : {}),
 });
 
+/** Context is a separate projection, not a full inbox filtered by a client. In particular don't load last_json. */
+export const readAwareness = ({ db }: Pick<OwnerViewContext, "db">): MessagesAwareness | null => {
+  if (!db.one("SELECT 1 AS present FROM social_me WHERE id = 1")) return null;
+  const rows = db.all<{ title: string; kind: InboxRow["kind"]; handle: string | null; unread: number; mentioned: number; total: number }>(
+    `SELECT CASE WHEN i.kind = 'dm' THEN
+              CASE WHEN c.updated_at >= p.updated_at OR p.person_id IS NULL THEN COALESCE(c.name, i.title) ELSE p.name END
+            WHEN i.kind = 'channel' THEN t.name || '/#' || i.title ELSE COALESCE(NULLIF(i.title, ''), 'Group') END AS title,
+            i.kind, CASE WHEN i.kind = 'dm' THEN
+              CASE WHEN c.updated_at >= p.updated_at OR p.person_id IS NULL THEN c.handle ELSE p.handle END END AS handle,
+            i.unread, i.mentioned, COUNT(*) OVER () AS total
+       FROM social_inbox i
+       LEFT JOIN social_contacts c ON c.person_id = i.peer_id
+       LEFT JOIN social_people p ON p.person_id = i.peer_id
+       LEFT JOIN social_communities t ON t.community_id = i.community_id
+      WHERE i.unread > 0 AND (i.kind <> 'channel' OR t.community_id IS NOT NULL)
+        AND (i.kind <> 'dm' OR COALESCE(c.blocked, 0) = 0)
+        AND (i.mentioned = 1 OR (i.notify = 'all' AND COALESCE(t.notify, 'all') = 'all'))
+      ORDER BY i.sort_at DESC LIMIT ?`,
+    MESSAGES_AWARENESS_LIMIT,
+  );
+  const requests = db.all<{ handle: string }>(
+    "SELECT handle FROM social_contacts WHERE relation = 'incoming' AND blocked = 0 ORDER BY updated_at DESC LIMIT ?",
+    MESSAGES_AWARENESS_LIMIT,
+  );
+  const more = (rows[0]?.total ?? 0) - rows.length;
+  return {
+    unread: rows.map((row) => ({
+      name: awarenessName(row.title, row.kind, row.handle),
+      count: row.unread,
+      ...(row.mentioned ? { mentioned: true as const } : {}),
+    })),
+    requests: requests.map(({ handle }) => `@${handle}`),
+    ...(more > 0 ? { more } : {}),
+  };
+};
+
 export const readInbox = (ctx: Pick<OwnerViewContext, "db" | "now">): SocialInbox => {
   const { db, now } = ctx;
   const me = readMe(db);
@@ -833,7 +871,7 @@ const runOps = async (ctx: OwnerContext): Promise<void> => {
           op.op_id,
         );
       }
-      console.error(JSON.stringify({ event: "social_op_failed", name: op.name, message: error instanceof Error ? error.message : String(error) }));
+      console.error(JSON.stringify({ event: "social_op_failed", name: op.name, ...messageFailure(error) }));
     }
   }
   const next = ctx.db.one<{ at: number | null }>("SELECT MIN(next_at) AS at FROM social_ops")?.at ?? null;
@@ -2065,6 +2103,9 @@ export const leave = async (ctx: OwnerContext, args: Args<"social.leave">): Prom
     return { ok: true };
   }
   await hubValue(hubStub(ctx.env, hubId).leave({ personId: me.person_id }));
+  // DMs can be closed without leaving, so an ordinary can_send change isn't a leave signal.
+  ctx.db.run("DELETE FROM messages_stella_asks WHERE conversation_id = ?", args.conversationId);
+  ctx.db.run("DELETE FROM messages_stella WHERE conversation_id = ?", args.conversationId);
   ctx.db.run("UPDATE social_inbox SET can_send = 0 WHERE conversation_id = ?", args.conversationId);
   return { ok: true };
 };
@@ -2202,7 +2243,7 @@ export type SocialSendHooks = {
 
 export type SocialToolGuard = (
   ctx: OwnerContext,
-  input: { task: string; action: string; conversationId: string | null; drivePaths?: readonly string[]; attachmentIds?: readonly string[] },
+  input: { task: string; action: string; conversationId: string | null; drivePaths?: string[]; attachmentIds?: readonly string[] },
 ) => string | null | Promise<string | null>;
 
 /** Filled in by modules that limit what a task may do (a mention task stays in its own conversation). A returned string refuses the action. */
@@ -2213,7 +2254,7 @@ export const socialToolRefusal = async (
   task: string | undefined,
   action: string,
   conversationId: string | null,
-  files?: { drivePaths: readonly string[]; attachmentIds: readonly string[] },
+  files?: { drivePaths: string[]; attachmentIds: readonly string[] },
 ): Promise<string | null> => {
   if (!task) return null;
   for (const guard of socialToolGuards) {
@@ -2359,7 +2400,7 @@ export const send = async (
         try {
           await hook(ctx, mention);
         } catch (error) {
-          console.error(JSON.stringify({ event: "social_stella_hook_failed", message: error instanceof Error ? error.message : String(error) }));
+          console.error(JSON.stringify({ event: "social_stella_hook_failed", ...messageFailure(error) }));
         }
       }
     }
@@ -2999,7 +3040,8 @@ export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean
       await peerCall(ctx.env, contact.owner_id, "social.peerForget", { personId: me.person_id }).catch(() => undefined);
     }
   }
-  for (const table of ["social_storage", "social_storage_holds", "social_me", "social_contacts", "social_inbox", "social_communities", "social_messages", "social_people", "social_focus", "social_activity", "social_ops"]) {
+  for (const table of ["social_storage", "social_storage_holds", "social_me", "social_contacts", "social_inbox", "social_communities", "social_messages", "social_people", "social_focus", "social_activity", "social_ops",
+    "social_changed", "social_teammates", "social_friend_pushes", "social_pushed", "social_sent_bytes"]) {
     ctx.db.run(`DELETE FROM ${table}`);
   }
   return { pending: false };
