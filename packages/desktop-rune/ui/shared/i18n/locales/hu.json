@@ -7459,7 +7459,8 @@
       "savedDiskFull": "A felvétel a lemez megteléséig mentve",
       "diskFull": "Nincs elég szabad hely a felvételhez",
       "failed": "Nem sikerült menteni a felvételt",
-      "mark": "{name} felveszi a saját képernyőmegosztását"
+      "mark": "{name} felveszi a saját képernyőmegosztását",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "A hívások a Stella-csomagokkal érhetők el.",
     "peerUnavailable": "{name} még nem tud csatlakozni hívásokhoz."

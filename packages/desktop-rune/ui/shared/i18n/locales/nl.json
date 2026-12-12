@@ -7459,7 +7459,8 @@
       "savedDiskFull": "Opname opgeslagen tot de schijf vol was",
       "diskFull": "Niet genoeg vrije ruimte om op te nemen",
       "failed": "De opname kon niet worden opgeslagen",
-      "mark": "{name} neemt het eigen gedeelde scherm op"
+      "mark": "{name} neemt het eigen gedeelde scherm op",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Bellen zit bij een Stella-abonnement.",
     "peerUnavailable": "{name} kan nog niet deelnemen aan gesprekken."

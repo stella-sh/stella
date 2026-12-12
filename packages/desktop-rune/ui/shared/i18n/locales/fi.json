@@ -7459,7 +7459,8 @@
       "savedDiskFull": "Nauhoite tallennettu siihen asti, kun levy täyttyi",
       "diskFull": "Vapaata tilaa ei ole tarpeeksi nauhoitukseen",
       "failed": "Nauhoitetta ei voitu tallentaa",
-      "mark": "{name} nauhoittaa oman näytönjakonsa"
+      "mark": "{name} nauhoittaa oman näytönjakonsa",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Puhelut kuuluvat Stella-tilaukseen.",
     "peerUnavailable": "{name} ei voi vielä liittyä puheluihin."

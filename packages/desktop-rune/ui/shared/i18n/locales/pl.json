@@ -7651,7 +7651,8 @@
       "savedDiskFull": "Nagranie zapisane do chwili zapełnienia dysku",
       "diskFull": "Za mało wolnego miejsca, żeby nagrywać",
       "failed": "Nie udało się zapisać nagrania",
-      "mark": "{name} nagrywa swoje udostępnianie ekranu"
+      "mark": "{name} nagrywa swoje udostępnianie ekranu",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Rozmowy są dostępne w planach Stella.",
     "peerUnavailable": "{name} nie może jeszcze dołączać do rozmów."

@@ -7555,7 +7555,8 @@
       "savedDiskFull": "ההקלטה נשמרה עד שהדיסק התמלא",
       "diskFull": "אין מספיק מקום פנוי להקלטה",
       "failed": "לא הצלחנו לשמור את ההקלטה",
-      "mark": "שיתוף המסך של {name} מוקלט"
+      "mark": "שיתוף המסך של {name} מוקלט",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "שיחות כלולות בתוכניות של Stella.",
     "peerUnavailable": "עדיין אי אפשר לצרף את {name} לשיחות."

@@ -7530,7 +7530,8 @@
       "savedDiskFull": "Grabación guardada hasta que se llenó el disco",
       "diskFull": "No hay espacio libre suficiente para grabar",
       "failed": "No se pudo guardar la grabación",
-      "mark": "{name} está grabando su pantalla compartida"
+      "mark": "{name} está grabando su pantalla compartida",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Las llamadas vienen con un plan de Stella.",
     "peerUnavailable": "{name} aún no puede unirse a llamadas."

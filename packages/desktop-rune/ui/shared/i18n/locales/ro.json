@@ -7555,7 +7555,8 @@
       "savedDiskFull": "Înregistrare salvată până la umplerea discului",
       "diskFull": "Nu e destul spațiu liber pentru înregistrare",
       "failed": "Înregistrarea nu a putut fi salvată",
-      "mark": "{name} își înregistrează partajarea ecranului"
+      "mark": "{name} își înregistrează partajarea ecranului",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Apelurile vin cu un plan Stella.",
     "peerUnavailable": "{name} nu se poate alătura încă apelurilor."

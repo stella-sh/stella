@@ -7459,7 +7459,8 @@
       "savedDiskFull": "Kayıt, disk dolana kadar kaydedildi",
       "diskFull": "Kayıt için yeterli boş alan yok",
       "failed": "Kayıt kaydedilemedi",
-      "mark": "{name} kendi ekran paylaşımını kaydediyor"
+      "mark": "{name} kendi ekran paylaşımını kaydediyor",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Aramalar Stella planlarına dahildir.",
     "peerUnavailable": "{name} henüz aramalara katılamıyor."

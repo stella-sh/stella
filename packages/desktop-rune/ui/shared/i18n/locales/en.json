@@ -7461,7 +7461,8 @@
       "savedDiskFull": "Recording saved up to where the disk filled",
       "diskFull": "There isn't enough free space to record",
       "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "mark": "{name} is recording their screen share",
+      "markMe": "You're recording your screen share"
     }
   },
   "chatgptLogin": {

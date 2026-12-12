@@ -7459,7 +7459,8 @@
       "savedDiskFull": "Optagelsen er gemt, indtil disken blev fuld",
       "diskFull": "Der er ikke nok ledig plads til at optage",
       "failed": "Optagelsen kunne ikke gemmes",
-      "mark": "{name} optager sin skærmdeling"
+      "mark": "{name} optager sin skærmdeling",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Opkald følger med et Stella-abonnement.",
     "peerUnavailable": "{name} kan ikke deltage i opkald endnu."

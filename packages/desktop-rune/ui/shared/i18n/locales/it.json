@@ -7527,7 +7527,8 @@
       "savedDiskFull": "Registrazione salvata fino al riempimento del disco",
       "diskFull": "Non c’è abbastanza spazio libero per registrare",
       "failed": "Impossibile salvare la registrazione",
-      "mark": "{name} sta registrando la propria condivisione schermo"
+      "mark": "{name} sta registrando la propria condivisione schermo",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "Le chiamate sono incluse nei piani Stella.",
     "peerUnavailable": "{name} non può ancora partecipare alle chiamate."

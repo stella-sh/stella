@@ -7363,7 +7363,8 @@
       "savedDiskFull": "디스크가 가득 찰 때까지 녹화한 내용을 저장했어요",
       "diskFull": "녹화할 여유 공간이 부족해요",
       "failed": "녹화를 저장하지 못했어요",
-      "mark": "{name} 님이 자신의 화면 공유를 녹화하고 있어요"
+      "mark": "{name} 님이 자신의 화면 공유를 녹화하고 있어요",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "통화는 Stella 요금제에 포함돼요.",
     "peerUnavailable": "{name} 님은 아직 통화에 참여할 수 없어요."

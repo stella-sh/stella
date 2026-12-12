@@ -47,7 +47,7 @@ export function RecordingMark({ me, recording, name }: { me: boolean; recording:
   const l = callLook(tk);
   const mine = useScreenRecord().phase === "recording";
   if (!(me ? mine : recording)) return null;
-  const label = t("calls.record.mark", { name });
+  const label = me ? t("calls.record.markMe") : t("calls.record.mark", { name });
   return <box id={me ? "call-recording-mark-me" : "call-recording-mark"} label={label} title={label} w={9} h={9} radius={radius.full} fill={l.red} shrink={false} />;
 }
 

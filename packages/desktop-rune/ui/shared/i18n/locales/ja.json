@@ -7363,7 +7363,8 @@
       "savedDiskFull": "ディスクがいっぱいになるまでの録画を保存しました",
       "diskFull": "録画に必要な空き容量がありません",
       "failed": "録画を保存できませんでした",
-      "mark": "{name} さんが自分の画面共有を録画しています"
+      "mark": "{name} さんが自分の画面共有を録画しています",
+      "markMe": "You're recording your screen share"
     },
     "planRequired": "通話は Stella のプランで利用できます。",
     "peerUnavailable": "{name} さんはまだ通話に参加できません。"
