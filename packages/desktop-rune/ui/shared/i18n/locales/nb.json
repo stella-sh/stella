@@ -3520,6 +3520,12 @@
       "aiSummary": "Claude, ChatGPT og Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Hurtigmodus",
+      "fastModeClaude": "Bruker betalte Claude-kreditter.",
+      "fastModeClaudeTitle": "Slå på hurtigmodus for Claude?",
+      "fastModeClaudeBody": "Anthropic fakturerer hurtigmodus som ekstra bruk til API-prisene for hurtigmodus. Bruken trekkes fra betalte kreditter, ikke fra kvoten i Claude-abonnementet ditt.",
+      "fastModeTurnOn": "Slå på hurtigmodus",
+      "fastModeChatGpt": "Bruker mer av ChatGPT-kvoten din.",
       "assistantPickerAriaLabel": "Modellvelger for assistent",
       "byokDescription": "Bruk din egen {provider}-API-nøkkel.",
       "chatGptManageUsage": "Administrer bruk",

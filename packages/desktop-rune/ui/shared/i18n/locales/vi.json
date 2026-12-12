@@ -3501,6 +3501,12 @@
       "aiSummary": "Claude, ChatGPT và Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Chế độ nhanh",
+      "fastModeClaude": "Dùng tín dụng Claude trả phí.",
+      "fastModeClaudeTitle": "Bật chế độ nhanh cho Claude?",
+      "fastModeClaudeBody": "Anthropic tính phí chế độ nhanh như mức sử dụng bổ sung theo giá API của chế độ nhanh. Phí được trừ vào tín dụng trả phí, không trừ vào hạn mức có sẵn trong gói đăng ký Claude của bạn.",
+      "fastModeTurnOn": "Bật chế độ nhanh",
+      "fastModeChatGpt": "Dùng nhiều hạn mức ChatGPT hơn.",
       "assistantPickerAriaLabel": "Bộ chọn mô hình trợ lý",
       "byokDescription": "Dùng khóa API {provider} của riêng bạn.",
       "chatGptManageUsage": "Quản lý mức sử dụng",

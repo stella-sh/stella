@@ -3520,6 +3520,12 @@
       "aiSummary": "Claude, ChatGPT és Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Gyors mód",
+      "fastModeClaude": "Fizetős Claude-krediteket használ.",
+      "fastModeClaudeTitle": "Bekapcsolod a Claude gyors módját?",
+      "fastModeClaudeBody": "Az Anthropic a gyors módot többlethasználatként számlázza a gyors mód API-díjszabása szerint. Ez a fizetős krediteket fogyasztja, nem a Claude-előfizetésben foglalt keretet.",
+      "fastModeTurnOn": "Bekapcsolás",
+      "fastModeChatGpt": "Többet használ a ChatGPT-keretből.",
       "assistantPickerAriaLabel": "Asszisztensmodell-választó",
       "byokDescription": "Saját {provider} API-kulcs használata.",
       "chatGptManageUsage": "Használat kezelése",

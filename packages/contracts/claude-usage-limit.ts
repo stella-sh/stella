@@ -533,3 +533,8 @@ export const claudeModelLimitStandInText = (args: {
       : `until it resets, then goes back to ${from}`;
   return `Your Claude plan's ${from} limit is reached, so Stella is using ${to} ${back}.`;
 };
+
+export const supportsClaudeFastMode = (model: string): boolean => {
+  const family = claudeModelFamilyOf(model);
+  return family === "opus" || family === "fable";
+};

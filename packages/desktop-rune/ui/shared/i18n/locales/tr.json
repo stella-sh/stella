@@ -3520,6 +3520,12 @@
       "aiSummary": "Claude, ChatGPT ve Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Hızlı mod",
+      "fastModeClaude": "Ücretli Claude kredilerini kullanır.",
+      "fastModeClaudeTitle": "Claude için hızlı mod açılsın mı?",
+      "fastModeClaudeBody": "Anthropic, hızlı modu ek kullanım olarak hızlı modun API tarifesi üzerinden faturalandırır. Claude aboneliğinize dahil olan kota yerine ücretli kredileriniz kullanılır.",
+      "fastModeTurnOn": "Hızlı modu aç",
+      "fastModeChatGpt": "ChatGPT kotanızdan daha fazla harcar.",
       "assistantPickerAriaLabel": "Asistan modeli seçici",
       "byokDescription": "Kendi {provider} API anahtarınızı kullanın.",
       "chatGptManageUsage": "Kullanımı yönet",

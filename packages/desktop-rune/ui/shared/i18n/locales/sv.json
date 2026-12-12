@@ -3520,6 +3520,12 @@
       "aiSummary": "Claude, ChatGPT och Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Snabbläge",
+      "fastModeClaude": "Använder betalda Claude-krediter.",
+      "fastModeClaudeTitle": "Aktivera snabbläge för Claude?",
+      "fastModeClaudeBody": "Anthropic debiterar snabbläget som extra användning enligt API-priserna för snabbläget. Det dras från betalda krediter, inte från kvoten i din Claude-prenumeration.",
+      "fastModeTurnOn": "Aktivera snabbläge",
+      "fastModeChatGpt": "Använder mer av din ChatGPT-kvot.",
       "assistantPickerAriaLabel": "Modellväljare för assistent",
       "byokDescription": "Använd din egen {provider}-API-nyckel.",
       "chatGptManageUsage": "Hantera användning",

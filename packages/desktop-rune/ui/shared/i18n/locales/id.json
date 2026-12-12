@@ -3501,6 +3501,12 @@
       "aiSummary": "Claude, ChatGPT, dan Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Mode cepat",
+      "fastModeClaude": "Menggunakan kredit Claude berbayar.",
+      "fastModeClaudeTitle": "Aktifkan mode cepat untuk Claude?",
+      "fastModeClaudeBody": "Anthropic menagih mode cepat sebagai penggunaan tambahan sesuai tarif API mode cepat. Biaya dipotong dari kredit berbayar, bukan kuota langganan Claude Anda.",
+      "fastModeTurnOn": "Aktifkan mode cepat",
+      "fastModeChatGpt": "Menggunakan lebih banyak kuota ChatGPT Anda.",
       "assistantPickerAriaLabel": "Pemilih model asisten",
       "byokDescription": "Gunakan kunci API {provider} Anda sendiri.",
       "chatGptManageUsage": "Kelola penggunaan",

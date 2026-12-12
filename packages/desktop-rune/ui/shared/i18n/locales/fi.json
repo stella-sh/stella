@@ -3520,6 +3520,12 @@
       "aiSummary": "Claude, ChatGPT ja Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Nopea tila",
+      "fastModeClaude": "Käyttää maksullisia Claude-krediittejä.",
+      "fastModeClaudeTitle": "Otetaanko Clauden pikatila käyttöön?",
+      "fastModeClaudeBody": "Anthropic laskuttaa pikatilan lisäkäyttönä pikatilan API-hinnaston mukaan. Se kuluttaa maksullisia krediittejä, ei Claude-tilaukseesi sisältyvää käyttökiintiötä.",
+      "fastModeTurnOn": "Ota käyttöön",
+      "fastModeChatGpt": "Kuluttaa enemmän ChatGPT-kiintiötäsi.",
       "assistantPickerAriaLabel": "Avustajan mallivalitsin",
       "byokDescription": "Käytä omaa {provider}-API-avaintasi.",
       "chatGptManageUsage": "Hallitse käyttöä",

@@ -3534,6 +3534,12 @@
       "aiSummary": "Claude, ChatGPT et Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Mode rapide",
+      "fastModeClaude": "Utilise des crédits Claude payants.",
+      "fastModeClaudeTitle": "Activer le mode rapide pour Claude ?",
+      "fastModeClaudeBody": "Anthropic facture le mode rapide en supplément aux tarifs de l’API pour ce mode. Il utilise des crédits payants, pas le quota inclus dans votre abonnement Claude.",
+      "fastModeTurnOn": "Activer le mode rapide",
+      "fastModeChatGpt": "Consomme davantage de votre quota ChatGPT.",
       "assistantPickerAriaLabel": "Sélecteur de modèle d'assistant",
       "byokDescription": "Utilisez votre propre clé API {provider}.",
       "chatGptManageUsage": "Gérer l'utilisation",

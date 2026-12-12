@@ -3501,6 +3501,12 @@
       "aiSummary": "Claude、ChatGPT 和 Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "快速模式",
+      "fastModeClaude": "使用 Claude 付費點數。",
+      "fastModeClaudeTitle": "要為 Claude 開啟快速模式嗎？",
+      "fastModeClaudeBody": "Anthropic 將快速模式計為額外用量，依快速模式的 API 費率收費。費用從付費點數扣除，不會使用 Claude 訂閱內含的額度。",
+      "fastModeTurnOn": "開啟快速模式",
+      "fastModeChatGpt": "消耗更多 ChatGPT 使用額度。",
       "assistantPickerAriaLabel": "助理模型選擇器",
       "byokDescription": "使用你自己的 {provider} API 金鑰。",
       "chatGptManageUsage": "管理用量",

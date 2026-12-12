@@ -3558,6 +3558,12 @@
       "aiSummary": "Claude, ChatGPT i Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Tryb szybki",
+      "fastModeClaude": "Zużywa płatne kredyty Claude.",
+      "fastModeClaudeTitle": "Włączyć tryb szybki w Claude?",
+      "fastModeClaudeBody": "Anthropic rozlicza tryb szybki jako dodatkowe użycie według stawek API dla tego trybu. Zużywa on płatne kredyty, a nie limit w ramach subskrypcji Claude.",
+      "fastModeTurnOn": "Włącz tryb szybki",
+      "fastModeChatGpt": "Zużywa więcej z limitu ChatGPT.",
       "assistantPickerAriaLabel": "Wybór modelu asystenta",
       "byokDescription": "Użyj własnego klucza API {provider}.",
       "chatGptManageUsage": "Zarządzaj użyciem",

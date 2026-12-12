@@ -3501,6 +3501,12 @@
       "aiSummary": "Claude、ChatGPT、Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "高速モード",
+      "fastModeClaude": "Claude の有料クレジットを消費します。",
+      "fastModeClaudeTitle": "Claude の高速モードをオンにしますか？",
+      "fastModeClaudeBody": "Anthropic は高速モードを追加利用として、高速モードの API 料金で請求します。Claude のサブスクリプションに含まれる利用枠ではなく、有料クレジットを消費します。",
+      "fastModeTurnOn": "高速モードをオンにする",
+      "fastModeChatGpt": "ChatGPT の利用枠をより多く消費します。",
       "assistantPickerAriaLabel": "アシスタントのモデルピッカー",
       "byokDescription": "自分の {provider} API キーを使用します。",
       "chatGptManageUsage": "使用量を管理",

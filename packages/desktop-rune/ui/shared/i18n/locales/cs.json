@@ -3558,6 +3558,12 @@
       "aiSummary": "Claude, ChatGPT a Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "Rychlý režim",
+      "fastModeClaude": "Čerpá placené kredity Claude.",
+      "fastModeClaudeTitle": "Zapnout rychlý režim pro Claude?",
+      "fastModeClaudeBody": "Anthropic účtuje rychlý režim jako využití navíc podle sazeb API pro rychlý režim. Čerpá placené kredity, nikoli limit zahrnutý v předplatném Claude.",
+      "fastModeTurnOn": "Zapnout rychlý režim",
+      "fastModeChatGpt": "Rychleji vyčerpá váš limit ChatGPT.",
       "assistantPickerAriaLabel": "Výběr modelu asistenta",
       "byokDescription": "Použijte vlastní klíč API {provider}.",
       "chatGptManageUsage": "Spravovat využití",

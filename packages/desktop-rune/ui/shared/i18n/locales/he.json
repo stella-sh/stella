@@ -3539,6 +3539,12 @@
       "aiSummary": "Claude, ChatGPT ו-Gemini"
     },
     "agentModelPicker": {
+      "fastMode": "מצב מהיר",
+      "fastModeClaude": "משתמש בקרדיטים בתשלום של Claude.",
+      "fastModeClaudeTitle": "להפעיל מצב מהיר ב-Claude?",
+      "fastModeClaudeBody": "Anthropic מחייבת על מצב מהיר כשימוש נוסף לפי תעריפי ה-API למצב מהיר. החיוב יורד מקרדיטים בתשלום ולא מהמכסה הכלולה במינוי Claude שלך.",
+      "fastModeTurnOn": "הפעלת מצב מהיר",
+      "fastModeChatGpt": "מנצל יותר ממכסת ChatGPT שלך.",
       "assistantPickerAriaLabel": "בורר מודל העוזר",
       "byokDescription": "השתמש במפתח ה-API שלך של {provider}.",
       "chatGptManageUsage": "ניהול השימוש",
