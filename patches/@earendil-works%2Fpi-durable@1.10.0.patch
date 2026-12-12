@@ -656,29 +656,29 @@ index b9de656e15e2c02caee9d1cf64b5805e8ac68426..768a8029564a3a9bb9fbb92e63eb5e9c
  //# sourceMappingURL=submissions.js.map
 \ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df742f5fdc5 100644
+index 9851ba7bee013b2edc3e0f6c3f8e166db36be9c7..87f666b950e522f911695eadd6fb35d1a5e99de2 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
-@@ -101,7 +101,11 @@ export const ToolTask = defineTask({
-                 return reject(runtime, task.input, call, tool, invalid(validated.error), context);
-             // Strict JSON: repair may set optional properties to undefined, which the slot and checkpoint cannot hold.
-             const final = copyJson(validated.args, { omitUndefinedProperties: true });
--            await commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context);
+@@ -114,7 +114,11 @@ export const ToolTask = defineTask({
+                 replay: tool.replay ?? "unsafe",
+                 ...renamed(task.input, call),
+             };
+-            await commitIntent(runtime, intent, context);
 +            const skipCheckpoint = (tool.replay ?? "unsafe") === "safe" &&
 +                task.state.status === "running" &&
 +                !task.abandonOnRestart &&
 +                args === checked.args;
-+            await commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context, skipCheckpoint);
++            await commitIntent(runtime, intent, context, skipCheckpoint);
              await run(runtime, task.input, call, tool, final, {}, context);
          },
          /**
-@@ -133,29 +137,78 @@ export const ToolTask = defineTask({
+@@ -147,29 +151,84 @@ export const ToolTask = defineTask({
          },
          /** Recovery after intent: rerun only when the stored and the current policy both say `safe`. */
          execute: async (task, runtime, context) => {
--            const { arguments: args, replay, wake, checkpoint } = task.state.checkpoint;
-+            const { arguments: initialArgs, replay, wake, checkpoint, runBeforeTool } = task.state.checkpoint;
-             const call = await readCall(runtime, task.input, context);
+-            const { arguments: args, replay, wake, checkpoint, tool: resolved } = task.state.checkpoint;
++            const { arguments: initialArgs, replay, wake, checkpoint, runBeforeTool, tool: resolved } = task.state.checkpoint;
+             const call = resolvedCall(await readCall(runtime, task.input, context), resolved, context);
              // Also before an interruption result: its `afterTool` hooks may be what cut the task off.
              if (cutOffTooOften(task, runtime))
                  return endCutOff(runtime, task, call, context);
@@ -732,7 +732,13 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df7
 +                        if (validated.kind === "invalid")
 +                            return reject(runtime, task.input, call, tool, invalid(validated.error), context);
 +                        const final = copyJson(validated.args, { omitUndefinedProperties: true });
-+                        await commitIntent(runtime, { phase: "execute", arguments: final, replay: "safe" }, context);
++                        const intent = {
++                            phase: "execute",
++                            arguments: final,
++                            replay: "safe",
++                            ...(resolved === undefined ? {} : { tool: resolved }),
++                        };
++                        await commitIntent(runtime, intent, context);
 +                        return run(runtime, task.input, call, tool, final, { wake, checkpoint }, context);
 +                    }
 +                }
@@ -767,7 +773,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df7
                  return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
              }
              // A woken run may have restarted external work that nothing will collect now.
-@@ -251,7 +304,7 @@ export function keepsChildren(record) {
+@@ -266,7 +325,7 @@ export function keepsChildren(record) {
   * (`PROGRESS_COMMIT`), so parallel calls of one round share no immediate write to `pi.live`; then the `execute`
   * checkpoint, durable before the tool runs.
   */
@@ -776,8 +782,8 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df7
      await runtime.commit(async (tx) => {
          const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
          if (found !== undefined)
-@@ -261,7 +314,9 @@ async function commitIntent(runtime, intent, context) {
-             found.slot.arguments = intent.arguments;
+@@ -278,7 +337,9 @@ async function commitIntent(runtime, intent, context) {
+             found.slot.name = intent.tool;
          return undefined;
      }, context, PROGRESS_COMMIT);
 -    await runtime.commit(() => ({ status: "running", checkpoint: intent }), context);
@@ -787,7 +793,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df7
  }
  /**
   * End a call cut off `settings.restartLimit` times in a row (spec §5.4) with an error result, built from the slot like
-@@ -368,6 +423,16 @@ function validate(tool, call, args) {
+@@ -437,6 +498,16 @@ function validate(tool, call, args) {
          return { kind: "invalid", error: errorMessage(error) };
      }
  }

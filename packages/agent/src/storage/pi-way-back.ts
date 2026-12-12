@@ -56,5 +56,34 @@ export function piLiveWayBack(supportedLiveVersion: number): { pending: string; 
  * app-source's step-back for an older target (storage-formats/step-back.ts) uses the same table.
  */
 export const PI_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = RELABEL_COMPAT;
-if (PI_RELABEL_COMPAT["pi.live"]?.oldest !== PI_LIVE_RETRY_FROM - 1) throw new Error("RELABEL_COMPAT's pi.live is out of step with PI_LIVE_RETRY_FROM");import { RELABEL_COMPAT } from "@stella/node-shared/storage-formats/formats";
+if (PI_RELABEL_COMPAT["pi.live"]?.oldest !== PI_LIVE_RETRY_FROM - 1) throw new Error("RELABEL_COMPAT's pi.live is out of step with PI_LIVE_RETRY_FROM");
+
+/**
+ * pi-durable 1.10 runs `pi.tool` tasks at version 5 (a nested call may name a namespace whose tools may still arrive;
+ * its checkpoints keep the tool it resolved to). 1.9 runs only up to version 4 and blocks a live task newer than that
+ * ("task_too_old"), so a tool call still running, parked or waiting to resume when a build on 1.9 opens the store
+ * never ends and its turn hangs (aborting it orphans it).
+ *
+ * Version 5 only adds the nested input's `namespace` and the checkpoints' `tool`, set only by a nested call naming a
+ * namespace (Stella makes none), and its migration from 4 changes nothing, so the way back is to label those task
+ * records version 4 again, run before pi opens the store. It runs only in a build whose `pi.tool` stops at version 4
+ * (one whose Pi pin went back). `json_set` keeps every other value of the record as it is.
+ */
+export const PI_TOOL_NAMESPACES = 5;
+
+/** Live ones only: a terminal task is never resolved against its definition again, so its label never matters. */
+const PI_TOOL_TASKS = `status <> 'terminal' AND kind IN ('pi.tool', '"pi.tool"') AND json_extract(record, '$.version') = ${PI_TOOL_NAMESPACES}`;
+
+export function piToolWayBack(supportedToolVersion: number): { pending: string; statements: readonly string[] } | undefined {
+  if (supportedToolVersion !== PI_TOOL_NAMESPACES - 1) return undefined;
+  return {
+    pending: `SELECT 1 AS found FROM tasks WHERE ${PI_TOOL_TASKS} LIMIT 1`,
+    statements: [`UPDATE tasks SET record = json_set(record, '$.version', ${supportedToolVersion}) WHERE ${PI_TOOL_TASKS}`],
+  };
+}
+
+/** Task kinds whose newer versions older readers take relabelled (TASK_RELABEL_COMPAT): probation and step-back. */
+export const PI_TASK_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = TASK_RELABEL_COMPAT;
+if (PI_TASK_RELABEL_COMPAT["pi.tool"]?.oldest !== PI_TOOL_NAMESPACES - 1) throw new Error("TASK_RELABEL_COMPAT's pi.tool is out of step with PI_TOOL_NAMESPACES");
+import { RELABEL_COMPAT, TASK_RELABEL_COMPAT } from "@stella/node-shared/storage-formats/formats";
 

@@ -39,6 +39,15 @@ export const MEMORY_LAYOUT_FORMAT = "memory.layout";
 export const RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = {
   "pi.live": { oldest: 3 },
 };
+/**
+ * The same for Pi task kinds (a task record's `version`): pi.tool 5 adds a nested call's `namespace` and its
+ * checkpoints' resolved `tool`, which only a nested call naming a namespace's tool sets. Stella makes none, so its
+ * pi.tool records read the same labelled 4 (pi-way-back.ts PI_TOOL_NAMESPACES). An older reader blocks a live task
+ * newer than its definition ("task_too_old"), wedging the call; terminal tasks are never resolved again.
+ */
+export const TASK_RELABEL_COMPAT: Readonly<Record<string, { oldest: number }>> = {
+  "pi.tool": { oldest: 4 },
+};
 /** A history search index (`PRAGMA user_version`); rebuilt from the conversation when it doesn't match. */
 export const HISTORY_INDEX_FORMAT = "history.index";
 /** ~/.stella/stella.sqlite (`PRAGMA user_version`); older builds read a newer one as it is. */

@@ -2385,7 +2385,7 @@ export class PiConversationRuntime {
       } else if (snapshotPiTablesBeforeUpgrade(this.#options.storage) === "taken") {
         this.#options.log("pi_tables_kept_before_upgrade", {});
       }
-      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
+      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version, ToolTask.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
       const storage = await openDurableObjectSqliteStorage(this.#options.storage);
       const handoffAt = parseHandoffTokens(this.#options.env.STELLA_HANDOFF_AT_TOKENS);
       let rootId: ConversationId | undefined;

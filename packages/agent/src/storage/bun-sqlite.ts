@@ -48,7 +48,7 @@ import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-work
 import { CURRENT_SQLITE_SCHEMA_VERSION, SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
 import { stepBackPiSchema } from "./pi-snapshot.ts";
-import { documentCaps, guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise, stepBackOnClose } from "./format-guard.ts";
+import { guardStorage, probationForOpen, restoreReadableStore, snapshotBeforeRaise, stepBackOnClose, storeCaps } from "./format-guard.ts";
 import { checkoutHead } from "@stella/node-shared/storage-formats/probation";
 import { takeWriterLock } from "./writer-lock.ts";
 
@@ -1279,11 +1279,11 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
   try {
     if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from a newer pi-durable's storage`);
     await restoreReadableStore(path).catch((error) => console.warn(`[storage-formats] ${path}: restore check failed: ${String(error)}`));
-    const caps = documentCaps(await probationForOpen());
-    await snapshotBeforeRaise(path, caps).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
+    const caps = storeCaps(await probationForOpen());
+    await snapshotBeforeRaise(path, caps.documents).catch((error) => console.warn(`[storage-formats] ${path}: snapshot failed: ${String(error)}`));
     const openedAt = await checkoutHead().catch(() => null);
     try {
-      return stepBackOnClose(guardStorage(await BunSqliteThreadStorage.open(path, release), caps), path, openedAt);
+      return stepBackOnClose(guardStorage(await BunSqliteThreadStorage.open(path, release), caps.documents, caps.tasks), path, openedAt);
     } catch (error) {
       console.error(`[bun-sqlite] ${path}: the storage thread failed to open (${error instanceof Error ? error.message : String(error)}); SQLite now runs on the calling thread`);
       const database = await openInThread(path);
@@ -1294,7 +1294,7 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
       if (row?.user_version !== CURRENT_SQLITE_SCHEMA_VERSION) {
         await database.exec(`PRAGMA user_version = ${CURRENT_SQLITE_SCHEMA_VERSION}`);
       }
-      return stepBackOnClose(guardStorage(storage, caps), path, openedAt);
+      return stepBackOnClose(guardStorage(storage, caps.documents, caps.tasks), path, openedAt);
     }
   } catch (error) {
     release();

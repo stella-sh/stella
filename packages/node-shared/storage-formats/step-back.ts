@@ -9,7 +9,14 @@ import {
   MEMORY_LAYOUT_BACKUP_DIR,
   memoryLayoutOf,
 } from "../memory/memory-layout-2.js";
-import { MEMORY_LAYOUT_FORMAT, PI_SQLITE_FORMAT, readsUpTo, RELABEL_COMPAT, type StorageFormatsManifest } from "./formats.js";
+import {
+  MEMORY_LAYOUT_FORMAT,
+  PI_SQLITE_FORMAT,
+  readsUpTo,
+  RELABEL_COMPAT,
+  TASK_RELABEL_COMPAT,
+  type StorageFormatsManifest,
+} from "./formats.js";
 
 /**
  * Stepping data back for an older reader: what a move of the checkout to an older tree (an Undo, an older draft, a
@@ -17,6 +24,7 @@ import { MEMORY_LAYOUT_FORMAT, PI_SQLITE_FORMAT, readsUpTo, RELABEL_COMPAT, type
  *
  * - A Pi document kind whose newer versions only add what older readers ignore (RELABEL_COMPAT, today pi.live 4→3):
  *   its revisions are relabelled with the version the target reads. A newer build reads the older label as it is.
+ * - The same for a Pi task kind (TASK_RELABEL_COMPAT, today pi.tool 5→4): its task records are relabelled.
  * - Memory layout 2 for a target that reads layout 1: rules.md, which layout-1 versions read for the standing rules,
  *   is written as main.md's compatibility copy (generateRulesCompat). main.md stays the source; once no version that
  *   may be returned to needs it, a newer build folds what an older one changed in rules.md back into main.md
@@ -72,13 +80,58 @@ export const readStoreFormats = (file: string): StoreFormats | undefined => {
   }
 };
 
-export type StoreStepBack = { file: string; relabel: { kind: string; from: number; to: number }[]; refused: string[] };
+/**
+ * Per task kind with a lossless step back (TASK_RELABEL_COMPAT), the newest version a live task of that kind is stored
+ * at. Terminal tasks don't count: Pi never resolves one against its definition again.
+ */
+export const readStoreTaskVersions = (file: string): Record<string, number> => {
+  const kinds = Object.keys(TASK_RELABEL_COMPAT);
+  if (kinds.length === 0) return {};
+  let database: Database;
+  try {
+    database = new Database(file, { readonly: true, create: false });
+  } catch {
+    return {};
+  }
+  try {
+    const table = database.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tasks'").get();
+    if (!table) return {};
+    const out: Record<string, number> = {};
+    for (const kind of kinds) {
+      const row = database
+        .query<{ version: number | null }, [string, string]>(
+          "SELECT max(json_extract(record, '$.version')) AS version FROM tasks WHERE status <> 'terminal' AND (kind = ?1 OR kind = ?2)",
+        )
+        .get(kind, JSON.stringify(kind));
+      if (typeof row?.version === "number") out[kind] = row.version;
+    }
+    return out;
+  } catch {
+    return {};
+  } finally {
+    database.close();
+  }
+};
+
+export type StoreStepBack = {
+  file: string;
+  relabel: { kind: string; from: number; to: number }[];
+  /** Task kinds whose records are relabelled (TASK_RELABEL_COMPAT). */
+  relabelTasks: { kind: string; from: number; to: number }[];
+  refused: string[];
+};
 
 /** What `reader` can't read in one store, and the relabels that make it readable (or why it can't be). */
 export const planStoreStepBack = (file: string, reader: StorageFormatsManifest): StoreStepBack => {
-  const out: StoreStepBack = { file, relabel: [], refused: [] };
+  const out: StoreStepBack = { file, relabel: [], relabelTasks: [], refused: [] };
   const formats = readStoreFormats(file);
   if (!formats) return out;
+  for (const [kind, version] of Object.entries(readStoreTaskVersions(file))) {
+    const reads = readsUpTo(reader, "tasks", kind);
+    if (reads === undefined || version <= reads) continue;
+    if (reads >= TASK_RELABEL_COMPAT[kind]!.oldest) out.relabelTasks.push({ kind, from: version, to: reads });
+    else out.refused.push(`${kind}@${version}>${reads}`);
+  }
   const schemaReads = readsUpTo(reader, "stores", PI_SQLITE_FORMAT);
   if (formats.schema !== undefined && schemaReads !== undefined && formats.schema > schemaReads) {
     out.refused.push(`${PI_SQLITE_FORMAT}@${formats.schema}>${schemaReads}`);
@@ -93,9 +146,12 @@ export const planStoreStepBack = (file: string, reader: StorageFormatsManifest):
   return out;
 };
 
-/** Relabels every revision (live or not: an old reader may load any) of the planned kinds in one transaction; a writer holding the store just waits its turn. */
+/**
+ * Relabels every revision (live or not: an old reader may load any) of the planned document kinds and every record of
+ * the planned task kinds' live tasks in one transaction; a writer holding the store just waits its turn. Returns how many changed.
+ */
 export const applyStoreStepBack = (plan: StoreStepBack): number => {
-  if (plan.relabel.length === 0) return 0;
+  if (plan.relabel.length === 0 && plan.relabelTasks.length === 0) return 0;
   const database = new Database(plan.file, { readwrite: true, create: false });
   try {
     database.exec("PRAGMA busy_timeout = 10000");
@@ -105,6 +161,13 @@ export const applyStoreStepBack = (plan: StoreStepBack): number => {
         changed += database
           .query(
             "UPDATE document_revisions SET version = ?1 WHERE version > ?1 AND document_id IN (SELECT id FROM documents WHERE kind = ?2 OR kind = ?3)",
+          )
+          .run(step.to, step.kind, JSON.stringify(step.kind)).changes;
+      }
+      for (const step of plan.relabelTasks) {
+        changed += database
+          .query(
+            "UPDATE tasks SET record = json_set(record, '$.version', ?1) WHERE status <> 'terminal' AND json_extract(record, '$.version') > ?1 AND (kind = ?2 OR kind = ?3)",
           )
           .run(step.to, step.kind, JSON.stringify(step.kind)).changes;
       }
@@ -174,7 +237,11 @@ export type StepBackPlan = { stores: StoreStepBack[]; memory: MemoryStepBack; re
 export const planStepBack = async (dataDir: string, reader: StorageFormatsManifest): Promise<StepBackPlan> => {
   const stores = (await conversationStores(dataDir)).map((file) => planStoreStepBack(file, reader));
   const refused = [...new Set(stores.flatMap((store) => store.refused.map((why) => `${why} (${path.basename(store.file)})`)))];
-  return { stores: stores.filter((store) => store.relabel.length > 0), memory: await planMemoryStepBack(dataDir, reader), refused };
+  return {
+    stores: stores.filter((store) => store.relabel.length > 0 || store.relabelTasks.length > 0),
+    memory: await planMemoryStepBack(dataDir, reader),
+    refused,
+  };
 };
 
 /** Takes the steps of a plan with nothing refused; returns what changed. */
@@ -185,10 +252,12 @@ export const applyStepBack = async (dataDir: string, plan: StepBackPlan): Promis
   return { stores: plan.stores.length, revisions, memory };
 };
 
+const storeSteps = (store: StoreStepBack) => [...store.relabel, ...store.relabelTasks].map((s) => `${s.kind}@${s.from}→${s.to}`);
+
 export const describeStepBack = (plan: StepBackPlan): string =>
   [
-    ...[...new Set(plan.stores.flatMap((store) => store.relabel.map((step) => `${step.kind}@${step.from}→${step.to}`)))].map(
-      (step) => `${step} in ${plan.stores.filter((store) => store.relabel.some((s) => `${s.kind}@${s.from}→${s.to}` === step)).length} store(s)`,
+    ...[...new Set(plan.stores.flatMap(storeSteps))].map(
+      (step) => `${step} in ${plan.stores.filter((store) => storeSteps(store).includes(step)).length} store(s)`,
     ),
     ...(plan.memory === "compat" ? ["memory: rules.md for layout 1"] : []),
   ].join(", ") || "nothing";

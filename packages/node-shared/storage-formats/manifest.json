@@ -106,8 +106,8 @@
       "reads": 3
     },
     "pi.tool": {
-      "writes": 4,
-      "reads": 4
+      "writes": 5,
+      "reads": 5
     },
     "stella.agent-anchor": {
       "writes": 1,

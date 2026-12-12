@@ -77,7 +77,7 @@ const sorted = <T>(record: Record<string, T>): Record<string, T> =>
 const build = async () => {
   const piDir = path.dirname(path.dirname(resolveFromAgent("@earendil-works/pi-durable")));
   const { CURRENT_SQLITE_SCHEMA_VERSION } = await import(resolveFromAgent("@earendil-works/pi-durable/storage/sqlite"));
-  const { piWayBackStatements, piLiveWayBack } = await import(path.join(agentDir, "src", "storage", "pi-way-back.ts"));
+  const { piWayBackStatements, piLiveWayBack, piToolWayBack } = await import(path.join(agentDir, "src", "storage", "pi-way-back.ts"));
   const { MEMORY_LAYOUT_VERSION } = await import(path.join(root, "packages", "node-shared", "memory", "memory-layout-2.ts"));
   const { SCHEMA_VERSION } = await import(path.join(root, "packages", "node-shared", "storage", "schema.ts"));
   const historyFormat = /\bconst FORMAT = (\d+);/u.exec(
@@ -115,7 +115,10 @@ const build = async () => {
       ),
     ),
     tasks: sorted(
-      Object.fromEntries(Object.entries({ ...pi.tasks, ...stella.tasks }).map(([name, version]) => [name, { writes: version, reads: version }])),
+      Object.fromEntries(Object.entries({ ...pi.tasks, ...stella.tasks }).map(([name, version]) => [
+          name,
+          { writes: version, reads: name === "pi.tool" && piToolWayBack(version) !== undefined ? version + 1 : version },
+        ])),
     ),
   };
 };

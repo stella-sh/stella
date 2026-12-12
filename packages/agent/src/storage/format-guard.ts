@@ -15,7 +15,7 @@ import {
   readProbation,
   type ProbationState,
 } from "@stella/node-shared/storage-formats/probation";
-import { PI_RELABEL_COMPAT } from "./pi-way-back.ts";
+import { PI_RELABEL_COMPAT, PI_TASK_RELABEL_COMPAT } from "./pi-way-back.ts";
 
 /**
  * Format guard for conversation stores (pi-durable SQLite files), run as a store opens:
@@ -29,7 +29,7 @@ import { PI_RELABEL_COMPAT } from "./pi-way-back.ts";
  *   it with the formats and app version it held.
  * - Probation: while the launcher's rollback target can't read a document version this build writes, and the kind's
  *   newer versions only add what older readers ignore (PI_RELABEL_COMPAT), writes are stored labelled with the older
- *   version, so the rollback target reads them. The cap is fixed when the store opens (a store open across the end
+ *   version, so the rollback target reads them; task records of kinds in PI_TASK_RELABEL_COMPAT likewise. The cap is fixed when the store opens (a store open across the end
  *   of probation keeps writing the old label; the raise, with its snapshot, comes at the next open) and only tightens
  *   while it is open.
  */
@@ -330,6 +330,21 @@ export const documentCaps = (state: ProbationState): Map<string, number> => {
   return caps;
 };
 
+/** The task versions this open will write for kinds whose newer versions older readers can take relabelled. */
+export const taskCaps = (state: ProbationState): Map<string, number> => {
+  const caps = new Map<string, number>();
+  for (const [kind, compat] of Object.entries(PI_TASK_RELABEL_COMPAT)) {
+    const allowed = allowedVersion(state, "tasks", kind, compat.oldest);
+    if (allowed && allowed.version < allowed.wanted) caps.set(kind, allowed.version);
+  }
+  return caps;
+};
+
+/** What one store open writes held back: document kinds (`documentCaps`) and task kinds (`taskCaps`). */
+export type StoreCaps = { documents: Map<string, number>; tasks: Map<string, number> };
+
+export const storeCaps = (state: ProbationState): StoreCaps => ({ documents: documentCaps(state), tasks: taskCaps(state) });
+
 /**
  * Snapshot side: when opening the store will raise its format (Pi migrates an older schema; a document kind it
  * holds will be written at a newer version than any stored), clone it first, tagged with what it held.
@@ -375,10 +390,15 @@ type Known = { kind: string; version: number };
 /**
  * Wraps a store so document writes of capped kinds are labelled with the capped version: a base (creation or
  * change) at most the cap, a delta always at the version its stored base carries (Pi requires that; it can differ
- * from Pi's own idea once a base was relabelled). `caps` may only tighten while open.
+ * from Pi's own idea once a base was relabelled). Task records of capped task kinds are stored at most at their cap
+ * (Pi migrates the older label up when it loads the task again). `caps` may only tighten while open.
  */
-export function guardStorage(inner: Storage, caps: Map<string, number>): Storage & { tighten(next: Map<string, number>): void } {
-  if (caps.size === 0) return Object.assign(inner, { tighten() {} });
+export function guardStorage(
+  inner: Storage,
+  caps: Map<string, number>,
+  tasks: Map<string, number> = new Map(),
+): Storage & { tighten(next: Map<string, number>): void } {
+  if (caps.size === 0 && tasks.size === 0) return Object.assign(inner, { tighten() {} });
   const known = new Map<DocumentId, Known>();
   let relabelled = 0;
   const note = (id: DocumentId, entry: Known) => known.set(id, entry);
@@ -434,6 +454,14 @@ export function guardStorage(inner: Storage, caps: Map<string, number>): Storage
         const next = { kind: current.kind, version };
         pending.set(write.id, next);
         notes.push([write.id, next]);
+      } else if (write.type === "task") {
+        const cap = tasks.get(plainKind(write.value.kind));
+        if (cap !== undefined && write.value.version > cap) {
+          relabelled++;
+          out.push({ ...write, value: { ...write.value, version: cap } });
+        } else {
+          out.push(write);
+        }
       } else {
         out.push(write);
       }
@@ -473,7 +501,7 @@ export function guardStorage(inner: Storage, caps: Map<string, number>): Storage
           for (let index = 0; index < stored; index++) for (const [id, entry] of notes[index]!) note(id, entry);
           if (relabelled > 0 && !reported) {
             reported = true;
-            log(`writing ${[...caps].map(([kind, cap]) => `${kind}@${cap}`).join(",")} while the rollback target can't read newer`);
+            log(`writing ${[...caps, ...tasks].map(([kind, cap]) => `${kind}@${cap}`).join(",")} while the rollback target can't read newer`);
           }
           return result;
         };
@@ -513,9 +541,10 @@ async function stepBackForCheckout(file: string, openedAt: string) {
   if (!appDir) return;
   const { reader } = await readerOf(appDir, head);
   const plan = planStoreStepBack(file, reader);
-  if (plan.relabel.length > 0) {
+  if (plan.relabel.length > 0 || plan.relabelTasks.length > 0) {
     const revisions = applyStoreStepBack(plan);
-    log(`${file}: stepped back ${plan.relabel.map((step) => `${step.kind}@${step.from}→${step.to}`).join(",")} (${revisions} revisions) on close for ${head.slice(0, 12)}, checked out since it opened`);
+    const steps = [...plan.relabel, ...plan.relabelTasks].map((step) => `${step.kind}@${step.from}→${step.to}`).join(",");
+    log(`${file}: stepped back ${steps} (${revisions} revisions and task records) on close for ${head.slice(0, 12)}, checked out since it opened`);
   }
   if (plan.refused.length > 0) log(`${file}: ${head.slice(0, 12)} can't read ${plan.refused.join(",")} and it can't be stepped back`);
 }

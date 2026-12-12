@@ -22,6 +22,9 @@ checkout's common git dir, and the cap is what both read:
   packages/agent/src/storage/pi-way-back.ts; today `pi.live` 4 -> 3) are stored labelled with the older version
   (packages/agent/src/storage/format-guard.ts `guardStorage`). The cap is fixed per store open; the raise comes at the
   next open after the refs move, with a snapshot first. (The table is `RELABEL_COMPAT` in formats.ts.)
+- pi-durable task kinds likewise (`TASK_RELABEL_COMPAT` in formats.ts; today `pi.tool` 5 -> 4): task records are stored
+  labelled with the older version, which Pi migrates up when it loads them again. Only live tasks matter to an older
+  reader: one newer than its definition is blocked (`task_too_old`) and its turn hangs; terminal ones are never resolved.
 - The signed-out move to memory layout 2 waits (memory-layout-local.ts `layoutMoveHeld`); memory-sync watches the refs
   and runs it once both read layout 2. Memory already on layout 2 keeps a rules.md compatibility copy meanwhile
   (`generateRulesCompat`), folded back into main.md and removed once nothing that may come back reads layout 1. Signed in, the computer meets a layout-2 cloud like an older client.
@@ -34,7 +37,7 @@ Logs: runtime `[storage-formats] probation: known-good=<sha12> [runtime-started=
 Moves someone asks for (an Undo, an older draft, any app-source move to an older tree) aren't predictable, so they're
 judged when made (storage-formats/step-back.ts, app-source-service.ts `stepDataBackFor` in `moveHead`): the target
 tree's reader (manifest, or its Pi pin) against the data on disk. Lossless steps are taken before HEAD moves (pi.live
-revisions relabelled to the version it reads; a rules.md compatibility copy for a layout-1 reader); anything else
+revisions and live pi.tool task records relabelled to the version it reads; a rules.md compatibility copy for a layout-1 reader); anything else
 refuses the move (`data-newer`: "Your chats are stored in a newer format than that version of Stella reads, so it
 wasn't applied."). A runtime still open on a store when HEAD moved steps it back again as it closes
 (format-guard.ts `stepBackOnClose`). Logs: main `app-source.data-stepped-back` / `app-source.data-step-back-refused`;
