@@ -257,7 +257,7 @@ const LocalFileCanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => 
     };
   }, [active, item.filePath, item.createdAt]);
   const settled = resolved?.filePath === item.filePath ? resolved.value : (localCanvasCache.get(item.filePath)?.resolved ?? null);
-  return <CanvasHeroFrameDocument item={item} reloadSeq={reloadSeq} location={canvasDocumentLocation(item.filePath, false)} frame={settled?.src ? { src: settled.src } : null} error={settled?.error ?? null} loading={!settled} actions={settled?.actions} />;
+  return <CanvasHeroFrameDocument item={item} native={localFileUrl(item.filePath)} reloadSeq={reloadSeq} location={canvasDocumentLocation(item.filePath, false)} frame={settled?.src ? { src: settled.src } : null} error={settled?.error ?? null} loading={!settled} actions={settled?.actions} />;
 };
 
 const DriveCanvasHeroFrameContent = ({ item, drivePath }: { item: CanvasHtmlItem; drivePath: string }) => {
@@ -389,7 +389,9 @@ const canvasIdentity = (item: CanvasHtmlItem) => ({
 
 const frameId = (item: CanvasHtmlItem, reloadSeq: number, reset: number) => `canvas-frame-${item.id.replace(/[^\w-]/gu, "_")}-${reloadSeq}-${reset}`;
 
-function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, loading, limited = false, actions }: { item: CanvasHtmlItem; reloadSeq?: number; location: CanvasDocumentLocation | null; frame: CanvasFrameSource | null; error: string | null; loading: boolean; limited?: boolean; actions?: CanvasAction[] }) {
+// Only the local-file loader can opt into a file: URL. Drive's /folder/page.html
+// is a virtual path, not a file under the root of this computer.
+function CanvasHeroFrameDocument({ item, native, reloadSeq = 0, location, frame, error, loading, limited = false, actions }: { item: CanvasHtmlItem; native?: { url: string } | null; reloadSeq?: number; location: CanvasDocumentLocation | null; frame: CanvasFrameSource | null; error: string | null; loading: boolean; limited?: boolean; actions?: CanvasAction[] }) {
   const t = useT();
   const tk = useTokens();
   const identity = useMemo(() => canvasIdentity(item), [item]);
@@ -397,8 +399,6 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
   const onLink = useCanvasLinks(location);
   const [navigationReset, setNavigationReset] = useState(0);
   const onMessage = useCallback((data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => onLink(data, host), [onLink]);
-  const fileSource = useContext(DisplayFileSourceContext);
-  const native = useMemo(() => (fileSource || item.driveBacked || item.driveOwner ? null : localFileUrl(item.filePath)), [fileSource, item.driveBacked, item.driveOwner, item.filePath]);
   if (error) {
     return (
       <col grow={1} center pad={24} title={item.filePath}>
@@ -406,7 +406,8 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
       </col>
     );
   }
-  if (loading || !frame) return <CanvasIllustrationSpot label={<LoadingLabel />} />;
+  if (loading) return <CanvasIllustrationSpot label={<LoadingLabel />} />;
+  if (!frame) return <PreviewProblem error={t("shell.display.preview.emptyTitle")} />;
   return (
     <>
       <col id="canvas-tab-frame-wrap" grow={1} minH={0}>
