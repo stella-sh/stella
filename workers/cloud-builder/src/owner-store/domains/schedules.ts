@@ -2817,7 +2817,7 @@ const runSettled = (ctx: OwnerContext, raw: unknown): { known: boolean } => {
     return { known: true };
   }
   if (isStellaMentionRun(args.clientMsgId)) {
-    stellaMentionRunSettled(ctx, args.clientMsgId, args.state);
+    stellaMentionRunSettled(ctx, args.clientMsgId, args.state, args.started);
     return { known: true };
   }
   const fireId = args.clientMsgId.startsWith("schedule:") ? args.clientMsgId.slice("schedule:".length) : "";
