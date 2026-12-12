@@ -1,3 +1,4 @@
+import { readViewAction, VIEW_SEND_TRIGGER, type ViewAction } from "@stella/contracts/backend/views";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
 export const STELLA_SEND_MESSAGE_EVENT = "stella:send-message";
@@ -9,6 +10,7 @@ export type StellaSendMessageDetail = {
   triggerSource?: string;
   targetAgentId?: string;
   viewPath?: string;
+  viewLabel?: string;
   starter?: StarterTap;
   nextStep?: boolean;
   onResult?: (accepted: boolean) => void;
@@ -16,8 +18,10 @@ export type StellaSendMessageDetail = {
 
 export function toStellaMessageMetadata(
   detail: StellaSendMessageDetail,
+  viewTitle?: string,
 ): {
   ui?: { visibility?: "visible" | "hidden" };
+  context?: { viewAction: ViewAction };
   trigger?: { kind?: string; source?: string };
 } | undefined {
   const uiVisibility = detail.uiVisibility;
@@ -29,7 +33,11 @@ export function toStellaMessageMetadata(
     return undefined;
   }
 
+  const viewAction = triggerKind === VIEW_SEND_TRIGGER
+    ? readViewAction({ viewAction: { title: viewTitle || triggerSource, label: detail.viewLabel } })
+    : undefined;
   return {
+    ...(viewAction ? { context: { viewAction } } : {}),
     ...(uiVisibility ? { ui: { visibility: uiVisibility } } : {}),
     ...((triggerKind || triggerSource || targetAgentId)
       ? {

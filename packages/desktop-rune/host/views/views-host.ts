@@ -570,9 +570,9 @@ function capabilities(engine: Engine, notice: (viewId: string, kind: ViewNotice[
       await engine.notify({ id: `view-${context.viewId}-${Date.now()}`, title: string(title) || context.title, ...(body ? { body } : {}) });
     },
     haptic: async () => undefined,
-    send: async ([text], context) => {
+    send: async ([text, label], context) => {
       const message = string(text).trim();
-      if (message) await sendToChat(message, context.title, pathOf(context.viewId));
+      if (message) await sendToChat(message, context.title, pathOf(context.viewId), label);
     },
     ...viewFileCapabilities(engine, drive, files),
     ...more,
@@ -1538,7 +1538,7 @@ export function createViewsHost(engine: Engine, on: On) {
 
 export type ViewsHost = ReturnType<typeof createViewsHost>;
 
-function sendToChat(text: string, title: string, viewPath: string | null): Promise<void> {
+function sendToChat(text: string, title: string, viewPath: string | null, label: unknown): Promise<void> {
   const target = (globalThis as { window?: EventTarget }).window;
   if (!target) return Promise.reject(new Error("send needs Stella's chat, which isn't running here"));
   return new Promise((resolve, reject) => {
@@ -1546,6 +1546,7 @@ function sendToChat(text: string, title: string, viewPath: string | null): Promi
       text,
       triggerKind: VIEW_SEND_TRIGGER,
       triggerSource: title,
+      ...(typeof label === "string" ? { viewLabel: label } : {}),
       ...(viewPath ? { viewPath } : {}),
       onResult: (accepted) => (accepted ? resolve() : reject(new Error("Stella's chat didn't take the message"))),
     };
