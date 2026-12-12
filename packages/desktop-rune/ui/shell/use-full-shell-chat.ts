@@ -68,6 +68,7 @@ import {
 import { localSentMessageShown, type SendPreview } from "@/features/chat/lib/sent-message-content";
 import { usePiChat } from "@/features/chat/pi/use-pi-chat";
 import { useDesktopSendOutbox } from "@/features/chat/pi/use-desktop-send-outbox";
+import { activeCloudUserMessageIds } from "@/features/cloud/journal-message-records";
 import { remoteTurnRunning } from "@/features/chat/pi/remote-turn-running";
 import { journalWorkingActivity } from "@stella/contracts/journal-working-activity";
 import { useTurnHoldStatus } from "@/features/chat/use-turn-hold-status";
@@ -468,6 +469,12 @@ export function useFullShellChat({
       remoteChat,
     ],
   );
+  const localPrompt = piChat.runningPromptId;
+  const localPromptId = localPrompt && (piPending.journalUserIds.get(localPrompt) ?? localPrompt);
+  const runningPromptIds = useMemo(() => {
+    const ids = activeCloudUserMessageIds(cloudChat.records);
+    return localPromptId ? new Set([...ids, localPromptId]) : ids;
+  }, [cloudChat.records, localPromptId]);
   const runningElsewhere = elsewhereTurn !== null;
   const elsewhereAnswerLanded = useMemo(
     () => elsewhereTurn !== null && journalWorkingActivity(cloudChat.records, elsewhereTurn).answerLanded,
@@ -1041,6 +1048,7 @@ export function useFullShellChat({
         loadOlder: loadOlderFiles,
       },
       streaming: {
+        runningPromptIds,
         isStreaming,
         answerLanded,
         turnAfterReply,
@@ -1090,6 +1098,7 @@ export function useFullShellChat({
       historyNotice,
       releaseOlderMessages,
       pendingUserMessageId,
+      runningPromptIds,
       persistedFiles,
       runtimeStatusText,
       heldStatusText,

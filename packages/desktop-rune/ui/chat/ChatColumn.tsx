@@ -436,6 +436,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                     <ConversationEvents
                       messages={messages}
                       conversationId={conversationId}
+                      runningPromptIds={conversation.streaming.runningPromptIds}
                       pendingUserMessageId={conversation.streaming.pendingUserMessageId}
                       indicator={indicatorProps}
                       hasOlderMessages={conversation.history.hasOlderMessages}
