@@ -5,8 +5,7 @@ import type { SocialAttachment, SocialMessage } from "@stella/contracts/backend/
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import { attachmentContentType } from "@stella/contracts/attachment-content-type";
 import { viewAtom } from "@/platform/view-state/view-state";
-import { readBackendAccountOwner, subscribeBackendAccount, LOCAL_OWNER } from "@/platform/backend/backend-client";
-import { getAuthSessionSnapshot, subscribeAuthSession } from "@/global/auth/services/auth-session";
+import { messagesOwner as currentOwner, messagesSignedOut, subscribeMessagesOwner } from "./messages-owner";
 import { getDeviceIdOrNull } from "@/platform/desktop/device-id";
 import { keptPathFor } from "../../chat/attachment-snapshot";
 import { forgetAttachmentUrls, forgetFocus, newClientId, socialCall } from "./social-source";
@@ -87,10 +86,6 @@ const subscribeTo = (conversationId: string) => (listener: () => void) => {
   return () => set.delete(listener);
 };
 
-const currentOwner = (): string | null => {
-  const owner = readBackendAccountOwner();
-  return owner && owner !== LOCAL_OWNER ? owner : null;
-};
 
 /* ---------- drafts ---------- */
 
@@ -495,8 +490,7 @@ export const onMessagesAccountChange = (reset: () => void): (() => void) => {
 let seenOwner: string | null | undefined;
 function accountChanged() {
   const owner = currentOwner();
-  const session = getAuthSessionSnapshot();
-  const signedOut = !session.isPending && !session.data;
+  const signedOut = messagesSignedOut();
   if (owner === null && !signedOut) return;
   if (owner === seenOwner) return;
   const first = seenOwner === undefined;
@@ -512,8 +506,7 @@ function accountChanged() {
   }
   if (owner) restore(owner);
 }
-subscribeBackendAccount(accountChanged);
-subscribeAuthSession(accountChanged);
+subscribeMessagesOwner(accountChanged);
 queueMicrotask(accountChanged);
 
 /* ---------- public ---------- */

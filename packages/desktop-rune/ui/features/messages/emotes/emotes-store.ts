@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { SocialEmote, SocialEmoteCalls } from "@stella/contracts/backend/social-emotes";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { uiState } from "@/platform/ui-state";
-import { socialCall, useSocialInbox } from "../social-source";
+import { socialCall, useSocialAvailable, useSocialInbox } from "../social-source";
 import { onMessagesAccountChange } from "../outbox";
 import { openMediaDisk } from "../media-disk";
 
@@ -10,7 +10,9 @@ type TeamEmotes = SocialEmoteCalls["social.teamEmotes"]["result"];
 
 /** The viewer's own emotes (`social.emotes`, live on every device). */
 export function useMyEmotes(): SocialEmote[] {
-  return useBackendView("social.emotes", {}).value?.emotes ?? EMPTY;
+  const available = useSocialAvailable();
+  const emotes = useBackendView("social.emotes", available ? {} : "skip");
+  return available ? emotes.value?.emotes ?? EMPTY : EMPTY;
 }
 const EMPTY: SocialEmote[] = [];
 
@@ -29,6 +31,12 @@ onMessagesAccountChange(() => {
   teams.clear();
   teamLoads.clear();
   bumpTeams();
+  files.clear();
+  fileLoads.clear();
+  fileRevision += 1;
+  for (const listener of fileListeners) listener();
+  makerRequest = null;
+  for (const listener of makerListeners) listener();
 });
 
 /** Fetches a Team's emotes again (after a change here, or when the picker opens and they are a minute old). */
@@ -39,11 +47,12 @@ export function refreshTeamEmotes(communityId: string, force = false): Promise<v
   if (inflight && !force) return inflight;
   const load = socialCall("social.teamEmotes", { communityId })
     .then((value) => {
+      if (teamLoads.get(communityId) !== load) return;
       teams.set(communityId, { at: Date.now(), value });
       bumpTeams();
     })
     .catch(() => undefined)
-    .finally(() => teamLoads.delete(communityId));
+    .finally(() => { if (teamLoads.get(communityId) === load) teamLoads.delete(communityId); });
   teamLoads.set(communityId, load);
   return load;
 }
@@ -55,11 +64,12 @@ const subscribeTeams = (listener: () => void) => {
 
 /** A Team's emotes and the pictures its admins removed; null outside a Team. */
 export function useTeamEmotes(communityId: string | null | undefined): TeamEmotes | null {
+  const available = useSocialAvailable();
   useSyncExternalStore(subscribeTeams, () => teamRevision);
   useEffect(() => {
-    if (communityId) void refreshTeamEmotes(communityId);
-  }, [communityId]);
-  return communityId ? (teams.get(communityId)?.value ?? null) : null;
+    if (available && communityId) void refreshTeamEmotes(communityId);
+  }, [available, communityId]);
+  return available && communityId ? (teams.get(communityId)?.value ?? null) : null;
 }
 
 /** What `:name:` would draw as when sent from here: the viewer's own, then this Team's (the order the server resolves in). */
@@ -87,8 +97,9 @@ let fileRevision = 0;
 function loadFile(url: string): Promise<void> {
   const inflight = fileLoads.get(url);
   if (inflight) return inflight;
-  const load = (async () => {
+  const load = Promise.resolve().then(async () => {
     const here = await openMediaDisk("messages-emotes");
+    if (fileLoads.get(url) !== load) return;
     if (!here) {
       files.set(url, url);
       return;
@@ -99,12 +110,13 @@ function loadFile(url: string): Promise<void> {
       if (!response.ok) throw new Error(String(response.status));
       await here.write(path, new Uint8Array(await response.arrayBuffer()));
     }
-    files.set(url, path);
-  })()
+    if (fileLoads.get(url) === load) files.set(url, path);
+  })
     .catch(() => {
-      files.set(url, null);
+      if (fileLoads.get(url) === load) files.set(url, null);
     })
     .finally(() => {
+      if (fileLoads.get(url) !== load) return;
       fileLoads.delete(url);
       fileRevision += 1;
       for (const listener of fileListeners) listener();
@@ -120,13 +132,15 @@ const subscribeFiles = (listener: () => void) => {
 
 /** name → local picture file for each emote whose picture is here; null until all of them are (so a line never jumps twice). */
 export function useEmoteFiles(emotes: Record<string, string> | null): Record<string, string> | null {
+  const available = useSocialAvailable();
   const revision = useSyncExternalStore(subscribeFiles, () => fileRevision);
   const urls = useMemo(() => (emotes ? Object.values(emotes) : []), [emotes]);
   useEffect(() => {
+    if (!available) return;
     for (const url of urls) if (!files.has(url)) void loadFile(url);
-  }, [urls]);
+  }, [available, urls]);
   return useMemo(() => {
-    if (!emotes) return null;
+    if (!available || !emotes) return null;
     const out: Record<string, string> = {};
     for (const [name, url] of Object.entries(emotes)) {
       if (!files.has(url)) return null;
@@ -134,7 +148,7 @@ export function useEmoteFiles(emotes: Record<string, string> | null): Record<str
       if (path) out[name] = path;
     }
     return out;
-  }, [emotes, revision]);
+  }, [available, emotes, revision]);
 }
 
 type MakerRequest = { prompt: string; nonce: number } | null;

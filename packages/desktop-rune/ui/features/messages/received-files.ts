@@ -8,11 +8,18 @@ import { translateNow } from "@/shared/i18n/active-translator";
 import { showToast } from "../../kit";
 import { fileNameParts, runsCode } from "./attachment-name";
 import { messageDialogs } from "./MessageDialogs";
+import { messagesOwner } from "./messages-owner";
+import { onMessagesAccountChange } from "./outbox";
 import { attachmentUrl } from "./social-source";
 
 /** Where each received file was saved this session, by attachment id. */
 const saved = new Map<string, string>();
 const saving = new Map<string, Promise<string | null>>();
+
+onMessagesAccountChange(() => {
+  saved.clear();
+  saving.clear();
+});
 
 const UNSAFE_IN_NAME = /[<>:"/\\|?*\u0000-\u001f]/gu;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/iu;
@@ -105,8 +112,10 @@ function downloadsDir(): Promise<string> {
   return downloads;
 }
 
-/** Saves a received file to Downloads under its own name (an already-saved copy of the same size is reused) and returns its path. */
+/** Saves a received file to Downloads under its own name (only a known copy of this attachment is reused) and returns its path. */
 async function saveReceivedFile(conversationId: string, attachment: SocialAttachment): Promise<string | null> {
+  const owner = messagesOwner();
+  if (!owner) return null;
   const known = saved.get(attachment.id);
   if (known && sizeAt(known) === attachment.bytes) return known;
   const dir = await downloadsDir();
@@ -114,12 +123,9 @@ async function saveReceivedFile(conversationId: string, attachment: SocialAttach
   const { stem, ext } = diskName(attachment);
   let path = join(dir, stem + ext);
   for (let n = 1; existsSync(path); n += 1) {
-    if (sizeAt(path) === attachment.bytes) {
-      saved.set(attachment.id, path);
-      return path;
-    }
     path = join(dir, `${stem} (${n})${ext}`);
   }
+  if (owner !== messagesOwner()) return null;
   const url = await attachmentUrl(conversationId, attachment.id);
   if (!url) return null;
   const response = await fetch(url);
@@ -129,19 +135,23 @@ async function saveReceivedFile(conversationId: string, attachment: SocialAttach
   // Marked before it takes its name: the file never sits in Downloads without the mark.
   await markFromInternet(part);
   renameSync(part, path);
+  if (owner !== messagesOwner()) return null;
   saved.set(attachment.id, path);
   return path;
 }
 
 /** The received file saved in Downloads (once, however many presses ask at the same time), or null after telling the person it failed. */
 async function receivedFilePath(conversationId: string, attachment: SocialAttachment): Promise<string | null> {
+  const owner = messagesOwner();
+  if (!owner) return null;
   let pending = saving.get(attachment.id);
   if (!pending) {
     pending = saveReceivedFile(conversationId, attachment).catch(() => null);
     saving.set(attachment.id, pending);
-    void pending.finally(() => saving.delete(attachment.id));
+    void pending.finally(() => { if (saving.get(attachment.id) === pending) saving.delete(attachment.id); });
   }
   const path = await pending;
+  if (owner !== messagesOwner()) return null;
   if (!path) {
     const { stem, ext } = fileNameParts(attachment.name);
     showToast({ description: translateNow("app.chat.fileLink.openFailed", { filePath: stem + ext }), variant: "error" });
