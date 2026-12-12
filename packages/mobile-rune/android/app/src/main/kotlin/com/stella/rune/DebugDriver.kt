@@ -31,6 +31,28 @@ object DebugDriver {
   private val main = Handler(Looper.getMainLooper())
   private var file: File? = null
 
+  private var preparingClip = false
+  private val queued = ArrayDeque<Uri>()
+
+  private fun makeClip(ctx: android.content.Context, u: Uri): android.content.ClipData? {
+    val dir = File(ctx.cacheDir, "debug-clip").also { it.deleteRecursively(); it.mkdirs() }
+    val colors = intArrayOf(0xFF30B0C7.toInt(), 0xFFFF9500.toInt(), 0xFFAF52DE.toInt(), 0xFF34C759.toInt())
+    var clip: android.content.ClipData? = null
+    for (i in 0 until (u.getQueryParameter("images")?.toIntOrNull() ?: 0)) {
+      val bmp = android.graphics.Bitmap.createBitmap(1200, 900, android.graphics.Bitmap.Config.ARGB_8888)
+      val c = android.graphics.Canvas(bmp)
+      c.drawColor(colors[i % colors.size])
+      c.drawText("Pasted ${i + 1}", 80f, 500f, android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 150f; isFakeBoldText = true })
+      val file = File(dir, "pasted-${i + 1}.png")
+      file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+      val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+      val item = android.content.ClipData.Item(uri)
+      if (clip == null) clip = android.content.ClipData("Pasted", arrayOf("image/png"), item) else clip!!.addItem(item)
+    }
+    u.getQueryParameter("text")?.let { t -> if (clip == null) clip = android.content.ClipData.newPlainText("text", t) else clip!!.addItem(android.content.ClipData.Item(t)) }
+    return clip
+  }
+
   /** Once per process (a recreated activity calls it again). */
   fun start(a: Activity) {
     if (file != null) return
@@ -55,6 +77,7 @@ object DebugDriver {
 
   fun handle(u: Uri): Boolean {
     if (u.host != "debug") return false
+    if (preparingClip) { queued.addLast(u); return true }
     val app = App.rune ?: return true
     fun num(k: String, d: Double) = u.getQueryParameter(k)?.toDoubleOrNull() ?: d
     when (u.path) {
@@ -105,24 +128,19 @@ object DebugDriver {
       "/clip" -> {
         // Puts what someone copies on the clipboard: `images=N` pictures (as a browser or the
         // gallery shares them, by content URI), `text=` text.
-        val ctx = NativeFields.container?.context ?: return true
-        val dir = File(ctx.cacheDir, "debug-clip").also { it.deleteRecursively(); it.mkdirs() }
-        val colors = intArrayOf(0xFF30B0C7.toInt(), 0xFFFF9500.toInt(), 0xFFAF52DE.toInt(), 0xFF34C759.toInt())
-        var clip: android.content.ClipData? = null
-        for (i in 0 until (u.getQueryParameter("images")?.toIntOrNull() ?: 0)) {
-          val bmp = android.graphics.Bitmap.createBitmap(1200, 900, android.graphics.Bitmap.Config.ARGB_8888)
-          val c = android.graphics.Canvas(bmp)
-          c.drawColor(colors[i % colors.size])
-          c.drawText("Pasted ${i + 1}", 80f, 500f, android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 150f; isFakeBoldText = true })
-          val file = File(dir, "pasted-${i + 1}.png")
-          file.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-          val uri = androidx.core.content.FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-          val item = android.content.ClipData.Item(uri)
-          if (clip == null) clip = android.content.ClipData("Pasted", arrayOf("image/png"), item) else clip!!.addItem(item)
-        }
-        u.getQueryParameter("text")?.let { t -> if (clip == null) clip = android.content.ClipData.newPlainText("text", t) else clip!!.addItem(android.content.ClipData.Item(t)) }
-        clip?.let { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(it) }
-        AppLog.write("info", "debug driver: clip ${clip?.itemCount ?: 0} items")
+        // Encode the PNGs away from main. A paste in the same driver batch must
+        // wait for the new clipboard, never read what was there before.
+        val ctx = NativeFields.container?.context?.applicationContext ?: return true
+        preparingClip = true
+        Thread({
+          val clip = runCatching { makeClip(ctx, u) }.getOrNull()
+          main.post {
+            clip?.let { ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(it) }
+            AppLog.write("info", "debug driver: clip ${clip?.itemCount ?: 0} items")
+            preparingClip = false
+            while (!preparingClip && queued.isNotEmpty()) handle(queued.removeFirst())
+          }
+        }, "debug-clip").start()
       }
       "/editpaste" -> {
         // What choosing Paste in the field's menu does.
