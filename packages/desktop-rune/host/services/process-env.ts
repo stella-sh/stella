@@ -8,6 +8,11 @@ const requireAvailable = () => {
 };
 
 export function applyRuneProcessEnv() {
+  // A restart from an agent shell isn't an agent turn. resolveStellaDataDir sets
+  // Stella's own app paths; only stellaAgentShellEnvironment owns these markers.
+  delete process.env.STELLA_AGENT_ID;
+  delete process.env.STELLA_DRAFTS_DIR;
+
   setProtectedStorageProviderOverride({
     isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
     encryptString: (plaintext) => { requireAvailable(); return safeStorage.encryptString(plaintext); },

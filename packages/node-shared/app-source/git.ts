@@ -45,12 +45,18 @@ export const run = (
     const [command, commandArgs] = options.background
       ? backgroundCommand(file, args)
       : [file, args];
+    const env = { ...process.env, ...options.env };
+    // App-source commands (including their git hooks) run for Stella, never
+    // for the agent that may have launched it. Strip after caller overrides.
+    delete env.STELLA_AGENT_ID;
+    delete env.STELLA_DRAFTS_DIR;
+    if (file === gitBinary()) delete env.STELLA_APP_DIR;
     const child = execFile(
       command,
       commandArgs,
       {
         cwd: options.cwd,
-        env: { ...process.env, ...options.env },
+        env,
         maxBuffer: 16 * 1024 * 1024,
         timeout: options.timeoutMs ?? 60_000,
         windowsHide: true,
