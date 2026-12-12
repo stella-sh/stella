@@ -14,8 +14,12 @@ import f12 from "../../../packages/home-seed/skills/stella-llm/SKILL.md" with { 
 import f14 from "../../../packages/home-seed/skills/stella-office/SKILL.md" with { type: "text" };
 import f15 from "../../../packages/home-seed/skills/stella-views/SKILL.md" with { type: "text" };
 import f16 from "../../../packages/home-seed/skills/visual-craft/SKILL.md" with { type: "text" };
+import f17 from "../../../packages/home-seed/skills/baku/SKILL.md" with { type: "text" };
 
 export const BUNDLED_SKILL_FILES = {
+  "baku": {
+    "SKILL.md": f17,
+  },
   "derive-site-api": {
     "SKILL.md": f0,
     "scripts/program.js": f1,
