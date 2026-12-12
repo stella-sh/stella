@@ -32,16 +32,12 @@ import os from "node:os";
 import path from "node:path";
 import {
   ACTION_CARD_MAX_IMAGE_CHARS,
-  ACTION_CARD_QUESTION_ID,
-  actionCardOutcomeOf,
-  formatMoney,
   type ActionCard,
-  type ActionCardOutcome,
   type ActionCardRecord,
   type ActionCardResult,
-  type ActionCardScope,
 } from "@stella/contracts/action-cards";
 import { grantApproval, matchApproval, type ApprovalMatch } from "./approval-rules.js";
+import { actionCardReply } from "./action-card-reply.js";
 import { resizeImage } from "../shared/image-resize.js";
 import { askTouchesScreen, handsOnKey, handsOnRecently } from "./hands-on.js";
 import type { ToolContext, ToolResult } from "./types.js";
@@ -251,7 +247,11 @@ export const handleAskUser = async (
       ...(card ? { card } : {}),
       ...fields,
     }, signal);
-    if (card) return await keepCardRecord(config, actionCardReply(card, resolution, { ...fields, stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) }), fields, signal);
+    if (card) {
+      const grantOptions = { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) };
+      const reply = actionCardReply(card, resolution, { ...fields, grant: (asked, scope) => grantApproval(asked, scope, grantOptions) });
+      return await keepCardRecord(config, reply, fields, signal);
+    }
     return userAskResolutionResult(resolution, questions);
   } catch (error) {
     return { error: (error as Error).message || "The ask failed." };
@@ -324,80 +324,6 @@ const actionCardAllowedReply = (card: ActionCard, allowed: ApprovalMatch, toolCa
   };
 };
 
-const DECISION_NOTES: Record<ActionCardOutcome, (card: ActionCard) => string> = {
-  approved: (card) =>
-    card.type === "payment"
-      ? `The user approved paying ${formatMoney(card.total, card.currency)} to ${card.merchant}. Pay exactly this; if the total changes at checkout, stop and show a new card.`
-      : card.type === "send"
-        ? "The user approved sending exactly this. Send it now, unchanged."
-        : "The user allowed this. Go ahead.",
-  declined: (card) => (card.type === "payment" ? "The user chose not to buy. Nothing may be charged." : card.type === "send" ? "The user chose not to send it now. Don't send it." : "The user denied this. Don't do it."),
-  expired: (card) =>
-    card.type === "payment"
-      ? "The price hold ran out before the user paid; they asked for a fresh price. Check the price again and show a new card."
-      : "Nobody answered in time, so it was closed. Don't do it.",
-  canceled: () => "The card was closed before the user answered.",
-  done: () => "The user says they finished the step on the page. Check the page and continue.",
-  skipped: () => "The user skipped this step. Continue without it, or tell them what can't be done.",
-  allowed_by_rule: () => "Allowed by a rule the user saved.",
-};
-
-const actionCardReply = (
-  card: ActionCard,
-  resolution: UserAskResolution,
-  options: { toolCallId?: string; stellaDataDir?: string; taskId?: string },
-): ToolResult => {
-  const cardId = options.toolCallId || resolution.askId;
-  const now = Date.now();
-  let outcome: ActionCardOutcome;
-  let scope: ActionCardScope | undefined;
-  let answer: string | undefined;
-  if (resolution.outcome === "answered" || resolution.outcome === "defaulted") {
-    const response = resolution.responses?.find((entry) => entry.questionId === ACTION_CARD_QUESTION_ID) ?? resolution.responses?.[0];
-    const typed = response?.kind === "text";
-    if (typed) answer = response.text;
-    ({ outcome, scope } = actionCardOutcomeOf(card, response?.kind === "option" ? response.choiceId : undefined, typed));
-  } else {
-    outcome = resolution.outcome === "expired" ? "expired" : resolution.outcome === "declined" ? "declined" : "canceled";
-    if (resolution.outcome === "declined" && resolution.reason) answer = resolution.reason;
-  }
-  // A Pay tap after the price hold (an older app that doesn't grey it out) is a recheck, never a yes to a stale price.
-  if (outcome === "approved" && card.type === "payment" && card.validUntil < now) outcome = "expired";
-  let rule: string | undefined;
-  if (outcome === "approved" && (scope === "task" || scope === "always")) {
-    try {
-      rule = grantApproval(card, scope, options) ?? undefined;
-    } catch {}
-  }
-  const record: ActionCardRecord = {
-    id: cardId,
-    cardId,
-    card: card.type === "takeover" ? { ...card, image: undefined } : card,
-    outcome,
-    ...(scope ? { scope } : {}),
-    ...(rule ? { rule } : {}),
-    ...(answer ? { answer } : {}),
-    createdAt: now,
-    answeredAt: now,
-  };
-  const follow =
-    outcome === "approved" && card.type !== "takeover"
-      ? ` Afterwards call ask_user with card_result {card_id: "${cardId}", status: ${card.type === "payment" ? "paid" : card.type === "send" ? "sent" : "done"} or failed, confirmation?} so the card becomes the record.`
-      : "";
-  return {
-    result: {
-      outcome: "answered",
-      decision: outcome,
-      card_id: cardId,
-      ...(scope && scope !== "once" ? { scope } : {}),
-      ...(rule ? { savedRule: rule } : {}),
-      ...(answer ? { userSaid: answer } : {}),
-      cardRecord: record,
-      note: `${DECISION_NOTES[outcome](card)}${answer ? ` They said: "${answer}"` : ""}${rule ? ` They allowed this ${scope === "task" ? "for the rest of this task" : "from now on"} ("${rule}"): matching cards come back allowed without asking.` : ""}${follow}`,
-    },
-    details: { cardRecord: record },
-  };
-};
 const normalizeFieldType = (value: unknown): UserAskFieldType => {
   const candidate = text(value, 32).toLowerCase();
   return (USER_ASK_FIELD_TYPES as readonly string[]).includes(candidate)

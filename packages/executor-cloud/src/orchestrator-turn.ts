@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { markTurnStep } from "./turn-timing.js";
@@ -885,7 +886,7 @@ export const runOrchestratorTurn = async (args: {
     transcriptRows = native.messages.map((message, ordinal) => ({
       ordinal,
       role: (message as { role: string }).role,
-      payloadJson: JSON.stringify(message),
+      payloadJson: JSON.stringify(messageForSyncedHistory(message)),
     }));
   } finally {
     (await keeperClientPromise)?.close();

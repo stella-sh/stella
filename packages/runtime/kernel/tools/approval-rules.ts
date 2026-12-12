@@ -24,14 +24,16 @@ const taskGrants = (): Map<string, string> => {
 export type ApprovalMatch = Readonly<{ scope: "task" | "always"; label: string }>;
 
 export const matchApproval = (card: ActionCard, options: { stellaDataDir?: string; taskId?: string }): ApprovalMatch | null => {
-  if (card.type !== "send" && card.type !== "action") return null;
+  // Only what a card may be allowed for: never a payment, an email or anything that can't be undone, whatever was saved before.
+  const scopes = actionCardScopes(card);
+  if (scopes.length === 0) return null;
   const taskKey = actionCardTaskKey(card);
   if (options.taskId && taskKey) {
     const label = taskGrants().get(`${options.taskId}\u0000${taskKey}`);
     if (label) return { scope: "task", label };
   }
   const key = actionCardRuleKey(card);
-  if (!key || !options.stellaDataDir) return null;
+  if (!scopes.includes("always") || !key || !options.stellaDataDir) return null;
   const rules = readApprovalRules(options.stellaDataDir);
   const rule = rules.find((entry) => entry.key === key);
   if (!rule) return null;

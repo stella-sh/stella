@@ -37,6 +37,8 @@ export type ConversationCalls = {
   };
   "data.export": { args: Record<string, never>; result: DataExport };
   "conversations.publishView": { args: PublishViewArgs; result: { posted: boolean } };
+  /** An answered chat card, so its record shows in the conversation on every device. */
+  "conversations.publishActionCard": { args: { conversationId: string; record?: unknown }; result: { posted: boolean } };
 };
 
 export type PublishViewArgs = {

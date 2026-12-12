@@ -29,6 +29,7 @@ import {
   viewCardGroup,
 } from "@stella/contracts/view-card";
 import { empty, json, literal, number, object, optional, string } from "../args.js";
+import { ACTION_CARD_JOURNAL_MAX_BYTES, actionCardJournalCard, actionCardJournalTurnId } from "@stella/contracts/action-card-journal";
 import { assertOwnViewPath, boundedViewTime, recordViewVersion } from "./view-index.js";
 import { appendAgentEvent } from "./agent-events.js";
 import { RpcError } from "../errors.js";
@@ -553,6 +554,31 @@ const publishView = async (ctx: OwnerContext, args: PublishViewArgs): Promise<{ 
   return { posted };
 };
 
+const publishActionCardArgs = object({
+  conversationId: conversationIdArg,
+  record: json({ maxBytes: ACTION_CARD_JOURNAL_MAX_BYTES }),
+});
+
+const publishActionCard = async (
+  ctx: OwnerContext,
+  args: { conversationId: string; record?: unknown },
+): Promise<{ posted: boolean }> => {
+  if (!isLiveConversation(ctx.db, args.conversationId)) {
+    throw new RpcError("NOT_FOUND", "That conversation doesn't exist.");
+  }
+  const card = actionCardJournalCard(args.record as Parameters<typeof actionCardJournalCard>[0]);
+  if (!card) throw new RpcError("BAD_REQUEST", "That card record isn't readable.");
+  const snapshot = await ctx.host.snapshot();
+  if (!snapshot.writable) return { posted: false };
+  const posted = await ctx.host.postConversationCard({
+    conversationId: args.conversationId,
+    ownerGeneration: snapshot.ownerGeneration,
+    sourceTurnId: actionCardJournalTurnId(card.record),
+    card,
+  });
+  return { posted };
+};
+
 export const conversationsDomain = {
   name: "conversations",
   migrations: [
@@ -564,6 +590,7 @@ export const conversationsDomain = {
   purge: purgeConversationData,
   internal: {
     "conversations.publishView": (ctx: OwnerContext, args: unknown) => publishView(ctx, publishViewArgs(args)),
+    "conversations.publishActionCard": (ctx: OwnerContext, args: unknown) => publishActionCard(ctx, publishActionCardArgs(args)),
   },
   jobs: {
     [CONVERSATION_PURGE_JOB]: conversationPurgeJob,
@@ -585,6 +612,12 @@ export const conversationsDomain = {
     maxBodyBytes: VIEW_CARD_MAX_SOURCE_BYTES + VIEW_CARD_MAX_DATA_BYTES + 16 * 1024,
     parse: publishViewArgs,
     handler: publishView,
+  },
+  "conversations.publishActionCard": {
+    scope: "owner",
+    maxBodyBytes: ACTION_CARD_JOURNAL_MAX_BYTES + 4 * 1024,
+    parse: publishActionCardArgs,
+    handler: publishActionCard,
   },
   "conversations.bootstrap": {
     scope: "owner",

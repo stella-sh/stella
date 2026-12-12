@@ -299,13 +299,15 @@ const recipientsLabel = (to: readonly string[]): string =>
  * anything that can't be undone ask every time; Always needs something a rule can name.
  */
 export const actionCardScopes = (card: ActionCard): readonly ("task" | "always")[] => {
-  if (card.type === "send") return actionCardAlwaysLabel(card) ? ["task", "always"] : ["task"];
+  // An email always asks: the user approves each exact message (the Email page's send rule holds for chat sends too).
+  if (card.type === "send") return card.channel === "email" ? [] : actionCardAlwaysLabel(card) ? ["task", "always"] : ["task"];
   if (card.type === "action") return card.warning ? [] : card.rule ? ["task", "always"] : ["task"];
   return [];
 };
 
 export const actionCardAlwaysLabel = (card: ActionCard): string | null => {
   if (card.type === "send") {
+    if (card.channel === "email") return null;
     const who = recipientsLabel(card.to);
     if (who) return `Always send to ${who}`;
     // A post has no recipient: the rule is posting from that account.
@@ -360,7 +362,7 @@ export const actionCardQuestion = (card: ActionCard): UserAskQuestion => {
       return {
         ...base,
         detail: sendDetail(card),
-        options: [option(C.send, card.channel === "post" ? "Post" : "Send"), option(C.notNow, "Not now"), option(C.task, "Send, and allow sends for this task"), ...(always ? [option(C.always, always)] : [])],
+        options: [option(C.send, card.channel === "post" ? "Post" : "Send"), option(C.notNow, "Not now"), ...(actionCardScopes(card).includes("task") ? [option(C.task, "Send, and allow sends for this task")] : []), ...(always ? [option(C.always, always)] : [])],
       };
     }
     case "action": {

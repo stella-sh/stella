@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { CONVERSATION_GONE_RECHECK_MS, isConversationGone } from "@stella/contracts/conversation-gone";
 import { backoff } from "@stella/contracts/backoff";
@@ -2009,7 +2010,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (!journal?.appendNote) return;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        await journal.appendNote({ appendId, payloadJson: JSON.stringify(message) });
+        await journal.appendNote({ appendId, payloadJson: JSON.stringify(messageForSyncedHistory(message)) });
         return;
       } catch (error) {
         if (attempt >= NOTE_APPEND_ATTEMPTS) throw error;

@@ -1,4 +1,4 @@
-import { RESULTS_FENCE, readResultCard, resultCardText, type ResultCard } from "./result-cards.js";
+import { RESULTS_FENCE, RESULTS_VIEW_MARKER, readResultCard, resultCardFromViewSource, resultCardText, resultCardViewBlock, type ResultCard } from "./result-cards.js";
 import { wrapSystemReminder } from "./system-reminders.js";
 export type ReplySegment =
   | { kind: "markdown"; text: string }
@@ -23,7 +23,7 @@ export const hasInlineViews = (text: string): boolean => /view/iu.test(text) && 
 
 export const hasInlineBlocks = (text: string): boolean => /view|next|results/iu.test(text) && BLOCK_RE.test(text);
 
-export const hasResultCards = (text: string): boolean => /results/iu.test(text) && RESULTS_RE.test(text);
+export const hasResultCards = (text: string): boolean => (/results/iu.test(text) && RESULTS_RE.test(text)) || (text.includes(RESULTS_VIEW_MARKER) && QUICK_RE.test(text));
 
 const oneLine = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/gu, " ").trim();
 
@@ -70,7 +70,10 @@ export function splitInlineViews(text: string): ReplySegment[] {
       }
       if (open.view) {
         if (closes) {
-          out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: true });
+          const source = open.view.body.join("\n");
+          const carried = resultCardFromViewSource(source);
+          if (carried) out.push({ kind: "results", index: results++, card: carried, problem: null, closed: true });
+          else out.push({ kind: "view", index: index++, title: open.view.title, source, closed: true });
           open = null;
         } else open.view.body.push(line);
         continue;
@@ -110,7 +113,8 @@ export function splitInlineViews(text: string): ReplySegment[] {
   }
   if (open?.view) {
     flushProse();
-    out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: false });
+    if (open.view.body.join("\n").includes(RESULTS_VIEW_MARKER)) out.push({ kind: "results", index: results++, card: null, problem: null, closed: false });
+    else out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: false });
   } else if (open?.results) {
     flushProse();
     pushResults(open.results, false);
@@ -120,6 +124,58 @@ export function splitInlineViews(text: string): ReplySegment[] {
   } else flushProse();
   return out;
 }
+
+/**
+ * The reply as synced history carries it: each readable ```results block becomes a ```view block that apps without
+ * results cards draw as a plain list (apps with them draw the card it carries). An unfinished one is left out until it closes.
+ */
+export const resultsForSyncedHistory = (text: string): string => {
+  if (!hasResultCards(text) || !RESULTS_RE.test(text)) return text;
+  const out: string[] = [];
+  let open: { char: string; len: number; body: string[] } | null = null;
+  let other: { char: string; len: number } | null = null;
+  for (const line of text.split("\n")) {
+    const fence = FENCE_RE.exec(line);
+    if (open) {
+      if (fence && fence[1]![0] === open.char && fence[1]!.length >= open.len && fence[2] === "" && fence[3]!.trim() === "") {
+        const read = readResultCard(open.body.join("\n"));
+        out.push("card" in read ? resultCardViewBlock(read.card) : [`${open.char.repeat(open.len)}${RESULTS_FENCE}`, ...open.body, line].join("\n"));
+        open = null;
+      } else open.body.push(line);
+      continue;
+    }
+    if (other) {
+      if (fence && fence[1]![0] === other.char && fence[1]!.length >= other.len && fence[2] === "" && fence[3]!.trim() === "") other = null;
+      out.push(line);
+      continue;
+    }
+    if (fence && !(fence[1]![0] === "`" && fence[3]!.includes("`"))) {
+      if (fence[2]!.toLowerCase() === RESULTS_FENCE) {
+        open = { char: fence[1]![0]!, len: fence[1]!.length, body: [] };
+        continue;
+      }
+      other = { char: fence[1]![0]!, len: fence[1]!.length };
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+};
+
+/** An assistant message as synced history carries it (see resultsForSyncedHistory); anything else unchanged. */
+export const messageForSyncedHistory = <M>(message: M): M => {
+  const said = message as { role?: unknown; content?: unknown };
+  if (said?.role !== "assistant" || !Array.isArray(said.content)) return message;
+  let changed = false;
+  const content = said.content.map((part: unknown) => {
+    const block = part as { type?: unknown; text?: unknown };
+    if (block?.type !== "text" || typeof block.text !== "string") return part;
+    const text = resultsForSyncedHistory(block.text);
+    if (text === block.text) return part;
+    changed = true;
+    return { ...block, text };
+  });
+  return changed ? ({ ...said, content } as M) : message;
+};
 
 export const stripInlineViews = (text: string): string =>
   hasInlineBlocks(text)

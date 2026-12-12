@@ -757,6 +757,21 @@ export class UserAskService {
         }
         catch { }
         userAskCardResult.broadcast(this.options.getAllWindows(), { cardId, result });
+        const known = this.listCardRecords().find((entry) => entry.record.cardId === cardId);
+        if (known) {
+            this.publishCardRecord(known.conversationId, { ...known.record, result });
+        }
+    }
+    /** The conversation keeps answered cards too, so the record shows on the user's other devices. */
+    publishCardRecord(conversationId, record) {
+        const client = this.ensureBackendClient();
+        if (!client) {
+            return;
+        }
+        // Older backends don't know this call, and a chat only on this computer has nowhere to keep it: the local record stands.
+        void Promise.resolve()
+            .then(() => client.call("conversations.publishActionCard", { conversationId, record }))
+            .catch((error) => this.options.log?.("user_ask_card_publish_failed", { message: error instanceof Error ? error.message : String(error) }));
     }
     cardRecordsPath() {
         return path.join(this.options.getStellaAppDir() ?? process.cwd(), CARD_RECORDS_FILE);
@@ -785,6 +800,7 @@ export class UserAskService {
         }
         catch { }
         userAskCardRecord.broadcast(this.options.getAllWindows(), { conversationId, record });
+        this.publishCardRecord(conversationId, record);
     }
     async askUser(request) {
         if (request?.cardRecord) {

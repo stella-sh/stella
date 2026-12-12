@@ -12,6 +12,7 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { redactToolResultJson } from "@stella/contracts/sensitive-data";
 import { parseViewCard, VIEW_CARD_TYPE, viewCardGroup } from "@stella/contracts/view-card";
+import { ACTION_CARD_JOURNAL_TYPE, actionCardJournalTurnId, parseActionCardJournalCard } from "@stella/contracts/action-card-journal";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import type { ConversationDeletedEvent } from "@stella/contracts/turn-plane/owner-events";
 import { sha256Hex } from "../hash.js";
@@ -513,6 +514,12 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         return json({ error: "Malformed request." }, 400);
       }
       writerKey = `card:${sourceTurnId}:${view.createdAt}`;
+    }
+    if (card.type === ACTION_CARD_JOURNAL_TYPE) {
+      const action = parseActionCardJournalCard(card);
+      if (!action || sourceTurnId !== actionCardJournalTurnId(action.record)) {
+        return json({ error: "Malformed request." }, 400);
+      }
     }
     const payloadJson = JSON.stringify(card);
     const now = Date.now();

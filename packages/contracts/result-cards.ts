@@ -385,3 +385,69 @@ export function resultCardText(card: ResultCard): string {
     }
   }
 }
+
+/** How a results card travels in synced history: a ```view block older apps draw, with the card itself inside. */
+export const RESULTS_VIEW_MARKER = "stella-results:";
+const VIEW_MARKER_RE = /\{\s*\/\*\s*stella-results:([A-Za-z0-9%._~!*'()-]+)\s*\*\/\s*\}/u;
+
+type FallbackRow = { main: string; sub?: string; price?: string; url?: string };
+
+const fallbackRows = (card: ResultCard): { title: string; rows: FallbackRow[] } => {
+  const https = (url: string | undefined) => (url && /^https:\/\//u.test(url) ? url : undefined);
+  switch (card.kind) {
+    case "products":
+      return { title: card.title ?? "Products", rows: card.items.map((item) => ({ main: item.name, sub: join([item.store, item.oldPrice ? `was ${item.oldPrice}` : undefined], " · "), price: item.price, url: https(item.url) })) };
+    case "flights":
+      return {
+        title: join([`${card.from} → ${card.to}`, card.date], " · "),
+        rows: card.options.map((option) => ({ main: `${option.depart} → ${option.arrive}`, sub: join([option.airline, option.flightNo, option.duration, stopsText(option.stops)], " · "), price: option.price, url: https(option.url) })),
+      };
+    case "hotels":
+      return {
+        title: join([card.place, card.checkIn ? join([card.checkIn, card.checkOut], "–") : undefined], " · "),
+        rows: card.items.map((item) => ({ main: item.name, sub: join([item.area, item.total ? `${item.total} total` : undefined], " · "), price: item.price ? `${item.price}/night` : undefined, url: https(item.url) })),
+      };
+    case "booking":
+      return { title: card.title, rows: [{ main: resultCardText(card), url: https(card.url) }] };
+  }
+};
+
+/** The same card as a ```view block: a plain list an older app can draw, carrying the card for apps that know it. */
+export function resultCardViewBlock(card: ResultCard): string {
+  const { title, rows } = fallbackRows(card);
+  const lit = (value: string) => JSON.stringify(value);
+  const lines = [
+    "```view",
+    "<Column gap=\"sm\">",
+    `  {/* ${RESULTS_VIEW_MARKER}${encodeURIComponent(JSON.stringify(card))} */}`,
+    `  <Text weight={600}>{${lit(title)}}</Text>`,
+    ...rows.flatMap((row) => [
+      "  <Divider />",
+      "  <Row gap=\"md\" align=\"start\">",
+      "    <Column grow gap={2}>",
+      `      <Text weight={500}${row.url ? ` href={${lit(row.url)}}` : ""}>{${lit(row.main)}}</Text>`,
+      ...(row.sub ? [`      <Text variant="caption" color="muted">{${lit(row.sub)}}</Text>`] : []),
+      "    </Column>",
+      ...(row.price ? [`    <Text weight={600}>{${lit(row.price)}}</Text>`] : []),
+      "  </Row>",
+    ]),
+    "</Column>",
+    "```",
+  ];
+  return lines.join("\n");
+}
+
+/** The card a ```view block carries, when it is one of those. */
+export function resultCardFromViewSource(source: string): ResultCard | null {
+  if (!source.includes(RESULTS_VIEW_MARKER)) return null;
+  const match = VIEW_MARKER_RE.exec(source);
+  if (!match) return null;
+  try {
+    return parseResultCard(decodeURIComponent(match[1]!));
+  } catch {
+    return null;
+  }
+}
+
+/** Orchestrator guidance for ```results blocks; it ships with the runtime, so only apps that turn them into cards are told about them. */
+export const RESULTS_PROMPT_GUIDANCE = "Shopping and travel results go in a ```results block holding one JSON object, which draws as a native card: each row opens its page and its Buy, Book or Select button sends that pick as the user's next message. `{\"kind\":\"products\",\"title\"?,\"items\":[{\"name\",\"price\",\"oldPrice\"?,\"store\",\"url\",\"image\"?,\"rating\"?,\"badge\"?}]}`, `{\"kind\":\"flights\",\"from\",\"to\",\"date\",\"travellers\"?,\"cabin\"?,\"options\":[{\"airline\",\"flightNo\"?,\"depart\",\"arrive\",\"duration\",\"stops\",\"price\",\"url\"?,\"tag\"?}]}`, `{\"kind\":\"hotels\",\"place\",\"checkIn\",\"checkOut\",\"nights\"?,\"items\":[{\"name\",\"price\" (a night),\"total\"?,\"rating\"?,\"area\"?,\"summary\"?,\"image\"?,\"url\"?}]}`, or a confirmation `{\"kind\":\"booking\",\"type\":\"flight|hotel|order|event\",\"title\",\"code\",\"date\"?,\"from\"?,\"to\"?,\"depart\"?,\"arrive\"?,\"terminal\"?,\"gate\"?,\"seat\"?,\"passenger\"?,\"total\"?,\"qrText\"? (drawn as the boarding pass's QR),\"url\"?,\"details\"?:[{\"label\",\"value\"}]}`. Prices are display text (\"$129\"), images are https links to the real photos, and any item can carry \"message\", the text its button sends. One card per block, only real results you found (up to 12 items or 8 flights), with your pick in a line beside it.";

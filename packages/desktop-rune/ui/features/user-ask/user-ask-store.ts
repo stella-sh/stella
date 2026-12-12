@@ -1,3 +1,5 @@
+import { parseActionCardJournalCard } from "@stella/contracts/action-card-journal";
+import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { translateNow } from "@/shared/i18n";
@@ -65,6 +67,26 @@ const noteCardResultEvent = (value: unknown) => {
   const entry = value as { cardId?: unknown; result?: unknown } | null;
   const result = actionCardResultOf(entry?.result);
   if (typeof entry?.cardId === "string" && result) noteActionCardResults([[entry.cardId, result]]);
+};
+
+const journaledCards = new Set<string>();
+
+/** Answered cards the conversation keeps (any device or task) join this computer's records, so the chat shows them everywhere. */
+export const presentActionCardRecords = (conversationId: string, records: readonly JournalRecord[]): void => {
+  for (const entry of records) {
+    if (entry.kind !== "card") continue;
+    const card = parseActionCardJournalCard(entry.card);
+    if (!card) continue;
+    const key = `${conversationId}:${entry.seq}`;
+    if (journaledCards.has(key)) continue;
+    journaledCards.add(key);
+    const record = card.record;
+    const known = (recordsByConversation.get(conversationId) ?? EMPTY_RECORDS).find((item) => item.card?.cardId === record.cardId)?.card;
+    // Each later state of a card (answered, then paid or sent) is a later entry; an earlier one never undoes it.
+    const later = !known || (known.outcome !== record.outcome && !known.result) || (!!record.result && known.result?.status !== record.result.status);
+    if (later) recordUserAskAnswer(conversationId, { id: record.id, toolCallId: record.cardId, createdAt: record.createdAt, defaulted: false, answers: [], card: record });
+    if (record.result) noteActionCardResults([[record.cardId, record.result]]);
+  }
 };
 
 const emit = () => {
