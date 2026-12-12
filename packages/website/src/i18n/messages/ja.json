@@ -159,6 +159,17 @@
       "sub": "Claude、ChatGPT、Gemini。すべてがStellaに。",
       "seePricing": "料金を見る"
     },
+    "reel": {
+      "slidesAsk": "リスボンのメモをスライドにして",
+      "gameAsk": "あと、簡単なレースゲームも作って",
+      "slidesReply": "スライドができました。こちらがプレビューです。",
+      "gameReply": "レースゲームを作りました。木箱をよけてください！",
+      "slidesAlt": "リスボン旅行のスライド",
+      "gameAlt": "レースゲーム",
+      "play": "再生",
+      "pause": "一時停止",
+      "title": "Stella の動きを見る"
+    },
     "showcase": {
       "designTitle": "<span>あなたの Stella を</span> <span>デザインしよう。</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "今日 11 時に Northside Auto を予約しました。$59 です。カレンダーに入れてあります。"
     },
     "parallel": {
-      "title": "10 個のことを<span>同時に。</span>",
+      "title": "Stella に次の依頼を、<span>待たずにそのまま。</span>",
       "tasksInProgress": {
         "one": "{count} 件のタスクが進行中",
         "other": "{count} 件のタスクが進行中"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "ここで頼んで、<span>あちらで完了。</span>",
+      "title": "パソコンを<span>スマホから操作。</span>",
       "steps": [
         "ノートパソコンで始めて。",
         "スマートフォンで続けて。",
@@ -445,7 +456,7 @@
       "dragToTurn": "ドラッグで回転"
     },
     "models": {
-      "title": "あなたの<span>プランで。</span>",
+      "title": "契約中の AI プランを<span>そのまま使えます。</span>",
       "otherModels": "ほかのモデルも"
     },
     "faq": {

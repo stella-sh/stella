@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT ja Gemini yhdessä Stellassa.",
       "seePricing": "Katso hinnat"
     },
+    "reel": {
+      "slidesAsk": "tee Lissabonin-muistiinpanoistani diaesitys",
+      "gameAsk": "tee minulle myös pieni ajopeli",
+      "slidesReply": "Diat ovat valmiit. Tässä esikatselu.",
+      "gameReply": "Tein ajopelin. Väistä laatikoita!",
+      "slidesAlt": "Diaesitys Lissabonin-matkasta",
+      "gameAlt": "Ajopeli",
+      "play": "Toista",
+      "pause": "Keskeytä",
+      "title": "Katso Stellaa työssä"
+    },
     "showcase": {
       "designTitle": "<span>Muokkaa</span> <span>Stellastasi omasi.</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "Varasin Northside Auton tänään klo 11, 59 $. Se on kalenterissasi."
     },
     "parallel": {
-      "title": "Kymmenen asiaa <span>kerralla.</span>",
+      "title": "Anna Stellalle uusi tehtävä <span>odottamatta.</span>",
       "tasksInProgress": {
         "one": "{count} tehtävä käynnissä",
         "other": "{count} tehtävää käynnissä"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Kysy täällä. <span>Valmista siellä.</span>",
+      "title": "Ohjaa tietokonettasi <span>puhelimella.</span>",
       "steps": [
         "Aloita läppärillä.",
         "Jatka puhelimella.",
@@ -445,7 +456,7 @@
       "dragToTurn": "Käännä vetämällä"
     },
     "models": {
-      "title": "Sinun <span>tilauksesi.</span>",
+      "title": "Käytä tekoälytilausta, <span>josta jo maksat.</span>",
       "otherModels": "Ja muut mallit"
     },
     "faq": {

@@ -18,9 +18,12 @@
 
 .title {
   margin: 0;
-  font-size: clamp(46px, 7.2vw, 132px);
+  font-size: clamp(36px, 6.3vw, 116px);
+  max-width: 18em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
   font-weight: 820;
-  line-height: 0.88;
+  line-height: 1;
   letter-spacing: -0.062em;
 }
 

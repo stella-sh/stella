@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT và Gemini, tất cả đều có trong Stella.",
       "seePricing": "Xem bảng giá"
     },
+    "reel": {
+      "slidesAsk": "biến ghi chú của mình về Lisbon thành các trang trình chiếu",
+      "gameAsk": "làm thêm cho mình một trò đua xe nho nhỏ nhé",
+      "slidesReply": "Bài trình chiếu đã sẵn sàng. Đây là bản xem trước.",
+      "gameReply": "Mình đã làm xong trò đua xe. Nhớ né các thùng gỗ nhé!",
+      "slidesAlt": "Bài trình chiếu về chuyến đi Lisbon",
+      "gameAlt": "Trò chơi đua xe",
+      "play": "Phát",
+      "pause": "Tạm dừng",
+      "title": "Xem Stella làm việc"
+    },
     "showcase": {
       "designTitle": "<span>Thiết kế</span> <span>Stella của bạn.</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "Đã đặt Northside Auto lúc 11 giờ hôm nay, $59. Đã thêm vào lịch của bạn."
     },
     "parallel": {
-      "title": "Mười việc <span>cùng lúc.</span>",
+      "title": "Giao thêm việc cho Stella <span>mà không cần chờ.</span>",
       "tasksInProgress": {
         "one": "{count} tác vụ đang chạy",
         "other": "{count} tác vụ đang chạy"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Hỏi ở đây. <span>Xong ở kia.</span>",
+      "title": "Điều khiển máy tính <span>từ điện thoại.</span>",
       "steps": [
         "Bắt đầu trên laptop.",
         "Tiếp tục trên điện thoại.",
@@ -445,7 +456,7 @@
       "dragToTurn": "Kéo để xoay"
     },
     "models": {
-      "title": "Gói <span>của bạn.</span>",
+      "title": "Dùng gói AI <span>bạn đang trả phí.</span>",
       "otherModels": "Và các mô hình khác"
     },
     "faq": {

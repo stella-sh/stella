@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT, Gemini를 Stella 한곳에서.",
       "seePricing": "요금 보기"
     },
+    "reel": {
+      "slidesAsk": "리스본에 대해 적어 둔 메모를 슬라이드로 만들어 줘",
+      "gameAsk": "간단한 레이싱 게임도 하나 만들어 줘",
+      "slidesReply": "슬라이드가 완성됐어요. 미리 보세요.",
+      "gameReply": "레이싱 게임을 만들었어요. 상자를 피하세요!",
+      "slidesAlt": "리스본 여행 슬라이드",
+      "gameAlt": "레이싱 게임",
+      "play": "재생",
+      "pause": "일시 정지",
+      "title": "Stella가 일하는 모습 보기"
+    },
     "showcase": {
       "designTitle": "<span>나만의 Stella를</span> <span>디자인하세요.</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "오늘 11시 Northside Auto 예약했어요. $59예요. 캘린더에 넣어 뒀어요."
     },
     "parallel": {
-      "title": "열 가지를 <span>동시에.</span>",
+      "title": "기다리지 말고 <span>Stella에게 다음 일도 맡기세요.</span>",
       "tasksInProgress": {
         "one": "작업 {count}개 진행 중",
         "other": "작업 {count}개 진행 중"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "여기서 부탁하고, <span>저기서 끝내요.</span>",
+      "title": "컴퓨터를 <span>휴대폰으로 제어하세요.</span>",
       "steps": [
         "노트북에서 시작하고.",
         "휴대폰에서 이어 가고.",
@@ -445,7 +456,7 @@
       "dragToTurn": "드래그해서 돌리기"
     },
     "models": {
-      "title": "내 <span>요금제로.</span>",
+      "title": "이미 결제한 AI 요금제를 <span>그대로 쓰세요.</span>",
       "otherModels": "그리고 다른 모델"
     },
     "faq": {

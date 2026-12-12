@@ -745,3 +745,40 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A conversation already underway, without the first-run greeting. */
+.column[data-ongoing] {
+  padding-top: 60px;
+}
+.column[data-ongoing] .divider {
+  display: none;
+}
+.column[data-ongoing] .row[data-kind="assistant"] + .row { margin-top: 16px; }
+.column[data-ongoing] .row[data-kind="assistant"] {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.previews {
+  display: flex;
+  gap: 9px;
+  margin-top: 12px;
+  width: min(100%, 488px);
+}
+.previews button {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 10px;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+.previews img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}

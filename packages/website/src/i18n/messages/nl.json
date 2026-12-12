@@ -159,6 +159,17 @@
       "sub": "Claude, ChatGPT en Gemini, samen in Stella.",
       "seePricing": "Bekijk prijzen"
     },
+    "reel": {
+      "slidesAsk": "maak dia’s van mijn notities over Lissabon",
+      "gameAsk": "maak ook een klein racespel voor me",
+      "slidesReply": "Je dia’s zijn klaar. Hier is een voorproefje.",
+      "gameReply": "Ik heb een racespel gemaakt. Ontwijk de kratten!",
+      "slidesAlt": "Dia’s van de reis naar Lissabon",
+      "gameAlt": "Racespel",
+      "play": "Afspelen",
+      "pause": "Pauzeren",
+      "title": "Bekijk Stella in actie"
+    },
     "showcase": {
       "designTitle": "<span>Ontwerp</span> <span>je eigen Stella.</span>"
     },
@@ -342,7 +353,7 @@
       "toast": "Northside Auto geboekt voor vandaag 11 uur, $ 59. Het staat in je agenda."
     },
     "parallel": {
-      "title": "Tien dingen <span>tegelijk.</span>",
+      "title": "Geef Stella nog een taak <span>zonder te wachten.</span>",
       "tasksInProgress": {
         "one": "{count} taak bezig",
         "other": "{count} taken bezig"
@@ -398,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Vraag het hier. <span>Klaar daar.</span>",
+      "title": "Bedien je computer <span>vanaf je telefoon.</span>",
       "steps": [
         "Begin op je laptop.",
         "Ga verder op je telefoon.",
@@ -445,7 +456,7 @@
       "dragToTurn": "Sleep om te draaien"
     },
     "models": {
-      "title": "Jouw <span>abonnement.</span>",
+      "title": "Gebruik het AI-abonnement <span>waar je al voor betaalt.</span>",
       "otherModels": "En andere modellen"
     },
     "faq": {
