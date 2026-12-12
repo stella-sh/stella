@@ -1,3 +1,4 @@
+import { readViewAction } from "@stella/contracts/backend/views";
 import type { RuntimeChatPayload } from "@stella/contracts/protocol";
 import {
   TURN_CONTEXT_DISPLAY_MAX_CHARS,
@@ -16,13 +17,14 @@ export class PlacedChatTooLargeError extends Error {
 const formatChars = (chars: number) => chars.toLocaleString("en-US");
 
 export const placedChatContext = (
-  payload: Pick<RuntimeChatPayload, "chatContext" | "selectedText">,
+  payload: Pick<RuntimeChatPayload, "chatContext" | "selectedText" | "messageMetadata">,
 ): CloudTurnContext | undefined => {
   const selectedText =
     (typeof payload.selectedText === "string" ? payload.selectedText : null) ??
     payload.chatContext?.selectedText ??
     null;
-  if (!payload.chatContext && !selectedText?.trim()) return undefined;
+  const viewAction = readViewAction(payload.messageMetadata?.context);
+  if (!payload.chatContext && !selectedText?.trim()) return viewAction ? { display: { viewAction } } : undefined;
   const built = buildChatPromptMessages({
     userPrompt: "",
     selectedText,
@@ -33,6 +35,7 @@ export const placedChatContext = (
     .filter((part) => part.trim())
     .join("\n\n");
   const display: Record<string, unknown> = {
+    ...(viewAction ? { viewAction } : {}),
     ...(built.appSelectionLabel ? { appSelectionLabel: built.appSelectionLabel } : {}),
     ...(built.appSelectionLabels?.length ? { appSelectionLabels: built.appSelectionLabels } : {}),
     ...(built.activityLabel ? { activityLabel: built.activityLabel } : {}),

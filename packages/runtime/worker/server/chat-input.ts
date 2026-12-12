@@ -18,7 +18,7 @@ import {
   materializeImageAttachments,
 } from "./attachments.js";
 import { droppedAttachmentsNotice } from "./dropped-attachments.js";
-import { viewSendSource } from "@stella/contracts/backend/views";
+import { readViewAction, viewSendSource } from "@stella/contracts/backend/views";
 
 let chatPromptContextModule: Promise<typeof import("../../kernel/chat-prompt-context.js")> | undefined;
 const loadChatPromptContext = () => (chatPromptContextModule ??= import("../../kernel/chat-prompt-context.js"));
@@ -106,7 +106,9 @@ export const prepareChatInput = async (
     chatContext: payload.chatContext ?? null,
     explicitImageAttachmentCount: modelImageAttachments.length,
   });
+  const viewAction = readViewAction(payload.messageMetadata?.context);
   const journalDisplayContext = {
+    ...(viewAction ? { viewAction } : {}),
     ...(appSelectionLabel ? { appSelectionLabel } : {}),
     ...(appSelectionLabels?.length ? { appSelectionLabels } : {}),
     ...(activityLabel ? { activityLabel } : {}),
