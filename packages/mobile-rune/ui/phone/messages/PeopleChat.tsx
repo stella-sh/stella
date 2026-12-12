@@ -1,6 +1,5 @@
-import type { SocialConversation } from "@stella/contracts/backend/social";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
-import type { SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
+import type { SocialConversation, SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
@@ -42,7 +41,7 @@ import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
-import { phoneCalls, useActiveConversation } from "../calls/controller";
+import { callDuration, phoneCalls, useActiveConversation, useIncomingConversation } from "../calls/controller";
 import { useCallsAvailable } from "./calls-available";
 import { report, reportMessage, blockPerson } from "./safety";
 
@@ -70,6 +69,22 @@ type Row =
 
 function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] {
   const rows: Row[] = [];
+  // The hub writes call_started and call_ended separately. Keep an active call in place,
+  // but let the result stand for both as soon as the end is in the same window.
+  const paired = new Set<number>();
+  let start: number | null = null;
+  for (const m of messages) {
+    if (m.system?.event === "call_started") start = m.seq;
+    if (m.system?.event === "call_ended" && start !== null) {
+      paired.add(start);
+      start = null;
+    }
+  }
+  if (paired.size) messages = messages.filter((m) => !paired.has(m.seq));
+  if (unreadFrom !== null && paired.has(unreadFrom)) {
+    const boundary = unreadFrom;
+    unreadFrom = messages.find((m) => m.seq > boundary)?.seq ?? null;
+  }
   let prev: SocialMessage | null = null;
   const breaks = (a: SocialMessage | null | undefined, b: SocialMessage) => !a || Boolean(a.system) || a.authorId !== b.authorId || b.createdAt - a.createdAt > RUN_GAP_MS || !sameDay(a.createdAt, b.createdAt) || b.seq === unreadFrom;
   messages.forEach((m, i) => {
@@ -119,7 +134,7 @@ export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string 
       return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: name(e.actorId) });
     case "call_ended":
       // Nobody answered: "No answer" for the person who called, "Missed call" for everyone else.
-      if (e.durationMs > 0) return t("messages.system.callEnded");
+      if (e.durationMs > 0) return t("calls.timeline.call", { duration: callDuration(e.durationMs) });
       return e.startedBy !== undefined && mine(e.startedBy) ? t("calls.timeline.noAnswer") : t("calls.timeline.missed");
   }
 }
@@ -607,6 +622,7 @@ function CallLine({ conversation }: { conversation: SocialConversation }) {
 export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, topPad, bottomInset }: { conversationId: string; topPad: number; bottomInset: number }) {
   const callsOn = useCallsAvailable();
   const inCallHere = useActiveConversation() === conversationId;
+  const ringingHere = useIncomingConversation() === conversationId;
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -820,7 +836,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     return <col w="full" h="full" />;
   }
   const showNames = conversation.kind !== "dm";
-  const call = callsOn && !inCallHere ? conversation.call : null;
+  const call = callsOn && !inCallHere && !ringingHere ? conversation.call : null;
   return (
     <box w="full" h="full">
     <col
@@ -865,7 +881,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
           if (row.kind === "system")
             return (
               <row key={row.key} w="full" justify="center" py={6}>
-                <text {...SMALL} size={13} color={c.textWeaker} textAlign="center">
+                <text {...SMALL} size={13} color={row.message.system?.event === "call_ended" && !row.message.system.durationMs && row.message.system.startedBy !== meId ? c.danger : c.textWeaker} textAlign="center">
                   {systemText(row.message, people, meId, t, conversation?.kind)}
                 </text>
               </row>

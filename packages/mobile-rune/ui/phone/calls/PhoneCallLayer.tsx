@@ -11,7 +11,7 @@ import { rt, PRESS, tapLight, useRn } from "../kit";
 import { type PhoneInsets, useRawInsets, setCallInset } from "../insets";
 import { useWindowSize } from "../stage";
 import { shownName } from "../messages/state";
-import { caller, phoneCalls, useCalls, type Active, type Route } from "./controller";
+import { callDuration, caller, phoneCalls, useCalls, type Active, type Route } from "./controller";
 import { syncCallWords } from "./runtime";
 import type { VideoRect } from "./peer";
 
@@ -85,15 +85,15 @@ const Status = memo(function Status({ phase, since, ringing, waiting }: { phase:
     document.addEventListener("visibilitychange", sync);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", sync); };
   }, [phase, ringing, waiting]);
-  const elapsed = Math.max(0, Math.floor((now - since) / 1000));
-  const label = phase === "joining" ? t("calls.connecting") : phase === "reconnecting" ? t("calls.reconnecting") : ringing ? t("calls.ringing") : waiting ? t("calls.waiting") : `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+  const label = phase === "joining" ? t("calls.connecting") : phase === "reconnecting" ? t("calls.reconnecting") : ringing ? t("calls.ringing") : waiting ? t("calls.waiting") : callDuration(now - since);
   return <text {...rt(13, 500, 0, 16)} color={MUTED} features="'tnum' 1" maxLines={1}>{label}</text>;
 });
 
-function Title({ active: a, center }: { active: Active; center?: boolean }) {
+function Title({ active: a, center, voiceOnly }: { active: Active; center?: boolean; voiceOnly?: boolean }) {
+  const t = useT();
   const waiting = a.call?.participants.length === 1;
   return <col minW={0} grow={1} align={center ? "center" : "start"}>
-    <text {...rt(center ? 17 : 15, 650, -0.2, 20)} color={FG} maxLines={1}>{a.title}</text>
+    <text {...rt(center ? 17 : 15, 650, -0.2, 20)} color={FG} maxLines={1}>{voiceOnly ? t("calls.call") : a.title}</text>
     <Status phase={a.phase} since={a.since} ringing={waiting && !!a.call?.ringing.length} waiting={waiting} />
   </col>;
 }
@@ -167,6 +167,20 @@ function TileCard({ tile, a }: { tile: Tile; a: Active }) {
   </col>;
 }
 
+function VoicePerson({ a, area }: { a: Active; area: Area }) {
+  const p = a.call?.participants.find((p) => p.personId !== a.me);
+  const peer = p?.personId ?? a.call?.ringing.find((id) => id !== a.me);
+  const person = peer ? a.call?.people[peer] : undefined;
+  const name = shownName(person, a.title);
+  return <col center gap={16} absolute={{ left: area.x, top: area.y }} w={area.w} h={area.h}>
+    <PersonAvatar id={person?.id ?? a.conversationId} name={name} src={person?.avatarUrl} size={Math.min(138, Math.round(area.h * 0.47))} />
+    <row center gap={8} w="full">
+      {p?.deafened || p?.muted ? <Icon icon={p.deafened ? deaf : muted} size={18} color={MUTED} /> : null}
+      <text {...rt(24, 650, -0.5, 30)} maxLines={2} textAlign="center" color={FG}>{name}</text>
+    </row>
+    {person && !name.includes(`@${person.handle}`) ? <text {...rt(15, 500, 0, 18)} color={MUTED} maxLines={1}>{`@${person.handle}`}</text> : null}
+  </col>;
+}
 function Stage({ a, i, obscured }: { a: Active; i: PhoneInsets; obscured: boolean }) {
   const t = useT();
   const { w, h } = useWindowSize();
@@ -185,16 +199,17 @@ function Stage({ a, i, obscured }: { a: Active; i: PhoneInsets; obscured: boolea
   }, [layout, valid, obscured]);
   if (!valid) return null;
   const { tiles, pages, page } = layout;
+  const voiceOnly = a.call?.kind === "dm" && !tiles.some((tile) => tile.video);
   return <box id="phone-call-stage" fixed inset={0} raise={RAISE} fill={BG} modal={{ clickOutside: false }} onDismiss={phoneCalls.minimize}>
     <row absolute={{ top: top - 52, left: i.left + 12, right: i.right + 12 }} h={44} align="center" gap={6}>
       <Control id="minimize" icon={glyph("chevron-down")} label={t("messages.phone.audioCall.minimize")} size={44} fill={CELL} onPress={phoneCalls.minimize} />
-      <Title active={a} center />
+      <Title active={a} center voiceOnly={voiceOnly} />
       {pages > 1 ? <row id="phone-call-page" h={44} role="button" label={t("common.next")} align="center" gap={3} onPress={() => phoneCalls.page((page + 1) % pages)}>
         <text {...rt(14, 600, 0, 17)} color={FG}>{`${page + 1}/${pages}`}</text><Icon icon={glyph("chevron-right")} size={14} color={FG} />
       </row> : null}
       {a.video ? <Control id="flip" icon={flip} label={t("messages.phone.audioCall.flip")} fill={CELL} size={44} onPress={phoneCalls.flip} /> : pages === 1 ? <box w={44} /> : null}
     </row>
-    {tiles.map((tile) => <TileCard key={tile.id} tile={tile} a={a} />)}
+    {voiceOnly ? <VoicePerson a={a} area={{ x: i.left + 16, y: top, w: width - 8, h: h - top - bottom - 72 }} /> : tiles.map((tile) => <TileCard key={tile.id} tile={tile} a={a} />)}
     <box absolute={{ left: i.left + 12, right: i.right + 12, bottom }} h={64}><Controls active={a} w={width} /></box>
   </box>;
 }

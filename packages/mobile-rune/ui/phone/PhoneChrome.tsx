@@ -13,6 +13,7 @@ import { glyph, tabIcon } from "./icons";
 import { useDropUnaskedViews } from "./unasked-views";
 import { GlassCircle, BRAND_TOP, BRAND_ROW, TEXT, useRn } from "./kit";
 import { StatusPill } from "./StatusPill";
+import { useIncomingConversation } from "./calls/controller";
 import { PhoneCallLayer } from "./calls/PhoneCallLayer";
 import { PhoneVoiceScreen } from "./voice/VoiceScreen";
 import { DRAWER_RADIUS, DRAWER_SCALE, drawerTravel, held, PAGE_RADIUS, pageBlurTracks, pageTracks, PANEL_DIM, panelBlurTracks, revealTracks, sideOf, signOf, setStageBackground, blurMaterial, stageFollow, useDrawerHost, useStage, useWindowSize, veilTrack, type Stage, type StageTracks } from "./stage";
@@ -94,6 +95,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   const chatScrollId = usePhoneChatScrollId();
   const focused = usePhoneFocusOpen();
   const people = usePeopleConversationId();
+  const ringing = useIncomingConversation();
   const unread = useMessagesUnread();
   // People who can't use Messages (signed out, a trial, self-host) keep the phone as it was: no Messages button.
   const messagesAvailable = useSocialAvailable();
@@ -102,7 +104,7 @@ function TopBar({ width, insets, tab, shown, st }: { width: number; insets: Phon
   // glass fades with its glyph (a layer has no scene behind it for the glass to read, and the
   // glass came back only once the fade had landed).
   return (
-    <box id="phone-topbar" fixed absolute={{ left: 0, right: 0, top: 0 }} h={h} raise={SHEET_RAISE + 1} stage={topStage.stage} origin={topStage.origin} motion={INSTANT} fadeThrough hidden={covered || focused} inert={live}>
+    <box id="phone-topbar" fixed absolute={{ left: 0, right: 0, top: 0 }} h={h} raise={SHEET_RAISE + 1} stage={topStage.stage} origin={topStage.origin} motion={INSTANT} fadeThrough hidden={covered || focused || !!ringing} inert={live}>
       {/* Over the chat the bar is a tap shield, from the screen's top edge to just under its
           buttons: a tap beside or above them (the status bar, the gaps around Stella's status)
           is a finger that missed them, so it lands on nothing instead of on a message under the

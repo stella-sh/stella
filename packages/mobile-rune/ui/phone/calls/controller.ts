@@ -53,6 +53,13 @@ export const useCalls = () => useSyncExternalStore(subscribe, () => snapshot);
 export const useCanCall = () => useSyncExternalStore(subscribe, () => snapshot.available);
 export const useActiveConversation = () => useSyncExternalStore(subscribe, () => snapshot.active?.conversationId);
 export const inPhoneCall = () => !!snapshot.active;
+export function callDuration(ms: number) {
+  const seconds = Math.floor(Math.max(0, ms) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return (minutes >= 60 ? Math.floor(minutes / 60) + ":" + pad(minutes % 60) : minutes) + ":" + pad(seconds % 60);
+}
+export const useIncomingConversation = () => useSyncExternalStore(subscribe, () => snapshot.incoming?.conversationId);
 export const callTitle = (c: SocialConversation) => c.kind === "channel" ? `#${c.title}` : c.kind === "dm" ? shownName(c.peer, c.title) : c.title;
 export const caller = (r: SocialIncomingCall) => r.kind === "dm" ? shownName(r.from, r.title) : r.title;
 const foreground = () => document.visibilityState !== "hidden";
