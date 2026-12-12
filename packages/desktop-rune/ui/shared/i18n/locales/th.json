@@ -7364,7 +7364,7 @@
       "diskFull": "พื้นที่ว่างไม่พอสำหรับการบันทึก",
       "failed": "บันทึกวิดีโอไม่ได้",
       "mark": "{name} กำลังบันทึกหน้าจอที่ตัวเองแชร์อยู่",
-      "markMe": "You're recording your screen share"
+      "markMe": "คุณกำลังบันทึกหน้าจอที่แชร์อยู่"
     },
     "planRequired": "การโทรมาพร้อมแพ็กเกจ Stella",
     "peerUnavailable": "{name} ยังเข้าร่วมการโทรไม่ได้"

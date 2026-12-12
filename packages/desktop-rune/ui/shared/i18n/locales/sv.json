@@ -7460,7 +7460,7 @@
       "diskFull": "Det finns inte tillräckligt med ledigt utrymme för att spela in",
       "failed": "Inspelningen kunde inte sparas",
       "mark": "{name} spelar in sin skärmdelning",
-      "markMe": "You're recording your screen share"
+      "markMe": "Du spelar in din skärmdelning"
     },
     "planRequired": "Samtal ingår i en Stella-plan.",
     "peerUnavailable": "{name} kan inte delta i samtal än."

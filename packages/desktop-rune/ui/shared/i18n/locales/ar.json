@@ -7844,7 +7844,7 @@
       "diskFull": "لا توجد مساحة فارغة كافية للتسجيل",
       "failed": "تعذّر حفظ التسجيل",
       "mark": "يسجّل {name} مشاركة شاشته",
-      "markMe": "You're recording your screen share"
+      "markMe": "أنت تسجّل مشاركة شاشتك"
     },
     "planRequired": "المكالمات متاحة مع خطط Stella.",
     "peerUnavailable": "لا يمكن لـ {name} الانضمام إلى المكالمات بعد."

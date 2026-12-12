@@ -7531,7 +7531,7 @@
       "diskFull": "Não há espaço livre suficiente para gravar",
       "failed": "Não foi possível salvar a gravação",
       "mark": "{name} está gravando a própria tela compartilhada",
-      "markMe": "You're recording your screen share"
+      "markMe": "Você está gravando sua tela compartilhada"
     },
     "planRequired": "As chamadas vêm com um plano da Stella.",
     "peerUnavailable": "{name} ainda não pode participar de chamadas."

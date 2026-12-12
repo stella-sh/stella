@@ -7364,7 +7364,7 @@
       "diskFull": "可用空間不足，無法錄製",
       "failed": "無法儲存錄製內容",
       "mark": "{name} 正在錄製自己分享的螢幕",
-      "markMe": "You're recording your screen share"
+      "markMe": "你正在錄製自己分享的螢幕"
     },
     "planRequired": "Stella 方案包含通話功能。",
     "peerUnavailable": "{name} 目前無法加入通話。"

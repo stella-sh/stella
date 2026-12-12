@@ -7549,7 +7549,7 @@
       "diskFull": "Pas assez d’espace libre pour enregistrer",
       "failed": "Impossible de sauvegarder l’enregistrement",
       "mark": "{name} enregistre son partage d’écran",
-      "markMe": "You're recording your screen share"
+      "markMe": "Tu enregistres ton partage d’écran"
     },
     "planRequired": "Les appels sont inclus dans les forfaits Stella.",
     "peerUnavailable": "{name} ne peut pas encore rejoindre d’appels."

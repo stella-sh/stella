@@ -7460,7 +7460,7 @@
       "diskFull": "Det er ikke nok ledig plass til å ta opp",
       "failed": "Opptaket kunne ikke lagres",
       "mark": "{name} tar opp sin egen skjermdeling",
-      "markMe": "You're recording your screen share"
+      "markMe": "Du tar opp din egen skjermdeling"
     },
     "planRequired": "Anrop følger med et Stella-abonnement.",
     "peerUnavailable": "{name} kan ikke bli med i anrop ennå."

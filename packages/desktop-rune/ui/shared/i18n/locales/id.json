@@ -7364,7 +7364,7 @@
       "diskFull": "Ruang kosong tidak cukup untuk merekam",
       "failed": "Rekaman tidak bisa disimpan",
       "mark": "{name} sedang merekam layar yang dibagikannya",
-      "markMe": "You're recording your screen share"
+      "markMe": "Kamu sedang merekam layar yang kamu bagikan"
     },
     "planRequired": "Panggilan tersedia dengan paket Stella.",
     "peerUnavailable": "{name} belum bisa ikut panggilan."
