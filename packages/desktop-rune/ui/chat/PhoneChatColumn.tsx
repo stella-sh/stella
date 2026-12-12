@@ -24,7 +24,7 @@ import { useComposerMessage, type ComposerMessageStore } from "@/features/chat/h
 import { useT } from "@/shared/i18n";
 import { SessionPausedBanner } from "@/global/local-mode/SessionPausedBanner";
 import { WaitingMessages } from "@/global/local-mode/WaitingMessages";
-import { Icon, Icons, withStroke } from "../kit";
+import { CoveredSurface, Icon, Icons, withStroke } from "../kit";
 import { derive, mix, useTokens, fixed, radius } from "../theme";
 import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
@@ -581,6 +581,8 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
           </col>
           <box grow={1} minH={0} w="full" mt={topLift ? -topLift : undefined} clip={0} hidden={timelineAway} motion={onPhone() ? PHONE_HIDDEN_MOTION : undefined} textScale={READING_TEXT_SCALE} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll || Boolean(people)} inert={Boolean(focus) || Boolean(people)}>
+              {/* The hidden welcome and inline Views keep their place, not their animation clocks. */}
+              <CoveredSurface covered={Boolean(people)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>
@@ -606,6 +608,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
                   </TimelineEndClearanceContext.Provider>
                 </UnderGlassContext.Provider>
               </MessageReplyContext.Provider>
+              </CoveredSurface>
             </box>
             {/* A focus keeps its panel where it was, under the status bar, not up under the fade. */}
             {topLift && focus ? (
