@@ -95,6 +95,7 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     }
     if next != registration {
       if let c = current { finish(c, reason: .failed) }
+      defaults.removeObject(forKey: "calls.dismissed")
       pending.removeAll(); registration = next
     }
     ready = !next.isEmpty
