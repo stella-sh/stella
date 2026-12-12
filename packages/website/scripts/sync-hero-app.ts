@@ -36,9 +36,7 @@ const icons: Record<string, string> = {
   device: heavier(grab("shell/GlobalModelsControl.tsx", "DEVICE_ICON")),
   // Dock: GroupIcon strokeWidth 1.7.
   folder: stroke(S.Folder.body, 1.7),
-  views: stroke(grab("shell/dock/BottomDock.tsx", "VIEWS_ICON"), 1.7),
   stella: stroke(grab("shell/dock/StellaOptionsMenu.tsx", "STELLA_MARK_ICON"), 1.7),
-  search: stroke(S.Search.body, 1.7),
   mail: stroke(S.Mail.body, 1.7),
   music: stroke(S.Music.body, 1.7),
   // FilePills' "open with" chevron (OpenWithMenu: ChevronDown at 2).
@@ -63,9 +61,7 @@ for (const ext of EXTS) {
 const keys = {
   placeholder: "app.chat.composer.placeholder.default",
   files: "shell.dock.files",
-  views: "shell.dock.views",
   stella: "shell.dock.stella",
-  search: "shell.dock.search",
   email: "app.apps.builtIn.email",
   music: "app.apps.builtIn.music",
   // WelcomeMessage (desktop): the first message a new chat opens with; its intro paragraph (the second leads into

@@ -39,11 +39,12 @@ export function Reel({ ui }: { ui: HeroAppUi }) {
   }), [m]);
 
   return (
-    <section className={s.reel} aria-label={m.title} data-tone="light" data-bg="#fff">
+    <section className={s.reel} aria-labelledby="reel-title" data-tone="light" data-bg="#fff">
+      <h2 id="reel-title" className={s.title}>{m.title}</h2>
       <div className={s.stage}>
         <StellaApp
           className={s.window}
-          theme="dark"
+          theme="light"
           script={script}
           ui={ui}
           locale={locale}

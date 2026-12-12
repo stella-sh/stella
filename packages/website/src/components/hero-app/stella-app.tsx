@@ -284,9 +284,7 @@ export function StellaApp({ onPreview, script, ui, locale, theme = "light", loop
               {(
                 [
                   ["folder", ui.files],
-                  ["views", ui.views],
                   ["stella", ui.stella],
-                  ["search", ui.search],
                   ["mail", ui.email],
                   ["music", ui.music],
                 ] as const
