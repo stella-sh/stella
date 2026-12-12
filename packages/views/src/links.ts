@@ -43,6 +43,12 @@ export const viewDriveTargetPath = (value: unknown): string | null => {
   return viewDriveHrefPath(DRIVE_LINK_SCHEME + trimmed.replace(/^\/+/u, "").split("/").map(encodeURIComponent).join("/"));
 };
 
+/** Only non-hidden audio files, never a page-supplied URL or a private Drive namespace. */
+export const viewDriveAudioPath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  return path && !path.split("/").some((part) => part.startsWith(".")) && /\.(?:mp3|m4a|wav|flac|aac|ogg|opus|oga|webm|aiff?)$/iu.test(path) ? path : null;
+};
+
 const PICTURE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|heif)$/iu;
 
 /**

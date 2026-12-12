@@ -7,6 +7,7 @@ import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } f
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { MONA_SANS_FILE } from "../theme/fonts";
+import { useHtmlViewAudio } from "./html-view-audio";
 import { htmlViewDrive, type PictureResponse } from "./html-view-drive";
 import type { ViewDriveGrant } from "./view-drive-access";
 
@@ -143,6 +144,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     [id, native],
   );
 
+  const { audio, player } = useHtmlViewAudio(html, () => !still && !!driveGrantRef.current?.audioAllowed(), post);
+
   useEffect(() => {
     const page = known.current;
     if (!page) return;
@@ -204,6 +207,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         if (fromWebview && nonce.current !== null && m.nonce === nonce.current && typeof m.next === "string" && m.next.length >= 16 && m.next !== m.nonce) {
           nonce.current = m.next;
           drive.pressed();
+          audio.pressed();
           views.press?.(filePath);
         }
         return;
@@ -216,6 +220,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         if (method === "storage.set" && typeof args[0] === "string") page.storage[args[0]] = args[1];
         else if (method === "storage.remove" && typeof args[0] === "string") delete page.storage[args[0]];
         else if (method === "storage.clear") page.storage = {};
+      }
+      if (method === "drive.audio") {
+        void audio.command(args).then(
+          () => post({ type: "stella:view-reply", id: callId, ok: true, v: null }),
+          () => post({ type: "stella:view-reply", id: callId, ok: false, e: "Tap to play an audio file from your own Drive." }),
+        );
+        return;
       }
       if (method === HTML_VIEW_DRIVE_OPEN) {
         try {
@@ -237,7 +248,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still, drive, native],
+    [views, filePath, post, still, drive, audio, native],
   );
 
   const servePicture = useCallback(
@@ -252,7 +263,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
 
   if (native) {
     return (
-      <htmlpage
+      <><htmlpage
         id={`${id}-native`}
         grow={1}
         minH={0}
@@ -293,14 +304,15 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         onPagePress={() => {
           if (still) return;
           drive.pressed();
+          audio.pressed();
           views?.press?.(filePath);
         }}
-      />
+      />{player}</>
     );
   }
   if (still === true) return null;
   return (
-    <webview
+    <><webview
       id={id}
       grow={1}
       minH={0}
@@ -314,11 +326,12 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       onLoad={(e: { phase: string }) => {
         // A new document (a Reload after the page stopped, or the page navigating) starts with a new bridge and its own hello.
         if (e.phase === "started") {
+          audio.reset();
           nonce.current = null;
           hellos.current = 0;
         }
         if (e.phase === "finished") onShownRef.current?.();
       }}
-    />
+    />{player}</>
   );
 }
