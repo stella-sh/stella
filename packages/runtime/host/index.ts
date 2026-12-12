@@ -3517,7 +3517,7 @@ export class StellaRuntimeHost {
       METHOD_NAMES.HOST_SYSTEM_REQUEST_PERMISSION,
       async (params) => {
         const kind = String(params ?? "");
-        if (kind !== "accessibility" && kind !== "screen") {
+        if (kind !== "accessibility" && kind !== "accessibility-status" && kind !== "screen") {
           return {
             granted: false,
             alreadyGranted: false,

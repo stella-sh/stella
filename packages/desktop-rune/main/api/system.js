@@ -488,7 +488,7 @@ export const createSystemApi = (options) => {
 
     const requestMacPermissionOrSettings = async (macKind) => {
         clearPermissionCache();
-        const result = await requestMacPermission(macKind);
+        const result = await requestMacPermission(macKind, "user");
         clearPermissionCache();
         let openedSettings = false;
         if (macKind === "screen" && !result.granted) {
