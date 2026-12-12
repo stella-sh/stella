@@ -217,6 +217,431 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-12",
+    release: 107,
+    title: "Fast mode for Claude and ChatGPT, and 3D games in Stella",
+    summary: "Turn on Fast mode for Claude or ChatGPT, for Stella and each agent on its own, and 3D games and scenes now run right inside Stella.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Fast mode for Claude and ChatGPT", text: "Turn on Fast mode for Stella and for each agent on its own, where you pick its model, with Claude or ChatGPT. On ChatGPT it uses more of your ChatGPT allowance. On Claude it's billed as extra usage on paid Claude credits, not your subscription, so Stella asks you to confirm the first time. The Use Claude Code instead switch is gone." },
+      { title: "3D games and scenes in Stella", text: "Ask Stella for a 3D game or scene and it runs right inside Stella, with no browser. On Mac it's drawn straight on your graphics chip, so even existing 3D web pages run as they are. Bigger games can be saved as one file in your Drive and played in Stella on your computer." },
+    ],
+    more: [
+      "Live dictation: your words appear in the message box as you speak, and new or corrected words fade in.",
+      "Stella can make, edit, animate and render 3D in Blender, and sets up Baku, a Blender that runs in the background, when a task needs it.",
+      "HTML Views open faster.",
+      "Updates are more reliable on Windows, and once one of your computers has merged your own changes into an update, your other computers can use that merge without waiting for it to restart.",
+      "Dictated text stays visible while your sent message grows to fit everything you said.",
+    ],
+    translations: {
+      es: {
+        title: "Modo rápido para Claude y ChatGPT, y juegos 3D en Stella",
+        summary: "Activa el modo rápido de Claude o ChatGPT para Stella y para cada agente por separado, y los juegos y escenas 3D ahora funcionan dentro de Stella.",
+        highlights: [
+          { title: "Modo rápido para Claude y ChatGPT", text: "Activa «Modo rápido» para Stella y para cada agente por separado, donde eliges su modelo, con Claude o ChatGPT. En ChatGPT gasta más de tu cuota de ChatGPT. En Claude se cobra como uso extra con créditos de pago de Claude, no con tu suscripción, así que Stella te pide confirmarlo la primera vez. El interruptor «Usar Claude Code en su lugar» ya no está." },
+          { title: "Juegos y escenas 3D en Stella", text: "Pídele a Stella un juego o una escena 3D y funciona directamente dentro de Stella, sin navegador. En Mac se dibuja directamente con el chip gráfico, así que incluso las páginas web 3D que ya existen funcionan tal cual. Los juegos más grandes pueden guardarse como un solo archivo en tu Drive y jugarse en Stella en tu ordenador." },
+        ],
+        more: [
+          "Dictado en vivo: tus palabras aparecen en el cuadro de mensaje mientras hablas, y las palabras nuevas o corregidas aparecen con un fundido.",
+          "Stella puede crear, editar, animar y renderizar 3D en Blender, y prepara Baku, un Blender que funciona en segundo plano, cuando una tarea lo necesita.",
+          "Las Vistas HTML se abren más rápido.",
+          "Las actualizaciones son más fiables en Windows, y cuando uno de tus ordenadores ya ha combinado tus propios cambios con una actualización, los demás pueden usar esa combinación sin esperar a que se reinicie.",
+          "El texto dictado sigue visible mientras tu mensaje enviado crece para mostrar todo lo que dijiste.",
+        ],
+      },
+      fr: {
+        title: "Mode rapide pour Claude et ChatGPT, et des jeux 3D dans Stella",
+        summary: "Activez le mode rapide de Claude ou ChatGPT pour Stella et pour chaque agent séparément, et les jeux et scènes 3D tournent désormais directement dans Stella.",
+        highlights: [
+          { title: "Mode rapide pour Claude et ChatGPT", text: "Activez « Mode rapide » pour Stella et pour chaque agent séparément, là où vous choisissez son modèle, avec Claude ou ChatGPT. Avec ChatGPT, il consomme davantage de votre quota ChatGPT. Avec Claude, il est facturé en usage supplémentaire sur des crédits Claude payants, pas sur votre abonnement, donc Stella vous demande de confirmer la première fois. Le bouton « Utiliser Claude Code à la place » a disparu." },
+          { title: "Des jeux et scènes 3D dans Stella", text: "Demandez à Stella un jeu ou une scène 3D, et il tourne directement dans Stella, sans navigateur. Sur Mac, tout est dessiné directement par la puce graphique, si bien que même des pages web 3D existantes fonctionnent telles quelles. Les jeux plus gros peuvent être enregistrés en un seul fichier dans votre Drive et se jouer dans Stella sur votre ordinateur." },
+        ],
+        more: [
+          "Dictée en direct : vos mots s'affichent dans la zone de message pendant que vous parlez, et les mots nouveaux ou corrigés apparaissent en fondu.",
+          "Stella peut créer, modifier, animer et faire le rendu de 3D dans Blender, et installe Baku, un Blender qui tourne en arrière-plan, quand une tâche en a besoin.",
+          "Les Vues HTML s'ouvrent plus vite.",
+          "Les mises à jour sont plus fiables sous Windows, et quand l'un de vos ordinateurs a déjà fusionné vos propres modifications avec une mise à jour, vos autres ordinateurs peuvent utiliser cette fusion sans attendre qu'il redémarre.",
+          "Le texte dicté reste visible pendant que votre message envoyé s'agrandit pour contenir tout ce que vous avez dit.",
+        ],
+      },
+      de: {
+        title: "Schnellmodus für Claude und ChatGPT, und 3D-Spiele in Stella",
+        summary: "Schalte den Schnellmodus für Claude oder ChatGPT ein, für Stella und jeden Agenten einzeln, und 3D-Spiele und -Szenen laufen jetzt direkt in Stella.",
+        highlights: [
+          { title: "Schnellmodus für Claude und ChatGPT", text: "Schalte „Schnellmodus“ für Stella und für jeden Agenten einzeln ein, dort, wo du sein Modell wählst, mit Claude oder ChatGPT. Bei ChatGPT verbraucht er mehr von deinem ChatGPT-Kontingent. Bei Claude wird er als zusätzliche Nutzung über bezahlte Claude-Guthaben abgerechnet, nicht über dein Abo, deshalb fragt Stella beim ersten Mal nach. Der Schalter „Stattdessen Claude Code verwenden“ ist weg." },
+          { title: "3D-Spiele und -Szenen in Stella", text: "Bitte Stella um ein 3D-Spiel oder eine 3D-Szene, und es läuft direkt in Stella, ohne Browser. Auf dem Mac zeichnet der Grafikchip alles direkt, sodass sogar bestehende 3D-Webseiten unverändert laufen. Größere Spiele lassen sich als eine einzige Datei in deinem Drive speichern und in Stella auf deinem Computer spielen." },
+        ],
+        more: [
+          "Live-Diktat: Deine Worte erscheinen beim Sprechen im Eingabefeld, und neue oder korrigierte Wörter werden sanft eingeblendet.",
+          "Stella kann in Blender 3D erstellen, bearbeiten, animieren und rendern und richtet bei Bedarf Baku ein, ein Blender, das im Hintergrund läuft.",
+          "HTML-Ansichten öffnen sich schneller.",
+          "Updates sind unter Windows zuverlässiger, und wenn einer deiner Computer deine eigenen Änderungen schon in ein Update eingearbeitet hat, können deine anderen Computer das gleich nutzen, ohne auf seinen Neustart zu warten.",
+          "Diktierter Text bleibt sichtbar, während deine gesendete Nachricht wächst, bis alles Gesagte hineinpasst.",
+        ],
+      },
+      it: {
+        title: "Modalità rapida per Claude e ChatGPT, e giochi 3D in Stella",
+        summary: "Attiva la modalità rapida di Claude o ChatGPT per Stella e per ogni agente separatamente, e giochi e scene 3D ora girano direttamente in Stella.",
+        highlights: [
+          { title: "Modalità rapida per Claude e ChatGPT", text: "Attiva «Modalità rapida» per Stella e per ogni agente separatamente, dove scegli il suo modello, con Claude o ChatGPT. Con ChatGPT consuma di più della tua quota ChatGPT. Con Claude viene addebitata come utilizzo extra su crediti Claude a pagamento, non sul tuo abbonamento, quindi Stella ti chiede conferma la prima volta. L'interruttore «Usa invece Claude Code» non c'è più." },
+          { title: "Giochi e scene 3D in Stella", text: "Chiedi a Stella un gioco o una scena 3D e gira direttamente in Stella, senza browser. Su Mac tutto viene disegnato direttamente dal chip grafico, così anche le pagine web 3D esistenti funzionano così come sono. I giochi più grandi si possono salvare come un unico file nel tuo Drive e giocare in Stella sul tuo computer." },
+        ],
+        more: [
+          "Dettatura dal vivo: le tue parole compaiono nella casella del messaggio mentre parli, e le parole nuove o corrette appaiono in dissolvenza.",
+          "Stella può creare, modificare, animare e renderizzare il 3D in Blender, e quando un'attività lo richiede configura Baku, un Blender che lavora in background.",
+          "Le Viste HTML si aprono più velocemente.",
+          "Gli aggiornamenti sono più affidabili su Windows, e quando uno dei tuoi computer ha già unito le tue modifiche a un aggiornamento, gli altri possono usare subito quell'unione senza aspettare che si riavvii.",
+          "Il testo dettato resta visibile mentre il messaggio inviato si allarga per contenere tutto quello che hai detto.",
+        ],
+      },
+      pt: {
+        title: "Modo rápido para Claude e ChatGPT, e jogos 3D na Stella",
+        summary: "Ative o modo rápido do Claude ou do ChatGPT para a Stella e para cada agente separadamente, e jogos e cenas 3D agora rodam direto na Stella.",
+        highlights: [
+          { title: "Modo rápido para Claude e ChatGPT", text: "Ative «Modo rápido» para a Stella e para cada agente separadamente, onde você escolhe o modelo dele, com Claude ou ChatGPT. No ChatGPT, ele usa mais da sua cota do ChatGPT. No Claude, ele é cobrado como uso extra em créditos pagos do Claude, não na sua assinatura, então a Stella pede sua confirmação na primeira vez. O botão «Usar o Claude Code em vez disso» saiu." },
+          { title: "Jogos e cenas 3D na Stella", text: "Peça à Stella um jogo ou uma cena 3D e ele roda direto dentro da Stella, sem navegador. No Mac, tudo é desenhado direto pelo chip gráfico, então até páginas web 3D que já existem funcionam do jeito que estão. Jogos maiores podem ser salvos como um único arquivo no seu Drive e jogados na Stella no seu computador." },
+        ],
+        more: [
+          "Ditado ao vivo: suas palavras aparecem na caixa de mensagem enquanto você fala, e palavras novas ou corrigidas surgem suavemente.",
+          "A Stella pode criar, editar, animar e renderizar 3D no Blender, e configura o Baku, um Blender que roda em segundo plano, quando uma tarefa precisa.",
+          "Visualizações HTML abrem mais rápido.",
+          "As atualizações estão mais confiáveis no Windows, e quando um dos seus computadores já juntou as suas próprias mudanças a uma atualização, os outros podem usar essa junção sem esperar ele reiniciar.",
+          "O texto ditado continua visível enquanto a mensagem enviada cresce para caber tudo o que você disse.",
+        ],
+      },
+      nl: {
+        title: "Snelle modus voor Claude en ChatGPT, en 3D-games in Stella",
+        summary: "Zet de snelle modus voor Claude of ChatGPT aan, voor Stella en elke agent apart, en 3D-games en -scènes draaien nu gewoon in Stella.",
+        highlights: [
+          { title: "Snelle modus voor Claude en ChatGPT", text: "Zet 'Snelle modus' aan voor Stella en voor elke agent apart, waar je het model kiest, met Claude of ChatGPT. Bij ChatGPT gebruikt het meer van je ChatGPT-tegoed. Bij Claude wordt het als extra gebruik afgerekend met betaalde Claude-credits, niet met je abonnement, dus Stella vraagt de eerste keer om bevestiging. De schakelaar 'In plaats daarvan Claude Code gebruiken' is weg." },
+          { title: "3D-games en -scènes in Stella", text: "Vraag Stella om een 3D-game of -scène en die draait gewoon in Stella, zonder browser. Op de Mac tekent de grafische chip alles rechtstreeks, zodat zelfs bestaande 3D-webpagina's ongewijzigd werken. Grotere games kun je als één bestand in je Drive bewaren en in Stella op je computer spelen." },
+        ],
+        more: [
+          "Live dicteren: je woorden verschijnen in het berichtvak terwijl je praat, en nieuwe of verbeterde woorden komen zacht in beeld.",
+          "Stella kan 3D maken, bewerken, animeren en renderen in Blender, en zet Baku op, een Blender die op de achtergrond draait, als een taak dat nodig heeft.",
+          "HTML-Weergaven openen sneller.",
+          "Updates zijn betrouwbaarder op Windows, en als een van je computers je eigen wijzigingen al in een update heeft samengevoegd, kunnen je andere computers die samenvoeging meteen gebruiken zonder te wachten tot hij opnieuw opstart.",
+          "Gedicteerde tekst blijft zichtbaar terwijl je verstuurde bericht groeit tot alles erin past wat je zei.",
+        ],
+      },
+      ru: {
+        title: "Быстрый режим для Claude и ChatGPT и 3D-игры в Stella",
+        summary: "Включайте быстрый режим Claude или ChatGPT отдельно для Stella и для каждого агента, а 3D-игры и сцены теперь работают прямо в Stella.",
+        highlights: [
+          { title: "Быстрый режим для Claude и ChatGPT", text: "Включайте «Быстрый режим» отдельно для Stella и для каждого агента — там, где выбираете его модель, — с Claude или ChatGPT. В ChatGPT он расходует больше вашего лимита ChatGPT. В Claude он оплачивается как дополнительное использование с платных кредитов Claude, а не из подписки, поэтому в первый раз Stella просит подтверждение. Переключателя «Использовать вместо этого Claude Code» больше нет." },
+          { title: "3D-игры и сцены в Stella", text: "Попросите Stella сделать 3D-игру или сцену, и она запустится прямо в Stella, без браузера. На Mac всё рисует сразу графический чип, поэтому даже готовые 3D-страницы работают без изменений. Большие игры можно сохранить одним файлом в вашем Drive и играть в них в Stella на компьютере." },
+        ],
+        more: [
+          "Диктовка в реальном времени: слова появляются в поле сообщения, пока вы говорите, а новые или исправленные слова плавно проявляются.",
+          "Stella умеет создавать, редактировать, анимировать и рендерить 3D в Blender и, когда задаче это нужно, сама настраивает Baku — Blender, который работает в фоне.",
+          "HTML-Представления открываются быстрее.",
+          "Обновления стали надёжнее в Windows, а если один из ваших компьютеров уже объединил ваши собственные изменения с обновлением, остальные могут сразу использовать это объединение, не дожидаясь его перезапуска.",
+          "Надиктованный текст остаётся видимым, пока отправленное сообщение растёт, чтобы вместить всё сказанное.",
+        ],
+      },
+      ja: {
+        title: "Claude と ChatGPT の高速モード、Stella で動く 3D ゲーム",
+        summary: "Stella とエージェントごとに Claude や ChatGPT の高速モードをオンにできます。3D ゲームやシーンも Stella の中でそのまま動きます。",
+        highlights: [
+          { title: "Claude と ChatGPT の高速モード", text: "Stella とエージェントごとに、モデルを選ぶ場所で Claude や ChatGPT の「高速モード」をオンにできます。ChatGPT では ChatGPT の利用枠を多めに使います。Claude ではサブスクリプションではなく有料の Claude クレジットで追加利用として請求されるため、最初にオンにするときに Stella が確認します。「代わりに Claude Code を使う」スイッチはなくなりました。" },
+          { title: "Stella で動く 3D ゲームとシーン", text: "Stella に 3D ゲームやシーンを頼むと、ブラウザなしで Stella の中でそのまま動きます。Mac ではグラフィックスチップで直接描くので、既存の 3D ウェブページも手を加えずに動きます。大きなゲームは Drive に 1 つのファイルとして保存し、パソコンの Stella で遊べます。" },
+        ],
+        more: [
+          "ライブ音声入力：話すそばから言葉がメッセージ入力欄に表示され、新しい言葉や直された言葉はふわっと現れます。",
+          "Stella は Blender で 3D の作成、編集、アニメーション、レンダリングができ、必要なときはバックグラウンドで動く Blender の Baku をセットアップします。",
+          "HTML ビューの表示が速くなりました。",
+          "Windows でのアップデートがより確実になりました。あなたの変更をアップデートに統合し終えたパソコンがあれば、そのパソコンの再起動を待たずに、ほかのパソコンでもその統合を使えます。",
+          "送信したメッセージが話した内容に合わせて広がる間も、音声入力したテキストが見えたままになります。",
+        ],
+      },
+      "zh-Hans": {
+        title: "Claude 和 ChatGPT 的快速模式，以及在 Stella 里玩 3D 游戏",
+        summary: "可以为 Stella 和每个智能体分别开启 Claude 或 ChatGPT 的快速模式；3D 游戏和场景现在也能直接在 Stella 里运行。",
+        highlights: [
+          { title: "Claude 和 ChatGPT 的快速模式", text: "在选择模型的地方，可以为 Stella 和每个智能体分别开启 Claude 或 ChatGPT 的“快速模式”。在 ChatGPT 上，它会多用你的 ChatGPT 额度。在 Claude 上，它按额外用量从付费的 Claude 额度中计费，而不是用你的订阅，所以第一次开启时 Stella 会请你确认。“改用 Claude Code”开关已经移除。" },
+          { title: "在 Stella 里运行 3D 游戏和场景", text: "让 Stella 做一个 3D 游戏或场景，它会直接在 Stella 里运行，不用浏览器。在 Mac 上直接由显卡芯片绘制，连现有的 3D 网页也能原样运行。更大的游戏可以作为一个文件存进你的 Drive，在电脑上的 Stella 里玩。" },
+        ],
+        more: [
+          "实时听写：你一边说，文字一边出现在消息输入框里，新出现或改过的字会淡入显示。",
+          "Stella 可以在 Blender 里制作、编辑、动画和渲染 3D，需要时会配置 Baku，一个在后台运行的 Blender。",
+          "HTML 视图打开得更快。",
+          "Windows 上的更新更可靠；当你的一台电脑已经把你自己的修改合并进更新，其他电脑无需等它重启就能直接用上这次合并。",
+          "已发送的消息变大以容纳你说的全部内容时，听写的文字会一直可见。",
+        ],
+      },
+      "zh-Hant": {
+        title: "Claude 和 ChatGPT 的快速模式，以及在 Stella 裡玩 3D 遊戲",
+        summary: "可以為 Stella 和每個代理分別開啟 Claude 或 ChatGPT 的快速模式；3D 遊戲和場景現在也能直接在 Stella 裡執行。",
+        highlights: [
+          { title: "Claude 和 ChatGPT 的快速模式", text: "在選擇模型的地方，可以為 Stella 和每個代理分別開啟 Claude 或 ChatGPT 的「快速模式」。在 ChatGPT 上，它會多用你的 ChatGPT 額度。在 Claude 上，它以額外用量從付費的 Claude 點數計費，而不是用你的訂閱，所以第一次開啟時 Stella 會請你確認。「改用 Claude Code」開關已經移除。" },
+          { title: "在 Stella 裡執行 3D 遊戲和場景", text: "請 Stella 做一個 3D 遊戲或場景，它會直接在 Stella 裡執行，不需要瀏覽器。在 Mac 上直接由顯示晶片繪製，連現有的 3D 網頁也能原封不動地執行。更大的遊戲可以存成一個檔案放進你的 Drive，在電腦上的 Stella 裡玩。" },
+        ],
+        more: [
+          "即時聽寫：你一邊說，文字一邊出現在訊息輸入框裡，新出現或改過的字會淡入顯示。",
+          "Stella 可以在 Blender 裡製作、編輯、製作動畫和算圖 3D，需要時會設定 Baku，一個在背景執行的 Blender。",
+          "HTML 檢視開啟得更快。",
+          "Windows 上的更新更可靠；當你的一台電腦已經把你自己的修改合併進更新，其他電腦不必等它重新啟動就能直接使用這次合併。",
+          "已傳送的訊息變大以容納你說的全部內容時，聽寫的文字會一直顯示。",
+        ],
+      },
+      ko: {
+        title: "Claude와 ChatGPT의 고속 모드, Stella에서 즐기는 3D 게임",
+        summary: "Stella와 에이전트마다 따로 Claude나 ChatGPT의 고속 모드를 켤 수 있고, 이제 3D 게임과 장면도 Stella 안에서 바로 실행됩니다.",
+        highlights: [
+          { title: "Claude와 ChatGPT의 고속 모드", text: "모델을 고르는 곳에서 Stella와 에이전트마다 따로 Claude나 ChatGPT의 '고속 모드'를 켤 수 있습니다. ChatGPT에서는 ChatGPT 사용 한도를 더 씁니다. Claude에서는 구독이 아니라 유료 Claude 크레딧으로 추가 사용량이 청구되므로, 처음 켤 때 Stella가 확인을 받습니다. '대신 Claude Code 사용' 스위치는 사라졌습니다." },
+          { title: "Stella에서 실행되는 3D 게임과 장면", text: "Stella에게 3D 게임이나 장면을 부탁하면 브라우저 없이 Stella 안에서 바로 실행됩니다. Mac에서는 그래픽 칩이 바로 그려서 기존 3D 웹 페이지도 그대로 실행됩니다. 더 큰 게임은 Drive에 파일 하나로 저장해 컴퓨터의 Stella에서 플레이할 수 있습니다." },
+        ],
+        more: [
+          "실시간 받아쓰기: 말하는 동안 단어가 메시지 입력창에 나타나고, 새로 나오거나 고쳐진 단어는 부드럽게 나타납니다.",
+          "Stella가 Blender에서 3D를 만들고, 편집하고, 애니메이션하고, 렌더링할 수 있으며, 작업에 필요하면 백그라운드에서 실행되는 Blender인 Baku를 설정합니다.",
+          "HTML 뷰가 더 빨리 열립니다.",
+          "Windows에서 업데이트가 더 안정적이며, 컴퓨터 한 대가 내 변경 사항을 업데이트에 합쳐 두었다면 다른 컴퓨터는 그 컴퓨터가 다시 시작하기를 기다리지 않고 그 결과를 쓸 수 있습니다.",
+          "보낸 메시지가 말한 내용을 모두 담도록 커지는 동안에도 받아쓴 텍스트가 계속 보입니다.",
+        ],
+      },
+      pl: {
+        title: "Tryb szybki dla Claude i ChatGPT oraz gry 3D w Stelli",
+        summary: "Włączaj tryb szybki Claude lub ChatGPT osobno dla Stelli i każdego agenta, a gry i sceny 3D działają teraz prosto w Stelli.",
+        highlights: [
+          { title: "Tryb szybki dla Claude i ChatGPT", text: "Włącz „Tryb szybki” osobno dla Stelli i każdego agenta, tam gdzie wybierasz jego model, z Claude lub ChatGPT. W ChatGPT zużywa więcej twojego limitu ChatGPT. W Claude jest rozliczany jako dodatkowe użycie z płatnych kredytów Claude, a nie z subskrypcji, więc za pierwszym razem Stella prosi o potwierdzenie. Przełącznika „Użyj zamiast tego Claude Code” już nie ma." },
+          { title: "Gry i sceny 3D w Stelli", text: "Poproś Stellę o grę lub scenę 3D, a uruchomi się prosto w Stelli, bez przeglądarki. Na Macu wszystko rysuje bezpośrednio układ graficzny, więc nawet istniejące strony 3D działają bez zmian. Większe gry można zapisać jako jeden plik na twoim Drive i grać w nie w Stelli na komputerze." },
+        ],
+        more: [
+          "Dyktowanie na żywo: słowa pojawiają się w polu wiadomości, gdy mówisz, a nowe lub poprawione słowa płynnie się wyłaniają.",
+          "Stella potrafi tworzyć, edytować, animować i renderować 3D w Blenderze, a gdy zadanie tego wymaga, konfiguruje Baku, czyli Blendera działającego w tle.",
+          "Widoki HTML otwierają się szybciej.",
+          "Aktualizacje są pewniejsze na Windows, a gdy jeden z twoich komputerów już połączył twoje własne zmiany z aktualizacją, pozostałe mogą od razu użyć tego połączenia, bez czekania na jego ponowne uruchomienie.",
+          "Podyktowany tekst pozostaje widoczny, gdy wysłana wiadomość rośnie, by zmieścić wszystko, co powiedziałeś.",
+        ],
+      },
+      sv: {
+        title: "Snabbläge för Claude och ChatGPT, och 3D-spel i Stella",
+        summary: "Slå på snabbläge för Claude eller ChatGPT, för Stella och varje agent för sig, och 3D-spel och -scener körs nu direkt i Stella.",
+        highlights: [
+          { title: "Snabbläge för Claude och ChatGPT", text: "Slå på ”Snabbläge” för Stella och för varje agent för sig, där du väljer dess modell, med Claude eller ChatGPT. Med ChatGPT använder det mer av din ChatGPT-kvot. Med Claude debiteras det som extra användning med betalda Claude-krediter, inte ditt abonnemang, så Stella ber dig bekräfta första gången. Reglaget ”Använd Claude Code i stället” är borta." },
+          { title: "3D-spel och -scener i Stella", text: "Be Stella om ett 3D-spel eller en 3D-scen så körs det direkt i Stella, utan webbläsare. På Mac ritas allt direkt av grafikkretsen, så även befintliga 3D-webbsidor fungerar som de är. Större spel kan sparas som en enda fil i din Drive och spelas i Stella på din dator." },
+        ],
+        more: [
+          "Live-diktering: dina ord visas i meddelandefältet medan du pratar, och nya eller rättade ord tonar in.",
+          "Stella kan skapa, redigera, animera och rendera 3D i Blender, och installerar Baku, en Blender som körs i bakgrunden, när en uppgift behöver det.",
+          "HTML-Vyer öppnas snabbare.",
+          "Uppdateringar är mer pålitliga på Windows, och när en av dina datorer redan har slagit ihop dina egna ändringar med en uppdatering kan dina andra datorer använda den sammanslagningen utan att vänta på att den startar om.",
+          "Dikterad text syns kvar medan ditt skickade meddelande växer för att rymma allt du sa.",
+        ],
+      },
+      nb: {
+        title: "Hurtigmodus for Claude og ChatGPT, og 3D-spill i Stella",
+        summary: "Slå på hurtigmodus for Claude eller ChatGPT, for Stella og hver agent for seg, og 3D-spill og -scener kjører nå rett i Stella.",
+        highlights: [
+          { title: "Hurtigmodus for Claude og ChatGPT", text: "Slå på «Hurtigmodus» for Stella og for hver agent for seg, der du velger modellen, med Claude eller ChatGPT. Med ChatGPT bruker den mer av ChatGPT-kvoten din. Med Claude faktureres den som ekstra bruk med betalte Claude-kreditter, ikke abonnementet ditt, så Stella ber deg bekrefte første gang. Bryteren «Bruk Claude Code i stedet» er borte." },
+          { title: "3D-spill og -scener i Stella", text: "Be Stella om et 3D-spill eller en 3D-scene, så kjører det rett i Stella, uten nettleser. På Mac tegnes alt direkte av grafikkbrikken, så selv eksisterende 3D-nettsider fungerer som de er. Større spill kan lagres som én fil i Drive-en din og spilles i Stella på datamaskinen." },
+        ],
+        more: [
+          "Direkte diktering: ordene dine dukker opp i meldingsfeltet mens du snakker, og nye eller rettede ord toner inn.",
+          "Stella kan lage, redigere, animere og rendre 3D i Blender, og setter opp Baku, en Blender som kjører i bakgrunnen, når en oppgave trenger det.",
+          "HTML-Visninger åpnes raskere.",
+          "Oppdateringer er mer pålitelige på Windows, og når en av datamaskinene dine allerede har slått sammen dine egne endringer med en oppdatering, kan de andre bruke den sammenslåingen uten å vente på at den starter på nytt.",
+          "Diktert tekst forblir synlig mens den sendte meldingen din vokser for å få plass til alt du sa.",
+        ],
+      },
+      da: {
+        title: "Hurtig tilstand til Claude og ChatGPT, og 3D-spil i Stella",
+        summary: "Slå hurtig tilstand til for Claude eller ChatGPT, for Stella og hver agent for sig, og 3D-spil og -scener kører nu direkte i Stella.",
+        highlights: [
+          { title: "Hurtig tilstand til Claude og ChatGPT", text: "Slå \"Hurtig tilstand\" til for Stella og for hver agent for sig, der hvor du vælger dens model, med Claude eller ChatGPT. Med ChatGPT bruger den mere af din ChatGPT-kvote. Med Claude afregnes den som ekstra forbrug med betalte Claude-kreditter, ikke dit abonnement, så Stella beder dig bekræfte første gang. Kontakten \"Brug Claude Code i stedet\" er væk." },
+          { title: "3D-spil og -scener i Stella", text: "Bed Stella om et 3D-spil eller en 3D-scene, så kører det direkte i Stella, uden browser. På Mac tegnes alt direkte af grafikchippen, så selv eksisterende 3D-websider virker, som de er. Større spil kan gemmes som én fil i dit Drive og spilles i Stella på din computer." },
+        ],
+        more: [
+          "Live-diktering: dine ord vises i beskedfeltet, mens du taler, og nye eller rettede ord toner frem.",
+          "Stella kan lave, redigere, animere og rendere 3D i Blender, og sætter Baku op, en Blender der kører i baggrunden, når en opgave kræver det.",
+          "HTML-Visninger åbner hurtigere.",
+          "Opdateringer er mere pålidelige på Windows, og når en af dine computere allerede har flettet dine egne ændringer ind i en opdatering, kan dine andre computere bruge den fletning uden at vente på, at den genstarter.",
+          "Dikteret tekst forbliver synlig, mens din sendte besked vokser, så der er plads til alt, hvad du sagde.",
+        ],
+      },
+      fi: {
+        title: "Nopea tila Claudelle ja ChatGPT:lle, ja 3D-pelit Stellassa",
+        summary: "Ota nopea tila käyttöön Claudelle tai ChatGPT:lle erikseen Stellalle ja jokaiselle agentille, ja 3D-pelit ja -näkymät toimivat nyt suoraan Stellassa.",
+        highlights: [
+          { title: "Nopea tila Claudelle ja ChatGPT:lle", text: "Ota ”Nopea tila” käyttöön erikseen Stellalle ja jokaiselle agentille siellä, missä valitset mallin, Claudella tai ChatGPT:llä. ChatGPT:ssä se kuluttaa enemmän ChatGPT-kiintiötäsi. Claudessa se laskutetaan lisäkäyttönä maksullisista Claude-krediiteistä eikä tilauksestasi, joten Stella pyytää vahvistuksen ensimmäisellä kerralla. Kytkin ”Käytä sen sijaan Claude Codea” on poistunut." },
+          { title: "3D-pelit ja -kohtaukset Stellassa", text: "Pyydä Stellalta 3D-peliä tai -kohtausta, niin se toimii suoraan Stellassa ilman selainta. Macilla grafiikkapiiri piirtää kaiken suoraan, joten jopa valmiit 3D-verkkosivut toimivat sellaisinaan. Isommat pelit voi tallentaa yhtenä tiedostona Driveesi ja pelata Stellassa tietokoneellasi." },
+        ],
+        more: [
+          "Reaaliaikainen sanelu: sanat ilmestyvät viestikenttään puhuessasi, ja uudet tai korjatut sanat häivytetään esiin.",
+          "Stella osaa tehdä, muokata, animoida ja renderöidä 3D:tä Blenderissä, ja ottaa tarvittaessa käyttöön Bakun, taustalla toimivan Blenderin.",
+          "HTML-Näkymät avautuvat nopeammin.",
+          "Päivitykset toimivat luotettavammin Windowsissa, ja kun yksi tietokoneistasi on jo yhdistänyt omat muutoksesi päivitykseen, muut tietokoneesi voivat käyttää sitä yhdistämistä odottamatta sen uudelleenkäynnistystä.",
+          "Sanelemasi teksti pysyy näkyvissä, kun lähetetty viesti kasvaa mahduttamaan kaiken, mitä sanoit.",
+        ],
+      },
+      cs: {
+        title: "Rychlý režim pro Claude a ChatGPT a 3D hry ve Stelle",
+        summary: "Zapněte rychlý režim Claude nebo ChatGPT zvlášť pro Stellu a pro každého agenta a 3D hry a scény teď běží přímo ve Stelle.",
+        highlights: [
+          { title: "Rychlý režim pro Claude a ChatGPT", text: "Zapněte „Rychlý režim“ zvlášť pro Stellu a pro každého agenta tam, kde vybíráte jeho model, s Claude nebo ChatGPT. U ChatGPT spotřebuje víc z vašeho limitu ChatGPT. U Claude se účtuje jako využití navíc z placených kreditů Claude, ne z vašeho předplatného, takže se vás Stella poprvé zeptá na potvrzení. Přepínač „Použít místo toho Claude Code“ zmizel." },
+          { title: "3D hry a scény ve Stelle", text: "Požádejte Stellu o 3D hru nebo scénu a poběží přímo ve Stelle, bez prohlížeče. Na Macu vše kreslí přímo grafický čip, takže i existující 3D webové stránky fungují beze změn. Větší hry si můžete uložit jako jeden soubor na svůj Drive a hrát je ve Stelle na počítači." },
+        ],
+        more: [
+          "Živé diktování: slova se objevují v poli zprávy, zatímco mluvíte, a nová nebo opravená slova plynule naběhnou.",
+          "Stella umí v Blenderu vytvářet, upravovat, animovat a renderovat 3D a když to úkol potřebuje, nastaví Baku, Blender běžící na pozadí.",
+          "HTML Zobrazení se otevírají rychleji.",
+          "Aktualizace jsou ve Windows spolehlivější, a když jeden z vašich počítačů už sloučil vaše vlastní úpravy s aktualizací, ostatní počítače můžou to sloučení použít, aniž by čekaly na jeho restart.",
+          "Nadiktovaný text zůstává vidět, zatímco se odeslaná zpráva zvětšuje, aby se do ní vešlo vše, co jste řekli.",
+        ],
+      },
+      el: {
+        title: "Γρήγορη λειτουργία για Claude και ChatGPT, και παιχνίδια 3D στη Stella",
+        summary: "Ενεργοποιήστε τη γρήγορη λειτουργία του Claude ή του ChatGPT ξεχωριστά για τη Stella και για κάθε πράκτορα, και τα παιχνίδια και οι σκηνές 3D τρέχουν πλέον μέσα στη Stella.",
+        highlights: [
+          { title: "Γρήγορη λειτουργία για Claude και ChatGPT", text: "Ενεργοποιήστε τη «Γρήγορη λειτουργία» ξεχωριστά για τη Stella και για κάθε πράκτορα, εκεί που επιλέγετε το μοντέλο του, με Claude ή ChatGPT. Στο ChatGPT καταναλώνει περισσότερο από το όριο του ChatGPT σας. Στο Claude χρεώνεται ως επιπλέον χρήση από πληρωμένες μονάδες Claude, όχι από τη συνδρομή σας, γι' αυτό η Stella σας ζητά επιβεβαίωση την πρώτη φορά. Ο διακόπτης «Χρήση του Claude Code στη θέση του» καταργήθηκε." },
+          { title: "Παιχνίδια και σκηνές 3D στη Stella", text: "Ζητήστε από τη Stella ένα παιχνίδι ή μια σκηνή 3D και τρέχει κατευθείαν μέσα στη Stella, χωρίς πρόγραμμα περιήγησης. Σε Mac όλα σχεδιάζονται απευθείας από το τσιπ γραφικών, έτσι ακόμη και υπάρχουσες ιστοσελίδες 3D τρέχουν όπως είναι. Μεγαλύτερα παιχνίδια μπορούν να αποθηκευτούν ως ένα αρχείο στο Drive σας και να παίζονται στη Stella στον υπολογιστή σας." },
+        ],
+        more: [
+          "Ζωντανή υπαγόρευση: οι λέξεις σας εμφανίζονται στο πλαίσιο μηνύματος όσο μιλάτε, και οι νέες ή διορθωμένες λέξεις εμφανίζονται σταδιακά.",
+          "Η Stella μπορεί να δημιουργεί, να επεξεργάζεται, να κινεί και να αποδίδει 3D στο Blender, και εγκαθιστά το Baku, ένα Blender που τρέχει στο παρασκήνιο, όταν το χρειάζεται μια εργασία.",
+          "Οι Προβολές HTML ανοίγουν πιο γρήγορα.",
+          "Οι ενημερώσεις είναι πιο αξιόπιστες στα Windows, και όταν ένας από τους υπολογιστές σας έχει ήδη συγχωνεύσει τις δικές σας αλλαγές σε μια ενημέρωση, οι άλλοι υπολογιστές σας μπορούν να χρησιμοποιήσουν αυτή τη συγχώνευση χωρίς να περιμένουν να επανεκκινήσει.",
+          "Το υπαγορευμένο κείμενο μένει ορατό όσο το απεσταλμένο μήνυμα μεγαλώνει για να χωρέσει όλα όσα είπατε.",
+        ],
+      },
+      tr: {
+        title: "Claude ve ChatGPT için hızlı mod ve Stella'da 3D oyunlar",
+        summary: "Claude veya ChatGPT için hızlı modu Stella ve her aracı için ayrı ayrı açın; 3D oyunlar ve sahneler artık doğrudan Stella'da çalışıyor.",
+        highlights: [
+          { title: "Claude ve ChatGPT için hızlı mod", text: "Modelini seçtiğiniz yerde, Claude veya ChatGPT ile Stella ve her aracı için \"Hızlı mod\"u ayrı ayrı açın. ChatGPT'de ChatGPT kotanızdan daha fazla harcar. Claude'da aboneliğinizden değil, ücretli Claude kredilerinden ek kullanım olarak faturalandırılır; bu yüzden Stella ilk seferde onayınızı ister. \"Bunun yerine Claude Code'u kullan\" anahtarı kaldırıldı." },
+          { title: "Stella'da 3D oyunlar ve sahneler", text: "Stella'dan bir 3D oyun ya da sahne isteyin, tarayıcı olmadan doğrudan Stella'da çalışsın. Mac'te her şey doğrudan grafik çipi tarafından çizilir, böylece mevcut 3D web sayfaları bile olduğu gibi çalışır. Daha büyük oyunlar Drive'ınıza tek bir dosya olarak kaydedilip bilgisayarınızdaki Stella'da oynanabilir." },
+        ],
+        more: [
+          "Canlı dikte: siz konuşurken sözcükleriniz mesaj kutusunda belirir, yeni ya da düzeltilen sözcükler yumuşakça görünür.",
+          "Stella, Blender'da 3D oluşturabilir, düzenleyebilir, canlandırabilir ve işleyebilir; bir görev gerektirdiğinde arka planda çalışan bir Blender olan Baku'yu kurar.",
+          "HTML Görünümleri daha hızlı açılıyor.",
+          "Güncellemeler Windows'ta daha güvenilir; bilgisayarlarınızdan biri kendi değişikliklerinizi bir güncellemeyle zaten birleştirdiyse, diğer bilgisayarlarınız onun yeniden başlamasını beklemeden bu birleştirmeyi kullanabilir.",
+          "Gönderilen mesajınız söylediğiniz her şeyi sığdırmak için büyürken dikte ettiğiniz metin görünür kalır.",
+        ],
+      },
+      ro: {
+        title: "Mod rapid pentru Claude și ChatGPT, și jocuri 3D în Stella",
+        summary: "Activează modul rapid pentru Claude sau ChatGPT, separat pentru Stella și pentru fiecare agent, iar jocurile și scenele 3D rulează acum direct în Stella.",
+        highlights: [
+          { title: "Mod rapid pentru Claude și ChatGPT", text: "Activează „Mod rapid” separat pentru Stella și pentru fiecare agent, acolo unde îi alegi modelul, cu Claude sau ChatGPT. Pe ChatGPT consumă mai mult din cota ta ChatGPT. Pe Claude se facturează ca utilizare suplimentară din credite Claude plătite, nu din abonamentul tău, așa că Stella îți cere confirmarea prima dată. Comutatorul „Folosește Claude Code în schimb” a dispărut." },
+          { title: "Jocuri și scene 3D în Stella", text: "Cere-i Stellei un joc sau o scenă 3D și rulează direct în Stella, fără browser. Pe Mac totul e desenat direct de cipul grafic, așa că până și paginile web 3D existente merg așa cum sunt. Jocurile mai mari pot fi salvate ca un singur fișier în Drive-ul tău și jucate în Stella pe computer." },
+        ],
+        more: [
+          "Dictare live: cuvintele tale apar în caseta de mesaj în timp ce vorbești, iar cuvintele noi sau corectate apar treptat.",
+          "Stella poate crea, edita, anima și randa 3D în Blender și configurează Baku, un Blender care rulează în fundal, când o sarcină are nevoie.",
+          "Vizualizările HTML se deschid mai repede.",
+          "Actualizările sunt mai sigure pe Windows, iar când unul dintre computerele tale a combinat deja propriile tale modificări cu o actualizare, celelalte pot folosi acea combinare fără să aștepte să repornească.",
+          "Textul dictat rămâne vizibil cât timp mesajul trimis crește ca să cuprindă tot ce ai spus.",
+        ],
+      },
+      hu: {
+        title: "Gyors mód a Claude-hoz és a ChatGPT-hez, és 3D-s játékok Stellában",
+        summary: "Kapcsold be a Claude vagy a ChatGPT gyors módját külön Stellának és minden ügynöknek, a 3D-s játékok és jelenetek pedig mostantól közvetlenül Stellában futnak.",
+        highlights: [
+          { title: "Gyors mód a Claude-hoz és a ChatGPT-hez", text: "Kapcsold be a „Gyors mód” beállítást külön Stellának és minden ügynöknek ott, ahol a modelljét választod, Claude-dal vagy ChatGPT-vel. ChatGPT-nél többet használ a ChatGPT-keretedből. Claude-nál extra használatként, fizetős Claude-kreditekből számlázzák, nem az előfizetésedből, ezért Stella az első alkalommal megerősítést kér. Az „Inkább a Claude Code használata” kapcsoló megszűnt." },
+          { title: "3D-s játékok és jelenetek Stellában", text: "Kérj Stellától egy 3D-s játékot vagy jelenetet, és közvetlenül Stellában fut, böngésző nélkül. Macen mindent közvetlenül a grafikus chip rajzol, így még a meglévő 3D-s weboldalak is változatlanul futnak. A nagyobb játékokat egyetlen fájlként mentheted a Drive-odba, és Stellában játszhatsz velük a számítógépeden." },
+        ],
+        more: [
+          "Élő diktálás: a szavaid beszéd közben megjelennek az üzenetmezőben, az új vagy javított szavak pedig finoman előtűnnek.",
+          "Stella 3D-t tud készíteni, szerkeszteni, animálni és renderelni Blenderben, és ha egy feladathoz kell, beállítja a Bakut, egy háttérben futó Blendert.",
+          "A HTML-Nézetek gyorsabban nyílnak meg.",
+          "A frissítések megbízhatóbbak Windowson, és ha az egyik számítógéped már beépítette a saját módosításaidat egy frissítésbe, a többi gép az újraindítására várás nélkül használhatja ezt az egyesítést.",
+          "A diktált szöveg látható marad, amíg az elküldött üzeneted megnő, hogy beleférjen minden, amit mondtál.",
+        ],
+      },
+      ar: {
+        title: "الوضع السريع لـ Claude وChatGPT، وألعاب ثلاثية الأبعاد في Stella",
+        summary: "فعّل الوضع السريع لـ Claude أو ChatGPT لـ Stella ولكل وكيل على حدة، وصارت الألعاب والمشاهد ثلاثية الأبعاد تعمل داخل Stella مباشرة.",
+        highlights: [
+          { title: "الوضع السريع لـ Claude وChatGPT", text: "فعّل «الوضع السريع» لـ Stella ولكل وكيل على حدة، من حيث تختار نموذجه، مع Claude أو ChatGPT. على ChatGPT يستهلك قدرًا أكبر من حصتك في ChatGPT. وعلى Claude يُحتسب كاستخدام إضافي من أرصدة Claude المدفوعة، لا من اشتراكك، لذا تطلب منك Stella التأكيد في المرة الأولى. أُزيل مفتاح «استخدام Claude Code بدلًا من ذلك»." },
+          { title: "ألعاب ومشاهد ثلاثية الأبعاد في Stella", text: "اطلب من Stella لعبة أو مشهدًا ثلاثي الأبعاد فيعمل داخل Stella مباشرة، دون متصفح. على Mac تُرسم مباشرة بشريحة الرسوميات، لذا تعمل حتى صفحات الويب ثلاثية الأبعاد الموجودة كما هي. ويمكن حفظ الألعاب الأكبر كملف واحد في Drive الخاص بك واللعب بها في Stella على حاسوبك." },
+        ],
+        more: [
+          "إملاء مباشر: تظهر كلماتك في مربع الرسالة وأنت تتحدث، وتظهر الكلمات الجديدة أو المصحّحة بتلاشٍ ناعم.",
+          "يمكن لـ Stella إنشاء الأعمال ثلاثية الأبعاد وتعديلها وتحريكها وتصييرها في Blender، وتُعِدّ Baku، وهو Blender يعمل في الخلفية، حين تحتاجه مهمة.",
+          "تُفتح عروض HTML أسرع.",
+          "صارت التحديثات أكثر موثوقية على Windows، وحين يدمج أحد حواسيبك تعديلاتك الخاصة في تحديث، يمكن لحواسيبك الأخرى استخدام ذلك الدمج دون انتظار إعادة تشغيله.",
+          "يبقى النص المُملى ظاهرًا بينما تكبر رسالتك المُرسلة لتتّسع لكل ما قلته.",
+        ],
+      },
+      hi: {
+        title: "Claude और ChatGPT के लिए तेज़ मोड, और Stella में 3D गेम",
+        summary: "Stella और हर एजेंट के लिए अलग-अलग Claude या ChatGPT का तेज़ मोड चालू करें, और 3D गेम और सीन अब सीधे Stella में चलते हैं।",
+        highlights: [
+          { title: "Claude और ChatGPT के लिए तेज़ मोड", text: "जहाँ आप मॉडल चुनते हैं, वहीं Stella और हर एजेंट के लिए अलग-अलग Claude या ChatGPT के साथ «तेज़ मोड» चालू करें। ChatGPT पर यह आपकी ChatGPT सीमा का ज़्यादा हिस्सा इस्तेमाल करता है। Claude पर इसका बिल आपकी सदस्यता से नहीं, बल्कि पेड Claude क्रेडिट से अतिरिक्त इस्तेमाल के रूप में बनता है, इसलिए पहली बार Stella आपसे पुष्टि माँगती है। «इसके बजाय Claude Code इस्तेमाल करें» स्विच हटा दिया गया है।" },
+          { title: "Stella में 3D गेम और सीन", text: "Stella से कोई 3D गेम या सीन माँगिए, और वह बिना ब्राउज़र के सीधे Stella में चलता है। Mac पर सब कुछ सीधे ग्राफ़िक्स चिप पर बनता है, इसलिए पहले से बने 3D वेब पेज भी जैसे हैं वैसे ही चलते हैं। बड़े गेम आपके Drive में एक फ़ाइल के रूप में सेव होकर आपके कंप्यूटर पर Stella में खेले जा सकते हैं।" },
+        ],
+        more: [
+          "लाइव श्रुतलेखन: बोलते-बोलते आपके शब्द मैसेज बॉक्स में आते जाते हैं, और नए या सुधरे हुए शब्द धीरे से उभरते हैं।",
+          "Stella, Blender में 3D बना, बदल, एनिमेट और रेंडर कर सकती है, और ज़रूरत पड़ने पर Baku सेट करती है, जो बैकग्राउंड में चलने वाला Blender है।",
+          "HTML व्यू अब जल्दी खुलते हैं।",
+          "Windows पर अपडेट ज़्यादा भरोसेमंद हैं, और जब आपका कोई कंप्यूटर आपके अपने बदलावों को किसी अपडेट में मिला चुका हो, तो बाकी कंप्यूटर उसके रीस्टार्ट का इंतज़ार किए बिना वही मिलान इस्तेमाल कर सकते हैं।",
+          "भेजा गया मैसेज आपकी कही हर बात समाने के लिए बड़ा होता है, तब भी बोलकर लिखा गया टेक्स्ट दिखता रहता है।",
+        ],
+      },
+      id: {
+        title: "Mode cepat untuk Claude dan ChatGPT, dan game 3D di Stella",
+        summary: "Aktifkan mode cepat Claude atau ChatGPT untuk Stella dan setiap agen secara terpisah, dan game serta adegan 3D kini berjalan langsung di Stella.",
+        highlights: [
+          { title: "Mode cepat untuk Claude dan ChatGPT", text: "Aktifkan \"Mode cepat\" untuk Stella dan setiap agen secara terpisah, di tempat Anda memilih modelnya, dengan Claude atau ChatGPT. Di ChatGPT, mode ini memakai lebih banyak jatah ChatGPT Anda. Di Claude, mode ini ditagih sebagai penggunaan tambahan dari kredit Claude berbayar, bukan dari langganan Anda, jadi Stella meminta konfirmasi Anda pertama kali. Tombol \"Gunakan Claude Code saja\" sudah dihapus." },
+          { title: "Game dan adegan 3D di Stella", text: "Minta Stella membuat game atau adegan 3D, dan itu langsung berjalan di dalam Stella tanpa browser. Di Mac, semuanya digambar langsung oleh chip grafis, jadi halaman web 3D yang sudah ada pun berjalan apa adanya. Game yang lebih besar bisa disimpan sebagai satu file di Drive Anda dan dimainkan di Stella di komputer Anda." },
+        ],
+        more: [
+          "Dikte langsung: kata-kata Anda muncul di kotak pesan saat Anda berbicara, dan kata yang baru atau diperbaiki muncul perlahan.",
+          "Stella bisa membuat, mengedit, menganimasikan, dan merender 3D di Blender, dan menyiapkan Baku, Blender yang berjalan di latar belakang, saat tugas memerlukannya.",
+          "Tampilan HTML terbuka lebih cepat.",
+          "Pembaruan lebih andal di Windows, dan saat salah satu komputer Anda sudah menggabungkan perubahan Anda sendiri ke dalam pembaruan, komputer Anda yang lain bisa memakai penggabungan itu tanpa menunggu komputer tersebut dimulai ulang.",
+          "Teks hasil dikte tetap terlihat selagi pesan yang terkirim membesar untuk memuat semua yang Anda katakan.",
+        ],
+      },
+      vi: {
+        title: "Chế độ nhanh cho Claude và ChatGPT, và game 3D trong Stella",
+        summary: "Bật chế độ nhanh của Claude hoặc ChatGPT riêng cho Stella và cho từng tác nhân, và game cũng như cảnh 3D giờ chạy ngay trong Stella.",
+        highlights: [
+          { title: "Chế độ nhanh cho Claude và ChatGPT", text: "Bật \"Chế độ nhanh\" riêng cho Stella và cho từng tác nhân, ngay chỗ bạn chọn mô hình, với Claude hoặc ChatGPT. Trên ChatGPT, chế độ này dùng nhiều hạn mức ChatGPT của bạn hơn. Trên Claude, chế độ này được tính phí là mức dùng thêm từ tín dụng Claude trả phí, không phải gói đăng ký của bạn, nên lần đầu Stella sẽ hỏi bạn xác nhận. Công tắc \"Dùng Claude Code thay thế\" đã được bỏ." },
+          { title: "Game và cảnh 3D trong Stella", text: "Nhờ Stella làm một game hoặc cảnh 3D, và nó chạy ngay trong Stella, không cần trình duyệt. Trên Mac, mọi thứ được vẽ thẳng bằng chip đồ họa, nên cả những trang web 3D có sẵn cũng chạy nguyên trạng. Game lớn hơn có thể lưu thành một tệp trong Drive của bạn và chơi trong Stella trên máy tính." },
+        ],
+        more: [
+          "Đọc chính tả trực tiếp: lời bạn nói hiện ngay trong ô nhập tin nhắn, và các từ mới hoặc được sửa sẽ hiện dần lên.",
+          "Stella có thể tạo, chỉnh sửa, làm hoạt ảnh và kết xuất 3D trong Blender, và cài đặt Baku, một Blender chạy ở chế độ nền, khi tác vụ cần.",
+          "Chế độ xem HTML mở nhanh hơn.",
+          "Bản cập nhật ổn định hơn trên Windows, và khi một máy tính của bạn đã gộp những thay đổi của riêng bạn vào bản cập nhật, các máy khác có thể dùng ngay lần gộp đó mà không cần chờ máy kia khởi động lại.",
+          "Văn bản đọc chính tả vẫn hiển thị trong lúc tin nhắn đã gửi giãn ra để chứa hết những gì bạn nói.",
+        ],
+      },
+      th: {
+        title: "โหมดเร็วสำหรับ Claude และ ChatGPT และเกม 3D ใน Stella",
+        summary: "เปิดโหมดเร็วของ Claude หรือ ChatGPT แยกกันสำหรับ Stella และเอเจนต์แต่ละตัว และตอนนี้เกมกับฉาก 3D ก็รันใน Stella ได้เลย",
+        highlights: [
+          { title: "โหมดเร็วสำหรับ Claude และ ChatGPT", text: "เปิด \"โหมดเร็ว\" แยกกันสำหรับ Stella และเอเจนต์แต่ละตัว ตรงที่คุณเลือกโมเดล ได้ทั้ง Claude และ ChatGPT บน ChatGPT จะใช้โควตา ChatGPT ของคุณมากขึ้น บน Claude จะคิดเงินเป็นการใช้งานเพิ่มเติมจากเครดิต Claude แบบเสียเงิน ไม่ใช่จากแพ็กเกจของคุณ Stella จึงขอให้คุณยืนยันในครั้งแรก สวิตช์ \"ใช้ Claude Code แทน\" ถูกนำออกแล้ว" },
+          { title: "เกมและฉาก 3D ใน Stella", text: "ขอให้ Stella สร้างเกมหรือฉาก 3D แล้วมันจะรันใน Stella ได้เลยโดยไม่ต้องใช้เบราว์เซอร์ บน Mac ชิปกราฟิกวาดทุกอย่างโดยตรง แม้แต่หน้าเว็บ 3D ที่มีอยู่แล้วก็รันได้ตามเดิม เกมที่ใหญ่ขึ้นบันทึกเป็นไฟล์เดียวใน Drive ของคุณแล้วเล่นใน Stella บนคอมพิวเตอร์ได้" },
+        ],
+        more: [
+          "บอกตามคำพูดแบบสด: คำพูดของคุณขึ้นในช่องข้อความระหว่างที่พูด และคำใหม่หรือคำที่แก้แล้วจะค่อยๆ ปรากฏขึ้น",
+          "Stella สร้าง แก้ไข ทำแอนิเมชัน และเรนเดอร์ 3D ใน Blender ได้ และจะตั้งค่า Baku ซึ่งเป็น Blender ที่ทำงานเบื้องหลังเมื่องานต้องใช้",
+          "มุมมอง HTML เปิดเร็วขึ้น",
+          "การอัปเดตบน Windows เสถียรขึ้น และเมื่อคอมพิวเตอร์เครื่องหนึ่งของคุณรวมการเปลี่ยนแปลงของคุณเข้ากับอัปเดตไว้แล้ว เครื่องอื่นๆ ก็ใช้ผลการรวมนั้นได้โดยไม่ต้องรอเครื่องนั้นรีสตาร์ต",
+          "ข้อความที่บอกตามคำพูดยังมองเห็นอยู่ระหว่างที่ข้อความที่ส่งแล้วขยายให้พอกับทุกอย่างที่คุณพูด",
+        ],
+      },
+      he: {
+        title: "מצב מהיר ל-Claude ול-ChatGPT, ומשחקי תלת-ממד ב-Stella",
+        summary: "אפשר להפעיל מצב מהיר של Claude או ChatGPT בנפרד ל-Stella ולכל סוכן, ומשחקים וסצנות בתלת-ממד רצים עכשיו ישר בתוך Stella.",
+        highlights: [
+          { title: "מצב מהיר ל-Claude ול-ChatGPT", text: "אפשר להפעיל \"מצב מהיר\" בנפרד ל-Stella ולכל סוכן, במקום שבו בוחרים את המודל שלו, עם Claude או ChatGPT. ב-ChatGPT הוא משתמש ביותר מהמכסה שלך ב-ChatGPT. ב-Claude הוא מחויב כשימוש נוסף מקרדיטים בתשלום של Claude, לא מהמנוי שלך, ולכן בפעם הראשונה Stella מבקשת ממך לאשר. המתג \"שימוש ב-Claude Code במקום\" הוסר." },
+          { title: "משחקים וסצנות בתלת-ממד ב-Stella", text: "בקש מ-Stella משחק או סצנה בתלת-ממד, והם ירוצו ישר בתוך Stella, בלי דפדפן. ב-Mac הכול מצויר ישירות בשבב הגרפי, כך שגם דפי אינטרנט קיימים בתלת-ממד רצים כמו שהם. משחקים גדולים יותר אפשר לשמור כקובץ אחד ב-Drive שלך ולשחק בהם ב-Stella במחשב." },
+        ],
+        more: [
+          "הכתבה חיה: המילים שלך מופיעות בתיבת ההודעה בזמן שאתה מדבר, ומילים חדשות או מתוקנות מופיעות בהדרגה.",
+          "Stella יכולה ליצור, לערוך, להנפיש ולרנדר תלת-ממד ב-Blender, ומגדירה את Baku, גרסת Blender שרצה ברקע, כשמשימה צריכה אותו.",
+          "תצוגות HTML נפתחות מהר יותר.",
+          "העדכונים אמינים יותר ב-Windows, וכשאחד המחשבים שלך כבר מיזג את השינויים שלך לתוך עדכון, שאר המחשבים יכולים להשתמש במיזוג הזה בלי לחכות שהוא יופעל מחדש.",
+          "הטקסט שהוכתב נשאר גלוי בזמן שההודעה שנשלחה גדלה כדי להכיל את כל מה שאמרת.",
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-12",
     release: 106,
     at: "2026-12-12T06:07:10.699Z",
     title: "Cards when Stella needs your OK, and tidy results",
