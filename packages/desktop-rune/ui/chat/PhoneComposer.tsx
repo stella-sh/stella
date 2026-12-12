@@ -10,8 +10,8 @@ import { deriveComposerState, hasAttachedComposerChips } from "@/features/chat/c
 import { attachPastedText, shouldAttachPastedText } from "@/features/chat/lib/paste-context";
 import { PASTE_AS_ATTACHMENT_MIN_CHARS, PASTE_AS_ATTACHMENT_MIN_LINES } from "@stella/contracts/pasted-text";
 import { findDelegatedModelMentions } from "@stella/contracts/model-mentions";
-import { useDictation } from "@/features/dictation/hooks/use-dictation";
-import type { VoiceSendTarget } from "@/features/dictation/services/voice-sends";
+import { useDictation, useDictationInput } from "@/features/dictation/hooks/use-dictation";
+import { joinTranscriptOntoBase, type VoiceSendTarget } from "@/features/dictation/services/voice-sends";
 import type { SpokenEstimate } from "@stella/contracts/dictation-estimate";
 import { useDictationPaste } from "@/features/dictation/hooks/use-dictation-paste";
 import { nativeMicrophoneSupported } from "@/features/dictation/services/native-microphone";
@@ -462,9 +462,10 @@ function ComposerImpl({
   const canSubmitWithDictation = canSubmit || dictationShown;
   useDictationPaste({ active: dictationInFlight, setMessage, setChatContext });
   const hasText = message.trim().length > 0;
+  const fieldValue = joinTranscriptOntoBase(message, dictation.partial);
   const dictationBelow = dictation.isRecordingVisible && !sentFromDictation;
   const dictationOwnsControls = dictationBelow && dictation.showControls;
-  const pill = usePillExpansion(message, dictationBelow || transcribingShown || modelPinned);
+  const pill = usePillExpansion(fieldValue, dictationBelow || transcribingShown || modelPinned);
   // Another computer's chat shows the model that computer runs, once it has said which.
   const computerChat = useComputerModelKnown(conversationId) && !sidebar;
   // Transcribing keeps the dictation's expanded shape until the text lands, so a long transcript
@@ -475,7 +476,7 @@ function ComposerImpl({
   // The phone keeps its + while dictating: beside the field, over the dictation bar.
   const dictationField = onPhone() && isExpanded && dictationBelow;
   const fieldPadX = isExpanded ? (dictationField ? DICTATION_FIELD.padX : FIELD_PAD_X) : PILL_INPUT_PAD_X;
-  const wrap = useWrapReserve(message, isExpanded, fieldPadX);
+  const wrap = useWrapReserve(fieldValue, isExpanded, fieldPadX);
 
   const focusedRequest = useRef(0);
   useEffect(() => {
@@ -535,7 +536,7 @@ function ComposerImpl({
   };
   const onPaste = useCallback((paste: { files: string[]; image: string | null; text: string }) => onPasteRef.current(paste), []);
 
-  const onInput = useCallback(
+  const onEdit = useCallback(
     (value: string) => {
       valueRef.current = value;
       setMessage(value);
@@ -543,6 +544,7 @@ function ComposerImpl({
     },
     [refreshModelMentionTrigger, setMessage],
   );
+  const onInput = useDictationInput(message, fieldValue, onEdit);
   const onSelection = useCallback(
     (sel: { start: number; end: number }) => {
       caretRef.current = sel.start;
@@ -615,7 +617,8 @@ function ComposerImpl({
       {inputHidden ? null : (
         <ComposerTextarea
           id={inputId}
-          value={sentFromDictation ? "" : message}
+          value={sentFromDictation ? "" : fieldValue}
+          dictationPartial={sentFromDictation ? "" : dictation.partial}
           placeholder={placeholder}
           disabled={!conversationId && !platformCapabilities.website}
           text={phone ? (isExpanded ? PHONE_EXPANDED_TEXT : PHONE_PILL_TEXT) : undefined}

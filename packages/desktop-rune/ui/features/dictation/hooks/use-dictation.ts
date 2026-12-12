@@ -116,7 +116,26 @@ interface UseDictationOptions {
   api?: DictationApi;
 }
 
+// A rolling hypothesis belongs to the field, never to the persisted draft or
+// the voice-send snapshot. Project a native edit back onto just the draft.
+export function useDictationInput(draft: string, value: string, onEdit: (text: string) => void) {
+  const onInput = useCallback((next: string) => {
+    if (next === value) return;
+    let start = 0;
+    while (start < value.length && value[start] === next[start]) start++;
+    let end = value.length;
+    let nextEnd = next.length;
+    while (end > start && nextEnd > start && value[end - 1] === next[nextEnd - 1]) {
+      end--;
+      nextEnd--;
+    }
+    onEdit(draft.slice(0, start) + next.slice(start, nextEnd) + draft.slice(end));
+  }, [draft, onEdit, value]);
+  return value === draft ? onEdit : onInput;
+}
+
 interface UseDictationResult {
+  partial: string;
   /** `microphone`: the pointer or focus is on the microphone button (a press is likely next). */
   prewarm: (intent?: { microphone?: boolean }) => void;
   arm: (event: { button: number }) => void;
@@ -153,6 +172,7 @@ export const useDictation = ({
   const t = useT();
   const [state, setState] = useState<DictationSessionState>("idle");
   const [error, setError] = useState<string | null>(null);
+  const [partial, setPartial] = useState("");
   const [elapsedMs, setElapsedMs] = useState(0);
   const [showControls, setShowControls] = useState(false);
   const [showRecordingBar, setShowRecordingBar] = useState(false);
@@ -319,6 +339,7 @@ export const useDictation = ({
       try {
         await session.start({
           onNeedsKey: showNeedsKey,
+          onPartialTranscript: setPartial,
           onStateChange: (next, errMessage, reason) => {
             setState(next);
             if (next === "listening") {
@@ -367,6 +388,7 @@ export const useDictation = ({
               onErrorRef.current?.(errMessage);
             }
             if (next === "idle" || next === "error") {
+              setPartial("");
               sessionRef.current = null;
               setShowControls(false);
               setShowRecordingBar(false);
@@ -386,6 +408,7 @@ export const useDictation = ({
         setError(errMessage);
         onErrorRef.current?.(errMessage);
         dictationApiOf(apiRef)?.activeChanged({ active: false });
+        setPartial("");
         sessionRef.current = null;
         setShowControls(false);
         setShowRecordingBar(false);
@@ -500,6 +523,7 @@ export const useDictation = ({
       });
     }
     dictationApiOf(apiRef)?.activeChanged({ active: false });
+    setPartial("");
     sessionRef.current = null;
     sendAfterCommitRef.current = false;
     setSendPending(false);
@@ -592,6 +616,7 @@ export const useDictation = ({
 
   return {
     arm,
+    partial: sendPending ? "" : partial,
     isRecording: state === "listening",
     isRecordingVisible: state === "listening" && showRecordingBar,
     isTranscribing: state === "transcribing",
