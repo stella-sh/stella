@@ -3,6 +3,28 @@ set -e
 
 cd "$(dirname "$0")"
 
+if [ "$(uname -s)" = Linux ]; then
+  # Build-time headers only: the helper must launch even without GPU drivers,
+  # PipeWire, or a portal. Pin the NVENC ABI rather than requiring a new driver
+  # every time a build host updates its SDK.
+  TMP_DIR="$(mktemp -d)"
+  OUTPUT_DIR="out/linux"
+  mkdir -p "$OUTPUT_DIR"
+  STAGE_DIR="$(mktemp -d "$OUTPUT_DIR/.build-XXXXXXXX")"
+  trap 'rm -rf "$TMP_DIR" "$STAGE_DIR"' EXIT
+  if ! pkg-config --exact-version=11.1.5.2 ffnvcodec; then
+    curl -fsSL --retry 3 https://codeload.github.com/FFmpeg/nv-codec-headers/tar.gz/refs/tags/n11.1.5.2 -o "$TMP_DIR/nv.tar.gz"
+    echo "576df78bad704e2854991100bea99e974759304ac1411c02707ebc95a425191b  $TMP_DIR/nv.tar.gz" | sha256sum -c -
+    tar -xzf "$TMP_DIR/nv.tar.gz" -C "$TMP_DIR"
+    make -C "$TMP_DIR/nv-codec-headers-n11.1.5.2" install PREFIX="$TMP_DIR/nv"
+    export PKG_CONFIG_PATH="$TMP_DIR/nv/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+  fi
+  (cd screen-share && cargo build --release --locked)
+  install -m755 screen-share/target/release/stella-screen-share "$STAGE_DIR/"
+  mv -f "$STAGE_DIR/stella-screen-share" "$OUTPUT_DIR/"
+  exit 0
+fi
+
 OUTPUT_DIR="out/darwin"
 mkdir -p "$OUTPUT_DIR"
 

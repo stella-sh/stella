@@ -271,8 +271,47 @@ jobs:
           path: stella-native-win-x64.tar.zst
           retention-days: 7
 
+  linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: packages/native
+          fetch-depth: 1
+      - name: Install capture and encoder headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpipewire-0.3-dev libspa-0.2-dev libdrm-dev libegl-dev libgl-dev libva-dev nasm pkg-config
+      - name: Build and stage Linux helpers
+        run: |
+          bash packages/native/build.sh
+          OUT=packages/native/out/linux
+          required=("stella-screen-share")
+          for name in "${required[@]}"; do
+            if [ ! -x "$OUT/$name" ]; then
+              echo "::error::Missing required Linux helper: $name" >&2
+              exit 1
+            fi
+          done
+          tar --zstd -cf stella-native-linux-${{ matrix.arch }}.tar.zst -C "$OUT" .
+      - name: Upload Linux ${{ matrix.arch }} artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stella-native-linux-${{ matrix.arch }}
+          path: stella-native-linux-${{ matrix.arch }}.tar.zst
+          retention-days: 7
+
   publish:
     needs:
+      - linux
       - macos
       - windows
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish }}
@@ -339,7 +378,7 @@ jobs:
 
           const [manifestPath, sha, commit, publicBaseUrl, expandedRoot, ...archivePaths] = process.argv.slice(2);
           const assets = {};
-          const expected = new Set(["darwin-arm64", "darwin-x64", "win-x64"]);
+          const expected = new Set(["darwin-arm64", "darwin-x64", "win-x64", "linux-x64", "linux-arm64"]);
           const publicBase = publicBaseUrl.replace(/\/$/, "");
           const encodePath = (value) =>
             value.split("/").map((part) => encodeURIComponent(part)).join("/");

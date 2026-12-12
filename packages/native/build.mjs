@@ -20,6 +20,7 @@ switch (process.platform) {
   case 'win32':
     run('powershell.exe', ['-ExecutionPolicy', 'Bypass', '-File', 'build.ps1'])
     break
+  case 'linux':
   case 'darwin':
     run('bash', ['build.sh'])
     break

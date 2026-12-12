@@ -58,7 +58,9 @@ const platformKey =
       ? "darwin-arm64"
       : process.platform === "darwin" && process.arch === "x64"
         ? "darwin-x64"
-        : "");
+        : process.platform === "linux" && (process.arch === "x64" || process.arch === "arm64")
+          ? `linux-${process.arch}`
+          : "");
 
 if (!platformKey) {
   process.stdout.write(
@@ -86,7 +88,7 @@ const outDir = path.join(repoRoot, "packages", "native", "out", platformDir);
 const installManifestPath = path.join(outDir, ".stella-native-helpers.json");
 const sentinel = path.join(
   outDir,
-  platformDir === "win32" ? "window_info.exe" : "window_info",
+  platformDir === "win32" ? "window_info.exe" : platformDir === "linux" ? "stella-screen-share" : "window_info",
 );
 const exitKeepingInstalledHelpers = (reason) => {
   if (!existsSync(sentinel)) return;
