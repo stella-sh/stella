@@ -5567,8 +5567,9 @@
     },
     "scope": {
       "label": "Cho phép trong bao lâu",
-      "once": "Một lần",
+      "once": "Chỉ lần này",
       "task": "Tác vụ này",
+      "taskLong": "Trong suốt việc này",
       "always": "Luôn luôn"
     },
     "change": {

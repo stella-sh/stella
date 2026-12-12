@@ -5614,8 +5614,9 @@
     },
     "scope": {
       "label": "Kuinka kauan sallitaan",
-      "once": "Kerran",
+      "once": "Vain tämän kerran",
       "task": "Tämä tehtävä",
+      "taskLong": "Tämän tehtävän loppuun",
       "always": "Aina"
     },
     "change": {

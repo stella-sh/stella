@@ -5638,8 +5638,9 @@
     },
     "scope": {
       "label": "Cuánto tiempo permitirlo",
-      "once": "Una vez",
+      "once": "Solo esta vez",
       "task": "Esta tarea",
+      "taskLong": "Durante el resto de esta tarea",
       "always": "Siempre"
     },
     "change": {

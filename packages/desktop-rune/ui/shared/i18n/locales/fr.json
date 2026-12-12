@@ -5654,8 +5654,9 @@
     },
     "scope": {
       "label": "Durée de l’autorisation",
-      "once": "Une fois",
+      "once": "Juste cette fois",
       "task": "Cette tâche",
+      "taskLong": "Pour le reste de cette tâche",
       "always": "Toujours"
     },
     "change": {

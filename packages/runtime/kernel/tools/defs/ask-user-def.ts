@@ -30,7 +30,7 @@ export const ASK_USER_TOOL_LABEL = "Ask the user";
 export const ASK_USER_TOOL_WORKING_TEXT = "Asking";
 
 export const ASK_USER_TOOL_DESCRIPTION =
-  "Show the user a card with up to four multiple-choice questions. It interrupts them and can push to their phone, so it is for go-aheads (spending money, deleting their data when they didn't ask for that, sending or posting as them, deploying or releasing), things that need their hands or consent (sign-in, 2FA, an approval), and real forks where a wrong guess is costly to redo; otherwise decide and say what you chose. A request that asks for the outcome (“get rid of the duplicates”) is the go-ahead, and a go-ahead already given covers the rest of that task. Open-ended questions go in plain prose, not a card. Questions appear one at a time on every device; the user picks, types an answer, or skips. Without blocking, each question proceeds with its default_choice when the timeout passes, and a later answer still reaches you; keep working on what doesn't depend on it. The chat shows the user's answers, so don't repeat them back.\n\nFor paying, sending as the user, or an action they may want to allow for longer, pass `card` instead of questions: it draws the exact thing (the order with its total on the Pay button, the message as it will go out, the action with Allow once / for this task / Always), waits with no default, and goes straight to the user. Paying always needs this tap; a send or action the user allowed for this task or always comes back allowed at once (allowedByRule names the rule) with no card. A takeover card shows a page that needs their hands (CAPTCHA, passkey, bank check) with I'm done / Skip; call tab.show() first so Take over lands on it. Once you act on an approved card, call again with card_result {card_id, status: paid|sent|done|failed, confirmation?, note?}: the card in the chat becomes the receipt.";
+  "Show the user a card with up to four multiple-choice questions. It interrupts them and can push to their phone, so it is for go-aheads (spending money, deleting their data when they didn't ask for that, sending or posting as them, deploying or releasing), things that need their hands or consent (sign-in, 2FA, an approval), and real forks where a wrong guess is costly to redo; otherwise decide and say what you chose. A request that asks for the outcome (“get rid of the duplicates”) is the go-ahead, and a go-ahead already given covers the rest of that task. Open-ended questions go in plain prose, not a card. Questions appear one at a time on every device; the user picks, types an answer, or skips. Without blocking, each question proceeds with its default_choice when the timeout passes, and a later answer still reaches you; keep working on what doesn't depend on it. The chat shows the user's answers, so don't repeat them back.\n\nWhen the go-ahead is for paying, sending or posting as the user, or another action you'd confirm anyway, pass `card` instead of questions or a confirmation in prose: it replaces that ask, never adds one, so don't card what the request already covers. It draws the exact thing (the order with its total on the Pay button, the message as it will go out, the action) and the user answers in one tap; it waits with no default and goes straight to them. Paying always needs this tap. A send, or an action without a warning, can also be allowed for the rest of the task or always (rule names what Always covers); later matching cards then come back allowed at once (allowedByRule names the rule) with no card. A takeover card shows a page in this computer's browser that needs their hands (CAPTCHA, passkey, bank check) with I'm done / Skip, only on this computer; call tab.show() first so Take over lands on it. In Stella's cloud browser use browser.requestLoginTakeover instead. Once you act on an approved card, call again with card_result {card_id, status: paid|sent|done|failed, confirmation?, note?}: the card in the chat becomes the receipt.";
 
 
 export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
@@ -102,7 +102,7 @@ export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
     card: {
       type: "object",
       description:
-        "Instead of questions. One of: {type:\"payment\", merchant, site?, items:[{name, detail?, amount?, quantity?}], lines?:[{label, amount}] (shipping, tax), total, currency? (ISO, default USD), pay_with? (\"Visa ••4242\"), ship_to?, valid_until? (ISO time the price holds; default 15 min)}; {type:\"send\", channel: email|post|message, app (\"Gmail\", \"X\"), account?, to:[…], cc?, subject?, body (exactly what goes out), attachments?:[file names]}; {type:\"action\", title (\"Create an issue in stella-sh/stella\"), app?, account?, summary?, details?, warning? (\"Can't be undone\"), rule? (what Always allow covers, in plain words)}; {type:\"takeover\", site, url?, instruction (\"Solve the CAPTCHA, then press I'm done\"), screenshot? (path to a PNG/JPEG of the page), browser? in-app|external|cloud}.",
+        "Instead of questions. One of: {type:\"payment\", merchant, site?, items:[{name, detail?, amount?, quantity?}], lines?:[{label, amount}] (shipping, tax), total, currency? (ISO, default USD), pay_with? (\"Visa ••4242\"), ship_to?, valid_until? (ISO time the price holds; default 15 min)}; {type:\"send\", channel: email|post|message, app (\"Gmail\", \"X\"), account?, to:[…], cc?, subject?, body (exactly what goes out), attachments?:[file names]}; {type:\"action\", title (\"Create an issue in stella-sh/stella\"), app?, account?, summary?, details?, warning? (\"Can't be undone\"), rule? (what Always allow covers, in plain words)}; {type:\"takeover\", site, url?, instruction (\"Solve the CAPTCHA, then press I'm done\"), screenshot? (path to a PNG/JPEG of the page), browser? in-app|external}.",
     },
     card_result: {
       type: "object",
@@ -134,6 +134,9 @@ const prepareCard = (args: Record<string, unknown>, options: { orchestrator: boo
     return { ok: true, cardResult: { cardId, result } };
   }
   if (args.card === undefined) return null;
+  if ((args.card as Record<string, unknown> | null)?.browser === "cloud") {
+    return { ok: false, error: "Stella's cloud browser hands a page to the user with its own live view on any of their devices: call browser.requestLoginTakeover instead of a takeover card." };
+  }
   const card = normalizeActionCard(args.card);
   if (!card) {
     return {
@@ -145,7 +148,9 @@ const prepareCard = (args: Record<string, unknown>, options: { orchestrator: boo
   if (options.orchestrator) {
     return { ok: false, error: "Cards wait for the user with no default, so the task doing the paying, sending or action shows them; have that task call ask_user with this card." };
   }
-  return { ok: true, questions: [actionCardQuestion(card)], blocking: true, card, ...(typeof args.at_computer === "boolean" ? { atComputer: args.at_computer } : {}) };
+  // A takeover needs hands on the page on this computer, so it shows only here and never pushes to the phone.
+  const atComputer = card.type === "takeover" ? true : typeof args.at_computer === "boolean" ? args.at_computer : undefined;
+  return { ok: true, questions: [actionCardQuestion(card)], blocking: true, card, ...(atComputer === undefined ? {} : { atComputer }) };
 };
 
 export const prepareAskUser = (

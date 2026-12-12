@@ -5708,8 +5708,9 @@
     },
     "scope": {
       "label": "Na jak długo zezwolić",
-      "once": "Raz",
+      "once": "Tylko tym razem",
       "task": "To zadanie",
+      "taskLong": "Do końca tego zadania",
       "always": "Zawsze"
     },
     "change": {

@@ -5567,8 +5567,9 @@
     },
     "scope": {
       "label": "허용 기간",
-      "once": "한 번만",
+      "once": "이번 한 번만",
       "task": "이 작업",
+      "taskLong": "이 작업이 끝날 때까지",
       "always": "항상"
     },
     "change": {

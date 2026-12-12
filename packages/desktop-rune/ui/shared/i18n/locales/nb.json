@@ -5614,8 +5614,9 @@
     },
     "scope": {
       "label": "Hvor lenge det skal tillates",
-      "once": "Én gang",
+      "once": "Bare denne gangen",
       "task": "Denne oppgaven",
+      "taskLong": "Resten av denne oppgaven",
       "always": "Alltid"
     },
     "change": {

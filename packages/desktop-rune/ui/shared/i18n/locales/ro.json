@@ -5661,8 +5661,9 @@
     },
     "scope": {
       "label": "Cât timp să fie permis",
-      "once": "O dată",
+      "once": "Doar de data aceasta",
       "task": "Această sarcină",
+      "taskLong": "Pentru restul acestei sarcini",
       "always": "Mereu"
     },
     "change": {

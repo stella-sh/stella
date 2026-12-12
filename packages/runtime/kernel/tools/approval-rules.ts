@@ -3,6 +3,7 @@ import {
   actionCardRuleKey,
   actionCardTaskKey,
   approvalRuleOf,
+  actionCardScopes,
   type ActionCard,
 } from "@stella/contracts/action-cards";
 import { readApprovalRules, writeApprovalRules } from "@stella/node-shared/preferences/approval-rules.js";
@@ -44,6 +45,7 @@ export const matchApproval = (card: ActionCard, options: { stellaDataDir?: strin
 };
 
 export const grantApproval = (card: ActionCard, scope: "task" | "always", options: { stellaDataDir?: string; taskId?: string }): string | null => {
+  if (!actionCardScopes(card).includes(scope)) return null;
   if (scope === "task") {
     const taskKey = actionCardTaskKey(card);
     if (!options.taskId || !taskKey) return null;

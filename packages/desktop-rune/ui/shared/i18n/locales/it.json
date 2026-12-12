@@ -5635,8 +5635,9 @@
     },
     "scope": {
       "label": "Per quanto consentire",
-      "once": "Una volta",
+      "once": "Solo questa volta",
       "task": "Questa attività",
+      "taskLong": "Per il resto di questa attività",
       "always": "Sempre"
     },
     "change": {

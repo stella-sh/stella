@@ -5708,8 +5708,9 @@
     },
     "scope": {
       "label": "Jak dlouho povolit",
-      "once": "Jednou",
+      "once": "Jen tentokrát",
       "task": "Tento úkol",
+      "taskLong": "Po zbytek tohoto úkolu",
       "always": "Vždy"
     },
     "change": {

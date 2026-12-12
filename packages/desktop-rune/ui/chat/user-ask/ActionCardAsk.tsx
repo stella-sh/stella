@@ -4,6 +4,7 @@ import {
   ACTION_CARD_QUESTION_ID,
   actionCardAlwaysLabel,
   actionCardOutcomeOf,
+  actionCardScopes,
   formatMoney,
   type ActionApprovalCard,
   type ActionCard,
@@ -17,8 +18,7 @@ import { useT } from "@/shared/i18n";
 import { serverNow } from "@stella/contracts/server-clock";
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
 import { sidebarSections } from "@/features/workspace-display/sidebar-sections";
-import { openExternalUrl } from "@/platform/desktop/open-external";
-import { Button, Icon, Icons, Segmented, type IconData } from "../../kit";
+import { Button, DropdownMenu, Icon, Icons, MenuRadioItem, type IconData } from "../../kit";
 import { APP_TRACKING, derive, fontSize, mixOklch, radius, useTokens } from "../../theme";
 import { AskTextArea, USER_ASK_UNARMED_OPACITY, UserAskError, UserAskFrame, useUserAskArmed, useUserAskLook } from "./UserAskCard";
 
@@ -224,15 +224,51 @@ export function TakeoverShot({ card, maxH = 260 }: { card: TakeoverCard; maxH?: 
   );
 }
 
-function ScopePicker({ card, scope, onScope, busy }: { card: SendCard | ActionApprovalCard; scope: Scope; onScope: (scope: Scope) => void; busy: boolean }) {
+/** "Just this once" is the default; the broader scopes sit behind this quiet menu, and only where the card allows them. */
+function ScopeMenu({ card, scope, onScope, busy }: { card: SendCard | ActionApprovalCard; scope: Scope; onScope: (scope: Scope) => void; busy: boolean }) {
   const t = useT();
+  const tokens = useTokens();
+  const [open, setOpen] = useState(false);
+  const scopes = actionCardScopes(card);
+  if (scopes.length === 0) return null;
   const always = actionCardAlwaysLabel(card);
-  const items = [
-    { value: "once" as const, label: t("actionCards.scope.once") },
-    { value: "task" as const, label: t("actionCards.scope.task") },
-    ...(always ? [{ value: "always" as const, label: t("actionCards.scope.always"), title: always }] : []),
-  ];
-  return <Segmented id="action-card-scope" size="sm" value={scope} items={items} disabled={busy} label={t("actionCards.scope.label")} onValueChange={onScope} />;
+  const label = scope === "task" ? t("actionCards.scope.task") : scope === "always" ? t("actionCards.scope.always") : t("actionCards.scope.once");
+  const pick = (next: Scope) => {
+    onScope(next);
+    setOpen(false);
+  };
+  return (
+    <DropdownMenu
+      id="action-card-scope"
+      open={open}
+      onOpenChange={setOpen}
+      side="top"
+      align="start"
+      minW={220}
+      trigger={({ id, open: shown, toggle }) => (
+        <row id={id} role="button" label={t("actionCards.scope.label")} focusable expanded={shown} disabled={busy} cursor="pointer" align="center" gap={4} py={4} px={6} ml={-6} radius={radius.md} hoverFill={tokens.c.selectFill} onPress={toggle}>
+          <text size={fontSize.base} color={tokens.c.textWeak} nowrap>
+            {label}
+          </text>
+          <Icon icon={Icons.stella.ChevronDown} size={13} color={tokens.c.textMuted} />
+        </row>
+      )}
+    >
+      <MenuRadioItem checked={scope === "once"} onSelect={() => pick("once")}>
+        {t("actionCards.scope.once")}
+      </MenuRadioItem>
+      {scopes.includes("task") ? (
+        <MenuRadioItem checked={scope === "task"} onSelect={() => pick("task")}>
+          {t("actionCards.scope.taskLong")}
+        </MenuRadioItem>
+      ) : null}
+      {scopes.includes("always") && always ? (
+        <MenuRadioItem checked={scope === "always"} onSelect={() => pick("always")}>
+          {always}
+        </MenuRadioItem>
+      ) : null}
+    </DropdownMenu>
+  );
 }
 
 const answerChoice = (ask: UserAsk, choiceId: string) =>
@@ -340,7 +376,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
     );
   } else if (card.type === "send") {
     body = <SendBody card={card} />;
-    footerLeft = <ScopePicker card={card} scope={scope} onScope={setScope} busy={Boolean(busy)} />;
+    footerLeft = <ScopeMenu card={card} scope={scope} onScope={setScope} busy={Boolean(busy)} />;
     actions = (
       <>
         {secondary(t("actionCards.send.notNow"), C.notNow)}
@@ -349,7 +385,7 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
     );
   } else if (card.type === "action") {
     body = <ActionBody card={card} />;
-    footerLeft = <ScopePicker card={card} scope={scope} onScope={setScope} busy={Boolean(busy)} />;
+    footerLeft = <ScopeMenu card={card} scope={scope} onScope={setScope} busy={Boolean(busy)} />;
     actions = (
       <>
         {secondary(t("actionCards.action.deny"), C.deny)}
@@ -359,17 +395,16 @@ export const ActionCardAsk = memo(function ActionCardAsk({ ask, card }: { ask: U
   } else {
     body = <TakeoverShot card={card} />;
     const here = !ask.relayed;
-    const takeOver = () => {
-      if (card.browser === "external" && card.url) openExternalUrl(card.url);
-      else sidebarSections.openLocation("browser", null);
-    };
+    // Take over opens the very tab the task left in Stella's browser; a page in the user's own browser is already in front of them there.
+    const canTakeOver = here && card.browser !== "external";
+    const takeOver = () => sidebarSections.openLocation("browser", null);
     footerLeft = here ? null : (
       <text size={fontSize.base} color={tokens.c.textWeak}>{t("actionCards.takeover.elsewhere")}</text>
     );
     actions = (
       <>
         {secondary(t("actionCards.takeover.skip"), C.skip)}
-        {here ? (
+        {canTakeOver ? (
           <Button variant="secondary" disabled={Boolean(busy)} onPress={takeOver}>
             {t("actionCards.takeover.takeOver")}
           </Button>

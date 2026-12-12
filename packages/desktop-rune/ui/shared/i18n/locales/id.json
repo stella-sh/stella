@@ -5567,8 +5567,9 @@
     },
     "scope": {
       "label": "Berapa lama diizinkan",
-      "once": "Sekali",
+      "once": "Hanya kali ini",
       "task": "Tugas ini",
+      "taskLong": "Untuk sisa tugas ini",
       "always": "Selalu"
     },
     "change": {

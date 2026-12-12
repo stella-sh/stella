@@ -5614,8 +5614,9 @@
     },
     "scope": {
       "label": "Hvor længe det skal tillades",
-      "once": "Én gang",
+      "once": "Kun denne gang",
       "task": "Denne opgave",
+      "taskLong": "Resten af denne opgave",
       "always": "Altid"
     },
     "change": {

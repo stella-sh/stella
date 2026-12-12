@@ -69,7 +69,8 @@ export type TakeoverCard = Readonly<{
   instruction: string;
   /** A small JPEG of the page as a data: URL. */
   image?: string;
-  browser?: "in-app" | "external" | "cloud";
+  /** Where the page is on the computer that asked: Take over opens Stella's browser there; in the user's own browser they act in it. */
+  browser?: "in-app" | "external";
 }>;
 
 export type ActionCard = PaymentCard | SendCard | ActionApprovalCard | TakeoverCard;
@@ -252,7 +253,7 @@ const normalizeTakeover = (raw: Record<string, unknown>): TakeoverCard | null =>
   const site = siteOf(raw.site) || (url ? siteOf(url) : "");
   if (!instruction || !site) return null;
   const image = imageOf(raw.image);
-  const browser = raw.browser === "in-app" || raw.browser === "external" || raw.browser === "cloud" ? raw.browser : undefined;
+  const browser = raw.browser === "in-app" || raw.browser === "external" ? raw.browser : undefined;
   return {
     type: "takeover",
     site,
@@ -293,6 +294,16 @@ const recipientsLabel = (to: readonly string[]): string =>
   to.length === 0 ? "" : to.length === 1 ? to[0]! : `${to[0]} +${to.length - 1}`;
 
 /** The scope "Always allow" saves for this card, in words, or null when the card can't be allowed for longer. */
+/**
+ * Broader scopes a card may offer beyond "just this once", which is always the default. Payments, takeovers and
+ * anything that can't be undone ask every time; Always needs something a rule can name.
+ */
+export const actionCardScopes = (card: ActionCard): readonly ("task" | "always")[] => {
+  if (card.type === "send") return actionCardAlwaysLabel(card) ? ["task", "always"] : ["task"];
+  if (card.type === "action") return card.warning ? [] : card.rule ? ["task", "always"] : ["task"];
+  return [];
+};
+
 export const actionCardAlwaysLabel = (card: ActionCard): string | null => {
   if (card.type === "send") {
     const who = recipientsLabel(card.to);
@@ -300,7 +311,7 @@ export const actionCardAlwaysLabel = (card: ActionCard): string | null => {
     // A post has no recipient: the rule is posting from that account.
     return card.channel === "post" ? `Always post ${card.account ? `as ${card.account} ` : ""}on ${card.app}` : null;
   }
-  if (card.type === "action") return card.rule ? `Always: ${card.rule}` : `Always allow ${card.app ? `in ${card.app}` : "this"}`;
+  if (card.type === "action" && card.rule && !card.warning) return `Always: ${card.rule}`;
   return null;
 };
 
@@ -349,7 +360,7 @@ export const actionCardQuestion = (card: ActionCard): UserAskQuestion => {
       return {
         ...base,
         detail: sendDetail(card),
-        options: [option(C.send, "Send"), option(C.notNow, "Not now"), option(C.task, "Send, and allow sends for this task"), ...(always ? [option(C.always, always)] : [])],
+        options: [option(C.send, card.channel === "post" ? "Post" : "Send"), option(C.notNow, "Not now"), option(C.task, "Send, and allow sends for this task"), ...(always ? [option(C.always, always)] : [])],
       };
     }
     case "action": {
@@ -357,7 +368,7 @@ export const actionCardQuestion = (card: ActionCard): UserAskQuestion => {
       return {
         ...base,
         ...(card.summary || card.details ? { detail: [card.summary, card.details].filter(Boolean).join("\n\n").slice(0, 3_900) } : {}),
-        options: [option(C.once, "Allow once"), option(C.deny, "Deny"), option(C.task, "Allow for this task"), ...(always ? [option(C.always, always)] : [])],
+        options: [option(C.once, "Allow"), option(C.deny, "Deny"), ...(actionCardScopes(card).includes("task") ? [option(C.task, "Allow for this task")] : []), ...(always ? [option(C.always, always)] : [])],
       };
     }
     case "takeover":

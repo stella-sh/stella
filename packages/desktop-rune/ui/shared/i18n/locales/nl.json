@@ -5614,8 +5614,9 @@
     },
     "scope": {
       "label": "Hoe lang toestaan",
-      "once": "Eén keer",
+      "once": "Alleen deze keer",
       "task": "Deze taak",
+      "taskLong": "Voor de rest van deze taak",
       "always": "Altijd"
     },
     "change": {

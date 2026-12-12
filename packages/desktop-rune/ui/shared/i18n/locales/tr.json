@@ -5614,8 +5614,9 @@
     },
     "scope": {
       "label": "Ne kadar süre izin verilsin",
-      "once": "Bir kez",
+      "once": "Yalnızca bu kez",
       "task": "Bu görev",
+      "taskLong": "Bu görevin geri kalanı için",
       "always": "Her zaman"
     },
     "change": {

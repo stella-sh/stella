@@ -5567,8 +5567,9 @@
     },
     "scope": {
       "label": "允許多久",
-      "once": "僅一次",
+      "once": "僅此一次",
       "task": "這項任務",
+      "taskLong": "本任務內都允許",
       "always": "一律"
     },
     "change": {
