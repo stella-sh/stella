@@ -859,7 +859,7 @@ function FilenameOptionsMenu({
         </MenuSubPage>
       ) : page === "links" ? (
         <MenuSubPage title={tr("shell.display.canvasShare.sharedLinks")} onBack={() => setPage("menu")}>
-          <SharedLinksPanel />
+          <SharedLinksPanel showTitle={false} />
         </MenuSubPage>
       ) : page === "history" && viewFile ? (
         <MenuSubPage title={tr("shell.display.viewHistory.title")} onBack={() => setPage("menu")}>
