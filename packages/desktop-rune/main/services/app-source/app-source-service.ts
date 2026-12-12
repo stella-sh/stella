@@ -6597,9 +6597,43 @@ export class AppSourceService {
     if (push) await this.pushIfAhead(cwd, fork);
   }
 
+  /** The release namespace, in the supervisor's order: the launcher's environment, the install's app-release-state,
+   *  then the checkout's stella-upstream remote (or the upstream it last fetched). */
   private async releaseNamespace(cwd: string): Promise<string | null> {
+    const fromEnv = process.env.STELLA_APP_RELEASE_NAMESPACE?.trim() || process.env.STELLA_LAUNCHER_APP_NAMESPACE?.trim();
+    if (fromEnv) return fromEnv;
+    const recorded = await this.recordedNamespace(await this.commonDir(cwd).catch(() => this.releaseStateHome()));
+    if (recorded) return recorded;
     const configured = (await gitRaw(cwd, ["config", "--get", "remote.stella-upstream.url"])).stdout.trim();
     return appSourceNamespaceOf(configured || this.upstreamRemoteUrl || "");
+  }
+
+  /** Where app-release-state is with no checkout to ask (releaseStateFile prefers the launcher's data dir anyway). */
+  private releaseStateHome() {
+    return this.options.installLayout?.installRoot ?? path.join(this.options.stellaAppDir, ".git");
+  }
+
+  /** The namespace the install's app-release-state names for the followed branch (or the only one it names), or null. */
+  private async recordedNamespace(commonDir: string): Promise<string | null> {
+    const state = await readReleaseState(releaseStateFile(commonDir)).catch(() => null);
+    if (state?.kind !== "ok") return null;
+    const named = [...new Set(state.lines.map((line) => line.namespace))];
+    return state.lines.find((line) => line.branch === this.followedBranch)?.namespace ?? (named.length === 1 ? named[0]! : null);
+  }
+
+  /**
+   * A test copy whose launcher took its release from another namespace than the one this Stella's backend offers (a
+   * rehearsal line's install) keeps its upstream in the namespace app-release-state records, as the launcher does, so
+   * the checkout's remote, its fetches and the release verdicts all name the same namespace. Published installs
+   * never get here (their backend and their launcher name the same namespace).
+   */
+  private async inRecordedNamespace(upstream: AppSourceRemote): Promise<AppSourceRemote> {
+    const recorded = await this.recordedNamespace(this.releaseStateHome());
+    const offered = appSourceNamespaceOf(upstream.remote);
+    const at = offered ? upstream.remote.lastIndexOf(`/${offered}/`) : -1;
+    if (!recorded || !offered || recorded === offered || at < 0) return upstream;
+    this.options.log("app-source.upstream-namespace-recorded", { offered, recorded });
+    return { ...upstream, remote: `${upstream.remote.slice(0, at)}/${recorded}/${upstream.remote.slice(at + offered.length + 2)}` };
   }
 
   private async judgeRelease(cwd: string, commit: string, context: string): Promise<ReleaseVerdict> {
@@ -7192,6 +7226,7 @@ export class AppSourceService {
       owner !== null
         ? { owner, ...(await this.accountAccess(baseUrl)) }
         : { owner, fork: null, upstream: await this.bootstrapAccess(baseUrl) };
+    if (this.testOverrides) access.upstream = await this.inRecordedNamespace(access.upstream);
     if (owner !== (await this.currentOwner())) {
       throw new Error("The account changed while checking for updates.");
     }
