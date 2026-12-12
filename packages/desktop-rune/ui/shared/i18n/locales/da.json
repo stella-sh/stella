@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Se abonnementer",
+    "driveFull": "Ikke nok plads. Slet filer i Drive eller vedhæftede filer, du har sendt, eller vælg et større abonnement.",
+    "driveStorage": "Lagerplads i Drive",
+    "storageUsed": "{used} af {total}",
+    "sentStorage": "Sendt i Beskeder",
     "profile": {
       "title": "Din profil",
       "save": "Gem",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Lav en emote",
       "makeFrom": "Lav “{prompt}” som emote",
+      "planRequired": "Lav emotes med et abonnement.",
+      "usesCredit": "Hvert billede bruger kredit.",
+      "needCredit": "Tilføj kredit for at lave en emote mere.",
       "describe": "Beskriv en emote…",
       "hint": "Skriv, hvad du vil have, og tryk på Enter",
       "making": "Laver den…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "Fjern {name} fra dette team",
       "report": "Rapportér {name}",
       "added": "{name} er din nu",
-      "addedToTeam": "{name} er føjet til dette team",
-      "planRequired": "Lav emotes med et abonnement.",
-      "usesCredit": "Hvert billede bruger kredit.",
-      "needCredit": "Tilføj kredit for at lave en emote mere."
+      "addedToTeam": "{name} er føjet til dette team"
     },
     "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
     "editFailed": "Redigeringen kunne ikke gemmes. Din tekst er tilbage i feltet.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) har accepteret din venneanmodning",
       "friendsTitle": "Venner",
       "missedCall": "Ubesvaret opkald"
-    },
-    "seePlans": "Se abonnementer",
-    "driveFull": "Ikke nok plads. Slet filer i Drev eller vedhæftninger, du har sendt, eller vælg et større abonnement.",
-    "driveStorage": "Lagerplads i Drev",
-    "storageUsed": "{used} af {total}",
-    "sentStorage": "Sendt i Beskeder"
+    }
   },
   "calls": {
     "call": "Ring op",
@@ -7449,17 +7449,17 @@
       "camera": "Dit kamera startede ikke.",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "Skærmdeling startede ikke."
+      "share": "Skærmdelingen startede ikke."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Optag",
+      "stop": "Stop optagelse",
+      "recording": "Optager",
+      "saved": "Optagelsen er gemt",
+      "savedDiskFull": "Disken er fuld, så optagelsen stoppede",
+      "diskFull": "Der er ikke nok ledig plads til at optage",
+      "failed": "Optagelsen kunne ikke gemmes",
+      "mark": "{name} optager sin skærmdeling"
     },
     "planRequired": "Opkald følger med et Stella-abonnement.",
     "peerUnavailable": "{name} kan ikke deltage i opkald endnu."

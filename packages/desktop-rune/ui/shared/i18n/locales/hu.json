@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Csomagok megtekintése",
+    "driveFull": "Nincs elég hely. Törölj fájlokat a Drive-ból vagy elküldött mellékleteket, vagy válassz nagyobb csomagot.",
+    "driveStorage": "Drive-tárhely",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Elküldve az Üzenetekben",
     "profile": {
       "title": "A profilod",
       "save": "Mentés",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Emote készítése",
       "makeFrom": "„{prompt}” elkészítése emote-ként",
+      "planRequired": "Emote-ot csomaggal készíthetsz.",
+      "usesCredit": "Minden kép kreditet használ.",
+      "needCredit": "Adj hozzá kreditet egy újabb emote-hoz.",
       "describe": "Írj le egy emote-ot…",
       "hint": "Írd be, mit szeretnél, és nyomj Entert",
       "making": "Készül…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "{name} eltávolítása ebből a csapatból",
       "report": "{name} jelentése",
       "added": "{name} mostantól a tiéd",
-      "addedToTeam": "{name} hozzáadva ehhez a csapathoz",
-      "planRequired": "Emote készítése előfizetéssel.",
-      "usesCredit": "Minden kép kreditet használ.",
-      "needCredit": "Tölts fel kreditet egy újabb emote-hoz."
+      "addedToTeam": "{name} hozzáadva ehhez a csapathoz"
     },
     "fileTooBig": "A(z) {name} nagyobb 100 MB-nál, ezért nem küldhető el.",
     "editFailed": "A szerkesztést nem sikerült menteni. A szöveged visszakerült a mezőbe.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) elfogadta a barátkérelmedet",
       "friendsTitle": "Barátok",
       "missedCall": "Nem fogadott hívás"
-    },
-    "seePlans": "Csomagok",
-    "driveFull": "Nincs elég hely. Törölj fájlokat a Drive-ból vagy elküldött mellékleteket, vagy válassz nagyobb csomagot.",
-    "driveStorage": "Drive-tárhely",
-    "storageUsed": "{used} / {total}",
-    "sentStorage": "Elküldve az Üzenetekben"
+    }
   },
   "calls": {
     "call": "Hívás",
@@ -7452,17 +7452,17 @@
       "share": "A képernyőmegosztás nem indult el."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Felvétel",
+      "stop": "Felvétel leállítása",
+      "recording": "Felvétel folyamatban",
+      "saved": "Felvétel mentve",
+      "savedDiskFull": "Megtelt a lemez, ezért a felvétel leállt",
+      "diskFull": "Nincs elég szabad hely a felvételhez",
+      "failed": "Nem sikerült menteni a felvételt",
+      "mark": "{name} felveszi a saját képernyőmegosztását"
     },
-    "planRequired": "A Stella-előfizetés hívásokat is tartalmaz.",
-    "peerUnavailable": "{name} még nem tud csatlakozni a hívásokhoz."
+    "planRequired": "A hívások a Stella-csomagokkal érhetők el.",
+    "peerUnavailable": "{name} még nem tud csatlakozni hívásokhoz."
   },
   "chatgptLogin": {
     "needsDesktop": "A ChatGPT-bejelentkezéshez ezen a számítógépen a Stella asztali alkalmazás szükséges."

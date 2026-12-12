@@ -6868,6 +6868,11 @@
     }
   },
   "messages": {
+    "seePlans": "Zobrazit plány",
+    "driveFull": "Nedostatek místa. Smaž soubory na Drive nebo odeslané přílohy, nebo zvol větší plán.",
+    "driveStorage": "Úložiště Drive",
+    "storageUsed": "{used} z {total}",
+    "sentStorage": "Odesláno ve Zprávách",
     "profile": {
       "title": "Tvůj profil",
       "save": "Uložit",
@@ -7504,6 +7509,9 @@
     "emotes": {
       "make": "Vytvořit emote",
       "makeFrom": "Vytvořit „{prompt}“ jako emote",
+      "planRequired": "Emoty můžeš vytvářet s plánem.",
+      "usesCredit": "Každý obrázek čerpá kredit.",
+      "needCredit": "Přidej kredit a vytvoř další emote.",
       "describe": "Popiš emote…",
       "hint": "Napiš, co chceš, a stiskni Enter",
       "making": "Vytváří se…",
@@ -7519,10 +7527,7 @@
       "removeFromTeam": "Odebrat {name} z tohoto týmu",
       "report": "Nahlásit {name}",
       "added": "{name} je teď tvůj",
-      "addedToTeam": "{name} přidán do tohoto týmu",
-      "planRequired": "Vlastní emoce s tarifem.",
-      "usesCredit": "Každý obrázek čerpá kredit.",
-      "needCredit": "Pro další obrázek si dobijte kredit."
+      "addedToTeam": "{name} přidán do tohoto týmu"
     },
     "fileTooBig": "{name} má přes 100 MB, takže ho nelze odeslat.",
     "editFailed": "Úpravu se nepodařilo uložit. Text je zpět v poli.",
@@ -7548,12 +7553,7 @@
       "friendAccepted": "Žádost o přátelství přijata: {name} (@{handle})",
       "friendsTitle": "Přátelé",
       "missedCall": "Zmeškaný hovor"
-    },
-    "seePlans": "Zobrazit tarify",
-    "driveFull": "Nedostatek místa. Smažte soubory na Disku nebo odeslané přílohy, případně zvolte vyšší tarif.",
-    "driveStorage": "Úložiště Disku",
-    "storageUsed": "{used} z {total}",
-    "sentStorage": "Odesláno ve Zprávách"
+    }
   },
   "calls": {
     "call": "Zavolat",
@@ -7644,17 +7644,17 @@
       "share": "Sdílení obrazovky se nespustilo."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Nahrávat",
+      "stop": "Zastavit nahrávání",
+      "recording": "Nahrává se",
+      "saved": "Nahrávka uložena",
+      "savedDiskFull": "Disk je plný, takže se nahrávání zastavilo",
+      "diskFull": "Na nahrávání není dost volného místa",
+      "failed": "Nahrávku se nepodařilo uložit",
+      "mark": "{name} nahrává své sdílení obrazovky"
     },
-    "planRequired": "Volání je součástí tarifů Stella.",
-    "peerUnavailable": "{name} se zatím nemůže připojit k hovorům."
+    "planRequired": "Hovory jsou součástí plánů Stella.",
+    "peerUnavailable": "{name} se zatím nemůže připojovat k hovorům."
   },
   "chatgptLogin": {
     "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."

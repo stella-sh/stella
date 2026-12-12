@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Se abonnementer",
+    "driveFull": "Ikke nok plass. Slett filer i Drive eller vedlegg du har sendt, eller velg et større abonnement.",
+    "driveStorage": "Lagring i Drive",
+    "storageUsed": "{used} av {total}",
+    "sentStorage": "Sendt i Meldinger",
     "profile": {
       "title": "Profilen din",
       "save": "Lagre",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Lag en emote",
       "makeFrom": "Lag «{prompt}» som emote",
+      "planRequired": "Lag emoter med et abonnement.",
+      "usesCredit": "Hvert bilde bruker kreditt.",
+      "needCredit": "Fyll på kreditt for å lage en emote til.",
       "describe": "Beskriv en emote…",
       "hint": "Skriv hva du vil ha, og trykk Enter",
       "making": "Lager den…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "Fjern {name} fra dette teamet",
       "report": "Rapporter {name}",
       "added": "{name} er din nå",
-      "addedToTeam": "{name} er lagt til i teamet",
-      "planRequired": "Lag emoter med abonnement.",
-      "usesCredit": "Hvert bilde bruker kreditt.",
-      "needCredit": "Fyll på kreditt for å lage en emote til."
+      "addedToTeam": "{name} er lagt til i teamet"
     },
     "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
     "editFailed": "Endringen kunne ikke lagres. Teksten din er tilbake i feltet.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) godtok venneforespørselen din",
       "friendsTitle": "Venner",
       "missedCall": "Tapt anrop"
-    },
-    "seePlans": "Se abonnementer",
-    "driveFull": "Ikke nok plass. Slett filer i Disk eller vedlegg du har sendt, eller velg et større abonnement.",
-    "driveStorage": "Lagring i Disk",
-    "storageUsed": "{used} av {total}",
-    "sentStorage": "Sendt i Meldinger"
+    }
   },
   "calls": {
     "call": "Anrop",
@@ -7402,7 +7402,7 @@
     "cameraOff": "Slå av kameraet",
     "chooseCamera": "Velg kamera",
     "shareScreen": "Del skjermen din",
-    "shareScreenNoAudio": "Del skjermen (bare bilde)",
+    "shareScreenNoAudio": "Del skjermen din (bare bilde)",
     "shareSomethingElse": "Del noe annet",
     "stopSharing": "Stopp deling",
     "leave": "Forlat anropet",
@@ -7449,20 +7449,20 @@
       "camera": "Kameraet ditt startet ikke.",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "Skjermdeling startet ikke."
+      "share": "Skjermdelingen startet ikke."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Ta opp",
+      "stop": "Stopp opptak",
+      "recording": "Tar opp",
+      "saved": "Opptaket er lagret",
+      "savedDiskFull": "Disken er full, så opptaket stoppet",
+      "diskFull": "Det er ikke nok ledig plass til å ta opp",
+      "failed": "Opptaket kunne ikke lagres",
+      "mark": "{name} tar opp sin egen skjermdeling"
     },
     "planRequired": "Anrop følger med et Stella-abonnement.",
-    "peerUnavailable": "{name} kan ikke delta i samtaler ennå."
+    "peerUnavailable": "{name} kan ikke bli med i anrop ennå."
   },
   "chatgptLogin": {
     "needsDesktop": "ChatGPT-innlogging på denne datamaskinen krever Stella-skrivebordsappen."

@@ -6779,6 +6779,11 @@
     }
   },
   "messages": {
+    "seePlans": "Vezi planurile",
+    "driveFull": "Spațiu insuficient. Șterge fișiere din Drive sau atașamente trimise ori alege un plan mai mare.",
+    "driveStorage": "Spațiu în Drive",
+    "storageUsed": "{used} din {total}",
+    "sentStorage": "Trimise în Mesaje",
     "profile": {
       "title": "Profilul tău",
       "save": "Salvează",
@@ -7409,6 +7414,9 @@
     "emotes": {
       "make": "Creează un emote",
       "makeFrom": "Creează „{prompt}” ca emote",
+      "planRequired": "Creează emote-uri cu un plan.",
+      "usesCredit": "Fiecare imagine consumă credit.",
+      "needCredit": "Adaugă credit ca să creezi încă un emote.",
       "describe": "Descrie un emote…",
       "hint": "Scrie ce vrei și apasă Enter",
       "making": "Se creează…",
@@ -7424,10 +7432,7 @@
       "removeFromTeam": "Elimină {name} din această echipă",
       "report": "Raportează {name}",
       "added": "{name} e al tău acum",
-      "addedToTeam": "{name} a fost adăugat în echipă",
-      "planRequired": "Creează emote-uri cu un plan.",
-      "usesCredit": "Fiecare imagine consumă credit.",
-      "needCredit": "Adaugă credit pentru încă un emote."
+      "addedToTeam": "{name} a fost adăugat în echipă"
     },
     "fileTooBig": "{name} depășește 100 MB, așa că nu poate fi trimis.",
     "editFailed": "Modificarea nu a putut fi salvată. Textul tău a revenit în casetă.",
@@ -7453,12 +7458,7 @@
       "friendAccepted": "{name} (@{handle}) ți-a acceptat cererea de prietenie",
       "friendsTitle": "Prieteni",
       "missedCall": "Apel pierdut"
-    },
-    "seePlans": "Vezi planurile",
-    "driveFull": "Spațiu insuficient. Șterge fișiere din Drive sau atașamente trimise ori alege un plan mai mare.",
-    "driveStorage": "Spațiu Drive",
-    "storageUsed": "{used} din {total}",
-    "sentStorage": "Trimise în Mesaje"
+    }
   },
   "calls": {
     "call": "Apel",
@@ -7548,16 +7548,16 @@
       "share": "Partajarea ecranului nu a pornit."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Înregistrează",
+      "stop": "Oprește înregistrarea",
+      "recording": "Se înregistrează",
+      "saved": "Înregistrare salvată",
+      "savedDiskFull": "Discul e plin, așa că înregistrarea s-a oprit",
+      "diskFull": "Nu e destul spațiu liber pentru înregistrare",
+      "failed": "Înregistrarea nu a putut fi salvată",
+      "mark": "{name} își înregistrează partajarea ecranului"
     },
-    "planRequired": "Apelurile sunt incluse în planurile Stella.",
+    "planRequired": "Apelurile vin cu un plan Stella.",
     "peerUnavailable": "{name} nu se poate alătura încă apelurilor."
   },
   "chatgptLogin": {

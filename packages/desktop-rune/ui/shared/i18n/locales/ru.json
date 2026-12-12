@@ -6868,6 +6868,11 @@
     }
   },
   "messages": {
+    "seePlans": "Посмотреть тарифы",
+    "driveFull": "Недостаточно места. Удали файлы из Drive или отправленные вложения либо выбери тариф побольше.",
+    "driveStorage": "Место в Drive",
+    "storageUsed": "{used} из {total}",
+    "sentStorage": "Отправлено в Сообщениях",
     "profile": {
       "title": "Твой профиль",
       "save": "Сохранить",
@@ -7504,6 +7509,9 @@
     "emotes": {
       "make": "Создать эмоут",
       "makeFrom": "Создать эмоут «{prompt}»",
+      "planRequired": "Эмоуты можно создавать с тарифом.",
+      "usesCredit": "Каждая картинка расходует баланс.",
+      "needCredit": "Пополни баланс, чтобы создать ещё один эмоут.",
       "describe": "Опиши эмоут…",
       "hint": "Напиши, что хочешь, и нажми Enter",
       "making": "Создаём…",
@@ -7519,10 +7527,7 @@
       "removeFromTeam": "Убрать {name} из этой команды",
       "report": "Пожаловаться на {name}",
       "added": "{name} теперь твой",
-      "addedToTeam": "{name} добавлен в эту команду",
-      "planRequired": "Создавайте эмоции с подпиской.",
-      "usesCredit": "Каждое изображение расходует баланс.",
-      "needCredit": "Пополните баланс, чтобы создать ещё одну эмоцию."
+      "addedToTeam": "{name} добавлен в эту команду"
     },
     "fileTooBig": "{name} больше 100 МБ, поэтому его нельзя отправить.",
     "editFailed": "Не удалось сохранить правку. Текст вернулся в поле ввода.",
@@ -7548,12 +7553,7 @@
       "friendAccepted": "Заявка в друзья принята: {name} (@{handle})",
       "friendsTitle": "Друзья",
       "missedCall": "Пропущенный звонок"
-    },
-    "seePlans": "Посмотреть тарифы",
-    "driveFull": "Недостаточно места. Удалите файлы с Диска или отправленные вложения либо выберите тариф с бо́льшим объёмом.",
-    "driveStorage": "Место на Диске",
-    "storageUsed": "{used} из {total}",
-    "sentStorage": "Отправлено в Сообщениях"
+    }
   },
   "calls": {
     "call": "Звонок",
@@ -7641,19 +7641,19 @@
       "camera": "Камера не включилась.",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "Демонстрация экрана не запустилась."
+      "share": "Показ экрана не запустился."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Записать",
+      "stop": "Остановить запись",
+      "recording": "Идёт запись",
+      "saved": "Запись сохранена",
+      "savedDiskFull": "Диск заполнен, поэтому запись остановлена",
+      "diskFull": "Недостаточно свободного места для записи",
+      "failed": "Не удалось сохранить запись",
+      "mark": "{name} записывает свой показ экрана"
     },
-    "planRequired": "Звонки входят в подписку Stella.",
+    "planRequired": "Звонки доступны с тарифом Stella.",
     "peerUnavailable": "{name} пока не может участвовать в звонках."
   },
   "chatgptLogin": {

@@ -6751,6 +6751,11 @@
     }
   },
   "messages": {
+    "seePlans": "Vedi i piani",
+    "driveFull": "Spazio insufficiente. Elimina file da Drive o allegati inviati, oppure scegli un piano più grande.",
+    "driveStorage": "Spazio su Drive",
+    "storageUsed": "{used} di {total}",
+    "sentStorage": "Inviati in Messaggi",
     "profile": {
       "title": "Il tuo profilo",
       "save": "Salva",
@@ -7381,6 +7386,9 @@
     "emotes": {
       "make": "Crea un’emote",
       "makeFrom": "Crea “{prompt}” come emote",
+      "planRequired": "Crea emote con un piano.",
+      "usesCredit": "Ogni immagine usa credito.",
+      "needCredit": "Aggiungi credito per creare un’altra emote.",
       "describe": "Descrivi un’emote…",
       "hint": "Scrivi cosa vuoi e premi Invio",
       "making": "Creazione in corso…",
@@ -7396,10 +7404,7 @@
       "removeFromTeam": "Rimuovi {name} da questo team",
       "report": "Segnala {name}",
       "added": "{name} ora è tua",
-      "addedToTeam": "{name} aggiunta a questo team",
-      "planRequired": "Crea emote con un piano.",
-      "usesCredit": "Ogni immagine usa credito.",
-      "needCredit": "Aggiungi credito per creare un’altra emote."
+      "addedToTeam": "{name} aggiunta a questo team"
     },
     "fileTooBig": "{name} supera i 100 MB, quindi non può essere inviato.",
     "editFailed": "Impossibile salvare la modifica. Il tuo testo è tornato nella casella.",
@@ -7425,12 +7430,7 @@
       "friendAccepted": "{name} (@{handle}) ha accettato la tua richiesta di amicizia",
       "friendsTitle": "Amici",
       "missedCall": "Chiamata persa"
-    },
-    "seePlans": "Vedi i piani",
-    "driveFull": "Spazio insufficiente. Elimina file da Drive o allegati inviati, oppure scegli un piano con più spazio.",
-    "driveStorage": "Spazio su Drive",
-    "storageUsed": "{used} di {total}",
-    "sentStorage": "Inviati in Messaggi"
+    }
   },
   "calls": {
     "call": "Chiama",
@@ -7471,7 +7471,7 @@
     "chooseCamera": "Scegli videocamera",
     "shareScreen": "Condividi lo schermo",
     "shareScreenNoAudio": "Condividi lo schermo (solo immagine)",
-    "shareSomethingElse": "Condividi qualcos'altro",
+    "shareSomethingElse": "Condividi qualcos’altro",
     "stopSharing": "Interrompi condivisione",
     "leave": "Esci dalla chiamata",
     "settings": {
@@ -7520,14 +7520,14 @@
       "share": "La condivisione dello schermo non è partita."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Registra",
+      "stop": "Interrompi registrazione",
+      "recording": "Registrazione in corso",
+      "saved": "Registrazione salvata",
+      "savedDiskFull": "Il disco è pieno, quindi la registrazione si è interrotta",
+      "diskFull": "Non c’è abbastanza spazio libero per registrare",
+      "failed": "Impossibile salvare la registrazione",
+      "mark": "{name} sta registrando la propria condivisione schermo"
     },
     "planRequired": "Le chiamate sono incluse nei piani Stella.",
     "peerUnavailable": "{name} non può ancora partecipare alle chiamate."

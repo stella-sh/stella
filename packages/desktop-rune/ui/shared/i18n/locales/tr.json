@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Planları gör",
+    "driveFull": "Yeterli alan yok. Drive'daki dosyaları veya gönderdiğin ekleri sil ya da daha büyük bir plan seç.",
+    "driveStorage": "Drive depolama alanı",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Mesajlar'da gönderilenler",
     "profile": {
       "title": "Profilin",
       "save": "Kaydet",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Emote oluştur",
       "makeFrom": "“{prompt}” emote olarak oluştur",
+      "planRequired": "Emote oluşturmak için plan gerekir.",
+      "usesCredit": "Her görsel kredi kullanır.",
+      "needCredit": "Yeni bir emote oluşturmak için kredi ekle.",
       "describe": "Bir emote tarif et…",
       "hint": "Ne istediğini yaz ve Enter'a bas",
       "making": "Oluşturuluyor…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "{name} emote'unu bu ekipten kaldır",
       "report": "Bildir: {name}",
       "added": "{name} artık senin",
-      "addedToTeam": "{name} bu ekibe eklendi",
-      "planRequired": "Planla ifade oluştur.",
-      "usesCredit": "Her görsel kredi kullanır.",
-      "needCredit": "Yeni bir ifade için kredi ekle."
+      "addedToTeam": "{name} bu ekibe eklendi"
     },
     "fileTooBig": "{name} 100 MB'tan büyük olduğu için gönderilemez.",
     "editFailed": "Düzenleme kaydedilemedi. Metnin kutuya geri kondu.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) arkadaşlık isteğini kabul etti",
       "friendsTitle": "Arkadaşlar",
       "missedCall": "Cevapsız arama"
-    },
-    "seePlans": "Planları gör",
-    "driveFull": "Yeterli alan yok. Drive dosyalarını veya gönderdiğin ekleri sil ya da daha büyük bir plan seç.",
-    "driveStorage": "Drive depolama alanı",
-    "storageUsed": "{used} / {total}",
-    "sentStorage": "Mesajlar’da gönderilenler"
+    }
   },
   "calls": {
     "call": "Arama",
@@ -7452,16 +7452,16 @@
       "share": "Ekran paylaşımı başlamadı."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Kaydı başlat",
+      "stop": "Kaydı durdur",
+      "recording": "Kaydediliyor",
+      "saved": "Kayıt kaydedildi",
+      "savedDiskFull": "Disk dolu olduğu için kayıt durdu",
+      "diskFull": "Kayıt için yeterli boş alan yok",
+      "failed": "Kayıt kaydedilemedi",
+      "mark": "{name} kendi ekran paylaşımını kaydediyor"
     },
-    "planRequired": "Aramalar Stella planına dahildir.",
+    "planRequired": "Aramalar Stella planlarına dahildir.",
     "peerUnavailable": "{name} henüz aramalara katılamıyor."
   },
   "chatgptLogin": {

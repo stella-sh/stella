@@ -6772,6 +6772,11 @@
     }
   },
   "messages": {
+    "seePlans": "Voir les forfaits",
+    "driveFull": "Espace insuffisant. Supprime des fichiers de Drive ou des pièces jointes envoyées, ou choisis un forfait plus grand.",
+    "driveStorage": "Stockage Drive",
+    "storageUsed": "{used} sur {total}",
+    "sentStorage": "Envoyé dans Messages",
     "profile": {
       "title": "Ton profil",
       "save": "Enregistrer",
@@ -7402,6 +7407,9 @@
     "emotes": {
       "make": "Créer une émote",
       "makeFrom": "Créer « {prompt} » en émote",
+      "planRequired": "Crée des émotes avec un forfait.",
+      "usesCredit": "Chaque image utilise du crédit.",
+      "needCredit": "Ajoute du crédit pour créer une autre émote.",
       "describe": "Décris une émote…",
       "hint": "Tape ce que tu veux et appuie sur Entrée",
       "making": "Création…",
@@ -7417,10 +7425,7 @@
       "removeFromTeam": "Retirer {name} de cette équipe",
       "report": "Signaler {name}",
       "added": "{name} est à toi maintenant",
-      "addedToTeam": "{name} ajoutée à cette équipe",
-      "planRequired": "Créez des émotes avec un forfait.",
-      "usesCredit": "Chaque image utilise du crédit.",
-      "needCredit": "Ajoutez du crédit pour créer une autre émote."
+      "addedToTeam": "{name} ajoutée à cette équipe"
     },
     "fileTooBig": "{name} dépasse 100 Mo et ne peut pas être envoyé.",
     "editFailed": "Impossible d'enregistrer la modification. Ton texte est revenu dans le champ.",
@@ -7446,12 +7451,7 @@
       "friendAccepted": "{name} (@{handle}) a accepté ta demande d’ami",
       "friendsTitle": "Amis",
       "missedCall": "Appel manqué"
-    },
-    "seePlans": "Voir les offres",
-    "driveFull": "Espace insuffisant. Supprimez des fichiers de Drive ou des pièces jointes envoyées, ou choisissez une offre supérieure.",
-    "driveStorage": "Stockage Drive",
-    "storageUsed": "{used} sur {total}",
-    "sentStorage": "Envoyé dans Messages"
+    }
   },
   "calls": {
     "call": "Appeler",
@@ -7491,7 +7491,7 @@
     "cameraOff": "Désactiver la caméra",
     "chooseCamera": "Choisir la caméra",
     "shareScreen": "Partager ton écran",
-    "shareScreenNoAudio": "Partager votre écran (image seulement)",
+    "shareScreenNoAudio": "Partager ton écran (image seule)",
     "shareSomethingElse": "Partager autre chose",
     "stopSharing": "Arrêter le partage",
     "leave": "Quitter l’appel",
@@ -7538,20 +7538,20 @@
       "camera": "Votre caméra n'a pas démarré.",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "Le partage d'écran n'a pas démarré."
+      "share": "Le partage d’écran n’a pas démarré."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Enregistrer",
+      "stop": "Arrêter l’enregistrement",
+      "recording": "Enregistrement en cours",
+      "saved": "Enregistrement sauvegardé",
+      "savedDiskFull": "Le disque est plein, l’enregistrement s’est arrêté",
+      "diskFull": "Pas assez d’espace libre pour enregistrer",
+      "failed": "Impossible de sauvegarder l’enregistrement",
+      "mark": "{name} enregistre son partage d’écran"
     },
     "planRequired": "Les appels sont inclus dans les forfaits Stella.",
-    "peerUnavailable": "{name} ne peut pas encore rejoindre les appels."
+    "peerUnavailable": "{name} ne peut pas encore rejoindre d’appels."
   },
   "chatgptLogin": {
     "needsDesktop": "La connexion à ChatGPT sur cet ordinateur nécessite l’app Stella pour ordinateur."

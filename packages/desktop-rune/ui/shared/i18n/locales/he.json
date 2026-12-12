@@ -6779,6 +6779,11 @@
     }
   },
   "messages": {
+    "seePlans": "הצגת התוכניות",
+    "driveFull": "אין מספיק מקום. אפשר למחוק קבצים ב-Drive או קבצים מצורפים ששלחתם, או לבחור תוכנית גדולה יותר.",
+    "driveStorage": "אחסון ב-Drive",
+    "storageUsed": "{used} מתוך {total}",
+    "sentStorage": "נשלח בהודעות",
     "profile": {
       "title": "הפרופיל שלכם",
       "save": "שמירה",
@@ -7409,6 +7414,9 @@
     "emotes": {
       "make": "יצירת אימוט",
       "makeFrom": "יצירת „{prompt}” כאימוט",
+      "planRequired": "יצירת אימוטים זמינה עם תוכנית.",
+      "usesCredit": "כל תמונה מנצלת קרדיט.",
+      "needCredit": "צריך להוסיף קרדיט כדי ליצור אימוט נוסף.",
       "describe": "תארו אימוט…",
       "hint": "כתבו מה אתם רוצים והקישו Enter",
       "making": "יוצרים…",
@@ -7424,10 +7432,7 @@
       "removeFromTeam": "הסרת {name} מהצוות הזה",
       "report": "דיווח על {name}",
       "added": "{name} עכשיו שלכם",
-      "addedToTeam": "{name} נוסף לצוות הזה",
-      "planRequired": "יצירת סמלים זמינה עם מינוי.",
-      "usesCredit": "כל תמונה מנצלת קרדיט.",
-      "needCredit": "יש להוסיף קרדיט כדי ליצור סמל נוסף."
+      "addedToTeam": "{name} נוסף לצוות הזה"
     },
     "fileTooBig": "{name} גדול מ-100 MB ולכן אי אפשר לשלוח אותו.",
     "editFailed": "לא ניתן היה לשמור את העריכה. הטקסט שלך חזר לתיבה.",
@@ -7453,12 +7458,7 @@
       "friendAccepted": "בקשת החברות ששלחתם אל {name} (@{handle}) אושרה",
       "friendsTitle": "חברים",
       "missedCall": "שיחה שלא נענתה"
-    },
-    "seePlans": "הצגת מסלולים",
-    "driveFull": "אין מספיק מקום. אפשר למחוק קבצים ב־Drive או קבצים ששלחת, או לבחור מסלול גדול יותר.",
-    "driveStorage": "אחסון ב־Drive",
-    "storageUsed": "{used} מתוך {total}",
-    "sentStorage": "נשלח בהודעות"
+    }
   },
   "calls": {
     "call": "שיחה",
@@ -7548,17 +7548,17 @@
       "share": "שיתוף המסך לא התחיל."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "הקלטה",
+      "stop": "עצירת ההקלטה",
+      "recording": "מקליטים",
+      "saved": "ההקלטה נשמרה",
+      "savedDiskFull": "הדיסק מלא, אז ההקלטה נעצרה",
+      "diskFull": "אין מספיק מקום פנוי להקלטה",
+      "failed": "לא הצלחנו לשמור את ההקלטה",
+      "mark": "שיתוף המסך של {name} מוקלט"
     },
-    "planRequired": "שיחות כלולות במינוי ל־Stella.",
-    "peerUnavailable": "עדיין אין אפשרות לצרף את {name} לשיחות."
+    "planRequired": "שיחות כלולות בתוכניות של Stella.",
+    "peerUnavailable": "עדיין אי אפשר לצרף את {name} לשיחות."
   },
   "chatgptLogin": {
     "needsDesktop": "התחברות ל-ChatGPT במחשב הזה דורשת את אפליקציית שולחן העבודה של Stella."

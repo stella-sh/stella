@@ -6754,6 +6754,11 @@
     }
   },
   "messages": {
+    "seePlans": "Ver planos",
+    "driveFull": "Espaço insuficiente. Exclua arquivos do Drive ou anexos que você enviou, ou escolha um plano maior.",
+    "driveStorage": "Armazenamento do Drive",
+    "storageUsed": "{used} de {total}",
+    "sentStorage": "Enviado em Mensagens",
     "profile": {
       "title": "Seu perfil",
       "save": "Salvar",
@@ -7384,6 +7389,9 @@
     "emotes": {
       "make": "Criar um emote",
       "makeFrom": "Criar “{prompt}” como emote",
+      "planRequired": "Crie emotes com um plano.",
+      "usesCredit": "Cada imagem usa crédito.",
+      "needCredit": "Adicione crédito para criar outro emote.",
       "describe": "Descreva um emote…",
       "hint": "Digite o que você quer e pressione Enter",
       "making": "Criando…",
@@ -7399,10 +7407,7 @@
       "removeFromTeam": "Remover {name} desta equipe",
       "report": "Denunciar {name}",
       "added": "{name} agora é seu",
-      "addedToTeam": "{name} adicionado a esta equipe",
-      "planRequired": "Crie emotes com um plano.",
-      "usesCredit": "Cada imagem usa créditos.",
-      "needCredit": "Adicione créditos para criar outro emote."
+      "addedToTeam": "{name} adicionado a esta equipe"
     },
     "fileTooBig": "{name} tem mais de 100 MB, por isso não pode ser enviado.",
     "editFailed": "Não foi possível guardar a edição. O teu texto voltou para a caixa.",
@@ -7428,12 +7433,7 @@
       "friendAccepted": "{name} (@{handle}) aceitou seu pedido de amizade",
       "friendsTitle": "Amigos",
       "missedCall": "Chamada perdida"
-    },
-    "seePlans": "Ver planos",
-    "driveFull": "Espaço insuficiente. Exclua arquivos do Drive ou anexos enviados, ou escolha um plano maior.",
-    "driveStorage": "Armazenamento do Drive",
-    "storageUsed": "{used} de {total}",
-    "sentStorage": "Enviado em Mensagens"
+    }
   },
   "calls": {
     "call": "Chamada",
@@ -7473,7 +7473,7 @@
     "cameraOff": "Desativar câmera",
     "chooseCamera": "Escolher câmera",
     "shareScreen": "Compartilhar sua tela",
-    "shareScreenNoAudio": "Compartilhar tela (só imagem)",
+    "shareScreenNoAudio": "Compartilhar sua tela (só imagem)",
     "shareSomethingElse": "Compartilhar outra coisa",
     "stopSharing": "Parar de compartilhar",
     "leave": "Sair da chamada",
@@ -7523,16 +7523,16 @@
       "share": "O compartilhamento de tela não começou."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Gravar",
+      "stop": "Parar de gravar",
+      "recording": "Gravando",
+      "saved": "Gravação salva",
+      "savedDiskFull": "O disco está cheio, então a gravação parou",
+      "diskFull": "Não há espaço livre suficiente para gravar",
+      "failed": "Não foi possível salvar a gravação",
+      "mark": "{name} está gravando a própria tela compartilhada"
     },
-    "planRequired": "As chamadas estão incluídas nos planos da Stella.",
+    "planRequired": "As chamadas vêm com um plano da Stella.",
     "peerUnavailable": "{name} ainda não pode participar de chamadas."
   },
   "chatgptLogin": {

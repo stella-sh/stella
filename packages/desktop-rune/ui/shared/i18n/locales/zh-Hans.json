@@ -6601,6 +6601,11 @@
     }
   },
   "messages": {
+    "seePlans": "查看套餐",
+    "driveFull": "空间不足。请删除 Drive 中的文件或已发送的附件，或选择容量更大的套餐。",
+    "driveStorage": "Drive 存储空间",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "在消息中发送",
     "profile": {
       "title": "你的个人资料",
       "save": "保存",
@@ -7219,6 +7224,9 @@
     "emotes": {
       "make": "制作表情",
       "makeFrom": "把“{prompt}”做成表情",
+      "planRequired": "有套餐即可制作表情。",
+      "usesCredit": "每张图片都会消耗额度。",
+      "needCredit": "添加额度后可再制作一个表情。",
       "describe": "描述一个表情…",
       "hint": "输入你想要的内容，然后按 Enter",
       "making": "正在制作…",
@@ -7234,10 +7242,7 @@
       "removeFromTeam": "从此团队移除 {name}",
       "report": "举报 {name}",
       "added": "{name} 现在归你了",
-      "addedToTeam": "已把 {name} 添加到此团队",
-      "planRequired": "订阅套餐即可制作表情。",
-      "usesCredit": "每张图片都会消耗额度。",
-      "needCredit": "请充值后再制作表情。"
+      "addedToTeam": "已把 {name} 添加到此团队"
     },
     "fileTooBig": "{name} 超过 100 MB，无法发送。",
     "editFailed": "无法保存修改。你的文字已放回输入框。",
@@ -7263,12 +7268,7 @@
       "friendAccepted": "{name} (@{handle}) 接受了你的好友请求",
       "friendsTitle": "好友",
       "missedCall": "未接来电"
-    },
-    "seePlans": "查看套餐",
-    "driveFull": "空间不足。请删除云盘文件或已发送的附件，或选择容量更大的套餐。",
-    "driveStorage": "云盘空间",
-    "storageUsed": "{used} / {total}",
-    "sentStorage": "在消息中发送的文件"
+    }
   },
   "calls": {
     "call": "通话",
@@ -7353,19 +7353,19 @@
       "camera": "你的摄像头未能启动。",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "屏幕共享没有开始。"
+      "share": "屏幕共享未能开始。"
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "录制",
+      "stop": "停止录制",
+      "recording": "正在录制",
+      "saved": "录制已保存",
+      "savedDiskFull": "磁盘已满，录制已停止",
+      "diskFull": "可用空间不足，无法录制",
+      "failed": "无法保存录制",
+      "mark": "{name} 正在录制自己共享的屏幕"
     },
-    "planRequired": "订阅 Stella 套餐即可通话。",
+    "planRequired": "Stella 套餐包含通话功能。",
     "peerUnavailable": "{name} 暂时无法加入通话。"
   },
   "chatgptLogin": {

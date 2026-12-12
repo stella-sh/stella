@@ -6601,6 +6601,11 @@
     }
   },
   "messages": {
+    "seePlans": "Xem các gói",
+    "driveFull": "Không đủ dung lượng. Hãy xóa tệp trên Drive hoặc tệp đính kèm đã gửi, hoặc chọn gói lớn hơn.",
+    "driveStorage": "Dung lượng Drive",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Đã gửi trong Tin nhắn",
     "profile": {
       "title": "Hồ sơ của bạn",
       "save": "Lưu",
@@ -7225,6 +7230,9 @@
     "emotes": {
       "make": "Tạo emote",
       "makeFrom": "Tạo “{prompt}” thành emote",
+      "planRequired": "Tạo emote khi có gói.",
+      "usesCredit": "Mỗi ảnh dùng tín dụng.",
+      "needCredit": "Thêm tín dụng để tạo emote khác.",
       "describe": "Mô tả emote…",
       "hint": "Nhập điều bạn muốn rồi nhấn Enter",
       "making": "Đang tạo…",
@@ -7240,10 +7248,7 @@
       "removeFromTeam": "Gỡ {name} khỏi đội nhóm này",
       "report": "Báo cáo {name}",
       "added": "{name} giờ là của bạn",
-      "addedToTeam": "Đã thêm {name} vào đội nhóm này",
-      "planRequired": "Tạo biểu cảm khi đăng ký gói.",
-      "usesCredit": "Mỗi ảnh dùng tín dụng.",
-      "needCredit": "Nạp tín dụng để tạo thêm biểu cảm."
+      "addedToTeam": "Đã thêm {name} vào đội nhóm này"
     },
     "fileTooBig": "{name} lớn hơn 100 MB nên không gửi được.",
     "editFailed": "Không lưu được chỉnh sửa. Văn bản của bạn đã được đưa lại vào ô.",
@@ -7269,12 +7274,7 @@
       "friendAccepted": "{name} (@{handle}) đã chấp nhận lời mời kết bạn của bạn",
       "friendsTitle": "Bạn bè",
       "missedCall": "Cuộc gọi nhỡ"
-    },
-    "seePlans": "Xem các gói",
-    "driveFull": "Không đủ chỗ. Hãy xóa tệp trên Drive hoặc tệp đính kèm đã gửi, hoặc chọn gói lớn hơn.",
-    "driveStorage": "Dung lượng Drive",
-    "storageUsed": "{used} trên {total}",
-    "sentStorage": "Đã gửi trong Tin nhắn"
+    }
   },
   "calls": {
     "call": "Cuộc gọi",
@@ -7363,16 +7363,16 @@
       "share": "Không bắt đầu chia sẻ màn hình được."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Ghi hình",
+      "stop": "Dừng ghi hình",
+      "recording": "Đang ghi hình",
+      "saved": "Đã lưu bản ghi hình",
+      "savedDiskFull": "Ổ đĩa đầy nên đã dừng ghi hình",
+      "diskFull": "Không đủ dung lượng trống để ghi hình",
+      "failed": "Không lưu được bản ghi hình",
+      "mark": "{name} đang ghi lại màn hình mình chia sẻ"
     },
-    "planRequired": "Các gói Stella bao gồm tính năng gọi.",
+    "planRequired": "Gọi điện có trong các gói Stella.",
     "peerUnavailable": "{name} chưa thể tham gia cuộc gọi."
   },
   "chatgptLogin": {

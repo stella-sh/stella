@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Näytä tilaukset",
+    "driveFull": "Tila ei riitä. Poista tiedostoja Drivesta tai lähettämiäsi liitteitä tai valitse suurempi tilaus.",
+    "driveStorage": "Driven tallennustila",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "Lähetetty Viesteissä",
     "profile": {
       "title": "Profiilisi",
       "save": "Tallenna",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Tee emote",
       "makeFrom": "Tee ”{prompt}” emotena",
+      "planRequired": "Tee emoteja tilauksella.",
+      "usesCredit": "Jokainen kuva kuluttaa saldoa.",
+      "needCredit": "Lisää saldoa tehdäksesi uuden emoten.",
       "describe": "Kuvaile emote…",
       "hint": "Kirjoita, mitä haluat, ja paina Enter",
       "making": "Tehdään…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "Poista {name} tästä tiimistä",
       "report": "Raportoi {name}",
       "added": "{name} on nyt sinun",
-      "addedToTeam": "{name} lisättiin tähän tiimiin",
-      "planRequired": "Luo emoteja tilauksella.",
-      "usesCredit": "Jokainen kuva kuluttaa saldoa.",
-      "needCredit": "Lisää saldoa luodaksesi uuden emoten."
+      "addedToTeam": "{name} lisättiin tähän tiimiin"
     },
     "fileTooBig": "{name} on yli 100 Mt, joten sitä ei voi lähettää.",
     "editFailed": "Muokkausta ei voitu tallentaa. Tekstisi on palautettu kenttään.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) hyväksyi ystäväpyyntösi",
       "friendsTitle": "Ystävät",
       "missedCall": "Vastaamaton puhelu"
-    },
-    "seePlans": "Näytä tilaukset",
-    "driveFull": "Tila ei riitä. Poista Driven tiedostoja tai lähettämiäsi liitteitä tai valitse suurempi tilaus.",
-    "driveStorage": "Driven tallennustila",
-    "storageUsed": "{used} / {total}",
-    "sentStorage": "Lähetetty Viesteissä"
+    }
   },
   "calls": {
     "call": "Soita",
@@ -7402,7 +7402,7 @@
     "cameraOff": "Kytke kamera pois",
     "chooseCamera": "Valitse kamera",
     "shareScreen": "Jaa näyttösi",
-    "shareScreenNoAudio": "Jaa näyttö (vain kuva)",
+    "shareScreenNoAudio": "Jaa näyttösi (vain kuva)",
     "shareSomethingElse": "Jaa jotain muuta",
     "stopSharing": "Lopeta jakaminen",
     "leave": "Poistu puhelusta",
@@ -7452,16 +7452,16 @@
       "share": "Näytön jakaminen ei käynnistynyt."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Nauhoita",
+      "stop": "Lopeta nauhoitus",
+      "recording": "Nauhoitetaan",
+      "saved": "Nauhoite tallennettu",
+      "savedDiskFull": "Levy on täynnä, joten nauhoitus pysähtyi",
+      "diskFull": "Vapaata tilaa ei ole tarpeeksi nauhoitukseen",
+      "failed": "Nauhoitetta ei voitu tallentaa",
+      "mark": "{name} nauhoittaa oman näytönjakonsa"
     },
-    "planRequired": "Puhelut sisältyvät Stella-tilaukseen.",
+    "planRequired": "Puhelut kuuluvat Stella-tilaukseen.",
     "peerUnavailable": "{name} ei voi vielä liittyä puheluihin."
   },
   "chatgptLogin": {

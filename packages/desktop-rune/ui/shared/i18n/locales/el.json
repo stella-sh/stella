@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Δες τα προγράμματα",
+    "driveFull": "Δεν υπάρχει αρκετός χώρος. Διάγραψε αρχεία από το Drive ή συνημμένα που έστειλες ή επίλεξε μεγαλύτερο πρόγραμμα.",
+    "driveStorage": "Χώρος στο Drive",
+    "storageUsed": "{used} από {total}",
+    "sentStorage": "Στάλθηκαν στα Μηνύματα",
     "profile": {
       "title": "Το προφίλ σου",
       "save": "Αποθήκευση",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Δημιουργία emote",
       "makeFrom": "Δημιουργία «{prompt}» ως emote",
+      "planRequired": "Φτιάξε emote με ένα πρόγραμμα.",
+      "usesCredit": "Κάθε εικόνα χρησιμοποιεί πίστωση.",
+      "needCredit": "Πρόσθεσε πίστωση για να φτιάξεις άλλο emote.",
       "describe": "Περιέγραψε ένα emote…",
       "hint": "Γράψε τι θέλεις και πάτα Enter",
       "making": "Δημιουργείται…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "Αφαίρεση {name} από αυτή την ομάδα",
       "report": "Αναφορά: {name}",
       "added": "Το {name} είναι πλέον δικό σου",
-      "addedToTeam": "Το {name} προστέθηκε στην ομάδα",
-      "planRequired": "Φτιάξε emotes με συνδρομή.",
-      "usesCredit": "Κάθε εικόνα καταναλώνει μονάδες.",
-      "needCredit": "Πρόσθεσε μονάδες για άλλο emote."
+      "addedToTeam": "Το {name} προστέθηκε στην ομάδα"
     },
     "fileTooBig": "Το {name} ξεπερνά τα 100 MB, οπότε δεν μπορεί να σταλεί.",
     "editFailed": "Δεν ήταν δυνατή η αποθήκευση της επεξεργασίας. Το κείμενό σου επέστρεψε στο πλαίσιο.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) αποδέχτηκε το αίτημα φιλίας σου",
       "friendsTitle": "Φίλοι",
       "missedCall": "Αναπάντητη κλήση"
-    },
-    "seePlans": "Δες τα πλάνα",
-    "driveFull": "Δεν υπάρχει χώρος. Διάγραψε αρχεία από το Drive ή συνημμένα που έστειλες ή επίλεξε μεγαλύτερο πλάνο.",
-    "driveStorage": "Χώρος στο Drive",
-    "storageUsed": "{used} από {total}",
-    "sentStorage": "Στάλθηκαν στα Μηνύματα"
+    }
   },
   "calls": {
     "call": "Κλήση",
@@ -7389,7 +7389,7 @@
     "reconnecting": "Επανασύνδεση…",
     "ringing": "Καλεί…",
     "waiting": "Αναμονή για τους υπόλοιπους",
-    "ended": "Η κλήση έληξε",
+    "ended": "Η κλήση τελείωσε",
     "errorTitle": "Πρόβλημα με την κλήση",
     "openConversation": "Άνοιγμα: {title}",
     "resize": "Αλλαγή μεγέθους κλήσης",
@@ -7403,7 +7403,7 @@
     "chooseCamera": "Επιλογή κάμερας",
     "shareScreen": "Κοινή χρήση οθόνης",
     "shareScreenNoAudio": "Κοινή χρήση οθόνης (μόνο εικόνα)",
-    "shareSomethingElse": "Κοινοποίηση κάτι άλλου",
+    "shareSomethingElse": "Κοινή χρήση κάτι άλλου",
     "stopSharing": "Διακοπή κοινής χρήσης",
     "leave": "Αποχώρηση από την κλήση",
     "settings": {
@@ -7452,17 +7452,17 @@
       "share": "Η κοινή χρήση οθόνης δεν ξεκίνησε."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Εγγραφή",
+      "stop": "Διακοπή εγγραφής",
+      "recording": "Εγγραφή σε εξέλιξη",
+      "saved": "Η εγγραφή αποθηκεύτηκε",
+      "savedDiskFull": "Ο δίσκος γέμισε, οπότε η εγγραφή σταμάτησε",
+      "diskFull": "Δεν υπάρχει αρκετός ελεύθερος χώρος για εγγραφή",
+      "failed": "Δεν ήταν δυνατή η αποθήκευση της εγγραφής",
+      "mark": "{name}: εγγραφή της κοινής χρήσης οθόνης"
     },
-    "planRequired": "Οι κλήσεις περιλαμβάνονται στα πλάνα Stella.",
-    "peerUnavailable": "Ο χρήστης {name} δεν μπορεί ακόμα να συμμετάσχει σε κλήσεις."
+    "planRequired": "Οι κλήσεις περιλαμβάνονται στα προγράμματα Stella.",
+    "peerUnavailable": "{name}: δεν μπορεί ακόμα να συμμετέχει σε κλήσεις."
   },
   "chatgptLogin": {
     "needsDesktop": "Η σύνδεση στο ChatGPT σε αυτόν τον υπολογιστή απαιτεί την εφαρμογή Stella για υπολογιστή."

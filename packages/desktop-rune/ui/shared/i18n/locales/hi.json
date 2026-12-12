@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "प्लान देखें",
+    "driveFull": "जगह कम है। Drive की फ़ाइलें या भेजे गए अटैचमेंट हटाएँ, या बड़ा प्लान चुनें।",
+    "driveStorage": "Drive स्टोरेज",
+    "storageUsed": "{total} में से {used}",
+    "sentStorage": "मैसेज में भेजा गया",
     "profile": {
       "title": "आपकी प्रोफ़ाइल",
       "save": "सहेजें",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "इमोट बनाएँ",
       "makeFrom": "“{prompt}” को इमोट के रूप में बनाएँ",
+      "planRequired": "प्लान के साथ इमोट बनाएँ।",
+      "usesCredit": "हर तस्वीर में क्रेडिट लगता है।",
+      "needCredit": "एक और इमोट बनाने के लिए क्रेडिट जोड़ें।",
       "describe": "इमोट के बारे में लिखें…",
       "hint": "जो चाहिए वह लिखें और Enter दबाएँ",
       "making": "बन रहा है…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "{name} को इस टीम से हटाएँ",
       "report": "{name} की रिपोर्ट करें",
       "added": "{name} अब आपका है",
-      "addedToTeam": "{name} इस टीम में जुड़ गया",
-      "planRequired": "प्लान लेकर इमोट बनाएँ।",
-      "usesCredit": "हर तस्वीर में क्रेडिट लगता है।",
-      "needCredit": "एक और इमोट बनाने के लिए क्रेडिट जोड़ें।"
+      "addedToTeam": "{name} इस टीम में जुड़ गया"
     },
     "fileTooBig": "{name} 100 MB से बड़ी है, इसलिए इसे भेजा नहीं जा सकता।",
     "editFailed": "बदलाव सेव नहीं हो सका। आपका टेक्स्ट बॉक्स में वापस है।",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) ने आपकी फ़्रेंड रिक्वेस्ट स्वीकार की",
       "friendsTitle": "दोस्त",
       "missedCall": "मिस्ड कॉल"
-    },
-    "seePlans": "प्लान देखें",
-    "driveFull": "जगह कम है। Drive की फ़ाइलें या भेजे गए अटैचमेंट हटाएँ या बड़ा प्लान चुनें।",
-    "driveStorage": "Drive स्टोरेज",
-    "storageUsed": "{total} में से {used}",
-    "sentStorage": "मैसेज में भेजा गया"
+    }
   },
   "calls": {
     "call": "कॉल करें",
@@ -7452,16 +7452,16 @@
       "share": "स्क्रीन शेयरिंग शुरू नहीं हुई।"
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "रिकॉर्ड करें",
+      "stop": "रिकॉर्डिंग रोकें",
+      "recording": "रिकॉर्ड हो रहा है",
+      "saved": "रिकॉर्डिंग सहेजी गई",
+      "savedDiskFull": "डिस्क भर गई, इसलिए रिकॉर्डिंग रुक गई",
+      "diskFull": "रिकॉर्ड करने के लिए पर्याप्त खाली जगह नहीं है",
+      "failed": "रिकॉर्डिंग सहेजी नहीं जा सकी",
+      "mark": "{name} अपनी स्क्रीन शेयरिंग रिकॉर्ड कर रहे हैं"
     },
-    "planRequired": "Stella प्लान में कॉल शामिल हैं।",
+    "planRequired": "कॉल Stella प्लान के साथ मिलती हैं।",
     "peerUnavailable": "{name} अभी कॉल में शामिल नहीं हो सकते।"
   },
   "chatgptLogin": {

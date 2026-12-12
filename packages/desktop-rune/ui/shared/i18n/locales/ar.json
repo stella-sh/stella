@@ -7046,6 +7046,11 @@
     }
   },
   "messages": {
+    "seePlans": "عرض الخطط",
+    "driveFull": "المساحة غير كافية. احذف ملفات من Drive أو مرفقات أرسلتها، أو اختر خطة أكبر.",
+    "driveStorage": "مساحة Drive",
+    "storageUsed": "{used} من {total}",
+    "sentStorage": "أُرسلت في الرسائل",
     "profile": {
       "title": "ملفك الشخصي",
       "save": "حفظ",
@@ -7694,6 +7699,9 @@
     "emotes": {
       "make": "إنشاء إيموت",
       "makeFrom": "إنشاء «{prompt}» كإيموت",
+      "planRequired": "أنشئ إيموتات مع خطة.",
+      "usesCredit": "كل صورة تستهلك من الرصيد.",
+      "needCredit": "أضف رصيدًا لإنشاء إيموت آخر.",
       "describe": "صِف إيموت…",
       "hint": "اكتب ما تريده واضغط Enter",
       "making": "جارٍ الإنشاء…",
@@ -7709,10 +7717,7 @@
       "removeFromTeam": "إزالة {name} من هذا الفريق",
       "report": "الإبلاغ عن {name}",
       "added": "أصبح {name} لك الآن",
-      "addedToTeam": "تمت إضافة {name} إلى هذا الفريق",
-      "planRequired": "أنشئ رموزًا بخطة مدفوعة.",
-      "usesCredit": "كل صورة تستهلك من الرصيد.",
-      "needCredit": "أضف رصيدًا لإنشاء رمز آخر."
+      "addedToTeam": "تمت إضافة {name} إلى هذا الفريق"
     },
     "fileTooBig": "{name} أكبر من 100 ميغابايت، لذا لا يمكن إرساله.",
     "editFailed": "تعذّر حفظ التعديل. نصّك عاد إلى المربع.",
@@ -7738,12 +7743,7 @@
       "friendAccepted": "تم قبول طلب الصداقة الذي أرسلته إلى {name} (@{handle})",
       "friendsTitle": "الأصدقاء",
       "missedCall": "مكالمة فائتة"
-    },
-    "seePlans": "عرض الخطط",
-    "driveFull": "المساحة غير كافية. احذف ملفات من Drive أو مرفقات أرسلتها، أو اختر خطة أكبر.",
-    "driveStorage": "مساحة Drive",
-    "storageUsed": "{used} من {total}",
-    "sentStorage": "أُرسلت في الرسائل"
+    }
   },
   "calls": {
     "call": "اتصال",
@@ -7786,7 +7786,7 @@
     "cameraOff": "إيقاف الكاميرا",
     "chooseCamera": "اختيار الكاميرا",
     "shareScreen": "مشاركة شاشتك",
-    "shareScreenNoAudio": "شارك شاشتك (الصورة فقط)",
+    "shareScreenNoAudio": "مشاركة شاشتك (الصورة فقط)",
     "shareSomethingElse": "مشاركة شيء آخر",
     "stopSharing": "إيقاف المشاركة",
     "leave": "مغادرة المكالمة",
@@ -7836,17 +7836,17 @@
       "share": "لم تبدأ مشاركة الشاشة."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "تسجيل",
+      "stop": "إيقاف التسجيل",
+      "recording": "جارٍ التسجيل",
+      "saved": "تم حفظ التسجيل",
+      "savedDiskFull": "القرص ممتلئ، لذا توقف التسجيل",
+      "diskFull": "لا توجد مساحة فارغة كافية للتسجيل",
+      "failed": "تعذّر حفظ التسجيل",
+      "mark": "يسجّل {name} مشاركة شاشته"
     },
-    "planRequired": "تشمل خطط Stella المكالمات.",
-    "peerUnavailable": "لا يمكن لـ{name} الانضمام إلى المكالمات بعد."
+    "planRequired": "المكالمات متاحة مع خطط Stella.",
+    "peerUnavailable": "لا يمكن لـ {name} الانضمام إلى المكالمات بعد."
   },
   "chatgptLogin": {
     "needsDesktop": "تسجيل الدخول إلى ChatGPT على هذا الكمبيوتر يتطلب تطبيق Stella لسطح المكتب."

@@ -6601,6 +6601,11 @@
     }
   },
   "messages": {
+    "seePlans": "查看方案",
+    "driveFull": "空間不足。請刪除 Drive 中的檔案或已傳送的附件，或選擇容量更大的方案。",
+    "driveStorage": "Drive 儲存空間",
+    "storageUsed": "{used} / {total}",
+    "sentStorage": "在訊息中傳送",
     "profile": {
       "title": "你的個人檔案",
       "save": "儲存",
@@ -7219,6 +7224,9 @@
     "emotes": {
       "make": "製作表情貼",
       "makeFrom": "把「{prompt}」做成表情貼",
+      "planRequired": "有方案即可製作表情貼。",
+      "usesCredit": "每張圖片都會使用額度。",
+      "needCredit": "新增額度後可再製作一個表情貼。",
       "describe": "描述一個表情貼…",
       "hint": "輸入你想要的內容，然後按 Enter",
       "making": "製作中…",
@@ -7234,10 +7242,7 @@
       "removeFromTeam": "從這個團隊移除 {name}",
       "report": "檢舉 {name}",
       "added": "{name} 現在是你的了",
-      "addedToTeam": "已把 {name} 加到這個團隊",
-      "planRequired": "訂閱方案即可製作表情。",
-      "usesCredit": "每張圖片都會使用額度。",
-      "needCredit": "請儲值後再製作表情。"
+      "addedToTeam": "已把 {name} 加到這個團隊"
     },
     "fileTooBig": "{name} 超過 100 MB，無法傳送。",
     "editFailed": "無法儲存修改。你的文字已放回輸入框。",
@@ -7263,12 +7268,7 @@
       "friendAccepted": "{name} (@{handle}) 接受了你的好友邀請",
       "friendsTitle": "好友",
       "missedCall": "未接來電"
-    },
-    "seePlans": "查看方案",
-    "driveFull": "空間不足。請刪除雲端硬碟的檔案或已傳送的附件，或選擇容量更大的方案。",
-    "driveStorage": "雲端硬碟空間",
-    "storageUsed": "{used} / {total}",
-    "sentStorage": "在訊息中傳送的檔案"
+    }
   },
   "calls": {
     "call": "通話",
@@ -7353,19 +7353,19 @@
       "camera": "你的相機未能啟動。",
       "noMic": "No microphone found. Others can't hear you.",
       "micDenied": "Stella can't use your microphone. Others can't hear you.",
-      "share": "螢幕分享沒有開始。"
+      "share": "螢幕分享未能開始。"
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "錄製",
+      "stop": "停止錄製",
+      "recording": "正在錄製",
+      "saved": "錄製內容已儲存",
+      "savedDiskFull": "磁碟已滿，錄製已停止",
+      "diskFull": "可用空間不足，無法錄製",
+      "failed": "無法儲存錄製內容",
+      "mark": "{name} 正在錄製自己分享的螢幕"
     },
-    "planRequired": "訂閱 Stella 方案即可通話。",
+    "planRequired": "Stella 方案包含通話功能。",
     "peerUnavailable": "{name} 目前無法加入通話。"
   },
   "chatgptLogin": {

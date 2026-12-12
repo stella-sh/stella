@@ -6690,6 +6690,11 @@
     }
   },
   "messages": {
+    "seePlans": "Se planer",
+    "driveFull": "För lite utrymme. Ta bort filer i Drive eller bilagor du har skickat, eller välj en större plan.",
+    "driveStorage": "Lagring i Drive",
+    "storageUsed": "{used} av {total}",
+    "sentStorage": "Skickat i Meddelanden",
     "profile": {
       "title": "Din profil",
       "save": "Spara",
@@ -7314,6 +7319,9 @@
     "emotes": {
       "make": "Skapa en emote",
       "makeFrom": "Skapa ”{prompt}” som emote",
+      "planRequired": "Skapa emotes med en plan.",
+      "usesCredit": "Varje bild drar från saldot.",
+      "needCredit": "Fyll på saldot för att skapa en emote till.",
       "describe": "Beskriv en emote…",
       "hint": "Skriv vad du vill ha och tryck på Retur",
       "making": "Skapar…",
@@ -7329,10 +7337,7 @@
       "removeFromTeam": "Ta bort {name} från det här teamet",
       "report": "Rapportera {name}",
       "added": "{name} är din nu",
-      "addedToTeam": "{name} har lagts till i teamet",
-      "planRequired": "Skapa emotes med abonnemang.",
-      "usesCredit": "Varje bild drar från saldot.",
-      "needCredit": "Fyll på saldot för att skapa en emote till."
+      "addedToTeam": "{name} har lagts till i teamet"
     },
     "fileTooBig": "{name} är större än 100 MB och kan inte skickas.",
     "editFailed": "Ändringen kunde inte sparas. Din text är tillbaka i rutan.",
@@ -7358,12 +7363,7 @@
       "friendAccepted": "{name} (@{handle}) accepterade din vänförfrågan",
       "friendsTitle": "Vänner",
       "missedCall": "Missat samtal"
-    },
-    "seePlans": "Se abonnemang",
-    "driveFull": "För lite utrymme. Ta bort filer i Drive eller bilagor du skickat, eller välj ett större abonnemang.",
-    "driveStorage": "Lagring i Drive",
-    "storageUsed": "{used} av {total}",
-    "sentStorage": "Skickat i Meddelanden"
+    }
   },
   "calls": {
     "call": "Samtal",
@@ -7402,7 +7402,7 @@
     "cameraOff": "Stäng av kameran",
     "chooseCamera": "Välj kamera",
     "shareScreen": "Dela din skärm",
-    "shareScreenNoAudio": "Dela skärmen (bara bild)",
+    "shareScreenNoAudio": "Dela din skärm (bara bild)",
     "shareSomethingElse": "Dela något annat",
     "stopSharing": "Sluta dela",
     "leave": "Lämna samtalet",
@@ -7452,16 +7452,16 @@
       "share": "Skärmdelningen startade inte."
     },
     "record": {
-      "start": "Record",
-      "stop": "Stop recording",
-      "recording": "Recording",
-      "saved": "Recording saved",
-      "savedDiskFull": "The disk is full, so the recording stopped",
-      "diskFull": "There isn't enough free space to record",
-      "failed": "The recording couldn't be saved",
-      "mark": "{name} is recording their screen share"
+      "start": "Spela in",
+      "stop": "Sluta spela in",
+      "recording": "Spelar in",
+      "saved": "Inspelningen har sparats",
+      "savedDiskFull": "Disken är full, så inspelningen stoppades",
+      "diskFull": "Det finns inte tillräckligt med ledigt utrymme för att spela in",
+      "failed": "Inspelningen kunde inte sparas",
+      "mark": "{name} spelar in sin skärmdelning"
     },
-    "planRequired": "Samtal ingår i ett Stella-abonnemang.",
+    "planRequired": "Samtal ingår i en Stella-plan.",
     "peerUnavailable": "{name} kan inte delta i samtal än."
   },
   "chatgptLogin": {
