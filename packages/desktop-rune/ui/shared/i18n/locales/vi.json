@@ -7225,14 +7225,100 @@
         "other": "Lời mời kết bạn",
         "one": "Lời mời kết bạn"
       },
-      "handlePlaceholder": "@tennguoidung"
+      "handlePlaceholder": "@tennguoidung",
+      "audioCall": {
+        "speaker": "Loa ngoài",
+        "earpiece": "Loa thoại",
+        "bluetooth": "Bluetooth",
+        "flip": "Đổi camera",
+        "minimize": "Thu nhỏ cuộc gọi",
+        "back": "Quay lại cuộc gọi"
+      }
     }
   },
   "calls": {
+    "call": "Cuộc gọi",
+    "start": "Bắt đầu cuộc gọi",
+    "join": "Tham gia",
+    "joinVoice": "Tham gia thoại",
+    "joinHere": "Tham gia tại đây",
+    "joinFromComputer": "Tham gia từ máy tính",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Đang trong cuộc gọi",
+    "inCallTitle": "Bạn đang trong cuộc gọi này",
+    "goingOn": "Cuộc gọi đang diễn ra",
+    "voiceGoingOn": "Trò chuyện thoại đang diễn ra",
+    "elsewhere": "Bạn đang trong cuộc gọi này trên thiết bị khác",
+    "twoNames": "{a} và {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} và {count} người khác",
+      "other": "{a}, {b} và {count} người khác"
+    },
+    "you": "Bạn",
+    "connecting": "Đang kết nối…",
+    "reconnecting": "Đang kết nối lại…",
+    "ringing": "Đang đổ chuông…",
+    "waiting": "Đang chờ người khác",
+    "ended": "Cuộc gọi đã kết thúc",
+    "errorTitle": "Sự cố cuộc gọi",
+    "openConversation": "Mở {title}",
+    "resize": "Đổi kích thước cuộc gọi",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Tắt micrô",
+    "unmute": "Bật micrô",
+    "deafen": "Tắt âm thanh",
+    "undeafen": "Bật âm thanh",
+    "cameraOn": "Bật camera",
+    "cameraOff": "Tắt camera",
+    "chooseCamera": "Chọn camera",
+    "leave": "Rời cuộc gọi",
+    "settings": {
+      "title": "Cài đặt cuộc gọi",
+      "input": "Micrô",
+      "output": "Loa",
+      "camera": "Camera",
+      "volume": "Âm lượng cuộc gọi",
+      "voiceProcessing": "Giảm tiếng vọng và tiếng ồn",
+      "systemDefault": "Mặc định hệ thống",
+      "unnamedDevice": "Thiết bị chưa đặt tên"
+    },
+    "person": {
+      "menu": "Âm lượng của {name}",
+      "volume": "Âm lượng của {name}",
+      "muteForMe": "Tắt tiếng cho riêng tôi",
+      "unmuteForMe": "Bật tiếng cho riêng tôi"
+    },
+    "incoming": {
+      "title": "Cuộc gọi đến",
+      "group": "{name} đang gọi cho nhóm",
+      "notify": "đang gọi cho bạn",
+      "notifyGroup": "{name} đang gọi cho nhóm",
+      "accept": "Chấp nhận",
+      "decline": "Từ chối"
+    },
     "timeline": {
       "call": "Cuộc gọi · {duration}",
       "missed": "Cuộc gọi nhỡ",
       "noAnswer": "Không trả lời"
+    },
+    "errors": {
+      "lost": "Mất kết nối cuộc gọi.",
+      "elsewhere": "Bạn đang tham gia cuộc gọi này trên thiết bị khác.",
+      "camera": "Camera của bạn không khởi động được.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Không bắt đầu chia sẻ màn hình được."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

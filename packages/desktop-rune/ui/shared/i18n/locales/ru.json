@@ -7499,14 +7499,102 @@
         "one": "Заявка в друзья",
         "other": "Заявки в друзья"
       },
-      "handlePlaceholder": "@имя"
+      "handlePlaceholder": "@имя",
+      "audioCall": {
+        "speaker": "Громкая связь",
+        "earpiece": "Телефон",
+        "bluetooth": "Bluetooth",
+        "flip": "Сменить камеру",
+        "minimize": "Свернуть звонок",
+        "back": "Вернуться к звонку"
+      }
     }
   },
   "calls": {
+    "call": "Звонок",
+    "start": "Позвонить",
+    "join": "Присоединиться",
+    "joinVoice": "Войти в голосовой чат",
+    "joinHere": "Присоединиться здесь",
+    "joinFromComputer": "Присоединиться с компьютера",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "В звонке",
+    "inCallTitle": "Ты в этом звонке",
+    "goingOn": "Идёт звонок",
+    "voiceGoingOn": "Идёт голосовой чат",
+    "elsewhere": "Ты в этом звонке на другом устройстве",
+    "twoNames": "{a} и {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} и ещё {count} человек",
+      "few": "{a}, {b} и ещё {count} человека",
+      "many": "{a}, {b} и ещё {count} человек",
+      "other": "{a}, {b} и ещё {count} человека"
+    },
+    "you": "Вы",
+    "connecting": "Подключение…",
+    "reconnecting": "Переподключение…",
+    "ringing": "Вызов…",
+    "waiting": "Ждём остальных",
+    "ended": "Звонок завершён",
+    "errorTitle": "Проблема со звонком",
+    "openConversation": "Открыть {title}",
+    "resize": "Изменить размер звонка",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Выключить микрофон",
+    "unmute": "Включить микрофон",
+    "deafen": "Выключить звук",
+    "undeafen": "Включить звук",
+    "cameraOn": "Включить камеру",
+    "cameraOff": "Выключить камеру",
+    "chooseCamera": "Выбрать камеру",
+    "leave": "Выйти из звонка",
+    "settings": {
+      "title": "Настройки звонков",
+      "input": "Микрофон",
+      "output": "Динамики",
+      "camera": "Камера",
+      "volume": "Громкость звонка",
+      "voiceProcessing": "Подавление эха и шума",
+      "systemDefault": "Системный по умолчанию",
+      "unnamedDevice": "Устройство без названия"
+    },
+    "person": {
+      "menu": "Громкость: {name}",
+      "volume": "Громкость: {name}",
+      "muteForMe": "Выключить звук для меня",
+      "unmuteForMe": "Включить звук для меня"
+    },
+    "incoming": {
+      "title": "Входящий звонок",
+      "group": "{name} звонит группе",
+      "notify": "звонит тебе",
+      "notifyGroup": "{name} звонит группе",
+      "accept": "Принять",
+      "decline": "Отклонить"
+    },
     "timeline": {
       "call": "Звонок · {duration}",
       "missed": "Пропущенный звонок",
       "noAnswer": "Нет ответа"
+    },
+    "errors": {
+      "lost": "Соединение со звонком потеряно.",
+      "elsewhere": "Вы в этом звонке на другом устройстве.",
+      "camera": "Камера не включилась.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Демонстрация экрана не запустилась."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

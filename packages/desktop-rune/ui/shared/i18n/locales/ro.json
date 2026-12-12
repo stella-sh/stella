@@ -7405,14 +7405,101 @@
         "one": "Cerere de prietenie",
         "other": "Cereri de prietenie"
       },
-      "handlePlaceholder": "@utilizator"
+      "handlePlaceholder": "@utilizator",
+      "audioCall": {
+        "speaker": "Difuzor",
+        "earpiece": "Cască",
+        "bluetooth": "Bluetooth",
+        "flip": "Schimbă camera",
+        "minimize": "Minimizează apelul",
+        "back": "Înapoi la apel"
+      }
     }
   },
   "calls": {
+    "call": "Apel",
+    "start": "Începe un apel",
+    "join": "Alătură-te",
+    "joinVoice": "Alătură-te pe voce",
+    "joinHere": "Alătură-te aici",
+    "joinFromComputer": "Intră de pe computer",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "În apel",
+    "inCallTitle": "Ești în acest apel",
+    "goingOn": "Apel în curs",
+    "voiceGoingOn": "Conversație vocală în curs",
+    "elsewhere": "Ești în acest apel pe alt dispozitiv",
+    "twoNames": "{a} și {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} și încă {count} persoană",
+      "few": "{a}, {b} și încă {count} persoane",
+      "other": "{a}, {b} și încă {count} de persoane"
+    },
+    "you": "Tu",
+    "connecting": "Se conectează…",
+    "reconnecting": "Se reconectează…",
+    "ringing": "Sună…",
+    "waiting": "Se așteaptă ceilalți",
+    "ended": "Apel încheiat",
+    "errorTitle": "Problemă cu apelul",
+    "openConversation": "Deschide {title}",
+    "resize": "Redimensionează apelul",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Dezactivează microfonul",
+    "unmute": "Activează microfonul",
+    "deafen": "Dezactivează sunetul",
+    "undeafen": "Activează sunetul",
+    "cameraOn": "Pornește camera",
+    "cameraOff": "Oprește camera",
+    "chooseCamera": "Alege camera",
+    "leave": "Ieși din apel",
+    "settings": {
+      "title": "Setări pentru apeluri",
+      "input": "Microfon",
+      "output": "Difuzoare",
+      "camera": "Cameră",
+      "volume": "Volumul apelului",
+      "voiceProcessing": "Reducerea ecoului și a zgomotului",
+      "systemDefault": "Implicit de sistem",
+      "unnamedDevice": "Dispozitiv fără nume"
+    },
+    "person": {
+      "menu": "Volum pentru {name}",
+      "volume": "Volum pentru {name}",
+      "muteForMe": "Dezactivează sunetul pentru mine",
+      "unmuteForMe": "Activează sunetul pentru mine"
+    },
+    "incoming": {
+      "title": "Apel primit",
+      "group": "{name} sună grupul",
+      "notify": "te sună",
+      "notifyGroup": "{name} sună grupul",
+      "accept": "Acceptă",
+      "decline": "Refuză"
+    },
     "timeline": {
       "call": "Apel · {duration}",
       "missed": "Apel pierdut",
       "noAnswer": "Fără răspuns"
+    },
+    "errors": {
+      "lost": "Conexiunea apelului s-a pierdut.",
+      "elsewhere": "Ești în acest apel pe alt dispozitiv.",
+      "camera": "Camera nu a pornit.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Partajarea ecranului nu a pornit."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7311,14 +7311,100 @@
         "one": "Barátkérelem",
         "other": "Barátkérelmek"
       },
-      "handlePlaceholder": "@felhasználónév"
+      "handlePlaceholder": "@felhasználónév",
+      "audioCall": {
+        "speaker": "Kihangosító",
+        "earpiece": "Telefonhangszóró",
+        "bluetooth": "Bluetooth",
+        "flip": "Kameraváltás",
+        "minimize": "Hívás kis méretre",
+        "back": "Vissza a híváshoz"
+      }
     }
   },
   "calls": {
+    "call": "Hívás",
+    "start": "Hívás indítása",
+    "join": "Csatlakozás",
+    "joinVoice": "Csatlakozás a hangcsevegéshez",
+    "joinHere": "Csatlakozás itt",
+    "joinFromComputer": "Csatlakozás a számítógépről",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Hívásban",
+    "inCallTitle": "Benne vagy ebben a hívásban",
+    "goingOn": "Hívás folyamatban",
+    "voiceGoingOn": "Hangcsevegés folyamatban",
+    "elsewhere": "Egy másik eszközön vagy ebben a hívásban",
+    "twoNames": "{a} és {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} és még {count} fő",
+      "other": "{a}, {b} és még {count} fő"
+    },
+    "you": "Te",
+    "connecting": "Csatlakozás…",
+    "reconnecting": "Újracsatlakozás…",
+    "ringing": "Kicseng…",
+    "waiting": "Várakozás a többiekre",
+    "ended": "A hívás véget ért",
+    "errorTitle": "Probléma a hívással",
+    "openConversation": "{title} megnyitása",
+    "resize": "Hívás átméretezése",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Némítás",
+    "unmute": "Némítás feloldása",
+    "deafen": "Hang kikapcsolása",
+    "undeafen": "Hang bekapcsolása",
+    "cameraOn": "Kamera bekapcsolása",
+    "cameraOff": "Kamera kikapcsolása",
+    "chooseCamera": "Kamera kiválasztása",
+    "leave": "Kilépés a hívásból",
+    "settings": {
+      "title": "Hívásbeállítások",
+      "input": "Mikrofon",
+      "output": "Hangszórók",
+      "camera": "Kamera",
+      "volume": "Hívás hangereje",
+      "voiceProcessing": "Visszhang- és zajcsökkentés",
+      "systemDefault": "Rendszer alapértelmezett",
+      "unnamedDevice": "Névtelen eszköz"
+    },
+    "person": {
+      "menu": "Hangerő: {name}",
+      "volume": "Hangerő: {name}",
+      "muteForMe": "Némítás nálam",
+      "unmuteForMe": "Némítás feloldása nálam"
+    },
+    "incoming": {
+      "title": "Bejövő hívás",
+      "group": "{name} hívja a csoportot",
+      "notify": "hív téged",
+      "notifyGroup": "{name} hívja a csoportot",
+      "accept": "Fogadás",
+      "decline": "Elutasítás"
+    },
     "timeline": {
       "call": "Hívás · {duration}",
       "missed": "Nem fogadott hívás",
       "noAnswer": "Nincs válasz"
+    },
+    "errors": {
+      "lost": "Megszakadt a hívás kapcsolata.",
+      "elsewhere": "Egy másik eszközön vagy ebben a hívásban.",
+      "camera": "A kamerád nem indult el.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "A képernyőmegosztás nem indult el."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

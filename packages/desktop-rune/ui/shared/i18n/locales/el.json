@@ -7311,14 +7311,100 @@
         "one": "Αίτημα φιλίας",
         "other": "Αιτήματα φιλίας"
       },
-      "handlePlaceholder": "@όνομαχρήστη"
+      "handlePlaceholder": "@όνομαχρήστη",
+      "audioCall": {
+        "speaker": "Ηχείο",
+        "earpiece": "Ακουστικό",
+        "bluetooth": "Bluetooth",
+        "flip": "Αλλαγή κάμερας",
+        "minimize": "Ελαχιστοποίηση κλήσης",
+        "back": "Επιστροφή στην κλήση"
+      }
     }
   },
   "calls": {
+    "call": "Κλήση",
+    "start": "Έναρξη κλήσης",
+    "join": "Συμμετοχή",
+    "joinVoice": "Συμμετοχή στη φωνητική συνομιλία",
+    "joinHere": "Συμμετοχή από εδώ",
+    "joinFromComputer": "Συμμετοχή από τον υπολογιστή σου",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Σε κλήση",
+    "inCallTitle": "Είσαι σε αυτή την κλήση",
+    "goingOn": "Κλήση σε εξέλιξη",
+    "voiceGoingOn": "Φωνητική συνομιλία σε εξέλιξη",
+    "elsewhere": "Είσαι σε αυτή την κλήση από άλλη συσκευή",
+    "twoNames": "{a} και {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} και {count} ακόμη",
+      "other": "{a}, {b} και {count} ακόμη"
+    },
+    "you": "Εσύ",
+    "connecting": "Σύνδεση…",
+    "reconnecting": "Επανασύνδεση…",
+    "ringing": "Καλεί…",
+    "waiting": "Αναμονή για τους υπόλοιπους",
+    "ended": "Η κλήση έληξε",
+    "errorTitle": "Πρόβλημα με την κλήση",
+    "openConversation": "Άνοιγμα: {title}",
+    "resize": "Αλλαγή μεγέθους κλήσης",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Σίγαση",
+    "unmute": "Κατάργηση σίγασης",
+    "deafen": "Απενεργοποίηση ήχου",
+    "undeafen": "Ενεργοποίηση ήχου",
+    "cameraOn": "Ενεργοποίηση κάμερας",
+    "cameraOff": "Απενεργοποίηση κάμερας",
+    "chooseCamera": "Επιλογή κάμερας",
+    "leave": "Αποχώρηση από την κλήση",
+    "settings": {
+      "title": "Ρυθμίσεις κλήσης",
+      "input": "Μικρόφωνο",
+      "output": "Ηχεία",
+      "camera": "Κάμερα",
+      "volume": "Ένταση κλήσης",
+      "voiceProcessing": "Μείωση ηχούς και θορύβου",
+      "systemDefault": "Προεπιλογή συστήματος",
+      "unnamedDevice": "Συσκευή χωρίς όνομα"
+    },
+    "person": {
+      "menu": "Ένταση: {name}",
+      "volume": "Ένταση: {name}",
+      "muteForMe": "Σίγαση για μένα",
+      "unmuteForMe": "Κατάργηση σίγασης για μένα"
+    },
+    "incoming": {
+      "title": "Εισερχόμενη κλήση",
+      "group": "{name} καλεί το γκρουπ",
+      "notify": "σε καλεί",
+      "notifyGroup": "{name} καλεί το γκρουπ",
+      "accept": "Αποδοχή",
+      "decline": "Απόρριψη"
+    },
     "timeline": {
       "call": "Κλήση · {duration}",
       "missed": "Αναπάντητη κλήση",
       "noAnswer": "Καμία απάντηση"
+    },
+    "errors": {
+      "lost": "Η σύνδεση της κλήσης χάθηκε.",
+      "elsewhere": "Βρίσκεστε σε αυτή την κλήση από άλλη συσκευή.",
+      "camera": "Η κάμερά σας δεν ξεκίνησε.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Η κοινή χρήση οθόνης δεν ξεκίνησε."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

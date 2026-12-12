@@ -7405,14 +7405,101 @@
         "other": "בקשות חברות",
         "two": "בקשות חברות"
       },
-      "handlePlaceholder": "@שם_משתמש"
+      "handlePlaceholder": "@שם_משתמש",
+      "audioCall": {
+        "speaker": "רמקול",
+        "earpiece": "אפרכסת",
+        "bluetooth": "Bluetooth",
+        "flip": "החלפת מצלמה",
+        "minimize": "מזעור השיחה",
+        "back": "חזרה לשיחה"
+      }
     }
   },
   "calls": {
+    "call": "שיחה",
+    "start": "התחלת שיחה",
+    "join": "הצטרפות",
+    "joinVoice": "הצטרפות לשיחה הקולית",
+    "joinHere": "הצטרפות מכאן",
+    "joinFromComputer": "הצטרפות מהמחשב",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "בשיחה",
+    "inCallTitle": "אתם בשיחה הזו",
+    "goingOn": "שיחה מתקיימת",
+    "voiceGoingOn": "שיחה קולית מתקיימת",
+    "elsewhere": "אתם בשיחה הזו במכשיר אחר",
+    "twoNames": "{a} ו-{b}",
+    "namesAndMore": {
+      "one": "{a}, {b} ועוד משתתף אחד",
+      "two": "{a}, {b} ועוד {count}",
+      "other": "{a}, {b} ועוד {count}"
+    },
+    "you": "אני",
+    "connecting": "מתחבר…",
+    "reconnecting": "מתחבר מחדש…",
+    "ringing": "מצלצל…",
+    "waiting": "ממתינים לאחרים",
+    "ended": "השיחה הסתיימה",
+    "errorTitle": "בעיה בשיחה",
+    "openConversation": "פתיחת {title}",
+    "resize": "שינוי גודל השיחה",
+    "withShortcut": "{label} ({keys})",
+    "mute": "השתקה",
+    "unmute": "ביטול השתקה",
+    "deafen": "כיבוי השמע",
+    "undeafen": "הפעלת השמע",
+    "cameraOn": "הפעלת המצלמה",
+    "cameraOff": "כיבוי המצלמה",
+    "chooseCamera": "בחירת מצלמה",
+    "leave": "עזיבת השיחה",
+    "settings": {
+      "title": "הגדרות שיחה",
+      "input": "מיקרופון",
+      "output": "רמקולים",
+      "camera": "מצלמה",
+      "volume": "עוצמת השיחה",
+      "voiceProcessing": "הפחתת הד ורעש",
+      "systemDefault": "ברירת מחדל של המערכת",
+      "unnamedDevice": "מכשיר ללא שם"
+    },
+    "person": {
+      "menu": "עוצמת הקול של {name}",
+      "volume": "עוצמת הקול של {name}",
+      "muteForMe": "השתקה אצלי",
+      "unmuteForMe": "ביטול ההשתקה אצלי"
+    },
+    "incoming": {
+      "title": "שיחה נכנסת",
+      "group": "{name} מתקשר/ת לקבוצה",
+      "notify": "מתקשר/ת אליכם",
+      "notifyGroup": "{name} מתקשר/ת לקבוצה",
+      "accept": "מענה",
+      "decline": "דחייה"
+    },
     "timeline": {
       "call": "שיחה · {duration}",
       "missed": "שיחה שלא נענתה",
       "noAnswer": "אין מענה"
+    },
+    "errors": {
+      "lost": "החיבור לשיחה אבד.",
+      "elsewhere": "את/ה בשיחה הזו במכשיר אחר.",
+      "camera": "המצלמה לא הופעלה.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "שיתוף המסך לא התחיל."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

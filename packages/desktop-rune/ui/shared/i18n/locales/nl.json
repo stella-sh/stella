@@ -7311,14 +7311,100 @@
         "one": "Vriendschapsverzoek",
         "other": "Vriendschapsverzoeken"
       },
-      "handlePlaceholder": "@gebruikersnaam"
+      "handlePlaceholder": "@gebruikersnaam",
+      "audioCall": {
+        "speaker": "Luidspreker",
+        "earpiece": "Oorspeaker",
+        "bluetooth": "Bluetooth",
+        "flip": "Camera wisselen",
+        "minimize": "Gesprek minimaliseren",
+        "back": "Terug naar gesprek"
+      }
     }
   },
   "calls": {
+    "call": "Oproep",
+    "start": "Bellen",
+    "join": "Deelnemen",
+    "joinVoice": "Deelnemen aan spraakchat",
+    "joinHere": "Hier deelnemen",
+    "joinFromComputer": "Doe mee vanaf je computer",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "In oproep",
+    "inCallTitle": "Je zit in deze oproep",
+    "goingOn": "Oproep bezig",
+    "voiceGoingOn": "Spraakchat bezig",
+    "elsewhere": "Je zit in deze oproep op een ander apparaat",
+    "twoNames": "{a} en {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} en {count} ander",
+      "other": "{a}, {b} en {count} anderen"
+    },
+    "you": "Jij",
+    "connecting": "Verbinden…",
+    "reconnecting": "Opnieuw verbinden…",
+    "ringing": "Gaat over…",
+    "waiting": "Wachten op anderen",
+    "ended": "Oproep beëindigd",
+    "errorTitle": "Probleem met de oproep",
+    "openConversation": "{title} openen",
+    "resize": "Formaat van de oproep wijzigen",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Microfoon uitzetten",
+    "unmute": "Microfoon aanzetten",
+    "deafen": "Geluid uitzetten",
+    "undeafen": "Geluid aanzetten",
+    "cameraOn": "Camera aanzetten",
+    "cameraOff": "Camera uitzetten",
+    "chooseCamera": "Camera kiezen",
+    "leave": "Oproep verlaten",
+    "settings": {
+      "title": "Oproepinstellingen",
+      "input": "Microfoon",
+      "output": "Luidsprekers",
+      "camera": "Camera",
+      "volume": "Oproepvolume",
+      "voiceProcessing": "Echo- en ruisonderdrukking",
+      "systemDefault": "Systeemstandaard",
+      "unnamedDevice": "Naamloos apparaat"
+    },
+    "person": {
+      "menu": "Volume van {name}",
+      "volume": "Volume van {name}",
+      "muteForMe": "Dempen voor mij",
+      "unmuteForMe": "Dempen opheffen voor mij"
+    },
+    "incoming": {
+      "title": "Inkomende oproep",
+      "group": "{name} belt de groep",
+      "notify": "belt je",
+      "notifyGroup": "{name} belt de groep",
+      "accept": "Accepteren",
+      "decline": "Weigeren"
+    },
     "timeline": {
       "call": "Oproep · {duration}",
       "missed": "Gemiste oproep",
       "noAnswer": "Geen gehoor"
+    },
+    "errors": {
+      "lost": "De verbinding met het gesprek is verbroken.",
+      "elsewhere": "Je zit in dit gesprek op een ander apparaat.",
+      "camera": "Je camera is niet gestart.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Scherm delen is niet gestart."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

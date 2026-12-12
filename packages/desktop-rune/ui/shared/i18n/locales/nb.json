@@ -7311,14 +7311,100 @@
         "one": "Venneforespørsel",
         "other": "Venneforespørsler"
       },
-      "handlePlaceholder": "@brukernavn"
+      "handlePlaceholder": "@brukernavn",
+      "audioCall": {
+        "speaker": "Høyttaler",
+        "earpiece": "Telefonrør",
+        "bluetooth": "Bluetooth",
+        "flip": "Bytt kamera",
+        "minimize": "Minimer samtale",
+        "back": "Tilbake til samtalen"
+      }
     }
   },
   "calls": {
+    "call": "Anrop",
+    "start": "Start anrop",
+    "join": "Bli med",
+    "joinVoice": "Bli med i talechat",
+    "joinHere": "Bli med her",
+    "joinFromComputer": "Bli med fra datamaskinen din",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "I anrop",
+    "inCallTitle": "Du er i dette anropet",
+    "goingOn": "Anrop pågår",
+    "voiceGoingOn": "Talechat pågår",
+    "elsewhere": "Du er i dette anropet på en annen enhet",
+    "twoNames": "{a} og {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} og {count} til",
+      "other": "{a}, {b} og {count} til"
+    },
+    "you": "Du",
+    "connecting": "Kobler til …",
+    "reconnecting": "Kobler til på nytt …",
+    "ringing": "Ringer …",
+    "waiting": "Venter på andre",
+    "ended": "Anropet er avsluttet",
+    "errorTitle": "Problem med anropet",
+    "openConversation": "Åpne {title}",
+    "resize": "Endre størrelsen på anropet",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Slå av mikrofonen",
+    "unmute": "Slå på mikrofonen",
+    "deafen": "Slå av lyden",
+    "undeafen": "Slå på lyden",
+    "cameraOn": "Slå på kameraet",
+    "cameraOff": "Slå av kameraet",
+    "chooseCamera": "Velg kamera",
+    "leave": "Forlat anropet",
+    "settings": {
+      "title": "Anropsinnstillinger",
+      "input": "Mikrofon",
+      "output": "Høyttalere",
+      "camera": "Kamera",
+      "volume": "Anropsvolum",
+      "voiceProcessing": "Ekko- og støyreduksjon",
+      "systemDefault": "Systemstandard",
+      "unnamedDevice": "Enhet uten navn"
+    },
+    "person": {
+      "menu": "Volum for {name}",
+      "volume": "Volum for {name}",
+      "muteForMe": "Demp for meg",
+      "unmuteForMe": "Slå på lyd for meg"
+    },
+    "incoming": {
+      "title": "Innkommende anrop",
+      "group": "{name} ringer gruppen",
+      "notify": "ringer deg",
+      "notifyGroup": "{name} ringer gruppen",
+      "accept": "Godta",
+      "decline": "Avslå"
+    },
     "timeline": {
       "call": "Anrop · {duration}",
       "missed": "Tapt anrop",
       "noAnswer": "Ikke besvart"
+    },
+    "errors": {
+      "lost": "Forbindelsen til samtalen ble brutt.",
+      "elsewhere": "Du er med i samtalen på en annen enhet.",
+      "camera": "Kameraet ditt startet ikke.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Skjermdeling startet ikke."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7311,14 +7311,100 @@
         "one": "Ystäväpyyntö",
         "other": "Ystäväpyynnöt"
       },
-      "handlePlaceholder": "@käyttäjänimi"
+      "handlePlaceholder": "@käyttäjänimi",
+      "audioCall": {
+        "speaker": "Kaiutin",
+        "earpiece": "Kuuloke",
+        "bluetooth": "Bluetooth",
+        "flip": "Vaihda kameraa",
+        "minimize": "Pienennä puhelu",
+        "back": "Palaa puheluun"
+      }
     }
   },
   "calls": {
+    "call": "Soita",
+    "start": "Aloita puhelu",
+    "join": "Liity",
+    "joinVoice": "Liity puhekeskusteluun",
+    "joinHere": "Liity tällä laitteella",
+    "joinFromComputer": "Liity tietokoneelta",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Puhelussa",
+    "inCallTitle": "Olet tässä puhelussa",
+    "goingOn": "Puhelu käynnissä",
+    "voiceGoingOn": "Puhekeskustelu käynnissä",
+    "elsewhere": "Olet tässä puhelussa toisella laitteella",
+    "twoNames": "{a} ja {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} ja {count} muu",
+      "other": "{a}, {b} ja {count} muuta"
+    },
+    "you": "Sinä",
+    "connecting": "Yhdistetään…",
+    "reconnecting": "Yhdistetään uudelleen…",
+    "ringing": "Hälyttää…",
+    "waiting": "Odotetaan muita",
+    "ended": "Puhelu päättyi",
+    "errorTitle": "Ongelma puhelussa",
+    "openConversation": "Avaa {title}",
+    "resize": "Muuta puhelun kokoa",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Mykistä",
+    "unmute": "Poista mykistys",
+    "deafen": "Hiljennä äänet",
+    "undeafen": "Palauta äänet",
+    "cameraOn": "Kytke kamera päälle",
+    "cameraOff": "Kytke kamera pois",
+    "chooseCamera": "Valitse kamera",
+    "leave": "Poistu puhelusta",
+    "settings": {
+      "title": "Puheluasetukset",
+      "input": "Mikrofoni",
+      "output": "Kaiuttimet",
+      "camera": "Kamera",
+      "volume": "Puhelun äänenvoimakkuus",
+      "voiceProcessing": "Kaiun ja kohinan vaimennus",
+      "systemDefault": "Järjestelmän oletus",
+      "unnamedDevice": "Nimetön laite"
+    },
+    "person": {
+      "menu": "Äänenvoimakkuus: {name}",
+      "volume": "Äänenvoimakkuus: {name}",
+      "muteForMe": "Mykistä vain minulle",
+      "unmuteForMe": "Poista mykistys minulle"
+    },
+    "incoming": {
+      "title": "Saapuva puhelu",
+      "group": "{name} soittaa ryhmälle",
+      "notify": "soittaa sinulle",
+      "notifyGroup": "{name} soittaa ryhmälle",
+      "accept": "Vastaa",
+      "decline": "Hylkää"
+    },
     "timeline": {
       "call": "Puhelu · {duration}",
       "missed": "Vastaamaton puhelu",
       "noAnswer": "Ei vastausta"
+    },
+    "errors": {
+      "lost": "Puhelun yhteys katkesi.",
+      "elsewhere": "Olet tässä puhelussa toisella laitteella.",
+      "camera": "Kamerasi ei käynnistynyt.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Näytön jakaminen ei käynnistynyt."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7382,14 +7382,101 @@
         "one": "Pedido de amizade",
         "other": "Pedidos de amizade"
       },
-      "handlePlaceholder": "@usuario"
+      "handlePlaceholder": "@usuario",
+      "audioCall": {
+        "speaker": "Alto-falante",
+        "earpiece": "Auricular",
+        "bluetooth": "Bluetooth",
+        "flip": "Trocar câmera",
+        "minimize": "Minimizar chamada",
+        "back": "Voltar à chamada"
+      }
     }
   },
   "calls": {
+    "call": "Chamada",
+    "start": "Iniciar chamada",
+    "join": "Entrar",
+    "joinVoice": "Entrar na voz",
+    "joinHere": "Entrar aqui",
+    "joinFromComputer": "Entre pelo seu computador",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Em chamada",
+    "inCallTitle": "Você está nesta chamada",
+    "goingOn": "Chamada em andamento",
+    "voiceGoingOn": "Conversa por voz em andamento",
+    "elsewhere": "Você está nesta chamada em outro dispositivo",
+    "twoNames": "{a} e {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} e mais {count} pessoa",
+      "many": "{a}, {b} e mais {count} de pessoas",
+      "other": "{a}, {b} e mais {count} pessoas"
+    },
+    "you": "Você",
+    "connecting": "Conectando…",
+    "reconnecting": "Reconectando…",
+    "ringing": "Chamando…",
+    "waiting": "Aguardando os outros",
+    "ended": "Chamada encerrada",
+    "errorTitle": "Problema na chamada",
+    "openConversation": "Abrir {title}",
+    "resize": "Redimensionar a chamada",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Desativar microfone",
+    "unmute": "Ativar microfone",
+    "deafen": "Desativar áudio",
+    "undeafen": "Ativar áudio",
+    "cameraOn": "Ativar câmera",
+    "cameraOff": "Desativar câmera",
+    "chooseCamera": "Escolher câmera",
+    "leave": "Sair da chamada",
+    "settings": {
+      "title": "Configurações de chamada",
+      "input": "Microfone",
+      "output": "Alto-falantes",
+      "camera": "Câmera",
+      "volume": "Volume da chamada",
+      "voiceProcessing": "Redução de eco e ruído",
+      "systemDefault": "Padrão do sistema",
+      "unnamedDevice": "Dispositivo sem nome"
+    },
+    "person": {
+      "menu": "Volume de {name}",
+      "volume": "Volume de {name}",
+      "muteForMe": "Silenciar para mim",
+      "unmuteForMe": "Ativar som para mim"
+    },
+    "incoming": {
+      "title": "Chamada recebida",
+      "group": "{name} está ligando para o grupo",
+      "notify": "está ligando para você",
+      "notifyGroup": "{name} está ligando para o grupo",
+      "accept": "Aceitar",
+      "decline": "Recusar"
+    },
     "timeline": {
       "call": "Chamada · {duration}",
       "missed": "Chamada perdida",
       "noAnswer": "Sem resposta"
+    },
+    "errors": {
+      "lost": "A ligação da chamada foi perdida.",
+      "elsewhere": "Você está nesta chamada em outro dispositivo.",
+      "camera": "Sua câmera não iniciou.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "O compartilhamento de tela não começou."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

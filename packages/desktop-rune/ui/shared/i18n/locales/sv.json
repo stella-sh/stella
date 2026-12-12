@@ -7311,14 +7311,100 @@
         "one": "Vänförfrågan",
         "other": "Vänförfrågningar"
       },
-      "handlePlaceholder": "@användarnamn"
+      "handlePlaceholder": "@användarnamn",
+      "audioCall": {
+        "speaker": "Högtalare",
+        "earpiece": "Telefonlur",
+        "bluetooth": "Bluetooth",
+        "flip": "Byt kamera",
+        "minimize": "Minimera samtal",
+        "back": "Tillbaka till samtalet"
+      }
     }
   },
   "calls": {
+    "call": "Samtal",
+    "start": "Starta samtal",
+    "join": "Gå med",
+    "joinVoice": "Gå med i röstchatten",
+    "joinHere": "Gå med här",
+    "joinFromComputer": "Gå med från din dator",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "I samtal",
+    "inCallTitle": "Du är med i det här samtalet",
+    "goingOn": "Samtal pågår",
+    "voiceGoingOn": "Röstchatt pågår",
+    "elsewhere": "Du är med i det här samtalet på en annan enhet",
+    "twoNames": "{a} och {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} och {count} till",
+      "other": "{a}, {b} och {count} till"
+    },
+    "you": "Du",
+    "connecting": "Ansluter…",
+    "reconnecting": "Återansluter…",
+    "ringing": "Ringer…",
+    "waiting": "Väntar på andra",
+    "ended": "Samtalet avslutades",
+    "errorTitle": "Problem med samtalet",
+    "openConversation": "Öppna {title}",
+    "resize": "Ändra samtalets storlek",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Stäng av mikrofonen",
+    "unmute": "Slå på mikrofonen",
+    "deafen": "Stäng av ljudet",
+    "undeafen": "Slå på ljudet",
+    "cameraOn": "Slå på kameran",
+    "cameraOff": "Stäng av kameran",
+    "chooseCamera": "Välj kamera",
+    "leave": "Lämna samtalet",
+    "settings": {
+      "title": "Samtalsinställningar",
+      "input": "Mikrofon",
+      "output": "Högtalare",
+      "camera": "Kamera",
+      "volume": "Samtalsvolym",
+      "voiceProcessing": "Eko- och brusreducering",
+      "systemDefault": "Systemstandard",
+      "unnamedDevice": "Namnlös enhet"
+    },
+    "person": {
+      "menu": "Volym för {name}",
+      "volume": "Volym för {name}",
+      "muteForMe": "Stäng av ljud för mig",
+      "unmuteForMe": "Slå på ljud för mig"
+    },
+    "incoming": {
+      "title": "Inkommande samtal",
+      "group": "{name} ringer gruppen",
+      "notify": "ringer dig",
+      "notifyGroup": "{name} ringer gruppen",
+      "accept": "Acceptera",
+      "decline": "Avböj"
+    },
     "timeline": {
       "call": "Samtal · {duration}",
       "missed": "Missat samtal",
       "noAnswer": "Inget svar"
+    },
+    "errors": {
+      "lost": "Anslutningen till samtalet bröts.",
+      "elsewhere": "Du är med i samtalet på en annan enhet.",
+      "camera": "Kameran startade inte.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Skärmdelningen startade inte."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

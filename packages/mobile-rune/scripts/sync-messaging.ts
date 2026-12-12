@@ -15,7 +15,7 @@
 //     `packages/mobile-rune/js/replace/ui/features/messages/<file>` (js/build.ts swaps it in).
 //  3. Takes the `messages` namespace of every desktop locale as upstream has it (keys it removed go),
 //     keeping the phone-only `messages.phone.*` (upstream wins where it carries one of them too),
-//     and `calls.timeline` (the call rows' words the shared code uses).
+//     and the `calls` namespace (except the desktop screen picker and sharing controls).
 //  4. Makes sure `packages/contracts/backend/api.ts` joins every social*.ts contract's Social…Calls/Social…Views.
 //  5. Lists imports of the carried files that don't resolve on this branch (shared pieces to bring
 //     or stand in for), and the desktop UI files outside the feature that changed upstream since the
@@ -104,9 +104,11 @@ for (const name of git("ls-tree", "--name-only", sha, `${localeDir}/`).split("\n
   const theirsMessages = theirs.messages as Json;
   const messages = minePhone === undefined ? theirsMessages : { ...theirsMessages, phone: isObj(theirsMessages.phone) ? merge(minePhone, theirsMessages.phone) : minePhone };
   const next: Json = { ...mine, messages };
-  // The call rows' words the shared Messages code reads from the calls namespace ("No answer", "Missed call").
-  const theirsTimeline = isObj(theirs.calls) ? theirs.calls.timeline : undefined;
-  if (isObj(theirsTimeline)) next.calls = { ...(isObj(mine.calls) ? mine.calls : {}), timeline: theirsTimeline };
+  // The camera and audio controls share their words with desktop. A phone never publishes a screen.
+  if (isObj(theirs.calls)) {
+    const { picker, shareScreen, shareScreenNoAudio, stopSharing, ...calls } = theirs.calls;
+    next.calls = calls;
+  }
   const text = `${JSON.stringify(next, null, 2)}${raw.endsWith("\n") ? "\n" : ""}`;
   if (text === raw) continue;
   console.log(`  locale: ${name}`);

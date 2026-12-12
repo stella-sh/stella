@@ -7217,14 +7217,99 @@
       "requests": {
         "other": "Permintaan pertemanan"
       },
-      "handlePlaceholder": "@namapengguna"
+      "handlePlaceholder": "@namapengguna",
+      "audioCall": {
+        "speaker": "Pengeras suara",
+        "earpiece": "Speaker telinga",
+        "bluetooth": "Bluetooth",
+        "flip": "Ganti kamera",
+        "minimize": "Minimalkan panggilan",
+        "back": "Kembali ke panggilan"
+      }
     }
   },
   "calls": {
+    "call": "Panggil",
+    "start": "Mulai panggilan",
+    "join": "Gabung",
+    "joinVoice": "Gabung obrolan suara",
+    "joinHere": "Gabung di sini",
+    "joinFromComputer": "Gabung dari komputermu",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Dalam panggilan",
+    "inCallTitle": "Kamu ada di panggilan ini",
+    "goingOn": "Panggilan berlangsung",
+    "voiceGoingOn": "Obrolan suara berlangsung",
+    "elsewhere": "Kamu ada di panggilan ini di perangkat lain",
+    "twoNames": "{a} dan {b}",
+    "namesAndMore": {
+      "other": "{a}, {b}, dan {count} lainnya"
+    },
+    "you": "Kamu",
+    "connecting": "Menghubungkan…",
+    "reconnecting": "Menghubungkan ulang…",
+    "ringing": "Berdering…",
+    "waiting": "Menunggu yang lain",
+    "ended": "Panggilan berakhir",
+    "errorTitle": "Masalah panggilan",
+    "openConversation": "Buka {title}",
+    "resize": "Ubah ukuran panggilan",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Bisukan",
+    "unmute": "Bunyikan",
+    "deafen": "Matikan suara",
+    "undeafen": "Nyalakan suara",
+    "cameraOn": "Nyalakan kamera",
+    "cameraOff": "Matikan kamera",
+    "chooseCamera": "Pilih kamera",
+    "leave": "Keluar dari panggilan",
+    "settings": {
+      "title": "Pengaturan panggilan",
+      "input": "Mikrofon",
+      "output": "Speaker",
+      "camera": "Kamera",
+      "volume": "Volume panggilan",
+      "voiceProcessing": "Peredam gema dan bising",
+      "systemDefault": "Default sistem",
+      "unnamedDevice": "Perangkat tanpa nama"
+    },
+    "person": {
+      "menu": "Volume {name}",
+      "volume": "Volume {name}",
+      "muteForMe": "Bisukan untukku",
+      "unmuteForMe": "Bunyikan untukku"
+    },
+    "incoming": {
+      "title": "Panggilan masuk",
+      "group": "{name} memanggil grup",
+      "notify": "memanggilmu",
+      "notifyGroup": "{name} memanggil grup",
+      "accept": "Terima",
+      "decline": "Tolak"
+    },
     "timeline": {
       "call": "Panggilan · {duration}",
       "missed": "Panggilan tak terjawab",
       "noAnswer": "Tidak dijawab"
+    },
+    "errors": {
+      "lost": "Koneksi panggilan terputus.",
+      "elsewhere": "Anda ada di panggilan ini di perangkat lain.",
+      "camera": "Kamera Anda tidak menyala.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Berbagi layar tidak dimulai."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7311,14 +7311,100 @@
         "one": "Freundschaftsanfrage",
         "other": "Freundschaftsanfragen"
       },
-      "handlePlaceholder": "@benutzername"
+      "handlePlaceholder": "@benutzername",
+      "audioCall": {
+        "speaker": "Lautsprecher",
+        "earpiece": "Hörer",
+        "bluetooth": "Bluetooth",
+        "flip": "Kamera wechseln",
+        "minimize": "Anruf minimieren",
+        "back": "Zurück zum Anruf"
+      }
     }
   },
   "calls": {
+    "call": "Anrufen",
+    "start": "Anruf starten",
+    "join": "Beitreten",
+    "joinVoice": "Sprachchat beitreten",
+    "joinHere": "Hier beitreten",
+    "joinFromComputer": "Am Computer beitreten",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Im Anruf",
+    "inCallTitle": "Du bist in diesem Anruf",
+    "goingOn": "Anruf läuft",
+    "voiceGoingOn": "Sprachchat läuft",
+    "elsewhere": "Du bist auf einem anderen Gerät in diesem Anruf",
+    "twoNames": "{a} und {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} und {count} weitere Person",
+      "other": "{a}, {b} und {count} weitere"
+    },
+    "you": "Du",
+    "connecting": "Verbinde…",
+    "reconnecting": "Verbinde erneut…",
+    "ringing": "Es klingelt…",
+    "waiting": "Warten auf andere",
+    "ended": "Anruf beendet",
+    "errorTitle": "Problem mit dem Anruf",
+    "openConversation": "{title} öffnen",
+    "resize": "Anrufgröße ändern",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Stummschalten",
+    "unmute": "Stummschaltung aufheben",
+    "deafen": "Ton ausschalten",
+    "undeafen": "Ton einschalten",
+    "cameraOn": "Kamera einschalten",
+    "cameraOff": "Kamera ausschalten",
+    "chooseCamera": "Kamera auswählen",
+    "leave": "Anruf verlassen",
+    "settings": {
+      "title": "Anrufeinstellungen",
+      "input": "Mikrofon",
+      "output": "Lautsprecher",
+      "camera": "Kamera",
+      "volume": "Anruflautstärke",
+      "voiceProcessing": "Echo- und Rauschunterdrückung",
+      "systemDefault": "Systemstandard",
+      "unnamedDevice": "Unbenanntes Gerät"
+    },
+    "person": {
+      "menu": "Lautstärke für {name}",
+      "volume": "Lautstärke für {name}",
+      "muteForMe": "Für mich stummschalten",
+      "unmuteForMe": "Stummschaltung für mich aufheben"
+    },
+    "incoming": {
+      "title": "Eingehender Anruf",
+      "group": "{name} ruft die Gruppe an",
+      "notify": "ruft dich an",
+      "notifyGroup": "{name} ruft die Gruppe an",
+      "accept": "Annehmen",
+      "decline": "Ablehnen"
+    },
     "timeline": {
       "call": "Anruf · {duration}",
       "missed": "Verpasster Anruf",
       "noAnswer": "Keine Antwort"
+    },
+    "errors": {
+      "lost": "Die Verbindung zum Anruf wurde unterbrochen.",
+      "elsewhere": "Du bist auf einem anderen Gerät in diesem Anruf.",
+      "camera": "Deine Kamera ist nicht gestartet.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Die Bildschirmfreigabe ist nicht gestartet."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

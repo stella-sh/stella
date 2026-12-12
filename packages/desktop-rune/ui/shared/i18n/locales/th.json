@@ -7217,14 +7217,99 @@
       "requests": {
         "other": "คำขอเป็นเพื่อน"
       },
-      "handlePlaceholder": "@ชื่อผู้ใช้"
+      "handlePlaceholder": "@ชื่อผู้ใช้",
+      "audioCall": {
+        "speaker": "ลำโพง",
+        "earpiece": "ลำโพงแนบหู",
+        "bluetooth": "Bluetooth",
+        "flip": "สลับกล้อง",
+        "minimize": "ย่อสายสนทนา",
+        "back": "กลับไปที่สายสนทนา"
+      }
     }
   },
   "calls": {
+    "call": "การโทร",
+    "start": "เริ่มการโทร",
+    "join": "เข้าร่วม",
+    "joinVoice": "เข้าร่วมแชตเสียง",
+    "joinHere": "เข้าร่วมที่นี่",
+    "joinFromComputer": "เข้าร่วมจากคอมพิวเตอร์",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "อยู่ในสาย",
+    "inCallTitle": "คุณอยู่ในสายนี้",
+    "goingOn": "กำลังมีการโทร",
+    "voiceGoingOn": "กำลังมีแชตเสียง",
+    "elsewhere": "คุณอยู่ในสายนี้บนอุปกรณ์อื่น",
+    "twoNames": "{a} และ {b}",
+    "namesAndMore": {
+      "other": "{a}, {b} และอีก {count} คน"
+    },
+    "you": "คุณ",
+    "connecting": "กำลังเชื่อมต่อ…",
+    "reconnecting": "กำลังเชื่อมต่อใหม่…",
+    "ringing": "กำลังเรียกสาย…",
+    "waiting": "กำลังรอคนอื่น",
+    "ended": "การโทรสิ้นสุดแล้ว",
+    "errorTitle": "การโทรมีปัญหา",
+    "openConversation": "เปิด {title}",
+    "resize": "ปรับขนาดการโทร",
+    "withShortcut": "{label} ({keys})",
+    "mute": "ปิดไมค์",
+    "unmute": "เปิดไมค์",
+    "deafen": "ปิดการได้ยิน",
+    "undeafen": "เปิดการได้ยิน",
+    "cameraOn": "เปิดกล้อง",
+    "cameraOff": "ปิดกล้อง",
+    "chooseCamera": "เลือกกล้อง",
+    "leave": "ออกจากสาย",
+    "settings": {
+      "title": "การตั้งค่าการโทร",
+      "input": "ไมโครโฟน",
+      "output": "ลำโพง",
+      "camera": "กล้อง",
+      "volume": "ระดับเสียงการโทร",
+      "voiceProcessing": "ลดเสียงสะท้อนและเสียงรบกวน",
+      "systemDefault": "ค่าเริ่มต้นของระบบ",
+      "unnamedDevice": "อุปกรณ์ไม่มีชื่อ"
+    },
+    "person": {
+      "menu": "ระดับเสียงของ {name}",
+      "volume": "ระดับเสียงของ {name}",
+      "muteForMe": "ปิดเสียงสำหรับฉัน",
+      "unmuteForMe": "เปิดเสียงสำหรับฉัน"
+    },
+    "incoming": {
+      "title": "สายเรียกเข้า",
+      "group": "{name} กำลังโทรหากลุ่ม",
+      "notify": "กำลังโทรหาคุณ",
+      "notifyGroup": "{name} กำลังโทรหากลุ่ม",
+      "accept": "รับสาย",
+      "decline": "ปฏิเสธ"
+    },
     "timeline": {
       "call": "การโทร · {duration}",
       "missed": "สายที่ไม่ได้รับ",
       "noAnswer": "ไม่มีผู้รับสาย"
+    },
+    "errors": {
+      "lost": "การเชื่อมต่อการโทรขาดหาย",
+      "elsewhere": "คุณอยู่ในการโทรนี้บนอุปกรณ์อื่น",
+      "camera": "กล้องของคุณไม่ทำงาน",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "การแชร์หน้าจอไม่เริ่มทำงาน"
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

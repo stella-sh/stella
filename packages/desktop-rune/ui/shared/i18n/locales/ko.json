@@ -7217,14 +7217,99 @@
       "requests": {
         "other": "친구 요청"
       },
-      "handlePlaceholder": "@사용자이름"
+      "handlePlaceholder": "@사용자이름",
+      "audioCall": {
+        "speaker": "스피커",
+        "earpiece": "수화기",
+        "bluetooth": "Bluetooth",
+        "flip": "카메라 전환",
+        "minimize": "통화 최소화",
+        "back": "통화로 돌아가기"
+      }
     }
   },
   "calls": {
+    "call": "통화",
+    "start": "통화 시작",
+    "join": "참여",
+    "joinVoice": "음성 참여",
+    "joinHere": "여기서 참여",
+    "joinFromComputer": "컴퓨터에서 참여",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "통화 중",
+    "inCallTitle": "이 통화에 참여 중이에요",
+    "goingOn": "통화 진행 중",
+    "voiceGoingOn": "음성 대화 진행 중",
+    "elsewhere": "다른 기기에서 이 통화에 참여 중이에요",
+    "twoNames": "{a}님과 {b}님",
+    "namesAndMore": {
+      "other": "{a}님, {b}님 외 {count}명"
+    },
+    "you": "나",
+    "connecting": "연결 중…",
+    "reconnecting": "다시 연결 중…",
+    "ringing": "전화 거는 중…",
+    "waiting": "다른 사람을 기다리는 중",
+    "ended": "통화가 종료됐어요",
+    "errorTitle": "통화 문제",
+    "openConversation": "{title} 열기",
+    "resize": "통화 영역 크기 조절",
+    "withShortcut": "{label} ({keys})",
+    "mute": "마이크 끄기",
+    "unmute": "마이크 켜기",
+    "deafen": "소리 끄기",
+    "undeafen": "소리 켜기",
+    "cameraOn": "카메라 켜기",
+    "cameraOff": "카메라 끄기",
+    "chooseCamera": "카메라 선택",
+    "leave": "통화 나가기",
+    "settings": {
+      "title": "통화 설정",
+      "input": "마이크",
+      "output": "스피커",
+      "camera": "카메라",
+      "volume": "통화 볼륨",
+      "voiceProcessing": "에코 및 소음 제거",
+      "systemDefault": "시스템 기본값",
+      "unnamedDevice": "이름 없는 장치"
+    },
+    "person": {
+      "menu": "{name}님 볼륨",
+      "volume": "{name}님 볼륨",
+      "muteForMe": "나에게만 음소거",
+      "unmuteForMe": "나에게만 음소거 해제"
+    },
+    "incoming": {
+      "title": "수신 통화",
+      "group": "{name}님이 그룹에 전화를 걸고 있어요",
+      "notify": "전화가 왔어요",
+      "notifyGroup": "{name}님이 그룹에 전화를 걸고 있어요",
+      "accept": "수락",
+      "decline": "거절"
+    },
     "timeline": {
       "call": "통화 · {duration}",
       "missed": "부재중 통화",
       "noAnswer": "응답 없음"
+    },
+    "errors": {
+      "lost": "통화 연결이 끊겼습니다.",
+      "elsewhere": "다른 기기에서 이 통화에 참여 중입니다.",
+      "camera": "카메라가 켜지지 않았습니다.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "화면 공유를 시작하지 못했어요."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

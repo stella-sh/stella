@@ -7687,14 +7687,104 @@
         "two": "طلبا صداقة",
         "zero": "طلبات صداقة"
       },
-      "handlePlaceholder": "@اسم_المستخدم"
+      "handlePlaceholder": "@اسم_المستخدم",
+      "audioCall": {
+        "speaker": "مكبر الصوت",
+        "earpiece": "سماعة الهاتف",
+        "bluetooth": "Bluetooth",
+        "flip": "تبديل الكاميرا",
+        "minimize": "تصغير المكالمة",
+        "back": "العودة إلى المكالمة"
+      }
     }
   },
   "calls": {
+    "call": "اتصال",
+    "start": "بدء مكالمة",
+    "join": "انضمام",
+    "joinVoice": "الانضمام إلى المحادثة الصوتية",
+    "joinHere": "الانضمام من هنا",
+    "joinFromComputer": "انضم من جهاز الكمبيوتر",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "في المكالمة",
+    "inCallTitle": "أنت في هذه المكالمة",
+    "goingOn": "مكالمة جارية",
+    "voiceGoingOn": "محادثة صوتية جارية",
+    "elsewhere": "أنت في هذه المكالمة على جهاز آخر",
+    "twoNames": "{a} و{b}",
+    "namesAndMore": {
+      "zero": "{a} و{b}",
+      "one": "{a} و{b} وشخص آخر",
+      "two": "{a} و{b} وشخصان آخران",
+      "few": "{a} و{b} و{count} آخرين",
+      "many": "{a} و{b} و{count} آخرين",
+      "other": "{a} و{b} و{count} آخرين"
+    },
+    "you": "أنت",
+    "connecting": "جارٍ الاتصال…",
+    "reconnecting": "جارٍ إعادة الاتصال…",
+    "ringing": "جارٍ الرنين…",
+    "waiting": "في انتظار الآخرين",
+    "ended": "انتهت المكالمة",
+    "errorTitle": "مشكلة في المكالمة",
+    "openConversation": "فتح {title}",
+    "resize": "تغيير حجم المكالمة",
+    "withShortcut": "{label} ({keys})",
+    "mute": "كتم الميكروفون",
+    "unmute": "إلغاء كتم الميكروفون",
+    "deafen": "إيقاف الصوت",
+    "undeafen": "تشغيل الصوت",
+    "cameraOn": "تشغيل الكاميرا",
+    "cameraOff": "إيقاف الكاميرا",
+    "chooseCamera": "اختيار الكاميرا",
+    "leave": "مغادرة المكالمة",
+    "settings": {
+      "title": "إعدادات المكالمة",
+      "input": "الميكروفون",
+      "output": "مكبّرات الصوت",
+      "camera": "الكاميرا",
+      "volume": "مستوى صوت المكالمة",
+      "voiceProcessing": "تقليل الصدى والضوضاء",
+      "systemDefault": "افتراضي النظام",
+      "unnamedDevice": "جهاز بلا اسم"
+    },
+    "person": {
+      "menu": "مستوى صوت {name}",
+      "volume": "مستوى صوت {name}",
+      "muteForMe": "كتم الصوت عندي",
+      "unmuteForMe": "إلغاء كتم الصوت عندي"
+    },
+    "incoming": {
+      "title": "مكالمة واردة",
+      "group": "{name} يتصل بالمجموعة",
+      "notify": "يتصل بك",
+      "notifyGroup": "{name} يتصل بالمجموعة",
+      "accept": "قبول",
+      "decline": "رفض"
+    },
     "timeline": {
       "call": "مكالمة · {duration}",
       "missed": "مكالمة فائتة",
       "noAnswer": "لم يُرَد"
+    },
+    "errors": {
+      "lost": "انقطع اتصال المكالمة.",
+      "elsewhere": "أنت في هذه المكالمة على جهاز آخر.",
+      "camera": "لم تعمل الكاميرا.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "لم تبدأ مشاركة الشاشة."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

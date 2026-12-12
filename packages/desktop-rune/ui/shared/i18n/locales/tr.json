@@ -7311,14 +7311,100 @@
         "one": "Arkadaşlık isteği",
         "other": "Arkadaşlık istekleri"
       },
-      "handlePlaceholder": "@kullaniciadi"
+      "handlePlaceholder": "@kullaniciadi",
+      "audioCall": {
+        "speaker": "Hoparlör",
+        "earpiece": "Ahize",
+        "bluetooth": "Bluetooth",
+        "flip": "Kamerayı değiştir",
+        "minimize": "Aramayı küçült",
+        "back": "Aramaya dön"
+      }
     }
   },
   "calls": {
+    "call": "Arama",
+    "start": "Arama başlat",
+    "join": "Katıl",
+    "joinVoice": "Sesli sohbete katıl",
+    "joinHere": "Buradan katıl",
+    "joinFromComputer": "Bilgisayarından katıl",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "Aramada",
+    "inCallTitle": "Bu aramadasın",
+    "goingOn": "Arama sürüyor",
+    "voiceGoingOn": "Sesli sohbet sürüyor",
+    "elsewhere": "Bu aramaya başka bir cihazdan bağlısın",
+    "twoNames": "{a} ve {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} ve {count} kişi daha",
+      "other": "{a}, {b} ve {count} kişi daha"
+    },
+    "you": "Sen",
+    "connecting": "Bağlanıyor…",
+    "reconnecting": "Yeniden bağlanıyor…",
+    "ringing": "Çalıyor…",
+    "waiting": "Diğerleri bekleniyor",
+    "ended": "Arama sona erdi",
+    "errorTitle": "Arama sorunu",
+    "openConversation": "{title} sohbetini aç",
+    "resize": "Aramayı yeniden boyutlandır",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Mikrofonu kapat",
+    "unmute": "Mikrofonu aç",
+    "deafen": "Sesi kapat",
+    "undeafen": "Sesi aç",
+    "cameraOn": "Kamerayı aç",
+    "cameraOff": "Kamerayı kapat",
+    "chooseCamera": "Kamera seç",
+    "leave": "Aramadan ayrıl",
+    "settings": {
+      "title": "Arama ayarları",
+      "input": "Mikrofon",
+      "output": "Hoparlörler",
+      "camera": "Kamera",
+      "volume": "Arama ses düzeyi",
+      "voiceProcessing": "Yankı ve gürültü azaltma",
+      "systemDefault": "Sistem varsayılanı",
+      "unnamedDevice": "Adsız aygıt"
+    },
+    "person": {
+      "menu": "{name} için ses düzeyi",
+      "volume": "{name} için ses düzeyi",
+      "muteForMe": "Benim için sustur",
+      "unmuteForMe": "Benim için sesini aç"
+    },
+    "incoming": {
+      "title": "Gelen arama",
+      "group": "{name} grubu arıyor",
+      "notify": "seni arıyor",
+      "notifyGroup": "{name} grubu arıyor",
+      "accept": "Kabul et",
+      "decline": "Reddet"
+    },
     "timeline": {
       "call": "Arama · {duration}",
       "missed": "Cevapsız arama",
       "noAnswer": "Yanıtlanmadı"
+    },
+    "errors": {
+      "lost": "Aramanın bağlantısı koptu.",
+      "elsewhere": "Bu aramaya başka bir cihazdan katılıyorsun.",
+      "camera": "Kameran başlamadı.",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "Ekran paylaşımı başlamadı."
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7217,14 +7217,99 @@
       "requests": {
         "other": "好友邀請"
       },
-      "handlePlaceholder": "@使用者名稱"
+      "handlePlaceholder": "@使用者名稱",
+      "audioCall": {
+        "speaker": "擴音",
+        "earpiece": "聽筒",
+        "bluetooth": "Bluetooth",
+        "flip": "切換相機",
+        "minimize": "縮小通話",
+        "back": "返回通話"
+      }
     }
   },
   "calls": {
+    "call": "通話",
+    "start": "開始通話",
+    "join": "加入",
+    "joinVoice": "加入語音",
+    "joinHere": "在這裡加入",
+    "joinFromComputer": "在電腦上加入",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "通話中",
+    "inCallTitle": "你正在這通通話中",
+    "goingOn": "通話進行中",
+    "voiceGoingOn": "語音進行中",
+    "elsewhere": "你正在另一部裝置上參與這通通話",
+    "twoNames": "{a} 和 {b}",
+    "namesAndMore": {
+      "other": "{a}、{b} 和另外 {count} 人"
+    },
+    "you": "你",
+    "connecting": "正在連線…",
+    "reconnecting": "正在重新連線…",
+    "ringing": "響鈴中…",
+    "waiting": "正在等待其他人",
+    "ended": "通話已結束",
+    "errorTitle": "通話發生問題",
+    "openConversation": "開啟 {title}",
+    "resize": "調整通話區域大小",
+    "withShortcut": "{label} ({keys})",
+    "mute": "靜音",
+    "unmute": "取消靜音",
+    "deafen": "關閉聲音",
+    "undeafen": "開啟聲音",
+    "cameraOn": "開啟攝影機",
+    "cameraOff": "關閉攝影機",
+    "chooseCamera": "選擇攝影機",
+    "leave": "離開通話",
+    "settings": {
+      "title": "通話設定",
+      "input": "麥克風",
+      "output": "喇叭",
+      "camera": "攝影機",
+      "volume": "通話音量",
+      "voiceProcessing": "回音消除與降噪",
+      "systemDefault": "系統預設",
+      "unnamedDevice": "未命名裝置"
+    },
+    "person": {
+      "menu": "{name} 的音量",
+      "volume": "{name} 的音量",
+      "muteForMe": "僅對我靜音",
+      "unmuteForMe": "取消對我靜音"
+    },
+    "incoming": {
+      "title": "來電",
+      "group": "{name} 正在呼叫群組",
+      "notify": "正在呼叫你",
+      "notifyGroup": "{name} 正在呼叫群組",
+      "accept": "接聽",
+      "decline": "拒絕"
+    },
     "timeline": {
       "call": "通話 · {duration}",
       "missed": "未接來電",
       "noAnswer": "無人接聽"
+    },
+    "errors": {
+      "lost": "通話連線已中斷。",
+      "elsewhere": "你正在另一部裝置上參與此通話。",
+      "camera": "你的相機未能啟動。",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "螢幕分享沒有開始。"
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {

@@ -7217,14 +7217,99 @@
       "requests": {
         "other": "友達リクエスト"
       },
-      "handlePlaceholder": "@ユーザー名"
+      "handlePlaceholder": "@ユーザー名",
+      "audioCall": {
+        "speaker": "スピーカー",
+        "earpiece": "受話口",
+        "bluetooth": "Bluetooth",
+        "flip": "カメラを切り替える",
+        "minimize": "通話を最小化",
+        "back": "通話に戻る"
+      }
     }
   },
   "calls": {
+    "call": "通話",
+    "start": "通話を開始",
+    "join": "参加",
+    "joinVoice": "ボイスチャットに参加",
+    "joinHere": "このデバイスで参加",
+    "joinFromComputer": "コンピューターから参加",
+    "noMic": "No microphone found",
+    "micBlocked": "Stella can't use your microphone",
+    "inCall": "通話中",
+    "inCallTitle": "この通話に参加中です",
+    "goingOn": "通話が進行中",
+    "voiceGoingOn": "ボイスチャットが進行中",
+    "elsewhere": "別のデバイスでこの通話に参加中です",
+    "twoNames": "{a} と {b}",
+    "namesAndMore": {
+      "other": "{a}、{b}、ほか {count} 人"
+    },
+    "you": "あなた",
+    "connecting": "接続中…",
+    "reconnecting": "再接続中…",
+    "ringing": "呼び出し中…",
+    "waiting": "他の参加者を待っています",
+    "ended": "通話が終了しました",
+    "errorTitle": "通話の問題",
+    "openConversation": "{title} を開く",
+    "resize": "通話のサイズを変更",
+    "withShortcut": "{label} ({keys})",
+    "mute": "ミュート",
+    "unmute": "ミュート解除",
+    "deafen": "スピーカーミュート",
+    "undeafen": "スピーカーミュート解除",
+    "cameraOn": "カメラをオン",
+    "cameraOff": "カメラをオフ",
+    "chooseCamera": "カメラを選択",
+    "leave": "通話から退出",
+    "settings": {
+      "title": "通話の設定",
+      "input": "マイク",
+      "output": "スピーカー",
+      "camera": "カメラ",
+      "volume": "通話の音量",
+      "voiceProcessing": "エコーとノイズの低減",
+      "systemDefault": "システムのデフォルト",
+      "unnamedDevice": "名前のないデバイス"
+    },
+    "person": {
+      "menu": "{name} の音量",
+      "volume": "{name} の音量",
+      "muteForMe": "自分だけミュート",
+      "unmuteForMe": "自分だけのミュートを解除"
+    },
+    "incoming": {
+      "title": "着信",
+      "group": "{name} がグループに発信しています",
+      "notify": "あなたに発信しています",
+      "notifyGroup": "{name} がグループに発信しています",
+      "accept": "応答",
+      "decline": "拒否"
+    },
     "timeline": {
       "call": "通話 · {duration}",
       "missed": "不在着信",
       "noAnswer": "応答なし"
+    },
+    "errors": {
+      "lost": "通話の接続が切れました。",
+      "elsewhere": "別のデバイスでこの通話に参加しています。",
+      "camera": "カメラを起動できませんでした。",
+      "noMic": "No microphone found. Others can't hear you.",
+      "micDenied": "Stella can't use your microphone. Others can't hear you.",
+      "share": "画面共有を開始できませんでした。"
+    },
+    "record": {
+      "start": "Record",
+      "stop": "Stop recording",
+      "recording": "Recording",
+      "saved": "Recording saved",
+      "savedDiskFull": "The disk is full, so the recording stopped",
+      "diskFull": "There isn't enough free space to record",
+      "failed": "The recording couldn't be saved",
+      "mark": "{name} is recording their screen share"
     }
   },
   "chatgptLogin": {
