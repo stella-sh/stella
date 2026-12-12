@@ -8,8 +8,8 @@
 //
 // What it does, every run (idempotent):
 //  1. `git fetch origin`, resolve the ref.
-//  2. Takes whole: the contract (`packages/contracts/backend/social*.ts`) and the desktop feature
-//     (`packages/desktop-rune/ui/features/messages/**`, its helpers' subfolders included); files
+//  2. Takes whole: the contract (`packages/contracts/backend/social*.ts`) and its awareness helpers,
+//     and the desktop feature (`packages/desktop-rune/ui/features/messages/**`); files
 //     removed upstream are removed here. The phone never edits these: phone layouts live in
 //     `packages/mobile-rune/ui/phone/messages/`, and a phone stand-in for one desktop file goes in
 //     `packages/mobile-rune/js/replace/ui/features/messages/<file>` (js/build.ts swaps it in).
@@ -52,15 +52,17 @@ const stampPath = join(root, "packages/mobile-rune/messaging-sync.json");
 const last: { commit?: string } = existsSync(stampPath) ? JSON.parse(readFileSync(stampPath, "utf8")) : {};
 console.log(`sync from ${refName} ${sha.slice(0, 10)}${last.commit ? ` (last ${last.commit.slice(0, 10)})` : ""}`);
 
-const upstreamFiles = git("ls-tree", "-r", "--name-only", sha, "--", "packages/contracts/backend", "packages/desktop-rune/ui/features/messages")
+const contractHelpers = ["packages/contracts/messages-awareness.ts", "packages/contracts/inert-text.ts"];
+const upstreamFiles = git("ls-tree", "-r", "--name-only", sha, "--", "packages/contracts/backend", ...contractHelpers, "packages/desktop-rune/ui/features/messages")
   .split("\n")
   .filter(Boolean)
-  .filter((p) => p.startsWith("packages/desktop-rune/ui/features/messages/") || /^packages\/contracts\/backend\/social[^/]*\.ts$/u.test(p));
+  .filter((p) => contractHelpers.includes(p) || p.startsWith("packages/desktop-rune/ui/features/messages/") || /^packages\/contracts\/backend\/social[^/]*\.ts$/u.test(p));
 
 // 2. Whole files.
 const walk = (dir: string): string[] =>
   existsSync(dir) ? readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? walk(join(dir, n)) : [join(dir, n)])) : [];
 const ours = [
+  ...contractHelpers.map((p) => join(root, p)).filter(existsSync),
   ...walk(join(root, "packages/desktop-rune/ui/features/messages")),
   ...readdirSync(join(root, "packages/contracts/backend")).filter((n) => /^social[^/]*\.ts$/u.test(n)).map((n) => join(root, "packages/contracts/backend", n)),
 ].map((p) => relative(root, p));
