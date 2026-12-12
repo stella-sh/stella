@@ -1084,6 +1084,7 @@ export class UiHostVault {
       return {
         onEvent: (listener: (...args: any[]) => void) => persistSub((h) => h.screenShare.onEvent(listener)),
         available: () => Boolean(self.current?.screenShare?.available()),
+        support: (refresh?: boolean) => runInHostScope(self.scope, () => live().support(refresh)),
         probe: () => runInHostScope(self.scope, () => live().probe()),
         sources: () => runInHostScope(self.scope, () => live().sources()),
         start: (...args: any[]) => runInHostScope(self.scope, () => (live().start as (...a: any[]) => void)(...args)),
