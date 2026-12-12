@@ -13,7 +13,9 @@
 //      prebuilt caches, with no bun install and no build;
 //   6. a fresh install a launcher unpacked into releases/<commit> (no slot mark, no checkout, no namespace in the
 //      environment): ReleaseUpdater finds its channel from app-release-state (or the upstream), makes <root>/app from
-//      the history pack without downloading the archive again, and a failed or half-made first checkout heals;
+//      the history pack without downloading the archive again, and a failed or half-made first checkout heals; with
+//      no state, remote or upstream (offline), the only pinned key's namespace names the channel and the floor settles
+//      once it answers, while two pinned key namespaces wait for the upstream;
 //   7. Stella's git runtime (<root>/bin/git built without RUNTIME_PREFIX, as on macOS) getting its own
 //      LOCAL_GIT_DIRECTORY, GIT_EXEC_PATH and GIT_TEMPLATE_DIR from git-env.ts, through gitRaw, with system gits untouched.
 //
@@ -190,11 +192,13 @@ try {
   const cutOnce = new Set();
   const tampered = new Set();
   const archiveRequests = [];
+  let offline = false;
   server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
       const url = new URL(request.url);
+      if (offline) return new Response("offline", { status: 503 });
       const file = path.resolve(serveRoot, `.${decodeURIComponent(url.pathname)}`);
       if (url.pathname.endsWith(".tar.gz")) archiveRequests.push(url.pathname);
       if (!file.startsWith(`${serveRoot}${path.sep}`) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return new Response("no", { status: 404 });
@@ -555,14 +559,14 @@ try {
       if (state) fs.writeFileSync(path.join(installRoot, "app-release-state"), `stella-app-release-state 1\n${NS} ${BRANCH} verify-slots ${generations[v0]}\n`);
       return { installRoot, slotDir, app: path.join(installRoot, "app") };
     };
-    const runUpdater = async (install, resolveUpstream) => {
+    const runUpdater = async (install, resolveUpstream, useKeys = keys) => {
       const synced = [];
       const asked = [];
       const layout = resolveInstallLayout(install.slotDir, resolveSourceAppDir(install.slotDir));
       const updater = new ReleaseUpdater({
         layout,
         branch: () => BRANCH,
-        keys: () => keys,
+        keys: () => useKeys,
         baseUrl: base(),
         allowLocal: true,
         log: quiet,
@@ -609,6 +613,48 @@ try {
     const second = await runUpdater(two, () => ({ remote: upstreamUrl }));
     check("6.8 with no app-release-state the namespace comes from the upstream; the checkout is made", second.asked.length > 0 && exists(path.join(two.app, ".git")) && git(two.app, "rev-parse", "HEAD") === v2 && archiveRequests.length === 0, `asked=${second.asked.length}`);
     second.updater.dispose();
+
+    // A fresh-315 f9818 install as launcher 316 finds it: slots.json, no app-release-state, no checkout, no namespace in
+    // the env, and the upstream unknown (offline at start). One pinned key namespace names the channel; the floor
+    // settles once the channel answers.
+    const testKey = keys.find((key) => key.keyId === "verify-slots");
+    const prodKey = keys.find((key) => key.namespace === "stella-app-prod");
+    const floorOf = async (installRoot) => {
+      const state = await generationsRaised(installRoot);
+      return state.kind === "ok" ? Math.max(0, ...state.lines.filter((line) => line.namespace === NS && line.branch === BRANCH).map((line) => line.floor)) : 0;
+    };
+    const lone = await freshInstall("f-fresh-key-only", { state: false });
+    offline = true;
+    const keyOnly = await runUpdater(lone, () => null, [{ ...testKey, namespace: NS }]);
+    const loneNamespace = await keyOnly.updater.namespace();
+    const loneBefore = await generationsRaised(lone.installRoot);
+    check("6.13 offline, no state, no remote, no upstream: the only pinned key's namespace is the channel's (asked the upstream first)", loneNamespace === NS && keyOnly.asked.length > 0 && loneBefore.kind === "absent", `namespace=${loneNamespace} state=${loneBefore.kind}`);
+    offline = false;
+    archiveRequests.length = 0;
+    await keyOnly.updater.check();
+    let loneFloor = 0;
+    for (let i = 0; i < 50 && loneFloor !== generations[v2]; i++) {
+      loneFloor = await floorOf(lone.installRoot);
+      if (loneFloor !== generations[v2]) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    check("6.14 back online, the first check settles the floor start couldn't (app-release-state written)", loneFloor === generations[v2] && archiveRequests.length === 0, `floor=${loneFloor}`);
+    keyOnly.updater.dispose();
+
+    // Two pinned key namespaces (a test install's rehearsal key beside the published one): no guess, the upstream decides.
+    let rehearsal = null;
+    const pair = await freshInstall("f-fresh-two-keys", { state: false });
+    const pairLayout = resolveInstallLayout(pair.slotDir, resolveSourceAppDir(pair.slotDir));
+    const twoKeys = new ReleaseUpdater({
+      layout: pairLayout, branch: () => BRANCH, keys: () => [prodKey, { ...testKey, namespace: "stella-app-rvtest" }], baseUrl: base(), allowLocal: true, log: quiet,
+      applyRelease: () => undefined, applyRendererChanges: () => undefined, reloadCatalogs: () => undefined, relaunch: () => undefined,
+      holdStateForRelaunch: () => undefined, onChange: () => undefined,
+      resolveUpstream: async () => (rehearsal ? { remote: rehearsal } : null),
+    });
+    const unsure = await twoKeys.namespace();
+    rehearsal = "https://git.example.invalid/stella-app-rvtest/upstream.git";
+    const sure = await twoKeys.namespace();
+    check("6.15 two pinned key namespaces (stella-app-prod + stella-app-rvtest): nothing guessed offline; the upstream names stella-app-rvtest", Boolean(prodKey) && unsure === null && sure === "stella-app-rvtest", `offline=${unsure} online=${sure}`);
+    twoKeys.dispose();
 
     const three = await freshInstall("f-fresh-offline");
     const failed = await syncLocalSourceToRelease({ installRoot: three.installRoot, sourceAppDir: three.app, targetCommit: v2, releaseSlotDir: three.slotDir, historyJsonUrl: null, upstreamBranch: BRANCH, allowLocalBaseUrl: true, log: quiet });

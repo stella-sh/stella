@@ -69,6 +69,7 @@ import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
+import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { isInstalledProduct } from "../../app-identity.js";
 import { preparePolicy } from "./prepare-ledger.js";
 import { DEFAULT_APP_BUNDLES_URL, type VerifiedRelease } from "./prepare-bundle.js";
@@ -651,6 +652,13 @@ const statSignature = async (file: string): Promise<string> => {
   }
 };
 
+/** The launcher's backend (VITE_STELLA_BACKEND_URL), an http(s) address normalized as the account service stores it. */
+function launcherBackendUrl(): string | null {
+  const raw = process.env.VITE_STELLA_BACKEND_URL?.trim();
+  if (!raw || !/^https?:\/\//i.test(raw)) return null;
+  return readConfiguredBackendUrl(raw)?.replace(/\/+$/, "") || null;
+}
+
 export class AppSourceService {
   private readonly options: AppSourceServiceOptions;
   private state: AppSourceState = EMPTY_STATE;
@@ -1050,10 +1058,14 @@ export class AppSourceService {
     if (this.syncWanted && !this.syncTimer && steadyNow() >= this.syncNotBefore) void this.syncFork();
   }
 
+  /**
+   * The backend an installed Stella talks to. Until the window has configured the account service (configurePiRuntime),
+   * a fresh install has none stored: the launcher's VITE_STELLA_BACKEND_URL answers meanwhile, so the release check,
+   * the floor and a hotfix for a window that never loads still reach the backend at start.
+   */
   private backendUrl(): string | null {
-    return this.options.installed && this.linkedCheckout === false
-      ? this.options.getBackendUrl()
-      : null;
+    if (!this.options.installed || this.linkedCheckout !== false) return null;
+    return this.options.getBackendUrl() ?? launcherBackendUrl();
   }
 
   private refuseInCheckout() {

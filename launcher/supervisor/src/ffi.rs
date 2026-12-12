@@ -71,6 +71,7 @@ pub const SAR_INVALID: c_int = -1;
 pub const SAR_ABSENT: c_int = 0;
 pub const SAR_VALID: c_int = 1;
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct SarStatement {
     pub key_id: [c_char; 96],
     pub ns: [c_char; 96],

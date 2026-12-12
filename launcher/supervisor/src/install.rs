@@ -210,6 +210,11 @@ pub struct Published {
     pub archive_url: String,
     pub archive_sha: String,
     pub complete: bool,
+    /// The namespace and branch line the bundle was checked for, with the signature's verdict and statement:
+    /// what commit_floor records once the bundle is the install's version.
+    namespace: String,
+    verdict: std::os::raw::c_int,
+    statement: SarStatement,
 }
 
 pub fn namespace() -> String {
@@ -225,10 +230,39 @@ struct Offer {
 
 static OFFERS: std::sync::Mutex<Vec<(String, Offer)>> = std::sync::Mutex::new(Vec::new());
 
+/// The namespace in an upstream remote's address (<...>/<namespace>/upstream.git), as app_release.c reads it.
+pub fn namespace_from_url(url: &str) -> Option<String> {
+    let c = CString::new(url.trim()).ok()?;
+    let mut out = vec![0 as std::os::raw::c_char; 128];
+    (unsafe { ffi::sar_namespace_from_url(c.as_ptr(), out.as_mut_ptr(), out.len()) } != 0).then(|| ffi::cstr_field(&out)).filter(|n| !n.is_empty())
+}
+
+/// The namespace this install's backend signs its app releases for, for a start that has no record of it (an install
+/// a launcher before #105.1 made from the bundle: no app-release-state, no checkout remote): what the backend offered
+/// this run, else a quick ask, else, offline, the published app's namespace when this is the published launcher on
+/// its own backend.
+pub fn known_or_bootstrap_namespace(backend: &str) -> Option<String> {
+    match quick_offer(backend) {
+        Ok(o) if o.namespace.is_some() => return o.namespace,
+        Ok(_) => {}
+        Err(e) => log!("launcher: the app source bootstrap didn't answer ({e})"),
+    }
+    let c = crate::config::get();
+    (c.published && backend.trim_end_matches('/') == crate::config::DEFAULT_BACKEND_URL).then(|| crate::config::PROD_APP_NAMESPACE.to_string())
+}
+
+fn quick_offer(backend: &str) -> Result<Offer, String> {
+    fetch_offer(backend, &["--connect-timeout", "5", "--max-time", "10"])
+}
+
 /// POST <backend>/api/app-source/bootstrap, as every launcher before this one asked: the rune channel's bundle
 /// manifest (channels.rune.bundle.manifest) and the namespace its releases are signed for (the upstream remote's
 /// <namespace>/upstream.git). Asked once per backend per run.
 fn bootstrap_offer(backend: &str) -> Result<Offer, String> {
+    fetch_offer(backend, &["--retry", "2", "--retry-delay", "2", "--connect-timeout", "20", "--max-time", "60"])
+}
+
+fn fetch_offer(backend: &str, timing: &[&str]) -> Result<Offer, String> {
     let backend = backend.trim_end_matches('/').to_string();
     if let Some((_, o)) = OFFERS.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(b, _)| *b == backend) {
         return Ok(o.clone());
@@ -236,7 +270,7 @@ fn bootstrap_offer(backend: &str) -> Result<Offer, String> {
     let url = format!("{backend}/api/app-source/bootstrap");
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let mut cmd = Command::new(curl);
-    cmd.args(["-fsS", "--retry", "2", "--retry-delay", "2", "--connect-timeout", "20", "--max-time", "60", "-X", "POST", "-H", "Content-Type: application/json", "--data", "{}"]).arg(&url);
+    cmd.arg("-fsS").args(timing).args(["-X", "POST", "-H", "Content-Type: application/json", "--data", "{}"]).arg(&url);
     cmd.stdin(std::process::Stdio::null());
     crate::platform::hide_window(&mut cmd);
     let o = cmd.output().map_err(|e| format!("curl could not run: {e}"))?;
@@ -246,10 +280,7 @@ fn bootstrap_offer(backend: &str) -> Result<Offer, String> {
     let j: Value = serde_json::from_slice(&o.stdout).map_err(|_| format!("{url} returned an unexpected body"))?;
     let manifest = j.pointer("/channels/rune/bundle/manifest").and_then(|m| m.as_str()).filter(|m| !m.trim().is_empty()).ok_or_else(|| format!("{backend} offers no rune app bundle"))?.trim().to_string();
     let remote = j.pointer("/upstream/remote").or_else(|| j.get("remote")).and_then(|r| r.as_str()).unwrap_or("");
-    let namespace = CString::new(remote).ok().and_then(|c| {
-        let mut out = vec![0 as std::os::raw::c_char; 128];
-        (unsafe { ffi::sar_namespace_from_url(c.as_ptr(), out.as_mut_ptr(), out.len()) } != 0).then(|| ffi::cstr_field(&out))
-    });
+    let namespace = namespace_from_url(remote);
     let offer = Offer { manifest, namespace };
     OFFERS.lock().unwrap_or_else(|e| e.into_inner()).push((backend, offer.clone()));
     Ok(offer)
@@ -297,7 +328,7 @@ pub fn published(paths: &Paths, backend: &str) -> Result<Published, String> {
     let file = p.get("url").or_else(|| p.get("file")).and_then(|v| v.as_str()).ok_or("the bundle has no file")?;
     let mut sha = p.get("sha256").and_then(|v| v.as_str()).unwrap_or("").to_string();
     let pins = crate::config::app_release_pins(paths.isolated);
-    let (pins_c, plat_c, ns_c, br_c, root_c) = (CString::new(pins.clone()).unwrap(), CString::new(key).unwrap(), CString::new(ns).unwrap(), CString::new("rune").unwrap(), CString::new(paths.root.to_string_lossy().as_bytes()).unwrap());
+    let (pins_c, plat_c, ns_c, br_c, root_c) = (CString::new(pins.clone()).unwrap(), CString::new(key).unwrap(), CString::new(ns.clone()).unwrap(), CString::new("rune").unwrap(), CString::new(paths.root.to_string_lossy().as_bytes()).unwrap());
     let mut st = SarStatement::zeroed();
     let mut why = vec![0 as std::os::raw::c_char; 512];
     let verdict = unsafe { ffi::sar_check_manifest(text.as_ptr() as *const _, text.len(), pins_c.as_ptr(), plat_c.as_ptr(), ns_c.as_ptr(), br_c.as_ptr(), &mut st, why.as_mut_ptr(), why.len()) };
@@ -320,7 +351,28 @@ pub fn published(paths: &Paths, backend: &str) -> Result<Published, String> {
         archive_url: resolve(&loc, file),
         archive_sha: sha,
         complete: j.get("complete").and_then(|c| c.as_bool()).unwrap_or(false) || p.get("complete").and_then(|c| c.as_bool()).unwrap_or(false),
+        namespace: ns,
+        verdict,
+        statement: st,
     })
+}
+
+/// Records the published bundle's generation in app-release-state (and raises app-release-floors) once it is the
+/// install's version: published() only checks the floor, and an install whose first version came from the bundle
+/// had no record of its namespace or line until the app wrote one, which a version from before #105.1 never does.
+pub fn commit_floor(paths: &Paths, p: &Published) -> Result<(), String> {
+    if p.verdict != ffi::SAR_VALID {
+        return Ok(());
+    }
+    let pins = crate::config::app_release_pins(paths.isolated);
+    let (pins_c, ns_c, br_c, root_c) = (CString::new(pins).unwrap(), CString::new(p.namespace.clone()).map_err(|e| e.to_string())?, CString::new("rune").unwrap(), CString::new(paths.root.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?);
+    let mut why = vec![0 as std::os::raw::c_char; 512];
+    let rc = unsafe { ffi::sar_admit(root_c.as_ptr(), pins_c.as_ptr(), ns_c.as_ptr(), br_c.as_ptr(), p.verdict, &p.statement, 1, why.as_mut_ptr(), why.len()) };
+    if rc != 0 {
+        return Err(ffi::cstr_field(&why));
+    }
+    log!("install: app-release-state records {} rune at generation {}", p.namespace, p.generation);
+    Ok(())
 }
 
 /// Unpacks the published bundle into releases/<commit> (atomically: a staging folder renamed into place).

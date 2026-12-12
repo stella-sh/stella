@@ -211,6 +211,9 @@ export class ReleaseUpdater {
   private currentDir: string;
   private syncing: Promise<SourceSyncResult | null> = Promise.resolve(null);
   private namespaceFound: string | null = null;
+  /** The running release's floor is settled (raised, or found already there); until then a sync or check that reaches the channel tries again. */
+  private floorSettled = false;
+  private floorSettling: Promise<void> | null = null;
   private readonly life = new AbortController();
   private readonly ledger: PrepareLedger | null;
   private diskHold: { at: number; free: number } | null = null;
@@ -316,7 +319,8 @@ export class ReleaseUpdater {
   /**
    * The release channel's namespace: the launcher's environment, else the checkout's stella-upstream remote, else the
    * install's app-release-state (the launcher writes it before Stella's first start, so a fresh install that has no
-   * checkout yet knows it), else the upstream Stella's account service names. Only a namespace found is kept: one not
+   * checkout yet knows it), else the upstream Stella's account service names, else the namespace of the only pinned
+   * key. Only a namespace found is kept: one not
    * found yet is looked for again next time (the checkout or the sign-in may be there by then).
    */
   private async namespace(): Promise<string | null> {
@@ -336,6 +340,12 @@ export class ReleaseUpdater {
     if (!found) {
       const upstream = await this.options.resolveUpstream?.().catch(() => null);
       found = upstream?.remote ? appSourceNamespaceOf(upstream.remote) : null;
+    }
+    if (!found) {
+      // Offline with nothing on disk naming it: the namespace of the only key this Stella trusts (a published install
+      // pins one). Two or more (a test install's rehearsal key besides) wait for the backend instead of guessing.
+      const named = [...new Set(this.options.keys().map((key) => key.namespace).filter((namespace): namespace is string => Boolean(namespace)))];
+      found = named.length === 1 ? named[0]! : null;
     }
     if (found) this.namespaceFound = found;
     return found;
@@ -414,27 +424,50 @@ export class ReleaseUpdater {
    * slots.json never raised it: its start does, so this install never goes back below a release it runs. Only the
    * release slots.json names and this Stella runs, re-verified against its signed statement; never throws.
    */
-  private async settleFloor(commit: string) {
+  private settleFloor(commit: string): Promise<void> {
+    if (this.floorSettling) return this.floorSettling;
+    this.floorSettling = this.settleFloorOnce(commit)
+      .then((settled) => {
+        if (settled && this.current === commit) this.floorSettled = true;
+      })
+      .finally(() => {
+        this.floorSettling = null;
+      });
+    return this.floorSettling;
+  }
+
+  /**
+   * A start's settleFloor that couldn't reach a verdict (no namespace or backend yet, offline at start) runs again once
+   * the channel answers: a sync or check that got through.
+   */
+  private settleFloorAgain() {
+    if (!this.floorSettled && !this.floorSettling && this.runsFromSlot && this.current) void this.settleFloor(this.current);
+  }
+
+  /** True once there is nothing left to settle for this release; false when it couldn't tell yet (to try again). */
+  private async settleFloorOnce(commit: string): Promise<boolean> {
     const root = this.installRoot;
-    if (!root) return;
+    if (!root) return true;
     try {
       const slots = await readReleaseSlots(root);
-      if (slots.kind !== "ok" || slots.state.active !== commit || slots.state.activePath !== releaseSlotPath(commit)) return;
+      if (slots.kind !== "ok" || slots.state.active !== commit || slots.state.activePath !== releaseSlotPath(commit)) return true;
       const mark = await readSlotMark(this.options.layout.runningAppDir);
-      if (mark && mark.commit !== commit) return;
+      if (mark && mark.commit !== commit) return true;
       const options = await this.fetchOptions(commit);
-      if (!options) return;
+      if (!options) return false;
       const state = await readReleaseState(options.releaseStateFile);
       const floor = state.kind === "ok" ? Math.max(0, ...state.lines.filter((line) => line.namespace === options.namespace && line.branch === options.branch).map((line) => line.floor)) : 0;
-      if (state.kind === "broken" || (mark && floor >= mark.generation)) return;
+      if (state.kind === "broken" || (mark && floor >= mark.generation)) return true;
       // Only the signed manifest is read: the running slot is checked to be this release (a slot the launcher unpacked
       // gets its mark here), never downloaded again or replaced.
       const found = await inspectPrebuiltRelease({ ...options, stageEngine: false, adoptSlotDir: this.options.layout.runningAppDir, ...(mark ? { expectedGeneration: mark.generation } : {}) });
-      if (found.commit !== commit || !found.adopted || floor >= found.generation) return;
+      if (found.commit !== commit || !found.adopted || floor >= found.generation) return true;
       const { engagedNow } = await found.raiseFloor();
       this.options.log("app-source.floor-settled", { commit: commit.slice(0, 12), generation: found.generation, from: floor, engagedNow });
+      return true;
     } catch (error) {
       this.options.log("app-source.floor-settle-failed", { commit: commit.slice(0, 12), why: error instanceof PrebuiltReleaseError ? error.why : "unexpected", message: errorText(error) });
+      return false;
     }
   }
 
@@ -483,6 +516,7 @@ export class ReleaseUpdater {
           this.options.log("app-source.source-sync-sign-failed", { message: errorText(error) }),
         );
         this.syncRetry.attempts = 0;
+        if (commit === this.current) this.settleFloorAgain();
         // A change held until the checkout caught up (sourceAtRunning) can go now.
         this.options.onChange();
       } else {
@@ -577,6 +611,7 @@ export class ReleaseUpdater {
     if (!options) return this.offered();
     try {
       const found = await discoverPrebuiltRelease(options);
+      this.settleFloorAgain();
       const running = await this.runningCommit();
       const runningGeneration = this.currentDir ? ((await readSlotMark(this.currentDir))?.generation ?? 0) : 0;
       // A checkout (no slot mark, generation 0) can be ahead of the channel: it took a release by git under a launcher
