@@ -199,7 +199,7 @@ final class CallMedia: NSObject, RTCPeerConnectionDelegate {
   #endif
   /// Aggregate quality and layer counters only. No addresses, IDs or SDP.
   func stats(_ done: @escaping ([Calls.Message]) -> Void) {
-    let keys = Set(["kind", "frameWidth", "frameHeight", "framesPerSecond", "framesEncoded", "framesDecoded", "framesDropped", "totalDecodeTime", "bytesSent", "bytesReceived", "packetsLost", "packetsReceived", "currentRoundTripTime", "totalAudioEnergy", "concealedSamples", "totalSamplesReceived", "audioLevel", "mimeType", "tlsVersion", "dtlsCipher", "srtpCipher"])
+    let keys = Set(["kind", "frameWidth", "frameHeight", "framesPerSecond", "framesEncoded", "framesDecoded", "framesDropped", "totalDecodeTime", "bytesSent", "bytesReceived", "packetsLost", "packetsReceived", "currentRoundTripTime", "totalAudioEnergy", "concealedSamples", "totalSamplesReceived", "audioLevel", "mimeType", "tlsVersion", "dtlsRole", "dtlsCipher", "srtpCipher"])
     pc.statistics { report in
       let rows: [Calls.Message] = report.statistics.values.compactMap { stat in
         guard ["inbound-rtp", "outbound-rtp", "media-source", "codec", "candidate-pair", "transport"].contains(stat.type) else { return nil }

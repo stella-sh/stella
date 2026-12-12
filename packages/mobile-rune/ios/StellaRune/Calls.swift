@@ -4,6 +4,9 @@ import PushKit
 import UIKit
 import UserNotifications
 import WebRTC
+#if STELLA_DEV
+import CryptoKit
+#endif
 
 /// One CallKit UUID per *call*, not per SFU session. All state lives on the main
 /// queue. Reconnecting replaces the media peer, never the CallKit call.
@@ -408,12 +411,17 @@ final class Calls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   #if STELLA_DEV
   func debug(_ query: [String: String]) {
     let write: ([Message]) -> Void = { [self] rows in
-      let stats: Message = ["at": now, "registered": ready, "active": active,
+      var stats: Message = ["at": now, "registered": ready, "active": active,
         "systemCall": current?.reported == true, "systemStarted": current?.started == true,
         "audioActive": RTCAudioSession.sharedInstance().isAudioEnabled,
         "connected": current?.connected == true, "muted": current?.muted == true,
         "background": !PhoneScreen.inFront, "stats": rows,
         "cpuMs": Memory.cpuMs(), "rssMB": Memory.residentMB(), "thermal": ProcessInfo.processInfo.thermalState.rawValue]
+      // Only the allowlist digest ever leaves this development diagnostic.
+      if query["pin"] == "1", ready, Push.apsEnvironment() == "development", let voip, let apns,
+         let pair = try? JSONSerialization.data(withJSONObject: [voip, apns]) {
+        stats["devicePin"] = SHA256.hash(data: pair).map { String(format: "%02x", $0) }.joined()
+      }
       let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("rtc.json")
       if let data = try? JSONSerialization.data(withJSONObject: stats) { try? data.write(to: file, options: .atomic) }
     }
