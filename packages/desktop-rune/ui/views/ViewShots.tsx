@@ -33,11 +33,11 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   const windowId = useMemo(() => `view-shot-${++windows}`, []);
   const [snapshot, setSnapshot] = useState<ViewSnapshot | null>(null);
   const latest = useRef<{ snapshot: ViewSnapshot | null; changedAt: number }>({ snapshot: null, changedAt: Date.now() });
-  /** An HTML view's page: when it painted natively, or why it can't be drawn here. */
-  const painted = useRef<{ at: number } | { refused: string } | null>(null);
-  const onPainted = useCallback((state: { native: true; ms: number } | { native: false; reason: string }) => {
-    painted.current = state.native ? { at: Date.now() } : { refused: state.reason };
-  }, []);
+  // The same read-only fallback as chat cards. This window is already isolated and off-screen;
+  // a game asking for WebGL isn't a failed View and shouldn't be rewritten as 2D.
+  const [web, setWeb] = useState(() => !nativeHtmlViews());
+  const painted = useRef<number | null>(null);
+  const onShown = useCallback(() => { painted.current = Date.now(); }, []);
 
   useEffect(() => {
     const theme = { dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const };
@@ -77,11 +77,9 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
       const { snapshot: current, changedAt } = latest.current;
       if (current?.html && !current.tree) {
         const page = painted.current;
-        if (!nativeHtmlViews()) return finish({ ok: false, error: "this Stella draws HTML views only in the WebView, which pictures can't capture" });
-        if (page && "refused" in page) return finish({ ok: false, error: `the engine can't draw this page itself, so it opens in the slower WebView: ${page.refused}. Change what it names to keep the page native` });
-        if (page) {
-          const quiet = now - page.at >= VIEW_SHOT_SETTLE_MS;
-          if (quiet || now - page.at >= VIEW_SHOT_SETTLE_MAX_MS) return void capture(current);
+        if (page !== null) {
+          const quiet = now - page >= VIEW_SHOT_SETTLE_MS;
+          if (quiet || now - page >= VIEW_SHOT_SETTLE_MAX_MS) return void capture(current);
         } else if (now - startedAt >= DRAW_TIMEOUT_MS) {
           return finish({ ok: false, error: `its page drew nothing within ${DRAW_TIMEOUT_MS / 1000} s` });
         }
@@ -111,10 +109,10 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
   const openDrive = useOwnViewDriveOpener(job.filePath);
   return (
     <window id={windowId} kind="background" isolated title="Stella view picture" w={VIEW_SHOT_WIDTH} h={VIEW_SHOT_HEIGHT} position={OFF_SCREEN} bg={tk.c.background} dark={tk.dark}>
-      <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background}>
+      <col id={`${windowId}:frame`} w="full" h="full" fill={tk.c.background} backdropBlur={page && web && process.platform === "darwin" ? 1 : undefined}>
         {page ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full">
-            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still onPainted={onPainted} drive={ownViewDrive(job.filePath)} />
+            <HtmlViewFrame id={`${windowId}-page`} filePath={job.filePath} snapshot={page} theme={theme} still={web ? "webview" : true} onPainted={(state) => { if (!state.native) setWeb(true); }} onShown={onShown} drive={ownViewDrive(job.filePath)} />
           </col>
         ) : tree ? (
           <col id={`${windowId}:room`} grow={1} minH={0} w="full" pad={VIEW_SHOT_PAD}>

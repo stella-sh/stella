@@ -10,7 +10,9 @@ import { useMenuTriggerPress } from "../../kit/menu-switch";
 import { look, useTokens, fontSize } from "../../theme";
 import { chromeGlass, GlassSheen } from "../glass";
 import { ActivityOverview } from "../sidebar-sections/HomeSection";
-import { useActivity } from "../workspace/ActivityParts";
+import { ActivityPreview } from "./ActivityPreview";
+import { useActivityDiscovery } from "./use-activity-discovery";
+import { useActivity, type ActivityModel } from "../workspace/ActivityParts";
 import { ACTIVITY_SCALE, ActivityScaleScope, activityMenuSize } from "../workspace/activity-rows";
 import { Panel } from "./chrome";
 import { stellaBubbleMenu } from "./stella-bubble-menu";
@@ -78,9 +80,13 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
   );
 });
 
-const StellaBubblePopover = memo(function StellaBubblePopover() {
+const StellaBubblePopover = memo(function StellaBubblePopover({ activity }: { activity: ActivityModel }) {
   const t = useT();
-  const open = stellaBubbleMenu.use();
+  const { state } = useUiState();
+  const chat = useChatRuntime();
+  const manual = stellaBubbleMenu.use();
+  const preview = useActivityDiscovery(state.conversationId, chat.conversation.tasks, activity, manual);
+  const open = manual || !!preview.task;
   const setOpen = stellaBubbleMenu.set;
   const openMenu = useCallback(() => setOpen(true), [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
@@ -93,11 +99,11 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
       id="shell-topbar-stella-menu"
       anchor="shell-topbar-stella-bubble"
       open={open}
-      onClose={close}
+      onClose={manual ? close : preview.dismiss}
       side="bottom"
       align="center"
       gap={-BUBBLE_SIZE}
-      modal
+      modal={manual}
       replace
       w={menuW}
       maxH={menuMaxH}
@@ -105,7 +111,19 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
     >
       <col w="full" maxH={menuMaxH} shrink minH={0} clip={0}>
         <ActivityScaleScope scale={ACTIVITY_SCALE.desktop}>
-          <ActivityOverview onNavigate={close} focus="progress" />
+          {preview.task ? (
+            <ActivityPreview
+              task={preview.task}
+              steps={activity.steps[preview.task.id]?.steps}
+              trace={activity.trace[preview.task.id]}
+              onOpen={openMenu}
+              onHover={preview.setHovered}
+              onFocusWithin={preview.setWithin}
+              onClose={preview.dismiss}
+            />
+          ) : (
+            <ActivityOverview onNavigate={close} focus="progress" />
+          )}
         </ActivityScaleScope>
       </col>
     </Panel>
@@ -115,13 +133,13 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
 export const ShellTopBarStellaBubble = memo(function ShellTopBarStellaBubble() {
   const { state: uiState } = useUiState();
   const chat = useChatRuntime();
-  const runningCount = useActivity(uiState.conversationId, chat.conversation.tasks).workingEntries.length;
+  const activity = useActivity(uiState.conversationId, chat.conversation.tasks);
   const voiceActive = Boolean(uiState.isVoiceRtcActive);
 
   return (
     <>
-      <StellaBubbleTrigger runningCount={runningCount} voiceActive={voiceActive} />
-      <StellaBubblePopover />
+      <StellaBubbleTrigger runningCount={activity.workingEntries.length} voiceActive={voiceActive} />
+      <StellaBubblePopover activity={activity} />
     </>
   );
 });

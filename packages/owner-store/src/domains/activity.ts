@@ -1,5 +1,8 @@
 import {
   addTraceTimes,
+  applyStepOps,
+  STEP_LIMITS,
+  type TaskStep,
   LEGACY_BOARD_REMOVED,
   plainLine,
   TRACE_LIMITS,
@@ -61,6 +64,10 @@ export const ACTIVITY_TRACE_MIGRATION = {
 };
 
 const CONVERSATION_PATTERN = /^[\w.:-]{1,160}$/u;
+const STEPS_RATE = { count: 600, windowMs: 60_000 };
+/** Checklists of tasks this old are no longer shown or kept. */
+const STEPS_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_STEP_ROWS = 60;
 const TRACE_RATE = { count: 300, windowMs: 60_000 };
 const TRACE_KEEP_MS = 24 * 60 * 60 * 1000;
 const MAX_TRACE_ROWS = 60;
@@ -91,9 +98,24 @@ const readTrace = (db: OwnerDbReader, conversationId: string, now: number): Acti
   return trace;
 };
 
+const readSteps = (db: OwnerDbReader, conversationId: string, now: number): ActivitySnapshot["steps"] => {
+  const steps: ActivitySnapshot["steps"] = {};
+  for (const row of db.all<{ agent_id: string; steps_json: string; updated_at: number }>(
+    "SELECT agent_id, steps_json, updated_at FROM activity_steps WHERE conversation_id = ? AND updated_at > ? ORDER BY updated_at DESC LIMIT ?",
+    conversationId,
+    now - STEPS_KEEP_MS,
+    MAX_STEP_ROWS,
+  )) {
+    steps[row.agent_id] = { steps: parseJson<TaskStep[]>(row.steps_json, []), updatedAt: row.updated_at };
+  }
+  return steps;
+};
+
+// Task state comes from the thread ledger. Avoid a second read of every thread and report
+// for every trace tick; only the checklists and tool trace live here.
 export const readActivity = (db: OwnerDbReader, conversationId: string, now: number): ActivitySnapshot => ({
   items: [],
-  steps: {},
+  steps: readSteps(db, conversationId, now),
   trace: readTrace(db, conversationId, now),
   tasks: {},
 });
@@ -105,6 +127,34 @@ export const legacyBoard = (args: { ops: unknown[] }): { results: LegacyBoardOpR
   }),
   items: [],
 });
+
+export const applySteps = (
+  ctx: OwnerCoreContext,
+  args: { conversationId: string; agentId: string; ops: unknown[] },
+): { steps: TaskStep[] } => {
+  const current = parseJson<TaskStep[]>(
+    ctx.db.one<{ steps_json: string }>(
+      "SELECT steps_json FROM activity_steps WHERE conversation_id = ? AND agent_id = ?",
+      args.conversationId,
+      args.agentId,
+    )?.steps_json,
+    [],
+  );
+  const steps = applyStepOps(current, args.ops);
+  const text = JSON.stringify(steps);
+  if (text !== JSON.stringify(current)) {
+    ctx.db.run(
+      `INSERT INTO activity_steps (conversation_id, agent_id, steps_json, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (conversation_id, agent_id) DO UPDATE SET steps_json = excluded.steps_json, updated_at = excluded.updated_at`,
+      args.conversationId,
+      args.agentId,
+      text,
+      ctx.now,
+    );
+    ctx.db.run("DELETE FROM activity_steps WHERE updated_at < ?", ctx.now - STEPS_KEEP_MS);
+  }
+  return { steps };
+};
 
 export const applyTrace = (
   ctx: OwnerCoreContext,
@@ -143,11 +193,18 @@ const legacyBoardArgs = object({
   defaultSeq: optional(number({ int: true, min: 0 })),
 });
 
-const legacyStepsArgs = object({
+const stepsArgs = object({
   conversationId: conversationArg,
   agentId: string({ min: 1, max: 200 }),
-  ops: array(json({ maxBytes: 8192 }), { max: 20 }),
+  ops: array(json({ maxBytes: 8192 }), { max: STEP_LIMITS.maxOpsPerCall }),
 });
+
+type StepsArgs = { conversationId: string; agentId: string; ops: unknown[] };
+
+const stepsLimited = (ctx: OwnerCoreContext, args: StepsArgs) => {
+  enforceOwnerRateLimit(ctx.db, ctx.now, "activity.steps", STEPS_RATE, "Steps were updated too often. Please wait a moment.");
+  return applySteps(ctx, args);
+};
 
 const traceArgs = object({
   conversationId: conversationArg,
@@ -164,9 +221,8 @@ const traceLimited = (ctx: OwnerCoreContext, args: TraceArgs) => {
   return applyTrace(ctx, args);
 };
 
-const legacySteps = (): { steps: readonly never[] } => ({ steps: [] });
-
 export const deleteConversationActivity = (db: OwnerDb, conversationId: string): void => {
+  db.run("DELETE FROM activity_steps WHERE conversation_id = ?", conversationId);
   db.run("DELETE FROM activity_trace WHERE conversation_id = ?", conversationId);
 };
 
@@ -182,8 +238,8 @@ export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreConte
       },
       "activity.steps": {
         scope: "owner",
-        parse: legacyStepsArgs as never,
-        handler: legacySteps as never,
+        parse: stepsArgs as never,
+        handler: stepsLimited as never,
       },
       "activity.trace": {
         scope: "owner",
@@ -198,9 +254,11 @@ export const createActivityDomain = <C extends OwnerCoreContext = OwnerCoreConte
       },
     },
     internal: {
+      "activity.steps": (ctx: C, args: unknown) => stepsLimited(ctx, stepsArgs(args) as StepsArgs),
       "activity.trace": (ctx: C, args: unknown) => traceLimited(ctx, traceArgs(args) as TraceArgs),
     },
     purge: (ctx: C) => {
+      ctx.db.run("DELETE FROM activity_steps");
       ctx.db.run("DELETE FROM activity_trace");
       return { pending: false };
     },

@@ -19,6 +19,7 @@ import net from "node:net";
 import path from "node:path";
 import { CLOUD_BROWSER_HANDOFF_METHODS, CLOUD_BROWSER_METHODS } from "@stella/contracts/cloud-browser";
 import { CLOUD_TOOL_HOME } from "@stella/contracts/cloud-tool-home";
+import { CLOUD_ACTIVITY_PATH, type CloudActivityStepsRequest, type CloudStepsResponse, type CloudTraceRequest } from "./cloud-activity-protocol.js";
 import { registerCodeAgentToolBridge } from "@stella/contracts/worker-code-mode";
 import {
   NATIVE_API_PATH,
@@ -250,6 +251,22 @@ const createHost = (): ToolHost => {
       if (!body) throw new Error(`the chat didn't answer (${response.status})`);
       if (!body.ok) throw new Error(body.error);
       return body.removed;
+    },
+    activityWriter: {
+      trace: async ({ conversationId: _conversationId, agentId: _agentId, ...trace }) => {
+        const turn = live("activity");
+        const request: CloudTraceRequest = { turnId: turn.turnId, trace };
+        await postThrough(turn)(CLOUD_ACTIVITY_PATH, request);
+      },
+      steps: async ({ ops }) => {
+        const turn = live("steps");
+        const request: CloudActivityStepsRequest = { turnId: turn.turnId, ops };
+        const response = await postThrough(turn)(CLOUD_ACTIVITY_PATH, request);
+        const body = (await response.json().catch(() => null)) as CloudStepsResponse | null;
+        if (!body) throw new Error(`The chat didn’t answer (${response.status}).`);
+        if (!body.ok) throw new Error(body.error);
+        return { steps: body.steps };
+      },
     },
     agentHistoryQuery: async (args) => {
       const turn = live("history");

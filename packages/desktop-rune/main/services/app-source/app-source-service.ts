@@ -775,7 +775,7 @@ export class AppSourceService {
   private autoUpdateWrites: Promise<void> = Promise.resolve();
   private plan: { paid: boolean | null; at: number } | null = null;
   private readonly claimTried = new Map<string, number>();
-  private readonly reported = new Set<string>();
+  private readonly reported = new Map<string, Promise<void>>();
   private fetchingResult: string | null = null;
   private readonly resultWait = new Map<string, { failures: number; at: number }>();
   private applyJournal: ApplyJournal | null | undefined = undefined;
@@ -4107,9 +4107,11 @@ export class AppSourceService {
         ? draft.name === mergeDraftName(versionTip)
         : isUpdateDraft(draft.name),
     );
-    const autoWanted =
-      version !== null &&
-      intent.wanted.some((entry) => entry.kind === "version" && entry.version === version && entry.auto);
+    const wanted = pendingVersion(intent);
+    const autoWanted = version !== null && wanted?.version === version && wanted.auto === true;
+    if (autoWanted && wanted.task && updateDraft && this.autoUpdateOn() && !skippedNow.has(`version:${version}`)) {
+      await this.shareReadyTaskMerge(version, head, updateDraft);
+    }
     const autoReady = autoWanted && (updateDraft !== undefined || this.versionReady === version);
     if (versionTip || updateDraft) {
       const agentId =
@@ -4626,14 +4628,20 @@ export class AppSourceService {
     const merged = Boolean(record.to && record.resolvedBy);
     const gaveUp = !record.to && record.resolve === "model";
     if (!merged && !gaveUp) return;
-    const key = `${version}:${record.to ?? "unresolved"}`;
-    if (this.reported.has(key)) return;
     const update = this.updates.get(version) ?? null;
     if ((update?.result && !this.recordedAsMine(update.result, record.to)) || (gaveUp && !this.ownsMerge(version))) return;
-    this.reported.add(key);
-    if (!(await this.publishResult(version, head, merged ? record.to : null, record.unresolved))) {
-      this.reported.delete(key);
-    }
+    await this.publishResultOnce(version, head, merged ? record.to : null, record.unresolved);
+  }
+
+  private publishResultOnce(version: string, base: string, to: string | null, unresolved?: string[]) {
+    const key = `${version}:${to ?? "unresolved"}`;
+    const existing = this.reported.get(key);
+    if (existing) return existing;
+    const publishing = this.publishResult(version, base, to, unresolved).then((ok) => {
+      if (!ok && this.reported.get(key) === publishing) this.reported.delete(key);
+    });
+    this.reported.set(key, publishing);
+    return publishing;
   }
 
   private recordedAsMine(result: { sha: string; deviceId: string }, to: string | null | undefined) {
@@ -4686,6 +4694,16 @@ export class AppSourceService {
     }
   }
 
+  private async shareReadyTaskMerge(version: string, head: string, draft: FoundDraft) {
+    if (draft.problem || draft.userApplies || draft.name !== mergeDraftName(version)) return;
+    const update = this.updates.get(version);
+    if (update?.result || update?.preparer?.base !== head || this.mergeFor(version, head) !== "mine") return;
+    const prepared = await this.preparer.peek(head, draft.sha);
+    if (!installsItself(prepared) || prepared.to !== draft.sha) return;
+    if (!(await this.isAncestorCached(this.options.stellaAppDir, version, draft.sha))) return;
+    void this.publishResultOnce(version, head, draft.sha);
+  }
+
   private async shareTaskMerge(name: string, to: string) {
     if (!isUpdateDraft(name)) return;
     const cwd = this.options.stellaAppDir;
@@ -4695,7 +4713,7 @@ export class AppSourceService {
     if (update?.result && !this.recordedAsMine(update.result, to)) return;
     const base = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${to}^1`])).stdout.trim();
     if (!base) return;
-    await Promise.race([this.publishResult(version, base, to), delay(6_000)]);
+    await Promise.race([this.publishResultOnce(version, base, to), delay(6_000)]);
   }
 
   private noteUpdate(update: AppSourceUpdate) {
@@ -6339,6 +6357,7 @@ export class AppSourceService {
     this.forkBranch = null;
     this.forkUnrelated = false;
     this.shares.clear();
+    this.reported.clear();
     this.notShared = null;
     this.forkPushSeen = null;
     this.ownForkPushes.clear();

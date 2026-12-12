@@ -1,6 +1,6 @@
 import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import type { CloudTurnAttemptPaths } from "@stella/contracts/cloud-turn-attempt";
-import { claudeStreamTracer } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
+import { claudeStreamTracer, claudeTaskStepIngester } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
 import {
   readFile,
   mkdir,
@@ -45,7 +45,7 @@ import {
 } from "./general-agent-prompt.js";
 import type { DriveViewLink } from "./drive-view.js";
 import { cloudGeneralToolNames } from "./cloud-general-tools.js";
-import { CLOUD_ACTIVITY_PATH, type CloudTraceRequest } from "./cloud-activity-protocol.js";
+import { CLOUD_ACTIVITY_PATH, type CloudActivityStepsRequest, type CloudTraceRequest } from "./cloud-activity-protocol.js";
 import { liveThreadSteps } from "./live-steps.js";
 import { cloudCatalogToolHost, resolveCloudAgentToolCatalog, withCodePrompt } from "./cloud-agent-tools-catalog.js";
 import { attachCodeKeeper, type CodeKeeperClient } from "./code-keeper-client.js";
@@ -644,6 +644,11 @@ export const runAgentTurn = (
               },
               onStreamEvent: (() => {
                 const progress = cloudAgentProgressFromStream(emitEvent);
+                let pending = Promise.resolve();
+                const steps = claudeTaskStepIngester((ops) => {
+                  const request: CloudActivityStepsRequest = { turnId: input.turnId, ops };
+                  pending = pending.then(async () => { await postJson(CLOUD_ACTIVITY_PATH, request); }).catch(() => undefined);
+                });
                 const trace = claudeStreamTracer((update) => {
                   const request: CloudTraceRequest = { turnId: input.turnId, trace: update };
                   void postJson(CLOUD_ACTIVITY_PATH, request).catch(() => undefined);
@@ -651,6 +656,7 @@ export const runAgentTurn = (
                 return (event: Parameters<typeof progress>[0]) => {
                   progress(event);
                   trace(event);
+                  steps(event);
                 };
               })(),
               onSteps: liveSteps.changed,

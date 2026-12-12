@@ -11,11 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a", features = ["tooling", "native-file-dialog", "woff2"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -121,12 +121,12 @@ blitz-paint = { path = "vendor/blitz-paint" }
 # anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
 # thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
 anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "98bf80aee4b72467a2ef59da146354c21f16df91" }
 
 [profile.release]
 codegen-units = 16

@@ -543,10 +543,12 @@ export const countActiveTopLevelActivityWorkUnits = (
 ): number =>
   latestTopLevelActivityRows(tasks).filter(isActivityRowWorking).length
 
+export type RunningActivityEntry = ActivityIndicatorEntry & { taskId: string; startedAtMs: number }
+
 export const deriveRunningActivityIndicatorEntries = (
   tasks: readonly TaskItem[],
   exclude?: ReadonlySet<string>,
-): ActivityIndicatorEntry[] =>
+): RunningActivityEntry[] =>
   latestTopLevelActivityRows(tasks)
     .filter(
       (row) =>
@@ -554,13 +556,10 @@ export const deriveRunningActivityIndicatorEntries = (
         !exclude?.has(row.kind === 'task' ? row.task.id : row.hierarchy.owner.id),
     )
     .sort(compareActivityRowsByLifecycleStart)
-    .map((row) => ({
-      id: activityRowKey(row),
-      title: (row.kind === 'task'
-        ? row.task.description
-        : row.hierarchy.owner.description
-      ).trim(),
-    }))
+    .map((row) => {
+      const task = row.kind === 'task' ? row.task : row.hierarchy.owner
+      return { id: activityRowKey(row), title: task.description.trim(), taskId: task.id, startedAtMs: task.startedAtMs }
+    })
 
 export const countPausedActivityRows = (tasks: readonly TaskItem[]): number =>
   latestTopLevelActivityRows(tasks).filter((row) => getActivityRowPause(row))

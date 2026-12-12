@@ -667,6 +667,24 @@ export const createToolHost = ({
 
   const handlers: Record<string, ToolHandler> = {};
 
+  // Both the trace and the checklist belong to the conversation's owner. Private chats
+  // stay on this device even when signed in, including while its local store is starting.
+  const auth = getOwnerBackendAuth ?? getCloudBackendAuth;
+  const ownerActivity = activityWriter ?? (auth ? cloudSessionActivityWriter(auth) : undefined);
+  const localActivity = cloudSessionActivityWriter(() => {
+    const local = readLocalOwnerEndpoint(stellaDataDir);
+    return local ? { baseUrl: local.baseUrl, authToken: local.token } : null;
+  });
+  const activityFor = (conversationId: string) => conversationId.startsWith("local_") ? localActivity : ownerActivity;
+  const taskActivity: ActivityWriter = {
+    trace: async (args) => activityFor(args.conversationId)?.trace(args),
+    steps: async (args) => {
+      const writer = activityFor(args.conversationId);
+      if (!writer) throw new Error("Activity isn't available here.");
+      return writer.steps(args);
+    },
+  };
+
   const builtinToolOptions: Parameters<typeof buildBuiltinTools>[0] = {
     stellaAppDir,
     stellaDataDir: stateRoot,
@@ -695,7 +713,7 @@ export const createToolHost = ({
     ...(removeView ? { removeView } : {}),
     ...(shootView ? { shootView } : {}),
     ...(viewConversationId ? { viewConversationId } : {}),
-    ...(activityWriter ? { activityWriter } : {}),
+    ...(ownerActivity ? { activityWriter: taskActivity } : {}),
     ...(requestMedia ? { requestMedia } : {}),
     ...(requestXApi ? { requestXApi } : {}),
     ...(requestMessages ? { requestMessages } : {}),
@@ -980,8 +998,6 @@ export const createToolHost = ({
   };
 
   const extensionToolNames = new Set<string>();
-  let traceWriter: ActivityWriter | undefined;
-  let privateTraceWriter: ActivityWriter | undefined;
 
   return {
     executeTool,
@@ -1047,17 +1063,7 @@ export const createToolHost = ({
       releaseShellExit(shellState, sessionId);
     },
     traceTask: (args: { conversationId: string; agentId: string } & TraceUpdate): void => {
-      if (args.conversationId.startsWith("local_")) {
-        privateTraceWriter ??= cloudSessionActivityWriter(() => {
-          const local = readLocalOwnerEndpoint(stellaDataDir);
-          return local ? { baseUrl: local.baseUrl, authToken: local.token } : null;
-        });
-        void privateTraceWriter.trace(args).catch(() => undefined);
-        return;
-      }
-      const auth = getOwnerBackendAuth ?? getCloudBackendAuth;
-      const writer = activityWriter ?? (auth ? (traceWriter ??= cloudSessionActivityWriter(auth)) : undefined);
-      void writer?.trace(args).catch(() => undefined);
+      void taskActivity.trace(args).catch(() => undefined);
     },
     prepareCodeRuntime: (context: ToolContext): void => {
       void getNodeReplRegistry()

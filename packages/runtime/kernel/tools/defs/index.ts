@@ -7,6 +7,7 @@ import type {
   ToolUpdateCallback,
 } from "../types.js";
 
+import { createStepsTool } from "./activity.js";
 import { applyPatchTool } from "./apply-patch.js";
 import { editTool } from "./edit.js";
 import { createExecCommandTool } from "./exec-command.js";
@@ -134,6 +135,7 @@ export const buildBuiltinTools = (
     }),
   );
   tools.push(createWebTool({ webSearch: options.webSearch }));
+  if (options.activityWriter) tools.push(createStepsTool(options.activityWriter));
 
   if (hostRendersViews() || options.publishView) {
     const publish =
