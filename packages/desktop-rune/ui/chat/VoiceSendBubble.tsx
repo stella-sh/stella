@@ -9,11 +9,11 @@ import { APP_TRACKING, useTokens, fontSize } from "../theme";
 import { useChatSurfaceLook } from "./chat-text";
 import { UserMessageBody } from "./UserMessageBody";
 
-export const VOICE_TEXT_BLUR = 5;
-export const STAND_IN_INK = 0.78;
+const VOICE_TEXT_BLUR = 5;
+const STAND_IN_INK = 0.78;
 const HUNT_DELAY_MS = 300;
 const HUNT_FPS = 10;
-export const HUNT_MOTION = { dur: 1.3 / HUNT_FPS, bounce: 0 } as const;
+const HUNT_MOTION = { dur: 1.3 / HUNT_FPS, bounce: 0 } as const;
 const HUNT_SHARPER = 0.8;
 const HUNT_SOFTER = 1.6;
 const HUNT_INK_SHARPER = 0.04;
@@ -38,13 +38,16 @@ function runHunt(target: { current: HostElement | null }, begunAt: number): () =
   return () => clearInterval(timer);
 }
 
-export const REVEAL_MOTION = { dur: 0.24, bounce: 0 } as const;
+const REVEAL_MOTION = { dur: 0.24, bounce: 0 } as const;
 
-export function useHeldDictationText(target: { current: HostElement | null }, state: "held" | "hidden" | "shown" | null) {
-  useEffect(() => {
-    if (!state) return;
-    target.current?.set(state === "shown" ? { blur: 0, opacity: 1 } : { blur: VOICE_TEXT_BLUR, opacity: state === "hidden" ? 0 : STAND_IN_INK });
-  }, [state, target]);
+/** Keep ink in the bubble even when the estimate was short. The resizing bubble clips the
+ * still-blurred transcript at its edge; only sharpen it when the size has nearly settled. */
+export function dictationTextLook(revealed: boolean, reducedMotion: boolean) {
+  return {
+    blur: revealed ? 0 : VOICE_TEXT_BLUR,
+    opacity: revealed ? 1 : STAND_IN_INK,
+    motion: reducedMotion ? undefined : REVEAL_MOTION,
+  };
 }
 
 const NO_SHAPE = "message";

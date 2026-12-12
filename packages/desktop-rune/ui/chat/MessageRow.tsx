@@ -45,8 +45,7 @@ import { INLINE_VIEW_REPORT_WINDOW_MS, reportInlineViewFailure, reportsInlineVie
 import { hasInlineBlocks, hasInlineViews, hasResultCards, inlineViewsAsText, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
-import type { HostElement } from "../../host/reconciler";
-import { HUNT_MOTION, REVEAL_MOTION, STAND_IN_INK, useHeldDictationText, useVoiceMorph, VOICE_TEXT_BLUR, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
+import { dictationTextLook, useVoiceMorph, VoiceFailedMark, VoicePlaceholder } from "./VoiceSendBubble";
 import { CHAT_GLIDE } from "./glide";
 import { isBrowserUploadId, SendFailedMark, UploadFailedMark } from "./SendFailureMarks";
 import { ReplyPreview } from "./ReplyPreview";
@@ -284,7 +283,6 @@ function AttachmentImage({ attachment, index, safeUrl }: { attachment: Attachmen
 const USER_POP_ORIGIN: [number, number] = [1, 1];
 const VOICE_RESIZE_MS = 320;
 const SETTLE_GRACE_MS = 200;
-const TEXT_WAITS_PX = 24;
 const REVEAL_PX = 8;
 const REVEAL_BY_MS = 900;
 const STAND_IN_GONE = { opacity: 0, dur: 0.01 } as const;
@@ -315,23 +313,23 @@ export const UserMessageRow = memo(
     const eased = useEasedSize(morphing && natural ? natural : undefined, reducedMotion ? 0 : VOICE_RESIZE_MS);
     const textSized = measure?.of === row.text;
     const sized = eased !== undefined && (showsVoice || eased.moving || (wasVoice && !settled && !textSized));
-    const atRest = morphing && !showsVoice && eased !== undefined && !eased.moving;
+    const [revealed, setRevealed] = useState(!wasVoice);
+    const atRest = morphing && !showsVoice && (textSized || revealed) && !eased?.moving;
     useEffect(() => {
       if (!atRest) return undefined;
       const timer = setTimeout(() => setSettled(true), SETTLE_GRACE_MS);
       return () => clearTimeout(timer);
     }, [atRest]);
-    const growing = !showsVoice && sized && natural !== null && (natural.w - eased.w > TEXT_WAITS_PX || natural.h - eased.h > TEXT_WAITS_PX / 4);
     const nearRest = !sized || (natural !== null && Math.abs(natural.w - eased.w) <= REVEAL_PX && Math.abs(natural.h - eased.h) <= REVEAL_PX / 2);
-    const [revealed, setRevealed] = useState(!wasVoice);
-    if (wasVoice && !revealed && !showsVoice && textSized && nearRest) setRevealed(true);
+    // Commit the blurred transcript first, even if it exactly matched the stand-in.
+    useEffect(() => {
+      if (wasVoice && !showsVoice && textSized && nearRest) setRevealed(true);
+    }, [wasVoice, showsVoice, textSized, nearRest]);
     useEffect(() => {
       if (!wasVoice || revealed || showsVoice) return undefined;
       const timer = setTimeout(() => setRevealed(true), REVEAL_BY_MS);
       return () => clearTimeout(timer);
     }, [wasVoice, revealed, showsVoice]);
-    const textEl = useRef<HostElement | null>(null);
-    useHeldDictationText(textEl, !wasVoice || showsVoice ? null : revealed ? "shown" : growing ? "hidden" : "held");
     const reply = useMessageReply();
     const emoteLookup = useEmoteLookup();
     const guardPress = useBubblePressGuard();
@@ -474,7 +472,7 @@ export const UserMessageRow = memo(
                     />
                   </box>
                 ) : (
-                  <box key="text" ref={textEl} w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} blur={wasVoice ? VOICE_TEXT_BLUR : undefined} opacity={wasVoice ? STAND_IN_INK : undefined} motion={!wasVoice || reducedMotion ? undefined : revealed ? REVEAL_MOTION : HUNT_MOTION}>
+                  <box key="text" w={sized ? (textSized && natural ? natural.w - surface.user.px * 2 : "fit") : "full"} minW={0} shrink={false} {...(wasVoice ? dictationTextLook(revealed, reducedMotion) : undefined)}>
                     <ChatTextColor.Provider value={tokens.c.chatUserBubbleText}>
                       <UserMessageBody text={text} overflows={morphing ? measure?.overflows : undefined} />
                     </ChatTextColor.Provider>
