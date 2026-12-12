@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Äänen palveluntarjoaja",
       "waitingForChatGpt": "Odotetaan ChatGPT:tä…",
       "fastMode": "Nopea tila",
-      "fastModeClaude": "Claude voi veloittaa lisämaksun.",
+      "fastModeClaude": "Käyttää maksullisia Claude-krediittejä.",
+      "fastModeClaudeTitle": "Otetaanko Clauden pikatila käyttöön?",
+      "fastModeClaudeBody": "Anthropic laskuttaa pikatilan lisäkäyttönä pikatilan API-hinnaston mukaan. Se kuluttaa maksullisia krediittejä, ei Claude-tilaukseesi sisältyvää käyttökiintiötä.",
+      "fastModeTurnOn": "Ota käyttöön",
       "fastModeChatGpt": "Kuluttaa enemmän ChatGPT-kiintiötäsi.",
       "stellaDefaultWithModel": "Stellan oletus ({model})"
     },

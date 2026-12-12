@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Ses sağlayıcısı",
       "waitingForChatGpt": "ChatGPT bekleniyor…",
       "fastMode": "Hızlı mod",
-      "fastModeClaude": "Claude ek ücret alabilir.",
+      "fastModeClaude": "Ücretli Claude kredilerini kullanır.",
+      "fastModeClaudeTitle": "Claude için hızlı mod açılsın mı?",
+      "fastModeClaudeBody": "Anthropic, hızlı modu ek kullanım olarak hızlı modun API tarifesi üzerinden faturalandırır. Claude aboneliğinize dahil olan kota yerine ücretli kredileriniz kullanılır.",
+      "fastModeTurnOn": "Hızlı modu aç",
       "fastModeChatGpt": "ChatGPT kotanızdan daha fazla harcar.",
       "stellaDefaultWithModel": "Stella Varsayılanı ({model})"
     },

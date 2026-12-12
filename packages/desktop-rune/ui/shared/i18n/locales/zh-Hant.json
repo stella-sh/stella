@@ -3624,7 +3624,10 @@
       "voiceProviderAriaLabel": "語音供應商",
       "waitingForChatGpt": "正在等待 ChatGPT…",
       "fastMode": "快速模式",
-      "fastModeClaude": "Claude 可能會額外收費。",
+      "fastModeClaude": "使用 Claude 付費點數。",
+      "fastModeClaudeTitle": "要為 Claude 開啟快速模式嗎？",
+      "fastModeClaudeBody": "Anthropic 將快速模式計為額外用量，依快速模式的 API 費率收費。費用從付費點數扣除，不會使用 Claude 訂閱內含的額度。",
+      "fastModeTurnOn": "開啟快速模式",
       "fastModeChatGpt": "消耗更多 ChatGPT 使用額度。",
       "stellaDefaultWithModel": "Stella 預設（{model}）"
     },

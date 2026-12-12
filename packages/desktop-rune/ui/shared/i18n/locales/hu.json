@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Hangszolgáltató",
       "waitingForChatGpt": "Várakozás a ChatGPT-re…",
       "fastMode": "Gyors mód",
-      "fastModeClaude": "A Claude felárat számíthat fel.",
+      "fastModeClaude": "Fizetős Claude-krediteket használ.",
+      "fastModeClaudeTitle": "Bekapcsolod a Claude gyors módját?",
+      "fastModeClaudeBody": "Az Anthropic a gyors módot többlethasználatként számlázza a gyors mód API-díjszabása szerint. Ez a fizetős krediteket fogyasztja, nem a Claude-előfizetésben foglalt keretet.",
+      "fastModeTurnOn": "Bekapcsolás",
       "fastModeChatGpt": "Többet használ a ChatGPT-keretből.",
       "stellaDefaultWithModel": "Stella alapértelmezett ({model})"
     },

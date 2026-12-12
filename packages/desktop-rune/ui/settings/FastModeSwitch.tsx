@@ -2,6 +2,7 @@ import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { supportsClaudeFastMode } from "@stella/contracts/claude-usage-limit";
 import type { LocalModelPreferences } from "@stella/contracts/desktop/desktop-types";
 import { useT } from "@/shared/i18n";
+import { useFastModeConsent } from "./use-fast-mode-consent";
 import { Switch } from "../kit";
 import { font, fontSize, look, useTokens } from "../theme";
 
@@ -16,9 +17,10 @@ export function FastModeSwitch({ id, disabled, selection, onChange }: FastModePr
   const t = useT();
   const { c } = useTokens();
   const claude = selection.engine === "anthropic";
+  const { change, dialog } = useFastModeConsent(id, claude && !disabled && !selection.fastMode ? selection.model : null, onChange);
   if (claude ? !supportsClaudeFastMode(selection.model) : selection.engine !== "chatgpt") return null;
   const label = t("settings.agentModelPicker.fastMode");
-  const toggle = disabled ? undefined : () => onChange(!selection.fastMode);
+  const toggle = disabled ? undefined : () => change(!selection.fastMode);
   return (
     <row w="full" px={4} py={2} align="center" gap={10}>
       <col grow={1} minW={0} shrink gap={1}>
@@ -27,7 +29,8 @@ export function FastModeSwitch({ id, disabled, selection, onChange }: FastModePr
           {claude ? t("settings.agentModelPicker.fastModeClaude") : t("settings.agentModelPicker.fastModeChatGpt")}
         </text>
       </col>
-      <Switch id={id} label={label} hideLabel checked={selection.fastMode === true} disabled={disabled} onCheckedChange={onChange} />
+      <Switch id={id} label={label} hideLabel checked={selection.fastMode === true} disabled={disabled} onCheckedChange={change} />
+      {dialog}
     </row>
   );
 }

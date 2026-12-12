@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Stemmeudbyder",
       "waitingForChatGpt": "Venter på ChatGPT…",
       "fastMode": "Hurtig tilstand",
-      "fastModeClaude": "Kan koste ekstra hos Claude.",
+      "fastModeClaude": "Bruger betalte Claude-kreditter.",
+      "fastModeClaudeTitle": "Slå hurtig tilstand til for Claude?",
+      "fastModeClaudeBody": "Anthropic fakturerer hurtig tilstand som ekstra forbrug til API-priserne for hurtig tilstand. Forbruget trækkes fra betalte kreditter, ikke fra dit Claude-abonnement.",
+      "fastModeTurnOn": "Slå til",
       "fastModeChatGpt": "Bruger mere af din ChatGPT-kvote.",
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },

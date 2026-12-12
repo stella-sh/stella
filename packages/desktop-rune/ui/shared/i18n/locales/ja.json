@@ -3624,7 +3624,10 @@
       "voiceProviderAriaLabel": "音声プロバイダ",
       "waitingForChatGpt": "ChatGPT を待っています…",
       "fastMode": "高速モード",
-      "fastModeClaude": "Claude で追加料金が発生する場合があります。",
+      "fastModeClaude": "Claude の有料クレジットを消費します。",
+      "fastModeClaudeTitle": "Claude の高速モードをオンにしますか？",
+      "fastModeClaudeBody": "Anthropic は高速モードを追加利用として、高速モードの API 料金で請求します。Claude のサブスクリプションに含まれる利用枠ではなく、有料クレジットを消費します。",
+      "fastModeTurnOn": "高速モードをオンにする",
       "fastModeChatGpt": "ChatGPT の利用枠をより多く消費します。",
       "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
     },

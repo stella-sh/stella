@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Röstleverantör",
       "waitingForChatGpt": "Väntar på ChatGPT…",
       "fastMode": "Snabbläge",
-      "fastModeClaude": "Kan kosta extra hos Claude.",
+      "fastModeClaude": "Använder betalda Claude-krediter.",
+      "fastModeClaudeTitle": "Aktivera snabbläge för Claude?",
+      "fastModeClaudeBody": "Anthropic debiterar snabbläget som extra användning enligt API-priserna för snabbläget. Det dras från betalda krediter, inte från kvoten i din Claude-prenumeration.",
+      "fastModeTurnOn": "Aktivera snabbläge",
       "fastModeChatGpt": "Använder mer av din ChatGPT-kvot.",
       "stellaDefaultWithModel": "Stella-standard ({model})"
     },

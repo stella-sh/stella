@@ -3659,7 +3659,10 @@
       "voiceProviderAriaLabel": "Fournisseur de voix",
       "waitingForChatGpt": "En attente de ChatGPT…",
       "fastMode": "Mode rapide",
-      "fastModeClaude": "Claude peut facturer un supplément.",
+      "fastModeClaude": "Utilise des crédits Claude payants.",
+      "fastModeClaudeTitle": "Activer le mode rapide pour Claude ?",
+      "fastModeClaudeBody": "Anthropic facture le mode rapide en supplément aux tarifs de l’API pour ce mode. Il utilise des crédits payants, pas le quota inclus dans votre abonnement Claude.",
+      "fastModeTurnOn": "Activer le mode rapide",
       "fastModeChatGpt": "Consomme davantage de votre quota ChatGPT.",
       "stellaDefaultWithModel": "Stella par défaut ({model})"
     },

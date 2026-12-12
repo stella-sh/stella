@@ -3624,7 +3624,10 @@
       "voiceProviderAriaLabel": "Nhà cung cấp giọng nói",
       "waitingForChatGpt": "Đang chờ ChatGPT…",
       "fastMode": "Chế độ nhanh",
-      "fastModeClaude": "Claude có thể tính thêm phí.",
+      "fastModeClaude": "Dùng tín dụng Claude trả phí.",
+      "fastModeClaudeTitle": "Bật chế độ nhanh cho Claude?",
+      "fastModeClaudeBody": "Anthropic tính phí chế độ nhanh như mức sử dụng bổ sung theo giá API của chế độ nhanh. Phí được trừ vào tín dụng trả phí, không trừ vào hạn mức có sẵn trong gói đăng ký Claude của bạn.",
+      "fastModeTurnOn": "Bật chế độ nhanh",
       "fastModeChatGpt": "Dùng nhiều hạn mức ChatGPT hơn.",
       "stellaDefaultWithModel": "Mặc định của Stella ({model})"
     },

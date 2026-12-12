@@ -3645,7 +3645,10 @@
       "voiceProviderAriaLabel": "Πάροχος φωνής",
       "waitingForChatGpt": "Αναμονή για ChatGPT…",
       "fastMode": "Γρήγορη λειτουργία",
-      "fastModeClaude": "Ενδέχεται να κοστίζει επιπλέον στο Claude.",
+      "fastModeClaude": "Χρησιμοποιεί αγορασμένες πιστώσεις Claude.",
+      "fastModeClaudeTitle": "Ενεργοποίηση γρήγορης λειτουργίας για το Claude;",
+      "fastModeClaudeBody": "Η Anthropic χρεώνει τη γρήγορη λειτουργία ως επιπλέον χρήση με τις τιμές API της γρήγορης λειτουργίας. Χρησιμοποιεί αγορασμένες πιστώσεις, όχι τη χρήση που περιλαμβάνει η συνδρομή σας στο Claude.",
+      "fastModeTurnOn": "Ενεργοποίηση",
       "fastModeChatGpt": "Καταναλώνει μεγαλύτερο μέρος του ορίου σας στο ChatGPT.",
       "stellaDefaultWithModel": "Προεπιλογή Stella ({model})"
     },

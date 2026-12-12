@@ -3687,7 +3687,10 @@
       "voiceProviderAriaLabel": "Провайдер голоса",
       "waitingForChatGpt": "Ожидание ChatGPT…",
       "fastMode": "Быстрый режим",
-      "fastModeClaude": "Claude может взимать дополнительную плату.",
+      "fastModeClaude": "Расходует платные кредиты Claude.",
+      "fastModeClaudeTitle": "Включить быстрый режим для Claude?",
+      "fastModeClaudeBody": "Anthropic взимает плату за быстрый режим отдельно по тарифам API для этого режима. Оплата списывается с платных кредитов. Лимит, включённый в вашу подписку Claude, не расходуется.",
+      "fastModeTurnOn": "Включить быстрый режим",
       "fastModeChatGpt": "Быстрее расходует лимит ChatGPT.",
       "stellaDefaultWithModel": "Stella по умолчанию ({model})"
     },

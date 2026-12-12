@@ -3666,7 +3666,10 @@
       "voiceProviderAriaLabel": "Furnizor de voce",
       "waitingForChatGpt": "Se așteaptă ChatGPT…",
       "fastMode": "Mod rapid",
-      "fastModeClaude": "Claude poate percepe taxe suplimentare.",
+      "fastModeClaude": "Folosește credite Claude plătite.",
+      "fastModeClaudeTitle": "Activezi modul rapid pentru Claude?",
+      "fastModeClaudeBody": "Anthropic facturează modul rapid ca utilizare suplimentară, la tarifele API pentru acest mod. Se consumă credite plătite, nu cota inclusă în abonamentul Claude.",
+      "fastModeTurnOn": "Activează modul rapid",
       "fastModeChatGpt": "Consumă mai mult din limita ChatGPT.",
       "stellaDefaultWithModel": "Implicit Stella ({model})"
     },

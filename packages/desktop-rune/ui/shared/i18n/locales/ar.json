@@ -3729,7 +3729,10 @@
       "voiceProviderAriaLabel": "مزوّد الصوت",
       "waitingForChatGpt": "في انتظار ChatGPT…",
       "fastMode": "الوضع السريع",
-      "fastModeClaude": "قد يفرض Claude رسومًا إضافية.",
+      "fastModeClaude": "يستهلك أرصدة Claude المدفوعة.",
+      "fastModeClaudeTitle": "هل تريد تفعيل الوضع السريع لـ Claude؟",
+      "fastModeClaudeBody": "تحتسب Anthropic الوضع السريع كاستخدام إضافي بأسعار API للوضع السريع. يُخصم من الأرصدة المدفوعة وليس من حصة الاستخدام المشمولة في اشتراك Claude.",
+      "fastModeTurnOn": "تفعيل الوضع السريع",
       "fastModeChatGpt": "يستهلك المزيد من حصة ChatGPT.",
       "stellaDefaultWithModel": "افتراضي Stella ({model})"
     },

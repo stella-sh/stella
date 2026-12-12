@@ -3687,7 +3687,10 @@
       "voiceProviderAriaLabel": "Poskytovatel hlasu",
       "waitingForChatGpt": "Čekání na ChatGPT…",
       "fastMode": "Rychlý režim",
-      "fastModeClaude": "Claude může účtovat příplatek.",
+      "fastModeClaude": "Čerpá placené kredity Claude.",
+      "fastModeClaudeTitle": "Zapnout rychlý režim pro Claude?",
+      "fastModeClaudeBody": "Anthropic účtuje rychlý režim jako využití navíc podle sazeb API pro rychlý režim. Čerpá placené kredity, nikoli limit zahrnutý v předplatném Claude.",
+      "fastModeTurnOn": "Zapnout rychlý režim",
       "fastModeChatGpt": "Rychleji vyčerpá váš limit ChatGPT.",
       "stellaDefaultWithModel": "Výchozí Stella ({model})"
     },

@@ -3624,7 +3624,10 @@
       "voiceProviderAriaLabel": "Penyedia suara",
       "waitingForChatGpt": "Menunggu ChatGPT…",
       "fastMode": "Mode cepat",
-      "fastModeClaude": "Claude mungkin mengenakan biaya tambahan.",
+      "fastModeClaude": "Menggunakan kredit Claude berbayar.",
+      "fastModeClaudeTitle": "Aktifkan mode cepat untuk Claude?",
+      "fastModeClaudeBody": "Anthropic menagih mode cepat sebagai penggunaan tambahan sesuai tarif API mode cepat. Biaya dipotong dari kredit berbayar, bukan kuota langganan Claude Anda.",
+      "fastModeTurnOn": "Aktifkan mode cepat",
       "fastModeChatGpt": "Menggunakan lebih banyak kuota ChatGPT Anda.",
       "stellaDefaultWithModel": "Default Stella ({model})"
     },
