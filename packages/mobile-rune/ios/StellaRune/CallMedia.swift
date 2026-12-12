@@ -199,10 +199,10 @@ final class CallMedia: NSObject, RTCPeerConnectionDelegate {
   #endif
   /// Aggregate quality and layer counters only. No addresses, IDs or SDP.
   func stats(_ done: @escaping ([Calls.Message]) -> Void) {
-    let keys = Set(["kind", "frameWidth", "frameHeight", "framesPerSecond", "framesEncoded", "framesDecoded", "framesDropped", "totalDecodeTime", "bytesSent", "bytesReceived", "packetsLost", "packetsReceived", "currentRoundTripTime", "totalAudioEnergy", "concealedSamples", "totalSamplesReceived", "audioLevel", "mimeType"])
+    let keys = Set(["kind", "frameWidth", "frameHeight", "framesPerSecond", "framesEncoded", "framesDecoded", "framesDropped", "totalDecodeTime", "bytesSent", "bytesReceived", "packetsLost", "packetsReceived", "currentRoundTripTime", "totalAudioEnergy", "concealedSamples", "totalSamplesReceived", "audioLevel", "mimeType", "tlsVersion", "dtlsCipher", "srtpCipher"])
     pc.statistics { report in
       let rows: [Calls.Message] = report.statistics.values.compactMap { stat in
-        guard ["inbound-rtp", "outbound-rtp", "media-source", "codec", "candidate-pair"].contains(stat.type) else { return nil }
+        guard ["inbound-rtp", "outbound-rtp", "media-source", "codec", "candidate-pair", "transport"].contains(stat.type) else { return nil }
         var row: Calls.Message = stat.values.filter { keys.contains($0.key) }
         guard !row.isEmpty else { return nil }
         row["type"] = stat.type; return row
