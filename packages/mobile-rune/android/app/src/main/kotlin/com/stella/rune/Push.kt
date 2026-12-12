@@ -122,8 +122,12 @@ object Push {
         reply(m, null)
       }
       "push.clear" -> {
-        NotificationManagerCompat.from(ctx).cancelAll()
-        prefs(ctx).edit().remove("owner").remove("expo").apply()
+        synchronized(this) {
+          prefs(ctx).edit().remove("owner").remove("expo").apply()
+          // Prune old-account Messages taps; reminder actions can wait for their owner.
+          journal(ctx)
+          NotificationManagerCompat.from(ctx).cancelAll()
+        }
         reply(m, null)
       }
       else -> return false
@@ -314,6 +318,7 @@ object Push {
       .put("category", d["categoryId"] ?: "")
       .put("thread", "")
       .put("data", data ?: JSONObject.NULL)
+    if (message(notification) && !prefs(ctx).contains("owner")) return
     App.js?.deliver(JSONObject().put("t", "phone.push").put("kind", "received").put("notification", notification).toString())
     // In front, the chat is already on screen: nothing shows, as on iOS.
     if (App.onScreen) return
@@ -325,7 +330,9 @@ object Push {
     show(ctx, notification, channel, d)
   }
 
+  @Synchronized
   fun show(ctx: Context, n: JSONObject, channel: String, extra: Map<String, String>) {
+    if (message(n) && !prefs(ctx).contains("owner")) return
     val nm = NotificationManagerCompat.from(ctx)
     if (!granted(ctx)) return
     ensureChannels(ctx)
@@ -364,6 +371,7 @@ object Push {
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       .putExtra(EXTRA_NOTIFICATION, n.toString())
       .putExtra(EXTRA_ACTION, action)
+    if (message(n)) i.putExtra("messageOwner", prefs(ctx).getString("owner", null))
     return PendingIntent.getActivity(ctx, requestCode(n, action), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
@@ -372,18 +380,32 @@ object Push {
       .setComponent(ComponentName(ctx, PushActionReceiver::class.java))
       .putExtra(EXTRA_NOTIFICATION, n.toString())
       .putExtra(EXTRA_ACTION, action)
+    if (message(n)) i.putExtra("messageOwner", prefs(ctx).getString("owner", null))
     return PendingIntent.getBroadcast(ctx, requestCode(n, action), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
+  private fun message(n: JSONObject?) = when (n?.optJSONObject("data")?.optString("kind")) {
+    "social-message", "social-friend" -> true
+    else -> false
+  }
+  // Bind pending taps to the account that displayed them. Android can deliver a
+  // tap already in flight after sign-out/reload, even after cancelAll().
+  fun staleMessage(ctx: Context, n: JSONObject, intent: Intent): Boolean {
+    if (!message(n)) return false
+    val owner = prefs(ctx).getString("owner", null) ?: return true
+    return intent.getStringExtra("messageOwner") != owner
+  }
   // MARK: the journal
 
   @Synchronized
   private fun journal(ctx: Context): List<JSONObject> {
     val raw = try { JSONArray(prefs(ctx).getString("journal", "[]")) } catch (_: Throwable) { JSONArray() }
     val now = System.currentTimeMillis()
+    val owner = prefs(ctx).getString("owner", null)
     val out = ArrayList<JSONObject>()
     for (i in 0 until raw.length()) {
       val e = raw.optJSONObject(i) ?: continue
+      if (message(e.optJSONObject("notification")) && (owner == null || owner != e.optString("owner"))) continue
       val ttl = if (e.optBoolean("tap")) TAP_TTL_MS else ACTION_TTL_MS
       if (now - e.optLong("at") < ttl) out.add(e)
     }
@@ -473,6 +495,7 @@ object Push {
   fun opened(ctx: Context, intent: Intent?): Boolean {
     if (intent?.action != ACTION_OPEN || intent.component?.className != OPEN_ALIAS) return false
     val n = intent.getStringExtra(EXTRA_NOTIFICATION)?.let { try { JSONObject(it) } catch (_: Throwable) { null } } ?: return true
+    if (staleMessage(ctx, n, intent)) return true
     val action = intent.getStringExtra(EXTRA_ACTION) ?: "default"
     NotificationManagerCompat.from(ctx).cancel(n.optString("id"), 0)
     if (n.optString("category") == RETRY_CATEGORY) {
@@ -530,6 +553,7 @@ class PushActionReceiver : BroadcastReceiver() {
     if (intent.action != Push.ACTION_ACT) return
     val ctx = context.applicationContext
     val n = intent.getStringExtra(Push.EXTRA_NOTIFICATION)?.let { try { JSONObject(it) } catch (_: Throwable) { null } } ?: return
+    if (Push.staleMessage(ctx, n, intent)) return
     val action = intent.getStringExtra(Push.EXTRA_ACTION) ?: return
     NotificationManagerCompat.from(ctx).cancel(n.optString("id"), 0)
     val pending = goAsync()
