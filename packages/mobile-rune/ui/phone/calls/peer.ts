@@ -40,7 +40,8 @@ export class PhonePeer {
   private readonly subscriptions = new Map<string, Subscribed>();
   private microphone = false;
   private cameraMid: string | null = null;
-  private demand: { call: SocialCall; camera: boolean; tiles: VideoRect[] } | null = null;
+  private cameraListed = false;
+  private demand: { call: SocialCall; camera: boolean; keepCamera: boolean; tiles: VideoRect[] } | null = null;
   private lastTiles = "";
   private retry?: ReturnType<typeof setTimeout>;
   private recheck = false;
@@ -50,9 +51,9 @@ export class PhonePeer {
 
   constructor(readonly peer: string, private readonly hooks: Hooks) {}
 
-  update(call: SocialCall, camera: boolean, tiles: VideoRect[]) {
+  update(call: SocialCall, camera: boolean, keepCamera: boolean, tiles: VideoRect[]) {
     if (this.stopped) return;
-    this.demand = { call, camera, tiles };
+    this.demand = { call, camera, keepCamera, tiles };
     this.render();
     this.recheck = true;
     if (!this.running) void this.drain();
@@ -118,7 +119,7 @@ export class PhonePeer {
     const result = await this.signal({ op: "publish", offer: { type: "offer", sdp }, tracks: [{ mid, trackName }] });
     if (result.sdp?.type !== "answer" || result.tracks?.some((t) => t.error)) throw new Error(`SFU refused ${media}`);
     await this.native("answer", { sdp: result.sdp.sdp });
-    if (!this.stopped) this.hooks.publish(media, trackName);
+    if (media === "mic" && !this.stopped) this.hooks.publish(media, trackName);
     return mid;
   }
 
@@ -169,10 +170,17 @@ export class PhonePeer {
     if (this.demand.camera && !this.cameraMid) this.cameraMid = await this.publish("camera");
     const closing: string[] = [];
     if (!this.demand) return;
-    if (!this.demand.camera && this.cameraMid) {
+    // On lock, capture is physically stopped and peers must not see a camera.
+    // Keep only the negotiated sender: retiring and re-offering it on wake can
+    // recycle an SFU m-line with conflicting BUNDLE extension IDs.
+    const listed = this.demand.camera && !!this.cameraMid;
+    if (listed !== this.cameraListed) {
+      this.cameraListed = listed;
+      this.hooks.publish("camera", listed ? socialCallTrackName(this.hooks.me, this.hooks.key.deviceId, "camera") : null);
+    }
+    if (!this.demand.keepCamera && !this.demand.camera && this.cameraMid) {
       closing.push(this.cameraMid);
       this.cameraMid = null;
-      this.hooks.publish("camera", null);
     }
     const need = wanted(this.demand.call, this.hooks.me, this.demand.tiles);
     const changes: Array<{ mid: string; sessionId: string; trackName: string; simulcast: { preferredRid: string } }> = [];

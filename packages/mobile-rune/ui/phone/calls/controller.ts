@@ -110,7 +110,7 @@ class Joined {
   private media() {
     if (!this.opened || !this.state.call) return;
     const visible = foreground();
-    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.expanded && visible ? this.tiles : []);
+    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.video, this.state.expanded && visible ? this.tiles : []);
   }
 
   private observe = (call: SocialCall | null) => {
@@ -316,9 +316,8 @@ class Joined {
   }
 
   visibility() {
-    // Retire all video mids in one offer on lock. On wake restore the sender
-    // before subscribing again, so an SFU offer can't reuse its old m-line
-    // in the other direction while the camera restarts.
+    // Stop receiving video on lock. On wake restart the camera before
+    // resubscribing, so there's no inbound offer during capture setup.
     if (foreground()) {
       this.update();
       void this.capture().then(() => this.media());
