@@ -33,22 +33,43 @@ impl Out {
 pub struct Signaller {
     out: Out,
     next: AtomicU64,
+    #[cfg(target_os = "linux")]
+    cancelled: std::sync::atomic::AtomicBool,
     pending: Mutex<HashMap<u64, mpsc::SyncSender<Result<Value>>>>,
 }
 
 impl Signaller {
     pub fn new(out: Out) -> Self {
-        Self { out, next: AtomicU64::new(1), pending: Mutex::new(HashMap::new()) }
+        Self {
+            out, next: AtomicU64::new(1), pending: Mutex::new(HashMap::new()),
+            #[cfg(target_os = "linux")]
+            cancelled: false.into(),
+        }
+    }
+
+    // A portal can close while the offer is being made. Wake a pending
+    // request and reject even one that hasn't registered its sender yet.
+    #[cfg(target_os = "linux")]
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+        self.pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     pub fn reset(&self) {
+        #[cfg(target_os = "linux")]
+        self.cancelled.store(false, Ordering::Release);
         self.pending.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     pub fn request(&self, signal: Value, timeout: Duration) -> Result<Value> {
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::sync_channel(1);
-        self.pending.lock().unwrap_or_else(|e| e.into_inner()).insert(id, tx);
+        {
+            let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+            #[cfg(target_os = "linux")]
+            if self.cancelled.load(Ordering::Acquire) { bail!("stopped"); }
+            pending.insert(id, tx);
+        }
         self.out.emit(&json!({"t": "signal", "id": id, "signal": signal}));
         let result = rx.recv_timeout(timeout);
         self.pending.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);

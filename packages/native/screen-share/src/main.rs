@@ -1,7 +1,9 @@
 //! Stella's native screen-share publisher: JSON lines with Stella's host on stdin/stdout.
-//! `sources` lists screens and windows; `start` captures one with Isocast, encodes it on the
-//! hardware encoder and publishes it to the call's SFU session over WebRTC; `stop` ends it.
+//! On Windows `sources` lists Isocast targets. Linux uses the desktop portal picker.
+//! `start` publishes the selection to the call's SFU over WebRTC; `stop` ends it.
 
+#[cfg(target_os = "linux")]
+mod linux;
 mod out;
 mod record;
 mod rtc;
@@ -18,6 +20,8 @@ use crate::out::{Out, Signaller};
 
 pub struct StartRequest {
     pub source: String,
+    #[cfg(target_os = "linux")]
+    pub restore_token: Option<String>,
     pub audio: bool,
     pub fps: u32,
     pub max_height: u32,
@@ -72,6 +76,14 @@ fn main() {
             Command::Line(message) => message,
         };
         match message.get("t").and_then(Value::as_str).unwrap_or("") {
+            "caps" => {
+                #[cfg(windows)]
+                out.emit(&json!({"t":"caps", "share":true, "picker":"own", "audio":true}));
+                #[cfg(target_os = "linux")]
+                out.emit(&linux::caps());
+                #[cfg(not(any(target_os = "linux", windows)))]
+                out.emit(&json!({"t":"caps", "share":false, "picker":"system", "audio":false}));
+            }
             "sources" => {
                 let out = out.clone();
                 std::thread::spawn(move || out.emit(&sources()));
@@ -137,6 +149,8 @@ fn parse_start(message: &Value) -> anyhow::Result<StartRequest> {
     let tracks = message.get("tracks").cloned().unwrap_or(Value::Null);
     let track = |key: &str| tracks.get(key).and_then(Value::as_str).map(str::to_owned);
     Ok(StartRequest {
+        #[cfg(target_os = "linux")]
+        restore_token: text("restoreToken"),
         source: text("source").ok_or_else(|| anyhow::anyhow!("start: missing source"))?,
         audio: message.get("audio").and_then(Value::as_bool).unwrap_or(false),
         fps: message.get("fps").and_then(Value::as_u64).unwrap_or(30).clamp(1, 60) as u32,
@@ -162,13 +176,16 @@ fn sources() -> Value {
 #[cfg(windows)]
 use win::share::Share;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+use linux::Share;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 struct Share;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 impl Share {
     fn start(_request: StartRequest, out: Out, _signaller: Arc<Signaller>) -> Self {
-        out.emit(&json!({"t": "state", "state": "ended", "reason": "native screen share is Windows only"}));
+        out.emit(&json!({"t": "state", "state": "ended", "reason": "native screen share is unavailable on this platform"}));
         Share
     }
     fn stop(self, _reason: &str) {}

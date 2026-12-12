@@ -16,7 +16,6 @@ anyhow = "1.0.104"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 str0m = { version = "0.25.0", default-features = false, features = ["rust-crypto"] }
-base64 = "0.22"
 isocast-mux = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 isocast-protocol = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 
@@ -24,6 +23,7 @@ isocast-protocol = { git = "https://github.com/anomalyco/isocast", rev = "dd2d10
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+base64 = "0.22"
 isocast-platform-windows = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 isocast-engine = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
 opus2 = { version = "=0.4.0", features = ["bundled"] }
@@ -50,6 +50,19 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.14.3", features = ["screencast"] }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros"] }
+futures-util = "0.3"
+openh264 = "0.9.10"
+openh264-sys2 = "0.9"
+yuv = { version = "0.8", default-features = false, features = ["sse", "avx", "fast_mode"] }
+fast_image_resize = { version = "6", features = ["only_u8x4"] }
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
 
 [profile.release]
 lto = "thin"
