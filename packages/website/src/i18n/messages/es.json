@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, tu",
-        "asistente",
-        "personal."
-      ],
-      "sub": "La mejor forma de usar tu plan de ChatGPT, Claude o Gemini. En cualquier dispositivo.",
+      "title": "La mejor forma de usar la <b>IA.</b>",
+      "sub": "Claude, ChatGPT y Gemini, todos en Stella.",
       "seePricing": "Ver precios"
+    },
+    "reel": {
+      "slidesAsk": "convierte mis notas sobre Lisboa en diapositivas",
+      "gameAsk": "hazme también un jueguito de carreras",
+      "slidesReply": "Tus diapositivas están listas. Aquí tienes una vista previa.",
+      "gameReply": "Hice un juego de carreras. ¡Esquiva las cajas!",
+      "slidesAlt": "Diapositivas del viaje a Lisboa",
+      "gameAlt": "Juego de carreras",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "title": "Descubre lo que puede hacer Stella"
     },
     "showcase": {
       "designTitle": "<span>Diseña</span> <span>tu Stella.</span>"
@@ -346,7 +353,7 @@
       "toast": "Reservado Northside Auto hoy a las 11, 59 $. Está en tu calendario."
     },
     "parallel": {
-      "title": "Diez cosas <span>a la vez.</span>",
+      "title": "Dale otra tarea a Stella <span>sin esperar.</span>",
       "tasksInProgress": {
         "one": "{count} tarea en curso",
         "other": "{count} tareas en curso"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Pídelo aquí. <span>Hecho allí.</span>",
+      "title": "Controla tu ordenador <span>desde el móvil.</span>",
       "steps": [
         "Empieza en el portátil.",
         "Sigue en el móvil.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Arrastra para girar"
     },
     "models": {
-      "title": "Tu <span>plan.</span>",
+      "title": "Usa el plan de IA <span>que ya pagas.</span>",
       "otherModels": "Y otros modelos"
     },
     "faq": {

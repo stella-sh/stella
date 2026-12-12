@@ -71,6 +71,7 @@ const FAILURE_KEYS = {
   unsigned: "shell.appSource.failure.unsigned",
   older: "shell.appSource.failure.older",
   unchecked: "shell.appSource.failure.unchecked",
+  "data-newer": "shell.appSource.failure.dataNewer",
   "would-not-start": "shell.appSource.failure.wouldNotStart",
   "taken-back": "shell.appSource.failure.takenBack",
   "take-back-incomplete": "shell.appSource.failure.takeBackIncomplete",

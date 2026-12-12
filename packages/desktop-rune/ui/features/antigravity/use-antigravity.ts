@@ -87,9 +87,10 @@ export function useAntigravity() {
     };
   }, [available]);
 
-  const start = useCallback(async (): Promise<boolean> => {
+  /** Signs in; resolves to the new status (with the models the account's plan allows), or null when it didn't finish. */
+  const start = useCallback(async (): Promise<AntigravityStatus | null> => {
     const system = window.desktop?.system;
-    if (!system?.signInAntigravity) return false;
+    if (!system?.signInAntigravity) return null;
     const runGen = signInGeneration;
     set({ state: "running", progress: { phase: "preparing" }, submitting: false });
     const stop = system.onAntigravitySignInProgress((progress) => {
@@ -103,13 +104,13 @@ export function useAntigravity() {
         statusStore.set(KEY, next);
         set(IDLE);
       }
-      return true;
+      return next ?? { installed: true, signedIn: true };
     } catch (error) {
       if (runGen === signInGeneration) {
         const message = messageOf(error);
         set(/cancel/iu.test(message) ? IDLE : { state: "failed", message });
       }
-      return false;
+      return null;
     } finally {
       stop();
     }

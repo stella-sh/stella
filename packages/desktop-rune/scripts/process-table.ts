@@ -8,11 +8,12 @@
 // goes below anything older than it, never enters the installed Stella or this script's own ancestry, and a
 // process is signalled only while its id still carries the birth time it was found with.
 //
-// No Job Object on Windows: Node and Bun cannot start a process suspended, so a child could escape before it is
-// assigned, and the job would need a resident holder once session.ts exits. Birth order is what Windows' own
-// process tools use to read its parent links.
+// On Windows every copy runs in a job object its broker (win-jail.ts) makes and holds: Bun can't start a process
+// suspended, the broker can (CreateProcess, assigned before it runs), and it stays as long as anything in the job does.
+// `stop` ends that job; this table only finds the run's recorded processes. Birth order is what Windows' own process
+// tools use to read its parent links.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -95,15 +96,44 @@ export const protectedFrom = (table: Map<number, Proc>) => {
   return (p: Proc) => p.pid <= 4 || mine.has(p.pid) || installed.some((dir) => norm(p.command).includes(dir));
 };
 
+/** A process's environment (NAME=value entries), on Linux; undefined elsewhere or when it can't be read. macOS (15) no
+ * longer hands another process's environment to a non-root caller, not even the user's own (KERN_PROCARGS2 stops after argv). */
+export function environOf(pid: number): string[] | undefined {
+  if (WIN || MAC) return undefined;
+  try { return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0"); } catch { return undefined; }
+}
+
+/**
+ * macOS: of these processes, those holding a file or socket open under `dir` (lsof), e.g. an engine a test copy relaunched
+ * itself, whose host keeps the run's data, logs and runtime sockets open in the run folder.
+ */
+export function holdingFilesUnder(dir: string, procs: Proc[]): Proc[] {
+  if (!MAC || !procs.length) return [];
+  let root: string;
+  try { root = realpathSync(dir); } catch { return []; }
+  const r = spawnSync("/usr/sbin/lsof", ["-n", "-P", "-w", "-F", "pn", "-p", procs.map((p) => p.pid).join(",")], { encoding: "utf8", maxBuffer: 1 << 26, timeout: 30_000 });
+  const holding = new Set<number>();
+  let pid = 0;
+  for (const line of (r.stdout ?? "").split("\n")) {
+    if (line.startsWith("p")) pid = Number(line.slice(1));
+    else if (line.startsWith("n") && pid && (line.slice(1) === root || line.slice(1).startsWith(`${root}/`))) holding.add(pid);
+  }
+  return procs.filter((p) => holding.has(p.pid));
+}
+
+/**
+ * The live processes whose environment holds exactly `entry` (a run's STELLA_RUNE_RUN_MARK=<mark>), past every
+ * protected one: what a test copy started that left its recorded tree (an engine the copy relaunched itself, whose
+ * parent was a host that has since exited). Linux only: Windows copies are held in a job object, and macOS finds a
+ * relaunched engine by the files it holds in the run folder (holdingFilesUnder).
+ */
 export function carrying(entry: string, table: Map<number, Proc>): Proc[] {
   if (WIN || MAC) return [];
   const isProtected = protectedFrom(table);
   const out: Proc[] = [];
   for (const p of table.values()) {
     if (isProtected(p)) continue;
-    let environ: string;
-    try { environ = readFileSync(`/proc/${p.pid}/environ`, "utf8"); } catch { continue; }
-    if (`\0${environ}`.includes(`\0${entry}\0`)) out.push(p);
+    if (environOf(p.pid)?.includes(entry)) out.push(p);
   }
   return out;
 }

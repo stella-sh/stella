@@ -13,8 +13,9 @@ import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
 import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
-import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
+import { hostDialogs, viewsHostVault } from "../../host/kernel/platform-vault.ts";
 import { createSystemIdle } from "../../host/platform/system-idle.ts";
+import { createUserOccupied } from "../../host/platform/user-occupied.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
 import { toggleRealtimeVoice, } from "../services/realtime-voice-control.js";
 import { WakewordService } from "../services/wakeword-service.js";
@@ -71,6 +72,8 @@ import { createAppSourceApi } from "../api/app-source.js";
 import { createBackendLiveApi } from "../api/backend-live.js";
 import { createSelfHostApi } from "../api/self-host.js";
 import { AppSourceService } from "../services/app-source/app-source-service.js";
+import { resolveInstallLayout } from "../services/app-source/release-updater.js";
+import { resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release";
 import { noteRelaunchWindow, UpdateTransition } from "../services/app-source/update-transition.js";
 import { t } from "../services/i18n-service.js";
 import { buildAndUploadWebRenderer } from "../services/app-source/web-renderer.js";
@@ -81,7 +84,7 @@ import { startupAppPainted } from "../observability/app-paint.js";
 import { buildBrowserExtensionClientsState, readBrowserExtensionRouting, saveBrowserExtensionRouting, } from "../services/browser-extension-routing-store.js";
 import { openDraftPreview } from "../../host/services/draft-preview.ts";
 import { isInstalledProduct } from "../app-identity.js";
-import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, } from "../launcher-client.js";
+import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const POST_READY_NATIVE_DELAY_MS = 4_000;
 const EXTENSION_STATUS_SETTLE_MS = 30_000;
@@ -350,6 +353,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         ensurePrivilegedActionApproval: (action, message, detail, event) => services.securityPolicyService.ensureApproval(action, message, detail, event),
         hardResetLocalState: resetFlows.hardResetLocalState,
         listUserAsks: () => services.userAskService.listOpenAsks(),
+        listActionCardResults: () => services.userAskService.listCardResults(),
+        listActionCardRecords: () => services.userAskService.listCardRecords(),
         answerUserAsk: (payload) => services.userAskService.answer(payload),
         cancelUserAsk: (payload) => services.userAskService.cancel(payload),
         listStoredSecureValues: () => services.userAskService.listStoredSecureValues(),
@@ -440,6 +445,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         deviceFileLocator,
         peerDeviceFiles,
         getActiveConversationId: () => services.uiStateService.state.conversationId?.trim() || null,
+        sharedViewTake: services.sharedViewTake,
         getDeviceId: () => state.deviceId,
         getAuthToken: () => services.authService.getAuthToken(),
         getStellaAppDir: lifecycle.getStellaAppDir,
@@ -485,8 +491,49 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     state.isDictationActive = () => isDictationActive();
     const isMeetingCaptureActive = async () => Boolean(state.meetingsService?.isRecording());
     state.isMeetingCaptureActive = isMeetingCaptureActive;
+    setLauncherTurnProbe(async () => (await state.stellaHostRunner?.replying?.()) === true);
     if (!state.appSourceService) {
         const stellaWindowFocused = () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && window.isFocused());
+        // A restart comes back exactly as Stella's window is now (or as a restart before it asked, while that one hasn't
+        // shown its window yet): a window behind another app's returns right under that app's window, never on top of it.
+        const relaunchKeepingWindow = async () => {
+            const full = state.windowManager?.getFullWindow() ?? null;
+            const focused = stellaWindowFocused();
+            const carried = (!state.windowPresented && state.relaunchWindow) || state.windowManager?.pendingIntent(full) || null;
+            const behind = !carried && !focused && full && !full.isDestroyed() && full.isVisible();
+            const stacking = behind ? await full.getStacking(400).catch(() => null) : null;
+            const shown = noteRelaunchWindow(app.getPath("userData"), full, focused, { carried, above: stacking?.above ?? null });
+            getMainLogger()?.process("app-source.relaunch-window", { shown, ...(carried ? { carried } : {}), ...(stacking?.above ? { above: true } : {}) });
+            relaunchApp({ quiet: shown === "focused" ? null : shown });
+        };
+        // What keeps an automatic restart from coming back exactly as Stella's window is now; null when nothing does. `focus`: the
+        // restarted window would only take the focus (it goes in once nobody is at the computer); `moves`: it would come back
+        // elsewhere (it waits a day, then goes in once nobody is at the computer).
+        /** @returns {Promise<{ why: "focus" | "moves"; detail: string } | null>} */
+        const restartWouldMoveWindow = async () => {
+            const windows = BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed() && (window.isVisible() || window.isMinimized()));
+            if (windows.length === 0)
+                return null;
+            // Wayland has no way to map a window without the compositor focusing and placing it (and X11 leaves it to the
+            // window manager), so on Linux an open Stella window waits for the Update button, for being closed, or for nobody at the computer.
+            if (process.platform === "linux")
+                return { why: "focus", detail: "A Stella window is open, and on Linux a restarted window can't be kept from taking the focus, so this waits for Update, for Stella's window to close, or for nobody at the computer." };
+            const full = state.windowManager?.getFullWindow() ?? null;
+            if (!full || full.isDestroyed() || !(full.isVisible() || full.isMinimized()))
+                return null;
+            if (full.isFullScreen())
+                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
+            const stacking = await full.getStacking().catch(() => null);
+            if (stacking?.fullscreen)
+                return { why: "moves", detail: "Stella's window is in full screen; a restart would take over the screen to bring it back there." };
+            if (stacking?.onActiveDesktop === false)
+                return { why: "moves", detail: "Stella's window is on another desktop; a restart would bring it back on this one." };
+            return null;
+        };
+        const userOccupied = createUserOccupied((event, data) => getMainLogger()?.process(event, data), {
+            // Stella's own microphone or camera use (voice, dictation, a meeting it records, Show Stella) isn't someone else's call.
+            ownMediaOpen: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy || isDictationActive() || state.meetingsService?.isRecording() || state.showStella?.isActive()),
+        });
         const updateTransition = state.updateTransition ?? new UpdateTransition({
             getWindow: () => state.windowManager?.getFullWindow() ?? null,
             relaunchHold: state.pendingUpdateHold,
@@ -499,11 +546,14 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         state.updateTransition = updateTransition;
         state.processRuntime.registerCleanup("before-quit", "update-hold", () => updateTransition.finishHold());
         const systemIdle = createSystemIdle((event, data) => getMainLogger()?.process(event, data));
+        // Stella may run from an immutable release slot (#105): app-source works in the editable checkout behind it.
+        const runningAppDir = state.stellaAppDir ?? config.stellaAppDir;
+        const installLayout = resolveInstallLayout(runningAppDir, resolveSourceAppDir(runningAppDir));
         const appSourceService = new AppSourceService({
-            stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+            stellaAppDir: installLayout.sourceAppDir,
+            installLayout,
+            applyRelease: (slotDir) => state.rendererSource?.applyRelease(slotDir),
             installed: process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1"),
-            handoverPending: Boolean(state.handover?.appSource?.pendingCommit),
-            swappedIn: Boolean(state.handover),
             initialState: state.handover?.appSource?.lastPublishedState,
             broadcast: (next) => {
                 if (next.waiting.some((offer) => offer.kind === "draft" && !offer.stale) ||
@@ -515,19 +565,15 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 state.updateOutcomes?.observe();
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
-            requestRuntimeRestart: (options) => state.stellaHostRunner?.requestRuntimeRestart(options),
-            applyRuntimeChanges: (paths, options) => state.stellaHostRunner?.applyRuntimeChanges(paths, options),
-            restartRuntimeWorker: async () => (await state.stellaHostRunner?.restartRuntimeWorker()) ?? false,
-            runtimeRestarted: (timeoutMs) => state.stellaHostRunner?.runtimeRestarted(timeoutMs) ?? Promise.resolve(false),
-            applyRendererChanges: (paths, options) => state.rendererSource?.applyChanges(paths, options),
-            freshUiBuilder: () => state.rendererSource?.freshBuilder?.(),
-            swapHostMain: (req) => hostSwapHooks.swapHostMain(req),
+            applyRendererChanges: (paths) => state.rendererSource?.applyChanges(paths),
             userQuietFor: async () => {
                 if (state.showStella?.isActive()) return 0;
                 if (!stellaWindowFocused()) return null;
                 return (await state.rendererSource?.quietFor()) ?? null;
             },
             systemIdle,
+            userOccupied,
+            restartWouldMoveWindow,
             recordingOpen: () => Boolean(state.showStella?.isActive()),
             voiceActive: () => Boolean(services.uiStateService.state.isVoiceRtcActive || mediaPage.isBusy || voicePage.isBusy),
             dictationActive: () => isDictationActive(),
@@ -542,13 +588,14 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
                 return !window || window.isDestroyed() || !window.isVisible() || window.isMinimized();
             },
             coverRenderer: () => updateTransition.cover(),
-            beforeRelaunch: () => updateTransition.holdForRelaunch(),
+            // The Mac launcher puts its hold in front of every app (orderFrontRegardless), so a background restart there
+            // goes without one; the Windows launcher slips a background hold in at the window's own place.
+            beforeRelaunch: () => (process.platform === "darwin" && !stellaWindowFocused() ? Promise.resolve(null) : updateTransition.holdForRelaunch()),
             launcherPreparesOnRelaunch: isLauncherPresent(),
             reportPrepared,
             relaunch: (options) => {
                 state.keepRuntimeAcrossRelaunch = options?.keepRuntime === true;
-                noteRelaunchWindow(app.getPath("userData"), state.windowManager?.getFullWindow() ?? null, stellaWindowFocused());
-                relaunchApp();
+                void relaunchKeepingWindow();
             },
             updateScratchDir: path.join(app.getPath("userData"), "update-merge"),
             dispatchAgentBrief: async (brief) => {
@@ -642,7 +689,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         if (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")) {
             const updateOutcomes = new UpdateOutcomes({
                 stellaDataDirPath: state.stellaDataDirPath ?? config.stellaDataDirPath,
-                stellaAppDir: state.stellaAppDir ?? config.stellaAppDir,
+                stellaAppDir: installLayout.sourceAppDir,
                 updateWait: () => appSourceService.updateWait(),
                 settled: () => appSourceService.updateSettled(),
                 allowed: () => services.anonymousCounts?.allowed() ?? false,

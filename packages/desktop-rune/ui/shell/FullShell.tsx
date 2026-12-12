@@ -22,6 +22,7 @@ import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash"
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
 import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
 import { openPendingSharedView } from "./catalog/shared-view-open";
+import { SharedViewRunCard } from "./catalog/SharedViewRunCard";
 
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
@@ -89,7 +90,7 @@ function CatalogAppOpener() {
     void openPendingSharedView();
     return window.desktop?.sharedViews?.onPending?.(() => void openPendingSharedView());
   }, []);
-  return null;
+  return <SharedViewRunCard />;
 }
 
 const HostedChatSurface = () => (

@@ -28,7 +28,7 @@
       "helperTooBig": "Diese App kann höchstens {mb} MB auf einmal an ihren Computer senden.",
       "tabApps": "Apps",
       "addToApps": "Zu Apps hinzufügen",
-      "hideView": "Ausblenden",
+      "deleteView": "Löschen",
       "allAppsAndViews": "Alle Apps und Ansichten",
       "addedToApps": "Zu Apps hinzugefügt",
       "movedToViews": "Zu Ansichten verschoben",
@@ -41,6 +41,13 @@
         "email": "E-Mail",
         "music": "Musik",
         "meetings": "Meetings"
+      },
+      "sharedRun": {
+        "title": "„{title}“ ausführen?",
+        "bodyApp": "Diese App stammt aus einem Link, den jemand auf {site} geteilt hat. Noch ist nichts davon gelaufen. Führe sie nur aus, wenn du der Person vertraust, die dir den Link geschickt hat.",
+        "bodyView": "Diese Ansicht stammt aus einem Link, den jemand auf {site} geteilt hat. Noch ist nichts davon gelaufen. Führe sie nur aus, wenn du der Person vertraust, die dir den Link geschickt hat.",
+        "run": "Ausführen",
+        "failed": "„{title}“ konnte nicht geöffnet werden. Versuche den Link erneut."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Die Kartenvorschau konnte nicht geladen werden."
       },
+      "resultCards": {
+        "buy": "Kaufen",
+        "book": "Buchen",
+        "select": "Wählen",
+        "manage": "Verwalten",
+        "nonstop": "Nonstop",
+        "stops": {
+          "one": "{count} Stopp",
+          "other": "{count} Stopps"
+        },
+        "nights": {
+          "one": "{count} Nacht",
+          "other": "{count} Nächte"
+        },
+        "perNight": "{price}/Nacht",
+        "total": "{price} gesamt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sitz",
+        "passenger": "Passagier",
+        "confirmation": "Bestätigung",
+        "confirmationCode": "Bestätigung {code}",
+        "dates": "Daten",
+        "route": "Strecke",
+        "guest": "Gast",
+        "name": "Name",
+        "address": "Adresse",
+        "totalLabel": "Gesamt",
+        "qr": "QR-Code",
+        "send": {
+          "buy": "Kauf {name} bei {store} für {price}",
+          "buyFor": "Kauf {name} für {price}",
+          "buyItem": "Kauf {name}",
+          "flight": "Buch den {flight}-Flug von {from} nach {to}, {depart} → {arrive}, für {price}",
+          "flightNoPrice": "Buch den {flight}-Flug von {from} nach {to}, {depart} → {arrive}",
+          "hotel": "Buch {name} in {place} für {price}/Nacht",
+          "hotelNoPrice": "Buch {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopiert",
         "copy": "Kopieren",
@@ -441,7 +489,9 @@
           "checkingTasks": "Prüfe noch Aufgaben",
           "checkingMyNotes": "Schaue noch in meine Notizen",
           "switchingOver": "Wechsle noch",
-          "movingOver": "Ziehe noch um"
+          "movingOver": "Ziehe noch um",
+          "checkingEmail": "Prüfe immer noch deine E-Mails",
+          "checkingDrive": "Schaue immer noch in dein Drive"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Plane",
-            "Zücke den Kalender",
             "Merke es vor",
             "Buche es ein",
             "Halte den Termin fest",
-            "Kommt in deinen Kalender",
             "Lege die Zeit fest",
             "Notiere es",
             "Richte eine Erinnerung ein",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Schaue in meine Notizen",
-            "Blicke zurück",
             "Rufe meine Notizen auf"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Kümmere mich darum",
             "Sehe es mir an",
             "Gehe der Sache nach"
+          ],
+          "startTask": [
+            "Starte eine Aufgabe"
+          ],
+          "messageTask": [
+            "Schreibe einer Aufgabe"
+          ],
+          "messageStella": [
+            "Schreibe Stella"
+          ],
+          "reportBack": [
+            "Melde mich zurück"
+          ],
+          "lookAtStella": [
+            "Schaue mir mein Fenster an"
+          ],
+          "email": [
+            "Prüfe deine E-Mails"
+          ],
+          "emailDraft": [
+            "Schreibe eine Antwort"
+          ],
+          "emailSend": [
+            "Sende die E-Mail"
+          ],
+          "emailTidy": [
+            "Räume deinen Posteingang auf"
+          ],
+          "emailPage": [
+            "Aktualisiere deine E-Mail-Seite"
+          ],
+          "view": [
+            "Baue eine Ansicht"
+          ],
+          "viewRead": [
+            "Öffne eine Ansicht"
+          ],
+          "drive": [
+            "Schaue in dein Drive"
+          ],
+          "driveSave": [
+            "Speichere in dein Drive"
+          ],
+          "askStella": [
+            "Frage Stella"
+          ],
+          "stellaUsage": [
+            "Prüfe die Nutzung"
+          ],
+          "connectPlan": [
+            "Bereite die Verbindungsoptionen vor"
+          ],
+          "connectApp": [
+            "Verbinde eine App"
+          ],
+          "connectorCall": [
+            "Nutze eine verbundene App"
+          ],
+          "skill": [
+            "Lese mich ein"
+          ],
+          "makingMusic": [
+            "Mache Musik"
+          ],
+          "makingSpeech": [
+            "Nehme eine Stimme auf"
+          ],
+          "making3d": [
+            "Baue ein 3D-Modell"
+          ],
+          "transcribing": [
+            "Transkribiere"
+          ],
+          "mediaModels": [
+            "Wähle ein Modell"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} ist kein Ordner",
         "wholeDisk": "Ein ganzes Laufwerk kann nicht der Ordner einer Ansicht sein: Wähle einen Ordner darauf",
         "bytesLimit": "Bytes aus einer Ansicht dürfen bis zu {megabytes} MB groß sein",
-        "holdsDataRemove": "„{path}“ enthält Stellas eigene Daten, die Ansichten nicht entfernen können"
+        "holdsDataRemove": "„{path}“ enthält Stellas eigene Daten, die Ansichten nicht entfernen können",
+        "removeManyPaths": "remove() nimmt einen Pfad oder eine Liste von Pfaden",
+        "removeManyLimit": "remove() nimmt höchstens {max} Pfade auf einmal"
       },
       "trash": {
         "otherDisk": "{name} liegt auf einem anderen Laufwerk als der Papierkorb und wurde deshalb nicht entfernt",
         "failed": "{name} konnte nicht in den Papierkorb gelegt werden ({error})",
         "recycleBinFailed": "{name} konnte nicht in den Papierkorb verschoben werden",
         "recycleBinFailedDetail": "{name} konnte nicht in den Papierkorb verschoben werden: {error}",
-        "none": "Dieses System hat keinen Papierkorb, den Stella verwenden kann"
+        "none": "Dieses System hat keinen Papierkorb, den Stella verwenden kann",
+        "noRecycleBin": "{name} liegt auf einem Laufwerk ohne Papierkorb (USB-Stick, Speicherkarte oder Netzlaufwerk) und wurde deshalb nicht entfernt",
+        "tooBigForRecycleBin": "{name} ist zu groß für den Papierkorb und wurde deshalb nicht entfernt",
+        "deleteFailed": "{name} konnte nicht gelöscht werden ({error})"
       },
       "files": {
         "limit": "Dateien aus einer Ansicht dürfen bis zu {megabytes} MB groß sein",
@@ -2350,7 +2477,15 @@
         "discard": "Verwerfen"
       },
       "tagline": "Sprich und zeichne, um Stella zu zeigen, was du meinst.",
-      "cantRecordHere": "Dieses Fenster kann den Bildschirm nicht aufnehmen."
+      "cantRecordHere": "Dieses Fenster kann den Bildschirm nicht aufnehmen.",
+      "intro": {
+        "title": "Zeig Stella, was du meinst",
+        "body": "Sprich während der Aufnahme und zeig oder zeichne auf alles. Wenn du stoppst, sieht Stella, was du ihr gezeigt hast, und macht dort weiter.",
+        "shortcut": "Mit {shortcut} startest und stoppst du jederzeit, egal wo du bist.",
+        "permission": "Gleich fragt macOS, ob Stella deinen Bildschirm aufnehmen darf.",
+        "notNow": "Jetzt nicht",
+        "start": "Aufnahme starten"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Lass {list}",
         "claude": "Claude Opus die Reise planen",
         "gemini": "Gemini Neon Hotels finden",
+        "geminiHydrogen": "Gemini Hydrogen Hotels finden",
         "chatgpt": "Sol das Budget aufstellen",
         "mentionTask": "mach aus meinen Notizen Folien"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Abgemeldete Claude Code-Anmeldung",
       "statusPlanUsageOff": "Nutzung des ChatGPT-Abos ist nicht aktiviert",
       "statusReauth": "Melde dich erneut an, um es weiter zu verwenden",
+      "statusReauthCloud": "Melde dich erneut an, um es in der Cloud zu verwenden",
+      "statusReauthComputer": "Melde dich erneut an, um es auf diesem Computer zu verwenden",
       "useAccount": "Dieses Konto verwenden",
       "inUse": "In Verwendung",
       "use": "Verwenden",
@@ -4297,6 +4435,21 @@
       "description": "Stella auf deinem Handy oder anderen Computern darf Aufgaben auf diesem Computer starten.",
       "title": "Arbeit von deinen anderen Geräten"
     },
+    "approvalRules": {
+      "title": "Ohne Nachfrage erlaubt",
+      "description": "Auf diesem Computer gespeichert. Zahlungen fragen immer nach.",
+      "empty": "Noch nichts. Wähle „Immer“, wenn Stella fragt.",
+      "used": {
+        "one": "{count}-mal genutzt · zuletzt {when}",
+        "other": "{count}-mal genutzt · zuletzt {when}"
+      },
+      "notUsed": "Noch nicht genutzt",
+      "remove": "{rule} entfernen",
+      "errors": {
+        "load": "Konnte nicht geladen werden.",
+        "remove": "Konnte nicht entfernt werden."
+      }
+    },
     "modelPlace": {
       "signInThere": "Melde dich auf dem Computer an, unter {settings}.",
       "computersOnly": "Läuft nur auf deinen Computern, nicht in der Cloud.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Beim Übernehmen auf diesem Computer ist etwas schiefgelaufen. Versuch es noch einmal oder bitte Stella, sich das anzusehen.",
         "unsigned": "Diese Version von Stella ist nicht von Stella signiert und wurde daher nicht installiert.",
         "older": "Diese Version von Stella ist älter als eine, die hier bereits installiert ist, deshalb wurde sie nicht installiert.",
-        "unchecked": "Stella konnte die Signatur dieser Version nicht prüfen, deshalb wurde sie nicht installiert."
+        "unchecked": "Stella konnte die Signatur dieser Version nicht prüfen, deshalb wurde sie nicht installiert.",
+        "dataNewer": "Deine Chats sind in einem neueren Format gespeichert, als diese Stella-Version lesen kann, deshalb wurde sie nicht übernommen."
       },
       "files": {
         "one": "{count} Datei",
@@ -4936,7 +5090,13 @@
         "retention": "Wird {days} Tage aufbewahrt, dann endgültig gelöscht",
         "loadFailed": "„Zuletzt gelöscht“ konnte nicht geladen werden",
         "emptyStateTitle": "Hier ist nichts",
-        "emptyStateBody": "Dateien, die du aus Stella Drive löschst, bleiben hier, bevor sie endgültig verschwinden."
+        "emptyStateBody": "Dateien, die du aus Stella Drive löschst, bleiben hier, bevor sie endgültig verschwinden.",
+        "viewsHeading": "Apps und Ansichten",
+        "viewsKept": "Bleiben, bis du sie löschst",
+        "viewDeleteConfirmBody": "Sie wird dauerhaft aus deinen Apps und Ansichten entfernt und lässt sich nicht wiederherstellen.",
+        "emptyConfirmBodyAll": "Alles hier wird dauerhaft gelöscht und lässt sich nicht wiederherstellen.",
+        "kindApp": "App",
+        "kindView": "Ansicht"
       },
       "viewer": {
         "delete": "Löschen",
@@ -5143,6 +5303,7 @@
       "searchApps": "Apps und Ansichten durchsuchen",
       "noMatches": "Keine Treffer",
       "browseAll": "Alle anzeigen",
+      "recentlyOpened": "Zuletzt geöffnet",
       "age": {
         "justNow": "Gerade eben",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Datei",
+      "viewMeta": "Ansicht",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} löschen",
       "removeItem": "{title} entfernen",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} braucht eine Antwort",
       "needsValue": "{who} braucht einen Wert"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{amount} an {merchant} zahlen?",
+      "total": "Gesamt",
+      "payWith": "Zahlen mit",
+      "shipTo": "Lieferung an",
+      "pay": "{amount} zahlen",
+      "cancel": "Nicht kaufen",
+      "recheck": "Preis erneut prüfen",
+      "holds": "Preis gilt noch {time}",
+      "expired": "Der Preis hat sich vielleicht geändert"
+    },
+    "send": {
+      "to": "An",
+      "cc": "Cc",
+      "subject": "Betreff",
+      "showAll": "Alle anzeigen",
+      "showLess": "Weniger anzeigen",
+      "many": "{first} +{count}",
+      "send": "Senden",
+      "post": "Posten",
+      "notNow": "Nicht jetzt",
+      "title": {
+        "emailTo": "Diese E-Mail an {who} senden?",
+        "email": "Diese E-Mail senden?",
+        "postTo": "Das an {who} posten?",
+        "post": "Das posten?",
+        "messageTo": "Diese Nachricht an {who} senden?",
+        "message": "Diese Nachricht senden?"
+      }
+    },
+    "action": {
+      "allow": "Erlauben",
+      "deny": "Ablehnen"
+    },
+    "scope": {
+      "label": "Wie lange erlauben",
+      "once": "Nur dieses Mal",
+      "task": "Diese Aufgabe",
+      "taskLong": "Für den Rest dieser Aufgabe",
+      "always": "Immer"
+    },
+    "change": {
+      "open": "Ändern…",
+      "placeholder": "Was soll sich ändern?",
+      "send": "Änderung anfragen"
+    },
+    "takeover": {
+      "takeOver": "Übernehmen",
+      "done": "Fertig",
+      "skip": "Überspringen",
+      "elsewhere": "Braucht dich am Computer, der gefragt hat"
+    },
+    "record": {
+      "paid": "{amount} bezahlt · {merchant}",
+      "payFailed": "Zahlung fehlgeschlagen · {amount} bei {merchant}",
+      "payApproved": "{amount} freigegeben · {merchant}",
+      "priceExpired": "Preisgarantie abgelaufen · {amount} bei {merchant}",
+      "notBought": "Nicht gekauft · {amount} bei {merchant}",
+      "confirmation": "Bestellung {code}",
+      "channel": {
+        "email": "E-Mail",
+        "post": "Beitrag",
+        "message": "Nachricht"
+      },
+      "sent": "Gesendet · {what} an {who}",
+      "sendFailed": "Nicht gesendet · {what} an {who} fehlgeschlagen",
+      "sendApproved": "Freigegeben · {what} an {who}",
+      "notSent": "Nicht gesendet · {what} an {who}",
+      "allowedOnce": "Einmal erlaubt",
+      "allowedLonger": "Erlaubt",
+      "denied": "Abgelehnt",
+      "failed": "Das hat nicht geklappt",
+      "done": "Erledigt",
+      "handedBack": "Zurückgegeben · {site}",
+      "skipped": "Übersprungen · {site}",
+      "byRule": "Erlaubt durch deine Regel: {rule}",
+      "byTaskGrant": "Für diese Aufgabe erlaubt",
+      "ruleSaved": "Regel gespeichert: {rule}",
+      "forTask": "Für diese Aufgabe"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Musik",
     "genresHeading": "Genres",
-    "pickGenre": "Wähle ein Genre und tippe auf Starten.",
+    "pickGenre": "Genre wählen",
     "makingFirst": "Dein erster Song entsteht…",
     "makingNext": "Der nächste Song entsteht…",
     "play": "Abspielen",
     "pause": "Pause",
     "skip": "Nächster Song",
-    "start": "{genre} starten",
+    "previous": "Vorheriger Song",
     "seek": "Position im Song",
     "steerLabel": "Lenken",
     "steerPlaceholder": "Regennacht, mehr Klavier, kein Gesang…",

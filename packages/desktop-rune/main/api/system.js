@@ -17,6 +17,7 @@ import { resolveBundleFrames } from "../source/bundle-stacks.js";
 import { rendererCacheDir } from "../source/renderer-protocol.js";
 import { exportDesktopDebugLogs, getDesktopDebugPaths } from "../observability/desktop-debug-logging.js";
 import { resolveLogPaths } from "@stella/node-shared/observability/log-paths";
+import { readApprovalRules, removeApprovalRule } from "@stella/node-shared/preferences/approval-rules";
 import { getLocalModelPreferences, getOnboardingCompleted, getPreventComputerSleep, getReadAloudEnabled, setReadAloudEnabled, getTelemetryState, noteTelemetryAccountHeld, setTelemetryEnabled, loadLocalPreferences, normalizeImageGenerationPreferences, normalizeCodexServiceTier, normalizeRealtimeVoicePreferences, setOnboardingCompleted, updateLocalModelPreferences, updateLocalModelPreferencesAt, updateLocalPreferences, } from "@stella/node-shared/preferences/local-preferences";
 import { coerceAgentRuntimeEngine } from "@stella/contracts/agent-engine";
 import { normalizeReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
@@ -47,6 +48,8 @@ import {
   preferencesLocalModelsChanged,
   preferencesModelsUpdated,
   preferencesReadAloudChanged,
+  userAskCardRecord,
+  userAskCardResult,
   userAskClosed,
   userAskOpened,
   userAskSecureValuesSyncChanged,
@@ -54,6 +57,7 @@ import {
   voicePreferencesChanged,
 } from "./events.js";
 /** @typedef {import("@stella/contracts/auth-session").AccountHint} AccountHint */
+/** @typedef {import("@stella/contracts/action-cards").ApprovalRule} ApprovalRule */
 /** @typedef {import("@stella/contracts/auth-session").AccountSessionSummary} AccountSessionSummary */
 /** @typedef {import("@stella/contracts/antigravity").AntigravityStatus} AntigravityStatus */
 /** @typedef {import("@stella/contracts/auth-session").AuthSessionSnapshot} AuthSessionSnapshot */
@@ -352,6 +356,55 @@ const watchLocalModelPreferences = (stellaAppDir, onChanged) => {
         getMainLogger()?.error("preferences.watch_failed", { error: String(error) });
     }
 };
+// The files this computer's model sign-ins live in. Something other than this app's own sign-in flow can change them
+// (a login arriving from another computer, another process), so the runtime and the window follow the files.
+const SIGN_IN_FILES = new Set(["llm_credentials.json", "llm_oauth_credentials.json", "chatgpt_profiles.json"]);
+const readSignInStamps = (stellaAppDir) => {
+    const read = (stamp) => {
+        try {
+            return JSON.stringify(stamp());
+        }
+        catch {
+            return null;
+        }
+    };
+    return {
+        credentials: read(() => ({
+            apiKeys: listLocalLlmCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
+            oauth: listLocalLlmOAuthCredentials(stellaAppDir).map(({ provider }) => provider).sort(),
+            chatGpt: hasUsableChatGptProfile(stellaAppDir),
+        })),
+        chatGptProfiles: read(() => listChatGptProfiles(stellaAppDir).profiles.map(({ updatedAt: _updatedAt, ...profile }) => profile)),
+    };
+};
+const watchSignInFiles = (stellaAppDir, onChanged) => {
+    let stamps = readSignInStamps(stellaAppDir);
+    let timer = null;
+    const check = () => {
+        timer = null;
+        const next = readSignInStamps(stellaAppDir);
+        const credentials = next.credentials !== null && next.credentials !== stamps.credentials;
+        const chatGptProfiles = next.chatGptProfiles !== null && next.chatGptProfiles !== stamps.chatGptProfiles;
+        stamps = {
+            credentials: next.credentials ?? stamps.credentials,
+            chatGptProfiles: next.chatGptProfiles ?? stamps.chatGptProfiles,
+        };
+        if (credentials || chatGptProfiles)
+            onChanged({ credentials, chatGptProfiles });
+    };
+    try {
+        watch(stellaAppDir, { persistent: false }, (_event, name) => {
+            if (!name || !SIGN_IN_FILES.has(name))
+                return;
+            if (timer)
+                clearTimeout(timer);
+            timer = setTimeout(check, 100);
+        });
+    }
+    catch (error) {
+        getMainLogger()?.error("sign_in_files.watch_failed", { error: String(error) });
+    }
+};
 export const createSystemApi = (options) => {
     const activeOAuthLogins = new Map();
     const refreshLocalLlmCredentials = () => {
@@ -418,6 +471,14 @@ export const createSystemApi = (options) => {
         refreshLocalLlmCredentials();
         chatgptProfilesChanged.broadcast(BrowserWindow.getAllWindows());
     };
+    if (stellaAppDir) {
+        watchSignInFiles(stellaAppDir, (changed) => {
+            if (changed.chatGptProfiles)
+                chatGptProfilesChanged();
+            else
+                refreshLocalLlmCredentials();
+        });
+    }
 
 
 
@@ -431,7 +492,7 @@ export const createSystemApi = (options) => {
 
     const requestMacPermissionOrSettings = async (macKind) => {
         clearPermissionCache();
-        const result = await requestMacPermission(macKind);
+        const result = await requestMacPermission(macKind, "user");
         clearPermissionCache();
         let openedSettings = false;
         if (macKind === "screen" && !result.granted) {
@@ -1579,6 +1640,16 @@ export const createSystemApi = (options) => {
             onOpened: subscribe(userAskOpened),
             onUpdated: subscribe(userAskUpdated),
             onClosed: subscribe(userAskClosed),
+            onCardResult: subscribe(userAskCardResult),
+            onCardRecord: subscribe(userAskCardRecord),
+            /** @type {() => readonly { conversationId: string; record: import("@stella/contracts/action-cards").ActionCardRecord }[]} */
+            cardRecords: () => {
+                return options.listActionCardRecords?.() ?? [];
+            },
+            /** @type {() => readonly { cardId: string; result: import("@stella/contracts/action-cards").ActionCardResult }[]} */
+            cardResults: () => {
+                return options.listActionCardResults?.() ?? [];
+            },
             onSecureValuesSyncChanged: subscribe(userAskSecureValuesSyncChanged),
             /** @type {() => readonly UserAsk[] | Promise<readonly UserAsk[]>} */
             list: () => {
@@ -1603,6 +1674,16 @@ export const createSystemApi = (options) => {
             /** @type {(payload: { id: string; label: string }) => OkErrorResult | Promise<OkErrorResult>} */
             secureValuesRename: (payload) => {
                 return options.renameStoredSecureValue(payload);
+            },
+            /** @type {() => readonly ApprovalRule[]} */
+            approvalRulesList: () => {
+                return readApprovalRules(options.getStellaAppDir()).slice().sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt));
+            },
+            /** @type {(payload: { id: string }) => { ok: boolean }} */
+            approvalRulesRemove: (payload) => {
+                const dir = options.getStellaAppDir();
+                const id = asTrimmedString(payload?.id);
+                return { ok: Boolean(dir && id) && removeApprovalRule(dir, id) };
             },
             /** @type {() => { enabled: boolean }} */
             notificationsGet: () => {

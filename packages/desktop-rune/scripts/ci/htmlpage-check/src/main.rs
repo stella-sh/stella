@@ -33,6 +33,7 @@ impl Page {
             custom: None,
             remote: true,
             clipboard: None,
+            frames: None,
         };
         let host = PageHost::open(Open { html, base_url: None, width: W, height: H, scale: 1.0, dark: false }, embed).map_err(|r| r.join("; "))?;
         let page = Page { host, frame, rx };

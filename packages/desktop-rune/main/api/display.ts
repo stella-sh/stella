@@ -7,6 +7,7 @@ import {
   readConfiguredCanvasShareBaseUrl,
   resolveSharedCanvasPayload,
 } from "../services/canvas-share-service.js";
+import type { SharedViewTake } from "../services/shared-view-take.js";
 import {
   listDeferredDeletes,
   purgeAllDeferredDeletes,
@@ -101,6 +102,7 @@ type DisplayApiOptions = {
   piLinkedFiles?: (conversationId: string) => Promise<readonly string[]>;
   peerDeviceFiles?: PeerDeviceFiles;
   getActiveConversationId?: () => string | null;
+  sharedViewTake?: SharedViewTake | null;
 };
 
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -907,6 +909,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       url,
       baseUrl: readConfiguredCanvasShareBaseUrl(),
       stellaDataDir: requireStellaDataDir(),
+      sharedViewTake: options.sharedViewTake ?? null,
     });
   };
 
@@ -1114,7 +1117,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
         onCanvasHtmlChanged: subscribe(displayCanvasHtmlChanged),
         openSharedCanvas: async (payload: {
           url: string;
-        }): Promise<({ kind: "canvas-html" } & CanvasHtmlEntry) | null> =>
+        }): Promise<({ kind: "canvas-html" } & CanvasHtmlEntry) | { kind: "shared-view" } | null> =>
           await openSharedCanvas(payload),
         onOpenShareLink: subscribe(displayOpenShareLink),
         canvasFileUrl: async (filePath: string) => await canvasFileUrl({ filePath }),

@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella，",
-        "你的個人",
-        "助手。"
-      ],
-      "sub": "用好你的 ChatGPT、Claude 或 Gemini 方案的最佳方式。任何裝置都能用。",
+      "title": "使用 <b>AI</b> 的最佳方式。",
+      "sub": "Claude、ChatGPT 和 Gemini，都在 Stella。",
       "seePricing": "查看價格"
+    },
+    "reel": {
+      "slidesAsk": "把我的里斯本筆記做成簡報",
+      "gameAsk": "再幫我做個賽車小遊戲",
+      "slidesReply": "簡報做好了。先預覽一下吧。",
+      "gameReply": "賽車遊戲做好了。記得閃開木箱！",
+      "slidesAlt": "里斯本旅行簡報",
+      "gameAlt": "賽車遊戲",
+      "play": "播放",
+      "pause": "暫停",
+      "title": "看看 Stella 能做什麼"
     },
     "showcase": {
       "designTitle": "<span>設計</span> <span>你的 Stella。</span>"
@@ -346,7 +353,7 @@
       "toast": "已預約 Northside Auto 今天 11 點，$59。已加到你的日曆。"
     },
     "parallel": {
-      "title": "同時做<span>十件事。</span>",
+      "title": "不用等，<span>直接交給 Stella 下一個任務。</span>",
       "tasksInProgress": {
         "one": "{count} 個任務進行中",
         "other": "{count} 個任務進行中"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "這裡開口，<span>那裡搞定。</span>",
+      "title": "用手機<span>操控電腦。</span>",
       "steps": [
         "在筆記型電腦上開始。",
         "在手機上接著聊。",
@@ -449,7 +456,7 @@
       "dragToTurn": "拖動旋轉"
     },
     "models": {
-      "title": "你的<span>方案。</span>",
+      "title": "繼續使用你<span>已付費的 AI 方案。</span>",
       "otherModels": "以及其他模型"
     },
     "faq": {

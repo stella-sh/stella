@@ -76,18 +76,33 @@ export type ViewIndexClaimHelpersArgs = {
   ids: string[];
 };
 
+/** A view or App in Recently deleted: out of Apps and Views until the user restores it or deletes it for good. */
+export type RemovedView = IndexedView & { removedAt: number };
+
+export type ViewIndexRemoveViewArgs = { conversationId: string; slug: string };
+
+/** `removed: false` when it was already in Recently deleted. */
+export type RemovedViewResult = { id: string; removed: boolean; title: string; kind: ViewKind; helperDeviceId: string | null; removedAt: number };
+
+/** `purged`: Apps named in the claim that the user deleted for good, whose helpers the computer can let go. */
+export type ViewIndexClaimHelpersResult = { changed: string[]; purged?: string[] };
+
 export type ViewIndexCalls = {
   "viewIndex.record": { args: ViewIndexRecordArgs; result: { recorded: boolean; version: number } };
   "viewIndex.remove": { args: { id: string }; result: { removed: true } };
+  "viewIndex.removeView": { args: ViewIndexRemoveViewArgs; result: RemovedViewResult };
+  "viewIndex.restore": { args: { ids: string[] }; result: { restored: string[] } };
+  "viewIndex.deleteForever": { args: { ids?: string[]; all?: true }; result: { deleted: string[] } };
   "viewIndex.setKind": { args: { id: string; kind: ViewKind }; result: { kind: ViewKind } };
   "viewIndex.setData": { args: ViewIndexSetDataArgs; result: ViewIndexSetDataResult };
-  "viewIndex.claimHelpers": { args: ViewIndexClaimHelpersArgs; result: { changed: string[] } };
+  "viewIndex.claimHelpers": { args: ViewIndexClaimHelpersArgs; result: ViewIndexClaimHelpersResult };
 };
 
 export type ViewIndexViews = {
   "viewIndex.list": { args: Record<string, never>; result: IndexedView[] };
   "viewIndex.get": { args: { id: string }; result: IndexedViewSource | null };
   "viewIndex.data": { args: { id: string }; result: ViewLiveData | null };
+  "viewIndex.trash": { args: Record<string, never>; result: RemovedView[] };
 };
 
 const ICON_RE = /<Icon\b[^>]*?\bname\s*=\s*["']([a-z0-9-]{1,64})["']|\bicon\s*[=:]\s*["']([a-z0-9-]{1,64})["']/u;

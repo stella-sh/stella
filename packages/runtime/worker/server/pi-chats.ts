@@ -43,6 +43,7 @@ import { isTeammateWaker, scheduleWaker, UNLISTED_SCHEDULES_WAKER } from "@stell
 import { pidIsAlive, readProcessCommand, readProcessIdentity } from "@stella/node-shared/shared/process-identity.js";
 import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js";
 import { prepareStoredLocalChatPayload } from "../../kernel/storage/local-chat-payload.js";
+import { redactSecureValues } from "../../kernel/shared/secure-value-redaction.js";
 import { prepareChatInput } from "./chat-input.js";
 import { piUserContent } from "./pi-chat-input.js";
 import { brainFor } from "./pi-brain.js";
@@ -426,7 +427,7 @@ const shellsOwner = (ledger: ShellsLedger): "self" | "live" | "unknown" | "dead"
 };
 const quittingSessions = new WeakSet<OpenSession>();
 
-type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string };
+type CrashedShell = { sessionId?: string; pid?: number; identity?: string; command?: string; background?: boolean };
 const crashEndings = new WeakMap<OpenSession, Promise<Set<string>>>();
 
 /**
@@ -471,14 +472,21 @@ const endCrashedShells = async (shells: readonly CrashedShell[]): Promise<Set<st
 const addPausedShells = (
   session: OpenSession,
   stoppedAt: number,
-  shells: readonly unknown[],
+  running: readonly CrashedShell[],
   ended: readonly unknown[] = [],
 ): void => {
+  // Track and reap every process, but only wake for work handed off to the background. A foreground
+  // call already gets Pi's interrupted result (or its yielded code cell's wake). Older ledgers don't
+  // distinguish them; keep their notifications rather than strand a task waiting for a real exit.
+  const shells = running.filter((shell) => shell.background !== false);
   if (shells.length === 0 && ended.length === 0) return;
   const paused = pausedShellsFile(session);
-  const earlier = existsSync(paused)
-    ? (JSON.parse(readFileSync(paused, "utf8")) as { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] })
-    : undefined;
+  let earlier: { stoppedAt?: number; shells?: unknown[]; ended?: unknown[] } | undefined;
+  try {
+    earlier = existsSync(paused) ? (JSON.parse(readFileSync(paused, "utf8")) as typeof earlier) : undefined;
+  } catch (error) {
+    console.warn("[pi-chat] the stopped commands record could not be read; starting it over", error);
+  }
   mkdirSync(path.dirname(paused), { recursive: true });
   const tmp = `${paused}.${process.pid}.tmp`;
   const fresh = (before: readonly unknown[] | undefined, next: readonly unknown[]) => {
@@ -580,9 +588,12 @@ export const trackTaskShells = (
       console.warn("[pi-chat] recording task commands failed", error);
     }
   };
-  runner.onTaskShellsChanged(() => {
+  const changed = () => {
     writing = writing.then(record, record);
-  });
+  };
+  runner.onTaskShellsChanged(changed);
+  // The first launch can itself have triggered lazy installation of this listener.
+  changed();
 };
 
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
@@ -1146,11 +1157,18 @@ const tellTasksOfStoppedShells = async (
 ): Promise<void> => {
   const file = pausedShellsFile(session);
   if (!existsSync(file)) return;
-  const saved = JSON.parse(readFileSync(file, "utf8")) as {
+  let saved: {
     stoppedAt?: number;
     shells?: Array<{ sessionId: string; command: string; cwd: string; startedAt: number; agentId: string }>;
     ended?: EndedUntold[];
   };
+  try {
+    saved = JSON.parse(readFileSync(file, "utf8")) as typeof saved;
+  } catch (error) {
+    console.warn("[pi-chat] the stopped commands record could not be read; dropping it", error);
+    rmSync(file, { force: true });
+    return;
+  }
   const ending = crashEndings.get(session);
   crashEndings.delete(session);
   const stillRunning = (await ending?.catch(() => new Set<string>())) ?? new Set<string>();
@@ -1158,7 +1176,9 @@ const tellTasksOfStoppedShells = async (
   for (const shell of saved.shells ?? []) byAgent.set(shell.agentId, [...(byAgent.get(shell.agentId) ?? []), shell]);
   const endedByAgent = new Map<string, EndedUntold[]>();
   const stopped = new Set((saved.shells ?? []).map((shell) => shell.sessionId));
-  for (const exit of saved.ended ?? []) {
+  // Recorded while the app was going (or gone), the output was redacted with the fingerprints known then: values saved
+  // since are taken out now, before a task reads it.
+  for (const exit of await redactSecureValues(saved.ended ?? [])) {
     if (stopped.has(exit.sessionId)) continue;
     endedByAgent.set(exit.agentId, [...(endedByAgent.get(exit.agentId) ?? []), exit]);
   }
@@ -1193,7 +1213,7 @@ const tellTasksOfStoppedShells = async (
       ),
       "",
       shells.length > 0
-        ? "If you were working, you have picked up where you were. If you were waiting on one of them, check directly whether what it was for has happened. Start again any you still need (a code cell's variables are gone too); their earlier sessions and output are gone."
+        ? "This is a status update, not a request to repeat work. Check what already happened, including any recovery since the restart. Retry only unfinished work that is safe to repeat. The old sessions, output and code cell variables are gone."
         : "Carry on from these results.",
     ].join("\n");
     await chats.deliverAgentMessage(agentId, text, `restart-shells:${saved.stoppedAt ?? 0}:${agentId}`).then(
@@ -1232,7 +1252,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
   };
   const found: string[] = [];
   for (const shell of session.runnerCell.get()?.runningTaskShells() ?? []) {
-    if (shell.agentId === threadId) found.push(`your background command \`${clip(shell.command)}\``);
+    if (shell.background && shell.agentId === threadId) found.push(`your background command \`${clip(shell.command)}\``);
   }
   for (const shell of session.runnerCell.get()?.backgroundExits.untold(threadId) ?? []) {
     if (shell.ended) found.push(`your background command \`${clip(shell.command)}\`, which just ended`);
@@ -1257,7 +1277,7 @@ const taskWakeSources = async (session: OpenSession, hostBus: HostBus.Interface,
 
 const taskStartedWakeSince = async (session: OpenSession, hostBus: HostBus.Interface, threadId: string, since: number): Promise<boolean> => {
   const runner = session.runnerCell.get();
-  if (runner?.runningTaskShells().some((shell) => shell.agentId === threadId && shell.startedAt >= since)) return true;
+  if (runner?.runningTaskShells().some((shell) => shell.background && shell.agentId === threadId && shell.startedAt >= since)) return true;
   if (runner?.backgroundExits.untold(threadId).some((shell) => shell.startedAt >= since)) return true;
   if (claudeCodeBackgroundStartedSince(threadId, since)) return true;
   const listed = await listWakeJobs(hostBus);

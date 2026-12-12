@@ -11,12 +11,13 @@ import {
   installInviteFromUrl,
   installGuideUrl,
   isInstallGuideId,
+  isPageSourceId,
   parseInstallGuide,
   type InstallGuide,
 } from "@stella/contracts/install-source";
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
 import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
-import type { TakenSharedView } from "./shared-view-take.js";
+import type { SharedViewOpening } from "./shared-view-take.js";
 import type { RecoveredDownload } from "./download-carry.js";
 
 const STATE_FILE = "install-source.json";
@@ -34,6 +35,8 @@ type SavedSource = {
   checkedAtMs: number;
   guideId: string | null;
   guide: InstallGuide | null;
+  /** stella.sh has no guide by this id (404/410), so it isn't asked again at every launch. */
+  missing?: true;
   invite?: PendingInvite | null;
 };
 
@@ -233,12 +236,17 @@ export const findInstallSource = async (downloadsFolder: string | null, recovere
   return found;
 };
 
-const fetchInstallGuide = async (id: string): Promise<InstallGuide | null> => {
+/** Guide ids that have a start.json on stella.sh: not a catalog App, a shared View or App, or a non-guide page. */
+const isFetchableGuideId = (id: string): boolean => !isCatalogGuideId(id) && !isForkGuideId(id) && !isPageSourceId(id);
+
+/** The guide, "missing" when stella.sh answers it has none (removed or never a guide), or null when it couldn't be asked. */
+const fetchInstallGuide = async (id: string): Promise<InstallGuide | "missing" | null> => {
   try {
     const response = await fetch(installGuideUrl(id), {
       headers: { accept: "application/json" },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
+    if (response.status === 404 || response.status === 410) return "missing";
     if (!response.ok) return null;
     const guide = parseInstallGuide(await response.json());
     return guide?.id === id ? guide : null;
@@ -260,17 +268,20 @@ type InstallSourceOptions = {
   catalogApp?: () => CatalogLaunchState | null;
   /** Windows: what the download carried, recovered from its name (download-carry.ts); settles before the source is looked for. */
   recoveredDownload?: () => Promise<RecoveredDownload>;
-  /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
-  takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
+  /** Offers the shared View or App a download was made for beside the welcome (it runs once the person presses Run). */
+  takeShared?: (share: string, ref: string | null) => Promise<SharedViewOpening | null>;
 };
 
-const sharedInstallGuide = (taken: TakenSharedView): InstallGuide => ({
-  id: forkGuideId(taken.kind),
-  title: taken.title.trim().slice(0, 160) || (taken.kind === "app" ? "Shared app" : "Shared view"),
-  prompt: taken.title.trim().slice(0, 600) || taken.slug,
-  needsTopModel: false,
-  shared: { slug: taken.slug, file: taken.filePath, kind: taken.kind },
-});
+const sharedInstallGuide = (opening: SharedViewOpening): InstallGuide => {
+  const shared = opening.state === "ready" ? opening.view : opening.offer;
+  return {
+    id: forkGuideId(shared.kind),
+    title: shared.title.trim().slice(0, 160) || (shared.kind === "app" ? "Shared app" : "Shared view"),
+    prompt: shared.title.trim().slice(0, 600) || shared.slug,
+    needsTopModel: false,
+    shared: { slug: shared.slug, file: shared.filePath, kind: shared.kind },
+  };
+};
 
 /** A catalog App's welcome: no guide to fetch, the App is already open beside the chat. */
 const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => {
@@ -302,10 +313,14 @@ export class InstallSource {
     const saved = await this.load();
     if (saved) {
       // A catalog App's download (`apps/<id>`) is no /how guide: main's catalog launch opens the App.
-      if (saved.guide || !saved.guideId || isCatalogGuideId(saved.guideId) || isForkGuideId(saved.guideId)) return saved.guide;
-      const guide = await fetchInstallGuide(saved.guideId);
-      if (guide) await this.save({ ...saved, guide });
-      return guide;
+      if (saved.guide || saved.missing || !saved.guideId || !isFetchableGuideId(saved.guideId)) return saved.guide;
+      const fetched = await fetchInstallGuide(saved.guideId);
+      if (fetched === "missing") {
+        await this.save({ ...saved, missing: true });
+        return null;
+      }
+      if (fetched) await this.save({ ...saved, guide: fetched });
+      return fetched;
     }
     const recovered = (await this.options.recoveredDownload?.().catch(() => null)) ?? { urls: [], pending: false };
     // A later boot looks again only for a Windows download whose carry couldn't be asked for at first boot.
@@ -340,8 +355,9 @@ export class InstallSource {
     const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
-    const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) && !isForkGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
-    await this.save({ checkedAtMs: Date.now(), guideId, guide, invite });
+    const fetched = !appGuide && guideId && isFetchableGuideId(guideId) ? await fetchInstallGuide(guideId) : null;
+    const guide = appGuide ?? (fetched === "missing" ? null : fetched);
+    await this.save({ checkedAtMs: Date.now(), guideId, guide, invite, ...(fetched === "missing" ? { missing: true as const } : {}) });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;
   }
@@ -391,6 +407,7 @@ export class InstallSource {
         checkedAtMs: raw.checkedAtMs,
         guideId: isInstallGuideId(raw.guideId) ? raw.guideId : null,
         guide: parseInstallGuide(raw.guide),
+        ...(raw.missing === true ? { missing: true as const } : {}),
         invite: pendingInviteOf(raw.invite),
       };
     } catch {

@@ -1,5 +1,6 @@
 export const MEMORY_UPKEEP_DESCRIPTION = "Memory upkeep";
 export const COMPUTER_CLEANUP_DESCRIPTION = "Computer cleanup";
+export const REPEATED_ASKS_DESCRIPTION = "Repeated asks";
 
 export type BackgroundUpkeepChoice = "on" | "off" | "ask";
 export type BackgroundUpkeepAnswer = Exclude<BackgroundUpkeepChoice, "ask">;

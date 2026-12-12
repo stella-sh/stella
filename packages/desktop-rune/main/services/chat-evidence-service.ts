@@ -61,6 +61,7 @@ const FULL_HASH_CAP_BYTES = 48 * 1024 * 1024;
 const SAMPLE_BYTES = 1024 * 1024;
 const STACK_FRAME_CAP = 8;
 const DRIVE_IMAGE_MAX_BYTES = 40 * 1024 * 1024;
+const DRIVE_AUDIO_MAX_BYTES = 48 * 1024 * 1024;
 const DRIVE_VIDEO_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024;
 const GENERATION_CONCURRENCY = 4;
 const MAX_MEMORY_CARDS = 256;
@@ -476,28 +477,38 @@ const fetchDriveBytes = async (url: string, maxBytes: number): Promise<Buffer | 
   return bytes.byteLength > maxBytes ? null : bytes;
 };
 
-const driveVideoPoster = async (
+const withDriveMedia = async <T>(
   file: DriveEvidenceSource,
-  box: { width: number; height: number },
-): Promise<{ thumbnail: string; durationMs: number | null } | null> => {
-  const remote = await remoteVideoPoster(file.url, box.width, box.height);
-  if (remote) return remote;
-  if (file.sizeBytes > DRIVE_VIDEO_DOWNLOAD_MAX_BYTES) return null;
-  const bytes = await fetchDriveBytes(file.url, DRIVE_VIDEO_DOWNLOAD_MAX_BYTES);
+  limit: number,
+  probe: (local: string) => Promise<T | null>,
+): Promise<T | null> => {
+  if (file.sizeBytes > limit) return null;
+  const bytes = await fetchDriveBytes(file.url, limit);
   if (!bytes) return null;
   const dir = path.join(os.tmpdir(), `stella-drive-evidence-${randomUUID()}`);
   try {
     await fs.mkdir(dir, { recursive: true });
     const local = path.join(dir, `source${path.extname(file.drivePath).toLowerCase()}`);
     await fs.writeFile(local, bytes);
+    return await probe(local);
+  } finally {
+    void fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+};
+
+const driveVideoPoster = async (
+  file: DriveEvidenceSource,
+  box: { width: number; height: number },
+): Promise<{ thumbnail: string; durationMs: number | null } | null> => {
+  const remote = await remoteVideoPoster(file.url, box.width, box.height);
+  if (remote) return remote;
+  return withDriveMedia(file, DRIVE_VIDEO_DOWNLOAD_MAX_BYTES, async (local) => {
     const [thumbnail, durationMs] = await Promise.all([
       videoPosterRaster(local, box.width, box.height),
       probeDurationMs(local),
     ]);
     return thumbnail ? { thumbnail, durationMs } : null;
-  } finally {
-    void fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  });
 };
 
 const buildDriveCard = async (
@@ -511,6 +522,19 @@ const buildDriveCard = async (
     sourcePaths: [driveLinkTarget(file.drivePath)],
     byteSize: file.sizeBytes,
   };
+  if (kind === "audio") {
+    return withDriveMedia(file, DRIVE_AUDIO_MAX_BYTES, async (local): Promise<EvidenceCard | null> => {
+      const extracted = await extractAudioPeaks(local);
+      if (!extracted?.peaks.length) return null;
+      const durationMs = extracted.durationMs ?? (await probeDurationMs(local));
+      return {
+        ...base,
+        kind: "audio",
+        peaks: extracted.peaks,
+        ...(durationMs ? { durationMs, subtitle: formatDuration(durationMs) } : {}),
+      };
+    });
+  }
   if (kind === "image") {
     if (file.sizeBytes > DRIVE_IMAGE_MAX_BYTES) return null;
     const bytes = await fetchDriveBytes(file.url, DRIVE_IMAGE_MAX_BYTES);

@@ -267,6 +267,13 @@ export const SETTINGS_SEARCH_ENTRY_DEFS: SettingsSearchEntryDef[] = [
   {
     tab: "privacy",
     availability: "native",
+    titleKey: "settings.approvalRules.title",
+    descriptionKey: "settings.approvalRules.description",
+    keywords: ["always", "allow", "approve", "permission", "rules", "ask", "send", "trust"],
+  },
+  {
+    tab: "privacy",
+    availability: "native",
     titleKey: "settings.lockedComputerUse.title",
     descriptionKey: "settings.lockedComputerUse.description",
     keywords: [

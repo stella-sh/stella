@@ -1,6 +1,9 @@
 import { journalPromptMetadata } from "@stella/contracts/pasted-text";
 import { readMessagesAwareness } from "@stella/contracts/messages-awareness";
-import { modelUnavailableNotice } from "@stella/contracts/gateway/model-unavailable";
+import {
+  executionMismatchText,
+  modelUnavailableNotice,
+} from "@stella/contracts/gateway/model-unavailable";
 import { presenceAwayLine, type UserPresence } from "@stella/contracts/backend/presence";
 import { wrapSystemReminder } from "@stella/contracts/system-reminders";
 import {
@@ -1204,6 +1207,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             { toolCallId: tool.toolCallId, name: tool.name, args: tool.args },
             tool.phase,
             tool.isError,
+            tool.writing,
           ),
       );
       await assertExactTurnActive();
@@ -1349,6 +1353,20 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
             ? modelUnavailableNotice(settled.detail)
             : null;
         if (unavailable) throw new ModelUnavailableTurnError(unavailable);
+        const mismatchDetail =
+          settled.reason === "model_error" && typeof settled.detail === "string"
+            ? settled.detail
+            : undefined;
+        const mismatch = executionMismatchText(mismatchDetail);
+        if (mismatch) {
+          log("error", "chat_turn_execution_mismatch", {
+            turnId: turn.turnId,
+            conversationId: turn.conversationId,
+            model: args.execution.model,
+            detail: mismatchDetail?.slice(0, 400),
+          });
+          throw new ModelUnavailableTurnError(mismatch, "execution_mismatch");
+        }
         throw claudeCodeFailure
           ? new CliTurnFailedError(
               `Claude Code turn failed: ${claudeCodeFailure}`,

@@ -391,7 +391,7 @@ jobs:
         env:
           STELLA_LAUNCHER_VERSION: ${{ github.run_number }}
           STELLA_LAUNCHER_PUBLISHED: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '1' || '0' }}
-        run: packages/desktop-rune/engine/linux-build/build.sh launcher
+        run: launcher/linux/build-compat.sh
 
       - name: Self-test
         env:

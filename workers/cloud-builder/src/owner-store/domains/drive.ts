@@ -2107,19 +2107,32 @@ const finalizeUpload = async (
 const fileVersion = (r2Key: string): string =>
   createHash("sha256").update(r2Key).digest("base64url").slice(0, 22);
 
-export const driveDirectPutKey = async (ownerId: string, rawPath: string): Promise<{ path: string; uploadId: string; r2Key: string }> => {
-  const path = normalizeDrivePath(rawPath);
+/**
+ * The first half of a direct upload (/api/drive/put): before any byte goes to storage, the key it will go to is filed
+ * as a cleanup debt, so an upload whose commit never lands (a failed request, a reset, a refusal the Worker never
+ * saw) is collected by the cleanup job like any other abandoned write. Refuses at once what the commit would refuse
+ * for its size (quota).
+ */
+const prepareDirectPut = async (
+  ctx: OwnerContext,
+  args: { path: string; sizeBytes: number },
+): Promise<{ path: string; uploadId: string; r2Key: string; debtId: string }> => {
+  const path = normalizeDrivePath(args.path);
+  const sizeBytes = Math.max(0, Math.floor(args.sizeBytes));
+  const preflight = partitionWrite(ctx, [{ path, sizeBytes }]);
+  if (preflight.accepted.length === 0) throw quotaExceeded(preflight.skipped[0]?.reason ?? "Drive quota exceeded.");
   const uploadId = `direct-${crypto.randomUUID()}`;
-  const r2Key = `${await driveOwnerPrefix(ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
-  return { path, uploadId, r2Key };
+  const r2Key = `${await driveOwnerPrefix(ctx.ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  const debtId = queueCleanup(ctx, { path, r2Key, notBefore: ctx.now + WRITE_DEBT_GRACE_MS });
+  return { path, uploadId, r2Key, debtId };
 };
-
 const commitDirectPut = (
   ctx: OwnerContext,
   args: {
     path: string;
     uploadId: string;
     r2Key: string;
+    debtId: string;
     sizeBytes: number;
     contentType?: string;
     source?: string;
@@ -2138,17 +2151,28 @@ const commitDirectPut = (
 
   const outcome = atomically(ctx, (): { result: DriveFinalizeResult; installed: boolean } | { refused: RpcError } => {
     const finishedAt = Date.now();
+    // What isn't installed is collected now rather than after the debt's grace.
+    const releaseDebt = () => {
+      ctx.db.run("UPDATE drive_uploads SET expires_at = ? WHERE upload_id = ? AND status = 'cleanup'", finishedAt, args.debtId);
+      armJob(ctx, DRIVE_CLEANUP_JOB, finishedAt);
+    };
+    if (!ownsWriteDebt(ctx.db, args.debtId)) {
+      return { refused: new RpcError("UNAVAILABLE", "Storage changed while the upload was being finalized. Retry it.") };
+    }
     const existing = getFile(ctx.db, space, path);
     if (args.ifAbsent && existing && existing.upload_id !== args.uploadId) {
+      releaseDebt();
       return { result: { ...fileRecord(existing), keptExisting: true }, installed: false };
     }
     if (versionMismatch(existing)) {
+      releaseDebt();
       return { refused: replacedVersionMismatch() };
     }
     const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
     const fileCache = new Map<string, FileRow | null>([[path, existing]]);
     const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew }, [{ path, sizeBytes: stagedBytes }], fileCache);
     if (verdict.accepted.length === 0) {
+      releaseDebt();
       return { refused: quotaExceeded(verdict.skipped[0]?.reason ?? "Drive quota exceeded.") };
     }
     if (existing) {
@@ -2188,6 +2212,7 @@ const commitDirectPut = (
         now,
       );
     }
+    ctx.db.run("DELETE FROM drive_uploads WHERE upload_id = ?", args.debtId);
     if (isDriveTransferPath(path)) armTransferExpiry(ctx, now);
     return { result: { path, name, sizeBytes: stagedBytes, contentType, updatedAt: now }, installed: true };
   });
@@ -4061,12 +4086,20 @@ export const driveDomain = {
       }
       return fileUrls(ctx, { paths: input.paths });
     },
+    "drive.prepareDirectPut": (ctx: OwnerContext, raw: unknown) => {
+      const input = record(raw);
+      if (typeof input.path !== "string" || typeof input.sizeBytes !== "number" || !Number.isFinite(input.sizeBytes)) {
+        throw invalid("Direct upload metadata is incomplete.");
+      }
+      return prepareDirectPut(ctx, { path: input.path, sizeBytes: input.sizeBytes });
+    },
     "drive.commitDirectPut": (ctx: OwnerContext, raw: unknown) => {
       const input = record(raw);
       if (
         typeof input.path !== "string" ||
         typeof input.uploadId !== "string" ||
         typeof input.r2Key !== "string" ||
+        typeof input.debtId !== "string" ||
         typeof input.sizeBytes !== "number"
       ) {
         throw invalid("Direct upload metadata is incomplete.");
@@ -4075,6 +4108,7 @@ export const driveDomain = {
         path: input.path,
         uploadId: input.uploadId,
         r2Key: input.r2Key,
+        debtId: input.debtId,
         sizeBytes: input.sizeBytes,
         ...(typeof input.contentType === "string" ? { contentType: input.contentType } : {}),
         ...(typeof input.source === "string" ? { source: input.source } : {}),

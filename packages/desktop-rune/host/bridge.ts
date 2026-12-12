@@ -76,6 +76,8 @@ export {
 export type FileFilter = { name: string; extensions: string[] };
 export type DialogOptions = { title?: string; defaultPath?: string; filters?: FileFilter[]; window?: string };
 export type ClipboardRead = { text: string; html: string | null; files: string[]; image: string | null; formats: string[] };
+/** Where a window sits among other apps' windows: the nearest visible window of another app above it (a Windows HWND or macOS window number, null when it is in front or unknown), whether it is on the current virtual desktop / Space, and whether it is in native full screen. Null fields: this system can't tell. */
+export type WindowStacking = { above: string | null; onActiveDesktop: boolean | null; fullscreen: boolean | null };
 export type WindowBounds = { x: number; y: number; width: number; height: number; scaleFactor: number; maximized: boolean; minimized: boolean; fullScreen: boolean };
 export type ElementInfo = { key: string | null; path: string; role: string; label: string | null; text: string | null; rect: [number, number, number, number]; opacity: number; focused: boolean; focusable: boolean; inert: boolean; exiting: boolean; fill: string; textColor: string | null };
 export type FrameShot = { path: string; width: number; height: number; scale: number };
@@ -113,6 +115,7 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       getBounds: (id: string) => win<WindowBounds>(id, "getBounds"),
       isMaximized: async (id: string) => (await win<WindowBounds>(id, "getBounds")).maximized,
       isFocused: (id: string) => request<boolean>("window.isFocused", { window: id }),
+      stacking: (id: string) => win<WindowStacking>(id, "stacking"),
     },
     clipboard: {
       read: (window?: string) => request<ClipboardRead>("clipboard.read", { window }),
@@ -283,6 +286,12 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     htmlpage: {
       /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
       post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
+      /** Answers the page's `pageRequest` `rid` (a load on one of its `protocols`); a status outside 2xx fails the load. */
+      respond: (target: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array }) => {
+        const b = r.body instanceof Uint8Array ? blob(r.body) : undefined;
+        const p = request("htmlpage.respond", { target, req: rid, status: r.status, body: typeof r.body === "string" ? r.body : undefined, blob: b });
+        return b ? p.finally(() => freeBlob(b)) : p;
+      },
     },
     webview: {
       post: (target: string, data: unknown, origin?: string) => request("webview.post", { target, data, origin }),

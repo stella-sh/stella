@@ -203,6 +203,7 @@ export type ToolHostOptions = {
   publishView?: import("./defs/view.js").ViewPublisher;
   setViewData?: import("./defs/view.js").ViewDataSetter;
   lookupView?: import("./defs/view.js").ViewLookup;
+  removeView?: import("./defs/view.js").ViewRemover;
   shootView?: import("./defs/view.js").ViewShooter;
   viewConversationId?: string;
   activityWriter?: import("./defs/activity.js").ActivityWriter;

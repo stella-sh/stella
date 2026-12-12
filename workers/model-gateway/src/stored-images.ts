@@ -34,15 +34,29 @@ const isStoredImageUrl = (value: string, backendOrigin: string | undefined): boo
   }
 };
 
-const imageCacheKey = (rawUrl: string): string => {
+/**
+ * The cache answers only for the exact URL that was fetched: a stored image URL's credential is its presigned query
+ * (signature and expiry), so a key without it would hand one account's cached image to anyone naming the same path
+ * with a forged or expired signature. A presigned URL past its expiry is never answered from the cache either.
+ */
+const imageCacheKey = (rawUrl: string, now: number): string | null => {
+  let url: URL;
   try {
-    const url = new URL(rawUrl);
-    return `${url.origin}${url.pathname}`;
+    url = new URL(rawUrl);
   } catch {
-    return rawUrl;
+    return null;
   }
+  const signedAt = url.searchParams.get("X-Amz-Date");
+  const expires = Number(url.searchParams.get("X-Amz-Expires"));
+  if (signedAt !== null) {
+    const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/u.exec(signedAt);
+    if (!match || !Number.isFinite(expires) || expires <= 0) return null;
+    const [, y, mo, d, h, mi, se] = match;
+    const start = Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(se));
+    if (!(now < start + expires * 1_000)) return null;
+  }
+  return url.toString();
 };
-
 type Inlined = { mimeType: string; data: string };
 type CachedImage = Inlined & { approxBytes: number };
 
@@ -160,8 +174,8 @@ export const inlineStoredImages = async <T>(
   const urlList = [...urls];
   let cursor = 0;
   const fetchOne = async (url: string): Promise<void> => {
-    const cacheKey = imageCacheKey(url);
-    const cached = getCachedImage(cacheKey);
+    const cacheKey = imageCacheKey(url, Date.now());
+    const cached = cacheKey === null ? null : getCachedImage(cacheKey);
     if (cached) {
       inlined += 1;
       resolved.set(url, cached);
@@ -176,7 +190,7 @@ export const inlineStoredImages = async <T>(
       if (bytes.byteLength > MAX_IMAGE_BYTES) throw new Error("too large");
       const mimeType = (response.headers.get("content-type") ?? "").split(";")[0]!.trim() || "image/jpeg";
       const image = { mimeType, data: toBase64(bytes) };
-      putCachedImage(cacheKey, image);
+      if (cacheKey !== null) putCachedImage(cacheKey, image);
       inlined += 1;
       resolved.set(url, image);
     } catch {

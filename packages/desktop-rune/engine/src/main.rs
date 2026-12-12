@@ -43,6 +43,7 @@ mod pump;
 mod scroll_indicator;
 mod services;
 mod sleep_block;
+mod stacking;
 mod style;
 mod surface;
 mod swap_view;
@@ -537,11 +538,12 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 /// Words only builds with page scripts (Hermes) have: `html-page-bridge` is `<htmlpage>`'s message bridge
-/// (`htmlpage.post`, `pageMessage`, `pagePress`).
+/// (`htmlpage.post`, `pageMessage`, `pagePress`); `html-page-schemes` is its `protocols` the UI answers (`pageRequest`,
+/// `htmlpage.respond`).
 #[cfg(feature = "hermes")]
 macro_rules! hermes_features {
     () => {
-        " html-page-bridge"
+        " html-page-bridge html-page-schemes"
     };
 }
 #[cfg(not(feature = "hermes"))]
@@ -550,10 +552,12 @@ macro_rules! hermes_features {
         ""
     };
 }
+/// `html-page-confined`: `<htmlpage>` pages load only what the WebView let them (their own folder, the WebView's
+/// origins, the public internet; stella_htmlpage::policy), so the UI may draw local HTML and HTML Views natively.
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined", hermes_features!());
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn", hermes_features!());
+const ENGINE_FEATURES: &str = concat!("layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server vector-drawn html-page-confined", hermes_features!());
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -702,6 +706,7 @@ fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> r
             match windows::quiet_relaunch() {
                 Some("minimized" | "hidden") => {}
                 _ if windows::MAIN_OPEN_ASKED.swap(true, std::sync::atomic::Ordering::AcqRel) => {}
+                Some(_) => app.show_behind(windows::quiet_above()),
                 _ if windows::opens_inactive() => app.show(),
                 _ => app.open(),
             }
@@ -793,6 +798,8 @@ fn main() {
     if let Some(code) = keychain::run_from_args() {
         std::process::exit(code);
     }
+    // SAFETY: no other thread has started yet.
+    unsafe { windows::take_quiet_launch() };
     trim::init();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
@@ -931,6 +938,8 @@ fn main() {
         options
     };
     let app = windows::decorate_main(app, &p).window_options(options);
+    // An unattended relaunch never activates the app at launch (macOS activates a launching app otherwise).
+    let app = if windows::quiet_relaunch().is_some() { app.open_inactive() } else { app };
     #[cfg(target_os = "linux")]
     let app = if windows::quiet_relaunch() == Some("hidden") { app } else { app.prepare_hidden_window() };
     #[cfg(target_os = "linux")]
@@ -997,6 +1006,7 @@ fn main() {
     .on_frame_encoded(|f| {
         METRICS.lock().unwrap_or_else(|e| e.into_inner()).on_frame(f);
         crate::views::on_frame(f);
+        crate::html_page::on_frame(f);
     })
     .on_frame_presented(|p| METRICS.lock().unwrap_or_else(|e| e.into_inner()).on_presented(p))
     .on_power(|_s: &mut Win, event, _| {

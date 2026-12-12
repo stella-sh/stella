@@ -430,6 +430,7 @@ pub fn opens_inactive() -> bool {
 static QUIET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 const QUIET_RELAUNCH_RECORD: &str = ".cache/update-relaunch-quiet.json";
+const QUIET_RELAUNCH_RUN_RECORD: &str = "run/update-relaunch-quiet.json";
 const QUIET_RELAUNCH_MAX_AGE_MS: u64 = 60_000;
 const QUIET_RELAUNCH_SAME_LAUNCHER_MAX_AGE_MS: u64 = 30 * 60_000;
 
@@ -446,29 +447,75 @@ fn launcher_instance() -> Option<String> {
     (!pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit())).then(|| format!("pipe-{pid}"))
 }
 
-pub fn quiet_relaunch() -> Option<&'static str> {
-    static QUIET: std::sync::OnceLock<Option<&'static str>> = std::sync::OnceLock::new();
+fn quiet_kind(shown: &str) -> Option<&'static str> {
+    match shown {
+        "minimized" => Some("minimized"),
+        "behind" => Some("behind"),
+        "hidden" => Some("hidden"),
+        _ => None,
+    }
+}
+
+/// A quiet relaunch record the host wrote before it restarted (`{shown, since, launcher, above?}`), if fresh.
+fn quiet_record(saved: &serde_json::Value) -> Option<(&'static str, Option<u64>)> {
+    let since = saved.get("since")?.as_u64()?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    let age = now.abs_diff(since);
+    if age > QUIET_RELAUNCH_MAX_AGE_MS {
+        let same_launcher = saved.get("launcher").and_then(|v| v.as_str()).is_some_and(|saved| launcher_instance().as_deref() == Some(saved));
+        if !same_launcher || age > QUIET_RELAUNCH_SAME_LAUNCHER_MAX_AGE_MS {
+            return None;
+        }
+    }
+    let above = saved.get("above").and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))).filter(|n| *n != 0);
+    Some((quiet_kind(saved.get("shown")?.as_str()?)?, above))
+}
+
+/// How an unattended relaunch comes back: the launcher's `STELLA_LAUNCH_QUIET`, else the record the host
+/// wrote in the launcher's data dir (`run/`, the same across app slots), else the one under `.cache`. Both
+/// records are consumed; a record still gives the window to show behind (`above`) when the launcher named the
+/// kind. Read once, at the start of `main`, which then drops the variable so nothing the engine starts inherits it.
+fn quiet_launch() -> Option<(&'static str, Option<u64>)> {
+    static QUIET: std::sync::OnceLock<Option<(&'static str, Option<u64>)>> = std::sync::OnceLock::new();
     *QUIET.get_or_init(|| {
-        let file = std::path::Path::new(&crate::rune_root()).join(QUIET_RELAUNCH_RECORD);
-        let text = std::fs::read_to_string(&file).ok()?;
-        let _ = std::fs::remove_file(&file);
-        let saved: serde_json::Value = serde_json::from_str(&text).ok()?;
-        let since = saved.get("since")?.as_u64()?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
-        let age = now.abs_diff(since);
-        if age > QUIET_RELAUNCH_MAX_AGE_MS {
-            let same_launcher = saved.get("launcher").and_then(|v| v.as_str()).is_some_and(|saved| launcher_instance().as_deref() == Some(saved));
-            if !same_launcher || age > QUIET_RELAUNCH_SAME_LAUNCHER_MAX_AGE_MS {
-                return None;
+        let from_env = std::env::var("STELLA_LAUNCH_QUIET").ok().and_then(|v| quiet_kind(v.trim()));
+        let files = [
+            std::env::var_os("STELLA_LAUNCHER_DATA_DIR").filter(|d| !d.is_empty()).map(|d| std::path::Path::new(&d).join(QUIET_RELAUNCH_RUN_RECORD)),
+            Some(std::path::Path::new(&crate::rune_root()).join(QUIET_RELAUNCH_RECORD)),
+        ];
+        let mut record = None;
+        for file in files.into_iter().flatten() {
+            let Ok(text) = std::fs::read_to_string(&file) else { continue };
+            let _ = std::fs::remove_file(&file);
+            if record.is_none() {
+                record = serde_json::from_str::<serde_json::Value>(&text).ok().as_ref().and_then(quiet_record);
             }
         }
-        match saved.get("shown")?.as_str()? {
-            "minimized" => Some("minimized"),
-            "behind" => Some("behind"),
-            "hidden" => Some("hidden"),
-            _ => None,
+        match (from_env, record) {
+            (Some(kind), Some((_, above))) => Some((kind, above)),
+            (Some(kind), None) => Some((kind, None)),
+            (None, record) => record,
         }
     })
+}
+
+/// Reads the quiet relaunch intent and drops `STELLA_LAUNCH_QUIET` from the environment.
+///
+/// # Safety
+/// Called from `main` before any other thread is started.
+pub unsafe fn take_quiet_launch() {
+    let _ = quiet_launch();
+    unsafe { std::env::remove_var("STELLA_LAUNCH_QUIET") };
+}
+
+pub fn quiet_relaunch() -> Option<&'static str> {
+    quiet_launch().map(|(kind, _)| kind)
+}
+
+/// The window of another app that was right above Stella's main window when the host asked for the relaunch
+/// (an HWND on Windows, a window number on macOS): the quiet show goes just below it.
+pub fn quiet_above() -> Option<u64> {
+    quiet_launch().and_then(|(_, above)| above)
 }
 
 pub fn options(p: &Props) -> WindowOptions {
@@ -795,7 +842,7 @@ fn open(node: u32, p: &Props) {
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
         .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
-        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture));
+        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture).on_frame_encoded(crate::html_page::on_frame));
     let handle = rune::open_window(spec);
     engine::with(|e| {
         let slot = e.windows.entry(node).or_default();
@@ -1361,6 +1408,9 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
             let inactive = p.activate == Some(false);
             if opening && !opens_inactive() && !minimizing && !inactive {
                 h.open();
+            } else if quiet {
+                // Never on top of the window the user is in (a full-screen game): below it, unactivated.
+                h.show_behind(quiet_above());
             } else {
                 h.set_visible(visible == Some(true));
             }
@@ -1661,6 +1711,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         }
     }
     minimize_when_shown(node, tx);
+    crate::html_page::poll(node, tx);
     crate::control::tick(s, tx);
     crate::dormant_input::poll(s, tx);
     if s.main {

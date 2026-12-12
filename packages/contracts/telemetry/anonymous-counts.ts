@@ -146,6 +146,47 @@ export const TURN_ERROR_KINDS = [
 ] as const;
 export type TurnErrorKind = (typeof TURN_ERROR_KINDS)[number];
 
+export const messageErrorOutcome = (kind: Exclude<TurnErrorKind, "usage-limit-paused">) => {
+  switch (kind) {
+    case "content-blocked":
+      return `blocked:${kind}` as const;
+    case "billing":
+    case "chatgpt-usage-limit":
+    case "context-limit":
+    case "claude-code-usage-limit":
+    case "free-allowance-exhausted":
+    case "gemini-usage-limit":
+    case "provider-usage-limit":
+    case "rate-limit":
+      return `usage:${kind}` as const;
+    case "account-auth":
+    case "capability-required":
+    case "chatgpt-auth":
+    case "chatgpt-plan-unavailable":
+    case "claude-code-login":
+    case "claude-code-not-installed":
+    case "gemini-login":
+    case "local-model-missing":
+    case "login-required":
+    case "model-restriction":
+    case "no-engine":
+    case "provider-access":
+    case "sign-in-required":
+      return `setup:${kind}` as const;
+    default:
+      return `technical:${kind}` as const;
+  }
+};
+
+export type MessageOutcome = "pending" | "answered" | "cancelled" | "no_reply" | ReturnType<typeof messageErrorOutcome>;
+
+const MESSAGE_OUTCOMES: ReadonlySet<string> = new Set([
+  "pending", "answered", "cancelled", "no_reply", ...TURN_ERROR_KINDS.filter((kind) => kind !== "usage-limit-paused").map(messageErrorOutcome),
+]);
+
+export const isMessageOutcome = (value: unknown): value is MessageOutcome =>
+  typeof value === "string" && MESSAGE_OUTCOMES.has(value);
+
 const TURN_ERROR_CAUSE = /^[a-z0-9_]{1,24}(?::[a-z0-9_]{1,40}){0,2}$/;
 
 export const isTurnErrorCause = (value: unknown): value is string =>
@@ -252,6 +293,52 @@ export type UpdateFailureCause = (typeof UPDATE_FAILURE_CAUSES)[number];
 
 export const UPDATE_OUTCOME_MAX_MINUTES = 30 * 24 * 60;
 
+/** Where an update's background preparation last failed on this install (update-prepare.ts), sent with a waiting update. */
+export const UPDATE_PREPARE_HOWS = ["local", "bundle"] as const;
+export const UPDATE_PREPARE_STEPS = [
+  "plan",
+  "merge",
+  "classify",
+  "stage_deps",
+  "check",
+  "build",
+  "boot_bundles",
+  "install",
+  "bun",
+  "bundle_fetch",
+  "bundle_verify",
+  "bundle_unpack",
+  "record",
+  "other",
+] as const;
+export type UpdatePrepareStep = (typeof UPDATE_PREPARE_STEPS)[number];
+export const UPDATE_PREPARE_ERRORS = [
+  "timeout",
+  "interrupted",
+  "git_lock",
+  "path_too_long",
+  "disk_full",
+  "permission",
+  "network",
+  "build",
+  "install",
+  "start_check",
+  "merge",
+  "signature",
+  "absent",
+  "other",
+] as const;
+export type UpdatePrepareError = (typeof UPDATE_PREPARE_ERRORS)[number];
+export const UPDATE_PREPARE_MAX_FAILURES = 99;
+
+export interface UpdatePrepareFailure {
+  how: (typeof UPDATE_PREPARE_HOWS)[number];
+  step: UpdatePrepareStep;
+  error: UpdatePrepareError;
+  /** Failed runs from the running version so far (capped). */
+  failures: number;
+}
+
 export const UPDATE_START_PHASES = [...SETUP_STARTUP_PHASES, "ready"] as const;
 
 export interface UpdateStart {
@@ -262,7 +349,15 @@ export interface UpdateStart {
 
 export type UpdateOutcomeEvent =
   | { type: "update_outcome"; from: string; to: string; outcome: "applied"; minutes: number }
-  | { type: "update_outcome"; from: string; to: string; outcome: "waiting"; cause: UpdateWaitCause; minutes: number }
+  | {
+      type: "update_outcome";
+      from: string;
+      to: string;
+      outcome: "waiting";
+      cause: UpdateWaitCause;
+      minutes: number;
+      prepare?: UpdatePrepareFailure;
+    }
   | {
       type: "update_outcome";
       from: string;
@@ -326,6 +421,7 @@ export type AnonymousCountEvent =
     }
   | { type: "found_via"; answer: FoundViaChoice }
   | { type: "setup_step"; step: SetupStep }
+  | { type: "message_outcome"; outcome: MessageOutcome; engine: AnonymousCountEngine }
   | { type: "day1_message"; n: number; engine: AnonymousCountEngine }
   | { type: "turn_error"; kind: TurnErrorKind; engine: AnonymousCountEngine }
   | { type: "turn_error_cause"; kind: TurnErrorKind; cause: string; engine: AnonymousCountEngine }
@@ -353,6 +449,7 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "install_source",
   "plan_connected",
   "turn_error_cause",
+  "message_outcome",
   "setup_outcome",
   "signed_in",
   "update_outcome",
@@ -379,7 +476,8 @@ export type AnonymousCountRequest =
   | { type: "engine_chosen" }
   | { type: "first_reply" }
   | { type: "setup_step"; step: SetupStep }
-  | { type: "message_sent" }
+  | { type: "message_sent"; sendId: string; alias?: string }
+  | { type: "message_result"; sendId: string; outcome: Exclude<MessageOutcome, "pending"> }
   | { type: "turn_error"; kind: TurnErrorKind; cause?: string }
   | { type: "plan_connected"; plan: InstallSourcePlan }
   | { type: "signin_started"; from: SignInFrom }
@@ -474,12 +572,24 @@ export const isUpdateStart = (value: unknown): value is UpdateStart =>
   (value.phase === "not-started") === (value.termination === "none") &&
   (value.phase === "not-started") === (value.engine === "none");
 
+export const isUpdatePrepareFailure = (value: unknown): value is UpdatePrepareFailure =>
+  isRecord(value) &&
+  hasOnlyKeys(value, ["how", "step", "error", "failures"]) &&
+  isOneOf(value.how, UPDATE_PREPARE_HOWS) &&
+  isOneOf(value.step, UPDATE_PREPARE_STEPS) &&
+  isOneOf(value.error, UPDATE_PREPARE_ERRORS) &&
+  typeof value.failures === "number" &&
+  Number.isInteger(value.failures) &&
+  value.failures >= 0 &&
+  value.failures <= UPDATE_PREPARE_MAX_FAILURES;
+
 export const isUpdateOutcomeEvent = (value: unknown): value is UpdateOutcomeEvent =>
   isRecord(value) &&
   value.type === "update_outcome" &&
-  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes", "start"]) &&
+  hasOnlyKeys(value, ["type", "from", "to", "outcome", "cause", "minutes", "start", "prepare"]) &&
   (value.start === undefined ||
     (value.outcome === "failed" && value.cause === "would_not_start" && isUpdateStart(value.start))) &&
+  (value.prepare === undefined || (value.outcome === "waiting" && isUpdatePrepareFailure(value.prepare))) &&
   isPublishedSource(value.from) &&
   isPublishedSource(value.to) &&
   value.from !== value.to &&
@@ -526,6 +636,12 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
         Number.isInteger(value.n) &&
         value.n >= 1 &&
         value.n <= DAY1_MESSAGE_CAP &&
+        isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES)
+      );
+    case "message_outcome":
+      return (
+        hasOnlyKeys(value, ["type", "outcome", "engine"]) &&
+        isMessageOutcome(value.outcome) &&
         isOneOf(value.engine, ANONYMOUS_COUNT_ENGINES)
       );
     case "turn_error":
@@ -723,6 +839,8 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return event.session ? `${event.session}:${event.desktop ?? "other"}` : "";
     case "setup_step":
       return event.step;
+    case "message_outcome":
+      return event.outcome;
     case "day1_message":
       return String(event.n);
     case "turn_error":
@@ -752,7 +870,9 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
         ? `applied:${event.from}>${event.to}`
         : event.outcome === "failed" && event.start
           ? `failed:${event.cause}:${event.start.termination}:${event.start.phase}:${event.start.engine}:${event.from}>${event.to}`
-          : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
+          : event.outcome === "waiting" && event.prepare
+            ? `waiting:${event.cause}:${event.prepare.how}/${event.prepare.step}/${event.prepare.error}/${event.prepare.failures}:${event.from}>${event.to}`
+            : `${event.outcome}:${event.cause}:${event.from}>${event.to}`;
   }
 };
 
@@ -763,7 +883,7 @@ export const anonymousCountAttempt = (event: AnonymousCountEvent): number | null
   event.type === "setup_outcome" && event.attempt !== undefined ? event.attempt : null;
 
 export const anonymousCountEngineDetail = (event: AnonymousCountEvent): string => {
-  if (event.type === "day1_message" || event.type === "turn_error" || event.type === "turn_error_cause")
+  if (event.type === "message_outcome" || event.type === "day1_message" || event.type === "turn_error" || event.type === "turn_error_cause")
     return event.engine;
   if (event.type === "active_day" && event.appEngine)
     return event.appEngineReason ? `${event.appEngine}:${event.appEngineReason}` : event.appEngine;

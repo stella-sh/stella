@@ -36,9 +36,41 @@ export async function setViewKind(view: Pick<IndexedView, "id">, kind: ViewKind)
   }
 }
 
-/** Hides a view from Apps and Views (the conversation keeps it). */
-export function hideIndexedView(view: Pick<IndexedView, "id">): void {
-  backendClient.call("viewIndex.remove", { id: view.id }).catch(() => showToast(translateNow("app.apps.viewRemoveFailed")));
+const UNDO_TOAST_MS = 8_000;
+
+/** Moves a view or App to Recently deleted (out of Apps and Views on every device; the conversation keeps its card), with Undo. */
+export function deleteIndexedView(view: Pick<IndexedView, "id" | "title">): void {
+  backendClient.call("viewIndex.remove", { id: view.id }).then(
+    () =>
+      showToast({
+        title: translateNow("cloudDrive.trash.deletedOne", { name: view.title }),
+        duration: UNDO_TOAST_MS,
+        action: { label: translateNow("cloudDrive.trash.undo"), onClick: () => void restoreIndexedViews([view.id]) },
+      }),
+    () => showToast({ title: translateNow("app.apps.viewRemoveFailed"), variant: "error" }),
+  );
+}
+
+/** Brings views back from Recently deleted into the list they were in. */
+export async function restoreIndexedViews(ids: readonly string[]): Promise<boolean> {
+  try {
+    const { restored } = await backendClient.call("viewIndex.restore", { ids: [...ids] });
+    return restored.length > 0;
+  } catch (error) {
+    showToast({ title: translateNow("cloudDrive.trash.restoreFailed"), description: error instanceof Error ? error.message : undefined, variant: "error" });
+    return false;
+  }
+}
+
+/** Deletes views in Recently deleted for good: the user's own choice, from Recently deleted only. */
+export async function deleteIndexedViewsForever(which: readonly string[] | "all"): Promise<boolean> {
+  try {
+    await backendClient.call("viewIndex.deleteForever", which === "all" ? { all: true } : { ids: [...which] });
+    return true;
+  } catch (error) {
+    showToast({ title: translateNow("cloudDrive.trash.deleteFailed"), description: error instanceof Error ? error.message : undefined, variant: "error" });
+    return false;
+  }
 }
 
 const byIdCache = new WeakMap<readonly IndexedView[], Map<string, IndexedView>>();
@@ -54,6 +86,17 @@ const indexById = (views: readonly IndexedView[]): Map<string, IndexedView> => {
   }
   return map;
 };
+
+const NO_IDS: ReadonlySet<string> = new Set();
+const TRASH_ARGS = {};
+
+/** The ids of views and Apps in Recently deleted, so lists that remember views (Recently opened) can leave them out. */
+export function useRemovedViewIds(): ReadonlySet<string> {
+  const { hasConnectedAccount, isLoading } = useAuthSessionState();
+  const local = useLocalOwnerMode();
+  const removed = useBackendView("viewIndex.trash", hasConnectedAccount || isLoading || local ? TRASH_ARGS : "skip", { keepPreviousValue: true }).value;
+  return useMemo(() => (removed?.length ? new Set(removed.map((view) => view.id)) : NO_IDS), [removed]);
+}
 
 export function useIndexedViews(): BackendViewState<IndexedView[]> {
   const { hasConnectedAccount, isLoading } = useAuthSessionState();

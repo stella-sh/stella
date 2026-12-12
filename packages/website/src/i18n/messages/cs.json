@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, váš",
-        "osobní",
-        "asistent."
-      ],
-      "sub": "Nejlepší způsob, jak využít předplatné ChatGPT, Claude nebo Gemini. Na jakémkoli zařízení.",
+      "title": "Nejlepší způsob, jak používat <b>AI.</b>",
+      "sub": "Claude, ChatGPT a Gemini společně ve Stelle.",
       "seePricing": "Ceník"
+    },
+    "reel": {
+      "slidesAsk": "udělej z mých poznámek o Lisabonu prezentaci",
+      "gameAsk": "a udělej mi i malou závodní hru",
+      "slidesReply": "Prezentace je hotová. Tady je náhled.",
+      "gameReply": "Závodní hra je na světě. Vyhýbejte se bednám!",
+      "slidesAlt": "Prezentace z cesty do Lisabonu",
+      "gameAlt": "Závodní hra",
+      "play": "Přehrát",
+      "pause": "Pozastavit",
+      "title": "Podívejte se, co Stella umí"
     },
     "showcase": {
       "designTitle": "<span>Stella</span> <span>podle vás.</span>"
@@ -346,7 +353,7 @@
       "toast": "Objednáno do Northside Auto na dnešek na 11, 59 $. Máte to v kalendáři."
     },
     "parallel": {
-      "title": "Deset věcí <span>najednou.</span>",
+      "title": "Zadejte Stelle další úkol <span>bez čekání.</span>",
       "tasksInProgress": {
         "one": "Probíhající úlohy: {count}",
         "other": "Probíhající úlohy: {count}"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Zeptejte se tady. <span>Hotovo tam.</span>",
+      "title": "Ovládejte počítač <span>z telefonu.</span>",
       "steps": [
         "Začněte na notebooku.",
         "Pokračujte v telefonu.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Otáčejte tažením"
     },
     "models": {
-      "title": "Vaše <span>předplatné.</span>",
+      "title": "Využijte předplatné AI, <span>za které už platíte.</span>",
       "otherModels": "A další modely"
     },
     "faq": {

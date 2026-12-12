@@ -213,6 +213,8 @@ struct Shared {
     tx: Mutex<Option<Sender<Msg>>>,
     generation: AtomicU32,
     dormant: std::sync::atomic::AtomicBool,
+    /// JS timers (setTimeout/setInterval) wait while set: see [`HostHandle::hold_timers`].
+    timers_held: std::sync::atomic::AtomicBool,
     pool: OnceLock<Sender<(DeferredId, Job)>>,
 }
 
@@ -256,6 +258,15 @@ impl HostHandle {
     pub fn generation(&self) -> u32 {
         self.0.generation.load(Ordering::Acquire)
     }
+    /// Holds the VM's JS timers (setTimeout/setInterval) while `held`, as a browser does for a page nobody can see: they
+    /// don't fire and the loop doesn't wake for them. Releasing fires the ones that came due once (an interval doesn't
+    /// replay the runs it missed). Messages, calls and settlements still run.
+    pub fn hold_timers(&self, held: bool) {
+        if self.0.timers_held.swap(held, Ordering::AcqRel) && !held {
+            // Wake the loop so timers that came due while held run now rather than at the next message.
+            self.run(|_| {});
+        }
+    }
     pub fn hibernating(&self) -> bool {
         self.0.dormant.load(Ordering::Acquire)
     }
@@ -290,7 +301,7 @@ pub struct Host {
 impl Host {
     pub fn start(config: Config) -> Result<Host, String> {
         let (tx, rx) = mpsc::channel();
-        let handle = HostHandle(Arc::new(Shared { tx: Mutex::new(Some(tx)), generation: AtomicU32::new(0), dormant: std::sync::atomic::AtomicBool::new(false), pool: OnceLock::new() }));
+        let handle = HostHandle(Arc::new(Shared { tx: Mutex::new(Some(tx)), generation: AtomicU32::new(0), dormant: std::sync::atomic::AtomicBool::new(false), timers_held: std::sync::atomic::AtomicBool::new(false), pool: OnceLock::new() }));
         let (ready_tx, ready_rx) = mpsc::channel();
         let h = handle.clone();
         let thread = std::thread::Builder::new()
@@ -615,8 +626,9 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
                 Ok(())
             });
         }
+        let held = handle.0.timers_held.load(Ordering::Acquire);
         let (fire, sinks) = WAKE.with_borrow_mut(|w| {
-            let timer = w.deadline.is_some_and(|d| d <= now);
+            let timer = !held && w.deadline.is_some_and(|d| d <= now);
             if timer {
                 w.deadline = None;
             }
@@ -639,7 +651,15 @@ fn run(mut config: Config, handle: HostHandle, rx: Receiver<Msg>, ready: Sender<
             trim.worked = true;
         }
         if outcome.is_ok() {
-            let js_wait = WAKE.with_borrow(|w| if w.tick { Some(Duration::ZERO) } else { w.deadline.map(|at| at.saturating_duration_since(Instant::now())) });
+            let js_wait = WAKE.with_borrow(|w| {
+                if w.tick {
+                    Some(Duration::ZERO)
+                } else if handle.0.timers_held.load(Ordering::Acquire) {
+                    None
+                } else {
+                    w.deadline.map(|at| at.saturating_duration_since(Instant::now()))
+                }
+            });
             let wait = match (js_wait, vm.timer_due()) {
                 (Some(a), Some(b)) => Some(a.min(b)),
                 (a, b) => a.or(b),

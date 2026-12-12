@@ -5,6 +5,7 @@ import path from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { hostRunsInEngine } from "../../../node-shared/shared/engine-native";
 import { bunExecutable } from "../../../node-shared/shared/bun-executable";
+import { isPrebuiltReleaseDir } from "../../../node-shared/shared/prebuilt-release";
 
 type SharedExe = { readonly exePath: string; readonly stamp: string; readonly fresh: boolean };
 
@@ -161,6 +162,8 @@ let building = false;
 
 export function requestSharedExeBuild(reason: string): void {
   if (process.env.STELLA_RUNTIME_AOT === "0" || process.env.STELLA_RUNTIME_BYTECODE === "0" || process.env.STELLA_AOT_HOST === "0" || hostRunsInEngine()) return;
+  // A release slot is immutable: it runs the builds it shipped with.
+  if (isPrebuiltReleaseDir(REPO_ROOT)) return;
   if (buildTimer) clearTimeout(buildTimer);
   buildTimer = setTimeout(() => {
     buildTimer = null;

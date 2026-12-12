@@ -513,7 +513,7 @@ export const requestDesktopPermissionFromBridge = async ({
   timeoutMs = DEFAULT_TIMEOUT_MS,
 }: {
   socketPath: string;
-  kind: "accessibility" | "screen";
+  kind: "accessibility" | "accessibility-status" | "screen";
   timeoutMs?: number;
 }): Promise<DesktopPermissionRequestResult> => {
   const result = await sendRequest(

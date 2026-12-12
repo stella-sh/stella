@@ -44,6 +44,7 @@ export type ChatColumnConversation = {
     answerLanded?: boolean;
     turnAfterReply?: boolean;
     isCompacting?: boolean;
+    runningPromptIds?: ReadonlySet<string>;
     pendingUserMessageId: string | null;
   };
   history: {

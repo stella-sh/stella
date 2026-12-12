@@ -1,4 +1,4 @@
-import { createStellaMark, type StellaMarkHandle } from "../../../desktop-rune/ui/ui/stella-character/rig";
+import { createStellaMark, type StellaCharacterState, type StellaMarkHandle } from "../../../desktop-rune/ui/ui/stella-character/rig";
 import { ICONS, ICON_TINT, type IconName } from "./icons";
 import { boxSpring, GLASS_CLOSE, type Box, type Clock } from "./motion";
 import { v } from "./theme";
@@ -105,7 +105,7 @@ export const font = (size: number, weight = 400, line?: number): Style => ({ fon
 
 export type Marks = { add(mark: StellaMarkHandle): StellaMarkHandle; all: StellaMarkHandle[] };
 
-export function mark(marks: Marks, size: number, state: "idle" | "working" = "idle", reduced = false): { el: HTMLElement; handle: StellaMarkHandle } {
+export function mark(marks: Marks, size: number, state: StellaCharacterState = "idle", reduced = false): { el: HTMLElement; handle: StellaMarkHandle } {
   const host = div({ width: size, height: size, flex: "none", display: "inline-flex" });
   const handle = marks.add(createStellaMark(host, { size, state, eyeColor: "var(--bg)", glow: false, paused: reduced, paintOnCreate: true }));
   return { el: host, handle };

@@ -19,7 +19,7 @@ import {
   type TranslateParams,
 } from "./catalogs";
 import { uiState } from "@/platform/ui-state";
-import { setActiveTranslators } from "./active-translator";
+import { activeLocaleNow, setActiveTranslators } from "./active-translator";
 import {
   DEFAULT_LOCALE,
   isRtlLocale,
@@ -103,7 +103,10 @@ export function I18nProviderBase({
     const loc = initialLocale();
     return { locale: loc, catalog: getLoadedCatalog(loc) };
   });
-  const { locale, catalog } = state;
+  const { locale } = state;
+  // What this module has loaded for the locale wins over the catalog kept in state: an interface swapped in place keeps
+  // its component state, and the new interface's strings would otherwise wait for the next change of language.
+  const catalog = getLoadedCatalog(locale) ?? state.catalog;
   const targetLocaleRef = useRef<Locale>(locale);
   const loadSeqRef = useRef(0);
 
@@ -123,7 +126,8 @@ export function I18nProviderBase({
   }, []);
 
   useEffect(() => {
-    if (catalog !== undefined) return;
+    // Not loaded in this module yet (a lazy locale, also after an in-place swap): the kept catalog shows meanwhile.
+    if (getLoadedCatalog(locale) !== undefined) return;
     const seq = ++loadSeqRef.current;
     void loadCatalog(locale).then((loaded) => {
       if (seq !== loadSeqRef.current) return;
@@ -181,7 +185,7 @@ export function I18nProviderBase({
       translatePlural(catalog, locale, key, count, params),
     [catalog, locale],
   );
-  useEffect(() => setActiveTranslators({ t, tPlural, tArray }), [t, tPlural, tArray]);
+  useEffect(() => setActiveTranslators({ t, tPlural, tArray }, locale), [t, tPlural, tArray, locale]);
 
   const value = useMemo<I18nContextValue>(
     () => ({
@@ -219,8 +223,9 @@ export function useTPlural() {
   return useI18n().tPlural;
 }
 
+/** The interface's locale; outside the provider (a context menu's popup window is its own root) the app's active one. */
 export function useLocale(): Locale {
-  return useI18n().locale;
+  return useContext(I18nContext)?.locale ?? activeLocaleNow();
 }
 
 const FALLBACK: I18nContextValue = {

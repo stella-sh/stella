@@ -12,6 +12,7 @@ import {
 } from "@stella/contracts/safeguard-block";
 import { redactToolResultJson } from "@stella/contracts/sensitive-data";
 import { parseViewCard, VIEW_CARD_TYPE, viewCardGroup } from "@stella/contracts/view-card";
+import { ACTION_CARD_JOURNAL_TYPE, actionCardJournalTurnId, parseActionCardJournalCard } from "@stella/contracts/action-card-journal";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import type { ConversationDeletedEvent } from "@stella/contracts/turn-plane/owner-events";
 import { sha256Hex } from "../hash.js";
@@ -47,7 +48,23 @@ import { OrchestratorRunTurn } from "./run-turn.js";
 import { JOURNAL_CHECKPOINT_KEY } from "./constants.js";
 
 const SAFEGUARD_FOLD_RECORDS = 400;
+/** Archived segments one /erase-agent-threads request reads (each is an R2 read and a decode of up to 1000 rows). */
+const ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST = 6;
+const ERASE_AGENT_THREADS_SCAN_KEY = "erase-agent-threads-scan";
+type EraseAgentThreadsScan = {
+  scope: string;
+  phase: number;
+  cursor: number;
+  reportTurns: string[];
+  mixedTurns: string[];
+  erased: number;
+};
 const SAFEGUARD_REMOVED_TURNS = 64;
+/** Imported history (a chat copied in, a fresh journal filled from this computer) keeps the day each message was said. */
+const importedAt = (message: AgentMessage, now: number): number => {
+  const said = (message as { timestamp?: unknown }).timestamp;
+  return typeof said === "number" && Number.isSafeInteger(said) && said > 0 && said <= now ? said : now;
+};
 
 export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
   protected async handleJournalAppend(request: Request): Promise<Response> {
@@ -258,6 +275,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         message: AgentMessage;
         payloadJson: string;
         spillKey?: string;
+        createdAt: number;
       }> = [];
       for (let ordinal = 0; ordinal < parsedRecords.length; ordinal += 1) {
         const record = parsedRecords[ordinal]!;
@@ -276,6 +294,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
           message: sized.message,
           payloadJson: sized.payloadJson,
           ...(sized.spillKey ? { spillKey: sized.spillKey } : {}),
+          createdAt: source === "import" ? importedAt(record.message, now) : now,
         });
       }
 
@@ -340,7 +359,7 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
                 message: entry.message,
                 payloadJson: entry.payloadJson,
                 ...(entry.spillKey ? { spillKey: entry.spillKey } : {}),
-                createdAt: now,
+                createdAt: entry.createdAt,
               });
               if (firstSeq === null) firstSeq = appended.seq;
               lastSeq = appended.seq;
@@ -495,6 +514,12 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
         return json({ error: "Malformed request." }, 400);
       }
       writerKey = `card:${sourceTurnId}:${view.createdAt}`;
+    }
+    if (card.type === ACTION_CARD_JOURNAL_TYPE) {
+      const action = parseActionCardJournalCard(card);
+      if (!action || sourceTurnId !== actionCardJournalTurnId(action.record)) {
+        return json({ error: "Malformed request." }, 400);
+      }
     }
     const payloadJson = JSON.stringify(card);
     const now = Date.now();
@@ -690,33 +715,51 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     });
   }
 
+  /**
+   * Erases from this conversation what the given agent threads left in it (`threadIds`, or every thread under
+   * `threadPrefix`): their reports, the turns those reports alone started, and their lifecycle cards. A long history
+   * can't be read in one request, so the work goes a few archived segments per request and its progress is kept here:
+   * the caller repeats the request until it answers `done: true`. Three passes over the segments, each resumable:
+   * 1. the turns that hold a report, 2. which of those also hold a user's own message (then only the reports go),
+   * 3. rewriting the segments. Each pass also takes the rows still hot when it reaches the end. Segments committed
+   * meanwhile come after the cursor, and the passes only add to sets, so rows that move from hot to a segment count
+   * the same either way.
+   */
   protected async handleEraseAgentThreads(request: Request): Promise<Response> {
-    const body = (await request.json().catch(() => null)) as { ownerId?: unknown; threadPrefix?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as
+      | { ownerId?: unknown; threadPrefix?: unknown; threadIds?: unknown }
+      | null;
     const ownerId = typeof body?.ownerId === "string" ? body.ownerId : "";
     const threadPrefix = typeof body?.threadPrefix === "string" ? body.threadPrefix : "";
+    const threadIds = Array.isArray(body?.threadIds)
+      ? new Set(body.threadIds.filter((id): id is string => typeof id === "string"))
+      : null;
     if (!ownerId || threadPrefix.length < 4) return json({ error: "Malformed request." }, 400);
     if (this.purged()) return json({ done: true, erased: 0 });
     const owner = this.journal.meta().owner_id;
     if (!owner) return json({ done: true, erased: 0 });
     if (owner !== ownerId) return json({ error: "owner_mismatch" }, 403);
     if (await this.turnRunning()) return json({ done: false, reason: "turn_running" }, 409);
-    const isTarget = (threadId: string) => threadId.startsWith(threadPrefix) && threadId.length > threadPrefix.length;
+    const isTarget = (threadId: string) =>
+      threadId.startsWith(threadPrefix) &&
+      threadId.length > threadPrefix.length &&
+      (threadIds === null || threadIds.has(threadId));
+    const scope = await sha256Hex(JSON.stringify([threadPrefix, threadIds === null ? null : [...threadIds].sort()]));
+    const saved = await this.ctx.storage.get<EraseAgentThreadsScan>(ERASE_AGENT_THREADS_SCAN_KEY);
+    const scan: EraseAgentThreadsScan =
+      saved?.scope === scope ? saved : { scope, phase: 1, cursor: 0, reportTurns: [], mixedTurns: [], erased: 0 };
+    const reportTurns = new Set(scan.reportTurns);
+    const mixedTurns = new Set(scan.mixedTurns);
     const isReport = (row: JournalRow) =>
       row.kind === "message" && row.role === "user" && isTarget(reportedThreadOf(this.journal.rowMessage(row), row.client_msg_id) ?? "");
-    const turns = new Map<string, { users: number; reports: number }>();
-    const note = (row: JournalRow) => {
-      if (row.kind !== "message") return;
-      const turn = turns.get(row.turn_id) ?? { users: 0, reports: 0 };
-      if (row.role === "user") {
-        turn.users += 1;
-        if (isReport(row)) turn.reports += 1;
-      }
-      turns.set(row.turn_id, turn);
+    const noteReport = (row: JournalRow) => {
+      if (isReport(row)) reportTurns.add(row.turn_id);
     };
-    const segments = this.journal.committedSegments();
-    for (const segment of segments) for (const row of await this.archive.segmentRows(segment)) note(row);
-    const hot = this.journal.hotMessageRows();
-    for (const row of hot) note(row);
+    const noteMixed = (row: JournalRow) => {
+      if (row.kind === "message" && row.role === "user" && reportTurns.has(row.turn_id) && !isReport(row)) {
+        mixedTurns.add(row.turn_id);
+      }
+    };
     const lifecycleOfTarget = (row: JournalRow): boolean => {
       if (row.kind !== "card") return false;
       const turnThread = /^thread:(.+):\d+$/.exec(row.turn_id)?.[1];
@@ -727,24 +770,56 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
     };
     const erases = (row: JournalRow): boolean => {
       if (lifecycleOfTarget(row)) return true;
-      if (row.kind !== "message") return false;
-      const turn = turns.get(row.turn_id);
-      if (!turn || turn.reports === 0) return false;
-      return turn.reports === turn.users || isReport(row);
+      if (row.kind !== "message" || !reportTurns.has(row.turn_id)) return false;
+      return !mixedTurns.has(row.turn_id) || isReport(row);
     };
     const now = Date.now();
-    let erased = 0;
-    for (const segment of segments) {
-      if (!(await this.archive.segmentRows(segment)).some(erases)) continue;
-      await this.archive.rewriteSegment(segment, (row) => {
-        if (!erases(row)) return row;
-        erased += 1;
-        if (row.spill_key) this.journal.queueErasedSpill(row.spill_key, now);
-        this.journal.forgetSearchRow(row.seq);
-        return this.journal.erasedRow(row);
-      });
+    const segments = this.journal.committedSegments();
+    let budget = ERASE_AGENT_THREADS_SEGMENTS_PER_REQUEST;
+    while (scan.phase <= 3) {
+      const segment = segments.find((candidate) => candidate.first_seq >= scan.cursor);
+      if (!segment) {
+        if (scan.phase === 1) for (const row of this.journal.hotMessageRows()) noteReport(row);
+        if (scan.phase === 2) for (const row of this.journal.hotMessageRows()) noteMixed(row);
+        if (scan.phase === 3) break;
+        scan.phase += 1;
+        scan.cursor = 0;
+        continue;
+      }
+      if (budget === 0) break;
+      budget -= 1;
+      const rows = await this.archive.segmentRows(segment);
+      if (scan.phase === 1) for (const row of rows) noteReport(row);
+      else if (scan.phase === 2) for (const row of rows) noteMixed(row);
+      else if (rows.some(erases)) {
+        await this.archive.rewriteSegment(segment, (row) => {
+          if (!erases(row)) return row;
+          scan.erased += 1;
+          if (row.spill_key) this.journal.queueErasedSpill(row.spill_key, now);
+          this.journal.forgetSearchRow(row.seq);
+          return this.journal.erasedRow(row);
+        });
+      }
+      scan.cursor = segment.last_seq + 1;
     }
-    erased += this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
+    const finished = scan.phase === 3 && !segments.some((candidate) => candidate.first_seq >= scan.cursor);
+    if (!finished) {
+      await this.ctx.storage.put(ERASE_AGENT_THREADS_SCAN_KEY, {
+        ...scan,
+        reportTurns: [...reportTurns],
+        mixedTurns: [...mixedTurns],
+      } satisfies EraseAgentThreadsScan);
+      log("info", "agent_threads_erase_progress", {
+        conversationId: this.conversationId(),
+        phase: scan.phase,
+        cursor: scan.cursor,
+        segments: segments.length,
+        erased: scan.erased,
+      });
+      return json({ done: false, phase: scan.phase, cursor: scan.cursor });
+    }
+    const hot = this.journal.hotMessageRows();
+    const erased = scan.erased + this.journal.eraseHotMessages(hot.filter(erases).map((row) => row.seq), now);
     const piEntries = await this.erasePiAgentThreads(isTarget);
     if (erased + piEntries > 0) {
       await this.archive.drainPurge();
@@ -753,9 +828,9 @@ export abstract class OrchestratorJournalWrites extends OrchestratorRunTurn {
       void this.index.flush({ activity: "idle", updatedAt: now }).catch(() => undefined);
       log("info", "agent_threads_erased", { conversationId: this.conversationId(), erased, piEntries, epoch });
     }
+    await this.ctx.storage.delete(ERASE_AGENT_THREADS_SCAN_KEY);
     return json({ done: true, erased, piEntries });
   }
-
   private async erasePiAgentThreads(isTarget: (threadId: string) => boolean): Promise<number> {
     const tables = this.ctx.storage.sql
       .exec<{ count: number }>(

@@ -38,6 +38,7 @@ import { dismissLaunchSplash } from "../../shell/launch-splash";
 import { ShellTopBarFull } from "../../shell/ShellTopBarFull";
 import { ChatReach } from "../../looks/chat-reach";
 import { useLook } from "../../looks/seams";
+import { FileAudioHost } from "../../shell/display/media-tab/FileAudio";
 import { WorkspaceStage } from "../../shell/workspace-stage/WorkspaceStage";
 import { CloudStartupFailure } from "../../shell/CloudStartupFailure";
 import { SHELL_TOPBAR_HEIGHT } from "../../shell/metrics";
@@ -51,6 +52,7 @@ import { SignedOutLocalSync } from "../../global/local-mode/SignedOutLocalSync";
 import { SignOutDialog } from "../../global/auth/SignOutDialog";
 import { TelemetryOptInDialog } from "../../global/telemetry/TelemetryOptInDialog";
 import { UpkeepOptInDialog } from "../../features/upkeep/UpkeepOptInDialog";
+import { ShowStellaIntroDialog } from "../../features/show-stella/ShowStellaIntroDialog";
 import { AlwaysOnOptInDialog } from "../../features/always-on/AlwaysOnOptInDialog";
 import { AccountSwitchGuard } from "../../global/local-mode/AccountSwitchGuard";
 import { FullShellDialogs } from "../../shell/full-shell-dialogs";
@@ -419,6 +421,7 @@ export function RootLayout() {
       <SignOutDialog />
       <TelemetryOptInDialog />
       <UpkeepOptInDialog />
+      <ShowStellaIntroDialog />
       <AlwaysOnOptInDialog />
       <AccountSwitchGuard />
       <SignedOutLocalSync
@@ -437,7 +440,9 @@ export function RootLayout() {
         {platformCapabilities.nativeBridges && platformCapabilities.onboarding ? (
           <UsageNudges />
         ) : null}
-        <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        <FileAudioHost>
+          <RootChrome conversationId={conversationId} confirmedConversationId={confirmedConversationId} />
+        </FileAudioHost>
       </ChatRuntimeProvider>
     </>
   );

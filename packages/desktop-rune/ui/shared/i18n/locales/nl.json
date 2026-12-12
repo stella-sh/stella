@@ -28,7 +28,7 @@
       "helperTooBig": "Deze app kan maximaal {mb} MB tegelijk naar zijn computer sturen.",
       "tabApps": "Apps",
       "addToApps": "Toevoegen aan Apps",
-      "hideView": "Verbergen",
+      "deleteView": "Verwijderen",
       "allAppsAndViews": "Alle apps en weergaven",
       "addedToApps": "Toegevoegd aan Apps",
       "movedToViews": "Verplaatst naar Weergaven",
@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Muziek",
         "meetings": "Vergaderingen"
+      },
+      "sharedRun": {
+        "title": "“{title}” uitvoeren?",
+        "bodyApp": "Deze app komt van een link die iemand op {site} heeft gedeeld. Er is nog niets van uitgevoerd. Voer hem alleen uit als je degene vertrouwt die je de link stuurde.",
+        "bodyView": "Deze weergave komt van een link die iemand op {site} heeft gedeeld. Er is nog niets van uitgevoerd. Voer hem alleen uit als je degene vertrouwt die je de link stuurde.",
+        "run": "Uitvoeren",
+        "failed": "Kan “{title}” niet openen. Probeer de link opnieuw."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Het kaartvoorbeeld kon niet laden."
       },
+      "resultCards": {
+        "buy": "Kopen",
+        "book": "Boeken",
+        "select": "Kiezen",
+        "manage": "Beheren",
+        "nonstop": "Direct",
+        "stops": {
+          "one": "{count} tussenstop",
+          "other": "{count} tussenstops"
+        },
+        "nights": {
+          "one": "{count} nacht",
+          "other": "{count} nachten"
+        },
+        "perNight": "{price}/nacht",
+        "total": "{price} totaal",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Groep",
+        "seat": "Stoel",
+        "passenger": "Passagier",
+        "confirmation": "Bevestiging",
+        "confirmationCode": "Bevestiging {code}",
+        "dates": "Data",
+        "route": "Route",
+        "guest": "Gast",
+        "name": "Naam",
+        "address": "Adres",
+        "totalLabel": "Totaal",
+        "qr": "QR-code",
+        "send": {
+          "buy": "Koop {name} bij {store} voor {price}",
+          "buyFor": "Koop {name} voor {price}",
+          "buyItem": "Koop {name}",
+          "flight": "Boek de {flight}-vlucht van {from} naar {to}, {depart} → {arrive}, voor {price}",
+          "flightNoPrice": "Boek de {flight}-vlucht van {from} naar {to}, {depart} → {arrive}",
+          "hotel": "Boek {name} in {place} voor {price}/nacht",
+          "hotelNoPrice": "Boek {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Gekopieerd",
         "copy": "Kopiëren",
@@ -441,7 +489,9 @@
           "checkingTasks": "Nog taken aan het bekijken",
           "checkingMyNotes": "Nog mijn notities aan het bekijken",
           "switchingOver": "Nog aan het overschakelen",
-          "movingOver": "Nog aan het verhuizen"
+          "movingOver": "Nog aan het verhuizen",
+          "checkingEmail": "Nog steeds je e-mail aan het checken",
+          "checkingDrive": "Nog steeds je Drive aan het checken"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Inplannen",
-            "Agenda erbij pakken",
             "Voorlopig noteren",
             "Vastleggen",
             "Datum vrijhouden",
-            "In je agenda zetten",
             "Tijd vastzetten",
             "Aantekenen",
             "Herinnering instellen",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Mijn notities bekijken",
-            "Terugkijken",
             "Mijn notities erbij pakken"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Ik regel het",
             "Ernaar kijken",
             "Ik zit erbovenop"
+          ],
+          "startTask": [
+            "Start een taak"
+          ],
+          "messageTask": [
+            "Stuur een taak een bericht"
+          ],
+          "messageStella": [
+            "Stuur Stella een bericht"
+          ],
+          "reportBack": [
+            "Breng verslag uit"
+          ],
+          "lookAtStella": [
+            "Bekijk mijn venster"
+          ],
+          "email": [
+            "Check je e-mail"
+          ],
+          "emailDraft": [
+            "Schrijf een antwoord"
+          ],
+          "emailSend": [
+            "Verstuur de e-mail"
+          ],
+          "emailTidy": [
+            "Ruim je inbox op"
+          ],
+          "emailPage": [
+            "Werk je E-mailpagina bij"
+          ],
+          "view": [
+            "Bouw een weergave"
+          ],
+          "viewRead": [
+            "Open een weergave"
+          ],
+          "drive": [
+            "Check je Drive"
+          ],
+          "driveSave": [
+            "Sla op in je Drive"
+          ],
+          "askStella": [
+            "Vraag het Stella"
+          ],
+          "stellaUsage": [
+            "Check het gebruik"
+          ],
+          "connectPlan": [
+            "Zet de koppelopties klaar"
+          ],
+          "connectApp": [
+            "Koppel een app"
+          ],
+          "connectorCall": [
+            "Gebruik een gekoppelde app"
+          ],
+          "skill": [
+            "Lees me in"
+          ],
+          "makingMusic": [
+            "Maak muziek"
+          ],
+          "makingSpeech": [
+            "Neem een stem op"
+          ],
+          "making3d": [
+            "Maak een 3D-model"
+          ],
+          "transcribing": [
+            "Transcribeer"
+          ],
+          "mediaModels": [
+            "Kies een model"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} is geen map",
         "wholeDisk": "Een hele schijf kan niet de map van een weergave zijn: kies een map op die schijf",
         "bytesLimit": "Bytes uit een weergave mogen maximaal {megabytes} MB zijn",
-        "holdsDataRemove": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verwijderen"
+        "holdsDataRemove": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verwijderen",
+        "removeManyPaths": "remove() neemt een pad of een lijst met paden",
+        "removeManyLimit": "remove() neemt maximaal {max} paden tegelijk"
       },
       "trash": {
         "otherDisk": "{name} staat op een andere schijf dan de prullenmand en is daarom niet verwijderd",
         "failed": "{name} kon niet naar de prullenmand worden verplaatst ({error})",
         "recycleBinFailed": "{name} kon niet naar de prullenbak worden verplaatst",
         "recycleBinFailedDetail": "{name} kon niet naar de prullenbak worden verplaatst: {error}",
-        "none": "Dit systeem heeft geen prullenmand die Stella kan gebruiken"
+        "none": "Dit systeem heeft geen prullenmand die Stella kan gebruiken",
+        "noRecycleBin": "{name} staat op een station zonder Prullenbak (een USB-stick, geheugenkaart of netwerkstation) en is daarom niet verwijderd",
+        "tooBigForRecycleBin": "{name} is te groot voor de Prullenbak en is daarom niet verwijderd",
+        "deleteFailed": "{name} kon niet worden verwijderd ({error})"
       },
       "files": {
         "limit": "Bestanden uit een weergave mogen maximaal {megabytes} MB zijn",
@@ -2350,7 +2477,15 @@
         "discard": "Verwerpen"
       },
       "tagline": "Praat en teken om Stella te laten zien wat je bedoelt.",
-      "cantRecordHere": "Dit venster kan het scherm niet opnemen."
+      "cantRecordHere": "Dit venster kan het scherm niet opnemen.",
+      "intro": {
+        "title": "Laat Stella zien wat je bedoelt",
+        "body": "Praat terwijl je opneemt en wijs of teken op wat je maar wilt. Als je stopt, ziet Stella wat je haar liet zien en gaat ze ermee verder.",
+        "shortcut": "Start of stop altijd en overal met {shortcut}.",
+        "permission": "Daarna vraagt macOS of Stella je scherm mag opnemen.",
+        "notNow": "Niet nu",
+        "start": "Opname starten"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Laat {list}",
         "claude": "Claude Opus de reis plannen",
         "gemini": "Gemini Neon hotels zoeken",
+        "geminiHydrogen": "Gemini Hydrogen hotels zoeken",
         "chatgpt": "Sol het budget opstellen",
         "mentionTask": "maak dia's van mijn aantekeningen"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Uitgelogde Claude Code-aanmelding",
       "statusPlanUsageOff": "Gebruik van ChatGPT-abonnement is niet ingeschakeld",
       "statusReauth": "Log opnieuw in om het te blijven gebruiken",
+      "statusReauthCloud": "Log opnieuw in om het in de cloud te gebruiken",
+      "statusReauthComputer": "Log opnieuw in om het op deze computer te gebruiken",
       "useAccount": "Dit account gebruiken",
       "inUse": "In gebruik",
       "use": "Gebruiken",
@@ -4297,6 +4435,21 @@
       "description": "Laat Stella op je telefoon of andere computers taken starten op deze computer.",
       "title": "Werk vanaf je andere apparaten"
     },
+    "approvalRules": {
+      "title": "Toegestaan zonder te vragen",
+      "description": "Opgeslagen op deze computer. Betalingen vragen altijd.",
+      "empty": "Nog niets. Kies ‘Altijd’ als Stella het vraagt.",
+      "used": {
+        "one": "{count} keer gebruikt · laatst {when}",
+        "other": "{count} keer gebruikt · laatst {when}"
+      },
+      "notUsed": "Nog niet gebruikt",
+      "remove": "{rule} verwijderen",
+      "errors": {
+        "load": "Laden lukte niet.",
+        "remove": "Verwijderen lukte niet."
+      }
+    },
     "modelPlace": {
       "signInThere": "Log in op die computer, in {settings}.",
       "computersOnly": "Werkt alleen op je computers, niet in de cloud.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Er ging iets mis bij het toepassen op deze computer. Probeer het opnieuw of vraag Stella om ernaar te kijken.",
         "unsigned": "Deze versie van Stella is niet door Stella ondertekend en is daarom niet geïnstalleerd.",
         "older": "Deze versie van Stella is ouder dan een versie die hier al is geïnstalleerd, dus is ze niet geïnstalleerd.",
-        "unchecked": "Stella kon de handtekening van deze versie niet controleren, dus is ze niet geïnstalleerd."
+        "unchecked": "Stella kon de handtekening van deze versie niet controleren, dus is ze niet geïnstalleerd.",
+        "dataNewer": "Je chats zijn opgeslagen in een nieuwer formaat dan die versie van Stella kan lezen, dus is deze niet toegepast."
       },
       "files": {
         "one": "{count} bestand",
@@ -4936,7 +5090,13 @@
         "retention": "{days} dagen bewaard, daarna definitief verwijderd",
         "loadFailed": "Kon Onlangs verwijderd niet laden",
         "emptyStateTitle": "Hier is niets",
-        "emptyStateBody": "Bestanden die je uit Stella Drive verwijdert, blijven hier staan voordat ze verdwijnen."
+        "emptyStateBody": "Bestanden die je uit Stella Drive verwijdert, blijven hier staan voordat ze verdwijnen.",
+        "viewsHeading": "Apps en weergaven",
+        "viewsKept": "Blijven tot je ze verwijdert",
+        "viewDeleteConfirmBody": "Hij wordt definitief uit je apps en weergaven verwijderd en kan niet worden hersteld.",
+        "emptyConfirmBodyAll": "Alles hier wordt definitief verwijderd en kan niet worden hersteld.",
+        "kindApp": "App",
+        "kindView": "Weergave"
       },
       "viewer": {
         "delete": "Verwijderen",
@@ -5143,6 +5303,7 @@
       "searchApps": "Zoek in apps en weergaven",
       "noMatches": "Geen resultaten",
       "browseAll": "Alles bekijken",
+      "recentlyOpened": "Recent geopend",
       "age": {
         "justNow": "Zojuist",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Bestand",
+      "viewMeta": "Weergave",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} verwijderen",
       "removeItem": "{title} uit de lijst halen",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} heeft een antwoord nodig",
       "needsValue": "{who} heeft een waarde nodig"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{amount} betalen aan {merchant}?",
+      "total": "Totaal",
+      "payWith": "Betalen met",
+      "shipTo": "Verzenden naar",
+      "pay": "{amount} betalen",
+      "cancel": "Niet kopen",
+      "recheck": "Prijs opnieuw controleren",
+      "holds": "Prijs geldt nog {time}",
+      "expired": "De prijs is misschien veranderd"
+    },
+    "send": {
+      "to": "Aan",
+      "cc": "Cc",
+      "subject": "Onderwerp",
+      "showAll": "Alles tonen",
+      "showLess": "Minder tonen",
+      "many": "{first} +{count}",
+      "send": "Versturen",
+      "post": "Plaatsen",
+      "notNow": "Niet nu",
+      "title": {
+        "emailTo": "Deze e-mail naar {who} sturen?",
+        "email": "Deze e-mail versturen?",
+        "postTo": "Dit op {who} plaatsen?",
+        "post": "Dit plaatsen?",
+        "messageTo": "Dit bericht naar {who} sturen?",
+        "message": "Dit bericht versturen?"
+      }
+    },
+    "action": {
+      "allow": "Toestaan",
+      "deny": "Weigeren"
+    },
+    "scope": {
+      "label": "Hoe lang toestaan",
+      "once": "Alleen deze keer",
+      "task": "Deze taak",
+      "taskLong": "Voor de rest van deze taak",
+      "always": "Altijd"
+    },
+    "change": {
+      "open": "Wijzigen…",
+      "placeholder": "Wat moet er anders?",
+      "send": "Wijziging vragen"
+    },
+    "takeover": {
+      "takeOver": "Overnemen",
+      "done": "Ik ben klaar",
+      "skip": "Overslaan",
+      "elsewhere": "Je bent nodig op de computer die het vroeg"
+    },
+    "record": {
+      "paid": "{amount} betaald · {merchant}",
+      "payFailed": "Betaling mislukt · {amount} bij {merchant}",
+      "payApproved": "{amount} goedgekeurd · {merchant}",
+      "priceExpired": "Prijsgarantie verlopen · {amount} bij {merchant}",
+      "notBought": "Niet gekocht · {amount} bij {merchant}",
+      "confirmation": "Bestelling {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Bericht",
+        "message": "Bericht"
+      },
+      "sent": "Verstuurd · {what} naar {who}",
+      "sendFailed": "Niet verstuurd · {what} naar {who} mislukt",
+      "sendApproved": "Goedgekeurd · {what} naar {who}",
+      "notSent": "Niet verstuurd · {what} naar {who}",
+      "allowedOnce": "Eén keer toegestaan",
+      "allowedLonger": "Toegestaan",
+      "denied": "Geweigerd",
+      "failed": "Dat is niet gelukt",
+      "done": "Klaar",
+      "handedBack": "Teruggegeven · {site}",
+      "skipped": "Overgeslagen · {site}",
+      "byRule": "Toegestaan door je regel: {rule}",
+      "byTaskGrant": "Toegestaan voor deze taak",
+      "ruleSaved": "Regel opgeslagen: {rule}",
+      "forTask": "Voor deze taak"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Muziek",
     "genresHeading": "Genres",
-    "pickGenre": "Kies een genre en druk op Start.",
+    "pickGenre": "Kies een genre",
     "makingFirst": "Je eerste nummer wordt gemaakt…",
     "makingNext": "Het volgende nummer wordt gemaakt…",
     "play": "Afspelen",
     "pause": "Pauzeren",
     "skip": "Volgend nummer",
-    "start": "{genre} starten",
+    "previous": "Vorig nummer",
     "seek": "Positie in nummer",
     "steerLabel": "Sturen",
     "steerPlaceholder": "Regenachtige nacht, meer piano, geen zang…",

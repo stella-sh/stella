@@ -41,11 +41,12 @@ const bootFileOrigin = (spec: UiCacheSpec): { transpiler?: "bun" | "oxc"; root?:
 
 export function uiCacheKey(spec: UiCacheSpec): string {
   const env = Object.entries(process.env).filter(([k]) => k.startsWith("VITE_") || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec) });
+  return JSON.stringify({ v: 2, bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec) });
 }
 
-export async function validUiCache(): Promise<{ file: string; key: string } | null> {
-  const build = await currentBuild(UI_CACHE_DIR);
+export async function validUiCache(dir: string = UI_CACHE_DIR): Promise<{ file: string; key: string } | null> {
+  // Another release's build (<slot>/packages/desktop-rune/.cache/ui) is checked against that release's own files.
+  const build = await currentBuild(dir, dir === UI_CACHE_DIR ? REPO_ROOT : path.resolve(dir, "../../../.."));
   if (!build || !(await stampOf(build.file)) || !(await stampOf(`${build.file}.jsc`))) return null;
   return { file: build.file, key: build.key };
 }
@@ -55,7 +56,9 @@ export async function writeUiCache(spec: UiCacheSpec, inputs: string[], build: (
   const before = await stampAll(inputs, buildTools(spec));
   if (!before) return false;
   const folder = await buildFolder(UI_CACHE_DIR);
-  const built = await build(folder.path, `//# sourceURL=${spec.entry}?swap=1`).catch(() => null);
+  // Tagged with its build folder, not a generation: a release's boot file can be evaluated as any generation (the first
+  // at boot, a later one when it replaces an open window's interface), and the loader maps the tag to that generation.
+  const built = await build(folder.path, `//# sourceURL=${spec.entry}?swapbundle=${folder.name}`).catch(() => null);
   const after = built ? await stampAll(built.inputs, buildTools(spec)) : null;
   const writtenSince = (key: string) => {
     try { return !(statSync(pathOf(key)).mtimeMs < startedAt); } catch { return true; }

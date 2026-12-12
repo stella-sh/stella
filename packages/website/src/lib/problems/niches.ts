@@ -136,6 +136,7 @@ export const NICHES: Niche[] = [
     intro:
       "Describe the game you want to play. Stella (stella.sh) makes it and changes it when you ask.",
     sections: [
+      { title: "Roblox and browser games.", slugs: ["xqc-claude-swarm-it"] },
       { title: "Fortnite and Minecraft.", slugs: ["make-a-fortnite-map"] },
       { title: "Party games.", slugs: ["make-a-jackbox-style-party-game"] },
     ],

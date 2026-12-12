@@ -9,7 +9,7 @@ import { useAppsSection } from "../global/shared/apps-section.styles";
 import { iconNamed, useViewIcon } from "../views/ViewRenderer";
 import { LibraryRows } from "./LibraryRows";
 import { openIndexedView, prefetchIndexedView } from "./open-indexed-view";
-import { hideIndexedView, setViewKind, viewKindOf } from "./view-kind";
+import { deleteIndexedView, setViewKind, viewKindOf } from "./view-kind";
 
 const open = (view: IndexedView) => {
   openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
@@ -53,7 +53,7 @@ const ViewCard = memo(function ViewCard({
           { label: translateNow("contextMenu.open"), run: () => open(view) },
           { label: moveLabel, run: () => void setViewKind(view, isApp ? "view" : "app") },
         ],
-        [{ label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) }],
+        [{ label: translateNow("app.apps.deleteView"), run: () => deleteIndexedView(view) }],
       ]) as unknown as (at: { x: number; y: number }) => void,
     [view, isApp, moveLabel],
   );

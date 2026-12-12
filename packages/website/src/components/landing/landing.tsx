@@ -1,4 +1,3 @@
-import { HERO_APP_UI } from "@/components/hero-app/app-ui.generated";
 import type { Locale } from "@/i18n/config";
 import { Backdrop } from "./backdrop";
 import { Finale, OpenSourceAct } from "./closing";
@@ -13,6 +12,8 @@ import { MakesAct } from "./makes-act";
 import { ModelsAct } from "./models-act";
 import { Opening } from "./opening";
 import { ParallelAct } from "./parallel-act";
+import { HERO_APP_UI } from "../hero-app/app-ui.generated";
+import { Reel } from "./reel";
 import { Showcase } from "./showcase";
 import l from "./landing.module.css";
 
@@ -22,7 +23,8 @@ export function Landing({ locale }: { locale: Locale }) {
       <Backdrop />
       <LandingHeader />
       <main>
-        <Opening appUi={HERO_APP_UI[locale] ?? HERO_APP_UI.en!} locale={locale} />
+        <Opening />
+        <Reel ui={HERO_APP_UI[locale] ?? HERO_APP_UI.en!} />
         <Showcase />
         <ComputerAct />
         <ParallelAct />

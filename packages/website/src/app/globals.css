@@ -62,6 +62,7 @@ html.lenis.lenis-smooth {
 }
 
 body {
+  /* Mona Sans is loaded with the latin subset only: Cyrillic and other scripts fall back to a system sans, not the default serif. */
   --l-sans: var(--font-display), system-ui, sans-serif;
   /* Code and command blocks only; labels and captions use --l-sans. */
   --l-mono: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;

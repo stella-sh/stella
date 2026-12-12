@@ -28,7 +28,7 @@
       "helperTooBig": "このアプリが一度にコンピュータへ送れるのは最大 {mb} MB です。",
       "tabApps": "アプリ",
       "addToApps": "アプリに追加",
-      "hideView": "非表示",
+      "deleteView": "削除",
       "allAppsAndViews": "すべてのアプリとビュー",
       "addedToApps": "アプリに追加しました",
       "movedToViews": "ビューに移動しました",
@@ -41,6 +41,13 @@
         "email": "メール",
         "music": "ミュージック",
         "meetings": "ミーティング"
+      },
+      "sharedRun": {
+        "title": "「{title}」を実行しますか？",
+        "bodyApp": "このアプリは、誰かが {site} で共有したリンクから届いたものです。まだ何も実行されていません。リンクを送ってきた相手を信頼できる場合にだけ実行してください。",
+        "bodyView": "このビューは、誰かが {site} で共有したリンクから届いたものです。まだ何も実行されていません。リンクを送ってきた相手を信頼できる場合にだけ実行してください。",
+        "run": "実行",
+        "failed": "「{title}」を開けませんでした。もう一度リンクを試してください。"
       }
     },
     "chat": {
@@ -238,6 +245,45 @@
         },
         "previewFailed": "地図のプレビューを読み込めませんでした。"
       },
+      "resultCards": {
+        "buy": "購入",
+        "book": "予約",
+        "select": "選択",
+        "manage": "管理",
+        "nonstop": "直行便",
+        "stops": {
+          "other": "経由 {count} 回"
+        },
+        "nights": {
+          "other": "{count} 泊"
+        },
+        "perNight": "{price}/泊",
+        "total": "合計 {price}",
+        "terminal": "ターミナル",
+        "gate": "搭乗口",
+        "boards": "搭乗開始",
+        "group": "グループ",
+        "seat": "座席",
+        "passenger": "搭乗者",
+        "confirmation": "予約番号",
+        "confirmationCode": "予約番号 {code}",
+        "dates": "日程",
+        "route": "区間",
+        "guest": "宿泊者",
+        "name": "氏名",
+        "address": "住所",
+        "totalLabel": "合計",
+        "qr": "QR コード",
+        "send": {
+          "buy": "{store} で {name} を {price} で買って",
+          "buyFor": "{name} を {price} で買って",
+          "buyItem": "{name} を買って",
+          "flight": "{from} 発 {to} 行きの {flight} 便（{depart} → {arrive}、{price}）を予約して",
+          "flightNoPrice": "{from} 発 {to} 行きの {flight} 便（{depart} → {arrive}）を予約して",
+          "hotel": "{place} の {name} を {price}/泊で予約して",
+          "hotelNoPrice": "{place} の {name} を予約して"
+        }
+      },
       "messageActions": {
         "copied": "コピーしました",
         "copy": "コピー",
@@ -433,7 +479,9 @@
           "checkingTasks": "まだタスクを確認中",
           "checkingMyNotes": "まだメモを確認中",
           "switchingOver": "まだ切り替え中",
-          "movingOver": "まだ移動中"
+          "movingOver": "まだ移動中",
+          "checkingEmail": "まだメールを確認中",
+          "checkingDrive": "まだDriveを確認中"
         },
         "status": {
           "image": [
@@ -484,11 +532,9 @@
           ],
           "schedule": [
             "スケジュール設定中",
-            "カレンダーに登録中",
             "仮で入れています",
             "予定を押さえています",
             "日付を確保しています",
-            "カレンダーに追加中",
             "時間を確定しています",
             "書き留めています",
             "リマインダーを設定中",
@@ -872,7 +918,6 @@
           ],
           "memory": [
             "メモを確認中",
-            "振り返っています",
             "メモを開いています"
           ],
           "slackMemory": [
@@ -892,6 +937,81 @@
             "対応中",
             "調べています",
             "お任せください"
+          ],
+          "startTask": [
+            "タスクを開始中"
+          ],
+          "messageTask": [
+            "タスクにメッセージ中"
+          ],
+          "messageStella": [
+            "Stellaにメッセージ中"
+          ],
+          "reportBack": [
+            "報告中"
+          ],
+          "lookAtStella": [
+            "自分のウィンドウを確認中"
+          ],
+          "email": [
+            "メールを確認中"
+          ],
+          "emailDraft": [
+            "返信を作成中"
+          ],
+          "emailSend": [
+            "メールを送信中"
+          ],
+          "emailTidy": [
+            "受信トレイを整理中"
+          ],
+          "emailPage": [
+            "メールページを更新中"
+          ],
+          "view": [
+            "ビューを作成中"
+          ],
+          "viewRead": [
+            "ビューを開いています"
+          ],
+          "drive": [
+            "Driveを確認中"
+          ],
+          "driveSave": [
+            "Driveに保存中"
+          ],
+          "askStella": [
+            "Stellaに確認中"
+          ],
+          "stellaUsage": [
+            "使用量を確認中"
+          ],
+          "connectPlan": [
+            "接続の選択肢を準備中"
+          ],
+          "connectApp": [
+            "アプリを接続中"
+          ],
+          "connectorCall": [
+            "接続したアプリを使用中"
+          ],
+          "skill": [
+            "調べています"
+          ],
+          "makingMusic": [
+            "音楽を作成中"
+          ],
+          "makingSpeech": [
+            "音声を録音中"
+          ],
+          "making3d": [
+            "3Dモデルを作成中"
+          ],
+          "transcribing": [
+            "文字起こし中"
+          ],
+          "mediaModels": [
+            "モデルを選択中"
           ]
         }
       },
@@ -2013,14 +2133,19 @@
         "pickedNotFolder": "{path} はフォルダではありません",
         "wholeDisk": "ディスク全体をビューのフォルダにすることはできません：その中のフォルダを選んでください",
         "bytesLimit": "ビューから渡せるデータは {megabytes} MB までです",
-        "holdsDataRemove": "「{path}」には Stella 自身のデータが含まれており、ビューからは削除できません"
+        "holdsDataRemove": "「{path}」には Stella 自身のデータが含まれており、ビューからは削除できません",
+        "removeManyPaths": "remove() にはパスかパスのリストを渡します",
+        "removeManyLimit": "remove() に一度に渡せるパスは {max} 個までです"
       },
       "trash": {
         "otherDisk": "{name} はゴミ箱とは別のディスクにあるため、削除されませんでした",
         "failed": "{name} をゴミ箱に入れられませんでした（{error}）",
         "recycleBinFailed": "{name} をごみ箱に移動できませんでした",
         "recycleBinFailedDetail": "{name} をごみ箱に移動できませんでした: {error}",
-        "none": "このシステムには Stella が使えるゴミ箱がありません"
+        "none": "このシステムには Stella が使えるゴミ箱がありません",
+        "noRecycleBin": "{name} はごみ箱のないドライブ（USB メモリ、メモリーカード、ネットワークドライブ）にあるため、削除しませんでした",
+        "tooBigForRecycleBin": "{name} はごみ箱に入らないほど大きいため、削除しませんでした",
+        "deleteFailed": "{name} を削除できませんでした（{error}）"
       },
       "files": {
         "limit": "ビューから渡せるファイルは {megabytes} MB までです",
@@ -2333,7 +2458,15 @@
         "discard": "破棄"
       },
       "tagline": "話しながら描いて、伝えたいことをStellaに見せましょう。",
-      "cantRecordHere": "このウィンドウでは画面を録画できません。"
+      "cantRecordHere": "このウィンドウでは画面を録画できません。",
+      "intro": {
+        "title": "伝えたいことをStellaに見せましょう",
+        "body": "録画しながら話して、気になるところを指したり描き込んだりしましょう。停止すると、Stellaが見せた内容を理解して、そこから引き継ぎます。",
+        "shortcut": "{shortcut}でいつでも、どこからでも開始・停止できます。",
+        "permission": "このあと、Stellaに画面の収録を許可するようmacOSから確認されます。",
+        "notNow": "今はしない",
+        "start": "録画を開始"
+      }
     }
   },
   "global": {
@@ -2565,6 +2698,7 @@
         "ask": "{list}をお願い",
         "claude": "Claude Opusは旅行の計画",
         "gemini": "Gemini Neonはホテル探し",
+        "geminiHydrogen": "Gemini Hydrogenはホテル探し",
         "chatgpt": "Solは予算づくり",
         "mentionTask": "メモをスライドにして"
       }
@@ -3753,6 +3887,8 @@
       "signedOutLogin": "サインアウト済みの Claude Code ログイン",
       "statusPlanUsageOff": "ChatGPT のプランの使用が有効になっていません",
       "statusReauth": "引き続き使うにはもう一度サインインしてください",
+      "statusReauthCloud": "クラウドで使うにはもう一度サインインしてください",
+      "statusReauthComputer": "このコンピュータで使うにはもう一度サインインしてください",
       "useAccount": "このアカウントを使う",
       "inUse": "使用中",
       "use": "使用",
@@ -4276,6 +4412,20 @@
       "description": "スマートフォンやほかのコンピュータの Stella が、このコンピュータでタスクを始められるようにします。",
       "title": "ほかのデバイスからの作業"
     },
+    "approvalRules": {
+      "title": "確認なしで許可",
+      "description": "このコンピュータに保存されます。支払いは常に確認します。",
+      "empty": "まだありません。Stella が尋ねたときに「常に」を選んでください。",
+      "used": {
+        "other": "{count} 回使用 · 最終 {when}"
+      },
+      "notUsed": "未使用",
+      "remove": "{rule} を削除",
+      "errors": {
+        "load": "読み込めませんでした。",
+        "remove": "削除できませんでした。"
+      }
+    },
     "modelPlace": {
       "signInThere": "そのコンピュータの{settings}でサインインしてください。",
       "computersOnly": "お使いのコンピュータでのみ動作し、クラウドでは動作しません。",
@@ -4452,7 +4602,8 @@
         "unexpected": "このコンピュータで適用中に問題が発生しました。もう一度お試しいただくか、Stella に調べてもらってください。",
         "unsigned": "このバージョンの Stella は Stella の署名がないため、インストールされませんでした。",
         "older": "このバージョンの Stella は、ここにすでにインストールされているバージョンより古いため、インストールされませんでした。",
-        "unchecked": "Stella がこのバージョンの署名を確認できなかったため、インストールされませんでした。"
+        "unchecked": "Stella がこのバージョンの署名を確認できなかったため、インストールされませんでした。",
+        "dataNewer": "チャットはこのバージョンの Stella が読める形式より新しい形式で保存されているため、適用されませんでした。"
       },
       "files": {
         "other": "{count} ファイル"
@@ -4897,7 +5048,13 @@
         "retention": "{days}日間保管後、完全に削除されます",
         "loadFailed": "「最近削除した項目」を読み込めませんでした",
         "emptyStateTitle": "何もありません",
-        "emptyStateBody": "Stella Drive から削除したファイルは、完全に削除されるまでここに保管されます。"
+        "emptyStateBody": "Stella Drive から削除したファイルは、完全に削除されるまでここに保管されます。",
+        "viewsHeading": "アプリとビュー",
+        "viewsKept": "削除するまで保管されます",
+        "viewDeleteConfirmBody": "アプリとビューから完全に削除され、復元できません。",
+        "emptyConfirmBodyAll": "ここにあるものはすべて完全に削除され、復元できません。",
+        "kindApp": "アプリ",
+        "kindView": "ビュー"
       },
       "viewer": {
         "delete": "削除",
@@ -5102,6 +5259,7 @@
       "searchApps": "アプリとビューを検索",
       "noMatches": "一致なし",
       "browseAll": "すべて表示",
+      "recentlyOpened": "最近開いた項目",
       "age": {
         "justNow": "たった今",
         "minutes": {
@@ -5193,6 +5351,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "ファイル",
+      "viewMeta": "ビュー",
+      "appMeta": "アプリ",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "{title} を削除",
       "removeItem": "{title} を取り除く",
@@ -5368,6 +5528,88 @@
     "notification": {
       "needsAnswer": "{who} が回答を待っています",
       "needsValue": "{who} が値の入力を待っています"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant} に {amount} を支払いますか？",
+      "total": "合計",
+      "payWith": "支払い方法",
+      "shipTo": "配送先",
+      "pay": "{amount} を支払う",
+      "cancel": "購入しない",
+      "recheck": "価格を再確認",
+      "holds": "価格はあと {time} 有効",
+      "expired": "価格が変わっている可能性があります"
+    },
+    "send": {
+      "to": "宛先",
+      "cc": "Cc",
+      "subject": "件名",
+      "showAll": "すべて表示",
+      "showLess": "表示を減らす",
+      "many": "{first} +{count}",
+      "send": "送信",
+      "post": "投稿",
+      "notNow": "今はしない",
+      "title": {
+        "emailTo": "このメールを {who} に送信しますか？",
+        "email": "このメールを送信しますか？",
+        "postTo": "これを {who} に投稿しますか？",
+        "post": "これを投稿しますか？",
+        "messageTo": "このメッセージを {who} に送信しますか？",
+        "message": "このメッセージを送信しますか？"
+      }
+    },
+    "action": {
+      "allow": "許可",
+      "deny": "拒否"
+    },
+    "scope": {
+      "label": "許可する期間",
+      "once": "今回だけ",
+      "task": "このタスク",
+      "taskLong": "このタスクの間ずっと",
+      "always": "常に"
+    },
+    "change": {
+      "open": "変更…",
+      "placeholder": "何を変えますか？",
+      "send": "変更を依頼"
+    },
+    "takeover": {
+      "takeOver": "操作を代わる",
+      "done": "完了",
+      "skip": "スキップ",
+      "elsewhere": "依頼したコンピュータでの操作が必要です"
+    },
+    "record": {
+      "paid": "{amount} を支払い済み · {merchant}",
+      "payFailed": "支払いができませんでした · {merchant} で {amount}",
+      "payApproved": "{amount} を承認 · {merchant}",
+      "priceExpired": "価格の保持期間が終了 · {merchant} で {amount}",
+      "notBought": "購入せず · {merchant} で {amount}",
+      "confirmation": "注文 {code}",
+      "channel": {
+        "email": "メール",
+        "post": "投稿",
+        "message": "メッセージ"
+      },
+      "sent": "送信済み · {who} への{what}",
+      "sendFailed": "未送信 · {who} への{what}が失敗",
+      "sendApproved": "承認済み · {who} への{what}",
+      "notSent": "未送信 · {who} への{what}",
+      "allowedOnce": "1回だけ許可",
+      "allowedLonger": "許可済み",
+      "denied": "拒否済み",
+      "failed": "うまくいきませんでした",
+      "done": "完了",
+      "handedBack": "戻しました · {site}",
+      "skipped": "スキップ · {site}",
+      "byRule": "あなたのルールで許可: {rule}",
+      "byTaskGrant": "このタスクで許可済み",
+      "ruleSaved": "ルールを保存: {rule}",
+      "forTask": "このタスクのみ"
     }
   },
   "schedule": {
@@ -6247,13 +6489,13 @@
   "music": {
     "title": "ミュージック",
     "genresHeading": "ジャンル",
-    "pickGenre": "ジャンルを選んで「開始」を押してください。",
+    "pickGenre": "ジャンルを選ぶ",
     "makingFirst": "最初の曲を作っています…",
     "makingNext": "次の曲を作っています…",
     "play": "再生",
     "pause": "一時停止",
     "skip": "次の曲",
-    "start": "{genre}を開始",
+    "previous": "前の曲",
     "seek": "再生位置",
     "steerLabel": "方向づけ",
     "steerPlaceholder": "雨の夜、ピアノ多め、ボーカルなし…",

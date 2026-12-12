@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, asisten",
-        "pribadi",
-        "Anda."
-      ],
-      "sub": "Cara terbaik memakai paket ChatGPT, Claude, atau Gemini Anda. Di perangkat apa pun.",
+      "title": "Cara terbaik menggunakan <b>AI.</b>",
+      "sub": "Claude, ChatGPT, dan Gemini, semua di Stella.",
       "seePricing": "Lihat harga"
+    },
+    "reel": {
+      "slidesAsk": "ubah catatan saya tentang Lisboa jadi slide",
+      "gameAsk": "buatkan juga gim balap sederhana",
+      "slidesReply": "Slide Anda sudah siap. Ini pratinjaunya.",
+      "gameReply": "Saya sudah membuat gim balap. Hindari peti-petinya!",
+      "slidesAlt": "Slide perjalanan ke Lisboa",
+      "gameAlt": "Gim balap",
+      "play": "Putar",
+      "pause": "Jeda",
+      "title": "Lihat apa yang bisa dilakukan Stella"
     },
     "showcase": {
       "designTitle": "<span>Desain</span> <span>Stella Anda.</span>"
@@ -346,7 +353,7 @@
       "toast": "Northside Auto dipesan untuk pukul 11 hari ini, $59. Sudah ada di kalender Anda."
     },
     "parallel": {
-      "title": "Sepuluh hal <span>sekaligus.</span>",
+      "title": "Beri Stella tugas lain <span>tanpa menunggu.</span>",
       "tasksInProgress": {
         "one": "{count} tugas berjalan",
         "other": "{count} tugas berjalan"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Minta di sini. <span>Beres di sana.</span>",
+      "title": "Kendalikan komputer Anda <span>dari ponsel.</span>",
       "steps": [
         "Mulai di laptop.",
         "Lanjutkan di ponsel.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Seret untuk memutar"
     },
     "models": {
-      "title": "Paket <span>Anda.</span>",
+      "title": "Gunakan paket AI <span>yang sudah Anda bayar.</span>",
       "otherModels": "Dan model lainnya"
     },
     "faq": {

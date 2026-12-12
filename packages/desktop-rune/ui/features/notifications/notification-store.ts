@@ -90,6 +90,23 @@ const UNMARKED_OFFER = /^app-source:(draft|conflicts):/;
 
 type StoredHistory = { version: 1; entries: StoredEntry[]; removed: string[] };
 
+const READY_PREFIX = "app-source:ready:";
+
+// Offers can be prepared one by one. A different grouping of changes already offered isn't a new notification.
+const previousOffer = (id: string, entries: readonly StoredEntry[]) => {
+  if (!id.startsWith(READY_PREFIX)) return undefined;
+  const missing = new Set(id.slice(READY_PREFIX.length).split(","));
+  const unread = new Set(missing);
+  for (const entry of entries) {
+    if (!entry.id.startsWith(READY_PREFIX)) continue;
+    for (const key of entry.id.slice(READY_PREFIX.length).split(",")) {
+      missing.delete(key);
+      if (entry.read) unread.delete(key);
+    }
+  }
+  return missing.size === 0 ? { read: unread.size === 0 } : undefined;
+};
+
 type Live = { input: NotificationInput; source: string | null };
 
 const KINDS: ReadonlySet<string> = new Set<NotificationKind>([
@@ -507,16 +524,13 @@ const adopt = (scope: string) => {
   const byId = new Map(loaded.map((entry) => [entry.id, entry]));
   for (const entry of state.entries) {
     const before = byId.get(entry.id);
-    byId.set(
-      entry.id,
-      before
-        ? {
-            ...entry,
-            ...(provisionalAt.has(entry.id) ? { at: before.at } : {}),
-            ...(before.read ? { read: true as const } : {}),
-          }
-        : entry,
-    );
+    const regrouped = before ? undefined : previousOffer(entry.id, loaded);
+    if (regrouped) toastCandidates.delete(entry.id);
+    byId.set(entry.id, {
+      ...entry,
+      ...(before && provisionalAt.has(entry.id) ? { at: before.at } : {}),
+      ...(before?.read || regrouped?.read ? { read: true as const } : {}),
+    });
   }
   provisionalAt.clear();
   for (const id of state.removed) removed.add(id);
@@ -727,7 +741,8 @@ export const syncNotificationSource = (source: string, sourceItems: readonly Not
     if (state.owner === null && input.createdAt === undefined && !existing) provisionalAt.add(input.id);
     withdrawn.delete(input.id);
     retractedBeforeAdopt.delete(input.id);
-    const read = existing ? existing.read === true : state.panelOpen || seenLegacy.has(input.id);
+    const regrouped = existing ? undefined : previousOffer(input.id, state.entries);
+    const read = existing ? existing.read === true : state.panelOpen || seenLegacy.has(input.id) || regrouped?.read === true;
     const entry = toEntry(input, at, read);
     const entryChanged = !existing || !sameEntry(existing, entry);
     const liveChanged = !wasLive || wasLive.source !== source || !sameLiveInput(wasLive.input, input);
@@ -754,7 +769,7 @@ export const syncNotificationSource = (source: string, sourceItems: readonly Not
       if (!nextFresh) nextFresh = new Set(state.fresh);
       nextFresh.add(input.id);
     }
-    const firstSeen = !existing;
+    const firstSeen = !existing && !regrouped;
     const mayToast =
       firstSeen && !resyncing && input.toast !== false && !state.panelOpen && !toastedLegacy.has(input.id) && !read;
     if (mayToast) {
@@ -777,6 +792,9 @@ export const syncNotificationSource = (source: string, sourceItems: readonly Not
   if (nextEntries) patch.entries = nextEntries;
   if (nextFresh) patch.fresh = nextFresh;
   if (nextToastId !== undefined) patch.toastId = nextToastId;
+  else if (state.toastId && nextLive && !nextLive.has(state.toastId) && state.live.get(state.toastId)?.input.offer) {
+    patch.toastId = null;
+  }
   set(patch);
 };
 

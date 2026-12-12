@@ -148,7 +148,7 @@ pub fn rich(runs: &[Run], whole: &Props) -> Rich {
         }
         let boxed = match (r.bg, r.bx) {
             (Some(bg), Some(b)) if end > start => {
-                let style = rune::SpanBox::new().bg(bg.0).pad(b.pad).margin_x(b.margin, b.margin).pad_y(0.0).radius(b.radius);
+                let style = rune::SpanBox::new().bg(bg.0).pad(b.pad).margin_x(b.margin, b.margin).vpad(0.0).radius(b.radius);
                 out.boxes.push((start..end, style));
                 true
             }

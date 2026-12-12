@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Subprocess } from "bun";
 import type { ReactNode } from "react";
 import type { UiBuildReply, UiBuildRequest } from "./ui-build-child";
-import { evaluateInScope, type UiScope } from "./ui-scope";
+import { evaluateInScope, mapBootBundle, type UiScope } from "./ui-scope";
 import { treeRoots, uiCacheKey, validUiCache } from "./ui-cache";
 import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
@@ -18,6 +18,7 @@ import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBo
 import { createOxcBuilder, transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 import { inEngineVm } from "./hermes-modules";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import { TRACE, traceRender } from "./trace";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
@@ -172,6 +173,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   };
   const scheduleCache = (inputs: string[]) => {
     cancelCache();
+    // A release slot is immutable: it ships its UI boot file, and nothing is written into it.
+    if (isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../.."))) return;
     cacheTimer = setTimeout(async () => {
       cacheTimer = null;
       const c = (cacheChild = spawnChild((gone) => { if (cacheChild === gone) cacheChild = null; }));
@@ -291,6 +294,29 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     }
   };
 
+  /**
+   * Another release's boot file requires its externals (react, zod…) from its own tree; the running renderer is this
+   * host's. Each of that tree's copies is pointed at this host's module first, so one React renders both.
+   */
+  const shareExternalsWith = (file: string) => {
+    if (inEngineVm()) return; // bare specifiers resolve to the shared packages there
+    const theirs = createRequire(file);
+    const Module = hostRequire("node:module") as new (id: string) => NodeJS.Module;
+    for (const spec of options.external) {
+      let mine: string;
+      let other: string;
+      try {
+        mine = hostRequire.resolve(spec);
+        other = theirs.resolve(spec);
+      } catch {
+        continue;
+      }
+      if (mine === other) continue;
+      const own = hostRequire.cache[mine] ?? Object.assign(new Module(mine), { filename: mine, loaded: true, exports: hostRequire(spec) });
+      theirs.cache[other] = own;
+    }
+  };
+
   const first = options.firstGeneration ?? 0;
   let generation = first;
   let loads = 0;
@@ -307,6 +333,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let bootFrom: "boot file" | "built" | null = null;
   let prefetched: ReturnType<typeof build> | null = null;
   let bootBuildStartedAt: number | null = null;
+  /** The boot file of another release slot the next load takes (an in-place update to that release, `useRelease`). */
+  let pendingRelease: string | null = null;
   /** What the last load replaced, until its render commits (`commit`) or fails (`revert`). */
   let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
 
@@ -425,11 +453,32 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (loads === 0 && !bootBundle) this.warm();
       const booting = loads++ === 0;
       if (!booting) invalidateBootVerifiedHead();
-      const found = booting ? await bootBundle : null;
+      const release = booting ? null : pendingRelease;
+      pendingRelease = null;
+      const found = booting ? await bootBundle : release ? await validUiCache(release).catch(() => null) : null;
       stillCurrent(at);
       const boot = found && found.key === uiCacheKey({ ...options, modules: bootModules }) ? found.file : null;
+      // A release slot can't build its interface again: say why its boot file wasn't taken.
+      if (found && !boot && (release || isPrebuiltReleaseDir(path.resolve(import.meta.dir, "../../../..")))) {
+        console.error(`[ui] the boot file's key differs from this host's: ${found.key} vs ${uiCacheKey({ ...options, modules: bootModules })}`);
+      }
+      if (release && !boot) throw new Error(`the release's interface build in ${release} doesn't fit this host (${found ? "another build key" : "missing"})`);
+      // A release's boot file replaces the whole interface: what it replaces stays until its render commits, so a
+      // render that throws takes it back (revert).
+      const stageRelease = () => {
+        if (!release) return;
+        staged = { registry, built: null, liveScope, startFresh };
+        startFresh = false;
+        if (registry) {
+          replacedRegistries.push(registry);
+          track(registry.entry());
+          registry = null;
+        }
+      };
+      if (release && boot) shareExternalsWith(boot);
       if (boot && bootModules) {
         try {
+          stageRelease();
           registry = await loadBootModules(boot, at);
           lastKind = "fresh";
           bootFrom = "boot file";
@@ -438,6 +487,10 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
           return registry.entry();
         } catch (error) {
           if (error instanceof UiLoaderClosed) throw error;
+          if (release) {
+            this.revert();
+            throw error;
+          }
           registry?.retireAll();
           registry = null;
           console.error("[ui] boot file failed, building the UI:", error);
@@ -446,12 +499,18 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       let loaded: { value: UiModule; scope: UiScope } | null = null;
       let id = 0;
       if (boot && !bootModules) {
+        stageRelease();
         id = ++generation;
+        mapBootBundle(path.basename(path.dirname(boot)), id);
         try {
           loaded = evaluateInScope(id, () => loadBootBundle(boot));
           bootFrom = "boot file";
           bootMark("ui-boot-bundle");
         } catch (error) {
+          if (release) {
+            this.revert();
+            throw error;
+          }
           console.error("[ui] boot bundle failed, building the UI:", error);
         }
       }
@@ -496,6 +555,13 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       lastSwap = null;
       settle();
       return value;
+    },
+    /**
+     * The next load takes the interface build of another release slot (its `packages/desktop-rune/.cache/ui`): an
+     * in-place update between two finished releases, whose immutable folders can't be rebuilt module by module.
+     */
+    useRelease(uiCacheDir: string) {
+      pendingRelease = uiCacheDir;
     },
     bootFrom: () => bootFrom,
     /** When the build the first load used started reading sources: saves after it may not be in that load. */

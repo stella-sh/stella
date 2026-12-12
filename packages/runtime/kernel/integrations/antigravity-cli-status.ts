@@ -2,7 +2,7 @@ import { savedAgeMs } from "@stella/contracts/server-clock";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { antigravityReportedOf } from "@stella/contracts/engine-model-catalog";
+import { antigravityPlanModels, antigravityReportedOf, type AntigravityPlan } from "@stella/contracts/engine-model-catalog";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
 import { lagAwareTimeout } from "../shared/lag-aware-timeout.js";
 import { antigravityCommand, isAntigravityStandIn } from "./stand-in/antigravity-cli-launch.js";
@@ -241,7 +241,12 @@ const readModels = (home: string): ModelsRecord => {
   }
 };
 
-export const knownAntigravityModels = (home: string): string[] => readModels(home).models;
+/** The models this sign-in can run: what Antigravity last listed, as its plan allows (Hydrogen only on Free and AI Plus). */
+export const knownAntigravityModels = (home: string): string[] => {
+  const listed = readModels(home).models;
+  const plan = knownAntigravityPlan(home);
+  return listed.length > 0 || plan ? antigravityPlanModels(listed, plan) : listed;
+};
 
 type PlanRecord = { tier?: string; name?: string; at: number; asked?: number };
 
@@ -263,16 +268,32 @@ export const knownAntigravityTier = (home: string): string | undefined => {
 };
 
 /**
+ * The plan Antigravity last reported for the account signed in now, however long ago: what it includes decides the
+ * models Stella offers and runs, and every session Stella opens reports it again (a change of plan shows up at once).
+ */
+export const knownAntigravityPlan = (home: string): AntigravityPlan | undefined => {
+  const plan = readPlan(home);
+  return plan?.tier && plan.at >= antigravityAccountEpoch(home) ? { tier: plan.tier, ...(plan.name ? { name: plan.name } : {}) } : undefined;
+};
+
+/** The plan a session/new, resume or load answer carries, if any. */
+export const antigravityPlanOf = (result: unknown): AntigravityPlan | undefined => {
+  const tier = (result as { _meta?: { antigravity?: { tier?: { id?: unknown; name?: unknown } } } } | undefined)?._meta?.antigravity?.tier;
+  if (typeof tier?.id !== "string" || !tier.id) return undefined;
+  return { tier: tier.id, ...(typeof tier.name === "string" && tier.name ? { name: tier.name } : {}) };
+};
+
+/**
  * Notes the plan Antigravity reports with a session (`_meta.antigravity.tier` of session/new, resume or load); a
  * session opened before `since` is dropped when the account signed out after it started.
  */
 export const noteAntigravityTier = (home: string, result: unknown, since?: number): void => {
   if (since !== undefined && antigravitySignedOutSince(home, since)) return;
-  const tier = (result as { _meta?: { antigravity?: { tier?: { id?: unknown; name?: unknown } } } } | undefined)?._meta?.antigravity?.tier;
-  if (typeof tier?.id !== "string" || !tier.id) return;
+  const plan = antigravityPlanOf(result);
+  if (!plan?.tier) return;
   const last = readPlan(home);
-  if (last?.tier === tier.id && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_NOTED_MS) return;
-  writeJson(planFile(home), { tier: tier.id, ...(typeof tier.name === "string" && tier.name ? { name: tier.name } : {}), at: Date.now() });
+  if (last?.tier === plan.tier && last.at >= antigravityAccountEpoch(home) && savedAgeMs(last.at) < TIER_NOTED_MS) return;
+  writeJson(planFile(home), { tier: plan.tier, ...(plan.name ? { name: plan.name } : {}), at: Date.now() });
 };
 
 const antigravityTierDue = (home: string): boolean => {
@@ -305,7 +326,36 @@ const askAntigravityTier = async (executable: string, home: string): Promise<voi
   }
   if (antigravitySignedOutSince(home, started)) return;
   noteAntigravityTier(home, opened, started);
+  const listed = (opened as { models?: { availableModels?: unknown } }).models?.availableModels;
+  if (Array.isArray(listed)) noteAntigravityModels(home, listed.map((model) => String((model as { modelId?: unknown })?.modelId ?? "")).filter(Boolean));
   if (!knownAntigravityTier(home)) writeJson(planFile(home), { at: Date.now() });
+};
+
+const planAsks = new Map<string, Promise<void>>();
+const askPlanOnce = (binary: string, home: string): Promise<void> => {
+  let running = planAsks.get(home);
+  if (!running) {
+    running = askAntigravityTier(binary, home).catch(() => undefined).finally(() => planAsks.delete(home));
+    planAsks.set(home, running);
+  }
+  return running;
+};
+
+/**
+ * Waits (up to `withinMs`) for the plan of a signed-in Antigravity when it isn't known yet for this sign-in, so the
+ * first model Stella picks for a new sign-in already follows its plan.
+ */
+export const settleAntigravityPlan = async (home: string, executable: () => Promise<string | undefined>, withinMs = 15_000): Promise<void> => {
+  if (knownAntigravityPlan(home) || !knownAntigravitySignIn(home) || !antigravityTierDue(home)) return;
+  const binary = await executable();
+  if (!binary) return;
+  await new Promise<void>((resolve) => {
+    const stop = forkTimeoutFiber(withinMs, resolve);
+    void askPlanOnce(binary, home).finally(() => {
+      stop();
+      resolve();
+    });
+  });
 };
 
 /** Rechecks the plan of a signed-in Antigravity in the background when it is due. */
@@ -313,7 +363,7 @@ export const revalidateAntigravityTier = (home: string, executable: () => Promis
   if (asking.has(home) || !knownAntigravitySignIn(home) || !antigravityTierDue(home)) return;
   void (async () => {
     const binary = await executable();
-    if (binary) await askAntigravityTier(binary, home);
+    if (binary) await askPlanOnce(binary, home);
   })().catch(() => undefined);
 };
 export const noteAntigravityModels = (home: string, reported: readonly string[]): void => {
@@ -410,7 +460,7 @@ export const refreshAntigravitySignIn = (
     }
     signOutStrikes.delete(home);
     noteAntigravitySignIn(home, answer.signedIn);
-    if (answer.signedIn) void askAntigravityTier(binary, home).catch(() => undefined);
+    if (answer.signedIn) void askPlanOnce(binary, home);
     return answer.signedIn;
   })().finally(() => asking.delete(home));
   asking.set(home, ask);

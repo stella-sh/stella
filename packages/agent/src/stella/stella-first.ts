@@ -7,6 +7,7 @@ import {
   STELLA_FIRST_PASS_MS,
   STELLA_FIRST_POLL_MS,
   STELLA_FIRST_TOOLS,
+  goesStraightToUser,
   STELLA_FIRST_WAIT_MS,
   stellaFirstNote,
   stellaFirstRepliedText,
@@ -118,6 +119,7 @@ export const stellaFirstWraps = (host: StellaFirstHost): Wrap[] =>
         const role = await api.snapshot(StellaAgentDoc, api.conversationId, context);
         if (!role || role.agentType === "orchestrator" || !role.threadId) return await tool.execute(args, api, context);
         const input = (args ?? {}) as Record<string, unknown>;
+        if (goesStraightToUser(name, input)) return await tool.execute(args, api, context);
         const replied = role.stellaReplied;
         if (replied?.tool === name && savedAgeMs(replied.at) < STELLA_FIRST_PASS_MS) {
           await markPass(api, undefined, context);

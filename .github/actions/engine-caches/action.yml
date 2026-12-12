@@ -1,0 +1,92 @@
+name: Engine build caches
+description: >
+  What a stella-engine build reuses from earlier runs: the Hermes VM build (keyed by its pin, so it is compiled once
+  per pin and target) and every compiled crate, kept by mbx (Mr Boxington) in a content-addressed store. mbx keys each
+  crate by its own inputs, not by Cargo.lock, so an engine change compiles only the crates it touches and the ones that
+  depend on them, and a Rune pin compiles only what the pin moved. Run after the Rust toolchain and Bun steps.
+
+inputs:
+  target:
+    description: Rust target triple
+    required: true
+  platform:
+    description: Engine platform name (linux-x64, win-arm64, ...)
+    required: true
+  profile:
+    description: Cargo profile
+    required: true
+  features:
+    description: Cargo features
+    required: true
+  save:
+    description: >
+      Also save the store from a workflow_dispatch run ("true" only in a trusted workflow). Pushes to master always
+      save; other runs only restore.
+    default: "false"
+
+outputs:
+  linux-mbx:
+    description: A static mbx for linux-build/build.sh's container (LINUX_BUILD_MBX); empty off Linux
+    value: ${{ steps.linux-mbx.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Hermes build key
+      id: hermes
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        engine=packages/desktop-rune/engine
+        if [ "$RUNNER_OS" = Linux ]; then
+          # linux-build/build.sh's cache (STELLA_COMPAT_CACHE default), where its container builds Hermes.
+          case "$(uname -m)" in x86_64) arch=x64 ;; aarch64 | arm64) arch=arm64 ;; *) echo "unsupported machine $(uname -m)" >&2; exit 1 ;; esac
+          cache=(--cache "$HOME/.cache/stella-linux-compat/$arch/hermes")
+        else
+          cache=() # its default, ~/.cache/stella-hermes, as the Hermes step builds it
+        fi
+        # build-hermes.ts's own output directory: <target>-<hash of the pin, shim and CMake files>.
+        dir=$(bun "$engine/jsvm/hermes/build-hermes.ts" --target "$TARGET" ${cache[@]+"${cache[@]}"} --print-dir)
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+        echo "key=hermes-v1-$RUNNER_OS-${dir##*[\\/]}" >> "$GITHUB_OUTPUT"
+        toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$engine/rust-toolchain.toml")
+        echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v4
+      with:
+        path: ${{ steps.hermes.outputs.dir }}
+        key: ${{ steps.hermes.outputs.key }}
+
+    # Objects mode: the entry holds the compiler outputs this job's builds used or produced (their closure), each
+    # keyed by what went into it; a store from any earlier engine restores every crate whose inputs are unchanged.
+    - uses: jdx/mr-boxington-action@3f106fb3da31d787c9c05b5b3fdb3f9b4ffca0b6 # v1.10.0
+      with:
+        version: 2.0.1
+        github-cache-mode: objects
+        # A private store under RUNNER_TEMP (MBX_CACHE_DIR), which linux-build/build.sh mounts into its container.
+        isolate-objects-cache: "true"
+        cache-generation: engine-${{ inputs.platform }}-${{ inputs.profile }}-${{ inputs.features }}
+        toolchain: ${{ steps.hermes.outputs.toolchain }}
+        incremental: "false"
+        save-on-workflow-dispatch: ${{ inputs.save }}
+
+    # The Linux engine compiles in Ubuntu 22.04 (linux-build/build.sh): the static build of the same mbx runs there.
+    - name: mbx for the Linux build container
+      id: linux-mbx
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$(uname -m)" in
+          x86_64) triple=x86_64-unknown-linux-musl sha=e05794a84b9c8d7a246733ff3af49e51217a6b2f7ef50eb5685620d416e65047 ;;
+          aarch64) triple=aarch64-unknown-linux-musl sha=37cfb4310d8b9d7cd72e013c8ac6489e2983818f30e9b35ac8158723d833b2b7 ;;
+        esac
+        dir="$RUNNER_TEMP/mbx-musl"
+        mkdir -p "$dir"
+        curl -fsSL -o "$dir/mbx.tar.gz" "https://github.com/jdx/mr-boxington/releases/download/v2.0.1/mbx-$triple.tar.gz"
+        echo "$sha  $dir/mbx.tar.gz" | sha256sum -c -
+        tar -xzf "$dir/mbx.tar.gz" -C "$dir"
+        "$dir/mbx" --version
+        echo "path=$dir/mbx" >> "$GITHUB_OUTPUT"

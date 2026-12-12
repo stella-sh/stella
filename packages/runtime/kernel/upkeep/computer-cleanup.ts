@@ -1,6 +1,7 @@
 import {
   COMPUTER_CLEANUP_DESCRIPTION,
   MEMORY_UPKEEP_DESCRIPTION,
+  REPEATED_ASKS_DESCRIPTION,
   type BackgroundUpkeepChoice,
 } from "@stella/contracts/upkeep";
 import { REFLECTION_DESCRIPTION } from "@stella/contracts/always-on";
@@ -82,7 +83,7 @@ export const resumeHeldCleanup = (host: CleanupHost): Promise<void> => {
 };
 
 const countAndMaybeClean = async (host: CleanupHost, task: { description: string }): Promise<void> => {
-  if ([COMPUTER_CLEANUP_DESCRIPTION, MEMORY_UPKEEP_DESCRIPTION, REFLECTION_DESCRIPTION].includes(task.description)) return;
+  if ([COMPUTER_CLEANUP_DESCRIPTION, MEMORY_UPKEEP_DESCRIPTION, REPEATED_ASKS_DESCRIPTION, REFLECTION_DESCRIPTION].includes(task.description)) return;
   const now = host.now();
   const state = readState(host.dataDir);
   state.tasks += 1;

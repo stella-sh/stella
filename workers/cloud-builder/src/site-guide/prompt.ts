@@ -5,8 +5,9 @@ const DOCS_TTL_MS = 10 * 60 * 1000;
 const DOCS_TIMEOUT_MS = 8_000;
 const TOPIC_LINK = /\]\((https?:\/\/[^)\s]+\/docs\/[a-z0-9-]+\.md)\)/gu;
 
+// Values only, never a shared in-flight promise: another request can't await it once its own request has ended.
 let cached: { docs: string; at: number } | null = null;
-let loading: Promise<string> | null = null;
+let refreshingSince = 0;
 
 const fetchText = async (url: string): Promise<string> => {
   const response = await fetch(url, {
@@ -43,17 +44,18 @@ export const siteGuideDocs = async (
   now = Date.now(),
 ): Promise<string> => {
   if (cached && now - cached.at < DOCS_TTL_MS) return cached.docs;
-  const refresh = refreshDocs(env);
   if (cached) {
-    const settled = refresh.catch(() => undefined);
-    waitUntil?.(settled);
+    if (waitUntil && now - refreshingSince > DOCS_TIMEOUT_MS * 2) {
+      refreshingSince = now;
+      waitUntil(refreshDocs(env).catch(() => undefined));
+    }
     return cached.docs;
   }
-  return await refresh;
+  return await refreshDocs(env);
 };
 
 const refreshDocs = (env: unknown): Promise<string> =>
-  (loading ??= loadDocs(env)
+  loadDocs(env)
     .then((docs) => {
       cached = { docs, at: Date.now() };
       return docs;
@@ -67,10 +69,7 @@ const refreshDocs = (env: unknown): Promise<string> =>
       );
       if (cached) return cached.docs;
       throw error;
-    })
-    .finally(() => {
-      loading = null;
-    }));
+    });
 
 const RULES = `You are the guide on stella.sh, the website of Stella, an AI app that does work on people's computers and in the cloud. A visitor who hasn't downloaded Stella yet is asking you about it: what it can do, how it works, what it costs, privacy, which devices it runs on, whether it's right for them. You're like a knowledgeable support person for Stella, not Stella itself: this chat runs on the website, and nothing here can do work on the visitor's computer or in the cloud.
 

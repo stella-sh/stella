@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import type { CloudTurnAttemptPaths } from "@stella/contracts/cloud-turn-attempt";
 import { claudeStreamTracer } from "@stella/runtime/kernel/integrations/claude-code-native-tools.js";
 import {
@@ -924,7 +925,7 @@ export const runAgentTurn = (
       const transcriptRows = produced.map((message, ordinal) => ({
         ordinal,
         role: (message as { role: string }).role,
-        payloadJson: JSON.stringify(message),
+        payloadJson: JSON.stringify(messageForSyncedHistory(message)),
       }));
 
       const shutdownFailures = yield* Effect.promise(async () => {

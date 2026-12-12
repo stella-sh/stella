@@ -4,13 +4,13 @@ import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { BackendClient } from "@stella/contracts/backend/client";
 import { ViewEditError, applyViewEdits, viewEditsOf, viewEditsSummary, viewSourceReadout } from "@stella/views/edits";
 import { awaitViewStatus, liveViewHost, readViewRestoreMark, readViewStatus, tellViewRestore, viewDataPath, viewFilePathFor, viewSourceHash } from "@stella/views/files";
-import { isViewKind, viewIndexId, type IndexedViewSource, type ViewIndexSetDataResult, type ViewKind } from "@stella/contracts/backend/view-index";
+import { isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult, type ViewKind } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import type { ToolContext, ToolDefinition } from "../types.js";
 import { htmlCanvasSlug } from "./html-def.js";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { checkViewHelper, readViewHelper, tryViewHelper, viewHelperExists, viewHelperOf, writeViewHelper, type ViewHelperArgs } from "./view-helper.js";
-import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS } from "./view-def.js";
+import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS, removeViewError, removedViewText } from "./view-def.js";
 import { keepViewShot, shootViewHere, viewShotImage, viewShotText, withViewShot, type ViewShotOutcome } from "./view-shot.js";
 
 export type PublishedView = {
@@ -35,6 +35,8 @@ export type ViewShooter = (view: { slug: string; title: string; source: string; 
 
 export type ViewDataSetter = (args: { conversationId: string; slug: string; data: unknown; createdAt: number }) => Promise<ViewIndexSetDataResult>;
 
+export type ViewRemover = (conversationId: string, slug: string) => Promise<RemovedViewResult>;
+
 export type ViewToolOptions = {
   stellaDataDir: string;
   rendersHere: boolean;
@@ -43,6 +45,7 @@ export type ViewToolOptions = {
   lookup?: ViewLookup;
   setKind?: ViewKindSetter;
   setData?: ViewDataSetter;
+  remove?: ViewRemover;
   statusWaitMs?: number;
   conversationId?: string;
   shoot?: ViewShooter;
@@ -169,6 +172,23 @@ export const cloudSessionViewDataSetter =
     }
   };
 
+export const cloudSessionViewRemover =
+  (getCloudBackendAuth: () => { baseUrl: string; authToken: string } | null): ViewRemover =>
+  async (conversationId, slug) => {
+    const auth = getCloudBackendAuth();
+    if (!auth) throw new Error("this computer isn't signed in to Stella Cloud");
+    const client = new BackendClient({
+      baseUrl: auth.baseUrl,
+      getToken: async () => getCloudBackendAuth()?.authToken ?? auth.authToken,
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(INDEX_TIMEOUT_MS) }),
+    });
+    try {
+      return await client.call("viewIndex.removeView", { conversationId, slug });
+    } finally {
+      client.dispose();
+    }
+  };
+
 export const cloudSessionViewLookup =
   (getCloudBackendAuth: () => { baseUrl: string; authToken: string } | null): ViewLookup =>
   async (conversationId, slug) => {
@@ -216,6 +236,18 @@ async function findView(filePath: string, conversationId: string, slug: string, 
 }
 
 const MAX_DATA_BYTES = 1024 * 1024;
+
+async function removeView(remove: ViewRemover | undefined, conversationId: string, slugArg: string) {
+  if (!slugArg) return { error: "slug is required with remove: it names the view or App to remove." };
+  if (!remove) return { error: "Views can't be removed here: this computer isn't signed in to the user's Stella account." };
+  const slug = htmlCanvasSlug(slugArg, slugArg);
+  try {
+    const removed = await remove(conversationId, slug);
+    return { result: removedViewText(removed), details: { slug, removed: removed.removed, id: removed.id, kind: removed.kind } };
+  } catch (error) {
+    return { error: removeViewError(slug, error) };
+  }
+}
 
 async function updateViewData(options: ViewToolOptions, slugArg: string, data: unknown, context: ToolContext) {
   const task = context.agentType !== AGENT_IDS.ORCHESTRATOR;
@@ -281,6 +313,7 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       let shown: FoundView | null = null;
       let carried = false;
       let moved = "";
+      if (args.remove === true) return await removeView(options.remove, context.conversationId ?? "", slugArg);
       if (args.read === true) {
         if (!slugArg) return { error: "slug is required with read." };
         const slug = htmlCanvasSlug(slugArg, slugArg);

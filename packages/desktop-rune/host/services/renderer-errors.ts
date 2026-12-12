@@ -7,7 +7,7 @@ type Listener = (...args: any[]) => unknown;
 export function thrownInUi(error: unknown): boolean {
   const stack = typeof (error as { stack?: unknown })?.stack === "string" ? (error as { stack: string }).stack : "";
   const frame = stack.split("\n").find((line) => /^\s+at .*[/\\]/.test(line));
-  return frame !== undefined && /\?swap=\d+/.test(frame);
+  return frame !== undefined && /\?swap(?:=\d+|bundle=[\w-]+|file\b)/.test(frame);
 }
 
 export function installRendererErrorRouting() {

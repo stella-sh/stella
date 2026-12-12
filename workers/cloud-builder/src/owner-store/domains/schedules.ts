@@ -52,6 +52,7 @@ import { deliverScheduledMessage, scheduleTargetThread } from "./agent-threads.j
 import { agentChangeHooks } from "./agent-events.js";
 import { isMemoryUpkeepJob, memoryUpkeepSettled } from "./memory-upkeep.js";
 import { isStellaMentionRun, stellaMentionRunSettled } from "./messages-stella.js";
+import { isRepeatedAsksJob, repeatedAsksSettled } from "./repeated-asks.js";
 import { isReflectionJob, reflectionSettled } from "./always-on.js";
 import { isAgentStopReason } from "@stella/contracts/agent-status";
 import type { OwnerEvent } from "@stella/contracts/turn-plane/owner-events";
@@ -2810,6 +2811,10 @@ const runSettled = (ctx: OwnerContext, raw: unknown): { known: boolean } => {
   const args = runSettledArgs(raw);
   if (isMemoryUpkeepJob(args.clientMsgId)) {
     memoryUpkeepSettled(ctx, args.clientMsgId, args.state);
+    return { known: true };
+  }
+  if (isRepeatedAsksJob(args.clientMsgId)) {
+    repeatedAsksSettled(ctx, args.clientMsgId, args.state);
     return { known: true };
   }
   if (isReflectionJob(args.clientMsgId)) {

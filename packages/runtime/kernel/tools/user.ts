@@ -27,11 +27,29 @@ import {
   type SecureFillOutcome,
 } from "@stella/contracts/secure-fill";
 import { prepareAskUser, userAskResolutionResult } from "./defs/ask-user-def.js";
+import fsp from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {
+  ACTION_CARD_MAX_IMAGE_CHARS,
+  type ActionCard,
+  type ActionCardRecord,
+  type ActionCardResult,
+} from "@stella/contracts/action-cards";
+import { grantApproval, matchApproval, type ApprovalMatch } from "./approval-rules.js";
+import { actionCardReply } from "./action-card-reply.js";
+import { resizeImage } from "../shared/image-resize.js";
 import { askTouchesScreen, handsOnKey, handsOnRecently } from "./hands-on.js";
 import type { ToolContext, ToolResult } from "./types.js";
 
 export type AskUserRequest = {
   questions: readonly UserAskQuestion[];
+  /** Drawn as this card (contracts action-cards). */
+  card?: import("@stella/contracts/action-cards").ActionCard;
+  /** Not an ask: what happened after the card with this id was approved, for its record in the chat. */
+  cardResult?: { cardId: string; result: import("@stella/contracts/action-cards").ActionCardResult };
+  /** Not an ask: an answered card's record, kept by the host for the chat it was answered in. */
+  cardRecord?: ActionCardRecord;
   timeoutMs?: number;
   blocking: boolean;
   /** Shown only on this computer and never pushed (contracts userAskComputerBound). */
@@ -202,7 +220,22 @@ export const handleAskUser = async (
     orchestrator: context?.agentType === AGENT_IDS.ORCHESTRATOR,
   });
   if (!prepared.ok) return { error: prepared.error };
+  const fields = contextFields(context, args);
+  if ("cardResult" in prepared) {
+    // The card's record lives in the chat the user answered in, which a task's own events don't reach: the host keeps it.
+    await config.askUser({ questions: [], blocking: false, cardResult: prepared.cardResult, ...fields }, signal).catch(() => undefined);
+    return actionCardResultReply(prepared.cardResult.cardId, prepared.cardResult.result);
+  }
   const { questions, blocking, timeoutMs } = prepared;
+  let card = prepared.card;
+  if (card) {
+    const allowed = matchApproval(card, { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) });
+    if (allowed) return await keepCardRecord(config, actionCardAllowedReply(card, allowed, fields.toolCallId), fields, signal);
+    if (card.type === "takeover" && typeof args.card === "object" && args.card) {
+      const image = await takeoverImage((args.card as Record<string, unknown>).screenshot, context);
+      if (image) card = { ...card, image };
+    }
+  }
   const computerBound =
     prepared.atComputer ?? (askTouchesScreen(questions) && handsOnRecently(handsOnKey(context)));
   try {
@@ -211,12 +244,84 @@ export const handleAskUser = async (
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       blocking,
       ...(computerBound ? { computerBound: true as const } : {}),
-      ...contextFields(context, args),
+      ...(card ? { card } : {}),
+      ...fields,
     }, signal);
+    if (card) {
+      const grantOptions = { stellaDataDir: context?.stellaDataDir, taskId: taskIdOf(context) };
+      const reply = actionCardReply(card, resolution, { ...fields, grant: (asked, scope) => grantApproval(asked, scope, grantOptions) });
+      return await keepCardRecord(config, reply, fields, signal);
+    }
     return userAskResolutionResult(resolution, questions);
   } catch (error) {
     return { error: (error as Error).message || "The ask failed." };
   }
+};
+
+/** A card is asked from a task, whose own events stay in its thread: the host keeps the record for the chat the user answered in. */
+const keepCardRecord = async (
+  config: UserToolsConfig,
+  reply: ToolResult,
+  fields: { conversationId?: string; agentId?: string; toolCallId?: string },
+  signal: AbortSignal | undefined,
+): Promise<ToolResult> => {
+  const record = (reply.details as { cardRecord?: ActionCardRecord } | undefined)?.cardRecord;
+  if (record && config.askUser) {
+    await config.askUser({ questions: [], blocking: false, cardRecord: record, ...fields }, signal).catch(() => undefined);
+  }
+  return reply;
+};
+
+const taskIdOf = (context: ToolContext | undefined): string | undefined => context?.agentId || context?.rootRunId || undefined;
+
+const TAKEOVER_IMAGE_MAX_SOURCE = 12 * 1024 * 1024;
+
+const takeoverImage = async (screenshot: unknown, context: ToolContext | undefined): Promise<string | undefined> => {
+  if (typeof screenshot !== "string" || !screenshot.trim()) return undefined;
+  try {
+    let bytes: Uint8Array;
+    let mime = "image/png";
+    const data = /^data:(image\/[a-z]+);base64,(.+)$/i.exec(screenshot.trim());
+    if (data) {
+      mime = data[1]!.toLowerCase();
+      bytes = Buffer.from(data[2]!, "base64");
+    } else {
+      const file = path.resolve(context?.workingDirectory ?? process.cwd(), screenshot.trim().replace(/^~(?=\/|$)/, os.homedir()));
+      const stat = await fsp.stat(file);
+      if (!stat.isFile() || stat.size > TAKEOVER_IMAGE_MAX_SOURCE) return undefined;
+      bytes = await fsp.readFile(file);
+      mime = /\.jpe?g$/i.test(file) ? "image/jpeg" : /\.webp$/i.test(file) ? "image/webp" : "image/png";
+    }
+    for (const [edge, quality] of [[720, 62], [560, 55], [420, 50]] as const) {
+      const resized = await resizeImage(bytes, mime, { maxWidth: edge, maxHeight: edge, maxBytes: 17_000, jpegQuality: quality });
+      if (!resized) return undefined;
+      const url = `data:${resized.mimeType};base64,${resized.data}`;
+      if (url.length <= ACTION_CARD_MAX_IMAGE_CHARS) return url;
+    }
+  } catch {}
+  return undefined;
+};
+
+const actionCardResultReply = (cardId: string, result: ActionCardResult): ToolResult => ({
+  result: { ok: true, note: "The card in the chat now shows this.", cardResult: { cardId, ...result } },
+  details: { cardResult: { cardId, ...result } },
+});
+
+const actionCardAllowedReply = (card: ActionCard, allowed: ApprovalMatch, toolCallId: string | undefined): ToolResult => {
+  const cardId = toolCallId || `rule-${Date.now()}`;
+  const record: ActionCardRecord = { id: cardId, cardId, card, outcome: "allowed_by_rule", scope: allowed.scope, rule: allowed.label, createdAt: Date.now(), answeredAt: Date.now() };
+  const what = card.type === "send" ? "Send it now" : "Go ahead";
+  return {
+    result: {
+      outcome: "answered",
+      decision: "approved",
+      card_id: cardId,
+      allowedByRule: allowed.label,
+      cardRecord: record,
+      note: `Allowed without a card by the user's ${allowed.scope === "task" ? "go-ahead for this task" : "saved rule"} "${allowed.label}". ${what}, then call ask_user with card_result {card_id: "${cardId}", status} so the chat shows it.`,
+    },
+    details: { cardRecord: record },
+  };
 };
 
 const normalizeFieldType = (value: unknown): UserAskFieldType => {

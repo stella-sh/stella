@@ -15,6 +15,7 @@ export type AnonymousCountsApiOptions = {
 
 export const createAnonymousCountsApi = (options: AnonymousCountsApiOptions) => ({
   system: {
+    pendingSendKeys: () => options.counts.pendingSendKeys(),
     getAnonymousCounts: () => options.counts.status(),
     setAnonymousCountsEnabled: (enabled: boolean) =>
       options.counts.setEnabled(enabled === true),

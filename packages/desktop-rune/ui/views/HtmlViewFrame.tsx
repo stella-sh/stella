@@ -1,19 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { translateNow } from "@/shared/i18n";
 import type { ViewSnapshot } from "@stella/views/session";
-import { htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
-import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
+import { HTML_VIEW_DRIVE_OPEN, HTML_VIEW_PICTURE_SCHEME, htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { viewDriveHrefPath } from "@stella/views/links";
+import type { HtmlPageRequest, HtmlPageState, WebviewMessage, WebviewRequest } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { nativeHtmlAllowed } from "@/platform/desktop/native-html";
 import { MONA_SANS_FILE } from "../theme/fonts";
+import { useHtmlViewAudio } from "./html-view-audio";
+import { htmlViewDrive, type PictureResponse } from "./html-view-drive";
+import type { ViewDriveGrant } from "./view-drive-access";
 
 type Theme = HtmlViewInit["theme"];
 
-const engineFeatures = (): Set<string> =>
-  new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
+type HtmlPageEngine = {
+  htmlpage?: {
+    post(id: string, data: unknown): Promise<void>;
+    respond?(id: string, rid: number, r: { status?: number; headers?: Record<string, string>; body?: string | Uint8Array }): Promise<void>;
+  };
+};
 
-/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. */
-export const nativeHtmlViews = (): boolean =>
-  (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
+/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) when it confines pages, unless STELLA_NATIVE_HTML=0. */
+export const nativeHtmlViews = (): boolean => nativeHtmlAllowed(["html-page-bridge"]);
+
+/** The engine serves a native page the picture links the frame answers (`protocols`, `pageRequest`); without it a natively drawn page shows no Drive pictures. */
+const nativePictures = (): boolean => nativeHtmlAllowed(["html-page-bridge", "html-page-schemes"]);
+
+const PICTURE_PROTOCOLS = [HTML_VIEW_PICTURE_SCHEME];
 
 /** A local file path as a `file:` URL (POSIX or Windows), or null for anything else (a web asset URL). */
 const fileUrl = (file: string): string | null => {
@@ -62,12 +75,18 @@ export type HtmlViewFrameProps = {
   title?: string;
   kind?: "view" | "app";
   insets?: HtmlViewInsets;
-  /** A picture of the view (a card or the tool's shot): drawn, never live, and never in a WebView. */
-  still?: boolean;
+  /** Never live. Only a dedicated offscreen window or a sandboxed web card can use a WebView for a still. */
+  still?: boolean | "webview";
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
   /** The page is on screen: painted by the engine, or written into the WebView. */
   onShown?: () => void;
+  /**
+   * This View's reach into the account's Drive (`ownViewDrive`), given only on the owner's own surfaces (as `ViewRoot`'s
+   * `openDrive`): the page's Drive links open and its Drive pictures show, unless the View was taken from a shared link.
+   * Without it (a shared page) they do neither.
+   */
+  drive?: ViewDriveGrant;
 };
 
 /**
@@ -76,25 +95,31 @@ export type HtmlViewFrameProps = {
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown, drive: driveGrant }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
-  const native = !refused && nativeHtmlViews();
+  const native = still !== "webview" && !refused && nativeHtmlViews();
   const latest = useRef({ snapshot, theme, insets });
   latest.current = { snapshot, theme, insets };
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
   const known = useRef<{ storage: Record<string, unknown>; data: unknown; theme: Theme; insets: HtmlViewInsets | undefined } | null>(null);
   const nonce = useRef<string | null>(null);
+  /** Hellos since the page last started loading: the bridge sends one before any page script runs, so a second one is forged. */
+  const hellos = useRef(0);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
   const onShownRef = useRef(onShown);
   onShownRef.current = onShown;
+  const driveGrantRef = useRef(driveGrant);
+  driveGrantRef.current = driveGrant;
+  const drive = useMemo(() => htmlViewDrive(() => driveGrantRef.current), []);
 
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
+    hellos.current = 0;
     return injectHtmlViewBridge(snapshot.html, {
       storage,
       data: s.data ?? null,
@@ -118,6 +143,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     },
     [id, native],
   );
+
+  const { audio, player } = useHtmlViewAudio(html, () => !still && !!driveGrantRef.current?.audioAllowed(), post);
 
   useEffect(() => {
     const page = known.current;
@@ -154,13 +181,35 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
-      if (!isHtmlViewPageMessage(m) || still || !views) return;
+      if (!isHtmlViewPageMessage(m)) return;
+      if (m.type === "stella:view-drive-src") {
+        // Pictures draw in stills too (a card, the tool's picture), as a TSX view's do.
+        const pictureId = m.id;
+        if (typeof pictureId !== "number") return;
+        const picture = native && !nativePictures() ? Promise.resolve(null) : drive.pictureUrl(m.src, native);
+        void picture.then(
+          (url) => post({ type: "stella:view-drive-src", id: pictureId, url }),
+          () => post({ type: "stella:view-drive-src", id: pictureId, url: null }),
+        );
+        return;
+      }
+      if (still || !views) return;
       if (m.type === "stella:view-hello") {
-        if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
+        if (!fromWebview) return;
+        hellos.current += 1;
+        // A page that slips a hello of its own in around a reload loses presses until its next load, rather than holding a token it chose.
+        nonce.current = hellos.current === 1 && typeof m.nonce === "string" && m.nonce.length >= 16 ? m.nonce : null;
         return;
       }
       if (m.type === "stella:view-press") {
-        if (fromWebview && nonce.current !== null && m.nonce === nonce.current) views.press?.(filePath);
+        // One press per token: each press names the token the last one handed on (the hello's first) and the next. A token
+        // the page could somehow have read is spent by the press it came with, so it can't be sent again later.
+        if (fromWebview && nonce.current !== null && m.nonce === nonce.current && typeof m.next === "string" && m.next.length >= 16 && m.next !== m.nonce) {
+          nonce.current = m.next;
+          drive.pressed();
+          audio.pressed();
+          views.press?.(filePath);
+        }
         return;
       }
       if (m.type !== "stella:view-call") return;
@@ -171,6 +220,22 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
         if (method === "storage.set" && typeof args[0] === "string") page.storage[args[0]] = args[1];
         else if (method === "storage.remove" && typeof args[0] === "string") delete page.storage[args[0]];
         else if (method === "storage.clear") page.storage = {};
+      }
+      if (method === "drive.audio") {
+        void audio.command(args).then(
+          () => post({ type: "stella:view-reply", id: callId, ok: true, v: null }),
+          () => post({ type: "stella:view-reply", id: callId, ok: false, e: "Tap to play an audio file from your own Drive." }),
+        );
+        return;
+      }
+      if (method === HTML_VIEW_DRIVE_OPEN) {
+        try {
+          drive.open(args[0]);
+          post({ type: "stella:view-reply", id: callId, ok: true, v: null });
+        } catch (e) {
+          post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) });
+        }
+        return;
       }
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
@@ -183,26 +248,45 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still],
+    [views, filePath, post, still, drive, audio, native],
+  );
+
+  const servePicture = useCallback(
+    (url: string, headers: Record<string, string>, respond: (r: PictureResponse) => Promise<unknown> | undefined) => {
+      void drive
+        .serve(url, headers)
+        .catch((): PictureResponse => ({ status: 404, headers: {}, body: "" }))
+        .then((r) => respond(r)?.catch(() => undefined));
+    },
+    [drive],
   );
 
   if (native) {
     return (
-      <htmlpage
+      <><htmlpage
         id={`${id}-native`}
         grow={1}
         minH={0}
         w="full"
         html={html}
         dark={theme.dark}
-        {...(still ? { inert: true } : {})}
+        {...(still ? { inert: true, still: true } : {})}
         onPageState={(e: HtmlPageState) => {
           if (e.state === "fallback") {
             console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
             onPaintedRef.current?.({ native: false, reason: e.reason });
             setRefused(e.reason);
           } else if (e.state === "navigate") {
-            if (!still && /^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+            if (still) return;
+            if (/^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+            else if (viewDriveHrefPath(e.url)) {
+              // A Drive link the bridge didn't take (`location.href = …`): the same rule, one file per press.
+              try {
+                drive.open(e.url);
+              } catch {
+                // Not after a press, or not on the owner's own surface: the link does nothing.
+              }
+            }
           } else if (e.state === "painted") {
             console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
@@ -210,15 +294,25 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           }
         }}
         onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
+        {...(nativePictures()
+          ? {
+              protocols: PICTURE_PROTOCOLS,
+              onPageRequest: (r: HtmlPageRequest) =>
+                servePicture(r.url, {}, (res) => (stella.engine as unknown as HtmlPageEngine).htmlpage?.respond?.(`${id}-native`, r.rid, res)),
+            }
+          : {})}
         onPagePress={() => {
-          if (!still) views?.press?.(filePath);
+          if (still) return;
+          drive.pressed();
+          audio.pressed();
+          views?.press?.(filePath);
         }}
-      />
+      />{player}</>
     );
   }
-  if (still) return null;
+  if (still === true) return null;
   return (
-    <webview
+    <><webview
       id={id}
       grow={1}
       minH={0}
@@ -226,10 +320,18 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       label={title ?? translateNow("shell.display.viewKit.view")}
       transparent
       html={html}
+      protocols={PICTURE_PROTOCOLS}
+      onRequest={(r: WebviewRequest) => servePicture(r.url, r.headers, (res) => stella.engine.webview.respond(r.rid, res))}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}
       onLoad={(e: { phase: string }) => {
+        // A new document (a Reload after the page stopped, or the page navigating) starts with a new bridge and its own hello.
+        if (e.phase === "started") {
+          audio.reset();
+          nonce.current = null;
+          hellos.current = 0;
+        }
         if (e.phase === "finished") onShownRef.current?.();
       }}
-    />
+    />{player}</>
   );
 }

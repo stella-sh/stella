@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { getLocalCliWorkingDirectory } from "@stella/contracts/agent-runtime";
+import { resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
 
 const expandWorkingDirectory = (
   value: string,
@@ -45,7 +46,7 @@ export const resolveAgentWorkingDirectory = ({
     preferred === "stella-home"
       ? stellaDataDir?.trim()
       : preferred === "frontend"
-        ? stellaAppDir?.trim()
+        ? stellaAppDir?.trim() && resolveSourceAppDir(stellaAppDir.trim())
         : undefined;
   if (defaultDirectory && isDirectory(defaultDirectory)) {
     return path.resolve(defaultDirectory);

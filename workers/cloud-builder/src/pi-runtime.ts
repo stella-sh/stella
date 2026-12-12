@@ -1,5 +1,6 @@
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
 import { isTaskStartPrompt } from "@stella/contracts/turn-plane/turn-start";
+import { workingToolName } from "@stella/contracts/working-status";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
@@ -485,6 +486,18 @@ export type PiToolActivity = {
   phase: "start" | "end";
   args?: unknown;
   isError?: boolean;
+  /** A call the model is still writing (its arguments so far): what it is about to do, before it runs. */
+  writing?: boolean;
+};
+
+/** The tool call at the end of the reply the model is generating, while it writes it. */
+const callBeingWritten = (view: { docs: Readonly<Record<string, unknown>> }): { id: string; name: string; arguments: unknown } | undefined => {
+  const generation = (view.docs["pi.live"] as { generation?: { message?: { content?: unknown } } } | undefined)?.generation;
+  const content = generation?.message?.content;
+  const last = Array.isArray(content) ? (content.at(-1) as { type?: unknown; id?: unknown; name?: unknown; arguments?: unknown } | undefined) : undefined;
+  return last?.type === "toolCall" && typeof last.id === "string" && typeof last.name === "string" && last.name
+    ? { id: last.id, name: last.name, arguments: last.arguments }
+    : undefined;
 };
 
 export type PiAgentGuard = {
@@ -2394,7 +2407,7 @@ export class PiConversationRuntime {
       } else if (snapshotPiTablesBeforeUpgrade(this.#options.storage) === "taken") {
         this.#options.log("pi_tables_kept_before_upgrade", {});
       }
-      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
+      if (stepBackPiTables(this.#options.storage, CURRENT_SQLITE_SCHEMA_VERSION, LiveDoc.definition.version, ToolTask.definition.version) === "stepped-back") this.#options.log("pi_tables_stepped_back", {});
       const storage = await openDurableObjectSqliteStorage(this.#options.storage);
       const handoffAt = parseHandoffTokens(this.#options.env.STELLA_HANDOFF_AT_TOKENS);
       let rootId: ConversationId | undefined;
@@ -3045,6 +3058,7 @@ export class PiConversationRuntime {
       last = entry.id;
       onEntry(entry);
     };
+    let announced: { callId: string; activity: string } | undefined;
     const toolSlots = (view: { docs: Readonly<Record<string, unknown>> }) =>
       ((view.docs["pi.live"] as { tools?: Array<{ callId: string; name: string; status: string; entry?: number }> } | undefined)
         ?.tools ?? []);
@@ -3057,6 +3071,14 @@ export class PiConversationRuntime {
         for (const slot of slots) {
           if (slot.status === "running" && slotsBefore.get(slot.callId)?.status !== "running") {
             onTool?.({ toolCallId: slot.callId, name: slot.name, phase: "start", args: toolCallArguments(after.entries, slot.callId) });
+          }
+        }
+        const writing = callBeingWritten(after);
+        if (writing && !slots.some((slot) => slot.callId === writing.id)) {
+          const activity = workingToolName(writing.name, writing.arguments);
+          if (announced?.callId !== writing.id || announced.activity !== activity) {
+            announced = { callId: writing.id, activity };
+            onTool?.({ toolCallId: writing.id, name: writing.name, phase: "start", args: writing.arguments, writing: true });
           }
         }
         const added = appendedEntries(before, after);

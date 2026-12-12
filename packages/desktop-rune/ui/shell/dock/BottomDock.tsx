@@ -10,6 +10,8 @@ import { displaySearchStore } from "@/features/workspace-display/display-search-
 import { useWorkFileEntries } from "@/features/workspace-display/work-files";
 import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
+import { displayTabKindForPayload } from "@/features/workspace-display/payload-kind";
+import { recentlyOpenedKeyOf, useRecentlyOpened, useThisDeviceId, type RecentlyOpenedItem } from "@/features/workspace-display/recently-opened";
 import type { DisplayTabKind } from "@/features/workspace-display/types";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { LibraryRows } from "../../apps/LibraryRows";
@@ -20,7 +22,7 @@ import { contextMenu } from "@/platform/context-menu";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
 import { preloadEmailSection } from "../topbar/nav-surface-preloads";
-import { hideIndexedView, setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { deleteIndexedView, setViewKind, useIndexedViews, useRemovedViewIds, viewKindOf } from "../../apps/view-kind";
 import { useViewIcon } from "../../views/ViewRenderer";
 import { Button, EmptyState, Icons, PopoverHeader, TextField, showToast, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
@@ -41,7 +43,7 @@ const APPS_GRID_ICON: IconData = {
 };
 
 type DockSlot = DockCategory | "stella";
-type DockMenu = Exclude<DockSlot, "email"> | "views" | "more";
+type DockMenu = Exclude<DockSlot, "email"> | "more";
 
 /** The places looks that draw their own (`layout.places`) get, Apps button included. */
 const DOCK_ITEMS: readonly { id: DockSlot; labelKey: string; icon: IconData }[] = [
@@ -52,6 +54,8 @@ const DOCK_ITEMS: readonly { id: DockSlot; labelKey: string; icon: IconData }[] 
 ];
 
 const SEARCH_SHORTCUTS = ["mod+k", "mod+t"];
+/** How many of the Recently opened the Files popover shows. */
+const RECENT_ROWS = 5;
 const POP_ITEM_TEXT = look(fontSize.sm, 450, { lh: 1.3 });
 const POP_META_TEXT = look(fontSize.xs, 400);
 
@@ -159,11 +163,89 @@ function PopoverItem({
   );
 }
 
-function FilesPopoverBody({ onClose }: { onClose: () => void }) {
+/** Whether a View's file is the one open in the viewer or a minimized one. */
+function useViewStatusOf(): (filePath: string) => DockStatus | undefined {
+  const viewer = useFileViewer();
+  const tray = useMinimizedTray();
+  const { tabs: displayItems } = useDisplayTabList();
+  const openPath = useMemo(() => {
+    const active = displayItems.find((d) => d.id === viewer.fileId);
+    return active?.payload?.kind === "canvas-html" ? active.payload.filePath : null;
+  }, [displayItems, viewer.fileId]);
+  const minimizedPaths = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of tray.items) {
+      if (item.kind !== "viewer" || item.id === tray.activeId) continue;
+      const tab = displayItems.find((d) => d.id === item.id);
+      if (tab?.payload?.kind === "canvas-html") set.add(tab.payload.filePath);
+    }
+    return set;
+  }, [displayItems, tray.activeId, tray.items]);
+  return useCallback(
+    (filePath: string): DockStatus | undefined => (openPath === filePath ? "open" : minimizedPaths.has(filePath) ? "minimized" : undefined),
+    [minimizedPaths, openPath],
+  );
+}
+
+const NO_VIEWS: readonly IndexedView[] = [];
+
+type FilesRow = { id: string; title: string; kind: DisplayTabKind; payload?: DisplayTabPayload; tabId?: string; meta: string; open: boolean; ts: number };
+
+const SECTION_HEADING_TEXT = look(fontSize.xs, 500, { em: 0.04 });
+
+function FilesSectionHeading({ label, first }: { label: string; first?: boolean }) {
+  const t = useTokens();
+  return (
+    <text role="heading" {...SECTION_HEADING_TEXT} textCase="upper" px={8} pt={first ? 4 : 12} pb={4} color={t.c.textWeak}>
+      {label}
+    </text>
+  );
+}
+
+/** One of the Recently opened: a View or App by its index entry (so it opens on any device), or the file as opened. */
+function RecentRow({ item, view, status, onClose }: { item: RecentlyOpenedItem; view?: IndexedView; status?: DockStatus; onClose: () => void }) {
+  const tr = useT();
+  const tPlural = useTPlural();
+  const icon = useViewIcon(view?.icon ?? null) ?? Icons.stella.AppWindowMac;
+  const isView = view !== undefined || (item.payload.kind === "canvas-html" && isViewPath(item.payload.filePath));
+  return (
+    <PopoverItem
+      id={`dock-recent-${item.key}`}
+      icon={isView ? icon : undefined}
+      tabKind={isView ? undefined : displayTabKindForPayload(item.payload)}
+      title={view?.title ?? item.title}
+      meta={status ? tr(DOCK_STATUS_KEY[status]) : formatAge(item.at, tr, tPlural)}
+      active={status === "open"}
+      onHover={view ? (inside) => { if (inside) prefetchIndexedView(view); } : undefined}
+      onPress={() => {
+        onClose();
+        if (view) openDockView(view);
+        else openDisplayPayloadTab(item.payload);
+      }}
+    />
+  );
+}
+
+/** Opens anywhere: a View or App in the index, a Drive file, a web page, text Stella made. */
+const opensAnywhere = (payload: DisplayTabPayload): boolean =>
+  Boolean(payload.cloudDrivePath) || payload.kind === "url" || (payload.kind === "media" && payload.asset.kind === "text");
+
+/**
+ * Files: a search over everything (files, Views and Apps, tasks) at the top; idle, what was opened most recently on any
+ * of the account's devices, then the newest files, then your Views; Browse all and the Apps and Views library below.
+ */
+function FilesPopoverBody({ listMaxH, onClose }: { listMaxH: number; onClose: () => void }) {
+  const t = useTokens();
+  const views = useIndexedViews().value ?? NO_VIEWS;
+  const removedViews = useRemovedViewIds();
+  const statusOf = useViewStatusOf();
+  const l = dockLook(t);
   const entries = splitWorkFiles(useWorkFileEntries()).everyday;
   const viewer = useFileViewer();
   const { tabs: displayItems } = useDisplayTabList();
   const tray = useMinimizedTray();
+  const recents = useRecentlyOpened();
+  const thisDevice = useThisDeviceId();
   const tr = useT();
   const tPlural = useTPlural();
 
@@ -172,11 +254,50 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
     [tray.activeId, tray.items],
   );
 
-  const rows = useMemo(() => {
-    const out: { id: string; title: string; kind: DisplayTabKind; payload?: DisplayTabPayload; tabId?: string; meta: string; open: boolean; ts: number }[] = [];
+  const viewsById = useMemo(() => new Map(views.map((view) => [view.id, view])), [views]);
+  const savedViews = useMemo(() => views.filter((v) => viewKindOf(v) !== "app"), [views]);
+
+  // Open and minimized items by their Recently opened key, for the rows' status.
+  const tabStatus = useMemo(() => {
+    const out = new Map<string, DockStatus>();
+    for (const tab of displayItems) {
+      if (!tab.payload) continue;
+      const key = recentlyOpenedKeyOf(tab.payload);
+      if (!key) continue;
+      if (viewer.fileId === tab.id) out.set(key, "open");
+      else if (minimizedIds.has(tab.id) && !out.has(key)) out.set(key, "minimized");
+    }
+    return out;
+  }, [displayItems, minimizedIds, viewer.fileId]);
+
+  const recentRows = useMemo(() => {
+    const out: { item: RecentlyOpenedItem; view?: IndexedView }[] = [];
+    const seen = new Set<string>();
+    for (const item of recents) {
+      if (out.length >= RECENT_ROWS) break;
+      // One row per item, the newest open, even for records kept under another key.
+      const key = recentlyOpenedKeyOf(item.payload) ?? item.key;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (item.view && removedViews.has(item.view)) continue;
+      const view = item.view ? viewsById.get(item.view) : undefined;
+      const here = !item.device || item.device === thisDevice;
+      if (!view && !here && !opensAnywhere(item.payload)) continue;
+      out.push({ item, view });
+    }
+    return out;
+  }, [recents, thisDevice, viewsById, removedViews]);
+
+  const fileRows = useMemo(() => {
+    const out: FilesRow[] = [];
     const seenPaths = new Set<string>();
+    const shownKeys = new Set(recentRows.map((row) => recentlyOpenedKeyOf(row.item.payload) ?? row.item.key));
     const pathsOf = (payload: DisplayTabPayload | undefined, filePath?: string): string[] =>
       [payload?.cloudDrivePath, filePath, payload && "filePath" in payload ? String(payload.filePath) : undefined].filter((p): p is string => !!p);
+    const inRecents = (payload: DisplayTabPayload | undefined) => {
+      const key = payload ? recentlyOpenedKeyOf(payload) : null;
+      return key !== null && shownKeys.has(key);
+    };
 
     for (const tab of displayItems) {
       if (tab.kind === "trash") continue;
@@ -185,6 +306,7 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
       const isMin = minimizedIds.has(tab.id);
       if (!isOpen && !isMin) continue;
       for (const p of pathsOf(tab.payload)) seenPaths.add(p);
+      if (inRecents(tab.payload)) continue;
       out.push({
         id: tab.id,
         title: tab.title,
@@ -202,6 +324,7 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
       if (paths.some((p) => seenPaths.has(p)) || seenPaths.has(entry.id)) continue;
       for (const p of paths) seenPaths.add(p);
       seenPaths.add(entry.id);
+      if (inRecents(entry.payload)) continue;
       out.push({
         id: entry.id,
         title: entry.title,
@@ -214,23 +337,26 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
     }
 
     return out.sort((a, b) => b.ts - a.ts).slice(0, 12);
-  }, [displayItems, entries, minimizedIds, tPlural, tr, viewer.fileId]);
+  }, [displayItems, entries, minimizedIds, recentRows, tPlural, tr, viewer.fileId]);
 
-  return (
-    <col w="full" pad={8} gap={1}>
-      <DockPopoverHeader
-        title={tr("shell.dock.files")}
-        actionLabel={tr("shell.dock.browseAll")}
-        onAction={() => {
-          onClose();
-          minimizedTray.openSection("files");
-        }}
-      />
-      {rows.length === 0 ? (
-        <EmptyState id="dock-files-empty" motif="files" size="compact" title={tr("shell.dock.filesEmptyTitle")} body={tr("shell.dock.filesEmptyBody")} />
-      ) : (
-        <col w="full" maxH={310} scrollY gap={1}>
-          {rows.map((row) => (
+  const empty = recentRows.length === 0 && fileRows.length === 0 && savedViews.length === 0;
+
+  const idle = empty ? (
+    <EmptyState id="dock-files-empty" motif="files" size="compact" title={tr("shell.dock.filesEmptyTitle")} body={tr("shell.dock.filesEmptyBody")} />
+  ) : (
+    <col id="dock-files-list" w="full" maxH={listMaxH} scrollY gap={1} px={6} pt={6} pb={6}>
+      {recentRows.length > 0 ? (
+        <>
+          <FilesSectionHeading label={tr("shell.dock.recentlyOpened")} first />
+          {recentRows.map(({ item, view }) => (
+            <RecentRow key={item.key} item={item} view={view} status={tabStatus.get(recentlyOpenedKeyOf(item.payload) ?? item.key)} onClose={onClose} />
+          ))}
+        </>
+      ) : null}
+      {fileRows.length > 0 ? (
+        <>
+          <FilesSectionHeading label={tr("shell.dock.files")} first={recentRows.length === 0} />
+          {fileRows.map((row) => (
             <PopoverItem
               key={row.id}
               id={`dock-file-${row.id.replace(/[^\w-]/gu, "_").slice(-40)}`}
@@ -248,12 +374,61 @@ function FilesPopoverBody({ onClose }: { onClose: () => void }) {
               }}
             />
           ))}
-        </col>
-      )}
+        </>
+      ) : null}
+      {savedViews.length > 0 ? (
+        <>
+          <FilesSectionHeading label={tr("shell.dock.views")} first={recentRows.length === 0 && fileRows.length === 0} />
+          <LibraryRows height={32} gap={1}>
+            {savedViews.map((view) => (
+              <IndexedViewPopoverRow
+                key={view.id}
+                view={view}
+                status={statusOf(view.filePath)}
+                onPick={() => {
+                  onClose();
+                  openDockView(view);
+                }}
+              />
+            ))}
+          </LibraryRows>
+        </>
+      ) : null}
+    </col>
+  );
+
+  return (
+    <col id="dock-files-body" w="full" grow={1} minH={0} shrink>
+      <col w="full" grow={1} minH={0} shrink>
+        <WorkList section="home" embedded idleContent={idle} onPick={onClose} />
+      </col>
+      <row id="dock-files-footer" w="full" shrink={false} h={44} px={8} align="center" justify="between" border={l.sep} borderSides={[1, 0, 0, 0]}>
+        <Button
+          id="dock-files-browse-all"
+          variant="ghost"
+          size="sm"
+          onPress={() => {
+            onClose();
+            minimizedTray.openSection("files");
+          }}
+        >
+          {tr("shell.dock.browseAll")}
+        </Button>
+        <Button
+          id="dock-files-apps-and-views"
+          variant="ghost"
+          size="sm"
+          onPress={() => {
+            onClose();
+            minimizedTray.openSection("apps");
+          }}
+        >
+          {tr("app.apps.allAppsAndViews")}
+        </Button>
+      </row>
     </col>
   );
 }
-
 function IndexedViewPopoverRow({
   view,
   status,
@@ -425,7 +600,6 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
 const popoverLabelKey: Record<DockMenu, string> = {
   files: "shell.dock.files",
   apps: "app.apps.tabApps",
-  views: "shell.dock.views",
   browser: "shell.dock.browser",
   stella: "shell.dock.stella",
   search: "shell.dock.search",
@@ -437,7 +611,7 @@ const popoverRoom = (h: number) => Math.max(160, h - SHELL_TOPBAR_HEIGHT - 76);
 const listMaxFor = (room: number, cap: number) => Math.max(120, Math.min(cap, room - 64));
 
 /** The menus a row of places opens, the browser state behind Browser, and ⌘K for Search. */
-function useDockMenus(prefix: string, triggers: readonly DockMenu[]) {
+function useDockMenus(prefix: string, triggers: readonly DockMenu[], searchMenu: DockMenu) {
   const viewer = useFileViewer();
   const panelOpen = useDisplayPanelOpen();
   const activeSection = useActiveSidebarSection();
@@ -485,17 +659,18 @@ function useDockMenus(prefix: string, triggers: readonly DockMenu[]) {
     displaySearchStore.close();
   }, []);
 
+  // Files and Search open with the search field focused (Files' search is the one ⌘K lands in on the row).
   const toggleMenu = useCallback((id: DockMenu) => {
     setOpenMenu((current) => {
       const next = current === id ? null : id;
-      if (next === "search") displaySearchStore.open();
+      if (next === "search" || next === "files") displaySearchStore.open();
       else displaySearchStore.close();
       return next;
     });
   }, []);
 
   useWindowKeys(SEARCH_SHORTCUTS, () => {
-    toggleMenu("search");
+    toggleMenu(searchMenu);
   });
 
   const openPermanentCategory = useMemo<DockCategory | null>(() => {
@@ -554,10 +729,10 @@ export const LookPlaces = memo(function LookPlaces() {
   const lookLayout = useLook()?.layout;
   const drawPlaces = lookLayout?.places;
   const panelWay = lookLayout?.placePanels;
-  const menus = useDockMenus("left-rail-btn-", LOOK_PLACE_MENUS);
+  const menus = useDockMenus("left-rail-btn-", LOOK_PLACE_MENUS, "search");
   const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, browserState, hasBrowserTabs } = menus;
-  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
-  const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search");
+  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search" || openMenu === "files");
+  const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search" || openMenu === "files");
   if (!drawPlaces) return null;
   return (
     <>
@@ -593,12 +768,14 @@ export const LookPlaces = memo(function LookPlaces() {
         side={panelWay?.side ?? "right"}
         align={panelWay?.align ?? "start"}
         gap={panelWay?.gap ?? 16}
-        w={shownMenu === "search" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : 300}
+        w={shownMenu === "search" || shownMenu === "files" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : 300}
         label={tr(popoverLabelKey[shownMenu])}
       >
         <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">
           {shownMenu === "files" ? (
-            <FilesPopoverBody onClose={closeMenu} />
+            <col w="full" maxH={searchMaxH}>
+              <FilesPopoverBody listMaxH={listMaxFor(searchMaxH - 88, 380)} onClose={closeMenu} />
+            </col>
           ) : shownMenu === "apps" ? (
             <AppsPopoverBody onClose={closeMenu} />
           ) : shownMenu === "browser" ? (
@@ -618,6 +795,7 @@ export const LookPlaces = memo(function LookPlaces() {
 
 /* ── The row under the composer ─────────────────────────────────────────── */
 
+/** Files holds search, Recently opened, files and Views; Stella holds Record screen (Show Stella) and Stella's own switches. */
 type CoreId = "files" | "stella";
 const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
   { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
@@ -658,7 +836,7 @@ const dockViewMenu = (view: IndexedView) =>
   contextMenu(() => [
     [
       { label: translateNow("app.apps.removeView"), run: () => void setViewKind(view, "view") },
-      { label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) },
+      { label: translateNow("app.apps.deleteView"), run: () => deleteIndexedView(view) },
     ],
     allAppsAndViews(),
   ]);
@@ -762,41 +940,6 @@ function dockLayout(innerW: number, labelWs: (number | undefined)[], appCount: n
   return { mode: "overflow", gap: Math.max(2, Math.floor((innerW - shown * DOCK_ITEM_H) / Math.max(1, shown - 1))), shownApps };
 }
 
-function ViewsPopoverBody({ views, statusOf, listMaxH, onClose }: { views: IndexedView[]; statusOf: (filePath: string) => DockStatus | undefined; listMaxH: number; onClose: () => void }) {
-  const tr = useT();
-  return (
-    <col w="full" pad={8} gap={1}>
-      <DockPopoverHeader
-        title={tr("shell.dock.views")}
-        actionLabel={tr("shell.dock.browseAll")}
-        onAction={() => {
-          onClose();
-          minimizedTray.openSection("apps");
-        }}
-      />
-      {views.length === 0 ? (
-        <EmptyState id="dock-views-empty" motif="files" size="compact" title={tr("app.apps.viewsEmptyTitle")} body={tr("app.apps.viewsEmptyBody")} />
-      ) : (
-        <col w="full" maxH={listMaxH} scrollY gap={1}>
-          <LibraryRows height={32} gap={1}>
-            {views.map((view) => (
-              <IndexedViewPopoverRow
-                key={view.id}
-                view={view}
-                status={statusOf(view.filePath)}
-                onPick={() => {
-                  onClose();
-                  openDockView(view);
-                }}
-              />
-            ))}
-          </LibraryRows>
-        </col>
-      )}
-    </col>
-  );
-}
-
 function AllAppsPopoverBody({
   apps,
   views,
@@ -882,7 +1025,7 @@ function AllAppsPopoverBody({
 
 /**
  * The places and your Apps in one bare row under the composer, as wide as the composer's glass:
- * Files, Views, Stella, Search, then Email, Music, the App this install came with and every App you made
+ * Files, then Email, Music, the App this install came with and every App you made
  * (in the order you got them). One click opens a place's menu above it, or opens an App (again minimizes it).
  */
 export const ComposerDock = memo(function ComposerDock() {
@@ -893,31 +1036,17 @@ export const ComposerDock = memo(function ComposerDock() {
   const catalog = useCatalogLaunch();
   const { tabs: displayItems } = useDisplayTabList();
   const lookChat = useLook()?.layout?.chat;
-  const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, browserState, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS);
+  const { openMenu, shownMenu, closeMenu, handlePress, openPermanentCategory, hasBrowserTabs } = useDockMenus("dock-btn-", COMPOSER_DOCK_MENUS, "files");
   const [outerW, setOuterW] = useState(0);
   const [labelWs, setLabelWs] = useState<Record<string, number>>({});
-  const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
+  const filesW = useViewport((w) => Math.min(360, w - 24), openMenu === "files");
   const room = useViewport((_, h) => popoverRoom(h), openMenu !== null);
 
   const openPath = useMemo(() => {
     const active = displayItems.find((d) => d.id === viewer.fileId);
     return active?.payload?.kind === "canvas-html" ? active.payload.filePath : null;
   }, [displayItems, viewer.fileId]);
-
-  const minimizedPaths = useMemo(() => {
-    const set = new Set<string>();
-    for (const item of tray.items) {
-      if (item.kind !== "viewer" || item.id === tray.activeId) continue;
-      const tab = displayItems.find((d) => d.id === item.id);
-      if (tab?.payload?.kind === "canvas-html") set.add(tab.payload.filePath);
-    }
-    return set;
-  }, [displayItems, tray.activeId, tray.items]);
-
-  const statusOf = useCallback(
-    (filePath: string): DockStatus | undefined => (openPath === filePath ? "open" : minimizedPaths.has(filePath) ? "minimized" : undefined),
-    [minimizedPaths, openPath],
-  );
+  const statusOf = useViewStatusOf();
 
   // Your Apps in the order you got them, so editing one never reshuffles the row.
   const userApps = useMemo(
@@ -989,7 +1118,6 @@ export const ComposerDock = memo(function ComposerDock() {
   const showLabels = layout.mode === "labels";
   const shownApps = rowApps.slice(0, layout.shownApps);
   const hiddenActive = rowApps.slice(layout.shownApps).some((app) => app.active);
-  const listMaxH = listMaxFor(room, 320);
 
   const onOuterSize = useCallback((r: { w: number }) => {
     const w = Math.round(r.w);
@@ -1035,6 +1163,7 @@ export const ComposerDock = memo(function ComposerDock() {
             key={item.id}
             id={`dock-btn-${item.id}`}
             label={coreLabels[i]}
+            title={item.id === "files" ? tr("shell.dock.searchTitle", { label: coreLabels[i] }) : coreLabels[i]}
             icon={item.icon}
             showLabel={showLabels}
             active={openPermanentCategory === item.id}
@@ -1061,33 +1190,25 @@ export const ComposerDock = memo(function ComposerDock() {
       </row>
       <Panel
         id="composer-dock-popover"
-        anchor={`dock-btn-${shownMenu === "search" || shownMenu === "views" ? "files" : shownMenu}`}
+        anchor={`dock-btn-${shownMenu}`}
         open={openMenu !== null && (openMenu !== "browser" || hasBrowserTabs)}
         onClose={closeMenu}
         side="top"
         align={shownMenu === "more" ? "end" : "center"}
         gap={10}
         maxH={room}
-        w={shownMenu === "search" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : shownMenu === "more" ? 320 : 300}
+        w={shownMenu === "files" ? filesW : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : shownMenu === "more" ? 320 : 300}
         label={tr(popoverLabelKey[shownMenu])}
       >
         {/* Keyed per menu and shown whole: a switch draws the new menu in the frame it lands, with nothing of the old one fading out over it. */}
         <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">
-          {shownMenu === "files" ? (
-            <FilesPopoverBody onClose={closeMenu} />
-          ) : shownMenu === "views" ? (
-            <ViewsPopoverBody views={savedViews} statusOf={statusOf} listMaxH={listMaxH} onClose={closeMenu} />
-          ) : shownMenu === "more" ? (
+          {shownMenu === "more" ? (
             <AllAppsPopoverBody apps={allApps} views={savedViews} statusOf={statusOf} listMaxH={listMaxFor(room - 44, 340)} onClose={closeMenu} />
-          ) : shownMenu === "browser" ? (
-            <BrowserPopoverBody browserState={browserState} onClose={closeMenu} />
           ) : shownMenu === "stella" ? (
-            <StellaOptionsMenuBody />
-          ) : shownMenu === "apps" ? (
-            <AppsPopoverBody onClose={closeMenu} />
+            <StellaOptionsMenuBody onClose={closeMenu} />
           ) : (
-            <col id="dock-search-body" w="full" maxH={Math.min(440, room)}>
-              <WorkList section="home" embedded onPick={closeMenu} />
+            <col w="full" maxH={room}>
+              <FilesPopoverBody listMaxH={listMaxFor(room - 88, 380)} onClose={closeMenu} />
             </col>
           )}
         </col>

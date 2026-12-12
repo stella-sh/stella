@@ -12,7 +12,7 @@ import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
-import { openOwnViewDriveLink } from "./view-drive-links";
+import { ownViewDrive, useOwnViewDriveOpener } from "./view-drive-access";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
 import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
@@ -105,6 +105,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const helperAway = useHelperAway(filePath);
+  const openDrive = useOwnViewDriveOpener(filePath);
 
   if (!views) return <PreviewProblem error={t("shell.display.preview.unavailable")} />;
   const snapshot = preview ? (previewed?.id === preview.id ? previewed.snapshot : null) : live;
@@ -122,7 +123,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     const page = snapshot as ViewSnapshot & { html: string };
     return frame(
       <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
-        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} />
+        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} drive={ownViewDrive(filePath)} />
       </col>,
     );
   }
@@ -140,7 +141,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   return frame(
     <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full" {...keys}>
       <col grow={1} minH={0} w="full" pad={20}>
-        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openOwnViewDriveLink} />
+        <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openDrive} />
       </col>
       {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}
     </col>,

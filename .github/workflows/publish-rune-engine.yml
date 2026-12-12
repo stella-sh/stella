@@ -121,7 +121,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
-          sparse-checkout: packages/desktop-rune
+          sparse-checkout: |
+            packages/desktop-rune
+            .github/actions
 
       - name: Stored build
         if: env.STORED_RUN != ''
@@ -169,17 +171,17 @@ jobs:
           rustup toolchain install --profile minimal
           rustup target add ${{ matrix.target }}
 
-      # Build Rune Engine's caches (same shared-key and key; master saves them), restored before the Hermes step
-      # so its build (~/.cache/stella-hermes, keyed by the pin) is reused too. This workflow only reads them.
-      - uses: Swatinem/rust-cache@v2
+      # Build Rune Engine's caches (the Hermes build and mbx's compiled-crate store, which master saves), restored before
+      # the Hermes step and the build. This workflow only reads them.
+      - name: Caches
+        id: caches
         if: env.STORED_RUN == ''
+        uses: ./.github/actions/engine-caches
         with:
-          workspaces: packages/desktop-rune/engine
-          # rust-cache ignores `key` when `shared-key` is set, so the target and profile go in shared-key
-          # (v0-rust-<target>-<profile>-engine-<os>-<env hash>-<lockfile hash>, the key the "engine" job had before).
-          shared-key: ${{ matrix.target }}-dist${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}-engine
-          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
-          save-if: false
+          target: ${{ matrix.target }}
+          platform: ${{ matrix.platform }}
+          profile: dist
+          features: ${{ env.ENGINE_FEATURES }}
 
       - name: Hermes
         if: runner.os != 'Linux' && env.STORED_RUN == ''
@@ -200,7 +202,7 @@ jobs:
         run: |
           start=$(date +%s)
           if [ "$RUNNER_OS" = Linux ]; then
-            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine dist ${{ matrix.target }}
+            ENGINE_TARGET_DIR="$PWD/target" LINUX_BUILD_MBX="${{ steps.caches.outputs.linux-mbx }}" linux-build/build.sh engine dist ${{ matrix.target }}
           else
             if [ "$RUNNER_OS" = Windows ]; then
               # msvc-dev-cmd's environment makes rustc run link.exe from PATH, where Git's /usr/bin/link comes first.
@@ -210,7 +212,7 @@ jobs:
               export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
               echo "linker: $msvc_link"
             fi
-            cargo build --locked --profile dist --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
+            mbx build --locked --profile dist --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
           fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 

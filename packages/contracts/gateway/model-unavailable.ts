@@ -38,6 +38,15 @@ export const modelUnavailableNamesModel = (text: string | null | undefined): boo
   return plain !== STELLA_COULDNT_ANSWER_MESSAGE && NAMED_PATTERN.test(plain);
 };
 
+export const EXECUTION_MISMATCH_MESSAGE =
+  "Stella couldn't answer with the model this chat is set to. Choose the model again, or another one, and send your message again.";
+
+const EXECUTION_MISMATCH_PATTERN = /"code"\s*:\s*"execution_mismatch"/u;
+
+/** The gateway refused a cloud turn's request because it named another model than the turn was admitted for. */
+export const executionMismatchText = (text: string | null | undefined): string | null =>
+  text && EXECUTION_MISMATCH_PATTERN.test(text) ? EXECUTION_MISMATCH_MESSAGE : null;
+
 export const modelUnavailableNotice = (text: string | null | undefined): string | null => {
   const plain = modelUnavailableText(text);
   if (!plain) return null;

@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "העוזרת האישית",
-        "שלכם."
-      ],
-      "sub": "הדרך הכי טובה להשתמש בתוכנית ה-ChatGPT, ה-Claude או ה-Gemini שלכם. בכל מכשיר.",
+      "title": "הדרך הטובה ביותר להשתמש ב־<b>AI.</b>",
+      "sub": "Claude, ChatGPT ו־Gemini, כולם ב־Stella.",
       "seePricing": "למחירים"
+    },
+    "reel": {
+      "slidesAsk": "הפכי את ההערות שלי על ליסבון למצגת",
+      "gameAsk": "תכיני לי גם משחק מרוצים קטן",
+      "slidesReply": "המצגת שלכם מוכנה. הנה הצצה.",
+      "gameReply": "הכנתי משחק מרוצים. התחמקו מהארגזים!",
+      "slidesAlt": "מצגת מהטיול לליסבון",
+      "gameAlt": "משחק מרוצים",
+      "play": "הפעלה",
+      "pause": "השהיה",
+      "title": "ראו מה Stella יכולה לעשות"
     },
     "showcase": {
       "designTitle": "<span>עצבו</span> <span>את ה-Stella שלכם.</span>"
@@ -346,7 +353,7 @@
       "toast": "הזמנתי את Northside Auto להיום ב-11, $59. זה ביומן שלך."
     },
     "parallel": {
-      "title": "עשרה דברים <span>במקביל.</span>",
+      "title": "תנו ל-Stella עוד משימה <span>בלי לחכות.</span>",
       "tasksInProgress": {
         "one": "משימה {count} בתהליך",
         "other": "{count} משימות בתהליך"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "מבקשים כאן. <span>נעשה שם.</span>",
+      "title": "שלטו במחשב שלכם <span>מהטלפון.</span>",
       "steps": [
         "מתחילים בלפטופ.",
         "ממשיכים בטלפון.",
@@ -449,7 +456,7 @@
       "dragToTurn": "גררו לסיבוב"
     },
     "models": {
-      "title": "<span>התוכנית שלכם.</span>",
+      "title": "השתמשו במינוי ה-AI <span>שאתם כבר משלמים עליו.</span>",
       "otherModels": "ועוד מודלים"
     },
     "faq": {

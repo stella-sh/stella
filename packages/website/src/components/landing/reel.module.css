@@ -1,0 +1,77 @@
+.reel {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(100px, 15svh, 175px) 16px clamp(110px, 13svh, 180px);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1000px;
+}
+
+/* Pick up the last scanline of the orbit sky, then dissolve into the page. */
+.reel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  z-index: -1;
+  transform: scaleY(-1);
+  background: url(/landing/daybreak.webp) center / 100% 100% no-repeat;
+  mask-image: linear-gradient(transparent 14%, #000 100%);
+}
+
+.title {
+  position: relative;
+  margin: 0 auto clamp(32px, 5svh, 72px);
+  padding: 0 var(--l-margin);
+  font-family: var(--l-sans);
+  font-size: clamp(42px, min(7.6vw, 9svh), 148px);
+  font-weight: 820;
+  letter-spacing: -0.062em;
+  line-height: 0.98;
+  text-align: center;
+  text-wrap: balance;
+  color: #0b1425;
+}
+
+.stage {
+  width: min(100%, 800px, max(562px, 72svh));
+  margin: auto;
+  position: relative;
+}
+
+.window {
+  --hero-app-w: 650;
+  --hero-app-h: 634;
+}
+
+.control, .viewer button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #101423c9;
+  color: white;
+  cursor: pointer;
+}
+.control { top: calc(100% + 22px); left: calc(50% - 22px); }
+.control:hover, .viewer button:hover { background: #11141c; }
+.viewer {
+  margin: auto;
+  width: min(94vw, 112svh, 1000px);
+  border: 0;
+  border-radius: 14px;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-out;
+}
+.viewer::backdrop { background: #080914c9; }
+.viewer img { width: 100%; display: block; }
+.viewer button { inset: 12px 12px auto auto; }
+@media (max-width: 640px) {
+  .window { --hero-app-w: 420; --hero-app-h: 600; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .reel::before { background-image: url(/landing/daybreak-small.webp); }
+}

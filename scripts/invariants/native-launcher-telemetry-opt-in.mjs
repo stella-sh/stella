@@ -15,18 +15,11 @@ export async function check(root) {
   const zones = strings((block(app, /const OPT_IN_TIME_ZONES = new Set\(\[([\s\S]*?)\]\)/) ?? "").replace(/\/\/.*$/gm, ""));
   if (!countries.length || !zones.length) return [`${APP}: OPT_IN_COUNTRIES or OPT_IN_TIME_ZONES not found`];
 
-  const linux = read("launcher/linux/stella-launcher.c");
-  const windows = read("launcher/windows/stella-launcher.cpp");
-  const mac = read("launcher/macos/Sources/StellaLauncher/SetupReport.swift");
+  const setup = read("launcher/supervisor/src/setup.rs");
   const launchers = {
-    "launcher/linux/stella-launcher.c": {
-      countries: block(linux, /kOptInCountries\[\] = \{([\s\S]*?)\};/),
-      zones: block(linux, /kOptInTimeZones\[\] = \{([\s\S]*?)\};/),
-    },
-    "launcher/windows/stella-launcher.cpp": { countries: block(windows, /setupOptInRegion\(\) \{\s*static const wchar_t \*const countries\[\] = \{([\s\S]*?)\};/) },
-    "launcher/macos/Sources/StellaLauncher/SetupReport.swift": {
-      countries: block(mac, /optInCountries: Set<String> = \[([\s\S]*?)\]/),
-      zones: block(mac, /optInTimeZones: Set<String> = \[([\s\S]*?)\]/),
+    "launcher/supervisor/src/setup.rs": {
+      countries: block(setup, /pub const OPT_IN_COUNTRIES: &\[&str\] = &\[([\s\S]*?)\];/),
+      zones: block(setup, /pub const OPT_IN_TIME_ZONES: &\[&str\] = &\[([\s\S]*?)\];/),
     },
   };
   const problems = [];

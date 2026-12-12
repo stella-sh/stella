@@ -28,7 +28,7 @@
       "helperTooBig": "Aplikasi ini dapat mengirim paling banyak {mb} MB ke komputernya sekaligus.",
       "tabApps": "Aplikasi",
       "addToApps": "Tambahkan ke Aplikasi",
-      "hideView": "Sembunyikan",
+      "deleteView": "Hapus",
       "allAppsAndViews": "Semua aplikasi dan tampilan",
       "addedToApps": "Ditambahkan ke Aplikasi",
       "movedToViews": "Dipindahkan ke Tampilan",
@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Musik",
         "meetings": "Rapat"
+      },
+      "sharedRun": {
+        "title": "Jalankan “{title}”?",
+        "bodyApp": "Aplikasi ini berasal dari tautan yang dibagikan seseorang di {site}. Belum ada bagiannya yang dijalankan. Jalankan hanya jika kamu memercayai orang yang mengirim tautan itu.",
+        "bodyView": "Tampilan ini berasal dari tautan yang dibagikan seseorang di {site}. Belum ada bagiannya yang dijalankan. Jalankan hanya jika kamu memercayai orang yang mengirim tautan itu.",
+        "run": "Jalankan",
+        "failed": "Tidak dapat membuka “{title}”. Coba tautannya lagi."
       }
     },
     "chat": {
@@ -238,6 +245,45 @@
         },
         "previewFailed": "Pratinjau peta tidak dapat dimuat."
       },
+      "resultCards": {
+        "buy": "Beli",
+        "book": "Pesan",
+        "select": "Pilih",
+        "manage": "Kelola",
+        "nonstop": "Langsung",
+        "stops": {
+          "other": "{count} transit"
+        },
+        "nights": {
+          "other": "{count} malam"
+        },
+        "perNight": "{price}/malam",
+        "total": "Total {price}",
+        "terminal": "Terminal",
+        "gate": "Gerbang",
+        "boards": "Boarding",
+        "group": "Grup",
+        "seat": "Kursi",
+        "passenger": "Penumpang",
+        "confirmation": "Konfirmasi",
+        "confirmationCode": "Konfirmasi {code}",
+        "dates": "Tanggal",
+        "route": "Rute",
+        "guest": "Tamu",
+        "name": "Nama",
+        "address": "Alamat",
+        "totalLabel": "Total",
+        "qr": "Kode QR",
+        "send": {
+          "buy": "Beli {name} dari {store} seharga {price}",
+          "buyFor": "Beli {name} seharga {price}",
+          "buyItem": "Beli {name}",
+          "flight": "Pesan penerbangan {flight} dari {from} ke {to}, {depart} → {arrive}, seharga {price}",
+          "flightNoPrice": "Pesan penerbangan {flight} dari {from} ke {to}, {depart} → {arrive}",
+          "hotel": "Pesan {name} di {place} seharga {price}/malam",
+          "hotelNoPrice": "Pesan {name} di {place}"
+        }
+      },
       "messageActions": {
         "copied": "Disalin",
         "copy": "Salin",
@@ -433,7 +479,9 @@
           "checkingTasks": "Masih memeriksa tugas",
           "checkingMyNotes": "Masih memeriksa catatan saya",
           "switchingOver": "Masih beralih",
-          "movingOver": "Masih berpindah"
+          "movingOver": "Masih berpindah",
+          "checkingEmail": "Masih memeriksa emailmu",
+          "checkingDrive": "Masih memeriksa Drive-mu"
         },
         "status": {
           "image": [
@@ -484,11 +532,9 @@
           ],
           "schedule": [
             "Menjadwalkan",
-            "Mengatur kalender",
             "Menuliskannya di agenda",
             "Mengamankan slotnya",
             "Mencatat tanggalnya",
-            "Menambahkan ke kalender Anda",
             "Mengunci waktunya",
             "Menandainya",
             "Membuat pengingat",
@@ -872,7 +918,6 @@
           ],
           "memory": [
             "Memeriksa catatan saya",
-            "Menengok ke belakang",
             "Membuka catatan saya"
           ],
           "slackMemory": [
@@ -892,6 +937,81 @@
             "Menanganinya",
             "Menyelidikinya",
             "Mengusutnya"
+          ],
+          "startTask": [
+            "Memulai tugas"
+          ],
+          "messageTask": [
+            "Mengirim pesan ke tugas"
+          ],
+          "messageStella": [
+            "Mengirim pesan ke Stella"
+          ],
+          "reportBack": [
+            "Melapor balik"
+          ],
+          "lookAtStella": [
+            "Melihat jendela saya"
+          ],
+          "email": [
+            "Memeriksa emailmu"
+          ],
+          "emailDraft": [
+            "Menulis balasan"
+          ],
+          "emailSend": [
+            "Mengirim email"
+          ],
+          "emailTidy": [
+            "Merapikan kotak masuk"
+          ],
+          "emailPage": [
+            "Memperbarui halaman Email"
+          ],
+          "view": [
+            "Membuat tampilan"
+          ],
+          "viewRead": [
+            "Membuka tampilan"
+          ],
+          "drive": [
+            "Memeriksa Drive-mu"
+          ],
+          "driveSave": [
+            "Menyimpan ke Drive-mu"
+          ],
+          "askStella": [
+            "Bertanya ke Stella"
+          ],
+          "stellaUsage": [
+            "Memeriksa penggunaan"
+          ],
+          "connectPlan": [
+            "Menyiapkan opsi koneksi"
+          ],
+          "connectApp": [
+            "Menghubungkan aplikasi"
+          ],
+          "connectorCall": [
+            "Memakai aplikasi yang terhubung"
+          ],
+          "skill": [
+            "Membaca dulu"
+          ],
+          "makingMusic": [
+            "Membuat musik"
+          ],
+          "makingSpeech": [
+            "Merekam suara"
+          ],
+          "making3d": [
+            "Membuat model 3D"
+          ],
+          "transcribing": [
+            "Mentranskripsi"
+          ],
+          "mediaModels": [
+            "Memilih model"
           ]
         }
       },
@@ -2013,14 +2133,19 @@
         "pickedNotFolder": "{path} bukan folder",
         "wholeDisk": "Seluruh disk tidak dapat menjadi folder tampilan: pilih salah satu folder di dalamnya",
         "bytesLimit": "Byte dari tampilan dapat berukuran hingga {megabytes} MB",
-        "holdsDataRemove": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dihapus oleh tampilan"
+        "holdsDataRemove": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dihapus oleh tampilan",
+        "removeManyPaths": "remove() menerima satu path atau daftar path",
+        "removeManyLimit": "remove() menerima paling banyak {max} path sekaligus"
       },
       "trash": {
         "otherDisk": "{name} berada di disk yang berbeda dengan Tong Sampah, jadi tidak dihapus",
         "failed": "{name} tidak dapat dipindahkan ke Tong Sampah ({error})",
         "recycleBinFailed": "{name} tidak dapat dipindahkan ke Keranjang Sampah",
         "recycleBinFailedDetail": "{name} tidak dapat dipindahkan ke Keranjang Sampah: {error}",
-        "none": "Sistem ini tidak memiliki tempat sampah yang dapat digunakan Stella"
+        "none": "Sistem ini tidak memiliki tempat sampah yang dapat digunakan Stella",
+        "noRecycleBin": "{name} ada di drive tanpa Recycle Bin (flashdisk USB, kartu memori, atau drive jaringan), jadi tidak dihapus",
+        "tooBigForRecycleBin": "{name} terlalu besar untuk Recycle Bin, jadi tidak dihapus",
+        "deleteFailed": "{name} tidak bisa dihapus ({error})"
       },
       "files": {
         "limit": "File dari tampilan dapat berukuran hingga {megabytes} MB",
@@ -2333,7 +2458,15 @@
         "discard": "Buang"
       },
       "tagline": "Bicara dan menggambarlah untuk menunjukkan maksud Anda kepada Stella.",
-      "cantRecordHere": "Jendela ini tidak dapat merekam layar."
+      "cantRecordHere": "Jendela ini tidak dapat merekam layar.",
+      "intro": {
+        "title": "Tunjukkan maksud Anda kepada Stella",
+        "body": "Bicaralah sambil merekam, lalu tunjuk atau gambar di bagian mana saja. Saat Anda berhenti, Stella melihat apa yang Anda tunjukkan dan melanjutkannya dari sana.",
+        "shortcut": "Mulai atau hentikan kapan saja, dari mana saja, dengan {shortcut}.",
+        "permission": "Selanjutnya, macOS akan meminta izin agar Stella dapat merekam layar Anda.",
+        "notNow": "Nanti saja",
+        "start": "Mulai merekam"
+      }
     }
   },
   "global": {
@@ -2565,6 +2698,7 @@
         "ask": "Minta {list}",
         "claude": "Claude Opus merencanakan perjalanan",
         "gemini": "Gemini Neon mencari hotel",
+        "geminiHydrogen": "Gemini Hydrogen mencari hotel",
         "chatgpt": "Sol menyusun anggaran",
         "mentionTask": "ubah catatanku jadi slide"
       }
@@ -3753,6 +3887,8 @@
       "signedOutLogin": "Login Claude Code yang sudah keluar",
       "statusPlanUsageOff": "Penggunaan paket ChatGPT belum diaktifkan",
       "statusReauth": "Masuk lagi untuk terus menggunakannya",
+      "statusReauthCloud": "Masuk lagi untuk menggunakannya di cloud",
+      "statusReauthComputer": "Masuk lagi untuk menggunakannya di komputer ini",
       "useAccount": "Gunakan akun ini",
       "inUse": "Digunakan",
       "use": "Gunakan",
@@ -4276,6 +4412,20 @@
       "description": "Izinkan Stella di ponsel atau komputer lain memulai tugas di komputer ini.",
       "title": "Pekerjaan dari perangkat Anda yang lain"
     },
+    "approvalRules": {
+      "title": "Diizinkan tanpa bertanya",
+      "description": "Disimpan di komputer ini. Pembayaran selalu bertanya.",
+      "empty": "Belum ada. Pilih “Selalu” saat Stella bertanya.",
+      "used": {
+        "other": "Dipakai {count} kali · terakhir {when}"
+      },
+      "notUsed": "Belum dipakai",
+      "remove": "Hapus {rule}",
+      "errors": {
+        "load": "Gagal memuat.",
+        "remove": "Gagal menghapus."
+      }
+    },
     "modelPlace": {
       "signInThere": "Masuk di komputer tersebut, di {settings}.",
       "computersOnly": "Hanya berjalan di komputer Anda, tidak di cloud.",
@@ -4452,7 +4602,8 @@
         "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya.",
         "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang.",
         "older": "Versi Stella ini lebih lama daripada versi yang sudah terpasang di sini, jadi tidak dipasang.",
-        "unchecked": "Stella tidak dapat memeriksa tanda tangan versi ini, jadi tidak dipasang."
+        "unchecked": "Stella tidak dapat memeriksa tanda tangan versi ini, jadi tidak dipasang.",
+        "dataNewer": "Obrolan Anda disimpan dalam format yang lebih baru daripada yang bisa dibaca versi Stella itu, jadi tidak diterapkan."
       },
       "files": {
         "other": "{count} file"
@@ -4897,7 +5048,13 @@
         "retention": "Disimpan {days} hari, lalu dihapus permanen",
         "loadFailed": "Tidak dapat memuat Baru dihapus",
         "emptyStateTitle": "Tidak ada apa-apa di sini",
-        "emptyStateBody": "File yang dihapus dari Stella Drive menunggu di sini sebelum hilang."
+        "emptyStateBody": "File yang dihapus dari Stella Drive menunggu di sini sebelum hilang.",
+        "viewsHeading": "Aplikasi dan tampilan",
+        "viewsKept": "Disimpan sampai Anda menghapusnya",
+        "viewDeleteConfirmBody": "Item ini dihapus dari aplikasi dan tampilan Anda selamanya dan tidak dapat dipulihkan.",
+        "emptyConfirmBodyAll": "Semua yang ada di sini dihapus selamanya dan tidak dapat dipulihkan.",
+        "kindApp": "Aplikasi",
+        "kindView": "Tampilan"
       },
       "viewer": {
         "delete": "Hapus",
@@ -5102,6 +5259,7 @@
       "searchApps": "Cari aplikasi dan tampilan",
       "noMatches": "Tidak ada yang cocok",
       "browseAll": "Lihat semua",
+      "recentlyOpened": "Baru dibuka",
       "age": {
         "justNow": "Baru saja",
         "minutes": {
@@ -5193,6 +5351,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "File",
+      "viewMeta": "Tampilan",
+      "appMeta": "Aplikasi",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Hapus {title}",
       "removeItem": "Hapus {title}",
@@ -5368,6 +5528,88 @@
     "notification": {
       "needsAnswer": "{who} memerlukan jawaban",
       "needsValue": "{who} memerlukan sebuah nilai"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Bayar {amount} ke {merchant}?",
+      "total": "Total",
+      "payWith": "Bayar dengan",
+      "shipTo": "Kirim ke",
+      "pay": "Bayar {amount}",
+      "cancel": "Jangan beli",
+      "recheck": "Cek harga lagi",
+      "holds": "Harga berlaku {time} lagi",
+      "expired": "Harganya mungkin sudah berubah"
+    },
+    "send": {
+      "to": "Kepada",
+      "cc": "Cc",
+      "subject": "Subjek",
+      "showAll": "Tampilkan semua",
+      "showLess": "Tampilkan lebih sedikit",
+      "many": "{first} +{count}",
+      "send": "Kirim",
+      "post": "Posting",
+      "notNow": "Nanti saja",
+      "title": {
+        "emailTo": "Kirim email ini ke {who}?",
+        "email": "Kirim email ini?",
+        "postTo": "Posting ini ke {who}?",
+        "post": "Posting ini?",
+        "messageTo": "Kirim pesan ini ke {who}?",
+        "message": "Kirim pesan ini?"
+      }
+    },
+    "action": {
+      "allow": "Izinkan",
+      "deny": "Tolak"
+    },
+    "scope": {
+      "label": "Berapa lama diizinkan",
+      "once": "Hanya kali ini",
+      "task": "Tugas ini",
+      "taskLong": "Untuk sisa tugas ini",
+      "always": "Selalu"
+    },
+    "change": {
+      "open": "Ubah…",
+      "placeholder": "Apa yang perlu diubah?",
+      "send": "Minta perubahan"
+    },
+    "takeover": {
+      "takeOver": "Ambil alih",
+      "done": "Sudah selesai",
+      "skip": "Lewati",
+      "elsewhere": "Butuh kamu di komputer yang meminta"
+    },
+    "record": {
+      "paid": "Dibayar {amount} · {merchant}",
+      "payFailed": "Pembayaran gagal · {amount} di {merchant}",
+      "payApproved": "Disetujui {amount} · {merchant}",
+      "priceExpired": "Masa harga berakhir · {amount} di {merchant}",
+      "notBought": "Tidak dibeli · {amount} di {merchant}",
+      "confirmation": "Pesanan {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Postingan",
+        "message": "Pesan"
+      },
+      "sent": "Terkirim · {what} ke {who}",
+      "sendFailed": "Tidak terkirim · {what} ke {who} gagal",
+      "sendApproved": "Disetujui · {what} ke {who}",
+      "notSent": "Tidak terkirim · {what} ke {who}",
+      "allowedOnce": "Diizinkan sekali",
+      "allowedLonger": "Diizinkan",
+      "denied": "Ditolak",
+      "failed": "Tidak berhasil",
+      "done": "Selesai",
+      "handedBack": "Dikembalikan · {site}",
+      "skipped": "Dilewati · {site}",
+      "byRule": "Diizinkan oleh aturanmu: {rule}",
+      "byTaskGrant": "Diizinkan untuk tugas ini",
+      "ruleSaved": "Aturan disimpan: {rule}",
+      "forTask": "Untuk tugas ini"
     }
   },
   "schedule": {
@@ -6247,13 +6489,13 @@
   "music": {
     "title": "Musik",
     "genresHeading": "Genre",
-    "pickGenre": "Pilih genre, lalu tekan Mulai.",
+    "pickGenre": "Pilih genre",
     "makingFirst": "Membuat lagu pertamamu…",
     "makingNext": "Membuat lagu berikutnya…",
     "play": "Putar",
     "pause": "Jeda",
     "skip": "Lagu berikutnya",
-    "start": "Mulai {genre}",
+    "previous": "Lagu sebelumnya",
     "seek": "Posisi lagu",
     "steerLabel": "Arahkan",
     "steerPlaceholder": "Malam hujan, lebih banyak piano, tanpa vokal…",

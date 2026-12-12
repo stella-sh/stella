@@ -1,136 +1,194 @@
-import {
-  piMessageText,
-  type PiChatEvent,
-  type PiEntry,
-  type PiMessage,
-} from "@stella/contracts/pi-chat";
-import type { JournalRecord } from "@stella/contracts/conversation-protocol";
-import { uiState } from "@/platform/ui-state";
+import type { PiChatEvent, PiChatPlacedResult, PiSendResult, PiEntry } from "@stella/contracts/pi-chat";
+import { sha256Hex } from "@stella/contracts/placement-thread-id";
+import type { JournalRecord, JournalTurnRecord } from "@stella/contracts/conversation-protocol";
+import { splitMessageReplyRefs } from "@stella/contracts/reply-refs";
+import { isSafeguardBlock, isSafeguardBlockText } from "@stella/contracts/safeguard-block";
+import { messageErrorOutcome, type MessageOutcome } from "@stella/contracts/telemetry/anonymous-counts";
+import { classifyStellaProviderError, turnErrorCause } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { userMessageEventId } from "@/features/cloud/sent-message-ids";
-import { recordAnonymousCount, recordAnonymousCountNow } from "./record-anonymous-count";
+import { uiState } from "@/platform/ui-state";
+import { recordAnonymousCountNow } from "./record-anonymous-count";
 
-const FIRST_REPLY_KEY = "stella:anonymous-counts:first-reply";
-const MAX_WAITING = 50;
+type Outcome = Exclude<MessageOutcome, "pending">;
+type Send = {
+  conversationId: string;
+  sendId: string;
+  origin?: string;
+  journalId?: string;
+  accepted?: Promise<boolean>;
+  outcome?: Outcome;
+};
 
-const waiting = new Set<string>();
-const answers = new Set<string>();
-const ended = new Map<string, PiEntry>();
-let counting = false;
+const waiting = new Map<string, Send>();
+const MAX_WAITING = 512;
 
-const counted = (): boolean => uiState.getItem(FIRST_REPLY_KEY) === "1";
+// Only local digests survive a restart. Match them to user entries already on this computer.
+let recovery: Promise<Set<string>> | undefined;
+const pendingKeys = () => recovery ??= (async () => {
+  const keys = await window.desktop?.system?.pendingSendKeys?.().catch(() => []);
+  return new Set(keys);
+})();
 
-const makeRoom = (into: Set<string> | Map<string, unknown>): void => {
-  while (into.size >= MAX_WAITING) {
-    const oldest = into.keys().next();
-    if (oldest.done) return;
-    into.delete(oldest.value);
+const resume = (keys: Set<string>, conversationId: string, sendId: string): boolean => {
+  if (!keys.size || waiting.has(sendId) || !keys.delete(sha256Hex(sendId))) return false;
+  waiting.set(sendId, { conversationId, sendId, accepted: Promise.resolve(true) });
+  return true;
+};
+
+export const resumeLocalSends = async (conversationId: string, entries: readonly PiEntry[]): Promise<void> => {
+  const keys = await pendingKeys();
+  if (!keys.size) return;
+  for (const entry of entries) {
+    const message = entry.model?.[0];
+    if (message?.role !== "user" || !Array.isArray(message.content)) continue;
+    for (const part of message.content) {
+      if (part.type !== "text" && part.type !== "image") continue;
+      const requestId = part.stella?.clientMsgId;
+      if (!requestId || !resume(keys, conversationId, requestId)) continue;
+      void window.desktop?.piChat?.request({ op: "sendResult", conversationId, requestId }).catch(() => undefined);
+    }
   }
 };
 
-const answerKey = (conversationId: string, entryId: number): string => `${conversationId}\u0000${entryId}`;
-
-const countFirstReply = (): void => {
-  if (counting || counted()) return;
-  counting = true;
-  void recordAnonymousCountNow({ type: "first_reply" })
-    .then((taken) => {
-      if (!taken) return;
-      uiState.setItem(FIRST_REPLY_KEY, "1");
-      waiting.clear();
-      answers.clear();
-      ended.clear();
-    })
-    .finally(() => {
-      counting = false;
-    });
+const settle = (send: Send, outcome: Outcome): void => {
+  send.outcome ??= outcome;
+  if (!send.accepted || waiting.get(send.sendId) !== send) return;
+  waiting.delete(send.sendId);
+  const result = send.outcome;
+  void send.accepted.then(async () => {
+    const taken = await recordAnonymousCountNow({ type: "message_result", sendId: send.origin ?? send.sendId, outcome: result });
+    if (taken && result === "answered") uiState.setItem("stella:anonymous-counts:first-reply", "1");
+  });
 };
 
-export const noteSendAccepted = (requestId: string): void => {
-  recordAnonymousCount({ type: "message_sent" });
-  if (counted()) return;
-  makeRoom(waiting);
-  waiting.add(requestId);
-};
-
-export const notePairedSendAccepted = (clientMsgId: string): void => {
-  recordAnonymousCount({ type: "message_sent" });
-  if (counted()) return;
-  makeRoom(waiting);
-  waiting.add(clientMsgId);
-};
-
-const finishedAnswer = (message: PiMessage | undefined): boolean =>
-  message?.role === "assistant" &&
-  (message.stopReason === "stop" || message.stopReason === "length") &&
-  !message.stella?.hidden &&
-  piMessageText(message).trim().length > 0;
-
-const answered = (entry: PiEntry): boolean =>
-  entry.kind === "pi.assistant" && finishedAnswer(entry.model?.find((message) => message.role === "assistant"));
-
-export const noteChatEvents = (
+// A fast turn can settle before the submit RPC returns. Only its originating
+// window can arm a count, and only after admission succeeds.
+export const submitFromHere = async <T>(
   conversationId: string,
-  events: readonly PiChatEvent[],
-  entries: readonly PiEntry[],
-): void => {
-  if (counted() || (waiting.size === 0 && answers.size === 0)) return;
-  for (const event of events) {
-    if (event.type === "message_end" && event.entry.kind === "pi.assistant") {
-      const key = answerKey(conversationId, event.entry.id);
-      makeRoom(ended);
-      ended.set(key, event.entry);
-      continue;
+  sendId: string,
+  submit: () => Promise<T>,
+  origin?: string,
+): Promise<T> => {
+  if (!window.desktop || waiting.has(sendId)) return await submit();
+  if (waiting.size >= MAX_WAITING) waiting.delete(waiting.keys().next().value!);
+  const send: Send = { conversationId, sendId, origin };
+  waiting.set(sendId, send);
+  try {
+    const result = await submit();
+    const response = result as Partial<PiChatPlacedResult> & { withdrawn?: boolean } | undefined;
+    if (response?.withdrawn) {
+      waiting.delete(sendId);
+      return result;
     }
-    if (event.type !== "submission") continue;
-    const { record } = event;
-    if (record.type !== "input" || !record.requestId || !waiting.has(record.requestId)) continue;
-    if (record.status === "unanswered") waiting.delete(record.requestId);
-    if (record.status !== "done" || record.answer === undefined) continue;
-    waiting.delete(record.requestId);
-    answers.add(answerKey(conversationId, record.answer));
-  }
-  if (answers.size === 0) return;
-  for (const key of answers) {
-    if (!key.startsWith(`${conversationId}\u0000`)) continue;
-    const entryId = Number(key.slice(conversationId.length + 1));
-    const entry = ended.get(key) ?? entries.find((candidate) => candidate.id === entryId);
-    if (!entry) continue;
-    answers.delete(key);
-    if (answered(entry)) return countFirstReply();
+    send.journalId ??= response?.placed?.userMessageId;
+    if (origin) waiting.delete(origin);
+    send.accepted = recordAnonymousCountNow({ type: "message_sent", sendId: origin ?? sendId, alias: send.journalId ?? sendId });
+    if (send.outcome) settle(send, send.outcome);
+    return result;
+  } catch (error) {
+    waiting.delete(sendId);
+    throw error;
   }
 };
 
-const journalText = (payload: Record<string, unknown>): string =>
-  typeof payload.text === "string"
-    ? payload.text
-    : Array.isArray(payload.content) || typeof payload.content === "string"
-      ? piMessageText({ role: "assistant", ...(payload as object) } as PiMessage)
-      : "";
+const NETWORK_CAUSES = new Set([
+  "enotfound", "econnreset", "econnrefused", "etimedout", "eai_again", "connection_error", "certificate", "self_signed",
+  "unable_to_connect", "socket_closed", "failed_to_open_socket", "fetch_failed", "socket_hang_up", "premature_close", "unexpected_eof",
+]);
 
-export const noteJournalRecords = (records: readonly JournalRecord[]): void => {
-  if (counted() || waiting.size === 0) return;
-  const sentTurns = new Map<string, string>();
-  for (const record of records) {
-    if (record.kind !== "message" || record.role !== "user") continue;
-    const clientMsgId = userMessageEventId(record);
-    if (waiting.has(clientMsgId)) sentTurns.set(record.turnId, clientMsgId);
+const failed = (error?: string): Outcome => {
+  if (isSafeguardBlockText(error)) return "blocked:content-blocked";
+  const code = turnErrorCause(error).split(":").at(-1);
+  if (code === "budget_exhausted" || /spending budget is exhausted/i.test(error ?? "")) return "usage:billing";
+  if (code && NETWORK_CAUSES.has(code)) return "technical:network";
+  const { kind } = classifyStellaProviderError(error);
+  return kind === "unknown" ? "no_reply" : messageErrorOutcome(kind);
+};
+
+const localOutcome = (result: PiSendResult): Outcome => {
+  if (result.status !== "unanswered") return result.status;
+  switch (result.reason) {
+    case "model_error":
+      return failed(result.detail);
+    case "faulted":
+    case "restart_limit":
+    case "interrupted":
+      return "technical:unknown";
+    case "no_model":
+      return "setup:no-engine";
+    default:
+      return "no_reply";
   }
-  if (sentTurns.size === 0) return;
-  const phases = new Map<string, string>();
-  const withText = new Set<string>();
-  for (const record of records) {
-    if (!sentTurns.has(record.turnId)) continue;
-    if (record.kind === "turn") phases.set(record.turnId, record.phase);
-    if (record.kind === "message" && record.role === "assistant" && !record.hidden) {
-      const stopReason = record.payload.stopReason;
-      if (stopReason === "error" || stopReason === "aborted") continue;
-      if (journalText(record.payload).trim()) withText.add(record.turnId);
+};
+
+export const noteChatEvents = (conversationId: string, events: readonly PiChatEvent[]): void => {
+  if (!waiting.size) return;
+  for (const event of events) {
+    if (event.type !== "send_settled" && event.type !== "send_moved") continue;
+    const send = waiting.get(event.requestId);
+    if (!send || send.conversationId !== conversationId) continue;
+    if (event.type === "send_moved") send.journalId = event.userMessageId;
+    else settle(send, localOutcome(event.result));
+  }
+};
+
+type Turn = { sends: Send[]; terminal?: JournalTurnRecord; visible?: boolean; error?: string; blocked?: boolean };
+
+const journalOutcome = (turn: Turn, end: JournalTurnRecord): Outcome | undefined => {
+  if (end.phase === "started") return;
+  if (end.phase === "canceled") return "cancelled";
+  if (end.phase === "completed") return turn.visible ? "answered" : "no_reply";
+  if (turn.visible) return "no_reply";
+  if (end.safeguard || turn.blocked) return "blocked:content-blocked";
+  if (end.stellaLimit) return end.stellaLimit === "plan_limit" ? "usage:billing" : "usage:free-allowance-exhausted";
+  if (end.phase === "timeout") return "technical:timeout";
+  return failed(turn.error ?? end.notice);
+};
+
+export const noteJournalRecords = async (conversationId: string, records: readonly JournalRecord[]): Promise<void> => {
+  const keys = await pendingKeys();
+  if (keys.size) {
+    for (const record of records) {
+      if (record.kind !== "message" || record.role !== "user" || record.hidden) continue;
+      if (!resume(keys, conversationId, userMessageEventId(record)) && record.clientMsgId) {
+        resume(keys, conversationId, record.clientMsgId);
+      }
     }
   }
-  for (const [turnId, clientMsgId] of sentTurns) {
-    const phase = phases.get(turnId);
-    if (phase === undefined || phase === "started") continue;
-    waiting.delete(clientMsgId);
-    if (phase === "completed" && withText.has(turnId)) return countFirstReply();
+  if (!waiting.size) return;
+  const byId = new Map<string, Send>();
+  for (const send of waiting.values()) {
+    if (send.conversationId !== conversationId) continue;
+    byId.set(send.sendId, send);
+    if (send.journalId) byId.set(send.journalId, send);
+  }
+  if (!byId.size) return;
+  const turns = new Map<string, Turn>();
+  for (const record of records) {
+    if (record.kind !== "message" || record.role !== "user" || record.hidden) continue;
+    const send = byId.get(userMessageEventId(record)) ?? byId.get(record.clientMsgId ?? "");
+    if (!send) continue;
+    const turn = turns.get(record.turnId) ?? { sends: [] as Send[] };
+    turn.sends.push(send);
+    turns.set(record.turnId, turn);
+  }
+  if (!turns.size) return;
+  for (const record of records) {
+    const turn = turns.get(record.turnId);
+    if (!turn) continue;
+    if (record.kind === "turn") turn.terminal = record;
+    if (record.kind !== "message" || record.role !== "assistant" || record.hidden) continue;
+    const { stopReason, errorMessage, rawStopReason, text, content, stella } = record.payload;
+    if (stella && typeof stella === "object" && "hidden" in stella && stella.hidden) continue;
+    if (stopReason === "error") {
+      turn.error = typeof errorMessage === "string" ? errorMessage : undefined;
+      turn.blocked = isSafeguardBlock({ stopReason, errorMessage: turn.error, rawStopReason: typeof rawStopReason === "string" ? rawStopReason : undefined });
+    } else if (!stopReason || stopReason === "stop" || stopReason === "length") {
+      if (splitMessageReplyRefs({ content: text ?? content }).text) turn.visible = true;
+    }
+  }
+  for (const turn of turns.values()) {
+    const outcome = turn.terminal && journalOutcome(turn, turn.terminal);
+    if (outcome) for (const send of turn.sends) settle(send, outcome);
   }
 };

@@ -23,13 +23,12 @@ function todayAt(locale: string, date = new Date()) {
   }
 }
 
-/** "1 task in progress" (tasksInProgress, one running task) in the page's language. */
-function oneTask(ui: HeroAppUi, locale: string) {
+function taskLabel(ui: HeroAppUi, locale: string, count: number) {
   let form = "other";
   try {
-    form = new Intl.PluralRules(locale).select(1);
+    form = new Intl.PluralRules(locale).select(count);
   } catch {}
-  return (ui.tasks[form] ?? ui.tasks.other).replace("{count}", "1");
+  return (ui.tasks[form] ?? ui.tasks.other).replace("{count}", String(count));
 }
 
 // Before the page's script runs: hide the scripted rows so the window opens on the welcome message alone
@@ -39,6 +38,7 @@ const ARM_SCRIPT = `(function(){var f=document.currentScript&&document.currentSc
 export type AppControl = { pause(): void; resume(): void; replay(): void };
 
 type Props = {
+  onPreview?: (src: string, alt: string) => void;
   script: AppScript;
   ui: HeroAppUi;
   locale: string;
@@ -56,7 +56,7 @@ type Props = {
   style?: CSSProperties;
 };
 
-export function StellaApp({ script, ui, locale, theme = "light", loop = false, threshold = 0.45, labels = null, captionRef, controlRef, onState, className, style }: Props) {
+export function StellaApp({ onPreview, script, ui, locale, theme = "light", loop = false, threshold = 0.45, labels = null, captionRef, controlRef, onState, className, style }: Props) {
   const frameRef = useRef<HTMLDivElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const dividerRef = useRef<HTMLSpanElement>(null);
@@ -108,7 +108,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
     const begin = () => {
       if (!playApp) return;
       player?.destroy();
-      player = playApp({ ...(parts as AppParts), classes: { statusLayer: s.statusLayer!, shine: s.shine!, paused: s.paused! }, frame, mark, topMark, caption: captionRef?.current ?? null }, script.beats, {
+      player = playApp({ ...(parts as AppParts), taskLabel: (count) => taskLabel(ui, locale, count), classes: { statusLayer: s.statusLayer!, shine: s.shine!, paused: s.paused! }, frame, mark, topMark, caption: captionRef?.current ?? null }, script.beats, {
         loop,
         visible: inView && pageVisible,
         onState: (state) => onStateRef.current?.(state),
@@ -129,7 +129,10 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
       begin();
       io = new IntersectionObserver(
         ([entry]) => {
-          inView = entry?.isIntersecting ?? false;
+          inView = !!entry?.isIntersecting && (!script.inProgress || entry.intersectionRatio >= threshold);
+          if (inView) {
+            for (const img of frame.querySelectorAll<HTMLImageElement>("[data-preview] img")) img.loading = "eager";
+          }
           sync();
         },
         { threshold },
@@ -156,7 +159,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
       player?.destroy();
       if (controlRef) controlRef.current = null;
     };
-  }, [parts, script, locale, loop, threshold, captionRef, controlRef]);
+  }, [parts, script, ui, locale, loop, threshold, captionRef, controlRef]);
 
   const set =
     <K extends keyof AppParts>(key: K) =>
@@ -179,23 +182,23 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
       <div ref={frameRef} className={`${s.frame} ${t[theme]} ${className ?? ""}`} data-theme={theme} style={style} aria-hidden={labels ? undefined : true} suppressHydrationWarning>
         <div className={s.app} ref={appRef}>
           <div className={s.scroller} ref={set("scroller")} data-scroller="">
-            <div className={s.column}>
+            <div className={s.column} data-ongoing={script.inProgress || undefined}>
               <div className={s.divider} aria-hidden="true">
                 <span ref={dividerRef} suppressHydrationWarning>
                   {todayAt(locale, new Date(2026, 11, 10, 11, 40))}
                 </span>
               </div>
               {/* WelcomeMessage: the first message a new chat opens with, its intro (the guide it leads into left out). */}
-              <div className={s.row} data-kind="assistant">
+              {!script.inProgress && <div className={s.row} data-kind="assistant">
                 <div className={`${s.bubble} ${s.assistant}`}>
                   {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
                   <Markdown text={ui.welcomeIntro} />
                 </div>
-              </div>
+              </div>}
               {script.rows.map((row, i) => {
                 return (
                   <div key={i} ref={rowRef(i)} className={s.row} data-kind={row.kind === "user" ? "user" : "assistant"} data-gap={gaps[i]} data-scripted="" data-text={row.kind === "user" ? row.text : undefined}>
-                    <AppRowView row={row} labels={labels} />
+                    <AppRowView row={row} labels={labels} onPreview={onPreview} />
                   </div>
                 );
               })}
@@ -225,8 +228,8 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
               <span className={s.bubbleMarkIcon}>
                 <StellaCharacter size={22} eyeColor="var(--bg)" handleRef={topMark} />
               </span>
-              <span className={s.taskWide}>{oneTask(ui, locale)}</span>
-              <span className={s.taskNarrow}>1</span>
+              <span ref={set("taskWide")} className={s.taskWide}>{taskLabel(ui, locale, 1)}</span>
+              <span ref={set("taskNarrow")} className={s.taskNarrow}>1</span>
             </div>
             <div className={s.topSide}>
               <div className={s.capsule} data-side="end">
@@ -281,9 +284,7 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
               {(
                 [
                   ["folder", ui.files],
-                  ["views", ui.views],
                   ["stella", ui.stella],
-                  ["search", ui.search],
                   ["mail", ui.email],
                   ["music", ui.music],
                 ] as const

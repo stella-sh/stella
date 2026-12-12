@@ -40,7 +40,7 @@ const parseElapsed = (text: string): number | null => {
  * How long the longest-running git on this computer has been running (ms), or null when ps can't say (Windows,
  * or ps missing). Daemons (`git credential-cache--daemon`, `git fsmonitor--daemon`) hold no ref locks and are left out.
  */
-const longestRunningGitMs = (): Promise<number | null> => {
+export const longestRunningGitMs = (): Promise<number | null> => {
   if (process.platform === "win32") return Promise.resolve(null);
   return new Promise((resolve) => {
     execFile("ps", ["-A", "-o", "etime=,args="], { timeout: 10_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (error, stdout) => {

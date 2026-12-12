@@ -28,7 +28,7 @@
       "helperTooBig": "Tämä sovellus voi lähettää tietokoneelleen enintään {mb} Mt kerrallaan.",
       "tabApps": "Sovellukset",
       "addToApps": "Lisää sovelluksiin",
-      "hideView": "Piilota",
+      "deleteView": "Poista",
       "allAppsAndViews": "Kaikki sovellukset ja näkymät",
       "addedToApps": "Lisätty sovelluksiin",
       "movedToViews": "Siirretty näkymiin",
@@ -41,6 +41,13 @@
         "email": "Sähköposti",
         "music": "Musiikki",
         "meetings": "Kokoukset"
+      },
+      "sharedRun": {
+        "title": "Suoritetaanko ”{title}”?",
+        "bodyApp": "Tämä sovellus on peräisin linkistä, jonka joku jakoi palvelussa {site}. Mitään siitä ei ole vielä suoritettu. Suorita se vain, jos luotat linkin lähettäjään.",
+        "bodyView": "Tämä näkymä on peräisin linkistä, jonka joku jakoi palvelussa {site}. Mitään siitä ei ole vielä suoritettu. Suorita se vain, jos luotat linkin lähettäjään.",
+        "run": "Suorita",
+        "failed": "Kohdetta ”{title}” ei voitu avata. Kokeile linkkiä uudelleen."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Kartan esikatselua ei voitu ladata."
       },
+      "resultCards": {
+        "buy": "Osta",
+        "book": "Varaa",
+        "select": "Valitse",
+        "manage": "Hallitse",
+        "nonstop": "Suora",
+        "stops": {
+          "one": "{count} välilasku",
+          "other": "{count} välilaskua"
+        },
+        "nights": {
+          "one": "{count} yö",
+          "other": "{count} yötä"
+        },
+        "perNight": "{price}/yö",
+        "total": "{price} yhteensä",
+        "terminal": "Terminaali",
+        "gate": "Portti",
+        "boards": "Boarding",
+        "group": "Ryhmä",
+        "seat": "Paikka",
+        "passenger": "Matkustaja",
+        "confirmation": "Vahvistus",
+        "confirmationCode": "Vahvistus {code}",
+        "dates": "Päivät",
+        "route": "Reitti",
+        "guest": "Vieras",
+        "name": "Nimi",
+        "address": "Osoite",
+        "totalLabel": "Yhteensä",
+        "qr": "QR-koodi",
+        "send": {
+          "buy": "Osta {name} kaupasta {store} hintaan {price}",
+          "buyFor": "Osta {name} hintaan {price}",
+          "buyItem": "Osta {name}",
+          "flight": "Varaa lento {flight} {from}–{to}, {depart} → {arrive}, hintaan {price}",
+          "flightNoPrice": "Varaa lento {flight} {from}–{to}, {depart} → {arrive}",
+          "hotel": "Varaa {name} ({place}) hintaan {price}/yö",
+          "hotelNoPrice": "Varaa {name} ({place})"
+        }
+      },
       "messageActions": {
         "copied": "Kopioitu",
         "copy": "Kopioi",
@@ -441,7 +489,9 @@
           "checkingTasks": "Tarkistetaan yhä tehtäviä",
           "checkingMyNotes": "Katsotaan yhä muistiinpanojani",
           "switchingOver": "Vaihdetaan yhä",
-          "movingOver": "Siirrytään yhä"
+          "movingOver": "Siirrytään yhä",
+          "checkingEmail": "Tarkistan yhä sähköpostiasi",
+          "checkingDrive": "Tarkistan yhä Driveasi"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Ajastetaan",
-            "Avataan kalenteri",
             "Merkitään alustavasti",
             "Varataan aika",
             "Varataan päivä",
-            "Lisätään kalenteriisi",
             "Lyödään aika lukkoon",
             "Merkitään ylös",
             "Asetetaan muistutus",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Katsotaan muistiinpanojani",
-            "Katsotaan taaksepäin",
             "Otetaan muistiinpanoni esiin"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Hoidetaan",
             "Selvitetään asiaa",
             "Paneudutaan asiaan"
+          ],
+          "startTask": [
+            "Aloitan tehtävän"
+          ],
+          "messageTask": [
+            "Viestitän tehtävälle"
+          ],
+          "messageStella": [
+            "Viestitän Stellalle"
+          ],
+          "reportBack": [
+            "Raportoin takaisin"
+          ],
+          "lookAtStella": [
+            "Katson ikkunaani"
+          ],
+          "email": [
+            "Tarkistan sähköpostisi"
+          ],
+          "emailDraft": [
+            "Kirjoitan vastausta"
+          ],
+          "emailSend": [
+            "Lähetän sähköpostin"
+          ],
+          "emailTidy": [
+            "Siivoan saapuneita"
+          ],
+          "emailPage": [
+            "Päivitän Sähköposti-sivuasi"
+          ],
+          "view": [
+            "Rakennan näkymää"
+          ],
+          "viewRead": [
+            "Avaan näkymän"
+          ],
+          "drive": [
+            "Tarkistan Drivesi"
+          ],
+          "driveSave": [
+            "Tallennan Driveesi"
+          ],
+          "askStella": [
+            "Kysyn Stellalta"
+          ],
+          "stellaUsage": [
+            "Tarkistan käyttöä"
+          ],
+          "connectPlan": [
+            "Valmistelen yhdistämisvaihtoehtoja"
+          ],
+          "connectApp": [
+            "Yhdistän sovellusta"
+          ],
+          "connectorCall": [
+            "Käytän yhdistettyä sovellusta"
+          ],
+          "skill": [
+            "Luen aiheesta"
+          ],
+          "makingMusic": [
+            "Teen musiikkia"
+          ],
+          "makingSpeech": [
+            "Äänitän ääntä"
+          ],
+          "making3d": [
+            "Teen 3D-mallia"
+          ],
+          "transcribing": [
+            "Litteroin"
+          ],
+          "mediaModels": [
+            "Valitsen mallia"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} ei ole kansio",
         "wholeDisk": "Kokonainen levy ei voi olla näkymän kansio: valitse levyltä kansio",
         "bytesLimit": "Näkymästä tulevien tavujen koko voi olla enintään {megabytes} MB",
-        "holdsDataRemove": "”{path}” sisältää Stellan omaa dataa, jota näkymät eivät voi poistaa"
+        "holdsDataRemove": "”{path}” sisältää Stellan omaa dataa, jota näkymät eivät voi poistaa",
+        "removeManyPaths": "remove() ottaa polun tai polkujen luettelon",
+        "removeManyLimit": "remove() ottaa enintään {max} polkua kerrallaan"
       },
       "trash": {
         "otherDisk": "{name} on eri levyllä kuin roskakori, joten sitä ei poistettu",
         "failed": "Kohdetta {name} ei voitu siirtää roskakoriin ({error})",
         "recycleBinFailed": "Kohdetta {name} ei voitu siirtää roskakoriin",
         "recycleBinFailedDetail": "Kohdetta {name} ei voitu siirtää roskakoriin: {error}",
-        "none": "Tässä järjestelmässä ei ole roskakoria, jota Stella voisi käyttää"
+        "none": "Tässä järjestelmässä ei ole roskakoria, jota Stella voisi käyttää",
+        "noRecycleBin": "{name} on asemalla, jolla ei ole roskakoria (USB-tikku, muistikortti tai verkkoasema), joten sitä ei poistettu",
+        "tooBigForRecycleBin": "{name} on liian suuri roskakoriin, joten sitä ei poistettu",
+        "deleteFailed": "Kohdetta {name} ei voitu poistaa ({error})"
       },
       "files": {
         "limit": "Näkymästä tulevien tiedostojen koko voi olla enintään {megabytes} MB",
@@ -2350,7 +2477,15 @@
         "discard": "Hylkää"
       },
       "tagline": "Puhu ja piirrä, niin Stella näkee mitä tarkoitat.",
-      "cantRecordHere": "Tämä ikkuna ei voi tallentaa näyttöä."
+      "cantRecordHere": "Tämä ikkuna ei voi tallentaa näyttöä.",
+      "intro": {
+        "title": "Näytä Stellalle, mitä tarkoitat",
+        "body": "Puhu tallennuksen aikana ja osoita tai piirrä mihin tahansa. Kun lopetat, Stella näkee, mitä näytit, ja jatkaa siitä.",
+        "shortcut": "Aloita tai lopeta milloin tahansa, missä tahansa: {shortcut}.",
+        "permission": "Seuraavaksi macOS pyytää lupaa, jotta Stella voi tallentaa näyttösi.",
+        "notNow": "Ei nyt",
+        "start": "Aloita tallennus"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Anna {list}",
         "claude": "Claude Opuksen suunnitella matka",
         "gemini": "Gemini Neonin etsiä hotellit",
+        "geminiHydrogen": "Gemini Hydrogenin etsiä hotellit",
         "chatgpt": "Solin laatia budjetti",
         "mentionTask": "tee muistiinpanoistani diat"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Uloskirjautunut Claude Code -kirjautuminen",
       "statusPlanUsageOff": "ChatGPT-tilauksen käyttöä ei ole otettu käyttöön",
       "statusReauth": "Kirjaudu uudelleen, jotta voit jatkaa käyttöä",
+      "statusReauthCloud": "Kirjaudu uudelleen käyttääksesi sitä pilvessä",
+      "statusReauthComputer": "Kirjaudu uudelleen käyttääksesi sitä tällä tietokoneella",
       "useAccount": "Käytä tätä tiliä",
       "inUse": "Käytössä",
       "use": "Käytä",
@@ -4297,6 +4435,21 @@
       "description": "Salli Stellan puhelimessasi tai muilla tietokoneilla aloittaa tehtäviä tällä tietokoneella.",
       "title": "Työt muilta laitteiltasi"
     },
+    "approvalRules": {
+      "title": "Sallittu kysymättä",
+      "description": "Tallennettu tälle tietokoneelle. Maksut kysyvät aina.",
+      "empty": "Ei vielä mitään. Valitse ”Aina”, kun Stella kysyy.",
+      "used": {
+        "one": "Käytetty {count} kerran · viimeksi {when}",
+        "other": "Käytetty {count} kertaa · viimeksi {when}"
+      },
+      "notUsed": "Ei vielä käytetty",
+      "remove": "Poista {rule}",
+      "errors": {
+        "load": "Lataus epäonnistui.",
+        "remove": "Poisto epäonnistui."
+      }
+    },
     "modelPlace": {
       "signInThere": "Kirjaudu sisään siinä tietokoneessa kohdassa {settings}.",
       "computersOnly": "Toimii vain tietokoneillasi, ei pilvessä.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Jokin meni pieleen, kun muutosta otettiin käyttöön tällä tietokoneella. Yritä uudelleen tai pyydä Stellaa selvittämään asia.",
         "unsigned": "Tätä Stellan versiota ei ole allekirjoittanut Stella, joten sitä ei asennettu.",
         "older": "Tämä Stellan versio on vanhempi kuin täällä jo asennettu versio, joten sitä ei asennettu.",
-        "unchecked": "Stella ei voinut tarkistaa tämän version allekirjoitusta, joten sitä ei asennettu."
+        "unchecked": "Stella ei voinut tarkistaa tämän version allekirjoitusta, joten sitä ei asennettu.",
+        "dataNewer": "Keskustelusi on tallennettu uudempaan muotoon kuin tuo Stellan versio osaa lukea, joten sitä ei otettu käyttöön."
       },
       "files": {
         "one": "{count} tiedosto",
@@ -4936,7 +5090,13 @@
         "retention": "Säilytetään {days} päivää, sitten poistetaan pysyvästi",
         "loadFailed": "Äskettäin poistettuja ei voitu ladata",
         "emptyStateTitle": "Täällä ei ole mitään",
-        "emptyStateBody": "Stella Drivesta poistamasi tiedostot odottavat täällä ennen lopullista poistoa."
+        "emptyStateBody": "Stella Drivesta poistamasi tiedostot odottavat täällä ennen lopullista poistoa.",
+        "viewsHeading": "Sovellukset ja näkymät",
+        "viewsKept": "Säilyvät, kunnes poistat ne",
+        "viewDeleteConfirmBody": "Se poistetaan sovelluksistasi ja näkymistäsi pysyvästi, eikä sitä voi palauttaa.",
+        "emptyConfirmBodyAll": "Kaikki täällä oleva poistetaan pysyvästi, eikä sitä voi palauttaa.",
+        "kindApp": "Sovellus",
+        "kindView": "Näkymä"
       },
       "viewer": {
         "delete": "Poista",
@@ -5143,6 +5303,7 @@
       "searchApps": "Hae sovelluksista ja näkymistä",
       "noMatches": "Ei osumia",
       "browseAll": "Näytä kaikki",
+      "recentlyOpened": "Viimeksi avatut",
       "age": {
         "justNow": "Juuri nyt",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Tiedosto",
+      "viewMeta": "Näkymä",
+      "appMeta": "Sovellus",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Poista: {title}",
       "removeItem": "Poista luettelosta: {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} tarvitsee vastauksen",
       "needsValue": "{who} tarvitsee arvon"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Maksetaanko {amount} kauppiaalle {merchant}?",
+      "total": "Yhteensä",
+      "payWith": "Maksutapa",
+      "shipTo": "Toimitusosoite",
+      "pay": "Maksa {amount}",
+      "cancel": "Älä osta",
+      "recheck": "Tarkista hinta uudelleen",
+      "holds": "Hinta voimassa vielä {time}",
+      "expired": "Hinta on voinut muuttua"
+    },
+    "send": {
+      "to": "Vastaanottaja",
+      "cc": "Kopio",
+      "subject": "Aihe",
+      "showAll": "Näytä kaikki",
+      "showLess": "Näytä vähemmän",
+      "many": "{first} +{count}",
+      "send": "Lähetä",
+      "post": "Julkaise",
+      "notNow": "Ei nyt",
+      "title": {
+        "emailTo": "Lähetetäänkö tämä sähköposti: {who}?",
+        "email": "Lähetetäänkö tämä sähköposti?",
+        "postTo": "Julkaistaanko tämä: {who}?",
+        "post": "Julkaistaanko tämä?",
+        "messageTo": "Lähetetäänkö tämä viesti: {who}?",
+        "message": "Lähetetäänkö tämä viesti?"
+      }
+    },
+    "action": {
+      "allow": "Salli",
+      "deny": "Estä"
+    },
+    "scope": {
+      "label": "Kuinka kauan sallitaan",
+      "once": "Vain tämän kerran",
+      "task": "Tämä tehtävä",
+      "taskLong": "Tämän tehtävän loppuun",
+      "always": "Aina"
+    },
+    "change": {
+      "open": "Muuta…",
+      "placeholder": "Mitä pitäisi muuttaa?",
+      "send": "Pyydä muutosta"
+    },
+    "takeover": {
+      "takeOver": "Ota ohjat",
+      "done": "Valmis",
+      "skip": "Ohita",
+      "elsewhere": "Tarvitsee sinua kysyneellä tietokoneella"
+    },
+    "record": {
+      "paid": "Maksettu {amount} · {merchant}",
+      "payFailed": "Maksu ei mennyt läpi · {amount}, {merchant}",
+      "payApproved": "Hyväksytty {amount} · {merchant}",
+      "priceExpired": "Hintatakuu päättyi · {amount}, {merchant}",
+      "notBought": "Ei ostettu · {amount}, {merchant}",
+      "confirmation": "Tilaus {code}",
+      "channel": {
+        "email": "Sähköposti",
+        "post": "Julkaisu",
+        "message": "Viesti"
+      },
+      "sent": "Lähetetty · {what}: {who}",
+      "sendFailed": "Ei lähetetty · {what}: {who} epäonnistui",
+      "sendApproved": "Hyväksytty · {what}: {who}",
+      "notSent": "Ei lähetetty · {what}: {who}",
+      "allowedOnce": "Sallittu kerran",
+      "allowedLonger": "Sallittu",
+      "denied": "Estetty",
+      "failed": "Se ei mennyt läpi",
+      "done": "Valmis",
+      "handedBack": "Palautettu · {site}",
+      "skipped": "Ohitettu · {site}",
+      "byRule": "Sallittu säännölläsi: {rule}",
+      "byTaskGrant": "Sallittu tälle tehtävälle",
+      "ruleSaved": "Sääntö tallennettu: {rule}",
+      "forTask": "Tälle tehtävälle"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Musiikki",
     "genresHeading": "Tyylilajit",
-    "pickGenre": "Valitse tyylilaji ja paina Aloita.",
+    "pickGenre": "Valitse tyylilaji",
     "makingFirst": "Teen ensimmäistä kappalettasi…",
     "makingNext": "Teen seuraavaa kappaletta…",
     "play": "Toista",
     "pause": "Tauko",
     "skip": "Seuraava kappale",
-    "start": "Aloita: {genre}",
+    "previous": "Edellinen kappale",
     "seek": "Kohta kappaleessa",
     "steerLabel": "Ohjaa",
     "steerPlaceholder": "Sateinen yö, enemmän pianoa, ei laulua…",

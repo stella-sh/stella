@@ -13,6 +13,7 @@ export const ENGINE_FAILURE_MARKS = {
     "empty-result",
     "compaction-loop",
     "idle-timeout",
+    "unreachable",
     "failed",
   ],
   antigravity: ["login-required", "usage-limit", "safeguard-block", "failed"],

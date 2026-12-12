@@ -11,11 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703", features = ["tooling", "native-file-dialog"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a", features = ["tooling", "native-file-dialog", "woff2"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -29,7 +29,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "8e0cfab80fb35b7c476e7d566f5e46796bd76f53", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "ea46fb4de15547aa51dcc94b71e054713c2e199f", default-features = false, features = ["locale"] }
 
 
 
@@ -65,6 +65,7 @@ windows = { version = "0.62", features = [
   "Graphics_DirectX_Direct3D11",
   "Win32_Foundation",
   "Win32_Graphics_Direct3D",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Direct3D11",
   "Win32_Graphics_Dxgi",
   "Win32_Graphics_Dxgi_Common",
@@ -83,6 +84,7 @@ windows = { version = "0.62", features = [
   "Win32_System_WinRT_Graphics_Capture",
   "Win32_UI_Accessibility",
   "Win32_UI_HiDpi",
+  "Win32_UI_Shell",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_WindowsAndMessaging",
 ] }
@@ -116,17 +118,15 @@ parley_engine_013 = { path = "vendor/parley_engine-0.13", package = "parley_engi
 # margins/padding, form controls, inline background-clip: text, position: sticky); re-made by `scripts/vendor-blitz.sh`.
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-# accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
-accesskit_unix = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
-accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "37595dbcef618badeb4a57640d49d6e437093703" }
+# anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
+# thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
+anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "62da4414d77664792c8d0f924282cb55bb50db6a" }
 
 [profile.release]
 codegen-units = 16

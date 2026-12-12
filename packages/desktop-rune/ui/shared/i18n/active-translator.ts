@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE } from "@stella/contracts/locales";
+import { DEFAULT_LOCALE, type Locale } from "@stella/contracts/locales";
 import {
   getEagerCatalog,
   translate,
@@ -31,6 +31,12 @@ export const translatePluralNow: PluralTranslator = (key, count, params) =>
 
 export const translateArrayNow: ArrayTranslator = (key, params) => active.tArray(key, params);
 
-export const setActiveTranslators = (next: ActiveTranslators): void => {
+let activeLocale: Locale = DEFAULT_LOCALE;
+
+export const setActiveTranslators = (next: ActiveTranslators, locale?: Locale): void => {
   active = next;
+  if (locale) activeLocale = locale;
 };
+
+/** The interface's locale, for surfaces drawn outside the I18nProvider (a context menu's own popup window). */
+export const activeLocaleNow = (): Locale => activeLocale;

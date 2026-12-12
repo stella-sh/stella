@@ -471,6 +471,27 @@ const alwaysOnRoute = async (request: Request, env: AdminEnv): Promise<Response>
   return response instanceof Response ? response : json(response);
 };
 
+const repeatedAsksRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
+  const { testAccountsEnabled } = await import("../auth/auth.js");
+  if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
+  const body = await readBody(request);
+  const ownerId = ownerIdOf(body?.ownerId);
+  const actions = ["inspect", "check", "fixture", "brief"];
+  if (!ownerId || !actions.includes(String(body?.action))) {
+    return fail(400, `Need ownerId and action ${actions.join("|")} (check: force; fixture: { messages, sinceAgoMs, pending }).`);
+  }
+  const row = await (env as unknown as Cloudflare.Env).DB?.prepare('SELECT "email" FROM "user" WHERE "id" = ?')
+    .bind(ownerId)
+    .first<{ email: string | null }>();
+  if (!row?.email?.toLowerCase().endsWith("@test.stella.local")) return fail(403, "Test accounts only.");
+  const response = await ownerInternal(env, ownerId, "repeatedAsks.debug", {
+    action: body?.action,
+    ...(body?.force === true ? { force: true } : {}),
+    ...(body?.fixture && typeof body.fixture === "object" ? { fixture: body.fixture } : {}),
+  }).catch((error: unknown) => fail(500, message(error)));
+  return response instanceof Response ? response : json(response);
+};
+
 const upstreamFaultsRoute = async (request: Request, env: AdminEnv): Promise<Response> => {
   const { testAccountsEnabled } = await import("../auth/auth.js");
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
@@ -696,6 +717,10 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   "/api/admin/test-accounts/always-on": {
     method: "POST",
     run: (request, _url, env) => alwaysOnRoute(request, env),
+  },
+  "/api/admin/test-accounts/repeated-asks": {
+    method: "POST",
+    run: (request, _url, env) => repeatedAsksRoute(request, env),
   },
   "/api/admin/test-accounts/claude-cloud-logins": {
     method: "POST",

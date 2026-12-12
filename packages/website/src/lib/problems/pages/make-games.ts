@@ -1,7 +1,9 @@
+import { SWARM_GUIDE } from "./swarm";
 import { shortGuide } from "../short";
 import type { ProblemPage } from "../types";
 
 export const MAKE_GAMES_PAGES: ProblemPage[] = [
+  SWARM_GUIDE,
   shortGuide({
     slug: "make-a-fortnite-map",
     niche: "make-games",

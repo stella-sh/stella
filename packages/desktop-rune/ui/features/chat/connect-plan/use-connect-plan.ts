@@ -204,11 +204,13 @@ export function useConnectPlan({
 
   const startGemini = useCallback(async () => {
     setGeminiStarted(true);
-    if (await antigravity.start()) {
-      if (await routeAssistantToModel(geminiModel)) done();
+    // The model follows the plan of the account just signed in (Google's free plan and AI Plus: Hydrogen only).
+    const signedIn = await antigravity.start();
+    if (signedIn) {
+      if (await routeAssistantToModel(geminiAssistantModel(signedIn))) done();
       else setError(t(`${K}.failed`));
     }
-  }, [antigravity, done, geminiModel, t]);
+  }, [antigravity, done, t]);
 
   const run = useCallback(
     async (option: ConnectPlanOptionId) => {

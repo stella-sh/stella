@@ -171,7 +171,7 @@ function useMediaClock(
   return [clock, patch, readCurrentTime, bumpEpoch, getLastKnownTime] as const;
 }
 
-function useTransport(
+export function useTransport(
   id: string,
   options: MediaClockOptions,
   onError?: (message: string) => void,
@@ -237,7 +237,7 @@ function useTransport(
   return { clock, readCurrentTime, getLastKnownTime, toggle, seekTo, seekBy, seekRatio };
 }
 
-function useVolume(startMuted: boolean) {
+export function useVolume(startMuted: boolean) {
   const [muted, setMuted] = useState(startMuted);
   const [volume, setVolumeState] = useState(1);
   const setVolume = useCallback((v: number) => {
@@ -276,7 +276,7 @@ function playerKey(
   else if (/^[0-9]$/u.test(key)) seekTo((Number(key) / 10) * clock.duration);
 }
 
-function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, phase: "start" | "move" | "end") => void }) {
+export function ScrubArea({ inset, onScrub }: { inset: Insets; onScrub: (x: number, phase: "start" | "move" | "end") => void }) {
   const held = useRef(false);
   return (
     <surface
@@ -350,22 +350,41 @@ export type AudioPlayerProps = {
 };
 
 export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: startMuted = false, referrer }: AudioPlayerProps) {
-  const t = useT();
-  const tk = useTokens();
   const surfaceActive = useRetainedSurfaceActive();
-  const { clock, toggle, seekTo, seekBy, seekRatio } = useTransport(
+  const transport = useTransport(
     id,
     { active: surfaceActive, hasControls: true, controlsVisibleWhenPlaying: true, needsErrors: Boolean(onError) },
     onError,
   );
   const volume = useVolume(startMuted);
+  const playable = usePlayableAudio(src);
+  const [playWhenReady, setPlayWhenReady] = useState(false);
+  const press = playable === null ? () => setPlayWhenReady((was) => !was) : transport.toggle;
+  const playing = transport.clock.playing || (playable === null && playWhenReady);
+  return (
+    <AudioControls id={id} title={title} transport={transport} volume={volume} press={press} playing={playing}>
+      {playable !== null ? (
+        <audio key={playable} id={id} src={playable} {...(referrer ? { referrer } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay || playWhenReady ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
+      ) : null}
+    </AudioControls>
+  );
+}
+
+export function AudioControls({ id, title, transport, volume, press, playing, children }: {
+  id: string;
+  title?: string;
+  transport: ReturnType<typeof useTransport>;
+  volume: Volume;
+  press: () => void;
+  playing: boolean;
+  children?: React.ReactNode;
+}) {
+  const t = useT();
+  const tk = useTokens();
+  const { clock, seekTo, seekBy, seekRatio } = transport;
   const [hover, setHover] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
   const trackW = useRef(0);
-  const playable = usePlayableAudio(src);
-  const [playWhenReady, setPlayWhenReady] = useState(false);
-  const press = playable === null ? () => setPlayWhenReady((was) => !was) : toggle;
-  const playing = clock.playing || (playable === null && playWhenReady);
   const progress = clock.duration > 0 ? Math.min(1, clock.current / clock.duration) : 0;
   const remaining = Math.max(0, clock.duration - clock.current);
   const lifted = hover || scrubbing;
@@ -382,9 +401,7 @@ export function AudioPlayer({ id, src, onError, title, autoplay, loop, muted: st
       keys={PLAYER_KEYS}
       onKey={({ key }: KeyEvent) => playerKey(key, { clock, toggle: press, seekTo, seekBy, volume })}
     >
-      {playable !== null ? (
-        <audio key={playable} id={id} src={playable} {...(referrer ? { referrer } : {})} absolute={{ left: 0, top: 0 }} w={1} h={1} inert muted={volume.muted} volume={volume.volume} {...(autoplay || playWhenReady ? { autoplay: true } : {})} {...(loop ? { loopMedia: true } : {})} />
-      ) : null}
+      {children}
       <box
         role="button"
         focusable

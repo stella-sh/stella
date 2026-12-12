@@ -1,0 +1,56 @@
+import { at, css, div, font, glass, icon, measure, text, type Style } from "./ui";
+import type { IconName } from "./icons";
+import { v, type Mode } from "./theme";
+
+/** The composer as it is under a chat now: + on the left, mic and Send on the right, nothing beside it. */
+export function composerBar(root: HTMLElement, box: { x: number; y: number; w: number; h?: number }, placeholder = "Do anything") {
+  const h = box.h ?? 46;
+  const plus = div({ ...at(9, (h - 32) / 2, 32, 32), borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", color: v("text-base"), background: v("hover"), boxShadow: `inset 0 0 0 1px ${v("glass-rim")}` }, icon("Plus", 16));
+  const input = text(placeholder, { ...at(53, (h - 22) / 2), ...font(15, 400, 22), color: v("text-weaker") });
+  const mic = div({ ...at(box.w - 78, (h - 20) / 2, 20, 20), color: v("text-base"), display: "flex", alignItems: "center", justifyContent: "center" }, icon("Mic", 16));
+  const send = div({ ...at(box.w - 41, (h - 30) / 2, 30, 30), borderRadius: 15, background: v("primary"), opacity: "0.55", display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }, icon("ArrowUp", 15));
+  const pill = div({ ...at(box.x, box.y, box.w, h), ...glass("composer"), borderRadius: h / 2 }, plus, input, mic, send);
+  root.append(pill);
+  return { pill, input, send, mic, box: { x: box.x, y: box.y, w: box.w, h } };
+}
+
+/** The dock's own Stella glyph (shell/dock/StellaOptionsMenu.tsx STELLA_MARK_ICON). */
+const STELLA_GLYPH = `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M18.24 12.01C18.23 12.15 18.28 12.28 18.36 12.42C18.44 12.57 18.58 12.72 18.72 12.89C18.85 13.06 19.02 13.24 19.18 13.44C19.33 13.63 19.5 13.84 19.65 14.06C19.81 14.28 19.96 14.51 20.09 14.75C20.22 15 20.36 15.25 20.44 15.5C20.53 15.75 20.6 16.02 20.6 16.25C20.6 16.48 20.56 16.7 20.45 16.89C20.35 17.07 20.17 17.22 19.97 17.34C19.77 17.45 19.51 17.52 19.25 17.57C18.99 17.62 18.7 17.64 18.43 17.64C18.15 17.65 17.87 17.63 17.6 17.61C17.34 17.59 17.07 17.55 16.82 17.51C16.58 17.47 16.34 17.41 16.12 17.38C15.91 17.34 15.7 17.3 15.54 17.3C15.37 17.3 15.23 17.32 15.11 17.39C14.99 17.46 14.9 17.57 14.81 17.71C14.73 17.86 14.67 18.05 14.59 18.26C14.51 18.46 14.44 18.7 14.35 18.93C14.26 19.16 14.16 19.41 14.05 19.65C13.93 19.89 13.81 20.15 13.67 20.38C13.52 20.61 13.36 20.86 13.19 21.05C13.02 21.25 12.82 21.45 12.63 21.56C12.43 21.68 12.21 21.75 12 21.75C11.79 21.75 11.57 21.68 11.37 21.56C11.18 21.45 10.98 21.25 10.81 21.05C10.64 20.86 10.48 20.61 10.33 20.38C10.19 20.15 10.07 19.89 9.95 19.65C9.84 19.41 9.74 19.16 9.65 18.93C9.56 18.7 9.49 18.46 9.41 18.26C9.33 18.06 9.27 17.86 9.18 17.72C9.09 17.58 9.01 17.47 8.88 17.41C8.76 17.34 8.62 17.32 8.45 17.33C8.27 17.33 8.07 17.38 7.85 17.42C7.63 17.46 7.38 17.52 7.13 17.56C6.88 17.6 6.61 17.64 6.34 17.67C6.07 17.69 5.78 17.71 5.5 17.71C5.22 17.7 4.92 17.69 4.66 17.64C4.4 17.59 4.12 17.52 3.92 17.41C3.72 17.29 3.54 17.14 3.43 16.95C3.33 16.77 3.28 16.54 3.28 16.31C3.29 16.07 3.36 15.8 3.45 15.55C3.54 15.29 3.68 15.03 3.81 14.79C3.95 14.54 4.11 14.3 4.27 14.08C4.43 13.86 4.6 13.64 4.76 13.45C4.92 13.25 5.09 13.07 5.24 12.9C5.38 12.73 5.53 12.57 5.62 12.42C5.7 12.28 5.76 12.15 5.77 12.01C5.77 11.87 5.72 11.74 5.64 11.59C5.56 11.44 5.42 11.29 5.29 11.12C5.15 10.96 4.99 10.78 4.83 10.58C4.67 10.39 4.51 10.18 4.36 9.96C4.2 9.74 4.05 9.5 3.92 9.26C3.79 9.02 3.66 8.76 3.57 8.52C3.49 8.27 3.41 8 3.41 7.77C3.41 7.54 3.46 7.32 3.56 7.14C3.67 6.95 3.84 6.8 4.04 6.69C4.24 6.57 4.5 6.5 4.76 6.45C5.02 6.4 5.31 6.39 5.58 6.38C5.86 6.37 6.14 6.39 6.4 6.41C6.67 6.43 6.93 6.47 7.18 6.51C7.43 6.55 7.67 6.61 7.88 6.64C8.1 6.67 8.3 6.72 8.47 6.72C8.63 6.72 8.77 6.7 8.89 6.63C9.01 6.56 9.1 6.45 9.19 6.3C9.27 6.15 9.33 5.96 9.41 5.75C9.49 5.55 9.56 5.31 9.65 5.08C9.74 4.84 9.84 4.6 9.95 4.35C10.06 4.11 10.19 3.86 10.33 3.62C10.48 3.39 10.63 3.15 10.81 2.95C10.98 2.75 11.17 2.55 11.37 2.44C11.57 2.32 11.79 2.25 12 2.25C12.21 2.25 12.43 2.32 12.63 2.44C12.83 2.55 13.02 2.75 13.19 2.95C13.37 3.15 13.52 3.39 13.67 3.62C13.81 3.86 13.94 4.11 14.05 4.35C14.16 4.6 14.26 4.84 14.35 5.08C14.44 5.31 14.51 5.55 14.59 5.75C14.67 5.95 14.73 6.15 14.82 6.29C14.91 6.43 15 6.54 15.12 6.61C15.24 6.67 15.38 6.69 15.55 6.69C15.73 6.68 15.93 6.63 16.15 6.6C16.37 6.56 16.62 6.5 16.87 6.46C17.12 6.41 17.39 6.37 17.66 6.35C17.93 6.32 18.22 6.3 18.5 6.31C18.78 6.31 19.08 6.32 19.34 6.38C19.6 6.43 19.88 6.49 20.08 6.61C20.28 6.72 20.46 6.88 20.57 7.06C20.67 7.25 20.72 7.48 20.72 7.71C20.71 7.94 20.64 8.21 20.55 8.47C20.46 8.72 20.32 8.98 20.19 9.23C20.05 9.47 19.89 9.71 19.73 9.93C19.58 10.16 19.4 10.37 19.24 10.57C19.08 10.76 18.91 10.95 18.76 11.12C18.62 11.29 18.47 11.44 18.38 11.59C18.3 11.74 18.24 11.87 18.24 12.01Z"/><path d="M10.95 11.78L10.95 12.03L10.95 12.28L10.94 12.56L10.91 12.84L10.85 13.13L10.72 13.37L10.54 13.54L10.32 13.62L10.11 13.66L9.9 13.67L9.71 13.67L9.52 13.67L9.33 13.67L9.13 13.67L8.93 13.66L8.71 13.62L8.5 13.54L8.31 13.37L8.19 13.13L8.12 12.84L8.09 12.56L8.09 12.28L8.09 12.03L8.08 11.78L8.09 11.53L8.09 11.27L8.09 11L8.12 10.71L8.19 10.42L8.31 10.18L8.5 10.01L8.71 9.93L8.93 9.89L9.13 9.88L9.33 9.88L9.52 9.88L9.71 9.88L9.9 9.88L10.11 9.89L10.32 9.93L10.54 10.01L10.72 10.18L10.85 10.42L10.91 10.71L10.94 11L10.95 11.27L10.95 11.53Z M15.9 11.78L15.9 12.03L15.9 12.28L15.89 12.56L15.87 12.84L15.8 13.13L15.68 13.37L15.49 13.54L15.28 13.62L15.06 13.66L14.85 13.67L14.66 13.67L14.47 13.67L14.28 13.67L14.09 13.67L13.88 13.66L13.67 13.62L13.45 13.54L13.27 13.37L13.14 13.13L13.08 12.84L13.05 12.56L13.04 12.28L13.04 12.03L13.04 11.78L13.04 11.53L13.04 11.27L13.05 11L13.08 10.71L13.14 10.42L13.27 10.18L13.45 10.01L13.67 9.93L13.88 9.89L14.09 9.88L14.28 9.88L14.47 9.88L14.66 9.88L14.85 9.88L15.06 9.89L15.28 9.93L15.49 10.01L15.68 10.18L15.8 10.42L15.87 10.71L15.89 11L15.9 11.27L15.9 11.53Z" fill="currentColor" stroke="none"/></g>`;
+
+export type DockItem = { label: string; icon: IconName | "stella" };
+const ITEM_H = 32;
+const PAD_X = 10;
+const ICON = 14;
+const ICON_GAP = 6;
+const GAP = 4;
+const LABEL = { size: 13, weight: 450 };
+
+/** Lit fill of a dock item (bottom-dock pillActive: the foreground mixed in at 11.5 % dark, 9 % light). */
+export const dockLit = (mode: Mode) => (mode === "light" ? "rgba(0, 0, 0, 0.09)" : "rgba(255, 255, 255, 0.115)");
+
+/** The row under the composer: Files, Stella, Email, Music and your Apps, centred on `cx` with its top at `y`. */
+export function dockRow(root: HTMLElement, items: readonly DockItem[], cx: number, y: number) {
+  const widths = items.map((it) => PAD_X * 2 + ICON + ICON_GAP + measure(it.label, LABEL.size, LABEL.weight));
+  const total = widths.reduce((a, b) => a + b, 0) + GAP * (items.length - 1);
+  let x = cx - total / 2;
+  const out = items.map((it, i) => {
+    const glyph = it.icon === "stella" ? stellaGlyph(ICON) : icon(it.icon, ICON, "currentColor", 1.75);
+    const el = div(
+      { ...at(x, y, widths[i]!, ITEM_H), borderRadius: ITEM_H / 2, display: "flex", alignItems: "center", gap: ICON_GAP, padding: `0 ${PAD_X}px`, boxSizing: "border-box", color: v("text-weak"), position: "absolute" },
+      glyph,
+      text(it.label, { ...font(LABEL.size, LABEL.weight, 16), letterSpacing: "-0.05px" }),
+    );
+    root.append(el);
+    const box = { x, y, w: widths[i]!, h: ITEM_H };
+    x += widths[i]! + GAP;
+    return { el, box };
+  });
+  return out;
+}
+
+export function stellaGlyph(size: number) {
+  const span = document.createElement("span");
+  css(span, { display: "inline-flex", width: size, height: size, flex: "none" } as Style);
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${STELLA_GLYPH}</svg>`;
+  return span;
+}

@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "stores": {
+    "desktop.db": {
+      "writes": 14,
+      "reads": 14,
+      "newer": "tolerates"
+    },
+    "history.index": {
+      "writes": 1,
+      "reads": 1,
+      "newer": "rebuilds"
+    },
+    "memory.layout": {
+      "writes": 2,
+      "reads": 2,
+      "newer": "refuses"
+    },
+    "pi.sqlite": {
+      "writes": 3,
+      "reads": 3,
+      "newer": "refuses"
+    }
+  },
+  "documents": {
+    "pi.agent": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.codemode.journal": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.codemode.run": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.codemode.store": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.inbox": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.live": {
+      "writes": 4,
+      "reads": 4
+    },
+    "pi.provider": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.tool.nested-call": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.usage": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.agent": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.agent-log": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.agents": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.image-budget": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.journal-sync": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.local-log": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.locale": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.message-ids": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.safeguard": {
+      "writes": 1,
+      "reads": 1
+    }
+  },
+  "tasks": {
+    "pi.compaction": {
+      "writes": 1,
+      "reads": 1
+    },
+    "pi.generation": {
+      "writes": 3,
+      "reads": 3
+    },
+    "pi.tool": {
+      "writes": 5,
+      "reads": 5
+    },
+    "stella.agent-anchor": {
+      "writes": 1,
+      "reads": 1
+    },
+    "stella.agent-reporter": {
+      "writes": 1,
+      "reads": 1
+    }
+  }
+}

@@ -284,6 +284,10 @@ export class WindowManager {
         window.once("ready-to-show", () => painted("first-paint"));
         window.once("closed", () => clearTimeout(deadline));
     }
+    /** How a window that isn't on screen yet is waiting to be shown (a restart's intent), or null once it has been. */
+    pendingIntent(window) {
+        return (window && this.pendingPresentation.get(window)) ?? null;
+    }
     holdUntilPainted(window, shown) {
         if (this.paintedWindows.has(window))
             return false;

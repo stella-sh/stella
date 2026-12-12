@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import type { AgentMessage } from "@stella/runtime/kernel/agent-core/types.js";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -36,7 +37,7 @@ export const liveThreadSteps = (
     chain = chain
       .then(async () => {
         const fresh = (read?.({ openCall: quiet }) ?? []).flatMap((message, ordinal) => {
-          const row = { ordinal, role: message.role, payloadJson: JSON.stringify(message) };
+          const row = { ordinal, role: message.role, payloadJson: JSON.stringify(messageForSyncedHistory(message)) };
           const id = stepKey(row);
           const revision = revisionOf(message);
           const previous = sent.get(id);

@@ -27,6 +27,7 @@ import {
 import { EMAIL_CARD_TYPE, parseEmailCard, type EmailCard } from "./email-card.js";
 import { parseWelcomeCard, WELCOME_CARD_TYPE, type WelcomeCard } from "./welcome-message.js";
 import { parseViewCard, VIEW_CARD_TYPE, type ViewCard } from "./view-card.js";
+import { ACTION_CARD_JOURNAL_TYPE, parseActionCardJournalCard, type ActionCardJournalCard } from "./action-card-journal.js";
 import {
   parseAgentActivityEntry,
   type AgentActivityEntry,
@@ -105,7 +106,8 @@ export type JournalCard =
   | ScheduleNoticeCard
   | EmailCard
   | WelcomeCard
-  | ViewCard;
+  | ViewCard
+  | ActionCardJournalCard;
 
 type JournalRecordBase = {
   seq: number;
@@ -336,6 +338,7 @@ const decodeCard = (value: unknown): JournalCard | null => {
   if (type === EMAIL_CARD_TYPE) return parseEmailCard(raw);
   if (type === WELCOME_CARD_TYPE) return parseWelcomeCard(raw);
   if (type === VIEW_CARD_TYPE) return parseViewCard(raw);
+  if (type === ACTION_CARD_JOURNAL_TYPE) return parseActionCardJournalCard(raw);
   if (type === "build") {
     const buildId = str(raw.buildId);
     if (!buildId) return null;

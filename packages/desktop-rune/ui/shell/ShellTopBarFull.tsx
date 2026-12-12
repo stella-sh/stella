@@ -18,6 +18,7 @@ import { useSocialAvailable } from "../features/messages/social-source";
 
 import { chromeGlass, GlassSheen } from "./glass";
 import { layer, useTokens } from "../theme";
+import { BUTTON_SIZES, ICON_BUTTON_SIZES } from "../kit";
 import type { BoxProps } from "../../host/rune-jsx/props";
 
 /** Stella's mark, centred over the chat beside the Messages sidebar. */
@@ -36,9 +37,12 @@ const TopBarCentre = memo(function TopBarCentre() {
 const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 const CAPSULE_PAD = 3;
-// The end pill's two ghost Buttons sit ~30px apart glyph to glyph (14px padding each side + 2px gap); the start pill's
-// 28px icon circles carry only 6px each, so its gap makes up the rest and the Bell–Clock spacing matches.
-const START_CAPSULE_GAP = 14;
+// The end pill's ghost Buttons put their outer glyph or word CAPSULE_PAD + 14px from the pill's edge; the start pill's
+// 28px icon circles carry only 6px around their glyph, so its ends add the difference and both pills' outer glyphs sit
+// equally far from their edges. Bell and Clock sit 22px apart glyph to glyph.
+const ICON_INSET = (ICON_BUTTON_SIZES.md.d - ICON_BUTTON_SIZES.md.icon) / 2;
+const START_CAPSULE_PAD = CAPSULE_PAD + BUTTON_SIZES.md.px - ICON_INSET;
+const START_CAPSULE_GAP = 10;
 
 function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
   const m = chromeGlass(useTokens()).controls;
@@ -54,7 +58,7 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: 
   return (
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      <Capsule variant="start" px={CAPSULE_PAD} gap={START_CAPSULE_GAP}>
+      <Capsule variant="start" px={START_CAPSULE_PAD} gap={START_CAPSULE_GAP}>
         <NotificationBell align="start" />
         <TopBarScheduleControl align="start" />
       </Capsule>

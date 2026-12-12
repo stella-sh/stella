@@ -1,3 +1,8 @@
+import { actionCardResultOf, isActionCardRecord, normalizeActionCard } from "@stella/contracts/action-cards";
+const CARD_RECORDS_FILE = "user-ask-card-records.json";
+const CARD_RECORDS_LIMIT = 500;
+const CARD_RESULTS_FILE = "user-ask-card-results.json";
+const CARD_RESULTS_LIMIT = 200;
 import { savedAgeMs, serverNow } from "@stella/contracts/server-clock";
 import { randomInt, randomUUID } from "crypto";
 import fs from "fs";
@@ -45,6 +50,7 @@ import {
   validateUserAskResponses,
   userAskComputerBound,
   userAskDetailForOlderBackend,
+  userAskCardOf,
   userAskShowsOn,
 } from "@stella/contracts/user-ask";
 import { protectValue } from "@stella/node-shared/shared/protected-storage";
@@ -62,7 +68,7 @@ import {
   openUserAskSealedValue,
   sealUserAskValue,
 } from "@stella/contracts/user-ask-seal";
-import { userAskClosed, userAskOpened, userAskSecureValuesSyncChanged, userAskUpdated } from "../api/events.js";
+import { userAskCardRecord, userAskCardResult, userAskClosed, userAskOpened, userAskSecureValuesSyncChanged, userAskUpdated } from "../api/events.js";
 const KEYCHAIN_FALLBACK_FILE = "user-ask-keychain.json";
 const SAVED_SUMMARY_LIMIT = 60;
 const RELEASES_PER_HOUR = 20;
@@ -723,7 +729,88 @@ export class UserAskService {
         this.dropMirrored(askId, "canceled");
         return { ok: true };
     }
+    cardResultsPath() {
+        return path.join(this.options.getStellaAppDir() ?? process.cwd(), CARD_RESULTS_FILE);
+    }
+    listCardResults() {
+        if (!this.cardResults) {
+            try {
+                const parsed = JSON.parse(fs.readFileSync(this.cardResultsPath(), "utf8"));
+                this.cardResults = Array.isArray(parsed?.results) ? parsed.results.filter((entry) => typeof entry?.cardId === "string" && actionCardResultOf(entry.result)) : [];
+            }
+            catch {
+                this.cardResults = [];
+            }
+        }
+        return this.cardResults;
+    }
+    /** A task reported what happened after a card was approved (paid, sent, done, failed): the card's record becomes the receipt. */
+    noteCardResult(cardId, input) {
+        const result = actionCardResultOf(input);
+        if (typeof cardId !== "string" || !cardId || !result) {
+            return;
+        }
+        this.cardResults = [...this.listCardResults().filter((entry) => entry.cardId !== cardId), { cardId, result }].slice(-CARD_RESULTS_LIMIT);
+        try {
+            fs.mkdirSync(path.dirname(this.cardResultsPath()), { recursive: true });
+            fs.writeFileSync(this.cardResultsPath(), JSON.stringify({ version: 1, results: this.cardResults }));
+        }
+        catch { }
+        userAskCardResult.broadcast(this.options.getAllWindows(), { cardId, result });
+        const known = this.listCardRecords().find((entry) => entry.record.cardId === cardId);
+        if (known) {
+            this.publishCardRecord(known.conversationId, { ...known.record, result });
+        }
+    }
+    /** The conversation keeps answered cards too, so the record shows on the user's other devices. */
+    publishCardRecord(conversationId, record) {
+        const client = this.ensureBackendClient();
+        if (!client) {
+            return;
+        }
+        // Older backends don't know this call, and a chat only on this computer has nowhere to keep it: the local record stands.
+        void Promise.resolve()
+            .then(() => client.call("conversations.publishActionCard", { conversationId, record }))
+            .catch((error) => this.options.log?.("user_ask_card_publish_failed", { message: error instanceof Error ? error.message : String(error) }));
+    }
+    cardRecordsPath() {
+        return path.join(this.options.getStellaAppDir() ?? process.cwd(), CARD_RECORDS_FILE);
+    }
+    listCardRecords() {
+        if (!this.cardRecords) {
+            try {
+                const parsed = JSON.parse(fs.readFileSync(this.cardRecordsPath(), "utf8"));
+                this.cardRecords = Array.isArray(parsed?.records) ? parsed.records.filter((entry) => typeof entry?.conversationId === "string" && isActionCardRecord(entry.record)) : [];
+            }
+            catch {
+                this.cardRecords = [];
+            }
+        }
+        return this.cardRecords;
+    }
+    /** An answered card's record, kept here because the task that asked writes its events to its own thread. */
+    noteCardRecord(conversationId, record) {
+        if (typeof conversationId !== "string" || !conversationId || !isActionCardRecord(record)) {
+            return;
+        }
+        this.cardRecords = [...this.listCardRecords().filter((entry) => entry.record.cardId !== record.cardId), { conversationId, record }].slice(-CARD_RECORDS_LIMIT);
+        try {
+            fs.mkdirSync(path.dirname(this.cardRecordsPath()), { recursive: true });
+            fs.writeFileSync(this.cardRecordsPath(), JSON.stringify({ version: 1, records: this.cardRecords }));
+        }
+        catch { }
+        userAskCardRecord.broadcast(this.options.getAllWindows(), { conversationId, record });
+        this.publishCardRecord(conversationId, record);
+    }
     async askUser(request) {
+        if (request?.cardRecord) {
+            this.noteCardRecord(request.conversationId, request.cardRecord);
+            return { outcome: "canceled", askId: "", at: serverNow(), note: "" };
+        }
+        if (request?.cardResult) {
+            this.noteCardResult(request.cardResult.cardId, request.cardResult.result);
+            return { outcome: "canceled", askId: "", at: serverNow(), note: "" };
+        }
         const blocking = request.blocking === true;
         const timeoutMs = blocking ? null : clampUserAskTimeoutMs(request.timeoutMs);
         const questions = normalizeUserAskQuestions({ questions: request.questions ?? [] })
@@ -731,12 +818,18 @@ export class UserAskService {
         if (questions.length === 0) {
             throw new Error("An ask needs at least one question.");
         }
+        const card = request.card ? normalizeActionCard(request.card) : null;
         return await this.open({
             request,
             blocking,
             timeoutMs,
             kind: "question",
-            detail: { kind: "question", questions, ...(request.computerBound === true ? { computerBound: true } : {}) },
+            detail: {
+                kind: "question",
+                questions,
+                ...(request.computerBound === true ? { computerBound: true } : {}),
+                ...(card ? { card } : {}),
+            },
         });
     }
     async requestSecureInput(request) {
@@ -2101,7 +2194,7 @@ export class UserAskService {
             this.options.log?.("user_ask_push", { askId: ask.askId, reason: "open", outcome: "computer_bound" });
         }
         let response = await this.postAskOpen(ask, present);
-        if (bound && response?.status === 400) {
+        if ((bound || userAskCardOf(ask.detail)) && response?.status === 400) {
             response = await this.postAskOpen({ ...ask, detail: userAskDetailForOlderBackend(ask.detail) }, present);
         }
         if (present && !bound && response?.status === 400) {

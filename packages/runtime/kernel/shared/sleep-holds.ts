@@ -2,6 +2,8 @@ export type SleepHold = {
   key: string;
   blocker: () => string | null;
   carry?: () => Record<string, unknown> | undefined;
+  /** When the work behind this hold wants the worker back if it sleeps now (epoch ms), or null. */
+  wakeAt?: () => number | null;
 };
 
 const holds = new Set<SleepHold>();
@@ -19,6 +21,16 @@ export const sleepHoldBlockers = (): string[] =>
     const blocker = hold.blocker();
     return blocker ? [blocker] : [];
   });
+
+/** The earliest time any hold wants the worker woken, or null. */
+export const sleepHoldWakeAt = (): number | null => {
+  let first: number | null = null;
+  for (const hold of holds) {
+    const at = hold.wakeAt?.() ?? null;
+    if (at !== null && Number.isFinite(at) && (first === null || at < first)) first = at;
+  }
+  return first;
+};
 
 export const collectSleepCarry = (): Record<string, Record<string, unknown>> | undefined => {
   const out: Record<string, Record<string, unknown>> = {};

@@ -1,4 +1,4 @@
-import { modelUnavailableNotice } from "./gateway/model-unavailable.js";
+import { executionMismatchText, modelUnavailableNotice } from "./gateway/model-unavailable.js";
 import type { InstallGuide } from "./install-source.js";
 import type { AgentStatus } from "./agent-status.js";
 import type { LocalAgentPause } from "./agent-pause.js";
@@ -107,7 +107,12 @@ export type PiSubmission = {
   reason?: string;
 };
 
+export type PiSendResult =
+  | { status: "answered" | "cancelled" | "no_reply" }
+  | { status: "unanswered"; reason: string; detail?: string };
+
 export type PiChatEvent =
+  | { type: "send_settled"; requestId: string; result: PiSendResult }
   | {
       type: "snapshot";
       entries: PiEntry[];
@@ -210,6 +215,7 @@ export type PiChatRequest =
   | { op: "sendFailed"; conversationId: string; requestId: string; message: string }
   | { op: "sendMoved"; conversationId: string; requestId: string; userMessageId: string }
   | { op: "journaled"; conversationId: string; requestId: string }
+  | { op: "sendResult"; conversationId: string; requestId: string }
   | { op: "sendStatus"; conversationId: string; requestId: string; dispatchId?: string; wake?: boolean }
   | { op: "sendFence"; conversationId: string; requestId: string; dispatchId?: string }
   | { op: "files"; conversationId: string }
@@ -376,17 +382,38 @@ const toolOutput = (
   return kept + (output.append ?? "");
 };
 
+/** What a call that was already running when this window joined is doing, from its call in the entries. */
+const slotActivity = (entries: PiChatState["entries"], callId: string, name: string): string | undefined => {
+  for (let index = entries.length - 1; index >= 0 && index >= entries.length - 40; index -= 1) {
+    const message = entries[index]!.model?.[0];
+    if (message?.role !== "assistant" || !Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block.type !== "toolCall" || block.id !== callId) continue;
+      const activity = workingToolName(name, block.arguments);
+      return activity !== name ? activity : undefined;
+    }
+  }
+  return undefined;
+};
+
 const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
   switch (event.type) {
     case "snapshot": {
       const tools: PiChatState["tools"] = {};
+      const entries = mergePiEntries(state.entries, event.entries);
       for (const slot of event.tools) {
-        tools[slot.callId] = { name: slot.name, status: slot.status, ...(slot.output ? { output: slot.output } : {}) };
+        const activity = state.tools[slot.callId]?.activity ?? slotActivity(entries, slot.callId, slot.name);
+        tools[slot.callId] = {
+          name: slot.name,
+          status: slot.status,
+          ...(slot.output ? { output: slot.output } : {}),
+          ...(activity ? { activity } : {}),
+        };
       }
       const idle = event.run === undefined;
       return {
         ...state,
-        entries: mergePiEntries(state.entries, event.entries),
+        entries,
         running: !idle,
         runFirst: event.run?.first,
         ...(idle && event.inbox.length === 0 ? { queued: [] } : {}),
@@ -450,7 +477,14 @@ const reduceOne = (state: PiChatState, event: PiChatEvent): PiChatState => {
       return {
         ...state,
         entries: event.entry ? appendEntry(state.entries, event.entry) : state.entries,
-        tools: { ...state.tools, [event.toolCallId]: { name: event.toolName, status: "done" } },
+        tools: {
+          ...state.tools,
+          [event.toolCallId]: {
+            name: event.toolName,
+            status: "done",
+            ...(state.tools[event.toolCallId]?.activity ? { activity: state.tools[event.toolCallId]!.activity } : {}),
+          },
+        },
       };
     case "submission": {
       const { record } = event;
@@ -523,6 +557,7 @@ export const piTerminalNotice = (message: {
               : null) ??
             stellaUsageLimitText(message.errorMessage) ??
             modelUnavailableNotice(message.errorMessage) ??
+            executionMismatchText(message.errorMessage) ??
             (message.errorMessage?.trimStart().startsWith("[claude-code/not-installed]")
               ? "Stella couldn't answer: Claude Code isn't installed on this computer."
               : null) ??

@@ -87,8 +87,11 @@ export class CliTurnFailedError extends Error {
 }
 
 export class ModelUnavailableTurnError extends Error {
-  constructor(readonly notice: string) {
-    super("Stella could not answer this turn (model_unavailable).");
+  constructor(
+    readonly notice: string,
+    reason: "model_unavailable" | "execution_mismatch" = "model_unavailable",
+  ) {
+    super(`Stella could not answer this turn (${reason}).`);
     this.name = "ModelUnavailableTurnError";
   }
 }

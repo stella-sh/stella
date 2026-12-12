@@ -152,6 +152,8 @@ const prune = (currentFile, currentChunksDir) => {
 
 const AT_APP = atAppRoot(repoRoot);
 const APP_ROOT_BANNER = appRootBanner(outDir, repoRoot);
+// Every chunks-<stamp> folder sits one level under outDir.
+const CHUNKS_ROOT_BANNER = appRootBanner(path.join(outDir, "chunks"), repoRoot);
 const SOURCE_FILE = /\.([cm]?[jt]sx?)$/;
 const LOADERS = { ".ts": "ts", ".mts": "ts", ".cts": "ts", ".tsx": "tsx", ".jsx": "jsx" };
 
@@ -183,6 +185,9 @@ const CHUNK_LOAD_EXPR = (relPath) => `globalThis.__stellaRuntimeChunk(${JSON.str
 // `import()` of an absolute path as a file URL: an ESM loader reads a bare Windows path's `C:` as a URL scheme.
 const fileUrlOf = (pathExpr) => `require("node:url").pathToFileURL(${pathExpr}).href`;
 
+const OAUTH_IMPORT = /importOAuthModule\("\.\/([a-z0-9-]+)\.ts"\)/g;
+const oauthFlowIds = (loadSource) => [...new Set([...loadSource.matchAll(OAUTH_IMPORT)].map((m) => m[1]))];
+
 const buildLazyChunks = async (chunksDir) => {
   const sucraseEntry = path.join(repoRoot, "packages", "views", "src", "sucrase-chunk.ts");
   const viewsCompileEntry = path.join(repoRoot, "packages", "views", "src", "compile.ts");
@@ -209,8 +214,54 @@ const buildLazyChunks = async (chunksDir) => {
   const providerEntries = providerIds.map((id) =>
     Bun.resolveSync(`@earendil-works/pi-ai/providers/${id}`, path.join(repoRoot, "packages", "agent")),
   );
+  // pi-ai's OAuth flows load by a variable specifier next to its oauth/load.js (in node_modules): they ship as
+  // chunks and the bundle's load.js imports these instead (the stella-runtime-bytecode plugin below).
+  const oauthDir = path.join(piAiDistDir, "auth", "oauth");
+  const oauthEntries = oauthFlowIds(readFileSync(path.join(oauthDir, "load.js"), "utf8")).map((id) =>
+    path.join(oauthDir, `${id}.js`),
+  );
 
-  const [sucraseRes, viewsCompileRes, ajvRes, providersRes] = await Promise.all([
+  const piDurableSqliteEntry = Bun.resolveSync(
+    "@earendil-works/pi-durable/storage/sqlite",
+    path.join(repoRoot, "packages", "agent"),
+  );
+  const viewsSrc = path.join(repoRoot, "packages", "views", "src");
+  // The views chunks reach each other by chunk path, never by source: a finished app has no
+  // node_modules (typescript, sucrase) for a source file to import.
+  const viewsChunkPlugin = (name, redirects) => ({
+    name,
+    setup(build) {
+      for (const [source, chunk] of Object.entries(redirects)) {
+        const filter = new RegExp(String.raw`packages[/\\]views[/\\]src[/\\]${source.replace(".", "\\.")}$`);
+        build.onLoad({ filter }, () => ({ contents: `module.exports = require(${CHUNK_LOAD_EXPR(chunk)});`, loader: "js" }));
+      }
+    },
+  });
+  const chunkBuild = (entry, file, plugins = []) =>
+    Bun.build({
+      entrypoints: [entry],
+      outdir: chunksDir,
+      naming: { entry: file },
+      target: "bun",
+      format: "cjs",
+      minify: { whitespace: true, syntax: true, identifiers: false },
+      sourcemap: "none",
+      external: EXTERNALS,
+      throw: false,
+      plugins,
+    });
+
+  const [
+    sucraseRes,
+    viewsCompileRes,
+    ajvRes,
+    providersRes,
+    oauthRes,
+    piDurableSqliteRes,
+    viewsIconsRes,
+    viewsTypecheckRes,
+    viewsKitLookupRes,
+  ] = await Promise.all([
     Bun.build({
       entrypoints: [sucraseEntry],
       outdir: chunksDir,
@@ -239,7 +290,7 @@ const buildLazyChunks = async (chunksDir) => {
               loader: "js",
             }));
             build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]icons\.ts$/ }, () => ({
-              contents: `module.exports = require(${AT_APP.path("packages/views/src/icons.ts")});`,
+              contents: `module.exports = require(${CHUNK_LOAD_EXPR("views-icons.js")});`,
               loader: "js",
             }));
             build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]runtime\.gen\.ts$/ }, () => ({
@@ -272,12 +323,43 @@ const buildLazyChunks = async (chunksDir) => {
       external: EXTERNALS,
       throw: false,
     }),
+    Bun.build({
+      entrypoints: oauthEntries,
+      outdir: path.join(chunksDir, "oauth"),
+      naming: { entry: "[name].[ext]" },
+      target: "bun",
+      format: "esm",
+      splitting: true,
+      minify: { whitespace: true, syntax: true, identifiers: false },
+      sourcemap: "none",
+      external: EXTERNALS,
+      throw: false,
+    }),
+    // The conversation database's thread imports pi-durable's SqliteStorage by URL (bun-sqlite.ts): this chunk.
+    chunkBuild(piDurableSqliteEntry, "pi-durable-sqlite.js"),
+    chunkBuild(path.join(viewsSrc, "icons.ts"), "views-icons.js"),
+    // TypeScript itself is bundled in (typecheck.ts's `import("typescript")`, kit-texts.js's lib text).
+    chunkBuild(path.join(viewsSrc, "typecheck.ts"), "views-typecheck.js", [
+      viewsChunkPlugin("stella-views-typecheck-chunk", { "icons.ts": "views-icons.js" }),
+    ]),
+    chunkBuild(path.join(viewsSrc, "kit-lookup.ts"), "views-kit-lookup.js", [
+      viewsChunkPlugin("stella-views-kit-lookup-chunk", {
+        "compile.ts": "views-compile.js",
+        "icons.ts": "views-icons.js",
+        "typecheck.ts": "views-typecheck.js",
+      }),
+    ]),
   ]);
   for (const [label, res] of [
     ["sucrase", sucraseRes],
     ["views-compile", viewsCompileRes],
     ["ajv", ajvRes],
     ["providers", providersRes],
+    ["oauth", oauthRes],
+    ["pi-durable-sqlite", piDurableSqliteRes],
+    ["views-icons", viewsIconsRes],
+    ["views-typecheck", viewsTypecheckRes],
+    ["views-kit-lookup", viewsKitLookupRes],
   ]) {
     if (!res.success) {
       throw new Error(
@@ -285,6 +367,129 @@ const buildLazyChunks = async (chunksDir) => {
       );
     }
   }
+};
+
+// The worker build's rewrites (lazy chunks, relocated module paths), shared by every bundle that runs this code.
+const runtimeBytecodePlugin = {
+  name: "stella-runtime-bytecode",
+  setup(build) {
+    // effect's ConfigProvider reads `import.meta?.env`, which is not
+    // valid in a CommonJS bundle and makes Bun skip the bytecode. The
+    // runtime reads configuration from process.env, never import.meta.
+    build.onLoad({ filter: /effect[/\\]dist[/\\]ConfigProvider\.js$/ }, (args) => ({
+      contents: readFileSync(args.path, "utf8").replaceAll("import.meta?.env", "undefined"),
+      loader: "js",
+    }));
+    build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]sucrase-loader\.ts$/ }, () => ({
+      contents: `let _m; const _load = () => (_m ??= require(${CHUNK_LOAD_EXPR("sucrase.js")})); export const loadSucraseTransform = () => _load().transform; export const loadSucraseParse = () => _load().parse;`,
+      loader: "js",
+    }));
+    build.onLoad({ filter: /@earendil-works[/\\]pi-ai[/\\]dist[/\\]providers[/\\]([a-z0-9-]+)\.models\.js$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      const match = args.path.match(/([a-z0-9-]+)\.models\.js$/);
+      const providerId = match?.[1];
+      if (!providerId || !BUNDLED_PROVIDER_DATA_IDS.includes(providerId)) return undefined;
+      const exports = [...source.matchAll(/export const (\w+)\s*=\s*(flatten\w+ModelCatalog)\(/g)];
+      if (exports.length === 0) return undefined;
+      const lines = [
+        `import { readFileSync } from "node:fs";`,
+        `import { flattenChatModelCatalog, flattenClassifierModelCatalog, flattenImageModelCatalog } from "../model-catalog.js";`,
+        `const __lazyCatalog = (fn) => {`,
+        `  let target;`,
+        `  const load = () => (target ??= fn(${JSON.stringify(providerId)}, JSON.parse(readFileSync(${CHUNK_LOAD_EXPR(`provider-data/${providerId}.json`)}, "utf8"))));`,
+        `  return new Proxy({}, {`,
+        `    get(_t, p, r) { return Reflect.get(load(), p, r); },`,
+        `    has(_t, p) { return Reflect.has(load(), p); },`,
+        `    ownKeys() { return Reflect.ownKeys(load()); },`,
+        `    getOwnPropertyDescriptor(_t, p) { return Reflect.getOwnPropertyDescriptor(load(), p); },`,
+        `  });`,
+        `};`,
+        ...exports.map(([, name, fn]) => `export const ${name} = __lazyCatalog(${fn});`),
+      ];
+      return { contents: lines.join("\n"), loader: "js" };
+    });
+    // A CJS bytecode bundle can't hold `import.meta.resolve` (JSC refuses to compile it), and a finished
+    // app has no node_modules to find pi-durable in: the database thread imports its lazy chunk instead.
+    build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]storage[/\\]bun-sqlite\.ts$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      const spec = "@earendil-works/pi-durable/storage/sqlite";
+      const call = `import.meta.resolve(${JSON.stringify(spec)})`;
+      if (!source.includes(call)) throw new Error(`${args.path} no longer resolves ${spec} with import.meta.resolve; update this rewrite.`);
+      return {
+        contents: source.replace(call, fileUrlOf(CHUNK_LOAD_EXPR("pi-durable-sqlite.js"))),
+        loader: "ts",
+      };
+    });
+    build.onLoad({ filter: /@earendil-works[/\\]pi-ai[/\\]dist[/\\]auth[/\\]oauth[/\\]load\.js$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (oauthFlowIds(source).length === 0) throw new Error(`${args.path} no longer loads OAuth flows with importOAuthModule("./<id>.ts"); update this rewrite.`);
+      return {
+        contents: source.replace(OAUTH_IMPORT, (_m, id) => `import(${fileUrlOf(CHUNK_LOAD_EXPR(`oauth/${id}.js`))})`),
+        loader: "js",
+      };
+    });
+    // The file-access helper runs as its own process (tools/identity-file-io.ts): from its chunk, not the sources.
+    build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]identity-file-io\.ts$/ }, (args) => {
+      const call = `new URL("./identity-file-io-cli.ts", import.meta.url)`;
+      const source = readFileSync(args.path, "utf8");
+      if (!source.includes(call)) throw new Error(`${args.path} no longer runs ./identity-file-io-cli.ts by URL; update this rewrite.`);
+      return {
+        contents: relocateModulePaths(
+          source.replace(call, `require("node:url").pathToFileURL(${CHUNK_LOAD_EXPR("identity-file-io-cli.mjs")})`),
+          args.path,
+          repoRoot,
+          AT_APP,
+        ),
+        loader: "ts",
+      };
+    });
+    build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]provider[/\\]lazy-upstream\.ts$/ }, (args) => {
+      const source = readFileSync(args.path, "utf8").replace(
+        /import\("@earendil-works\/pi-ai\/providers\/([a-z0-9-]+)"\)/g,
+        (_m, id) => `import(${fileUrlOf(CHUNK_LOAD_EXPR(`providers/${id}.js`))})`,
+      );
+      return { contents: source, loader: "ts" };
+    });
+    build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view(?:-kit-def)?\.ts$/ }, (args) => {
+      let source = readFileSync(args.path, "utf8")
+        .replace(
+          /import\("@stella\/views\/compile"\)/g,
+          `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
+        )
+        .replace(
+          /import\("@stella\/views\/(icons|typecheck|kit-lookup)"\)/g,
+          (_m, name) => `Promise.resolve(require(${CHUNK_LOAD_EXPR(`views-${name}.js`)}))`,
+        );
+      if (MODULE_PATHS.test(source)) {
+        source = relocateModulePaths(source, args.path, repoRoot, AT_APP);
+      }
+      return { contents: source, loader: "ts" };
+    });
+    build.onLoad(
+      {
+        filter:
+          /packages[/\\]runtime[/\\](?:kernel[/\\]model-config|worker[/\\]backend-connector-action-broker)\.ts$/,
+      },
+      (args) => {
+        let source = readFileSync(args.path, "utf8").replace(
+          /import\("ajv"\)/g,
+          `Promise.resolve(require(${CHUNK_LOAD_EXPR("ajv.js")}))`,
+        );
+        if (MODULE_PATHS.test(source)) {
+          source = relocateModulePaths(source, args.path, repoRoot, AT_APP);
+        }
+        return { contents: source, loader: "ts" };
+      },
+    );
+    build.onLoad({ filter: SOURCE_FILE }, (args) => {
+      const source = readFileSync(args.path, "utf8");
+      if (!MODULE_PATHS.test(source)) return undefined;
+      return {
+        contents: relocateModulePaths(source, args.path, repoRoot, AT_APP),
+        loader: LOADERS[path.extname(args.path)] ?? "js",
+      };
+    });
+  },
 };
 
 const bundle = async (stagingDir) => {
@@ -303,109 +508,57 @@ const bundle = async (stagingDir) => {
       external: EXTERNALS,
       banner: APP_ROOT_BANNER,
       throw: false,
-      plugins: [
-        {
-          name: "stella-runtime-bytecode",
-          setup(build) {
-            // effect's ConfigProvider reads `import.meta?.env`, which is not
-            // valid in a CommonJS bundle and makes Bun skip the bytecode. The
-            // runtime reads configuration from process.env, never import.meta.
-            build.onLoad({ filter: /effect[/\\]dist[/\\]ConfigProvider\.js$/ }, (args) => ({
-              contents: readFileSync(args.path, "utf8").replaceAll("import.meta?.env", "undefined"),
-              loader: "js",
-            }));
-            build.onLoad({ filter: /packages[/\\]views[/\\]src[/\\]sucrase-loader\.ts$/ }, () => ({
-              contents: `let _m; const _load = () => (_m ??= require(${CHUNK_LOAD_EXPR("sucrase.js")})); export const loadSucraseTransform = () => _load().transform; export const loadSucraseParse = () => _load().parse;`,
-              loader: "js",
-            }));
-            build.onLoad({ filter: /@earendil-works[/\\]pi-ai[/\\]dist[/\\]providers[/\\]([a-z0-9-]+)\.models\.js$/ }, (args) => {
-              const source = readFileSync(args.path, "utf8");
-              const match = args.path.match(/([a-z0-9-]+)\.models\.js$/);
-              const providerId = match?.[1];
-              if (!providerId || !BUNDLED_PROVIDER_DATA_IDS.includes(providerId)) return undefined;
-              const exports = [...source.matchAll(/export const (\w+)\s*=\s*(flatten\w+ModelCatalog)\(/g)];
-              if (exports.length === 0) return undefined;
-              const lines = [
-                `import { readFileSync } from "node:fs";`,
-                `import { flattenChatModelCatalog, flattenClassifierModelCatalog, flattenImageModelCatalog } from "../model-catalog.js";`,
-                `const __lazyCatalog = (fn) => {`,
-                `  let target;`,
-                `  const load = () => (target ??= fn(${JSON.stringify(providerId)}, JSON.parse(readFileSync(${CHUNK_LOAD_EXPR(`provider-data/${providerId}.json`)}, "utf8"))));`,
-                `  return new Proxy({}, {`,
-                `    get(_t, p, r) { return Reflect.get(load(), p, r); },`,
-                `    has(_t, p) { return Reflect.has(load(), p); },`,
-                `    ownKeys() { return Reflect.ownKeys(load()); },`,
-                `    getOwnPropertyDescriptor(_t, p) { return Reflect.getOwnPropertyDescriptor(load(), p); },`,
-                `  });`,
-                `};`,
-                ...exports.map(([, name, fn]) => `export const ${name} = __lazyCatalog(${fn});`),
-              ];
-              return { contents: lines.join("\n"), loader: "js" };
-            });
-            // A CJS bytecode bundle can't hold `import.meta.resolve` (JSC refuses to compile it), and the
-            // bundle's own folder can't see pi-durable, which is linked under packages/agent only.
-            build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]storage[/\\]bun-sqlite\.ts$/ }, (args) => {
-              const source = readFileSync(args.path, "utf8");
-              const spec = "@earendil-works/pi-durable/storage/sqlite";
-              const call = `import.meta.resolve(${JSON.stringify(spec)})`;
-              if (!source.includes(call)) throw new Error(`${args.path} no longer resolves ${spec} with import.meta.resolve; update this rewrite.`);
-              return {
-                contents: source.replace(call, fileUrlOf(`Bun.resolveSync(${JSON.stringify(spec)}, globalThis.__stellaAppPath("packages/agent/src/storage"))`)),
-                loader: "ts",
-              };
-            });
-            build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]provider[/\\]lazy-upstream\.ts$/ }, (args) => {
-              const source = readFileSync(args.path, "utf8").replace(
-                /import\("@earendil-works\/pi-ai\/providers\/([a-z0-9-]+)"\)/g,
-                (_m, id) => `import(${fileUrlOf(CHUNK_LOAD_EXPR(`providers/${id}.js`))})`,
-              );
-              return { contents: source, loader: "ts" };
-            });
-            build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view(?:-kit-def)?\.ts$/ }, (args) => {
-              let source = readFileSync(args.path, "utf8")
-                .replace(
-                  /import\("@stella\/views\/compile"\)/g,
-                  `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
-                )
-                .replace(
-                  /import\("@stella\/views\/(icons|typecheck|kit-lookup)"\)/g,
-                  (_m, name) => `import(${fileUrlOf(`globalThis.__stellaAppPath("packages/views/src/${name}.ts")`)})`,
-                );
-              if (MODULE_PATHS.test(source)) {
-                source = relocateModulePaths(source, args.path, repoRoot, AT_APP);
-              }
-              return { contents: source, loader: "ts" };
-            });
-            build.onLoad(
-              {
-                filter:
-                  /packages[/\\]runtime[/\\](?:kernel[/\\]model-config|worker[/\\]backend-connector-action-broker)\.ts$/,
-              },
-              (args) => {
-                let source = readFileSync(args.path, "utf8").replace(
-                  /import\("ajv"\)/g,
-                  `Promise.resolve(require(${CHUNK_LOAD_EXPR("ajv.js")}))`,
-                );
-                if (MODULE_PATHS.test(source)) {
-                  source = relocateModulePaths(source, args.path, repoRoot, AT_APP);
-                }
-                return { contents: source, loader: "ts" };
-              },
-            );
-            build.onLoad({ filter: SOURCE_FILE }, (args) => {
-              const source = readFileSync(args.path, "utf8");
-              if (!MODULE_PATHS.test(source)) return undefined;
-              return {
-                contents: relocateModulePaths(source, args.path, repoRoot, AT_APP),
-                loader: LOADERS[path.extname(args.path)] ?? "js",
-              };
-            });
-          },
-        },
-      ],
+      plugins: [runtimeBytecodePlugin],
     }),
     buildLazyChunks(chunksDir),
   ]);
+  // The runtime's start check (packages/runtime/headless/start-check.ts), bundled: a finished release's slot has no
+  // node_modules for its sources, and hands the check to this copy, which runs the slot's own worker build.
+  const startCheck = await Bun.build({
+    entrypoints: [path.join(repoRoot, "packages", "runtime", "headless", "start-check.ts")],
+    outdir: chunksDir,
+    naming: { entry: "start-check.js" },
+    target: "bun",
+    format: "cjs",
+    minify: { whitespace: true, syntax: true, identifiers: false },
+    sourcemap: "none",
+    external: EXTERNALS,
+    banner: `${CHUNKS_ROOT_BANNER}\n{ const p = require("node:path"); globalThis.__stellaRuntimeChunk ??= (rel) => p.join(__dirname, rel); globalThis.__stellaRuntimeBytecode ??= { chunksDir: __dirname }; }`,
+    throw: false,
+    plugins: [
+      {
+        // A release's check runs with --no-aot: it ships no precompiler (and the builder is a script, top-level await).
+        name: "stella-start-check-no-aot",
+        setup(build) {
+          build.onLoad({ filter: /packages[/\\]runtime[/\\]scripts[/\\]build-worker-aot\.mjs$/ }, () => ({
+            contents: `export const verifyRuntimeWorkerAot = async () => ({ ok: true, skipped: "a release's worker is prebuilt" });`,
+            loader: "js",
+          }));
+        },
+      },
+      runtimeBytecodePlugin,
+    ],
+  });
+  // ESM: the helper's entry awaits at top level.
+  const identityFileIo = await Bun.build({
+    entrypoints: [path.join(repoRoot, "packages", "runtime", "kernel", "tools", "identity-file-io-cli.ts")],
+    outdir: chunksDir,
+    naming: { entry: "identity-file-io-cli.mjs" },
+    target: "bun",
+    format: "esm",
+    minify: { whitespace: true, syntax: true, identifiers: false },
+    sourcemap: "none",
+    external: EXTERNALS,
+    banner: CHUNKS_ROOT_BANNER.replaceAll("require(", "import.meta.require(").replace("__dirname", "import.meta.dir"),
+    throw: false,
+    plugins: [runtimeBytecodePlugin],
+  });
+  if (!identityFileIo.success) {
+    throw new Error(`Bun.build (identity file io) failed:\n${identityFileIo.logs.map((log) => log.message ?? String(log)).join("\n")}`);
+  }
+  if (!startCheck.success) {
+    throw new Error(`Bun.build (start check) failed:\n${startCheck.logs.map((log) => log.message ?? String(log)).join("\n")}`);
+  }
   if (!result.success) {
     throw new Error(
       `Bun.build failed:\n${result.logs.map((log) => log.message ?? String(log)).join("\n")}`,

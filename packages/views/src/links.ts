@@ -34,6 +34,32 @@ export const viewDriveHrefPath = (href: unknown): string | null => {
   return path && !UNSAFE_DRIVE_PATH.test(path) ? path : null;
 };
 
+/** The Drive file `stella.openDrive` names, as a `stella://drive/<path>` link or a plain path inside Drive, with the same checks as a link; or null. */
+export const viewDriveTargetPath = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (trimmed.slice(0, DRIVE_LINK_SCHEME.length).toLowerCase() === DRIVE_LINK_SCHEME) return viewDriveHrefPath(trimmed);
+  if (!trimmed || /^[a-z][a-z0-9+.-]*:/iu.test(trimmed)) return null;
+  return viewDriveHrefPath(DRIVE_LINK_SCHEME + trimmed.replace(/^\/+/u, "").split("/").map(encodeURIComponent).join("/"));
+};
+
+/** Only non-hidden audio files, never a page-supplied URL or a private Drive namespace. */
+export const viewDriveAudioPath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  return path && !path.split("/").some((part) => part.startsWith(".")) && /\.(?:mp3|m4a|wav|flac|aac|ogg|opus|oga|webm|aiff?)$/iu.test(path) ? path : null;
+};
+
+const PICTURE_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|heif)$/iu;
+
+/**
+ * The Drive picture an HTML view's `<img src="stella://drive/<path>">` names, or null. Only pictures: the page can read
+ * back the link it is given, so a page never gets one for a document or any other file.
+ */
+export const viewDrivePicturePath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  return path && PICTURE_FILE.test(path) ? path : null;
+};
+
 export type ViewHrefTarget = { kind: "web"; url: URL } | { kind: "drive"; path: string };
 
 /** Where a text `href` or `<Markdown>` link goes: a web page, a Drive file, or nowhere (null). */

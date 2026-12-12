@@ -28,7 +28,7 @@
       "helperTooBig": "Ez az alkalmazás egyszerre legfeljebb {mb} MB-ot küldhet a számítógépének.",
       "tabApps": "Appok",
       "addToApps": "Hozzáadás az appokhoz",
-      "hideView": "Elrejtés",
+      "deleteView": "Törlés",
       "allAppsAndViews": "Összes app és nézet",
       "addedToApps": "Hozzáadva az appokhoz",
       "movedToViews": "Áthelyezve a nézetekhez",
@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Zene",
         "meetings": "Megbeszélések"
+      },
+      "sharedRun": {
+        "title": "Futtatod: „{title}”?",
+        "bodyApp": "Ez az alkalmazás egy olyan linkből származik, amelyet valaki a(z) {site} oldalon osztott meg. Még semmi sem futott belőle. Csak akkor futtasd, ha megbízol abban, aki a linket küldte.",
+        "bodyView": "Ez a nézet egy olyan linkből származik, amelyet valaki a(z) {site} oldalon osztott meg. Még semmi sem futott belőle. Csak akkor futtasd, ha megbízol abban, aki a linket küldte.",
+        "run": "Futtatás",
+        "failed": "Nem sikerült megnyitni: „{title}”. Próbáld újra a linket."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "A térkép-előnézetet nem sikerült betölteni."
       },
+      "resultCards": {
+        "buy": "Megveszem",
+        "book": "Foglalás",
+        "select": "Kiválaszt",
+        "manage": "Kezelés",
+        "nonstop": "Közvetlen",
+        "stops": {
+          "one": "{count} átszállás",
+          "other": "{count} átszállás"
+        },
+        "nights": {
+          "one": "{count} éj",
+          "other": "{count} éj"
+        },
+        "perNight": "{price}/éj",
+        "total": "{price} összesen",
+        "terminal": "Terminál",
+        "gate": "Kapu",
+        "boards": "Beszállás",
+        "group": "Csoport",
+        "seat": "Ülés",
+        "passenger": "Utas",
+        "confirmation": "Visszaigazolás",
+        "confirmationCode": "Visszaigazolás {code}",
+        "dates": "Dátumok",
+        "route": "Útvonal",
+        "guest": "Vendég",
+        "name": "Név",
+        "address": "Cím",
+        "totalLabel": "Összesen",
+        "qr": "QR-kód",
+        "send": {
+          "buy": "Vedd meg: {name}, {store}, {price}",
+          "buyFor": "Vedd meg: {name}, {price}",
+          "buyItem": "Vedd meg: {name}",
+          "flight": "Foglald le a(z) {flight} járatot, {from} → {to}, {depart} → {arrive}, {price}",
+          "flightNoPrice": "Foglald le a(z) {flight} járatot, {from} → {to}, {depart} → {arrive}",
+          "hotel": "Foglald le: {name}, {place}, {price}/éj",
+          "hotelNoPrice": "Foglald le: {name}, {place}"
+        }
+      },
       "messageActions": {
         "copied": "Másolva",
         "copy": "Másolás",
@@ -441,7 +489,9 @@
           "checkingTasks": "Még mindig a feladatokat ellenőrzöm",
           "checkingMyNotes": "Még mindig a jegyzeteimet nézem",
           "switchingOver": "Még mindig váltok",
-          "movingOver": "Még mindig költözöm"
+          "movingOver": "Még mindig költözöm",
+          "checkingEmail": "Még mindig az e-mailjeidet nézem",
+          "checkingDrive": "Még mindig a Drive-odat nézem"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Ütemezek",
-            "Naptárba teszem",
             "Bejegyzem",
             "Lefoglalom",
             "Megjelölöm a napot",
-            "Felveszem a naptáradba",
             "Rögzítem az időpontot",
             "Felírom",
             "Emlékeztetőt állítok be",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Átnézem a jegyzeteimet",
-            "Visszatekintek",
             "Előveszem a jegyzeteimet"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Intézem",
             "Utánanézek",
             "Már nyomozok"
+          ],
+          "startTask": [
+            "Elindítok egy feladatot"
+          ],
+          "messageTask": [
+            "Üzenek egy feladatnak"
+          ],
+          "messageStella": [
+            "Üzenek Stellának"
+          ],
+          "reportBack": [
+            "Beszámolok"
+          ],
+          "lookAtStella": [
+            "Megnézem az ablakomat"
+          ],
+          "email": [
+            "Megnézem az e-mailjeidet"
+          ],
+          "emailDraft": [
+            "Írok egy választ"
+          ],
+          "emailSend": [
+            "Elküldöm az e-mailt"
+          ],
+          "emailTidy": [
+            "Rendet rakok a beérkezőkben"
+          ],
+          "emailPage": [
+            "Frissítem az E-mail oldaladat"
+          ],
+          "view": [
+            "Építek egy nézetet"
+          ],
+          "viewRead": [
+            "Megnyitok egy nézetet"
+          ],
+          "drive": [
+            "Megnézem a Drive-odat"
+          ],
+          "driveSave": [
+            "Mentem a Drive-odra"
+          ],
+          "askStella": [
+            "Megkérdezem Stellát"
+          ],
+          "stellaUsage": [
+            "Megnézem a használatot"
+          ],
+          "connectPlan": [
+            "Előkészítem a csatlakozási lehetőségeket"
+          ],
+          "connectApp": [
+            "Csatlakoztatok egy appot"
+          ],
+          "connectorCall": [
+            "Egy csatlakoztatott appot használok"
+          ],
+          "skill": [
+            "Utánaolvasok"
+          ],
+          "makingMusic": [
+            "Zenét készítek"
+          ],
+          "makingSpeech": [
+            "Hangot veszek fel"
+          ],
+          "making3d": [
+            "3D modellt készítek"
+          ],
+          "transcribing": [
+            "Átírom szövegre"
+          ],
+          "mediaModels": [
+            "Modellt választok"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "Nem mappa: {path}",
         "wholeDisk": "Egy teljes lemez nem lehet egy nézet mappája: válassz rajta egy mappát",
         "bytesLimit": "A nézetből érkező bájtok mérete legfeljebb {megabytes} MB lehet",
-        "holdsDataRemove": "A(z) „{path}” a Stella saját adatait tartalmazza, amelyeket a nézetek nem távolíthatnak el"
+        "holdsDataRemove": "A(z) „{path}” a Stella saját adatait tartalmazza, amelyeket a nézetek nem távolíthatnak el",
+        "removeManyPaths": "A remove() egy elérési utat vagy elérési utak listáját fogadja",
+        "removeManyLimit": "A remove() egyszerre legfeljebb {max} elérési utat fogad"
       },
       "trash": {
         "otherDisk": "A(z) {name} másik lemezen van, mint a Kuka, ezért nem lett eltávolítva",
         "failed": "A(z) {name} elemet nem sikerült a Kukába helyezni ({error})",
         "recycleBinFailed": "A(z) {name} elemet nem sikerült a Lomtárba helyezni",
         "recycleBinFailedDetail": "A(z) {name} elemet nem sikerült a Lomtárba helyezni: {error}",
-        "none": "Ezen a rendszeren nincs olyan kuka, amelyet a Stella használhatna"
+        "none": "Ezen a rendszeren nincs olyan kuka, amelyet a Stella használhatna",
+        "noRecycleBin": "A(z) {name} Lomtár nélküli meghajtón van (USB-kulcs, memóriakártya vagy hálózati meghajtó), ezért nem lett eltávolítva",
+        "tooBigForRecycleBin": "A(z) {name} túl nagy a Lomtárhoz, ezért nem lett eltávolítva",
+        "deleteFailed": "A(z) {name} nem törölhető ({error})"
       },
       "files": {
         "limit": "A nézetből érkező fájlok mérete legfeljebb {megabytes} MB lehet",
@@ -2350,7 +2477,15 @@
         "discard": "Elvetés"
       },
       "tagline": "Beszélj és rajzolj, hogy megmutasd Stellának, mire gondolsz.",
-      "cantRecordHere": "Ez az ablak nem tudja rögzíteni a képernyőt."
+      "cantRecordHere": "Ez az ablak nem tudja rögzíteni a képernyőt.",
+      "intro": {
+        "title": "Mutasd meg Stellának, mire gondolsz",
+        "body": "Beszélj felvétel közben, és mutass rá vagy rajzolj bármire. Ha leállítod, Stella látja, mit mutattál neki, és onnan folytatja.",
+        "shortcut": "Bármikor, bárhonnan elindíthatod vagy leállíthatod ezzel: {shortcut}.",
+        "permission": "Ezután a macOS engedélyt kér, hogy Stella rögzíthesse a képernyődet.",
+        "notNow": "Most nem",
+        "start": "Felvétel indítása"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "{list}",
         "claude": "Claude Opus tervezze meg az utat",
         "gemini": "Gemini Neon keressen szállodákat",
+        "geminiHydrogen": "Gemini Hydrogen keressen szállodákat",
         "chatgpt": "Sol készítse el a költségvetést",
         "mentionTask": "csinálj diákat a jegyzeteimből"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Kijelentkezett Claude Code-bejelentkezés",
       "statusPlanUsageOff": "A ChatGPT-előfizetés használata nincs engedélyezve",
       "statusReauth": "Jelentkezz be újra a további használathoz",
+      "statusReauthCloud": "Jelentkezz be újra, hogy a felhőben használhasd",
+      "statusReauthComputer": "Jelentkezz be újra, hogy ezen a számítógépen használhasd",
       "useAccount": "Ennek a fióknak a használata",
       "inUse": "Használatban",
       "use": "Használat",
@@ -4297,6 +4435,21 @@
       "description": "A telefonodon vagy más számítógépeken futó Stella feladatokat indíthat ezen a számítógépen.",
       "title": "Munka a többi eszközödről"
     },
+    "approvalRules": {
+      "title": "Kérdés nélkül engedélyezve",
+      "description": "Ezen a számítógépen tárolva. Fizetésnél mindig kérdez.",
+      "empty": "Még semmi. Válaszd a „Mindig” lehetőséget, amikor Stella kérdez.",
+      "used": {
+        "one": "{count} alkalommal használva · utoljára {when}",
+        "other": "{count} alkalommal használva · utoljára {when}"
+      },
+      "notUsed": "Még nem használt",
+      "remove": "{rule} eltávolítása",
+      "errors": {
+        "load": "Nem sikerült betölteni.",
+        "remove": "Nem sikerült eltávolítani."
+      }
+    },
     "modelPlace": {
       "signInThere": "Jelentkezz be azon a számítógépen, itt: {settings}.",
       "computersOnly": "Csak a számítógépeiden fut, a felhőben nem.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Hiba történt az alkalmazásakor ezen a számítógépen. Próbáld újra, vagy kérd meg a Stellát, hogy nézzen utána.",
         "unsigned": "A Stella ezen verzióját nem a Stella írta alá, ezért nem lett telepítve.",
         "older": "A Stella ezen verziója régebbi egy itt már telepített verziónál, ezért nem lett telepítve.",
-        "unchecked": "A Stella nem tudta ellenőrizni ennek a verziónak az aláírását, ezért nem lett telepítve."
+        "unchecked": "A Stella nem tudta ellenőrizni ennek a verziónak az aláírását, ezért nem lett telepítve.",
+        "dataNewer": "A csevegéseid újabb formátumban vannak tárolva, mint amit a Stella ezen verziója olvasni tud, ezért nem lett alkalmazva."
       },
       "files": {
         "one": "{count} fájl",
@@ -4936,7 +5090,13 @@
         "retention": "{days} napig megmarad, utána végleg törlődik",
         "loadFailed": "Nem sikerült betölteni a Nemrég törölteket",
         "emptyStateTitle": "Nincs itt semmi",
-        "emptyStateBody": "A Stella Drive-ból törölt fájlok itt várnak, mielőtt végleg eltűnnek."
+        "emptyStateBody": "A Stella Drive-ból törölt fájlok itt várnak, mielőtt végleg eltűnnek.",
+        "viewsHeading": "Appok és nézetek",
+        "viewsKept": "Addig maradnak, amíg nem törlöd őket",
+        "viewDeleteConfirmBody": "Véglegesen eltűnik az appjaid és nézeteid közül, és nem állítható vissza.",
+        "emptyConfirmBodyAll": "Minden, ami itt van, véglegesen törlődik, és nem állítható vissza.",
+        "kindApp": "App",
+        "kindView": "Nézet"
       },
       "viewer": {
         "delete": "Törlés",
@@ -5143,6 +5303,7 @@
       "searchApps": "Appok és nézetek keresése",
       "noMatches": "Nincs találat",
       "browseAll": "Összes megtekintése",
+      "recentlyOpened": "Legutóbb megnyitott",
       "age": {
         "justNow": "Épp most",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fájl",
+      "viewMeta": "Nézet",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Törlés: {title}",
       "removeItem": "Eltávolítás: {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} választ vár",
       "needsValue": "{who} egy értéket kér"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Fizetsz {amount} összeget ennek: {merchant}?",
+      "total": "Összesen",
+      "payWith": "Fizetés ezzel",
+      "shipTo": "Szállítás ide",
+      "pay": "{amount} fizetése",
+      "cancel": "Ne vegye meg",
+      "recheck": "Ár újraellenőrzése",
+      "holds": "Az ár még {time} érvényes",
+      "expired": "Lehet, hogy változott az ár"
+    },
+    "send": {
+      "to": "Címzett",
+      "cc": "Másolat",
+      "subject": "Tárgy",
+      "showAll": "Összes mutatása",
+      "showLess": "Kevesebb",
+      "many": "{first} +{count}",
+      "send": "Küldés",
+      "post": "Közzététel",
+      "notNow": "Most nem",
+      "title": {
+        "emailTo": "Elküldöd ezt az e-mailt neki: {who}?",
+        "email": "Elküldöd ezt az e-mailt?",
+        "postTo": "Közzéteszed itt: {who}?",
+        "post": "Közzéteszed?",
+        "messageTo": "Elküldöd ezt az üzenetet neki: {who}?",
+        "message": "Elküldöd ezt az üzenetet?"
+      }
+    },
+    "action": {
+      "allow": "Engedélyezés",
+      "deny": "Elutasítás"
+    },
+    "scope": {
+      "label": "Meddig legyen engedélyezve",
+      "once": "Csak most az egyszer",
+      "task": "Ez a feladat",
+      "taskLong": "A feladat hátralévő részére",
+      "always": "Mindig"
+    },
+    "change": {
+      "open": "Módosítás…",
+      "placeholder": "Min változtassunk?",
+      "send": "Módosítás kérése"
+    },
+    "takeover": {
+      "takeOver": "Átveszem",
+      "done": "Kész vagyok",
+      "skip": "Kihagyás",
+      "elsewhere": "A kérdező számítógépnél van rád szükség"
+    },
+    "record": {
+      "paid": "Kifizetve {amount} · {merchant}",
+      "payFailed": "A fizetés nem sikerült · {amount}, {merchant}",
+      "payApproved": "Jóváhagyva {amount} · {merchant}",
+      "priceExpired": "Lejárt az árgarancia · {amount}, {merchant}",
+      "notBought": "Nem vásárolt · {amount}, {merchant}",
+      "confirmation": "Rendelés: {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Bejegyzés",
+        "message": "Üzenet"
+      },
+      "sent": "Elküldve · {what} neki: {who}",
+      "sendFailed": "Nem ment el · {what} neki: {who} sikertelen",
+      "sendApproved": "Jóváhagyva · {what} neki: {who}",
+      "notSent": "Nem ment el · {what} neki: {who}",
+      "allowedOnce": "Egyszer engedélyezve",
+      "allowedLonger": "Engedélyezve",
+      "denied": "Elutasítva",
+      "failed": "Nem sikerült",
+      "done": "Kész",
+      "handedBack": "Visszaadva · {site}",
+      "skipped": "Kihagyva · {site}",
+      "byRule": "A szabályod engedélyezte: {rule}",
+      "byTaskGrant": "Ehhez a feladathoz engedélyezve",
+      "ruleSaved": "Szabály mentve: {rule}",
+      "forTask": "Ehhez a feladathoz"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Zene",
     "genresHeading": "Műfajok",
-    "pickGenre": "Válassz műfajt, majd nyomd meg az Indítást.",
+    "pickGenre": "Válassz műfajt",
     "makingFirst": "Készül az első dalod…",
     "makingNext": "Készül a következő dal…",
     "play": "Lejátszás",
     "pause": "Szünet",
     "skip": "Következő dal",
-    "start": "{genre} indítása",
+    "previous": "Előző dal",
     "seek": "Pozíció a dalban",
     "steerLabel": "Irányítsd",
     "steerPlaceholder": "Esős éjszaka, több zongora, ének nélkül…",

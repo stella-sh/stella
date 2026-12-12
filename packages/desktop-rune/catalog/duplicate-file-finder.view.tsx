@@ -30,11 +30,25 @@ const VIEW_READ_MAX = 16 * 1024 * 1024;
 const EDGE = 64 * 1024;
 const SKIP_DIRS = new Set(["$recycle.bin", "system volume information", "recycler", "$windows.~bt", "$windows.~ws"]);
 const SKIP_FILES = new Set(["desktop.ini", "thumbs.db", ".ds_store", "icon\r"]);
+/**
+ * Folders other programs keep their own files in: installed apps and games, their data and caches, browser profiles,
+ * libraries an app manages, code packages. Copies there are the app's to keep (removing one breaks the app), so they're
+ * left out unless the person asks, and never ticked for removal even then.
+ */
+const APP_DIRS = new Set([
+  "appdata", "program files", "program files (x86)", "programdata", "windowsapps",
+  "steamapps", "epic games", "node_modules", "site-packages", "dist-packages", "__pycache__", "venv", ".venv", "bower_components",
+]);
+const APP_SUFFIX = /\.(app|photoslibrary|musiclibrary|tvlibrary|aplibrary|lrlibrary|lrdata|imovielibrary|fcpbundle|logicx|band|bundle|framework|plugin|kext|pkg|xcodeproj|xcworkspace)$/i;
+/** ~/Library on a Mac and ~/snap on Linux: whole homes of app data. */
+const HOME_APP_DIR = /^(\/Users\/[^/]+\/Library|\/home\/[^/]+\/snap|[a-z]:\\windows)$/i;
+const BATCH = 200;
 const PAGE = 40;
 const ROW_COPIES = 10;
 const THUMB_TYPES = /^image\/(jpeg|png|gif|webp|bmp|heic|heif|avif|tiff)$/;
 
-type Entry = { key: string; root: number; rel: string; name: string; size: number; modified: number };
+/** `app`: it sits in another program's folder (APP_DIRS). */
+type Entry = { key: string; root: number; rel: string; name: string; size: number; modified: number; app: boolean };
 type Group = { id: string; size: number; files: Entry[] };
 type Rule = "oldest" | "newest" | "shortest" | "folder";
 type Phase = "pick" | "scan" | "results" | "trash" | "done";
@@ -217,36 +231,87 @@ async function connectHelper(): Promise<Hasher | null> {
 
 // ───────────────────────── the scan ─────────────────────────
 
-type ScanResult = { groups: Group[]; unverified: Group[]; scanned: number; skippedDirs: number; failures: Failure[]; usedHelper: boolean; wasted: number; extra: number; dirs: string[] };
+type ScanResult = { groups: Group[]; unverified: Group[]; scanned: number; skippedDirs: number; appDirs: number; failures: Failure[]; usedHelper: boolean; wasted: number; extra: number; dirs: string[] };
 type Selection = { keys: Record<string, boolean>; files: number; size: number };
 
-async function listAll(folders: Folder[], alive: () => boolean, onProgress: (files: number, dirs: number) => void): Promise<{ entries: Entry[]; skippedDirs: number }> {
+/** Whether a folder is another program's (by its name, or the place it is), from its full path on this computer. */
+function isAppDir(name: string, full: string): boolean {
+  const n = name.toLowerCase();
+  return APP_DIRS.has(n) || APP_SUFFIX.test(n) || HOME_APP_DIR.test(full.replace(/[\\/]+$/, ""));
+}
+/** A picked folder that is, or is inside, another program's folder. */
+function appRoot(folder: Folder): boolean {
+  const path = folder.path ?? "";
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  let at = path.startsWith("/") ? "" : (parts.shift() ?? "");
+  for (const part of parts) {
+    at = `${at}${sepOf(path)}${part}`;
+    if (isAppDir(part, at)) return true;
+  }
+  return false;
+}
+/** A folder holding both programs and their libraries (.exe and .dll) is an installed app or game. */
+const looksInstalled = (items: { name: string; kind: string }[]) => {
+  let exe = false;
+  let dll = false;
+  for (const e of items) {
+    if (e.kind !== "file") continue;
+    const n = e.name.toLowerCase();
+    if (n.endsWith(".exe")) exe = true;
+    else if (n.endsWith(".dll")) dll = true;
+    if (exe && dll) return true;
+  }
+  return false;
+};
+
+async function listAll(folders: Folder[], includeApps: boolean, alive: () => boolean, onProgress: (files: number, dirs: number) => void): Promise<{ entries: Entry[]; skippedDirs: number; appDirs: number }> {
   const entries: Entry[] = [];
   let dirs = 0;
   let skippedDirs = 0;
+  let appDirs = 0;
   for (let r = 0; r < folders.length; r++) {
     const folder = folders[r]!;
-    const queue: string[] = [""];
+    const rootIsApp = appRoot(folder);
+    if (rootIsApp && !includeApps) {
+      appDirs++;
+      continue;
+    }
+    const queue: { rel: string; app: boolean }[] = [{ rel: "", app: rootIsApp }];
     let active = 0;
     const worker = async () => {
       for (;;) {
         if (!alive()) throw new Error(CANCEL);
-        const dir = queue.shift();
-        if (dir === undefined) {
+        const next = queue.shift();
+        if (next === undefined) {
           if (active === 0) return;
           await sleep(5);
           continue;
         }
         active++;
         try {
-          const items = await folder.list(dir, { max: 50000 });
+          const items = await folder.list(next.rel, { max: 50000 });
           dirs++;
+          // An installed app or game: its copies are its own.
+          let app = next.app;
+          if (!app && next.rel && looksInstalled(items)) {
+            if (!includeApps) {
+              appDirs++;
+              continue;
+            }
+            app = true;
+          }
           for (let i = 0; i < items.length; i++) {
             const e = items[i]!;
+            // A link is another name for something already here: never a copy of it.
+            if (e.link) continue;
             if (e.kind === "folder") {
-              if (!SKIP_DIRS.has(e.name.toLowerCase())) queue.push(e.path);
+              const lower = e.name.toLowerCase();
+              if (SKIP_DIRS.has(lower)) continue;
+              const inApp = app || isAppDir(e.name, fullPath(folder, e.path));
+              if (inApp && !app && !includeApps) appDirs++;
+              else queue.push({ rel: e.path, app: inApp });
             } else if (e.size > 0 && !SKIP_FILES.has(e.name.toLowerCase()) && !e.name.startsWith("~$")) {
-              entries.push({ key: `${r}|${fullPath(folder, e.path)}`, root: r, rel: e.path, name: e.name, size: e.size, modified: e.modified });
+              entries.push({ key: `${r}|${fullPath(folder, e.path)}`, root: r, rel: e.path, name: e.name, size: e.size, modified: e.modified, app });
             }
             if ((i & 63) === 63) await breathe();
           }
@@ -261,13 +326,13 @@ async function listAll(folders: Folder[], alive: () => boolean, onProgress: (fil
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
   }
-  return { entries, skippedDirs };
+  return { entries, skippedDirs, appDirs };
 }
 
-async function scan(folders: Folder[], alive: () => boolean, report: (p: Progress) => void): Promise<ScanResult> {
+async function scan(folders: Folder[], includeApps: boolean, alive: () => boolean, report: (p: Progress) => void): Promise<ScanResult> {
   sliceAt = Date.now();
   let lastReport = 0;
-  const { entries, skippedDirs } = await listAll(folders, alive, (files, dirs) => {
+  const { entries, skippedDirs, appDirs } = await listAll(folders, includeApps, alive, (files, dirs) => {
     const now = Date.now();
     if (now - lastReport > 120) {
       lastReport = now;
@@ -470,7 +535,7 @@ async function scan(folders: Folder[], alive: () => boolean, report: (p: Progres
     groups[i]!.files.sort((a, b) => a.key.length - b.key.length || (a.key < b.key ? -1 : 1));
     if ((i & 15) === 15) await breathe();
   }
-  return finish({ groups, unverified, scanned: entries.length, skippedDirs, failures, usedHelper: !!helper, wasted: 0, extra: 0, dirs: [] });
+  return finish({ groups, unverified, scanned: entries.length, skippedDirs, appDirs, failures, usedHelper: !!helper, wasted: 0, extra: 0, dirs: [] });
 }
 
 /** The totals and the folders copies sit in, worked out once, a slice at a time. */
@@ -494,6 +559,7 @@ async function finish(res: ScanResult): Promise<ScanResult> {
 
 // ───────────────────────── choosing what to keep ─────────────────────────
 
+/** The copy to keep, among the person's own (not another program's); -1 when every copy is a program's. */
 function keeperOf(g: Group, rule: Rule, preferDir: string): number {
   let best = 0;
   const better = (a: Entry, b: Entry): boolean => {
@@ -501,7 +567,8 @@ function keeperOf(g: Group, rule: Rule, preferDir: string): number {
     if (rule === "shortest") return a.key.length < b.key.length;
     return a.modified < b.modified;
   };
-  let candidates = g.files.map((_, i) => i);
+  let candidates = g.files.map((_, i) => i).filter((i) => !g.files[i]!.app);
+  if (!candidates.length) return -1;
   if (rule === "folder" && preferDir) {
     const inPreferred = candidates.filter((i) => {
       const e = g.files[i]!;
@@ -608,7 +675,7 @@ const GroupRow = memo(function GroupRow({ group, folders, selected, multiRoot, n
               <Text variant="caption" color={on ? "text" : "muted"} lines={narrow ? 2 : 1} grow selectable>
                 {where}
               </Text>
-              {narrow ? null : <Text variant="caption" color="muted">{dateText(e.modified)}</Text>}
+              {e.app ? <Text variant="caption" color="warning">An app's file</Text> : narrow ? null : <Text variant="caption" color="muted">{dateText(e.modified)}</Text>}
               <Text variant="caption" color={on ? "danger" : "muted"} width={narrow ? 44 : 56} align="end">
                 {on ? "Remove" : "Keep"}
               </Text>
@@ -639,11 +706,14 @@ export default function DuplicateFileFinder() {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [rule, setRule] = useStorage<Rule>("rule", "oldest");
+  const [includeApps, setIncludeApps] = useStorage<boolean>("includeApps", false);
+  /** Files that can't go to the Recycle Bin or Trash, waiting for the person to say whether to delete them for good. */
+  const [noBin, setNoBin] = useState<{ files: Entry[]; why: string } | null>(null);
   const [preferDir, setPreferDir] = useState("");
   const [selected, setSelected] = useState<Selection>({ keys: {}, files: 0, size: 0 });
   const [confirm, setConfirm] = useState(false);
   const [limit, setLimit] = useState(PAGE);
-  const [trashDone, setTrashDone] = useState<{ moved: number; bytes: number; failures: Failure[]; cancelled: boolean } | null>(null);
+  const [trashDone, setTrashDone] = useState<{ moved: number; bytes: number; deleted: number; failures: Failure[]; cancelled: boolean } | null>(null);
   const runId = useRef(0);
 
   // Folders chosen before (they come back after a restart).
@@ -702,12 +772,15 @@ export default function DuplicateFileFinder() {
     for (let gi = 0; gi < res.groups.length; gi++) {
       const g = res.groups[gi]!;
       const keep = keeperOf(g, r, dir);
-      for (let i = 0; i < g.files.length; i++)
-        if (i !== keep) {
+      // Another program's copies are never ticked: removing one breaks that program.
+      if (keep >= 0) {
+        for (let i = 0; i < g.files.length; i++) {
+          if (i === keep || g.files[i]!.app) continue;
           keys[g.files[i]!.key] = true;
           files++;
           size += g.size;
         }
+      }
       if ((gi & 15) === 15) await breathe();
     }
     setSelected({ keys, files, size });
@@ -721,7 +794,7 @@ export default function DuplicateFileFinder() {
     setNote("");
     setProgress({ stage: "list", files: 0, dirs: 0, done: 0, total: 0 });
     try {
-      const res = await scan(folders, alive, (p) => alive() && setProgress(p));
+      const res = await scan(folders, includeApps, alive, (p) => alive() && setProgress(p));
       if (!alive()) return;
       setPreferDir("");
       await applyRule(res, rule === "folder" ? "oldest" : rule, "");
@@ -764,6 +837,80 @@ export default function DuplicateFileFinder() {
       return { keys, files: s.files + (on ? 1 : -1), size: s.size + (on ? e.size : -e.size) };
     });
 
+  /**
+   * Removes the chosen copies, a batch per call. What can't go to the Recycle Bin or Trash (a USB stick, memory card
+   * or network drive, or too big for it) is left where it is and offered to delete for good, only if the person says so.
+   */
+  const removeFiles = async (todo: Entry[], permanently: boolean, alive: () => boolean, done: { moved: number; bytes: number; deleted: number; failures: Failure[]; gone: Set<string>; stuck: Entry[]; stuckWhy: string }) => {
+    let at = 0;
+    for (let start = 0; start < todo.length; start += BATCH) {
+      if (!alive()) break;
+      const batch: Entry[] = [];
+      for (const e of todo.slice(start, start + BATCH)) {
+        const folder = folders[e.root]!;
+        at++;
+        setProgress({ stage: "compare", files: 0, dirs: 0, done: at, total: todo.length, label: e.name });
+        try {
+          const now = await folder.stat(e.rel);
+          if (!now || now.size !== e.size || Math.abs(now.modified - e.modified) > 2000) {
+            done.failures.push({ path: fullPath(folder, e.rel), why: "It changed since the scan, so it was left alone" });
+            continue;
+          }
+          batch.push(e);
+        } catch (error) {
+          done.failures.push({ path: fullPath(folder, e.rel), why: (error as Error)?.message ?? String(error) });
+        }
+      }
+      // One call per folder the batch reaches into.
+      for (let r = 0; r < folders.length; r++) {
+        const mine = batch.filter((e) => e.root === r);
+        if (!mine.length) continue;
+        const folder = folders[r]!;
+        let results: Array<{ ok: boolean; error?: string; noTrash?: boolean }>;
+        try {
+          results = await folder.remove(mine.map((e) => e.rel), { permanently });
+        } catch (error) {
+          const msg = (error as Error)?.message ?? String(error);
+          results = mine.map(() => ({ ok: false, error: msg }));
+        }
+        mine.forEach((e, i) => {
+          const r = results[i];
+          if (r?.ok) {
+            done.gone.add(e.key);
+            if (permanently) done.deleted++;
+            else done.moved++;
+            done.bytes += e.size;
+          } else if (r?.noTrash && !permanently) {
+            done.stuck.push(e);
+            done.stuckWhy ||= r.error ?? "";
+          } else {
+            const msg = r?.error ?? "It couldn't be removed";
+            done.failures.push({ path: fullPath(folder, e.rel), why: /won't let|denied|EBUSY|busy|in use/i.test(msg) ? "It's open in another program or protected. Close it and try again." : msg });
+          }
+        });
+      }
+      await breathe();
+    }
+  };
+
+  const finishRemoving = async (done: { moved: number; bytes: number; deleted: number; failures: Failure[]; gone: Set<string>; stuck: Entry[]; stuckWhy: string }, cancelled: boolean) => {
+    if (!result) return;
+    // What's left: groups that still have more than one copy.
+    const left: Group[] = [];
+    for (let gi = 0; gi < result.groups.length; gi++) {
+      const g = result.groups[gi]!;
+      const files = g.files.filter((e) => !done.gone.has(e.key));
+      if (files.length > 1) left.push({ ...g, files });
+      if ((gi & 15) === 15) await breathe();
+    }
+    const next = await finish({ ...result, groups: left });
+    await applyRule(next, rule, preferDir);
+    setResult(next);
+    setTrashDone({ moved: done.moved, bytes: done.bytes, deleted: done.deleted, failures: done.failures, cancelled });
+    setNoBin(done.stuck.length && !cancelled ? { files: done.stuck, why: done.stuckWhy } : null);
+    setPhase("done");
+  };
+
   const trash = async () => {
     if (!result) return;
     setConfirm(false);
@@ -777,45 +924,33 @@ export default function DuplicateFileFinder() {
       if ((gi & 15) === 15) await breathe();
     }
     setPhase("trash");
-    const failures: Failure[] = [];
-    let moved = 0;
-    let movedBytes = 0;
-    const gone = new Set<string>();
-    for (let i = 0; i < todo.length; i++) {
-      if (!alive()) break;
-      const e = todo[i]!;
-      const folder = folders[e.root]!;
-      setProgress({ stage: "compare", files: 0, dirs: 0, done: i, total: todo.length, label: e.name });
-      try {
-        const now = await folder.stat(e.rel);
-        if (!now || now.size !== e.size || Math.abs(now.modified - e.modified) > 2000) {
-          failures.push({ path: fullPath(folder, e.rel), why: "It changed since the scan, so it was left alone" });
-          continue;
-        }
-        await folder.remove(e.rel);
-        gone.add(e.key);
-        moved++;
-        movedBytes += e.size;
-      } catch (error) {
-        const msg = (error as Error)?.message ?? String(error);
-        failures.push({ path: fullPath(folder, e.rel), why: /won't let|denied|EBUSY|busy|in use/i.test(msg) ? "It's open in another program or protected. Close it and try again." : msg });
-      }
-    }
+    const done = { moved: 0, bytes: 0, deleted: 0, failures: [] as Failure[], gone: new Set<string>(), stuck: [] as Entry[], stuckWhy: "" };
+    await removeFiles(todo, false, alive, done);
     const cancelled = !alive();
     runId.current++;
-    // What's left: groups that still have more than one copy.
-    const left: Group[] = [];
-    for (let gi = 0; gi < result.groups.length; gi++) {
-      const g = result.groups[gi]!;
-      const files = g.files.filter((e) => !gone.has(e.key));
-      if (files.length > 1) left.push({ ...g, files });
-      if ((gi & 15) === 15) await breathe();
-    }
-    const next = await finish({ ...result, groups: left });
-    await applyRule(next, rule, preferDir);
-    setResult(next);
-    setTrashDone({ moved, bytes: movedBytes, failures, cancelled });
-    setPhase("done");
+    await finishRemoving(done, cancelled);
+  };
+
+  /** The person said yes: the copies that couldn't go to the Recycle Bin or Trash are deleted for good. */
+  const deleteForGood = async () => {
+    const waiting = noBin;
+    if (!waiting || !result) return;
+    setNoBin(null);
+    const id = ++runId.current;
+    const alive = () => runId.current === id;
+    setPhase("trash");
+    const done = { moved: trashDone?.moved ?? 0, bytes: trashDone?.bytes ?? 0, deleted: 0, failures: [...(trashDone?.failures ?? [])], gone: new Set<string>(), stuck: [] as Entry[], stuckWhy: "" };
+    await removeFiles(waiting.files, true, alive, done);
+    const cancelled = !alive();
+    runId.current++;
+    await finishRemoving(done, cancelled);
+  };
+
+  const leaveThem = () => {
+    const waiting = noBin;
+    setNoBin(null);
+    if (!waiting || !trashDone) return;
+    setTrashDone({ ...trashDone, failures: [...trashDone.failures, ...waiting.files.map((e) => ({ path: fullPath(folders[e.root], e.rel), why: "Left where it is: it can't go to the Recycle Bin or Trash" }))] });
   };
 
   // ── screens ──
@@ -884,6 +1019,7 @@ export default function DuplicateFileFinder() {
           )}
         </Row>
         {note ? <Text variant="caption" color="warning">{note}</Text> : null}
+        <Checkbox checked={includeApps} onChange={setIncludeApps} label="Also look in app and system folders (their copies are never ticked)" />
         <Column gap={10} padding={[8, 0, 0, 0]}>
           <Fact icon="scan-search">Compares contents byte for byte, not names</Fact>
           <Fact icon="layers">Several folders or drives at once</Fact>
@@ -899,11 +1035,13 @@ export default function DuplicateFileFinder() {
     phase === "done" && trashDone ? (
       <Column gap={6}>
         <Text variant="heading">
-          {trashDone.moved ? `Moved ${plural(trashDone.moved, "file", "files")} (${bytes(trashDone.bytes)}) to the ${binName}` : "Nothing was moved"}
+          {trashDone.moved || trashDone.deleted
+            ? [trashDone.moved ? `Moved ${plural(trashDone.moved, "file", "files")} to the ${binName}` : "", trashDone.deleted ? `${trashDone.moved ? "deleted" : "Deleted"} ${plural(trashDone.deleted, "file", "files")} for good` : ""].filter(Boolean).join(", ") + ` (${bytes(trashDone.bytes)})`
+            : "Nothing was moved"}
         </Text>
         <Text variant="caption" color="muted">
           {trashDone.cancelled ? "Stopped partway. " : ""}
-          {trashDone.moved ? `You can put them back from the ${binName}.` : ""}
+          {trashDone.moved ? `You can put ${trashDone.moved === 1 ? "it" : "them"} back from the ${binName}.` : ""}
         </Text>
         {trashDone.failures.length ? (
           <Column gap={4} padding={[6, 0, 0, 0]}>
@@ -989,6 +1127,11 @@ export default function DuplicateFileFinder() {
       ) : null}
       {res.failures.length ? <Text variant="caption" color="muted">{plural(res.failures.length, "file", "files")} couldn't be read (open in another program or protected) and were skipped.</Text> : null}
       {res.skippedDirs ? <Text variant="caption" color="muted">{plural(res.skippedDirs, "folder", "folders")} couldn't be opened and were skipped.</Text> : null}
+      {res.appDirs ? (
+        <Text variant="caption" color="muted">
+          {plural(res.appDirs, "app or system folder was", "app or system folders were")} left out: apps keep their own copies there, and removing one breaks the app. To look in them too, choose Change folders and tick “Also look in app and system folders”.
+        </Text>
+      ) : null}
       <Row gap={10} wrap>
         {totals.files ? (
           <Button variant="danger" icon="trash-2" onPress={() => setConfirm(true)}>
@@ -1038,6 +1181,16 @@ export default function DuplicateFileFinder() {
           <Row gap={10} justify="end">
             <Button variant="ghost" onPress={() => setConfirm(false)}>Cancel</Button>
             <Button variant="danger" icon="trash-2" onPress={trash}>Move to {binName}</Button>
+          </Row>
+        </Column>
+      </Modal>
+      <Modal open={!!noBin} onClose={leaveThem} title={`${plural(noBin?.files.length ?? 0, "file", "files")} can't go to the ${binName}`} size="sm">
+        <Column gap={14}>
+          <Text>{noBin?.why}{(noBin?.files.length ?? 0) > 1 ? `. ${plural(noBin!.files.length - 1, "other file can't", "other files can't")} go there either.` : "."}</Text>
+          <Text>Deleting {noBin?.files.length === 1 ? "it" : "them"} can't be undone. One copy of each file stays either way.</Text>
+          <Row gap={10} justify="end">
+            <Button variant="ghost" onPress={leaveThem}>Leave {noBin?.files.length === 1 ? "it" : "them"}</Button>
+            <Button variant="danger" icon="trash-2" onPress={deleteForGood}>Delete for good</Button>
           </Row>
         </Column>
       </Modal>

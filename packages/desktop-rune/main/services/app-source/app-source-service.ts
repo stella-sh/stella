@@ -2,7 +2,7 @@ import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock
 import { friendlyDeviceName } from "@stella/contracts/device-files";
 import type { AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
 import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
-import type { UpdateFailureCause, UpdateWaitCause } from "@stella/contracts/telemetry/anonymous-counts";
+import type { UpdateFailureCause, UpdatePrepareFailure, UpdateWaitCause } from "@stella/contracts/telemetry/anonymous-counts";
 import {
   LEGACY_UPSTREAM_BRANCH,
   RUNE_UPSTREAM_BRANCH,
@@ -11,7 +11,7 @@ import {
   type UpstreamBranch,
 } from "@stella/contracts/app-source-channel";
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { hostname } from "node:os";
 import path from "node:path";
 import { app } from "../../../host/platform/index.ts";
@@ -65,10 +65,14 @@ import {
 } from "@stella/node-shared/app-source/git.js";
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
 import { clearStaleGitLocks } from "@stella/node-shared/app-source/git-locks.js";
+import { outsideChildScope } from "@stella/node-shared/app-source/child-scope.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
+import { readConfiguredBackendUrl } from "@stella/contracts/stella-api";
 import { isInstalledProduct } from "../../app-identity.js";
+import { preparePolicy } from "./prepare-ledger.js";
+import { DEFAULT_APP_BUNDLES_URL, type VerifiedRelease } from "./prepare-bundle.js";
 import {
   pinnedReleaseKeys,
   raiseReleaseFloor,
@@ -85,7 +89,7 @@ import {
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
 import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
-import { markStellaUpdateRuntime, noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
+import { noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
 import type { StellaUpdateTook } from "@stella/contracts/stella-updates";
 import {
   MERGE_START_GRACE_MS,
@@ -101,8 +105,7 @@ import {
 import { tokenSubject } from "../engine-account-access.js";
 import type { CoveredWindow, RelaunchHold } from "./update-transition.js";
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
-import type { ApplySettleSpec, HostSwapOutcome } from "../../../host/kernel/handover.ts";
-import { hostSwapHooks, type SwapHostMainRequest } from "../../../host/kernel/platform-vault.ts";
+import { hostSwapHooks } from "../../../host/kernel/platform-vault.ts";
 import * as checkoutMove from "../../../host/kernel/checkout-move.ts";
 import type { ApplyJournal as CheckoutJournal, CheckoutGit, DepsRepair } from "../../../host/kernel/checkout-move.ts";
 import { launchEnv } from "../../../host/services/ui-env.ts";
@@ -112,8 +115,9 @@ import {
   conflictedPaths,
   installs,
   interfaceOnly,
+  LOCALE_CATALOG_PREFIX,
+  LAUNCHER_MANIFEST,
   restartsRuntime,
-  runtimeChange,
   type UpdatePlan,
 } from "./update-plan.js";
 import {
@@ -121,8 +125,8 @@ import {
   checkMergedUpdate,
   checkRuntimeStarts,
   adoptBootBundles,
+  buildRuntimeBytecode,
   prepareInstallAhead,
-  stageAndClassifyDependencies,
 } from "./update-gate.js";
 import {
   engineStagesSettled,
@@ -155,31 +159,35 @@ import {
 } from "./app-source-briefs.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { t } from "../i18n-service.js";
+import { reloadMainCatalogs, t } from "../i18n-service.js";
+import { readerOf } from "@stella/node-shared/storage-formats/probation";
+import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shared/storage-formats/step-back";
+import { PlainUpdateRefused, ReleaseUpdater, type InstallLayout } from "./release-updater.js";
 
 type AppSourceServiceOptions = {
+  /** The editable source checkout (drafts, `modify-stella`): <installRoot>/app when Stella runs from a release slot. */
   stellaAppDir: string;
+  /** Where Stella runs from and its install root (#105 release slots); omitted for a developer checkout. */
+  installLayout?: InstallLayout;
+  /** Swaps the open window to the interface of the finished release unpacked at a slot (renderer-source applyRelease). */
+  applyRelease?: (slotDir: string) => Promise<RendererApplyOutcome> | undefined;
   installed: boolean;
-  handoverPending?: boolean;
-  swappedIn?: boolean;
   initialState?: unknown;
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
-  requestRuntimeRestart: (options?: { now?: boolean }) => unknown;
-  applyRuntimeChanges?: (
-    paths: string[],
-    options?: { now?: boolean },
-  ) => Promise<{ mode: "swap" | "restart"; reason?: string; now?: boolean } | undefined> | undefined;
-  restartRuntimeWorker?: () => Promise<boolean>;
-  runtimeRestarted?: (timeoutMs: number) => Promise<boolean>;
-  applyRendererChanges: (
-    paths: string[],
-    options?: { reload?: boolean },
-  ) => Promise<RendererApplyOutcome> | undefined;
-  freshUiBuilder?: () => void;
-  swapHostMain?: (req: SwapHostMainRequest) => Promise<HostSwapOutcome>;
+  applyRendererChanges: (paths: string[]) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
+  /** The user is in a full-screen app, game or presentation, or in a call / screen share (the OS's own signals): an automatic restart waits it out. */
+  userOccupied?: {
+    read(): Promise<{ occupied: false } | { occupied: true; why: "fullscreen" | "presentation" | "game" | "call" | "screen-share"; detail: string }>;
+    dispose(): void;
+  };
+  /**
+   * Why a restart now couldn't bring Stella's window back exactly as it is, or null: `focus` when the restarted window would
+   * only take the focus (Linux maps a window focused), `moves` when it would come back elsewhere (another desktop, full screen).
+   */
+  restartWouldMoveWindow?: () => Promise<{ why: "focus" | "moves"; detail: string } | null>;
   isUserAway?: () => boolean;
   stellaFocused?: () => boolean;
   recordingOpen?: () => boolean;
@@ -262,6 +270,8 @@ type ApplyJournal = CheckoutJournal<Receipt>;
 
 type Receipt = { draft?: string; draftTip?: string; change?: MergedChange };
 
+type UndoSettle = { sha: string; revert: string; seenArrived?: { at: number; sha: string; revert?: string } | null };
+
 const SHA_PATTERN = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 const validMergedChange = (value: unknown): MergedChange | null => {
@@ -305,6 +315,9 @@ type SourceAccess = {
 };
 
 const STATE_SAFETY_POLL_MS = 5 * 60_000;
+/** How often an install on the plain path asks its channel for a newer finished release (also at start and on a notice). */
+const PLAIN_CHECK_MS = 15 * 60_000;
+const PLAIN_VERDICT_MS = 30_000;
 const staleAfterMs = () => UPSTREAM_STALE_MS + Math.floor(Math.random() * UPSTREAM_STALE_JITTER_MS);
 const AUTO_APPLY_QUIET_MS = 1_500;
 const AUTO_APPLY_RETRY_MS = 500;
@@ -316,11 +329,11 @@ const AUTO_UPDATE_POLL_MS = 5_000;
  */
 const AWAY_IDLE_MS = 5 * 60_000;
 const AWAY_OWN_QUIET_MS = 15 * 60_000;
+/** How long a restart that would bring Stella's window back elsewhere (another desktop, full screen) waits before it goes in at a moment nobody is at the computer. */
+const WINDOW_HOLD_CEILING_MS = 24 * 60 * 60_000;
 const WAIT_LOG_REPEAT_MS = 15 * 60_000;
 const AUTO_SHOWN_AFTER_FAILURES = 3;
 const RELAUNCH_STATE_HOLD_MS = 60_000;
-const SWAPS_BEFORE_RELOAD = 12;
-const RELOAD_WHEN_AWAY_POLL_MS = 30_000;
 const LAUNCH_SYNC_DELAY_MS = 5_000;
 const TIDY_PACKAGES_DELAY_MS = 90_000;
 const SYNC_RETRY_MS = 30_000;
@@ -345,6 +358,24 @@ const KEPT_DRAFTS_PREFIX = "refs/stella/kept-drafts/";
 const KEPT_DRAFT_FOLDERS = ".kept";
 const KEPT_DRAFT_KEEP_MS = 30 * 24 * 60 * 60_000;
 const SET_ASIDE_DIR = "stella-set-aside";
+
+/**
+ * Whether a set-aside folder holds a git repository anywhere in it (a .git, or a whole broken .git kept as broken-git):
+ * someone's work with history of its own, or the only copy of their commits.
+ */
+const holdsRepository = async (dir: string): Promise<boolean> => {
+  let budget = 20_000;
+  const walk = async (current: string, depth: number): Promise<boolean> => {
+    const entries = await fs.readdir(current, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      if (--budget < 0) return true;
+      if (entry.name === ".git" || (entry.name === "broken-git" && entry.isDirectory())) return true;
+      if (entry.isDirectory() && !entry.isSymbolicLink() && depth < 8 && (await walk(path.join(current, entry.name), depth + 1))) return true;
+    }
+    return false;
+  };
+  return walk(dir, 0);
+};
 const UPSTREAM_MERGE_SUBJECT = "Merge the published Stella update";
 const REMOTE_MERGE_SUBJECT = "Merge the changes from another computer";
 const CATCH_UP_SUBJECT = "Catch up with Stella on your other computers";
@@ -425,6 +456,7 @@ const EMPTY_STATE: AppSourceState = {
 };
 
 type Offer = { tip: string; real: boolean; catchUp: boolean };
+type SlotsMove = "draft" | "fork" | "undo" | "update";
 
 class PlainFailure extends Error {
   constructor(
@@ -539,6 +571,7 @@ const updateFailureCause = (reason: AppSourceFailure | undefined): UpdateFailure
     case "unsigned":
     case "older":
     case "unchecked":
+    case "data-newer":
       return "refused";
     case "would-not-start":
       return "would_not_start";
@@ -562,7 +595,6 @@ const RELEASE_REFUSED_SENTENCE: Record<AppSourceReleaseRefusal, string> = {
 
 const RECORDING_HOLD_MAX_MS = 20 * 60_000;
 const REPLY_HOLD_MAX_MS = 3 * 60_000;
-const RUNTIME_RESTART_WATCH_MS = 2 * 60_000;
 const HOST_SWAP_QUIET_WAIT_MS = 30_000;
 
 const delay = (ms: number) =>
@@ -620,11 +652,17 @@ const statSignature = async (file: string): Promise<string> => {
   }
 };
 
+/** The launcher's backend (VITE_STELLA_BACKEND_URL), an http(s) address normalized as the account service stores it. */
+function launcherBackendUrl(): string | null {
+  const raw = process.env.VITE_STELLA_BACKEND_URL?.trim();
+  if (!raw || !/^https?:\/\//i.test(raw)) return null;
+  return readConfiguredBackendUrl(raw)?.replace(/\/+$/, "") || null;
+}
+
 export class AppSourceService {
   private readonly options: AppSourceServiceOptions;
   private state: AppSourceState = EMPTY_STATE;
   private publishedState = JSON.stringify(EMPTY_STATE);
-  private handoverPending = false;
   private queue: Promise<unknown> = Promise.resolve();
   private busy = false;
   private relaunching = false;
@@ -650,9 +688,9 @@ export class AppSourceService {
   private syncedFor: string | null = null;
   private readonly upstreamBranch: UpstreamBranch = upstreamBranchFromEnv(process.env, RUNE_UPSTREAM_BRANCH);
   private followedBranch: UpstreamBranch = this.upstreamBranch;
-  private readonly releaseKeys = pinnedReleaseKeys(
-    !isInstalledProduct() || process.env.STELLA_LAUNCHER_PUBLISHED?.trim() === "0",
-  );
+  /** A checkout, a test copy or an unpublished launcher: test-only overrides (keys, budgets, bundle host) apply. */
+  private readonly testOverrides = !isInstalledProduct() || process.env.STELLA_LAUNCHER_PUBLISHED?.trim() === "0";
+  private readonly releaseKeys = pinnedReleaseKeys(this.testOverrides);
   private readonly releaseJudge = new ReleaseJudge(this.releaseKeys.keys);
   private upstreamRemoteUrl: string | null = null;
   private readonly releaseLogged = new Set<string>();
@@ -678,6 +716,10 @@ export class AppSourceService {
   private upstreamTracked = false;
   private linkedCheckout: boolean | null = null;
   private linkedCheck: Promise<void> | null = null;
+  private checkoutWired = false;
+  private checkoutReadying: Promise<boolean> | null = null;
+  /** Bumped when the checkout is unwired (its .git about to be rebuilt): wiring begun before that doesn't land. */
+  private checkoutEpoch = 0;
   private gitDirs: { gitDir: string; commonDir: string } | null = null;
   private stopGitWatch: (() => void) | null = null;
   private stopAccountWatch: (() => void) | null = null;
@@ -706,8 +748,6 @@ export class AppSourceService {
     return this.life.signal.aborted;
   }
   private readonly auto = new AutoTaker(this.life.signal, () => this.autoCandidates(), retryInMs);
-  private replaced = false;
-  private acceptedMove: { from: string; to: string } | null = null;
   private timeline: { last: number; startedAt: number; steps: string[] } | null =
     null;
   private readonly onFocus = () => void this.refresh();
@@ -717,7 +757,6 @@ export class AppSourceService {
   private readonly toldTasks = new Set<string>();
   private autoVersion: string | null = null;
   private readonly disruptions = new Map<string, boolean>();
-  private reloadTimer: NodeJS.Timeout | null = null;
   private announceTimer: NodeJS.Timeout | null = null;
   private announcing = false;
   private announceFailures = 0;
@@ -745,6 +784,8 @@ export class AppSourceService {
   private pollSettling = false;
   private resultUnusable: string | null = null;
   private readonly waits = new Map<string, { on: string; since: number; loggedAt: number }>();
+  /** Since when an automatic restart has waited because it couldn't bring Stella's window back as it is (restartHeld). */
+  private windowHeldSince: number | null = null;
   private versionReady: string | null = null;
   private versionConflicts: AppSourceConflicts | null = null;
   private offeredVersion: string | null = null;
@@ -758,10 +799,12 @@ export class AppSourceService {
   private recentCache: { key: string; rows: RecentRow[] } | null = null;
   private changeMetaVersion = 0;
   private cachedIdentityEnv: Promise<NodeJS.ProcessEnv | undefined> | null = null;
+  /** The plain update path (#105): finished signed releases into slots, for an install with no changes of its own. */
+  private readonly plainUpdater: ReleaseUpdater | null;
+  private plainVerdict: { plain: boolean; at: number } | null = null;
 
   constructor(options: AppSourceServiceOptions) {
     this.options = options;
-    this.handoverPending = Boolean(options.handoverPending);
     if (options.initialState && typeof options.initialState === "object") {
       this.state = options.initialState as AppSourceState;
       this.publishedState = JSON.stringify(this.state);
@@ -770,12 +813,52 @@ export class AppSourceService {
       cwd: options.stellaAppDir,
       root: `${options.updateScratchDir}-prepared`,
       work: `${options.updateScratchDir}-prepare-jobs`,
-      ...(options.swappedIn ? {} : { legacyScratch: `${options.updateScratchDir}-prepare` }),
+      legacyScratch: `${options.updateScratchDir}-prepare`,
       log: options.log,
       onPrepared: () => void this.refresh(),
       onProgress: () => void this.refresh(),
       model: () => options.modelResolve ?? null,
+      policy: preparePolicy(this.testOverrides),
+      releaseKeys: () => this.releaseKeys.keys,
+      bundleBase: (this.testOverrides && process.env.STELLA_APP_BUNDLES_URL?.trim()) || DEFAULT_APP_BUNDLES_URL,
     });
+    const layout = options.installLayout;
+    this.plainUpdater =
+      layout?.installRoot && options.installed
+        ? new ReleaseUpdater({
+            layout,
+            branch: () => this.followedBranch,
+            keys: () => this.releaseKeys.keys,
+            baseUrl: (this.testOverrides && process.env.STELLA_APP_BUNDLES_URL?.trim()) || DEFAULT_APP_BUNDLES_URL,
+            allowLocal: this.testOverrides && Boolean(process.env.STELLA_APP_BUNDLES_URL?.trim()),
+            log: options.log,
+            ...(options.stellaDataDir ? { stellaDataDir: options.stellaDataDir } : {}),
+            applyRelease: (slotDir) => options.applyRelease?.(slotDir),
+            applyRendererChanges: (paths) => options.applyRendererChanges(paths),
+            reloadCatalogs: (fromAppDir) => reloadMainCatalogs(fromAppDir),
+            ...(options.beforeRelaunch ? { beforeRelaunch: options.beforeRelaunch } : {}),
+            relaunch: () => options.relaunch(),
+            holdStateForRelaunch: () => this.holdStateForRelaunch(),
+            onChange: () => void this.refresh(),
+            // The syncer is about to set the checkout's .git aside and build a new one: the watch on it lets go first.
+            beforeRebuildGit: () => this.unwireCheckout(),
+            // Right after the syncer made or moved the checkout: the launcher signs its HEAD, and a checkout that
+            // didn't exist at start (a fresh install's) gets the git watch, the checkout guard and the merge settings.
+            afterSourceSync: async (dir) => {
+              await options.afterApply?.(dir);
+              await this.ensureCheckoutReady();
+            },
+            ...(options.afterApply ? { signHead: options.afterApply } : {}),
+            resolveUpstream: async () => {
+              if (this.upstreamRemoteUrl) return { remote: this.upstreamRemoteUrl };
+              const access = await this.sourceAccess().catch(() => null);
+              return access ? { remote: access.upstream.remote, gitEnv: fetchEnv(access.upstream.token) } : null;
+            },
+            ...(options.beforeMove ? { signCommit: options.beforeMove } : {}),
+            ledgerFile: `${options.updateScratchDir}-plain-ledger.json`,
+            policy: preparePolicy(this.testOverrides),
+          })
+        : null;
     this.releases = new ReleaseChannel({
       onPublished: (version, versions) =>
         this.onPublished(
@@ -794,7 +877,7 @@ export class AppSourceService {
   }
 
   start(options: { skipLaunchSettle?: boolean } = {}) {
-    if (this.disposed || this.handoverPending || this.timers.length > 0) return;
+    if (this.disposed || this.timers.length > 0) return;
     if (this.releaseKeys.problem) {
       this.options.log("app-source.release-signature-key-ignored", { message: this.releaseKeys.problem });
     }
@@ -818,7 +901,6 @@ export class AppSourceService {
         this.options.installed &&
         !this.pollSettling &&
         (this.applyJournal?.phase === "kept" ||
-          (this.acceptedMove && this.applyJournal !== null) ||
           this.depsOwed === true)
       ) {
         this.pollSettling = true;
@@ -845,7 +927,8 @@ export class AppSourceService {
       tidy.unref?.();
       this.timers.push(tidy);
     }
-    if (this.options.installed) {
+    // Before the launch settle reads the checkout (a fresh install's checkout, made later, gets it in ensureCheckoutReady).
+    if (this.options.installed && existsSync(path.join(this.options.stellaAppDir, ".git"))) {
       const dir = this.options.stellaAppDir;
       this.queue = this.queue.then(() =>
         excludeMergeTemps(dir).catch((error: unknown) =>
@@ -864,34 +947,96 @@ export class AppSourceService {
           this.options.log("app-source.refusal-settle-failed", { message: errorMessage(error) }),
         ),
       );
-      this.queue = this.queue.then(() => this.noteRunning(this.options.stellaAppDir));
+      if (!this.plainUpdater?.runsFromSlot) this.queue = this.queue.then(() => this.noteRunning(this.options.stellaAppDir));
     }
-    if (this.options.installed) {
+    // From a release slot the checkout isn't what runs: the supervisor proves the slot (slots.json knownGood), and
+    // the checkout's HEAD may lag behind until the source syncer brings it along.
+    if (this.options.installed && !this.plainUpdater?.runsFromSlot) {
       this.queue = this.queue.then(() => this.proveRunningVersion(this.options.stellaAppDir, options.skipLaunchSettle ? "host swap" : "launch"));
+    }
+    const plain = this.plainUpdater;
+    if (plain) {
+      void plain.start().then(() => plain.check());
+      const checks = setInterval(() => void plain.check(), PLAIN_CHECK_MS);
+      checks.unref?.();
+      this.timers.push(checks);
     }
     this.syncNotBefore = steadyNow() + LAUNCH_SYNC_DELAY_MS;
     this.wantSync("launch");
-    void this.checkLinkedCheckout().then(() => {
+    // The backend is followed whether or not the checkout exists yet (a fresh install starting from a release slot
+    // has none until the source syncer makes it; afterSourceSync finishes this then).
+    void this.ensureCheckoutReady().then(() => {
       this.followBackend();
-      this.watchGit();
-      if (this.linkedCheckout !== false || process.env.STELLA_DRAFT_COPY === "1") return;
-      void installCheckoutGuard(this.options.stellaAppDir, this.options.log).catch(
-        (error: unknown) =>
-          this.options.log("app-source.checkout-guard-failed", {
-            error: error instanceof Error ? error.message : String(error),
-          }),
-      );
     });
-    void this.rememberResolutions();
     void this.refresh();
   }
 
   private checkLinkedCheckout(): Promise<void> {
-    this.linkedCheck ??= this.readLinkedCheckout();
+    this.linkedCheck ??= this.readLinkedCheckout().then(() => {
+      // No repository yet: looked at again next time (the source syncer may have made it by then).
+      if (!this.gitDirs) this.linkedCheck = null;
+    });
     return this.linkedCheck;
   }
 
+  /**
+   * Sets the checkout up once it is there: the git watch (drafts finishing, HEAD moving), the merge temp excludes,
+   * rerere and the checkout guard. Idempotent; a checkout that doesn't exist yet is set up when it is called again
+   * (at start, and after the source syncer made it).
+   */
+  private ensureCheckoutReady(): Promise<boolean> {
+    if (this.checkoutWired) return Promise.resolve(true);
+    if (this.checkoutReadying) return this.checkoutReadying;
+    const epoch = this.checkoutEpoch;
+    this.checkoutReadying = (async () => {
+      try {
+        await this.checkLinkedCheckout();
+        if (!this.gitDirs || this.disposed || epoch !== this.checkoutEpoch) return false;
+        this.watchGit();
+        if (this.checkoutWired) return true;
+        this.checkoutWired = true;
+        if (this.options.installed) {
+          const dir = this.options.stellaAppDir;
+          this.queue = this.queue.then(() =>
+            excludeMergeTemps(dir).catch((error: unknown) =>
+              this.options.log("app-source.merge-temps-exclude-failed", { message: errorMessage(error) }),
+            ),
+          );
+          void this.rememberResolutions();
+        }
+        if (this.linkedCheckout === false && process.env.STELLA_DRAFT_COPY !== "1") {
+          void installCheckoutGuard(this.options.stellaAppDir, this.options.log).catch((error: unknown) =>
+            this.options.log("app-source.checkout-guard-failed", {
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+        return true;
+      } finally {
+        // Unwired meanwhile: checkoutReadying is already the next wiring's (or none).
+        if (epoch === this.checkoutEpoch) this.checkoutReadying = null;
+      }
+    })();
+    return this.checkoutReadying;
+  }
+
+  /**
+   * Lets go of the checkout before the source syncer rebuilds its .git: the git watch's directory handles closed (on
+   * Windows a folder with one open inside can't be renamed, and elsewhere the watch would stay on the old folder), and
+   * the checkout set up again from scratch by ensureCheckoutReady once the new .git is there (afterSourceSync).
+   */
+  private unwireCheckout() {
+    this.checkoutEpoch += 1;
+    this.stopGitWatch?.();
+    this.stopGitWatch = null;
+    this.gitDirs = null;
+    this.linkedCheck = null;
+    this.checkoutReadying = null;
+    this.checkoutWired = false;
+  }
+
   private async readLinkedCheckout() {
+    const epoch = this.checkoutEpoch;
     const dirs = await gitRaw(this.options.stellaAppDir, [
       "rev-parse",
       "--path-format=absolute",
@@ -899,8 +1044,15 @@ export class AppSourceService {
       "--git-common-dir",
     ]).catch(() => null);
     const [gitDir = "", commonDir = ""] = dirs?.code === 0 ? dirs.stdout.trim().split("\n") : [];
+    // From a release slot, a .git with no commit on HEAD (an empty one a failed first sync left, or one git can't read)
+    // is the source syncer's to rebuild: it isn't watched until then (a watch's open folders would keep it in place).
+    const usable =
+      Boolean(gitDir && commonDir) &&
+      (!this.plainUpdater?.runsFromSlot ||
+        (await gitRaw(this.options.stellaAppDir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]).catch(() => null))?.code === 0);
+    if (epoch !== this.checkoutEpoch) return;
     this.linkedCheckout = Boolean(gitDir && commonDir && path.resolve(gitDir) !== path.resolve(commonDir));
-    if (gitDir && commonDir) this.gitDirs = { gitDir, commonDir };
+    if (usable) this.gitDirs = { gitDir, commonDir };
     if (this.linkedCheckout) this.options.log("app-source.linked-worktree", { commonDir });
   }
 
@@ -936,10 +1088,14 @@ export class AppSourceService {
     if (this.syncWanted && !this.syncTimer && steadyNow() >= this.syncNotBefore) void this.syncFork();
   }
 
+  /**
+   * The backend an installed Stella talks to. Until the window has configured the account service (configurePiRuntime),
+   * a fresh install has none stored: the launcher's VITE_STELLA_BACKEND_URL answers meanwhile, so the release check,
+   * the floor and a hotfix for a window that never loads still reach the backend at start.
+   */
   private backendUrl(): string | null {
-    return this.options.installed && this.linkedCheckout === false
-      ? this.options.getBackendUrl()
-      : null;
+    if (!this.options.installed || this.linkedCheckout !== false) return null;
+    return this.options.getBackendUrl() ?? launcherBackendUrl();
   }
 
   private refuseInCheckout() {
@@ -961,23 +1117,13 @@ export class AppSourceService {
     await gitRaw(cwd, ["config", "rerere.enabled", "true"]).catch(() => undefined);
   }
 
-  handOver() {
-    this.replaced = true;
-    this.dispose();
-  }
-
-  private assertLive(what: string) {
-    if (!this.replaced) return;
-    console.error(`[app-source] refused to ${what}: this host generation was replaced by a host swap`);
-    this.options.log("app-source.replaced-refused", { what });
-    throw new PlainFailure("in-progress", "Stella changed version meanwhile. This is tried again on the new version.");
-  }
-
   dispose() {
+    this.plainUpdater?.dispose();
     this.life.abort();
     this.auto.stop();
     this.preparer.dispose();
     this.options.systemIdle?.dispose();
+    this.options.userOccupied?.dispose();
     app.removeListener("browser-window-focus", this.onFocus);
     this.stopGitWatch?.();
     this.stopGitWatch = null;
@@ -993,8 +1139,6 @@ export class AppSourceService {
     this.incomingTimer = null;
     this.updateWatch?.stop();
     this.updateWatch = null;
-    if (this.reloadTimer) clearInterval(this.reloadTimer);
-    this.reloadTimer = null;
     this.releases.dispose();
     this.forkWatch?.stop();
     this.forkWatch = null;
@@ -1040,6 +1184,8 @@ export class AppSourceService {
   }
 
   async applyDraft(name: string): Promise<AppSourceActionResult> {
+    // From a release slot the checkout first catches up with the running release, so the draft goes onto it.
+    if (this.plainUpdater?.runsFromSlot) await this.plainUpdater.syncedSource();
     const result = await this.exclusive((cwd) =>
       this.takeDraft(cwd, name, isUpdateDraft(name) ? (to, relaunched) => this.noteVersionIn(cwd, to, relaunched) : undefined),
     );
@@ -1093,6 +1239,12 @@ export class AppSourceService {
     automatic?: Wanted,
   ) {
     if (!isDraftName(name)) throw new PlainFailure("gone", "Unknown draft.");
+    // From a release slot, a draft goes only onto the checkout of the release running (or one built on it): on an older
+    // checkout it would put that older Stella under the change. Held until the syncer has brought it along.
+    const along = (await this.plainUpdater?.sourceAtRunning()) ?? { ok: true as const };
+    if (!along.ok) {
+      throw new PlainFailure("in-progress", `Stella is still bringing its source up to the version running (${along.why}); the change goes in once it has.`);
+    }
     const ref = `${DRAFT_REF_PREFIX}${name}`;
     const [worktrees, found] = await Promise.all([
       this.listWorktreesFast(cwd),
@@ -1562,7 +1714,52 @@ export class AppSourceService {
     });
   }
 
+  /** Whether upstream updates take the plain path now (an install with no changes of its own); cached briefly. */
+  private async onPlainPath(): Promise<boolean> {
+    const plain = this.plainUpdater;
+    if (!plain) return false;
+    const cached = this.plainVerdict;
+    if (cached && Date.now() - cached.at < PLAIN_VERDICT_MS) return cached.plain;
+    const verdict = await plain.plain().catch(() => false);
+    this.plainVerdict = { plain: verdict, at: Date.now() };
+    return verdict;
+  }
+
+  /**
+   * The plain path's Update: the staged finished release goes in without git, packages or a build. Serialized with
+   * every other action, but never gated on the checkout (a locked or broken .git doesn't stop it).
+   */
+  private applyPlain(auto: boolean): Promise<AppSourceActionResult> {
+    const plain = this.plainUpdater!;
+    const run = this.queue.then(async (): Promise<AppSourceActionResult> => {
+      if (this.disposed) return { ok: false, error: "Stella is closing.", reason: "in-progress" };
+      this.setBusy(true);
+      try {
+        const done = await plain.apply({ auto });
+        this.options.log("app-source.plain-applied", { to: done.to.slice(0, 12), mode: done.mode, files: done.files, auto });
+        return { ok: true };
+      } catch (error) {
+        this.options.log("app-source.plain-apply-failed", { message: errorMessage(error), auto });
+        const reason: AppSourceFailure = error instanceof PlainUpdateRefused && error.why === "nothing" ? "nothing" : error instanceof PlainUpdateRefused && error.why === "data-newer" ? "data-newer" : "unexpected";
+        return { ok: false, error: errorMessage(error), reason };
+      } finally {
+        if (!this.disposed && !this.relaunching) {
+          this.busy = false;
+          this.plainVerdict = null;
+          void this.refresh();
+        }
+      }
+    });
+    this.queue = run;
+    return run;
+  }
+
   async applyUpstream(): Promise<AppSourceActionResult> {
+    if (this.plainUpdater && (await this.onPlainPath())) {
+      if (this.plainUpdater.offered()) return this.applyPlain(false);
+      // From a release slot only a finished release can go in: moving the checkout wouldn't change what starts.
+      if (this.plainUpdater.runsFromSlot) return { ok: false, error: "No update is available.", reason: "nothing" };
+    }
     const version = this.offeredVersion;
     const result = await this.exclusive((cwd) => this.startUpstream(cwd, false));
     if (!result.ok && version && result.reason !== "nothing" && !RETRYABLE.has(result.reason ?? "unexpected")) {
@@ -2082,7 +2279,8 @@ export class AppSourceService {
     });
     for (const entry of await fs.readdir(root).catch(() => [] as string[])) {
       const at = Number(entry);
-      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS) {
+      // A folder holding a repository (someone's own, or a whole .git set aside) is never deleted by age.
+      if (Number.isFinite(at) && now - at > KEPT_DRAFT_KEEP_MS && !(await holdsRepository(path.join(root, entry)))) {
         await fs.rm(path.join(root, entry), { recursive: true, force: true }).catch(() => undefined);
       }
     }
@@ -2212,14 +2410,11 @@ export class AppSourceService {
       const refusal = checkoutRefusal();
       return Promise.resolve({ ok: false, error: refusal.message, ...failureOf(refusal) });
     }
-    if (this.handoverPending) {
-      const pending = new PlainFailure("in-progress", "An update swap is currently finishing.");
-      return Promise.resolve({ ok: false, error: pending.message, ...failureOf(pending) });
-    }
     const requestedAt = performance.now();
-    const result = this.queue.then(async (): Promise<AppSourceActionResult> => {
+    // Outside any child scope, whoever asked (an auto-apply can be started from inside an update prepare's): the action
+    // pauses that prepare, which ends its scope and every process started in it, the action's own included.
+    const result = outsideChildScope(() => this.queue.then(async (): Promise<AppSourceActionResult> => {
       if (this.disposed) {
-        if (this.replaced) console.error("[app-source] a queued action was dropped: this host generation was replaced");
         const gone = new PlainFailure("in-progress", "Stella changed version meanwhile. This is tried again on the new version.");
         return { ok: false, error: gone.message, ...failureOf(gone) };
       }
@@ -2236,7 +2431,7 @@ export class AppSourceService {
         this.mark("verify");
         const outcome = await task(this.options.stellaAppDir);
         if (this.disposed) {
-          this.logTimeline("host-swapped");
+          this.logTimeline("disposed");
           return { ok: true, ...(outcome ?? {}) };
         }
         this.pushToFork();
@@ -2260,7 +2455,7 @@ export class AppSourceService {
           });
         }
       }
-    });
+    }));
     this.queue = result;
     return result;
   }
@@ -2284,6 +2479,15 @@ export class AppSourceService {
     timeline.steps = [];
   }
 
+  /**
+   * Puts `to` in, one of two ways (classifyChangeSet):
+   * - `ui-swap`: the running window swaps the changed interface modules in place; a swap that fails to load or render is
+   *   taken back (HEAD and files back to `from`) and the running interface stays.
+   * - `restart`: Stella restarts once into `to`. Before the checkout moves, the version is built on a scratch tree with
+   *   its own packages and its host and interface boot bundles are kept; after the move they are adopted and the runtime
+   *   worker's bytecode is built in place, so the first start after the restart loads boot files instead of building
+   *   from source. The runtime worker is kept across the restart when nothing it runs changed.
+   */
   private async swapIn(
     cwd: string,
     from: string,
@@ -2295,7 +2499,7 @@ export class AppSourceService {
     meta?: {
       kind?: "apply" | "revert";
       wanted?: Wanted;
-      undo?: ApplySettleSpec["undo"];
+      undo?: UndoSettle;
       label?: string;
       paths?: string[];
       automatic?: Wanted;
@@ -2309,9 +2513,29 @@ export class AppSourceService {
         .filter(Boolean);
     this.mark("diff");
     const cls = await classifyChangeSet(cwd, from, to, paths, undefined, { canonical: true });
+    // An install on release slots (#105): what this move does to slots.json, and whether Stella then starts from another
+    // folder (a slot running → the checkout with its first own change; an Undo back to a release → that release's slot),
+    // which only a restart does.
+    const slotsMove: SlotsMove | null = this.plainUpdater?.installRoot
+      ? meta?.kind === "revert"
+        ? "undo"
+        : meta?.applied?.source === "draft"
+          ? "draft"
+          : meta?.applied?.source === "upstream"
+            ? "update"
+            : "fork"
+      : null;
+    const leavesFolder =
+      Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
+    const restart = cls.mode === "restart" || leavesFolder;
+    if (leavesFolder && cls.mode !== "restart") this.options.log("app-source.restart-for-slots", { to: to.slice(0, 12), move: slotsMove });
     const install = cls.hasDeps;
-    let mode: "restart" | "host-swap" | "ui-or-runtime" = cls.mode;
-    let restartReason = cls.mode === "restart" ? cls.reason : "";
+    // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
+    // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
+    // the old app first held the relaunch on a 4 s work-interrupt timeout. Only a new launcher manifest (another bun)
+    // stops it with the old app.
+    const runtimeRestarts = install || restartsRuntime(paths);
+    const keepRuntime = !paths.includes(LAUNCHER_MANIFEST);
 
     const preparedMatches = Boolean(
       prepared &&
@@ -2333,60 +2557,18 @@ export class AppSourceService {
       this.options.log("app-source.apply-build-failed", { to: to.slice(0, 12), output });
       throw new RuntimeWouldNotStart(output);
     };
-    if (mode === "host-swap" && install && preparedMatches && prepared?.depsPureJs === false) {
-      mode = "restart";
-      restartReason = prepared.depsReason ?? "non-pure-js-dependency";
-    }
-
-    if (mode === "host-swap" && install) {
-      const needStage = !(preparedMatches && prepared?.depsPureJs === true && checked);
-      if (needStage) {
-        const staged = await stageAndClassifyDependencies({
-          cwd,
-          to,
-          scratch: `${this.options.updateScratchDir}-deps-stage`,
-          targets: cls.mode === "host-swap" ? cls.depTargets : [],
-          allowEmptyForRemovalOnly: cls.mode === "host-swap" && cls.depRemovedCount > 0,
-          log: this.options.log,
-          background: false,
-        });
-        this.mark("stage-deps");
-        if (!staged.ok) {
-          this.options.log("app-source.apply-stage-deps-failed", { to: to.slice(0, 12), output: staged.output });
-          throw new PlainFailure("would-not-start", "This version's dependencies failed to install, so it wasn't applied.");
-        }
-        if (!staged.pureJs) {
-          mode = "restart";
-          restartReason = staged.reason;
-          this.options.log("app-source.dep-fallback-restart", { to: to.slice(0, 12), reason: staged.reason });
-        } else {
-          try {
-            if (!checked) {
-              const built = await buildOnScratch({
-                cwd,
-                commit: to,
-                scratch: `${this.options.updateScratchDir}-apply`,
-                nodeModulesSource: staged.stagedDir,
-                ...runtimeCheck(),
-              });
-              this.mark("build");
-              if (!built.ok) refuseUnstarted(built.output);
-              if (built.ok && built.runtimeChecked) runtimeOwed = false;
-            }
-          } finally {
-            await staged.cleanup();
-          }
-        }
-      }
-    } else if ((mode === "restart" || mode === "host-swap") && !checked) {
-      const nextBun = mode === "restart" && !install ? await nextVersionBun(cwd, to, null, this.options.log) : null;
+    const keepsBootBundles = !hostRunsInEngine();
+    if (restart && (!checked || (keepsBootBundles && !bootBundles))) {
+      // The bun the next version runs on builds its boot bundles: bundles from another bun are not adopted.
+      const nextBun = keepsBootBundles ? await nextVersionBun(cwd, to, null, this.options.log) : null;
       const built = await buildOnScratch({
         cwd,
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
-        installPackagesIfLinkedFails: install,
+        // Built against the version's own packages, so its boot bundles hold what the restart installs.
+        installPackages: install,
         ...runtimeCheck(),
-        ...(nextBun && !hostRunsInEngine()
+        ...(nextBun
           ? {
               keepBootBundles: {
                 into: `${this.options.updateScratchDir}-boot-bundles`,
@@ -2397,10 +2579,17 @@ export class AppSourceService {
             }
           : {}),
       });
-      if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       this.mark("build");
-      if (!built.ok) refuseUnstarted(built.output);
-      if (built.ok && built.runtimeChecked) runtimeOwed = false;
+      if (built.ok) {
+        if (built.bootBundles) bootBundles = built.bootBundles;
+        if (built.runtimeChecked) runtimeOwed = false;
+      } else if (checked) {
+        // The version passed its check when it was prepared; only the boot bundles are missing, and it still starts
+        // (from source) without them.
+        this.options.log("app-source.boot-bundles-build-failed", { to: to.slice(0, 12), output: built.output.slice(-2_000) });
+      } else {
+        refuseUnstarted(built.output);
+      }
     }
     if (runtimeOwed) {
       const started = await buildOnScratch({
@@ -2415,29 +2604,15 @@ export class AppSourceService {
       if (!started.ok) refuseUnstarted(started.output);
     }
 
-    if (mode === "host-swap" && !this.options.swapHostMain) {
-      mode = "restart";
-      restartReason = "host-swapper-unavailable";
-    }
-
-    let restart = mode === "restart";
-    const visible =
-      mode === "ui-or-runtime" &&
-      paths.some(
-        (file) =>
-          !file.startsWith("packages/runtime/") &&
-          !file.startsWith("packages/node-shared/") &&
-          !file.startsWith("packages/desktop/"),
-      );
-    const covering = visible ? this.options.coverRenderer?.() ?? null : null;
+    const covering = !restart && paths.length > 0 ? this.options.coverRenderer?.() ?? null : null;
     let phase: ApplyPhase = "planned";
     let installedDeps = false;
     let holding: Promise<RelaunchHold | null> | null = null;
-    if (!recheck && (restart || mode === "host-swap")) {
+    if (!recheck && restart) {
       const quiet = await this.waitForHostQuiet();
       if (quiet.waited) this.mark("host-quiet");
       if (quiet.stillBusyReason) {
-        this.options.log("app-source.host-swap-deferred-media", {
+        this.options.log("app-source.restart-deferred-activity", {
           to: to.slice(0, 12),
           reason: quiet.stillBusyReason,
         });
@@ -2447,20 +2622,18 @@ export class AppSourceService {
         );
       }
     }
-    if ((restart || mode === "host-swap" ? install || cls.hasRuntime : cls.hasRuntime) && (await this.waitForReply())) {
-      this.mark("reply");
-    }
-    const pausesWatcher = restart || mode === "host-swap";
+    // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
+    if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
-      const passed = recheck ? await this.momentPassed(recheck, restart || cls.hasRuntime || reloadsWindow(paths)) : null;
+      const passed = recheck ? await this.momentPassed(recheck, restart) : null;
       if (passed) {
         this.options.log("app-source.moment-passed", { to: to.slice(0, 12), recheck, why: passed });
         throw new PlainFailure("in-progress", "Stella came back into use before this could go in. It goes in at the next quiet moment.");
       }
-      if (!recheck && (restart || mode === "host-swap")) {
+      if (!recheck && restart) {
         const busyNow = await this.activeHostActivityReason();
         if (busyNow) {
-          this.options.log("app-source.host-swap-deferred-media", { to: to.slice(0, 12), reason: busyNow });
+          this.options.log("app-source.restart-deferred-activity", { to: to.slice(0, 12), reason: busyNow });
           throw new PlainFailure("in-progress", `${busyNow} The update will be retried once it finishes.`);
         }
       }
@@ -2468,7 +2641,7 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
-      if (pausesWatcher) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
+      if (restart) hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
       await this.moveHead(cwd, from, to, receipt, paths, () => this.automaticAllowed(meta?.automatic), !restart);
       phase = "moved";
       this.mark("sign");
@@ -2480,80 +2653,9 @@ export class AppSourceService {
         if (written) await this.endApply(cwd);
       };
 
-      if (mode === "host-swap" && this.options.swapHostMain) {
-        if (install) {
-          await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
-          phase = "installing";
-          await this.installPureJs(cwd);
-          installedDeps = true;
-          this.mark("install-pure-js");
-        }
-        phase = "swapping";
-        const settleSpec: ApplySettleSpec = {
-          kind: meta?.kind ?? "apply",
-          from,
-          to,
-          paths,
-          hasUiChanges: cls.hasUi,
-          hasRuntimeChanges: cls.hasRuntime,
-          hasDepChanges: install,
-          ...(receipt ? { receipt } : {}),
-          ...(meta?.wanted ? { wanted: meta.wanted } : {}),
-          ...(meta?.undo ? { undo: meta.undo } : {}),
-          ...(meta?.label ? { label: meta.label } : {}),
-        };
-        const applied = await this.describeApplied(cwd, from, to, meta?.applied, cls.hasRuntime || install ? "runtime" : "in-place");
-        if (applied) settleSpec.applied = applied;
-        const swapOutcome = await this.options.swapHostMain({
-          reason: meta?.label ?? `apply:${to.slice(0, 12)}`,
-          paths,
-          settle: settleSpec,
-          hasUiChanges: cls.hasUi,
-          hasDepChanges: install,
-          freshBuilder: install || (cls.mode === "host-swap" && cls.hasBuildScripts),
-          rollbackSpec: {
-            cwd,
-            from,
-            to,
-            installedDeps,
-            installArgs: installSetArgs(cwd),
-          },
-        });
-        this.mark("host-swap");
-        if (swapOutcome.ok) {
-          phase = "kept";
-          return;
-        }
-        if (swapOutcome.fallback === "rolled-back") {
-          phase = "taken-back";
-          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
-        }
-        if (swapOutcome.fallback === "deferred") {
-          phase = installedDeps ? "installing" : "moved";
-          throw new PlainFailure("in-progress", swapOutcome.reason);
-        }
-        if (swapOutcome.fallback === "failed") {
-          phase = installedDeps ? "installing" : "moved";
-          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
-        }
-        // If Gen N was already torn down and Kernel initiated emergency relaunch on unrecoverable rollback,
-        // NEVER fall through into `if (restart)` (which would mark the failed commit as kept!).
-        if (this.disposed) {
-          phase = "relaunching";
-          throw new Error(swapOutcome.reason);
-        }
-        // Pre-teardown `fallback === "restart"` (e.g. HANDOVER_SCHEMA mismatch): fall through to normal relaunch!
-        restart = true;
-        restartReason = swapOutcome.reason;
-        this.options.log("app-source.host-swap-fallback-restart", {
-          to: to.slice(0, 12),
-          reason: swapOutcome.reason,
-        });
-      }
-
       if (restart) {
         holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
-        if (install && !installedDeps) {
+        if (install) {
           await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
           phase = "installing";
           await this.install(cwd);
@@ -2566,17 +2668,33 @@ export class AppSourceService {
                 .update(await fs.readFile(path.join(cwd, "bun.lock")))
                 .digest("hex")
             : undefined;
+        // Stella starts from another folder after this restart (a release slot → the checkout, or back): slots.json must
+        // name it first, or the restart would start the old folder without this change. Failing that, the move is taken
+        // back (phase moved/installing) and nothing restarts.
+        let slotsFollowed = false;
+        if (slotsMove && leavesFolder) {
+          await this.noteSlotsMoved(to, slotsMove, true);
+          slotsFollowed = true;
+        }
         phase = "kept";
         await this.journalPhase(cwd, "kept");
         if (install) await this.dischargeDeps(cwd, "kept");
         this.options.log("app-source.applied", {
           files: paths.length,
           mode: "restart",
-          ...(restartReason ? { reason: restartReason } : {}),
+          reason: cls.mode === "restart" ? cls.reason : "starts from another folder",
+          bootBundles: Boolean(bootBundles),
+          runtimeRestarts,
+          keepRuntime,
         });
         await this.recordApplied(cwd, from, to, meta?.applied, "relaunch");
         const settling = settled(true);
         const adopting = bootBundles ? adoptBootBundles(cwd, bootBundles, this.options.log) : null;
+        // The restarted runtime worker loads its bytecode instead of transforming its sources; it is stamped by the
+        // files on disk, so it is built here, after the move and the install.
+        // Into another folder (a release slot → the checkout) the bytecode is built there whatever changed: the
+        // checkout's own was never built.
+        const runtimeBuilt = runtimeRestarts || leavesFolder ? this.buildRuntimeBytecodeFor(cwd, to) : null;
         const setUp = this.options.launcherPreparesOnRelaunch
           ? await prepareInstallAhead(cwd, this.options.log)
           : false;
@@ -2585,6 +2703,10 @@ export class AppSourceService {
           await adopting;
           this.mark("boot-bundles");
         }
+        if (runtimeBuilt) {
+          await runtimeBuilt;
+          this.mark("runtime-bytecode");
+        }
         if (this.options.launcherPreparesOnRelaunch) {
           this.options.reportPrepared?.({
             ...(lockHash ? { lockHash } : {}),
@@ -2592,6 +2714,7 @@ export class AppSourceService {
           });
         }
         await settling;
+        if (slotsMove && !slotsFollowed) await this.noteSlotsMoved(to, slotsMove);
         // The next version's engine may still be downloading (an unfocused automatic update gets here ~60 ms after
         // it was prepared); relaunching now would leave the launcher to download it again.
         const stageWaitMs = await engineStagesSettled(30_000);
@@ -2603,12 +2726,18 @@ export class AppSourceService {
         phase = "relaunching";
         this.logTimeline("relaunch");
         this.holdStateForRelaunch();
-        this.options.relaunch({ keepRuntime: !install && !restartsRuntime(paths) });
+        this.options.relaunch({ keepRuntime });
         return;
       }
 
-      if (cls.mode === "ui-or-runtime" && cls.hasBuildScripts) {
-        this.options.freshUiBuilder?.();
+      if (paths.length === 0) {
+        phase = "kept";
+        await this.journalPhase(cwd, "kept");
+        this.options.log("app-source.applied", { files: 0, mode: "ui-swap", renderer: "none" });
+        await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
+        await settled(false);
+        if (slotsMove) await this.noteSlotsMoved(to, slotsMove);
+        return;
       }
       const covered = await covering;
       this.mark("cover");
@@ -2629,21 +2758,17 @@ export class AppSourceService {
       }
       phase = "kept";
       await this.journalPhase(cwd, "kept");
+      if (paths.some((file) => file.startsWith(LOCALE_CATALOG_PREFIX))) reloadMainCatalogs();
       this.options.log("app-source.applied", {
         files: paths.length,
+        mode: "ui-swap",
         renderer: outcome.mode,
         ...(outcome.mode === "reload" && outcome.reason ? { reason: outcome.reason } : {}),
       });
-      await this.recordApplied(cwd, from, to, meta?.applied, restartsRuntime(paths) ? "runtime" : "in-place");
-      if (restartsRuntime(paths)) {
-        void this.takeRuntimeChanges(
-          to,
-          paths.filter((file) => runtimeChange(file)),
-        );
-      }
+      await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
       this.queue = this.queue.then(() => this.proveRunningVersion(cwd, "in-place update"));
-      if (outcome.mode === "swap" && outcome.swaps >= SWAPS_BEFORE_RELOAD) this.reloadWhenAway();
       await settled(false);
+      if (slotsMove) await this.noteSlotsMoved(to, slotsMove);
     } catch (error) {
       this.options.log("app-source.apply-stopped", { phase, message: errorMessage(error) });
       if (phase === "moved" || phase === "installing" || phase === "swapping") {
@@ -2655,10 +2780,31 @@ export class AppSourceService {
       }
       throw error;
     } finally {
-      if (pausesWatcher && phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
+      if (restart && phase !== "relaunching") hostSwapHooks.uiBridge?.setWatcherPaused?.(false);
     }
   }
 
+  /**
+   * slots.json follows a move of the checkout (#105). A failure is logged and leaves the move as it is, unless `must`
+   * (Stella is about to start from the folder slots.json names): then it throws, so the move is taken back.
+   */
+  private async noteSlotsMoved(to: string, move: SlotsMove, must = false) {
+    try {
+      const noted = await this.plainUpdater?.noteCheckoutMoved(to, move);
+      this.plainVerdict = null;
+      if (noted) this.options.log("app-source.slots-followed", { to: to.slice(0, 12), move, mode: noted.mode, restart: noted.restart });
+    } catch (error) {
+      this.options.log("app-source.slots-follow-failed", { to: to.slice(0, 12), move, must, message: errorMessage(error) });
+      if (must) throw new Error(`Stella couldn't record which version to start (${errorMessage(error)}), so the change wasn't put in.`);
+    }
+  }
+
+  /** Builds the runtime worker's bytecode for the checkout now at `to`, with the bun its next start runs on. */
+  private async buildRuntimeBytecodeFor(cwd: string, to: string): Promise<boolean> {
+    const bun = await nextVersionBun(cwd, to, null, this.options.log).catch(() => null);
+    if (!bun) return false;
+    return buildRuntimeBytecode(cwd, bun, this.options.log);
+  }
   private async recordApplied(cwd: string, from: string, to: string, facts: AppliedFacts | undefined, took: StellaUpdateTook) {
     const record = await this.describeApplied(cwd, from, to, facts, took);
     if (record) await this.writeApplied(record);
@@ -2832,7 +2978,7 @@ export class AppSourceService {
     await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", RETURNED_FROM_REF, head]);
     const knownGood = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${KNOWN_GOOD_REF}^{commit}`])).stdout.trim();
     if (knownGood === head) await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", KNOWN_GOOD_REF, proven]);
-    await this.refuseTakenBackAuto(cwd, { from: proven, to: head } as ApplySettleSpec).catch((error: unknown) =>
+    await this.refuseTakenBackAuto(cwd, { from: proven, to: head }).catch((error: unknown) =>
       this.options.log("app-source.rollback-auto-failed", { message: errorMessage(error) }),
     );
     const drafts = (await gitRaw(cwd, ["for-each-ref", "--format=%(refname:strip=2)", "--points-at", head, "refs/heads/draft/"])).stdout
@@ -2857,89 +3003,7 @@ export class AppSourceService {
     this.holdStateForRelaunch();
     this.options.relaunch();
   }
-  private async takeRuntimeChanges(to: string, paths: string[]) {
-    const started = Date.now();
-    const short = to.slice(0, 12);
-    const dataDir = this.options.stellaDataDir;
-    const running = () => {
-      this.options.log("app-source.runtime-running", { to: short, ms: Date.now() - started });
-      if (dataDir) void markStellaUpdateRuntime(dataDir, to, "running").catch(() => undefined);
-    };
-    const restarted = this.options.runtimeRestarted?.(RUNTIME_RESTART_WATCH_MS) ?? null;
-    const restarting = (answer: unknown) => {
-      this.options.log("app-source.runtime-pending", { to: short });
-      const acknowledged = Boolean(answer && typeof answer === "object" && (answer as { now?: unknown }).now === true);
-      if (!acknowledged && this.options.restartRuntimeWorker) {
-        this.options.log("app-source.runtime-restart-asked", { to: short, why: "runtime-without-now" });
-        void this.options.restartRuntimeWorker().catch((error: unknown) =>
-          this.options.log("app-source.runtime-restart-failed", { to: short, message: errorMessage(error) }),
-        );
-      }
-      if (!restarted) return;
-      void restarted.then((back) => {
-        if (back) running();
-        else this.options.log("app-source.runtime-still-pending", { to: short, ms: Date.now() - started });
-      });
-    };
-    const restartNow = async () => restarting(await Promise.resolve(this.options.requestRuntimeRestart({ now: true })).catch(() => null));
-    try {
-      const result = paths.length > 0 ? await this.options.applyRuntimeChanges?.(paths, { now: true }) : undefined;
-      if (!result) return await restartNow();
-      this.options.log("app-source.runtime-applied", {
-        mode: result.mode,
-        ...(result.reason ? { reason: result.reason } : {}),
-      });
-      if (result.mode === "restart") restarting(result);
-      else running();
-    } catch (error) {
-      this.options.log("app-source.runtime-apply-failed", { message: errorMessage(error) });
-      await restartNow();
-    }
-  }
-
-  async commitAfterHandover(spec: ApplySettleSpec | null): Promise<void> {
-    try {
-      if (spec) await this.finishHotSwappedApply(spec);
-    } catch {
-      // Logged by finishHotSwappedApply. The move stays kept (`acceptedMove`); the next action or the safety poll
-      // writes what is still owed.
-    } finally {
-      this.handoverPending = false;
-    }
-    this.start({ skipLaunchSettle: true });
-    void this.refresh();
-  }
-
-  async commitRollbackAfterHandover(spec: ApplySettleSpec | null, reason: string): Promise<void> {
-    this.handoverPending = false;
-    const cwd = this.options.stellaAppDir;
-    this.options.log("app-source.host-swap-taken-back", {
-      from: spec?.from.slice(0, 12) ?? "unknown",
-      to: spec?.to.slice(0, 12) ?? "unknown",
-      reason: reason.slice(0, 400),
-    });
-    await this.refuseTakenBackAuto(cwd, spec).catch((error: unknown) =>
-      this.options.log("app-source.rollback-auto-failed", { message: errorMessage(error) }),
-    );
-    await Promise.resolve(this.options.afterApply?.(cwd)).catch((error: unknown) =>
-      this.options.log("app-source.rollback-sign-failed", { message: errorMessage(error) }),
-    );
-    if (spec?.receipt?.draftTip) {
-      await this.rememberRejection(cwd, spec.receipt.draftTip, "stoppedRunning").catch((error: unknown) =>
-        this.options.log("app-source.rollback-rejection-failed", { message: errorMessage(error) }),
-      );
-      if (spec.receipt.draft) {
-        await this.tellItsTask(cwd, spec.receipt.draft, spec.receipt.draftTip, reason).catch((error: unknown) =>
-          this.options.log("app-source.rollback-notify-failed", { message: errorMessage(error) }),
-        );
-      }
-    }
-    await this.forgetRefusal(cwd);
-    this.start({ skipLaunchSettle: true });
-    void this.refresh();
-  }
-
-  private async refuseTakenBackAuto(cwd: string, spec: ApplySettleSpec | null) {
+  private async refuseTakenBackAuto(cwd: string, spec: { from: string; to: string; wanted?: unknown } | null) {
     if (!spec) return;
     const named = spec.wanted as Partial<Wanted> | undefined;
     const versions = new Set<string>();
@@ -2969,81 +3033,6 @@ export class AppSourceService {
     for (const version of versions) this.options.onUpdateFailed?.(version, "taken_back");
   }
 
-  async finishHotSwappedApply(spec: ApplySettleSpec): Promise<void> {
-    const cwd = this.options.stellaAppDir;
-    this.acceptedMove = { from: spec.from, to: spec.to };
-    if (spec.applied) await this.writeApplied(spec.applied as StellaUpdateRecord);
-    try {
-      await this.journalPhase(cwd, "kept").catch((error: unknown) =>
-        this.options.log("app-source.kept-write-failed", { to: spec.to.slice(0, 12), message: errorMessage(error) }),
-      );
-      if (spec.hasDepChanges) await this.dischargeDeps(cwd, "kept");
-      const written = await this.settleReceipt(cwd, spec.from, spec.to, spec.receipt);
-      if (spec.receipt?.draft) {
-        await this.shareTaskMerge(spec.receipt.draft, spec.to).catch((error: unknown) =>
-          this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-        );
-        if (isUpdateDraft(spec.receipt.draft)) {
-          await this.noteVersionIn(cwd, spec.to).catch((error: unknown) =>
-            this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-          );
-        }
-      }
-      if (spec.wanted) {
-        await this.noteArrived(spec.wanted as Wanted, spec.to).catch((error: unknown) =>
-          this.options.log("app-source.settle-failed", { message: errorMessage(error) }),
-        );
-      }
-      if (spec.undo) {
-        const { sha, revert, seenArrived } = spec.undo;
-        const change = await this.changeOf(cwd, sha);
-        if (change) await this.writeChange(cwd, revert, change.agentId, !change.undone);
-        await this.saveIntent((intent) => {
-          const arrived = intent.arrived;
-          if (
-            !arrived ||
-            !seenArrived ||
-            arrived.at !== seenArrived.at ||
-            arrived.sha !== seenArrived.sha ||
-            arrived.revert !== seenArrived.revert
-          ) {
-            return;
-          }
-          // Undo and its Update are pressed in Notifications: neither brings a release toast back.
-          if (arrived.sha === sha && arrived.revert === undefined) {
-            arrived.revert = revert;
-            arrived.relaunched = false;
-          } else if (arrived.revert === sha) {
-            arrived.sha = revert;
-            delete arrived.revert;
-            arrived.relaunched = false;
-          }
-        });
-      }
-      if (written) await this.endApply(cwd);
-      if (spec.receipt?.draftTip) {
-        await this.forgetRejection(cwd, spec.receipt.draftTip).catch(() => undefined);
-      }
-      this.options.log("app-source.applied", {
-        files: spec.paths.length,
-        mode: "host-swap",
-        deps: spec.hasDepChanges,
-        ui: spec.hasUiChanges,
-      });
-      if (spec.hasRuntimeChanges || spec.hasDepChanges) {
-        void this.takeRuntimeChanges(
-          spec.to,
-          spec.hasDepChanges ? [] : spec.paths.filter((file) => runtimeChange(file)),
-        );
-      }
-      this.pushToFork();
-      void this.refresh();
-    } catch (error) {
-      this.options.log("app-source.hot-swap-settle-failed", { message: errorMessage(error) });
-      throw error;
-    }
-  }
-
   private async rollBack(
     cwd: string,
     from: string,
@@ -3063,7 +3052,7 @@ export class AppSourceService {
     let renderer: string | undefined;
     if (phase === "swapping") {
       renderer = await Promise.resolve()
-        .then(() => this.options.applyRendererChanges(paths, { reload: true }))
+        .then(() => this.options.applyRendererChanges(paths))
         .then((outcome) => outcome?.mode ?? "none", errorMessage);
     }
     this.options.log("app-source.apply-rolled-back", {
@@ -3077,7 +3066,6 @@ export class AppSourceService {
   }
 
   private async restoreCheckout(cwd: string, from: string, to: string, why: string, dirty: Set<string>): Promise<string | null> {
-    this.assertLive(`put the checkout back to ${from.slice(0, 12)} (${why})`);
     await this.logRestore("restore", cwd, from, to, why);
     const { left, kept } = await checkoutMove.restoreCheckout(this.gitIn(cwd), from, to, dirty);
     if (kept.length > 0) this.options.log("app-source.move-kept-edits", { files: kept.slice(0, 10), count: kept.length });
@@ -3096,7 +3084,6 @@ export class AppSourceService {
         to,
         why,
         ...(install ? { install: () => this.install(cwd) } : {}),
-        live: (what) => this.assertLive(what),
         log: (event, fields) => this.options.log(`app-source.${event}`, fields),
       });
     } finally {
@@ -3148,12 +3135,7 @@ export class AppSourceService {
       throw new TakeBackIncomplete(from, to, left);
     }
     await this.options.afterApply?.(cwd);
-    let restored = (await this.options.applyRendererChanges(paths, { reload: failure.reloaded })) ?? {
-      mode: "none" as const,
-    };
-    if (restored.mode === "failed" && !restored.reloaded) {
-      restored = (await this.options.applyRendererChanges(paths, { reload: true })) ?? restored;
-    }
+    const restored = (await this.options.applyRendererChanges(paths)) ?? { mode: "none" as const };
     this.options.log("app-source.renderer-rejected", {
       to: to.slice(0, 12),
       error: failure.error,
@@ -3182,37 +3164,6 @@ export class AppSourceService {
           .catch(() => false)
       : false;
     this.options.log("app-source.rejection-sent", { draft: name, told: told === true });
-  }
-
-  private reloadWhenAway() {
-    if (this.reloadTimer || this.disposed) return;
-    const away = async () => !this.busy && (await this.judgeMoment(true).catch(() => null))?.moment != null;
-    let judging = false;
-    const timer = setInterval(async () => {
-      if (this.busy || judging) return;
-      judging = true;
-      const now = await away().finally(() => (judging = false));
-      if (!now || this.disposed || this.reloadTimer !== timer) return;
-      clearInterval(timer);
-      this.reloadTimer = null;
-      this.queue = this.queue.then(async () => {
-        if (this.disposed) return;
-        if (!(await away())) {
-          this.reloadWhenAway();
-          return;
-        }
-        const covered = (await this.options.coverRenderer?.()) ?? null;
-        const reload = async () => {
-          const outcome = await this.options.applyRendererChanges([], { reload: true });
-          this.options.log("app-source.renderer-refreshed", { outcome: outcome?.mode ?? "none" });
-        };
-        await (covered ? covered.reveal(reload) : reload()).catch((error: unknown) =>
-          this.options.log("app-source.renderer-refresh-failed", { message: errorMessage(error) }),
-        );
-      });
-    }, RELOAD_WHEN_AWAY_POLL_MS);
-    timer.unref?.();
-    this.reloadTimer = timer;
   }
 
   private autoCandidates(): AutoCandidate[] {
@@ -3299,6 +3250,29 @@ export class AppSourceService {
     };
   }
 
+  /**
+   * Before HEAD moves to `to` (an Undo, an older draft, any move): the data on disk must be what `to` reads, since it
+   * opens it the moment it runs. What can be stepped back losslessly is (pi.live relabelled to the version `to` reads,
+   * memory given the rules.md layout-1 versions read; storage-formats/step-back.ts); anything else refuses the move.
+   * A runtime still open on a store steps it back again as it closes (format-guard.ts stepBackOnClose).
+   */
+  private async stepDataBackFor(cwd: string, to: string) {
+    const dataDir = this.options.stellaDataDir;
+    if (!dataDir || !this.options.installed) return;
+    const { reader, source } = await readerOf(cwd, to);
+    const plan = await planStepBack(dataDir, reader);
+    if (plan.refused.length > 0) {
+      this.options.log("app-source.data-step-back-refused", { to: to.slice(0, 12), source, unreadable: plan.refused.slice(0, 8) });
+      throw new PlainFailure(
+        "data-newer",
+        "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied.",
+      );
+    }
+    if (plan.stores.length === 0 && plan.memory === "none") return;
+    const done = await applyStepBack(dataDir, plan);
+    this.options.log("app-source.data-stepped-back", { to: to.slice(0, 12), source, steps: describeStepBack(plan), ...done });
+  }
+
   private async moveHead(
     cwd: string,
     from: string,
@@ -3309,10 +3283,10 @@ export class AppSourceService {
     checkedInPlace = false,
   ) {
     this.refuseInCheckout();
-    this.assertLive(`move the checkout to ${to.slice(0, 12)}`);
     await this.recordRelease(cwd, to, await this.assertReleaseGate(cwd, from, to, "apply"));
     await this.setStraysAside(cwd);
     const dirty = await checkoutMove.dirtyPaths(this.gitIn(cwd), from, to, changedPaths);
+    await this.stepDataBackFor(cwd, to);
     await this.options.beforeMove?.(cwd, to);
     await this.beginApply(cwd, {
       from,
@@ -3379,7 +3353,6 @@ export class AppSourceService {
     dirty: Set<string>,
     why: string,
   ): Promise<string | null> {
-    this.assertLive(`put a torn move back to ${from.slice(0, 12)} (${why})`);
     await this.logRestore("torn-move", cwd, from, to, why);
     const { left, kept } = await checkoutMove.restoreTornMove(this.gitIn(cwd), cwd, from, to, dirty);
     if (kept.length > 0) this.options.log("app-source.move-kept-edits", { files: kept.slice(0, 10), count: kept.length });
@@ -3400,7 +3373,6 @@ export class AppSourceService {
   }
 
   private async writeApplyJournal(cwd: string, journal: ApplyJournal | null) {
-    this.assertLive("write the apply journal");
     const commonDir = await this.commonDir(cwd);
     this.applyGen += 1;
     this.applyJournal = journal;
@@ -3408,12 +3380,10 @@ export class AppSourceService {
   }
 
   private async beginApply(cwd: string, journal: ApplyJournal) {
-    this.acceptedMove = null;
     await this.writeApplyJournal(cwd, journal);
   }
 
   private async refuseMove(cwd: string, from: string, to: string, why: string) {
-    this.assertLive("record a refused change");
     this.applyGen += 1;
     this.applyJournal = undefined;
     await checkoutMove.refuseMove(await this.commonDir(cwd), from, to, why);
@@ -3436,7 +3406,7 @@ export class AppSourceService {
     if (!refusal || (await git(cwd, ["rev-parse", "HEAD"])) === refusal.to) return;
     const receipt = validReceipt(refusal.receipt);
     this.options.log("app-source.refusal-settled", { from: refusal.from.slice(0, 12), to: refusal.to.slice(0, 12) });
-    await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to } as ApplySettleSpec);
+    await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to });
     if (receipt?.draftTip) {
       await this.rememberRejection(cwd, receipt.draftTip, "stoppedRunning");
       if (receipt.draft) await this.tellItsTask(cwd, receipt.draft, receipt.draftTip, refusal.why);
@@ -3500,7 +3470,7 @@ export class AppSourceService {
       reload();
     } else {
       const paths = (await git(cwd, ["diff", "--name-only", checks.from, checks.to])).split("\n").filter(Boolean);
-      this.options.relaunch({ keepRuntime: !restartsRuntime(paths) });
+      this.options.relaunch({ keepRuntime: !paths.includes(LAUNCHER_MANIFEST) });
     }
     return true;
   }
@@ -3546,7 +3516,6 @@ export class AppSourceService {
   }
 
   private async armDeps(cwd: string, repair: Omit<DepsRepair, "at">) {
-    this.assertLive("record the packages an apply may leave owed");
     await checkoutMove.oweDeps(await this.ownGitDir(cwd), repair);
     this.depsOwed = true;
     this.applyGen += 1;
@@ -3566,7 +3535,6 @@ export class AppSourceService {
     const startedAt = Date.now();
     const result = await checkoutMove
       .repairDeps(this.gitIn(cwd), await this.ownGitDir(cwd), () => {
-        this.assertLive(`install the packages a put-back owes (${why})`);
         return this.install(cwd);
       })
       .catch((error: unknown): checkoutMove.DepsRepairResult => ({ ok: false, reason: errorMessage(error) }));
@@ -3591,7 +3559,6 @@ export class AppSourceService {
   }
 
   private async settleApply(cwd: string, launch: boolean) {
-    this.assertLive("settle an unfinished apply");
     this.applyJournal = undefined;
     const journal = await this.readApplyJournal(cwd);
     const checks = await this.readPendingChecks(cwd);
@@ -3607,9 +3574,8 @@ export class AppSourceService {
     if (!journal) return this.repairDeps(cwd, launch ? "launch" : "settle");
     const head = await git(cwd, ["rev-parse", "HEAD"]);
     const { from, to, phase } = journal;
-    const accepted = this.acceptedMove?.from === from && this.acceptedMove.to === to && head === to;
     const refused = phase !== "kept" && head === to && (await this.movesRefused(cwd, from, to));
-    if (phase === "kept" || (head === to && (launch || accepted) && phase !== "taking-back" && !refused)) {
+    if (phase === "kept" || (head === to && launch && phase !== "taking-back" && !refused)) {
       const written = head === to ? await this.settleReceipt(cwd, from, to, journal.receipt) : true;
       if (written) await this.endApply(cwd);
       this.options.log("app-source.apply-settled", {
@@ -3644,7 +3610,7 @@ export class AppSourceService {
         const paths = (await git(cwd, ["diff", "--name-only", from, to])).split("\n").filter(Boolean);
         if (!launch && paths.length > 0) {
           await Promise.resolve()
-            .then(() => this.options.applyRendererChanges(paths, { reload: true }))
+            .then(() => this.options.applyRendererChanges(paths))
             .catch((error: unknown) =>
               this.options.log("app-source.renderer-refresh-failed", { message: errorMessage(error) }),
             );
@@ -3873,16 +3839,18 @@ export class AppSourceService {
   }
 
   refresh(): Promise<void> {
-    if (this.disposed || this.busy || this.handoverPending) return Promise.resolve();
+    if (this.disposed || this.busy) return Promise.resolve();
     if (this.refreshing) {
       this.refreshAgain = true;
       return this.refreshing;
     }
-    const refreshing = (async () => {
+    // A refresh can be asked for from inside an update prepare's child scope (its progress); the loop serves every
+    // refresh coalesced into it and wakes the auto-taker, so it runs outside the scope.
+    const refreshing = outsideChildScope(() => (async () => {
       do {
         this.refreshAgain = false;
         try {
-          const next = await this.readState();
+          const next = await this.withPlainOffer(() => this.readState());
           this.publish({
             ...next,
             busy: this.busy,
@@ -3896,11 +3864,29 @@ export class AppSourceService {
           });
         }
       } while (this.refreshAgain && !this.disposed);
-    })().finally(() => {
+    })()).finally(() => {
       this.refreshing = null;
     });
     this.refreshing = refreshing;
     return refreshing;
+  }
+
+  /**
+   * On the plain path what Stella offers from upstream is the channel's newer finished release, not the checkout's
+   * upstream ref (which follows the running release only as the source syncer catches up). The checkout being locked
+   * or broken never hides that offer.
+   */
+  private async withPlainOffer(read: () => Promise<Omit<AppSourceState, "busy">>): Promise<Omit<AppSourceState, "busy">> {
+    if (!this.plainUpdater || !(await this.onPlainPath())) return read();
+    const offer = this.plainUpdater.offered();
+    const upstream: AppSourceState["upstream"] = offer ? { status: "ahead", count: 1, subject: "" } : NO_UPSTREAM;
+    try {
+      return { ...(await read()), upstream };
+    } catch (error) {
+      this.options.log("app-source.refresh-checkout-unreadable", { message: errorMessage(error) });
+      const { busy: _busy, ...last } = this.state;
+      return { ...last, upstream, developerCheckout: false, autoUpdate: this.autoUpdateOn() };
+    }
   }
 
   private async readState(): Promise<Omit<AppSourceState, "busy">> {
@@ -4000,7 +3986,7 @@ export class AppSourceService {
     const jobs: PrepareJob[] = [];
     const identityEnv = () => this.identityEnv(cwd);
     const preparedFor = async (
-      job: Omit<PrepareJob, "head" | "identityEnv">,
+      job: Omit<PrepareJob, "head" | "identityEnv" | "clean">,
       keys: string[],
     ) => {
       const gate = await this.releaseGate(cwd, head, job.tip, "prepare");
@@ -4019,8 +4005,9 @@ export class AppSourceService {
       }
       // Skipping one only spares it preparing; it is still listed (under skipped) only when it could go in.
       if (keys.some((key) => skippedNow.has(key))) return true;
-      jobs.push({ ...job, head, identityEnv });
-      return await this.preparer.isReady(head, job.tip, job.resolve);
+      const clean = gate.ok && job.lane === "version" ? await this.cleanRelease(cwd, head, job, gate) : undefined;
+      jobs.push({ ...job, head, identityEnv, ...(clean ? { clean } : {}) });
+      return await this.preparer.isReady(head, job.tip, job.resolve, job.lane);
     };
     const shown: FoundDraft[] = [];
     for (const draft of drafts) {
@@ -4030,6 +4017,7 @@ export class AppSourceService {
           ref: `${DRAFT_REF_PREFIX}${draft.name}`,
           subject: draft.subject,
           trustIdenticalTree: false,
+          lane: `draft:${draft.name}`,
         },
         [`draft:${draft.sha}`, `version:${draft.sha}`],
       );
@@ -4044,8 +4032,11 @@ export class AppSourceService {
     this.versionReady = null;
     this.versionConflicts = null;
     this.autoVersion = null;
+    // While the channel offers a finished release on the plain path, that is what Update takes (applyUpstream): building
+    // the same release here by git, packages and a build would only spend the computer's time on every release.
+    const plainOffered = this.plainUpdater && (await this.onPlainPath()) ? this.plainUpdater.offered() : null;
     const version =
-      upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
+      !plainOffered && upstreamOffer?.real && (await this.releaseGate(cwd, head, upstreamOffer.tip, "offer")).ok ? upstreamOffer.tip : null;
     let preparing: AppSourcePreparing | null = null;
     let offeredPhase: AppSourceService["offeredPhase"] = "other";
     if (version) {
@@ -4058,6 +4049,7 @@ export class AppSourceService {
           subject: `${UPSTREAM_MERGE_SUBJECT} ${version.slice(0, 12)}`,
           trustIdenticalTree: true,
           resolve,
+          lane: "version",
         },
         [`version:${version}`],
       );
@@ -4089,6 +4081,7 @@ export class AppSourceService {
               ref: forkRef,
               subject: `${REMOTE_MERGE_SUBJECT} ${forkOffer.tip.slice(0, 12)}`,
               trustIdenticalTree: false,
+              lane: "fork",
             },
             [],
           )
@@ -4124,7 +4117,12 @@ export class AppSourceService {
         (pending?.from === "upstream" ? pending.agent?.threadId : undefined);
       const adding = merging === "upstream" || (wantedVersion && !autoReady);
       const clash = conflicts && !updateDraft && merging !== "upstream" && !wantedVersion ? conflicts : undefined;
-      const byItself = adding ? autoWanted : clash !== undefined && this.autoMergesSoon(version, intent);
+      const automatic = this.autoHandlesVersion(version, intent);
+      const byItself = adding ? autoWanted : clash !== undefined && automatic;
+      const ready = updateDraft !== undefined || (version !== null && this.versionReady === version);
+      const autoPending =
+        (ready && automatic) ||
+        (autoReady && version !== null && this.auto.failures(`wanted:version:${version.slice(0, 12)}`) < AUTO_SHOWN_AFTER_FAILURES);
       offered.push({
         kind: "version",
         key: `version:${versionTip ?? updateDraft!.sha}`,
@@ -4133,6 +4131,18 @@ export class AppSourceService {
         ...(agentId ? { agentId } : {}),
         ...(clash ? { conflicts: clash } : {}),
         ...(byItself ? { byItself: true as const } : {}),
+        ...(autoPending ? { autoPending: true as const } : {}),
+      });
+    }
+    // On the plain path the channel's finished release, once staged, is the version waiting: its row's Update puts it in
+    // (applyUpstream), which matters most where it holds its restart for the open window (Linux) until someone does.
+    if (!versionTip && !updateDraft && plainOffered?.staged && !plainOffered.preparing) {
+      const candidate = this.plainCandidate();
+      offered.push({
+        kind: "version",
+        key: `version:${plainOffered.commit}`,
+        adding: false,
+        ...(candidate && this.auto.failures(candidate.key) < AUTO_SHOWN_AFTER_FAILURES ? { autoPending: true as const } : {}),
       });
     }
     this.readyMergeDrafts = new Set(
@@ -4279,10 +4289,6 @@ export class AppSourceService {
   }
 
   private async saveIntent(change: (intent: UpdateIntent) => void | boolean) {
-    if (this.replaced) {
-      console.error("[app-source] refused to save the update intent: this host generation was replaced");
-      return false;
-    }
     const commonDir = await this.commonDir(this.options.stellaAppDir);
     const write = this.intentWrites.then(async () => {
       const next = structuredClone(await this.loadIntent());
@@ -5081,7 +5087,7 @@ export class AppSourceService {
     await this.noteArrived({ kind: "version", version, from: null, at: Date.now() }, to, relaunched);
   }
 
-  updateWait(): { version: string; cause: UpdateWaitCause } | null {
+  updateWait(): { version: string; cause: UpdateWaitCause; prepare?: UpdatePrepareFailure } | null {
     const version = this.offeredVersion;
     if (!version || !this.options.installed || this.disposed) return null;
     const intent = this.intent;
@@ -5102,21 +5108,49 @@ export class AppSourceService {
       }
       return "other";
     })();
-    return { version, cause };
+    const prepare = this.knownHead ? this.preparer.lastFailure(this.knownHead) : undefined;
+    return { version, cause, ...(prepare ? { prepare } : {}) };
   }
 
   updateSettled(): boolean {
     const journal = this.applyJournal;
     return (
       !this.disposed &&
-      !this.handoverPending &&
       !this.busy &&
       this.depsOwed !== true &&
       (journal === null || journal?.phase === "kept")
     );
   }
 
+  private plainCandidate(): AutoCandidate | null {
+    const plain = this.plainUpdater;
+    const offer = plain?.offered();
+    if (!plain || !offer?.staged || !this.autoUpdateOn() || this.plainVerdict?.plain !== true) return null;
+    const key = `plain:${offer.commit}`;
+    if (this.auto.isDone(key)) return null;
+    return {
+      key,
+      run: async () => {
+        // A release that swaps into the window waits like any interface change; one that restarts waits for a moment
+        // a restart can take (never one that would move the window or interrupt a call).
+        const restart = (await plain.restartsFor().catch(() => true)) ?? true;
+        if (!(await this.autoMoment(key, restart, "plain update"))) return;
+        const result = await this.applyPlain(true);
+        // Taken, or one only the person may take (a version the supervisor went back from): not tried again by itself.
+        if (result.ok || /went back from this version/.test(result.error ?? "")) {
+          this.auto.finish(key);
+          return;
+        }
+        const { failures, inMs } = this.auto.retry(key);
+        this.options.log("app-source.auto-update-retry", { version: offer.commit.slice(0, 12), failures, inMs, how: "plain" });
+      },
+    };
+  }
+
   private versionCandidate(): AutoCandidate | null {
+    if (this.plainUpdater && (this.plainVerdict?.plain === true || (this.plainUpdater.runsFromSlot && this.plainVerdict === null))) {
+      return this.plainCandidate();
+    }
     const version = this.autoVersion;
     if (!version || !this.autoOffer(version)) return null;
     const intent = this.intent;
@@ -5134,7 +5168,7 @@ export class AppSourceService {
     };
   }
 
-  private autoMergesSoon(version: string | null, intent: UpdateIntent) {
+  private autoHandlesVersion(version: string | null, intent: UpdateIntent) {
     return (
       version !== null &&
       version === this.autoVersion &&
@@ -5593,18 +5627,53 @@ export class AppSourceService {
     };
   }
 
+  /**
+   * An automatic restart never comes forward over what the user is doing: it waits while they are in a full-screen app,
+   * game or presentation, or in a call or screen share, and while a restart couldn't bring Stella's window back exactly as
+   * it is. The Update button still restarts at once.
+   */
+  private async restartHeld(): Promise<{ moment: null; waitingOn: string; detail: string } | null> {
+    const occupied = await this.options.userOccupied?.read().catch(() => null);
+    if (occupied?.occupied) {
+      return { moment: null, waitingOn: occupied.why === "call" || occupied.why === "screen-share" ? "call" : "full-screen", detail: occupied.detail };
+    }
+    const moved = await this.options.restartWouldMoveWindow?.().catch(() => null);
+    if (!moved) {
+      this.windowHeldSince = null;
+      return null;
+    }
+    const now = Date.now();
+    this.windowHeldSince ??= now;
+    const heldMs = now - this.windowHeldSince;
+    // Nobody at the computer (no input anywhere for a while, and no call: checked above): a window that would only take
+    // the focus takes it from no one, so the restart goes in; one that would come back elsewhere waits a day first.
+    if ((moved.why === "focus" || heldMs >= WINDOW_HOLD_CEILING_MS) && (await this.awayFromComputer())) {
+      this.options.log("app-source.restart-window-hold-yields", { why: moved.why, heldMs });
+      return null;
+    }
+    return { moment: null, waitingOn: "window", detail: moved.detail };
+  }
+
+  /** No keyboard or mouse input anywhere on this computer for {@link AWAY_IDLE_MS}; false where the system can't say. */
+  private async awayFromComputer(): Promise<boolean> {
+    const system = (await this.options.systemIdle?.read().catch(() => null)) ?? null;
+    return system !== null && system.ms >= AWAY_IDLE_MS;
+  }
+
   private async judgeMoment(restart: boolean): Promise<MomentJudgement> {
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
     if (await this.replyArriving(restart)) {
       return { moment: null, waitingOn: "reply", detail: "A reply is arriving." };
     }
-    if (!this.stellaInFront()) return { moment: this.options.isUserAway?.() ? "away" : "unfocused" };
+    if (!this.stellaInFront()) {
+      const held = restart ? await this.restartHeld() : null;
+      return held ?? { moment: this.options.isUserAway?.() ? "away" : "unfocused" };
+    }
     if (restart) {
       const alone = await this.leftAlone();
-      return alone.alone
-        ? { moment: "idle", detail: alone.detail }
-        : { moment: null, waitingOn: "in-use", detail: alone.detail };
+      if (!alone.alone) return { moment: null, waitingOn: "in-use", detail: alone.detail };
+      return (await this.restartHeld()) ?? { moment: "idle", detail: alone.detail };
     }
     if (this.busy) return { moment: null, waitingOn: "busy", detail: "Another update action is running." };
     const quiet = (await this.options.userQuietFor?.().catch(() => 0)) ?? Infinity;
@@ -6285,6 +6354,7 @@ export class AppSourceService {
 
   private onPublished(version: string | null) {
     this.published = version;
+    if (this.plainUpdater) void this.plainUpdater.check();
     if (!version || version === this.syncedFor) return;
     void gitRaw(this.options.stellaAppDir, ["rev-parse", "--verify", "--quiet", UPSTREAM_REF])
       .then((result) => {
@@ -6375,6 +6445,11 @@ export class AppSourceService {
     let forkWait: number | null = null;
     let forkFailed = false;
     try {
+      // From a release slot the checkout may still be being made or moved by the source syncer: git here waits for it.
+      if (this.plainUpdater?.runsFromSlot) {
+        await this.plainUpdater.syncedSource();
+        await this.ensureCheckoutReady();
+      }
       await this.clearStaleGitLocks(cwd);
       const drafting = (await this.listWorktreesFast(cwd)).some((tree) => tree.branch?.startsWith(DRAFT_REF_PREFIX));
       this.pushHeldForDraft = drafting;
@@ -6596,6 +6671,27 @@ export class AppSourceService {
       }
     }
     return { ok: true, raise };
+  }
+
+  /**
+   * The verified release a version job moves to when this install is clean, for preparing it from that release's
+   * signed app bundle (update-prepare.ts): HEAD is published upstream history (no personal commits on it), the move is a
+   * fast-forward to exactly the followed upstream tip, and that tip's own source note verified (a signed release, not
+   * a before-ratchet or unsigned one). Anything else, a fork's or another computer's merge, a draft or a version with
+   * personal commits under it, is prepared locally as before. Drafts are branches beside HEAD, not part of it, so they
+   * don't make the install personal here: the version they would be rebased onto is the same either way.
+   */
+  private async cleanRelease(
+    cwd: string,
+    head: string,
+    job: Pick<PrepareJob, "tip" | "ref">,
+    gate: ReleaseGate,
+  ): Promise<VerifiedRelease | undefined> {
+    const raise = gate.ok ? gate.raise : null;
+    if (!raise || raise.version !== job.tip || job.ref !== UPSTREAM_REF || head === job.tip) return undefined;
+    const upstream = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
+    if (upstream !== job.tip || !(await this.isAncestorOf(cwd, head, job.tip))) return undefined;
+    return { namespace: raise.namespace, branch: raise.branch, issuedAt: raise.issuedAt, keyId: raise.keyId };
   }
 
   private refuseRelease(to: string, gate: Extract<ReleaseGate, { ok: false }>, context: string): never {

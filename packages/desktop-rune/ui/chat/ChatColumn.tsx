@@ -298,6 +298,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         turnAfterReply: Boolean(conversation.streaming.turnAfterReply),
         activeToolName: conversation.streaming.activeToolName,
         activeToolCallId: conversation.streaming.activeToolCallId,
+        lastStep: conversation.streaming.latestCompletedTool,
         runtimeStatusText: conversation.streaming.runtimeStatusText,
         heldStatusText: conversation.streaming.heldStatusText,
         isCompacting: Boolean(conversation.streaming.isCompacting),
@@ -310,6 +311,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
       conversation.streaming.turnAfterReply,
       conversation.streaming.activeToolName,
       conversation.streaming.activeToolCallId,
+      conversation.streaming.latestCompletedTool,
       conversation.streaming.runtimeStatusText,
       conversation.streaming.heldStatusText,
       conversation.streaming.isCompacting,
@@ -470,6 +472,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                     <ConversationEvents
                       messages={messages}
                       conversationId={conversationId}
+                      runningPromptIds={conversation.streaming.runningPromptIds}
                       pendingUserMessageId={conversation.streaming.pendingUserMessageId}
                       indicator={indicatorProps}
                       hasOlderMessages={conversation.history.hasOlderMessages}

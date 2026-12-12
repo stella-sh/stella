@@ -5,15 +5,9 @@ export const HOST_HANDOVER_SCHEMA = 1;
 
 export const REQUIRED_HOST_RUNTIME_EXPORTS = [
   "HANDOVER_SCHEMA",
-  "canAdoptHandover",
   "getZodNamespace",
   "start",
-  "teardown",
-  "healthCheck",
   "checkCanTeardown",
-  "commitHandover",
-  "commitRollback",
-  "finishHotSwappedApply",
   "handleControl",
 ] as const;
 
@@ -39,37 +33,6 @@ export type BackendLiveWatchSnapshot = {
   subscriptionId: string;
   view: string;
   args: unknown;
-};
-
-export type KernelRollbackSpec = {
-  cwd: string;
-  from: string;
-  to: string;
-  installedDeps: boolean;
-  installArgs: string[];
-};
-
-export type ApplySettleSpec = {
-  kind: "apply" | "revert";
-  from: string;
-  to: string;
-  paths: string[];
-  hasUiChanges: boolean;
-  hasRuntimeChanges: boolean;
-  hasDepChanges: boolean;
-  receipt?: {
-    draft?: string;
-    draftTip?: string;
-    change?: { named: string; summary: string; device: string; tip: string; base?: string };
-  };
-  wanted?: unknown;
-  undo?: {
-    sha: string;
-    revert: string;
-    seenArrived?: { at: number; sha: string; revert?: string } | null;
-  };
-  label?: string;
-  applied?: unknown;
 };
 
 export type HostHandover = {
@@ -99,7 +62,6 @@ export type HostHandover = {
   runtimeDetached: boolean;
   trayActive: boolean;
   appSource: {
-    settle?: ApplySettleSpec | null;
     lastPublishedState?: unknown;
     pendingCommit?: boolean;
   };
@@ -149,35 +111,12 @@ export function validateHandover(value: unknown, expectedSchema: number): Handov
   return { ok: true, handover: h as HostHandover };
 }
 
-export type HostSwapOutcome =
-  | {
-      ok: true;
-      generation: number;
-      swapMs: number;
-      buildMs: number;
-      teardownMs: number;
-      startMs: number;
-      healthMs: number;
-      uiSwapped: boolean;
-    }
-  | {
-      ok: false;
-      fallback: "restart" | "rolled-back" | "failed" | "deferred";
-      reason: string;
-    };
 
 export type HostSwapStats = {
   generation: number;
-  swaps: number;
-  rollbacks: number;
-  liveHostGenerations: number[];
-  lastSwapMs: number | null;
   lastBuildMs: number | null;
-  lastTeardownMs: number | null;
-  lastStartMs: number | null;
-  lastHealthMs: number | null;
+  liveHostGenerations: number[];
   inFlightCalls: number;
-  swapping: boolean;
   scopes: unknown[];
   bridgeListeners: Record<string, number>;
   shortcutCount: number;

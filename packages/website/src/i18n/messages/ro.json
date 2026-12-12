@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "asistenta ta",
-        "personală."
-      ],
-      "sub": "Cel mai bun mod de a-ți folosi planul ChatGPT, Claude sau Gemini. Pe orice dispozitiv.",
+      "title": "Cel mai bun mod de a folosi <b>AI.</b>",
+      "sub": "Claude, ChatGPT și Gemini, toate în Stella.",
       "seePricing": "Vezi prețurile"
+    },
+    "reel": {
+      "slidesAsk": "transformă notițele mele despre Lisabona în diapozitive",
+      "gameAsk": "fă-mi și un mic joc de curse",
+      "slidesReply": "Diapozitivele sunt gata. Iată o previzualizare.",
+      "gameReply": "Am creat un joc de curse. Ocolește lăzile!",
+      "slidesAlt": "Diapozitive din călătoria la Lisabona",
+      "gameAlt": "Joc de curse",
+      "play": "Redă",
+      "pause": "Pauză",
+      "title": "Vezi ce poate face Stella"
     },
     "showcase": {
       "designTitle": "<span>Creează-ți</span> <span>propria Stella.</span>"
@@ -346,7 +353,7 @@
       "toast": "Am programat la Northside Auto azi la 11, $59. E în calendarul tău."
     },
     "parallel": {
-      "title": "Zece lucruri <span>deodată.</span>",
+      "title": "Dă-i Stellei încă o sarcină <span>fără să aștepți.</span>",
       "tasksInProgress": {
         "one": "{count} sarcină în curs",
         "other": "Sarcini în curs: {count}"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Ceri aici. <span>Gata acolo.</span>",
+      "title": "Controlează-ți computerul <span>de pe telefon.</span>",
       "steps": [
         "Începi pe laptop.",
         "Continui pe telefon.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Trage ca s-o rotești"
     },
     "models": {
-      "title": "Planul <span>tău.</span>",
+      "title": "Folosește abonamentul AI <span>pe care îl plătești deja.</span>",
       "otherModels": "Și alte modele"
     },
     "faq": {

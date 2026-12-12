@@ -13,12 +13,17 @@ type Pending<T> = Held<T> & {
 /**
  * `value`, except that a shown value stays up at least `minimumVisibleMs`, and a new one replaces it only once it has
  * been the live value for `settleMs` (so a state that lasts a moment never flashes up).
+ * `keepsTurn(waiting, next)`: a value waiting for its turn that a newer one must not take the place of (a quick step
+ * that ended while the one before it was still held); it shows in its turn, and the newest value after it.
+ * `replacesNow(shown, next)`: a value that takes the shown one's place at once (the same thing, better named).
  */
 export function useMinimumVisibleValue<T>(
   value: T,
   minimumVisibleMs: number,
   isEqual: (a: T, b: T) => boolean = Object.is,
   settleMs = 0,
+  keepsTurn?: (waiting: T, next: T) => boolean,
+  replacesNow?: (shown: T, next: T) => boolean,
 ): T {
   const [visibleValue, setVisibleValue] = useState(value);
   const visibleRef = useRef<Held<T>>({ value, minimumVisibleMs });
@@ -27,6 +32,11 @@ export function useMinimumVisibleValue<T>(
   const timerRef = useRef<number | null>(null);
   const isEqualRef = useRef(isEqual);
   isEqualRef.current = isEqual;
+  const keepsTurnRef = useRef(keepsTurn);
+  keepsTurnRef.current = keepsTurn;
+  const replacesNowRef = useRef(replacesNow);
+  replacesNowRef.current = replacesNow;
+  const latestRef = useRef<Pending<T> | null>(null);
 
   useEffect(() => {
     const clearTimer = () => {
@@ -47,6 +57,11 @@ export function useMinimumVisibleValue<T>(
       visibleSinceRef.current = performance.now();
       pendingRef.current = null;
       setVisibleValue(held.value);
+      const latest = latestRef.current;
+      if (latest && !isEqualRef.current(latest.value, held.value)) {
+        pendingRef.current = latest;
+        showPendingWhenReady();
+      }
     };
     const showPendingWhenReady = () => {
       clearTimer();
@@ -73,15 +88,25 @@ export function useMinimumVisibleValue<T>(
       }, wait);
     };
 
+    const was = pendingRef.current;
+    const latestWas = latestRef.current;
+    const since = latestWas && isEqualRef.current(latestWas.value, value) ? latestWas.since : performance.now();
+    const next = { value, minimumVisibleMs, settleMs, since };
+    latestRef.current = next;
+    if (!isEqualRef.current(value, visibleRef.current.value) && replacesNowRef.current?.(visibleRef.current.value, value)) {
+      clearTimer();
+      const since = visibleSinceRef.current;
+      show(next);
+      visibleSinceRef.current = since;
+      return;
+    }
+    if (was && !isEqualRef.current(was.value, value) && keepsTurnRef.current?.(was.value, value)) return;
     if (isEqualRef.current(value, visibleRef.current.value)) {
       pendingRef.current = null;
       clearTimer();
       return;
     }
-
-    const was = pendingRef.current;
-    const since = was && isEqualRef.current(was.value, value) ? was.since : performance.now();
-    pendingRef.current = { value, minimumVisibleMs, settleMs, since };
+    pendingRef.current = next;
     showPendingWhenReady();
   }, [minimumVisibleMs, settleMs, value]);
 

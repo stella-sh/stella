@@ -156,12 +156,20 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
         offer.conflicts ? t("shell.appSource.conflicts.title") : t("shell.appSource.updates.newVersion");
       const versionDetail = (offer: VersionOffer) =>
         offer.conflicts ? conflictDetail(t, offer.conflicts) : t("shell.appSource.updates.newVersionDetail");
-      const keys = [...drafts.map((offer) => offer.key), ...(shownVersion ? [shownVersion.key] : [])];
-      // Drafts alone keep the time the newest was made, so a restart or a change in what the row holds never
-      // re-dates them as new; a version has no such time, so a row with one is dated when it is first seen.
-      const madeAt = shownVersion ? 0 : Math.max(0, ...drafts.map((offer) => offer.date ?? 0));
+      const manualDrafts = drafts.filter((offer) => !offer.byItself);
+      const manualVersion = shownVersion && (!state.autoUpdate || !shownVersion.autoPending) ? shownVersion : null;
+      const manual = manualDrafts.length > 0 || manualVersion !== null;
+      const rowDrafts = manual ? manualDrafts : drafts;
+      const rowVersion = manual ? manualVersion : shownVersion;
+      const keys = [...rowDrafts.map((offer) => offer.key), ...(rowVersion ? [rowVersion.key] : [])];
+      const madeAt = rowVersion ? 0 : Math.max(0, ...rowDrafts.map((offer) => offer.date ?? 0));
+      const summaries = drafts
+        .sort((a, b) => Number(!!a.byItself) - Number(!!b.byItself) || b.date - a.date)
+        .map((offer) => offer.summary);
+      if (manualVersion) summaries.unshift(versionTitle(manualVersion));
+      else if (shownVersion) summaries.push(versionTitle(shownVersion));
       items.push({
-        id: `app-source:ready:${keys.join(",")}`,
+        id: `app-source:${manual ? "ready" : "automatic"}:${keys.join(",")}`,
         kind: "update",
         offer: true,
         ...(madeAt > 0 ? { createdAt: madeAt } : {}),
@@ -174,8 +182,8 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
           ? shape(onlyDraft)
           : onlyVersion
             ? versionDetail(onlyVersion)
-            : [...drafts.map((offer) => offer.summary), ...(shownVersion ? [versionTitle(shownVersion)] : [])].join(" · "),
-        toast: !state.autoUpdate || drafts.some((offer) => !offer.byItself) || shownVersion !== null,
+            : summaries.join(" · "),
+        toast: manual,
         busy: updating,
         busyLabel: t("shell.appSource.updating"),
         actions: [

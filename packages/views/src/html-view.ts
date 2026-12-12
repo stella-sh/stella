@@ -8,8 +8,16 @@
  * Transport: every Stella WebView (desktop wry, iOS, Android) and the engine's native page define
  * `window.__stellaBridge = { post(data), receive(data) }`; the web app shows the page in an iframe
  * whose parent is the app. Messages are `{ type: "stella:view-…" }` objects both ways.
+ *
+ * Drive files: a `stella://drive/<path>` link the person presses (or `stella.openDrive(path)` from a
+ * press) is the `drive.open` call, and an `<img src="stella://drive/<path>">` (in the document or
+ * added later) asks the host for a link it can load (`stella:view-drive-src`). The frame answers
+ * both only on the owner's own surfaces, and never for a View taken from a shared link; elsewhere
+ * links do nothing and pictures stay unloaded. The link is never a Drive URL: it is an opaque
+ * {@link HTML_VIEW_PICTURE_SCHEME} link only that frame serves, which the page can show but not read.
  */
 
+import { viewDrivePicturePath, viewHrefProblem } from "./links";
 import { VIEW_LIMITS } from "./protocol";
 
 const DOC_START = /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html[^>]*>|<html[\s>])/iu;
@@ -33,24 +41,33 @@ export type HtmlViewInit = {
 /** What the page sends. */
 export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
-  | { type: "stella:view-press"; nonce: string }
+  | { type: "stella:view-press"; nonce: string; next: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
+  | { type: "stella:view-drive-src"; id: number; src: string }
   | { type: "stella:view-ready"; height?: number };
 
 /** What the page is sent. */
 export type HtmlViewHostMessage =
+  | { type: "stella:view-audio"; key: number; event: "pause" | "ended" | "error" | "time"; time?: number; duration?: number | null }
   | { type: "stella:view-reply"; id: number; ok: true; v: unknown }
   | { type: "stella:view-reply"; id: number; ok: false; e: string }
   | { type: "stella:view-progress"; id: number; v: unknown }
   | { type: "stella:view-storage"; key: string; value: unknown }
   | { type: "stella:view-data"; data: unknown }
   | { type: "stella:view-theme"; theme: HtmlViewInit["theme"] }
-  | { type: "stella:view-insets"; insets: HtmlViewInsets };
+  | { type: "stella:view-insets"; insets: HtmlViewInsets }
+  | { type: "stella:view-drive-src"; id: number; url: string | null };
+
+/** The scheme of the links a frame gives its page for Drive pictures (WebView2: `https://<scheme>.localhost/…`). */
+export const HTML_VIEW_PICTURE_SCHEME = "stella-view-picture";
+
+/** The page's call that opens a Drive file in Stella's file preview; the frame answers it, never the session. */
+export const HTML_VIEW_DRIVE_OPEN = "drive.open";
 
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready";
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-drive-src" || type === "stella:view-ready";
 };
 
 /** Why an HTML view can't be saved, or none. */
@@ -64,6 +81,18 @@ export function htmlViewProblems(source: string): string[] {
   if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
+  // Literal Stella links in markup (also markup in a script's string; not `img.src = …` or a template's `${…}`): a
+  // link must name a Drive file, a picture a Drive image.
+  const stellaLinks = new Set<string>();
+  for (const match of source.matchAll(/(?<![\w$.])(href|src)\s*=\s*(["'])\s*(stella:[^"'\s>]*)\2/giu)) {
+    const value = match[3]!;
+    if (value.includes("{")) continue;
+    const problem = match[1]!.toLowerCase() === "href"
+      ? viewHrefProblem(value)
+      : viewDrivePicturePath(value) ? null : `src "${value.slice(0, 80)}" won't draw: a picture from Drive is stella://drive/<path> of an image file (png, jpg, gif, webp, svg).`;
+    if (problem) stellaLinks.add(problem);
+  }
+  problems.push(...[...stellaLinks].slice(0, 5));
   return problems;
 }
 
@@ -83,7 +112,9 @@ export const htmlViewFontFaces = (monaSansUrl: string): string =>
 /**
  * The document with the bridge as its first script (so `window.stella` and the saved values are
  * there when the page's own scripts run), after `before` (such as {@link htmlViewFontFaces}).
- * Insert-only: the page's text is otherwise as written.
+ * Insert-only: the page's text is otherwise as written. The engine's native check (htmlpage `check::scan`) leaves
+ * exactly this `<script data-stella-view-bridge>` block out, so the view's data and saved values never decide whether
+ * the page opens natively: keep the tag as written and every `<` in the JSON escaped.
  */
 export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
   const tag = `${before}<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
@@ -170,9 +201,58 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   applyInsets();
   applyTheme();
 
+  // Drive files (stella://drive/<path>): pictures get a link the host gives (only on the owner's own
+  // surfaces; elsewhere they stay unloaded), and pressed links open in Stella's file preview.
+  var DRIVE = /^\s*stella:\/\/drive\//i;
+  var driveUrls = {};
+  var driveAsked = {};
+  var drivePending = {};
+  var driveNext = 1;
+  function showDriveImage(img, src) {
+    var url = driveUrls[src];
+    if (!url || img.getAttribute("src") !== src) return;
+    img.setAttribute("src", url);
+  }
+  function driveImage(img) {
+    var src = img && img.getAttribute ? img.getAttribute("src") : null;
+    if (!src || !DRIVE.test(src)) return;
+    if (Object.prototype.hasOwnProperty.call(driveUrls, src)) return showDriveImage(img, src);
+    var id = drivePending[src];
+    if (id) { driveAsked[id].imgs.push(img); return; }
+    id = driveNext++;
+    drivePending[src] = id;
+    driveAsked[id] = { src: src, imgs: [img] };
+    try { toHost({ type: "stella:view-drive-src", id: id, src: src }); } catch (e) {}
+  }
+  function driveImagesIn(node) {
+    if (!node || node.nodeType !== 1) return;
+    if (node.tagName && String(node.tagName).toLowerCase() === "img") driveImage(node);
+    if (node.querySelectorAll) {
+      var found = node.querySelectorAll("img[src]");
+      for (var i = 0; i < found.length; i++) driveImage(found[i]);
+    }
+  }
+  function watchDriveImages() {
+    driveImagesIn(document.documentElement);
+    if (typeof MutationObserver !== "function") return;
+    new MutationObserver(function (records) {
+      for (var i = 0; i < records.length; i++) {
+        var r = records[i];
+        if (r.type === "attributes") driveImage(r.target);
+        else if (!(r.addedNodes && r.addedNodes.length) && !(r.removedNodes && r.removedNodes.length)) driveImagesIn(r.target); // innerHTML reported without its nodes (native engine)
+        else for (var j = 0; j < r.addedNodes.length; j++) driveImagesIn(r.addedNodes[j]);
+      }
+    }).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+  }
+  watchDriveImages();
+  document.addEventListener("DOMContentLoaded", function () { driveImagesIn(document.documentElement); });
+
   function receive(m) {
     if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
     switch (m.type) {
+      case "stella:view-audio":
+        if (playingAudio && playingAudio.key === m.key) playingAudio.update(m);
+        return true;
       case "stella:view-reply": {
         var w = waiting[m.id];
         if (!w) return true;
@@ -212,6 +292,16 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
           applyInsets();
         }
         return true;
+      case "stella:view-drive-src": {
+        var asked = driveAsked[m.id];
+        if (!asked) return true;
+        delete driveAsked[m.id];
+        delete drivePending[asked.src];
+        if (typeof m.url !== "string" || !/^(?:stella-view-picture:\/\/localhost\/|https:\/\/stella-view-picture\.localhost\/)[0-9a-f]+$/i.test(m.url)) return true;
+        driveUrls[asked.src] = m.url;
+        for (var n = 0; n < asked.imgs.length; n++) showDriveImage(asked.imgs[n], asked.src);
+        return true;
+      }
     }
     return true;
   }
@@ -243,12 +333,68 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     });
   }
 
-  if (!native || framed) {
-    toHost({ type: "stella:view-hello", nonce: nonce });
+  // Presses: the engine's own page reports real input itself (and the frame ignores these from it); a WebView (desktop,
+  // phones) or the web's iframe hears of them only from here. Each press carries the token the host expects (sent in the
+  // hello, before any of the page's own code ran) and the next one, so a token is good for one press only. Page script
+  // must never see one: what sends them is taken now, while only Stella's code has run. In a WebView that is the native
+  // message handler itself (wry's window.ipc and window.__stellaBridge look theirs up on every call, so a page could wrap
+  // them), and the token is written into the message text here, with nothing a page can replace (no JSON.stringify,
+  // toString or toJSON); the next token's random bytes come from a getRandomValues bound now.
+  {
+    var applyNow = typeof Reflect === "object" && Reflect && typeof Reflect.apply === "function" ? Reflect.apply : null;
+    var Bytes = Uint8Array;
+    var HEX = "0123456789abcdef";
+    var fillRandom = null;
+    try {
+      if (typeof crypto === "object" && crypto && typeof crypto.getRandomValues === "function") fillRandom = crypto.getRandomValues.bind(crypto);
+    } catch (e) {}
+    var randomNow = Math.random;
+    var floorNow = Math.floor;
+    var freshToken = function () {
+      var bytes = new Bytes(16);
+      if (fillRandom) fillRandom(bytes);
+      else for (var r = 0; r < 16; r++) bytes[r] = floorNow(randomNow() * 256);
+      var out = "";
+      for (var i = 0; i < 16; i++) out += HEX[bytes[i] >> 4] + HEX[bytes[i] & 15];
+      return out;
+    };
+    var sendPress = (function () {
+      if (!applyNow) return null;
+      var text = function (token, next) {
+        return '{"data":{"type":"stella:view-press","nonce":"' + token + '","next":"' + next + '"},"targetOrigin":"*"}';
+      };
+      try {
+        var handlers = native && window.webkit && window.webkit.messageHandlers;
+        var handler = handlers && handlers.ipc;
+        var post = handler && handler.postMessage;
+        if (typeof post === "function") return function (token, next) { applyNow(post, handler, [text(token, next)]); };
+      } catch (e) {}
+      try {
+        var webview = native && window.chrome && window.chrome.webview;
+        var send = webview && webview.postMessage;
+        if (typeof send === "function") return function (token, next) { applyNow(send, webview, [text(token, next)]); };
+      } catch (e) {}
+      try {
+        if (framed) {
+          var parent = window.parent;
+          var postToParent = parent.postMessage;
+          return function (token, next) { applyNow(postToParent, parent, [{ type: "stella:view-press", nonce: token, next: next }, "*"]); };
+        }
+        if (native && typeof native.post === "function") {
+          var nativePost = native.post;
+          return function (token, next) { applyNow(nativePost, native, [{ type: "stella:view-press", nonce: token, next: next }, "*"]); };
+        }
+      } catch (e) {}
+      return null;
+    })();
+    var pressToken = nonce;
+    toHost({ type: "stella:view-hello", nonce: pressToken });
     var pressed = function (event) {
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || !sendPress) return;
       if (event.type === "keydown" && (event.key === "Shift" || event.key === "Control" || event.key === "Alt" || event.key === "Meta")) return;
-      toHost({ type: "stella:view-press", nonce: nonce });
+      var token = pressToken;
+      pressToken = freshToken();
+      try { sendPress(token, pressToken); } catch (e) {}
     };
     window.addEventListener("pointerdown", pressed, true);
     window.addEventListener("keydown", pressed, true);
@@ -305,7 +451,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     var o = r && typeof r === "object" ? r : {};
     var body = typeof o.body === "string" ? o.body : typeof o.text === "string" ? o.text : "";
     return {
-      ok: !!o.ok,
+      ok: o.status >= 200 && o.status < 300,
       status: o.status || 0,
       statusText: o.statusText || "",
       headers: o.headers || {},
@@ -378,7 +524,10 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     hidden(folder, "move", move);
     hidden(folder, "rename", move);
     hidden(folder, "copy", function (from, to, options) { return op("copy", [rel(from), rel(to), options || {}]); });
-    hidden(folder, "remove", function (path) { return op("remove", [rel(path)]); });
+    hidden(folder, "remove", function (path, options) {
+      var how = { permanently: !!(options && options.permanently) };
+      return Array.isArray(path) ? op("removeMany", [path.map(rel), how]) : op("remove", [rel(path), how]);
+    });
     return folder;
   }
   function record(options) {
@@ -431,7 +580,75 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     return fileContent(audio);
   }
 
+  // The host owns the media element. A page can control one track at a time but never
+  // gets the underlying stream, URL, native player handle or diagnostic text.
+  var playingAudio = null, audioSequence = 0;
+  function driveAudio(src) {
+    var target = document.createDocumentFragment();
+    var time = 0, duration = NaN, paused = true, ended = false, pending = null;
+    function event(name) { target.dispatchEvent(new Event(name)); }
+    function update(m) {
+      if (m.event === "time") {
+        if (m.duration > 0 && m.duration !== duration) {
+          var first = isNaN(duration);
+          duration = m.duration;
+          if (first) event("loadedmetadata");
+          event("durationchange");
+        }
+        time = m.time;
+        event("timeupdate");
+        return;
+      }
+      playingAudio = null;
+      paused = true;
+      pending = null;
+      ended = m.event === "ended";
+      event("pause");
+      if (ended || m.event === "error") event(m.event);
+    }
+    function pause() {
+      if (!playingAudio || playingAudio.update !== update) return;
+      var key = playingAudio.key;
+      update({ event: "pause" });
+      call("drive.audio", ["pause", key]).catch(function () {});
+    }
+    function play() {
+      if (pending) return pending;
+      if (!paused) return Promise.resolve();
+      if (playingAudio) playingAudio.pause();
+      if (ended) time = 0;
+      ended = false;
+      var clip = { key: ++audioSequence, update: update, pause: pause };
+      playingAudio = clip;
+      pending = call("drive.audio", ["play", clip.key, String(src), time]).then(function () {
+        if (playingAudio !== clip) return;
+        pending = null;
+        paused = false;
+        event("play");
+        event("playing");
+      }, function (error) {
+        if (playingAudio !== clip) return;
+        update({ event: "error" });
+        throw error;
+      });
+      return pending;
+    }
+    Object.defineProperties(target, {
+      src: { value: String(src) }, play: { value: play }, pause: { value: pause },
+      paused: { get: function () { return paused; } }, ended: { get: function () { return ended; } },
+      duration: { get: function () { return duration; } },
+      currentTime: { get: function () { return time; }, set: function (v) {
+        if (!isFinite(v)) return;
+        time = Math.max(0, Number(v));
+        ended = false;
+        if (playingAudio && playingAudio.update === update) call("drive.audio", ["seek", playingAudio.key, null, time]).catch(function () {});
+        event("timeupdate");
+      } }
+    });
+    return target;
+  }
   var stella = {
+    audio: driveAudio,
     storage: {
       get: function (key) { return storage[String(key)]; },
       set: function (key, value) {
@@ -495,7 +712,18 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     folders: function () { return call("folders", []).then(function (list) { return Array.isArray(list) ? list.map(folderHandle).filter(Boolean) : []; }); },
     record: record,
     transcribe: function (audio, options) { return call("transcribe", [audioContent(audio), options && typeof options === "object" ? options : {}]); },
+    openDrive: function (path) { return call("drive.open", [String(path === undefined || path === null ? "" : path)]).then(function () {}); },
   };
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented) return;
+    var el = event.target;
+    if (el && el.nodeType !== 1) el = el.parentNode;
+    var link = el && el.closest ? el.closest("a[href]") : null;
+    var href = link ? link.getAttribute("href") : null;
+    if (!href || !DRIVE.test(href)) return;
+    event.preventDefault();
+    stella.openDrive(href).catch(function () {});
+  });
   hidden(stella, "__bridge", true);
   window.stella = stella;
 

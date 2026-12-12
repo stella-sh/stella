@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella,",
-        "kişisel",
-        "asistanın."
-      ],
-      "sub": "ChatGPT, Claude veya Gemini planını kullanmanın en iyi yolu. Her cihazda.",
+      "title": "<b>Yapay zekâyı</b> kullanmanın en iyi yolu.",
+      "sub": "Claude, ChatGPT ve Gemini, hepsi Stella’da.",
       "seePricing": "Fiyatları gör"
+    },
+    "reel": {
+      "slidesAsk": "Lizbon notlarımı slaytlara dönüştür",
+      "gameAsk": "bir de küçük bir yarış oyunu yap bana",
+      "slidesReply": "Slaytların hazır. İşte ön izleme.",
+      "gameReply": "Bir yarış oyunu yaptım. Kasalara çarpma!",
+      "slidesAlt": "Lizbon gezisi slaytları",
+      "gameAlt": "Yarış oyunu",
+      "play": "Oynat",
+      "pause": "Duraklat",
+      "title": "Stella neler yapabilir, görün"
     },
     "showcase": {
       "designTitle": "<span>Stella'nı</span> <span>tasarla.</span>"
@@ -346,7 +353,7 @@
       "toast": "Northside Auto'da bugün saat 11'e randevu aldım, $59. Takviminde."
     },
     "parallel": {
-      "title": "On iş <span>aynı anda.</span>",
+      "title": "Stella’ya yeni bir görev ver. <span>Beklemeden.</span>",
       "tasksInProgress": {
         "one": "{count} görev devam ediyor",
         "other": "{count} görev devam ediyor"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Burada iste. <span>Orada bitsin.</span>",
+      "title": "Bilgisayarını <span>telefonundan yönet.</span>",
       "steps": [
         "Laptopunda başla.",
         "Telefonunda devam et.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Döndürmek için sürükle"
     },
     "models": {
-      "title": "<span>Planın.</span>",
+      "title": "Zaten ücretini ödediğin <span>yapay zekâ planını kullan.</span>",
       "otherModels": "Ve diğer modeller"
     },
     "faq": {

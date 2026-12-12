@@ -42,7 +42,10 @@ export const VIEW_SEND_TRIGGER = "view";
 export const viewSendSource = (metadata: unknown): string | null => {
   const trigger = (metadata as { trigger?: { kind?: unknown; source?: unknown } } | null | undefined)?.trigger;
   if (trigger?.kind !== VIEW_SEND_TRIGGER) return null;
-  return typeof trigger.source === "string" && trigger.source.trim() ? trigger.source.trim().slice(0, 120) : "a view";
+  // The title is the view author's own text (a shared View's is a stranger's): one plain line, quoted by whoever shows it.
+  // eslint-disable-next-line no-control-regex
+  const title = typeof trigger.source === "string" ? trigger.source.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/gu, " ").replace(/\s+/gu, " ").trim() : "";
+  return title ? title.slice(0, 120) : "a view";
 };
 
 /**

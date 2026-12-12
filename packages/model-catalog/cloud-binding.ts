@@ -156,8 +156,7 @@ export const validateManagedCloudBinding = (args: {
   ) {
     return {
       status: 403,
-      message:
-        "This turn token is not authorized for the requested managed model",
+      message: `This turn token is pinned to "${args.execution.model}"; the request asked for "${typeof args.requestedModel === "string" ? args.requestedModel : "no model"}".`,
     };
   }
   if (

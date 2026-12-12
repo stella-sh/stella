@@ -6,7 +6,7 @@ import {
   deriveConversationFiles,
   type ConversationFileEntry,
 } from "@/features/workspace-display/derive-conversation-files";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { parseReplyRefs } from "@/features/chat/lib/reply-refs";
 import { readMessageReaction } from "@stella/contracts/reply-refs";
 import type { EventRecord } from "@/features/chat/lib/event-transforms";
@@ -39,7 +39,8 @@ import {
 import type { AgentCompletionSection } from "@/features/chat/lib/agent-completion";
 import { deriveTurnMapArtifacts } from "@/features/chat/lib/derive-turn-map-artifacts";
 import { deriveTurnConnectPlan } from "@/features/chat/lib/derive-turn-connect-plan";
-import { deriveTurnAskRecords } from "@/features/chat/lib/derive-turn-ask-records";
+import { deriveActionCardResults, deriveTurnAskRecords } from "@/features/chat/lib/derive-turn-ask-records";
+import { noteActionCardResults } from "@/features/user-ask/card-results-store";
 import { filterMessagesForUiDisplay } from "@/features/chat/lib/message-display";
 import {
   stabilizeTurnRows,
@@ -279,6 +280,7 @@ const getCwd = (events: readonly EventRecord[]): string | undefined => {
 
 type UseEventRowsOptions = {
   messages: MessageRecord[];
+  runningPromptIds?: ReadonlySet<string>;
   maxItems?: number;
   agentTitles?: ReadonlyMap<string, string>;
   agentParents?: ReadonlyMap<string, string>;
@@ -484,6 +486,34 @@ const promptRuns = (messages: readonly MessageRecord[]): ReadonlyMap<string, str
   return runs ?? NO_RUNS;
 };
 
+// Tools provisionally belong to the prompt or an intermediate reply. Wait
+// for the run's actual reply before mounting its Views. A silent turn gets
+// its standalone cards as soon as it ends.
+const deferPendingViews = (
+  rows: EventRowViewModel[],
+  runOf: ReadonlyMap<string, string>,
+  runningPromptIds?: ReadonlySet<string>,
+): EventRowViewModel[] => {
+  if (!runningPromptIds?.size) return rows;
+  const pending = new Set<string>();
+  for (const id of runningPromptIds) pending.add(runOf.get(id) ?? id);
+  let out: EventRowViewModel[] | undefined;
+  rows.forEach((row, index) => {
+    if (row.kind === "assistant" && row.viewPayloads?.length && row.replyToUserMessageId &&
+        pending.has(runOf.get(row.replyToUserMessageId) ?? row.replyToUserMessageId) &&
+        (!row.text.trim() || row.isIntraTurn)) {
+      out ??= rows.slice(0, index);
+      const { viewPayloads, ...rest } = row;
+      const resource = rest.resourcePayload;
+      if (resource?.kind === "canvas-html" && viewPayloads.some(view => view.kind === "canvas-html" && view.filePath === resource.filePath)) {
+        delete rest.resourcePayload;
+      }
+      if (eventRowRendersContent(rest) || rest.backgroundWork || rest.agentCompletion) out.push(rest);
+    } else out?.push(row);
+  });
+  return out ?? rows;
+};
+
 const moveTurnCardsToReply = (
   rows: EventRowViewModel[],
   runOf: ReadonlyMap<string, string> = NO_RUNS,
@@ -641,7 +671,7 @@ const EMPTY_LIFECYCLE_INDEX: BackgroundTaskLifecycleIndex = {
 export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
   const developerResourcePreviewsEnabled =
     useDeveloperResourcePreviewsEnabled();
-  const { messages, maxItems, agentTitles, agentParents } = opts;
+  const { messages, maxItems, agentTitles, agentParents, runningPromptIds } = opts;
 
   const displayMessages = useMemo(
     () =>
@@ -651,6 +681,10 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
     [messages],
   );
   const runs = useMemo(() => promptRuns(messages), [messages]);
+  useEffect(() => {
+    const found = messages.flatMap((message) => deriveActionCardResults(message.toolEvents));
+    if (found.length > 0) noteActionCardResults(found);
+  }, [messages]);
 
   const lifecycleCacheRef = useRef<{
     lifecycleEvents: EventRecord[];
@@ -1185,15 +1219,16 @@ export function useEventRows(opts: UseEventRowsOptions): UseEventRowsResult {
         ? computed.filter((_, index) => !droppedRowIndices.has(index))
         : computed;
 
-    const visible = deduped;
+    const moved = moveTurnCardsToReply(moveConnectPlanToTurnEnd(deduped), runs);
+    const visible = deferPendingViews(moved, runs, runningPromptIds);
 
     return withReplyContext(
       coalesceScheduleNoticeRows(
-        coalesceVoiceSessionRows(coalesceInlineImageRows(moveTurnCardsToReply(moveConnectPlanToTurnEnd(visible), runs))),
+        coalesceVoiceSessionRows(coalesceInlineImageRows(visible)),
       ),
       { agentTitles, agentParents },
     );
-  }, [agentParents, agentTitles, developerResourcePreviewsEnabled, displayMessages, lifecycleIndex, runs]);
+  }, [agentParents, agentTitles, developerResourcePreviewsEnabled, displayMessages, lifecycleIndex, runs, runningPromptIds]);
 
   const rowsStableRef = useRef<StableTurnRowsState<EventRowViewModel> | null>(
     null,

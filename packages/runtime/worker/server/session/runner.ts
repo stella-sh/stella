@@ -68,8 +68,13 @@ export const make = (args: {
     addFinalizer,
   } = args;
   const init = config.get();
+  // With no app attached (a quit, or a relaunched app that attaches only once this worker has gone) there is no one to
+  // ask, and waiting for one held every quit and runtime restart on the 4 s work-interrupt timeout: the last
+  // fingerprints stand in, and what is told to a task later is redacted again then.
   setSecureValueFingerprintSource(() =>
-    hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_FINGERPRINTS, {}),
+    hostBus.attachedClientCount() > 0
+      ? hostBus.request(METHOD_NAMES.HOST_SECURE_VALUE_FINGERPRINTS, {})
+      : Promise.reject(new Error("No app is attached to read saved values from.")),
   );
   let deviceSignerPromise: ReturnType<typeof createRemoteDeviceSigner> | null =
     null;

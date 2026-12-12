@@ -28,7 +28,7 @@
       "helperTooBig": "Această aplicație poate trimite cel mult {mb} MB odată către computerul ei.",
       "tabApps": "Aplicații",
       "addToApps": "Adaugă la Aplicații",
-      "hideView": "Ascunde",
+      "deleteView": "Șterge",
       "allAppsAndViews": "Toate aplicațiile și vizualizările",
       "addedToApps": "Adăugat la Aplicații",
       "movedToViews": "Mutat la Vizualizări",
@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Muzică",
         "meetings": "Întâlniri"
+      },
+      "sharedRun": {
+        "title": "Rulezi „{title}”?",
+        "bodyApp": "Această aplicație vine dintr-un link pe care cineva l-a distribuit pe {site}. Nimic din ea nu a rulat încă. Rulează-o doar dacă ai încredere în cel care ți-a trimis linkul.",
+        "bodyView": "Această vizualizare vine dintr-un link pe care cineva l-a distribuit pe {site}. Nimic din ea nu a rulat încă. Rulează-o doar dacă ai încredere în cel care ți-a trimis linkul.",
+        "run": "Rulează",
+        "failed": "Nu s-a putut deschide „{title}”. Încearcă din nou linkul."
       }
     },
     "chat": {
@@ -254,6 +261,49 @@
         },
         "previewFailed": "Previzualizarea hărții nu s-a putut încărca."
       },
+      "resultCards": {
+        "buy": "Cumpără",
+        "book": "Rezervă",
+        "select": "Alege",
+        "manage": "Gestionează",
+        "nonstop": "Direct",
+        "stops": {
+          "one": "{count} escală",
+          "few": "{count} escale",
+          "other": "{count} de escale"
+        },
+        "nights": {
+          "one": "{count} noapte",
+          "few": "{count} nopți",
+          "other": "{count} de nopți"
+        },
+        "perNight": "{price}/noapte",
+        "total": "{price} în total",
+        "terminal": "Terminal",
+        "gate": "Poarta",
+        "boards": "Îmbarcare",
+        "group": "Grupa",
+        "seat": "Loc",
+        "passenger": "Pasager",
+        "confirmation": "Confirmare",
+        "confirmationCode": "Confirmare {code}",
+        "dates": "Date",
+        "route": "Rută",
+        "guest": "Oaspete",
+        "name": "Nume",
+        "address": "Adresă",
+        "totalLabel": "Total",
+        "qr": "Cod QR",
+        "send": {
+          "buy": "Cumpără {name} de la {store} cu {price}",
+          "buyFor": "Cumpără {name} cu {price}",
+          "buyItem": "Cumpără {name}",
+          "flight": "Rezervă zborul {flight} din {from} spre {to}, {depart} → {arrive}, cu {price}",
+          "flightNoPrice": "Rezervă zborul {flight} din {from} spre {to}, {depart} → {arrive}",
+          "hotel": "Rezervă {name} în {place} cu {price}/noapte",
+          "hotelNoPrice": "Rezervă {name} în {place}"
+        }
+      },
       "messageActions": {
         "copied": "Copiat",
         "copy": "Copiază",
@@ -449,7 +499,9 @@
           "checkingTasks": "Încă verific sarcinile",
           "checkingMyNotes": "Încă îmi verific notițele",
           "switchingOver": "Încă fac trecerea",
-          "movingOver": "Încă mă mut"
+          "movingOver": "Încă mă mut",
+          "checkingEmail": "Încă îți verific e-mailul",
+          "checkingDrive": "Încă îți verific Drive-ul"
         },
         "status": {
           "image": [
@@ -500,11 +552,9 @@
           ],
           "schedule": [
             "Programez",
-            "Trec în calendar",
             "Notez cu creionul",
             "Rezerv intervalul",
             "Rețin data",
-            "Adaug în calendarul tău",
             "Fixez ora",
             "Îmi notez",
             "Setez un memento",
@@ -888,7 +938,6 @@
           ],
           "memory": [
             "Îmi verific notițele",
-            "Mă uit în urmă",
             "Îmi deschid notițele"
           ],
           "slackMemory": [
@@ -908,6 +957,81 @@
             "Rezolv",
             "Mă uit la asta",
             "Am preluat cazul"
+          ],
+          "startTask": [
+            "Pornesc o sarcină"
+          ],
+          "messageTask": [
+            "Scriu unei sarcini"
+          ],
+          "messageStella": [
+            "Îi scriu Stellei"
+          ],
+          "reportBack": [
+            "Raportez"
+          ],
+          "lookAtStella": [
+            "Mă uit la fereastra mea"
+          ],
+          "email": [
+            "Îți verific e-mailul"
+          ],
+          "emailDraft": [
+            "Scriu un răspuns"
+          ],
+          "emailSend": [
+            "Trimit e-mailul"
+          ],
+          "emailTidy": [
+            "Fac ordine în inbox"
+          ],
+          "emailPage": [
+            "Actualizez pagina E-mail"
+          ],
+          "view": [
+            "Construiesc o vizualizare"
+          ],
+          "viewRead": [
+            "Deschid o vizualizare"
+          ],
+          "drive": [
+            "Îți verific Drive-ul"
+          ],
+          "driveSave": [
+            "Salvez în Drive-ul tău"
+          ],
+          "askStella": [
+            "O întreb pe Stella"
+          ],
+          "stellaUsage": [
+            "Verific utilizarea"
+          ],
+          "connectPlan": [
+            "Pregătesc opțiunile de conectare"
+          ],
+          "connectApp": [
+            "Conectez o aplicație"
+          ],
+          "connectorCall": [
+            "Folosesc o aplicație conectată"
+          ],
+          "skill": [
+            "Mă documentez"
+          ],
+          "makingMusic": [
+            "Fac muzică"
+          ],
+          "makingSpeech": [
+            "Înregistrez o voce"
+          ],
+          "making3d": [
+            "Fac un model 3D"
+          ],
+          "transcribing": [
+            "Transcriu"
+          ],
+          "mediaModels": [
+            "Aleg un model"
           ]
         }
       },
@@ -2041,14 +2165,19 @@
         "pickedNotFolder": "{path} nu este un folder",
         "wholeDisk": "Un disc întreg nu poate fi folderul unei vizualizări: alege un folder de pe el",
         "bytesLimit": "Datele trimise de o vizualizare pot avea cel mult {megabytes} MB",
-        "holdsDataRemove": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot șterge"
+        "holdsDataRemove": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot șterge",
+        "removeManyPaths": "remove() primește o cale sau o listă de căi",
+        "removeManyLimit": "remove() primește cel mult {max} căi odată"
       },
       "trash": {
         "otherDisk": "{name} este pe alt disc decât Coșul de gunoi, așa că nu a fost șters",
         "failed": "{name} nu a putut fi mutat în Coșul de gunoi ({error})",
         "recycleBinFailed": "{name} nu a putut fi mutat în Coșul de reciclare",
         "recycleBinFailedDetail": "{name} nu a putut fi mutat în Coșul de reciclare: {error}",
-        "none": "Acest sistem nu are un Coș de gunoi pe care Stella să-l poată folosi"
+        "none": "Acest sistem nu are un Coș de gunoi pe care Stella să-l poată folosi",
+        "noRecycleBin": "{name} este pe o unitate fără Coș de reciclare (stick USB, card de memorie sau unitate de rețea), așa că nu a fost eliminat",
+        "tooBigForRecycleBin": "{name} este prea mare pentru Coșul de reciclare, așa că nu a fost eliminat",
+        "deleteFailed": "{name} nu a putut fi șters ({error})"
       },
       "files": {
         "limit": "Fișierele dintr-o vizualizare pot avea cel mult {megabytes} MB",
@@ -2367,7 +2496,15 @@
         "discard": "Renunță"
       },
       "tagline": "Vorbește și desenează ca să-i arăți Stellei ce vrei să spui.",
-      "cantRecordHere": "Această fereastră nu poate înregistra ecranul."
+      "cantRecordHere": "Această fereastră nu poate înregistra ecranul.",
+      "intro": {
+        "title": "Arată-i Stellei ce vrei să spui",
+        "body": "Vorbește în timp ce înregistrezi și arată sau desenează pe orice. Când te oprești, Stella vede ce i-ai arătat și preia de acolo.",
+        "shortcut": "Pornește sau oprește oricând, de oriunde, cu {shortcut}.",
+        "permission": "Apoi, macOS îți va cere permisiunea ca Stella să-ți înregistreze ecranul.",
+        "notNow": "Nu acum",
+        "start": "Începe înregistrarea"
+      }
     }
   },
   "global": {
@@ -2603,6 +2740,7 @@
         "ask": "Pune-i pe {list}",
         "claude": "Claude Opus să planifice călătoria",
         "gemini": "Gemini Neon să găsească hoteluri",
+        "geminiHydrogen": "Gemini Hydrogen să găsească hoteluri",
         "chatgpt": "Sol să facă bugetul",
         "mentionTask": "fă slide-uri din notițele mele"
       }
@@ -3791,6 +3929,8 @@
       "signedOutLogin": "Conectare Claude Code deconectată",
       "statusPlanUsageOff": "Utilizarea abonamentului ChatGPT nu este activată",
       "statusReauth": "Conectează-te din nou ca să-l folosești în continuare",
+      "statusReauthCloud": "Conectează-te din nou ca să-l folosești în cloud",
+      "statusReauthComputer": "Conectează-te din nou ca să-l folosești pe acest computer",
       "useAccount": "Folosește acest cont",
       "inUse": "În uz",
       "use": "Folosește",
@@ -4318,6 +4458,22 @@
       "description": "Permite ca Stella de pe telefon sau de pe alte computere să pornească sarcini pe acest computer.",
       "title": "Lucru de pe celelalte dispozitive"
     },
+    "approvalRules": {
+      "title": "Permis fără întrebare",
+      "description": "Salvat pe acest computer. Plățile întreabă mereu.",
+      "empty": "Nimic încă. Alege „Mereu” când întreabă Stella.",
+      "used": {
+        "one": "Folosit de {count} dată · ultima dată {when}",
+        "few": "Folosit de {count} ori · ultima dată {when}",
+        "other": "Folosit de {count} de ori · ultima dată {when}"
+      },
+      "notUsed": "Nefolosit încă",
+      "remove": "Elimină {rule}",
+      "errors": {
+        "load": "Nu s-a putut încărca.",
+        "remove": "Nu s-a putut elimina."
+      }
+    },
     "modelPlace": {
       "signInThere": "Conectează-te pe acel computer, în {settings}.",
       "computersOnly": "Rulează doar pe computerele tale, nu în cloud.",
@@ -4496,7 +4652,8 @@
         "unexpected": "Ceva n-a mers la aplicarea ei pe acest computer. Încearcă din nou sau roagă-o pe Stella să verifice.",
         "unsigned": "Această versiune Stella nu este semnată de Stella, așa că nu a fost instalată.",
         "older": "Această versiune Stella este mai veche decât una deja instalată aici, așa că nu a fost instalată.",
-        "unchecked": "Stella nu a putut verifica semnătura acestei versiuni, așa că nu a fost instalată."
+        "unchecked": "Stella nu a putut verifica semnătura acestei versiuni, așa că nu a fost instalată.",
+        "dataNewer": "Conversațiile tale sunt salvate într-un format mai nou decât poate citi acea versiune Stella, așa că nu a fost aplicată."
       },
       "files": {
         "few": "{count} fișiere",
@@ -4975,7 +5132,13 @@
         "retention": "Păstrate {days} de zile, apoi șterse definitiv",
         "loadFailed": "Nu s-a putut încărca Șterse recent",
         "emptyStateTitle": "Nimic aici",
-        "emptyStateBody": "Fișierele pe care le ștergi din Stella Drive așteaptă aici înainte să dispară."
+        "emptyStateBody": "Fișierele pe care le ștergi din Stella Drive așteaptă aici înainte să dispară.",
+        "viewsHeading": "Aplicații și vizualizări",
+        "viewsKept": "Rămân până le ștergi",
+        "viewDeleteConfirmBody": "Este eliminat definitiv din aplicațiile și vizualizările tale și nu poate fi restaurat.",
+        "emptyConfirmBodyAll": "Tot ce este aici se șterge definitiv și nu poate fi restaurat.",
+        "kindApp": "Aplicație",
+        "kindView": "Vizualizare"
       },
       "viewer": {
         "delete": "Șterge",
@@ -5184,6 +5347,7 @@
       "searchApps": "Caută aplicații și vizualizări",
       "noMatches": "Niciun rezultat",
       "browseAll": "Vezi tot",
+      "recentlyOpened": "Deschise recent",
       "age": {
         "justNow": "Chiar acum",
         "minutes": {
@@ -5281,6 +5445,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fișier",
+      "viewMeta": "Vizualizare",
+      "appMeta": "Aplicație",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Șterge {title}",
       "removeItem": "Elimină {title}",
@@ -5456,6 +5622,88 @@
     "notification": {
       "needsAnswer": "{who} așteaptă un răspuns",
       "needsValue": "{who} are nevoie de o valoare"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Plătești {amount} către {merchant}?",
+      "total": "Total",
+      "payWith": "Plătește cu",
+      "shipTo": "Livrează la",
+      "pay": "Plătește {amount}",
+      "cancel": "Nu cumpăra",
+      "recheck": "Verifică din nou prețul",
+      "holds": "Prețul mai e valabil {time}",
+      "expired": "Prețul s-ar putea să se fi schimbat"
+    },
+    "send": {
+      "to": "Către",
+      "cc": "Cc",
+      "subject": "Subiect",
+      "showAll": "Arată tot",
+      "showLess": "Arată mai puțin",
+      "many": "{first} +{count}",
+      "send": "Trimite",
+      "post": "Publică",
+      "notNow": "Nu acum",
+      "title": {
+        "emailTo": "Trimiți acest e-mail către {who}?",
+        "email": "Trimiți acest e-mail?",
+        "postTo": "Publici asta pe {who}?",
+        "post": "Publici asta?",
+        "messageTo": "Trimiți acest mesaj către {who}?",
+        "message": "Trimiți acest mesaj?"
+      }
+    },
+    "action": {
+      "allow": "Permite",
+      "deny": "Refuză"
+    },
+    "scope": {
+      "label": "Cât timp să fie permis",
+      "once": "Doar de data aceasta",
+      "task": "Această sarcină",
+      "taskLong": "Pentru restul acestei sarcini",
+      "always": "Mereu"
+    },
+    "change": {
+      "open": "Modifică…",
+      "placeholder": "Ce ar trebui schimbat?",
+      "send": "Cere modificarea"
+    },
+    "takeover": {
+      "takeOver": "Preia controlul",
+      "done": "Am terminat",
+      "skip": "Omite",
+      "elsewhere": "Are nevoie de tine la computerul care a cerut"
+    },
+    "record": {
+      "paid": "Plătit {amount} · {merchant}",
+      "payFailed": "Plata nu a reușit · {amount} la {merchant}",
+      "payApproved": "Aprobat {amount} · {merchant}",
+      "priceExpired": "Garanția prețului a expirat · {amount} la {merchant}",
+      "notBought": "Necumpărat · {amount} la {merchant}",
+      "confirmation": "Comanda {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Postare",
+        "message": "Mesaj"
+      },
+      "sent": "Trimis · {what} către {who}",
+      "sendFailed": "Netrimis · {what} către {who} a eșuat",
+      "sendApproved": "Aprobat · {what} către {who}",
+      "notSent": "Netrimis · {what} către {who}",
+      "allowedOnce": "Permis o dată",
+      "allowedLonger": "Permis",
+      "denied": "Refuzat",
+      "failed": "Nu a reușit",
+      "done": "Gata",
+      "handedBack": "Predat înapoi · {site}",
+      "skipped": "Omis · {site}",
+      "byRule": "Permis de regula ta: {rule}",
+      "byTaskGrant": "Permis pentru această sarcină",
+      "ruleSaved": "Regulă salvată: {rule}",
+      "forTask": "Pentru această sarcină"
     }
   },
   "schedule": {
@@ -6419,13 +6667,13 @@
   "music": {
     "title": "Muzică",
     "genresHeading": "Genuri",
-    "pickGenre": "Alege un gen, apoi apasă Pornește.",
+    "pickGenre": "Alege un gen",
     "makingFirst": "Îți creez prima melodie…",
     "makingNext": "Creez următoarea melodie…",
     "play": "Redă",
     "pause": "Pauză",
     "skip": "Melodia următoare",
-    "start": "Pornește {genre}",
+    "previous": "Melodia anterioară",
     "seek": "Poziția în melodie",
     "steerLabel": "Ghidează",
     "steerPlaceholder": "Noapte ploioasă, mai mult pian, fără voce…",

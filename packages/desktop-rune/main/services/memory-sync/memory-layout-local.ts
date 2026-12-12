@@ -13,6 +13,9 @@ import {
   memoryLayoutOf,
   migrateMemoryLayout,
 } from "@stella/node-shared/memory/memory-layout-2.js";
+import { MEMORY_LAYOUT_FORMAT } from "@stella/node-shared/storage-formats/formats.js";
+import { allowedVersion, describeProbation, readProbation } from "@stella/node-shared/storage-formats/probation.js";
+import { foldRulesCompat, writeRulesCompat } from "@stella/node-shared/storage-formats/step-back.js";
 
 const LOCK_FILE = ".layout-migration.lock";
 const JOURNAL_FILE = ".layout-migration.json";
@@ -22,6 +25,8 @@ type Journal = { backup: string; sources: Record<string, string | null> };
 
 export type LocalLayoutOutcome =
   | { status: "current" | "busy" }
+  | { status: "held"; detail: string }
+  | { status: "folded"; added: number; removed: number }
   | { status: "migrated" | "recovered"; backup: string; writes: number; deletes: number; moved: string[] };
 
 const errorCode = (error: unknown): string | undefined =>
@@ -158,16 +163,43 @@ const apply = async (
 };
 
 /**
+ * Why the move to layout 2 waits (or its rules.md compatibility copy stays), or null when it may run: while a rollback
+ * target (probation.ts: the launcher's known-good, app-source's runtime-started) reads only layout 1
+ * (storage probation), moving would leave that version without rules.md, so the move waits until the target reads
+ * layout 2 (the memory-sync service watches the ref and runs it then).
+ */
+export const layoutMoveHeld = async (): Promise<string | null> => {
+  const state = await readProbation();
+  return allowedVersion(state, "stores", MEMORY_LAYOUT_FORMAT)?.held ? describeProbation(state) : null;
+};
+
+/**
  * Moves a signed-out computer's memory to layout 2: lock, back up memories/ to ~/.stella/backups/memory-layout-2/,
  * journal the source, apply, then drop the journal. A journal left by an interrupted run is finished from its
  * backup (the migration is deterministic). A file someone changed meanwhile is left as it is and reported.
  */
-export const migrateLocalMemoryLayout = async (stellaDataDir: string): Promise<LocalLayoutOutcome> => {
+export const migrateLocalMemoryLayout = async (
+  stellaDataDir: string,
+  options: { compat?: boolean } = {},
+): Promise<LocalLayoutOutcome> => {
   const memories = path.join(stellaDataDir, MEMORIES_DIR);
   const journalFile = path.join(memories, JOURNAL_FILE);
   const pending = await readText(journalFile);
   if (pending === null && memoryLayoutOf(await readText(path.join(memories, "main.md"))) === 2) {
-    return { status: "current" };
+    // Signed out, the rules.md compatibility copy is this computer's own: kept while a version this checkout may go
+    // back to reads layout 1 (an Undo wrote it, or a forward update after one), folded back into main.md after.
+    if (!options.compat) return { status: "current" };
+    const held = await layoutMoveHeld();
+    if (held) {
+      await writeRulesCompat(stellaDataDir);
+      return { status: "held", detail: held };
+    }
+    const folded = await foldRulesCompat(stellaDataDir);
+    return folded ? { status: "folded", ...folded } : { status: "current" };
+  }
+  if (pending === null) {
+    const held = await layoutMoveHeld();
+    if (held) return { status: "held", detail: held };
   }
   if (!(await takeLock(memories))) return { status: "busy" };
   try {

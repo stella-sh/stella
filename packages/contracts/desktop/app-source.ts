@@ -19,6 +19,8 @@ export type AppSourceWaiting =
       draft?: string;
       agentId?: string;
       conflicts?: AppSourceConflicts;
+      /** Ready to install automatically at a quiet moment; Update remains available now. */
+      autoPending?: true;
       byItself?: true;
     }
   | {
@@ -118,6 +120,7 @@ export type AppSourceFailure =
   | "unsigned"
   | "older"
   | "unchecked"
+  | "data-newer"
   | "would-not-start"
   | "taken-back"
   | "take-back-incomplete"

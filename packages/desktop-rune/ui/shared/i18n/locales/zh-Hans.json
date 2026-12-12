@@ -28,7 +28,7 @@
       "helperTooBig": "此应用一次最多可向其电脑发送 {mb} MB。",
       "tabApps": "应用",
       "addToApps": "添加到应用",
-      "hideView": "隐藏",
+      "deleteView": "删除",
       "allAppsAndViews": "所有应用和视图",
       "addedToApps": "已添加到应用",
       "movedToViews": "已移到视图",
@@ -41,6 +41,13 @@
         "email": "邮件",
         "music": "音乐",
         "meetings": "会议"
+      },
+      "sharedRun": {
+        "title": "运行“{title}”？",
+        "bodyApp": "这个应用来自有人在 {site} 上分享的链接。它还没有运行任何内容。只有在你信任发送链接的人时才运行它。",
+        "bodyView": "这个视图来自有人在 {site} 上分享的链接。它还没有运行任何内容。只有在你信任发送链接的人时才运行它。",
+        "run": "运行",
+        "failed": "无法打开“{title}”。请重新尝试该链接。"
       }
     },
     "chat": {
@@ -238,6 +245,45 @@
         },
         "previewFailed": "无法加载地图预览。"
       },
+      "resultCards": {
+        "buy": "购买",
+        "book": "预订",
+        "select": "选择",
+        "manage": "管理",
+        "nonstop": "直飞",
+        "stops": {
+          "other": "经停 {count} 次"
+        },
+        "nights": {
+          "other": "{count} 晚"
+        },
+        "perNight": "{price}/晚",
+        "total": "共 {price}",
+        "terminal": "航站楼",
+        "gate": "登机口",
+        "boards": "登机",
+        "group": "组别",
+        "seat": "座位",
+        "passenger": "乘客",
+        "confirmation": "确认号",
+        "confirmationCode": "确认号 {code}",
+        "dates": "日期",
+        "route": "航线",
+        "guest": "住客",
+        "name": "姓名",
+        "address": "地址",
+        "totalLabel": "总计",
+        "qr": "二维码",
+        "send": {
+          "buy": "在 {store} 以 {price} 买 {name}",
+          "buyFor": "以 {price} 买 {name}",
+          "buyItem": "买 {name}",
+          "flight": "预订 {from} 到 {to} 的 {flight} 航班，{depart} → {arrive}，{price}",
+          "flightNoPrice": "预订 {from} 到 {to} 的 {flight} 航班，{depart} → {arrive}",
+          "hotel": "以每晚 {price} 预订{place}的 {name}",
+          "hotelNoPrice": "预订{place}的 {name}"
+        }
+      },
       "messageActions": {
         "copied": "已复制",
         "copy": "复制",
@@ -433,7 +479,9 @@
           "checkingTasks": "仍在查看任务",
           "checkingMyNotes": "仍在翻看我的笔记",
           "switchingOver": "仍在切换",
-          "movingOver": "仍在转移"
+          "movingOver": "仍在转移",
+          "checkingEmail": "还在查看你的邮件",
+          "checkingDrive": "还在查看你的 Drive"
         },
         "status": {
           "image": [
@@ -484,11 +532,9 @@
           ],
           "schedule": [
             "正在安排日程",
-            "正在排进日历",
             "正在暂定时间",
             "正在预约",
             "正在留出日期",
-            "正在添加到你的日历",
             "正在敲定时间",
             "正在记下来",
             "正在设置提醒",
@@ -872,7 +918,6 @@
           ],
           "memory": [
             "正在翻看我的笔记",
-            "正在回顾",
             "正在调出我的笔记"
           ],
           "slackMemory": [
@@ -892,6 +937,81 @@
             "正在办理",
             "正在了解情况",
             "正在跟进"
+          ],
+          "startTask": [
+            "正在启动任务"
+          ],
+          "messageTask": [
+            "正在给任务发消息"
+          ],
+          "messageStella": [
+            "正在给 Stella 发消息"
+          ],
+          "reportBack": [
+            "正在汇报"
+          ],
+          "lookAtStella": [
+            "正在查看我的窗口"
+          ],
+          "email": [
+            "正在查看你的邮件"
+          ],
+          "emailDraft": [
+            "正在写回复"
+          ],
+          "emailSend": [
+            "正在发送邮件"
+          ],
+          "emailTidy": [
+            "正在整理收件箱"
+          ],
+          "emailPage": [
+            "正在更新邮件页面"
+          ],
+          "view": [
+            "正在制作视图"
+          ],
+          "viewRead": [
+            "正在打开视图"
+          ],
+          "drive": [
+            "正在查看你的 Drive"
+          ],
+          "driveSave": [
+            "正在保存到你的 Drive"
+          ],
+          "askStella": [
+            "正在问 Stella"
+          ],
+          "stellaUsage": [
+            "正在查看用量"
+          ],
+          "connectPlan": [
+            "正在准备连接选项"
+          ],
+          "connectApp": [
+            "正在连接应用"
+          ],
+          "connectorCall": [
+            "正在使用已连接的应用"
+          ],
+          "skill": [
+            "正在了解一下"
+          ],
+          "makingMusic": [
+            "正在制作音乐"
+          ],
+          "makingSpeech": [
+            "正在录制语音"
+          ],
+          "making3d": [
+            "正在制作 3D 模型"
+          ],
+          "transcribing": [
+            "正在转写"
+          ],
+          "mediaModels": [
+            "正在挑选模型"
           ]
         }
       },
@@ -2013,14 +2133,19 @@
         "pickedNotFolder": "{path} 不是文件夹",
         "wholeDisk": "整个磁盘不能作为视图的文件夹：请选择其中的一个文件夹",
         "bytesLimit": "视图传来的字节数据最大为 {megabytes} MB",
-        "holdsDataRemove": "“{path}”包含 Stella 自己的数据，视图无法移除"
+        "holdsDataRemove": "“{path}”包含 Stella 自己的数据，视图无法移除",
+        "removeManyPaths": "remove() 接受一个路径或一组路径",
+        "removeManyLimit": "remove() 一次最多接受 {max} 个路径"
       },
       "trash": {
         "otherDisk": "{name} 与废纸篓不在同一个磁盘上，因此未被移除",
         "failed": "无法将 {name} 移到废纸篓（{error}）",
         "recycleBinFailed": "无法将 {name} 移到回收站",
         "recycleBinFailedDetail": "无法将 {name} 移到回收站：{error}",
-        "none": "此系统没有 Stella 可用的废纸篓"
+        "none": "此系统没有 Stella 可用的废纸篓",
+        "noRecycleBin": "{name} 所在的驱动器没有回收站（U 盘、存储卡或网络驱动器），因此没有移除",
+        "tooBigForRecycleBin": "{name} 太大，回收站放不下，因此没有移除",
+        "deleteFailed": "无法删除 {name}（{error}）"
       },
       "files": {
         "limit": "视图传来的文件最大为 {megabytes} MB",
@@ -2333,7 +2458,15 @@
         "discard": "放弃"
       },
       "tagline": "边说边画，让 Stella 明白你的意思。",
-      "cantRecordHere": "此窗口无法录制屏幕。"
+      "cantRecordHere": "此窗口无法录制屏幕。",
+      "intro": {
+        "title": "让 Stella 看懂你的意思",
+        "body": "边录边说，随手指出或画出任何地方。停止后，Stella 会看到你展示的内容，并接着处理。",
+        "shortcut": "随时随地按 {shortcut} 开始或停止。",
+        "permission": "接下来，macOS 会请你允许 Stella 录制屏幕。",
+        "notNow": "暂不",
+        "start": "开始录制"
+      }
     }
   },
   "global": {
@@ -2565,6 +2698,7 @@
         "ask": "让{list}",
         "claude": "Claude Opus 规划行程",
         "gemini": "Gemini Neon 找酒店",
+        "geminiHydrogen": "Gemini Hydrogen 找酒店",
         "chatgpt": "Sol 做预算",
         "mentionTask": "把我的笔记做成幻灯片"
       }
@@ -3753,6 +3887,8 @@
       "signedOutLogin": "已退出的 Claude Code 登录",
       "statusPlanUsageOff": "未启用 ChatGPT 套餐使用",
       "statusReauth": "重新登录以继续使用",
+      "statusReauthCloud": "重新登录以在云端使用",
+      "statusReauthComputer": "重新登录以在这台电脑上使用",
       "useAccount": "使用此账号",
       "inUse": "使用中",
       "use": "使用",
@@ -4276,6 +4412,20 @@
       "description": "允许手机或其他电脑上的 Stella 在这台电脑上开始任务。",
       "title": "来自其他设备的工作"
     },
+    "approvalRules": {
+      "title": "无需询问即可执行",
+      "description": "保存在这台电脑上。付款始终需要确认。",
+      "empty": "还没有。Stella 询问时选择“始终”即可添加。",
+      "used": {
+        "other": "已使用 {count} 次 · 最近 {when}"
+      },
+      "notUsed": "尚未使用",
+      "remove": "移除 {rule}",
+      "errors": {
+        "load": "无法加载。",
+        "remove": "无法移除。"
+      }
+    },
     "modelPlace": {
       "signInThere": "请在那台电脑的{settings}中登录。",
       "computersOnly": "只能在你的电脑上运行，不能在云端运行。",
@@ -4452,7 +4602,8 @@
         "unexpected": "在这台电脑上应用时出了问题。请重试，或让 Stella 查看一下。",
         "unsigned": "此版本的 Stella 没有 Stella 的签名，因此未安装。",
         "older": "此版本的 Stella 比这里已安装的版本更旧，因此没有安装。",
-        "unchecked": "Stella 无法检查此版本的签名，因此没有安装。"
+        "unchecked": "Stella 无法检查此版本的签名，因此没有安装。",
+        "dataNewer": "你的聊天以比该版本 Stella 能读取的更新格式保存，因此未应用。"
       },
       "files": {
         "other": "{count} 个文件"
@@ -4897,7 +5048,13 @@
         "retention": "保留 {days} 天后永久删除",
         "loadFailed": "无法加载“最近删除”",
         "emptyStateTitle": "这里什么都没有",
-        "emptyStateBody": "从 Stella Drive 删除的文件会先在这里保留一段时间，之后才会被清除。"
+        "emptyStateBody": "从 Stella Drive 删除的文件会先在这里保留一段时间，之后才会被清除。",
+        "viewsHeading": "应用和视图",
+        "viewsKept": "保留到你删除为止",
+        "viewDeleteConfirmBody": "它会从你的应用和视图中永久删除，且无法恢复。",
+        "emptyConfirmBodyAll": "这里的所有内容都会被永久删除，且无法恢复。",
+        "kindApp": "应用",
+        "kindView": "视图"
       },
       "viewer": {
         "delete": "删除",
@@ -5102,6 +5259,7 @@
       "searchApps": "搜索应用和视图",
       "noMatches": "没有匹配项",
       "browseAll": "浏览全部",
+      "recentlyOpened": "最近打开",
       "age": {
         "justNow": "刚刚",
         "minutes": {
@@ -5193,6 +5351,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "文件",
+      "viewMeta": "视图",
+      "appMeta": "应用",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "删除 {title}",
       "removeItem": "移除 {title}",
@@ -5368,6 +5528,88 @@
     "notification": {
       "needsAnswer": "{who} 需要你的回答",
       "needsValue": "{who} 需要一个值"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "向 {merchant} 支付 {amount}？",
+      "total": "合计",
+      "payWith": "支付方式",
+      "shipTo": "配送至",
+      "pay": "支付 {amount}",
+      "cancel": "不买了",
+      "recheck": "重新核对价格",
+      "holds": "价格还保留 {time}",
+      "expired": "价格可能已变动"
+    },
+    "send": {
+      "to": "收件人",
+      "cc": "抄送",
+      "subject": "主题",
+      "showAll": "显示全部",
+      "showLess": "收起",
+      "many": "{first} +{count}",
+      "send": "发送",
+      "post": "发布",
+      "notNow": "暂不",
+      "title": {
+        "emailTo": "把这封邮件发给 {who}？",
+        "email": "发送这封邮件？",
+        "postTo": "发布到 {who}？",
+        "post": "发布这条内容？",
+        "messageTo": "把这条消息发给 {who}？",
+        "message": "发送这条消息？"
+      }
+    },
+    "action": {
+      "allow": "允许",
+      "deny": "拒绝"
+    },
+    "scope": {
+      "label": "允许多久",
+      "once": "仅此一次",
+      "task": "本任务",
+      "taskLong": "本任务内都允许",
+      "always": "始终"
+    },
+    "change": {
+      "open": "修改…",
+      "placeholder": "需要改什么？",
+      "send": "请求修改"
+    },
+    "takeover": {
+      "takeOver": "接管",
+      "done": "我完成了",
+      "skip": "跳过",
+      "elsewhere": "需要你在发起请求的电脑上操作"
+    },
+    "record": {
+      "paid": "已支付 {amount} · {merchant}",
+      "payFailed": "支付未成功 · {merchant} {amount}",
+      "payApproved": "已批准 {amount} · {merchant}",
+      "priceExpired": "价格保留已结束 · {merchant} {amount}",
+      "notBought": "未购买 · {merchant} {amount}",
+      "confirmation": "订单 {code}",
+      "channel": {
+        "email": "邮件",
+        "post": "帖子",
+        "message": "消息"
+      },
+      "sent": "已发送 · {what}给 {who}",
+      "sendFailed": "未发送 · {what}给 {who} 失败",
+      "sendApproved": "已批准 · {what}给 {who}",
+      "notSent": "未发送 · {what}给 {who}",
+      "allowedOnce": "已允许一次",
+      "allowedLonger": "已允许",
+      "denied": "已拒绝",
+      "failed": "没有成功",
+      "done": "完成",
+      "handedBack": "已交还 · {site}",
+      "skipped": "已跳过 · {site}",
+      "byRule": "按你的规则允许：{rule}",
+      "byTaskGrant": "本任务已允许",
+      "ruleSaved": "已保存规则：{rule}",
+      "forTask": "仅本任务"
     }
   },
   "schedule": {
@@ -6247,13 +6489,13 @@
   "music": {
     "title": "音乐",
     "genresHeading": "风格",
-    "pickGenre": "选一个风格，然后点“开始”。",
+    "pickGenre": "选择风格",
     "makingFirst": "正在制作你的第一首歌…",
     "makingNext": "正在制作下一首歌…",
     "play": "播放",
     "pause": "暂停",
     "skip": "下一首",
-    "start": "开始{genre}",
+    "previous": "上一首",
     "seek": "播放位置",
     "steerLabel": "引导",
     "steerPlaceholder": "雨夜，多点钢琴，不要人声…",

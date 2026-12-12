@@ -1,3 +1,5 @@
+import { parseActionCardJournalCard } from "@stella/contracts/action-card-journal";
+import type { JournalRecord } from "@stella/contracts/conversation-protocol";
 import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { translateNow } from "@/shared/i18n";
@@ -7,6 +9,8 @@ import type {
   UserAskAnswerFieldValue,
 } from "@stella/contracts/user-ask";
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
+import { actionCardResultOf, isActionCardRecord } from "@stella/contracts/action-cards";
+import { noteActionCardResults } from "./card-results-store";
 import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer, userAskShowsOn } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
@@ -51,6 +55,39 @@ const sameAskList = (a: readonly UserAsk[], b: readonly UserAsk[]): boolean => {
 };
 
 const userAskBridge = () => getDesktopApi()?.userAsk;
+
+const noteCardRecordEvent = (value: unknown) => {
+  const entry = value as { conversationId?: unknown; record?: unknown } | null;
+  if (typeof entry?.conversationId !== "string" || !isActionCardRecord(entry.record)) return;
+  const record = entry.record;
+  recordUserAskAnswer(entry.conversationId, { id: record.id, toolCallId: record.cardId, createdAt: record.createdAt, defaulted: false, answers: [], card: record });
+};
+
+const noteCardResultEvent = (value: unknown) => {
+  const entry = value as { cardId?: unknown; result?: unknown } | null;
+  const result = actionCardResultOf(entry?.result);
+  if (typeof entry?.cardId === "string" && result) noteActionCardResults([[entry.cardId, result]]);
+};
+
+const journaledCards = new Set<string>();
+
+/** Answered cards the conversation keeps (any device or task) join this computer's records, so the chat shows them everywhere. */
+export const presentActionCardRecords = (conversationId: string, records: readonly JournalRecord[]): void => {
+  for (const entry of records) {
+    if (entry.kind !== "card") continue;
+    const card = parseActionCardJournalCard(entry.card);
+    if (!card) continue;
+    const key = `${conversationId}:${entry.seq}`;
+    if (journaledCards.has(key)) continue;
+    journaledCards.add(key);
+    const record = card.record;
+    const known = (recordsByConversation.get(conversationId) ?? EMPTY_RECORDS).find((item) => item.card?.cardId === record.cardId)?.card;
+    // Each later state of a card (answered, then paid or sent) is a later entry; an earlier one never undoes it.
+    const later = !known || (known.outcome !== record.outcome && !known.result) || (!!record.result && known.result?.status !== record.result.status);
+    if (later) recordUserAskAnswer(conversationId, { id: record.id, toolCallId: record.cardId, createdAt: record.createdAt, defaulted: false, answers: [], card: record });
+    if (record.result) noteActionCardResults([[record.cardId, record.result]]);
+  }
+};
 
 const emit = () => {
   for (const listener of listeners) listener();
@@ -253,7 +290,19 @@ const attachBridge = () => {
     bridge.onOpened?.((...args: unknown[]) => upsertAsk(firstAsk(args))),
     bridge.onUpdated?.((...args: unknown[]) => upsertAsk(firstAsk(args))),
     bridge.onClosed?.((...args: unknown[]) => dropAsk(firstAskId(args))),
+    bridge.onCardResult?.((...args: unknown[]) => noteCardResultEvent(args[0])),
+    bridge.onCardRecord?.((...args: unknown[]) => noteCardRecordEvent(args[0])),
   ].filter((off): off is () => void => typeof off === "function");
+  void Promise.resolve(bridge.cardRecords?.())
+    .then((list) => {
+      for (const entry of list ?? []) noteCardRecordEvent(entry);
+    })
+    .catch(() => undefined);
+  void Promise.resolve(bridge.cardResults?.())
+    .then((list) => {
+      for (const entry of list ?? []) noteCardResultEvent(entry);
+    })
+    .catch(() => undefined);
   if (offs.length === 0) return;
   detachBridge = () => {
     for (const off of offs) off();
@@ -364,7 +413,7 @@ export const recordUserAskAnswer = (
   const next = new Map(recordsByConversation);
   next.set(
     conversationId,
-    [...current.filter((entry) => entry.id !== record.id), record]
+    [...current.filter((entry) => entry.id !== record.id && !(record.card && entry.card?.cardId === record.card.cardId)), record]
       .sort((left, right) => left.createdAt - right.createdAt)
       .slice(-MAX_RECORDS_PER_CONVERSATION),
   );

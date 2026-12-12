@@ -28,7 +28,7 @@
       "helperTooBig": "Denne app kan højst sende {mb} MB til sin computer ad gangen.",
       "tabApps": "Apps",
       "addToApps": "Føj til Apps",
-      "hideView": "Skjul",
+      "deleteView": "Slet",
       "allAppsAndViews": "Alle apps og visninger",
       "addedToApps": "Føjet til Apps",
       "movedToViews": "Flyttet til Visninger",
@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Musik",
         "meetings": "Møder"
+      },
+      "sharedRun": {
+        "title": "Kør “{title}”?",
+        "bodyApp": "Denne app kommer fra et link, som nogen har delt på {site}. Intet af den har kørt endnu. Kør den kun, hvis du stoler på den, der sendte dig linket.",
+        "bodyView": "Denne visning kommer fra et link, som nogen har delt på {site}. Intet af den har kørt endnu. Kør den kun, hvis du stoler på den, der sendte dig linket.",
+        "run": "Kør",
+        "failed": "Kunne ikke åbne “{title}”. Prøv linket igen."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Forhåndsvisningen af kortet kunne ikke indlæses."
       },
+      "resultCards": {
+        "buy": "Køb",
+        "book": "Book",
+        "select": "Vælg",
+        "manage": "Administrer",
+        "nonstop": "Direkte",
+        "stops": {
+          "one": "{count} mellemlanding",
+          "other": "{count} mellemlandinger"
+        },
+        "nights": {
+          "one": "{count} nat",
+          "other": "{count} nætter"
+        },
+        "perNight": "{price}/nat",
+        "total": "{price} i alt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sæde",
+        "passenger": "Passager",
+        "confirmation": "Bekræftelse",
+        "confirmationCode": "Bekræftelse {code}",
+        "dates": "Datoer",
+        "route": "Rute",
+        "guest": "Gæst",
+        "name": "Navn",
+        "address": "Adresse",
+        "totalLabel": "I alt",
+        "qr": "QR-kode",
+        "send": {
+          "buy": "Køb {name} fra {store} for {price}",
+          "buyFor": "Køb {name} for {price}",
+          "buyItem": "Køb {name}",
+          "flight": "Book {flight}-flyet fra {from} til {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Book {flight}-flyet fra {from} til {to}, {depart} → {arrive}",
+          "hotel": "Book {name} i {place} for {price}/nat",
+          "hotelNoPrice": "Book {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopieret",
         "copy": "Kopiér",
@@ -441,7 +489,9 @@
           "checkingTasks": "Tjekker stadig opgaver",
           "checkingMyNotes": "Tjekker stadig mine noter",
           "switchingOver": "Skifter stadig over",
-          "movingOver": "Flytter stadig over"
+          "movingOver": "Flytter stadig over",
+          "checkingEmail": "Tjekker stadig din mail",
+          "checkingDrive": "Tjekker stadig dit Drive"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Planlægger",
-            "Ordner kalenderen",
             "Skriver det ind",
             "Booker det",
             "Reserverer datoen",
-            "Føjer til din kalender",
             "Slår tidspunktet fast",
             "Noterer det",
             "Sætter en påmindelse",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Tjekker mine noter",
-            "Kigger tilbage",
             "Finder mine noter frem"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Klarer det",
             "Ser nærmere på det",
             "Er på sagen"
+          ],
+          "startTask": [
+            "Starter en opgave"
+          ],
+          "messageTask": [
+            "Skriver til en opgave"
+          ],
+          "messageStella": [
+            "Skriver til Stella"
+          ],
+          "reportBack": [
+            "Melder tilbage"
+          ],
+          "lookAtStella": [
+            "Kigger på mit vindue"
+          ],
+          "email": [
+            "Tjekker din mail"
+          ],
+          "emailDraft": [
+            "Skriver et svar"
+          ],
+          "emailSend": [
+            "Sender mailen"
+          ],
+          "emailTidy": [
+            "Rydder op i indbakken"
+          ],
+          "emailPage": [
+            "Opdaterer din Mail-side"
+          ],
+          "view": [
+            "Bygger en visning"
+          ],
+          "viewRead": [
+            "Åbner en visning"
+          ],
+          "drive": [
+            "Tjekker dit Drive"
+          ],
+          "driveSave": [
+            "Gemmer på dit Drive"
+          ],
+          "askStella": [
+            "Spørger Stella"
+          ],
+          "stellaUsage": [
+            "Tjekker forbrug"
+          ],
+          "connectPlan": [
+            "Gør forbindelsesmulighederne klar"
+          ],
+          "connectApp": [
+            "Forbinder en app"
+          ],
+          "connectorCall": [
+            "Bruger en forbundet app"
+          ],
+          "skill": [
+            "Læser op på det"
+          ],
+          "makingMusic": [
+            "Laver musik"
+          ],
+          "makingSpeech": [
+            "Optager en stemme"
+          ],
+          "making3d": [
+            "Laver en 3D-model"
+          ],
+          "transcribing": [
+            "Transskriberer"
+          ],
+          "mediaModels": [
+            "Vælger en model"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} er ikke en mappe",
         "wholeDisk": "En hel disk kan ikke være en visnings mappe: vælg en mappe på den",
         "bytesLimit": "Bytes fra en visning må højst fylde {megabytes} MB",
-        "holdsDataRemove": "“{path}” indeholder Stellas egne data, som visninger ikke kan fjerne"
+        "holdsDataRemove": "“{path}” indeholder Stellas egne data, som visninger ikke kan fjerne",
+        "removeManyPaths": "remove() tager en sti eller en liste af stier",
+        "removeManyLimit": "remove() tager højst {max} stier ad gangen"
       },
       "trash": {
         "otherDisk": "{name} ligger på en anden disk end papirkurven, så den blev ikke fjernet",
         "failed": "{name} kunne ikke flyttes til papirkurven ({error})",
         "recycleBinFailed": "{name} kunne ikke flyttes til papirkurven",
         "recycleBinFailedDetail": "{name} kunne ikke flyttes til papirkurven: {error}",
-        "none": "Dette system har ingen papirkurv, som Stella kan bruge"
+        "none": "Dette system har ingen papirkurv, som Stella kan bruge",
+        "noRecycleBin": "{name} ligger på et drev uden Papirkurv (et USB-stik, et hukommelseskort eller et netværksdrev), så det blev ikke fjernet",
+        "tooBigForRecycleBin": "{name} er for stor til Papirkurven, så den blev ikke fjernet",
+        "deleteFailed": "{name} kunne ikke slettes ({error})"
       },
       "files": {
         "limit": "Filer fra en visning må højst fylde {megabytes} MB",
@@ -2350,7 +2477,15 @@
         "discard": "Kassér"
       },
       "tagline": "Tal og tegn for at vise Stella, hvad du mener.",
-      "cantRecordHere": "Dette vindue kan ikke optage skærmen."
+      "cantRecordHere": "Dette vindue kan ikke optage skærmen.",
+      "intro": {
+        "title": "Vis Stella, hvad du mener",
+        "body": "Tal, mens du optager, og peg eller tegn på hvad som helst. Når du stopper, ser Stella, hvad du viste hende, og tager den derfra.",
+        "shortcut": "Start eller stop når som helst, hvor du end er, med {shortcut}.",
+        "permission": "Derefter spørger macOS, om Stella må optage din skærm.",
+        "notNow": "Ikke nu",
+        "start": "Start optagelse"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Lad {list}",
         "claude": "Claude Opus planlægge rejsen",
         "gemini": "Gemini Neon finde hoteller",
+        "geminiHydrogen": "Gemini Hydrogen finde hoteller",
         "chatgpt": "Sol lave budgettet",
         "mentionTask": "lav mine noter om til slides"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Udlogget Claude Code-login",
       "statusPlanUsageOff": "Brug af ChatGPT-abonnement er ikke slået til",
       "statusReauth": "Log ind igen for at blive ved med at bruge den",
+      "statusReauthCloud": "Log ind igen for at bruge den i skyen",
+      "statusReauthComputer": "Log ind igen for at bruge den på denne computer",
       "useAccount": "Brug denne konto",
       "inUse": "I brug",
       "use": "Brug",
@@ -4297,6 +4435,21 @@
       "description": "Lad Stella på din telefon eller andre computere starte opgaver på denne computer.",
       "title": "Arbejde fra dine andre enheder"
     },
+    "approvalRules": {
+      "title": "Tilladt uden at spørge",
+      "description": "Gemt på denne computer. Betalinger spørger altid.",
+      "empty": "Intet endnu. Vælg »Altid«, når Stella spørger.",
+      "used": {
+        "one": "Brugt {count} gang · senest {when}",
+        "other": "Brugt {count} gange · senest {when}"
+      },
+      "notUsed": "Ikke brugt endnu",
+      "remove": "Fjern {rule}",
+      "errors": {
+        "load": "Kunne ikke indlæses.",
+        "remove": "Kunne ikke fjernes."
+      }
+    },
     "modelPlace": {
       "signInThere": "Log ind på den computer i {settings}.",
       "computersOnly": "Kører kun på dine computere, ikke i skyen.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Noget gik galt, da den skulle anvendes på denne computer. Prøv igen, eller bed Stella om at se på det.",
         "unsigned": "Denne version af Stella er ikke signeret af Stella, så den blev ikke installeret.",
         "older": "Denne version af Stella er ældre end en, der allerede er installeret her, så den blev ikke installeret.",
-        "unchecked": "Stella kunne ikke kontrollere denne versions signatur, så den blev ikke installeret."
+        "unchecked": "Stella kunne ikke kontrollere denne versions signatur, så den blev ikke installeret.",
+        "dataNewer": "Dine chats er gemt i et nyere format, end den version af Stella kan læse, så den blev ikke anvendt."
       },
       "files": {
         "one": "{count} fil",
@@ -4936,7 +5090,13 @@
         "retention": "Gemmes i {days} dage og slettes derefter for altid",
         "loadFailed": "Kunne ikke indlæse Nyligt slettet",
         "emptyStateTitle": "Her er ikke noget",
-        "emptyStateBody": "Filer, du sletter fra Stella Drive, venter her, inden de forsvinder."
+        "emptyStateBody": "Filer, du sletter fra Stella Drive, venter her, inden de forsvinder.",
+        "viewsHeading": "Apps og visninger",
+        "viewsKept": "Gemmes, indtil du sletter dem",
+        "viewDeleteConfirmBody": "Den fjernes permanent fra dine apps og visninger og kan ikke gendannes.",
+        "emptyConfirmBodyAll": "Alt her slettes permanent og kan ikke gendannes.",
+        "kindApp": "App",
+        "kindView": "Visning"
       },
       "viewer": {
         "delete": "Slet",
@@ -5143,6 +5303,7 @@
       "searchApps": "Søg i apps og visninger",
       "noMatches": "Ingen resultater",
       "browseAll": "Se alle",
+      "recentlyOpened": "Senest åbnet",
       "age": {
         "justNow": "Lige nu",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fil",
+      "viewMeta": "Visning",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Slet {title}",
       "removeItem": "Fjern {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} har brug for et svar",
       "needsValue": "{who} har brug for en værdi"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Betal {amount} til {merchant}?",
+      "total": "I alt",
+      "payWith": "Betal med",
+      "shipTo": "Lever til",
+      "pay": "Betal {amount}",
+      "cancel": "Køb ikke",
+      "recheck": "Tjek prisen igen",
+      "holds": "Prisen gælder {time} endnu",
+      "expired": "Prisen kan have ændret sig"
+    },
+    "send": {
+      "to": "Til",
+      "cc": "Cc",
+      "subject": "Emne",
+      "showAll": "Vis alle",
+      "showLess": "Vis færre",
+      "many": "{first} +{count}",
+      "send": "Send",
+      "post": "Slå op",
+      "notNow": "Ikke nu",
+      "title": {
+        "emailTo": "Send denne mail til {who}?",
+        "email": "Send denne mail?",
+        "postTo": "Slå dette op på {who}?",
+        "post": "Slå dette op?",
+        "messageTo": "Send denne besked til {who}?",
+        "message": "Send denne besked?"
+      }
+    },
+    "action": {
+      "allow": "Tillad",
+      "deny": "Afvis"
+    },
+    "scope": {
+      "label": "Hvor længe det skal tillades",
+      "once": "Kun denne gang",
+      "task": "Denne opgave",
+      "taskLong": "Resten af denne opgave",
+      "always": "Altid"
+    },
+    "change": {
+      "open": "Ændr…",
+      "placeholder": "Hvad skal ændres?",
+      "send": "Bed om ændring"
+    },
+    "takeover": {
+      "takeOver": "Overtag",
+      "done": "Jeg er færdig",
+      "skip": "Spring over",
+      "elsewhere": "Har brug for dig ved computeren, der spurgte"
+    },
+    "record": {
+      "paid": "Betalte {amount} · {merchant}",
+      "payFailed": "Betalingen gik ikke igennem · {amount} hos {merchant}",
+      "payApproved": "Godkendte {amount} · {merchant}",
+      "priceExpired": "Prisgarantien er udløbet · {amount} hos {merchant}",
+      "notBought": "Ikke købt · {amount} hos {merchant}",
+      "confirmation": "Ordre {code}",
+      "channel": {
+        "email": "Mail",
+        "post": "Opslag",
+        "message": "Besked"
+      },
+      "sent": "Sendt · {what} til {who}",
+      "sendFailed": "Ikke sendt · {what} til {who} mislykkedes",
+      "sendApproved": "Godkendt · {what} til {who}",
+      "notSent": "Ikke sendt · {what} til {who}",
+      "allowedOnce": "Tilladt én gang",
+      "allowedLonger": "Tilladt",
+      "denied": "Afvist",
+      "failed": "Det gik ikke igennem",
+      "done": "Færdig",
+      "handedBack": "Givet tilbage · {site}",
+      "skipped": "Sprunget over · {site}",
+      "byRule": "Tilladt af din regel: {rule}",
+      "byTaskGrant": "Tilladt for denne opgave",
+      "ruleSaved": "Regel gemt: {rule}",
+      "forTask": "For denne opgave"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Musik",
     "genresHeading": "Genrer",
-    "pickGenre": "Vælg en genre, og tryk på Start.",
+    "pickGenre": "Vælg en genre",
     "makingFirst": "Laver din første sang…",
     "makingNext": "Laver den næste sang…",
     "play": "Afspil",
     "pause": "Pause",
     "skip": "Næste sang",
-    "start": "Start {genre}",
+    "previous": "Forrige sang",
     "seek": "Position i sangen",
     "steerLabel": "Styr den",
     "steerPlaceholder": "Regnfuld nat, mere klaver, ingen vokal…",

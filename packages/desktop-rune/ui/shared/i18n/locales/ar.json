@@ -28,7 +28,7 @@
       "helperTooBig": "يمكن لهذا التطبيق إرسال {mb} ميغابايت كحد أقصى إلى الكمبيوتر في المرة الواحدة.",
       "tabApps": "التطبيقات",
       "addToApps": "إضافة إلى التطبيقات",
-      "hideView": "إخفاء",
+      "deleteView": "حذف",
       "allAppsAndViews": "كل التطبيقات والعروض",
       "addedToApps": "تمت الإضافة إلى التطبيقات",
       "movedToViews": "تم النقل إلى العروض",
@@ -41,6 +41,13 @@
         "email": "البريد",
         "music": "الموسيقى",
         "meetings": "الاجتماعات"
+      },
+      "sharedRun": {
+        "title": "تشغيل „{title}“؟",
+        "bodyApp": "هذا التطبيق من رابط شاركه شخص ما على {site}. لم يعمل أي شيء منه بعد. شغّله فقط إذا كنت تثق بمن أرسل إليك الرابط.",
+        "bodyView": "هذا العرض من رابط شاركه شخص ما على {site}. لم يعمل أي شيء منه بعد. شغّله فقط إذا كنت تثق بمن أرسل إليك الرابط.",
+        "run": "تشغيل",
+        "failed": "تعذّر فتح „{title}“. جرّب الرابط مرة أخرى."
       }
     },
     "chat": {
@@ -278,6 +285,55 @@
         },
         "previewFailed": "تعذّر تحميل معاينة الخريطة."
       },
+      "resultCards": {
+        "buy": "شراء",
+        "book": "احجز",
+        "select": "اختيار",
+        "manage": "إدارة",
+        "nonstop": "مباشرة",
+        "stops": {
+          "zero": "بدون توقف",
+          "one": "توقف واحد",
+          "two": "توقفان",
+          "few": "{count} توقفات",
+          "many": "{count} توقفًا",
+          "other": "{count} توقف"
+        },
+        "nights": {
+          "zero": "{count} ليلة",
+          "one": "ليلة واحدة",
+          "two": "ليلتان",
+          "few": "{count} ليالٍ",
+          "many": "{count} ليلة",
+          "other": "{count} ليلة"
+        },
+        "perNight": "{price}/الليلة",
+        "total": "{price} الإجمالي",
+        "terminal": "الصالة",
+        "gate": "البوابة",
+        "boards": "الصعود",
+        "group": "المجموعة",
+        "seat": "المقعد",
+        "passenger": "المسافر",
+        "confirmation": "التأكيد",
+        "confirmationCode": "رقم التأكيد {code}",
+        "dates": "التواريخ",
+        "route": "المسار",
+        "guest": "النزيل",
+        "name": "الاسم",
+        "address": "العنوان",
+        "totalLabel": "الإجمالي",
+        "qr": "رمز QR",
+        "send": {
+          "buy": "اشترِ {name} من {store} بسعر {price}",
+          "buyFor": "اشترِ {name} بسعر {price}",
+          "buyItem": "اشترِ {name}",
+          "flight": "احجز رحلة {flight} من {from} إلى {to}، {depart} ← {arrive}، بسعر {price}",
+          "flightNoPrice": "احجز رحلة {flight} من {from} إلى {to}، {depart} ← {arrive}",
+          "hotel": "احجز {name} في {place} بسعر {price}/الليلة",
+          "hotelNoPrice": "احجز {name} في {place}"
+        }
+      },
       "messageActions": {
         "copied": "تم النسخ",
         "copy": "نسخ",
@@ -473,7 +529,9 @@
           "checkingTasks": "ما زلت أتفقّد المهام",
           "checkingMyNotes": "ما زلت أراجع ملاحظاتي",
           "switchingOver": "ما زال التبديل جاريًا",
-          "movingOver": "ما زال الانتقال جاريًا"
+          "movingOver": "ما زال الانتقال جاريًا",
+          "checkingEmail": "ما زلت أتحقق من بريدك",
+          "checkingDrive": "ما زلت أتحقق من Drive"
         },
         "status": {
           "image": [
@@ -524,11 +582,9 @@
           ],
           "schedule": [
             "أجدول الموعد",
-            "أرتّب التقويم",
             "أدوّنه مبدئيًا",
             "أحجز الموعد",
             "أحفظ التاريخ",
-            "أضيفه إلى تقويمك",
             "أثبّت الوقت",
             "أسجّله",
             "أضبط تذكيرًا",
@@ -912,7 +968,6 @@
           ],
           "memory": [
             "أراجع ملاحظاتي",
-            "أراجع ما سبق",
             "أفتح ملاحظاتي"
           ],
           "slackMemory": [
@@ -932,6 +987,81 @@
             "أتكفّل بذلك",
             "أنظر في الأمر",
             "أتابع المسألة"
+          ],
+          "startTask": [
+            "أبدأ مهمة"
+          ],
+          "messageTask": [
+            "أراسل مهمة"
+          ],
+          "messageStella": [
+            "أراسل Stella"
+          ],
+          "reportBack": [
+            "أرفع التقرير"
+          ],
+          "lookAtStella": [
+            "أنظر إلى نافذتي"
+          ],
+          "email": [
+            "أتحقق من بريدك"
+          ],
+          "emailDraft": [
+            "أكتب ردًا"
+          ],
+          "emailSend": [
+            "أرسل الرسالة"
+          ],
+          "emailTidy": [
+            "أرتب صندوق الوارد"
+          ],
+          "emailPage": [
+            "أحدّث صفحة البريد"
+          ],
+          "view": [
+            "أبني عرضًا"
+          ],
+          "viewRead": [
+            "أفتح عرضًا"
+          ],
+          "drive": [
+            "أتحقق من Drive"
+          ],
+          "driveSave": [
+            "أحفظ في Drive"
+          ],
+          "askStella": [
+            "أسأل Stella"
+          ],
+          "stellaUsage": [
+            "أتحقق من الاستخدام"
+          ],
+          "connectPlan": [
+            "أجهّز خيارات الربط"
+          ],
+          "connectApp": [
+            "أربط تطبيقًا"
+          ],
+          "connectorCall": [
+            "أستخدم تطبيقًا مرتبطًا"
+          ],
+          "skill": [
+            "أقرأ عن الأمر"
+          ],
+          "makingMusic": [
+            "أصنع موسيقى"
+          ],
+          "makingSpeech": [
+            "أسجّل صوتًا"
+          ],
+          "making3d": [
+            "أصنع نموذجًا ثلاثي الأبعاد"
+          ],
+          "transcribing": [
+            "أفرّغ الصوت نصًا"
+          ],
+          "mediaModels": [
+            "أختار نموذجًا"
           ]
         }
       },
@@ -2083,14 +2213,19 @@
         "pickedNotFolder": "{path} ليس مجلدًا",
         "wholeDisk": "لا يمكن أن يكون قرص كامل مجلدًا لعرض: اختر مجلدًا عليه",
         "bytesLimit": "البايتات الواردة من عرض يمكن أن تصل إلى {megabytes} MB",
-        "holdsDataRemove": "«{path}» يحتوي على بيانات Stella الخاصة، ولا يمكن للعروض إزالتها"
+        "holdsDataRemove": "«{path}» يحتوي على بيانات Stella الخاصة، ولا يمكن للعروض إزالتها",
+        "removeManyPaths": "تأخذ remove() مسارًا أو قائمة مسارات",
+        "removeManyLimit": "تأخذ remove() حتى {max} مسار في المرة الواحدة"
       },
       "trash": {
         "otherDisk": "{name} موجود على قرص غير قرص سلة المهملات، لذا لم تتم إزالته",
         "failed": "تعذّر نقل {name} إلى سلة المهملات ({error})",
         "recycleBinFailed": "تعذّر نقل {name} إلى سلة المحذوفات",
         "recycleBinFailedDetail": "تعذّر نقل {name} إلى سلة المحذوفات: {error}",
-        "none": "لا توجد في هذا النظام سلة مهملات تستطيع Stella استخدامها"
+        "none": "لا توجد في هذا النظام سلة مهملات تستطيع Stella استخدامها",
+        "noRecycleBin": "{name} موجود على محرك بلا سلة محذوفات (ذاكرة USB أو بطاقة ذاكرة أو محرك شبكة)، لذلك لم تتم إزالته",
+        "tooBigForRecycleBin": "{name} أكبر من أن يتسع في سلة المحذوفات، لذلك لم تتم إزالته",
+        "deleteFailed": "تعذّر حذف {name} ({error})"
       },
       "files": {
         "limit": "الملفات الواردة من عرض يمكن أن يصل حجمها إلى {megabytes} MB",
@@ -2418,7 +2553,15 @@
         "discard": "تجاهل"
       },
       "tagline": "تحدّث وارسم لتُري Stella ما تقصده.",
-      "cantRecordHere": "لا يمكن لهذه النافذة تسجيل الشاشة."
+      "cantRecordHere": "لا يمكن لهذه النافذة تسجيل الشاشة.",
+      "intro": {
+        "title": "أرِ Stella ما تقصده",
+        "body": "تحدّث أثناء التسجيل، وأشِر أو ارسم على أي شيء. عندما تتوقف، ترى Stella ما أريتها إياه وتتابع من هناك.",
+        "shortcut": "ابدأ التسجيل أو أوقفه في أي وقت ومن أي مكان باستخدام {shortcut}.",
+        "permission": "بعد ذلك، سيطلب منك macOS السماح لـ Stella بتسجيل شاشتك.",
+        "notNow": "ليس الآن",
+        "start": "بدء التسجيل"
+      }
     }
   },
   "global": {
@@ -2660,6 +2803,7 @@
         "ask": "اجعل {list}",
         "claude": "Claude Opus يخطط للرحلة",
         "gemini": "Gemini Neon يجد الفنادق",
+        "geminiHydrogen": "Gemini Hydrogen يجد الفنادق",
         "chatgpt": "Sol يعدّ الميزانية",
         "mentionTask": "حوّل ملاحظاتي إلى شرائح"
       }
@@ -3848,6 +3992,8 @@
       "signedOutLogin": "تسجيل دخول Claude Code منتهٍ",
       "statusPlanUsageOff": "استخدام خطة ChatGPT غير مفعّل",
       "statusReauth": "سجّل الدخول مرة أخرى لمواصلة استخدامه",
+      "statusReauthCloud": "سجّل الدخول مرة أخرى لاستخدامه في السحابة",
+      "statusReauthComputer": "سجّل الدخول مرة أخرى لاستخدامه على هذا الكمبيوتر",
       "useAccount": "استخدام هذا الحساب",
       "inUse": "قيد الاستخدام",
       "use": "استخدام",
@@ -4381,6 +4527,25 @@
       "description": "السماح لـ Stella على هاتفك أو أجهزة الكمبيوتر الأخرى ببدء مهام على هذا الكمبيوتر.",
       "title": "العمل من أجهزتك الأخرى"
     },
+    "approvalRules": {
+      "title": "مسموح دون سؤال",
+      "description": "محفوظة على هذا الكمبيوتر. الدفع يتطلب موافقتك دائمًا.",
+      "empty": "لا شيء بعد. اختر «دائمًا» عندما تسأل Stella.",
+      "used": {
+        "zero": "استُخدمت {count} مرة · آخرها {when}",
+        "one": "استُخدمت مرة واحدة · آخرها {when}",
+        "two": "استُخدمت مرتين · آخرها {when}",
+        "few": "استُخدمت {count} مرات · آخرها {when}",
+        "many": "استُخدمت {count} مرة · آخرها {when}",
+        "other": "استُخدمت {count} مرة · آخرها {when}"
+      },
+      "notUsed": "لم تُستخدم بعد",
+      "remove": "إزالة {rule}",
+      "errors": {
+        "load": "تعذّر التحميل.",
+        "remove": "تعذّرت الإزالة."
+      }
+    },
     "modelPlace": {
       "signInThere": "سجّل الدخول على ذلك الكمبيوتر، في {settings}.",
       "computersOnly": "يعمل على أجهزة الكمبيوتر الخاصة بك فقط، وليس في السحابة.",
@@ -4562,7 +4727,8 @@
         "unexpected": "حدث خطأ أثناء تطبيقه على هذا الكمبيوتر. حاول مرة أخرى، أو اطلب من Stella التحقق من الأمر.",
         "unsigned": "هذا الإصدار من Stella غير موقَّع من Stella، لذا لم يُثبَّت.",
         "older": "هذا الإصدار من Stella أقدم من إصدار مثبّت هنا بالفعل، لذا لم يُثبَّت.",
-        "unchecked": "تعذّر على Stella التحقق من توقيع هذا الإصدار، لذا لم يُثبَّت."
+        "unchecked": "تعذّر على Stella التحقق من توقيع هذا الإصدار، لذا لم يُثبَّت.",
+        "dataNewer": "محادثاتك محفوظة بتنسيق أحدث مما يقرأه هذا الإصدار من Stella، لذلك لم يتم تطبيقه."
       },
       "files": {
         "few": "{count} ملفات",
@@ -5092,7 +5258,13 @@
         "retention": "يُحتفظ بها {days} يومًا ثم تُحذف نهائيًا",
         "loadFailed": "تعذّر تحميل المحذوفة مؤخرًا",
         "emptyStateTitle": "لا شيء هنا",
-        "emptyStateBody": "الملفات التي تحذفها من Stella Drive تنتظر هنا قبل أن تُحذف نهائيًا."
+        "emptyStateBody": "الملفات التي تحذفها من Stella Drive تنتظر هنا قبل أن تُحذف نهائيًا.",
+        "viewsHeading": "التطبيقات والعروض",
+        "viewsKept": "تبقى حتى تحذفها",
+        "viewDeleteConfirmBody": "سيُزال من تطبيقاتك وعروضك نهائيًا ولا يمكن استعادته.",
+        "emptyConfirmBodyAll": "كل ما هنا سيُحذف نهائيًا ولا يمكن استعادته.",
+        "kindApp": "تطبيق",
+        "kindView": "عرض"
       },
       "viewer": {
         "delete": "حذف",
@@ -5307,6 +5479,7 @@
       "searchApps": "ابحث في التطبيقات والعروض",
       "noMatches": "لا توجد نتائج",
       "browseAll": "عرض الكل",
+      "recentlyOpened": "فُتح مؤخرًا",
       "age": {
         "justNow": "الآن",
         "minutes": {
@@ -5413,6 +5586,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "ملف",
+      "viewMeta": "عرض",
+      "appMeta": "تطبيق",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "حذف {title}",
       "removeItem": "إزالة {title}",
@@ -5588,6 +5763,88 @@
     "notification": {
       "needsAnswer": "{who} بحاجة إلى إجابة",
       "needsValue": "{who} بحاجة إلى قيمة"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "هل تدفع {amount} إلى {merchant}؟",
+      "total": "الإجمالي",
+      "payWith": "الدفع باستخدام",
+      "shipTo": "الشحن إلى",
+      "pay": "ادفع {amount}",
+      "cancel": "لا تشترِ",
+      "recheck": "تحقق من السعر مجددًا",
+      "holds": "السعر ثابت لمدة {time}",
+      "expired": "ربما تغيّر السعر"
+    },
+    "send": {
+      "to": "إلى",
+      "cc": "نسخة",
+      "subject": "الموضوع",
+      "showAll": "عرض الكل",
+      "showLess": "عرض أقل",
+      "many": "{first} +{count}",
+      "send": "إرسال",
+      "post": "نشر",
+      "notNow": "ليس الآن",
+      "title": {
+        "emailTo": "هل تُرسل هذه الرسالة الإلكترونية إلى {who}؟",
+        "email": "هل تُرسل هذه الرسالة الإلكترونية؟",
+        "postTo": "هل تنشر هذا على {who}؟",
+        "post": "هل تنشر هذا؟",
+        "messageTo": "هل تُرسل هذه الرسالة إلى {who}؟",
+        "message": "هل تُرسل هذه الرسالة؟"
+      }
+    },
+    "action": {
+      "allow": "سماح",
+      "deny": "رفض"
+    },
+    "scope": {
+      "label": "مدة السماح",
+      "once": "هذه المرة فقط",
+      "task": "هذه المهمة",
+      "taskLong": "لبقية هذه المهمة",
+      "always": "دائمًا"
+    },
+    "change": {
+      "open": "تغيير…",
+      "placeholder": "ما الذي يجب تغييره؟",
+      "send": "طلب تعديل"
+    },
+    "takeover": {
+      "takeOver": "تولَّ الأمر",
+      "done": "انتهيت",
+      "skip": "تخطٍّ",
+      "elsewhere": "يحتاج إليك على الكمبيوتر الذي طلب"
+    },
+    "record": {
+      "paid": "تم دفع {amount} · {merchant}",
+      "payFailed": "لم يتم الدفع · {amount} لدى {merchant}",
+      "payApproved": "تمت الموافقة على {amount} · {merchant}",
+      "priceExpired": "انتهى تثبيت السعر · {amount} لدى {merchant}",
+      "notBought": "لم يتم الشراء · {amount} لدى {merchant}",
+      "confirmation": "الطلب {code}",
+      "channel": {
+        "email": "بريد إلكتروني",
+        "post": "منشور",
+        "message": "رسالة"
+      },
+      "sent": "تم الإرسال · {what} إلى {who}",
+      "sendFailed": "لم يُرسل · فشل {what} إلى {who}",
+      "sendApproved": "تمت الموافقة · {what} إلى {who}",
+      "notSent": "لم يُرسل · {what} إلى {who}",
+      "allowedOnce": "مسموح مرة واحدة",
+      "allowedLonger": "مسموح",
+      "denied": "مرفوض",
+      "failed": "لم يتم ذلك",
+      "done": "تم",
+      "handedBack": "أُعيد · {site}",
+      "skipped": "تم التخطي · {site}",
+      "byRule": "مسموح وفق قاعدتك: {rule}",
+      "byTaskGrant": "مسموح لهذه المهمة",
+      "ruleSaved": "تم حفظ القاعدة: {rule}",
+      "forTask": "لهذه المهمة"
     }
   },
   "schedule": {
@@ -6677,13 +6934,13 @@
   "music": {
     "title": "الموسيقى",
     "genresHeading": "الأنواع",
-    "pickGenre": "اختر نوعًا، ثم اضغط بدء.",
+    "pickGenre": "اختر نوعًا",
     "makingFirst": "أصنع أغنيتك الأولى…",
     "makingNext": "أصنع الأغنية التالية…",
     "play": "تشغيل",
     "pause": "إيقاف مؤقت",
     "skip": "الأغنية التالية",
-    "start": "بدء {genre}",
+    "previous": "الأغنية السابقة",
     "seek": "موضع الأغنية",
     "steerLabel": "وجّهها",
     "steerPlaceholder": "ليلة ممطرة، بيانو أكثر، بلا غناء…",

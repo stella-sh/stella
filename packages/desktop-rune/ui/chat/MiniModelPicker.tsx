@@ -14,7 +14,7 @@ import { listReasoningEffortOptions, reasoningLevelsForModel } from "@/global/se
 import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/contracts/reasoning-effort";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { buildRecentModelRows, createKnownModelIdPredicate, readRecentModels, recordRecentModel } from "@/global/settings/lib/recent-models";
-import { modelBlockedAt, planOfModel, useModelDestination } from "@/features/execution-placement/use-model-destination";
+import { modelBlockedAt, planOfModel, useDestinationAntigravityModels, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import { useClaudeFableUsesCredits } from "@/features/claude/use-claude-fable-credits";
 import { isClaudeFableModel } from "@stella/contracts/claude-plan";
 import { enginePlaceBadge } from "@/global/execution-placement/EnginePlace";
@@ -146,7 +146,8 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
   const modelDefaults = useMemo(() => (preferences ? getLocalModelDefaults(preferences.defaultModels, stellaDefaultModels) : undefined), [preferences, stellaDefaultModels]);
   const overrides = useMemo(() => (preferences ? normalizeModelOverrides(preferences.modelOverrides) : {}), [preferences]) as Record<string, string | undefined>;
   const committedEngine = preferences?.agentRuntimeEngine ?? "default";
-  const currentId = getActiveEngineModelId(preferences) ?? currentModelReference(overrides.orchestrator ?? overrides.general ?? "");
+  const antigravityModels = useDestinationAntigravityModels();
+  const currentId = getActiveEngineModelId(preferences) ?? currentModelReference(overrides.orchestrator ?? overrides.general ?? "", antigravityModels);
   const defaultModelId = useMemo(() => buildResolvedModelDefaultsMap(modelDefaults).orchestrator ?? buildModelDefaultsMap(modelDefaults).orchestrator ?? "", [modelDefaults]);
   const isStellaDefaultModel = (id: string) => id === "" || id === "stella/default";
   const stellaDefaultLabel = billingPlan && isPaidBillingPlan(billingPlan)

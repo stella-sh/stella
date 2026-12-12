@@ -1,6 +1,8 @@
 import { app } from "../../host/platform/index.ts";
 import path from "node:path";
-import { DESKTOP_DIR, STELLA_APP_DIR } from "../app-paths.js";
+import { DESKTOP_DIR, RUNNING_APP_DIR, SOURCE_APP_DIR } from "../app-paths.js";
+import { isInstalledProduct } from "../app-identity.js";
+import { isPrebuiltReleaseDir } from "@stella/node-shared/shared/prebuilt-release";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
 import { SelfHostService } from "../services/self-host-service.js";
@@ -77,7 +79,10 @@ export const createBootstrapServices = (options) => {
     };
     const catalogLaunch = new CatalogLaunch({
         stellaDataDirPath: config.stellaDataDirPath,
-        catalogDir: path.join(STELLA_APP_DIR, "packages", "desktop-rune", "catalog"),
+        runningCatalogDir: path.join(RUNNING_APP_DIR, "packages", "desktop-rune", "catalog"),
+        installed: isPrebuiltReleaseDir(RUNNING_APP_DIR) ||
+            (process.env.STELLA_DRAFT_COPY !== "1" && (isInstalledProduct() || process.env.STELLA_APP_SOURCE_INSTALLED === "1")),
+        legacyCatalogDirs: [path.join(SOURCE_APP_DIR, "packages", "desktop-rune", "catalog")],
         isNewInstall: isNewInstallAtBoot,
         onChange: () => catalogAppChanged.broadcast(options.getAllWindows()),
         log: (message) => console.log(`[catalog] ${message}`),

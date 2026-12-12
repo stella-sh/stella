@@ -9,6 +9,13 @@ export const ASK_USER_TOOL = "ask_user";
 export const REQUEST_SECURE_INPUT_TOOL = "request_secure_input";
 export const STELLA_FIRST_TOOLS: readonly string[] = [ASK_USER_TOOL, REQUEST_SECURE_INPUT_TOOL];
 
+/**
+ * A card (pay, send as the user, an action they may allow for longer, a takeover) is the user's own yes, which Stella
+ * can't give for them, so it skips her and shows at once; a card_result only updates a card already answered.
+ */
+export const goesStraightToUser = (tool: string, args: Record<string, unknown>): boolean =>
+  tool === ASK_USER_TOOL && (args.card !== undefined || args.card_result !== undefined);
+
 export const STELLA_FIRST_WAIT_MS = 90_000;
 export const STELLA_FIRST_POLL_MS = 1_000;
 export const STELLA_FIRST_PASS_MS = 15 * 60_000;

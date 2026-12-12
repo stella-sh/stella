@@ -1,6 +1,6 @@
 import type { TSchema } from "@sinclair/typebox";
 import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
-import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
+import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import { compileView, lintView } from "@stella/views/compile";
 import { ViewEditError, applyViewEdits, viewEditsOf, viewEditsSummary, viewSourceReadout } from "@stella/views/edits";
@@ -11,6 +11,8 @@ import {
   VIEW_TOOL_DESCRIPTION,
   VIEW_TOOL_NAME,
   VIEW_TOOL_PARAMETERS,
+  removeViewError,
+  removedViewText,
 } from "@stella/runtime/kernel/tools/defs/view-def.js";
 import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
 import type { DriveTurnFilesResult } from "./owner-store/domains/drive.js";
@@ -122,6 +124,16 @@ export const createCloudViewTool = (context: CloudViewToolContext): CloudCodeSou
     const kind = isViewKind(args.kind) ? args.kind : undefined;
     if (args.helper !== undefined && args.helper !== null) return failure("A helper runs only in a desktop App on the user's computer: make it from a task on that computer.");
     let moved = "";
+    if (args.remove === true) {
+      if (!slugArg) return failure("slug is required with remove: it names the view or App to remove.");
+      const wanted = htmlCanvasSlug(slugArg, slugArg);
+      try {
+        const removed = (await context.ownerInternal("viewIndex.removeView", { conversationId: context.conversationId, slug: wanted })) as RemovedViewResult;
+        return { content: [{ type: "text" as const, text: removedViewText(removed) }], details: { slug: wanted, removed: removed.removed, id: removed.id, kind: removed.kind } };
+      } catch (error) {
+        return failure(removeViewError(wanted, error));
+      }
+    }
     if (args.read === true) {
       if (!slugArg) return failure("slug is required with read.");
       const wanted = htmlCanvasSlug(slugArg, slugArg);

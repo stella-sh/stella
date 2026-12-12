@@ -3,12 +3,12 @@ import { open as openFile } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, parse as parsePath, relative, sep } from "node:path";
-import { FOLDER_LIMITS, folderListOptions, folderPath, folderSegments, isFolderOp, type FolderEntry, type FolderReply } from "@stella/views/folders";
+import { FOLDER_LIMITS, folderListOptions, folderPath, folderSegments, isFolderOp, type FolderEntry, type FolderRemoveResult, type FolderReply } from "@stella/views/folders";
 import { VIEW_FILE_LIMITS, base64Size, fileContentOf, fileTypeOf, pickOptionsOf } from "@stella/views/picked-files";
 import type { ViewCallContext, ViewCapabilities } from "@stella/views/session";
 import type { engine as BridgeEngine } from "../bridge";
 import type { ViewFileStore } from "./view-files";
-import { moveToTrash } from "./os-trash";
+import { trashPaths } from "./os-trash";
 import { scratchName } from "./view-media";
 import { t } from "../../main/services/i18n-service.js";
 
@@ -213,7 +213,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     return found;
   };
 
-  const entryOf = (name: string, rel: string, st: Stats): FolderEntry => {
+  const entryOf = (name: string, rel: string, st: Stats, link = false): FolderEntry => {
     const dir = st.isDirectory();
     const created = st.birthtimeMs > 0 ? Math.round(st.birthtimeMs) : 0;
     return {
@@ -224,11 +224,12 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       modified: Math.round(st.mtimeMs),
       ...(created ? { created } : {}),
       type: dir ? "" : fileTypeOf(name),
+      ...(link ? { link: true } : {}),
     };
   };
   const entryAt = (spot: Spot): FolderEntry => {
     const found = must(spot);
-    return entryOf(spot.segments.length ? spot.segments[spot.segments.length - 1]! : basename(spot.root), spot.rel, found.st);
+    return entryOf(spot.segments.length ? spot.segments[spot.segments.length - 1]! : basename(spot.root), spot.rel, found.st, found.link);
   };
 
   /** Reads a whole file (up to `max` bytes) without following a link at the last step. */
@@ -315,7 +316,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
           }
           if (fenced(st)) continue;
           if (!st.isDirectory() && !st.isFile()) continue;
-          rows.push({ entry: entryOf(name, rel ? `${rel}/${name}` : name, st), abs, dirLink: link && st.isDirectory() });
+          rows.push({ entry: entryOf(name, rel ? `${rel}/${name}` : name, st, link), abs, dirLink: link && st.isDirectory() });
         }
       } finally {
         handle.closeSync();
@@ -422,6 +423,19 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     }
     return entryAt(to);
   };
+
+  /** A path in the folder that `remove` may take: there, and not Stella's own data. */
+  const removable = (grant: Grant, rel: unknown): string => {
+    const spot = locate(grant, rel);
+    try {
+      lstatSync(spot.abs);
+    } catch {
+      throw notFound(spot.rel);
+    }
+    if (holdsData(spot.abs)) throw new Error(t("desktop.views.folders.holdsDataRemove", { path: spot.rel }));
+    return spot.abs;
+  };
+  const removeOptions = (raw: unknown) => ({ permanently: (raw as { permanently?: unknown } | null)?.permanently === true });
 
   const grantOf = (context: ViewCallContext, id: unknown): Grant => {
     const grants = load(keyFor(context));
@@ -534,15 +548,31 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
           case "copy":
             return moveOrCopy(grant, a, b, c, true);
           case "remove": {
-            const spot = locate(grant, a);
-            try {
-              lstatSync(spot.abs);
-            } catch {
-              throw notFound(spot.rel);
-            }
-            if (holdsData(spot.abs)) throw new Error(t("desktop.views.folders.holdsDataRemove", { path: spot.rel }));
-            moveToTrash(spot.abs);
+            const [outcome] = await trashPaths([removable(grant, a)], { permanently: removeOptions(b).permanently });
+            if (outcome && !outcome.ok) throw new Error(outcome.error);
             return null;
+          }
+          case "removeMany": {
+            if (!Array.isArray(a)) throw new Error(t("desktop.views.folders.removeManyPaths"));
+            if (a.length > FOLDER_LIMITS.removeBatch) throw new Error(t("desktop.views.folders.removeManyLimit", { max: FOLDER_LIMITS.removeBatch }));
+            const results: FolderRemoveResult[] = new Array(a.length);
+            const ready: { at: number; abs: string }[] = [];
+            a.forEach((rel, at) => {
+              try {
+                ready.push({ at, abs: removable(grant, rel) });
+              } catch (error) {
+                results[at] = { path: String(rel), ok: false, error: (error as Error).message };
+              }
+            });
+            const outcomes = await trashPaths(
+              ready.map((r) => r.abs),
+              { permanently: removeOptions(b).permanently },
+            );
+            ready.forEach((r, i) => {
+              const outcome = outcomes[i]!;
+              results[r.at] = outcome.ok ? { path: String(a[r.at]), ok: true } : { path: String(a[r.at]), ok: false, error: outcome.error, ...(outcome.noTrash ? { noTrash: true } : {}) };
+            });
+            return results;
           }
         }
       } catch (error) {

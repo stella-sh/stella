@@ -112,3 +112,6 @@ packages/runtime/kernel/exec/.exec-worker-cache/
 
 # Canvas share's built view assets (workers/canvas-share build:view)
 /workers/canvas-share/view-assets/
+
+# Release marker a finished app bundle carries (scripts/build-app-bundle.mjs); launchers that hydrate the bundle in place sign a clean checkout.
+/.stella-prebuilt-release.json

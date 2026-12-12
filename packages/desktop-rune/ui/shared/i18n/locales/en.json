@@ -28,7 +28,7 @@
       "helperTooBig": "This App can send at most {mb} MB to its computer at once.",
       "tabApps": "Apps",
       "addToApps": "Add to Apps",
-      "hideView": "Hide",
+      "deleteView": "Delete",
       "allAppsAndViews": "All Apps and Views",
       "addedToApps": "Added to Apps",
       "movedToViews": "Moved to Views",
@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Music",
         "meetings": "Meetings"
+      },
+      "sharedRun": {
+        "title": "Run “{title}”?",
+        "bodyApp": "This app comes from a link someone shared on {site}. Nothing of it has run yet. Run it only if you trust whoever sent you the link.",
+        "bodyView": "This view comes from a link someone shared on {site}. Nothing of it has run yet. Run it only if you trust whoever sent you the link.",
+        "run": "Run",
+        "failed": "Couldn't open “{title}”. Try the link again."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "The map preview couldn’t load."
       },
+      "resultCards": {
+        "buy": "Buy",
+        "book": "Book",
+        "select": "Select",
+        "manage": "Manage",
+        "nonstop": "Nonstop",
+        "stops": {
+          "one": "{count} stop",
+          "other": "{count} stops"
+        },
+        "nights": {
+          "one": "{count} night",
+          "other": "{count} nights"
+        },
+        "perNight": "{price}/night",
+        "total": "{price} total",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boards",
+        "group": "Group",
+        "seat": "Seat",
+        "passenger": "Passenger",
+        "confirmation": "Confirmation",
+        "confirmationCode": "Confirmation {code}",
+        "dates": "Dates",
+        "route": "Route",
+        "guest": "Guest",
+        "name": "Name",
+        "address": "Address",
+        "totalLabel": "Total",
+        "qr": "QR code",
+        "send": {
+          "buy": "Buy the {name} from {store} for {price}",
+          "buyFor": "Buy the {name} for {price}",
+          "buyItem": "Buy the {name}",
+          "flight": "Book the {flight} flight from {from} to {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Book the {flight} flight from {from} to {to}, {depart} → {arrive}",
+          "hotel": "Book {name} in {place} at {price}/night",
+          "hotelNoPrice": "Book {name} in {place}"
+        }
+      },
       "messageActions": {
         "copied": "Copied",
         "copy": "Copy",
@@ -441,7 +489,9 @@
           "checkingTasks": "Still checking tasks",
           "checkingMyNotes": "Still checking my notes",
           "switchingOver": "Still switching over",
-          "movingOver": "Still moving over"
+          "movingOver": "Still moving over",
+          "checkingEmail": "Still checking your email",
+          "checkingDrive": "Still checking your Drive"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Scheduling",
-            "Calendaring",
             "Penciling it in",
             "Booking it",
             "Saving the date",
-            "Adding to your calendar",
             "Locking in the time",
             "Marking it down",
             "Setting a reminder",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Checking my notes",
-            "Looking back",
             "Pulling up my notes"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Handling it",
             "Looking into it",
             "On the case"
+          ],
+          "startTask": [
+            "Starting a task"
+          ],
+          "messageTask": [
+            "Messaging a task"
+          ],
+          "messageStella": [
+            "Messaging Stella"
+          ],
+          "reportBack": [
+            "Reporting back"
+          ],
+          "lookAtStella": [
+            "Looking at my window"
+          ],
+          "email": [
+            "Checking your email"
+          ],
+          "emailDraft": [
+            "Writing a reply"
+          ],
+          "emailSend": [
+            "Sending the email"
+          ],
+          "emailTidy": [
+            "Tidying your inbox"
+          ],
+          "emailPage": [
+            "Updating your Email page"
+          ],
+          "view": [
+            "Building a view"
+          ],
+          "viewRead": [
+            "Opening a view"
+          ],
+          "drive": [
+            "Checking your Drive"
+          ],
+          "driveSave": [
+            "Saving to your Drive"
+          ],
+          "askStella": [
+            "Asking Stella"
+          ],
+          "stellaUsage": [
+            "Checking usage"
+          ],
+          "connectPlan": [
+            "Getting the connect options ready"
+          ],
+          "connectApp": [
+            "Connecting an app"
+          ],
+          "connectorCall": [
+            "Using a connected app"
+          ],
+          "skill": [
+            "Reading up on it"
+          ],
+          "makingMusic": [
+            "Making music"
+          ],
+          "makingSpeech": [
+            "Recording a voice"
+          ],
+          "making3d": [
+            "Making a 3D model"
+          ],
+          "transcribing": [
+            "Transcribing"
+          ],
+          "mediaModels": [
+            "Picking a model"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} isn't a folder",
         "wholeDisk": "A whole disk can't be a view's folder: pick a folder on it",
         "bytesLimit": "Bytes from a view can be up to {megabytes} MB",
-        "holdsDataRemove": "\"{path}\" holds Stella's own data, which views can't remove"
+        "holdsDataRemove": "\"{path}\" holds Stella's own data, which views can't remove",
+        "removeManyPaths": "remove() takes a path or a list of paths",
+        "removeManyLimit": "remove() takes up to {max} paths at a time"
       },
       "trash": {
         "otherDisk": "{name} is on another disk than the Trash, so it wasn't removed",
         "failed": "{name} couldn't go to the Trash ({error})",
         "recycleBinFailed": "{name} couldn't go to the Recycle Bin",
         "recycleBinFailedDetail": "{name} couldn't go to the Recycle Bin: {error}",
-        "none": "This system has no Trash Stella can use"
+        "none": "This system has no Trash Stella can use",
+        "noRecycleBin": "{name} is on a drive with no Recycle Bin (a USB stick, memory card or network drive), so it wasn't removed",
+        "tooBigForRecycleBin": "{name} is too big for the Recycle Bin, so it wasn't removed",
+        "deleteFailed": "{name} couldn't be deleted ({error})"
       },
       "files": {
         "limit": "Files from a view can be up to {megabytes} MB",
@@ -2350,7 +2477,15 @@
         "discard": "Discard"
       },
       "tagline": "Talk and draw to show Stella what you mean.",
-      "cantRecordHere": "This window can't record the screen."
+      "cantRecordHere": "This window can't record the screen.",
+      "intro": {
+        "title": "Show Stella what you mean",
+        "body": "Talk while you record, and point or draw on anything. When you stop, Stella sees what you showed her and takes it from there.",
+        "shortcut": "Start or stop from anywhere with {shortcut}.",
+        "permission": "Next, macOS will ask to let Stella record your screen.",
+        "notNow": "Not now",
+        "start": "Start recording"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Have {list}",
         "claude": "Claude Opus plan the trip",
         "gemini": "Gemini Neon find hotels",
+        "geminiHydrogen": "Gemini Hydrogen find hotels",
         "chatgpt": "Sol work out the budget",
         "mentionTask": "turn my notes into slides"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Signed-out Claude Code login",
       "statusPlanUsageOff": "ChatGPT plan use isn't enabled",
       "statusReauth": "Sign in again to keep using it",
+      "statusReauthCloud": "Sign in again to use it in the cloud",
+      "statusReauthComputer": "Sign in again to use it on this computer",
       "useAccount": "Use this account",
       "inUse": "In use",
       "use": "Use",
@@ -4297,6 +4435,21 @@
       "description": "Let Stella on your phone or other computers start tasks on this computer.",
       "title": "Work from your other devices"
     },
+    "approvalRules": {
+      "title": "Allowed without asking",
+      "description": "Saved on this computer. Payments always ask.",
+      "empty": "None yet. Choose Always when Stella asks.",
+      "used": {
+        "one": "Used {count} time · last {when}",
+        "other": "Used {count} times · last {when}"
+      },
+      "notUsed": "Not used yet",
+      "remove": "Remove {rule}",
+      "errors": {
+        "load": "Couldn’t load these.",
+        "remove": "Couldn’t remove that."
+      }
+    },
     "modelPlace": {
       "signInThere": "Sign in on that computer, in {settings}.",
       "computersOnly": "Runs only on your computers, not in the cloud.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it.",
         "unsigned": "This version of Stella isn't signed by Stella, so it wasn't installed.",
         "older": "This version of Stella is older than one already installed here, so it wasn't installed.",
-        "unchecked": "Stella couldn't check this version's signature, so it wasn't installed."
+        "unchecked": "Stella couldn't check this version's signature, so it wasn't installed.",
+        "dataNewer": "Your chats are stored in a newer format than that version of Stella reads, so it wasn't applied."
       },
       "files": {
         "one": "{count} file",
@@ -4936,7 +5090,13 @@
         "retention": "Kept {days} days, then deleted for good",
         "loadFailed": "Couldn't load Recently deleted",
         "emptyStateTitle": "Nothing here",
-        "emptyStateBody": "Files you delete from Stella Drive wait here before they go."
+        "emptyStateBody": "Files you delete from Stella Drive wait here before they go.",
+        "viewsHeading": "Apps and Views",
+        "viewsKept": "Kept until you delete them",
+        "viewDeleteConfirmBody": "It's removed from your Apps and Views for good and can't be restored.",
+        "emptyConfirmBodyAll": "Everything here is deleted for good and can't be restored.",
+        "kindApp": "App",
+        "kindView": "View"
       },
       "viewer": {
         "delete": "Delete",
@@ -5143,6 +5303,7 @@
       "searchApps": "Search Apps and Views",
       "noMatches": "No matches",
       "browseAll": "Browse all",
+      "recentlyOpened": "Recently opened",
       "age": {
         "justNow": "Just now",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "File",
+      "viewMeta": "View",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Delete {title}",
       "removeItem": "Remove {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} needs an answer",
       "needsValue": "{who} needs a value"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Pay {amount} to {merchant}?",
+      "total": "Total",
+      "payWith": "Pay with",
+      "shipTo": "Ship to",
+      "pay": "Pay {amount}",
+      "cancel": "Don't buy",
+      "recheck": "Check price again",
+      "holds": "Price holds {time}",
+      "expired": "The price may have changed"
+    },
+    "send": {
+      "to": "To",
+      "cc": "Cc",
+      "subject": "Subject",
+      "showAll": "Show all",
+      "showLess": "Show less",
+      "many": "{first} +{count}",
+      "send": "Send",
+      "post": "Post",
+      "notNow": "Not now",
+      "title": {
+        "emailTo": "Send this email to {who}?",
+        "email": "Send this email?",
+        "postTo": "Post this to {who}?",
+        "post": "Post this?",
+        "messageTo": "Send this message to {who}?",
+        "message": "Send this message?"
+      }
+    },
+    "action": {
+      "allow": "Allow",
+      "deny": "Deny"
+    },
+    "scope": {
+      "label": "How long to allow",
+      "once": "Just this once",
+      "task": "This task",
+      "taskLong": "For the rest of this task",
+      "always": "Always"
+    },
+    "change": {
+      "open": "Change…",
+      "placeholder": "What should change?",
+      "send": "Ask for change"
+    },
+    "takeover": {
+      "takeOver": "Take over",
+      "done": "I'm done",
+      "skip": "Skip",
+      "elsewhere": "Needs you at the computer that asked"
+    },
+    "record": {
+      "paid": "Paid {amount} · {merchant}",
+      "payFailed": "Payment didn't go through · {amount} at {merchant}",
+      "payApproved": "Approved {amount} · {merchant}",
+      "priceExpired": "Price hold ended · {amount} at {merchant}",
+      "notBought": "Didn't buy · {amount} at {merchant}",
+      "confirmation": "Order {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Post",
+        "message": "Message"
+      },
+      "sent": "Sent · {what} to {who}",
+      "sendFailed": "Not sent · {what} to {who} failed",
+      "sendApproved": "Approved · {what} to {who}",
+      "notSent": "Not sent · {what} to {who}",
+      "allowedOnce": "Allowed once",
+      "allowedLonger": "Allowed",
+      "denied": "Denied",
+      "failed": "It didn't go through",
+      "done": "Done",
+      "handedBack": "Handed back · {site}",
+      "skipped": "Skipped · {site}",
+      "byRule": "Allowed by your rule: {rule}",
+      "byTaskGrant": "Allowed for this task",
+      "ruleSaved": "Saved rule: {rule}",
+      "forTask": "For this task"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Music",
     "genresHeading": "Genres",
-    "pickGenre": "Pick a genre, then press Start.",
+    "pickGenre": "Pick a genre",
     "makingFirst": "Making your first song…",
     "makingNext": "Making the next song…",
     "play": "Play",
     "pause": "Pause",
     "skip": "Next song",
-    "start": "Start {genre}",
+    "previous": "Previous song",
     "seek": "Song position",
     "steerLabel": "Guide it",
     "steerPlaceholder": "Rainy night, more piano, no vocals…",

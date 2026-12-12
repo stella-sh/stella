@@ -145,6 +145,7 @@ export const webEngine: Engine = {
     getBounds: async () => ({ x: window.screenX, y: window.screenY, width: window.innerWidth, height: window.innerHeight, scaleFactor: window.devicePixelRatio, maximized: false, minimized: document.hidden, fullScreen: !!document.fullscreenElement }),
     isMaximized: async () => false,
     isFocused: async () => document.hasFocus(),
+    stacking: async () => ({ above: null, onActiveDesktop: null, fullscreen: !!document.fullscreenElement }),
   },
   clipboard: {
     read: async () => ({ text: await navigator.clipboard.readText().catch(() => ""), html: null, files: [], image: null, formats: ["text/plain"] }),
@@ -362,6 +363,7 @@ export const webEngine: Engine = {
   htmlpage: {
     // The browser build has no <htmlpage> (it is drawn by the native engine).
     post: () => unsupported("htmlpage.post"),
+    respond: () => unsupported("htmlpage.respond"),
   },
   webview: {
     post: async (id, data, origin) => { frameOf(id)?.contentWindow?.postMessage(data, origin ?? "*"); },

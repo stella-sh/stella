@@ -610,10 +610,22 @@ const handleDeferredStart = (
     }
     pending.push(data);
   };
+  const openedAt = Date.now();
+  const noteUnclean = (event: string, fields: Record<string, number | string | boolean>) => {
+    log("info", event, { requestId: args.timing?.requestId ?? "", phase, ageMs: Date.now() - openedAt, ...fields });
+  };
   gateway.addEventListener("message", onPreStartFrame);
-  gateway.addEventListener("close", () => {
+  gateway.addEventListener("close", (event) => {
     cancelIdle();
+    if (!event.wasClean || event.code === 1006) {
+      noteUnclean("dictation_socket_unclean_close", { code: event.code, reason: event.reason.slice(0, 120) });
+    }
     if (phase !== "live") phase = "closed";
+  });
+  gateway.addEventListener("error", (event) => {
+    noteUnclean("dictation_socket_error", {
+      message: String((event as ErrorEvent).message ?? "").slice(0, 200),
+    });
   });
   return response;
 };

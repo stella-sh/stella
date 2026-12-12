@@ -455,6 +455,11 @@ export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallbac
 /** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */
 export type HtmlPageProps = BoxProps & {
   html?: string; url?: string; dark?: boolean;
+  /** Schemes the UI serves the page's images (only images: the page's own loads of anything else on them are refused), answered by `onPageRequest` + `engine.htmlpage.respond`. */
+  protocols?: string[];
+  onPageRequest?: (r: HtmlPageRequest) => void;
+  /** A picture of the page (a card, a tool's shot): it draws while it settles after opening, a message or a resize, then holds still. Pages that aren't still draw at the display's rate while they show, and nothing while they don't. */
+  still?: boolean;
   onPageState?: (e: HtmlPageState) => void;
   /** What the page sent with `window.__stellaBridge.post(data)` (JSON; over 1 MiB is dropped). Send back with `engine.htmlpage.post`. */
   onPageMessage?: (e: HtmlPageMessage) => void;
@@ -463,6 +468,7 @@ export type HtmlPageProps = BoxProps & {
 };
 
 export type HtmlPageMessage = { data: unknown };
+export type HtmlPageRequest = { rid: number; url: string; scheme: string };
 
 export type WebviewProps = BoxProps & {
   url?: string; html?: string; transparent?: boolean; devtools?: boolean; userAgent?: string;

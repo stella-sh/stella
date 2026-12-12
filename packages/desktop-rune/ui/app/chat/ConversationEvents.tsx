@@ -19,6 +19,7 @@ type Props = {
   messages: MessageRecord[];
   conversationId?: string | null;
   maxItems?: number;
+  runningPromptIds?: ReadonlySet<string>;
   pendingUserMessageId?: string | null;
   indicator?: InlineWorkingIndicatorMountProps;
   hasOlderMessages?: boolean;
@@ -106,6 +107,7 @@ export const ConversationEvents = memo(function ConversationEvents({
   messages,
   conversationId,
   maxItems,
+  runningPromptIds,
   pendingUserMessageId,
   indicator,
   hasOlderMessages,
@@ -141,6 +143,7 @@ export const ConversationEvents = memo(function ConversationEvents({
   const presentedMessages = useDriveAttachmentPreviews(messages);
   const { rows: projectedRows } = useEventRows({
     messages: presentedMessages,
+    runningPromptIds,
     maxItems,
     agentTitles,
     agentParents,

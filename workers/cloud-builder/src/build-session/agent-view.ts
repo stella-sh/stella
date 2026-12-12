@@ -1,11 +1,11 @@
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
-import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
-import { viewIndexId, type IndexedViewSource, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
+import type { CloudViewDataResponse, CloudViewLookupResponse, CloudViewRemoveResponse, CloudViewResponse, CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
+import { viewIndexId, type IndexedViewSource, type RemovedViewResult, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
 import { ownerGateStub } from "../rpc-release.js";
 import { renderCloudViewShot } from "../cloud-view-shot.js";
 import type { TurnRequest } from "./shared/types.js";
 
-const reply = (body: CloudViewResponse | CloudViewDataResponse | CloudViewLookupResponse | CloudViewShotResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
+const reply = (body: CloudViewResponse | CloudViewDataResponse | CloudViewLookupResponse | CloudViewRemoveResponse | CloudViewShotResponse) => Response.json(body, { headers: { "cache-control": "no-store" } });
 
 export const serveAgentViewRequest = async (
   env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string },
@@ -36,6 +36,16 @@ export const serveAgentViewRequest = async (
     })) as RpcResponse<IndexedViewSource | null>;
     if (!found.ok) return reply({ ok: false, error: found.error.message });
     return reply({ ok: true, view: found.value });
+  }
+  if (body.remove === true) {
+    if (typeof body.slug !== "string" || !body.slug) return reply({ ok: false, error: "remove needs a slug." });
+    const removed = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "viewIndex.removeView",
+      args: { conversationId, slug: body.slug },
+      ownerGeneration: turn.ownerGeneration,
+    })) as RpcResponse<RemovedViewResult>;
+    if (!removed.ok) return reply({ ok: false, error: removed.error.message });
+    return reply({ ok: true, removed: removed.value });
   }
   if (body.dataOnly === true) {
     const updated = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({

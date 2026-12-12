@@ -28,7 +28,7 @@
       "helperTooBig": "Tato aplikace může svému počítači najednou poslat nejvýše {mb} MB.",
       "tabApps": "Aplikace",
       "addToApps": "Přidat do aplikací",
-      "hideView": "Skrýt",
+      "deleteView": "Smazat",
       "allAppsAndViews": "Všechny aplikace a zobrazení",
       "addedToApps": "Přidáno do aplikací",
       "movedToViews": "Přesunuto do zobrazení",
@@ -41,6 +41,13 @@
         "email": "E-mail",
         "music": "Hudba",
         "meetings": "Schůzky"
+      },
+      "sharedRun": {
+        "title": "Spustit „{title}“?",
+        "bodyApp": "Tato aplikace pochází z odkazu, který někdo sdílel na {site}. Zatím z ní nic neběželo. Spusťte ji, jen pokud důvěřujete tomu, kdo vám odkaz poslal.",
+        "bodyView": "Toto zobrazení pochází z odkazu, který někdo sdílel na {site}. Zatím z něj nic neběželo. Spusťte ho, jen pokud důvěřujete tomu, kdo vám odkaz poslal.",
+        "run": "Spustit",
+        "failed": "„{title}“ se nepodařilo otevřít. Zkuste odkaz znovu."
       }
     },
     "chat": {
@@ -262,6 +269,51 @@
         },
         "previewFailed": "Náhled mapy se nepodařilo načíst."
       },
+      "resultCards": {
+        "buy": "Koupit",
+        "book": "Rezervovat",
+        "select": "Vybrat",
+        "manage": "Spravovat",
+        "nonstop": "Přímý",
+        "stops": {
+          "one": "{count} přestup",
+          "few": "{count} přestupy",
+          "many": "{count} přestupu",
+          "other": "{count} přestupů"
+        },
+        "nights": {
+          "one": "{count} noc",
+          "few": "{count} noci",
+          "many": "{count} noci",
+          "other": "{count} nocí"
+        },
+        "perNight": "{price}/noc",
+        "total": "{price} celkem",
+        "terminal": "Terminál",
+        "gate": "Brána",
+        "boards": "Nástup",
+        "group": "Skupina",
+        "seat": "Sedadlo",
+        "passenger": "Cestující",
+        "confirmation": "Potvrzení",
+        "confirmationCode": "Potvrzení {code}",
+        "dates": "Termín",
+        "route": "Trasa",
+        "guest": "Host",
+        "name": "Jméno",
+        "address": "Adresa",
+        "totalLabel": "Celkem",
+        "qr": "QR kód",
+        "send": {
+          "buy": "Kup {name} v {store} za {price}",
+          "buyFor": "Kup {name} za {price}",
+          "buyItem": "Kup {name}",
+          "flight": "Zarezervuj let {flight} z {from} do {to}, {depart} → {arrive}, za {price}",
+          "flightNoPrice": "Zarezervuj let {flight} z {from} do {to}, {depart} → {arrive}",
+          "hotel": "Zarezervuj {name} v {place} za {price}/noc",
+          "hotelNoPrice": "Zarezervuj {name} v {place}"
+        }
+      },
       "messageActions": {
         "copied": "Zkopírováno",
         "copy": "Kopírovat",
@@ -457,7 +509,9 @@
           "checkingTasks": "Stále kontroluji úlohy",
           "checkingMyNotes": "Stále procházím poznámky",
           "switchingOver": "Stále přepínám",
-          "movingOver": "Stále se přesouvám"
+          "movingOver": "Stále se přesouvám",
+          "checkingEmail": "Stále kontroluji tvůj e-mail",
+          "checkingDrive": "Stále kontroluji tvůj Drive"
         },
         "status": {
           "image": [
@@ -508,11 +562,9 @@
           ],
           "schedule": [
             "Plánuji",
-            "Zapisuji do kalendáře",
             "Předběžně to zapisuji",
             "Rezervuji termín",
             "Ukládám datum",
-            "Přidávám do vašeho kalendáře",
             "Potvrzuji čas",
             "Poznamenávám si to",
             "Nastavuji připomínku",
@@ -896,7 +948,6 @@
           ],
           "memory": [
             "Procházím poznámky",
-            "Ohlížím se zpět",
             "Otevírám si poznámky"
           ],
           "slackMemory": [
@@ -916,6 +967,81 @@
             "Řeším to",
             "Zkoumám to",
             "Už se tomu věnuji"
+          ],
+          "startTask": [
+            "Spouštím úlohu"
+          ],
+          "messageTask": [
+            "Píšu úloze"
+          ],
+          "messageStella": [
+            "Píšu Stelle"
+          ],
+          "reportBack": [
+            "Podávám zprávu"
+          ],
+          "lookAtStella": [
+            "Dívám se na své okno"
+          ],
+          "email": [
+            "Kontroluji tvůj e-mail"
+          ],
+          "emailDraft": [
+            "Píšu odpověď"
+          ],
+          "emailSend": [
+            "Odesílám e-mail"
+          ],
+          "emailTidy": [
+            "Uklízím doručenou poštu"
+          ],
+          "emailPage": [
+            "Aktualizuji stránku E-mailu"
+          ],
+          "view": [
+            "Stavím zobrazení"
+          ],
+          "viewRead": [
+            "Otevírám zobrazení"
+          ],
+          "drive": [
+            "Kontroluji tvůj Drive"
+          ],
+          "driveSave": [
+            "Ukládám na tvůj Drive"
+          ],
+          "askStella": [
+            "Ptám se Stelly"
+          ],
+          "stellaUsage": [
+            "Kontroluji využití"
+          ],
+          "connectPlan": [
+            "Připravuji možnosti připojení"
+          ],
+          "connectApp": [
+            "Připojuji aplikaci"
+          ],
+          "connectorCall": [
+            "Používám připojenou aplikaci"
+          ],
+          "skill": [
+            "Načítám si to"
+          ],
+          "makingMusic": [
+            "Tvořím hudbu"
+          ],
+          "makingSpeech": [
+            "Nahrávám hlas"
+          ],
+          "making3d": [
+            "Tvořím 3D model"
+          ],
+          "transcribing": [
+            "Přepisuji"
+          ],
+          "mediaModels": [
+            "Vybírám model"
           ]
         }
       },
@@ -2055,14 +2181,19 @@
         "pickedNotFolder": "{path} není složka",
         "wholeDisk": "Celý disk nemůže být složkou zobrazení: vyberte složku na něm",
         "bytesLimit": "Bajty ze zobrazení mohou mít nejvýše {megabytes} MB",
-        "holdsDataRemove": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou odstranit"
+        "holdsDataRemove": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou odstranit",
+        "removeManyPaths": "remove() přijímá cestu nebo seznam cest",
+        "removeManyLimit": "remove() přijímá najednou nejvýše {max} cest"
       },
       "trash": {
         "otherDisk": "{name} je na jiném disku než Koš, takže položka nebyla odstraněna",
         "failed": "{name} se nepodařilo přesunout do Koše ({error})",
         "recycleBinFailed": "{name} se nepodařilo přesunout do Koše",
         "recycleBinFailedDetail": "{name} se nepodařilo přesunout do Koše: {error}",
-        "none": "Tento systém nemá Koš, který by Stella mohla použít"
+        "none": "Tento systém nemá Koš, který by Stella mohla použít",
+        "noRecycleBin": "{name} je na jednotce bez Koše (USB disk, paměťová karta nebo síťová jednotka), takže nebyl odstraněn",
+        "tooBigForRecycleBin": "{name} je pro Koš příliš velký, takže nebyl odstraněn",
+        "deleteFailed": "{name} se nepodařilo smazat ({error})"
       },
       "files": {
         "limit": "Soubory ze zobrazení mohou mít nejvýše {megabytes} MB",
@@ -2384,7 +2515,15 @@
         "discard": "Zahodit"
       },
       "tagline": "Mluvte a kreslete, ať Stella vidí, co myslíte.",
-      "cantRecordHere": "Toto okno nemůže nahrávat obrazovku."
+      "cantRecordHere": "Toto okno nemůže nahrávat obrazovku.",
+      "intro": {
+        "title": "Ukažte Stelle, co myslíte",
+        "body": "Během nahrávání mluvte a ukazujte nebo kreslete na cokoli. Až nahrávání zastavíte, Stella uvidí, co jste jí ukázali, a naváže na to.",
+        "shortcut": "Spustit nebo zastavit můžete kdykoli a odkudkoli zkratkou {shortcut}.",
+        "permission": "Potom macOS požádá o povolení, aby Stella mohla nahrávat obrazovku.",
+        "notNow": "Teď ne",
+        "start": "Začít nahrávat"
+      }
     }
   },
   "global": {
@@ -2622,6 +2761,7 @@
         "ask": "Ať {list}",
         "claude": "Claude Opus naplánuje cestu",
         "gemini": "Gemini Neon najde hotely",
+        "geminiHydrogen": "Gemini Hydrogen najde hotely",
         "chatgpt": "Sol sestaví rozpočet",
         "mentionTask": "udělej z mých poznámek slajdy"
       }
@@ -3810,6 +3950,8 @@
       "signedOutLogin": "Odhlášené přihlášení Claude Code",
       "statusPlanUsageOff": "Používání tarifu ChatGPT není povolené",
       "statusReauth": "Pokud ho chcete dál používat, přihlaste se znovu",
+      "statusReauthCloud": "Pokud ho chcete používat v cloudu, přihlaste se znovu",
+      "statusReauthComputer": "Pokud ho chcete používat na tomto počítači, přihlaste se znovu",
       "useAccount": "Použít tento účet",
       "inUse": "Používá se",
       "use": "Použít",
@@ -4339,6 +4481,23 @@
       "description": "Povolit Stelle na telefonu nebo jiných počítačích spouštět úkoly na tomto počítači.",
       "title": "Práce z vašich dalších zařízení"
     },
+    "approvalRules": {
+      "title": "Povoleno bez ptaní",
+      "description": "Uloženo v tomto počítači. Platby se ptají vždy.",
+      "empty": "Zatím nic. Až se Stella zeptá, zvolte „Vždy“.",
+      "used": {
+        "one": "Použito {count}× · naposledy {when}",
+        "few": "Použito {count}× · naposledy {when}",
+        "many": "Použito {count}× · naposledy {when}",
+        "other": "Použito {count}× · naposledy {when}"
+      },
+      "notUsed": "Zatím nepoužito",
+      "remove": "Odebrat {rule}",
+      "errors": {
+        "load": "Nepodařilo se načíst.",
+        "remove": "Nepodařilo se odebrat."
+      }
+    },
     "modelPlace": {
       "signInThere": "Přihlaste se na tom počítači, v {settings}.",
       "computersOnly": "Běží jen na vašich počítačích, ne v cloudu.",
@@ -4518,7 +4677,8 @@
         "unexpected": "Při použití na tomto počítači se něco pokazilo. Zkus to znovu nebo požádej Stellu, ať se na to podívá.",
         "unsigned": "Tato verze Stelly není podepsaná Stellou, a proto nebyla nainstalována.",
         "older": "Tato verze Stelly je starší než verze, která už je zde nainstalovaná, proto nebyla nainstalována.",
-        "unchecked": "Stella nemohla ověřit podpis této verze, proto nebyla nainstalována."
+        "unchecked": "Stella nemohla ověřit podpis této verze, proto nebyla nainstalována.",
+        "dataNewer": "Vaše chaty jsou uložené v novějším formátu, než jaký tato verze Stelly umí číst, proto nebyla použita."
       },
       "files": {
         "few": "{count} soubory",
@@ -5014,7 +5174,13 @@
         "retention": "Uchovává se {days} dní, pak se smaže natrvalo",
         "loadFailed": "Nedávno smazané se nepodařilo načíst",
         "emptyStateTitle": "Nic tu není",
-        "emptyStateBody": "Soubory, které smažete ze Stella Drive, tu čekají, než zmizí natrvalo."
+        "emptyStateBody": "Soubory, které smažete ze Stella Drive, tu čekají, než zmizí natrvalo.",
+        "viewsHeading": "Aplikace a zobrazení",
+        "viewsKept": "Zůstanou tu, dokud je nesmažete",
+        "viewDeleteConfirmBody": "Natrvalo zmizí z vašich aplikací a zobrazení a nepůjde obnovit.",
+        "emptyConfirmBodyAll": "Vše zde bude natrvalo smazáno a nepůjde obnovit.",
+        "kindApp": "Aplikace",
+        "kindView": "Zobrazení"
       },
       "viewer": {
         "delete": "Smazat",
@@ -5225,6 +5391,7 @@
       "searchApps": "Hledat v aplikacích a zobrazeních",
       "noMatches": "Žádné shody",
       "browseAll": "Zobrazit vše",
+      "recentlyOpened": "Nedávno otevřené",
       "age": {
         "justNow": "Právě teď",
         "minutes": {
@@ -5325,6 +5492,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Soubor",
+      "viewMeta": "Zobrazení",
+      "appMeta": "Aplikace",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Smazat {title}",
       "removeItem": "Odebrat {title}",
@@ -5500,6 +5669,88 @@
     "notification": {
       "needsAnswer": "{who} potřebuje odpověď",
       "needsValue": "{who} potřebuje hodnotu"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Zaplatit {amount} obchodníkovi {merchant}?",
+      "total": "Celkem",
+      "payWith": "Platit přes",
+      "shipTo": "Doručit na",
+      "pay": "Zaplatit {amount}",
+      "cancel": "Nekupovat",
+      "recheck": "Znovu ověřit cenu",
+      "holds": "Cena platí ještě {time}",
+      "expired": "Cena se mohla změnit"
+    },
+    "send": {
+      "to": "Komu",
+      "cc": "Kopie",
+      "subject": "Předmět",
+      "showAll": "Zobrazit vše",
+      "showLess": "Zobrazit méně",
+      "many": "{first} +{count}",
+      "send": "Odeslat",
+      "post": "Zveřejnit",
+      "notNow": "Teď ne",
+      "title": {
+        "emailTo": "Odeslat tento e-mail na {who}?",
+        "email": "Odeslat tento e-mail?",
+        "postTo": "Zveřejnit to na {who}?",
+        "post": "Zveřejnit to?",
+        "messageTo": "Poslat tuto zprávu na {who}?",
+        "message": "Poslat tuto zprávu?"
+      }
+    },
+    "action": {
+      "allow": "Povolit",
+      "deny": "Zamítnout"
+    },
+    "scope": {
+      "label": "Jak dlouho povolit",
+      "once": "Jen tentokrát",
+      "task": "Tento úkol",
+      "taskLong": "Po zbytek tohoto úkolu",
+      "always": "Vždy"
+    },
+    "change": {
+      "open": "Změnit…",
+      "placeholder": "Co se má změnit?",
+      "send": "Požádat o změnu"
+    },
+    "takeover": {
+      "takeOver": "Převzít",
+      "done": "Hotovo",
+      "skip": "Přeskočit",
+      "elsewhere": "Potřebuje vás u počítače, který se ptal"
+    },
+    "record": {
+      "paid": "Zaplaceno {amount} · {merchant}",
+      "payFailed": "Platba neprošla · {amount} u {merchant}",
+      "payApproved": "Schváleno {amount} · {merchant}",
+      "priceExpired": "Záruka ceny skončila · {amount} u {merchant}",
+      "notBought": "Nekoupeno · {amount} u {merchant}",
+      "confirmation": "Objednávka {code}",
+      "channel": {
+        "email": "E-mail",
+        "post": "Příspěvek",
+        "message": "Zpráva"
+      },
+      "sent": "Odesláno · {what} pro {who}",
+      "sendFailed": "Neodesláno · {what} pro {who} selhalo",
+      "sendApproved": "Schváleno · {what} pro {who}",
+      "notSent": "Neodesláno · {what} pro {who}",
+      "allowedOnce": "Povoleno jednou",
+      "allowedLonger": "Povoleno",
+      "denied": "Zamítnuto",
+      "failed": "Nepovedlo se to",
+      "done": "Hotovo",
+      "handedBack": "Vráceno · {site}",
+      "skipped": "Přeskočeno · {site}",
+      "byRule": "Povoleno vaším pravidlem: {rule}",
+      "byTaskGrant": "Povoleno pro tento úkol",
+      "ruleSaved": "Pravidlo uloženo: {rule}",
+      "forTask": "Pro tento úkol"
     }
   },
   "schedule": {
@@ -6505,13 +6756,13 @@
   "music": {
     "title": "Hudba",
     "genresHeading": "Žánry",
-    "pickGenre": "Vyberte žánr a stiskněte Spustit.",
+    "pickGenre": "Vyberte žánr",
     "makingFirst": "Vytvářím vaši první skladbu…",
     "makingNext": "Vytvářím další skladbu…",
     "play": "Přehrát",
     "pause": "Pozastavit",
     "skip": "Další skladba",
-    "start": "Spustit {genre}",
+    "previous": "Předchozí skladba",
     "seek": "Pozice ve skladbě",
     "steerLabel": "Usměrnit",
     "steerPlaceholder": "Deštivá noc, víc klavíru, bez zpěvu…",

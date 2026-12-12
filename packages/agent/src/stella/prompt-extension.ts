@@ -11,6 +11,7 @@ import {
 } from "@stella/contracts/execution-context";
 import { agentIdentityText } from "@stella/contracts/agent-messaging";
 import { renderStellaPrompt, stellaPromptTools } from "@stella/contracts/stella-prompts";
+import { RESULTS_PROMPT_GUIDANCE } from "@stella/contracts/result-cards";
 import { workerCodeMode } from "@stella/contracts/worker-code-mode";
 import {
   MAIN_MEMORY_DISPLAY_PATH,
@@ -308,6 +309,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
         return snapshot && renderAlwaysOn(snapshot);
       }),
     ),
+    section("result-cards", orchestratorOnly(async () => RESULTS_PROMPT_GUIDANCE), { tag: false }),
     section(
       "response-language",
       orchestratorOnly(async (_input, context) => responseLanguageSection(await sources.locale?.(context))?.text),

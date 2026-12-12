@@ -11,7 +11,7 @@ import { app } from "../platform/app";
 import { engine, onEngine, viaEngine, warnOnce } from "../platform/engine";
 import type { WebContents } from "../platform/web-contents";
 import { attachHostScopeToEmitter, currentHostScope, HostGenerationScope, runAsKernel, runInHostScope } from "./host-scope";
-import type { ApplySettleSpec, HostSwapOutcome, HostSwapStats, KernelRollbackSpec } from "./handover";
+import type { HostSwapStats } from "./handover";
 import { ownByCaller } from "../services/ui-scope";
 
 type Deferred = { promise: Promise<void>; resolve: () => void };
@@ -131,15 +131,35 @@ export class InFlightGate {
 export const inFlightGate = new InFlightGate();
 
 export type LauncherMessageHandler = (message: Record<string, unknown>) => void;
+export type LauncherStartupPhase = "host-connected" | "window-painted" | "ready";
 
 export const launcherVault = {
   present: null as boolean | null,
   channel: null as net.Socket | FdSocket | null,
   buffered: "",
   readySent: false,
+  phase: null as LauncherStartupPhase | null,
+  channelState: "connecting",
+  channelConnects: 0,
+  reconnectAttempt: 0,
+  reconnectTimer: null as ReturnType<typeof setTimeout> | null,
+  /** The fd-3 channel (macOS and Linux launchers) opens once; after it is lost the host connects to STELLA_LAUNCHER_SOCKET. */
+  fdChannelTaken: false,
+  turn: false,
+  turnProbe: null as (() => Promise<boolean>) | null,
+  turnTimer: null as ReturnType<typeof setTimeout> | null,
+  /** Set when startup failed for good (reportLauncherStartupFailed): the status file then says phase "failed". */
+  startupError: null as string | null,
+  /** The Stella runtime came up (the host runner started): from then on an uncaught error in main no longer fails the start. */
+  runtimeStarted: false,
+  startupFaultWatchInstalled: false,
+  startupFaultTimer: null as ReturnType<typeof setTimeout> | null,
+  exiting: false,
   presentedWindowId: null as number | null,
   paintedAwaitingPresentation: new Map<number, () => void>(),
   relaunchRequested: false,
+  /** An unattended restart's window intent ("behind" | "minimized" | "hidden"), told to the launcher so it keeps the restart in the background. */
+  relaunchQuiet: null as string | null,
   relaunching: false,
   appDir: null as string | null,
   windowReadyHookInstalled: false,
@@ -1408,39 +1428,24 @@ export class ViewsHostVault {
 export const viewsHostVault = new ViewsHostVault();
 
 export type KernelUiSwapBridge = {
-  apply(paths: string[], options?: { reload?: boolean; freshBuilder?: boolean }): Promise<
+  apply(paths: string[]): Promise<
     | { mode: "none" | "hot" }
     | { mode: "swap"; swaps: number }
     | { mode: "reload"; reason?: string }
     | { mode: "failed"; error: string; reloaded: boolean }
   >;
   quietFor(): Promise<number | null>;
-  freshBuilder(): void;
   setWatcherPaused?(paused: boolean): void;
-  recheckDeps?(): Promise<boolean>;
-};
-
-export type SwapHostMainRequest = {
-  reason: string;
-  paths: string[];
-  settle?: ApplySettleSpec | null;
-  hasUiChanges?: boolean;
-  hasDepChanges?: boolean;
-  freshBuilder?: boolean;
-  rollbackSpec?: KernelRollbackSpec | null;
-  drainTimeoutMs?: number;
-  testOptions?: {
-    skipRebuild?: boolean;
-  };
+  /** Swaps in the interface build of the finished release unpacked at `slotDir` (an in-place update between slots). */
+  applyRelease?(slotDir: string): Promise<
+    | { mode: "swap"; swaps: number }
+    | { mode: "reload"; reason?: string }
+    | { mode: "failed"; error: string; reloaded: boolean }
+  >;
 };
 
 export const hostSwapHooks = {
   uiBridge: null as KernelUiSwapBridge | null,
-  swapHostMain: (async () => ({
-    ok: false,
-    fallback: "restart",
-    reason: "Host swapper is not initialized.",
-  })) as (req: SwapHostMainRequest) => Promise<HostSwapOutcome>,
   getStats: (() => null) as () => HostSwapStats | null,
   handleControl: (async () => null) as (req: Request) => Promise<Response | null>,
   warnOnce,

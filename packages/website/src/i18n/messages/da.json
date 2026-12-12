@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, din",
-        "personlige",
-        "assistent."
-      ],
-      "sub": "Den bedste måde at bruge dit ChatGPT-, Claude- eller Gemini-abonnement på. På alle enheder.",
+      "title": "Den bedste måde at bruge <b>AI</b> på.",
+      "sub": "Claude, ChatGPT og Gemini samlet i Stella.",
       "seePricing": "Se priser"
+    },
+    "reel": {
+      "slidesAsk": "lav mine noter om Lissabon om til slides",
+      "gameAsk": "lav også et lille racerspil til mig",
+      "slidesReply": "Dine slides er klar. Her er et smugkig.",
+      "gameReply": "Jeg har lavet et racerspil. Undvig kasserne!",
+      "slidesAlt": "Slides fra en tur til Lissabon",
+      "gameAlt": "Racerspil",
+      "play": "Afspil",
+      "pause": "Sæt på pause",
+      "title": "Se, hvad Stella kan"
     },
     "showcase": {
       "designTitle": "<span>Design</span> <span>din Stella.</span>"
@@ -346,7 +353,7 @@
       "toast": "Northside Auto er booket til kl. 11 i dag, 59 $. Det står i din kalender."
     },
     "parallel": {
-      "title": "Ti ting <span>på én gang.</span>",
+      "title": "Giv Stella en ny opgave <span>uden at vente.</span>",
       "tasksInProgress": {
         "one": "{count} opgave i gang",
         "other": "{count} opgaver i gang"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Spørg her. <span>Klaret der.</span>",
+      "title": "Styr din computer <span>fra din telefon.</span>",
       "steps": [
         "Start på din bærbare.",
         "Fortsæt på din telefon.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Træk for at dreje"
     },
     "models": {
-      "title": "Dit <span>abonnement.</span>",
+      "title": "Brug det AI-abonnement, <span>du allerede betaler for.</span>",
       "otherModels": "Og andre modeller"
     },
     "faq": {

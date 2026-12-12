@@ -107,7 +107,7 @@ export type CliBridgeHandlers = {
     toolCallId: string;
   }) => Promise<void>;
   requestDesktopPermission?: (params: {
-    kind: "accessibility" | "screen";
+    kind: "accessibility" | "accessibility-status" | "screen";
   }) =>
     | Promise<
         | { ok: true; granted: boolean; alreadyGranted: boolean }
@@ -266,9 +266,9 @@ const parseListBackendActionsParams = (
 
 const parseRequestPermissionParams = (
   params: unknown,
-): { kind: "accessibility" | "screen" } | null => {
+): { kind: "accessibility" | "accessibility-status" | "screen" } | null => {
   if (!isPlainRecord(params)) return null;
-  if (params.kind !== "accessibility" && params.kind !== "screen") return null;
+  if (params.kind !== "accessibility" && params.kind !== "accessibility-status" && params.kind !== "screen") return null;
   return { kind: params.kind };
 };
 

@@ -9,6 +9,9 @@ export type ShowStellaStatus =
   | { available: true; recording: boolean; shortcut: string; inkAvailable: boolean }
   | { available: false; reason: ShowStellaUnavailableReason; shortcut: string };
 
+/** The first-use intro for Record screen: open in Stella's window until it's answered. */
+export type ShowStellaIntro = { open: boolean; asksScreenPermission: boolean };
+
 export type ShowStellaRect = { x: number; y: number; width: number; height: number };
 
 export type ShowStellaRecorderStart = {

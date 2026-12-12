@@ -4,7 +4,7 @@
 // boot bundles, so each one is built from that exact commit, on its own platform, with the exact
 // Bun the launcher installs there (the runtime bytecode is only taken by that Bun binary).
 //
-//   node scripts/publish-app-bundle.mjs build --namespace <ns> [--commit <sha> | --staged] [--out <dir>] [--upload] [--force]
+//   node scripts/publish-app-bundle.mjs build --namespace <ns> [--commit <sha> | --staged] [--out <dir>] [--upload] [--force] [--unpinned (with --out only)]
 //   node scripts/publish-app-bundle.mjs upload --namespace <ns> --dir <dir>
 //   node scripts/publish-app-bundle.mjs assemble --namespace <ns> [--commit <sha>] [--promote] [--out <dir>] [--force] [--force-history] [--withdraw <platform,…>] [--release-key <file>]
 //
@@ -542,6 +542,7 @@ if (mode === "build") {
     log(`${platform} is already published for ${requested.slice(0, 12)} (--force builds it again).`);
     process.exit(0);
   }
+  if (has("unpinned") && (has("upload") || !has("out"))) fail("--unpinned is for a local build (--out) only; a published bundle keeps the engine pin check.");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-publish-"));
   try {
     const tree = path.join(work, "tree");
@@ -555,6 +556,9 @@ if (mode === "build") {
         path.join(repoRoot, "scripts", "build-app-bundle.mjs"),
         ...["--tree", tree, "--commit", commit, "--out", staged, "--backend", backend, "--git-index", `${tree}.git-index`],
         ...(engineTree ? ["--engine-tree", engineTree] : []),
+        // A local rehearsal build (--out, never uploaded) of a tree whose launcher.json engine pin isn't built for its
+        // engine source yet; anything published keeps the strict pin check.
+        ...(has("unpinned") ? ["--unpinned"] : []),
       ],
       { stdio: "inherit", env: buildEnv() },
     );

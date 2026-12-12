@@ -93,7 +93,7 @@ for arch in "${arches[@]}"; do
     fi
     echo "[git-runtime] uploaded $key"
   fi
-  entries+=("    {\"linux-$arch\", RELEASES_URL \"/$key\",\n     \"$sha\"},")
+  entries+=("    Asset { key: \"linux-$arch\", url: \"/$key\", sha256: \"$sha\" },")
 done
-echo "[git-runtime] archives in $out; GIT_ASSETS entries for launcher/linux/stella-launcher.c (GIT_VERSION \"$GIT_VERSION\"):"
+echo "[git-runtime] archives in $out; Linux GIT_ASSETS entries for launcher/supervisor/src/git_runtime.rs (GIT_VERSION \"$GIT_VERSION\"):"
 for entry in "${entries[@]}"; do printf '%b\n' "$entry"; done

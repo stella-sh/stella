@@ -12,6 +12,7 @@ import { createProvider, type Provider } from "@earendil-works/pi-ai/models";
 import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
 import { chatGptBareBadRequest, chatGptRefusedSignIn, CHATGPT_PLAN_ERROR_MARK } from "@stella/contracts/chatgpt-siwc";
 import { siblingModel } from "@stella/contracts/provider-live-models";
+import { CHATGPT_ENGINE_MODELS } from "@stella/contracts/engine-model-catalog";
 import { isChatGptUsageLimitText } from "@stella/contracts/always-on";
 import { noteChatGptOutOfUsage } from "./chatgpt-usage.ts";
 
@@ -34,7 +35,7 @@ export const chatGptModel = (modelId: string): Model<"openai-responses"> | undef
   return {
     ...template,
     id: modelId,
-    name: known?.name ?? modelId,
+    name: known?.name ?? CHATGPT_ENGINE_MODELS.find((option) => option.id === modelId)?.name ?? modelId,
     provider: CHATGPT_PROVIDER_ID,
     baseUrl: OPENAI_BASE_URL,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },

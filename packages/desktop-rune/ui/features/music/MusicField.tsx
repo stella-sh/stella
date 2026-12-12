@@ -25,8 +25,8 @@ const noise = (u: number, row: number, bumps: number, salt: number): number => {
 };
 
 const ridge = (row: number, energy: MusicEnergy, baseline: number, amp: number, still: boolean, ys: Float64Array): void => {
-  const lift = still ? 0.04 : 0.12 + 0.88 * Math.sqrt(energy.low);
-  const grit = still ? 0 : Math.sqrt(energy.high);
+  const lift = still ? 0.7 : 0.12 + 0.88 * Math.sqrt(energy.low);
+  const grit = still ? 0.45 : Math.sqrt(energy.high);
   const scale = still ? 1 : 0.25 + 0.75 * Math.sqrt(energy.level);
   for (let i = 0; i <= POINTS; i += 1) {
     const u = i / POINTS;
@@ -129,7 +129,7 @@ export const MusicField = memo(function MusicField({
         const energy = envelopeRef.current ? energyAt(envelopeRef.current, at) : breathingAt(at);
         const baseline = bottom - (k + frac) * spacing;
         const depth = 1 - k / LINES;
-        let opacity = (still ? 0.5 : 1) * (0.1 + 0.9 * depth * depth);
+        let opacity = (still ? 0.82 : 1) * (0.1 + 0.9 * depth * depth);
         if (k === 0) opacity *= Math.min(1, frac * 2.5 + (still ? 1 : 0));
         if (k === LINES - 1) opacity *= 1 - frac;
         if (opacity <= 0.01) continue;

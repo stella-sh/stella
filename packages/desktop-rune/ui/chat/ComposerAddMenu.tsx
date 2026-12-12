@@ -1,10 +1,8 @@
 import { memo, useCallback, useId, useState, type Dispatch, type SetStateAction } from "react";
-import { toggleShowStella, useShowStellaStatus } from "@/features/show-stella/use-show-stella";
 import { getDesktopApi } from "@/platform/desktop/api";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icons, MenuItem, withStroke } from "../kit";
-import { useTokens, fontSize } from "../theme";
 import { ComposerAddButton } from "./ComposerPrimitives";
 import { attachPathsToContext } from "./attach-paths";
 import { rune } from "./engine";
@@ -16,17 +14,6 @@ type ComposerAddMenuProps = {
   buttonHidden?: boolean;
 };
 
-const formatShortcut = (accelerator: string): string => {
-  const mac = getDesktopApi()?.platform === "darwin";
-  if (!mac) return accelerator.replace(/Control/g, "Ctrl");
-  const symbols: Record<string, string> = { Control: "⌃", Alt: "⌥", Shift: "⇧", Command: "⌘", CommandOrControl: "⌘" };
-  const parts = accelerator.split("+");
-  const order = ["Control", "Alt", "Shift", "Command", "CommandOrControl"];
-  const mods = parts.filter((part) => part in symbols).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-  const keys = parts.filter((part) => !(part in symbols));
-  return `${mods.map((part) => symbols[part]).join("")}${keys.join("")}`;
-};
-
 function ComposerFileInput({ onPick }: { onPick: () => void }) {
   const t = useT();
   return <box role="button" label={t("app.chat.addMenu.chooseFiles")} focusable absolute={{ left: 0, top: 0 }} w={1} h={1} focusRing={{ width: 0, color: "transparent" }} onPress={onPick} />;
@@ -34,10 +21,8 @@ function ComposerFileInput({ onPick }: { onPick: () => void }) {
 
 export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, title, allowCapture = true, buttonHidden = false }: ComposerAddMenuProps) {
   const t = useT();
-  const tokens = useTokens();
   const id = `composer-add:${useId()}`;
   const [menuOpen, setMenuOpen] = useState(false);
-  const recordScreen = useShowStellaStatus();
 
   const attachFiles = useCallback(async () => {
     const paths = await rune().dialog.openFile({ multi: true });
@@ -77,21 +62,6 @@ export const ComposerAddMenu = memo(function ComposerAddMenu({ setChatContext, t
         {allowCapture ? (
           <MenuItem icon={withStroke(Icons.stella.Camera, 1.75)} onSelect={() => void capture()}>
             {t("app.chat.addMenu.capture")}
-          </MenuItem>
-        ) : null}
-        {allowCapture && recordScreen?.available ? (
-          <MenuItem
-            icon={withStroke(Icons.stella.Record, 1.75)}
-            onSelect={() => void toggleShowStella()}
-            trailing={
-              recordScreen.shortcut ? (
-                <text pl={16} size={fontSize.sm} tracking={12 * 0.04} color={tokens.c.textWeak} shrink={false}>
-                  {formatShortcut(recordScreen.shortcut)}
-                </text>
-              ) : undefined
-            }
-          >
-            {t("app.chat.addMenu.showStella")}
           </MenuItem>
         ) : null}
       </DropdownMenu>

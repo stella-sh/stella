@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { hostRunsInEngine } from "../../../node-shared/shared/engine-native";
 import type { ModulesBuild } from "./ui-modules-format";
 
 export const BROWSER_PAGES = {

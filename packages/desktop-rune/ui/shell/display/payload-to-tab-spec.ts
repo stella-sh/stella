@@ -8,6 +8,7 @@ import { MARKDOWN_PREVIEW_MAX_BYTES } from "./preview-parser";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "./parse-delimited-rows";
 
 import { createElement } from "react";
+import { driveLinkTarget } from "@stella/contracts/cloud-world-paths";
 import { translateNow } from "@/shared/i18n";
 import { uiState } from "@/platform/ui-state";
 import type {
@@ -419,7 +420,10 @@ const localPayloadToTabSpec = (
 
     case "media": {
       if (payload.cloudDrivePath) {
-        const item: GeneratedMediaItem = { id: idForMediaPayload(payload), asset: payload.asset, createdAt: payload.createdAt };
+        // Keep the Drive identity even when DriveLocalFirst substituted a disk path.
+        // The shared player chooses the local copy once, whichever control starts it.
+        const asset = payload.asset.kind === "audio" ? { ...payload.asset, filePath: driveLinkTarget(payload.cloudDrivePath) } : payload.asset;
+        const item: GeneratedMediaItem = { id: idForMediaPayload(payload), asset, createdAt: payload.createdAt };
         return { id: item.id, kind: displayTabKindForPayload(payload), title: titleForMediaItem(item),
           render: () => createElement(MediaTabContent, { item }) };
       }

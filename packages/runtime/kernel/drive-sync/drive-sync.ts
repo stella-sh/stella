@@ -24,6 +24,7 @@ import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella
 import { SqliteConnection, type SqliteDriverDatabase } from "@stella/node-shared/storage/shared.js";
 import { contentTypeFor } from "../device-files/linked-file-publisher.js";
 import { forkDelayedCall } from "../runner/cloud-effect-runtime.js";
+import { registerSleepHold, takeSleepCarry } from "../shared/sleep-holds.js";
 
 export const STELLA_DRIVE_ENV = "STELLA_DRIVE";
 
@@ -45,11 +46,12 @@ type LocalEntry = { size: number; mtimeMs: number; ino: string; atimeMs?: number
 type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localMtimeMs: number; localIno: string };
 /**
  * What this computer keeps of a synced file. online: only a placeholder is here and the bytes stay in the Drive until
- * something needs them. usedAtMs: the last time Stella saw it needed here (opened, downloaded on demand, written).
- * origin: "here" when this computer wrote it, "there" when it came from the Drive, "" when not known. pinned: kept
- * here whatever its use.
+ * something needs them. usedAtMs: the last time it was needed here: opened by Stella or by any app (the file's access
+ * time), downloaded on demand, written. origin: "here" when this computer wrote it, "there" when it came from the Drive,
+ * "" when not known. pinned: kept here whatever its use. restore: given back to the cloud by an earlier version that
+ * counted only Stella's own use (see openState); its bytes come down again while the disk has room.
  */
-type BaseKeep = { online: boolean; usedAtMs: number; origin: "here" | "there" | ""; pinned: boolean };
+type BaseKeep = { online: boolean; usedAtMs: number; origin: "here" | "there" | ""; pinned: boolean; restore: boolean };
 /**
  * The Drive's version of the synced revision, when a listing said it: only trusted while versionAt is that revision
  * (remoteUpdatedAt), since a base rewritten for a new revision (here, or by an older Stella) leaves it behind.
@@ -117,6 +119,13 @@ const WINDOWS = process.platform === "win32";
 const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
+// A transfer that failed is retried on its backoff; while it has failed at most this many times in a row, a worker that
+// goes to sleep is woken for the retry (later ones wait for the next wake).
+const RETRY_WAKE_MAX_FAILURES = 5;
+const RETRY_CARRY_MAX = 500;
+const SLEEP_CARRY_KEY = "drive-sync";
+// The folder's disk is asked again this often whether reading a file updates its access time.
+const ATIME_PROBE_EVERY_MS = DAY_MS;
 // A server without drive.move is asked again after this long (it may have been updated meanwhile).
 const MOVE_RETRY_UNSUPPORTED_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
@@ -377,6 +386,7 @@ export const startDriveSync = (deps: {
     }
   };
   let remoteTimer: (() => void) | null = null;
+  let settleTimer: (() => void) | null = null;
   let heldDeletions = 0;
   let replaceUnguardedUntil = 0;
   const collisionsLogged = new Set<string>();
@@ -443,10 +453,11 @@ export const startDriveSync = (deps: {
     used_at: number;
     origin: string;
     pinned: number;
+    restore: number;
     version: string | null;
     version_at: number;
   };
-  const BASE_COLUMNS = "path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned, version, version_at";
+  const BASE_COLUMNS = "path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned, restore, version, version_at";
   const rowOf = (row: BaseSqlRow): BaseRow => ({
     remoteUpdatedAt: Number(row.remote_updated_at),
     size: Number(row.size),
@@ -457,6 +468,7 @@ export const startDriveSync = (deps: {
     usedAtMs: Number(row.used_at),
     origin: row.origin === "here" || row.origin === "there" ? row.origin : "",
     pinned: Number(row.pinned) === 1,
+    restore: Number(row.restore) === 1,
     version: row.version ?? null,
     versionAt: Number(row.version_at ?? 0),
   });
@@ -475,15 +487,18 @@ export const startDriveSync = (deps: {
     const usedAtMs = keep.usedAtMs ?? before?.usedAtMs ?? 0;
     const origin = keep.origin ?? before?.origin ?? "";
     const pinned = keep.pinned ?? before?.pinned ?? false;
+    // Owed only while the file is still online-only here: once its bytes are here (or given back again), it is settled.
+    const restore = online && (keep.restore ?? before?.restore ?? false);
     db!.statements
       .prepare(
-        `INSERT INTO base (owner, path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO base (owner, path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned, restore)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(owner, path) DO UPDATE SET remote_updated_at = excluded.remote_updated_at, size = excluded.size,
            sha256 = excluded.sha256, local_mtime_ms = excluded.local_mtime_ms, local_ino = excluded.local_ino,
-           online = excluded.online, used_at = excluded.used_at, origin = excluded.origin, pinned = excluded.pinned`,
+           online = excluded.online, used_at = excluded.used_at, origin = excluded.origin, pinned = excluded.pinned,
+           restore = excluded.restore`,
       )
-      .run(owner, rel, entry.remoteUpdatedAt, entry.size, entry.sha256, entry.localMtimeMs, entry.localIno, online ? 1 : 0, usedAtMs, origin, pinned ? 1 : 0);
+      .run(owner, rel, entry.remoteUpdatedAt, entry.size, entry.sha256, entry.localMtimeMs, entry.localIno, online ? 1 : 0, usedAtMs, origin, pinned ? 1 : 0, restore ? 1 : 0);
   };
   const setVersion = (owner: string, rel: string, version: string, at: number) =>
     db!.statements.prepare("UPDATE base SET version = ?, version_at = ? WHERE owner = ? AND path = ?").run(version, at, owner, rel);
@@ -491,6 +506,8 @@ export const startDriveSync = (deps: {
   const versionOf = (base: BaseRow): string | null => (base.version && base.versionAt === base.remoteUpdatedAt ? base.version : null);
   const setUsed = (owner: string, rel: string, at: number) =>
     db!.statements.prepare("UPDATE base SET used_at = MAX(used_at, ?) WHERE owner = ? AND path = ?").run(at, owner, rel);
+  const clearRestore = (owner: string, rel: string) =>
+    db!.statements.prepare("UPDATE base SET restore = 0 WHERE owner = ? AND path = ?").run(owner, rel);
   const setPinnedRow = (owner: string, rel: string, pinned: boolean) =>
     db!.statements.prepare("UPDATE base SET pinned = ? WHERE owner = ? AND path = ?").run(pinned ? 1 : 0, owner, rel);
   // Kept folders, read once per owner: the keep rules ask for every path in a pass.
@@ -567,8 +584,19 @@ export const startDriveSync = (deps: {
         ["pinned", "pinned INTEGER NOT NULL DEFAULT 0"],
         ["version", "version TEXT"],
         ["version_at", "version_at INTEGER NOT NULL DEFAULT 0"],
+        ["restore", "restore INTEGER NOT NULL DEFAULT 0"],
       ] as const) {
         if (!baseColumns.has(name)) connection.exec(`ALTER TABLE base ADD COLUMN ${sql}`);
+      }
+      // Use counted from any app (once): the first on-demand version counted only Stella's own use, so every synced file
+      // read as never used (used_at 0). Files still here start their window now (their access time takes over from the
+      // next pass), and a file that version gave back to the cloud after it was here, never used through Stella and not
+      // given back by the person since, comes down again while the disk has room.
+      if (!(connection.statements.prepare("SELECT 1 FROM meta WHERE key = 'use_counts_any_app'").get())) {
+        const now = Date.now();
+        connection.statements.prepare("UPDATE base SET used_at = ? WHERE online = 0 AND used_at = 0").run(now);
+        connection.exec("UPDATE base SET restore = 1 WHERE online = 1 AND used_at = 0 AND pinned = 0 AND sha256 != ''");
+        connection.statements.prepare("INSERT INTO meta (key, value) VALUES ('use_counts_any_app', ?)").run(String(now));
       }
       // Folders kept on this computer (no trailing "/"): every file in one stays downloaded, including ones added later.
       connection.exec(`CREATE TABLE IF NOT EXISTS kept_folders (owner TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY (owner, path))`);
@@ -1308,7 +1336,46 @@ export const startDriveSync = (deps: {
     return await work;
   };
 
-  /** When a file was last needed on this computer, as far as Stella knows: used through Stella, or written here. */
+  /**
+   * Whether this folder's disk records when a file is read (its access time), so use by any app counts, or null until
+   * found out. Mounted noatime, or Windows with last-access updates off, it doesn't: then nothing here can tell that an
+   * app opened a file, so files stay here by use and age and give their space back only when the disk runs low.
+   */
+  let atimeTracked: boolean | null = null;
+  let atimeProbedAt = 0;
+  const probeAtime = async (): Promise<void> => {
+    if (Date.now() - atimeProbedAt < ATIME_PROBE_EVERY_MS) return;
+    atimeProbedAt = Date.now();
+    const probe = path.join(folder, `.stella-atime-probe-${randomUUID()}`);
+    try {
+      await fs.writeFile(probe, "atime", { flag: "wx" });
+      // Read and written three days ago: a disk that keeps access times (relatime included) moves it to now on a read.
+      const past = new Date(Date.now() - 3 * DAY_MS);
+      await fs.utimes(probe, past, past);
+      await fs.readFile(probe);
+      const seen = (await fs.stat(probe)).atimeMs;
+      const tracked = seen > Date.now() - DAY_MS;
+      if (tracked !== atimeTracked) log("access-times", { tracked });
+      atimeTracked = tracked;
+    } catch (error) {
+      log("access-times", { error: describe(error) });
+      // Unknown counts as not seen (nothing is given back by age meanwhile); the next pass asks again.
+      atimeTracked ??= false;
+      atimeProbedAt = 0;
+    } finally {
+      await fs.rm(probe, { force: true }).catch(() => undefined);
+    }
+  };
+  /** A file here was read by some app after Stella last counted its use: count that read. */
+  const noteAccess = (owner: string, rel: string, base: BaseRow, entry: LocalEntry | null): BaseRow => {
+    if (!atimeTracked || !entry || entry.placeholder || entry.atimeMs === undefined) return base;
+    const at = Math.min(entry.atimeMs, Date.now());
+    if (at <= base.usedAtMs + 1_000) return base;
+    setUsed(owner, rel, at);
+    return { ...base, usedAtMs: at };
+  };
+
+  /** When a file was last needed on this computer: used by Stella or any app (its access time), or written here. */
   const lastUsed = (base: BaseRow): number => Math.max(base.usedAtMs, base.origin === "here" ? base.localMtimeMs : 0);
   const keepWindow = (base: BaseRow): number => (base.origin === "here" ? KEEP_MADE_HERE_MS : KEEP_USED_MS);
 
@@ -1317,7 +1384,10 @@ export const startDriveSync = (deps: {
     if (!onDemandOn() || size <= KEEP_SMALL_BYTES) return true;
     if (base?.pinned || keptFolderOf(owner, rel) !== null) return true;
     if (!base) return false;
-    return !base.online && now - lastUsed(base) < keepWindow(base);
+    if (base.online) return base.restore;
+    // Use by other apps can't be seen on this disk: a file that is here stays (and takes new versions) as before.
+    if (atimeTracked === false) return true;
+    return now - lastUsed(base) < keepWindow(base);
   };
 
   /**
@@ -1432,7 +1502,7 @@ export const startDriveSync = (deps: {
    * Drive holds now (same revision, unchanged here, same hash as when it synced) goes; anything else stays. Returns the
    * bytes freed.
    */
-  const evictOne = async (owner: string, rel: string): Promise<number> => {
+  const evictOne = async (owner: string, rel: string, idleMs?: number): Promise<number> => {
     const base = baseOf(owner, rel);
     const listed = remote?.get(rel);
     if (!base || base.online || !base.sha256) return 0;
@@ -1440,6 +1510,8 @@ export const startDriveSync = (deps: {
     if (!(await realParent(rel, false))) return 0;
     const now = await statLocal(rel).catch(() => null);
     if (!now || now.placeholder || !sameLocal(now, base) || now.size !== base.size) return 0;
+    // Opened by some app since the last pass counted it: it is needed, not idle (an explicit give-back has no idleMs).
+    if (idleMs !== undefined && Date.now() - lastUsed(noteAccess(owner, rel, base, now)) < idleMs) return 0;
     // Hashed in place, so the file stays readable while it is checked; it is only taken aside once proven.
     if ((await hashFile(localPath(rel))) !== base.sha256) {
       log("evict-skipped", { path: rel, reason: "its bytes differ from the synced version" });
@@ -1470,8 +1542,10 @@ export const startDriveSync = (deps: {
    * The synced files that could give their space back now, least recently needed first. keepMs is how recently a file
    * must have been needed to stay; null uses each file's own window (made here or not).
    */
-  const evictionCandidates = (owner: string, now: number, keepMs: number | null, exclude?: Set<string>): Array<{ rel: string; size: number }> => {
-    const found: Array<{ rel: string; size: number; used: number }> = [];
+  const evictionCandidates = (owner: string, now: number, keepMs: number | null, exclude?: Set<string>): Array<{ rel: string; size: number; idle: number }> => {
+    const found: Array<{ rel: string; size: number; used: number; idle: number }> = [];
+    // By each file's own window only where use by any app can be seen; when the disk is low (keepMs), also elsewhere.
+    if (keepMs === null && atimeTracked !== true) return [];
     for (const [rel, base] of allBases(owner)) {
       if (base.online || base.pinned || !base.sha256 || base.size <= KEEP_SMALL_BYTES || inFlight.has(rel) || exclude?.has(rel)) continue;
       if (keptFolderOf(owner, rel) !== null) continue;
@@ -1485,9 +1559,10 @@ export const startDriveSync = (deps: {
         base.origin = origin;
       }
       const used = lastUsed(base);
-      if (now - used >= (keepMs ?? keepWindow(base))) found.push({ rel, size: base.size, used });
+      const idle = keepMs ?? keepWindow(base);
+      if (now - used >= idle) found.push({ rel, size: base.size, used, idle });
     }
-    return found.sort((a, b) => a.used - b.used).map(({ rel, size }) => ({ rel, size }));
+    return found.sort((a, b) => a.used - b.used).map(({ rel, size, idle }) => ({ rel, size, idle }));
   };
 
   /** Gives back the space of files not needed lately (or, when the disk is low, not needed today). */
@@ -1506,7 +1581,7 @@ export const startDriveSync = (deps: {
       if (stopped || session?.key !== owner) break;
       if (index >= regular.length && freedBytes >= need) break;
       try {
-        const freed = await withPath(candidate.rel, () => evictOne(owner, candidate.rel));
+        const freed = await withPath(candidate.rel, () => evictOne(owner, candidate.rel, candidate.idle));
         if (freed > 0) {
           freedBytes += freed;
           files += 1;
@@ -1523,7 +1598,7 @@ export const startDriveSync = (deps: {
     let freedBytes = 0;
     for (const candidate of evictionCandidates(owner, Date.now(), KEEP_UNDER_PRESSURE_MS, exclude)) {
       if (freedBytes >= bytes) break;
-      freedBytes += await withPath(candidate.rel, () => evictOne(owner, candidate.rel)).catch(() => 0);
+      freedBytes += await withPath(candidate.rel, () => evictOne(owner, candidate.rel, candidate.idle)).catch(() => 0);
     }
     if (freedBytes > 0) log("space-freed", { bytes: freedBytes, forDownload: true });
   };
@@ -1650,7 +1725,7 @@ export const startDriveSync = (deps: {
       // Let go: what isn't needed here by the usual rules (used lately, made here lately) goes back to the cloud now.
       for (const candidate of evictionCandidates(owner, Date.now(), null)) {
         if (stopped || !released.has(candidate.rel)) continue;
-        await withPath(candidate.rel, () => evictOne(owner, candidate.rel)).catch((error: unknown) => {
+        await withPath(candidate.rel, () => evictOne(owner, candidate.rel, candidate.idle)).catch((error: unknown) => {
           log("evict-failed", { path: candidate.rel, error: describe(error) });
           return 0;
         });
@@ -2099,7 +2174,7 @@ export const startDriveSync = (deps: {
         owner,
         rel,
         { remoteUpdatedAt: remoteEntry.updatedAt, size: base.size, sha256: base.sha256, localMtimeMs: entry.mtimeMs, localIno: entry.ino },
-        { online: base.online, usedAtMs: base.usedAtMs, origin: base.origin, pinned: base.pinned },
+        { online: base.online, usedAtMs: base.usedAtMs, origin: base.origin, pinned: base.pinned, restore: base.restore },
       );
       if (remoteEntry.version) setVersion(owner, rel, remoteEntry.version, remoteEntry.updatedAt);
       dropBase(owner, from);
@@ -2221,6 +2296,7 @@ export const startDriveSync = (deps: {
     if (!active) return;
     const { client, key: owner } = active;
     await probeWindowsPlaceholders();
+    await probeAtime();
     await recoverClaims(owner);
     if (!watcher) startWatcher();
     if (remoteDirty || !remote) {
@@ -2258,7 +2334,28 @@ export const startDriveSync = (deps: {
     const distinct = spelling?.distinct;
     const seenCase = new Map<string, string>();
     const onDemand = onDemandOn();
-    const downloads: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null; base: BaseRow | null }> = [];
+    const downloads: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null; base: BaseRow | null; restore?: true }> = [];
+    // Files an earlier version gave back by mistake come down only into room the disk can spare: past the low-space
+    // line they stay online-only for good (no retries), and nothing else is given back to make room for them.
+    let restoreRoom = 0;
+    if (onDemand && [...bases.values()].some((base) => base.online && base.restore)) {
+      const space = await diskSpace(folder);
+      restoreRoom = space ? space.free - lowSpaceLine(space.total) : 0;
+    }
+    let restoreSkipped = 0;
+    const restoring = (rel: string, b: BaseRow | null): boolean =>
+      Boolean(b?.online && b.restore && !b.pinned && keptFolderOf(owner, rel) === null);
+    /** Whether a file wanted here may come down now: always, unless it is a restore the disk has no room for. */
+    const roomFor = (rel: string, size: number, b: BaseRow | null): boolean => {
+      if (!restoring(rel, b)) return true;
+      if (size <= restoreRoom) {
+        restoreRoom -= size;
+        return true;
+      }
+      clearRestore(owner, rel);
+      restoreSkipped += 1;
+      return false;
+    };
     const placeholders: Array<{ rel: string; entry: RemoteEntry; expected: LocalEntry | null; base: BaseRow | null }> = [];
     const uploads: Array<{ rel: string; local: LocalEntry; base: BaseRow | null; replace: boolean }> = [];
     // A placeholder this computer made, showing up at another name, was moved or renamed here: its bytes come down
@@ -2321,6 +2418,10 @@ export const startDriveSync = (deps: {
         putBase(owner, rel, b, { online: true });
         bases.set(rel, b);
       }
+      if (b && !b.online && l) {
+        const seen = noteAccess(owner, rel, b, l);
+        if (seen !== b) bases.set(rel, (b = seen));
+      }
       const remoteMoved = r ? !b || r.updatedAt !== b.remoteUpdatedAt : Boolean(b);
       const localMoved = l ? !b || !sameLocal(l, b) : Boolean(b);
       const settleWindow = rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) ? TRANSFERS_SETTLE_MS : SETTLE_MS;
@@ -2332,12 +2433,14 @@ export const startDriveSync = (deps: {
       if (!remoteMoved && !localMoved) {
         if (b && !r && !l) forgotten.push(rel);
         // A placeholder for a file kept here (by itself or its folder) comes down.
-        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now)) downloads.push({ rel, entry: r, expected: l, base: b });
+        else if (r && b?.online && l?.placeholder && onDemand && wantLocal(owner, rel, r.size, b, now) && roomFor(rel, r.size, b)) {
+          downloads.push({ rel, entry: r, expected: l, base: b, ...(restoring(rel, b) ? { restore: true as const } : {}) });
+        }
         continue;
       }
       if (remoteMoved && !localMoved) {
-        if (r && onDemand && !wantLocal(owner, rel, r.size, b, now)) placeholders.push({ rel, entry: r, expected: l, base: b });
-        else if (r) downloads.push({ rel, entry: r, expected: l, base: b });
+        if (r && onDemand && !(wantLocal(owner, rel, r.size, b, now) && roomFor(rel, r.size, b))) placeholders.push({ rel, entry: r, expected: l, base: b });
+        else if (r) downloads.push({ rel, entry: r, expected: l, base: b, ...(restoring(rel, b) ? { restore: true as const } : {}) });
         else if (b) localRemovals.push({ rel, base: b });
         continue;
       }
@@ -2440,7 +2543,8 @@ export const startDriveSync = (deps: {
     };
     const remoteMissing = (error: unknown) =>
       errorCode(error) === "NOT_FOUND" || (error instanceof BackendRequestError && error.code === "NOT_FOUND");
-    for (const { rel, entry, expected, base } of downloads) {
+    if (restoreSkipped > 0) log("restore-skipped", { files: restoreSkipped, reason: "not enough free disk" });
+    for (const { rel, entry, expected, base, restore } of downloads) {
       jobs.push(async () => {
         try {
           await withPath(rel, async () => {
@@ -2448,8 +2552,9 @@ export const startDriveSync = (deps: {
               again = true;
               return;
             }
-            // Coming down because it is kept here: room is made for it from files not needed today.
-            await download(client, owner, rel, entry, expected, base?.online ? { makeRoom: true } : {});
+            // Coming down because it is kept here: room is made for it from files not needed today. A restore makes
+            // no room and starts its window now.
+            await download(client, owner, rel, entry, expected, restore ? { usedAtMs: Date.now() } : base?.online ? { makeRoom: true } : {});
           });
         } catch (error) {
           if (remoteMissing(error)) remoteDirty = true;
@@ -2495,7 +2600,12 @@ export const startDriveSync = (deps: {
       counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
     }
     for (const rel of [...retryAt.keys()]) if (!paths.has(rel)) retryAt.delete(rel);
-    if (unsettled) later(Math.max(25, minSettleRemainingMs), schedule);
+    if (unsettled && !settleTimer) {
+      settleTimer = later(Math.max(25, minSettleRemainingMs), () => {
+        settleTimer = null;
+        schedule();
+      });
+    }
     if (remoteDirty && jobs.length > 0) again = true;
   };
 
@@ -2525,6 +2635,45 @@ export const startDriveSync = (deps: {
     later(ms, tick);
   };
 
+  // Retries a sleep interrupted: their backoff goes on where it was, so a file that keeps failing isn't tried afresh on
+  // every wake.
+  const carried = takeSleepCarry(SLEEP_CARRY_KEY) as { retry?: unknown } | undefined;
+  if (Array.isArray(carried?.retry)) {
+    for (const item of carried.retry) {
+      if (!Array.isArray(item) || typeof item[0] !== "string" || !Number.isFinite(item[1]) || !Number.isInteger(item[2])) continue;
+      retryAt.set(item[0], { at: Number(item[1]), failures: Number(item[2]) });
+    }
+    const first = Math.min(...[...retryAt.values()].map((entry) => entry.at));
+    if (Number.isFinite(first)) later(Math.max(0, first - Date.now()), schedule);
+  }
+  /**
+   * The runtime worker sleeps when idle; Drive work it is doing holds that off until it is done: a pass (uploads and
+   * downloads included, each bounded by its transfer inactivity deadline), giving space back, a download on demand, and
+   * a pass a change or a file still being written has just asked for. A transfer that failed and waits on its backoff
+   * doesn't hold it: the worker sleeps and is woken for the retry (for its first few failures), with the backoff carried.
+   */
+  const releaseSleepHold = registerSleepHold({
+    key: SLEEP_CARRY_KEY,
+    blocker: () =>
+      !stopped && (running || evicting || inFlight.size > 0 || localTimer || remoteTimer || settleTimer) ? "drive" : null,
+    wakeAt: () => {
+      if (stopped) return null;
+      let first: number | null = null;
+      for (const { at, failures } of retryAt.values()) {
+        if (failures <= RETRY_WAKE_MAX_FAILURES && (first === null || at < first)) first = at;
+      }
+      return first;
+    },
+    carry: () => {
+      if (retryAt.size === 0) return undefined;
+      const retry = [...retryAt.entries()]
+        .sort((a, b) => a[1].at - b[1].at)
+        .slice(0, RETRY_CARRY_MAX)
+        .map(([rel, { at, failures }]) => [rel, at, failures]);
+      return { retry };
+    },
+  });
+
   poll(LOCAL_POLL_MS, schedule);
   poll(REMOTE_POLL_MS, remoteChanged);
   schedule();
@@ -2538,6 +2687,7 @@ export const startDriveSync = (deps: {
     },
     stop: async () => {
       stopped = true;
+      releaseSleepHold();
       for (const cancel of timers) cancel();
       timers.clear();
       watcher?.close();

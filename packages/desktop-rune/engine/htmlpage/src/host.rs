@@ -39,9 +39,14 @@ pub struct Embed {
     pub state: Arc<dyn Fn(PageState) + Send + Sync>,
     /// Loads for schemes other than data:, file: and http(s):.
     pub custom: Option<crate::net::Custom>,
-    /// Whether the page may fetch from the network.
+    /// Whether the page may fetch from the network at all (where it may go is the page's [`crate::policy::Policy`]).
     pub remote: bool,
     pub clipboard: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// The embedder's display clock. Called, on the page's thread, once the page has painted and wants another frame
+    /// (animation frame callbacks, a change to draw, a running CSS animation or scroll glide); the embedder answers
+    /// with one [`PageHost::frame`] at its display's next refresh, and only while the page shows. Until then the page
+    /// draws nothing, so it never draws faster than the display. `None`: the page paces itself at 60 Hz.
+    pub frames: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 pub struct Open {
@@ -124,6 +129,9 @@ impl Runner {
 pub(crate) struct Ctx {
     pub page: Page,
     pub embed: Embed,
+    /// What the page may load (its folder, the origins it may reach), fixed when it opens.
+    #[cfg_attr(not(feature = "js"), allow(dead_code))]
+    pub policy: Arc<crate::policy::Policy>,
     pub opened: Instant,
     pub painted: bool,
     pub dirty: bool,
@@ -133,13 +141,110 @@ pub(crate) struct Ctx {
     pub runner: Runner,
     #[cfg_attr(not(feature = "js"), allow(dead_code))]
     pub pump_queued: Arc<AtomicBool>,
-    pub animating: bool,
     /// Page scripts are still loading: nothing is painted until they, DOMContentLoaded and load have run.
     pub booting: bool,
     /// A notch scroll easing toward where the wheel sent it.
     pub glide: Option<Glide>,
-    /// The animation ticker runs at 8 ms rather than 16 while a glide is under way.
-    pub fast_ticks: Arc<AtomicBool>,
+    /// Where frames come from: the embedder's display or the page's own 60 Hz clock.
+    clock: Clock,
+    /// A frame was asked for and hasn't come yet.
+    asked: bool,
+    /// A frame is running: what changes in it is drawn by it, without asking for another.
+    in_frame: bool,
+    /// Whether the embedder shows the page (see [`PageHost::set_visible`]).
+    shown: Arc<AtomicBool>,
+    /// Whether the page's timers are held now (after its first frame, while it doesn't show).
+    held: bool,
+}
+
+/// Where a page's frames come from.
+enum Clock {
+    Display(Arc<dyn Fn() + Send + Sync>),
+    Own(Arc<Ticker>),
+}
+
+/// Posts frames to the page's thread, one at a time: a frame that is waiting to run takes no other.
+struct Frames {
+    runner: Runner,
+    queued: AtomicBool,
+}
+
+impl Frames {
+    /// False once the page's thread is gone.
+    fn post(self: &Arc<Self>) -> bool {
+        if self.queued.swap(true, Ordering::AcqRel) {
+            return true;
+        }
+        let me = self.clone();
+        self.runner.post(Box::new(move || {
+            me.queued.store(false, Ordering::Release);
+            if let Some(c) = ctx() {
+                c.asked = false;
+            }
+            draw();
+        }))
+    }
+}
+
+/// The page's own frame clock for an embedder without a display clock: one thread that ticks at 60 Hz while the page
+/// wants frames and shows, and sleeps otherwise.
+struct Ticker {
+    want: AtomicBool,
+    stop: AtomicBool,
+    thread: std::sync::OnceLock<std::thread::Thread>,
+}
+
+impl Ticker {
+    const PERIOD: Duration = Duration::from_micros(16_667);
+
+    fn start(frames: Arc<Frames>, shown: Arc<AtomicBool>) -> Arc<Ticker> {
+        let t = Arc::new(Ticker { want: AtomicBool::new(false), stop: AtomicBool::new(false), thread: std::sync::OnceLock::new() });
+        let me = t.clone();
+        let spawned = std::thread::Builder::new().name("html-page-clock".into()).spawn(move || {
+            let mut next = Instant::now();
+            loop {
+                if me.stop.load(Ordering::Acquire) {
+                    return;
+                }
+                if !me.want.load(Ordering::Acquire) || !shown.load(Ordering::Acquire) {
+                    std::thread::park();
+                    continue;
+                }
+                let now = Instant::now();
+                if next > now {
+                    std::thread::sleep(next - now);
+                }
+                next = (next + Self::PERIOD).max(Instant::now());
+                if me.stop.load(Ordering::Acquire) {
+                    return;
+                }
+                me.want.store(false, Ordering::Release);
+                if !frames.post() {
+                    return;
+                }
+            }
+        });
+        if let Ok(handle) = spawned {
+            let _ = t.thread.set(handle.thread().clone());
+        }
+        t
+    }
+
+    fn nudge(&self) {
+        if let Some(t) = self.thread.get() {
+            t.unpark();
+        }
+    }
+
+    fn want(&self) {
+        self.want.store(true, Ordering::Release);
+        self.nudge();
+    }
+
+    fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+        self.nudge();
+    }
 }
 
 /// A mouse-wheel notch scroll easing to its target (CSS pixels, DOM sign), stepped once per pump.
@@ -208,7 +313,6 @@ fn glide_add(c: &mut Ctx, x: f32, y: f32, dx: f64, dy: f64, mods: u32) {
     };
     let total = (rest.0 + dx, rest.1 + dy);
     c.glide = Some(Glide { x, y, mods, total, done: (0.0, 0.0), start: Instant::now(), secs: glide_secs(total.0, total.1, scale), curve });
-    c.fast_ticks.store(true, Ordering::Release);
 }
 
 /// Moves the glide to where its curve is now, as a wheel event for the page (whose default action scrolls).
@@ -222,7 +326,6 @@ fn glide_step(c: &mut Ctx) {
     let (x, y, mods) = (g.x, g.y, g.mods);
     if t >= 1.0 {
         c.glide = None;
-        c.fast_ticks.store(false, Ordering::Release);
     }
     if step.0 != 0.0 || step.1 != 0.0 {
         dispatch(wheel_event(x, y, step.0, step.1, mods, BlitzWheelSource::Wheel, BlitzWheelPhase::Moved));
@@ -243,12 +346,20 @@ pub(crate) fn ctx() -> Option<&'static mut Ctx> {
     if p.is_null() { None } else { Some(unsafe { &mut *p }) }
 }
 
-/// Marks the page changed and makes sure a pump follows.
+/// Marks the page changed: drawn by the frame running now, else by the next one (asked for here), or at once while
+/// the page hasn't painted yet.
 #[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn invalidate() {
     if let Some(c) = ctx() {
         c.dirty = true;
-        schedule_pump(c);
+        if c.in_frame {
+            return;
+        }
+        if c.painted {
+            ask_frame(c);
+        } else {
+            schedule_pump(c);
+        }
     }
 }
 
@@ -262,16 +373,45 @@ fn schedule_pump(c: &Ctx) {
     }
 }
 
-/// Takes in what loaded, resolves and paints when something changed.
+/// Asks the page's clock for a frame, once until it comes.
+fn ask_frame(c: &mut Ctx) {
+    if c.asked {
+        return;
+    }
+    c.asked = true;
+    match &c.clock {
+        Clock::Display(f) => f(),
+        Clock::Own(t) => t.want(),
+    }
+}
+
+/// Takes in what changed (input, a message, a resize, a load). Until the first frame is out the page paints at once,
+/// so it shows as soon as it can; after that what changed waits for the next frame.
 pub(crate) fn pump() {
     let Some(c) = ctx() else { return };
     if c.failed || c.booting {
         return;
     }
+    if !c.painted {
+        draw();
+    } else if c.dirty {
+        ask_frame(c);
+    }
+}
+
+/// One frame: animation frame callbacks, observers and canvas drawing, then style, layout and the raster when something
+/// changed or animates. Asks for the next frame while the document animates or scripts want frames.
+fn draw() {
+    let Some(c) = ctx() else { return };
+    if c.failed || c.booting {
+        return;
+    }
+    c.in_frame = true;
     if c.glide.is_some() {
         glide_step(c);
-        let Some(c) = ctx() else { return };
-        c.dirty = true;
+        if let Some(c) = ctx() {
+            c.dirty = true;
+        }
     }
     #[cfg(feature = "js")]
     crate::js::before_frame();
@@ -286,62 +426,55 @@ pub(crate) fn pump() {
         }
     }
     let Some(c) = ctx() else { return };
+    c.in_frame = false;
     if c.failed {
         return;
     }
-    if c.page.blocked() && c.opened.elapsed() < Duration::from_secs(5) {
-        return;
-    }
     let animating = c.page.animating() || c.glide.is_some();
-    if !(c.dirty || animating || !c.painted) {
+    if c.page.blocked() && c.opened.elapsed() < Duration::from_secs(5) {
+        // Stylesheets or fonts still loading: their arrival wakes the page; animation keeps asking meanwhile.
+        if c.painted && (animating || crate::js_wants_frames()) {
+            ask_frame(c);
+        }
         return;
     }
-    c.dirty = false;
-    c.page.render();
-    let (w, h) = c.page.size();
-    // The raster goes to the embedder as it is; the next render fills a new one.
-    (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
-    let first = !c.painted;
-    c.painted = true;
-    (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
-    if animating && !c.animating {
-        c.animating = true;
-        tick_while_animating(c.runner.clone(), c.fast_ticks.clone());
-    }
-    c.animating = animating;
-}
-
-/// Re-pumps every 16 ms while the document animates (CSS transitions and animations, rAF), every 8 ms while a wheel
-/// notch glides.
-fn tick_while_animating(runner: Runner, fast: Arc<AtomicBool>) {
-    std::thread::spawn(move || {
-        loop {
-            std::thread::sleep(Duration::from_millis(if fast.load(Ordering::Acquire) { 8 } else { 16 }));
-            let (tx, rx) = channel::<bool>();
-            let ok = runner.post(Box::new(move || {
-                let more = ctx().map(|c| {
-                    c.dirty = true;
-                    c.animating || c.glide.is_some() || crate::js_wants_frames()
-                });
-                pump();
-                let _ = tx.send(more.unwrap_or(false) && ctx().is_some_and(|c| c.animating || c.glide.is_some() || crate::js_wants_frames()));
-            }));
-            if !ok || !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
-                return;
-            }
+    if c.dirty || animating || !c.painted {
+        c.dirty = false;
+        c.page.render();
+        let (w, h) = c.page.size();
+        // The raster goes to the embedder as it is; the next render fills a new one.
+        (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+        let first = !c.painted;
+        c.painted = true;
+        (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
+        if first {
+            hold_timers(c);
         }
-    });
+    }
+    let Some(c) = ctx() else { return };
+    if animating || c.dirty || crate::js_wants_frames() {
+        ask_frame(c);
+    }
 }
 
-/// Starts the animation ticker if it isn't running (a script asked for frames).
+/// Holds the page's timers while it doesn't show, from its first frame on (until then they run, so what a page sets
+/// up with them is in its first picture).
+fn hold_timers(c: &mut Ctx) {
+    let hold = c.painted && !c.shown.load(Ordering::Acquire);
+    if hold == c.held {
+        return;
+    }
+    c.held = hold;
+    #[cfg(feature = "js")]
+    if let Runner::Js(vm) = &c.runner {
+        vm.handle.hold_timers(hold);
+    }
+}
+
+/// Page scripts asked for animation frames.
 #[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn want_frames() {
-    if let Some(c) = ctx()
-        && !c.animating
-    {
-        c.animating = true;
-        tick_while_animating(c.runner.clone(), c.fast_ticks.clone());
-    }
+    invalidate();
 }
 
 /// Tells the embedder the page must leave; nothing more is painted.
@@ -366,6 +499,9 @@ pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
     inbox: Arc<Inbox>,
+    frames: Arc<Frames>,
+    shown: Arc<AtomicBool>,
+    ticker: Option<Arc<Ticker>>,
 }
 
 /// Input waiting for the page's thread. One task takes all of it, so input that arrives while a frame renders is
@@ -483,9 +619,19 @@ impl PageHost {
         }
         let closed = Arc::new(AtomicBool::new(false));
         let opened = Instant::now();
+        let policy = Arc::new(crate::policy::Policy::for_page(o.base_url.as_deref()));
         let runner = start_runner(verdict.scripts)?;
         let r2 = runner.clone();
         let scripts = verdict.scripts;
+        let frames = Arc::new(Frames { runner: runner.clone(), queued: AtomicBool::new(false) });
+        let shown = Arc::new(AtomicBool::new(true));
+        let ticker = embed.frames.is_none().then(|| Ticker::start(frames.clone(), shown.clone()));
+        let clock = match (&embed.frames, &ticker) {
+            (Some(f), _) => Clock::Display(f.clone()),
+            (None, Some(t)) => Clock::Own(t.clone()),
+            (None, None) => unreachable!("a page without a display clock has its own"),
+        };
+        let shown2 = shown.clone();
         runner.post(Box::new(move || {
             let pump_queued = Arc::new(AtomicBool::new(false));
             let waker_runner = r2.clone();
@@ -502,12 +648,12 @@ impl PageHost {
                     }));
                 }
             });
-            let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote));
+            let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote, policy.clone()));
             let pending = net.pending.clone();
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false, glide: None, fast_ticks: Arc::new(AtomicBool::new(false)) });
+            let c = Box::new(Ctx { page, embed, policy, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, booting: false, glide: None, clock, asked: false, in_frame: false, shown: shown2, held: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -518,7 +664,29 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, inbox: Arc::default() })
+        Ok(PageHost { runner, closed, inbox: Arc::default(), frames, shown, ticker })
+    }
+
+    /// A display refresh for a page that asked for a frame ([`Embed::frames`]): it runs its animation frame callbacks
+    /// and draws. A frame still waiting to run takes this one in, so a slow page drops refreshes instead of queueing them.
+    pub fn frame(&self) {
+        self.frames.post();
+    }
+
+    /// Whether the page shows: on screen, in a window that is. A page that doesn't show holds its timers (after its
+    /// first frame) and, with its own clock, draws nothing; with the embedder's clock the embedder sends it no frames.
+    pub fn set_visible(&self, shown: bool) {
+        if self.shown.swap(shown, Ordering::AcqRel) == shown {
+            return;
+        }
+        if let Some(t) = &self.ticker {
+            t.nudge();
+        }
+        self.runner.post(Box::new(|| {
+            if let Some(c) = ctx() {
+                hold_timers(c);
+            }
+        }));
     }
 
     pub fn resize(&self, width: u32, height: u32, scale: f32, dark: bool) {
@@ -608,6 +776,9 @@ impl Drop for PageHost {
     fn drop(&mut self) {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
+        }
+        if let Some(t) = &self.ticker {
+            t.stop();
         }
         self.runner.post(Box::new(|| {
             let p = CTX.with(|p| p.replace(std::ptr::null_mut()));

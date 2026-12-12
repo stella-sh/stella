@@ -7,6 +7,7 @@ import { showSibling, useViewerSiblings } from "@/shell/workspace-stage/viewer-s
 import { removeGeneratedMediaItem } from "@/shell/display/payload-to-tab-spec";
 import type { MediaTabItem } from "@/shell/display/media-tab/media-item";
 import { useDisplayFileBlobs } from "@/shared/hooks/use-display-file-data";
+import { useLocalMediaFailure } from "@/shared/hooks/use-local-media-failure";
 import { useMediaStream } from "@/shared/hooks/use-media-stream-url";
 import { DisplayFileSourceContext } from "@/shared/hooks/display-file-source";
 import { canSaveDriveFile, saveDriveFileAs } from "@/features/cloud/drive-save";
@@ -17,7 +18,8 @@ import { revealInFolder, revealLabel } from "@/shared/lib/reveal-in-folder";
 import { ViewerItemContext, useRegisterViewerActions } from "@/shell/workspace-stage/viewer-item-context";
 import { Button, EmptyState, useRetainedSurfaceActive } from "../../../kit";
 import { look, useTokens, fontSize, radius } from "../../../theme";
-import { AudioPlayer, VideoPlayer } from "./MediaControls";
+import { FileAudioControls } from "./FileAudio";
+import { VideoPlayer } from "./MediaControls";
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
 
@@ -244,18 +246,16 @@ function VideoView({ filePath }: { filePath: string }) {
 
 function AudioView({ filePath }: { filePath: string }) {
   const t = useT();
-  const { url, failure: loadFailure } = useMediaStream(filePath, "audio file");
-  const [playFailure, onError] = usePlaybackFailure(url);
-  const failure = loadFailure ?? playFailure;
-  const id = `media-audio-${filePath}`;
-  usePauseWhenHidden(id);
-  const remote = url && !url.startsWith("stella-media:") ? url : null;
+  const source = useContext(DisplayFileSourceContext);
+  const active = useRetainedSurfaceActive();
+  const { failure, onError } = useLocalMediaFailure(filePath, "audio file");
+  // The gallery arrows occupy the outer 58 points at the player’s midline.
   return (
-    <col w="full" py={4} px={2}>
+    <col w="full" py={4} px={54}>
       {failure ? (
         <EmptyState motif="unavailable" size="compact" title={t("shell.display.media.audioUnavailable")} body={failure} />
-      ) : url ? (
-        <AudioPlayer key={url} id={id} src={remote ?? filePath} onError={onError} />
+      ) : active ? (
+        <FileAudioControls path={filePath} owner={source?.driveOwner} onError={onError} />
       ) : null}
     </col>
   );

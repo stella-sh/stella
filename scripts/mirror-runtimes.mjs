@@ -18,11 +18,7 @@ const read = (file) => readFileSync(path.join(root, file), "utf8");
 
 const launcherAssets = () => {
   const assets = new Map();
-  const files = [
-    "launcher/linux/stella-launcher.c",
-    "launcher/macos/Sources/StellaLauncher/Support.swift",
-    "launcher/windows/stella-launcher.cpp",
-  ];
+  const files = ["launcher/supervisor/src/git_runtime.rs"];
   const pattern = /"(https:\/\/github\.com\/[^"]+)"[\s\S]{0,80}?"([0-9a-f]{64})"/g;
   for (const file of files) {
     for (const [, url, sha256] of read(file).matchAll(pattern)) assets.set(url, sha256);

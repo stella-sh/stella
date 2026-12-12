@@ -28,7 +28,7 @@
       "helperTooBig": "האפליקציה הזו יכולה לשלוח למחשב שלה עד {mb} MB בכל פעם.",
       "tabApps": "אפליקציות",
       "addToApps": "הוספה לאפליקציות",
-      "hideView": "הסתרה",
+      "deleteView": "מחיקה",
       "allAppsAndViews": "כל האפליקציות והתצוגות",
       "addedToApps": "נוסף לאפליקציות",
       "movedToViews": "הועבר לתצוגות",
@@ -41,6 +41,13 @@
         "email": "דוא״ל",
         "music": "מוזיקה",
         "meetings": "פגישות"
+      },
+      "sharedRun": {
+        "title": "להפעיל את „{title}”?",
+        "bodyApp": "האפליקציה הזו מגיעה מקישור שמישהו שיתף ב-{site}. שום דבר ממנה עוד לא הופעל. הפעל אותה רק אם אתה סומך על מי ששלח לך את הקישור.",
+        "bodyView": "התצוגה הזו מגיעה מקישור שמישהו שיתף ב-{site}. שום דבר ממנה עוד לא הופעל. הפעל אותה רק אם אתה סומך על מי ששלח לך את הקישור.",
+        "run": "הפעלה",
+        "failed": "לא ניתן לפתוח את „{title}”. נסה את הקישור שוב."
       }
     },
     "chat": {
@@ -254,6 +261,49 @@
         },
         "previewFailed": "התצוגה המקדימה של המפה לא נטענה."
       },
+      "resultCards": {
+        "buy": "קנייה",
+        "book": "הזמנה",
+        "select": "בחירה",
+        "manage": "ניהול",
+        "nonstop": "ישירה",
+        "stops": {
+          "one": "עצירה אחת",
+          "two": "{count} עצירות",
+          "other": "{count} עצירות"
+        },
+        "nights": {
+          "one": "לילה אחד",
+          "two": "{count} לילות",
+          "other": "{count} לילות"
+        },
+        "perNight": "{price}/לילה",
+        "total": "{price} סה״כ",
+        "terminal": "טרמינל",
+        "gate": "שער",
+        "boards": "עלייה למטוס",
+        "group": "קבוצה",
+        "seat": "מושב",
+        "passenger": "נוסע",
+        "confirmation": "אישור",
+        "confirmationCode": "אישור {code}",
+        "dates": "תאריכים",
+        "route": "מסלול",
+        "guest": "אורח",
+        "name": "שם",
+        "address": "כתובת",
+        "totalLabel": "סה״כ",
+        "qr": "קוד QR",
+        "send": {
+          "buy": "קנה את {name} מ-{store} ב-{price}",
+          "buyFor": "קנה את {name} ב-{price}",
+          "buyItem": "קנה את {name}",
+          "flight": "הזמן את טיסת {flight} מ-{from} ל-{to}, {depart} ← {arrive}, ב-{price}",
+          "flightNoPrice": "הזמן את טיסת {flight} מ-{from} ל-{to}, {depart} ← {arrive}",
+          "hotel": "הזמן את {name} ב-{place} ב-{price}/לילה",
+          "hotelNoPrice": "הזמן את {name} ב-{place}"
+        }
+      },
       "messageActions": {
         "copied": "הועתק",
         "copy": "העתק",
@@ -449,7 +499,9 @@
           "checkingTasks": "עדיין בודקת משימות",
           "checkingMyNotes": "עדיין בודקת בהערות שלי",
           "switchingOver": "עדיין מחליפה",
-          "movingOver": "עדיין עוברת"
+          "movingOver": "עדיין עוברת",
+          "checkingEmail": "עדיין בודקת את המייל שלך",
+          "checkingDrive": "עדיין בודקת את ה-Drive שלך"
         },
         "status": {
           "image": [
@@ -500,11 +552,9 @@
           ],
           "schedule": [
             "מתזמנת",
-            "מסדרת ביומן",
             "רושמת בעיפרון",
             "קובעת את זה",
             "שומרת את התאריך",
-            "מוסיפה ליומן שלך",
             "נועלת את השעה",
             "רושמת את זה",
             "מגדירה תזכורת",
@@ -888,7 +938,6 @@
           ],
           "memory": [
             "בודקת בהערות שלי",
-            "מסתכלת אחורה",
             "שולפת את ההערות שלי"
           ],
           "slackMemory": [
@@ -908,6 +957,81 @@
             "מטפלת בזה",
             "בודקת את העניין",
             "חוקרת את העניין"
+          ],
+          "startTask": [
+            "מתחילה משימה"
+          ],
+          "messageTask": [
+            "שולחת הודעה למשימה"
+          ],
+          "messageStella": [
+            "שולחת הודעה ל-Stella"
+          ],
+          "reportBack": [
+            "מדווחת בחזרה"
+          ],
+          "lookAtStella": [
+            "מסתכלת על החלון שלי"
+          ],
+          "email": [
+            "בודקת את המייל שלך"
+          ],
+          "emailDraft": [
+            "כותבת תשובה"
+          ],
+          "emailSend": [
+            "שולחת את המייל"
+          ],
+          "emailTidy": [
+            "מסדרת את תיבת הדואר"
+          ],
+          "emailPage": [
+            "מעדכנת את דף האימייל"
+          ],
+          "view": [
+            "בונה תצוגה"
+          ],
+          "viewRead": [
+            "פותחת תצוגה"
+          ],
+          "drive": [
+            "בודקת את ה-Drive שלך"
+          ],
+          "driveSave": [
+            "שומרת ב-Drive שלך"
+          ],
+          "askStella": [
+            "שואלת את Stella"
+          ],
+          "stellaUsage": [
+            "בודקת שימוש"
+          ],
+          "connectPlan": [
+            "מכינה את אפשרויות החיבור"
+          ],
+          "connectApp": [
+            "מחברת אפליקציה"
+          ],
+          "connectorCall": [
+            "משתמשת באפליקציה מחוברת"
+          ],
+          "skill": [
+            "קוראת על זה"
+          ],
+          "makingMusic": [
+            "יוצרת מוזיקה"
+          ],
+          "makingSpeech": [
+            "מקליטה קול"
+          ],
+          "making3d": [
+            "יוצרת מודל תלת־ממדי"
+          ],
+          "transcribing": [
+            "מתמללת"
+          ],
+          "mediaModels": [
+            "בוחרת מודל"
           ]
         }
       },
@@ -2041,14 +2165,19 @@
         "pickedNotFolder": "{path} אינו תיקייה",
         "wholeDisk": "דיסק שלם לא יכול לשמש תיקייה של תצוגה: בחרו תיקייה בתוכו",
         "bytesLimit": "בייטים מתצוגה יכולים להגיע עד {megabytes} MB",
-        "holdsDataRemove": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להסיר אותם"
+        "holdsDataRemove": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להסיר אותם",
+        "removeManyPaths": "remove() מקבלת נתיב או רשימת נתיבים",
+        "removeManyLimit": "remove() מקבלת עד {max} נתיבים בכל פעם"
       },
       "trash": {
         "otherDisk": "{name} נמצא בדיסק אחר מזה של הפח, ולכן לא הוסר",
         "failed": "לא ניתן היה להעביר את {name} לפח ({error})",
         "recycleBinFailed": "לא ניתן היה להעביר את {name} לסל המיחזור",
         "recycleBinFailedDetail": "לא ניתן היה להעביר את {name} לסל המיחזור: {error}",
-        "none": "במערכת הזו אין פח ש-Stella יכולה להשתמש בו"
+        "none": "במערכת הזו אין פח ש-Stella יכולה להשתמש בו",
+        "noRecycleBin": "{name} נמצא בכונן ללא סל מיחזור (דיסק USB, כרטיס זיכרון או כונן רשת), ולכן לא הוסר",
+        "tooBigForRecycleBin": "{name} גדול מדי עבור סל המיחזור, ולכן לא הוסר",
+        "deleteFailed": "לא ניתן היה למחוק את {name} ({error})"
       },
       "files": {
         "limit": "קבצים מתצוגה יכולים להיות בגודל של עד {megabytes} MB",
@@ -2367,7 +2496,15 @@
         "discard": "ביטול"
       },
       "tagline": "דברו וציירו כדי להראות ל-Stella למה אתם מתכוונים.",
-      "cantRecordHere": "החלון הזה לא יכול להקליט את המסך."
+      "cantRecordHere": "החלון הזה לא יכול להקליט את המסך.",
+      "intro": {
+        "title": "הראו ל-Stella למה אתם מתכוונים",
+        "body": "דברו בזמן ההקלטה, והצביעו או ציירו על כל דבר. כשתעצרו, Stella תראה מה הראיתם לה ותמשיך משם.",
+        "shortcut": "אפשר להתחיל או לעצור בכל רגע ומכל מקום עם {shortcut}.",
+        "permission": "מיד לאחר מכן macOS יבקש לאשר ל-Stella להקליט את המסך.",
+        "notNow": "לא עכשיו",
+        "start": "התחלת הקלטה"
+      }
     }
   },
   "global": {
@@ -2603,6 +2740,7 @@
         "ask": "{list}",
         "claude": "Claude Opus יתכנן את הטיול",
         "gemini": "Gemini Neon ימצא מלונות",
+        "geminiHydrogen": "Gemini Hydrogen ימצא מלונות",
         "chatgpt": "Sol יכין את התקציב",
         "mentionTask": "תהפוך את הסיכומים שלי למצגת"
       }
@@ -3791,6 +3929,8 @@
       "signedOutLogin": "התחברות Claude Code מנותקת",
       "statusPlanUsageOff": "השימוש במינוי ChatGPT לא מופעל",
       "statusReauth": "צריך להתחבר מחדש כדי להמשיך להשתמש בו",
+      "statusReauthCloud": "צריך להתחבר מחדש כדי להשתמש בו בענן",
+      "statusReauthComputer": "צריך להתחבר מחדש כדי להשתמש בו במחשב הזה",
       "useAccount": "שימוש בחשבון הזה",
       "inUse": "בשימוש",
       "use": "שימוש",
@@ -4318,6 +4458,22 @@
       "description": "לאפשר ל-Stella בטלפון או במחשבים אחרים להתחיל משימות במחשב הזה.",
       "title": "עבודה מהמכשירים האחרים שלך"
     },
+    "approvalRules": {
+      "title": "מותר בלי לשאול",
+      "description": "נשמר במחשב הזה. תשלומים תמיד דורשים אישור.",
+      "empty": "עדיין אין. כש-Stella שואלת, בחרו „תמיד”.",
+      "used": {
+        "one": "שימוש אחד · לאחרונה {when}",
+        "two": "{count} שימושים · לאחרונה {when}",
+        "other": "{count} שימושים · לאחרונה {when}"
+      },
+      "notUsed": "עדיין לא בשימוש",
+      "remove": "הסרת {rule}",
+      "errors": {
+        "load": "הטעינה נכשלה.",
+        "remove": "ההסרה נכשלה."
+      }
+    },
     "modelPlace": {
       "signInThere": "יש להתחבר במחשב ההוא, ב-{settings}.",
       "computersOnly": "פועל רק במחשבים שלך, לא בענן.",
@@ -4496,7 +4652,8 @@
         "unexpected": "משהו השתבש בהחלתו במחשב הזה. נסה שוב, או בקש מ-Stella לבדוק את זה.",
         "unsigned": "גרסה זו של Stella אינה חתומה על ידי Stella, ולכן לא הותקנה.",
         "older": "הגרסה הזו של Stella ישנה יותר מגרסה שכבר מותקנת כאן, ולכן היא לא הותקנה.",
-        "unchecked": "Stella לא הצליחה לבדוק את החתימה של הגרסה הזו, ולכן היא לא הותקנה."
+        "unchecked": "Stella לא הצליחה לבדוק את החתימה של הגרסה הזו, ולכן היא לא הותקנה.",
+        "dataNewer": "הצ'אטים שלך שמורים בפורמט חדש יותר ממה שהגרסה הזו של Stella יודעת לקרוא, ולכן היא לא הוחלה."
       },
       "files": {
         "one": "קובץ אחד",
@@ -4975,7 +5132,13 @@
         "retention": "נשמרים {days} ימים ואז נמחקים לתמיד",
         "loadFailed": "לא ניתן היה לטעון את „נמחקו לאחרונה”",
         "emptyStateTitle": "אין כאן כלום",
-        "emptyStateBody": "קבצים שאתם מוחקים מ-Stella Drive ממתינים כאן לפני שהם נמחקים לתמיד."
+        "emptyStateBody": "קבצים שאתם מוחקים מ-Stella Drive ממתינים כאן לפני שהם נמחקים לתמיד.",
+        "viewsHeading": "אפליקציות ותצוגות",
+        "viewsKept": "נשמרות עד שתמחקו אותן",
+        "viewDeleteConfirmBody": "הפריט יוסר מהאפליקציות והתצוגות שלך לצמיתות ולא ניתן יהיה לשחזר אותו.",
+        "emptyConfirmBodyAll": "כל מה שכאן יימחק לצמיתות ולא ניתן יהיה לשחזר אותו.",
+        "kindApp": "אפליקציה",
+        "kindView": "תצוגה"
       },
       "viewer": {
         "delete": "מחיקה",
@@ -5184,6 +5347,7 @@
       "searchApps": "חיפוש באפליקציות ובתצוגות",
       "noMatches": "אין התאמות",
       "browseAll": "הצגת הכול",
+      "recentlyOpened": "נפתחו לאחרונה",
       "age": {
         "justNow": "עכשיו",
         "minutes": {
@@ -5281,6 +5445,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "קובץ",
+      "viewMeta": "תצוגה",
+      "appMeta": "אפליקציה",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "מחיקת {title}",
       "removeItem": "הסרת {title}",
@@ -5456,6 +5622,88 @@
     "notification": {
       "needsAnswer": "{who} מחכה לתשובה",
       "needsValue": "{who} מחכה לערך"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "לשלם {amount} ל{merchant}?",
+      "total": "סה״כ",
+      "payWith": "תשלום באמצעות",
+      "shipTo": "משלוח אל",
+      "pay": "תשלום {amount}",
+      "cancel": "לא לקנות",
+      "recheck": "לבדוק שוב את המחיר",
+      "holds": "המחיר בתוקף עוד {time}",
+      "expired": "ייתכן שהמחיר השתנה"
+    },
+    "send": {
+      "to": "אל",
+      "cc": "עותק",
+      "subject": "נושא",
+      "showAll": "הצגת הכול",
+      "showLess": "הצגת פחות",
+      "many": "{first} +{count}",
+      "send": "שליחה",
+      "post": "פרסום",
+      "notNow": "לא עכשיו",
+      "title": {
+        "emailTo": "לשלוח את המייל הזה אל {who}?",
+        "email": "לשלוח את המייל הזה?",
+        "postTo": "לפרסם את זה ב-{who}?",
+        "post": "לפרסם את זה?",
+        "messageTo": "לשלוח את ההודעה הזו אל {who}?",
+        "message": "לשלוח את ההודעה הזו?"
+      }
+    },
+    "action": {
+      "allow": "לאפשר",
+      "deny": "לדחות"
+    },
+    "scope": {
+      "label": "לכמה זמן לאפשר",
+      "once": "רק הפעם",
+      "task": "המשימה הזו",
+      "taskLong": "לשאר המשימה הזו",
+      "always": "תמיד"
+    },
+    "change": {
+      "open": "שינוי…",
+      "placeholder": "מה צריך לשנות?",
+      "send": "בקשת שינוי"
+    },
+    "takeover": {
+      "takeOver": "השתלטות",
+      "done": "סיימתי",
+      "skip": "דילוג",
+      "elsewhere": "צריך אותך במחשב ששאל"
+    },
+    "record": {
+      "paid": "שולם {amount} · {merchant}",
+      "payFailed": "התשלום לא עבר · {amount} ב{merchant}",
+      "payApproved": "אושר {amount} · {merchant}",
+      "priceExpired": "שמירת המחיר הסתיימה · {amount} ב{merchant}",
+      "notBought": "לא נקנה · {amount} ב{merchant}",
+      "confirmation": "הזמנה {code}",
+      "channel": {
+        "email": "מייל",
+        "post": "פוסט",
+        "message": "הודעה"
+      },
+      "sent": "נשלח · {what} אל {who}",
+      "sendFailed": "לא נשלח · {what} אל {who} נכשל",
+      "sendApproved": "אושר · {what} אל {who}",
+      "notSent": "לא נשלח · {what} אל {who}",
+      "allowedOnce": "אושר פעם אחת",
+      "allowedLonger": "אושר",
+      "denied": "נדחה",
+      "failed": "זה לא עבר",
+      "done": "בוצע",
+      "handedBack": "הוחזר · {site}",
+      "skipped": "דולג · {site}",
+      "byRule": "אושר לפי הכלל שלך: {rule}",
+      "byTaskGrant": "אושר למשימה הזו",
+      "ruleSaved": "הכלל נשמר: {rule}",
+      "forTask": "למשימה הזו"
     }
   },
   "schedule": {
@@ -6419,13 +6667,13 @@
   "music": {
     "title": "מוזיקה",
     "genresHeading": "ז׳אנרים",
-    "pickGenre": "בחרו ז׳אנר ולחצו על התחלה.",
+    "pickGenre": "בחרו ז׳אנר",
     "makingFirst": "יוצרת את השיר הראשון שלך…",
     "makingNext": "יוצרת את השיר הבא…",
     "play": "הפעלה",
     "pause": "השהיה",
     "skip": "השיר הבא",
-    "start": "התחלת {genre}",
+    "previous": "השיר הקודם",
     "seek": "מיקום בשיר",
     "steerLabel": "כוונו",
     "steerPlaceholder": "לילה גשום, יותר פסנתר, בלי שירה…",

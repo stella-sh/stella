@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella،",
-        "مساعدتك",
-        "الشخصية."
-      ],
-      "sub": "أفضل طريقة لاستخدام خطة ChatGPT أو Claude أو Gemini لديك. على أي جهاز.",
+      "title": "أفضل طريقة لاستخدام <b>الذكاء الاصطناعي.</b>",
+      "sub": "Claude وChatGPT وGemini، كلها في Stella.",
       "seePricing": "اطّلع على الأسعار"
+    },
+    "reel": {
+      "slidesAsk": "حوّلي ملاحظاتي عن لشبونة إلى شرائح",
+      "gameAsk": "واصنعي لي أيضًا لعبة سباق بسيطة",
+      "slidesReply": "شرائحك جاهزة. إليك معاينة.",
+      "gameReply": "صنعت لك لعبة سباق. تفادَ الصناديق!",
+      "slidesAlt": "شرائح عن رحلة إلى لشبونة",
+      "gameAlt": "لعبة سباق",
+      "play": "تشغيل",
+      "pause": "إيقاف مؤقت",
+      "title": "اكتشف ما يمكن أن تفعله Stella"
     },
     "showcase": {
       "designTitle": "<span>صمّم</span> <span>Stella الخاصة بك.</span>"
@@ -346,7 +353,7 @@
       "toast": "حجزت في Northside Auto الساعة 11 اليوم، $59. الموعد في تقويمك."
     },
     "parallel": {
-      "title": "عشرة أشياء <span>في آن واحد.</span>",
+      "title": "كلّف Stella بمهمة أخرى <span>دون انتظار.</span>",
       "tasksInProgress": {
         "one": "{count} مهمة قيد التنفيذ",
         "other": "{count} مهام قيد التنفيذ"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "اطلب هنا. <span>يُنجَز هناك.</span>",
+      "title": "تحكّم في كمبيوترك <span>من هاتفك.</span>",
       "steps": [
         "ابدأ على لابتوبك.",
         "أكمل على هاتفك.",
@@ -449,7 +456,7 @@
       "dragToTurn": "اسحب للتدوير"
     },
     "models": {
-      "title": "<span>خطتك.</span>",
+      "title": "استخدم خطة الذكاء الاصطناعي <span>التي تدفع ثمنها بالفعل.</span>",
       "otherModels": "ونماذج أخرى"
     },
     "faq": {

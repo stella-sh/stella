@@ -28,7 +28,7 @@
       "helperTooBig": "Denne appen kan sende maks {mb} MB til datamaskinen sin om gangen.",
       "tabApps": "Apper",
       "addToApps": "Legg til i Apper",
-      "hideView": "Skjul",
+      "deleteView": "Slett",
       "allAppsAndViews": "Alle apper og visninger",
       "addedToApps": "Lagt til i Apper",
       "movedToViews": "Flyttet til Visninger",
@@ -41,6 +41,13 @@
         "email": "E-post",
         "music": "Musikk",
         "meetings": "Møter"
+      },
+      "sharedRun": {
+        "title": "Kjøre «{title}»?",
+        "bodyApp": "Denne appen kommer fra en lenke noen delte på {site}. Ingenting av den har kjørt ennå. Kjør den bare hvis du stoler på den som sendte deg lenken.",
+        "bodyView": "Denne visningen kommer fra en lenke noen delte på {site}. Ingenting av den har kjørt ennå. Kjør den bare hvis du stoler på den som sendte deg lenken.",
+        "run": "Kjør",
+        "failed": "Kunne ikke åpne «{title}». Prøv lenken igjen."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Kartforhåndsvisningen kunne ikke lastes inn."
       },
+      "resultCards": {
+        "buy": "Kjøp",
+        "book": "Bestill",
+        "select": "Velg",
+        "manage": "Administrer",
+        "nonstop": "Direkte",
+        "stops": {
+          "one": "{count} mellomlanding",
+          "other": "{count} mellomlandinger"
+        },
+        "nights": {
+          "one": "{count} natt",
+          "other": "{count} netter"
+        },
+        "perNight": "{price}/natt",
+        "total": "{price} totalt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Gruppe",
+        "seat": "Sete",
+        "passenger": "Passasjer",
+        "confirmation": "Bekreftelse",
+        "confirmationCode": "Bekreftelse {code}",
+        "dates": "Datoer",
+        "route": "Rute",
+        "guest": "Gjest",
+        "name": "Navn",
+        "address": "Adresse",
+        "totalLabel": "Totalt",
+        "qr": "QR-kode",
+        "send": {
+          "buy": "Kjøp {name} fra {store} for {price}",
+          "buyFor": "Kjøp {name} for {price}",
+          "buyItem": "Kjøp {name}",
+          "flight": "Bestill {flight}-flyet fra {from} til {to}, {depart} → {arrive}, for {price}",
+          "flightNoPrice": "Bestill {flight}-flyet fra {from} til {to}, {depart} → {arrive}",
+          "hotel": "Bestill {name} i {place} for {price}/natt",
+          "hotelNoPrice": "Bestill {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopiert",
         "copy": "Kopier",
@@ -441,7 +489,9 @@
           "checkingTasks": "Sjekker fortsatt oppgaver",
           "checkingMyNotes": "Sjekker fortsatt notatene mine",
           "switchingOver": "Bytter fortsatt over",
-          "movingOver": "Flytter fortsatt over"
+          "movingOver": "Flytter fortsatt over",
+          "checkingEmail": "Sjekker fortsatt e-posten din",
+          "checkingDrive": "Sjekker fortsatt Drive-en din"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Planlegger",
-            "Ordner kalenderen",
             "Skriver det inn",
             "Booker det",
             "Holder av datoen",
-            "Legger til i kalenderen",
             "Spikrer tidspunktet",
             "Noterer det",
             "Setter en påminnelse",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Sjekker notatene mine",
-            "Ser tilbake",
             "Henter frem notatene mine"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Tar hånd om det",
             "Ser nærmere på det",
             "Er på saken"
+          ],
+          "startTask": [
+            "Starter en oppgave"
+          ],
+          "messageTask": [
+            "Skriver til en oppgave"
+          ],
+          "messageStella": [
+            "Skriver til Stella"
+          ],
+          "reportBack": [
+            "Rapporterer tilbake"
+          ],
+          "lookAtStella": [
+            "Ser på vinduet mitt"
+          ],
+          "email": [
+            "Sjekker e-posten din"
+          ],
+          "emailDraft": [
+            "Skriver et svar"
+          ],
+          "emailSend": [
+            "Sender e-posten"
+          ],
+          "emailTidy": [
+            "Rydder i innboksen"
+          ],
+          "emailPage": [
+            "Oppdaterer E-post-siden din"
+          ],
+          "view": [
+            "Bygger en visning"
+          ],
+          "viewRead": [
+            "Åpner en visning"
+          ],
+          "drive": [
+            "Sjekker Drive-en din"
+          ],
+          "driveSave": [
+            "Lagrer i Drive-en din"
+          ],
+          "askStella": [
+            "Spør Stella"
+          ],
+          "stellaUsage": [
+            "Sjekker forbruk"
+          ],
+          "connectPlan": [
+            "Gjør tilkoblingsvalgene klare"
+          ],
+          "connectApp": [
+            "Kobler til en app"
+          ],
+          "connectorCall": [
+            "Bruker en tilkoblet app"
+          ],
+          "skill": [
+            "Leser meg opp"
+          ],
+          "makingMusic": [
+            "Lager musikk"
+          ],
+          "makingSpeech": [
+            "Tar opp en stemme"
+          ],
+          "making3d": [
+            "Lager en 3D-modell"
+          ],
+          "transcribing": [
+            "Transkriberer"
+          ],
+          "mediaModels": [
+            "Velger en modell"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} er ikke en mappe",
         "wholeDisk": "En hel disk kan ikke være mappen til en visning: velg en mappe på den",
         "bytesLimit": "Byte fra en visning kan være på høyst {megabytes} MB",
-        "holdsDataRemove": "«{path}» inneholder Stellas egne data, som visninger ikke kan fjerne"
+        "holdsDataRemove": "«{path}» inneholder Stellas egne data, som visninger ikke kan fjerne",
+        "removeManyPaths": "remove() tar en bane eller en liste med baner",
+        "removeManyLimit": "remove() tar høyst {max} baner om gangen"
       },
       "trash": {
         "otherDisk": "{name} ligger på en annen disk enn papirkurven, så den ble ikke fjernet",
         "failed": "{name} kunne ikke flyttes til papirkurven ({error})",
         "recycleBinFailed": "{name} kunne ikke flyttes til papirkurven",
         "recycleBinFailedDetail": "{name} kunne ikke flyttes til papirkurven: {error}",
-        "none": "Dette systemet har ingen papirkurv som Stella kan bruke"
+        "none": "Dette systemet har ingen papirkurv som Stella kan bruke",
+        "noRecycleBin": "{name} ligger på en stasjon uten papirkurv (en minnepinne, et minnekort eller en nettverksstasjon), så den ble ikke fjernet",
+        "tooBigForRecycleBin": "{name} er for stor for papirkurven, så den ble ikke fjernet",
+        "deleteFailed": "Kunne ikke slette {name} ({error})"
       },
       "files": {
         "limit": "Filer fra en visning kan være på høyst {megabytes} MB",
@@ -2350,7 +2477,15 @@
         "discard": "Forkast"
       },
       "tagline": "Snakk og tegn for å vise Stella hva du mener.",
-      "cantRecordHere": "Dette vinduet kan ikke ta opp skjermen."
+      "cantRecordHere": "Dette vinduet kan ikke ta opp skjermen.",
+      "intro": {
+        "title": "Vis Stella hva du mener",
+        "body": "Snakk mens du tar opp, og pek eller tegn på hva som helst. Når du stopper, ser Stella hva du viste henne, og tar det derfra.",
+        "shortcut": "Start eller stopp når som helst, uansett hvor du er, med {shortcut}.",
+        "permission": "Deretter spør macOS om Stella kan ta opp skjermen din.",
+        "notNow": "Ikke nå",
+        "start": "Start opptak"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "La {list}",
         "claude": "Claude Opus planlegge turen",
         "gemini": "Gemini Neon finne hoteller",
+        "geminiHydrogen": "Gemini Hydrogen finne hoteller",
         "chatgpt": "Sol sette opp budsjettet",
         "mentionTask": "gjør notatene mine om til lysbilder"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Avlogget Claude Code-pålogging",
       "statusPlanUsageOff": "Bruk av ChatGPT-abonnement er ikke slått på",
       "statusReauth": "Logg inn igjen for å fortsette å bruke den",
+      "statusReauthCloud": "Logg inn igjen for å bruke den i skyen",
+      "statusReauthComputer": "Logg inn igjen for å bruke den på denne datamaskinen",
       "useAccount": "Bruk denne kontoen",
       "inUse": "I bruk",
       "use": "Bruk",
@@ -4297,6 +4435,21 @@
       "description": "La Stella på telefonen eller andre datamaskiner starte oppgaver på denne datamaskinen.",
       "title": "Arbeid fra de andre enhetene dine"
     },
+    "approvalRules": {
+      "title": "Tillatt uten å spørre",
+      "description": "Lagret på denne datamaskinen. Betalinger spør alltid.",
+      "empty": "Ingenting ennå. Velg «Alltid» når Stella spør.",
+      "used": {
+        "one": "Brukt {count} gang · sist {when}",
+        "other": "Brukt {count} ganger · sist {when}"
+      },
+      "notUsed": "Ikke brukt ennå",
+      "remove": "Fjern {rule}",
+      "errors": {
+        "load": "Kunne ikke lastes inn.",
+        "remove": "Kunne ikke fjernes."
+      }
+    },
     "modelPlace": {
       "signInThere": "Logg på på den datamaskinen, i {settings}.",
       "computersOnly": "Kjører bare på datamaskinene dine, ikke i skyen.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Noe gikk galt da den skulle tas i bruk på denne datamaskinen. Prøv igjen, eller be Stella se på det.",
         "unsigned": "Denne versjonen av Stella er ikke signert av Stella, så den ble ikke installert.",
         "older": "Denne versjonen av Stella er eldre enn en som allerede er installert her, så den ble ikke installert.",
-        "unchecked": "Stella kunne ikke kontrollere signaturen til denne versjonen, så den ble ikke installert."
+        "unchecked": "Stella kunne ikke kontrollere signaturen til denne versjonen, så den ble ikke installert.",
+        "dataNewer": "Chattene dine er lagret i et nyere format enn den versjonen av Stella kan lese, så den ble ikke tatt i bruk."
       },
       "files": {
         "one": "{count} fil",
@@ -4936,7 +5090,13 @@
         "retention": "Beholdes i {days} dager og slettes deretter for godt",
         "loadFailed": "Kunne ikke laste inn Nylig slettet",
         "emptyStateTitle": "Ingenting her",
-        "emptyStateBody": "Filer du sletter fra Stella Drive, venter her før de forsvinner."
+        "emptyStateBody": "Filer du sletter fra Stella Drive, venter her før de forsvinner.",
+        "viewsHeading": "Apper og visninger",
+        "viewsKept": "Beholdes til du sletter dem",
+        "viewDeleteConfirmBody": "Den fjernes permanent fra appene og visningene dine og kan ikke gjenopprettes.",
+        "emptyConfirmBodyAll": "Alt her slettes permanent og kan ikke gjenopprettes.",
+        "kindApp": "App",
+        "kindView": "Visning"
       },
       "viewer": {
         "delete": "Slett",
@@ -5143,6 +5303,7 @@
       "searchApps": "Søk i apper og visninger",
       "noMatches": "Ingen treff",
       "browseAll": "Se alle",
+      "recentlyOpened": "Nylig åpnet",
       "age": {
         "justNow": "Nå nettopp",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fil",
+      "viewMeta": "Visning",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Slett {title}",
       "removeItem": "Fjern {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} trenger et svar",
       "needsValue": "{who} trenger en verdi"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Betale {amount} til {merchant}?",
+      "total": "Totalt",
+      "payWith": "Betal med",
+      "shipTo": "Lever til",
+      "pay": "Betal {amount}",
+      "cancel": "Ikke kjøp",
+      "recheck": "Sjekk prisen igjen",
+      "holds": "Prisen gjelder {time} til",
+      "expired": "Prisen kan ha endret seg"
+    },
+    "send": {
+      "to": "Til",
+      "cc": "Kopi",
+      "subject": "Emne",
+      "showAll": "Vis alle",
+      "showLess": "Vis færre",
+      "many": "{first} +{count}",
+      "send": "Send",
+      "post": "Publiser",
+      "notNow": "Ikke nå",
+      "title": {
+        "emailTo": "Sende denne e-posten til {who}?",
+        "email": "Sende denne e-posten?",
+        "postTo": "Publisere dette på {who}?",
+        "post": "Publisere dette?",
+        "messageTo": "Sende denne meldingen til {who}?",
+        "message": "Sende denne meldingen?"
+      }
+    },
+    "action": {
+      "allow": "Tillat",
+      "deny": "Avslå"
+    },
+    "scope": {
+      "label": "Hvor lenge det skal tillates",
+      "once": "Bare denne gangen",
+      "task": "Denne oppgaven",
+      "taskLong": "Resten av denne oppgaven",
+      "always": "Alltid"
+    },
+    "change": {
+      "open": "Endre…",
+      "placeholder": "Hva skal endres?",
+      "send": "Be om endring"
+    },
+    "takeover": {
+      "takeOver": "Ta over",
+      "done": "Jeg er ferdig",
+      "skip": "Hopp over",
+      "elsewhere": "Trenger deg ved datamaskinen som spurte"
+    },
+    "record": {
+      "paid": "Betalte {amount} · {merchant}",
+      "payFailed": "Betalingen gikk ikke gjennom · {amount} hos {merchant}",
+      "payApproved": "Godkjente {amount} · {merchant}",
+      "priceExpired": "Prisgarantien er utløpt · {amount} hos {merchant}",
+      "notBought": "Ikke kjøpt · {amount} hos {merchant}",
+      "confirmation": "Ordre {code}",
+      "channel": {
+        "email": "E-post",
+        "post": "Innlegg",
+        "message": "Melding"
+      },
+      "sent": "Sendt · {what} til {who}",
+      "sendFailed": "Ikke sendt · {what} til {who} mislyktes",
+      "sendApproved": "Godkjent · {what} til {who}",
+      "notSent": "Ikke sendt · {what} til {who}",
+      "allowedOnce": "Tillatt én gang",
+      "allowedLonger": "Tillatt",
+      "denied": "Avslått",
+      "failed": "Det gikk ikke gjennom",
+      "done": "Ferdig",
+      "handedBack": "Gitt tilbake · {site}",
+      "skipped": "Hoppet over · {site}",
+      "byRule": "Tillatt av regelen din: {rule}",
+      "byTaskGrant": "Tillatt for denne oppgaven",
+      "ruleSaved": "Regel lagret: {rule}",
+      "forTask": "For denne oppgaven"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Musikk",
     "genresHeading": "Sjangre",
-    "pickGenre": "Velg en sjanger, og trykk på Start.",
+    "pickGenre": "Velg en sjanger",
     "makingFirst": "Lager den første sangen din…",
     "makingNext": "Lager neste sang…",
     "play": "Spill av",
     "pause": "Pause",
     "skip": "Neste sang",
-    "start": "Start {genre}",
+    "previous": "Forrige sang",
     "seek": "Posisjon i sangen",
     "steerLabel": "Styr den",
     "steerPlaceholder": "Regnfull natt, mer piano, ingen vokal…",

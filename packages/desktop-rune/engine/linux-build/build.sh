@@ -102,6 +102,22 @@ container_env=(-e CARGO_HOME="$cache/cargo" -e RUSTUP_HOME="$cache/rustup" -e CA
   -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" -e STELLA_HERMES_CACHE="$cache/hermes")
 [ -n "${CARGO_BUILD_JOBS:-}" ] && container_env+=(-e CARGO_BUILD_JOBS)
 mounts=(-v "$cache:$cache$mount_opt" -v "$target:$target$mount_opt" ${bun_mount[@]+"${bun_mount[@]}"})
+
+# LINUX_BUILD_MBX=<a static (musl) mbx binary>: cargo runs through mbx in the container, so every compiled crate is
+# kept in mbx's content-addressed store (MBX_CACHE_DIR, mounted at the same path) and a later build, on this machine
+# or another one given that store, compiles only the crates whose inputs changed. CI restores and saves the store
+# (.github/actions/engine-caches); MBX_CACHE_EXPORT_GROUP names this job's builds for that save.
+cargo_cmd=cargo
+if [ -n "${LINUX_BUILD_MBX:-}" ]; then
+  [ -x "$LINUX_BUILD_MBX" ] || { echo "[linux-build] LINUX_BUILD_MBX=$LINUX_BUILD_MBX is not an executable" >&2; exit 1; }
+  [ -n "${MBX_CACHE_DIR:-}" ] || { echo "[linux-build] LINUX_BUILD_MBX needs MBX_CACHE_DIR (the store to build into)" >&2; exit 1; }
+  mkdir -p "$MBX_CACHE_DIR"
+  MBX_CACHE_DIR="$(cd "$MBX_CACHE_DIR" && pwd)"
+  mounts+=(-v "$(readlink -f "$LINUX_BUILD_MBX"):/usr/local/bin/mbx:ro" -v "$MBX_CACHE_DIR:$MBX_CACHE_DIR$mount_opt")
+  container_env+=(-e MBX_CACHE_DIR="$MBX_CACHE_DIR")
+  for name in $(compgen -e | grep -E '^MBX_' | grep -v '^MBX_CACHE_DIR$'); do container_env+=(-e "$name"); done
+  cargo_cmd=mbx
+fi
 run "${container_env[@]}" "${mounts[@]}" -w "$engine" "$image" bash -euo pipefail -c '
   export PATH="$CARGO_HOME/bin:$PATH"
   if ! command -v rustup >/dev/null; then
@@ -111,11 +127,11 @@ run "${container_env[@]}" "${mounts[@]}" -w "$engine" "$image" bash -euo pipefai
   rustc --version
   if [ -n "$3" ]; then
     case ",$3," in *,hermes,*) bun jsvm/hermes/build-hermes.ts ${2:+--target "$2"} --cache "$STELLA_HERMES_CACHE" --jobs "$(nproc)" ;; esac
-    cargo build --locked --offline --profile "$1" ${2:+--target "$2"} --features "$3"
+    "$4" build --locked --offline --profile "$1" ${2:+--target "$2"} --features "$3"
   else
-    cargo build --locked --offline --profile "$1" ${2:+--target "$2"}
+    "$4" build --locked --offline --profile "$1" ${2:+--target "$2"}
   fi
-' compat-build "$profile" "$triple" "$features"
+' compat-build "$profile" "$triple" "$features" "$cargo_cmd"
 binary="$target/${triple:+$triple/}$profile/stella-engine"
 check_floor "$binary"
 echo "[linux-build] built $binary"

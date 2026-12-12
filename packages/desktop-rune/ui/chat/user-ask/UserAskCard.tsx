@@ -245,7 +245,7 @@ function UserAskFieldRow({ field, value, busy, relayed, onValueChange, onSubmit 
   );
 }
 
-export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
+export function AskTextArea({ value, placeholder, disabled, maxLength, size = fontSize.lg, py = 8.5, autoFocus, onChange, onEnter, onFocus }: { value: string; placeholder: string; disabled: boolean; maxLength?: number; size?: number; py?: number; autoFocus?: boolean; onChange: (next: string) => void; onEnter: () => void; onFocus?: (focused: boolean) => void }) {
   const tokens = useTokens();
   return (
     <input
@@ -267,6 +267,7 @@ export function AskTextArea({ value, placeholder, disabled, maxLength, size = fo
       color={tokens.c.textStrong}
       caretColor={tokens.c.textStrong}
       onInput={(next) => onChange(maxLength ? next.slice(0, maxLength) : next)}
+      autoFocus={autoFocus}
       onSubmit={() => onEnter()}
       onFocus={onFocus ? (focused) => onFocus(focused) : undefined}
     />

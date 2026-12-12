@@ -7,7 +7,6 @@ import { git, gitRaw } from "@stella/node-shared/app-source/git.js";
 import {
   buildOnScratch,
   checkMergedUpdate,
-  stageAndClassifyDependencies,
   warmDependencies,
   type GateResult,
   engineRunsNextBoot,
@@ -20,6 +19,18 @@ import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/de
 import { launchEnv } from "../../../host/services/ui-env.ts";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { endChildScope, newChildScope, noteChild, runInChildScope, unscoped, type ChildScope } from "@stella/node-shared/app-source/child-scope.js";
+import type { AppReleasePublicKey } from "@stella/contracts/app-release";
+import {
+  classifyPrepareError,
+  DEFAULT_PREPARE_POLICY,
+  PrepareLedger,
+  PrepareStepError,
+  type PrepareHow,
+  type PreparePolicy,
+  type PrepareStep,
+} from "./prepare-ledger.js";
+import { DEFAULT_APP_BUNDLES_URL, prepareFromBundle, type VerifiedRelease } from "./prepare-bundle.js";
 
 export type ResolveLevel = "none" | "rerere" | "model";
 
@@ -37,6 +48,17 @@ export type PrepareJob = {
   trustIdenticalTree: boolean;
   identityEnv: () => Promise<NodeJS.ProcessEnv | undefined>;
   resolve?: ResolveLevel;
+  /**
+   * The line of updates this job prepares from `head` ("version", `draft:<name>`, "fork"). Backoff and give-up are kept
+   * per head, lane and tip (a newer tip on the lane starts fresh), failed time also per head per day (prepare-ledger.ts).
+   */
+  lane: string;
+  /**
+   * Set only for a clean install moving to its upstream's signed tip: HEAD is published upstream history (no personal
+   * commits), the move is a fast-forward to exactly the tip the release gate verified, and this is that verdict. Such a
+   * job may be prepared from the release's signed app bundle instead of locally (prepare-bundle.ts).
+   */
+  clean?: VerifiedRelease;
 };
 
 export type PreparedUpdate = {
@@ -49,8 +71,6 @@ export type PreparedUpdate = {
   /** The check started this version's runtime (checkRuntimeStarts) and it came up. */
   runtimeChecked?: boolean;
   bootBundles?: string;
-  depsPureJs?: boolean;
-  depsReason?: string;
   dir: string;
   job: string;
   tree: string | null;
@@ -59,14 +79,16 @@ export type PreparedUpdate = {
   resolve?: ResolveLevel;
   resolvedBy?: "rerere" | "model";
   unresolved?: string[];
+  /** How it was prepared: local git/bun/build work, or from the release's signed app bundle. */
+  how?: PrepareHow;
 };
 
 type Log = (event: string, data: Record<string, unknown>) => void;
 
 const RECORD = "record.json";
-const RETRY_MIN_MS = 30_000;
-const RETRY_MAX_MS = 30 * 60_000;
-const SHOW_AFTER_FAILURES = 3;
+/** After a run is cut short (budget), how long its work may take to notice before the preparer moves on without it. */
+const CUT_GRACE_MS = 10_000;
+const HEARTBEAT_MS = 30_000;
 
 
 const warmedEngineVersions = new Set<string>();
@@ -89,6 +111,7 @@ async function runBoundedChild(
 ): Promise<number> {
   if (signal.aborted) return -1;
   const proc = Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore", windowsHide: true });
+  noteChild(proc.pid, proc.exited);
   if (lowPriority) {
     try {
       const osMod = await import("node:os");
@@ -441,6 +464,7 @@ export async function nextVersionBun(
     if (memberSha256 && (await fileSha256(extracted)) !== memberSha256) return skip(`the archive's ${member} isn't the pinned build`, version);
     if (process.platform !== "win32") await fs.chmod(extracted, 0o755);
     const probe = Bun.spawn([extracted, "--version"], { stdout: "pipe", stderr: "ignore", windowsHide: true });
+    noteChild(probe.pid, probe.exited);
     const said = (await new Response(probe.stdout).text()).trim();
     if ((await probe.exited) !== 0 || said !== version) return skip(`the archive's bun says ${said || "nothing"}`, version);
     await fs.mkdir(dir, { recursive: true });
@@ -553,11 +577,25 @@ export class UpdatePreparer {
   private records = new Map<string, PreparedUpdate>();
   private loading: Promise<void> | null = null;
   private wanted: PrepareJob[] = [];
-  private running: { key: string; abort: AbortController; level: ResolveLevel } | null = null;
+  private running: {
+    key: string;
+    abort: AbortController;
+    level: ResolveLevel;
+    head: string;
+    lane: string;
+    startedAt: number;
+    scope: ChildScope;
+    /** Set when the run is being stopped for a reason that isn't its own (not wanted, paused, disposed). */
+    stopping: boolean;
+  } | null = null;
   private paused = 0;
   private disposed = false;
-  private failed = new Map<string, { failures: number; at: number }>();
   private retryTimer: NodeJS.Timeout | null = null;
+  private retryAt = 0;
+  private readonly ledger: PrepareLedger;
+  private readonly releaseKeys: () => readonly AppReleasePublicKey[];
+  private readonly bundleBase: string;
+  private readonly heldLogged = new Map<string, string>();
 
   constructor(options: {
     cwd: string;
@@ -568,15 +606,31 @@ export class UpdatePreparer {
     onPrepared: () => void;
     onProgress?: () => void;
     model?: () => ModelResolve | null;
+    /** The persisted prepare ledger (default: beside `root`). */
+    ledger?: string;
+    policy?: PreparePolicy;
+    releaseKeys?: () => readonly AppReleasePublicKey[];
+    /** Where signed app bundles are served from (`<base>/<namespace>/<commit>/app-bundle.json`). */
+    bundleBase?: string;
   }) {
     this.cwd = options.cwd;
     this.root = options.root;
     this.work = options.work;
     this.legacyScratch = options.legacyScratch ?? null;
     this.log = options.log;
-    this.onPrepared = options.onPrepared;
-    this.onProgress = options.onProgress ?? (() => undefined);
+    // Both call back into app-source (a refresh, which can wake the auto-taker and start an apply) from inside a job's
+    // child scope: they run outside it, so nothing they set going belongs to the job or ends with it.
+    this.onPrepared = unscoped(options.onPrepared);
+    this.onProgress = unscoped(options.onProgress ?? (() => undefined));
     this.model = options.model ?? (() => null);
+    this.ledger = new PrepareLedger(options.ledger ?? `${options.root}-ledger.json`, options.policy ?? DEFAULT_PREPARE_POLICY, options.log);
+    this.releaseKeys = options.releaseKeys ?? (() => []);
+    this.bundleBase = options.bundleBase ?? DEFAULT_APP_BUNDLES_URL;
+  }
+
+  /** Where this install's preparation from `head` last failed, for update telemetry (enums only). */
+  lastFailure(head: string, lane = "version") {
+    return this.ledger.telemetry(head, lane);
   }
 
   private settles(job: Pick<PrepareJob, "resolve">, record: PreparedUpdate | undefined) {
@@ -625,13 +679,9 @@ export class UpdatePreparer {
     return this.loading;
   }
 
-  async isReady(head: string, tip: string, resolve?: ResolveLevel) {
+  async isReady(head: string, tip: string, resolve: ResolveLevel | undefined, lane: string) {
     await this.load();
-    const key = prepareKey(head, tip);
-    return (
-      this.settles({ resolve }, this.records.get(key)) ||
-      (this.failed.get(key)?.failures ?? 0) >= SHOW_AFTER_FAILURES
-    );
+    return this.settles({ resolve }, this.records.get(prepareKey(head, tip))) || this.ledger.givenUp(head, lane, tip);
   }
 
   async peek(head: string, tip: string): Promise<PreparedUpdate | null> {
@@ -644,7 +694,6 @@ export class UpdatePreparer {
     if (this.disposed) return;
     const keys = new Set(jobs.map((job) => prepareKey(job.head, job.tip)));
     this.wanted = jobs;
-    for (const key of this.failed.keys()) if (!keys.has(key)) this.failed.delete(key);
     const removals: Promise<void>[] = [];
     for (const [key, record] of this.records) {
       if (keys.has(key)) continue;
@@ -656,13 +705,25 @@ export class UpdatePreparer {
       );
     }
     if (removals.length > 0) await Promise.all(removals);
-    if (this.running && !keys.has(this.running.key)) this.running.abort.abort();
+    if (this.running && !keys.has(this.running.key)) this.stopRunning("update prepare no longer wanted");
     this.next();
+  }
+
+  /**
+   * Stops the running job for a reason that isn't its own: every process it started is ended with its whole tree
+   * before the signal reaches the rest (an abort alone ends only direct children, and a hung build's own children
+   * would live on), and the run is recorded as stopped, not failed.
+   */
+  private stopRunning(why: string) {
+    const running = this.running;
+    if (!running || running.stopping) return;
+    running.stopping = true;
+    void endChildScope(running.scope, why).finally(() => running.abort.abort());
   }
 
   pause() {
     this.paused += 1;
-    if (this.running?.level !== "model") this.running?.abort.abort();
+    if (this.running?.level !== "model") this.stopRunning("update prepare paused for an apply");
   }
 
   resume() {
@@ -675,7 +736,11 @@ export class UpdatePreparer {
     this.wanted = [];
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
-    this.running?.abort.abort();
+    const running = this.running;
+    // Stopped, not failed: written now, before this generation's ledger stops writing for good.
+    if (running) this.ledger.stopped(running.head, running.lane, Date.now() - running.startedAt);
+    this.ledger.close();
+    this.stopRunning("update preparer replaced");
   }
 
   progressFor(head: string, tip: string): AppSourcePreparing | null {
@@ -706,20 +771,58 @@ export class UpdatePreparer {
     return null;
   }
 
+  /** How a job runs: a clean install takes its release's signed bundle once a local run from this head has failed. */
+  private howFor(job: PrepareJob): PrepareHow {
+    if (!job.clean) return "local";
+    const entry = this.ledger.peek(job.head, job.lane);
+    if (!entry || entry.localFailures === 0) return "local";
+    return entry.bundleNo?.tip === job.tip ? "local" : "bundle";
+  }
+
+  private noteHeld(job: PrepareJob, why: string, at: number) {
+    const key = `${prepareKey(job.head, job.tip)}:${job.lane}`;
+    const said = `${why}:${Math.round(at / 60_000)}`;
+    if (this.heldLogged.get(key) === said) return;
+    if (this.heldLogged.size >= 64) this.heldLogged.clear();
+    this.heldLogged.set(key, said);
+    const target = this.ledger.targetOf(job.head, job.lane, job.tip);
+    this.log("app-source.prepare-held", {
+      tip: job.tip.slice(0, 12),
+      lane: job.lane,
+      why,
+      inMs: Math.max(0, at - Date.now()),
+      failures: target?.failures ?? 0,
+      failMs: target?.failMs ?? 0,
+    });
+  }
+
   private next() {
     if (this.disposed || this.running || this.paused > 0) return;
     const now = Date.now();
     const unsettled = this.wanted.filter(
       (candidate) => !this.settles(candidate, this.records.get(prepareKey(candidate.head, candidate.tip))),
     );
-    const job = unsettled.find((candidate) => (this.failed.get(prepareKey(candidate.head, candidate.tip))?.at ?? 0) <= now);
+    let job: PrepareJob | undefined;
+    let due = Infinity;
+    for (const candidate of unsettled) {
+      const verdict = this.ledger.due(candidate.head, candidate.lane, candidate.tip, now);
+      if (verdict.ok) {
+        job = candidate;
+        break;
+      }
+      due = Math.min(due, verdict.at);
+      this.noteHeld(candidate, verdict.why, verdict.at);
+    }
     if (!job) {
-      const due = Math.min(...unsettled.map((candidate) => this.failed.get(prepareKey(candidate.head, candidate.tip))?.at ?? Infinity));
-      if (Number.isFinite(due) && !this.retryTimer) {
+      // One timer, at the earliest time anything held is due: a long hold (an exhausted target's day) must not delay a
+      // shorter one set later (a newer tip's backoff).
+      if (Number.isFinite(due) && (!this.retryTimer || due < this.retryAt)) {
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        this.retryAt = due;
         this.retryTimer = setTimeout(() => {
           this.retryTimer = null;
           this.next();
-        }, Math.max(0, due - now));
+        }, Math.min(Math.max(0, due - now), 2 ** 31 - 1));
         this.retryTimer.unref?.();
       }
       return;
@@ -729,13 +832,87 @@ export class UpdatePreparer {
     const tag = `${PROCESS_TAG}-${randomBytes(4).toString("hex")}`;
     const workRoot = path.join(this.work, tag);
     const dir = path.join(this.root, `${dirName(job.head, job.tip)}-${tag}`);
-    const running = { key, abort, level: job.resolve ?? "none" };
+    const how = this.howFor(job);
+    const budgetMs = this.ledger.policy.runMs[how];
+    const startedAt = Date.now();
+    const scope = newChildScope();
+    const running = { key, abort, level: job.resolve ?? "none", head: job.head, lane: job.lane, startedAt, scope, stopping: false };
     this.running = running;
-    const fenced = () => this.disposed || abort.signal.aborted || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
+    const fenced = () =>
+      this.disposed || abort.signal.aborted || running.stopping || !this.wanted.some((w) => prepareKey(w.head, w.tip) === key);
+    let step: PrepareStep = "plan";
+    const track = (next: PrepareStep) => {
+      step = next;
+      if (!this.disposed) this.ledger.step(job.head, job.lane, next);
+    };
+    this.ledger.begin(job.head, job.lane, job.tip, how, tag);
+    this.log("app-source.prepare-started", { tip: job.tip.slice(0, 12), lane: job.lane, how, budgetMs, job: tag });
+    const heartbeat = setInterval(() => {
+      if (!this.disposed) this.ledger.heartbeat(job.head, job.lane);
+    }, HEARTBEAT_MS);
+    heartbeat.unref?.();
+    // The run's own work, in a child scope so a budget cut can end every process it started with its whole tree.
+    const work = runInChildScope(scope, () =>
+      how === "bundle"
+        ? this.prepareBundle(job, abort.signal, workRoot, dir, tag, track)
+        : this.prepare(job, abort.signal, workRoot, dir, tag, track),
+    );
+    let timedOut = false;
+    let cut: () => void = () => {};
+    const cutShort = new Promise<"cut">((resolve) => {
+      cut = () => resolve("cut");
+    });
+    const deadline = setTimeout(() => {
+      if (running.stopping) return;
+      timedOut = true;
+      void (async () => {
+        // Trees first (once a root is reaped its children can't be found by parent), then the signal for the rest.
+        const ended = await endChildScope(scope, `update prepare over its ${Math.round(budgetMs / 1000)} s budget`);
+        this.log("app-source.prepare-timeout", {
+          tip: job.tip.slice(0, 12),
+          lane: job.lane,
+          how,
+          step,
+          budgetMs,
+          processTrees: ended,
+          job: tag,
+        });
+        abort.abort();
+        let grace: NodeJS.Timeout | undefined;
+        await Promise.race([
+          work.then(
+            () => undefined,
+            () => undefined,
+          ),
+          new Promise<void>((resolve) => {
+            grace = setTimeout(resolve, CUT_GRACE_MS);
+          }),
+        ]);
+        clearTimeout(grace);
+        cut();
+      })();
+    }, budgetMs);
+    deadline.unref?.();
     void (async () => {
       let kept = false;
       try {
-        const record = await this.prepare(job, abort.signal, workRoot, dir, tag);
+        const outcome = await Promise.race([
+          work.then(
+            (record) => ({ record }),
+            (error: unknown) => ({ error }),
+          ),
+          cutShort,
+        ]);
+        if (timedOut || outcome === "cut") {
+          await cutShort;
+          if (this.disposed) return;
+          this.fail(job, how, step, "timeout", `Preparing ran past its ${Math.round(budgetMs / 1000)} s budget (at ${step}).`, startedAt);
+          // A step that ignored the abort may still finish later: its folder goes then.
+          void work.finally(() => removeTree(workRoot).catch(() => undefined)).catch(() => undefined);
+          return;
+        }
+        if ("error" in outcome) throw outcome.error;
+        const record = outcome.record;
         if (fenced()) return;
         const pending = path.join(dir, `${RECORD}.pending`);
         await fs.writeFile(pending, JSON.stringify(record));
@@ -746,21 +923,31 @@ export class UpdatePreparer {
         const replaced = this.records.get(key);
         this.records.set(key, record);
         if (replaced && replaced.dir !== dir) await fs.rm(replaced.dir, { recursive: true, force: true }).catch(() => undefined);
-        this.failed.delete(key);
+        this.ledger.succeeded(job.head, job.lane, job.tip, how, Date.now() - startedAt);
         this.onPrepared();
       } catch (error) {
-        if (abort.signal.aborted || this.disposed) return;
-        const failures = (this.failed.get(key)?.failures ?? 0) + 1;
-        const inMs = Math.min(RETRY_MIN_MS * 2 ** (failures - 1), RETRY_MAX_MS);
-        this.failed.set(key, { failures, at: Date.now() + inMs });
-        this.log("app-source.prepare-failed", {
-          tip: job.tip.slice(0, 12),
-          message: error instanceof Error ? error.message : String(error),
-          failures,
-          inMs,
-        });
-        if (failures === SHOW_AFTER_FAILURES) this.onPrepared();
+        if (this.disposed) return;
+        if ((abort.signal.aborted || running.stopping) && !timedOut) {
+          this.ledger.stopped(job.head, job.lane, Date.now() - startedAt);
+          this.log("app-source.prepare-stopped", { tip: job.tip.slice(0, 12), lane: job.lane, how, step, ms: Date.now() - startedAt });
+          return;
+        }
+        const failedStep = error instanceof PrepareStepError ? error.step : step;
+        const message = error instanceof Error ? error.message : String(error);
+        const errorClass =
+          error instanceof PrepareStepError && error.errorClass ? error.errorClass : classifyPrepareError(message, failedStep);
+        if (how === "bundle" && (errorClass === "absent" || errorClass === "signature")) {
+          // Not there, or not what the release signed: this tip prepares locally from now on (and it says so loudly).
+          this.ledger.bundleUnavailable(job.head, job.lane, job.tip, errorClass === "absent" ? "absent" : "refused");
+          this.log(errorClass === "absent" ? "app-source.prepare-bundle-absent" : "app-source.prepare-bundle-refused", {
+            tip: job.tip.slice(0, 12),
+            message: message.slice(0, 500),
+          });
+        }
+        this.fail(job, how, failedStep, errorClass, message, startedAt);
       } finally {
+        clearTimeout(deadline);
+        clearInterval(heartbeat);
         await Promise.all([
           removeTree(workRoot).catch(() => undefined),
           kept ? undefined : fs.rm(dir, { recursive: true, force: true }).catch(() => undefined),
@@ -775,12 +962,38 @@ export class UpdatePreparer {
     })();
   }
 
+  private fail(job: PrepareJob, how: PrepareHow, step: PrepareStep, error: ReturnType<typeof classifyPrepareError>, message: string, startedAt: number) {
+    const before = this.ledger.givenUp(job.head, job.lane, job.tip);
+    // A clean install whose local run failed goes on to its signed bundle at once (unless that tip has none).
+    const retryNow = how === "local" && Boolean(job.clean) && this.ledger.peek(job.head, job.lane)?.bundleNo?.tip !== job.tip;
+    const { target, dayFailMs } = this.ledger.failed(
+      job.head,
+      job.lane,
+      { tip: job.tip, how, step, error, message, at: Date.now(), ms: Date.now() - startedAt },
+      retryNow,
+    );
+    this.log("app-source.prepare-failed", {
+      tip: job.tip.slice(0, 12),
+      lane: job.lane,
+      how,
+      step,
+      error,
+      message: message.slice(0, 2_000),
+      failures: target.failures,
+      failMs: target.failMs,
+      dayFailMs,
+      inMs: Math.max(0, target.nextAt - Date.now()),
+      ...(target.exhaustedAt ? { exhausted: true } : {}),
+    });
+    if (!before && this.ledger.givenUp(job.head, job.lane, job.tip)) this.onPrepared();
+  }
   private async prepare(
     job: PrepareJob,
     signal: AbortSignal,
     workRoot: string,
     dir: string,
     tag: string,
+    track: (step: PrepareStep) => void,
   ): Promise<PreparedUpdate> {
     const startedAt = Date.now();
     const cwd = this.cwd;
@@ -806,6 +1019,7 @@ export class UpdatePreparer {
       ...fields,
     });
     await Promise.all([fs.mkdir(workRoot, { recursive: true }), fs.mkdir(dir, { recursive: true })]);
+    track("plan");
     const plan = await classifyUpdate(cwd, job.head, job.tip);
     if (plan.kind === "none" || plan.tip !== job.tip) {
       throw new Error("The version changed while it was being prepared.");
@@ -820,6 +1034,7 @@ export class UpdatePreparer {
         .filter(Boolean);
       steps.expect(["merge", "check", ...(installs(coming) ? (["download"] as const) : [])]);
       steps.enter("merge");
+      track("merge");
       const merged = await mergeInBackground({
         cwd,
         head: job.head,
@@ -846,6 +1061,7 @@ export class UpdatePreparer {
               { env: await job.identityEnv(), ...options },
             );
     }
+    track("classify");
     const [tree, paths] = await Promise.all([
       git(cwd, ["rev-parse", `${to}^{tree}`], options),
       git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options).then((out) =>
@@ -855,110 +1071,58 @@ export class UpdatePreparer {
     const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
     const install = cls.hasDeps;
     const runsCandidateBuild = job.ref.startsWith(UPSTREAM_REF_PREFIX);
-    const needsHostBuild = runsCandidateBuild && (cls.mode === "restart" || cls.mode === "host-swap");
+    // A version that restarts Stella is built ahead with its own packages, and the boot bundles of that build are kept,
+    // so the restart boots from them (scratch build → adoptBootBundles) instead of building on first start.
+    const needsHostBuild = runsCandidateBuild && cls.mode === "restart";
     const checked =
       runsCandidateBuild &&
       (plan.kind === "conflict" || (plan.kind === "clean" && !(job.trustIdenticalTree && plan.identical)));
-    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(install ? (["download"] as const) : [])]);
+    const warmsPackages = install && !checked && !needsHostBuild;
+    steps.expect([...(checked || needsHostBuild ? (["check"] as const) : []), ...(warmsPackages ? (["download"] as const) : [])]);
     let gate: GateResult | null = null;
     let bundles = false;
     let bootBundles: string | undefined;
-    let depsPureJs: boolean | undefined;
-    let depsReason: string | undefined;
 
-    if (install && cls.mode === "host-swap") {
+    if (needsHostBuild) track("bun");
+    const nextBun = needsHostBuild && !hostRunsInEngine() ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
+    const keepBootBundles: KeepBootBundles | undefined = nextBun
+      ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
+      : undefined;
+    const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
+    if (checked) {
+      steps.enter("check");
+      track("check");
+      gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, files: paths, keepBootBundles, warmUnits });
+      bundles = needsHostBuild && gate.ok;
+      if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
+    } else if (needsHostBuild) {
+      steps.enter("check");
+      track(install ? "install" : "build");
+      const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, installPackages: install, keepBootBundles, warmUnits });
+      bundles = built.ok;
+      if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
+      if (!built.ok) {
+        this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
+        // A clean install doesn't keep a version its own build refused (the S1 class: building the next version
+        // against this install's packages): the run fails here and the next one takes the release's signed bundle.
+        if (job.clean && !signal.aborted) throw new PrepareStepError(install ? "install" : "build", built.output.slice(-2_000));
+      }
+    } else if (warmsPackages) {
       steps.enter("download");
-      const staged = await stageAndClassifyDependencies({
-        cwd,
-        to,
-        scratch: `${scratch}-deps`,
-        targets: cls.depTargets,
-        allowEmptyForRemovalOnly: cls.depRemovedCount > 0,
-        log: this.log,
-        background: true,
-        signal,
-      });
-      if (!staged.ok) {
-        gate = { ok: false, output: staged.output };
-      } else if (!staged.pureJs) {
-        depsPureJs = false;
-        depsReason = staged.reason;
-        if (checked) {
-          steps.enter("check");
-          gate = await checkMergedUpdate(cwd, to, scratch, this.log, options);
-          bundles = gate.ok;
-        }
-      } else if (!needsHostBuild) {
-        depsPureJs = true;
-        await staged.cleanup();
-      } else {
-        depsPureJs = true;
-        try {
-          steps.enter("check");
-          if (checked) {
-            gate = await checkMergedUpdate(cwd, to, scratch, this.log, {
-              ...options,
-              nodeModulesSource: staged.stagedDir,
-            });
-            bundles = gate.ok;
-          } else {
-            const built = await buildOnScratch({
-              cwd,
-              commit: to,
-              scratch,
-              nodeModulesSource: staged.stagedDir,
-              ...options,
-            });
-            bundles = built.ok;
-            if (!built.ok) gate = { ok: false, output: built.output };
-          }
-        } finally {
-          await staged.cleanup();
-        }
-      }
-    } else {
-      const nextBun = needsHostBuild && cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
-      const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
-        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
-        : undefined;
-      const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
-      if (checked) {
-        steps.enter("check");
-        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles, warmUnits });
-        bundles = needsHostBuild && !install && gate.ok;
-        if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
-      } else if (needsHostBuild && !install) {
-        steps.enter("check");
-        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles, warmUnits });
-        bundles = built.ok;
-        if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
-      }
-      if (install && (gate?.ok ?? true)) {
-        steps.enter("download");
-        if (keepBootBundles) {
-          const built = await buildOnScratch({ cwd, commit: to, scratch, installPackages: true, ...options, keepBootBundles });
-          if (built.ok) {
-            bundles = needsHostBuild;
-            if (built.bootBundles) bootBundles = built.bootBundles;
-          } else {
-            this.log("app-source.prepare-build-failed", { tip: job.tip.slice(0, 12), output: built.output.slice(-2_000) });
-          }
-        } else {
-          await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
-        }
-      }
+      track("install");
+      await warmDependencies({ cwd, from: job.head, to, scratch: `${scratch}-deps`, log: this.log, signal });
     }
     if (signal.aborted) throw new Error("Stopped.");
+    track("record");
     const done = record({
       plan,
       to,
       tree,
       gate,
       bundles,
+      how: "local",
       ...(gate?.ok && gate.runtimeChecked ? { runtimeChecked: true } : {}),
       ...(bootBundles ? { bootBundles } : {}),
-      ...(depsPureJs !== undefined ? { depsPureJs } : {}),
-      ...(depsReason ? { depsReason } : {}),
       ...(resolvedBy ? { resolve: level, resolvedBy } : {}),
     });
     this.log("app-source.prepared", {
@@ -974,6 +1138,93 @@ export class UpdatePreparer {
       ms: done.ms,
     });
     if ((gate?.ok ?? true) && paths.includes("packages/desktop/launcher.json")) {
+      void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
+    }
+    return done;
+  }
+  /**
+   * A clean install's update from its release's signed app bundle (prepare-bundle.ts): no scratch tree, no package
+   * install, no build. The record is the same as a local prepare's for the same fast-forward, with the host check
+   * vouched for by the release's signature (`bundles`) and the bundle's own boot bundles to adopt after the move.
+   */
+  private async prepareBundle(
+    job: PrepareJob,
+    signal: AbortSignal,
+    workRoot: string,
+    dir: string,
+    tag: string,
+    track: (step: PrepareStep) => void,
+  ): Promise<PreparedUpdate> {
+    const startedAt = Date.now();
+    const cwd = this.cwd;
+    const release = job.clean;
+    if (!release) throw new PrepareStepError("plan", "Only a clean install prepares from the signed bundle.");
+    const options = { background: true, signal };
+    await Promise.all([fs.mkdir(workRoot, { recursive: true }), fs.mkdir(dir, { recursive: true })]);
+    track("plan");
+    const plan = await classifyUpdate(cwd, job.head, job.tip);
+    if (plan.kind !== "fast-forward" || plan.tip !== job.tip) {
+      throw new PrepareStepError("plan", "The version changed while it was being prepared.");
+    }
+    track("classify");
+    const to = job.tip;
+    const [tree, paths] = await Promise.all([
+      git(cwd, ["rev-parse", `${to}^{tree}`], options),
+      git(cwd, ["diff", "--name-only", "-z", "--no-renames", job.head, to], options).then((out) => out.split("\0").filter(Boolean)),
+    ]);
+    const cls = await classifyChangeSet(cwd, job.head, to, paths, signal, { canonical: true });
+    const restart = cls.mode === "restart";
+    const fetched = await prepareFromBundle({
+      cwd,
+      commit: to,
+      tree,
+      release,
+      keys: this.releaseKeys(),
+      base: this.bundleBase,
+      work: path.join(workRoot, "bundle"),
+      // Boot bundles only where a local prepare keeps them: a Bun-hosted restart.
+      bootInto: restart && !hostRunsInEngine() ? path.join(dir, "boot-bundles") : null,
+      signal,
+      track,
+      log: this.log,
+    });
+    if (restart) {
+      // The next version's Bun, staged the way a local prepare stages it (best effort; the launcher fetches it otherwise).
+      track("bun");
+      await nextVersionBun(cwd, to, job.ref, this.log, signal);
+    }
+    if (signal.aborted) throw new Error("Stopped.");
+    track("record");
+    const done: PreparedUpdate = {
+      head: job.head,
+      tip: job.tip,
+      plan,
+      to,
+      tree,
+      gate: null,
+      // The release built and boot-checked this exact tree (build-app-bundle.mjs) and signed the result.
+      bundles: true,
+      ...(fetched.bootBundles ? { bootBundles: fetched.bootBundles } : {}),
+      dir,
+      job: tag,
+      at: Date.now(),
+      ms: Date.now() - startedAt,
+      how: "bundle",
+    };
+    this.log("app-source.prepared", {
+      tip: job.tip.slice(0, 12),
+      job: tag,
+      kind: plan.kind,
+      how: "bundle",
+      files: paths.length,
+      gate: null,
+      bundles: true,
+      bootBundles: Boolean(fetched.bootBundles),
+      install: cls.hasDeps,
+      archiveBytes: fetched.archiveBytes,
+      ms: done.ms,
+    });
+    if (paths.includes("packages/desktop/launcher.json")) {
       void prewarmStagedEngine(cwd, to, job.ref, this.log, signal);
     }
     return done;

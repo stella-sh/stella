@@ -28,7 +28,7 @@
       "helperTooBig": "Den här appen kan skicka högst {mb} MB åt gången till sin dator.",
       "tabApps": "Appar",
       "addToApps": "Lägg till i Appar",
-      "hideView": "Dölj",
+      "deleteView": "Radera",
       "allAppsAndViews": "Alla appar och vyer",
       "addedToApps": "Tillagd i Appar",
       "movedToViews": "Flyttad till Vyer",
@@ -41,6 +41,13 @@
         "email": "E-post",
         "music": "Musik",
         "meetings": "Möten"
+      },
+      "sharedRun": {
+        "title": "Köra ”{title}”?",
+        "bodyApp": "Den här appen kommer från en länk som någon delade på {site}. Inget av den har körts ännu. Kör den bara om du litar på den som skickade länken.",
+        "bodyView": "Den här vyn kommer från en länk som någon delade på {site}. Inget av den har körts ännu. Kör den bara om du litar på den som skickade länken.",
+        "run": "Kör",
+        "failed": "Det gick inte att öppna ”{title}”. Försök med länken igen."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Kartförhandsvisningen kunde inte läsas in."
       },
+      "resultCards": {
+        "buy": "Köp",
+        "book": "Boka",
+        "select": "Välj",
+        "manage": "Hantera",
+        "nonstop": "Direkt",
+        "stops": {
+          "one": "{count} mellanlandning",
+          "other": "{count} mellanlandningar"
+        },
+        "nights": {
+          "one": "{count} natt",
+          "other": "{count} nätter"
+        },
+        "perNight": "{price}/natt",
+        "total": "{price} totalt",
+        "terminal": "Terminal",
+        "gate": "Gate",
+        "boards": "Boarding",
+        "group": "Grupp",
+        "seat": "Plats",
+        "passenger": "Passagerare",
+        "confirmation": "Bekräftelse",
+        "confirmationCode": "Bekräftelse {code}",
+        "dates": "Datum",
+        "route": "Sträcka",
+        "guest": "Gäst",
+        "name": "Namn",
+        "address": "Adress",
+        "totalLabel": "Totalt",
+        "qr": "QR-kod",
+        "send": {
+          "buy": "Köp {name} från {store} för {price}",
+          "buyFor": "Köp {name} för {price}",
+          "buyItem": "Köp {name}",
+          "flight": "Boka {flight}-flyget från {from} till {to}, {depart} → {arrive}, för {price}",
+          "flightNoPrice": "Boka {flight}-flyget från {from} till {to}, {depart} → {arrive}",
+          "hotel": "Boka {name} i {place} för {price}/natt",
+          "hotelNoPrice": "Boka {name} i {place}"
+        }
+      },
       "messageActions": {
         "copied": "Kopierat",
         "copy": "Kopiera",
@@ -441,7 +489,9 @@
           "checkingTasks": "Kollar fortfarande uppgifter",
           "checkingMyNotes": "Kollar fortfarande mina anteckningar",
           "switchingOver": "Växlar fortfarande över",
-          "movingOver": "Flyttar fortfarande över"
+          "movingOver": "Flyttar fortfarande över",
+          "checkingEmail": "Kollar fortfarande din mejl",
+          "checkingDrive": "Kollar fortfarande din Drive"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Schemalägger",
-            "Ordnar kalendern",
             "Skriver in det",
             "Bokar det",
             "Reserverar datumet",
-            "Lägger in i kalendern",
             "Spikar tiden",
             "Antecknar det",
             "Skapar en påminnelse",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Kollar mina anteckningar",
-            "Tittar tillbaka",
             "Tar fram mina anteckningar"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Tar hand om det",
             "Tittar närmare på det",
             "Tar mig an saken"
+          ],
+          "startTask": [
+            "Startar en uppgift"
+          ],
+          "messageTask": [
+            "Skriver till en uppgift"
+          ],
+          "messageStella": [
+            "Skriver till Stella"
+          ],
+          "reportBack": [
+            "Rapporterar tillbaka"
+          ],
+          "lookAtStella": [
+            "Tittar på mitt fönster"
+          ],
+          "email": [
+            "Kollar din mejl"
+          ],
+          "emailDraft": [
+            "Skriver ett svar"
+          ],
+          "emailSend": [
+            "Skickar mejlet"
+          ],
+          "emailTidy": [
+            "Städar i inkorgen"
+          ],
+          "emailPage": [
+            "Uppdaterar din Mejl-sida"
+          ],
+          "view": [
+            "Bygger en vy"
+          ],
+          "viewRead": [
+            "Öppnar en vy"
+          ],
+          "drive": [
+            "Kollar din Drive"
+          ],
+          "driveSave": [
+            "Sparar i din Drive"
+          ],
+          "askStella": [
+            "Frågar Stella"
+          ],
+          "stellaUsage": [
+            "Kollar användningen"
+          ],
+          "connectPlan": [
+            "Gör anslutningsvalen redo"
+          ],
+          "connectApp": [
+            "Ansluter en app"
+          ],
+          "connectorCall": [
+            "Använder en ansluten app"
+          ],
+          "skill": [
+            "Läser på"
+          ],
+          "makingMusic": [
+            "Gör musik"
+          ],
+          "makingSpeech": [
+            "Spelar in en röst"
+          ],
+          "making3d": [
+            "Gör en 3D-modell"
+          ],
+          "transcribing": [
+            "Transkriberar"
+          ],
+          "mediaModels": [
+            "Väljer en modell"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} är inte en mapp",
         "wholeDisk": "En hel disk kan inte vara en vys mapp: välj en mapp på den",
         "bytesLimit": "Byte från en vy får vara högst {megabytes} MB",
-        "holdsDataRemove": "”{path}” innehåller Stellas egna data, som vyer inte kan ta bort"
+        "holdsDataRemove": "”{path}” innehåller Stellas egna data, som vyer inte kan ta bort",
+        "removeManyPaths": "remove() tar en sökväg eller en lista med sökvägar",
+        "removeManyLimit": "remove() tar högst {max} sökvägar åt gången"
       },
       "trash": {
         "otherDisk": "{name} ligger på en annan disk än papperskorgen, så den togs inte bort",
         "failed": "{name} kunde inte flyttas till papperskorgen ({error})",
         "recycleBinFailed": "{name} kunde inte flyttas till papperskorgen",
         "recycleBinFailedDetail": "{name} kunde inte flyttas till papperskorgen: {error}",
-        "none": "Det här systemet har ingen papperskorg som Stella kan använda"
+        "none": "Det här systemet har ingen papperskorg som Stella kan använda",
+        "noRecycleBin": "{name} ligger på en enhet utan Papperskorg (ett USB-minne, ett minneskort eller en nätverksenhet), så den togs inte bort",
+        "tooBigForRecycleBin": "{name} är för stor för Papperskorgen, så den togs inte bort",
+        "deleteFailed": "Det gick inte att radera {name} ({error})"
       },
       "files": {
         "limit": "Filer från en vy får vara högst {megabytes} MB",
@@ -2350,7 +2477,15 @@
         "discard": "Kasta"
       },
       "tagline": "Prata och rita för att visa Stella vad du menar.",
-      "cantRecordHere": "Det här fönstret kan inte spela in skärmen."
+      "cantRecordHere": "Det här fönstret kan inte spela in skärmen.",
+      "intro": {
+        "title": "Visa Stella vad du menar",
+        "body": "Prata medan du spelar in, och peka eller rita på vad som helst. När du stoppar ser Stella vad du visade henne och tar det därifrån.",
+        "shortcut": "Starta eller stoppa när som helst, var du än är, med {shortcut}.",
+        "permission": "Sedan frågar macOS om Stella får spela in din skärm.",
+        "notNow": "Inte nu",
+        "start": "Börja spela in"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "Låt {list}",
         "claude": "Claude Opus planera resan",
         "gemini": "Gemini Neon hitta hotell",
+        "geminiHydrogen": "Gemini Hydrogen hitta hotell",
         "chatgpt": "Sol göra budgeten",
         "mentionTask": "gör bilder av mina anteckningar"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Utloggad Claude Code-inloggning",
       "statusPlanUsageOff": "Användning av ChatGPT-abonnemang är inte aktiverad",
       "statusReauth": "Logga in igen för att fortsätta använda det",
+      "statusReauthCloud": "Logga in igen för att använda det i molnet",
+      "statusReauthComputer": "Logga in igen för att använda det på den här datorn",
       "useAccount": "Använd det här kontot",
       "inUse": "Används",
       "use": "Använd",
@@ -4297,6 +4435,21 @@
       "description": "Låt Stella på telefonen eller andra datorer starta uppgifter på den här datorn.",
       "title": "Arbete från dina andra enheter"
     },
+    "approvalRules": {
+      "title": "Tillåtet utan att fråga",
+      "description": "Sparat på den här datorn. Betalningar frågar alltid.",
+      "empty": "Inget än. Välj ”Alltid” när Stella frågar.",
+      "used": {
+        "one": "Använd {count} gång · senast {when}",
+        "other": "Använd {count} gånger · senast {when}"
+      },
+      "notUsed": "Inte använd än",
+      "remove": "Ta bort {rule}",
+      "errors": {
+        "load": "Kunde inte läsas in.",
+        "remove": "Kunde inte tas bort."
+      }
+    },
     "modelPlace": {
       "signInThere": "Logga in på den datorn, i {settings}.",
       "computersOnly": "Körs bara på dina datorer, inte i molnet.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Något gick fel när den skulle tillämpas på den här datorn. Försök igen, eller be Stella titta på det.",
         "unsigned": "Den här versionen av Stella är inte signerad av Stella, så den installerades inte.",
         "older": "Den här versionen av Stella är äldre än en som redan är installerad här, så den installerades inte.",
-        "unchecked": "Stella kunde inte kontrollera signaturen för den här versionen, så den installerades inte."
+        "unchecked": "Stella kunde inte kontrollera signaturen för den här versionen, så den installerades inte.",
+        "dataNewer": "Dina chattar är sparade i ett nyare format än den versionen av Stella kan läsa, så den tillämpades inte."
       },
       "files": {
         "one": "{count} fil",
@@ -4936,7 +5090,13 @@
         "retention": "Sparas i {days} dagar och raderas sedan för gott",
         "loadFailed": "Det gick inte att läsa in Nyligen raderade",
         "emptyStateTitle": "Inget här",
-        "emptyStateBody": "Filer som du raderar från Stella Drive väntar här innan de försvinner."
+        "emptyStateBody": "Filer som du raderar från Stella Drive väntar här innan de försvinner.",
+        "viewsHeading": "Appar och vyer",
+        "viewsKept": "Sparas tills du raderar dem",
+        "viewDeleteConfirmBody": "Den tas bort från dina appar och vyer för gott och kan inte återställas.",
+        "emptyConfirmBodyAll": "Allt här raderas för gott och kan inte återställas.",
+        "kindApp": "App",
+        "kindView": "Vy"
       },
       "viewer": {
         "delete": "Radera",
@@ -5143,6 +5303,7 @@
       "searchApps": "Sök i appar och vyer",
       "noMatches": "Inga träffar",
       "browseAll": "Visa alla",
+      "recentlyOpened": "Nyligen öppnade",
       "age": {
         "justNow": "Nyss",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Fil",
+      "viewMeta": "Vy",
+      "appMeta": "App",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Radera {title}",
       "removeItem": "Ta bort {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} behöver ett svar",
       "needsValue": "{who} behöver ett värde"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Betala {amount} till {merchant}?",
+      "total": "Totalt",
+      "payWith": "Betala med",
+      "shipTo": "Leverera till",
+      "pay": "Betala {amount}",
+      "cancel": "Köp inte",
+      "recheck": "Kontrollera priset igen",
+      "holds": "Priset gäller {time} till",
+      "expired": "Priset kan ha ändrats"
+    },
+    "send": {
+      "to": "Till",
+      "cc": "Kopia",
+      "subject": "Ämne",
+      "showAll": "Visa alla",
+      "showLess": "Visa färre",
+      "many": "{first} +{count}",
+      "send": "Skicka",
+      "post": "Publicera",
+      "notNow": "Inte nu",
+      "title": {
+        "emailTo": "Skicka det här mejlet till {who}?",
+        "email": "Skicka det här mejlet?",
+        "postTo": "Publicera det här på {who}?",
+        "post": "Publicera det här?",
+        "messageTo": "Skicka det här meddelandet till {who}?",
+        "message": "Skicka det här meddelandet?"
+      }
+    },
+    "action": {
+      "allow": "Tillåt",
+      "deny": "Neka"
+    },
+    "scope": {
+      "label": "Hur länge det ska tillåtas",
+      "once": "Bara den här gången",
+      "task": "Den här uppgiften",
+      "taskLong": "Resten av den här uppgiften",
+      "always": "Alltid"
+    },
+    "change": {
+      "open": "Ändra…",
+      "placeholder": "Vad ska ändras?",
+      "send": "Be om ändring"
+    },
+    "takeover": {
+      "takeOver": "Ta över",
+      "done": "Jag är klar",
+      "skip": "Hoppa över",
+      "elsewhere": "Behöver dig vid datorn som frågade"
+    },
+    "record": {
+      "paid": "Betalade {amount} · {merchant}",
+      "payFailed": "Betalningen gick inte igenom · {amount} hos {merchant}",
+      "payApproved": "Godkände {amount} · {merchant}",
+      "priceExpired": "Prisgarantin har gått ut · {amount} hos {merchant}",
+      "notBought": "Köptes inte · {amount} hos {merchant}",
+      "confirmation": "Order {code}",
+      "channel": {
+        "email": "Mejl",
+        "post": "Inlägg",
+        "message": "Meddelande"
+      },
+      "sent": "Skickat · {what} till {who}",
+      "sendFailed": "Inte skickat · {what} till {who} misslyckades",
+      "sendApproved": "Godkänt · {what} till {who}",
+      "notSent": "Inte skickat · {what} till {who}",
+      "allowedOnce": "Tillåtet en gång",
+      "allowedLonger": "Tillåtet",
+      "denied": "Nekat",
+      "failed": "Det gick inte igenom",
+      "done": "Klart",
+      "handedBack": "Lämnat tillbaka · {site}",
+      "skipped": "Hoppade över · {site}",
+      "byRule": "Tillåtet av din regel: {rule}",
+      "byTaskGrant": "Tillåtet för den här uppgiften",
+      "ruleSaved": "Regel sparad: {rule}",
+      "forTask": "För den här uppgiften"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Musik",
     "genresHeading": "Genrer",
-    "pickGenre": "Välj en genre och tryck på Starta.",
+    "pickGenre": "Välj en genre",
     "makingFirst": "Skapar din första låt…",
     "makingNext": "Skapar nästa låt…",
     "play": "Spela",
     "pause": "Pausa",
     "skip": "Nästa låt",
-    "start": "Starta {genre}",
+    "previous": "Föregående låt",
     "seek": "Position i låten",
     "steerLabel": "Styr",
     "steerPlaceholder": "Regnig natt, mer piano, ingen sång…",

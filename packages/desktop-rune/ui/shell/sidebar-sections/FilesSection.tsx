@@ -30,10 +30,14 @@ import { cloudDriveEntry } from "@/features/workspace-display/derive-conversatio
 import { contextMenu } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { fileFromPath } from "../../chat/attach-paths";
-import { EmptyState, Icon, Icons } from "../../kit";
+import { EmptyState, Icon, Icons, showToast } from "../../kit";
 import { useDismissLayer } from "../../kit/dismiss-layer";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { AgentLifecycleStatusIcon, CompactChildState } from "../workspace/activity-rows";
+import type { IndexedView } from "@stella/contracts/backend/view-index";
+import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
+import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { useViewIcon } from "../../views/ViewRenderer";
 
 export const WORK_PAGE_SIZE = 50;
 export const WORK_PAGE_END_THRESHOLD_PX = 160;
@@ -46,7 +50,8 @@ type ActivityHierarchy = Extract<ReturnType<typeof groupActivityTasks>[number], 
 type WorkItem =
   | { kind: "agent"; id: string; timestamp: number; task: TaskItem }
   | { kind: "agentGroup"; id: string; timestamp: number; hierarchy: ActivityHierarchy }
-  | { kind: "file"; id: string; timestamp: number; entry: WorkEntry };
+  | { kind: "file"; id: string; timestamp: number; entry: WorkEntry }
+  | { kind: "view"; id: string; timestamp: number; view: IndexedView };
 
 type IndexedWorkItem = { item: WorkItem; searchLower: string };
 
@@ -79,8 +84,8 @@ const taskTimestamp = (task: TaskItem) => task.lastUpdatedAtMs || task.completed
 const RECENCY_LABEL_KEYS: Record<string, string> = { today: "shell.files.recency.today", yesterday: "shell.files.recency.yesterday", thisWeek: "shell.files.recency.thisWeek", thisMonth: "shell.files.recency.thisMonth", older: "shell.files.recency.older" };
 
 /** While searching, results are grouped by how they match instead of by date. */
-type SearchGroupId = "files" | "tasks" | "related";
-const SEARCH_GROUP_LABEL_KEYS: Record<SearchGroupId, string> = { files: "shell.files.searchGroup.files", tasks: "shell.files.searchGroup.tasks", related: "shell.files.searchGroup.related" };
+type SearchGroupId = "files" | "views" | "tasks" | "related";
+const SEARCH_GROUP_LABEL_KEYS: Record<SearchGroupId, string> = { files: "shell.files.searchGroup.files", views: "shell.dock.appsAndViews", tasks: "shell.files.searchGroup.tasks", related: "shell.files.searchGroup.related" };
 type SearchResults = { items: readonly WorkItem[]; groupOf: ReadonlyMap<string, SearchGroupId> };
 
 const groupConsecutive = (items: readonly WorkItem[], groupOf: ReadonlyMap<string, SearchGroupId>) => {
@@ -249,6 +254,29 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       metaTitle={drive ? (folder ? t("shell.files.driveFolderTitle", { folder }) : "Stella Drive") : undefined}
       trailing={drive ? <RowAction label={t("shell.files.deleteItem", { title: entry.title })} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={t("shell.files.removeItem", { title: entry.title })} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
     />
+  );
+});
+
+/** A View or App from the Apps index (on any device of the account), found by its name. */
+const ViewItemRow = memo(function ViewItemRow({ view, onPick }: { view: IndexedView; onPick?: () => void }) {
+  const t = useT();
+  const tk = useTokens();
+  const icon = useViewIcon(view.icon) ?? Icons.stella.AppWindowMac;
+  const open = useCallback(() => {
+    onPick?.();
+    openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
+  }, [onPick, view]);
+  return (
+    <col w="full" onHover={(inside: boolean) => { if (inside) prefetchIndexedView(view); }}>
+      <ItemRow
+        title={view.title}
+        label={view.title}
+        onPress={open}
+        leading={<Icon icon={icon} size={16} strokeWidth={1.75} color={tk.c.textWeak} />}
+        text={view.title}
+        meta={viewKindOf(view) === "app" ? t("shell.files.appMeta") : t("shell.files.viewMeta")}
+      />
+    </col>
   );
 });
 
@@ -525,6 +553,8 @@ function WorkListBody({
                     <AgentGroupRow id={item.id} hierarchy={item.hierarchy} conversationId={conversationId} expanded={query ? true : expandedGroupIds.has(item.id)} onToggleId={toggleGroup} onPick={onPick} />
                   ) : item.kind === "agent" ? (
                     <AgentThreadRow task={item.task} conversationId={conversationId} onPick={onPick} />
+                  ) : item.kind === "view" ? (
+                    <ViewItemRow view={item.view} onPick={onPick} />
                   ) : (
                     <FileItemRow entry={item.entry} onPick={onPick} />
                   )}
@@ -614,6 +644,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
 
   const hasQuery = query.length > 0;
   const tasks = hasQuery ? chat.conversation.tasks : EMPTY_TASKS;
+  const indexedViews = useIndexedViews().value;
   const indexedAgents = useMemo<IndexedWorkItem[]>(() => {
     if (!hasQuery || tasks.length === 0) return [];
     const grouped = groupActivityTasks(tasks);
@@ -647,6 +678,18 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
         groupOf.set(item.id, "related");
       }
     }
+    // Views and Apps by name, from the account's Apps index (so ones made on another device are found too), unless
+    // the file list already has the same file.
+    const listedPaths = new Set<string>();
+    for (const item of [...matched, ...related]) if (item.kind === "file" && item.entry.filePath) listedPaths.add(item.entry.filePath);
+    const views: WorkItem[] = [];
+    for (const view of indexedViews ?? []) {
+      if (listedPaths.has(view.filePath) || !`${view.title} ${view.slug}`.toLowerCase().includes(query)) continue;
+      const item: WorkItem = { kind: "view", id: `view:${view.id}`, timestamp: view.updatedAt, view };
+      views.push(item);
+      groupOf.set(item.id, "views");
+    }
+    views.sort(compareWorkItems);
     const tasks: WorkItem[] = [];
     for (let i = 0; i < indexedAgents.length; i += 1) {
       const entry = indexedAgents[i]!;
@@ -654,8 +697,8 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
       tasks.push(entry.item);
       groupOf.set(entry.item.id, "tasks");
     }
-    return { items: [...matched, ...tasks, ...related], groupOf };
-  }, [indexedAgents, indexedFiles, query]);
+    return { items: [...matched, ...views, ...tasks, ...related], groupOf };
+  }, [indexedAgents, indexedFiles, indexedViews, query]);
   const items = results?.items ?? allItems;
 
   return (
@@ -686,6 +729,7 @@ export function WorkList({ section = "files", idleContent = null, embedded = fal
 }
 
 const TRASH_PEEK_ARGS = { limit: 1 };
+const VIEW_TRASH_ARGS = {};
 
 const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const t = useT();
@@ -694,7 +738,9 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const { isCloudConversationReady } = useCloudConversationSession();
   const localOwner = useLocalOwnerMode();
   const trash = useBackendValue("drive.trash", isCloudConversationReady || localOwner ? TRASH_PEEK_ARGS : "skip");
-  if (!trash || trash.files === 0) return null;
+  const removedViews = useBackendValue("viewIndex.trash", isCloudConversationReady || localOwner ? VIEW_TRASH_ARGS : "skip");
+  const count = (trash?.files ?? 0) + (removedViews?.length ?? 0);
+  if (count === 0) return null;
   return (
     <row id="files-recently-deleted" role="button" label={t("shell.files.recentlyDeleted")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={10} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void openDriveTrashTab()}>
       <Icon icon={Icons.stella.Trash2} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
@@ -702,7 +748,7 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
         {t("shell.files.recentlyDeleted")}
       </text>
       <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
-        {trash.files}
+        {count}
       </text>
     </row>
   );

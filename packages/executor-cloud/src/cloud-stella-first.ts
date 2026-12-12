@@ -4,6 +4,7 @@ import {
   STELLA_FIRST_PASS_MS,
   STELLA_FIRST_POLL_MS,
   STELLA_FIRST_TOOLS,
+  goesStraightToUser,
   STELLA_FIRST_WAIT_MS,
   stellaFirstNote,
   stellaFirstRepliedText,
@@ -101,6 +102,7 @@ export const createCloudStellaFirst = (options: {
   return {
     inbox,
     async screen(name, args, callId, signal) {
+      if (goesStraightToUser(name, args)) return replyOf(await run(name, args, callId, signal));
       const passed = passes.get(name);
       if (passed !== undefined && Date.now() - passed < STELLA_FIRST_PASS_MS) {
         passes.delete(name);

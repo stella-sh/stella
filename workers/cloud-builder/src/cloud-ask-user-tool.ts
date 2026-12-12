@@ -21,6 +21,8 @@ import {
 } from "@stella/runtime/kernel/tools/defs/ask-user-def.js";
 import { runToolEffect, sleepWithAbortEffect } from "@stella/runtime/kernel/tools/effect-runtime.js";
 import type { CloudCodeSourceAgentTool } from "./cloud-code-tool.js";
+import type { ActionCard } from "@stella/contracts/action-cards";
+import { actionCardReply } from "@stella/runtime/kernel/tools/action-card-reply.js";
 import type { OwnerInternalCall } from "./owner-store/registry.js";
 
 const CLOUD_ORCHESTRATOR_ASK_THREAD_ID = AGENT_IDS.ORCHESTRATOR;
@@ -68,12 +70,13 @@ const askOnOwner = async (
   request: {
     questions: readonly UserAskQuestion[];
     timeoutMs?: number;
+    card?: ActionCard;
   },
   toolCallId: string,
   signal: AbortSignal | undefined,
 ): Promise<UserAskResolution> => {
   const timeoutMs = clampUserAskTimeoutMs(request.timeoutMs);
-  const detail: UserAskDetail = { kind: "question", questions: request.questions };
+  const detail: UserAskDetail = { kind: "question", questions: request.questions, ...(request.card ? { card: request.card } : {}) };
   const askId = crypto.randomUUID();
   const registered = (await context.ownerInternal("userAsks.turnRegister", {
     askId,
@@ -155,16 +158,22 @@ export const createCloudAskUserTool = (
       orchestrator: true,
     });
     if (!prepared.ok) return failure(prepared.error);
+    if ("cardResult" in prepared) {
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ ok: true }) }],
+        details: { cardResult: { cardId: prepared.cardResult.cardId, ...prepared.cardResult.result } },
+      };
+    }
     let resolution: UserAskResolution;
     try {
       resolution = await askOnOwner(context, prepared, toolCallId, signal);
     } catch (error) {
       return failure((error as Error).message || "The ask failed.");
     }
-    const { result, details } = userAskResolutionResult(
-      resolution,
-      prepared.questions,
-    );
+    // An answered card returns its record too, so the chat folds it into one line on every device.
+    const { result, details } = prepared.card
+      ? actionCardReply(prepared.card, resolution, { toolCallId })
+      : userAskResolutionResult(resolution, prepared.questions);
     return {
       content: [{ type: "text" as const, text: JSON.stringify(result) }],
       details,

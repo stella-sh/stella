@@ -28,7 +28,7 @@
       "helperTooBig": "Bu uygulama bilgisayarına tek seferde en fazla {mb} MB gönderebilir.",
       "tabApps": "Uygulamalar",
       "addToApps": "Uygulamalara ekle",
-      "hideView": "Gizle",
+      "deleteView": "Sil",
       "allAppsAndViews": "Tüm uygulamalar ve görünümler",
       "addedToApps": "Uygulamalara eklendi",
       "movedToViews": "Görünümlere taşındı",
@@ -41,6 +41,13 @@
         "email": "E-posta",
         "music": "Müzik",
         "meetings": "Toplantılar"
+      },
+      "sharedRun": {
+        "title": "“{title}” çalıştırılsın mı?",
+        "bodyApp": "Bu uygulama, birinin {site} üzerinde paylaştığı bir bağlantıdan geliyor. Henüz hiçbir kısmı çalışmadı. Yalnızca bağlantıyı gönderen kişiye güveniyorsan çalıştır.",
+        "bodyView": "Bu görünüm, birinin {site} üzerinde paylaştığı bir bağlantıdan geliyor. Henüz hiçbir kısmı çalışmadı. Yalnızca bağlantıyı gönderen kişiye güveniyorsan çalıştır.",
+        "run": "Çalıştır",
+        "failed": "“{title}” açılamadı. Bağlantıyı yeniden dene."
       }
     },
     "chat": {
@@ -246,6 +253,47 @@
         },
         "previewFailed": "Harita önizlemesi yüklenemedi."
       },
+      "resultCards": {
+        "buy": "Satın al",
+        "book": "Rezervasyon",
+        "select": "Seç",
+        "manage": "Yönet",
+        "nonstop": "Aktarmasız",
+        "stops": {
+          "one": "{count} aktarma",
+          "other": "{count} aktarma"
+        },
+        "nights": {
+          "one": "{count} gece",
+          "other": "{count} gece"
+        },
+        "perNight": "{price}/gece",
+        "total": "Toplam {price}",
+        "terminal": "Terminal",
+        "gate": "Kapı",
+        "boards": "Biniş",
+        "group": "Grup",
+        "seat": "Koltuk",
+        "passenger": "Yolcu",
+        "confirmation": "Onay",
+        "confirmationCode": "Onay {code}",
+        "dates": "Tarihler",
+        "route": "Rota",
+        "guest": "Misafir",
+        "name": "Ad",
+        "address": "Adres",
+        "totalLabel": "Toplam",
+        "qr": "QR kodu",
+        "send": {
+          "buy": "{name} ürününü {store} üzerinden {price} fiyatla al",
+          "buyFor": "{name} ürününü {price} fiyatla al",
+          "buyItem": "{name} ürününü al",
+          "flight": "{from} → {to} {flight} uçuşunu ayırt, {depart} → {arrive}, {price}",
+          "flightNoPrice": "{from} → {to} {flight} uçuşunu ayırt, {depart} → {arrive}",
+          "hotel": "{place} bölgesinde {name} için {price}/gece rezervasyon yap",
+          "hotelNoPrice": "{place} bölgesinde {name} için rezervasyon yap"
+        }
+      },
       "messageActions": {
         "copied": "Kopyalandı",
         "copy": "Kopyala",
@@ -441,7 +489,9 @@
           "checkingTasks": "Hâlâ görevlere bakıyorum",
           "checkingMyNotes": "Hâlâ notlarıma bakıyorum",
           "switchingOver": "Hâlâ geçiş yapıyorum",
-          "movingOver": "Hâlâ taşınıyorum"
+          "movingOver": "Hâlâ taşınıyorum",
+          "checkingEmail": "Hâlâ e-postana bakıyorum",
+          "checkingDrive": "Hâlâ Drive'ına bakıyorum"
         },
         "status": {
           "image": [
@@ -492,11 +542,9 @@
           ],
           "schedule": [
             "Zamanlıyorum",
-            "Takvime işliyorum",
             "Ajandaya yazıyorum",
             "Ayarlıyorum",
             "Tarihi kaydediyorum",
-            "Takvimine ekliyorum",
             "Saati kesinleştiriyorum",
             "İşaretliyorum",
             "Hatırlatıcı kuruyorum",
@@ -880,7 +928,6 @@
           ],
           "memory": [
             "Notlarıma bakıyorum",
-            "Geçmişe bakıyorum",
             "Notlarımı açıyorum"
           ],
           "slackMemory": [
@@ -900,6 +947,81 @@
             "Hallediyorum",
             "İnceliyorum",
             "İş bende"
+          ],
+          "startTask": [
+            "Bir görev başlatıyorum"
+          ],
+          "messageTask": [
+            "Bir göreve mesaj atıyorum"
+          ],
+          "messageStella": [
+            "Stella'ya mesaj atıyorum"
+          ],
+          "reportBack": [
+            "Rapor veriyorum"
+          ],
+          "lookAtStella": [
+            "Pencereme bakıyorum"
+          ],
+          "email": [
+            "E-postana bakıyorum"
+          ],
+          "emailDraft": [
+            "Bir yanıt yazıyorum"
+          ],
+          "emailSend": [
+            "E-postayı gönderiyorum"
+          ],
+          "emailTidy": [
+            "Gelen kutunu topluyorum"
+          ],
+          "emailPage": [
+            "E-posta sayfanı güncelliyorum"
+          ],
+          "view": [
+            "Bir görünüm oluşturuyorum"
+          ],
+          "viewRead": [
+            "Bir görünüm açıyorum"
+          ],
+          "drive": [
+            "Drive'ına bakıyorum"
+          ],
+          "driveSave": [
+            "Drive'ına kaydediyorum"
+          ],
+          "askStella": [
+            "Stella'ya soruyorum"
+          ],
+          "stellaUsage": [
+            "Kullanımı kontrol ediyorum"
+          ],
+          "connectPlan": [
+            "Bağlantı seçeneklerini hazırlıyorum"
+          ],
+          "connectApp": [
+            "Bir uygulama bağlıyorum"
+          ],
+          "connectorCall": [
+            "Bağlı bir uygulamayı kullanıyorum"
+          ],
+          "skill": [
+            "Konuyu okuyorum"
+          ],
+          "makingMusic": [
+            "Müzik yapıyorum"
+          ],
+          "makingSpeech": [
+            "Ses kaydediyorum"
+          ],
+          "making3d": [
+            "3D model yapıyorum"
+          ],
+          "transcribing": [
+            "Yazıya döküyorum"
+          ],
+          "mediaModels": [
+            "Bir model seçiyorum"
           ]
         }
       },
@@ -2027,14 +2149,19 @@
         "pickedNotFolder": "{path} bir klasör değil",
         "wholeDisk": "Bir diskin tamamı bir görünümün klasörü olamaz: diskteki bir klasörü seçin",
         "bytesLimit": "Bir görünümden gelen baytlar en fazla {megabytes} MB olabilir",
-        "holdsDataRemove": "“{path}” Stella'nın kendi verilerini içeriyor; görünümler bunları kaldıramaz"
+        "holdsDataRemove": "“{path}” Stella'nın kendi verilerini içeriyor; görünümler bunları kaldıramaz",
+        "removeManyPaths": "remove() bir yol veya yol listesi alır",
+        "removeManyLimit": "remove() tek seferde en fazla {max} yol alır"
       },
       "trash": {
         "otherDisk": "{name}, Çöp Sepeti'nden farklı bir diskte olduğu için kaldırılmadı",
         "failed": "{name} Çöp Sepeti'ne taşınamadı ({error})",
         "recycleBinFailed": "{name} Geri Dönüşüm Kutusu'na taşınamadı",
         "recycleBinFailedDetail": "{name} Geri Dönüşüm Kutusu'na taşınamadı: {error}",
-        "none": "Bu sistemde Stella'nın kullanabileceği bir çöp kutusu yok"
+        "none": "Bu sistemde Stella'nın kullanabileceği bir çöp kutusu yok",
+        "noRecycleBin": "{name}, Geri Dönüşüm Kutusu olmayan bir sürücüde (USB bellek, hafıza kartı veya ağ sürücüsü) olduğu için kaldırılmadı",
+        "tooBigForRecycleBin": "{name}, Geri Dönüşüm Kutusu için çok büyük olduğundan kaldırılmadı",
+        "deleteFailed": "{name} silinemedi ({error})"
       },
       "files": {
         "limit": "Bir görünümden gelen dosyalar en fazla {megabytes} MB olabilir",
@@ -2350,7 +2477,15 @@
         "discard": "Vazgeç"
       },
       "tagline": "Ne demek istediğini Stella'ya göstermek için konuş ve çiz.",
-      "cantRecordHere": "Bu pencere ekranı kaydedemiyor."
+      "cantRecordHere": "Bu pencere ekranı kaydedemiyor.",
+      "intro": {
+        "title": "Ne demek istediğini Stella'ya göster",
+        "body": "Kaydederken konuş, istediğin yeri işaret et ya da üzerine çiz. Durdurduğunda Stella ona gösterdiğini görür ve oradan devam eder.",
+        "shortcut": "{shortcut} ile istediğin an, her yerden başlat veya durdur.",
+        "permission": "Ardından macOS, Stella'nın ekranını kaydetmesine izin vermeni isteyecek.",
+        "notNow": "Şimdi değil",
+        "start": "Kaydı başlat"
+      }
     }
   },
   "global": {
@@ -2584,6 +2719,7 @@
         "ask": "{list}",
         "claude": "Claude Opus geziyi planlasın",
         "gemini": "Gemini Neon otel bulsun",
+        "geminiHydrogen": "Gemini Hydrogen otel bulsun",
         "chatgpt": "Sol bütçeyi çıkarsın",
         "mentionTask": "notlarımı slayta dönüştür"
       }
@@ -3772,6 +3908,8 @@
       "signedOutLogin": "Oturumu kapatılmış Claude Code girişi",
       "statusPlanUsageOff": "ChatGPT planı kullanımı etkin değil",
       "statusReauth": "Kullanmaya devam etmek için yeniden oturum aç",
+      "statusReauthCloud": "Bulutta kullanmak için yeniden oturum aç",
+      "statusReauthComputer": "Bu bilgisayarda kullanmak için yeniden oturum aç",
       "useAccount": "Bu hesabı kullan",
       "inUse": "Kullanımda",
       "use": "Kullan",
@@ -4297,6 +4435,21 @@
       "description": "Telefonunuzdaki veya diğer bilgisayarlardaki Stella bu bilgisayarda görev başlatabilsin.",
       "title": "Diğer cihazlarınızdan gelen işler"
     },
+    "approvalRules": {
+      "title": "Sormadan izin verilenler",
+      "description": "Bu bilgisayarda kayıtlı. Ödemeler her zaman sorar.",
+      "empty": "Henüz yok. Stella sorduğunda “Her zaman”ı seç.",
+      "used": {
+        "one": "{count} kez kullanıldı · son {when}",
+        "other": "{count} kez kullanıldı · son {when}"
+      },
+      "notUsed": "Henüz kullanılmadı",
+      "remove": "{rule} kaldır",
+      "errors": {
+        "load": "Yüklenemedi.",
+        "remove": "Kaldırılamadı."
+      }
+    },
     "modelPlace": {
       "signInThere": "O bilgisayarda {settings} bölümünden oturum açın.",
       "computersOnly": "Yalnızca bilgisayarlarınızda çalışır, bulutta çalışmaz.",
@@ -4474,7 +4627,8 @@
         "unexpected": "Bu bilgisayarda uygulanırken bir sorun oluştu. Tekrar dene ya da Stella'dan buna bakmasını iste.",
         "unsigned": "Stella'nın bu sürümü Stella tarafından imzalanmamış, bu yüzden yüklenmedi.",
         "older": "Stella'nın bu sürümü burada zaten yüklü olan bir sürümden daha eski olduğu için yüklenmedi.",
-        "unchecked": "Stella bu sürümün imzasını denetleyemediği için sürüm yüklenmedi."
+        "unchecked": "Stella bu sürümün imzasını denetleyemediği için sürüm yüklenmedi.",
+        "dataNewer": "Sohbetleriniz, Stella'nın o sürümünün okuyabildiğinden daha yeni bir biçimde saklanıyor, bu yüzden uygulanmadı."
       },
       "files": {
         "one": "{count} dosya",
@@ -4936,7 +5090,13 @@
         "retention": "{days} gün saklanır, sonra kalıcı olarak silinir",
         "loadFailed": "Son silinenler yüklenemedi",
         "emptyStateTitle": "Burada bir şey yok",
-        "emptyStateBody": "Stella Drive'dan sildiğin dosyalar kalıcı olarak silinmeden önce burada bekler."
+        "emptyStateBody": "Stella Drive'dan sildiğin dosyalar kalıcı olarak silinmeden önce burada bekler.",
+        "viewsHeading": "Uygulamalar ve görünümler",
+        "viewsKept": "Siz silene kadar burada kalır",
+        "viewDeleteConfirmBody": "Uygulamalarınızdan ve görünümlerinizden kalıcı olarak kaldırılır ve geri yüklenemez.",
+        "emptyConfirmBodyAll": "Buradaki her şey kalıcı olarak silinir ve geri yüklenemez.",
+        "kindApp": "Uygulama",
+        "kindView": "Görünüm"
       },
       "viewer": {
         "delete": "Sil",
@@ -5143,6 +5303,7 @@
       "searchApps": "Uygulamalarda ve görünümlerde ara",
       "noMatches": "Eşleşme yok",
       "browseAll": "Tümüne göz at",
+      "recentlyOpened": "Son açılanlar",
       "age": {
         "justNow": "Az önce",
         "minutes": {
@@ -5237,6 +5398,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Dosya",
+      "viewMeta": "Görünüm",
+      "appMeta": "Uygulama",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Sil: {title}",
       "removeItem": "Kaldır: {title}",
@@ -5412,6 +5575,88 @@
     "notification": {
       "needsAnswer": "{who} bir yanıt bekliyor",
       "needsValue": "{who} bir değer bekliyor"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "{merchant} için {amount} ödensin mi?",
+      "total": "Toplam",
+      "payWith": "Ödeme yöntemi",
+      "shipTo": "Teslimat adresi",
+      "pay": "{amount} öde",
+      "cancel": "Satın alma",
+      "recheck": "Fiyatı yeniden kontrol et",
+      "holds": "Fiyat {time} daha geçerli",
+      "expired": "Fiyat değişmiş olabilir"
+    },
+    "send": {
+      "to": "Kime",
+      "cc": "Bilgi",
+      "subject": "Konu",
+      "showAll": "Tümünü göster",
+      "showLess": "Daha az göster",
+      "many": "{first} +{count}",
+      "send": "Gönder",
+      "post": "Paylaş",
+      "notNow": "Şimdi değil",
+      "title": {
+        "emailTo": "Bu e-posta {who} adresine gönderilsin mi?",
+        "email": "Bu e-posta gönderilsin mi?",
+        "postTo": "Bu {who} üzerinde paylaşılsın mı?",
+        "post": "Bu paylaşılsın mı?",
+        "messageTo": "Bu mesaj {who} kişisine gönderilsin mi?",
+        "message": "Bu mesaj gönderilsin mi?"
+      }
+    },
+    "action": {
+      "allow": "İzin ver",
+      "deny": "Reddet"
+    },
+    "scope": {
+      "label": "Ne kadar süre izin verilsin",
+      "once": "Yalnızca bu kez",
+      "task": "Bu görev",
+      "taskLong": "Bu görevin geri kalanı için",
+      "always": "Her zaman"
+    },
+    "change": {
+      "open": "Değiştir…",
+      "placeholder": "Ne değişmeli?",
+      "send": "Değişiklik iste"
+    },
+    "takeover": {
+      "takeOver": "Devral",
+      "done": "Bitirdim",
+      "skip": "Atla",
+      "elsewhere": "Soran bilgisayarda sana ihtiyaç var"
+    },
+    "record": {
+      "paid": "{amount} ödendi · {merchant}",
+      "payFailed": "Ödeme gerçekleşmedi · {merchant}, {amount}",
+      "payApproved": "{amount} onaylandı · {merchant}",
+      "priceExpired": "Fiyat garantisi sona erdi · {merchant}, {amount}",
+      "notBought": "Satın alınmadı · {merchant}, {amount}",
+      "confirmation": "Sipariş {code}",
+      "channel": {
+        "email": "E-posta",
+        "post": "Gönderi",
+        "message": "Mesaj"
+      },
+      "sent": "Gönderildi · {who} için {what}",
+      "sendFailed": "Gönderilmedi · {who} için {what} başarısız oldu",
+      "sendApproved": "Onaylandı · {who} için {what}",
+      "notSent": "Gönderilmedi · {who} için {what}",
+      "allowedOnce": "Bir kez izin verildi",
+      "allowedLonger": "İzin verildi",
+      "denied": "Reddedildi",
+      "failed": "Gerçekleşmedi",
+      "done": "Tamam",
+      "handedBack": "Geri verildi · {site}",
+      "skipped": "Atlandı · {site}",
+      "byRule": "Kuralın izin verdi: {rule}",
+      "byTaskGrant": "Bu görev için izin verildi",
+      "ruleSaved": "Kural kaydedildi: {rule}",
+      "forTask": "Bu görev için"
     }
   },
   "schedule": {
@@ -6333,13 +6578,13 @@
   "music": {
     "title": "Müzik",
     "genresHeading": "Türler",
-    "pickGenre": "Bir tür seç, sonra Başlat’a bas.",
+    "pickGenre": "Bir tür seç",
     "makingFirst": "İlk şarkın hazırlanıyor…",
     "makingNext": "Sıradaki şarkı hazırlanıyor…",
     "play": "Çal",
     "pause": "Duraklat",
     "skip": "Sonraki şarkı",
-    "start": "{genre} başlat",
+    "previous": "Önceki şarkı",
     "seek": "Şarkıdaki konum",
     "steerLabel": "Yönlendir",
     "steerPlaceholder": "Yağmurlu gece, daha çok piyano, vokalsiz…",

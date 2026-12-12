@@ -35,84 +35,100 @@ import p28 from "./demo-posters/drive-folder-light-full-wide.webp";
 import p29 from "./demo-posters/drive-folder-light-full-narrow.webp";
 import p30 from "./demo-posters/drive-folder-light-reduce-wide.webp";
 import p31 from "./demo-posters/drive-folder-light-reduce-narrow.webp";
-import p32 from "./demo-posters/inbox-dark-full-wide.webp";
-import p33 from "./demo-posters/inbox-dark-full-narrow.webp";
-import p34 from "./demo-posters/inbox-dark-reduce-wide.webp";
-import p35 from "./demo-posters/inbox-dark-reduce-narrow.webp";
-import p36 from "./demo-posters/inbox-light-full-wide.webp";
-import p37 from "./demo-posters/inbox-light-full-narrow.webp";
-import p38 from "./demo-posters/inbox-light-reduce-wide.webp";
-import p39 from "./demo-posters/inbox-light-reduce-narrow.webp";
-import p40 from "./demo-posters/inline-views-dark-full-wide.webp";
-import p41 from "./demo-posters/inline-views-dark-full-narrow.webp";
-import p42 from "./demo-posters/inline-views-dark-reduce-wide.webp";
-import p43 from "./demo-posters/inline-views-dark-reduce-narrow.webp";
-import p44 from "./demo-posters/inline-views-light-full-wide.webp";
-import p45 from "./demo-posters/inline-views-light-full-narrow.webp";
-import p46 from "./demo-posters/inline-views-light-reduce-wide.webp";
-import p47 from "./demo-posters/inline-views-light-reduce-narrow.webp";
-import p48 from "./demo-posters/local-dictation-dark-full-wide.webp";
-import p49 from "./demo-posters/local-dictation-dark-full-narrow.webp";
-import p50 from "./demo-posters/local-dictation-dark-reduce-wide.webp";
-import p51 from "./demo-posters/local-dictation-dark-reduce-narrow.webp";
-import p52 from "./demo-posters/local-dictation-light-full-wide.webp";
-import p53 from "./demo-posters/local-dictation-light-full-narrow.webp";
-import p54 from "./demo-posters/local-dictation-light-reduce-wide.webp";
-import p55 from "./demo-posters/local-dictation-light-reduce-narrow.webp";
-import p56 from "./demo-posters/local-models-dark-full-wide.webp";
-import p57 from "./demo-posters/local-models-dark-full-narrow.webp";
-import p58 from "./demo-posters/local-models-dark-reduce-wide.webp";
-import p59 from "./demo-posters/local-models-dark-reduce-narrow.webp";
-import p60 from "./demo-posters/local-models-light-full-wide.webp";
-import p61 from "./demo-posters/local-models-light-full-narrow.webp";
-import p62 from "./demo-posters/local-models-light-reduce-wide.webp";
-import p63 from "./demo-posters/local-models-light-reduce-narrow.webp";
-import p64 from "./demo-posters/look-menu-dark-full-wide.webp";
-import p65 from "./demo-posters/look-menu-dark-full-narrow.webp";
-import p66 from "./demo-posters/look-menu-dark-reduce-wide.webp";
-import p67 from "./demo-posters/look-menu-dark-reduce-narrow.webp";
-import p68 from "./demo-posters/look-menu-light-full-wide.webp";
-import p69 from "./demo-posters/look-menu-light-full-narrow.webp";
-import p70 from "./demo-posters/look-menu-light-reduce-wide.webp";
-import p71 from "./demo-posters/look-menu-light-reduce-narrow.webp";
-import p72 from "./demo-posters/model-switch-dark-full-wide.webp";
-import p73 from "./demo-posters/model-switch-dark-full-narrow.webp";
-import p74 from "./demo-posters/model-switch-dark-reduce-wide.webp";
-import p75 from "./demo-posters/model-switch-dark-reduce-narrow.webp";
-import p76 from "./demo-posters/model-switch-light-full-wide.webp";
-import p77 from "./demo-posters/model-switch-light-full-narrow.webp";
-import p78 from "./demo-posters/model-switch-light-reduce-wide.webp";
-import p79 from "./demo-posters/model-switch-light-reduce-narrow.webp";
-import p80 from "./demo-posters/post-quantum-dark-full-narrow.webp";
-import p81 from "./demo-posters/post-quantum-dark-reduce-narrow.webp";
-import p82 from "./demo-posters/post-quantum-light-full-narrow.webp";
-import p83 from "./demo-posters/post-quantum-light-reduce-narrow.webp";
-import p84 from "./demo-posters/stella-bubble-dark-full-wide.webp";
-import p85 from "./demo-posters/stella-bubble-dark-full-narrow.webp";
-import p86 from "./demo-posters/stella-bubble-dark-reduce-wide.webp";
-import p87 from "./demo-posters/stella-bubble-dark-reduce-narrow.webp";
-import p88 from "./demo-posters/stella-bubble-light-full-wide.webp";
-import p89 from "./demo-posters/stella-bubble-light-full-narrow.webp";
-import p90 from "./demo-posters/stella-bubble-light-reduce-wide.webp";
-import p91 from "./demo-posters/stella-bubble-light-reduce-narrow.webp";
-import p92 from "./demo-posters/view-speed-dark-full-wide.webp";
-import p93 from "./demo-posters/view-speed-dark-full-narrow.webp";
-import p94 from "./demo-posters/view-speed-dark-reduce-wide.webp";
-import p95 from "./demo-posters/view-speed-dark-reduce-narrow.webp";
-import p96 from "./demo-posters/view-speed-light-full-wide.webp";
-import p97 from "./demo-posters/view-speed-light-full-narrow.webp";
-import p98 from "./demo-posters/view-speed-light-reduce-wide.webp";
-import p99 from "./demo-posters/view-speed-light-reduce-narrow.webp";
-import p100 from "./demo-posters/voice-send-dark-full-wide.webp";
-import p101 from "./demo-posters/voice-send-dark-full-narrow.webp";
-import p102 from "./demo-posters/voice-send-dark-reduce-wide.webp";
-import p103 from "./demo-posters/voice-send-dark-reduce-narrow.webp";
-import p104 from "./demo-posters/voice-send-light-full-wide.webp";
-import p105 from "./demo-posters/voice-send-light-full-narrow.webp";
-import p106 from "./demo-posters/voice-send-light-reduce-wide.webp";
-import p107 from "./demo-posters/voice-send-light-reduce-narrow.webp";
+import p32 from "./demo-posters/files-home-dark-full-wide.webp";
+import p33 from "./demo-posters/files-home-dark-full-narrow.webp";
+import p34 from "./demo-posters/files-home-dark-reduce-wide.webp";
+import p35 from "./demo-posters/files-home-dark-reduce-narrow.webp";
+import p36 from "./demo-posters/files-home-light-full-wide.webp";
+import p37 from "./demo-posters/files-home-light-full-narrow.webp";
+import p38 from "./demo-posters/files-home-light-reduce-wide.webp";
+import p39 from "./demo-posters/files-home-light-reduce-narrow.webp";
+import p40 from "./demo-posters/inbox-dark-full-wide.webp";
+import p41 from "./demo-posters/inbox-dark-full-narrow.webp";
+import p42 from "./demo-posters/inbox-dark-reduce-wide.webp";
+import p43 from "./demo-posters/inbox-dark-reduce-narrow.webp";
+import p44 from "./demo-posters/inbox-light-full-wide.webp";
+import p45 from "./demo-posters/inbox-light-full-narrow.webp";
+import p46 from "./demo-posters/inbox-light-reduce-wide.webp";
+import p47 from "./demo-posters/inbox-light-reduce-narrow.webp";
+import p48 from "./demo-posters/inline-views-dark-full-wide.webp";
+import p49 from "./demo-posters/inline-views-dark-full-narrow.webp";
+import p50 from "./demo-posters/inline-views-dark-reduce-wide.webp";
+import p51 from "./demo-posters/inline-views-dark-reduce-narrow.webp";
+import p52 from "./demo-posters/inline-views-light-full-wide.webp";
+import p53 from "./demo-posters/inline-views-light-full-narrow.webp";
+import p54 from "./demo-posters/inline-views-light-reduce-wide.webp";
+import p55 from "./demo-posters/inline-views-light-reduce-narrow.webp";
+import p56 from "./demo-posters/local-dictation-dark-full-wide.webp";
+import p57 from "./demo-posters/local-dictation-dark-full-narrow.webp";
+import p58 from "./demo-posters/local-dictation-dark-reduce-wide.webp";
+import p59 from "./demo-posters/local-dictation-dark-reduce-narrow.webp";
+import p60 from "./demo-posters/local-dictation-light-full-wide.webp";
+import p61 from "./demo-posters/local-dictation-light-full-narrow.webp";
+import p62 from "./demo-posters/local-dictation-light-reduce-wide.webp";
+import p63 from "./demo-posters/local-dictation-light-reduce-narrow.webp";
+import p64 from "./demo-posters/local-models-dark-full-wide.webp";
+import p65 from "./demo-posters/local-models-dark-full-narrow.webp";
+import p66 from "./demo-posters/local-models-dark-reduce-wide.webp";
+import p67 from "./demo-posters/local-models-dark-reduce-narrow.webp";
+import p68 from "./demo-posters/local-models-light-full-wide.webp";
+import p69 from "./demo-posters/local-models-light-full-narrow.webp";
+import p70 from "./demo-posters/local-models-light-reduce-wide.webp";
+import p71 from "./demo-posters/local-models-light-reduce-narrow.webp";
+import p72 from "./demo-posters/look-menu-dark-full-wide.webp";
+import p73 from "./demo-posters/look-menu-dark-full-narrow.webp";
+import p74 from "./demo-posters/look-menu-dark-reduce-wide.webp";
+import p75 from "./demo-posters/look-menu-dark-reduce-narrow.webp";
+import p76 from "./demo-posters/look-menu-light-full-wide.webp";
+import p77 from "./demo-posters/look-menu-light-full-narrow.webp";
+import p78 from "./demo-posters/look-menu-light-reduce-wide.webp";
+import p79 from "./demo-posters/look-menu-light-reduce-narrow.webp";
+import p80 from "./demo-posters/model-switch-dark-full-wide.webp";
+import p81 from "./demo-posters/model-switch-dark-full-narrow.webp";
+import p82 from "./demo-posters/model-switch-dark-reduce-wide.webp";
+import p83 from "./demo-posters/model-switch-dark-reduce-narrow.webp";
+import p84 from "./demo-posters/model-switch-light-full-wide.webp";
+import p85 from "./demo-posters/model-switch-light-full-narrow.webp";
+import p86 from "./demo-posters/model-switch-light-reduce-wide.webp";
+import p87 from "./demo-posters/model-switch-light-reduce-narrow.webp";
+import p88 from "./demo-posters/post-quantum-dark-full-narrow.webp";
+import p89 from "./demo-posters/post-quantum-dark-reduce-narrow.webp";
+import p90 from "./demo-posters/post-quantum-light-full-narrow.webp";
+import p91 from "./demo-posters/post-quantum-light-reduce-narrow.webp";
+import p92 from "./demo-posters/stella-bubble-dark-full-wide.webp";
+import p93 from "./demo-posters/stella-bubble-dark-full-narrow.webp";
+import p94 from "./demo-posters/stella-bubble-dark-reduce-wide.webp";
+import p95 from "./demo-posters/stella-bubble-dark-reduce-narrow.webp";
+import p96 from "./demo-posters/stella-bubble-light-full-wide.webp";
+import p97 from "./demo-posters/stella-bubble-light-full-narrow.webp";
+import p98 from "./demo-posters/stella-bubble-light-reduce-wide.webp";
+import p99 from "./demo-posters/stella-bubble-light-reduce-narrow.webp";
+import p100 from "./demo-posters/view-speed-dark-full-wide.webp";
+import p101 from "./demo-posters/view-speed-dark-full-narrow.webp";
+import p102 from "./demo-posters/view-speed-dark-reduce-wide.webp";
+import p103 from "./demo-posters/view-speed-dark-reduce-narrow.webp";
+import p104 from "./demo-posters/view-speed-light-full-wide.webp";
+import p105 from "./demo-posters/view-speed-light-full-narrow.webp";
+import p106 from "./demo-posters/view-speed-light-reduce-wide.webp";
+import p107 from "./demo-posters/view-speed-light-reduce-narrow.webp";
+import p108 from "./demo-posters/voice-send-dark-full-wide.webp";
+import p109 from "./demo-posters/voice-send-dark-full-narrow.webp";
+import p110 from "./demo-posters/voice-send-dark-reduce-wide.webp";
+import p111 from "./demo-posters/voice-send-dark-reduce-narrow.webp";
+import p112 from "./demo-posters/voice-send-light-full-wide.webp";
+import p113 from "./demo-posters/voice-send-light-full-narrow.webp";
+import p114 from "./demo-posters/voice-send-light-reduce-wide.webp";
+import p115 from "./demo-posters/voice-send-light-reduce-narrow.webp";
+import p116 from "./demo-posters/working-labels-dark-full-wide.webp";
+import p117 from "./demo-posters/working-labels-dark-full-narrow.webp";
+import p118 from "./demo-posters/working-labels-dark-reduce-wide.webp";
+import p119 from "./demo-posters/working-labels-dark-reduce-narrow.webp";
+import p120 from "./demo-posters/working-labels-light-full-wide.webp";
+import p121 from "./demo-posters/working-labels-light-full-narrow.webp";
+import p122 from "./demo-posters/working-labels-light-reduce-wide.webp";
+import p123 from "./demo-posters/working-labels-light-reduce-narrow.webp";
 
-const NARROW_BELOW: Record<string, number> = {"activity-ink":560,"cloud-start":518.4,"connect-plan":460.79999999999995,"drive-folder":518.4,"inbox":518.4,"inline-views":518.4,"local-dictation":460.79999999999995,"local-models":518.4,"look-menu":518.4,"model-switch":518.4,"post-quantum":864,"stella-bubble":489.59999999999997,"view-speed":518.4,"voice-send":460.79999999999995};
+const NARROW_BELOW: Record<string, number> = {"activity-ink":560,"cloud-start":518.4,"connect-plan":460.79999999999995,"drive-folder":518.4,"files-home":460.79999999999995,"inbox":518.4,"inline-views":518.4,"local-dictation":460.79999999999995,"local-models":518.4,"look-menu":518.4,"model-switch":518.4,"post-quantum":864,"stella-bubble":489.59999999999997,"view-speed":518.4,"voice-send":460.79999999999995,"working-labels":403.2};
 
 const POSTERS: Record<string, { wide?: string; narrow?: string }> = {
   "activity-ink/dark/full": { wide: p0, narrow: p1 },
@@ -131,46 +147,54 @@ const POSTERS: Record<string, { wide?: string; narrow?: string }> = {
   "drive-folder/dark/reduce": { wide: p26, narrow: p27 },
   "drive-folder/light/full": { wide: p28, narrow: p29 },
   "drive-folder/light/reduce": { wide: p30, narrow: p31 },
-  "inbox/dark/full": { wide: p32, narrow: p33 },
-  "inbox/dark/reduce": { wide: p34, narrow: p35 },
-  "inbox/light/full": { wide: p36, narrow: p37 },
-  "inbox/light/reduce": { wide: p38, narrow: p39 },
-  "inline-views/dark/full": { wide: p40, narrow: p41 },
-  "inline-views/dark/reduce": { wide: p42, narrow: p43 },
-  "inline-views/light/full": { wide: p44, narrow: p45 },
-  "inline-views/light/reduce": { wide: p46, narrow: p47 },
-  "local-dictation/dark/full": { wide: p48, narrow: p49 },
-  "local-dictation/dark/reduce": { wide: p50, narrow: p51 },
-  "local-dictation/light/full": { wide: p52, narrow: p53 },
-  "local-dictation/light/reduce": { wide: p54, narrow: p55 },
-  "local-models/dark/full": { wide: p56, narrow: p57 },
-  "local-models/dark/reduce": { wide: p58, narrow: p59 },
-  "local-models/light/full": { wide: p60, narrow: p61 },
-  "local-models/light/reduce": { wide: p62, narrow: p63 },
-  "look-menu/dark/full": { wide: p64, narrow: p65 },
-  "look-menu/dark/reduce": { wide: p66, narrow: p67 },
-  "look-menu/light/full": { wide: p68, narrow: p69 },
-  "look-menu/light/reduce": { wide: p70, narrow: p71 },
-  "model-switch/dark/full": { wide: p72, narrow: p73 },
-  "model-switch/dark/reduce": { wide: p74, narrow: p75 },
-  "model-switch/light/full": { wide: p76, narrow: p77 },
-  "model-switch/light/reduce": { wide: p78, narrow: p79 },
-  "post-quantum/dark/full": { narrow: p80 },
-  "post-quantum/dark/reduce": { narrow: p81 },
-  "post-quantum/light/full": { narrow: p82 },
-  "post-quantum/light/reduce": { narrow: p83 },
-  "stella-bubble/dark/full": { wide: p84, narrow: p85 },
-  "stella-bubble/dark/reduce": { wide: p86, narrow: p87 },
-  "stella-bubble/light/full": { wide: p88, narrow: p89 },
-  "stella-bubble/light/reduce": { wide: p90, narrow: p91 },
-  "view-speed/dark/full": { wide: p92, narrow: p93 },
-  "view-speed/dark/reduce": { wide: p94, narrow: p95 },
-  "view-speed/light/full": { wide: p96, narrow: p97 },
-  "view-speed/light/reduce": { wide: p98, narrow: p99 },
-  "voice-send/dark/full": { wide: p100, narrow: p101 },
-  "voice-send/dark/reduce": { wide: p102, narrow: p103 },
-  "voice-send/light/full": { wide: p104, narrow: p105 },
-  "voice-send/light/reduce": { wide: p106, narrow: p107 },
+  "files-home/dark/full": { wide: p32, narrow: p33 },
+  "files-home/dark/reduce": { wide: p34, narrow: p35 },
+  "files-home/light/full": { wide: p36, narrow: p37 },
+  "files-home/light/reduce": { wide: p38, narrow: p39 },
+  "inbox/dark/full": { wide: p40, narrow: p41 },
+  "inbox/dark/reduce": { wide: p42, narrow: p43 },
+  "inbox/light/full": { wide: p44, narrow: p45 },
+  "inbox/light/reduce": { wide: p46, narrow: p47 },
+  "inline-views/dark/full": { wide: p48, narrow: p49 },
+  "inline-views/dark/reduce": { wide: p50, narrow: p51 },
+  "inline-views/light/full": { wide: p52, narrow: p53 },
+  "inline-views/light/reduce": { wide: p54, narrow: p55 },
+  "local-dictation/dark/full": { wide: p56, narrow: p57 },
+  "local-dictation/dark/reduce": { wide: p58, narrow: p59 },
+  "local-dictation/light/full": { wide: p60, narrow: p61 },
+  "local-dictation/light/reduce": { wide: p62, narrow: p63 },
+  "local-models/dark/full": { wide: p64, narrow: p65 },
+  "local-models/dark/reduce": { wide: p66, narrow: p67 },
+  "local-models/light/full": { wide: p68, narrow: p69 },
+  "local-models/light/reduce": { wide: p70, narrow: p71 },
+  "look-menu/dark/full": { wide: p72, narrow: p73 },
+  "look-menu/dark/reduce": { wide: p74, narrow: p75 },
+  "look-menu/light/full": { wide: p76, narrow: p77 },
+  "look-menu/light/reduce": { wide: p78, narrow: p79 },
+  "model-switch/dark/full": { wide: p80, narrow: p81 },
+  "model-switch/dark/reduce": { wide: p82, narrow: p83 },
+  "model-switch/light/full": { wide: p84, narrow: p85 },
+  "model-switch/light/reduce": { wide: p86, narrow: p87 },
+  "post-quantum/dark/full": { narrow: p88 },
+  "post-quantum/dark/reduce": { narrow: p89 },
+  "post-quantum/light/full": { narrow: p90 },
+  "post-quantum/light/reduce": { narrow: p91 },
+  "stella-bubble/dark/full": { wide: p92, narrow: p93 },
+  "stella-bubble/dark/reduce": { wide: p94, narrow: p95 },
+  "stella-bubble/light/full": { wide: p96, narrow: p97 },
+  "stella-bubble/light/reduce": { wide: p98, narrow: p99 },
+  "view-speed/dark/full": { wide: p100, narrow: p101 },
+  "view-speed/dark/reduce": { wide: p102, narrow: p103 },
+  "view-speed/light/full": { wide: p104, narrow: p105 },
+  "view-speed/light/reduce": { wide: p106, narrow: p107 },
+  "voice-send/dark/full": { wide: p108, narrow: p109 },
+  "voice-send/dark/reduce": { wide: p110, narrow: p111 },
+  "voice-send/light/full": { wide: p112, narrow: p113 },
+  "voice-send/light/reduce": { wide: p114, narrow: p115 },
+  "working-labels/dark/full": { wide: p116, narrow: p117 },
+  "working-labels/dark/reduce": { wide: p118, narrow: p119 },
+  "working-labels/light/full": { wide: p120, narrow: p121 },
+  "working-labels/light/reduce": { wide: p122, narrow: p123 },
 };
 
 /** The poster for a demo page `frameWidth` points wide (the app's largest, 598, when left out). */

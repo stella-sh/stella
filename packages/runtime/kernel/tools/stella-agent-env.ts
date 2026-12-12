@@ -1,5 +1,6 @@
 import path from "path";
 import { LENT_AI_FILE_ENV, LENT_AI_FILE_PARTS } from "@stella/contracts/lent-ai";
+import { resolveSourceAppDir, RUNNING_APP_DIR_ENV } from "@stella/node-shared/shared/prebuilt-release.js";
 import { taskProcessEnvironment } from "../shared/task-processes.js";
 import { hostRendersViews } from "./views-env.js";
 import { agentGitConfigEnvironment } from "./shell/git-config-env.js";
@@ -12,7 +13,11 @@ export const stellaAgentShellEnvironment = (context: {
 }): Record<string, string> => {
   const env: Record<string, string> = {};
   if (context.stellaAppDir) {
-    env.STELLA_APP_DIR = path.resolve(context.stellaAppDir);
+    // Agent shells work on the editable checkout (modify-stella drafts, git, bun): when Stella runs from an immutable
+    // release slot that is the source checkout beside it, not the slot.
+    const running = path.resolve(context.stellaAppDir);
+    env.STELLA_APP_DIR = resolveSourceAppDir(running);
+    env[RUNNING_APP_DIR_ENV] = running;
   }
   if (context.stellaDataDir && process.env.STELLA_DRAFT_COPY !== "1") {
     env.STELLA_DRAFTS_DIR = path.join(

@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, a",
-        "személyes",
-        "asszisztensed."
-      ],
-      "sub": "A legjobb módja, hogy kihasználd a ChatGPT, Claude vagy Gemini előfizetésedet. Bármilyen eszközön.",
+      "title": "Az <b>AI</b> használatának legjobb módja.",
+      "sub": "Claude, ChatGPT és Gemini egy helyen, a Stellában.",
       "seePricing": "Árak"
+    },
+    "reel": {
+      "slidesAsk": "készíts diákat a lisszaboni jegyzeteimből",
+      "gameAsk": "csinálj nekem egy kis autóversenyt is",
+      "slidesReply": "Elkészültek a diák. Itt az előnézet.",
+      "gameReply": "Készítettem egy autóversenyt. Kerüld ki a ládákat!",
+      "slidesAlt": "Diák a lisszaboni útról",
+      "gameAlt": "Autóverseny",
+      "play": "Lejátszás",
+      "pause": "Szünet",
+      "title": "Nézd meg, mit tud Stella"
     },
     "showcase": {
       "designTitle": "<span>Szabd testre</span> <span>a Stellát.</span>"
@@ -346,7 +353,7 @@
       "toast": "Lefoglaltam a Northside Autót ma 11-re, 59 $. Benne van a naptáradban."
     },
     "parallel": {
-      "title": "Tíz dolog <span>egyszerre.</span>",
+      "title": "Adj újabb feladatot Stellának <span>várakozás nélkül.</span>",
       "tasksInProgress": {
         "one": "{count} feladat folyamatban",
         "other": "{count} feladat folyamatban"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Itt kéred. <span>Ott kész.</span>",
+      "title": "Irányítsd a számítógéped <span>a telefonodról.</span>",
       "steps": [
         "Kezdd a laptopodon.",
         "Folytasd a telefonodon.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Húzd a forgatáshoz"
     },
     "models": {
-      "title": "A te <span>előfizetésed.</span>",
+      "title": "Használd azt az AI-előfizetést, <span>amelyért már fizetsz.</span>",
       "otherModels": "És más modellek"
     },
     "faq": {

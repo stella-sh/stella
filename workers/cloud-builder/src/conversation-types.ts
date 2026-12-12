@@ -87,6 +87,7 @@ export type ConversationCard =
   | import("@stella/contracts/email-card").EmailCard
   | import("@stella/contracts/welcome-message").WelcomeCard
   | import("@stella/contracts/view-card").ViewCard
+  | import("@stella/contracts/action-card-journal").ActionCardJournalCard
   | { type: "build"; buildId: string; appId?: string }
   | { type: "operation"; operation: string; args?: unknown; result?: unknown }
   | {

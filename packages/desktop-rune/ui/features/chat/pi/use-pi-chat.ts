@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { piMessageText } from "@stella/contracts/pi-chat";
+import { workingToolName } from "@stella/contracts/working-status";
 import { translateNow } from "@/shared/i18n";
 import { onServerClockMove, serverClockOffset } from "@stella/contracts/server-clock";
 import {
@@ -37,12 +38,17 @@ export const usePiChat = (conversationId: string | null) => {
       ([, tool]) => tool.status === "running" || tool.status === "sleeping" || tool.status === "waiting",
     );
     const last = running[running.length - 1];
-    return last ? { callId: last[0], name: last[1].activity ?? last[1].name } : null;
-  }, [state.tools]);
+    if (last) return { callId: last[0], name: last[1].activity ?? last[1].name };
+    // A call the model is still writing is already what it's doing: name it now, not after the arguments are done.
+    const writing = state.streaming?.content.at(-1);
+    return writing?.type === "toolCall" && writing.name
+      ? { callId: writing.id, name: workingToolName(writing.name, writing.arguments) }
+      : null;
+  }, [state.tools, state.streaming]);
   const latestCompletedTool = useMemo(() => {
     const done = Object.entries(state.tools).filter(([, tool]) => tool.status === "done");
     const last = done[done.length - 1];
-    return last ? { toolCallId: last[0], toolName: last[1].name } : null;
+    return last ? { toolCallId: last[0], toolName: last[1].activity ?? last[1].name } : null;
   }, [state.tools]);
 
   const lastEntry = state.entries[state.entries.length - 1];
@@ -71,6 +77,8 @@ export const usePiChat = (conversationId: string | null) => {
 
   return {
     projection,
+    runningPromptId: state.running && (state.runFirst === undefined || (projection.turn.entryId ?? -1) >= state.runFirst)
+      ? projection.turn.userMessageId : undefined,
     isStreaming: state.running || state.queued.length > 0 || state.remote.length > 0,
     isRunningHere: state.running || state.queued.length > 0,
     turnAfterReply,

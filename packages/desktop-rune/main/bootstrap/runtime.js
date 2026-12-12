@@ -5,7 +5,10 @@ import {} from "./context.js";
 import { createBootstrapInitialWindows, launchBootstrapAppShell, prepareBootstrapAppShell, } from "./app-shell.js";
 import { createManagedResource } from "../managed-resource.js";
 import { getMainLogger } from "../observability/main-logger.js";
+import { reportLauncherStartupFailed, reportRuntimeStarted } from "../launcher-client.js";
 const BACKGROUND_RUNTIME_RETRY_DELAY_MS = 2_000;
+/** Host runner starts that fail in a row before the launcher is told startup failed for good (about 6 s of retries). */
+const RUNTIME_FAILURES_BEFORE_REPORT = 3;
 export const initializeBootstrapApplication = async (context) => {
     const { services } = context;
     services.localChatHistoryService.warmCloudConversationCache();
@@ -22,16 +25,27 @@ export const initializeBootstrapApplication = async (context) => {
         elapsedMs: Math.round(process.uptime() * 1000),
         durationMs: Math.round(performance.now() - ipcStartedAt),
     });
+    let runtimeFailures = 0;
     const hostRunnerResource = createManagedResource({
         processRuntime: context.state.processRuntime,
         canStart: () => !context.state.isQuitting,
         create: () => null,
-        start: () => initializeStellaHostRunner(context),
+        start: async () => {
+            await initializeStellaHostRunner(context);
+            runtimeFailures = 0;
+            reportRuntimeStarted();
+        },
         stop: async () => { },
         oneShot: true,
         retry: { fixedDelayMs: BACKGROUND_RUNTIME_RETRY_DELAY_MS },
         onError: (error) => {
             console.error("[startup] Failed to initialize Stella host runner:", error);
+            // A painted window whose runtime never comes up is not a working Stella: after a few tries the supervisor is
+            // told (status file phase "failed"), so it recovers this start instead of keeping the window for silence.
+            runtimeFailures += 1;
+            if (runtimeFailures === RUNTIME_FAILURES_BEFORE_REPORT && !context.state.isQuitting) {
+                reportLauncherStartupFailed(`The Stella runtime didn't start: ${String(error)}`);
+            }
         },
     });
     context.state.startHostRunner = () => hostRunnerResource.start();

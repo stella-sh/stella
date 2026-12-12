@@ -151,7 +151,7 @@ export function accessibilityTrusted(prompt: boolean): boolean {
     return trusted;
   }
   const n = getNative();
-  if (!n) return true;
+  if (!n) return process.platform !== "darwin";
   if (!prompt || process.env.STELLA_RUNE_MEDIA_PROMPTS !== "1") return n.accessibility.AXIsProcessTrustedWithOptions(0n);
   const sel = (name: string) => BigInt(n.objc.sel_registerName(cstr(name)));
   const NSString = BigInt(n.objc.objc_getClass(cstr("NSString")));

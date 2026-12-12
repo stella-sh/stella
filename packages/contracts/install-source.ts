@@ -8,6 +8,12 @@ export type InstallSourcePlan = (typeof INSTALL_SOURCE_PLANS)[number];
 export const isInstallGuideId = (value: unknown): value is string =>
   typeof value === "string" && INSTALL_GUIDE_PATTERN.test(value);
 
+/**
+ * A download from a stella.sh page that isn't a /how guide names that page as `site/<section>` or `ai/<page>`
+ * (website download-button.tsx): a source to record, never a guide with a start.json to fetch.
+ */
+export const isPageSourceId = (value: unknown): boolean => typeof value === "string" && /^(site|ai)\//.test(value);
+
 const STELLA_HOSTS = new Set(["stella.sh", "www.stella.sh", "dl.stella.sh"]);
 
 const guideFromPath = (pathname: string): string | null => {

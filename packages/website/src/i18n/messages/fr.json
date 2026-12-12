@@ -155,13 +155,20 @@
   },
   "landing": {
     "opening": {
-      "titleLines": [
-        "Stella, votre",
-        "assistante",
-        "personnelle."
-      ],
-      "sub": "Le meilleur moyen d’utiliser votre abonnement ChatGPT, Claude ou Gemini. Sur tous vos appareils.",
+      "title": "La meilleure façon d’utiliser l’<b>IA.</b>",
+      "sub": "Claude, ChatGPT et Gemini réunis dans Stella.",
       "seePricing": "Voir les tarifs"
+    },
+    "reel": {
+      "slidesAsk": "transforme mes notes sur Lisbonne en diapos",
+      "gameAsk": "fais-moi aussi un petit jeu de course",
+      "slidesReply": "Vos diapos sont prêtes. Voici un aperçu.",
+      "gameReply": "J’ai créé un jeu de course. Évitez les caisses !",
+      "slidesAlt": "Diaporama du voyage à Lisbonne",
+      "gameAlt": "Jeu de course",
+      "play": "Lire",
+      "pause": "Mettre en pause",
+      "title": "Découvrez ce que Stella peut faire"
     },
     "showcase": {
       "designTitle": "<span>Concevez</span> <span>votre Stella.</span>"
@@ -346,7 +353,7 @@
       "toast": "Northside Auto réservé pour 11 h aujourd’hui, 59 $. C’est dans votre agenda."
     },
     "parallel": {
-      "title": "Dix choses <span>à la fois.</span>",
+      "title": "Confiez une autre tâche à Stella <span>sans attendre.</span>",
       "tasksInProgress": {
         "one": "{count} tâche en cours",
         "other": "{count} tâches en cours"
@@ -402,7 +409,7 @@
       ]
     },
     "devices": {
-      "title": "Demandez ici. <span>C’est fait là-bas.</span>",
+      "title": "Pilotez votre ordinateur <span>depuis votre téléphone.</span>",
       "steps": [
         "Commencez sur votre portable.",
         "Reprenez sur votre téléphone.",
@@ -449,7 +456,7 @@
       "dragToTurn": "Faites glisser pour tourner"
     },
     "models": {
-      "title": "Votre <span>abonnement.</span>",
+      "title": "Utilisez l’abonnement IA <span>que vous payez déjà.</span>",
       "otherModels": "Et d’autres modèles"
     },
     "faq": {

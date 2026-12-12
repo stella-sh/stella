@@ -1,3 +1,4 @@
+import type { ActionCardRecord } from "@stella/contracts/action-cards";
 import { randomUUID } from "node:crypto";
 import * as Effect from "effect/Effect";
 import {
@@ -321,9 +322,28 @@ export const createCloudUserAskHost = (args: {
     }
   };
 
+  // Answered cards (and what came of them) go into the conversation so every device shows the record.
+  const cardRecords = new Map<string, ActionCardRecord>();
+  const publishCard = async (askRequest: AskUserRequest): Promise<void> => {
+    let record = askRequest.cardRecord;
+    if (record) cardRecords.set(record.cardId, record);
+    else if (askRequest.cardResult) {
+      const known = cardRecords.get(askRequest.cardResult.cardId);
+      if (!known) return;
+      record = { ...known, result: askRequest.cardResult.result };
+      cardRecords.set(record.cardId, record);
+    }
+    if (!record) return;
+    await attempt({ op: "card", conversationId: args.conversationId, record }).catch(() => undefined);
+  };
+
   const askUser = async (
     askRequest: AskUserRequest,
   ): Promise<UserAskResolution> => {
+    if (askRequest.cardResult || askRequest.cardRecord) {
+      await publishCard(askRequest);
+      return { outcome: "canceled", askId: "", at: Date.now(), note: "" };
+    }
     const blocking = askRequest.blocking === true;
     const timeoutMs = blocking ? null : clampUserAskTimeoutMs(askRequest.timeoutMs);
     const detail: UserAskDetail = {
@@ -331,6 +351,7 @@ export const createCloudUserAskHost = (args: {
       questions: blocking
         ? askRequest.questions.map(({ defaultChoiceId: _default, ...question }) => question)
         : askRequest.questions,
+      ...(askRequest.card ? { card: askRequest.card } : {}),
     };
     const askId = await register({
       kind: "question",

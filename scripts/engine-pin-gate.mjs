@@ -8,6 +8,7 @@
 // --base      what it lands on (default origin/master, or origin/rune/mobile-p2p for a phone tree while master has no
 //             phone app). Desktop ships only from master, so the six desktop engines and the htmlpage check are
 //             required only when it lands on master; on a phone branch the phone builds are what ship.
+// --line      concurrency group for --dispatch when --ref is an immutable SHA instead of a branch
 // --dispatch  when a required job has no run yet, start one: master's workflow on --ref's commit
 //             (gh workflow run build-rune-engine.yml --ref master -f tree=<sha> -f targets=… -f line=<branch>), building
 //             only what is missing: desktop (six engines, htmlpage check, launches) and/or phone (iOS simulator and
@@ -20,6 +21,7 @@
 // is still running: run the gate again later), 3 usage or setup problem.
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { pushGatedPin } from "./lib/land-engine-pin.mjs";
 import { engineKeyOf, ENGINE_PLATFORMS, treeAt } from "./lib/release-approval.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -65,7 +67,8 @@ const resolve = (ref) => {
 };
 const ensureCommit = (sha) => git("cat-file", "-e", `${sha}^{commit}`).ok || git("fetch", "--quiet", "origin", sha).ok;
 
-git("fetch", "--quiet", "origin");
+const fetched = git("fetch", "--quiet", "origin");
+if (!fetched.ok) fail(`could not refresh origin: ${fetched.err.slice(-400)}`);
 const refName = option("--ref") ?? "HEAD";
 const sha = resolve(refName);
 if (!sha) fail(`can't find ${refName} here or on origin`);
@@ -220,7 +223,7 @@ if (open.length) {
     const wantsDesktop = missing.some((result) => result.key === "engine");
     const wantsPhone = missing.some((result) => result.key === "phone");
     const targets = wantsDesktop && wantsPhone ? "all" : wantsPhone ? "phone" : "desktop";
-    const line = lineOf(refName, sha);
+    const line = option("--line") ?? lineOf(refName, sha);
     const busy = queued ? null : macRunnersBusy(line);
     if (queued) say("engine-pin-gate: a dispatch run for this commit is already queued or running");
     else if (busy) say(`engine-pin-gate: not dispatching yet: ${busy}. Run the gate again when it has finished.`);
@@ -240,14 +243,12 @@ say("engine-pin-gate: GREEN on every required target");
 if (args.includes("--land")) {
   const head = git("rev-parse", "HEAD").out;
   if (head !== sha) fail(`--land pushes HEAD, but HEAD is ${head.slice(0, 10)}, not ${sha.slice(0, 10)}: check out the pin commit`);
-  const forkPoint = git("merge-base", sha, base).out;
-  const forkKeys = keysOf(forkPoint);
-  if (forkKeys.engine !== baseKeys.engine || (phone && forkKeys.phone !== baseKeys.phone)) {
-    fail(`${baseName}'s engine or phone app moved since this branched (${forkPoint.slice(0, 10)}): rebase, push the branch and run the gate again`);
-  }
   const branch = baseName.replace(/^origin\//, "");
-  const pushed = spawnSync("swarm-push", ["--remote", "origin", "--branch", branch, "--repo", root], { cwd: root, stdio: "inherit" });
-  if (pushed.status !== 0) fail(`swarm-push to ${branch} failed`);
+  try {
+    pushGatedPin({ cwd: root, branch, base, sha });
+  } catch (error) {
+    fail(error.message);
+  }
   say(`engine-pin-gate: landed on ${branch}`);
 }
 finish(0, "green", summary);

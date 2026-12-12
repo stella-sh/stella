@@ -1,6 +1,7 @@
 import {
   MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
+  RULES_MEMORY_MAX_CHARS,
   RULES_MEMORY_RELATIVE_PATH,
 } from "./memory-layout.js";
 
@@ -11,12 +12,19 @@ export const MEMORY_SUBTOPICS_HEADING = "## Sub-topics";
 export const RULES_COMPAT_HEADER =
   "Copy of main.md's preferences for older Stella versions; edit main.md.";
 export const MEMORY_DRAFT_NOTE = "<!-- draft -->";
+/** The section a legacy rules.md folds into, and the one the compatibility copy carries. */
+export const STANDING_RULES_HEADING = "## Standing rules";
+/** Which generator wrote a compatibility copy; a copy without the current mark is regenerated. */
+export const RULES_COMPAT_MARK = "<!-- stella-rules-compat: 2 -->";
 
 const AREAS_DIR = `${MEMORIES_DIR}/areas/`;
 const MARKER_RE = /^<!--\s*stella-memory-layout:\s*2\s*-->\s*$/mu;
 const AREAS_HEADING_RE = /^##\s+areas\b/iu;
 const OPEN_HEADING_RE = /^##\s+open\b/iu;
 const PREFS_HEADING_RE = /how .*want|preferen|rules/iu;
+const STANDING_RULES_HEADING_RE = /^##\s+(?:standing\s+)?rules\b/iu;
+const COMMENT_LINE_RE = /^<!--[\s\S]*-->$/u;
+const COMPAT_MORE_RE = /^- \(\d+ more lines? in main\.md under "[^"]*"\)$/u;
 const SUBTOPICS_HEADING_RE = /^##\s+Sub-topics\b/iu;
 const DEFAULT_PREFS_HEADING = "## How the user wants things done";
 const MIN_DESCRIPTION = 24;
@@ -78,23 +86,52 @@ export const memoryGeneralPart = (main: string | null | undefined): string => {
 
 const withoutMarker = (lines: readonly string[]): string[] => lines.filter((line) => !MARKER_RE.test(line));
 
+const prefsHeading = (headings: readonly string[]): string | undefined =>
+  headings.find((heading) => STANDING_RULES_HEADING_RE.test(heading)) ??
+  headings.find((heading) => PREFS_HEADING_RE.test(heading)) ??
+  headings[headings.length - 1];
+
+/** The general section that holds the standing rules: `## Standing rules` when there is one, else the preferences. */
 const prefsSection = (sections: MainSection[]): MainSection | undefined => {
   const general = sections.filter((section) => section.kind === "general");
-  return general.find((section) => PREFS_HEADING_RE.test(section.heading)) ?? general[general.length - 1];
+  const heading = prefsHeading(general.map((section) => section.heading));
+  return general.find((section) => section.heading === heading);
 };
 
-/** rules.md as old Stella versions read it: a visible pointer line, then main.md's preferences, then the rest of
- *  its general part (old versions cut rules.md at 6,000 characters, so the preferences go first). */
+/** Text the way layout-1 readers measure rules.md: HTML comments stripped, trimmed, in code points. */
+const oldReaderChars = (text: string): number => {
+  let count = 0;
+  for (const _ of text.replace(/<!--[\s\S]*?-->/gu, "").replace(/\n{3,}/gu, "\n\n").trim()) count += 1;
+  return count;
+};
+
+export const hasCurrentRulesCompatMark = (text: string | null | undefined): boolean =>
+  !!text && text.includes(RULES_COMPAT_MARK);
+
+/** rules.md as old Stella versions read it: a visible pointer line, then main.md's standing rules section (what a
+ *  layout-1 rules.md held), whole bullets up to the 6,000 characters old versions keep, then a line counting any that
+ *  did not fit (they stay in main.md, which old versions also read). Ends with the generator's mark. */
 export const generateRulesCompat = (main: string): string => {
-  const { pre, sections } = parseMainMemory(main);
-  const general = sections.filter((section) => section.kind === "general");
-  const prefs = prefsSection(sections);
-  const rest = [
-    trimBlank(withoutMarker(pre)).join("\n"),
-    ...general.filter((section) => section !== prefs).map(renderSection),
-  ];
-  const parts = [RULES_COMPAT_HEADER, ...(prefs ? [renderSection(prefs)] : []), ...rest].filter((part) => part.trim());
-  return `${parts.join("\n\n")}\n`;
+  const prefs = prefsSection(parseMainMemory(main).sections);
+  const lines = prefs ? trimBlank(prefs.lines) : [];
+  const blocks: string[][] = [];
+  for (const line of lines) {
+    if (/^\s/u.test(line) && line.trim() && blocks.length) blocks[blocks.length - 1]!.push(line);
+    else blocks.push([line]);
+  }
+  const render = (kept: readonly string[][], omitted: number) => {
+    const body = prefs ? [prefs.heading, ...kept.flat()] : [];
+    const heading = prefs?.heading.replace(/^#+\s*/u, "") ?? "";
+    if (omitted) body.push(`- (${omitted} more line${omitted === 1 ? "" : "s"} in main.md under "${heading}")`);
+    return `${[RULES_COMPAT_HEADER, trimBlank(body).join("\n"), RULES_COMPAT_MARK].filter((part) => part.trim()).join("\n\n")}\n`;
+  };
+  const bulletsIn = (kept: readonly string[][]) => kept.filter((block) => block[0]!.trim()).length;
+  const all = bulletsIn(blocks);
+  let kept = blocks;
+  while (kept.length && oldReaderChars(render(kept, all - bulletsIn(kept))) > RULES_MEMORY_MAX_CHARS) {
+    kept = kept.slice(0, -1);
+  }
+  return render(kept, all - bulletsIn(kept));
 };
 
 const assembleMain = (pre: readonly string[], sections: readonly MainSection[]): string => {
@@ -135,13 +172,19 @@ const lcsKeep = (left: readonly string[], right: readonly string[]): { left: boo
 };
 
 const contentLines = (text: string): string[] =>
-  normalize(text).split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() && line.trim() !== RULES_COMPAT_HEADER);
+  normalize(text)
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => {
+      const trimmed = line.trim();
+      return trimmed && trimmed !== RULES_COMPAT_HEADER && !COMMENT_LINE_RE.test(trimmed) && !COMPAT_MORE_RE.test(trimmed);
+    });
 
 /** Line indexes of main.md's preferences section (the one `prefsSection` picks). */
 const prefsLineIndexes = (lines: readonly string[]): number[] => {
   const headings = lines.filter((line) => /^##\s/u.test(line));
   const general = headings.filter((line) => !AREAS_HEADING_RE.test(line) && !OPEN_HEADING_RE.test(line));
-  const prefs = general.find((line) => PREFS_HEADING_RE.test(line)) ?? general[general.length - 1];
+  const prefs = prefsHeading(general);
   const out: number[] = [];
   let inside = false;
   lines.forEach((line, index) => {
@@ -161,6 +204,25 @@ const appendToPrefs = (main: string, lines: readonly string[]): string => {
     sections.splice(firstOther < 0 ? sections.length : firstOther, 0, prefs);
   }
   prefs.lines = [...trimBlank(prefs.lines), ...lines];
+  return assembleMain(pre, sections);
+};
+
+const hasStandingRules = (sections: readonly MainSection[]): boolean =>
+  sections.some((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading));
+
+/** Adds legacy rule lines to main.md's `## Standing rules` section, created before the preferences when missing (the
+ *  compatibility copy carries that section first). */
+const appendToRules = (main: string, lines: readonly string[]): string => {
+  if (!lines.length) return main;
+  const { pre, sections } = parseMainMemory(main);
+  let rules = sections.find((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading));
+  if (!rules) {
+    rules = { heading: STANDING_RULES_HEADING, kind: "general", lines: [] };
+    const prefsAt = sections.findIndex((section) => section.kind === "general" && PREFS_HEADING_RE.test(section.heading));
+    const firstOther = sections.findIndex((section) => section.kind !== "general");
+    sections.splice(prefsAt >= 0 ? prefsAt : firstOther < 0 ? sections.length : firstOther, 0, rules);
+  }
+  rules.lines = [...trimBlank(rules.lines), ...lines];
   return assembleMain(pre, sections);
 };
 
@@ -190,6 +252,9 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
     removedNow.push(line);
   }
   const present = new Set(lines.map((line) => line.trim()).filter(Boolean));
+  // An old rules.md coming back (not the copy) into a main.md without a standing rules section: its new lines start
+  // that section rather than joining the preferences.
+  const intoRules = !isRulesCompatCopy(input.rules) && !hasStandingRules(parseMainMemory(input.main).sections);
   const addedNow: string[] = [];
   const tail: string[] = [];
   let anchor: string | undefined;
@@ -202,14 +267,17 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
       anchor = line.trim();
       return;
     }
-    const at = anchor === undefined ? undefined : prefsLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
+    const at = anchor === undefined || intoRules ? undefined : prefsLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
     if (at !== undefined && !/^#\s/u.test(lines[at]!.trim())) lines.splice(at + 1, 0, line);
     else tail.push(line);
     present.add(line.trim());
     addedNow.push(line);
     anchor = line.trim();
   });
-  const main = keepMemoryLayoutMarker(input.main, appendToPrefs(`${lines.join("\n")}\n`, tail));
+  const main = keepMemoryLayoutMarker(
+    input.main,
+    (intoRules ? appendToRules : appendToPrefs)(`${lines.join("\n")}\n`, tail),
+  );
   const changed = addedNow.length > 0 || removedNow.length > 0;
   return { main: changed ? main : input.main, rules: generateRulesCompat(changed ? main : input.main), added: addedNow, removed: removedNow, changed };
 };
@@ -225,14 +293,61 @@ export const keepRulesOnLegacyMainWrite = (input: {
     return { main: keepMemoryLayoutMarker(input.before, input.incoming), kept: [] };
   }
   const incoming = new Set(normalize(input.incoming).split("\n").map((line) => line.trim()).filter(Boolean));
-  const rules = new Set(contentLines(input.generatedRules).map((line) => line.trim()));
+  // The copy may hold only the first rules (old versions' cap); the rest of the section was out of that client's view.
+  const rules = new Set(
+    [...contentLines(input.generatedRules), ...(prefsSection(parseMainMemory(input.before).sections)?.lines ?? [])]
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
   const kept = memoryGeneralPart(input.before)
     .split("\n")
     .filter((line) => {
       const trimmed = line.trim();
       return trimmed && !/^#{1,6}\s/u.test(trimmed) && !MARKER_RE.test(trimmed) && !incoming.has(trimmed) && rules.has(trimmed);
     });
-  return { main: keepMemoryLayoutMarker(input.before, appendToPrefs(input.incoming, kept)), kept };
+  // Lines from before's standing rules section go back into one (created ahead of the preferences when the older
+  // client's main.md has none), so the copy keeps leading with them; any others rejoin the preferences.
+  const beforeRules = new Set(
+    parseMainMemory(input.before)
+      .sections.filter((section) => section.kind === "general" && STANDING_RULES_HEADING_RE.test(section.heading))
+      .flatMap((section) => section.lines.map((line) => line.trim()))
+      .filter(Boolean),
+  );
+  const toRules = kept.filter((line) => beforeRules.has(line.trim()));
+  const toPrefs = kept.filter((line) => !beforeRules.has(line.trim()));
+  return { main: keepMemoryLayoutMarker(input.before, appendToRules(appendToPrefs(input.incoming, toPrefs), toRules)), kept };
+};
+
+/** A memory the first layout-2 migration moved: the legacy rules.md's lines were appended to the end of main.md's
+ *  preferences. Moves exactly those lines (found there, in their rules.md order) into a `## Standing rules` section
+ *  placed before the preferences, so the compatibility copy carries them first. Null when there is nothing to move or
+ *  main.md already has a standing rules section. */
+export const repairStandingRules = (main: string, legacyRules: string | null | undefined): string | null => {
+  if (!legacyRules?.trim()) return null;
+  const { pre, sections } = parseMainMemory(main);
+  const general = sections.filter((section) => section.kind === "general");
+  if (general.some((section) => STANDING_RULES_HEADING_RE.test(section.heading))) return null;
+  const prefs = prefsSection(sections);
+  if (!prefs) return null;
+  const source = isRulesCompatCopy(legacyRules)
+    ? contentLines(legacyRules).filter((line) => !/^#{1,6}\s/u.test(line.trim()))
+    : normalize(legacyRules).split("\n");
+  const wanted = new Set(source.map((line) => line.trim()).filter(Boolean));
+  const moved: string[] = [];
+  const stay: string[] = [];
+  for (const line of prefs.lines) {
+    const trimmed = line.trim();
+    if (trimmed && wanted.has(trimmed)) {
+      wanted.delete(trimmed);
+      moved.push(line.trimEnd());
+    } else stay.push(line);
+  }
+  if (!moved.length) return null;
+  prefs.lines = stay;
+  const rulesSection: MainSection = { heading: STANDING_RULES_HEADING, kind: "general", lines: moved };
+  sections.splice(sections.indexOf(prefs), 0, rulesSection);
+  const kept = sections.filter((section) => section !== prefs || trimBlank(section.lines).length);
+  return keepMemoryLayoutMarker(main, assembleMain(pre, kept));
 };
 
 type OldIndexItem = { head: string; members: string[]; annotations: string[]; label?: string; raw: string };
@@ -562,12 +677,16 @@ export const migrateMemoryLayout = (
     seen.add(trimmed);
     ruleLines.push(ruleLine.trimEnd());
   }
-  let prefs = general.find((section) => PREFS_HEADING_RE.test(section.heading)) ?? general[general.length - 1];
-  if (!prefs && ruleLines.length) {
-    prefs = { heading: DEFAULT_PREFS_HEADING, kind: "general", lines: [] };
-    general.push(prefs);
+  if (ruleLines.length) {
+    // The legacy rules get their own section ahead of the preferences: the compatibility copy carries it, first.
+    let rulesSection = general.find((section) => STANDING_RULES_HEADING_RE.test(section.heading));
+    if (!rulesSection) {
+      rulesSection = { heading: STANDING_RULES_HEADING, kind: "general", lines: [] };
+      const at = general.findIndex((section) => PREFS_HEADING_RE.test(section.heading));
+      general.splice(at < 0 ? general.length : at, 0, rulesSection);
+    }
+    rulesSection.lines = [...trimBlank(rulesSection.lines), ...ruleLines];
   }
-  if (prefs && ruleLines.length) prefs.lines = [...trimBlank(prefs.lines), ...ruleLines];
   const generalText = [MEMORY_LAYOUT_MARKER, trimBlank(pre).join("\n"), ...general.map(renderSection)].filter((part) => part.trim()).join("\n\n");
   const openText = openSections.length ? openSections.map(renderSection).join("\n\n") : "## Open";
   const areasHeading = areasSections[0]?.heading ?? "## Areas";

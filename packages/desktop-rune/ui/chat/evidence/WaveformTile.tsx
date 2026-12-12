@@ -1,28 +1,33 @@
-import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
-import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
-import { driveFileLink, type DriveOwner } from "@/features/cloud/CloudFileSource";
-import { useLocalMediaFailure } from "@/shared/hooks/use-local-media-failure";
+import { memo, useMemo, useState } from "react";
+import { EVIDENCE_TILE_WIDTH } from "@stella/contracts/chat-evidence";
+import type { DriveOwner } from "@/features/cloud/CloudFileSource";
 import { useT } from "@/shared/i18n";
+import { useFileAudio } from "@/shell/display/media-tab/FileAudio";
+import { formatTime, ScrubArea } from "@/shell/display/media-tab/MediaControls";
 import { Icon, Icons } from "../../kit";
 import { radius, useTokens, fontSize } from "../../theme";
-import { rune } from "../engine";
 
 const PLOT_HEIGHT = 44;
-const BAR_GAP = 1;
-const CURSOR_POLL_MS = 33;
+const BUTTON = 26;
+const GAP = 8;
+const INSET = 10;
+const TIME = 34;
+const PLOT_WIDTH = EVIDENCE_TILE_WIDTH.audio - BUTTON - 2 * (INSET + GAP) - TIME;
 
-const buildWaveformPath = (peaks: readonly number[], plotW: number): string => {
-  if (plotW <= 0 || peaks.length === 0) return "";
-  const step = plotW / peaks.length;
-  const barW = Math.max(1, step - BAR_GAP);
+// The tile has a fixed width. Draw on the first frame, without waiting for a
+// layout callback from a recycled row, and never overlap adjacent bars.
+const buildWaveformPath = (peaks: readonly number[]): string => {
+  const bars = Math.min(peaks.length, Math.floor(PLOT_WIDTH / 2));
   const parts: string[] = [];
-  for (let index = 0; index < peaks.length; index += 1) {
-    const barH = Math.max(0.04, peaks[index] ?? 0) * PLOT_HEIGHT;
-    const x = +(index * step).toFixed(2);
-    const y = +((PLOT_HEIGHT - barH) / 2).toFixed(2);
-    const w = +barW.toFixed(2);
-    const h = +barH.toFixed(2);
-    parts.push(`M${x} ${y}h${w}v${h}h${-w}Z`);
+  for (let i = 0; i < bars; i++) {
+    const start = Math.floor(i * peaks.length / bars);
+    const end = Math.floor((i + 1) * peaks.length / bars);
+    let peak = 0;
+    for (let j = start; j < end; j++) peak = Math.max(peak, peaks[j] ?? 0);
+    const h = Math.max(2, Math.round(peak * PLOT_HEIGHT));
+    const x = Math.floor(i * PLOT_WIDTH / bars);
+    const w = Math.floor((i + 1) * PLOT_WIDTH / bars) - x - 1;
+    parts.push(`M${x} ${(PLOT_HEIGHT - h) / 2}h${w}v${h}h${-w}Z`);
   }
   return parts.join("");
 };
@@ -40,139 +45,41 @@ export const WaveformTile = memo(function WaveformTile({
 }) {
   const tokens = useTokens();
   const t = useT();
-  const id = `waveform:${useId()}`;
-  const [armed, setArmed] = useState(false);
-  const [playing, setPlaying] = useState(false);
-  const [polling, setPolling] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [plotW, setPlotW] = useState(0);
-  const { failure, onError } = useLocalMediaFailure(filePath, "audio file");
-  const playingRef = useRef(false);
-  const startedPlaybackRef = useRef(false);
-  const drivePath = driveLinkPath(filePath);
-  const [playable, setPlayable] = useState<{ filePath: string; url: string } | null>(null);
-  const src = drivePath ? (playable?.filePath === filePath ? playable.url : null) : filePath;
-  useEffect(() => {
-    if (!armed || !drivePath) return;
-    let live = true;
-    void driveFileLink(drivePath, driveOwner).then(
-      (link) => {
-        if (live) setPlayable({ filePath, url: link.url });
-      },
-      () => {
-        if (!live) return;
-        setArmed(false);
-        setPolling(false);
-        onError();
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [armed, drivePath, driveOwner, filePath, onError]);
-
-  useEffect(() => {
-    if (!armed || !polling || !src) return;
-    let live = true;
-    const timer = setInterval(() => {
-      void rune()
-        .media.state(id)
-        .then((state) => {
-          if (!live) return;
-          if (state.error) {
-            clearInterval(timer);
-            playingRef.current = false;
-            startedPlaybackRef.current = false;
-            setPlaying(false);
-            setPolling(false);
-            onError();
-            return;
-          }
-          if (state.playing) startedPlaybackRef.current = true;
-          const ended = !state.playing && playingRef.current && state.duration !== null && state.time >= state.duration - 0.05;
-          playingRef.current = state.playing;
-          setPlaying(state.playing);
-          setProgress(ended ? 0 : state.duration ? Math.min(1, state.time / state.duration) : 0);
-          if (!state.playing && startedPlaybackRef.current) {
-            startedPlaybackRef.current = false;
-            setPolling(false);
-          }
-        })
-        .catch(() => undefined);
-    }, CURSOR_POLL_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [armed, polling, src, id, onError]);
-
-  const roundedPlotW = Math.round(plotW);
-  const waveformPaths = useMemo(() => {
-    const d = buildWaveformPath(peaks, roundedPlotW);
-    return d ? [{ d, fill: tokens.c.mutedForeground }] : null;
-  }, [peaks, roundedPlotW, tokens.c.mutedForeground]);
-
+  const { playing, toggle, seekRatio, clock, failed, pendingSeek } = useFileAudio(filePath, driveOwner);
+  const [drag, setDrag] = useState<number | null>(null);
+  const progress = drag ?? pendingSeek ?? (clock?.duration ? Math.min(1, clock.current / clock.duration) : 0);
+  const paths = useMemo(() => [{ d: buildWaveformPath(peaks), fill: tokens.c.mutedForeground }], [peaks, tokens.c.mutedForeground]);
   return (
-    <row absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} align="center" gap={8} px={10}>
+    <row absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} align="center" gap={GAP} px={INSET}>
       <box
         role="button"
         focusable
         label={playing ? t("app.chat.evidence.pause") : t("app.chat.evidence.play")}
         shrink={false}
-        w={24}
-        h={24}
+        w={BUTTON}
+        h={BUTTON}
         center
         radius={radius.full}
         fill={tokens.c.background}
         border={tokens.c.panelSurfaceBorder}
         cursor="pointer"
         focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
-        onPress={() => {
-          if (!armed) {
-            startedPlaybackRef.current = false;
-            setArmed(true);
-            setPolling(true);
-            return;
-          }
-          if (playing) {
-            playingRef.current = false;
-            startedPlaybackRef.current = false;
-            setPlaying(false);
-            setPolling(false);
-            void rune().media.pause(id);
-          } else {
-            startedPlaybackRef.current = false;
-            setPolling(true);
-            void rune().media.play(id);
-          }
-        }}
+        onPress={toggle}
       >
         <Icon icon={playing ? Icons.stella.Pause : Icons.stella.Play} size={12} color={tokens.c.foreground} />
       </box>
-      <box grow={1} minW={0} h={PLOT_HEIGHT} inert onSize={(r) => setPlotW(Math.round(r.w))}>
-        {roundedPlotW > 0 && waveformPaths ? (
-          <vector
-            absolute={{ left: 0, top: 0 }}
-            w={roundedPlotW}
-            h={PLOT_HEIGHT}
-            viewBox={[roundedPlotW, PLOT_HEIGHT]}
-            paths={waveformPaths}
-            cache
-            inert
-          />
-        ) : null}
-        <box absolute={{ left: 0, top: 0, bottom: 0 }} w={1.5} fill={tokens.c.primary} x={progress * roundedPlotW} />
+      <box role="slider" label={t("shell.audioPlayer.seek")} w={PLOT_WIDTH} h={PLOT_HEIGHT}>
+        <vector absolute={{ left: 0, top: 0 }} w={PLOT_WIDTH} h={PLOT_HEIGHT} viewBox={[PLOT_WIDTH, PLOT_HEIGHT]} paths={paths} cache inert />
+        <box absolute={{ left: 0, top: 0, bottom: 0 }} w={2} fill={tokens.c.primary} x={progress * (PLOT_WIDTH - 2)} instant inert />
+        <ScrubArea inset={{ left: 0, right: 0, top: 0, bottom: 0 }} onScrub={(x, phase) => {
+          const ratio = Math.max(0, Math.min(1, x / PLOT_WIDTH));
+          setDrag(phase === "end" ? null : ratio);
+          seekRatio(ratio);
+        }} />
       </box>
-      {failure ? (
-        <text shrink={false} size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground} title={failure} role="status">
-          {t("app.chat.evidence.unavailable")}
-        </text>
-      ) : durationLabel ? (
-        <text size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground}>
-          {durationLabel}
-        </text>
-      ) : null}
-      {armed && src ? <audio id={id} src={src} autoplay w={0} h={0} /> : null}
+      <text w={TIME} textAlign="end" size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground} nowrap truncate>
+        {failed ? t("app.chat.evidence.unavailable") : clock?.duration && (playing || progress > 0) ? formatTime(progress * clock.duration) : durationLabel}
+      </text>
     </row>
   );
 });

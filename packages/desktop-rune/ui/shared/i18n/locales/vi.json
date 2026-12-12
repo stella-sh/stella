@@ -28,7 +28,7 @@
       "helperTooBig": "Ứng dụng này chỉ gửi được tối đa {mb} MB tới máy tính của nó mỗi lần.",
       "tabApps": "Ứng dụng",
       "addToApps": "Thêm vào Ứng dụng",
-      "hideView": "Ẩn",
+      "deleteView": "Xóa",
       "allAppsAndViews": "Tất cả ứng dụng và chế độ xem",
       "addedToApps": "Đã thêm vào Ứng dụng",
       "movedToViews": "Đã chuyển sang Chế độ xem",
@@ -41,6 +41,13 @@
         "email": "Email",
         "music": "Âm nhạc",
         "meetings": "Cuộc họp"
+      },
+      "sharedRun": {
+        "title": "Chạy “{title}”?",
+        "bodyApp": "Ứng dụng này đến từ một liên kết ai đó đã chia sẻ trên {site}. Chưa có phần nào của nó chạy. Chỉ chạy nếu bạn tin người đã gửi liên kết cho bạn.",
+        "bodyView": "Chế độ xem này đến từ một liên kết ai đó đã chia sẻ trên {site}. Chưa có phần nào của nó chạy. Chỉ chạy nếu bạn tin người đã gửi liên kết cho bạn.",
+        "run": "Chạy",
+        "failed": "Không mở được “{title}”. Hãy thử lại liên kết."
       }
     },
     "chat": {
@@ -238,6 +245,45 @@
         },
         "previewFailed": "Không tải được bản xem trước bản đồ."
       },
+      "resultCards": {
+        "buy": "Mua",
+        "book": "Đặt",
+        "select": "Chọn",
+        "manage": "Quản lý",
+        "nonstop": "Bay thẳng",
+        "stops": {
+          "other": "{count} điểm dừng"
+        },
+        "nights": {
+          "other": "{count} đêm"
+        },
+        "perNight": "{price}/đêm",
+        "total": "Tổng {price}",
+        "terminal": "Nhà ga",
+        "gate": "Cửa",
+        "boards": "Lên máy bay",
+        "group": "Nhóm",
+        "seat": "Ghế",
+        "passenger": "Hành khách",
+        "confirmation": "Xác nhận",
+        "confirmationCode": "Xác nhận {code}",
+        "dates": "Ngày",
+        "route": "Hành trình",
+        "guest": "Khách",
+        "name": "Tên",
+        "address": "Địa chỉ",
+        "totalLabel": "Tổng",
+        "qr": "Mã QR",
+        "send": {
+          "buy": "Mua {name} ở {store} giá {price}",
+          "buyFor": "Mua {name} giá {price}",
+          "buyItem": "Mua {name}",
+          "flight": "Đặt chuyến bay {flight} từ {from} đến {to}, {depart} → {arrive}, giá {price}",
+          "flightNoPrice": "Đặt chuyến bay {flight} từ {from} đến {to}, {depart} → {arrive}",
+          "hotel": "Đặt {name} ở {place} giá {price}/đêm",
+          "hotelNoPrice": "Đặt {name} ở {place}"
+        }
+      },
       "messageActions": {
         "copied": "Đã sao chép",
         "copy": "Sao chép",
@@ -433,7 +479,9 @@
           "checkingTasks": "Vẫn đang xem các tác vụ",
           "checkingMyNotes": "Vẫn đang xem ghi chú của mình",
           "switchingOver": "Vẫn đang chuyển đổi",
-          "movingOver": "Vẫn đang chuyển sang"
+          "movingOver": "Vẫn đang chuyển sang",
+          "checkingEmail": "Vẫn đang xem email của bạn",
+          "checkingDrive": "Vẫn đang xem Drive của bạn"
         },
         "status": {
           "image": [
@@ -484,11 +532,9 @@
           ],
           "schedule": [
             "Đang lên lịch",
-            "Đang xếp lịch",
             "Đang ghi tạm vào lịch",
             "Đang đặt lịch",
             "Đang giữ ngày",
-            "Đang thêm vào lịch của bạn",
             "Đang chốt giờ",
             "Đang đánh dấu lại",
             "Đang đặt lời nhắc",
@@ -872,7 +918,6 @@
           ],
           "memory": [
             "Đang xem ghi chú của mình",
-            "Đang xem lại",
             "Đang mở ghi chú của mình"
           ],
           "slackMemory": [
@@ -892,6 +937,81 @@
             "Đang lo việc này",
             "Đang xem xét",
             "Đang theo sát việc này"
+          ],
+          "startTask": [
+            "Đang bắt đầu một tác vụ"
+          ],
+          "messageTask": [
+            "Đang nhắn cho một tác vụ"
+          ],
+          "messageStella": [
+            "Đang nhắn cho Stella"
+          ],
+          "reportBack": [
+            "Đang báo lại"
+          ],
+          "lookAtStella": [
+            "Đang xem cửa sổ của mình"
+          ],
+          "email": [
+            "Đang xem email của bạn"
+          ],
+          "emailDraft": [
+            "Đang viết thư trả lời"
+          ],
+          "emailSend": [
+            "Đang gửi email"
+          ],
+          "emailTidy": [
+            "Đang dọn hộp thư đến"
+          ],
+          "emailPage": [
+            "Đang cập nhật trang Email"
+          ],
+          "view": [
+            "Đang tạo một chế độ xem"
+          ],
+          "viewRead": [
+            "Đang mở một chế độ xem"
+          ],
+          "drive": [
+            "Đang xem Drive của bạn"
+          ],
+          "driveSave": [
+            "Đang lưu vào Drive của bạn"
+          ],
+          "askStella": [
+            "Đang hỏi Stella"
+          ],
+          "stellaUsage": [
+            "Đang kiểm tra mức dùng"
+          ],
+          "connectPlan": [
+            "Đang chuẩn bị các lựa chọn kết nối"
+          ],
+          "connectApp": [
+            "Đang kết nối một ứng dụng"
+          ],
+          "connectorCall": [
+            "Đang dùng một ứng dụng đã kết nối"
+          ],
+          "skill": [
+            "Đang tìm hiểu"
+          ],
+          "makingMusic": [
+            "Đang làm nhạc"
+          ],
+          "makingSpeech": [
+            "Đang thu giọng nói"
+          ],
+          "making3d": [
+            "Đang làm mô hình 3D"
+          ],
+          "transcribing": [
+            "Đang chép lời"
+          ],
+          "mediaModels": [
+            "Đang chọn mô hình"
           ]
         }
       },
@@ -2013,14 +2133,19 @@
         "pickedNotFolder": "{path} không phải là thư mục",
         "wholeDisk": "Không thể dùng cả ổ đĩa làm thư mục của chế độ xem: hãy chọn một thư mục trên ổ đĩa đó",
         "bytesLimit": "Dữ liệu byte từ chế độ xem có thể lên tới {megabytes} MB",
-        "holdsDataRemove": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể xóa"
+        "holdsDataRemove": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể xóa",
+        "removeManyPaths": "remove() nhận một đường dẫn hoặc danh sách đường dẫn",
+        "removeManyLimit": "remove() nhận tối đa {max} đường dẫn mỗi lần"
       },
       "trash": {
         "otherDisk": "{name} nằm trên ổ đĩa khác với Thùng rác nên chưa bị xóa",
         "failed": "Không thể chuyển {name} vào Thùng rác ({error})",
         "recycleBinFailed": "Không thể chuyển {name} vào Thùng rác",
         "recycleBinFailedDetail": "Không thể chuyển {name} vào Thùng rác: {error}",
-        "none": "Hệ thống này không có Thùng rác mà Stella dùng được"
+        "none": "Hệ thống này không có Thùng rác mà Stella dùng được",
+        "noRecycleBin": "{name} nằm trên ổ không có Thùng rác (USB, thẻ nhớ hoặc ổ mạng), nên chưa bị xóa",
+        "tooBigForRecycleBin": "{name} quá lớn để vào Thùng rác, nên chưa bị xóa",
+        "deleteFailed": "Không thể xóa {name} ({error})"
       },
       "files": {
         "limit": "Tệp từ chế độ xem có thể lên tới {megabytes} MB",
@@ -2333,7 +2458,15 @@
         "discard": "Hủy"
       },
       "tagline": "Nói và vẽ để cho Stella thấy ý bạn.",
-      "cantRecordHere": "Cửa sổ này không thể ghi màn hình."
+      "cantRecordHere": "Cửa sổ này không thể ghi màn hình.",
+      "intro": {
+        "title": "Cho Stella thấy ý bạn",
+        "body": "Vừa ghi vừa nói, rồi chỉ hoặc vẽ lên bất cứ chỗ nào. Khi bạn dừng, Stella sẽ thấy những gì bạn đã cho xem và tiếp tục từ đó.",
+        "shortcut": "Bắt đầu hoặc dừng bất cứ lúc nào, ở bất cứ đâu, bằng {shortcut}.",
+        "permission": "Tiếp theo, macOS sẽ hỏi bạn có cho phép Stella ghi màn hình không.",
+        "notNow": "Để sau",
+        "start": "Bắt đầu ghi"
+      }
     }
   },
   "global": {
@@ -2565,6 +2698,7 @@
         "ask": "Nhờ {list}",
         "claude": "Claude Opus lên kế hoạch chuyến đi",
         "gemini": "Gemini Neon tìm khách sạn",
+        "geminiHydrogen": "Gemini Hydrogen tìm khách sạn",
         "chatgpt": "Sol lập ngân sách",
         "mentionTask": "biến ghi chú của tôi thành slide"
       }
@@ -3753,6 +3887,8 @@
       "signedOutLogin": "Phiên đăng nhập Claude Code đã đăng xuất",
       "statusPlanUsageOff": "Chưa bật sử dụng gói ChatGPT",
       "statusReauth": "Đăng nhập lại để tiếp tục sử dụng",
+      "statusReauthCloud": "Đăng nhập lại để sử dụng trên đám mây",
+      "statusReauthComputer": "Đăng nhập lại để sử dụng trên máy tính này",
       "useAccount": "Dùng tài khoản này",
       "inUse": "Đang dùng",
       "use": "Dùng",
@@ -4276,6 +4412,20 @@
       "description": "Cho phép Stella trên điện thoại hoặc máy tính khác bắt đầu tác vụ trên máy tính này.",
       "title": "Công việc từ các thiết bị khác"
     },
+    "approvalRules": {
+      "title": "Cho phép không cần hỏi",
+      "description": "Lưu trên máy tính này. Thanh toán luôn hỏi lại.",
+      "empty": "Chưa có gì. Chọn “Luôn luôn” khi Stella hỏi.",
+      "used": {
+        "other": "Đã dùng {count} lần · gần nhất {when}"
+      },
+      "notUsed": "Chưa dùng",
+      "remove": "Xóa {rule}",
+      "errors": {
+        "load": "Không tải được.",
+        "remove": "Không xóa được."
+      }
+    },
     "modelPlace": {
       "signInThere": "Đăng nhập trên máy tính đó, trong {settings}.",
       "computersOnly": "Chỉ chạy trên máy tính của bạn, không chạy trên đám mây.",
@@ -4452,7 +4602,8 @@
         "unexpected": "Đã xảy ra lỗi khi áp dụng trên máy tính này. Hãy thử lại hoặc nhờ Stella kiểm tra.",
         "unsigned": "Phiên bản Stella này không được Stella ký, nên đã không được cài đặt.",
         "older": "Phiên bản Stella này cũ hơn một phiên bản đã được cài đặt ở đây, nên nó không được cài đặt.",
-        "unchecked": "Stella không thể kiểm tra chữ ký của phiên bản này, nên nó không được cài đặt."
+        "unchecked": "Stella không thể kiểm tra chữ ký của phiên bản này, nên nó không được cài đặt.",
+        "dataNewer": "Các cuộc trò chuyện của bạn được lưu ở định dạng mới hơn mức phiên bản Stella đó đọc được, nên nó không được áp dụng."
       },
       "files": {
         "other": "{count} tệp"
@@ -4897,7 +5048,13 @@
         "retention": "Giữ {days} ngày, sau đó xóa vĩnh viễn",
         "loadFailed": "Không tải được Đã xóa gần đây",
         "emptyStateTitle": "Không có gì ở đây",
-        "emptyStateBody": "Các tệp bạn xóa khỏi Stella Drive sẽ nằm ở đây một thời gian trước khi bị xóa hẳn."
+        "emptyStateBody": "Các tệp bạn xóa khỏi Stella Drive sẽ nằm ở đây một thời gian trước khi bị xóa hẳn.",
+        "viewsHeading": "Ứng dụng và chế độ xem",
+        "viewsKept": "Được giữ đến khi bạn xóa",
+        "viewDeleteConfirmBody": "Mục này sẽ bị xóa vĩnh viễn khỏi ứng dụng và chế độ xem của bạn và không thể khôi phục.",
+        "emptyConfirmBodyAll": "Mọi thứ ở đây sẽ bị xóa vĩnh viễn và không thể khôi phục.",
+        "kindApp": "Ứng dụng",
+        "kindView": "Chế độ xem"
       },
       "viewer": {
         "delete": "Xóa",
@@ -5102,6 +5259,7 @@
       "searchApps": "Tìm ứng dụng và chế độ xem",
       "noMatches": "Không có kết quả",
       "browseAll": "Xem tất cả",
+      "recentlyOpened": "Mở gần đây",
       "age": {
         "justNow": "Vừa xong",
         "minutes": {
@@ -5193,6 +5351,8 @@
       "driveMeta": "Drive",
       "driveFolderMeta": "Drive · {folder}",
       "fileMeta": "Tệp",
+      "viewMeta": "Chế độ xem",
+      "appMeta": "Ứng dụng",
       "driveFolderTitle": "Stella Drive / {folder}",
       "deleteItem": "Xóa {title}",
       "removeItem": "Gỡ {title}",
@@ -5368,6 +5528,88 @@
     "notification": {
       "needsAnswer": "{who} cần câu trả lời",
       "needsValue": "{who} cần một giá trị"
+    }
+  },
+  "actionCards": {
+    "payment": {
+      "title": "Thanh toán {amount} cho {merchant}?",
+      "total": "Tổng cộng",
+      "payWith": "Thanh toán bằng",
+      "shipTo": "Giao đến",
+      "pay": "Thanh toán {amount}",
+      "cancel": "Không mua",
+      "recheck": "Kiểm tra lại giá",
+      "holds": "Giá giữ thêm {time}",
+      "expired": "Giá có thể đã thay đổi"
+    },
+    "send": {
+      "to": "Đến",
+      "cc": "Cc",
+      "subject": "Chủ đề",
+      "showAll": "Hiện tất cả",
+      "showLess": "Thu gọn",
+      "many": "{first} +{count}",
+      "send": "Gửi",
+      "post": "Đăng",
+      "notNow": "Để sau",
+      "title": {
+        "emailTo": "Gửi email này đến {who}?",
+        "email": "Gửi email này?",
+        "postTo": "Đăng nội dung này lên {who}?",
+        "post": "Đăng nội dung này?",
+        "messageTo": "Gửi tin nhắn này đến {who}?",
+        "message": "Gửi tin nhắn này?"
+      }
+    },
+    "action": {
+      "allow": "Cho phép",
+      "deny": "Từ chối"
+    },
+    "scope": {
+      "label": "Cho phép trong bao lâu",
+      "once": "Chỉ lần này",
+      "task": "Tác vụ này",
+      "taskLong": "Trong suốt việc này",
+      "always": "Luôn luôn"
+    },
+    "change": {
+      "open": "Thay đổi…",
+      "placeholder": "Cần thay đổi gì?",
+      "send": "Yêu cầu sửa"
+    },
+    "takeover": {
+      "takeOver": "Tiếp quản",
+      "done": "Tôi xong rồi",
+      "skip": "Bỏ qua",
+      "elsewhere": "Cần bạn ở máy tính đã hỏi"
+    },
+    "record": {
+      "paid": "Đã thanh toán {amount} · {merchant}",
+      "payFailed": "Thanh toán không thành công · {amount} tại {merchant}",
+      "payApproved": "Đã duyệt {amount} · {merchant}",
+      "priceExpired": "Hết thời gian giữ giá · {amount} tại {merchant}",
+      "notBought": "Không mua · {amount} tại {merchant}",
+      "confirmation": "Đơn hàng {code}",
+      "channel": {
+        "email": "Email",
+        "post": "Bài đăng",
+        "message": "Tin nhắn"
+      },
+      "sent": "Đã gửi · {what} đến {who}",
+      "sendFailed": "Chưa gửi · {what} đến {who} thất bại",
+      "sendApproved": "Đã duyệt · {what} đến {who}",
+      "notSent": "Chưa gửi · {what} đến {who}",
+      "allowedOnce": "Đã cho phép một lần",
+      "allowedLonger": "Đã cho phép",
+      "denied": "Đã từ chối",
+      "failed": "Không thành công",
+      "done": "Xong",
+      "handedBack": "Đã trả lại · {site}",
+      "skipped": "Đã bỏ qua · {site}",
+      "byRule": "Được phép theo quy tắc của bạn: {rule}",
+      "byTaskGrant": "Được phép cho tác vụ này",
+      "ruleSaved": "Đã lưu quy tắc: {rule}",
+      "forTask": "Cho tác vụ này"
     }
   },
   "schedule": {
@@ -6247,13 +6489,13 @@
   "music": {
     "title": "Âm nhạc",
     "genresHeading": "Thể loại",
-    "pickGenre": "Chọn một thể loại rồi nhấn Bắt đầu.",
+    "pickGenre": "Chọn một thể loại",
     "makingFirst": "Đang tạo bài hát đầu tiên của bạn…",
     "makingNext": "Đang tạo bài hát tiếp theo…",
     "play": "Phát",
     "pause": "Tạm dừng",
     "skip": "Bài tiếp theo",
-    "start": "Bắt đầu {genre}",
+    "previous": "Bài trước",
     "seek": "Vị trí trong bài",
     "steerLabel": "Định hướng",
     "steerPlaceholder": "Đêm mưa, thêm piano, không lời…",

@@ -766,7 +766,8 @@ export const serveTurnUserAskRequest = async (
     operation !== "answer" &&
     operation !== "resolve" &&
     operation !== "cancel" &&
-    operation !== "release"
+    operation !== "release" &&
+    operation !== "card"
   ) {
     return brokerFailure(400);
   }
@@ -778,6 +779,16 @@ export const serveTurnUserAskRequest = async (
       : undefined);
   if (operation === "register" && !conversationId) {
     return brokerFailure(403);
+  }
+  if (operation === "card") {
+    // An answered card from this task goes into the conversation so every device shows it.
+    if (!conversationId) return brokerFailure(403);
+    const posted = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({
+      name: "conversations.publishActionCard",
+      args: { conversationId, record: body.record },
+      ownerGeneration: turn.ownerGeneration,
+    })) as RpcResponse<{ posted: boolean }>;
+    return Response.json(posted.ok ? { ok: true, posted: posted.value.posted } : { ok: false, error: posted.error.message });
   }
   if (operation === "release") {
     const released = (await ownerGateStub(env.OWNER_GATES, turn.ownerId).ownerInternal({

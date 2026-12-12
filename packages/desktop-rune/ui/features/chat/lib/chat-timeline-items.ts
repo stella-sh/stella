@@ -20,7 +20,7 @@ export type ChatTimelineItem =
 ;
 
 const askRecordSignature = (record: UserAskRecord): string =>
-  record.answers.map((answer) => answer.question).join("\u0000");
+  record.card ? `card:${record.card.cardId}` : record.answers.map((answer) => answer.question).join("\u0000");
 
 export const buildChatTimelineItems = (args: {
   rows: EventRowViewModel[];

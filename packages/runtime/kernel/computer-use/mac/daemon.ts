@@ -279,7 +279,7 @@ const truncateAutomationLog = (sessionPaths: SessionPaths) => {
 };
 
 const accessibilityGuidance =
-  'Open System Settings → Privacy & Security → Accessibility and enable "Stella" (toggle it off and on if it is already listed), then retry.';
+  'In System Settings → Privacy & Security → Accessibility, use the entry selected by the macOS alert (the running engine, not the launcher; both can be named Stella). If already enabled, fully quit and reopen Stella before retrying. Do not repeatedly toggle permissions or choose by icon.';
 
 const describeDaemonStartupFailure = (
   sessionPaths: SessionPaths,
@@ -304,11 +304,7 @@ const filteredAutomationDaemonEnv = () =>
   ) as Record<string, string>;
 
 type AutomationAccessibilityState =
-  | {
-      ok: true;
-      helperTrusted: boolean;
-      hostGranted: boolean;
-    }
+  | { ok: true; requiresHost: boolean }
   | { ok: false; error: string };
 
 const promptForAutomationAccessibility = async (
@@ -316,7 +312,7 @@ const promptForAutomationAccessibility = async (
 ): Promise<AutomationAccessibilityState> => {
   const accessibilityWaitMs = automationAccessibilityWaitMs();
   if (process.platform !== "darwin" || accessibilityWaitMs <= 0) {
-    return { ok: true, helperTrusted: true, hostGranted: false };
+    return { ok: true, requiresHost: false };
   }
 
   const checkAccessibility = async (
@@ -367,47 +363,39 @@ const promptForAutomationAccessibility = async (
     }
   };
 
-  const requestViaHost = async (): Promise<DesktopPermissionRequestResult> => {
-    const socketPath = getComputerExecutionEnv().STELLA_CLI_BRIDGE_SOCK;
-    if (!socketPath) {
-      return { ok: false, reason: "no_bridge" as const };
-    }
-    try {
-      return await requestDesktopPermissionFromBridge({
-        socketPath,
-        kind: "accessibility",
-        timeoutMs: accessibilityWaitMs,
-      });
-    } catch (error) {
-      return {
-        ok: false,
-        reason: (error as Error).message || "bridge_failed",
-      };
-    }
-  };
+  // The live host spawns the daemon. A worker that outlived a restart can have
+  // different TCC attribution, so neither its grant nor its denial answers for
+  // the host. Ask once, then check the *host* silently until the user decides.
+  const socketPath = getComputerExecutionEnv().STELLA_CLI_BRIDGE_SOCK;
+  if (socketPath) {
+    const deadline = performance.now() + accessibilityWaitMs;
+    let kind: "accessibility" | "accessibility-status" = "accessibility";
+    do {
+      let result: DesktopPermissionRequestResult;
+      try {
+        result = await requestDesktopPermissionFromBridge({
+          socketPath,
+          kind,
+          timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
+        });
+      } catch (error) {
+        result = { ok: false, reason: (error as Error).message || "bridge_failed" };
+      }
+      if (!result.ok) {
+        return { ok: false, error: `Could not check Accessibility with the Stella app (${result.reason}). Fully quit and reopen Stella, then retry.` };
+      }
+      if (result.granted) {
+        return { ok: true, requiresHost: true };
+      }
+      kind = "accessibility-status";
+      await delayMs(Math.min(automationAccessibilityPollIntervalMs, Math.max(0, deadline - performance.now())));
+    } while (performance.now() < deadline);
+    return { ok: false, error: `macOS has not granted Accessibility to the running Stella app. ${accessibilityGuidance}` };
+  }
 
-  let lastResult = await checkAccessibility(false);
+  let lastResult = await checkAccessibility(true);
   if (lastResult.ok) {
-    return { ok: true, helperTrusted: true, hostGranted: false };
-  }
-
-  const hostRequest = await requestViaHost();
-  if (hostRequest.ok && hostRequest.granted) {
-    // macOS TCC attributes a helper to the responsible process recorded at
-    // spawn time: the host answers for the Stella.app identity, while a helper
-    // spawned from this worker's process tree can carry a different, possibly
-    // orphaned, attribution.
-    lastResult = await checkAccessibility(false);
-    return { ok: true, helperTrusted: lastResult.ok, hostGranted: true };
-  }
-
-  const shouldOpenSettingsFallback =
-    !hostRequest.ok && hostRequest.reason === "no_bridge";
-  if (shouldOpenSettingsFallback) {
-    lastResult = await checkAccessibility(true);
-  }
-  if (lastResult.ok) {
-    return { ok: true, helperTrusted: true, hostGranted: false };
+    return { ok: true, requiresHost: false };
   }
 
   const deadline = performance.now() + accessibilityWaitMs;
@@ -415,7 +403,7 @@ const promptForAutomationAccessibility = async (
     await delayMs(automationAccessibilityPollIntervalMs);
     lastResult = await checkAccessibility(false);
     if (lastResult.ok) {
-      return { ok: true, helperTrusted: true, hostGranted: false };
+      return { ok: true, requiresHost: false };
     }
   }
 
@@ -570,14 +558,10 @@ const ensureAutomationDaemon = async (
     };
   }
   if (!hostSpawn) {
-    if (
-      process.platform === "darwin" &&
-      permission.hostGranted &&
-      !permission.helperTrusted
-    ) {
+    if (permission.requiresHost) {
       return {
         ok: false,
-        error: `Stella has macOS Accessibility, but the automation daemon cannot inherit it because the Stella app that granted it is no longer running. Fully quit and reopen Stella, then retry. ${accessibilityGuidance}`,
+        error: `Stella has macOS Accessibility, but the connected app cannot launch its automation helper. Fully quit and reopen Stella, then retry.`,
       };
     }
     const local = spawnAutomationDaemonLocally(

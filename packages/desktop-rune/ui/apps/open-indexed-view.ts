@@ -2,6 +2,7 @@ import { indexedViewKind, type IndexedView, type IndexedViewSource } from "@stel
 import { alwaysOnIsActive } from "@stella/contracts/always-on-status";
 import { backendClient, readBackendAccountEpoch, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
+import { noteIndexedViewPath } from "@/features/workspace-display/recently-opened";
 
 const MAX_FOLLOWED = 12;
 type Waiter = {
@@ -196,11 +197,13 @@ export function prefetchIndexedView(view: IndexedView): void {
 export async function openIndexedView(view: IndexedView): Promise<void> {
   // Optimistic frame-1 open when filePath is already known; followIndexedView streams any newer source in the background.
   if (view.filePath) {
+    noteIndexedViewPath(view.filePath, view.id);
     openDisplayPayloadTab({ kind: "canvas-html", filePath: view.filePath, title: view.title, createdAt: view.createdAt });
     noteIndexedViewOpened(view);
     void followIndexedView(view)
       .then((latest) => {
         if (latest.filePath && latest.filePath !== view.filePath) {
+          noteIndexedViewPath(latest.filePath, view.id);
           openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
         }
       })
@@ -208,6 +211,7 @@ export async function openIndexedView(view: IndexedView): Promise<void> {
     return;
   }
   const latest = await followIndexedView(view);
+  noteIndexedViewPath(latest.filePath, view.id);
   openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
   noteIndexedViewOpened(view);
 }

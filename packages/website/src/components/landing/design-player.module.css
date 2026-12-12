@@ -1,7 +1,7 @@
 .player {
   --swap: 900ms;
   --bubble-size: clamp(17px, 1.45vw, 22px);
-  --bubble-sink: 14px;
+  --bubble-sink: -16px;
   --send-scale: 1.13;
   --overhang: calc(var(--bubble-size) * 1.36 + var(--bubble-size) * 0.86 - var(--bubble-sink) + 14px);
   --spring: cubic-bezier(0.2, 1.1, 0.4, 1);
@@ -20,7 +20,7 @@
 .frame {
   --k: 0.75;
   position: relative;
-  width: min(1180px, 90vw, calc((100svh - 240px) * 1480 / 900));
+  width: min(1180px, 90vw, max(420px, calc((100svh - 240px) * 1480 / 900)));
   aspect-ratio: 1480 / 900;
   border-radius: 14px;
   box-shadow:
@@ -262,13 +262,13 @@
 @media (max-width: 700px), (max-aspect-ratio: 5/6) {
   .player {
     --bubble-size: clamp(16px, 2.5vw, 20px);
-    --bubble-sink: 12px;
+    --bubble-sink: -12px;
     --send-scale: 1.05;
     --overhang: calc(var(--bubble-size) * 1.36 * 2 + var(--bubble-size) * 0.88 - var(--bubble-sink) + 10px);
   }
 
   .frame {
-    width: min(92vw, calc((100svh - 220px) * 840 / 1400));
+    width: min(92vw, max(300px, calc((100svh - 220px) * 840 / 1400)));
     aspect-ratio: 840 / 1400;
     border-radius: 12px;
   }

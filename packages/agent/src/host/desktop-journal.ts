@@ -1,3 +1,4 @@
+import { messageForSyncedHistory } from "@stella/contracts/inline-views";
 import { parseClaudeUsageLimitCard, type ClaudeUsageLimitCard, type UsageLimitHold } from "@stella/contracts/claude-usage-limit";
 import { parseReminderCard, reminderAssistantMessage } from "@stella/contracts/reminders";
 import { parseWelcomeCard, welcomeAssistantMessage, welcomeMarkOf } from "@stella/contracts/welcome-message";
@@ -789,7 +790,7 @@ export async function journalMirror(args: {
         records: messages.map((message, ordinal) => ({
           ordinal,
           role: message.role === "assistant" ? "assistant" : "toolResult",
-          payloadJson: JSON.stringify(message),
+          payloadJson: JSON.stringify(messageForSyncedHistory(message)),
         })),
         ...((last?.role === "assistant" ? piTerminalNotice(last) : undefined) ?? { phase: "completed" as const }),
         ...(safeguard ? { safeguard } : {}),
