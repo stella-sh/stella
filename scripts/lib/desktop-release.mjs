@@ -43,16 +43,23 @@ function scope(file) {
   return systems;
 }
 
-function risk(file) {
+function risk(file, base, source) {
   if (/\.(md|mdx|txt)$/.test(file)) return;
   if (/^launcher\//.test(file)) return "launcher";
-  if (/^packaging\/|^scripts\/(?:build-app-bundle|publish-app-source)\.mjs$|^packages\/desktop\/scripts\/(?:install-deps|prepare-install|postinstall-workspace|lib\/install-set)/.test(file)) return "installer";
+  // Approval / logging edits to the publisher aren't shipped. Its install
+  // tree, scripts, lock rewrite and release trailers can affect old installs.
+  if (file === "scripts/publish-app-source.mjs") {
+    const delta = git("diff", "--unified=0", base, source, "--", file);
+    if (/^[+-].*(?:EXCLUDED_PATHS|KEPT_ROOT_SCRIPTS|lockBun|lockfile|installManifest|shapeInstall|pruneRoot|writeFileSync|rmSync|[`"']Stella-(?:Release|Source):|scripts\/[^ ]+\.ts|packages\/)/m.test(delta)) return "installer";
+    return;
+  }
+  if (/^packaging\/|^scripts\/build-app-bundle\.mjs$|^packages\/desktop\/scripts\/(?:install-deps|prepare-install|postinstall-workspace|lib\/install-set)/.test(file)) return "installer";
   if (/^packages\/(?:desktop-rune\/main\/(?:api\/app-source\.|services\/app-source\/|launcher-client\.)|node-shared\/app-source\/|desktop\/scripts\/(?:draft-deps|remove-draft)|contracts\/(?:app-release|app-source|desktop\/app-source))/.test(file)) return "updater";
   if (/^packages\/(?:node-shared\/storage-formats\/|agent\/src\/storage\/)|(?:^|\/)(?:migrations?\/|[^/]*(?:schema-migrat|storage-format|way-back|step-back|migrate-))/.test(file)) return "storage";
   if (/^(?:workers\/cloud-builder\/src\/(?:app-source|owner-store\/domains\/app-source|.*bootstrap)|packages\/contracts\/backend\/app-source)/.test(file)) return "compat";
   if (/^packages\/desktop-rune\/(?:engine|p2p)\//.test(file)) return "engine";
   if (/^packages\/runtime\/(?:host\/lifecycle[./]|worker\/entry\.)/.test(file)) return "startup";
-  if (/^packages\/(?:native\/|hermes-host\/|desktop-rune\/(?:host\/(?:[^/]+$|services\/(?:boot|bun-guard|hermes-|host-|launch-|main-|window-))|main\/(?:bootstrap|main\.|main-process|app-(?:identity|paths)|data-paths|process-runtime|native-helper|stella-host-runner|runtime-host-adapter|windows-identity|windows\/(?:full-window|shell-window|window-(?:load|manager)))))/.test(file)) return "startup";
+  if (/^packages\/(?:native\/|hermes-host\/|desktop-rune\/(?:host\/(?:[^/]+$|platform\/engine\.|kernel\/bridge-io\.|services\/(?:boot|bun-guard|hermes-|host-|launch-|main-|window-))|main\/(?:bootstrap|main\.|main-process|app-(?:identity|paths)|data-paths|process-runtime|native-helper|stella-host-runner|runtime-host-adapter|windows-identity|windows\/(?:full-window|shell-window|window-(?:load|manager)))))/.test(file)) return "startup";
   if (/^(?:bun\.lock|bunfig\.toml|(?:packages\/(?:desktop|desktop-rune|runtime)\/)?package\.json)$/.test(file)) return "dependencies";
 }
 
@@ -73,7 +80,7 @@ export function releasePlan(baseRef, sourceRef, { extra = [], incoming = sourceR
   const risks = [];
   const add = (kind, file, os = scope(file)) => risks.push({ kind, file, os });
   for (const file of files) {
-    const kind = risk(file);
+    const kind = risk(file, base, source);
     if (kind) add(kind, file);
   }
   const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);

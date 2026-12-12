@@ -547,6 +547,15 @@ const uploadDir = async (dir) => {
     }
   }
 };
+const unavailable = (reason) => {
+  const line = option("fallback-line");
+  if (production && has("intel") && has("staged") && has("upload") && /^release-only\/stella-[a-z0-9.-]+$/.test(line)) {
+    log(`${reason}. Dispatching darwin-x64 only for ${option("commit")}.`);
+    run("gh", ["workflow", "run", "publish-app-bundles.yml", "--ref", line, "-f", `commit=${option("commit")}`, "-f", "platforms=darwin-x64", "-f", "publish=true", "-f", "uploadOnly=true"], { stdio: "inherit", timeout: 30_000 });
+    return new Error("Intel lane handed to CI. Wait for its signed entry, not another local copy.");
+  }
+  return new Error(`${platform}: ${reason}; use the missing-target lane, not another local copy.`);
+};
 // spawnSync's timeout still waits for a process in an uninterruptible kernel
 // wait (Rosetta on #107). Never block the release task or retry that copy.
 const boundedBuild = (bin, argv, ms) => new Promise((resolve, reject) => {
@@ -554,23 +563,19 @@ const boundedBuild = (bin, argv, ms) => new Promise((resolve, reject) => {
   // Start a native exec trampoline first so the timer owns the child's PID.
   const [exe, args] = has("intel") ? ["/usr/bin/env", [bin, ...argv]] : [bin, argv];
   const child = spawn(exe, args, { stdio: "inherit", env: buildEnv() });
+  let timedOut = false;
   const timer = setTimeout(() => {
+    timedOut = true;
     child.kill("SIGKILL"); // only our exact child; it cannot upload or publish
     child.unref();
-    const line = option("fallback-line");
-    if (production && has("intel") && has("staged") && has("upload") && /^release-only\/stella-[a-z0-9.-]+$/.test(line)) {
-      log(`Rosetta timeout after ${ms / 1000}s. Dispatching darwin-x64 only for ${option("commit")}.`);
-      run("gh", ["workflow", "run", "publish-app-bundles.yml", "--ref", line, "-f", `commit=${option("commit")}`, "-f", "platforms=darwin-x64", "-f", "publish=true", "-f", "uploadOnly=true"], { stdio: "inherit", timeout: 30_000 });
-      // Stop the local build. Never report a fallback dispatch as a finished archive.
-      reject(new Error("Intel lane handed to CI. Wait for its signed entry, not another local copy."));
-      return;
-    }
-    reject(new Error(`${platform}: pinned Bun timed out after ${ms / 1000}s; use the missing-target lane, not another local copy.`));
+    reject(unavailable(`pinned Bun timed out after ${ms / 1000}s`));
   }, ms);
   child.on("error", (error) => { clearTimeout(timer); reject(error); });
   child.on("exit", (code, signal) => {
     clearTimeout(timer);
+    if (timedOut) return; // the timer already handed this lane off
     if (code === 0) resolve();
+    else if (has("intel") && argv[0] === "--revision") reject(unavailable(`Rosetta probe exited ${signal || code}`));
     else reject(new Error(`${platform}: pinned Bun exited ${signal || code}`));
   });
 });
@@ -594,6 +599,11 @@ if (mode === "build") {
     try { fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx", mode: 0o600 }); }
     catch { fail(`Already claimed: ${lock}. Use that result. Clear only after confirming the owner has ended.`); }
     process.on("exit", () => fs.rmSync(lock, { force: true }));
+  }
+  // SIGKILL can remain pending until a kernel wait ends. Don't launch a
+  // second Intel translation while the last Bun is still stuck in the OS.
+  if (has("intel") && /^U\S*\s+.*\/bun-darwin-x64\/bun$/m.test(run("/bin/ps", ["-ax", "-o", "stat=,comm="]))) {
+    throw unavailable("An Intel Bun is already in a kernel wait");
   }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "stella-app-bundle-publish-"));
   try {

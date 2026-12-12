@@ -847,7 +847,10 @@ engine; that track requires a real idle chat on all three operating systems.
 The release task owns the only production line. A normal release does not wait
 for other master pushes, unrelated CI, feature rechecks or a blanket rehearsal.
 
-**Before go** keep notes, holds, local machine availability and the signed
+**Before go** make the cut and warm its dependencies while the release is
+being prepared. Queue `bun run deps full` on the shared build lane **before**
+waiting for the final go; another Rune build can occupy it for many minutes.
+Reuse that checkout through promotion. Keep notes, holds, machine availability and the signed
 previous source/engine ready. Finish notes together on the cut; reconcile the
 master notes and actual `at` time in one push off the critical path. Use one
 immutable reviewed input, never track a moving master during a release. Late
@@ -984,9 +987,10 @@ uploads, other architectures, CI or backend deployment.
    engine), or whose pin lacks a
    platform, a matching URL or a sha256; `approve-release.mjs` also checks
    the pin against the published build's `manifest.json`. In production this
-   is fatal; dev and `--out` only warn. Fix a mismatch by publishing the
-   engine for the new key and pinning it (`scripts/pin-rune-engine.mjs`),
-   never by approving around it. **Engine builds are reused by key:**
+   is fatal; dev and `--out` only warn. A normal cut fixes a mismatch by
+   restoring the shipped engine source and pin. Only with an explicit engine
+   go, publish the new key and pin it (`scripts/pin-rune-engine.mjs`), never
+   approve around it. **Engine builds are reused by key:**
    "Build Rune Engine" (every push; pushes to `master` build the darwin
    engines too) and "Publish Rune Engine" keep each build as the Actions
    artifact `stella-engine-<platform>-dist-hermes-<engine key>`
