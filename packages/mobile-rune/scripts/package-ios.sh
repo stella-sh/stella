@@ -167,6 +167,18 @@ sign_bundle() { # <bundle> <entitlements>
   fi
 }
 
+# Sign nested frameworks without app entitlements before signing the parent.
+for framework in "$app"/Frameworks/*.framework; do
+  [[ -d "$framework" ]] || continue
+  if [[ -n "$p12" ]]; then
+    rcodesign sign --p12-file "$p12" --p12-password-file "$p12_pass" "$framework" >/dev/null
+  else
+    cmd=(codesign --force --sign "$identity")
+    [[ -n "$keychain" ]] && cmd+=(--keychain "$keychain")
+    "${cmd[@]}" "$framework"
+  fi
+done
+
 # Extensions first: a bundle's signature covers the bundles inside it.
 ext_groups=()
 for appex in "$app"/PlugIns/*.appex; do
@@ -231,7 +243,7 @@ plutil -convert binary1 "$plist"
 entitlements="$work/entitlements.plist"
 bundle_entitlements "$work/profile.plist" "$here/ios/StellaRune/StellaRune.entitlements" "$bundle_id" "$entitlements"
 sign_bundle "$app" "$entitlements"
-codesign --verify --strict --verbose=1 "$app"
+codesign --verify --deep --strict --verbose=1 "$app"
 
 ipa="$out/StellaRune-$version-$build.ipa"
 rm -rf "$work/Payload" "$ipa"

@@ -195,7 +195,7 @@ final class App {
 
   /// Commands from TS (through the engine's `native` commands or `__native.post`).
   func command(_ m: [String: Any]) {
-    if Pickers.shared.handle(m) || Menus.shared.handle(m) || Push.shared.handle(m) || Mic.shared.handle(m) || CarPlay.shared.handle(m) || Speech.shared.handle(m) || VoicePeer.shared.handle(m) || SignIn.shared.handle(m) || Store.shared.handle(m) || QRScanner.shared.handle(m) || DeviceFilesGate.shared.handle(m) || VideoPoster.shared.handle(m) || PdfPages.shared.handle(m) || FileThumbs.shared.handle(m) || ShareInbox.shared.handle(m) || HomeWidget.shared.handle(m) || Playback.shared.handle(m) { return }
+    if Calls.shared.handle(m) || Pickers.shared.handle(m) || Menus.shared.handle(m) || Push.shared.handle(m) || Mic.shared.handle(m) || CarPlay.shared.handle(m) || Speech.shared.handle(m) || VoicePeer.shared.handle(m) || SignIn.shared.handle(m) || Store.shared.handle(m) || QRScanner.shared.handle(m) || DeviceFilesGate.shared.handle(m) || VideoPoster.shared.handle(m) || PdfPages.shared.handle(m) || FileThumbs.shared.handle(m) || ShareInbox.shared.handle(m) || HomeWidget.shared.handle(m) || Playback.shared.handle(m) { return }
     let cmd = (m["cmd"] as? String) ?? (m["t"] as? String) ?? ""
     switch cmd {
     case "clipboard.writeText", "clipboard.writeHTML":
@@ -295,6 +295,7 @@ final class App {
     NativeWebViews.shared.removeAll()
     _ = VoicePeer.shared.handle(["cmd": "voice.close"])
     _ = Speech.shared.handle(["cmd": "tts.stop"])
+    Calls.shared.jsGone()
     CarPlay.shared.jsGone()
     let next = JSRuntime()
     next.onAppCommand = { [weak self] m in self?.command(m) }
@@ -363,6 +364,9 @@ final class App {
 final class RootController: UIViewController {
   let rune = RuneView(frame: UIScreen.main.bounds)
   override func loadView() { view = rune }
+  override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+    Calls.shared.active ? .allButUpsideDown : .portrait
+  }
   override var prefersHomeIndicatorAutoHidden: Bool { false }
   override var preferredStatusBarStyle: UIStatusBarStyle { .default }
 }
@@ -382,6 +386,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     Trace.mark("app.didFinishLaunching")
     #endif
     Push.shared.setUp()
+    Calls.shared.setUp()
     // The phone's window comes with its scene (PhoneSceneDelegate); the car's list with its own (CarPlay.swift).
     App.shared.start()
     Store.shared.start()
@@ -392,6 +397,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
   func application(_ app: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
     Push.shared.didRegister(token)
+    Calls.shared.apnsToken(token)
   }
 
   /// A silent push (content-available): Push.background acts on it while the app is in the background or not yet on screen.

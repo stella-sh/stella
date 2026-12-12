@@ -220,6 +220,10 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   // MARK: delegate
 
   func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+    if n.request.identifier == Calls.soundID {
+      DispatchQueue.main.async { done(Calls.shared.playSound ? [.sound] : []) }
+      return
+    }
     PhoneRequests.event("push", ["kind": "received", "notification": Push.describe(n)])
     done(PhoneScreen.isActive ? [] : [.banner, .list, .sound])
   }
@@ -372,7 +376,7 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
   /// A silent push (`aps.content-available`; Expo puts its data under `body`). The badge in `aps` is applied by iOS itself.
   func background(_ userInfo: [AnyHashable: Any], _ done: @escaping (UIBackgroundFetchResult) -> Void) {
     let data = (userInfo["body"] as? [String: Any]) ?? (userInfo["data"] as? [String: Any]) ?? [:]
-    switch data["kind"] as? String {
+    switch (data["kind"] ?? userInfo["kind"]) as? String {
     case "social-read":
       // Read on some device: that conversation's notifications go.
       guard let thread = data["thread"] as? String, !thread.isEmpty else { return done(.noData) }

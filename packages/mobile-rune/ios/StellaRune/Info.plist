@@ -40,17 +40,17 @@
   </dict>
   <key>UILaunchScreen</key><dict><key>UIColorName</key><string></string></dict>
   <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string><string>metal</string></array>
-  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <key>UIStatusBarStyle</key><string>UIStatusBarStyleDefault</string>
   <key>UIViewControllerBasedStatusBarAppearance</key><true/>
-  <key>NSMicrophoneUsageDescription</key><string>Stella listens while you dictate a message or talk with it.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Stella uses your microphone for calls, voice chat and dictation.</string>
   <!-- A dictation keeps recording while the user is in another app, as the React Native app's does. -->
-  <key>UIBackgroundModes</key><array><string>audio</string><string>remote-notification</string></array>
+  <key>UIBackgroundModes</key><array><string>audio</string><string>remote-notification</string><string>voip</string></array>
   <key>NSPhotoLibraryUsageDescription</key><string>Stella attaches the photos you pick to your message.</string>
   <key>NSPhotoLibraryAddUsageDescription</key><string>Stella saves the images you choose to save to your photos.</string>
   <key>NSLocalNetworkUsageDescription</key><string>Stella finds your computers on this network and connects to them directly.</string>
   <key>NSBonjourServices</key><array><string>_stella-p2p._udp</string></array>
   <key>ITSAppUsesNonExemptEncryption</key><false/>
-  <key>NSCameraUsageDescription</key><string>Stella uses the camera for the photos you take and to scan your computer's pairing code.</string>
+  <key>NSCameraUsageDescription</key><string>Stella uses your camera for video calls, photos and scanning QR codes.</string>
 </dict>
 </plist>

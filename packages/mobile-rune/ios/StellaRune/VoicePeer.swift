@@ -41,6 +41,7 @@ final class VoicePeer: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigat
     guard let html = m["html"] as? String else { return PhoneRequests.fail(m, "The voice page is missing.") }
     close()
     let begin = {
+      guard !Calls.shared.active else { return PhoneRequests.fail(m, "Call in progress", code: "busy") }
       // Dictation's prewarmed engine holds the session in its own mode: let it go while the call
       // owns the microphone.
       Mic.shared.holdForVoice(true)

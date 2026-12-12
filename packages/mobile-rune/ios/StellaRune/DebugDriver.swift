@@ -76,6 +76,7 @@ enum DebugDriver {
     let q = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
     let num = { (k: String, d: Double) in Double(q[k] ?? "") ?? d }
     switch url.path {
+    case "/rtc": Calls.shared.debug(q)
     case "/open":
       // Opens the URL in Documents/open-url.txt (then deletes it) the way an app does: no
       // "Open in …?" prompt, unlike `simctl openurl`. For handing another app a sign-in link.

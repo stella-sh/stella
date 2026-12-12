@@ -93,7 +93,7 @@ final class Mic {
     }
     nc.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
       // A clip playing (or paused, for the lock screen to resume) keeps the session: Playback.swift.
-      guard let self, !self.running, !self.speaking, !Playback.shared.holdsSession else { return }
+      guard let self, !self.running, !self.heldForVoice, !self.speaking, !Playback.shared.holdsSession else { return }
       self.queue.async { self.release() }
     }
     // Another part of iOS reset or reconfigured the session: prepare again before the next tap.
@@ -173,6 +173,7 @@ final class Mic {
   /// Live voice takes the microphone (`true`): dictation stops and hands the session back, and
   /// warms up again once the call is over (`false`).
   func holdForVoice(_ held: Bool) {
+    if !held && Calls.shared.active { return }
     guard held != heldForVoice else { return }
     heldForVoice = held
     if held {
@@ -182,6 +183,11 @@ final class Mic {
     } else {
       prewarm()
     }
+  }
+
+  /// CallKit must configure the session *after* dictation has finished releasing it.
+  func afterRelease(_ then: @escaping () -> Void) {
+    queue.async { DispatchQueue.main.async(execute: then) }
   }
 
   /// A reply read aloud (Speech.swift) takes the session for playback: spoken audio that ducks
@@ -253,6 +259,7 @@ final class Mic {
   }
 
   private func start(_ m: [String: Any], gen: Int) {
+    guard !Calls.shared.active else { return PhoneRequests.fail(m, "Call in progress", code: "busy") }
     if running { finish(reason: "ended") }
     // Talking over a reply read aloud stops it.
     if speaking { _ = Speech.shared.handle(["cmd": "tts.stop"]) }
@@ -297,7 +304,7 @@ final class Mic {
     if AVAudioApplication.shared.recordPermission == .granted { return begin() }
     AVAudioApplication.requestRecordPermission { granted in
       DispatchQueue.main.async {
-        guard self.gen == gen else { return PhoneRequests.fail(m, "Another dictation started.", code: "superseded") }
+        guard self.gen == gen && !Calls.shared.active else { return PhoneRequests.fail(m, "Another dictation started.", code: "superseded") }
         guard granted else {
           return PhoneRequests.fail(m, "Stella can't use the microphone. Turn it on in Settings › Stella.", code: "denied")
         }

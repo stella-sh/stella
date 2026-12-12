@@ -84,6 +84,9 @@ if [[ $sdk == iphonesimulator ]]; then
   sim_group "$sim_entitlements"
   link_entitlements=(-Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$sim_entitlements")
 fi
+bash "$here/ios/webrtc.sh" "$sdk" "$app"
+rtc="$out/webrtc/WebRTC.xcframework"
+if [[ $sdk == iphoneos ]]; then rtc="$rtc/ios-arm64"; else rtc="$rtc/ios-x86_64_arm64-simulator"; fi
 # The few Objective-C and C helpers Swift can't do itself (Bridging.h), compiled beside it.
 objc_objs=()
 for m in "$here"/ios/StellaRune/*.m "$here"/ios/StellaRune/*.c; do
@@ -93,6 +96,7 @@ for m in "$here"/ios/StellaRune/*.m "$here"/ios/StellaRune/*.c; do
   objc_objs+=("$o")
 done
 xcrun --sdk "$sdk" swiftc -O ${swift_defines[@]+"${swift_defines[@]}"} -target "$swift_target" -sdk "$sdk_path" \
+  -F "$rtc" -framework WebRTC -framework CallKit -framework PushKit -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   -import-objc-header "$here/ios/StellaRune/Bridging.h" \
   "$here"/ios/StellaRune/*.swift "$here"/ios/Shared/*.swift \
   "${objc_objs[@]}" \
@@ -109,6 +113,9 @@ cp "$here/ios/StellaRune/PrivacyInfo.xcprivacy" "$app/PrivacyInfo.xcprivacy"
 if [[ $sdk == iphoneos ]]; then
   /usr/libexec/PlistBuddy -c "Set :CFBundleSupportedPlatforms:0 iPhoneOS" "$app/Info.plist"
 fi
+for loc in "$here"/ios/StellaRune/*.lproj; do
+  [[ -d "$loc" ]] && cp -R "$loc" "$app/"
+done
 cp "$out/js/app.js" "$app/app.js"
 # This binary's native ABI, the baked bundle's version and its OTA channel (scripts/ota.ts, ios/StellaRune/Ota.swift).
 bun "$here/scripts/ota.ts" base ios --js "$out/js" --backend "$(cat "$out/js.backend" 2>/dev/null || echo none)" > "$app/ota-base.json"
