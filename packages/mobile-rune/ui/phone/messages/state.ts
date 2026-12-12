@@ -20,14 +20,19 @@ export const peopleConversationId = (): string | null => {
 /** Dev timing (STELLA_TRACE=1): a mark in Documents/marks.json, with a `.frame` mark once it is on screen. */
 export const traceMark = (name: string) => (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace?.mark(name);
 
+/** Takes a conversation's delivered notifications off the phone (they share its iOS thread / Android tag). */
+export function forgetConversationNotifications(conversationId: string) {
+  try {
+    __native.post(JSON.stringify({ cmd: "push.forgetThread", thread: `stella-messages:${conversationId}`.slice(0, 64) }));
+  } catch {}
+}
+
 /** Shows a conversation in the chat tab and puts the drawer away. */
 export function openConversation(conversationId: string) {
   traceMark(`people.open ${conversationId}`);
   messagesNav.select(conversationId);
   // Its notifications go now (the server's silent push does the same once the read lands, and on the other phones).
-  try {
-    __native.post(JSON.stringify({ cmd: "push.forgetThread", thread: `stella-messages:${conversationId}`.slice(0, 64) }));
-  } catch {}
+  forgetConversationNotifications(conversationId);
   const nav = phoneNav.get();
   if (nav.tab !== "chat") phoneNav.selectTab("chat");
   if (nav.drawer) phoneNav.closeDrawer();

@@ -3,7 +3,7 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import { useLocale } from "@/shared/i18n";
 import { setPushLocale } from "../../native/push";
 import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
-import { messagesPage, openStella } from "./state";
+import { forgetConversationNotifications, messagesPage, openStella } from "./state";
 import { provideMessagesLinks } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { inviteCodeOf, usePendingInvite } from "./invite";
@@ -63,6 +63,22 @@ export function MessagesBadgeSync() {
       __native.post(JSON.stringify({ cmd: "app.setBadge", label: String(unread) }));
     } catch {}
   }, [inbox, unread, available]);
+  // Read anywhere (this phone, another device, the web): that conversation's notifications go. The silent read push does
+  // this while the app is asleep; this covers the app running, and on start whatever was read while it was away.
+  const unreadOf = useRef<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (!inbox || !available) return;
+    const before = unreadOf.current;
+    const now = new Map<string, number>();
+    for (const c of inbox.conversations) {
+      now.set(c.id, c.unread);
+      if (c.unread === 0 && (before === null || (before.get(c.id) ?? 0) > 0)) forgetConversationNotifications(c.id);
+    }
+    unreadOf.current = now;
+  }, [inbox, available]);
+  useEffect(() => {
+    unreadOf.current = null;
+  }, [account]);
   return null;
 }
 /**
