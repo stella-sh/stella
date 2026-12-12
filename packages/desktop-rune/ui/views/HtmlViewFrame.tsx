@@ -1,3 +1,5 @@
+import { useHtmlViewAudio } from "./html-view-audio";
+import { useOwnAudioGrant } from "./view-audio-grant";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
@@ -53,6 +55,8 @@ const messageData = (raw: unknown): unknown => {
 export type HtmlViewFrameProps = {
   id: string;
   filePath: string;
+  /** Only a live View or App in this account, never a share or card. */
+  ownAudio?: boolean;
   snapshot: ViewSnapshot & { html: string };
   theme: Theme;
   title?: string;
@@ -75,7 +79,7 @@ export type HtmlViewFrameProps = {
  * the WebView saw grant the session its gesture, and saved values, data and the theme reach the
  * page as messages (`webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, ownAudio = false, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onLoaded }: HtmlViewFrameProps) {
   // A page on the phone hears its own platform, so it can lay out for touch.
   const platform = phonePlatform();
   const theme = useMemo<Theme>(() => (platform && given.platform !== platform ? { ...given, platform } : given), [given, platform]);
@@ -143,6 +147,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     }
   }, [theme, insets, post]);
 
+  const grant = useOwnAudioGrant(ownAudio && !still ? filePath : null);
+  const { audio, player } = useHtmlViewAudio(html, grant, post);
+
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
@@ -167,6 +174,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       const progress = m.progress ? (v: unknown) => post({ type: "stella:view-progress", id: callId, v: v === undefined ? null : v }) : undefined;
       void Promise.resolve()
         .then(() => {
+          if (method === "drive.audio") return audio.command(args);
           if (!views.call) throw new Error("This Stella can't answer an HTML view's calls.");
           return views.call(filePath, method, args, progress);
         })
@@ -175,29 +183,38 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
           (e: unknown) => post({ type: "stella:view-reply", id: callId, ok: false, e: e instanceof Error ? e.message : String(e) }),
         );
     },
-    [views, filePath, post, still],
+    [views, filePath, post, audio, still],
   );
 
   // A still needs the engine's page everywhere but the phone, whose WebView draws the card's page (calls refused).
   if (still && !platform) return null;
   return (
-    <webview
-      id={id}
-      grow={1}
-      minH={0}
-      w="full"
-      {...(radius ? { radius } : {})}
-      label={title ?? "View"}
-      {...(onLoaded ? { onLoad: (e: { phase: string }) => (e.phase === "finished" ? onLoaded() : undefined) } : {})}
-      transparent
-      html={html}
-      onMessage={(m: WebviewMessage) => {
-        // The phone's WebView says whether the user's own tap or typing in the page made this
-        // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
-        // the engine's pagePress is on the desktop. The page can't set it.
-        if (m.activated && !still) views?.press?.(filePath);
-        onPage(m.data, true);
-      }}
-    />
+    <>
+      <webview
+        id={id}
+        grow={1}
+        minH={0}
+        w="full"
+        {...(radius ? { radius } : {})}
+        label={title ?? "View"}
+        onLoad={(e: { phase: string }) => {
+          if (e.phase === "started") audio.reset();
+          if (e.phase === "finished") onLoaded?.();
+        }}
+        transparent
+        html={html}
+        onMessage={(m: WebviewMessage) => {
+          // The phone's WebView says whether the user's own tap or typing in the page made this
+          // message (WebviewMessage.activated): that is the press a gated call (send) needs, as
+          // the engine's pagePress is on the desktop. The page can't set it.
+          if (m.activated && !still) {
+            audio.pressed();
+            views?.press?.(filePath);
+          }
+          onPage(m.data, true);
+        }}
+      />
+      {player}
+    </>
   );
 }

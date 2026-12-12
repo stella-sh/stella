@@ -39,6 +39,7 @@ export type HtmlViewPageMessage =
 
 /** What the page is sent. */
 export type HtmlViewHostMessage =
+  | { type: "stella:view-audio"; key: number; event: "pause" | "ended" | "error" | "time"; time?: number; duration?: number | null }
   | { type: "stella:view-reply"; id: number; ok: true; v: unknown }
   | { type: "stella:view-reply"; id: number; ok: false; e: string }
   | { type: "stella:view-progress"; id: number; v: unknown }
@@ -165,6 +166,9 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   function receive(m) {
     if (!m || typeof m !== "object" || typeof m.type !== "string" || m.type.indexOf("stella:view-") !== 0) return false;
     switch (m.type) {
+      case "stella:view-audio":
+        if (playingAudio && playingAudio.key === m.key) playingAudio.update(m);
+        return true;
       case "stella:view-reply": {
         var w = waiting[m.id];
         if (!w) return true;
@@ -423,7 +427,75 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
     return fileContent(audio);
   }
 
+  // The host owns the media element. A page can control one track at a time but never
+  // gets the underlying stream, URL, native player handle or diagnostic text.
+  var playingAudio = null, audioSequence = 0;
+  function driveAudio(src) {
+    var target = document.createDocumentFragment();
+    var time = 0, duration = NaN, paused = true, ended = false, pending = null;
+    function event(name) { target.dispatchEvent(new Event(name)); }
+    function update(m) {
+      if (m.event === "time") {
+        if (m.duration > 0 && m.duration !== duration) {
+          var first = isNaN(duration);
+          duration = m.duration;
+          if (first) event("loadedmetadata");
+          event("durationchange");
+        }
+        time = m.time;
+        event("timeupdate");
+        return;
+      }
+      playingAudio = null;
+      paused = true;
+      pending = null;
+      ended = m.event === "ended";
+      event("pause");
+      if (ended || m.event === "error") event(m.event);
+    }
+    function pause() {
+      if (!playingAudio || playingAudio.update !== update) return;
+      var key = playingAudio.key;
+      update({ event: "pause" });
+      call("drive.audio", ["pause", key]).catch(function () {});
+    }
+    function play() {
+      if (pending) return pending;
+      if (!paused) return Promise.resolve();
+      if (playingAudio) playingAudio.pause();
+      if (ended) time = 0;
+      ended = false;
+      var clip = { key: ++audioSequence, update: update, pause: pause };
+      playingAudio = clip;
+      pending = call("drive.audio", ["play", clip.key, String(src), time]).then(function () {
+        if (playingAudio !== clip) return;
+        pending = null;
+        paused = false;
+        event("play");
+        event("playing");
+      }, function (error) {
+        if (playingAudio !== clip) return;
+        update({ event: "error" });
+        throw error;
+      });
+      return pending;
+    }
+    Object.defineProperties(target, {
+      src: { value: String(src) }, play: { value: play }, pause: { value: pause },
+      paused: { get: function () { return paused; } }, ended: { get: function () { return ended; } },
+      duration: { get: function () { return duration; } },
+      currentTime: { get: function () { return time; }, set: function (v) {
+        if (!isFinite(v)) return;
+        time = Math.max(0, Number(v));
+        ended = false;
+        if (playingAudio && playingAudio.update === update) call("drive.audio", ["seek", playingAudio.key, null, time]).catch(function () {});
+        event("timeupdate");
+      } }
+    });
+    return target;
+  }
   var stella = {
+    audio: driveAudio,
     storage: {
       get: function (key) { return storage[String(key)]; },
       set: function (key, value) {

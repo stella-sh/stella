@@ -34,6 +34,12 @@ export const viewDriveHrefPath = (href: unknown): string | null => {
   return path && !UNSAFE_DRIVE_PATH.test(path) ? path : null;
 };
 
+/** Only non-hidden audio files, never a page-supplied URL or a private Drive namespace. */
+export const viewDriveAudioPath = (src: unknown): string | null => {
+  const path = viewDriveHrefPath(src);
+  return path && !path.split("/").some((part) => part.startsWith(".")) && /\.(?:mp3|m4a|wav|flac|aac|ogg|opus|oga|webm|aiff?)$/iu.test(path) ? path : null;
+};
+
 export type ViewHrefTarget = { kind: "web"; url: URL } | { kind: "drive"; path: string };
 
 /** Where a text `href` or `<Markdown>` link goes: a web page, a Drive file, or nowhere (null). */
