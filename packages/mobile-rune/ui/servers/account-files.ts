@@ -9,6 +9,7 @@
 // then what is on the phone goes. The pictures the phone draws natively (a video's poster, Quick
 // Look's page) are written by the app itself: `media.retire` stops them committing under the old
 // account's token, and once it is answered the folders are swept of anything one committed before.
+import { uiState } from "@/platform/ui-state";
 import { forgetMediaOutputs } from "../../js/media-outputs";
 import { forgetChatEvidence, sweepChatEvidence } from "../../js/chat-evidence";
 import { forgetHttpCache } from "../../js/http-cache";
@@ -22,6 +23,11 @@ import { forgetViewerPictures, sweepViewerPictures } from "../phone/viewer-pictu
 import { phoneRequest } from "../native/app";
 
 export const forgetAccountFiles = (): void => {
+  // The shared upgrade dialog uses the account email in its preference key.
+  // It must not identify a former account on a shared phone.
+  for (const key of uiState.keys()) {
+    if (key.startsWith("stella-billing-last-seen-plan:")) uiState.removeItem(key);
+  }
   const leaving = deviceFilesToken();
   retireDeviceFiles();
   forgetGeneratedMediaItems();
