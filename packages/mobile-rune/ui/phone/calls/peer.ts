@@ -42,7 +42,7 @@ export class PhonePeer {
   private microphone = false;
   private cameraTrack: string | null = null;
   private cameraListed = false;
-  private demand: { call: SocialCall; camera: boolean; tiles: VideoRect[] } | null = null;
+  private demand: { call: SocialCall; camera: boolean; tiles: VideoRect[]; keepCameras: boolean } | null = null;
   private lastTiles = "";
   private retry?: ReturnType<typeof setTimeout>;
   private recheck = false;
@@ -52,9 +52,9 @@ export class PhonePeer {
 
   constructor(readonly peer: string, private readonly hooks: Hooks) {}
 
-  update(call: SocialCall, camera: boolean, tiles: VideoRect[]) {
+  update(call: SocialCall, camera: boolean, tiles: VideoRect[], keepCameras: boolean) {
     if (this.stopped) return;
-    this.demand = { call, camera, tiles };
+    this.demand = { call, camera, tiles, keepCameras };
     this.render();
     this.recheck = true;
     if (!this.running) void this.drain();
@@ -194,6 +194,9 @@ export class PhonePeer {
     const changes: Array<{ mid: string; sessionId: string; trackName: string; simulcast: { preferredRid: string } }> = [];
     for (const [id, current] of this.subscriptions) {
       const next = need.get(id);
+      // A minimized stage has already detached every sink. For a quick return keep
+      // just its existing camera layers, never a share or a departed publisher.
+      if (!next && current.rid && this.demand.keepCameras && this.demand.call.participants.some((p) => p.sessionId === current.sessionId && p.tracks.camera === current.trackName)) continue;
       if (this.stalled.delete(current.mid) || !next || next.sessionId !== current.sessionId || next.trackName !== current.trackName) {
         this.subscriptions.delete(id);
         closing.push(current.mid);

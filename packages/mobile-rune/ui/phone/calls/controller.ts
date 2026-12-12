@@ -83,6 +83,7 @@ class Joined {
   private heartbeat?: ReturnType<typeof setInterval>;
   private disconnect?: ReturnType<typeof setTimeout>;
   private watchdog?: ReturnType<typeof setTimeout>;
+  private barLinger?: ReturnType<typeof setTimeout>;
   private retryUntil = 0;
   private attempt = 0;
   private tiles: VideoRect[] = [];
@@ -110,7 +111,7 @@ class Joined {
   private media() {
     if (!this.opened || !this.state.call) return;
     const visible = foreground();
-    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.expanded && visible ? this.tiles : []);
+    this.peer?.update(this.state.call, visible && this.camera !== null, this.state.expanded && visible ? this.tiles : [], visible && !!this.barLinger);
   }
 
   private observe = (call: SocialCall | null) => {
@@ -300,6 +301,14 @@ class Joined {
 
   expand(expanded: boolean) {
     if (expanded) void rune().blur();
+    clearTimeout(this.barLinger);
+    this.barLinger = undefined;
+    // Match desktop's short video linger. A quick trip to the call bar must not
+    // recycle SFU mids mid-rotation: some then ignore their requested low layer.
+    if (!expanded && foreground()) this.barLinger = setTimeout(() => {
+      this.barLinger = undefined;
+      if (this.live) this.media();
+    }, 2000);
     this.patch({ expanded });
     if (!expanded) this.layout([]);
   }
@@ -324,6 +333,8 @@ class Joined {
       this.update();
       void this.capture().then(() => this.media());
     } else {
+      clearTimeout(this.barLinger);
+      this.barLinger = undefined;
       this.media();
       void this.capture();
     }
@@ -335,6 +346,7 @@ class Joined {
     this.peer?.stop();
     this.watching?.();
     clearInterval(this.heartbeat);
+    clearTimeout(this.barLinger);
     clearTimeout(this.disconnect);
     clearTimeout(this.watchdog);
     phonePost({ cmd: "rtc.close", peer: this.nativePeer, callId: this.key?.callId ?? this.answering ?? "" });
