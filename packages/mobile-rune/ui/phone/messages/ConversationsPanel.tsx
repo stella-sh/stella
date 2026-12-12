@@ -89,7 +89,7 @@ function Pages({ showing, open, insets }: { showing: boolean; open: boolean; ins
       </DrawerPage>
       {needsProfile && !sub ? (
         <DrawerPage key="setup" id="phone-messages-setup" insets={insets}>
-          <ProfilePage setup />
+          <ProfilePage setup showing={showing} />
         </DrawerPage>
       ) : null}
       {sub ? (
@@ -1044,7 +1044,7 @@ function BrowsePage({ communityId, inbox }: { communityId: string; inbox: Social
 }
 
 /** Making the profile on the first open of Messages (a handle suggested from the account's name), and editing it later. */
-function ProfilePage({ setup = false }: { setup?: boolean }) {
+function ProfilePage({ setup = false, showing = true }: { setup?: boolean; showing?: boolean }) {
   const t = useT();
   const c = useRn();
   const inbox = useSocialInbox();
@@ -1083,6 +1083,9 @@ function ProfilePage({ setup = false }: { setup?: boolean }) {
       if (!setup) messagesPage.set({ name: "list" });
     }
   };
+  // Both drawers stay warm. Keep the draft, but detach the native inputs once the drawer
+  // finishes closing: hiding their Rune parent alone can leave them over Settings.
+  if (!showing) return null;
   return (
     <col w="full" gap={12}>
       {setup ? (
