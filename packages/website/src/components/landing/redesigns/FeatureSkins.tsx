@@ -341,7 +341,7 @@ const poly = (p: Pt[]) => p.map((q) => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).
 
 function penBox(w: number, h: number) {
   const tall = h > w;
-  const box = tall ? { x0: 70, y0: 190, x1: 600, y1: 590 } : { x0: 1150, y0: 110, x1: 1440, y1: 410 };
+  const box = tall ? { x0: 70, y0: 190, x1: 600, y1: 590 } : { x0: 1050, y0: 90, x1: 1440, y1: 394 };
   const bw = box.x1 - box.x0;
   const row = tall ? 82 : 72;
   const top = box.y0 + (tall ? 150 : 128);
@@ -456,11 +456,15 @@ export function PenRealSkin({ t: clock, w, h }: SkinProps) {
             border: "1px solid rgba(255,255,255,0.16)",
             background: "#26262a",
             boxShadow: "0 18px 40px -16px rgba(0,0,0,0.6)",
-            padding: `${18 * s}px ${18 * s}px`,
+            padding: `${14 * s}px`,
+            lineHeight: 1.24,
+            display: "grid",
+            gridTemplateRows: "auto repeat(3, minmax(0, 1fr))",
+            gap: 4 * s,
             boxSizing: "border-box",
           }}
         >
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10 * s, marginBottom: 14 * s }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 10 * s, marginBottom: 6 * s, flexWrap: "wrap" }}>
             <span style={{ fontSize: 20 * s, fontWeight: 700 }}>{T.today}</span>
             <span style={{ fontSize: 14 * s, color: "var(--w-sub)" }}>{T.todayDate}</span>
           </div>
@@ -470,9 +474,8 @@ export function PenRealSkin({ t: clock, w, h }: SkinProps) {
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 12 * s,
-                padding: `${10 * s}px ${10 * s}px`,
-                marginBottom: 4 * s,
+                gap: 8 * s,
+                paddingInline: 8 * s,
                 borderRadius: 10 * s,
                 background: r.hot ? "rgba(10,132,255,0.14)" : undefined,
                 opacity: out(seg(t, 0.35 + i * 0.09, 0.6 + i * 0.09)),
@@ -480,8 +483,8 @@ export function PenRealSkin({ t: clock, w, h }: SkinProps) {
               }}
             >
               <span style={{ width: 16 * s, height: 16 * s, borderRadius: 5 * s, border: `${1.6 * s}px solid ${r.done ? "rgba(48,209,88,0.9)" : "var(--w-sub-strong)"}`, background: r.done ? "rgba(48,209,88,0.2)" : undefined, flex: "none" }} />
-              <span style={{ flex: 1, fontSize: 16 * s, fontWeight: r.hot ? 600 : 500, whiteSpace: "nowrap" }}>{T.reminders[i]?.what}</span>
-              <span style={{ fontSize: 14 * s, color: r.hot ? "#5eb0ff" : "var(--w-sub)", fontVariantNumeric: "tabular-nums" }}>{T.reminders[i]?.when}</span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 16 * s, fontWeight: r.hot ? 600 : 500, overflowWrap: "anywhere" }}>{T.reminders[i]?.what}</span>
+              <span style={{ flex: "none", whiteSpace: "nowrap", fontSize: 14 * s, color: r.hot ? "#5eb0ff" : "var(--w-sub)", fontVariantNumeric: "tabular-nums" }}>{T.reminders[i]?.when}</span>
             </div>
           ))}
         </div>
