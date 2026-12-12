@@ -4025,7 +4025,12 @@ export class AppSourceService {
         (pending?.from === "upstream" ? pending.agent?.threadId : undefined);
       const adding = merging === "upstream" || (wantedVersion && !autoReady);
       const clash = conflicts && !updateDraft && merging !== "upstream" && !wantedVersion ? conflicts : undefined;
-      const byItself = adding ? autoWanted : clash !== undefined && this.autoMergesSoon(version, intent);
+      const automatic = this.autoHandlesVersion(version, intent);
+      const byItself = adding ? autoWanted : clash !== undefined && automatic;
+      const ready = updateDraft !== undefined || (version !== null && this.versionReady === version);
+      const autoPending =
+        (ready && automatic) ||
+        (autoReady && version !== null && this.auto.failures(`wanted:version:${version.slice(0, 12)}`) < AUTO_SHOWN_AFTER_FAILURES);
       offered.push({
         kind: "version",
         key: `version:${versionTip ?? updateDraft!.sha}`,
@@ -4034,12 +4039,19 @@ export class AppSourceService {
         ...(agentId ? { agentId } : {}),
         ...(clash ? { conflicts: clash } : {}),
         ...(byItself ? { byItself: true as const } : {}),
+        ...(autoPending ? { autoPending: true as const } : {}),
       });
     }
     // On the plain path the channel's finished release, once staged, is the version waiting: its row's Update puts it in
     // (applyUpstream), which matters most where it holds its restart for the open window (Linux) until someone does.
     if (!versionTip && !updateDraft && plainOffered?.staged && !plainOffered.preparing) {
-      offered.push({ kind: "version", key: `version:${plainOffered.commit}`, adding: false });
+      const candidate = this.plainCandidate();
+      offered.push({
+        kind: "version",
+        key: `version:${plainOffered.commit}`,
+        adding: false,
+        ...(candidate && this.auto.failures(candidate.key) < AUTO_SHOWN_AFTER_FAILURES ? { autoPending: true as const } : {}),
+      });
     }
     this.readyMergeDrafts = new Set(
       readyShown.filter((draft) => isRemoteMergeDraft(draft.name)).map((draft) => draft.name),
@@ -5064,7 +5076,7 @@ export class AppSourceService {
     };
   }
 
-  private autoMergesSoon(version: string | null, intent: UpdateIntent) {
+  private autoHandlesVersion(version: string | null, intent: UpdateIntent) {
     return (
       version !== null &&
       version === this.autoVersion &&

@@ -19,6 +19,8 @@ export type AppSourceWaiting =
       draft?: string;
       agentId?: string;
       conflicts?: AppSourceConflicts;
+      /** Ready to install automatically at a quiet moment; Update remains available now. */
+      autoPending?: true;
       byItself?: true;
     }
   | {
