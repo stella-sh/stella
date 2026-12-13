@@ -84,7 +84,7 @@ import { startupAppPainted } from "../observability/app-paint.js";
 import { buildBrowserExtensionClientsState, readBrowserExtensionRouting, saveBrowserExtensionRouting, } from "../services/browser-extension-routing-store.js";
 import { openDraftPreview } from "../../host/services/draft-preview.ts";
 import { isInstalledProduct } from "../app-identity.js";
-import { holdForRelaunch, isLauncherPresent, relaunchApp, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
+import { holdForRelaunch, isLauncherPresent, relaunchApp, reportLauncherLiveUpdate, reportPrepared, setLauncherTurnProbe, } from "../launcher-client.js";
 const DEFAULT_STELLA_WEB_URL = "https://stella.sh";
 const POST_READY_NATIVE_DELAY_MS = 4_000;
 const EXTENSION_STATUS_SETTLE_MS = 30_000;
@@ -565,6 +565,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
             applyRendererChanges: (paths, sourceDir) => state.rendererSource?.applyChanges(paths, sourceDir),
+            reportLive: reportLauncherLiveUpdate,
             live: {
                 canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
                 activeRuntimeDir: () => state.stellaHostRunner?.activeRuntimeDir(),

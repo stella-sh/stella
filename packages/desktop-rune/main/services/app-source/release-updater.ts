@@ -8,6 +8,8 @@ import { applyStepBack, describeStepBack, planStepBack } from "@stella/node-shar
 import type { RendererApplyOutcome } from "../../source/renderer-protocol.js";
 import {
   classifyInstallCustomization,
+  readCustomizationState,
+  writeCustomizationState,
   recordCustomizationApplied,
   recordCustomizationCleared,
   releaseFromFiles,
@@ -94,6 +96,7 @@ type RelaunchHoldLike = { commit(): Promise<unknown>; release(): Promise<unknown
 export type ReleaseUpdaterOptions = {
   layout: InstallLayout;
   live?: LiveActivation;
+  reportLive?: (commit: string) => Promise<void>;
   /** The upstream branch this install follows. */
   branch: () => string;
   keys: () => readonly AppReleasePublicKey[];
@@ -245,6 +248,32 @@ export class ReleaseUpdater {
     return this.options.layout.installRoot;
   }
 
+  /** A target selected during a fenced activation is provisional until all owners accept it. */
+  async checkpoint(to: string) {
+    const root = this.installRoot;
+    if (!root) return async () => null;
+    const prior = await readReleaseSlots(root);
+    if (prior.kind !== "ok") throw new Error("The current release cannot be confirmed.");
+    const previous = prior.state;
+    const custom = await readCustomizationState(root);
+    const { current, currentDir, uiSlot } = this;
+    return async () => {
+      const reverted = await updateReleaseSlots(root, (now) => {
+        if (!now || (now.active !== to && now.active !== previous.active)) throw new Error("The active release changed again.");
+        // Never resurrect a superseded proof generation. The restored owner receives a new proof below.
+        const restored = { ...previous };
+        delete restored.live;
+        return restored;
+      });
+      if (custom) await writeCustomizationState(root, custom);
+      else if (previous.mode === "slot") await recordCustomizationCleared({ installRoot: root, baseRelease: previous.active });
+      this.current = current;
+      this.currentDir = currentDir;
+      this.uiSlot = uiSlot;
+      return reverted?.active ?? null;
+    };
+  }
+
   get activeUiSlot() {
     return this.uiSlot;
   }
@@ -274,6 +303,9 @@ export class ReleaseUpdater {
     }
     const state = await readReleaseSlots(root);
     if (state.kind !== "ok") throw new Error("Couldn't read the active version.");
+    if (state.state.active !== (base ?? to) || (base === null) !== (state.state.activePath === APP_CHECKOUT_PATH)) {
+      throw new Error("The selected source changed during activation.");
+    }
     this.current = state.state.activePath === APP_CHECKOUT_PATH ? null : state.state.active;
     this.currentDir = this.current ? releaseSlotDir(root, this.current) : this.options.layout.sourceAppDir;
     if (uiChanged) this.uiSlot = undoSlot;
@@ -895,9 +927,18 @@ export class ReleaseUpdater {
           sourceDir: this.options.layout.sourceAppDir,
           ...(cls.hasRuntime ? { runtimeDir: staged.slotDir } : {}),
           ...(cls.hasUi ? { render: () => this.options.applyRelease(staged.slotDir) } : {}),
-          commit: select,
+          commit: async () => {
+            await select();
+            await this.options.reportLive?.(to);
+          },
           rollback: async (rendered) => {
-            await updateReleaseSlots(root, (now) => now?.active === to && now.mode === "slot" ? prior.state : now);
+            const restored = await updateReleaseSlots(root, (now) => {
+              if (now?.active !== to || now.mode !== "slot") return now;
+              const previous = { ...prior.state };
+              delete previous.live;
+              return previous;
+            });
+            if (restored?.active === from && restored.live === undefined) await this.options.reportLive?.(from);
             if (rendered) {
               if (oldUi) await this.options.applyRelease(oldUi);
               else await this.options.applyRendererChanges(paths, this.options.layout.sourceAppDir);

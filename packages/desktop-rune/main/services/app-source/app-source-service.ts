@@ -179,6 +179,7 @@ type AppSourceServiceOptions = {
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
   live: LiveActivation;
+  reportLive: (commit: string) => Promise<void>;
   applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
   systemIdle?: { read(): Promise<{ ms: number; source: string } | null>; dispose(): void };
@@ -829,6 +830,7 @@ export class AppSourceService {
         ? new ReleaseUpdater({
             layout,
             live: options.live,
+            reportLive: options.reportLive,
             branch: () => this.followedBranch,
             keys: () => this.releaseKeys.keys,
             baseUrl: (this.testOverrides && process.env.STELLA_APP_BUNDLES_URL?.trim()) || DEFAULT_APP_BUNDLES_URL,
@@ -2747,6 +2749,8 @@ export class AppSourceService {
           : this.options.applyRendererChanges(paths, cwd))) ?? { mode: "none" as const };
         return covered ? covered.reveal(apply) : apply();
       };
+      const restoreSlot = slotsMove && this.plainUpdater ? await this.plainUpdater.checkpoint(undoSlot ? path.basename(undoSlot) : to) : null;
+      let selecting = false;
       let activeCommit = to;
       phase = "swapping";
       const outcome = await activateLive({
@@ -2757,7 +2761,9 @@ export class AppSourceService {
         commit: async () => {
           await this.journalPhase(cwd, "kept");
           if (slotsMove && this.plainUpdater) {
+            selecting = true;
             activeCommit = await this.plainUpdater.followLiveCheckout(to, slotsMove, cls.hasUi, undoSlot);
+            await this.options.reportLive(activeCommit);
             this.plainVerdict = null;
           }
         },
@@ -2769,6 +2775,10 @@ export class AppSourceService {
           const taken = await this.takeBackMove(cwd, from, to, why, false);
           if (!taken.ok) throw new TakeBackIncomplete(from, to, taken.reason);
           await this.options.afterApply?.(cwd);
+          if (selecting && restoreSlot) {
+            const restored = await restoreSlot();
+            if (restored) await this.options.reportLive(restored);
+          }
           if (rendered) {
             const restored = await (oldUi ? this.options.applyRelease?.(oldUi) : this.options.applyRendererChanges(paths, previousDir));
             if (!restored || restored.mode === "failed" || restored.mode === "reload") {
@@ -3230,7 +3240,7 @@ export class AppSourceService {
           ...(result.ok ? {} : { error: result.error }),
         });
         if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
-          const { failures, inMs } = this.auto.retry(key);
+          const { failures, inMs } = this.retryUpdate(key, result);
           this.options.log("app-source.auto-apply-retry", { draft: offer.name, failures, inMs });
           // From here on it waits for the user too, so it is offered as theirs to put in.
           if (failures === AUTO_SHOWN_AFTER_FAILURES) void this.refresh();
@@ -5046,7 +5056,7 @@ export class AppSourceService {
       if (result.ok) {
         this.auto.forget(key);
       } else if (RETRYABLE.has(result.reason ?? "unexpected")) {
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         if (givesUp && failures >= AUTO_SHOWN_AFTER_FAILURES) {
           this.auto.forget(key);
           if (tried.kind === "version") this.options.onUpdateFailed?.(tried.version, "gave_up");
@@ -5138,6 +5148,16 @@ export class AppSourceService {
     );
   }
 
+  // An occupied worker is an admission delay, not a failed update. A long turn must not exhaust the
+  // attempt budget, surface a broken-draft warning or wait for another UI event to try again.
+  private retryUpdate(key: string, result: AppSourceActionResult) {
+    if (!result.ok && result.reason === "in-progress") {
+      this.auto.wait(key, AUTO_UPDATE_POLL_MS);
+      return { failures: 0, inMs: AUTO_UPDATE_POLL_MS };
+    }
+    return this.auto.retry(key);
+  }
+
   private plainCandidate(): AutoCandidate | null {
     const plain = this.plainUpdater;
     const offer = plain?.offered();
@@ -5157,7 +5177,7 @@ export class AppSourceService {
           this.auto.finish(key);
           return;
         }
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         this.options.log("app-source.auto-update-retry", { version: offer.commit.slice(0, 12), failures, inMs, how: "plain" });
       },
     };
@@ -5275,7 +5295,7 @@ export class AppSourceService {
     if (stopped) this.options.log("app-source.auto-update-stopped", { version: version.slice(0, 12), at: "settle" });
     if (stopped || (!result.ok && RETRYABLE.has(result.reason ?? "unexpected"))) {
       if (!stopped) {
-        const { failures, inMs } = this.auto.retry(key);
+        const { failures, inMs } = this.retryUpdate(key, result);
         this.options.log("app-source.auto-update-retry", { version: version.slice(0, 12), failures, inMs });
       }
       if (this.intent?.autoTaking === version) {
@@ -5473,7 +5493,7 @@ export class AppSourceService {
     const approved = installs ? record.to : false;
     const result = await this.exclusive((cwd) => this.takeAccount(cwd, change, approved));
     if (!result.ok && RETRYABLE.has(result.reason ?? "unexpected")) {
-      const { failures, inMs } = this.auto.retry(key);
+      const { failures, inMs } = this.retryUpdate(key, result);
       this.options.log("app-source.account-change-retry", { tip: change.tip.slice(0, 12), failures, inMs });
     } else {
       this.auto.finish(key);
