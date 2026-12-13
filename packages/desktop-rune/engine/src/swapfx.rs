@@ -42,13 +42,19 @@ pub enum Stage {
     Run,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Ui,
+    Launch { input: u64 },
+    Retained,
+}
+
 thread_local! {
     static STAGE: Cell<Option<(Stage, Instant)>> = const { Cell::new(None) };
     static REBUILD: Cell<bool> = const { Cell::new(false) };
     static LAST_OPS: Cell<Option<Instant>> = const { Cell::new(None) };
     static WARM: Cell<bool> = const { Cell::new(false) };
-    static TAKEOVER: Cell<bool> = const { Cell::new(false) };
-    static TAKEOVER_INPUT: Cell<u64> = const { Cell::new(0) };
+    static SOURCE: Cell<Source> = const { Cell::new(Source::Ui) };
 }
 
 /// `STELLA_SWAPFX_KEEP=1`: the old behaviour (a finished swap's targets stay), for A/B runs.
@@ -73,8 +79,9 @@ pub fn stage() -> Option<Stage> {
 
 fn set(stage: Option<Stage>) {
     let was = STAGE.get().map(|s| s.0);
+    let source = SOURCE.get();
     if stage.is_none() {
-        TAKEOVER.set(false);
+        SOURCE.set(Source::Ui);
     }
     STAGE.set(stage.map(|s| (s, Instant::now())));
     if was.is_none() != stage.is_none() {
@@ -82,7 +89,7 @@ fn set(stage: Option<Stage>) {
         crate::windows::wake_all();
     }
     let deciding = |s: Option<Stage>| matches!(s, Some(Stage::Want | Stage::Have | Stage::Land));
-    if deciding(was) && !deciding(stage) {
+    if source != Source::Retained && deciding(was) && !deciding(stage) {
         crate::windows::send_any_thread(serde_json::json!({ "t": "swapfx", "stage": if stage.is_some() { "run" } else { "none" } }));
     }
 }
@@ -91,18 +98,40 @@ fn since() -> Duration {
     STAGE.get().map_or(Duration::ZERO, |s| s.1.elapsed())
 }
 
-pub fn begin(e: &mut Engine) {
-    if matches!(stage(), Some(Stage::Land | Stage::Run)) {
-        return;
-    }
+fn user_input() -> u64 {
+    crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn capture(e: &mut Engine, source: Source) {
+    SOURCE.set(source);
     set(Some(Stage::Want));
     touch_main(e);
 }
 
+pub fn begin(e: &mut Engine) {
+    if !matches!(stage(), Some(Stage::Land | Stage::Run)) && SOURCE.get() != Source::Retained {
+        capture(e, Source::Ui);
+    }
+}
+
 pub fn begin_takeover(e: &mut Engine) {
-    TAKEOVER.set(true);
-    TAKEOVER_INPUT.set(crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed));
-    begin(e);
+    if !matches!(stage(), Some(Stage::Land | Stage::Run)) {
+        capture(e, Source::Launch { input: user_input() });
+    }
+}
+
+pub fn retain_begin(e: &mut Engine) {
+    if !active() && e.main_node.is_some() && !std::env::var("STELLA_RUNE_SWAP_FX").is_ok_and(|v| v == "0") {
+        capture(e, Source::Retained);
+    }
+}
+
+pub fn retain_landed(e: &mut Engine) {
+    e.swap_settle = Some((Instant::now() + crate::windows::SWAP_SETTLE, user_input()));
+    if SOURCE.get() == Source::Retained {
+        note_ops();
+        land();
+    }
 }
 
 pub fn warm(e: &mut Engine) {
@@ -116,7 +145,7 @@ pub fn warm_wanted() -> bool {
 }
 
 pub fn cancel(e: &mut Engine) {
-    if matches!(stage(), Some(Stage::Want | Stage::Have)) {
+    if SOURCE.get() != Source::Retained && matches!(stage(), Some(Stage::Want | Stage::Have)) {
         set(None);
         touch_main(e);
     }
@@ -134,6 +163,12 @@ pub fn takeover_ready() -> bool {
 }
 
 pub fn landed() {
+    if SOURCE.get() != Source::Retained {
+        land();
+    }
+}
+
+fn land() {
     match stage() {
         Some(Stage::Have) => set(Some(Stage::Land)),
         Some(Stage::Want) => set(None),
@@ -187,6 +222,12 @@ struct Prim {
     kind: u8,
 }
 
+impl Prim {
+    fn placed(&self) -> (u64, i32, i32) {
+        (self.key, q(self.at[0], 0.5), q(self.at[1], 0.5))
+    }
+}
+
 fn q(v: f32, step: f32) -> i32 {
     (v / step).round() as i32
 }
@@ -205,8 +246,7 @@ fn painted(list: &[Instance], size: (u32, u32), caret: Option<[f32; 4]>) -> Vec<
         let (bounds, boxy) = match kind {
             Kind::Layer | Kind::LayerEnd => continue,
             Kind::Effect => {
-                let mark = inst.border[0] as u32 | ((inst.border[1] as u32) << 16);
-                if mark == MARK {
+                if crate::fx::effect_mark(inst) == MARK {
                     continue;
                 }
                 (own, true)
@@ -253,7 +293,13 @@ fn painted(list: &[Instance], size: (u32, u32), caret: Option<[f32; 4]>) -> Vec<
             Kind::Image => [inst.uv[2], inst.uv[3]].map(f32::to_bits).hash(&mut hs),
             Kind::Effect => {
                 inst.uv.map(f32::to_bits).hash(&mut hs);
-                [inst.border[0], inst.border[1]].map(f32::to_bits).hash(&mut hs);
+                if SOURCE.get() == Source::Retained {
+                    // Effect marks are node ids; each Bun generation has a disjoint id range.
+                    let node = crate::fx::effect_mark(inst);
+                    crate::engine::read(|e| e.tree.get(node).and_then(|n| n.props.fx.as_ref()).map(|fx| fx.1)).hash(&mut hs);
+                } else {
+                    [inst.border[0], inst.border[1]].map(f32::to_bits).hash(&mut hs);
+                }
             }
             Kind::Gradient => inst.uv.map(|v| q(v, 1.0 / 64.0)).hash(&mut hs),
             _ => {}
@@ -340,10 +386,10 @@ fn diff(old: &[Prim], new: &[Prim], lively: &[[f32; 4]], scrolls: &[Scrolled]) -
     let mut fnew = vec![Fate::New; new.len()];
     let mut at: HashMap<(u64, i32, i32), Vec<usize>> = HashMap::new();
     for (i, p) in old.iter().enumerate().rev() {
-        at.entry((p.key, q(p.at[0], 0.5), q(p.at[1], 0.5))).or_default().push(i);
+        at.entry(p.placed()).or_default().push(i);
     }
     for (j, p) in new.iter().enumerate() {
-        if let Some(i) = at.get_mut(&(p.key, q(p.at[0], 0.5), q(p.at[1], 0.5))).and_then(Vec::pop) {
+        if let Some(i) = at.get_mut(&p.placed()).and_then(Vec::pop) {
             fo[i] = Fate::Same;
             fnew[j] = Fate::Same;
         }
@@ -1087,16 +1133,28 @@ impl Swap {
                 let snap = painted(&f.rt.instances, size, caret(f.rt.ime_area, scale));
                 self.watch(&snap);
                 let arriving = snap.len() * 4 < self.old.len();
-                let (quiet, settle_max) = if TAKEOVER.get() { (TAKEOVER_QUIET, TAKEOVER_SETTLE_MAX) } else { (QUIET, SETTLE_MAX) };
-                let acted = TAKEOVER.get() && !arriving && crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed) != TAKEOVER_INPUT.get();
-                if ((now - last_ops() >= quiet && !arriving) || now - landed >= settle_max || acted) && TAKEOVER.get() {
-                    set(None);
-                    crate::engine::with(touch_main);
-                    Plan::Nothing
-                } else if (now - last_ops() >= quiet && !arriving) || now - landed >= settle_max {
-                    self.start(f, scale, now - landed, snap)
-                } else {
-                    Plan::Cover
+                let ready = |quiet, limit| (!arriving && now - last_ops() >= quiet) || now - landed >= limit;
+                match SOURCE.get() {
+                    Source::Launch { input } => {
+                        if ready(TAKEOVER_QUIET, TAKEOVER_SETTLE_MAX) || (!arriving && user_input() != input) {
+                            set(None);
+                            crate::engine::with(touch_main);
+                            Plan::Nothing
+                        } else {
+                            Plan::Cover
+                        }
+                    }
+                    Source::Retained => {
+                        let same = snap.len() == self.old.len() && snap.iter().zip(&self.old).all(|(a, b)| a.placed() == b.placed());
+                        let restored = !crate::dormant_input::holding();
+                        if same || now - landed >= TAKEOVER_SETTLE_MAX || (restored && ready(QUIET, SETTLE_MAX)) {
+                            self.start(f, scale, now - landed, snap)
+                        } else {
+                            Plan::Cover
+                        }
+                    }
+                    Source::Ui if ready(QUIET, SETTLE_MAX) => self.start(f, scale, now - landed, snap),
+                    Source::Ui => Plan::Cover,
                 }
             }
             Some(Stage::Run) => {

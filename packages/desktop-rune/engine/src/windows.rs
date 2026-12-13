@@ -1051,7 +1051,7 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     crate::trim::schedule();
 }
 
-const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
+pub(crate) const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 
 /// A window the woken host took over while it was on screen stays shown until that host first shows it (a host builds
 /// its windows hidden and shows them once ready), so the OS window is not unmapped mid-wake and keys typed into it are
