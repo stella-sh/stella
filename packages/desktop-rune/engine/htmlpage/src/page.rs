@@ -57,7 +57,7 @@ pub struct Page {
     renderer: Option<VelloCpuImageRenderer>,
     size: (u32, u32),
     scale: f32,
-    dark: bool,
+    pub(crate) dark: bool,
     transparent: bool,
     started: Instant,
     /// The last raster, straight-alpha RGBA, `size.0 * size.1 * 4` bytes.

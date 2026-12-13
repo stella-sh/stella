@@ -295,6 +295,14 @@ impl Node {
         &mut self.layout_data_mut().final_layout
     }
 
+    /// How far `position: sticky` holds this box from where layout put it (already in
+    /// `final_layout().location`, not in `unrounded_layout()`).
+    #[inline]
+    pub fn sticky_offset(&self) -> taffy::Point<f32> {
+        self.try_layout_data()
+            .map_or(taffy::Point::ZERO, |data| data.sticky_offset)
+    }
+
     #[inline]
     pub fn scroll_offset(&self) -> &crate::Point<f64> {
         &self.layout_data().scroll_offset

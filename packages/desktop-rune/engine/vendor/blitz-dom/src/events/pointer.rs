@@ -643,7 +643,11 @@ pub(crate) fn handle_pointerup(
     // Don't dispatch click if we were doing a text selection drag or panning
     // the document with a touch. Nor for a prevented touch or pen: that may be a
     // prevented `touchend`, which does suppress the click.
-    let do_click = drag_mode == DragMode::None && (!default_prevented || event.is_mouse());
+    // With touch-action: none a finger can drag without entering Panning.
+    // Still dispatch pointerup/touchend, but never click a different control.
+    let do_click = drag_mode == DragMode::None
+        && (!default_prevented || event.is_mouse())
+        && (!event.is_finger() || doc.mousedown_node_id == Some(target));
 
     // Repaint so a dragged scrollbar thumb drops its active styling, and
     // restart its fade-out delay now that the drag no longer holds it shown

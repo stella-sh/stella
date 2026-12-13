@@ -577,6 +577,7 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     let mut decoded = crate::media::decoded_since_built();
     decoded.extend(crate::html_page::refits());
+    decoded.extend(crate::html_page::updates(s.node, tx));
     let sized = !decoded.is_empty();
     if sized {
         engine::with(|e| decoded.into_iter().for_each(|n| e.tree.touch(n)));

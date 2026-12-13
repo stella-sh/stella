@@ -158,6 +158,7 @@ impl Runner {
 pub(crate) struct Ctx {
     pub page: Page,
     pub embed: Embed,
+    pub scroll: Option<crate::scroll::Scroll>,
     pub opened: Instant,
     pub painted: bool,
     pub dirty: bool,
@@ -302,9 +303,14 @@ fn display_frame() {
 
 /// Renders and hands the raster over.
 fn paint(c: &mut Ctx) {
-    c.page.render();
     let (w, h) = c.page.size();
-    (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+    if !c.scroll.as_mut().is_some_and(|scroll| scroll.present(&mut c.page)) {
+        c.page.render();
+        (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
+        if let Some(scroll) = &mut c.scroll {
+            scroll.clear();
+        }
+    }
     let first = !c.painted;
     c.painted = true;
     (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0, w, h });
@@ -323,6 +329,9 @@ pub(crate) fn freeze() {
     c.animating = false;
     c.tick_gen += 1;
     c.page.release_raster();
+    if let Some(scroll) = &mut c.scroll {
+        scroll.pause();
+    }
     trim_soon();
     let mut released = false;
     let mut st = gate.lock();
@@ -336,6 +345,9 @@ pub(crate) fn freeze() {
         if let Some(c) = ctx() {
             match level {
                 Sleep::Released if !released => {
+                    if let Some(scroll) = &mut c.scroll {
+                        scroll.clear();
+                    }
                     (c.embed.frame)(0, 0, Vec::new());
                     released = true;
                 }
@@ -343,6 +355,9 @@ pub(crate) fn freeze() {
                     c.page.resolve();
                     paint(c);
                     c.page.release_raster();
+                    if let Some(scroll) = &mut c.scroll {
+                        scroll.pause();
+                    }
                     released = false;
                 }
                 _ => {}
@@ -458,6 +473,7 @@ impl NavigationProvider for Nav {
 pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
+    offsets: crate::scroll::Offsets,
     gate: Arc<Gate>,
     /// A display frame is queued on the page's thread (see [`PageHost::frame`]).
     frame_queued: Arc<AtomicBool>,
@@ -533,6 +549,20 @@ fn ui_event(input: Input) -> Option<UiEvent> {
 impl PageHost {
     /// Opens a page natively, or says why it can't (the caller then uses the WebView).
     pub fn open(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
+        Self::open_inner(o, embed, None)
+    }
+
+    /// For a full-page embedder with a native scroll viewport.
+    pub fn open_scrolling(o: Open, embed: Embed, publish: crate::scroll::Publish) -> Result<PageHost, Vec<String>> {
+        Self::open_inner(o, embed, Some(publish))
+    }
+
+    /// Position already displayed by the compositor, in CSS pixels.
+    pub fn scrolled(&self, epoch: u64, y: f32) {
+        self.offsets.post(&self.runner, epoch, y);
+    }
+
+    fn open_inner(o: Open, embed: Embed, publish: Option<crate::scroll::Publish>) -> Result<PageHost, Vec<String>> {
         let verdict = crate::scan(&o.html, cfg!(feature = "js"));
         if !verdict.native() {
             return Err(verdict.reasons);
@@ -568,6 +598,7 @@ impl PageHost {
             let c = Box::new(Ctx {
                 page,
                 embed,
+                scroll: publish.map(crate::scroll::Scroll::new),
                 opened,
                 painted: false,
                 dirty: true,
@@ -593,7 +624,7 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, gate, frame_queued: Arc::new(AtomicBool::new(false)) })
+        Ok(PageHost { runner, closed, gate, offsets: Default::default(), frame_queued: Arc::new(AtomicBool::new(false)) })
     }
 
     /// The display refreshed for a page that asked for a frame ([`Embed::frames`]): it runs its animation frame

@@ -1,5 +1,5 @@
 //! `<htmlpage>`: an HTML document drawn natively (stella-htmlpage: Blitz, vello_cpu, Hermes for its
-//! scripts) as a pixel surface in Rune's own frame, instead of an OS WebView. The page opens once the
+//! scripts) in Rune's own frame, instead of an OS WebView. The page opens once the
 //! element has a size; a page the engine can't draw (refused by the check, or failing while it loads)
 //! is reported as `pageState` `{ state: "fallback", reason }` and the UI shows it in a `<webview>`.
 //!
@@ -16,16 +16,21 @@
 //! document's height (CSS px) for a page sized to its content, and `{ state: "resized", w, h }` the first frame
 //! painted at a new size.
 //!
-//! On a touchscreen (the phone) a finger is a finger to the page: a tap clicks, a drag pans what scrolls in it. A page
-//! whose document fits its box has nothing to pan up or down, so a vertical drag that starts on it scrolls what holds
-//! it (a chat), as the wheel does, and the page lets go of the touch without a click; sideways drags stay the page's.
+//! Interactive pages keep a band of raster tiles around the viewport. Rune pans those pixels with the same
+//! touch physics as chat and sends the displayed offset to the page, without waiting for a page frame.
+//! Taps, horizontal drags, nested scrollers and gestures the page can cancel stay with the DOM. Inline pages
+//! and still cards keep their single raster. A page that fits hands a vertical drag to its parent (e.g. chat).
 //!
 //! Frames: once a page has painted it draws only when its window runs a frame (the display's refresh: each display-link
 //! tick is counted by `frame_ran`, and frames are handed out in the window's `poll`), one page frame per window frame
-//! and on a phone at most 60 a second (as Safari runs `requestAnimationFrame`), so an animating page never runs faster
+//! and outside interactive scrolling on a phone at most 60 a second, so an animating page never runs faster
 //! than the display. A page runs only while it shows: on screen (any part of it, inside its scrollers and clips), drawn
 //! (not hidden or faded out) and in a window that is on screen (on a phone, the app in front). One that doesn't show is
 //! frozen as at `pageSleep` 1 (no timers, frames or paints; its picture stays) until it shows again.
+
+#[path = "html_page/scroll.rs"]
+mod scroll;
+pub(crate) use scroll::updates;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,6 +50,9 @@ struct Slot {
     key: u64,
     host: Option<PageHost>,
     pixels: rune::Pixels,
+    scroll: scroll::Surface,
+    /// Full interactive documents, not the inline chat surfaces or inert previews.
+    scrollable: bool,
     size: (u32, u32, f32),
     /// The document, where it resolves its links, dark and transparent, until it opens.
     doc: Option<(String, Option<String>, bool, bool)>,
@@ -80,7 +88,7 @@ struct Slot {
 }
 
 /// The shortest time between two frames of a page. Phones run their display at up to 120 Hz; a page there runs at most
-/// 60 frames a second (Safari's rate for `requestAnimationFrame`), every other refresh, which halves what an animating
+/// 60 frames a second outside scrolling (fed_at resets on scroll), every other refresh, which halves what an animating
 /// page costs in heat and battery. The desktop runs pages at its display's rate.
 #[cfg(any(target_os = "ios", target_os = "android"))]
 const MIN_FRAME_GAP: Duration = Duration::from_micros(15_000);
@@ -124,6 +132,7 @@ impl Slot {
         self.live.store(false, Ordering::Release);
         self.live = Arc::new(AtomicBool::new(true));
         self.host = None;
+        self.scroll = scroll::Surface::default();
         self.touched = false;
         self.want = Arc::new(AtomicBool::new(false));
     }
@@ -332,7 +341,13 @@ fn open(n: u32, slot: &mut Slot) {
             crate::windows::wake_all();
         })),
     };
-    match PageHost::open(Open { html, base_url: base, width, height, scale, dark, transparent }, embed) {
+    let document = Open { html, base_url: base, width, height, scale, dark, transparent };
+    let page = if slot.scrollable {
+        PageHost::open_scrolling(document, embed, slot.scroll.publisher())
+    } else {
+        PageHost::open(document, embed)
+    };
+    match page {
         Ok(host) => {
             if !slot.outbox.is_empty() {
                 slot.touched = true;
@@ -391,6 +406,8 @@ impl Slot {
             key: 0,
             host: None,
             pixels: rune::Pixels::new(),
+            scroll: scroll::Surface::default(),
+            scrollable: false,
             size: (0, 0, 1.0),
             doc: None,
             refused: false,
@@ -467,6 +484,9 @@ fn with_slot<R>(n: u32, f: impl FnOnce(&mut Slot) -> R) -> Option<R> {
 fn send(n: u32, input: Input) {
     with_slot(n, |s| {
         if let Some(h) = &s.host {
+            if matches!(input, Input::Touch { phase: TouchPhase::Move, .. }) {
+                s.fed_at = None;
+            }
             h.input(input);
         }
     });
@@ -531,22 +551,44 @@ fn press(n: u32, tx: &mut Tx) {
     crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
 }
 
+fn drag(n: u32, d: &mut rune::Drag, tx: &mut Tx, focus_key: &str) {
+    let m = mods(tx);
+    if d.touch() {
+        touch(n, d, m, tx, focus_key);
+        return;
+    }
+    let b = tx.button();
+    match d.phase {
+        rune::Phase::Down => {
+            if b == PointerButton::Primary {
+                press(n, tx);
+            }
+            tx.focus(focus_key.to_owned(), false);
+            send(n, Input::Down { x: d.x, y: d.y, button: button(b), buttons: bit(b), mods: m });
+        }
+        rune::Phase::Move => send(n, Input::Move { x: d.x, y: d.y, buttons: bit(b), mods: m }),
+        rune::Phase::Up => send(n, Input::Up { x: d.x, y: d.y, button: button(b), buttons: 0, mods: m }),
+    }
+}
+
 pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let html = p.html.clone().unwrap_or_default();
     let base = p.url.clone();
     let dark = p.dark.unwrap_or(false);
     let transparent = p.transparent;
+    let scrollable = !transparent && !p.inert;
     let k = key_of(&html, base.as_deref(), dark, transparent);
     let level = match p.page_sleep.unwrap_or(0) {
         0 => Sleep::Awake,
         1 => Sleep::Paused,
         _ => Sleep::Released,
     };
-    let (pixels, fits) = PAGES.with(|m| {
+    let (page, hand_off_vertical) = PAGES.with(|m| {
         let mut m = m.borrow_mut();
         let slot = m.entry(n).or_insert_with(Slot::new);
-        if slot.key != k {
+        if slot.key != k || slot.scrollable != scrollable {
+            slot.scrollable = scrollable;
             slot.sleep = level;
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
@@ -564,11 +606,23 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
         } else if slot.sleep != level {
             slot.apply_sleep(n, level);
         }
-        (slot.pixels.clone(), slot.fits())
+        // A drag over a nested scroller or a CSS touch-action region still belongs to Blitz. Its
+        // target follows the same layer as its pixels; events need coordinates in the page viewport.
+        let page = slot.scroll.build(n, |area, offset| {
+            let focus_key = focus_key.clone();
+            area.pointer_buttons([PointerButton::Secondary, PointerButton::Middle])
+                .on_drag(move |_s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
+                    let [x, y] = offset.get();
+                    d.x += x;
+                    d.y += y;
+                    drag(n, d, tx, &focus_key);
+                })
+        });
+        (page.unwrap_or_else(|| el().pixels(&slot.pixels)), slot.fits() || slot.scroll.touch())
     });
-    let page = el().pixels(&pixels);
-    // A page that fits gives vertical finger drags to what scrolls around it; the page hears a cancelled touch.
-    let page = if fits { page.touch_drag_axis(true) } else { page };
+    // A vertical drag goes to the native viewport or to the chat around a page that fits.
+    // The DOM still hears taps, horizontal drags, and the cancellation when Rune takes over.
+    let page = if hand_off_vertical { page.touch_drag_axis(true) } else { page };
     page.on_layout_tx(move |s: &mut Win, r: [f32; 4], tx: &mut Tx| {
             let scale = tx.scale();
             let (w, h) = ((r[2] * scale).round().max(1.0) as u32, (r[3] * scale).round().max(1.0) as u32);
@@ -604,23 +658,7 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             }
         })
         .on_drag(move |_s: &mut Win, d: &mut rune::Drag, tx: &mut Tx| {
-            let m = mods(tx);
-            if d.touch() {
-                touch(n, d, m, tx, &focus_key);
-                return;
-            }
-            let b = tx.button();
-            match d.phase {
-                rune::Phase::Down => {
-                    if b == PointerButton::Primary {
-                        press(n, tx);
-                    }
-                    tx.focus(focus_key.clone(), false);
-                    send(n, Input::Down { x: d.x, y: d.y, button: button(b), buttons: bit(b), mods: m });
-                }
-                rune::Phase::Move => send(n, Input::Move { x: d.x, y: d.y, buttons: bit(b), mods: m }),
-                rune::Phase::Up => send(n, Input::Up { x: d.x, y: d.y, button: button(b), buttons: 0, mods: m }),
-            }
+            drag(n, d, tx, &focus_key);
         })
         .on_hover_change(move |_s: &mut Win, inside: bool, _tx: &mut Tx| {
             if !inside {
@@ -628,6 +666,9 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             }
         })
         .on_wheel(move |_s: &mut Win, w: rune::WheelEvent, tx: &mut Tx| {
+            if !w.touch && w.dy.abs() >= w.dx.abs() && with_slot(n, |s| s.scroll.wheel(w.x, w.y)) == Some(true) {
+                return false;
+            }
             let (dx, dy) = match w.lines.filter(|_| !w.precise) {
                 Some((lx, ly)) => (lx as f64 * 40.0, ly as f64 * 40.0),
                 None => (w.dx as f64, w.dy as f64),
