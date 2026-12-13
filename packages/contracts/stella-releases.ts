@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-12",
     release: 108,
+    at: "2026-12-13T00:54:49.950Z",
     title: "3D games on Windows and Linux",
     summary: "3D games and scenes now run on your computer's own graphics chip on Windows and Linux too, not just on Mac.",
     tags: ["New", "Improvements"],
