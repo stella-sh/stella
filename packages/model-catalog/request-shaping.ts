@@ -41,13 +41,16 @@ const providerModelPrefix: Partial<Record<ManagedGatewayProvider, string>> = {
   google: "google/",
   openai: "openai/",
   meta: "meta/",
+  vertex: "meta/",
 };
 
 export function toProviderNativeModel(
   model: string,
   provider: ManagedGatewayProvider,
 ): string {
-  if (provider === "meta" && META_NATIVE_MODEL_IDS[model]) return META_NATIVE_MODEL_IDS[model];
+  if ((provider === "meta" || provider === "vertex") && META_NATIVE_MODEL_IDS[model]) {
+    return META_NATIVE_MODEL_IDS[model];
+  }
   if (provider === "openrouter" && OPENROUTER_NATIVE_MODEL_IDS[model]) {
     return OPENROUTER_NATIVE_MODEL_IDS[model];
   }
@@ -142,6 +145,9 @@ export const upstreamUrl = (
       return requestUrl.pathname.endsWith("/chat/completions")
         ? `${base}/chat/completions`
         : `${base}/responses`;
+    case "vertex":
+      // Vertex speaks only Responses; the gateway translates chat requests and fills `{project}`.
+      return `${base}/responses`;
     default: {
       const _exhaustive: never = provider;
       return _exhaustive;
@@ -465,6 +471,7 @@ export const managedReasoningLevels = (
       return ["low", "high"];
     case "fireworks":
     case "meta":
+    case "vertex":
       return ["low", "medium", "high"];
     case "anthropic":
       if (!ANTHROPIC_ADAPTIVE_THINKING.test(model)) return undefined;
@@ -764,17 +771,17 @@ export const bodyForUpstreamWithMeta = (
     normalizeDeepSeekBody(body, !pathIsChatCompletions);
   } else if (
     (provider === "openrouter" && pathIsChatCompletions) ||
-    ((provider === "meta" || provider === "xai" || provider === "openai") &&
+    ((provider === "meta" || provider === "vertex" || provider === "xai" || provider === "openai") &&
       pathIsChatCompletions)
   ) {
     // OpenRouter routes by `prompt_cache_key` to the replica that holds the
     const promptCacheKey = body.prompt_cache_key;
     normalizeChatCompletionsBody(body);
-    if ((provider === "openrouter" || provider === "meta") && typeof promptCacheKey === "string") {
+    if ((provider === "openrouter" || provider === "meta" || provider === "vertex") && typeof promptCacheKey === "string") {
       body.prompt_cache_key = promptCacheKey;
     }
-    if (provider === "meta" || provider === "xai" || provider === "openai") {
-      // Direct Meta/xAI chat completions accept top-level `reasoning_effort`.
+    if (provider === "meta" || provider === "vertex" || provider === "xai" || provider === "openai") {
+      // Direct Meta/xAI chat completions accept top-level `reasoning_effort` (Vertex's translation reads it).
       delete body.reasoning;
     } else {
       // OpenRouter uses its normalized nested reasoning object.

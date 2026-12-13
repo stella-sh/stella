@@ -138,6 +138,7 @@ import {
 } from "./resolve.js";
 import type { SharedGatewayConfigStore } from "./shared-config.js";
 import { logUnreconciled } from "./usage-outbox.js";
+import { chatBodyToVertexResponses, vertexAccessToken, vertexResponseAsChat, vertexResponsesUrl } from "./vertex.js";
 
 export const GATEWAY_REPLAY_HEADER = "x-stella-gateway-replay" as const;
 
@@ -165,7 +166,7 @@ const FIRST_DATA_GIVE_UP_MS_PER_INPUT_TOKEN = 0.3;
  * wait before another starts beside them, and long enough before they count as dead for a
  * high-effort answer to finish thinking.
  */
-const SILENT_WHILE_REASONING_PROVIDERS: ReadonlySet<ManagedGatewayProvider> = new Set(["meta"]);
+const SILENT_WHILE_REASONING_PROVIDERS: ReadonlySet<ManagedGatewayProvider> = new Set(["meta", "vertex"]);
 const SILENT_REASONING_HEDGE_BASE_MS = 45_000;
 const SILENT_REASONING_GIVE_UP_BASE_MS = 600_000;
 /**
@@ -1566,7 +1567,8 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           upstreamModel: toProviderNativeModel(upstream.route.resolvedModel, upstream.provider),
         },
         requestJson: await requestJsonFor(upstream.provider),
-        apiKey: upstream.apiKey,
+        // Vertex's "key" is a service account JSON: it signs in at send time and never rides a header.
+        apiKey: upstream.provider === "vertex" ? "" : upstream.apiKey,
         ownerMode: ownerModeEnabled(env),
         audience: claims.audience,
         ...(affordableOutputTokens !== null
@@ -1582,6 +1584,17 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
       if (protocol !== "openai-completions") return shapedRequest;
       if (upstream.provider === "meta") {
         return { ...shapedRequest, body: await shapeForMetaDirect(shapedRequest.body) };
+      }
+      if (upstream.provider === "vertex") {
+        return {
+          ...shapedRequest,
+          url: vertexResponsesUrl(getManagedGatewayConfig("vertex").baseURL, upstream.apiKey),
+          headers: new Headers({ "content-type": "application/json", accept: "text/event-stream" }),
+          body: chatBodyToVertexResponses(
+            await shapeForMetaDirect(shapedRequest.body),
+            toProviderNativeModel(upstream.route.resolvedModel, "vertex"),
+          ),
+        };
       }
       if (upstream.provider === "openrouter" && upstream.route.resolvedModel.startsWith("meta/")) {
         return { ...shapedRequest, body: await shapeForOpenRouterMeta(shapedRequest.body) };
@@ -1956,6 +1969,16 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         );
       }
       const shapedRequest = await shapedFor(candidate);
+      if (candidate.provider === "vertex") {
+        const headers = new Headers(shapedRequest.headers);
+        headers.set("authorization", `Bearer ${await vertexAccessToken(candidate.apiKey, deps.fetch, deps.now(), signal)}`);
+        const response = await deps.fetch(shapedRequest.url, { method: "POST", headers, body: shapedRequest.body, signal });
+        return withNoServingHostMark(
+          await vertexResponseAsChat(response, candidate.route.resolvedModel),
+          candidate.provider,
+          noServingHost,
+        );
+      }
       const response = await deps.fetch(shapedRequest.url, {
         method: "POST",
         headers: shapedRequest.headers,
@@ -2603,11 +2626,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
           }),
         );
       } else {
+        // Every host of the own model was flagged as stalling and moved behind the fallbacks, so none
+        // was called: that is a skip (answered at once), not a slow reply.
+        const skippedOwn = unstalled.skipped.filter(({ upstream }) => entryIsOwnModel(upstream));
+        const allSkipped = skippedOwn.length > 0 && skippedOwn.length === upstreams.filter(entryIsOwnModel).length;
         reportOwnModelUnavailable(
           {
-            provider: failureProvider(ownFirst),
+            provider: failureProvider(allSkipped ? skippedOwn[0]!.upstream : ownFirst),
             upstreamStatus: null,
-            reason: "slow",
+            reason: allSkipped ? "skipped" : "slow",
             injected: injectedFault(ownFirst) !== undefined,
           },
           served.route.resolvedModel,

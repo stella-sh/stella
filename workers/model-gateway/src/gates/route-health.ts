@@ -65,7 +65,8 @@ const SCHEMA = [
   )`,
 ];
 
-export type RouteFailureReason = "refused" | "failed" | "slow";
+/** `skipped`: the host was flagged as stalling and never called, so the fallback answered at once. */
+export type RouteFailureReason = "refused" | "failed" | "slow" | "skipped";
 
 /**
  * A host of a model stalled a request: `no_headers` = it never took the request on (no response in
@@ -195,7 +196,12 @@ export class ManagedRouteHealth extends DurableObject<Env> {
       .map(
         (row) =>
           `${row.count}× ${row.provider} ${
-            row.upstream_status ?? (row.reason === "slow" ? "too slow (no reply data in time)" : "no connection or broken reply")
+            row.upstream_status ??
+            (row.reason === "slow"
+              ? "too slow (no reply data in time)"
+              : row.reason === "skipped"
+                ? "skipped while stalling (fallback answered at once)"
+                : "no connection or broken reply")
           }${row.detail ? ` (${row.detail})` : ""}`,
       )
       .join(", ");

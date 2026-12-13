@@ -141,10 +141,10 @@ const MUSE_EMBER_MODEL_CONFIG: ModeConfig = {
  * Ember, so nothing sent trains Meta's models). Meta allows 150 RPM / 3M TPM per team while 1.1 is
  * free (to 2026-12-15, then $0.07 / $0.35); a 429 moves the call on at once.
  *
- * Meta is 1.1's only host. OpenRouter lists 1.1 only as a `:free` variant (rate-limited, and it
- * refused most calls when tried on dev 2026-12-13), which is kept out; when Meta stalls, the call goes
- * to Ember 1.0 (the gateway cuts a host that hasn't answered in ~8 s and skips one known to be
- * stalling). Add a paid second host here once one serves 1.1.
+ * Its second host is Google Vertex AI (project `fromyou`, Responses API, same list price; see
+ * workers/model-gateway/src/vertex.ts): when Meta stalls (no headers in ~8 s, or flagged as stalling),
+ * the call goes to 1.1 on Vertex before Ember 1.0. OpenRouter lists 1.1 only as a `:free` variant
+ * (rate-limited, and it refused most calls when tried on dev 2026-12-13), which is kept out.
  */
 export const MUSE_EMBER_1_1_MODEL = "meta/muse-ember-1.1";
 
@@ -250,6 +250,7 @@ export const OPENROUTER_NATIVE_MODEL_IDS: Readonly<Record<string, string>> = {
 };
 
 export const MANAGED_MODEL_FALLBACKS: Readonly<Record<string, readonly ManagedModelFallback[]>> = {
+  [MUSE_EMBER_1_1_MODEL]: [{ provider: "vertex" }],
   [MUSE_EMBER_MODEL]: [
     { provider: "meta", longContext: { aboveInputTokens: 200_000, multiplier: 3 } },
   ],

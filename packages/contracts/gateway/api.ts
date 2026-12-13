@@ -65,7 +65,8 @@ export type GatewayProvider =
   | "deepseek"
   | "xai"
   | "openrouter"
-  | "meta";
+  | "meta"
+  | "vertex";
 
 export type GatewayResolveRequest = {
   model?: string;

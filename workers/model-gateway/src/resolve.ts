@@ -45,6 +45,8 @@ export const PROTOCOLS_BY_PROVIDER: Record<
   xai: ["openai-responses", "openai-completions"],
   openrouter: ["openai-responses", "openai-completions"],
   meta: ["openai-responses", "openai-completions"],
+  // Chat requests only: the gateway translates them to Vertex's Responses API (vertex.ts).
+  vertex: ["openai-completions"],
 };
 
 export const assertAgentTypeAllowed = (
