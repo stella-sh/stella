@@ -177,6 +177,9 @@ pub fn update(paths: &Paths, change: impl FnOnce(Option<Slots>) -> Result<Option
     if Some(&next) == current.as_ref() {
         return Ok(current);
     }
+    if current.as_ref().is_some_and(|s| s.active != next.active || s.active_path != next.active_path) {
+        next.live = None;
+    }
     next.format = 1;
     next.updated_at = util::wall_ms();
     if let Some(p) = next.problem() {

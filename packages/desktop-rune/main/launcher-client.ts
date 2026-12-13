@@ -166,8 +166,10 @@ const rank = (phase: LauncherStartupPhase | null) => (phase ? STARTUP_PHASES.ind
 const notePhase = (phase: LauncherStartupPhase) => {
   if (launcherVault.phase === null) {
     try {
-      const saved = JSON.parse(readFileSync(statusFile() ?? "", "utf8")) as { pid?: number; phase?: LauncherStartupPhase };
-      if (saved.pid === process.pid && rank(saved.phase ?? null) >= 0) launcherVault.phase = saved.phase!;
+      const saved = JSON.parse(readFileSync(statusFile() ?? "", "utf8")) as { pid?: number; phase?: LauncherStartupPhase; spawnGen?: number; live?: number };
+      if (saved.pid === process.pid && saved.spawnGen === spawnGen() && (saved.live ?? 0) === launcherVault.live && rank(saved.phase ?? null) >= 0) {
+        launcherVault.phase = saved.phase!;
+      }
     } catch {}
   }
   if (rank(phase) <= rank(launcherVault.phase)) return;
@@ -380,7 +382,7 @@ const activate = async (commit: string, replacing: boolean): Promise<void> => {
     throw new Error("The launcher cannot supervise this handoff.");
   }
   const slots = await updateReleaseSlots(root, (current) => {
-    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError) {
+    if (!current || current.active !== commit || launcherVault.exiting || launcherVault.startupError || retainingHost()) {
       throw new Error("Cannot confirm a version that isn't running.");
     }
     const last = currentSpawn(current.live) ? current.live.id : 0;

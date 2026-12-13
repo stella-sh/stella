@@ -4,7 +4,8 @@
 //! stable time with real ready evidence (M8), and empty the tree before anything starts again (M2).
 use crate::platform::{self, Child, Conn, Exit, SpawnSpec};
 use crate::util::{self, monotonic, short};
-use crate::{log, slots::{self, Slots}, Ctx};
+use crate::slots::{self, Slots};
+use crate::{log, Ctx};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -335,11 +336,12 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     env
 }
 
+fn newer_live(ctx: &Ctx, live: u64) -> bool {
+    matches!(slots::read(&ctx.paths), slots::Read::Ok(s) if s.live_id(&ctx.instance, ctx.gen) > live && slots::slot_ok(&ctx.paths.at(&s.active_path)))
+}
+
 fn live_slot(ctx: &Ctx, live: u64) -> Option<Slots> {
-    let slots::Read::Ok(snapshot) = slots::read(&ctx.paths) else { return None };
-    if snapshot.live_id(&ctx.instance, ctx.gen) <= live {
-        return None;
-    }
+    if !newer_live(ctx, live) { return None; }
     let s = slots::update(&ctx.paths, |_| Ok(None)).ok()??;
     (s.live_id(&ctx.instance, ctx.gen) > live && slots::slot_ok(&ctx.paths.at(&s.active_path))).then_some(s)
 }
@@ -368,6 +370,9 @@ fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<bool, St
             return Ok(None);
         }
         if s.active_path == "app" {
+            if live > 0 && (ctx.git.is_none() || !ctx.paths.app().join(".git").exists()) {
+                return Err("cannot confirm a live checkout without git".into());
+            }
             record_checkout(ctx, &s.active)?;
         }
         matched = true;
@@ -480,6 +485,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     let (tx, rx): (Sender<Ev>, Receiver<Ev>) = channel();
     let mut writers = Writers { conns: HashMap::new(), newest: None };
     let mut next_id = 1u64;
+    let mut last_writer = 0;
     let mut add_conn = |c: Conn, writers: &mut Writers, next_id: &mut u64| {
         let id = *next_id;
         *next_id += 1;
@@ -507,12 +513,13 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
     let mut quit_sent = false;
     let mut quit_deadline: Option<f64> = None;
     let mut self_test_quit: Option<f64> = None;
+    let mut generation_start = t0;
     let mut next_status = t0 + 1.0;
     let mut reconnects = 0u32;
     let mut hold_pid: Option<u32> = ctx.hold_pid.take();
     let mut exit: Option<Exit> = None;
 
-    let note_ready = |via: &str, ctx: &mut Ctx, ready_at: &mut Option<f64>, stable_at: &mut Option<f64>, self_test_quit: &mut Option<f64>| {
+    let note_ready = |via: &str, active: &Slots, ctx: &mut Ctx, ready_at: &mut Option<f64>, stable_at: &mut Option<f64>, self_test_quit: &mut Option<f64>| {
         if ready_at.is_some() {
             return;
         }
@@ -523,7 +530,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
         if crate::setup::active(crate::setup::Stage::Install) {
             crate::setup::end(crate::setup::Stage::Install, Some("done"), None);
         }
-        crate::setup::start_ready(&start_version);
+        crate::setup::start_ready(&crate::setup::start_version(&active.active, &launch.engine_version));
         crate::quiet::set(None);
         crate::trial::confirm(ctx);
         ctx.ui_running(true);
@@ -564,7 +571,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                 out.stable = false;
                 channel_phase.clear();
                 status_phase.clear();
-                ready_deadline = Some(monotonic() + ready_timeout);
+                let published = ctx.opts.source.is_none() && ctx.opts.backend.is_none() && active.active_path != "app";
+                crate::setup::startup_begin(published.then_some(active.active.as_str()), &launch.engine_version);
+                crate::setup::start_begin(&crate::setup::start_version(&active.active, &launch.engine_version));
+                generation_start = monotonic();
+                ready_deadline = Some(generation_start + ready_timeout);
                 extended = false;
                 next_status = 0.0;
                 self_test_quit = None;
@@ -588,10 +599,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                         continue;
                     }
                 };
-                if msg["live"].as_u64().unwrap_or(0) != live || (live > 0 && msg["spawnGen"] != gen) {
+                if msg["live"].as_u64().unwrap_or(0) != live || (live > 0 && msg["spawnGen"] != gen) || id < last_writer {
                     log!("channel: ignored a message for another generation (connection {id})");
                     continue;
                 }
+                last_writer = id;
                 writers.newest = Some(id);
                 let op = msg.get("op").and_then(|o| o.as_str()).unwrap_or("");
                 match op {
@@ -613,7 +625,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                             log!("supervisor: ready after this run was ended; ignored");
                         } else {
                             channel_phase = "ready".into();
-                            note_ready("channel", ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
+                            note_ready("channel", active, ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
                             if let Some(h) = hold_pid.take() {
                                 platform::end_hold(h);
                             }
@@ -661,8 +673,8 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                         }
                         exit_grace = Some(monotonic() + 10.0);
                     }
-                    "failed" => {
-                        let reason = msg.get("reason").and_then(|r| r.as_str()).unwrap_or("unknown").to_string();
+                    "failed" | "startup-failed" => {
+                        let reason = msg.get("reason").or_else(|| msg.get("error")).and_then(|r| r.as_str()).unwrap_or("unknown").to_string();
                         log!("supervisor: Stella reported failure: {reason}");
                         if pending.is_none() && !out.stable {
                             pending = Some(format!("Stella reported a problem: {reason}"));
@@ -676,6 +688,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {}
         }
 
+        if exit.is_some() { break; }
         let now = monotonic();
         if platform::quit_requested() && !out.shutdown {
             out.shutdown = true;
@@ -715,7 +728,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     out.termination = "reported-failure".into();
                     child.end_tree("the status file says failed");
                 } else if st.phase == "ready" && ready_at.is_none() && pending.is_none() && announced.is_none() {
-                    note_ready("status file", ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
+                    note_ready("status file", active, ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
                 }
             }
         }
@@ -723,13 +736,21 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
             if now >= d && ready_at.is_none() && pending.is_none() && announced.is_none() {
                 ready_deadline = None;
                 let froze = child.freeze();
+                // The retiring host may have published a successor between the last read and the freeze.
+                // Thaw before acquiring the slot lock: a stopped writer could still be holding it.
+                if newer_live(ctx, live) {
+                    child.thaw();
+                    next_status = 0.0;
+                    ready_deadline = Some(now + ready_timeout);
+                    continue;
+                }
                 let st = read_status(&status_file, gen, live, &mut child);
                 let sp = st.as_ref().map(|s| s.phase.clone()).unwrap_or_default();
                 let turn = st.as_ref().map(|s| s.turn_fresh).unwrap_or(false);
                 let best = if rank(&sp) > rank(&channel_phase) { sp.clone() } else { channel_phase.clone() };
                 log!(
                     "supervisor: no ready over the channel within {}s; tree {}; channel: {} ({} reconnection(s)); status file: {}",
-                    (d - t0) as i64,
+                    (d - generation_start) as i64,
                     if froze { "frozen" } else { "not fully frozen" },
                     if channel_phase.is_empty() { "silent" } else { &channel_phase },
                     reconnects,
@@ -737,7 +758,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                 );
                 if sp == "ready" {
                     child.thaw();
-                    note_ready("status file at the ready timeout", ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
+                    note_ready("status file at the ready timeout", active, ctx, &mut ready_at, &mut stable_at, &mut self_test_quit);
                 } else if best == "window-painted" || best == "ready" || turn {
                     child.thaw();
                     log!("supervisor: Stella is up ({}); it keeps running, and becomes known-good only once it reports ready", if turn { "a turn is running" } else { "window painted" });
@@ -747,14 +768,14 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome 
                     ready_deadline = Some(now + ready_timeout);
                     log!("supervisor: Stella's host is connected; waiting one more {}s", ready_timeout as i64);
                 } else {
-                    pending = Some(format!("Stella didn't finish starting within {} seconds.", (now - t0) as i64));
+                    pending = Some(format!("Stella didn't finish starting within {} seconds.", (now - generation_start) as i64));
                     out.termination = "timeout".into();
                     child.end_tree("no ready by the timeout");
                 }
             }
         }
         if let (Some(s), None) = (stable_at, &pending) {
-            if now >= s && !out.stable && announced.is_none() && exit.is_none() {
+            if now >= s && !out.stable && announced.is_none() {
                 stable_at = Some(now + 1.0);
                 let evidence = read_status(&status_file, gen, live, &mut child);
                 if evidence.as_ref().is_some_and(|st| st.phase == "failed") {
