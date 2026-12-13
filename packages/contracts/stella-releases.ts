@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-13",
     release: 109,
+    at: "2026-12-13T14:45:53.300Z",
     title: "Updates without restarting",
     summary: "Most updates now switch in while Stella stays open, and they download only what changed.",
     tags: ["Improvements", "Fixes"],
