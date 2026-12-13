@@ -138,12 +138,20 @@ const MUSE_EMBER_MODEL_CONFIG: ModeConfig = {
 
 /**
  * Muse Ember 1.1 (2026-12-08) on Meta's own API, in Standard mode only (Meta offers no Contributor
- * Ember, so nothing sent trains Meta's models). OpenRouter serves 1.1 only as a rate-limited
- * `:free` variant, so its fallback is Ember 1.0 (OpenRouter, then Meta), not 1.1 elsewhere.
- * Meta allows 150 RPM / 3M TPM per team while 1.1 is free (to 2026-12-15, then $0.07 / $0.35);
- * a 429 moves the call on to Ember 1.0 at once.
+ * Ember, so nothing sent trains Meta's models). Meta allows 150 RPM / 3M TPM per team while 1.1 is
+ * free (to 2026-12-15, then $0.07 / $0.35); a 429 moves the call on at once.
+ *
+ * Its second host is Google Vertex through OpenRouter. OpenRouter lists 1.1 only as the `:free`
+ * variant (no paid endpoint as of 2026-12-13; Vertex and Meta behind it, Vertex under Google Cloud
+ * terms, which don't train on prompts). Meta's API stalled Dec 12-13 (no reply data for 45 s on about
+ * a quarter of calls, plus 504s), and with Meta as 1.1's only host each of those calls fell to
+ * Ember 1.0. The free variant is rate-limited per OpenRouter account, which covers a stall's spill
+ * but not all traffic; past it, or once the variant is gone, the call goes on to Ember 1.0 as
+ * before. When OpenRouter lists a paid 1.1 endpoint, drop the `:free` id below.
  */
 export const MUSE_EMBER_1_1_MODEL = "meta/muse-ember-1.1";
+export const MUSE_EMBER_1_1_OPENROUTER_MODEL = "meta/muse-ember-1.1:free";
+export const MUSE_EMBER_1_1_OPENROUTER_PROVIDERS = ["google-vertex/global"] as const;
 
 const MUSE_EMBER_1_1_MODEL_CONFIG: ModeConfig = {
   model: MUSE_EMBER_1_1_MODEL,
@@ -225,6 +233,7 @@ const pinnedOpenRouterEndpoints = (
 export const MANAGED_MODEL_OPENROUTER_ROUTING: Readonly<Record<string, OpenRouterProviderRouting>> = {
   [DEEPSEEK_V4_1_FLASH_MODEL]: pinnedOpenRouterEndpoints(DEEPSEEK_V4_1_FLASH_OPENROUTER_PROVIDERS),
   [MUSE_EMBER_MODEL]: pinnedOpenRouterEndpoints(MUSE_EMBER_OPENROUTER_PROVIDERS),
+  [MUSE_EMBER_1_1_MODEL]: pinnedOpenRouterEndpoints(MUSE_EMBER_1_1_OPENROUTER_PROVIDERS),
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: pinnedOpenRouterEndpoints(MUSE_SPARK_1_3_CONTRIBUTOR_OPENROUTER_PROVIDERS),
   [MUSE_SPARK_1_3_MODEL]: pinnedOpenRouterEndpoints(MUSE_SPARK_1_3_OPENROUTER_PROVIDERS),
   [GPT_6_1_TERRA_MODEL]: pinnedOpenRouterEndpoints(GPT_6_1_TERRA_OPENROUTER_PROVIDERS),
@@ -244,12 +253,14 @@ export const META_NATIVE_MODEL_IDS: Readonly<Record<string, string>> = {
 
 export const OPENROUTER_NATIVE_MODEL_IDS: Readonly<Record<string, string>> = {
   [DEEPSEEK_V4_1_FLASH_MODEL]: DEEPSEEK_V4_1_FLASH_1017_MODEL,
+  [MUSE_EMBER_1_1_MODEL]: MUSE_EMBER_1_1_OPENROUTER_MODEL,
 };
 
 export const MANAGED_MODEL_FALLBACKS: Readonly<Record<string, readonly ManagedModelFallback[]>> = {
   [MUSE_EMBER_MODEL]: [
     { provider: "meta", longContext: { aboveInputTokens: 200_000, multiplier: 3 } },
   ],
+  [MUSE_EMBER_1_1_MODEL]: [{ provider: "openrouter" }],
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: [{ provider: "openrouter" }],
   [MUSE_SPARK_1_3_MODEL]: [{ provider: "openrouter" }],
 };
