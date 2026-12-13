@@ -145,12 +145,13 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
             let (w, h) = (r[2] * k, r[3] * k);
             let slot = e.windows.entry(s.node).or_default();
             let size = Some((w, h));
-            let changed = slot.size != size;
-            let initial = slot.size.is_none();
+            let initial = !slot.size_reported;
+            let changed = initial || slot.size != size;
             if changed && !initial {
                 slot.resized_at = Some(std::time::Instant::now());
             }
             slot.size = size;
+            slot.size_reported = true;
             (w, h, changed, initial)
         });
         if changed {
@@ -923,7 +924,9 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             }
             slot.dirty = true;
             slot.committed = false;
-            slot.size = None;
+            // An unchanged surface need not get another layout. Keep its measured size for
+            // subsequent Wayland handoffs, but the next resize still initializes this node.
+            slot.size_reported = false;
             let dropped_cmds = if crate::last_frame::is_ours(old) { Vec::new() } else { std::mem::take(&mut slot.cmds) };
             let (focused, waker) = (slot.focused, slot.waker.clone());
             engine::with(|e| {
