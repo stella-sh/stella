@@ -1,3 +1,4 @@
+import { retainingHost } from "../host/services/retained-host.ts";
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platform-vault.ts";
 import { runAsKernel } from "../host/kernel/host-scope.ts";
@@ -699,7 +700,7 @@ export const assertHeadSigned = async (cwd: string): Promise<void> => {
 export const relaunchApp = (options: { quiet?: string | null } = {}) => {
   launcherVault.relaunching = true;
   launcherVault.relaunchQuiet = options.quiet ?? null;
-  if (isLauncherPresent()) {
+  if (isLauncherPresent() || retainingHost()) {
     launcherVault.relaunchRequested = true;
     app.quit();
     return;
@@ -726,7 +727,7 @@ export const isRelaunching = () => launcherVault.relaunching;
 
 export const launcherExitCode = () => {
   launcherVault.exiting = true;
-  const code = launcherVault.relaunchRequested && isLauncherPresent() ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
-  send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
+  const code = launcherVault.relaunchRequested && (isLauncherPresent() || retainingHost()) ? LAUNCHER_RELAUNCH_EXIT_CODE : 0;
+  if (code !== LAUNCHER_RELAUNCH_EXIT_CODE || !retainingHost()) send({ op: "exiting", code, ...(code !== 0 && launcherVault.relaunchQuiet ? { quiet: launcherVault.relaunchQuiet } : {}) });
   return code;
 };

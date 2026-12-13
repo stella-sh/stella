@@ -88,6 +88,7 @@ export type ChangeSetClassification =
       hasHostMain: boolean;
       hasRuntime: boolean;
       transient?: boolean;
+      retainable?: boolean;
     };
 
 const FULL_SHA_RE = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
@@ -183,9 +184,21 @@ export async function classifyChangeSet(
 
   // A merge whose tree is the one already running changes nothing.
   if (paths.length === 0) return remember(swap);
+  const classifyHost = async (reason: string) => {
+    const cold = restart(reason);
+    if (cold.mode !== "restart" || paths.some((file) =>
+      file === LAUNCHER_MANIFEST || file.startsWith("packages/desktop-rune/engine/") || file.startsWith("launcher/") ||
+      file.startsWith("packages/node-shared/storage-formats/") || file === "launcher.json")) return remember(cold);
+    const marker = options?.trees
+      ? await addsRequiresRestartMarkerInTrees(options.trees.from, options.trees.to, paths)
+      : await hasRequiresRestartMarker(cwd, from, to, paths, signal);
+    if (!marker.ok) return restart(marker.reason, true);
+    if (marker.found) return remember(restart("requires-restart-marker"));
+    return remember({ ...cold, retainable: true });
+  };
   const outside = paths.find((file) => !file.startsWith(INTERFACE_PREFIX) && !workerSource(file));
   if (outside || installs(paths)) {
-    return remember(restart(touchesKernel(paths) ? "kernel-or-engine-change" : installs(paths) ? "packages-change" : `${outside} is not private to the window or runtime`));
+    return classifyHost(touchesKernel(paths) ? "kernel-or-engine-change" : installs(paths) ? "packages-change" : `${outside} is not private to the window or runtime`);
   }
   const worker = paths.some(workerSource);
   let hostLoaded: Set<string>;
@@ -195,7 +208,7 @@ export async function classifyChangeSet(
     return restart(`Could not list the files the host loads: ${error instanceof Error ? error.message : String(error)}`, true);
   }
   const shared = paths.find((file) => hostLoaded.has(normalizeRepoPath(file)));
-  if (shared) return remember(restart(`${shared} is also loaded by the host`));
+  if (shared) return classifyHost(`${shared} is also loaded by the host`);
   const marker = options?.trees
     ? await addsRequiresRestartMarkerInTrees(options.trees.from, options.trees.to, paths)
     : await hasRequiresRestartMarker(cwd, from, to, paths, signal);

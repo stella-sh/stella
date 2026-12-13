@@ -1,3 +1,4 @@
+import type { HostHandoff } from "./host-handoff.js";
 import { savedAgeMs, serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { friendlyDeviceName } from "@stella/contracts/device-files";
 import type { AlwaysOnOutcomeNote } from "@stella/contracts/backend/always-on-outcomes";
@@ -179,6 +180,7 @@ type AppSourceServiceOptions = {
   broadcast: (state: AppSourceState) => void;
   isAnyWindowVisible: () => boolean;
   live: LiveActivation;
+  handoff?: HostHandoff;
   reportLive: (commit: string) => Promise<void>;
   applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   userQuietFor?: () => Promise<number | null>;
@@ -203,7 +205,7 @@ type AppSourceServiceOptions = {
   replying?: () => Promise<boolean>;
   /** A model answer is being generated now; an in-place interface swap waits only for this, not for a whole turn. */
   answering?: () => Promise<boolean>;
-  relaunch: (options?: { keepRuntime?: boolean }) => void;
+  relaunch: (options?: { keepRuntime?: boolean; retained?: boolean }) => void;
   hasConnectedAccount: () => boolean;
   getBackendUrl: () => string | null;
   getAuthToken: TokenProvider;
@@ -830,6 +832,7 @@ export class AppSourceService {
         ? new ReleaseUpdater({
             layout,
             live: options.live,
+            ...(options.handoff ? { handoff: options.handoff, checkHandoff: (auto: boolean) => this.checkHandoff(auto) } : {}),
             reportLive: options.reportLive,
             branch: () => this.followedBranch,
             keys: () => this.releaseKeys.keys,
@@ -841,7 +844,7 @@ export class AppSourceService {
             applyRendererChanges: (paths, sourceDir) => options.applyRendererChanges(paths, sourceDir),
             reloadCatalogs: (fromAppDir) => reloadMainCatalogs(fromAppDir),
             ...(options.beforeRelaunch ? { beforeRelaunch: options.beforeRelaunch } : {}),
-            relaunch: () => options.relaunch(),
+            relaunch: options.relaunch,
             holdStateForRelaunch: () => this.holdStateForRelaunch(),
             onChange: () => void this.refresh(),
             // The syncer is about to set the checkout's .git aside and build a new one: the watch on it lets go first.
@@ -1531,7 +1534,7 @@ export class AppSourceService {
       const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
       shape = {
         files: paths.length,
-        restart: cls.mode === "restart",
+        restart: cls.mode === "restart" && !this.options.handoff?.allows(sha, cls),
         interfaceOnly: interfaceOnly(paths),
       };
       if (!(cls.mode === "restart" && cls.transient)) {
@@ -2483,6 +2486,13 @@ export class AppSourceService {
     timeline.steps = [];
   }
 
+  private async checkHandoff(automatic: boolean) {
+    const why = automatic ? await this.momentPassed("moment", false) : await this.activeHostActivityReason();
+    if (why) throw new ActivationFailed("busy", why);
+    if (await this.replyArriving(true)) throw new ActivationFailed("busy", "Stella is still working.");
+    await requireIdleRuntime(this.options.live);
+  }
+
   private async requireIdleWorker() {
     try {
       await requireIdleRuntime(this.options.live);
@@ -2528,10 +2538,11 @@ export class AppSourceService {
     const leavesFolder =
       Boolean(this.plainUpdater?.runsFromSlot) || (slotsMove === "undo" && (await this.plainUpdater?.slotsMode()) === "custom");
     const restart = cls.mode === "restart";
+    const retain = restart && this.options.handoff?.allows(to, cls);
     const liveWorker = cls.mode === "runtime";
-    const undoSlot = !restart && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
+    const undoSlot = (!restart || retain) && slotsMove === "undo" ? await this.plainUpdater?.undoSlot(to) ?? null : null;
     const workerTrees = `${this.options.updateScratchDir}-workers`;
-    if (liveWorker) await this.requireIdleWorker();
+    if (liveWorker || retain) await this.requireIdleWorker();
     const install = cls.hasDeps;
     // Whether the runtime worker runs new code after this update. It stays attached across the relaunch either way: the
     // next host sees its build stamp differ from the checkout's and restarts it at once (~30 ms), where quitting it from
@@ -2632,7 +2643,7 @@ export class AppSourceService {
     // A runtime that keeps its code goes on answering across the restart; one that restarts waits for the reply.
     if (restart && runtimeRestarts && (await this.waitForReply())) this.mark("reply");
     try {
-      const passed = recheck ? await this.momentPassed(recheck, restart) : null;
+      const passed = recheck ? await this.momentPassed(recheck, restart && !retain) : null;
       if (passed) {
         this.options.log("app-source.moment-passed", { to: to.slice(0, 12), recheck, why: passed });
         throw new PlainFailure("in-progress", "Stella came back into use before this could go in. It goes in at the next quiet moment.");
@@ -2648,6 +2659,7 @@ export class AppSourceService {
         this.options.log("app-source.auto-update-stopped", { to: to.slice(0, 12), at: "move" });
         throw new AutomaticOff();
       }
+      if (retain) await this.checkHandoff(Boolean(recheck));
       if (liveWorker) await this.requireIdleWorker();
       if (!restart && cls.hasUi) covering = this.options.coverRenderer?.() ?? null;
       hostSwapHooks.uiBridge?.setWatcherPaused?.(true);
@@ -2663,13 +2675,56 @@ export class AppSourceService {
       };
 
       if (restart) {
-        holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
+        if (!retain) holding = this.options.beforeRelaunch?.() ?? Promise.resolve(null);
         if (install) {
           await this.armDeps(cwd, { why: `installing ${to.slice(0, 12)}'s packages`, from, to });
           phase = "installing";
           await this.install(cwd);
           installedDeps = true;
           this.mark("install");
+        }
+        if (retain && this.options.handoff) {
+          // No hold window and no owner change while building. The new process can read its bundles,
+          // but cannot open a database, register IPC or touch a window before it owns the bridge.
+          const target = undoSlot ?? cwd;
+          const successor = undoSlot ? path.basename(undoSlot) : to;
+          const restore = await this.plainUpdater?.checkpoint(successor) ?? (async () => null);
+          if (!undoSlot) {
+            if (bootBundles) await adoptBootBundles(cwd, bootBundles, this.options.log);
+            if (runtimeRestarts || leavesFolder) await this.buildRuntimeBytecodeFor(cwd, to);
+          }
+          this.mark("prebuild");
+          await this.options.handoff.replace({
+            to,
+            target,
+            check: async () => {
+              if (!this.automaticAllowed(meta?.automatic)) throw new ActivationFailed("busy", "Automatic updates were turned off.");
+              await this.checkHandoff(Boolean(recheck));
+              if (await git(cwd, ["rev-parse", "HEAD"]) !== to) throw new ActivationFailed("busy", "Stella changed meanwhile.");
+            },
+            select: async () => slotsMove && this.plainUpdater
+              ? this.plainUpdater.followLiveCheckout(to, slotsMove, true, undoSlot)
+              : to,
+            restore,
+            log: this.options.log,
+          });
+          // The native commit is irreversible. No catch path below this line may restore the old
+          // checkout, cancel the candidate or admit another update, even if receipt writing fails.
+          phase = "relaunching";
+          this.holdStateForRelaunch();
+          try {
+            await this.journalPhase(cwd, "kept");
+            if (install) await this.dischargeDeps(cwd, "kept");
+            await this.recordApplied(cwd, from, to, meta?.applied, "in-place");
+            await settled(false);
+            this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", active: successor.slice(0, 12) });
+            this.logTimeline("retained-host");
+          } catch (error) {
+            this.options.log("app-source.settle-failed", { message: errorMessage(error) });
+          } finally {
+            this.options.relaunch({ retained: true, keepRuntime });
+          }
+          return;
         }
         const lockHash =
           install && this.options.launcherPreparesOnRelaunch
@@ -5605,6 +5660,7 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, to, paths, undefined, { canonical: true });
+    if (this.options.handoff?.allows(to, cls)) return false;
     const restart = cls.mode === "restart";
     if (!(cls.mode === "restart" && cls.transient)) {
       this.disruptions.set(key, restart);
@@ -5622,6 +5678,7 @@ export class AppSourceService {
       .split("\0")
       .filter(Boolean);
     const cls = await classifyChangeSet(cwd, head, sha, paths, undefined, { canonical: false });
+    if (this.options.handoff?.allows(sha, cls)) return false;
     const restart = cls.mode === "restart";
     if (!(cls.mode === "restart" && cls.transient)) this.disruptions.set(key, restart);
     return restart;

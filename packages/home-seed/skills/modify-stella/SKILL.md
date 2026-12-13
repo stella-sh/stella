@@ -67,7 +67,8 @@ What it takes to take effect, so you can tell the user:
 
 - Interface only (`packages/desktop-rune/ui/`): it swaps into the running window in under a second, with no restart. Changed components refresh in place, keeping their state, scroll, focus and text. A change to a component's hook calls, or to a module other than components, remounts the window behind a still frame; stores and every unchanged module keep their state. An interface file the host also loads (the launch theme, `ui/shared/lib/stella-send-message.ts` and a few others) counts as a host change.
 - Code used only by the runtime (agents, prompts, tools and extensions), alone or alongside an interface change: Stella checks the new worker and switches when the old one is free. The window stays open. A change to a runtime file the desktop also loads counts as a host change.
-- Changes to the host, main services, shared contracts, dependencies or the native engine: Stella prepares the new version before restarting. Unsent text is kept.
+- Host, main services, shared contracts or dependencies: on Macs with retained-window support, Stella checks a fresh host before giving it the same window, between turns. A visible change uses the usual interface transition. On older engines or launchers and other platforms, this needs a restart.
+- A different native engine, launcher or Bun, a storage format change, an explicit restart marker or an incompatible host needs a full restart. Unsent text is kept.
 
 If an interface change does not load or throws while rendering, Stella takes it back by itself and the card shows what went wrong. Reopen the draft (`git worktree add "$STELLA_DRAFTS_DIR/<name>" draft/<name>`, no `-b`), fix it, and finish again.
 

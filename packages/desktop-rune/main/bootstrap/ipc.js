@@ -1,3 +1,4 @@
+import { HostHandoff } from "../services/app-source/host-handoff.js";
 import { configureRuntimeAppServices } from "../services/runtime-app-services.js";
 import { configureDriveFiles } from "../services/drive-files.js";
 import { createAgentApi } from "../api/agent.js";
@@ -565,6 +566,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             },
             isAnyWindowVisible: () => BrowserWindow.getAllWindows().some((window) => !window.isDestroyed() && window.isVisible() && !window.isMinimized()),
             applyRendererChanges: (paths, sourceDir) => state.rendererSource?.applyChanges(paths, sourceDir),
+            handoff: new HostHandoff(),
             reportLive: reportLauncherLiveUpdate,
             live: {
                 canActivateRuntime: async () => (await state.stellaHostRunner?.canActivateRuntime()) === true,
@@ -604,7 +606,8 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             reportPrepared,
             relaunch: (options) => {
                 state.keepRuntimeAcrossRelaunch = options?.keepRuntime === true;
-                void relaunchKeepingWindow();
+                if (options?.retained) relaunchApp();
+                else void relaunchKeepingWindow();
             },
             updateScratchDir: path.join(app.getPath("userData"), "update-merge"),
             dispatchAgentBrief: async (brief) => {

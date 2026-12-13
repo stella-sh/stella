@@ -1,3 +1,4 @@
+import type { HostHandoff } from "./host-handoff.js";
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
 import { appSourceNamespaceOf, type AppReleasePublicKey } from "@stella/contracts/app-release";
@@ -89,7 +90,7 @@ export const resolveInstallLayout = (runningAppDir: string, sourceAppDir: string
 
 export type PlainOffer = { commit: string; generation: number; staged: boolean; preparing: boolean; error: string | null };
 
-export type PlainApplyResult = { mode: "ui-swap" | "runtime" | "restart"; to: string; from: string | null; files: number; reason?: string };
+export type PlainApplyResult = { mode: "ui-swap" | "runtime" | "retained-host" | "restart"; to: string; from: string | null; files: number; reason?: string };
 
 type RelaunchHoldLike = { commit(): Promise<unknown>; release(): Promise<unknown> } | null;
 
@@ -97,6 +98,8 @@ export type ReleaseUpdaterOptions = {
   layout: InstallLayout;
   live?: LiveActivation;
   reportLive?: (commit: string) => Promise<void>;
+  handoff?: HostHandoff;
+  checkHandoff?: (auto: boolean) => Promise<void>;
   /** The upstream branch this install follows. */
   branch: () => string;
   keys: () => readonly AppReleasePublicKey[];
@@ -111,7 +114,7 @@ export type ReleaseUpdaterOptions = {
   applyRendererChanges: (paths: string[], sourceDir?: string) => Promise<RendererApplyOutcome> | undefined;
   reloadCatalogs: (fromAppDir?: string) => void;
   beforeRelaunch?: () => Promise<RelaunchHoldLike>;
-  relaunch: () => void;
+  relaunch: (options?: { retained?: boolean; keepRuntime?: boolean }) => void;
   holdStateForRelaunch: () => void;
   onChange: () => void;
   /** After the checkout was brought to a release (the launcher signs its HEAD, so actions on it pass assertHeadSigned). */
@@ -875,12 +878,13 @@ export class ReleaseUpdater {
       canonical: Boolean(from),
       trees: { from: this.currentDir, to: staged.slotDir },
     });
+    if (this.options.handoff?.allows(staged.commit, cls) && this.runsFromSlot) return false;
     return cls.mode === "restart" || (!this.runsFromSlot && (cls.mode === "runtime" || supervisorStartsSlots()));
   }
 
   /**
-   * Puts the staged release in: an interface-only change swaps into the open window (the supervisor starts the new
-   * slot next time), anything else restarts once into it (exit 75). `auto` never takes a version the supervisor fled.
+   * Uses the lightest verified path to the staged release: interface, worker, retained host or a cold start.
+   * `auto` never takes a version the supervisor fled.
    */
   async apply(options: { auto: boolean; classify?: (cls: ChangeSetClassification, paths: string[]) => void }): Promise<PlainApplyResult> {
     const root = this.installRoot;
@@ -951,6 +955,21 @@ export class ReleaseUpdater {
         this.swappedTo(staged, paths);
         this.options.log("app-source.applied", { files: paths.length, mode: cls.mode, ...outcome, how: "slot", ms: Date.now() - startedAt });
         return { mode: cls.mode, to, from, files: paths.length };
+      }
+      if (this.options.handoff?.allows(to, cls) && this.options.checkHandoff && this.runsFromSlot) {
+        const restore = await this.checkpoint(to);
+        await this.options.handoff.replace({
+          to,
+          target: staged.slotDir,
+          select: async () => { await select(); return to; },
+          restore,
+          check: () => this.options.checkHandoff!(options.auto),
+          log: this.options.log,
+        });
+        this.options.holdStateForRelaunch();
+        this.options.log("app-source.applied", { files: paths.length, mode: "retained-host", how: "slot", to: to.slice(0, 12), ms: Date.now() - startedAt });
+        this.options.relaunch({ retained: true, keepRuntime: true });
+        return { mode: "retained-host", to, from, files: paths.length };
       }
       await this.stepDataBackTo(staged.slotDir, to);
       await select();
