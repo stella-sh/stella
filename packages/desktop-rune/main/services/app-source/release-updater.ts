@@ -938,11 +938,13 @@ export class ReleaseUpdater {
               delete previous.live;
               return previous;
             });
-            if (restored?.active === from && restored.live === undefined) await this.options.reportLive?.(from);
             if (rendered) {
-              if (oldUi) await this.options.applyRelease(oldUi);
-              else await this.options.applyRendererChanges(paths, this.options.layout.sourceAppDir);
+              const previous = await (oldUi ? this.options.applyRelease(oldUi) : this.options.applyRendererChanges(paths, this.options.layout.sourceAppDir));
+              if (!previous || previous.mode === "failed" || previous.mode === "reload" || previous.mode === "none") {
+                throw new PlainUpdateRefused("renderer", "The previous interface could not be restored.");
+              }
             }
+            if (restored?.active === from && restored.live === undefined) await this.options.reportLive?.(from);
           },
         });
         if (cls.hasUi) this.uiSlot = staged.slotDir;

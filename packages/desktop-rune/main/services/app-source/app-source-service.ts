@@ -2775,16 +2775,14 @@ export class AppSourceService {
           const taken = await this.takeBackMove(cwd, from, to, why, false);
           if (!taken.ok) throw new TakeBackIncomplete(from, to, taken.reason);
           await this.options.afterApply?.(cwd);
-          if (selecting && restoreSlot) {
-            const restored = await restoreSlot();
-            if (restored) await this.options.reportLive(restored);
-          }
+          const restoredCommit = selecting && restoreSlot ? await restoreSlot() : null;
           if (rendered) {
             const restored = await (oldUi ? this.options.applyRelease?.(oldUi) : this.options.applyRendererChanges(paths, previousDir));
             if (!restored || restored.mode === "failed" || restored.mode === "reload") {
               throw new TakeBackIncomplete(from, to, "The previous interface could not be restored.");
             }
           }
+          if (restoredCommit) await this.options.reportLive(restoredCommit);
           this.plainVerdict = null;
           phase = "taken-back";
           this.options.log("app-source.live-taken-back", { to: to.slice(0, 12), why, rendered });
