@@ -1364,7 +1364,7 @@ export class ViewsHostVault {
 export const viewsHostVault = new ViewsHostVault();
 
 export type KernelUiSwapBridge = {
-  apply(paths: string[]): Promise<
+  apply(paths: string[], sourceDir?: string): Promise<
     | { mode: "none" | "hot" }
     | { mode: "swap"; swaps: number }
     | { mode: "reload"; reason?: string }

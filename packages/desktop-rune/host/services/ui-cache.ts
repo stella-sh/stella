@@ -12,7 +12,7 @@ const buildTools = (spec: UiCacheSpec) => (spec.modules && uiTranspiler() === "o
 export type UiCacheSpec = { entry: string; tsconfig: string; external: string[]; modules?: boolean };
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
-const fromRoot = (file: string) => path.relative(REPO_ROOT, file).split(path.sep).join("/");
+const fromRoot = (file: string, root = REPO_ROOT) => path.relative(root, file).split(path.sep).join("/");
 
 const real = (dir: string) => {
   try {
@@ -23,8 +23,8 @@ const real = (dir: string) => {
 };
 
 /** This tree's root and package folder as the oxc transpiler names them (real paths, ending in a separator). */
-export const treeRoots = (): { root: string; packages: string } => {
-  const root = real(REPO_ROOT);
+export const treeRoots = (repoRoot = REPO_ROOT): { root: string; packages: string } => {
+  const root = real(repoRoot);
   return { root: root + path.sep, packages: real(path.join(root, "node_modules")) + path.sep };
 };
 
@@ -33,15 +33,15 @@ export const treeRoots = (): { root: string; packages: string } => {
  * it holds in any tree: an app bundle's, built elsewhere, boots a fresh install before hydrate. A modules boot file is
  * the transpiler's: oxc's names app files relative to its root (the loader moves it to this tree), Bun's names this
  * tree's paths, so it holds for this tree only. */
-const bootFileOrigin = (spec: UiCacheSpec): { transpiler?: "bun" | "oxc"; root?: string } => {
+const bootFileOrigin = (spec: UiCacheSpec, root: string): { transpiler?: "bun" | "oxc"; root?: string } => {
   if (!spec.modules) return {};
   const transpiler = uiTranspiler();
-  return transpiler === "oxc" ? { transpiler } : { transpiler, root: treeRoots().root };
+  return transpiler === "oxc" ? { transpiler } : { transpiler, root: treeRoots(root).root };
 };
 
-export function uiCacheKey(spec: UiCacheSpec): string {
+export function uiCacheKey(spec: UiCacheSpec, root = REPO_ROOT): string {
   const env = Object.entries(process.env).filter(([k]) => k.startsWith("VITE_") || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ v: 2, bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec) });
+  return JSON.stringify({ v: 2, bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry, root), tsconfig: fromRoot(spec.tsconfig, root), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec, root) });
 }
 
 export async function validUiCache(dir: string = UI_CACHE_DIR): Promise<{ file: string; key: string } | null> {

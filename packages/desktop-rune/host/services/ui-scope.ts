@@ -1,9 +1,12 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "../kernel/native-timers";
 import { NATIVE_FRAME, TRANSPARENT_FRAME } from "./transparent-frames";
 
 type Disposer = () => void;
 
 type Generation = {
+  root?: string;
   id: number;
   retired: boolean;
   disposers: Set<Disposer>;
@@ -235,8 +238,14 @@ function resolveOwnersBatch() {
 /** Associates a pre-built UI boot bundle (`?swapbundle=<build folder>`) with the generation evaluating it. */
 export function mapBootBundle(tag: string, id: number) {
   // The same bundle evaluated again: what its earlier evaluation registered keeps the generation it had.
-  if (bundleOwners.has(tag)) resolveOwnersNow();
+  const previous = bundleOwners.get(tag);
+  if (previous !== undefined) resolveOwnersNow();
   bundleOwners.set(tag, id);
+  if (previous !== undefined && generations.has(previous)) {
+    own(generations.get(id)!, () => {
+      if (bundleOwners.get(tag) === id && generations.has(previous)) bundleOwners.set(tag, previous);
+    });
+  }
 }
 
 /** Resolves every registration whose owner is still pending, before what its call site maps to changes. */
@@ -645,9 +654,29 @@ export function mapFileLines(url: string, owner: ((line: number) => number | und
   else fileLines.delete(url);
 }
 
-export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; scope: UiScope } {
+// Prebuilt UI bytecode and the retained host call the same global path helpers, including from deferred
+// imports. Resolve from the calling UI generation, never by changing the app root for the whole process.
+let pathsInstalled = false;
+function installUiPaths() {
+  if (pathsInstalled) return;
+  pathsInstalled = true;
+  type Resolver = (relative: string) => string;
+  const global = globalThis as { __stellaAppPath?: Resolver; __stellaAppUrl?: Resolver };
+  const hostPath = global.__stellaAppPath, hostUrl = global.__stellaAppUrl;
+  if (hostPath) global.__stellaAppPath = function appPath(relative) {
+    const root = callerGeneration(appPath)?.root;
+    return root ? join(root, relative) : hostPath(relative);
+  };
+  if (hostUrl) global.__stellaAppUrl = function appUrl(relative) {
+    const root = callerGeneration(appUrl)?.root;
+    return root ? pathToFileURL(join(root, relative)).href : hostUrl(relative);
+  };
+}
+
+export function evaluateInScope<T>(id: number, evaluate: () => T, root?: string): { value: T; scope: UiScope } {
   install();
-  const generation: Generation = { id, retired: false, disposers: new Set(), due: [], listeners: new Map(), listenerCount: 0, sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };
+  if (root) installUiPaths();
+  const generation: Generation = { id, root, retired: false, disposers: new Set(), due: [], listeners: new Map(), listenerCount: 0, sweepAt: 256, handed: { standIns: new WeakMap(), targets: new WeakMap() } };
   generations.set(id, generation);
   const scope: UiScope = {
     dispose() {

@@ -83,6 +83,7 @@ const HOOK_CALL = /\buse[A-Z][\w$]*\s*\(/g;
 const DEPS_HOOKS = ["useEffect", "useLayoutEffect", "useInsertionEffect", "useMemo", "useCallback"] as const;
 
 export type UiRegistryOptions = {
+  appRoot?: string;
   hostRequire: NodeRequire;
   globals?: () => { [name: string]: unknown };
   nextGeneration: () => number;
@@ -494,7 +495,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (kept === CACHED) entry.code = CACHED;
     try {
       if (entry.hash) noteUnit(entry.hash);
-      const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, instance.require, module, entry.file, path.dirname(entry.file)));
+      const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, instance.require, module, entry.file, path.dirname(entry.file)), options.appRoot);
       instance.scope = scope;
     } catch (error) {
       entry.instance = before;
@@ -754,7 +755,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (typeof code === "function") bootGen(DEPS_KEY, gen);
     const factory = typeof code === "function" ? code : code === CACHED ? loadCached(`deps~${info.hash}`, file) : compile(code, file, gen, `deps~${info.hash}`);
     noteUnit(`deps~${info.hash}`);
-    const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, realRequire, module, file, path.dirname(file)));
+    const { scope } = evaluateInScope(gen, () => factory.call(module.exports, module.exports, realRequire, module, file, path.dirname(file)), options.appRoot);
     deps = { info, exports: module.exports, scope, gen };
     depValues.clear();
   };
