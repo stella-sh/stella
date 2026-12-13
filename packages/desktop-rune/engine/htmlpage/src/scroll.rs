@@ -137,6 +137,14 @@ fn scrolled(epoch: u64, y: f32) {
     if !c.page.doc.scroll_viewport_from_compositor(y.into()) {
         return;
     }
+    // The viewport also moves underneath a stationary mouse. Blitz normally
+    // refreshes :hover during layout; a pan deliberately skips that pass.
+    let before = c.page.cursor();
+    c.page.doc.refresh_hover();
+    let after = c.page.cursor();
+    if before != after {
+        (c.embed.state)(crate::PageState::Cursor(after));
+    }
     scroll.y = c.page.doc.viewport_scroll().y;
     let refill = !scroll.tiles.covers(scroll.y);
     #[cfg(feature = "js")]

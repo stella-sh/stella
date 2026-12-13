@@ -183,7 +183,7 @@ impl Tiles {
                         && t.indices
                             .iter()
                             .zip(&indices)
-                            .all(|(&i, &j)| t.scene.commands[i] == scene.commands[j])
+                            .all(|(&i, &j)| same_command(&t.scene.commands[i], &scene.commands[j]))
                 });
                 // Consume hits once. Two identical overlapping layers can change
                 // independently later; they must not alias a mutable GPU image.
@@ -272,6 +272,33 @@ impl Tiles {
         }
         bytes
     }
+}
+
+/// At fractional scale a degenerate border arc can contain a non-finite point.
+/// Such fills compare unequal even to themselves. Compare the coordinates by
+/// bits in that case only: never alter geometry, elide a draw, or approximate
+/// the equality of two different paints.
+fn same_command(a: &Cmd, b: &Cmd) -> bool {
+    if a == b {
+        return true;
+    }
+    let (Cmd::Fill(a), Cmd::Fill(b)) = (a, b) else { return false };
+    let pts = |a: &kurbo::Point, b: &kurbo::Point| a.x.to_bits() == b.x.to_bits() && a.y.to_bits() == b.y.to_bits();
+    use kurbo::PathEl::*;
+    a.fill == b.fill
+        && a.transform == b.transform
+        && a.brush == b.brush
+        && a.brush_transform == b.brush_transform
+        && a.anti_aliasing == b.anti_aliasing
+        && a.shape.elements().len() == b.shape.elements().len()
+        && a.shape.is_nan()
+        && a.shape.elements().iter().zip(b.shape.elements()).all(|(a, b)| match (a, b) {
+            (MoveTo(p), MoveTo(q)) | (LineTo(p), LineTo(q)) => pts(p, q),
+            (QuadTo(p, r), QuadTo(q, s)) => pts(p, q) && pts(r, s),
+            (CurveTo(p, r, t), CurveTo(q, s, u)) => pts(p, q) && pts(r, s) && pts(t, u),
+            (ClosePath, ClosePath) => true,
+            _ => false,
+        })
 }
 
 struct Row {
