@@ -1,4 +1,5 @@
 type SafeStorageLike = {
+  linuxDeviceKeyDirectory?: () => string;
   isEncryptionAvailable: () => boolean;
   encryptString: (plaintext: string) => Buffer;
   decryptString: (ciphertext: Buffer) => string;
@@ -13,6 +14,16 @@ export const setProtectedStorageProviderOverride = (
 ): void => {
   safeStorageOverride = provider;
 };
+
+export const linuxDeviceKeyDirectory = (creating: boolean): string | undefined => {
+  if (process.platform !== "linux" || !safeStorageOverride?.linuxDeviceKeyDirectory) return;
+  if (creating && (process.env.STELLA_DEV_HARNESS?.trim() === "1" || safeStorageOverride.isEncryptionAvailable())) return;
+  return safeStorageOverride.linuxDeviceKeyDirectory();
+};
+
+// The bridge may have serialized the error to its message before the runner retries.
+export const linuxStorageUnavailable = (error: unknown) => process.platform === "linux" &&
+  /(?:^|: )(?:OS protected|Protected) storage is unavailable(?:[.;]|$)/.test(String(error));
 
 const getSafeStorage = (): SafeStorageLike => {
   if (!safeStorageOverride) throw new Error("Protected storage is unavailable.");

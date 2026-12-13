@@ -1,3 +1,4 @@
+import { linuxStorageUnavailable } from "@stella/node-shared/shared/protected-storage";
 import { retainingHost } from "../host/services/retained-host.ts";
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault, type LauncherStartupPhase } from "../host/kernel/platform-vault.ts";
@@ -504,7 +505,7 @@ const watchStartupFaults = () => {
   launcherVault.startupFaultWatchInstalled = true;
   const fault = (kind: string, error: unknown) => {
     if (launcherVault.runtimeStarted || launcherVault.startupError || launcherVault.exiting) return;
-    if (isPeerDisconnectError(error) || thrownInUi(error)) return;
+    if (linuxStorageUnavailable(error) || isPeerDisconnectError(error) || thrownInUi(error)) return;
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     getMainLogger()?.process("startup.launcher-startup-fault", { kind, error: message.slice(0, 300), phase: launcherVault.phase });
     if (launcherVault.startupFaultTimer) return;
