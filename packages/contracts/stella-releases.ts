@@ -216,6 +216,374 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-13",
+    release: 109,
+    title: "Updates without restarting",
+    summary: "Most updates now switch in while Stella stays open, and they download only what changed.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "Updates without restarting", text: "Most updates now switch in while Stella stays open, keeping your window and your chat right where they were, on Mac, Windows and Linux. The first update after this one still restarts Stella once." },
+      { title: "Smaller update downloads", text: "Updates now download only what changed instead of all of Stella. The first update after this one still downloads in full." },
+    ],
+    more: [
+      "The long list of app connectors is gone from Connectors. Google, email and the connections you add yourself stay. If you see Reconnect Gmail, press it once to keep Gmail working.",
+      "Pictures in a chat you take back from the cloud now work with every model.",
+      "Apps made on another of your computers open from their chat card and from restored tabs.",
+    ],
+    translations: {
+      es: {
+        title: "Actualizaciones sin reiniciar",
+        summary: "La mayoría de las actualizaciones ahora se aplican mientras Stella sigue abierta, y solo descargan lo que cambió.",
+        highlights: [
+          { title: "Actualizaciones sin reiniciar", text: "La mayoría de las actualizaciones ahora se aplican mientras Stella sigue abierta, y tu ventana y tu chat quedan justo donde estaban, en Mac, Windows y Linux. La primera actualización después de esta todavía reinicia Stella una vez." },
+          { title: "Descargas de actualización más pequeñas", text: "Las actualizaciones ahora descargan solo lo que cambió, no toda Stella. La primera actualización después de esta todavía se descarga completa." },
+        ],
+        more: [
+          "La larga lista de conectores de apps ya no aparece en Conectores. Google, el correo y las conexiones que añades tú se quedan. Si ves Volver a conectar Gmail, púlsalo una vez para que Gmail siga funcionando.",
+          "Las imágenes de un chat que recuperas de la nube ahora funcionan con todos los modelos.",
+          "Las apps creadas en otro de tus ordenadores se abren desde su tarjeta en el chat y desde las pestañas restauradas.",
+        ],
+      },
+      fr: {
+        title: "Des mises à jour sans redémarrage",
+        summary: "La plupart des mises à jour s'installent désormais pendant que Stella reste ouverte, et ne téléchargent que ce qui a changé.",
+        highlights: [
+          { title: "Des mises à jour sans redémarrage", text: "La plupart des mises à jour s'installent désormais pendant que Stella reste ouverte, et votre fenêtre comme votre discussion restent là où elles étaient, sur Mac, Windows et Linux. La première mise à jour après celle-ci redémarre encore Stella une fois." },
+          { title: "Des téléchargements de mise à jour plus légers", text: "Les mises à jour ne téléchargent désormais que ce qui a changé, et non tout Stella. La première mise à jour après celle-ci se télécharge encore en entier." },
+        ],
+        more: [
+          "La longue liste de connecteurs d'applications disparaît de Connecteurs. Google, l'e-mail et les connexions que vous ajoutez vous-même restent. Si vous voyez Reconnecter Gmail, appuyez dessus une fois pour que Gmail continue de fonctionner.",
+          "Les images d'une discussion que vous reprenez depuis le cloud fonctionnent désormais avec tous les modèles.",
+          "Les apps créées sur un autre de vos ordinateurs s'ouvrent depuis leur carte dans la discussion et depuis les onglets restaurés.",
+        ],
+      },
+      de: {
+        title: "Updates ohne Neustart",
+        summary: "Die meisten Updates werden jetzt eingespielt, während Stella geöffnet bleibt, und laden nur herunter, was sich geändert hat.",
+        highlights: [
+          { title: "Updates ohne Neustart", text: "Die meisten Updates werden jetzt eingespielt, während Stella geöffnet bleibt, und dein Fenster und dein Chat bleiben genau, wo sie waren, auf Mac, Windows und Linux. Das erste Update nach diesem startet Stella noch einmal neu." },
+          { title: "Kleinere Update-Downloads", text: "Updates laden jetzt nur herunter, was sich geändert hat, statt ganz Stella. Das erste Update nach diesem wird noch vollständig heruntergeladen." },
+        ],
+        more: [
+          "Die lange Liste der App-Connectors ist aus Connectors verschwunden. Google, E-Mail und die Verbindungen, die du selbst hinzufügst, bleiben. Wenn du Gmail neu verbinden siehst, tippe einmal darauf, damit Gmail weiter funktioniert.",
+          "Bilder in einem Chat, den du aus der Cloud zurückholst, funktionieren jetzt mit jedem Modell.",
+          "Apps, die auf einem anderen deiner Computer erstellt wurden, öffnen sich über ihre Karte im Chat und aus wiederhergestellten Tabs.",
+        ],
+      },
+      it: {
+        title: "Aggiornamenti senza riavvio",
+        summary: "La maggior parte degli aggiornamenti ora si applica mentre Stella resta aperta, e scarica solo ciò che è cambiato.",
+        highlights: [
+          { title: "Aggiornamenti senza riavvio", text: "La maggior parte degli aggiornamenti ora si applica mentre Stella resta aperta, e la tua finestra e la tua chat restano esattamente dov'erano, su Mac, Windows e Linux. Il primo aggiornamento dopo questo riavvia ancora Stella una volta." },
+          { title: "Download degli aggiornamenti più leggeri", text: "Gli aggiornamenti ora scaricano solo ciò che è cambiato, non tutta Stella. Il primo aggiornamento dopo questo si scarica ancora per intero." },
+        ],
+        more: [
+          "La lunga lista di connettori per app non c'è più in Connettori. Google, l'email e i collegamenti che aggiungi tu restano. Se vedi Ricollega Gmail, premilo una volta perché Gmail continui a funzionare.",
+          "Le immagini in una chat che riprendi dal cloud ora funzionano con ogni modello.",
+          "Le app create su un altro dei tuoi computer si aprono dalla loro scheda nella chat e dalle schede ripristinate.",
+        ],
+      },
+      pt: {
+        title: "Atualizações sem reiniciar",
+        summary: "A maioria das atualizações agora entra enquanto a Stella continua aberta, e baixa só o que mudou.",
+        highlights: [
+          { title: "Atualizações sem reiniciar", text: "A maioria das atualizações agora entra enquanto a Stella continua aberta, e sua janela e seu chat ficam bem onde estavam, no Mac, Windows e Linux. A primeira atualização depois desta ainda reinicia a Stella uma vez." },
+          { title: "Downloads de atualização menores", text: "As atualizações agora baixam só o que mudou, em vez da Stella inteira. A primeira atualização depois desta ainda baixa tudo." },
+        ],
+        more: [
+          "A longa lista de conectores de apps saiu de Conectores. Google, e-mail e as conexões que você mesmo adiciona continuam. Se aparecer Reconectar Gmail, toque uma vez para o Gmail continuar funcionando.",
+          "Imagens em um chat que você traz de volta da nuvem agora funcionam com todos os modelos.",
+          "Apps criados em outro dos seus computadores abrem pelo cartão no chat e pelas abas restauradas.",
+        ],
+      },
+      nl: {
+        title: "Updates zonder herstart",
+        summary: "De meeste updates worden nu doorgevoerd terwijl Stella open blijft, en downloaden alleen wat er veranderd is.",
+        highlights: [
+          { title: "Updates zonder herstart", text: "De meeste updates worden nu doorgevoerd terwijl Stella open blijft, en je venster en je chat blijven precies waar ze waren, op Mac, Windows en Linux. De eerste update na deze start Stella nog één keer opnieuw." },
+          { title: "Kleinere updatedownloads", text: "Updates downloaden nu alleen wat er veranderd is, in plaats van heel Stella. De eerste update na deze wordt nog volledig gedownload." },
+        ],
+        more: [
+          "De lange lijst met app-connectors is weg uit Connectors. Google, e-mail en de koppelingen die je zelf toevoegt blijven. Zie je Gmail opnieuw koppelen, druk er dan één keer op zodat Gmail blijft werken.",
+          "Afbeeldingen in een chat die je terugneemt uit de cloud werken nu met elk model.",
+          "Apps die op een andere computer van je zijn gemaakt, openen vanuit hun kaart in de chat en vanuit herstelde tabbladen.",
+        ],
+      },
+      ru: {
+        title: "Обновления без перезапуска",
+        summary: "Большинство обновлений теперь устанавливаются, пока Stella остаётся открытой, и скачивают только то, что изменилось.",
+        highlights: [
+          { title: "Обновления без перезапуска", text: "Большинство обновлений теперь устанавливаются, пока Stella остаётся открытой, а ваше окно и чат остаются там же, где были, — на Mac, в Windows и Linux. Первое обновление после этого ещё один раз перезапустит Stella." },
+          { title: "Обновления скачиваются быстрее", text: "Обновления теперь скачивают только то, что изменилось, а не всю Stella. Первое обновление после этого ещё скачается целиком." },
+        ],
+        more: [
+          "Длинный список коннекторов для приложений убран из раздела «Коннекторы». Google, почта и подключения, которые вы добавляете сами, остаются. Если видите «Переподключить Gmail», нажмите один раз, чтобы Gmail продолжал работать.",
+          "Изображения в чате, который вы забираете обратно из облака, теперь работают с любой моделью.",
+          "Приложения, созданные на другом вашем компьютере, открываются из своей карточки в чате и из восстановленных вкладок.",
+        ],
+      },
+      ja: {
+        title: "再起動なしのアップデート",
+        summary: "ほとんどのアップデートが Stella を開いたまま適用され、変わった部分だけをダウンロードするようになりました。",
+        highlights: [
+          { title: "再起動なしのアップデート", text: "ほとんどのアップデートが Stella を開いたまま適用され、ウィンドウもチャットもそのままです。Mac、Windows、Linux に対応しています。このあとの最初のアップデートでは、まだ一度だけ Stella が再起動します。" },
+          { title: "アップデートのダウンロードが小さく", text: "アップデートは Stella 全体ではなく、変わった部分だけをダウンロードするようになりました。このあとの最初のアップデートは、まだ全体をダウンロードします。" },
+        ],
+        more: [
+          "コネクタからアプリ用コネクタの長い一覧がなくなりました。Google、メール、自分で追加した接続はそのまま使えます。「Gmail を再接続」が表示されたら、一度押すと Gmail を引き続き使えます。",
+          "クラウドから取り戻したチャットの画像が、どのモデルでも使えるようになりました。",
+          "別のパソコンで作ったアプリが、チャットのカードや復元したタブから開けるようになりました。",
+        ],
+      },
+      "zh-Hans": {
+        title: "无需重启的更新",
+        summary: "大多数更新现在会在 Stella 保持打开时完成，并且只下载有变化的部分。",
+        highlights: [
+          { title: "无需重启的更新", text: "大多数更新现在会在 Stella 保持打开时完成，你的窗口和聊天都留在原处，支持 Mac、Windows 和 Linux。这次之后的第一次更新仍会重启 Stella 一次。" },
+          { title: "更新下载更小", text: "更新现在只下载有变化的部分，而不是整个 Stella。这次之后的第一次更新仍会完整下载。" },
+        ],
+        more: [
+          "连接器里那份很长的应用连接器列表已经移除。Google、邮件和你自己添加的连接都会保留。如果看到“重新连接 Gmail”，点一次即可让 Gmail 继续使用。",
+          "从云端取回的聊天里的图片，现在所有模型都能用。",
+          "在你另一台电脑上做的应用，可以从聊天里的卡片和恢复的标签页打开。",
+        ],
+      },
+      "zh-Hant": {
+        title: "不需重新啟動的更新",
+        summary: "大多數更新現在會在 Stella 保持開啟時完成，而且只下載有變動的部分。",
+        highlights: [
+          { title: "不需重新啟動的更新", text: "大多數更新現在會在 Stella 保持開啟時完成，你的視窗和聊天都留在原處，支援 Mac、Windows 和 Linux。這次之後的第一次更新仍會重新啟動 Stella 一次。" },
+          { title: "更新下載更小", text: "更新現在只下載有變動的部分，而不是整個 Stella。這次之後的第一次更新仍會完整下載。" },
+        ],
+        more: [
+          "連接器裡那份很長的 App 連接器清單已經移除。Google、郵件和你自己加入的連線都會保留。如果看到「重新連結 Gmail」，點一次即可讓 Gmail 繼續使用。",
+          "從雲端取回的聊天裡的圖片，現在所有模型都能用。",
+          "在你另一台電腦上做的 App，可以從聊天裡的卡片和還原的分頁開啟。",
+        ],
+      },
+      ko: {
+        title: "재시작 없는 업데이트",
+        summary: "이제 대부분의 업데이트가 Stella를 연 채로 적용되고, 바뀐 부분만 다운로드합니다.",
+        highlights: [
+          { title: "재시작 없는 업데이트", text: "이제 대부분의 업데이트가 Stella를 연 채로 적용되며, 창과 채팅이 그대로 유지됩니다. Mac, Windows, Linux 모두 해당됩니다. 이번 업데이트 다음의 첫 업데이트는 아직 Stella를 한 번 재시작합니다." },
+          { title: "더 작은 업데이트 다운로드", text: "업데이트가 이제 Stella 전체가 아니라 바뀐 부분만 다운로드합니다. 이번 업데이트 다음의 첫 업데이트는 아직 전체를 다운로드합니다." },
+        ],
+        more: [
+          "커넥터에서 긴 앱 커넥터 목록이 없어졌습니다. Google, 이메일, 직접 추가한 연결은 그대로 남습니다. 'Gmail 다시 연결'이 보이면 한 번 눌러 Gmail을 계속 사용하세요.",
+          "클라우드에서 다시 가져온 채팅의 이미지가 이제 모든 모델에서 작동합니다.",
+          "다른 컴퓨터에서 만든 앱이 채팅의 카드와 복원된 탭에서 열립니다.",
+        ],
+      },
+      pl: {
+        title: "Aktualizacje bez ponownego uruchamiania",
+        summary: "Większość aktualizacji instaluje się teraz, gdy Stella pozostaje otwarta, i pobiera tylko to, co się zmieniło.",
+        highlights: [
+          { title: "Aktualizacje bez ponownego uruchamiania", text: "Większość aktualizacji instaluje się teraz, gdy Stella pozostaje otwarta, a twoje okno i czat zostają dokładnie tam, gdzie były, na Macu, Windowsie i Linuksie. Pierwsza aktualizacja po tej jeszcze raz uruchomi Stellę ponownie." },
+          { title: "Mniejsze pobieranie aktualizacji", text: "Aktualizacje pobierają teraz tylko to, co się zmieniło, a nie całą Stellę. Pierwsza aktualizacja po tej pobierze się jeszcze w całości." },
+        ],
+        more: [
+          "Długa lista łączników aplikacji zniknęła z Łączników. Google, e-mail i połączenia dodane przez ciebie zostają. Jeśli widzisz Połącz Gmaila ponownie, naciśnij to raz, żeby Gmail dalej działał.",
+          "Obrazy w czacie przejętym z powrotem z chmury działają teraz z każdym modelem.",
+          "Aplikacje utworzone na innym twoim komputerze otwierają się z karty w czacie i z przywróconych kart.",
+        ],
+      },
+      sv: {
+        title: "Uppdateringar utan omstart",
+        summary: "De flesta uppdateringar installeras nu medan Stella är öppen, och laddar bara ner det som har ändrats.",
+        highlights: [
+          { title: "Uppdateringar utan omstart", text: "De flesta uppdateringar installeras nu medan Stella är öppen, och ditt fönster och din chatt stannar precis där de var, på Mac, Windows och Linux. Den första uppdateringen efter den här startar fortfarande om Stella en gång." },
+          { title: "Mindre uppdateringsnedladdningar", text: "Uppdateringar laddar nu bara ner det som har ändrats i stället för hela Stella. Den första uppdateringen efter den här laddas fortfarande ner i sin helhet." },
+        ],
+        more: [
+          "Den långa listan med appanslutningar är borta från Anslutningar. Google, e-post och anslutningar du lägger till själv finns kvar. Om du ser Anslut Gmail igen, tryck på det en gång så att Gmail fortsätter att fungera.",
+          "Bilder i en chatt som du tar tillbaka från molnet fungerar nu med alla modeller.",
+          "Appar som gjorts på en annan av dina datorer öppnas från sitt kort i chatten och från återställda flikar.",
+        ],
+      },
+      nb: {
+        title: "Oppdateringer uten omstart",
+        summary: "De fleste oppdateringer installeres nå mens Stella er åpen, og laster bare ned det som er endret.",
+        highlights: [
+          { title: "Oppdateringer uten omstart", text: "De fleste oppdateringer installeres nå mens Stella er åpen, og vinduet og chatten din blir værende akkurat der de var, på Mac, Windows og Linux. Den første oppdateringen etter denne starter fortsatt Stella på nytt én gang." },
+          { title: "Mindre oppdateringsnedlastinger", text: "Oppdateringer laster nå bare ned det som er endret, i stedet for hele Stella. Den første oppdateringen etter denne lastes fortsatt ned i sin helhet." },
+        ],
+        more: [
+          "Den lange listen med apptilkoblinger er borte fra Tilkoblinger. Google, e-post og tilkoblingene du legger til selv, blir værende. Ser du Koble til Gmail på nytt, trykk på det én gang så Gmail fortsetter å virke.",
+          "Bilder i en chat du tar tilbake fra skyen, virker nå med alle modeller.",
+          "Apper laget på en annen av datamaskinene dine åpnes fra kortet sitt i chatten og fra gjenopprettede faner.",
+        ],
+      },
+      da: {
+        title: "Opdateringer uden genstart",
+        summary: "De fleste opdateringer installeres nu, mens Stella er åben, og henter kun det, der er ændret.",
+        highlights: [
+          { title: "Opdateringer uden genstart", text: "De fleste opdateringer installeres nu, mens Stella er åben, og dit vindue og din chat bliver lige der, hvor de var, på Mac, Windows og Linux. Den første opdatering efter denne genstarter stadig Stella én gang." },
+          { title: "Mindre opdateringsdownloads", text: "Opdateringer henter nu kun det, der er ændret, i stedet for hele Stella. Den første opdatering efter denne hentes stadig helt." },
+        ],
+        more: [
+          "Den lange liste med appforbindelser er væk fra Forbindelser. Google, e-mail og de forbindelser, du selv tilføjer, bliver. Ser du Forbind Gmail igen, så tryk på det én gang, så Gmail bliver ved med at virke.",
+          "Billeder i en chat, du tager tilbage fra skyen, virker nu med alle modeller.",
+          "Apps lavet på en anden af dine computere åbner fra deres kort i chatten og fra gendannede faner.",
+        ],
+      },
+      fi: {
+        title: "Päivitykset ilman uudelleenkäynnistystä",
+        summary: "Useimmat päivitykset asentuvat nyt Stellan pysyessä auki, ja ne lataavat vain sen, mikä on muuttunut.",
+        highlights: [
+          { title: "Päivitykset ilman uudelleenkäynnistystä", text: "Useimmat päivitykset asentuvat nyt Stellan pysyessä auki, ja ikkunasi ja keskustelusi pysyvät juuri siellä, missä ne olivat, Macilla, Windowsilla ja Linuxilla. Tämän jälkeinen ensimmäinen päivitys käynnistää Stellan vielä kerran uudelleen." },
+          { title: "Pienemmät päivityslataukset", text: "Päivitykset lataavat nyt vain sen, mikä on muuttunut, eivät koko Stellaa. Tämän jälkeinen ensimmäinen päivitys ladataan vielä kokonaan." },
+        ],
+        more: [
+          "Pitkä sovellusliitäntöjen luettelo on poistunut Liitännöistä. Google, sähköposti ja itse lisäämäsi yhteydet säilyvät. Jos näet Yhdistä Gmail uudelleen, paina sitä kerran, niin Gmail toimii edelleen.",
+          "Kuvat keskustelussa, jonka otat takaisin pilvestä, toimivat nyt kaikilla malleilla.",
+          "Toisella tietokoneellasi tehdyt sovellukset avautuvat keskustelun kortista ja palautetuista välilehdistä.",
+        ],
+      },
+      cs: {
+        title: "Aktualizace bez restartu",
+        summary: "Většina aktualizací se teď nainstaluje, zatímco Stella zůstává otevřená, a stahuje jen to, co se změnilo.",
+        highlights: [
+          { title: "Aktualizace bez restartu", text: "Většina aktualizací se teď nainstaluje, zatímco Stella zůstává otevřená, a vaše okno i chat zůstanou přesně tam, kde byly, na Macu, Windows i Linuxu. První aktualizace po této ještě jednou Stellu restartuje." },
+          { title: "Menší stahování aktualizací", text: "Aktualizace teď stahují jen to, co se změnilo, ne celou Stellu. První aktualizace po této se ještě stáhne celá." },
+        ],
+        more: [
+          "Dlouhý seznam konektorů aplikací zmizel z Konektorů. Google, e-mail a připojení, která přidáte sami, zůstávají. Pokud uvidíte Znovu připojit Gmail, klepněte na to jednou, aby Gmail dál fungoval.",
+          "Obrázky v chatu, který si vezmete zpět z cloudu, teď fungují s každým modelem.",
+          "Aplikace vytvořené na jiném vašem počítači se otevřou z karty v chatu i z obnovených karet.",
+        ],
+      },
+      el: {
+        title: "Ενημερώσεις χωρίς επανεκκίνηση",
+        summary: "Οι περισσότερες ενημερώσεις εφαρμόζονται πλέον ενώ η Stella μένει ανοιχτή, και κατεβάζουν μόνο ό,τι άλλαξε.",
+        highlights: [
+          { title: "Ενημερώσεις χωρίς επανεκκίνηση", text: "Οι περισσότερες ενημερώσεις εφαρμόζονται πλέον ενώ η Stella μένει ανοιχτή, και το παράθυρο και η συνομιλία σου μένουν εκεί που ήταν, σε Mac, Windows και Linux. Η πρώτη ενημέρωση μετά από αυτήν θα επανεκκινήσει ακόμη μία φορά τη Stella." },
+          { title: "Μικρότερες λήψεις ενημερώσεων", text: "Οι ενημερώσεις κατεβάζουν πλέον μόνο ό,τι άλλαξε, όχι ολόκληρη τη Stella. Η πρώτη ενημέρωση μετά από αυτήν θα κατέβει ακόμη ολόκληρη." },
+        ],
+        more: [
+          "Η μεγάλη λίστα με συνδέσεις εφαρμογών αφαιρέθηκε από τις Συνδέσεις. Το Google, το email και οι συνδέσεις που προσθέτεις εσύ μένουν. Αν δεις Επανασύνδεση Gmail, πάτησέ το μία φορά για να συνεχίσει να λειτουργεί το Gmail.",
+          "Οι εικόνες σε μια συνομιλία που παίρνεις πίσω από το cloud λειτουργούν πλέον με κάθε μοντέλο.",
+          "Οι εφαρμογές που φτιάχτηκαν σε άλλον υπολογιστή σου ανοίγουν από την κάρτα τους στη συνομιλία και από τις καρτέλες που επανήλθαν.",
+        ],
+      },
+      tr: {
+        title: "Yeniden başlatmadan güncellemeler",
+        summary: "Çoğu güncelleme artık Stella açıkken uygulanıyor ve yalnızca değişen kısmı indiriyor.",
+        highlights: [
+          { title: "Yeniden başlatmadan güncellemeler", text: "Çoğu güncelleme artık Stella açıkken uygulanıyor; pencereniz ve sohbetiniz olduğu yerde kalıyor. Mac, Windows ve Linux'ta geçerli. Bundan sonraki ilk güncelleme Stella'yı yine bir kez yeniden başlatır." },
+          { title: "Daha küçük güncelleme indirmeleri", text: "Güncellemeler artık Stella'nın tamamını değil, yalnızca değişen kısmı indiriyor. Bundan sonraki ilk güncelleme yine tamamen indirilir." },
+        ],
+        more: [
+          "Uzun uygulama bağlayıcıları listesi Bağlayıcılar'dan kaldırıldı. Google, e-posta ve kendi eklediğiniz bağlantılar kalıyor. Gmail'i yeniden bağla'yı görürseniz Gmail çalışmaya devam etsin diye bir kez dokunun.",
+          "Buluttan geri aldığınız bir sohbetteki görseller artık her modelle çalışıyor.",
+          "Başka bir bilgisayarınızda yapılan uygulamalar sohbetteki kartlarından ve geri yüklenen sekmelerden açılıyor.",
+        ],
+      },
+      ro: {
+        title: "Actualizări fără repornire",
+        summary: "Majoritatea actualizărilor se aplică acum cât Stella rămâne deschisă și descarcă doar ce s-a schimbat.",
+        highlights: [
+          { title: "Actualizări fără repornire", text: "Majoritatea actualizărilor se aplică acum cât Stella rămâne deschisă, iar fereastra și chatul tău rămân exact unde erau, pe Mac, Windows și Linux. Prima actualizare după aceasta mai repornește Stella o dată." },
+          { title: "Descărcări de actualizări mai mici", text: "Actualizările descarcă acum doar ce s-a schimbat, nu toată Stella. Prima actualizare după aceasta se mai descarcă integral." },
+        ],
+        more: [
+          "Lista lungă de conectori pentru aplicații a dispărut din Conectori. Google, e-mailul și conexiunile pe care le adaugi singur rămân. Dacă vezi Reconectează Gmail, apasă o dată ca Gmail să funcționeze în continuare.",
+          "Imaginile dintr-un chat pe care îl iei înapoi din cloud funcționează acum cu orice model.",
+          "Aplicațiile făcute pe un alt computer al tău se deschid din cardul lor din chat și din filele restaurate.",
+        ],
+      },
+      hu: {
+        title: "Frissítések újraindítás nélkül",
+        summary: "A legtöbb frissítés most már úgy települ, hogy a Stella nyitva marad, és csak azt tölti le, ami változott.",
+        highlights: [
+          { title: "Frissítések újraindítás nélkül", text: "A legtöbb frissítés most már úgy települ, hogy a Stella nyitva marad, az ablakod és a csevegésed pedig ott marad, ahol volt, Macen, Windowson és Linuxon. Az ez utáni első frissítés még egyszer újraindítja a Stellát." },
+          { title: "Kisebb frissítési letöltések", text: "A frissítések most már csak azt töltik le, ami változott, nem az egész Stellát. Az ez utáni első frissítés még teljes egészében letöltődik." },
+        ],
+        more: [
+          "Az alkalmazás-összekötők hosszú listája eltűnt az Összekötők közül. A Google, az e-mail és a saját magad által hozzáadott kapcsolatok maradnak. Ha a Gmail újrakapcsolása gombot látod, nyomd meg egyszer, hogy a Gmail továbbra is működjön.",
+          "A felhőből visszavett csevegés képei most már minden modellel működnek.",
+          "A másik számítógépeden készült alkalmazások megnyílnak a csevegésben lévő kártyájukról és a visszaállított lapokról.",
+        ],
+      },
+      ar: {
+        title: "تحديثات بلا إعادة تشغيل",
+        summary: "أغلب التحديثات تُثبَّت الآن وStella تبقى مفتوحة، ولا تُنزِّل إلا ما تغيّر.",
+        highlights: [
+          { title: "تحديثات بلا إعادة تشغيل", text: "أغلب التحديثات تُثبَّت الآن وStella تبقى مفتوحة، وتبقى نافذتك ومحادثتك في مكانهما تمامًا، على Mac وWindows وLinux. أول تحديث بعد هذا سيعيد تشغيل Stella مرة واحدة بعد." },
+          { title: "تنزيلات تحديث أصغر", text: "التحديثات تُنزِّل الآن ما تغيّر فقط بدل Stella كاملة. أول تحديث بعد هذا سيُنزَّل كاملًا بعد." },
+        ],
+        more: [
+          "أُزيلت القائمة الطويلة لموصلات التطبيقات من الموصلات. يبقى Google والبريد والاتصالات التي تضيفها بنفسك. إذا رأيت إعادة ربط Gmail، فاضغط عليها مرة واحدة ليستمر Gmail في العمل.",
+          "الصور في محادثة تستعيدها من السحابة تعمل الآن مع كل النماذج.",
+          "التطبيقات التي صُنعت على جهاز آخر من أجهزتك تُفتح من بطاقتها في المحادثة ومن علامات التبويب المستعادة.",
+        ],
+      },
+      hi: {
+        title: "बिना रीस्टार्ट के अपडेट",
+        summary: "ज़्यादातर अपडेट अब Stella खुली रहते हुए लग जाते हैं, और सिर्फ़ वही डाउनलोड करते हैं जो बदला है।",
+        highlights: [
+          { title: "बिना रीस्टार्ट के अपडेट", text: "ज़्यादातर अपडेट अब Stella खुली रहते हुए लग जाते हैं, और आपकी विंडो और चैट वहीं रहती हैं जहाँ थीं, Mac, Windows और Linux पर। इसके बाद का पहला अपडेट Stella को अभी भी एक बार रीस्टार्ट करेगा।" },
+          { title: "छोटे अपडेट डाउनलोड", text: "अपडेट अब पूरी Stella के बजाय सिर्फ़ वही डाउनलोड करते हैं जो बदला है। इसके बाद का पहला अपडेट अभी भी पूरा डाउनलोड होगा।" },
+        ],
+        more: [
+          "कनेक्टर से ऐप कनेक्टरों की लंबी सूची हटा दी गई है। Google, ईमेल और आपके खुद जोड़े गए कनेक्शन बने रहते हैं। अगर आपको Gmail फिर से जोड़ें दिखे, तो Gmail चलता रहे इसके लिए उसे एक बार दबाएँ।",
+          "क्लाउड से वापस ली गई चैट की तस्वीरें अब हर मॉडल के साथ काम करती हैं।",
+          "आपके किसी दूसरे कंप्यूटर पर बने ऐप चैट के कार्ड और वापस खोले गए टैब से खुलते हैं।",
+        ],
+      },
+      id: {
+        title: "Pembaruan tanpa memulai ulang",
+        summary: "Sebagian besar pembaruan kini terpasang sementara Stella tetap terbuka, dan hanya mengunduh yang berubah.",
+        highlights: [
+          { title: "Pembaruan tanpa memulai ulang", text: "Sebagian besar pembaruan kini terpasang sementara Stella tetap terbuka, dan jendela serta chat kamu tetap di tempatnya, di Mac, Windows, dan Linux. Pembaruan pertama setelah ini masih memulai ulang Stella sekali." },
+          { title: "Unduhan pembaruan lebih kecil", text: "Pembaruan kini hanya mengunduh yang berubah, bukan seluruh Stella. Pembaruan pertama setelah ini masih diunduh penuh." },
+        ],
+        more: [
+          "Daftar panjang konektor aplikasi sudah dihapus dari Konektor. Google, email, dan koneksi yang kamu tambahkan sendiri tetap ada. Kalau kamu melihat Hubungkan ulang Gmail, tekan sekali agar Gmail tetap berfungsi.",
+          "Gambar dalam chat yang kamu ambil kembali dari cloud kini berfungsi dengan semua model.",
+          "Aplikasi yang dibuat di komputer kamu yang lain terbuka dari kartunya di chat dan dari tab yang dipulihkan.",
+        ],
+      },
+      vi: {
+        title: "Cập nhật không cần khởi động lại",
+        summary: "Hầu hết bản cập nhật giờ được cài trong khi Stella vẫn mở, và chỉ tải phần đã thay đổi.",
+        highlights: [
+          { title: "Cập nhật không cần khởi động lại", text: "Hầu hết bản cập nhật giờ được cài trong khi Stella vẫn mở, cửa sổ và cuộc trò chuyện của bạn vẫn ở nguyên chỗ cũ, trên Mac, Windows và Linux. Bản cập nhật đầu tiên sau bản này vẫn khởi động lại Stella một lần." },
+          { title: "Tải bản cập nhật nhỏ hơn", text: "Bản cập nhật giờ chỉ tải phần đã thay đổi thay vì toàn bộ Stella. Bản cập nhật đầu tiên sau bản này vẫn tải đầy đủ." },
+        ],
+        more: [
+          "Danh sách dài các trình kết nối ứng dụng đã được bỏ khỏi Trình kết nối. Google, email và các kết nối bạn tự thêm vẫn giữ nguyên. Nếu thấy Kết nối lại Gmail, hãy bấm một lần để Gmail tiếp tục hoạt động.",
+          "Hình ảnh trong cuộc trò chuyện bạn lấy lại từ đám mây giờ dùng được với mọi mô hình.",
+          "Ứng dụng tạo trên một máy tính khác của bạn mở được từ thẻ trong cuộc trò chuyện và từ các tab được khôi phục.",
+        ],
+      },
+      th: {
+        title: "อัปเดตโดยไม่ต้องรีสตาร์ต",
+        summary: "ตอนนี้การอัปเดตส่วนใหญ่ติดตั้งได้ขณะที่ Stella ยังเปิดอยู่ และดาวน์โหลดเฉพาะส่วนที่เปลี่ยน",
+        highlights: [
+          { title: "อัปเดตโดยไม่ต้องรีสตาร์ต", text: "ตอนนี้การอัปเดตส่วนใหญ่ติดตั้งได้ขณะที่ Stella ยังเปิดอยู่ หน้าต่างและแชตของคุณยังอยู่ที่เดิม ทั้งบน Mac, Windows และ Linux การอัปเดตครั้งแรกหลังจากครั้งนี้ยังจะรีสตาร์ต Stella หนึ่งครั้ง" },
+          { title: "ดาวน์โหลดอัปเดตเล็กลง", text: "ตอนนี้การอัปเดตดาวน์โหลดเฉพาะส่วนที่เปลี่ยน แทนที่จะเป็น Stella ทั้งหมด การอัปเดตครั้งแรกหลังจากครั้งนี้ยังดาวน์โหลดเต็มอยู่" },
+        ],
+        more: [
+          "รายการตัวเชื่อมต่อแอปยาว ๆ ถูกนำออกจากตัวเชื่อมต่อแล้ว Google อีเมล และการเชื่อมต่อที่คุณเพิ่มเองยังอยู่ ถ้าเห็นเชื่อมต่อ Gmail ใหม่ ให้กดหนึ่งครั้งเพื่อให้ Gmail ใช้งานได้ต่อ",
+          "รูปภาพในแชตที่คุณดึงกลับมาจากคลาวด์ ตอนนี้ใช้ได้กับทุกโมเดล",
+          "แอปที่สร้างบนคอมพิวเตอร์เครื่องอื่นของคุณ เปิดได้จากการ์ดในแชตและจากแท็บที่กู้คืน",
+        ],
+      },
+      he: {
+        title: "עדכונים בלי הפעלה מחדש",
+        summary: "רוב העדכונים נכנסים עכשיו בזמן ש-Stella נשארת פתוחה, ומורידים רק את מה שהשתנה.",
+        highlights: [
+          { title: "עדכונים בלי הפעלה מחדש", text: "רוב העדכונים נכנסים עכשיו בזמן ש-Stella נשארת פתוחה, והחלון והצ'אט שלך נשארים בדיוק איפה שהיו, ב-Mac, ב-Windows וב-Linux. העדכון הראשון אחרי זה עדיין יפעיל את Stella מחדש פעם אחת." },
+          { title: "הורדות עדכון קטנות יותר", text: "עדכונים מורידים עכשיו רק את מה שהשתנה, במקום את כל Stella. העדכון הראשון אחרי זה עדיין יורד במלואו." },
+        ],
+        more: [
+          "הרשימה הארוכה של מחברי אפליקציות הוסרה ממחברים. Google, דוא\"ל והחיבורים שהוספת בעצמך נשארים. אם מופיע חיבור Gmail מחדש, יש ללחוץ עליו פעם אחת כדי ש-Gmail ימשיך לעבוד.",
+          "תמונות בצ'אט שלקחת בחזרה מהענן עובדות עכשיו עם כל מודל.",
+          "אפליקציות שנוצרו במחשב אחר שלך נפתחות מהכרטיס שלהן בצ'אט ומכרטיסיות ששוחזרו.",
+        ],
+      },
+    },
+  },  {
     date: "2026-12-12",
     release: 108,
     at: "2026-12-13T00:54:49.950Z",
