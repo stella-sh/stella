@@ -195,7 +195,7 @@ Pick a genre to start a song. Skip ahead or go back to the previous song. Music 
 - Ask Stella for an app and she builds it as a view, so it opens in Apps on your computer, the web and your phone.
 - An App opens instantly over your chat, ready to use, from the copy kept on your computer, and picks up any newer version in the background. Send Stella a message and it steps aside so you can see her reply.
 - A Stella download link that names an App (${abs("/download")}?app=…) opens that App on Stella's first launch, ready to use, with no setup first.
-- On iPhone TestFlight 1.1.9 and 1.2.0, when a button in an App or View sends a message, the chat shows its title and the button label. Tap the bubble to read the whole request. Tap again to collapse it.
+- On desktop and iPhone TestFlight 1.1.9 and 1.2.0, when a button in an App or View sends a message, the chat shows its title and the button label. Select the bubble to read the whole request. Select it again to collapse it.
 - An App can play audio from your Drive. If an App uses a helper on one computer, you can use it from your phone, the web or another computer while that computer is on.
 - For sites and apps with their own server, Stella builds real projects on your computer that stay running while you use them, under Apps.
 
