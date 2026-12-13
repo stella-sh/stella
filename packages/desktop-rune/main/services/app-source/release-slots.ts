@@ -43,6 +43,8 @@ export type ReleaseSlotsState = {
   baseReleasePath: string | null;
   /** Set when the supervisor fell back from a custom head that couldn't start to baseRelease. */
   customFallbackFrom?: string | null;
+  /** Proof belongs to one live activation, not just a commit (Undo can return to the same path and SHA). */
+  live?: { instance: string; spawnGen: number; id: number; hostId: number; commit: string; path: string };
   updatedAt: number;
 };
 
@@ -129,6 +131,7 @@ const ordered = (state: ReleaseSlotsState): ReleaseSlotsState => ({
   baseRelease: state.baseRelease,
   baseReleasePath: state.baseReleasePath,
   customFallbackFrom: state.customFallbackFrom ?? null,
+  ...(state.live ? { live: state.live } : {}),
   updatedAt: state.updatedAt,
 });
 

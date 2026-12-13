@@ -486,11 +486,27 @@ pub fn wait_peer_gone(fd: RawFd) {
 // ---- Shared Unix pieces of the trial, hold window and channel naming ----
 pub type TrialHandle = RawFd;
 
-pub fn channel_name(run: &Path, me: u32, gen: u64) -> String {
-    let p = run.join(format!("start-{me}-{gen}.sock"));
-    let s = p.display().to_string();
-    // sun_path holds 104 (macOS) / 108 (Linux) bytes; a longer root keeps only fd 3.
-    if s.len() < 100 { s } else { String::new() }
+pub struct ChannelDir(PathBuf);
+impl Drop for ChannelDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
+pub fn channel_name(run: &Path, me: u32, gen: u64) -> (String, Option<ChannelDir>) {
+    let name = format!("start-{me}-{gen}.sock");
+    let s = run.join(&name).display().to_string();
+    // sun_path holds 104 (macOS) / 108 (Linux) bytes. A replacement host has no inherited fd 3.
+    if s.len() < 100 { return (s, None); }
+    use std::os::unix::fs::DirBuilderExt;
+    let mut random = [0u8; 16];
+    if getrandom::getrandom(&mut random).is_ok() {
+        let dir = Path::new("/tmp").join(format!("stella-{}", crate::util::hex(&random)));
+        if std::fs::DirBuilder::new().mode(0o700).create(&dir).is_ok() {
+            return (dir.join(name).display().to_string(), Some(ChannelDir(dir)));
+        }
+    }
+    (String::new(), None)
 }
 
 pub fn wait_for_pid_exit(pid: u32, seconds: f64) {

@@ -4,7 +4,7 @@
 //! stable time with real ready evidence (M8), and empty the tree before anything starts again (M2).
 use crate::platform::{self, Child, Conn, Exit, SpawnSpec};
 use crate::util::{self, monotonic, short};
-use crate::{log, Ctx};
+use crate::{log, slots::{self, Slots}, Ctx};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -66,9 +66,12 @@ pub struct Status {
     pub pid: u32,
 }
 
-fn read_status(path: &PathBuf, gen: u64, child: &mut Child) -> Option<Status> {
+fn read_status(path: &PathBuf, gen: u64, live: u64, child: &mut Child) -> Option<Status> {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
-    let pid = v.get("pid").and_then(|p| p.as_u64())? as u32;
+    let pid = u32::try_from(v.get("pid")?.as_u64()?).ok()?;
+    if live > 0 && (v["spawnGen"] != gen || v["live"] != live) {
+        return None;
+    }
     if let Some(g) = v.get("spawnGen").and_then(|g| g.as_u64()) {
         if g != gen {
             return None;
@@ -145,6 +148,7 @@ fn base_env(ctx: &Ctx) -> Vec<(String, String)> {
         "STELLA_ELECTRON_READY_FILE", "NODE_OPTIONS", "STELLA_LAUNCHER_RTTIME_RELAUNCHED", "STELLA_LAUNCHER_ENGINE", "STELLA_LAUNCHER_ENGINE_BIN",
         "STELLA_RUNE_ROOT", "STELLA_RUNE_BUN", "STELLA_RUNE_SERVICES", "STELLA_LAUNCHER_PIPE", "STELLA_LAUNCHER_SOCKET",
         "STELLA_LAUNCHER_STATUS_FILE", "STELLA_LAUNCHER_SPAWN_GEN", "STELLA_PREBUILT_RELEASE", "STELLA_SUPERVISOR_SLOTS",
+        "STELLA_SUPERVISOR_LIVE", "STELLA_RUNE_RETAINED_HOST_ID",
     ];
     let harness = [
         "STELLA_DEV_HARNESS", "STELLA_DEV_HARNESS_STORAGE_KEY", "STELLA_V2_DEV_USER_DATA_DIR", "STELLA_REMOTE_DEBUG_PORT",
@@ -277,6 +281,7 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     set(&mut env, "STELLA_LAUNCHER_SIGN_COMMIT", "1");
     set(&mut env, "STELLA_LAUNCHER_SUPERVISOR", "rust");
     set(&mut env, "STELLA_SUPERVISOR_SLOTS", "1");
+    set(&mut env, "STELLA_SUPERVISOR_LIVE", "1");
     set(&mut env, "STELLA_APP_ROOT", ctx.paths.root.display().to_string());
     set(&mut env, "STELLA_SOURCE_DIR", ctx.paths.app().display().to_string());
     if launch.rel.starts_with("releases/") || launch.dir.join(".stella-prebuilt-release.json").is_file() {
@@ -330,39 +335,56 @@ pub fn environment(ctx: &Ctx, launch: &Launch, gen: u64, status: &PathBuf, chann
     env
 }
 
-fn promote_known_good(ctx: &Ctx, launch: &Launch) {
-    // Already the known-good version (or no longer the active one): nothing to write, so no writers' lock to wait on.
-    let settled = match crate::slots::read(&ctx.paths) {
-        crate::slots::Read::Ok(s) => s.active != launch.commit || (s.known_good.as_deref() == Some(&s.active) && s.known_good_path.as_deref() == Some(&s.active_path)),
-        _ => false,
-    };
-    let r = if settled { Ok(None) } else { crate::slots::update(&ctx.paths, |cur| {
+fn live_slot(ctx: &Ctx, live: u64) -> Option<Slots> {
+    let slots::Read::Ok(snapshot) = slots::read(&ctx.paths) else { return None };
+    if snapshot.live_id(&ctx.instance, ctx.gen) <= live {
+        return None;
+    }
+    let s = slots::update(&ctx.paths, |_| Ok(None)).ok()??;
+    (s.live_id(&ctx.instance, ctx.gen) > live && slots::slot_ok(&ctx.paths.at(&s.active_path))).then_some(s)
+}
+
+fn record_checkout(ctx: &Ctx, commit: &str) -> Result<(), String> {
+    let Some(git) = ctx.git.as_ref() else { return Ok(()) };
+    if !ctx.paths.app().join(".git").exists() {
+        return Ok(());
+    }
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(git).args(["update-ref", "--stdin"]).current_dir(ctx.paths.app())
+        .stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+    let sent = writeln!(child.stdin.take().unwrap(), "verify HEAD {commit}\nupdate refs/stella/known-good {commit}");
+    let result = child.wait_with_output().map_err(|e| e.to_string())?;
+    if sent.is_err() || !result.status.success() {
+        return Err(format!("checkout no longer at {} or busy: {}", short(commit), String::from_utf8_lossy(&result.stderr).trim()));
+    }
+    Ok(())
+}
+
+fn promote_known_good(ctx: &Ctx, expected: &Slots, live: u64) -> Result<bool, String> {
+    let mut matched = false;
+    slots::update(&ctx.paths, |cur| {
         let Some(mut s) = cur else { return Ok(None) };
-        if s.active != launch.commit {
+        if s.active != expected.active || s.active_path != expected.active_path || s.live_id(&ctx.instance, ctx.gen) != live {
             return Ok(None);
         }
-        if s.known_good.as_deref() == Some(&s.active) && s.known_good_path.as_deref() == Some(&s.active_path) {
-            return Ok(None);
+        if s.active_path == "app" {
+            record_checkout(ctx, &s.active)?;
         }
+        matched = true;
         s.known_good = Some(s.active.clone());
         s.known_good_path = Some(s.active_path.clone());
         Ok(Some(s))
-    }) };
-    match r {
-        Ok(_) => log!("supervisor: {}s stable with ready; knownGood = {} ({})", ctx.opts.stable_seconds as i64, short(&launch.commit), launch.rel),
-        Err(e) => log!("supervisor: could not mark known-good: {e}"),
+    })?;
+    if matched {
+        log!("supervisor: {}s stable with ready; knownGood = {} ({})", ctx.opts.stable_seconds as i64, short(&expected.active), expected.active_path);
+        let mut rec = crate::recovery::Recovery::load(&ctx.paths);
+        rec.reached_stable(&expected.active);
+        let _ = rec.save(&ctx.paths);
     }
-    if launch.rel == "app" {
-        if let Some(git) = &ctx.git {
-            let ok = std::process::Command::new(git).args(["update-ref", "refs/stella/known-good", &launch.commit]).current_dir(ctx.paths.app()).output().map(|o| o.status.success()).unwrap_or(false);
-            if ok {
-                log!("supervisor: refs/stella/known-good = {}", short(&launch.commit));
-            }
-        }
-    }
+    Ok(matched)
 }
 
-pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
+pub fn supervise(ctx: &mut Ctx, launch: &Launch, active: &mut Slots) -> Outcome {
     ctx.gen += 1;
     let gen = ctx.gen;
     let run = ctx.paths.run_dir();
@@ -371,8 +393,13 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
     // Named for this launcher instance (pid and start time), not only its pid: spawnGen counts from 1 in every
     // launcher, and pids repeat (after a reboot, in a pid namespace), so a record an earlier launcher left that
     // couldn't be deleted (held by an antivirus) would otherwise match this spawn's path, spawnGen and pid.
-    let status_file = run.join(format!("start-{}-{gen}.json", ctx.instance));
+    let initial_status = run.join(format!("start-{}-{gen}.json", ctx.instance));
+    let mut status_file = initial_status.clone();
+    let mut live = 0;
     let _ = std::fs::remove_file(&status_file);
+    #[cfg(unix)]
+    let (channel_name, _channel_dir) = platform::channel_name(&run, me, gen);
+    #[cfg(windows)]
     let channel_name = platform::channel_name(&run, me, gen);
     let env = environment(ctx, launch, gen, &status_file, &channel_name);
     let mut args = vec![];
@@ -458,7 +485,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         *next_id += 1;
         if let Ok(w) = platform::conn_clone(&c) {
             writers.conns.insert(id, w);
-            writers.newest = Some(id);
+            if id == 1 { writers.newest = Some(id); }
         }
         reader(id, c, tx.clone());
         id
@@ -521,11 +548,34 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                 platform::shutdown_conn(&c);
             }
         }
-        match rx.recv_timeout(Duration::from_millis(200)) {
+        let event = rx.recv_timeout(Duration::from_millis(200));
+        exit = child.try_wait();
+        // The channel is only a wakeup. Reconcile on silence and on exit too: the host that published the
+        // activation may already be gone, and a buffered line can belong to a previous host on this same fd.
+        if exit.is_some() || monotonic() >= next_status || matches!(event, Ok(Ev::Line(..))) {
+            if let Some(s) = live_slot(ctx, live) {
+                live = s.live_id(&ctx.instance, gen);
+                *active = s;
+                log!("supervisor: live generation {live} for {} ({})", short(&active.active), active.active_path);
+                let _ = std::fs::remove_file(&status_file);
+                status_file = initial_status.with_extension(format!("g{live}.json"));
+                ready_at = None;
+                stable_at = None;
+                out.stable = false;
+                channel_phase.clear();
+                status_phase.clear();
+                ready_deadline = Some(monotonic() + ready_timeout);
+                extended = false;
+                next_status = 0.0;
+                self_test_quit = None;
+                writers.newest = None;
+            }
+        }
+        match event {
             Ok(Ev::Closed(id)) => {
                 writers.conns.remove(&id);
                 if writers.newest == Some(id) {
-                    writers.newest = writers.conns.keys().max().copied();
+                    writers.newest = None;
                 }
             }
             Ok(Ev::Line(id, line)) => {
@@ -538,6 +588,11 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                         continue;
                     }
                 };
+                if msg["live"].as_u64().unwrap_or(0) != live || (live > 0 && msg["spawnGen"] != gen) {
+                    log!("channel: ignored a message for another generation (connection {id})");
+                    continue;
+                }
+                writers.newest = Some(id);
                 let op = msg.get("op").and_then(|o| o.as_str()).unwrap_or("");
                 match op {
                     "startup" => {
@@ -649,13 +704,13 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
         // The status record, read through the whole run (a painted app whose runtime died says "failed").
         if now >= next_status {
             next_status = now + 1.0;
-            if let Some(st) = read_status(&status_file, gen, &mut child) {
+            if let Some(st) = read_status(&status_file, gen, live, &mut child) {
                 if st.phase != status_phase {
                     log!("supervisor: status file: {} (pid {})", st.phase, st.pid);
                     status_phase = st.phase.clone();
                     crate::setup::startup_phase(&st.phase);
                 }
-                if st.phase == "failed" && pending.is_none() && stable_at.map(|s| now < s).unwrap_or(true) && announced.is_none() {
+                if st.phase == "failed" && pending.is_none() && !out.stable && announced.is_none() {
                     pending = Some("Stella's runtime failed before it was stable.".into());
                     out.termination = "reported-failure".into();
                     child.end_tree("the status file says failed");
@@ -668,7 +723,7 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             if now >= d && ready_at.is_none() && pending.is_none() && announced.is_none() {
                 ready_deadline = None;
                 let froze = child.freeze();
-                let st = read_status(&status_file, gen, &mut child);
+                let st = read_status(&status_file, gen, live, &mut child);
                 let sp = st.as_ref().map(|s| s.phase.clone()).unwrap_or_default();
                 let turn = st.as_ref().map(|s| s.turn_fresh).unwrap_or(false);
                 let best = if rank(&sp) > rank(&channel_phase) { sp.clone() } else { channel_phase.clone() };
@@ -699,12 +754,17 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
             }
         }
         if let (Some(s), None) = (stable_at, &pending) {
-            if now >= s && !out.stable && announced.is_none() {
-                out.stable = true;
-                promote_known_good(ctx, launch);
-                let mut rec = crate::recovery::Recovery::load(&ctx.paths);
-                rec.reached_stable(&launch.commit);
-                let _ = rec.save(&ctx.paths);
+            if now >= s && !out.stable && announced.is_none() && exit.is_none() {
+                stable_at = Some(now + 1.0);
+                let evidence = read_status(&status_file, gen, live, &mut child);
+                if evidence.as_ref().is_some_and(|st| st.phase == "failed") {
+                    next_status = 0.0;
+                } else if live == 0 || evidence.is_some_and(|st| st.phase == "ready") {
+                    match promote_known_good(ctx, active, live) {
+                        Ok(stable) => out.stable = stable,
+                        Err(e) => log!("supervisor: could not mark known-good: {e}"),
+                    }
+                }
             }
         }
         if let Some(t) = self_test_quit {
@@ -731,7 +791,6 @@ pub fn supervise(ctx: &mut Ctx, launch: &Launch) -> Outcome {
                 child.term_main();
             }
         }
-        exit = child.try_wait();
     }
     let exit = exit.unwrap();
     let detail = exit.describe();

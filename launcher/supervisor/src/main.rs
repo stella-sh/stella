@@ -91,7 +91,7 @@ fn hand_over_download_source(paths: &Paths) {
 
 fn write_slots_fresh(paths: &Paths, commit: &str, rel: &str) -> Result<Slots, String> {
     slots::update(paths, |cur| {
-        let mut s = cur.unwrap_or(Slots { format: 1, mode: "slot".into(), active: commit.into(), active_path: rel.into(), known_good: None, known_good_path: None, base_release: None, base_release_path: None, custom_fallback_from: None, updated_at: 0 });
+        let mut s = cur.unwrap_or(Slots { format: 1, mode: "slot".into(), active: commit.into(), active_path: rel.into(), known_good: None, known_good_path: None, base_release: None, base_release_path: None, custom_fallback_from: None, live: None, updated_at: 0 });
         s.mode = "slot".into();
         s.active = commit.into();
         s.active_path = rel.into();
@@ -360,6 +360,12 @@ fn checkout_at(ctx: &Ctx, k: &str) -> bool {
 /// After a pre-stable failure of the active version: the ladder's next rung. Ok = start again (the slot may
 /// have moved), Err = every viable version failed (recovery window).
 fn step_down(ctx: &mut Ctx, s: &Slots, out: &Outcome) -> Result<(), String> {
+    let current = slots::update(&ctx.paths, |_| Ok(None))?.ok_or("slots.json")?;
+    if current.active != s.active || current.active_path != s.active_path {
+        log!("recovery: the active slot changed during shutdown; starting {} before judging it", short(&current.active));
+        return Ok(());
+    }
+    let s = &current;
     let mut rec = recovery::Recovery::load(&ctx.paths);
     let c = s.active.clone();
     rec.last_failure = Some(recovery::FailureNote { commit: c.clone(), termination: out.termination.clone(), phase: out.phase.clone(), at: util::iso_now() });
@@ -572,7 +578,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                 continue;
             }
         };
-        let out = supervise::supervise(ctx, &launch);
+        let out = supervise::supervise(ctx, &launch, &mut s);
         final_ready = out.ready;
         if out.ready {
             ctx.failed_starts = 0;
@@ -592,11 +598,11 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
             }
             Kind::Relaunch => {
                 let mut rec = recovery::Recovery::load(&ctx.paths);
-                let storm = !out.stable && rec.note_exit75(&launch.commit);
+                let storm = !out.stable && rec.note_exit75(&s.active);
                 let _ = rec.save(&ctx.paths);
                 if !storm {
                     log!("supervisor: Stella asked to be started again (exit 75)");
-                    updater::before_restart(ctx, &launch.dir);
+                    updater::before_restart(ctx, &ctx.paths.at(&s.active_path));
                     // A launcher tried at this restart that stopped while its Stella works: that Stella is kept and
                     // watched (M9), never started a second time beside it.
                     #[cfg(unix)]
@@ -607,7 +613,7 @@ fn launcher_run(ctx: &mut Ctx) -> i32 {
                     }
                     continue;
                 }
-                log!("supervisor: more than {} restarts (exit 75) of {} within 60s without becoming stable", recovery::EXIT75_STORM, short(&launch.commit));
+                log!("supervisor: more than {} restarts (exit 75) of {} within 60s without becoming stable", recovery::EXIT75_STORM, short(&s.active));
                 let out = Outcome { reason: "Stella kept restarting without becoming stable.".into(), termination: "exit-75-storm".into(), ..out };
                 trial::give_up(ctx, &out.reason);
                 if let Err(why) = step_down(ctx, &s, &out) {
