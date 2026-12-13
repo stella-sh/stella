@@ -815,8 +815,9 @@ export const noteHostServed = (ownerId: string, upstream: ManagedUpstream): void
 
 /**
  * Moves a model's own hosts that are known to be stalling (`ManagedRouteHealth`, shared by every
- * gateway instance) behind its other own hosts, so a request starts where it will be answered instead
- * of waiting out a stalled host first. Nothing moves unless a host of the same model is left in front.
+ * gateway instance) to the end of the request's candidates, behind its fallbacks, so a request
+ * starts where it will be answered instead of waiting out a stalled host first. Nothing moves unless
+ * another candidate is left in front.
  */
 export const skipStallingHosts = (
   model: string,
@@ -824,21 +825,17 @@ export const skipStallingHosts = (
   stalling: (model: string) => ReadonlyMap<string, number>,
   now: number,
 ): { upstreams: ManagedUpstream[]; skipped: Array<{ upstream: ManagedUpstream; until: number }> } => {
-  const own = upstreams.filter((upstream) => upstream.route.resolvedModel === model);
-  if (own.length < 2) return { upstreams, skipped: [] };
+  if (upstreams.length < 2) return { upstreams, skipped: [] };
   const hosts = stalling(model);
-  const skipped = own.flatMap((upstream) => {
+  if (hosts.size === 0) return { upstreams, skipped: [] };
+  const skipped = upstreams.flatMap((upstream) => {
+    if (upstream.route.resolvedModel !== model) return [];
     const until = hosts.get(upstreamLabel(upstream)) ?? 0;
     return until > now ? [{ upstream, until }] : [];
   });
-  if (skipped.length === 0 || skipped.length === own.length) return { upstreams, skipped: [] };
+  if (skipped.length === 0 || skipped.length === upstreams.length) return { upstreams, skipped: [] };
   const moved = new Set(skipped.map(({ upstream }) => upstream));
-  const kept = upstreams.filter((upstream) => !moved.has(upstream));
-  const lastOwn = kept.findLastIndex((upstream) => upstream.route.resolvedModel === model);
-  return {
-    upstreams: [...kept.slice(0, lastOwn + 1), ...moved, ...kept.slice(lastOwn + 1)],
-    skipped,
-  };
+  return { upstreams: [...upstreams.filter((upstream) => !moved.has(upstream)), ...moved], skipped };
 };
 
 /** Moves hosts this owner is pausing to the end, keeping the order otherwise. */
