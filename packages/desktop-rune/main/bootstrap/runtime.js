@@ -1,3 +1,4 @@
+import { linuxStorageUnavailable } from "@stella/node-shared/shared/protected-storage";
 import { registerBootstrapIpcHandlers } from "./ipc.js";
 import { createBootstrapResetFlows } from "./resets.js";
 import { initializeStellaHostRunner } from "./host-runner.js";
@@ -42,6 +43,12 @@ export const initializeBootstrapApplication = async (context) => {
             console.error("[startup] Failed to initialize Stella host runner:", error);
             // A painted window whose runtime never comes up is not a working Stella: after a few tries the supervisor is
             // told (status file phase "failed"), so it recovers this start instead of keeping the window for silence.
+            // Retrying a temporarily inaccessible Linux identity can recover when the keyring
+            // unlocks. Reinstalling the app cannot unlock it, and must not discard the user's edits.
+            if (linuxStorageUnavailable(error)) {
+                runtimeFailures = 0;
+                return;
+            }
             runtimeFailures += 1;
             if (runtimeFailures === RUNTIME_FAILURES_BEFORE_REPORT && !context.state.isQuitting) {
                 reportLauncherStartupFailed(`The Stella runtime didn't start: ${String(error)}`);
