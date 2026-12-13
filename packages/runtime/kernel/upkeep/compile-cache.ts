@@ -80,8 +80,9 @@ export const startCompileCacheUpkeep = (
   schedule(Math.max(FIRST_PRUNE_DELAY_MS, dueAt - Date.now()));
   const releaseSleepHold = registerSleepHold({
     key: "compile-cache-upkeep",
-    blocker: () => {
+    blocker: (purpose) => {
       if (running) return "upkeep";
+      if (purpose === "update") return null;
       if (triedBeforeSleep || stopped || Date.now() < dueAt) return null;
       triedBeforeSleep = true;
       void prune();

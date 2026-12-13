@@ -1,4 +1,6 @@
 import { steadyNow } from "@stella/contracts/server-clock";
+import path from "node:path";
+import { isPrebuiltReleaseDir, resolveSourceAppDir } from "@stella/node-shared/shared/prebuilt-release.js";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
@@ -16,7 +18,6 @@ import {
   type RuntimeClientAttachParams,
 } from "@stella/contracts/protocol/runtime-client";
 import {
-  getStellaAppDir,
   resolveRuntimeWorkerEntryAsync,
 } from "../kernel/shared/runtime-paths.js";
 import { pruneRuntimeAotExecutables } from "../kernel/shared/runtime-aot.js";
@@ -27,6 +28,10 @@ import {
   RUNTIME_ATTACHMENT_STALE,
   RUNTIME_HOST_CALLS,
   RUNTIME_SERVER_MISMATCH,
+  RUNTIME_STAGE,
+  RUNTIME_UPDATE,
+  type RuntimeUpdateRequest,
+  type RuntimeUpdateResult,
   type FencedRuntimeAttachResult,
   type FencedRuntimeCallParams,
   type FencedRuntimeEventParams,
@@ -58,7 +63,7 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
-import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord } from "./presence-keeper.js";
+import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord, type RuntimeTarget } from "./presence-keeper.js";
 import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds.js";
 import { dropLentAiFront, lentAiFrontFor, type LentAiFront } from "./lent-ai-front.js";
 import { wakeOnDriveChange } from "./drive-wake.js";
@@ -76,7 +81,14 @@ export type RemoteRuntimeHostOptions = {
   keepsChangedRuntime?: boolean;
 };
 
+export type RuntimeActivation =
+  | { status: "active"; stamp: string; pid: number }
+  | { status: "busy" }
+  | { status: "failed"; detail: string };
+
 type Connection = {
+  runtimeDir: string;
+  buildStamp: string | null;
   peer: JsonRpcPeer;
   dispose: () => void;
   pid: number;
@@ -102,6 +114,7 @@ const WAKE_SLICE_MS = 60_000;
 const WAKE_EARLY_MS = 1_000;
 
 type RuntimeHibernateCarry = {
+  target?: RuntimeTarget;
   asleep: RuntimeSleepTicket;
   health: Record<string, unknown> | null;
   healthCheck: unknown;
@@ -217,6 +230,9 @@ export class RemoteRuntimeHost {
   private reconnectAttempt = 0;
   private readonly sleepEnabled = runtimeSleepEnabled(process.env);
   private readonly sleepRecord: RuntimeSleepRecord;
+  private readonly launch: RuntimeTarget;
+  private controlRoot: string;
+  private activation: Promise<void> | null = null;
   private readonly lentFront: LentAiFront | null;
   private sleepPhase: "awake" | "pending" | "asleep" = "awake";
   private pendingSleep: PendingSleep | null = null;
@@ -233,7 +249,10 @@ export class RemoteRuntimeHost {
   private releaseHibernateHold: (() => void) | null = null;
 
   constructor(private readonly options: RemoteRuntimeHostOptions) {
-    this.sleepRecord = runtimeSleepRecord(options.initializeParams.stellaAppDir);
+    const dir = options.initializeParams.stellaAppDir;
+    this.launch = { dir, sourceDir: resolveSourceAppDir(dir) };
+    this.controlRoot = this.launch.sourceDir;
+    this.sleepRecord = runtimeSleepRecord(dir);
     this.lentFront = this.sleepEnabled ? lentAiFrontFor(options.initializeParams.stellaAppDir) : null;
     this.adoptHibernateCarry();
     this.releaseHibernateHold = registerHibernateHold({
@@ -264,6 +283,7 @@ export class RemoteRuntimeHost {
   private hibernateBlocker(): string | null {
     if (!this.sleepEnabled) return "runtime-sleep-off";
     if (!this.started || this.stopped || this.stopping) return "stopped";
+    if (this.activation) return "runtime-update";
     if (!this.sleepRecord.asleep) return "worker-awake";
     if (this.waking || this.inFlightCalls > 0) return "waking";
     if (this.sleepRecord.keeper.pendingEvents > 0) return "presence-pending";
@@ -277,6 +297,7 @@ export class RemoteRuntimeHost {
     if (!asleep) return undefined;
     return {
       asleep,
+      ...(this.sleepRecord.target ? { target: this.sleepRecord.target } : {}),
       health: this.sleepRecord.health,
       healthCheck: this.sleepRecord.healthCheck,
       sockets: this.sleepRecord.keeper.carryForHibernate(),
@@ -288,6 +309,7 @@ export class RemoteRuntimeHost {
   private adoptHibernateCarry(): void {
     const carry = takeHibernateCarry(`runtime:${this.options.initializeParams.stellaAppDir}`) as RuntimeHibernateCarry | undefined;
     if (!carry?.asleep || !this.sleepEnabled) return;
+    if (carry.target) this.sleepRecord.target = carry.target;
     this.sleepRecord.asleep = carry.asleep;
     this.sleepRecord.health = carry.health;
     this.sleepRecord.healthCheck = carry.healthCheck;
@@ -312,6 +334,10 @@ export class RemoteRuntimeHost {
     if (asleep && !this.connection) {
       this.enterAsleep(asleep, "adopted");
       return;
+    }
+    // Earlier release slots used their own key. Adopt that worker, never a second owner of the same data.
+    if (this.controlRoot !== this.launch.dir && await probeRunningWorker(this.launch.dir)) {
+      this.controlRoot = this.launch.dir;
     }
     await this.ensureConnected();
   }
@@ -411,7 +437,7 @@ export class RemoteRuntimeHost {
           const graceMs = Math.max(50, Math.min(1_000, Math.floor(remainingMs() * 0.5)));
           const fallback = await awaitWithinBudget(
             runHostEffect(
-              stopRunningWorkerEffect(this.options.initializeParams.stellaAppDir, {
+              stopRunningWorkerEffect(this.controlRoot, {
                 graceMs,
               }),
             ).catch(() => ({ stopped: false, pid: null })),
@@ -463,6 +489,112 @@ export class RemoteRuntimeHost {
     }
   }
 
+  activeRuntimeDir(): string {
+    return this.connection?.runtimeDir ?? this.sleepRecord.target?.dir ?? this.launch.dir;
+  }
+
+  private availableForUpdate(): boolean {
+    return Boolean(this.started && !this.stopping && !this.stopped && !this.activation && !this.connecting &&
+      !this.pendingSleep && !this.waking && !this.inFlightCalls && !this.lentFront?.busy() &&
+      (this.sleepPhase === "asleep" || (this.connection && !this.connection.peer.isClosed())));
+  }
+
+  private update(connection: Connection, action: RuntimeUpdateRequest["action"]) {
+    return connection.peer.request<RuntimeUpdateResult>(
+      RUNTIME_UPDATE,
+      { action, attachmentId: connection.attachmentId } satisfies RuntimeUpdateRequest,
+      { timeoutMs: RESTART_SHUTDOWN_RPC_TIMEOUT_MS },
+    );
+  }
+
+  async canActivateRuntime(): Promise<boolean> {
+    if (!this.availableForUpdate()) return false;
+    const live = this.connection;
+    if (!live) return true;
+    const result = await this.update(live, "check").catch(() => null);
+    return result?.ok === true && live === this.connection && this.availableForUpdate();
+  }
+
+  async activateRuntime(
+    dir: string,
+    rollback: () => Promise<void>,
+    commit?: () => Promise<void>,
+    sourceDir = resolveSourceAppDir(dir),
+  ): Promise<RuntimeActivation> {
+    if (!this.availableForUpdate()) return { status: "busy" };
+    const target = { dir, sourceDir };
+    const old = this.connection;
+    const startedAt = performance.now();
+    let release!: () => void;
+    this.activation = new Promise<void>((resolve) => { release = resolve; });
+    this.lentFront?.setPhase("pending");
+    let candidate: Connection | undefined;
+    let resume = this.wakeResume;
+    const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+    try {
+      if (old) {
+        const result = await this.update(old, "retire");
+        if (!result.ok) {
+          getFileLogger()?.process("host.runtime-update-busy", { blockers: result.blockers });
+          return { status: "busy" };
+        }
+        resume = result.ticket?.resume;
+        this.lentFront?.workerGone();
+      } else {
+        this.leaveSleep();
+      }
+      this.sleepRecord.keeper.setSink(null);
+      this.sleepRecord.keeper.sleep(() => {});
+      await this.waitForRuntimeExit(RUNTIME_EXIT_TIMEOUT_MS);
+      if (old) {
+        this.connection = null;
+        old.retired = true;
+        old.dispose();
+      }
+      if (this.stopped) throw new Error("The runtime was stopped during the update.");
+      this.wakeResume = resume;
+      candidate = await this.connectOnce(false, target);
+      await commit?.();
+      if (this.stopped || candidate.peer.isClosed() || !(await this.update(candidate, "activate")).ok) {
+        throw new Error("The replacement worker could not take over.");
+      }
+      this.sleepRecord.target = target;
+      this.sleepRecord.keeper.awake();
+      await this.adoptConnection(candidate, true);
+      const stamp = candidate.buildStamp!;
+      const pid = candidate.pid;
+      getFileLogger()?.process("host.runtime-activated", {
+        pid, stamp, previousPid: old?.pid ?? null, ms: Math.round(performance.now() - startedAt),
+      });
+      return { status: "active", stamp, pid };
+    } catch (error) {
+      let detail = message(error);
+      candidate?.dispose();
+      try {
+        await rollback();
+        if (!this.stopped && !this.connection) {
+          await this.waitForRuntimeExit(RUNTIME_EXIT_TIMEOUT_MS);
+          this.wakeResume = resume;
+          this.sleepRecord.keeper.awake();
+          await this.ensureConnected();
+        }
+      } catch (recoveryError) {
+        detail += ` Recovery: ${message(recoveryError)}`;
+      }
+      getFileLogger()?.process("host.runtime-activation-failed", { detail });
+      return { status: "failed", detail };
+    } finally {
+      this.activation = null;
+      this.lentFront?.setPhase("awake");
+      release();
+      if (!this.stopped && !this.connection && this.sleepPhase === "awake") {
+        this.sleepRecord.keeper.awake();
+        this.events.emit("runtime-disconnected", { reason: "Stella is reconnecting to its runtime." });
+        this.scheduleReconnect();
+      }
+    }
+  }
+
   async restartRuntimeWorker(): Promise<boolean> {
     if (this.stopped || this.stopping) return false;
     if (this.sleepPhase === "asleep") return true;
@@ -494,7 +626,7 @@ export class RemoteRuntimeHost {
   }
 
   private async waitForRuntimeExit(exitTimeoutMs: number): Promise<void> {
-    const stellaAppDir = this.options.initializeParams.stellaAppDir;
+    const stellaAppDir = this.controlRoot;
     const deadline = performance.now() + exitTimeoutMs;
     let attempt = 0;
     while (performance.now() < deadline && (await probeRunningWorker(stellaAppDir)) != null) {
@@ -505,6 +637,7 @@ export class RemoteRuntimeHost {
   }
 
   async call(method: RuntimeHostCall, args: unknown[], notAdmittedRetries = 0): Promise<any> {
+    while (this.activation) await this.activation;
     if (this.stopped) {
       throw createRuntimeUnavailableError("Stella's runtime has been stopped.");
     }
@@ -519,9 +652,10 @@ export class RemoteRuntimeHost {
         if (answer) return answer.value;
         woke = true;
         this.wake(method);
-      } else if (method === "configure") {
-        this.configSnapshot = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
       }
+    }
+    if (method === "configure") {
+      this.configSnapshot = { ...this.configSnapshot, ...((args[0] ?? {}) as RuntimeConfigureParams) };
     }
     this.inFlightCalls += 1;
     try {
@@ -604,6 +738,7 @@ export class RemoteRuntimeHost {
       this.stopping ||
       connection.retired ||
       connection !== this.connection ||
+      this.activation ||
       this.sleepPhase !== "awake" ||
       this.inFlightCalls > 0 ||
       this.connecting ||
@@ -692,16 +827,20 @@ export class RemoteRuntimeHost {
     this.wake("prewarm");
   }
 
-  private wake(reason: string): void {
-    if (this.sleepPhase !== "asleep") return;
+  private leaveSleep(): void {
     this.sleepPhase = "awake";
     this.sleepRecord.asleep = null;
-    this.lentFront?.setPhase("awake");
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
     this.stopDriveWake?.();
     this.stopDriveWake = null;
     this.sleepRecord.keeper.awake();
+  }
+
+  private wake(reason: string): void {
+    if (this.sleepPhase !== "asleep" || this.activation) return;
+    this.leaveSleep();
+    this.lentFront?.setPhase("awake");
     this.waking = { reason, startedAt: performance.now() };
     if (!this.started || this.stopping) return;
     this.ensureConnected().catch((error) => {
@@ -758,12 +897,25 @@ export class RemoteRuntimeHost {
     }
   }
 
-  private async connectOnce(sourceRestarted = false): Promise<Connection> {
+  private async connectOnce(sourceRestarted = false, stage?: RuntimeTarget): Promise<Connection> {
     const epoch = this.connectEpoch;
-    const stellaAppDir = this.options.initializeParams.stellaAppDir;
+    const stellaAppDir = this.controlRoot;
+    const target = stage ?? this.sleepRecord.target ?? this.launch;
+    const entry = await this.resolveWorkerEntry(target, Boolean(stage));
     const attached = await startOrAttachWorker({
       stellaAppDir,
-      ...(await this.resolveWorkerEntry()),
+      ...entry,
+      ...(stage ? { freshOnly: true } : {}),
+      env: {
+        STELLA_APP_DIR: target.dir,
+        STELLA_RUNNING_APP_DIR: target.dir,
+        STELLA_SOURCE_DIR: target.sourceDir,
+        ...(target !== this.launch ? {
+          STELLA_APP_RESOURCES_PATH: "",
+          STELLA_RUNE_ROOT: path.join(target.dir, "packages", "desktop-rune"),
+          STELLA_PREBUILT_RELEASE: isPrebuiltReleaseDir(target.dir) ? "1" : "0",
+        } : {}),
+      },
       ...(this.bunBinaryPath() ? { bunBinaryPath: this.bunBinaryPath() } : {}),
       expectedProtocolVersion: STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION,
       ...(process.versions.electron ? { hostExecutablePath: process.execPath } : {}),
@@ -786,6 +938,8 @@ export class RemoteRuntimeHost {
       },
     });
     const connection: Connection = {
+      runtimeDir: attached.identity?.runtimeDir ?? target.dir,
+      buildStamp: attached.identity?.buildStamp ?? null,
       peer: handle.peer,
       dispose: () => {
         handle.dispose();
@@ -815,6 +969,7 @@ export class RemoteRuntimeHost {
         if (!this.acceptsFrame(connection, event.attachmentId, `event:${event.name}`)) {
           return;
         }
+        if (this.activation && event.name.startsWith("runtime-")) return;
         this.events.emit(event.name, event.payload);
       },
     );
@@ -829,9 +984,9 @@ export class RemoteRuntimeHost {
     this.wakeResume = undefined;
     try {
       const result = await handle.peer.request<FencedRuntimeAttachResult>(
-        RUNTIME_CLIENT_METHODS.ATTACH,
+        stage ? RUNTIME_STAGE : RUNTIME_CLIENT_METHODS.ATTACH,
         {
-          initializeParams: this.options.initializeParams,
+          initializeParams: { ...this.options.initializeParams, stellaAppDir: connection.runtimeDir },
           ...(this.options.disableLocalScheduler
             ? { disableLocalScheduler: true }
             : {}),
@@ -848,8 +1003,16 @@ export class RemoteRuntimeHost {
               }
             : {}),
           ...fence,
+          ...(this.activation && !this.sleepEnabled ? { initialConfig: this.configSnapshot } : {}),
         } satisfies RuntimeClientAttachParams & RuntimeAttachFence,
+        this.activation ? { timeoutMs: 30_000 } : {},
       );
+      if (stage && (!attached.spawned || !result.hostCreated || !connection.serverId ||
+        connection.serverId !== result.serverId || result.pid !== connection.pid ||
+        attached.identity?.runtimeDir !== target.dir || !connection.buildStamp ||
+        connection.buildStamp !== entry.sourceStamp?.slice(0, 32))) {
+        throw new Error("The replacement worker did not confirm the requested runtime build.");
+      }
       if (
         (connection.serverId &&
           result.serverId !== undefined &&
@@ -896,6 +1059,7 @@ export class RemoteRuntimeHost {
         "The Stella runtime connection closed while attaching.",
       );
     }
+    if (stage) return connection;
     if (
       attached.sourceChanged &&
       !sourceRestarted &&
@@ -908,6 +1072,11 @@ export class RemoteRuntimeHost {
       attached.socket.destroy();
       return await this.connectOnce(true);
     }
+    await this.adoptConnection(connection, attached.spawned);
+    return connection;
+  }
+
+  private async adoptConnection(connection: Connection, spawned: boolean): Promise<void> {
     const previous = this.connection;
     if (previous && previous !== connection) {
       previous.retired = true;
@@ -932,22 +1101,22 @@ export class RemoteRuntimeHost {
     }
     const waking = this.waking;
     this.waking = null;
-    if (waking) {
+    if (this.activation || waking) {
       await this.restoreChatWatches(connection);
+      if (!waking) return;
       getFileLogger()?.process("host.runtime-woke", {
         reason: waking.reason,
         ms: Math.round(performance.now() - waking.startedAt),
-        spawned: attached.spawned,
+        spawned,
         pid: connection.pid,
       });
-      return connection;
+      return;
     }
     this.events.emit("runtime-connected", undefined);
     void this.call("health", []).then(
       (snapshot) => this.events.emit("runtime-ready", snapshot),
       () => undefined,
     );
-    return connection;
   }
 
   /**
@@ -966,8 +1135,8 @@ export class RemoteRuntimeHost {
         { method, args, attachmentId: connection.attachmentId } satisfies FencedRuntimeCallParams,
         { timeoutMs: SOURCE_CHANGED_CALL_TIMEOUT_MS },
       );
-    const health = (await request("health", []).catch(() => null)) as { replying?: unknown } | null;
-    const replying = health?.replying === true;
+    const health = (await request("health", []).catch(() => null)) as { busy?: unknown; replying?: unknown } | null;
+    const replying = !health || health.replying === true || health.busy === true;
     const startedAt = performance.now();
     getFileLogger()?.process("host.runtime-source-changed", {
       pid: connection.pid,
@@ -976,7 +1145,7 @@ export class RemoteRuntimeHost {
       replying,
     });
     try {
-      await request("requestRuntimeRestart", [{ now: true }]);
+      await request("requestRuntimeRestart", [{ now: false }]);
     } catch (error) {
       getFileLogger()?.process("host.runtime-source-restart-failed", {
         pid: connection.pid,
@@ -1064,28 +1233,28 @@ export class RemoteRuntimeHost {
     );
   }
 
-  private async resolveWorkerEntry(): Promise<{
+  private async resolveWorkerEntry(target: RuntimeTarget, requireStamp: boolean): Promise<{
     workerEntryPath: string;
     workerExecutable?: { path: string; stamp: string };
     sourceStamp?: string;
   }> {
-    if (this.options.workerEntryPath) return { workerEntryPath: this.options.workerEntryPath };
+    if (target === this.launch && this.options.workerEntryPath) return { workerEntryPath: this.options.workerEntryPath };
     const bunBinaryPath = this.bunBinaryPath() ?? resolveBunBinaryPath();
-    const entry = await resolveRuntimeWorkerEntryAsync({ bunBinaryPath });
+    const entry = await resolveRuntimeWorkerEntryAsync({ root: target.dir, bunBinaryPath, requireStamp });
     const aotReason =
       entry.aot && !entry.aot.usable && !["disabled", "failed"].includes(entry.aot.reason)
         ? entry.aot.reason
         : null;
     const bytecodeReason = entry.bytecode && !entry.bytecode.usable ? entry.bytecode.reason : null;
     const notUsable = aotReason ?? bytecodeReason;
-    if (notUsable && !entry.executable) {
+    if (notUsable && !entry.executable && target === this.launch) {
       requestRuntimeBytecodeBuild({
-        stellaRoot: getStellaAppDir(),
+        stellaRoot: target.dir,
         bunBinaryPath,
         reason: notUsable,
       });
     }
-    if (entry.executable) pruneRuntimeAotExecutables(getStellaAppDir(), entry.executable.path);
+    if (entry.executable) pruneRuntimeAotExecutables(target.dir, entry.executable.path);
     return {
       workerEntryPath: entry.path,
       ...(entry.executable ? { workerExecutable: entry.executable } : {}),
@@ -1109,6 +1278,7 @@ export class RemoteRuntimeHost {
     if (this.connection !== connection) return;
     this.connection = null;
     this.lentFront?.workerGone();
+    if (this.activation) return;
     this.events.emit("runtime-disconnected", {
       reason: "Stella is reconnecting to its runtime.",
     });

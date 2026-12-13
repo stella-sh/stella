@@ -241,7 +241,10 @@ export class PresenceKeeper {
   }
 }
 
+export type RuntimeTarget = { dir: string; sourceDir: string };
+
 export type RuntimeSleepRecord = {
+  target?: RuntimeTarget;
   keeper: PresenceKeeper;
   asleep: RuntimeSleepTicket | null;
   health: Record<string, unknown> | null;

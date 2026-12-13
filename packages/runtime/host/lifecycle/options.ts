@@ -17,6 +17,7 @@ export type RuntimeSourceChange = { workerStamp: string; checkoutStamp: string }
 
 export type LifecycleStartOptions = {
   stellaAppDir: string;
+  freshOnly?: boolean;
   workerEntryPath: string;
   workerExecutable?: { path: string; stamp: string };
   /** The checkout's runtime source stamp when the caller already made it (`resolveRuntimeWorkerEntryAsync`). */

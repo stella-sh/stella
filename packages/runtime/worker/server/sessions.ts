@@ -266,6 +266,7 @@ export const make = (deps: {
   hostBus: HostBus.Interface;
   modelCatalog: ModelCatalog.Interface;
   runnerModule: RunnerModule.Interface;
+  activation: (() => Promise<void> | undefined) | undefined;
 }): Interface => {
   const { hostBus, modelCatalog: catalog, runnerModule } = deps;
   const withSessionLock = makeAsyncMutex();
@@ -285,7 +286,7 @@ export const make = (deps: {
     if (patch.authToken !== undefined) {
       runner?.setAuthToken(patch.authToken);
       updateRuntimeTelemetryAuth(patch.authToken);
-      if (patch.authToken && runner) {
+      if (patch.authToken && runner && !deps.activation?.()) {
         void loadPiChats()
           .then(({ reconcileComputerAgents, watchStellaUpdates }) => {
             watchStellaUpdates(session, hostBus);
@@ -383,6 +384,7 @@ export const make = (deps: {
       bootStep = "sessionBuild";
       const buildStartedAt = performance.now();
       const runnerGate = makeRunnerGate();
+      const activation = deps.activation?.();
       const finalizers: SessionStorage.SessionFinalizer[] = [];
       let sessionClosed = false;
       const closeSession = async (succeeded = true) => {
@@ -461,6 +463,7 @@ export const make = (deps: {
         const cliBridge = cliBridgeResult.value;
         const runner = timedSync("layerRunnerHandle", () =>
           RunnerHandle.make({
+            ...(activation ? { activation } : {}),
             hostBus,
             config,
             storage,
@@ -520,7 +523,8 @@ export const make = (deps: {
       });
       forkDelayed(0, () => {
         void import("./lent-ai-server.js")
-          .then(({ startLentAi }) => {
+          .then(async ({ startLentAi }) => {
+            if (activation) await activation;
             if (sessionClosed) return;
             startLentAi({
               dataDir: init.stellaDataDirPath,
@@ -557,6 +561,8 @@ export const make = (deps: {
                   )
                   .catch(() => undefined),
               ]);
+              if (activation) await activation;
+              if (sessionClosed) return;
               if (!builtRunner) runnerOutcome = "failure";
               builtRunner?.setPiReportDelivery(async (report) =>
                 await (await loadPiChats()).piDeliverReport(session, hostBus, report),

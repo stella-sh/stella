@@ -107,6 +107,7 @@ const main = async () => {
     }
   });
   let sleepController: RuntimeSleepController | null = null;
+  let activation: Promise<void> | undefined;
   let runtimeServerInstance: RuntimeWorkerServer | null = null;
   let runtimeServerPromise: Promise<RuntimeWorkerServer> | null = null;
   const registeredHandlers = new Map<
@@ -139,6 +140,7 @@ const main = async () => {
           standInMod.installStandInGuard();
           telemetryTouched = true;
           const server = serverMod.createRuntimeWorkerServer(serverPeer, {
+            activation: () => activation,
             onActivity: () => sleepController?.noteActivity(),
           });
           runtimeServerInstance = server;
@@ -235,6 +237,16 @@ const main = async () => {
     const runtimeBuildStamp = buildStampMod.computeLoadedRuntimeBuildStamp(
       process.argv[1] ?? "",
     );
+    const liveWorkBlockers = (purpose: "sleep" | "update" = "sleep") => [
+      ...(runtimeServer.hasWork() ? ["work"] : []),
+      ...(agentRegistryMod.describeAgentProcesses().length > 0 ? ["agent-processes"] : []),
+      ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
+      ...sleepHoldsMod.sleepHoldBlockers(purpose),
+    ];
+    const updateBlockers = () => [
+      ...liveWorkBlockers("update").filter((blocker) => blocker !== "code-recent"),
+      ...(runtimeServer.holdsWorkerAlive() ? ["maintenance"] : []),
+    ];
     lifecycle = new lifecycleMod.WorkerLifecycleServer({
       stellaAppDir: cliArgs.stellaAppDir,
       deferIdleTimer: true,
@@ -247,12 +259,7 @@ const main = async () => {
       interruptWork: () => runtimeServer.interruptWork(),
       resumeWork: () => runtimeServer.resumeWork(),
       shouldKeepAlive: () => runtimeServer.holdsWorkerAlive(),
-      liveWorkBlockers: () => [
-        ...(runtimeServer.hasWork() ? ["work"] : []),
-        ...(agentRegistryMod.describeAgentProcesses().length > 0 ? ["agent-processes"] : []),
-        ...(childProcessesMod.hasLiveChildProcesses() ? ["child-processes"] : []),
-        ...sleepHoldsMod.sleepHoldBlockers().filter((blocker) => blocker !== "code-recent"),
-      ],
+      liveWorkBlockers: () => liveWorkBlockers().filter((blocker) => blocker !== "code-recent"),
       onShutdownStarting: (reason) => {
         beginDrain();
         if (reason === "restart") noteRestarting();
@@ -322,16 +329,38 @@ const main = async () => {
     const { RuntimeClientServer } = await (clientServerModulePromise ??
       import("../host/client-server.js"));
     const hostModPromise = hostModulePromise ?? import("../host/index.js");
+    const sleepTicket = (): import("@stella/contracts/protocol/runtime-client").RuntimeSleepTicket => {
+      const hostTicket = clientServer.sleepTicket();
+      const holdWake = sleepHoldsMod.sleepHoldWakeAt();
+      const ticket = holdWake !== null && (hostTicket.wakeAt === null || holdWake < hostTicket.wakeAt)
+        ? { ...hostTicket, wakeAt: holdWake }
+        : hostTicket;
+      const carry = sleepHoldsMod.collectSleepCarry();
+      return carry ? { ...ticket, resume: { ...ticket.resume, carry } } : ticket;
+    };
     const clientServer = new RuntimeClientServer({
+      update: {
+        blockers: updateBlockers,
+        retire: () => {
+          const ticket = sleepTicket();
+          void runtimeLifecycle.shutdown("sleep");
+          return ticket;
+        },
+        verifyStartup: runtimeServer.verifyStartup,
+      },
       ...(serverIdentity ? { identity: serverIdentity } : {}),
-      createHost: async (params, hostHandlers) => {
+      createHost: async (params, hostHandlers, staged) => {
+        activation = staged;
+        void staged?.then(() => { activation = undefined; });
         const { StellaRuntimeHost } = await hostModPromise;
         if (params.sleep?.resume?.carry) sleepHoldsMod.restoreSleepCarry(params.sleep.resume.carry);
         return new StellaRuntimeHost({
           initializeParams: params.initializeParams,
+          ...(staged ? { activation: staged } : {}),
           hostHandlers,
           workerMode: "inproc",
           workerEntryPath: process.argv[1],
+          ...(params.initialConfig ? { initialConfig: params.initialConfig } : {}),
           ...(params.sleep?.config ? { initialConfig: params.sleep.config } : {}),
           ...(params.sleep?.resume ? { sleepResume: params.sleep.resume } : {}),
           hostHeldPresence: params.sleep?.capable === true,
@@ -339,6 +368,8 @@ const main = async () => {
             ? { disableLocalScheduler: true }
             : {}),
           inprocWorker: {
+            controlRoot: cliArgs.stellaAppDir!,
+            hasLiveWork: () => updateBlockers().length > 0,
             attach: (peer: JsonRpcPeer) => {
               broker.attach(peer);
               return () => broker.detach(peer);
@@ -365,24 +396,11 @@ const main = async () => {
         blockers: () => {
           const blockers = clientServer.sleepBlockers();
           if (shuttingDown) blockers.push("shutting-down");
-          if (runtimeServer.hasWork()) blockers.push("work");
           if (runtimeServer.holdsWorkerAlive()) blockers.push("maintenance");
-          if (agentRegistryMod.describeAgentProcesses().length > 0) blockers.push("agent-processes");
-          if (childProcessesMod.hasLiveChildProcesses()) blockers.push("child-processes");
-          blockers.push(...sleepHoldsMod.sleepHoldBlockers());
+          blockers.push(...liveWorkBlockers());
           return blockers;
         },
-        ticket: () => {
-          const hostTicket = clientServer.sleepTicket();
-          // Work held in this worker (a Drive retry) can want it back sooner than the host's own timers.
-          const holdWake = sleepHoldsMod.sleepHoldWakeAt();
-          const ticket =
-            holdWake !== null && (hostTicket.wakeAt === null || holdWake < hostTicket.wakeAt)
-              ? { ...hostTicket, wakeAt: holdWake }
-              : hostTicket;
-          const carry = sleepHoldsMod.collectSleepCarry();
-          return carry ? { ...ticket, resume: { ...ticket.resume, carry } } : ticket;
-        },
+        ticket: sleepTicket,
         propose: (ticket) => clientServer.proposeSleep(ticket, SLEEP_PROPOSE_TIMEOUT_MS),
         cancel: () => clientServer.cancelSleep(),
         commit: (ticket) => {

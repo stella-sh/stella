@@ -221,6 +221,7 @@ export const createRuntimeInitialization = (
   const lifecycle = deps.lifecycle;
   let initializationScope: Scope.Closeable | null = null;
   let initializationGeneration = 0;
+  let extensionFailure: string | undefined;
   let runtimeStopPromise: Promise<void> | null = null;
 
   const installLoadedExtensions = (extensions: LoadedExtensions): void => {
@@ -277,6 +278,7 @@ export const createRuntimeInitialization = (
       initializationGeneration === generation &&
       initializationScope === scope;
 
+    extensionFailure = undefined;
     const extensionsLoad = interruptAndJoinPromise((signal) =>
       lifecycle?.loadExtensions
         ? lifecycle.loadExtensions({
@@ -287,12 +289,14 @@ export const createRuntimeInitialization = (
         : loadExtensions(
             context.paths.extensionsPath,
             buildExtensionServices(),
+            (detail) => { if (isCurrentGeneration()) extensionFailure ??= detail; },
           ),
     ).pipe(
       Effect.matchEffect({
         onFailure: (error) =>
           Effect.sync(() => {
             if (!isCurrentGeneration()) return;
+            extensionFailure = error instanceof Error ? error.message : String(error);
             context.state.loadedAgents = loadBundledAgents();
             console.error(
               "[stella:extensions] Failed to load extensions:",
@@ -586,6 +590,10 @@ export const createRuntimeInitialization = (
 
   return {
     initializeRuntime,
+    verifyStartup() {
+      if (extensionFailure) throw new Error(extensionFailure);
+      if (!context.state.isInitialized) throw new Error("The runtime did not finish initializing.");
+    },
     reloadUserExtensions,
     start,
     stop,

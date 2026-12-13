@@ -182,7 +182,7 @@ const spawnDetachedWorkerProcess = (
   const conclude = (verdict: Verdict, pid: number | undefined, fields: Record<string, unknown>): WorkerEnd => {
     const aotQuarantined =
       Boolean(aot) && verdict.ending === "failed" && Date.now() - spawnedAt < AOT_START_GRACE_MS;
-    if (aot && aotQuarantined) markRuntimeAotFailed(options.stellaAppDir, aot.stamp, verdict.detail);
+    if (aot && aotQuarantined) markRuntimeAotFailed(options.env?.STELLA_APP_DIR ?? options.stellaAppDir, aot.stamp, verdict.detail);
     getFileLogger()?.process("worker.exited", {
       pid,
       ...fields,

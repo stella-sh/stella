@@ -141,6 +141,15 @@ export class RuntimeHostAdapter {
     applyRuntimeChanges(paths, options) {
         return options ? this.host.applyRuntimeChanges(paths, options) : this.host.applyRuntimeChanges(paths);
     }
+    activeRuntimeDir() {
+        return this.host.activeRuntimeDir();
+    }
+    canActivateRuntime() {
+        return this.host.canActivateRuntime();
+    }
+    activateRuntime(targetDir, rollback, commit, sourceDir) {
+        return this.host.activateRuntime(targetDir, rollback, commit, sourceDir);
+    }
     restartRuntimeWorker() {
         return this.host.restartRuntimeWorker();
     }

@@ -1,6 +1,6 @@
 export type SleepHold = {
   key: string;
-  blocker: () => string | null;
+  blocker: (purpose: "sleep" | "update") => string | null;
   carry?: () => Record<string, unknown> | undefined;
   /** When the work behind this hold wants the worker back if it sleeps now (epoch ms), or null. */
   wakeAt?: () => number | null;
@@ -16,9 +16,9 @@ export const registerSleepHold = (hold: SleepHold): (() => void) => {
   };
 };
 
-export const sleepHoldBlockers = (): string[] =>
+export const sleepHoldBlockers = (purpose: "sleep" | "update" = "sleep"): string[] =>
   [...holds].flatMap((hold) => {
-    const blocker = hold.blocker();
+    const blocker = hold.blocker(purpose);
     return blocker ? [blocker] : [];
   });
 

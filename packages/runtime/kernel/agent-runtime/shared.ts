@@ -46,7 +46,7 @@ export const resolveAgentWorkingDirectory = ({
     preferred === "stella-home"
       ? stellaDataDir?.trim()
       : preferred === "frontend"
-        ? stellaAppDir?.trim() && resolveSourceAppDir(stellaAppDir.trim())
+        ? process.env.STELLA_SOURCE_DIR?.trim() || (stellaAppDir?.trim() && resolveSourceAppDir(stellaAppDir.trim()))
         : undefined;
   if (defaultDirectory && isDirectory(defaultDirectory)) {
     return path.resolve(defaultDirectory);

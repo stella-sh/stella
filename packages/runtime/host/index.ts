@@ -165,6 +165,7 @@ export type StellaRuntimeHostHandlers = Partial<
 export type StellaRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
   hostHandlers: StellaRuntimeHostHandlers;
+  activation?: Promise<void>;
   initialConfig?: RuntimeConfigureParams;
   sleepResume?: RuntimeSleepResume;
   hostHeldPresence?: boolean;
@@ -174,6 +175,8 @@ export type StellaRuntimeHostOptions = {
   inprocWorker?: {
     attach: InprocWorkerAttach;
     restartProcess: (reason: string) => void;
+    hasLiveWork?: () => boolean;
+    controlRoot?: string;
   };
 };
 type WorkerRequestHandler = (params: any) => unknown;
@@ -518,7 +521,7 @@ export class StellaRuntimeHost {
     return { mode: "restart" as const, reason: result.reason, now };
   }
   getRuntimeControlPaths() {
-    return resolveRuntimePaths(this.options.initializeParams.stellaAppDir);
+    return resolveRuntimePaths(this.options.inprocWorker?.controlRoot ?? this.options.initializeParams.stellaAppDir);
   }
   async markPendingWorkerRestart(reason: string) {
     const detected = { reason, detectedAtMs: Date.now() };
@@ -599,7 +602,7 @@ export class StellaRuntimeHost {
     await this.markPendingWorkerRestart(verdict.reason);
   }
   canRestartWorkerNow(health = this.workerHealthCache) {
-    return !isWorkerBusyForRestart(health);
+    return !isWorkerBusyForRestart(health) && !this.options.inprocWorker?.hasLiveWork?.();
   }
   hasPendingWorkerRestartIntent() {
     return this.workerPhase.kind !== "current";
@@ -1486,6 +1489,15 @@ export class StellaRuntimeHost {
         }),
       this.initializeHostServices(),
     ]);
+    if (this.options.activation) {
+      void this.options.activation.then(() => {
+        if (!this.started) return;
+        this.syncHostAccountServices();
+        if (!this.options.disableLocalScheduler) this.scheduleLocalSchedulerStart(this.schedulerGeneration, LOCAL_SCHEDULER_DEFER_MS);
+        return this.syncHostExecutionPlacement();
+      }).catch((error) => console.warn("[runtime-host] Placement failed to resume after update:", error));
+      return;
+    }
     this.syncHostAccountServices();
     if (this.options.sleepResume) {
       void this.syncHostExecutionPlacement().catch((error) => {
@@ -3158,7 +3170,7 @@ export class StellaRuntimeHost {
     });
     this.hostDatabase = hostDatabase;
     this.hostReady = true;
-    if (this.options.disableLocalScheduler) {
+    if (this.options.disableLocalScheduler || this.options.activation) {
       return;
     }
     this.scheduleLocalSchedulerStart(this.schedulerGeneration, LOCAL_SCHEDULER_DEFER_MS);

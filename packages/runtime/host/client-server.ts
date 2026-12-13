@@ -20,6 +20,10 @@ import {
   RUNTIME_ATTACHMENT_STALE,
   RUNTIME_HOST_HANDLERS,
   RUNTIME_SERVER_MISMATCH,
+  RUNTIME_STAGE,
+  RUNTIME_UPDATE,
+  type RuntimeUpdateRequest,
+  type RuntimeUpdateResult,
   type FencedRuntimeAttachResult,
   type FencedRuntimeEventParams,
   type FencedRuntimeHostHandlerParams,
@@ -44,12 +48,20 @@ export type RuntimeHostHandlers = Record<
   (...args: unknown[]) => Promise<unknown>
 >;
 
+type ServerAttachParams = RuntimeClientAttachParams & { initialConfig?: import("@stella/contracts/protocol").RuntimeConfigureParams };
+
 export type RuntimeClientServerOptions = {
   createHost: (
-    params: RuntimeClientAttachParams,
+    params: ServerAttachParams,
     hostHandlers: RuntimeHostHandlers,
+    activation?: Promise<void>,
   ) => RuntimeClientServerHost | Promise<RuntimeClientServerHost>;
   clientWaitMs?: number;
+  update?: {
+    blockers: () => string[];
+    retire: () => RuntimeSleepTicket;
+    verifyStartup: () => Promise<void>;
+  };
   onShutdownRequested?: () => void;
   onQuitRequested?: () => Promise<void>;
   onRelaunching?: () => void;
@@ -77,8 +89,8 @@ const isPeerDisposedError = (error: unknown): boolean =>
   error.code === RPC_ERROR_CODES.INTERNAL_ERROR &&
   error.message === "RPC peer disposed.";
 
-const readAttachParams = (value: unknown): RuntimeClientAttachParams => {
-  const params = value as Partial<RuntimeClientAttachParams> | null;
+const readAttachParams = (value: unknown): ServerAttachParams => {
+  const params = value as Partial<ServerAttachParams> | null;
   const init = params?.initializeParams;
   if (
     !init ||
@@ -92,6 +104,7 @@ const readAttachParams = (value: unknown): RuntimeClientAttachParams => {
   const sleep = params.sleep;
   return {
     initializeParams: init,
+    ...(params.initialConfig && typeof params.initialConfig === "object" ? { initialConfig: params.initialConfig } : {}),
     ...(params.disableLocalScheduler === true
       ? { disableLocalScheduler: true }
       : {}),
@@ -147,6 +160,7 @@ export class RuntimeClientServer {
   private closeComingBack = false;
   private readonly sleepCapable = new WeakSet<JsonRpcPeer>();
   private inFlight = 0;
+  private staged: { owner: JsonRpcPeer; activation: Promise<void>; release: () => void } | null = null;
 
   constructor(private readonly options: RuntimeClientServerOptions) {}
 
@@ -167,11 +181,12 @@ export class RuntimeClientServer {
     );
   }
 
-  sleepBlockers(): string[] {
+  sleepBlockers(updating = false): string[] {
     const blockers: string[] = [];
-    if (this.closed) blockers.push("closing");
+    if (this.closed || this.draining) blockers.push("closing");
+    if (this.staged) blockers.push("staged");
     if (this.clients.length !== 1 || this.connections.size !== 1) blockers.push("clients");
-    else if (!this.sleepCapable.has(this.clients[0]!)) blockers.push("client-not-sleep-capable");
+    else if (!updating && !this.sleepCapable.has(this.clients[0]!)) blockers.push("client-not-sleep-capable");
     if (this.inFlight > 0) blockers.push("calls");
     if (!this.host) blockers.push("host-not-ready");
     else if (!this.host.sleepState) blockers.push("host-not-sleep-capable");
@@ -203,6 +218,27 @@ export class RuntimeClientServer {
     }
   }
 
+  private update(peer: JsonRpcPeer, value: unknown): RuntimeUpdateResult {
+    const request = value as Partial<RuntimeUpdateRequest> | null;
+    const update = this.options.update;
+    if (!update || !request?.attachmentId || this.attachments.get(peer) !== request.attachmentId || !this.clients.includes(peer)) {
+      throw invalidParams("Update needs a live attachment.");
+    }
+    if (request.action === "activate") {
+      if (this.staged?.owner !== peer || this.draining) throw invalidParams("No staged runtime.");
+      this.staged.release();
+      this.staged = null;
+      return { ok: true };
+    }
+    if (request.action !== "check" && request.action !== "retire") throw invalidParams("Unknown runtime update request.");
+    const blockers = [...this.sleepBlockers(true), ...update.blockers()];
+    if (blockers.length) return { ok: false, blockers };
+    if (request.action === "check") return { ok: true };
+    // No await between the last check and closing admission, including to a second client.
+    this.beginDrain();
+    return { ok: true, ticket: update.retire() };
+  }
+
   attach(peer: JsonRpcPeer): void {
     if (this.closed) {
       peer.dispose();
@@ -212,6 +248,8 @@ export class RuntimeClientServer {
     peer.registerRequestHandler(RUNTIME_CLIENT_METHODS.ATTACH, (params) =>
       this.handleAttach(peer, params),
     );
+    peer.registerRequestHandler(RUNTIME_STAGE, (params) => this.handleAttach(peer, params, true));
+    peer.registerRequestHandler(RUNTIME_UPDATE, (params) => this.update(peer, params));
     peer.registerRequestHandler(RUNTIME_CLIENT_METHODS.CALL, (params) =>
       this.handleCall(peer, params),
     );
@@ -241,6 +279,7 @@ export class RuntimeClientServer {
       return { ok: true };
     });
     peer.on("closed", () => {
+      if (this.staged?.owner === peer && !this.closed) this.options.onShutdownRequested?.();
       this.connections.delete(peer);
       this.detachClient(peer);
       this.attachments.delete(peer);
@@ -289,8 +328,9 @@ export class RuntimeClientServer {
   private async handleAttach(
     peer: JsonRpcPeer,
     value: unknown,
+    stage = false,
   ): Promise<FencedRuntimeAttachResult> {
-    if (this.draining) throw this.notAdmitted("attach");
+    if (this.draining || this.staged) throw this.notAdmitted("attach");
     const params = readAttachParams(value);
     const fence = readAttachFence(value);
     const identity = this.options.identity;
@@ -321,6 +361,12 @@ export class RuntimeClientServer {
         "This runtime serves a different Stella root; attach to that root's runtime.",
       );
     }
+    if (stage) {
+      if (!this.options.update || this.hostReady || this.connections.size !== 1) throw this.notAdmitted("stage");
+      let release!: () => void;
+      const activation = new Promise<void>((resolve) => { release = resolve; });
+      this.staged = { owner: peer, activation, release };
+    }
     const attachmentId = fence.attachmentId ?? randomUUID();
     const previousAttachment = this.attachments.get(peer);
     if (previousAttachment && previousAttachment !== attachmentId) {
@@ -341,6 +387,7 @@ export class RuntimeClientServer {
     if (!this.hostReady) this.startHost(params);
     try {
       await this.hostReady;
+      if (stage) await this.options.update!.verifyStartup();
     } catch (error) {
       throw new RpcError(
         RPC_ERROR_CODES.INTERNAL_ERROR,
@@ -371,12 +418,12 @@ export class RuntimeClientServer {
     };
   }
 
-  private startHost(params: RuntimeClientAttachParams): void {
+  private startHost(params: ServerAttachParams): void {
     this.hostParams = params;
     let created: RuntimeClientServerHost | null = null;
     let ready!: Promise<void>;
     ready = (async () => {
-      const host = await this.options.createHost(params, this.hostHandlers());
+      const host = await this.options.createHost(params, this.hostHandlers(), this.staged?.activation);
       created = host;
       if (this.closed || this.hostReady !== ready) {
         await host.stop().catch(() => undefined);
@@ -436,7 +483,7 @@ export class RuntimeClientServer {
         `Unknown runtime call: ${String(params?.method)}`,
       );
     }
-    if (this.draining) throw this.notAdmitted(`call ${params.method}`);
+    if (this.draining || this.staged) throw this.notAdmitted(`call ${params.method}`);
     const args = Array.isArray(params.args) ? params.args : [];
     const keepalive = params.method === "presenceSocketEvents";
     this.inFlight += 1;

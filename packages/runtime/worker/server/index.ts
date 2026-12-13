@@ -116,8 +116,9 @@ const reclaimBunMemory = (): void => {
 
 export const createRuntimeWorkerServer = (
   peer: WorkerPeerLike,
-  options: { onActivity?: () => void } = {},
+  options: { onActivity?: () => void; activation?: () => Promise<void> | undefined } = {},
 ): {
+  verifyStartup: () => Promise<void>;
   interruptWork: () => Promise<void>;
   resumeWork: () => void;
   holdsWorkerAlive: () => boolean;
@@ -128,7 +129,7 @@ export const createRuntimeWorkerServer = (
   const hostBus = HostBus.make(peer);
   const runnerModule = RunnerModule.make();
   const modelCatalog = ModelCatalog.make(hostBus);
-  const sessions = WorkerSessions.make({ hostBus, modelCatalog, runnerModule });
+  const sessions = WorkerSessions.make({ hostBus, modelCatalog, runnerModule, activation: options.activation });
   const ctx: WorkerRpcContext = {
     hostBus,
     modelCatalog,
@@ -211,5 +212,13 @@ export const createRuntimeWorkerServer = (
 
   const hasWork = (): boolean => sessions.hasWork();
 
-  return { interruptWork, resumeWork, holdsWorkerAlive, hasWork, prefetchRunner, shutdown };
+  const verifyStartup = async () => {
+    const session = sessions.current();
+    if (!session) throw new Error("No worker session.");
+    const runner = await session.runner.joined();
+    await runner.waitUntilInitialized({ verifyStartup: true });
+    if (shuttingDown || sessions.current() !== session) throw new Error("The runtime session changed during startup.");
+  };
+
+  return { verifyStartup, interruptWork, resumeWork, holdsWorkerAlive, hasWork, prefetchRunner, shutdown };
 };

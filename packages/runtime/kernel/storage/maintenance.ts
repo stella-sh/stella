@@ -501,8 +501,8 @@ export class DatabaseMaintenance {
     );
     this.releaseSleepHold = registerSleepHold({
       key: "storage-maintenance",
-      blocker: () => {
-        this.runOwedBeforeSleep();
+      blocker: (purpose) => {
+        if (purpose === "sleep") this.runOwedBeforeSleep();
         return null;
       },
     });
