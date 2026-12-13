@@ -138,7 +138,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (left <= 0) aliveReplaced.delete(gen);
     else aliveReplaced.set(gen, left);
   });
-  const fileOwners = new Map<string, { starts: number[]; files: string[]; gens: Map<string, number> }>();
+  const fileOwners = new Map<string, { gens: Map<string, number>; unmap: () => void }>();
 
   const isRendering = () => {
     const H = internals?.H;
@@ -645,8 +645,8 @@ export function createUiRegistry(options: UiRegistryOptions) {
   function mapFile(url: string, starts: { [file: string]: number }) {
     const sorted = Object.entries(starts).sort((a, b) => a[1] - b[1]);
     const owner = { starts: sorted.map(([, line]) => line), files: sorted.map(([file]) => file), gens: new Map<string, number>() };
-    fileOwners.set(url, owner);
-    mapFileLines(url, (line) => {
+    fileOwners.get(url)?.unmap();
+    const unmap = mapFileLines(url, (line) => {
       let lo = 0;
       let hi = owner.starts.length - 1;
       let at = -1;
@@ -656,6 +656,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       }
       return at < 0 ? undefined : owner.gens.get(owner.files[at]!);
     });
+    fileOwners.set(url, { gens: owner.gens, unmap });
   }
 
   const updateImportersFor = (file: string, prevImports: readonly string[], nextImports: readonly string[]) => {
@@ -1015,7 +1016,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       this.retireReplaced();
       for (const entry of entries.values()) entry.instance?.scope?.dispose();
       deps?.scope?.dispose();
-      for (const url of fileOwners.keys()) mapFileLines(url, null);
+      for (const owner of fileOwners.values()) owner.unmap();
       fileOwners.clear();
       entries.clear();
       importers.clear();

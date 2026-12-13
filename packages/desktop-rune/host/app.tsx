@@ -3,7 +3,7 @@ import type { EngineSettling } from "./services/main-boot";
 import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { createElement } from "react";
 import * as bridge from "./bridge";
 import { command, commitCtx, currentGeneration, engine, listen, now, onEngineEvent, stats } from "./bridge";
@@ -268,6 +268,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let changed = "";
   let t_seen = 0;
   const builtMtime = new Map<string, number>();
+  let announced: { at: number; files: Set<string> } | null = null;
+  const alreadyApplied = (file: string, mtime: number) =>
+    announced && mtime > 0 && mtime <= announced.at && announced.files.has(join(ui.tree().dir, file));
   let appDirWatcher: FSWatcher | null = null;
   const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
   const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
@@ -292,7 +295,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
         if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
         const info = await stat(join(APP_DIR, rel)).catch(() => null);
         if (ui.tree() !== tree || watcherPaused) return;
-        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs) continue;
+        if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs || alreadyApplied(rel, info.mtimeMs)) continue;
         newestMtime = info.mtimeMs;
         newestFile = rel;
       }
@@ -321,7 +324,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       }
       let mtime = -1;
       try { mtime = statSync(join(APP_DIR, file)).mtimeMs; } catch {}
-      if (!pending && builtMtime.get(file) === mtime) return;
+      if (alreadyApplied(file, mtime) || (!pending && builtMtime.get(file) === mtime)) return;
       builtMtime.set(file, mtime);
       if (!pending) t_seen = now();
       changed = file;
@@ -356,6 +359,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     watchSwapOk = false;
     watchSwapStartedAt = 0;
     builtMtime.clear();
+    announced = null;
     try { startUiWatcher(); } catch (error) { console.error("[ui] watcher:", error); }
   };
   function swap() {
@@ -372,24 +376,28 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   const builtByWatcher = (file: string) => {
     const absolute = resolve(ui.tree().root, file);
-    if (!absolute.startsWith(ui.tree().dir + "/")) return false;
+    if (!absolute.startsWith(ui.tree().dir + sep)) return false;
     try { return statSync(absolute).mtimeMs <= watchSwapStartedAt; } catch { return watchSwapStartedAt > 0; }
   };
 
   function swapForUpdate(paths: string[], sourceDir?: string): Promise<boolean> {
     const reload = paths.some((path) => path.endsWith(".json"));
-    if (sourceDir) return applySwap(paths.join(", ") || "app-source", now(), { target: { root: resolve(sourceDir), release: false }, reload });
+    if (sourceDir) return applySwap(paths.join(", ") || "app-source", now(), { target: { root: resolve(sourceDir), release: false }, reload, paths });
     if (pending) return swap();
     if (!watchSwap && watchSwapOk && paths.length > 0 && paths.every(builtByWatcher)) return Promise.resolve(true);
-    return applySwap(paths.join(", ") || "app-source", now(), { reload });
+    return applySwap(paths.join(", ") || "app-source", now(), { reload, paths });
   }
 
-  type SwapRequest = { target?: UiTarget; watcher?: ReturnType<typeof ui.tree>; reload?: boolean; mtime?: number };
+  type SwapRequest = { target?: UiTarget; paths?: string[]; watcher?: ReturnType<typeof ui.tree>; reload?: boolean; mtime?: number };
   let swapTail: Promise<unknown> = Promise.resolve();
   function applySwap(label: string, t0: number, request: SwapRequest = {}): Promise<boolean> {
     const run = swapTail.then(() => {
       if (request.watcher && (watcherPaused || ui.tree() !== request.watcher)) return false;
+      if (request.watcher && alreadyApplied(label, request.mtime ?? 0)) return true;
       const target = request.target ?? ui.tree();
+      if (!target.release && request.paths?.length && target.root === ui.tree().root) {
+        announced = { at: now(), files: new Set(request.paths.map((p) => resolve(target.root, p))) };
+      }
       if (target.release && !request.reload && ui.tree().release && ui.tree().root === target.root) return true;
       return runSwap(label, t0, request.mtime ?? t0, target, request.reload);
     });
@@ -481,6 +489,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       console.error(`[ui] hot swap #${swapN} ${label} (${how}): save→seen ${(t0 - mtime).toFixed(1)} ms, bundle+load ${(t_built - t0).toFixed(1)} ms, render ${(t_rendered - t_built).toFixed(1)} ms, held ${(t_committed - t_rendered).toFixed(1)} ms (${held})`);
       return true;
     } catch (err) {
+      if (ui.revert()) app = previous;
       bridge.releaseFrames();
       replayLayouts(false);
       if (SWAP_FX) {

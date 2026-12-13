@@ -450,7 +450,9 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
         prefetched.catch(() => {});
       }
       bootBundle = options.bootCache || options.requireBoot ? validUiCache(cacheDir).catch(() => null) : Promise.resolve(null);
-      void bootBundle.then((found) => { if (!disposed && !found && !oxc && !options.requireBoot && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
+      if (!oxc && !appRoot && !options.requireBoot) void bootBundle.then((found) => {
+        if (!disposed && !found && loads <= 1 && !registry && !liveScope) child ??= spawnChild();
+      }).catch(() => {});
     },
     async hasBootBundle(): Promise<boolean> {
       if (loads > 0) return false;

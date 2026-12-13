@@ -100,7 +100,8 @@ const FILE_FRAME = /([^\s(]+\?swapfile):(\d+):\d+/;
 const BUNDLE_FRAME = /\?swapbundle=([\w-]+)/;
 // A boot bundle's tag stays mapped after its generation retires, so a stale callback from it still finds it retired.
 const bundleOwners = new Map<string, number>();
-const fileLines = new Map<string, (line: number) => number | undefined>();
+type FileOwner = (line: number) => number | undefined;
+const fileLines = new Map<string, FileOwner[]>();
 const BUNDLE_POS = /:(\d+):(\d+)\)?$/;
 type HostBundleTransparent = { file: string; transparent: Record<string, Array<[number, number]>> };
 function isTransparentFrame(line: string): boolean {
@@ -177,7 +178,7 @@ function generationOfStack(stack: string): Generation | null {
     }
     const inFile = fileLines.size > 0 ? FILE_FRAME.exec(line) : null;
     if (inFile) {
-      const id = fileLines.get(inFile[1]!)?.(Number(inFile[2]));
+      const id = fileLines.get(inFile[1]!)?.at(-1)?.(Number(inFile[2]));
       return id === undefined ? null : lookupGeneration(id);
     }
     if (!isTransparentFrame(line)) return null;
@@ -647,11 +648,18 @@ export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "r
 
 export type UiScope = { dispose(): void };
 
-export function mapFileLines(url: string, owner: ((line: number) => number | undefined) | null) {
-  // A file mapped again or dropped changes what its lines resolve to; sites recorded under the old mapping resolve first.
-  if (fileLines.has(url)) resolveOwnersNow();
-  if (owner) fileLines.set(url, owner);
-  else fileLines.delete(url);
+export function mapFileLines(url: string, owner: FileOwner): Disposer {
+  // Two copies of a boot file can have the same embedded source URL during a swap.
+  const owners = fileLines.get(url) ?? [];
+  if (owners.length) resolveOwnersNow();
+  owners.push(owner);
+  fileLines.set(url, owners);
+  return () => {
+    resolveOwnersNow();
+    const at = owners.indexOf(owner);
+    if (at !== -1) owners.splice(at, 1);
+    if (!owners.length) fileLines.delete(url);
+  };
 }
 
 // Prebuilt UI bytecode and the retained host call the same global path helpers, including from deferred
