@@ -139,6 +139,9 @@ export const launcherVault = {
   buffered: "",
   live: 0,
   pendingHost: 0,
+  // A retained native window can report ready-to-show before the replacement UI has even loaded.
+  interfaceStarting: false,
+  interfaceBoot: null as ((result: { ok: true } | { ok: false; error: unknown }) => void) | null,
   windowReady: false,
   readySent: false,
   phase: null as LauncherStartupPhase | null,

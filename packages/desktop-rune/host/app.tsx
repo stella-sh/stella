@@ -33,6 +33,7 @@ import {
   desktopApiVault,
   domActionHooks,
   hostSwapHooks,
+  launcherVault,
   nativeTheme,
   uiHostVault,
   viewsHostVault,
@@ -52,7 +53,23 @@ const viewportOf = (win: BrowserWindow) => {
   return { width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y, devicePixelRatio: primaryDisplaySync().scaleFactor };
 };
 
-export async function runHost(options: { bundled?: boolean; runtimeBootFile?: string | null; requireBootFiles?: boolean } = {}): Promise<void> {
+type BootOptions = { bundled?: boolean; runtimeBootFile?: string | null; requireBootFiles?: boolean };
+
+export async function runHost(options: BootOptions = {}): Promise<void> {
+  launcherVault.interfaceStarting = true;
+  try {
+    await bootHost(options);
+  } catch (error) {
+    // A boot-bundle exception is routed to the renderer, where an existing window would
+    // ordinarily survive it. During startup there is no working UI to fall back to.
+    launcherVault.interfaceBoot?.({ ok: false, error });
+    throw error;
+  }
+  launcherVault.interfaceStarting = false;
+  launcherVault.interfaceBoot?.({ ok: true });
+}
+
+async function bootHost(options: BootOptions): Promise<void> {
   const t_boot = now();
   bootMark("host-imports-done");
   const UI_SPEC = appUiSpec();
@@ -234,7 +251,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       return true;
     });
   }
-  render(root(), { t0: t_boot });
+  const failed = renderChecked(root(), { t0: t_boot });
+  if (failed) throw failed.error;
   bootMark("ui-rendered");
   if (settling) {
     let released = false;

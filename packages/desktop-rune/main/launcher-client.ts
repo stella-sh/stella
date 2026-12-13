@@ -344,7 +344,7 @@ const adoptActivation = () => {
 
 let onLegacyReady: (() => void) | null = null;
 const sendReadyIfStarted = () => {
-  if (launcherVault.readySent || !launcherVault.windowReady || launcherVault.exiting || launcherVault.startupError) return;
+  if (launcherVault.interfaceStarting || launcherVault.readySent || !launcherVault.windowReady || launcherVault.exiting || launcherVault.startupError) return;
   if ((launcherVault.live || hostId()) && !launcherVault.runtimeStarted) return;
   launcherVault.readySent = true;
   notePhase("ready");
@@ -416,6 +416,10 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   if (options.appDir) launcherVault.appDir = options.appDir;
   if (!isLauncherPresent()) return;
   adoptActivation();
+  launcherVault.interfaceBoot = (result) => {
+    if (result.ok) sendReadyIfStarted();
+    else reportLauncherStartupFailed(`Stella's interface didn't start: ${String(result.error)}`);
+  };
   launcherVault.setHandler(handleMessage);
   notePhase("host-connected");
   if (!launcherVault.channel) openChannel();
