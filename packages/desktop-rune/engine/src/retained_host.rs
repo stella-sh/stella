@@ -1,5 +1,10 @@
-use std::io::{PipeReader, PipeWriter, Read, Write};
+use std::io::{Read, Write};
+#[cfg(unix)]
+use std::io::{PipeReader, PipeWriter};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(windows)]
+use std::process::{ChildStdout as PipeReader, ChildStdin as PipeWriter};
 use std::path::{Path, PathBuf};
 use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -42,7 +47,8 @@ impl Stage {
 }
 
 pub fn configure(root: &str, bun: &str) {
-    if js_host::entry_override().is_some() || (std::env::var_os("STELLA_LAUNCHER").is_some_and(|v| v == "1") && std::env::var_os("STELLA_LAUNCHER_SOCKET").is_none_or(|s| s.is_empty())) {
+    let channel = if cfg!(windows) { "STELLA_LAUNCHER_PIPE" } else { "STELLA_LAUNCHER_SOCKET" };
+    if js_host::entry_override().is_some() || (std::env::var_os("STELLA_LAUNCHER").is_some_and(|v| v == "1") && std::env::var_os(channel).is_none_or(|s| s.is_empty())) {
         return;
     }
     if let Some(pin) = crate::pinned_bun_version(root) {
@@ -54,6 +60,7 @@ pub fn supported() -> bool {
     BOOT.get().is_some()
 }
 
+#[cfg(unix)]
 pub fn release_launcher_channel() {
     if !supported() || std::env::var_os("STELLA_LAUNCHER").is_none_or(|v| v != "1") {
         return;
@@ -68,7 +75,22 @@ pub fn release_launcher_channel() {
     }
 }
 
-fn handshake(reader: &mut PipeReader) -> Result<(), String> {
+#[cfg(windows)]
+fn handshake(mut reader: PipeReader) -> Result<PipeReader, String> {
+    // Windows anonymous pipes are synchronous; time out the staged process without blocking the engine loop.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    std::thread::Builder::new().name("host-stage-pipe".into()).spawn(move || {
+        let mut bytes = [0; 7];
+        let ready = reader.read_exact(&mut bytes).is_ok() && &bytes == b"STAGED\n";
+        let _ = tx.send(ready.then_some(reader));
+    }).map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(15))
+        .map_err(|_| "The next host timed out before it was staged".to_string())?
+        .ok_or_else(|| "The next host refused its boot files".to_string())
+}
+
+#[cfg(unix)]
+fn handshake(mut reader: PipeReader) -> Result<PipeReader, String> {
     let until = Instant::now() + Duration::from_secs(15);
     let mut fd = libc::pollfd { fd: reader.as_raw_fd(), events: libc::POLLIN, revents: 0 };
     for expected in b"STAGED\n" {
@@ -82,7 +104,7 @@ fn handshake(reader: &mut PipeReader) -> Result<(), String> {
             return Err("The next host refused its boot files".into());
         }
     }
-    Ok(())
+    Ok(reader)
 }
 
 fn prepare(app: &Path, generation: u64) -> Result<Candidate, String> {
@@ -90,13 +112,16 @@ fn prepare(app: &Path, generation: u64) -> Result<Candidate, String> {
     if !app.is_absolute() {
         return Err("An absolute app directory is required".into());
     }
-    let app = app.canonicalize().map_err(|e| e.to_string())?;
+    let canonical = app.canonicalize().map_err(|e| e.to_string())?;
     if let Some(root) = std::env::var_os("STELLA_APP_ROOT").filter(|_| std::env::var_os("STELLA_SUPERVISOR_SLOTS").is_some()) {
         let root = Path::new(&root).canonicalize().map_err(|e| e.to_string())?;
-        if app != root.join("app") && app.parent() != Some(root.join("releases").as_path()) {
+        if canonical != root.join("app") && canonical.parent() != Some(root.join("releases").as_path()) {
             return Err("Not a Stella app slot".into());
         }
     }
+    // Windows canonicalization adds a verbatim prefix; Bun and the prebuilt app use the ordinary drive path.
+    #[cfg(unix)]
+    let app = canonical.as_path();
     let rune = app.join("packages/desktop-rune");
     let root = rune.to_str().ok_or("Invalid app directory")?;
     let entry = rune.join("host/main.tsx");
@@ -105,16 +130,15 @@ fn prepare(app: &Path, generation: u64) -> Result<Candidate, String> {
     }
     let mut cmd = crate::host_command(root, &boot.bun, entry.to_str().ok_or("Invalid host entry")?, None);
     cmd.env("STELLA_RUNE_ROOT", root)
-        .env("STELLA_RUNNING_APP_DIR", &app)
+        .env("STELLA_RUNNING_APP_DIR", app)
         .env("STELLA_RUNE_RETAINED_HOST", "1")
         .env("STELLA_RUNE_RETAINED_HOST_ID", generation.to_string())
         .env_remove("STELLA_LAUNCH_QUIET");
-    let (mut child, mut reader, writer) = crate::spawn_piped_host(&mut cmd).map_err(|e| e.to_string())?;
-    if let Err(error) = handshake(&mut reader) {
+    let (mut child, reader, writer) = crate::spawn_piped_host(&mut cmd).map_err(|e| e.to_string())?;
+    let reader = handshake(reader).inspect_err(|_| {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(error);
-    }
+    })?;
     Ok(Candidate { child, reader, writer })
 }
 
@@ -179,7 +203,7 @@ fn commit(ticket: u64) -> Result<Value, String> {
     if staged.input != crate::swap_view::USER_INPUT.load(Ordering::Acquire) {
         return Err("Host replacement busy: window changed".into());
     }
-    if crate::host_ended(host.child.id() as i32) {
+    if host.child.try_wait().map_err(|e| e.to_string())?.is_some() {
         return Err("The next host exited".into());
     }
     let generation = js_host::epoch() + 1;
@@ -187,6 +211,7 @@ fn commit(ticket: u64) -> Result<Value, String> {
         std::thread::sleep(Duration::from_secs(30));
         if DEADLINE.load(Ordering::Acquire) == generation {
             eprintln!("stella-engine: host replacement {generation} timed out; returning to supervisor");
+            #[cfg(unix)]
             crate::signal_host_group(libc::SIGKILL);
             crate::end_process(1);
         }
@@ -289,7 +314,10 @@ fn hand_over() -> Result<(), String> {
         crate::kill_host(&mut child);
         e.to_string()
     })?;
-    *crate::host_group() = child.id() as i32;
+    #[cfg(unix)]
+    {
+        *crate::host_group() = child.id() as i32;
+    }
     eprintln!("stella-engine: retained windows, host {old_id} -> {} (ID base {base})", child.id());
     windows::replace_bridge(rx, child);
     writeln!(writer, "{base}").map_err(|e| e.to_string())?;

@@ -4,7 +4,7 @@ mod analyze;
 mod audio;
 mod backdrop;
 mod boot_probe;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod retained_host;
 mod capture;
 mod dormant_input;
@@ -132,11 +132,17 @@ fn spawn_piped_host(cmd: &mut Command) -> std::io::Result<(Child, std::io::PipeR
 
 #[cfg(not(unix))]
 fn spawn_host(cmd: &mut Command) -> std::io::Result<(Child, Box<dyn std::io::Read + Send>, Box<dyn std::io::Write + Send>)> {
+    let (child, out, inp) = spawn_piped_host(cmd)?;
+    Ok((child, Box::new(out), Box::new(inp)))
+}
+
+#[cfg(not(unix))]
+fn spawn_piped_host(cmd: &mut Command) -> std::io::Result<(Child, std::process::ChildStdout, std::process::ChildStdin)> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
     let mut child = cmd.spawn()?;
     let out = child.stdout.take().expect("piped stdout");
     let inp = child.stdin.take().expect("piped stdin");
-    Ok((child, Box::new(out), Box::new(inp)))
+    Ok((child, out, inp))
 }
 
 #[cfg(unix)]
@@ -584,7 +590,7 @@ fn spawn_ts() -> Boot {
         return Boot { rx, to_host, child: None, waker };
     }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     retained_host::configure(&root, &bun);
     let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
     let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
@@ -661,9 +667,11 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
     };
     cmd.arg(host).current_dir(root).stderr(Stdio::inherit());
     cmd.envs(host_env()).env_remove("STELLA_RUNE_RETAINED_HOST").env_remove("STELLA_RUNE_RETAINED_HOST_ID").env_remove("STELLA_RUNE_ID_BASE");
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     if retained_host::supported() {
         cmd.env("STELLA_RUNE_ENGINE_FEATURES", format!("{ENGINE_FEATURES} retained-host-v1"));
+        #[cfg(windows)]
+        cmd.env("STELLA_RUNE_BRIDGE_IN_FD", "0").env("STELLA_RUNE_BRIDGE_OUT_FD", "1");
     }
     #[cfg(windows)]
     {

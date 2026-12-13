@@ -1029,7 +1029,7 @@ fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
     }
     RETIRE_BELOW.set(0);
     crate::dormant_input::taken_over();
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     crate::retained_host::taken_over();
     REBOUND_RESTORE.set(true);
     if let Some(after) = crate::js_host::took_over() {
@@ -1117,7 +1117,7 @@ fn drain(polling: u32) {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn replace_bridge(rx: std::sync::mpsc::Receiver<Msg>, child: std::process::Child) {
     BRIDGE_CLOSED.set(false);
     HELD.take();
@@ -1148,7 +1148,7 @@ fn drain_bridge(polling: u32) -> bool {
         engine::with(|e| e.ts_dead = true);
         eprintln!("stella-engine: TS host disconnected");
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     if crate::retained_host::retiring() {
         for msg in batches {
             if let Msg::Batch(ops, _) = msg {

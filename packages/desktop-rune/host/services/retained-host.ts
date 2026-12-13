@@ -9,10 +9,10 @@ const state = ((globalThis as Record<symbol, State>)[STATE] ??= { ticket: null, 
 export const retainingHost = () => state.retiring;
 
 export const canRetainHost = () =>
-  process.platform === "darwin" &&
+  (process.platform === "darwin" || process.platform === "win32") &&
   (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("retained-host-v1") &&
   Boolean(process.env.STELLA_RUNE_BRIDGE_IN_FD && process.env.STELLA_RUNE_BRIDGE_OUT_FD) &&
-  (process.env.STELLA_LAUNCHER !== "1" || Boolean(process.env.STELLA_LAUNCHER_SOCKET?.trim()));
+  (process.env.STELLA_LAUNCHER !== "1" || Boolean((process.platform === "win32" ? process.env.STELLA_LAUNCHER_PIPE : process.env.STELLA_LAUNCHER_SOCKET)?.trim()));
 
 const checkWindow = async () => {
   if (!canRetainHost() || state.retiring) throw new Error("The engine cannot replace the host");
