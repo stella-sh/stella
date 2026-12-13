@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
-import type { Message } from "@earendil-works/pi-ai";
+import type { ImageContent, Message, TextContent } from "@earendil-works/pi-ai";
+import { isImageRef, MISSING_IMAGE_NOTE } from "@stella/contracts/conversation-image-ref";
 import {
   CompactionEntry,
   defineDoc,
@@ -423,6 +424,59 @@ const journalEntryDraft = (record: JournalMessage): EntryDraft => {
   return record.role === "user" && isContextHandoffText(messageText(record.message))
     ? { kind: ResetEntry.kind, head: "self", model: [asWritten(record)], data: { journalSeq: record.seq } }
     : { kind: ENTRY_KIND[record.role], model: [asWritten(record)], data: { journalSeq: record.seq } };
+};
+
+/**
+ * The bytes behind a stored-image reference the cloud left in its turns. "missing" when they are gone; "unsupported"
+ * when the cloud does not answer image reads yet (the reference then stays, and the model gateway still resolves it for
+ * Stella's own models). Throws when the read failed and is worth retrying.
+ */
+export type StoredImageReader = (ref: string) => Promise<{ mimeType: string; data: string } | "missing" | "unsupported">;
+
+const IMAGE_READS_AT_ONCE = 4;
+
+const holdsImageRef = (record: JournalMessage): boolean =>
+  (record.role === "user" || record.role === "toolResult") &&
+  Array.isArray(record.message.content) &&
+  (record.message.content as Array<{ type: string; data?: unknown }>).some(
+    (part) => part.type === "image" && isImageRef(part.data),
+  );
+
+/**
+ * Turns the cloud ran keep their images as stored-image references, which only Stella's storage can read; a model
+ * this computer calls directly (an own key, a ChatGPT plan, a local model) rejects them, and every later request of
+ * the chat with it. So the bytes come in with the turns: each reference is read once and replaced before the turn is
+ * written here. A reference whose bytes are gone becomes a note.
+ */
+export const withImageBytes = async (
+  messages: readonly JournalMessage[],
+  read: StoredImageReader | undefined,
+): Promise<readonly JournalMessage[]> => {
+  if (!read || !messages.some(holdsImageRef)) return messages;
+  const refs = new Set<string>();
+  for (const record of messages) {
+    if (!holdsImageRef(record)) continue;
+    for (const part of record.message.content as Array<{ type: string; data?: unknown }>) {
+      if (part.type === "image" && isImageRef(part.data)) refs.add(part.data);
+    }
+  }
+  const pending = [...refs];
+  const found = new Map<string, Awaited<ReturnType<StoredImageReader>>>();
+  const worker = async (): Promise<void> => {
+    for (let ref = pending.shift(); ref !== undefined; ref = pending.shift()) found.set(ref, await read(ref));
+  };
+  await Promise.all(Array.from({ length: Math.min(IMAGE_READS_AT_ONCE, pending.length) }, worker));
+  return messages.map((record) => {
+    if (!holdsImageRef(record)) return record;
+    const content = (record.message.content as Array<TextContent | ImageContent>).map((part) => {
+      if (part.type !== "image" || !isImageRef(part.data)) return part;
+      const image = found.get(part.data);
+      if (image === "missing") return { type: "text" as const, text: MISSING_IMAGE_NOTE };
+      if (!image || image === "unsupported") return part;
+      return { ...part, mimeType: image.mimeType, data: image.data };
+    });
+    return { ...record, message: { ...record.message, content } as Message };
+  });
 };
 
 export async function importJournal(

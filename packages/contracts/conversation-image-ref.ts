@@ -18,3 +18,13 @@ export const isImageRef = (data: unknown): data is string =>
 export const imageRef = (key: string): string => `${IMAGE_REF_PREFIX}${key}`;
 
 export const imageRefKey = (data: string): string => data.slice(IMAGE_REF_PREFIX.length);
+/** Stands in for a stored image whose bytes are gone (deleted with the chat's cloud copy, or never stored). */
+export const MISSING_IMAGE_NOTE = "[Image unavailable: it is no longer in storage.]";
+
+/**
+ * `POST /conversations/:id/history/query` with `{ op: HISTORY_IMAGE_OP, ref }`: one stored image of the chat, for a
+ * computer that takes the chat back from the cloud and needs the bytes behind the cloud's references.
+ */
+export const HISTORY_IMAGE_OP = "image";
+
+export type HistoryImageResponse = { image: { mimeType: string; data: string } } | { missing: true };

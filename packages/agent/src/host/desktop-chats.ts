@@ -2121,6 +2121,8 @@ export function desktopChats(options: DesktopChatsOptions) {
                     }
                   },
                   read: (args) => agentLogs.read(args),
+                  // The chat's own journal reads the owner's stored images; a cloud agent's images live there too.
+                  image: async (ref) => (await options.journal?.(conversationId)?.image?.(ref)) ?? "unsupported",
                 };
               })()
             : undefined;

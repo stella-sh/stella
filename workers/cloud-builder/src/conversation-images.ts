@@ -16,6 +16,7 @@ import {
   imageRef,
   imageRefKey,
   isImageRef,
+  MISSING_IMAGE_NOTE,
 } from "@stella/contracts/conversation-image-ref";
 import { fitImageWithImagesBinding } from "./cloud-image-fit.js";
 import { sha256BytesHex, sha256Hex } from "./hash.js";
@@ -29,8 +30,7 @@ const URL_LIFETIME_SECONDS = 12 * 60 * 60;
 
 const R2_TIMEOUT_MS = 30_000;
 
-export const MISSING_IMAGE_NOTE =
-  "[Image unavailable: it is no longer in storage.]";
+export { MISSING_IMAGE_NOTE };
 
 const EXTENSIONS: Record<string, string> = {
   "image/png": "png",
@@ -302,6 +302,24 @@ export class ConversationImages {
     const object = await withTimeout(bucket.get(key), "Image read").catch(() => null);
     if (!object) return null;
     return Buffer.from(await object.arrayBuffer()).toString("base64");
+  }
+
+  /**
+   * One stored image with its type, for a computer importing this chat's cloud turns. "missing" when it is gone or not
+   * this chat owner's; a storage failure throws, so the caller retries rather than losing the image for good.
+   */
+  async read(data: string): Promise<{ mimeType: string; data: string } | "missing"> {
+    const key = await this.#ownedKey(data);
+    const bucket = this.#env.DRIVE;
+    if (!key || !bucket) return "missing";
+    const object = await withTimeout(bucket.get(key), "Image read");
+    if (!object) return "missing";
+    const extension = key.slice(key.lastIndexOf(".") + 1);
+    const mimeType =
+      object.httpMetadata?.contentType?.split(";")[0]?.trim() ||
+      Object.entries(EXTENSIONS).find(([, ext]) => ext === extension)?.[0] ||
+      "image/png";
+    return { mimeType, data: Buffer.from(await object.arrayBuffer()).toString("base64") };
   }
 
   async inline(block: ImageContent): Promise<ImageContent | TextContent> {
