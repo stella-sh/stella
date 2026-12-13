@@ -21,18 +21,6 @@ export class ConnectorCredentialService {
     async requestCredential(payload) {
         return await this.enqueueRequest({
             ...payload,
-            kind: "credential",
-        });
-    }
-    async requestExternalOAuthApproval(payload) {
-        return await this.enqueueRequest({
-            tokenKey: payload.tokenKey,
-            displayName: payload.displayName,
-            authType: "oauth",
-            resourceUrl: payload.resourceUrl,
-            description: payload.description,
-            presentation: payload.presentation,
-            kind: "external_approval",
         });
     }
     async requestPreregisteredOAuth(payload) {
@@ -48,7 +36,6 @@ export class ConnectorCredentialService {
             presentation: payload.presentation,
             oauthAbort: payload.oauthAbort,
             ...callerOf(payload),
-            kind: "credential",
             preregisteredOAuth: {
                 clientId: payload.clientId,
                 authorizationEndpoint: payload.authorizationEndpoint,
@@ -91,7 +78,6 @@ export class ConnectorCredentialService {
             description: payload.description ??
                 t("desktop.connectorCredential.oauthDescription", { name: payload.displayName }),
             ...callerOf(payload),
-            kind: "credential",
             oauthUserCode: authorization.user_code,
             oauthVerificationUri: verificationUri,
             oauthAbort,
@@ -120,7 +106,6 @@ export class ConnectorCredentialService {
             tokenKey: payload.tokenKey,
             displayName: payload.displayName,
             mode,
-            completionMode: payload.kind === "external_approval" ? "approve" : "wait",
             description: payload.description,
             placeholder: payload.placeholder,
             oauthUserCode: payload.oauthUserCode,
@@ -131,12 +116,10 @@ export class ConnectorCredentialService {
         this.meta.set(requestId, {
             tokenKey: payload.tokenKey,
             mode,
-            kind: payload.kind,
             resourceUrl: payload.resourceUrl,
             oauthAbort,
             oauthStarted: false,
             oauthFlow: mode === "oauth" &&
-                payload.kind === "credential" &&
                 payload.preregisteredOAuth
                 ? {
                     type: "preregistered",
@@ -162,7 +145,6 @@ export class ConnectorCredentialService {
                     signal: oauthAbort.signal,
                 }
                 : mode === "oauth" &&
-                    payload.kind === "credential" &&
                     payload.deviceOAuth
                     ? {
                         type: "device",
@@ -178,7 +160,6 @@ export class ConnectorCredentialService {
                         signal: oauthAbort.signal,
                     }
                     : mode === "oauth" &&
-                        payload.kind === "credential" &&
                         payload.resourceUrl
                         ? {
                             type: "mcp",
@@ -210,31 +191,6 @@ export class ConnectorCredentialService {
             });
         });
         if (headless) {
-            if (payload.kind === "external_approval") {
-                if (payload.resourceUrl) {
-                    void shell
-                        .openExternal(payload.resourceUrl)
-                        .then(() => {
-                        this.pending.resolve(requestId, { ok: true });
-                        this.meta.delete(requestId);
-                    })
-                        .catch((error) => {
-                        this.pending.resolve(requestId, {
-                            ok: false,
-                            reason: error.message || "Could not open the browser.",
-                        });
-                        this.meta.delete(requestId);
-                    });
-                }
-                else {
-                    this.pending.resolve(requestId, {
-                        ok: false,
-                        reason: "unsupported",
-                    });
-                    this.meta.delete(requestId);
-                }
-                return settled;
-            }
             const headlessMeta = this.meta.get(requestId);
             if (headlessMeta?.oauthFlow && !headlessMeta.oauthStarted) {
                 headlessMeta.oauthStarted = true;
@@ -334,12 +290,6 @@ export class ConnectorCredentialService {
         if (resolution.values?.connect !== "open") {
             current.oauthAbort?.abort(new Error("Connector authorization cancelled."));
             this.finish(requestId, { ok: false, reason: "cancelled" });
-            return;
-        }
-        if (current.kind === "external_approval") {
-            if (current.resourceUrl)
-                await shell.openExternal(current.resourceUrl);
-            this.finish(requestId, { ok: true });
             return;
         }
         if (!current.oauthFlow) {

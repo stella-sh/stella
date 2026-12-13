@@ -4399,13 +4399,6 @@
       "confirmRemoveDeviceTitle": "Hapus {name}?",
       "confirmRemoveDeviceBody": "Perangkat itu berhenti menerima nilai tersimpan Anda."
     },
-    "googleComposio": {
-      "title": "Gunakan Composio untuk Google",
-      "description": "Google terhubung melalui Stella. Aktifkan ini untuk menghubungkan akun Google baru melalui Composio. Akun yang sudah terhubung tetap berfungsi.",
-      "loadError": "Pengaturan ini tidak dapat dimuat.",
-      "saveError": "Gagal menyimpan. Coba lagi.",
-      "retry": "Coba lagi"
-    },
     "anonymousCounts": {
       "title": "Kirim hitungan penggunaan anonim",
       "description": "Menghitung instalasi dan penggunaan harian dengan ID acak. Tidak pernah pesan atau file Anda.",

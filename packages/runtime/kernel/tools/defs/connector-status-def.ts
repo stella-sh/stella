@@ -15,11 +15,15 @@ export const CONNECTOR_STATUS_SEARCH_TERMS = [
   "oauth",
   "account",
   "service",
-  "store",
+  "gmail",
+  "google",
+  "calendar",
+  "drive",
+  "docs",
 ] as const;
 
 export const CONNECTOR_STATUS_TOOL_DESCRIPTION =
-  "Check whether a Store connector (Gmail, Outlook, Slack, Notion and hundreds more) is connected; if not, show the user a connect card, which is their consent, and wait for their choice. Once connected, its actions are tools in code; continue the task without asking again. After a decline or a dismissed card, mention once that it's in the Store, don't offer it again unless asked, and continue another way. Google connectors can hold several accounts: the result lists each account's email and which is primary, and their tools take an optional `account` email (default: the primary).";
+  "Check whether a Google connector (Gmail, Calendar, Docs or Drive) is connected; if not, show the user a connect card, which is their consent, and wait for their choice. Once connected, its actions are tools in code; continue the task without asking again. After a decline or a dismissed card, continue another way and don't offer it again unless asked. Google connectors can hold several accounts: the result lists each account's email and which is primary, and their tools take an optional `account` email (default: the primary).";
 
 export const connectorConnectedText = (
   name: string,
@@ -44,6 +48,9 @@ export const connectorAccountsText = (
         `${account.email ?? account.label}${account.primary ? " (primary)" : ""}${account.connected === false ? " (needs reconnecting)" : ""}`,
     )
     .join(", ");
+  if (!accounts.some((account) => account.primary && account.connected !== false)) {
+    return ` Accounts: ${list}. The primary needs reconnecting. Pass the account email explicitly; don't switch senders without asking.`;
+  }
   return accounts.length === 1
     ? ` Connected account: ${list}.`
     : ` Connected accounts: ${list}. Its tools take \`account\` (an email) to choose one, defaulting to the primary; when the user doesn't say which, search or read each account and label the results.`;
@@ -70,7 +77,7 @@ export const CONNECTOR_STATUS_TOOL_PARAMETERS: Record<string, unknown> = {
     connector: {
       type: "string",
       description:
-        'Connector id or name (e.g. "gmail", "Google Calendar", "notion").',
+        'Connector id or name (e.g. "gmail", "Google Calendar", "googledocs", "googledrive").',
     },
     reason: {
       type: "string",

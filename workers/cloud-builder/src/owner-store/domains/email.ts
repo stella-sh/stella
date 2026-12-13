@@ -66,6 +66,7 @@ import {
 } from "./fake-gmail.js";
 import {
   forgetStellaGoogleAccountsForTest,
+  gmailNeedsReconnect,
   stellaGmailTokens,
   stellaGoogleAccounts,
   stellaGoogleAvailable,
@@ -786,9 +787,6 @@ const liveAccounts = async (ctx: OwnerContext): Promise<LiveAccount[]> => {
     get: async () => gmailFetcher(await account.accessToken()),
   }));
 };
-
-const composioGmailOnly = (db: OwnerDbReader): boolean =>
-  Boolean(db.one("SELECT 1 AS present FROM integration_connections WHERE integration_id = 'gmail'"));
 
 const planOf = (ctx: { db: OwnerDbReader }, snapshot?: OwnerSnapshot): "free" | "paid" =>
   (snapshot?.plan ?? stateOf(ctx.db)?.plan ?? "free") === "free" ? "free" : "paid";
@@ -2221,7 +2219,7 @@ const pageState = (ctx: Reader) => {
     unread: on ? unreadIncoming(ctx.db) : 0,
     ...(on && state?.next_read_at ? { nextReadAt: state.next_read_at } : {}),
     gmailConnected,
-    needsReconnect: gmailConnected.length === 0 && (google.length > 0 || composioGmailOnly(ctx.db)),
+    needsReconnect: gmailConnected.length === 0 && (google.length > 0 || gmailNeedsReconnect(ctx.db)),
   };
   return { ...view, page: { ...view.page, ...LEGACY_PAGE_FIELDS }, rules: legacyRules(note) };
 };

@@ -35,11 +35,7 @@ import {
   ownerMcpSource,
   createCloudConnectClient,
 } from "../cloud-connect-client.js";
-import {
-  listIntegrationActions,
-  listIntegrationCatalog,
-} from "../integrations/catalog.js";
-import { withStellaGoogle } from "../integrations/google.js";
+import { googleConnectorSource } from "../integrations/google.js";
 import {
   type CloudConnectorConnectionOutcome,
   type CloudConnectorConnectionRequest,
@@ -141,22 +137,14 @@ export abstract class OrchestratorTools extends OrchestratorPi {
         })()
       : undefined;
     const connectors = new CloudConnectorDirectory({
-      source: withStellaGoogle(
-        {
-          catalog: () => listIntegrationCatalog(this.env),
-          actions: (args) => listIntegrationActions(this.env, args),
-          connections: async () =>
-            (await toolContext.ownerInternal("integrations.connections", {})) as {
-              connections: IntegrationConnection[];
-            },
-          run: (args) => toolContext.ownerInternal("integrations.run", args),
-        },
-        async () =>
-          (await toolContext.ownerInternal("integrations.googleRoutes", {})) as Record<
-            string,
-            "stella" | "composio"
-          >,
-      ),
+      source: {
+        ...googleConnectorSource(this.env),
+        connections: async () =>
+          (await toolContext.ownerInternal("integrations.connections", {})) as {
+            connections: IntegrationConnection[];
+          },
+        run: (args) => toolContext.ownerInternal("integrations.run", args),
+      },
       ...(isSlackConversationId(turn.conversationId)
         ? {}
         : { mcp: ownerMcpSource(toolContext.ownerInternal) }),

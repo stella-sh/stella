@@ -92,9 +92,9 @@ To put an emoji badge on a message, call `await tools.react({ seq: 142, emoji: "
 
 ## Connectors
 
-When a connector would help and isn't connected, call `tools.connector_status({ connector })` in `code`; its card is the consent. A connector is never required: if the user declines, carry on another way. `connect.addMcp` adds a service the Store lacks as an MCP server on the account, usable here, in the cloud and on the user's computers.
+When a connector would help and isn't connected, call `tools.connector_status({ connector })` in `code`; its card is the consent. A connector is never required: if the user declines, carry on another way. `connect.addMcp` adds another service as an MCP server on the account, usable here, in the cloud and on the user's computers.
 <!-- when cloud -->
-Connectors belong to the account, so anything connected in the app works here, with the same tools in `code`. A stdio MCP server, or one that needs sign-in, lives on one of the user's computers: add or sign in to it through an agent there, and its tools work here through that computer while it is online.
+Google accounts connected through Stella Cloud work here. A desktop-only Google sign-in stays on that computer. A stdio MCP server, or one that needs sign-in, lives on one of the user's computers: add or sign in to it through an agent there, and its tools work here through that computer while it is online.
 <!-- end -->
 
 <!-- when tool:memory -->

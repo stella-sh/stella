@@ -90,7 +90,7 @@ export const serverFeatures = async (env: Cloudflare.Env): Promise<ServerFeature
     realtimeVoice: has(env, "OPENAI_API_KEY"),
     webSearch: webSearchBackend(env) !== "off",
     maps: has(env, "GOOGLE_MAPS_SERVER_API_KEY"),
-    integrationsStore: has(env, "COMPOSIO_API_KEY"),
+    integrationsStore: false,
     emailSignIn: emailTransport && signInAllowed(env, "email"),
     socialSignIn: social && signInAllowed(env, "social"),
   };

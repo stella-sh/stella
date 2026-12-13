@@ -4399,13 +4399,6 @@
       "confirmRemoveDeviceTitle": "要移除 {name} 嗎？",
       "confirmRemoveDeviceBody": "它將不再接收你已儲存的值。"
     },
-    "googleComposio": {
-      "title": "Google 使用 Composio",
-      "description": "Google 透過 Stella 連線。開啟後，新的 Google 帳戶將改為透過 Composio 連線。已連線的帳戶可繼續使用。",
-      "loadError": "無法載入此設定。",
-      "saveError": "儲存失敗，請再試一次。",
-      "retry": "重試"
-    },
     "anonymousCounts": {
       "title": "傳送匿名使用計數",
       "description": "以隨機 ID 統計安裝次數與每日使用情況。絕不包含你的訊息或檔案。",

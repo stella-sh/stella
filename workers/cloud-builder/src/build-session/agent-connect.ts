@@ -16,11 +16,7 @@ import {
   ownerMcpSource,
   createCloudConnectClient,
 } from "../cloud-connect-client.js";
-import {
-  listIntegrationActions,
-  listIntegrationCatalog,
-} from "../integrations/catalog.js";
-import { withStellaGoogle } from "../integrations/google.js";
+import { googleConnectorSource } from "../integrations/google.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import { SLACK_CONNECTOR_SOURCE } from "../slack/workspace.js";
 import { isSlackConversationId } from "../slack/conversation-id.js";
@@ -47,7 +43,7 @@ const CLIENT_CACHE_LIMIT = 8;
 const clients = new Map<string, CloudConnectClient>();
 
 const agentConnectClient = (
-  env: Pick<Cloudflare.Env, "OWNER_GATES" | "DB">,
+  env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "CLOUD_BUILDER_PUBLIC_URL">>,
   turn: AgentConnectTurn,
 ): CloudConnectClient => {
   const key = `${turn.ownerId}\0${turn.ownerGeneration}\0${turn.turnId}\0${turn.attemptGeneration ?? 0}`;
@@ -69,22 +65,14 @@ const agentConnectClient = (
       source:
         slack
           ? SLACK_CONNECTOR_SOURCE
-          : withStellaGoogle(
-              {
-                catalog: () => listIntegrationCatalog(env),
-                actions: (args) => listIntegrationActions(env, args),
-                connections: async () =>
-                  (await ownerInternal("integrations.connections", {})) as {
-                    connections: IntegrationConnection[];
-                  },
-                run: (args) => ownerInternal("integrations.run", args),
-              },
-              async () =>
-                (await ownerInternal("integrations.googleRoutes", {})) as Record<
-                  string,
-                  "stella" | "composio"
-                >,
-            ),
+          : {
+              ...googleConnectorSource(env),
+              connections: async () =>
+                (await ownerInternal("integrations.connections", {})) as {
+                  connections: IntegrationConnection[];
+                },
+              run: (args) => ownerInternal("integrations.run", args),
+            },
     }),
   );
   clients.set(key, client);
@@ -98,7 +86,7 @@ const answer = (body: CloudCodeConnectResponse): Response =>
   Response.json(body, { headers: { "cache-control": "no-store" } });
 
 export const serveAgentCodeConnectRequest = async (
-  env: Pick<Cloudflare.Env, "OWNER_GATES" | "DB">,
+  env: Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "CLOUD_BUILDER_PUBLIC_URL">>,
   turn: AgentConnectTurn,
   body: Record<string, unknown>,
 ): Promise<Response> => {

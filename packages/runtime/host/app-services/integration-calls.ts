@@ -30,19 +30,14 @@ const flowOptions = (
   const flowId = text(request?.flowId);
   const backendUrl = text(request?.auth?.backendUrl).replace(/\/+$/u, "");
   const authToken = text(request?.auth?.authToken);
-  const ask =
-    (kind: "preregistered" | "device" | "external") =>
-    async (payload: unknown) => {
-      const handler = context.hostHandlers.requestConnectorSignIn;
-      if (!handler) return { ok: false as const, reason: "unsupported" };
-      return await handler({ flowId, kind, payload });
-    };
   return {
     getBackendUrl: () => backendUrl || null,
     getAuthToken: async () => authToken || null,
-    requestPreregisteredOAuth: ask("preregistered"),
-    requestDeviceOAuth: ask("device"),
-    requestExternalOAuthApproval: ask("external"),
+    requestPreregisteredOAuth: async (payload) => {
+      const handler = context.hostHandlers.requestConnectorSignIn;
+      if (!handler) return { ok: false as const, reason: "unsupported" };
+      return await handler({ flowId, kind: "preregistered", payload });
+    },
     abortSignal: signal,
   };
 };
@@ -60,7 +55,7 @@ const runFlow = async <T>(
 
 export const integrationCalls = {
   listNativeIntegrations: (context: AppServiceContext, request: IntegrationRequest) =>
-    runFlow(context, request, (options, dir) => listNativeIntegrationsWithAccounts(options, dir)),
+    runFlow(context, request, (_, dir) => listNativeIntegrationsWithAccounts(dir)),
   enableNativeIntegration: (context: AppServiceContext, request: IntegrationRequest) =>
     runFlow(context, request, (options, dir) => enableNativeIntegration(options, dir, request)),
   disableNativeIntegration: (context: AppServiceContext, request: IntegrationRequest) =>
@@ -81,16 +76,16 @@ export const integrationCalls = {
     context: AppServiceContext,
     request: IntegrationRequest,
   ) =>
-    runFlow(context, request, (options, dir) =>
-      changeNativeIntegrationAccountAndList(options, dir, request, "primary"),
+    runFlow(context, request, (_, dir) =>
+      changeNativeIntegrationAccountAndList(dir, request, "primary"),
     ),
   removeNativeIntegrationAccount: (context: AppServiceContext, request: IntegrationRequest) =>
-    runFlow(context, request, (options, dir) =>
-      changeNativeIntegrationAccountAndList(options, dir, request, "remove"),
+    runFlow(context, request, (_, dir) =>
+      changeNativeIntegrationAccountAndList(dir, request, "remove"),
     ),
   describeConnectorOffer: (context: AppServiceContext, request: IntegrationRequest) =>
-    runFlow(context, request, (options, dir) =>
-      describeConnectorOffer(options, dir, text(request?.id).toLowerCase()),
+    runFlow(context, request, (_, dir) =>
+      describeConnectorOffer(dir, text(request?.id).toLowerCase(), request?.addAccount === true),
     ),
   connectConnectorOffer: (context: AppServiceContext, request: IntegrationRequest) =>
     runFlow(context, request, (options, dir) =>

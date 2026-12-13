@@ -1,7 +1,6 @@
 import {
   buildNativeConnectorCatalog,
   type NativeConnectorCatalogEntry,
-  type NativeConnectorCatalogOverride,
 } from "./native-integrations.js";
 import {
   listConfiguredApiConnectors,
@@ -49,7 +48,6 @@ export const discoverConnectors = async (
   stellaAppDir: string,
   query: string,
   options: {
-    catalogOverride?: NativeConnectorCatalogOverride;
     enabledNativeIds: ReadonlySet<string>;
     limit?: number;
   },
@@ -64,7 +62,7 @@ export const discoverConnectors = async (
 
   const matches: ConnectorDiscoveryMatch[] = [];
 
-  for (const entry of buildNativeConnectorCatalog(options.catalogOverride)) {
+  for (const entry of buildNativeConnectorCatalog()) {
     const score = scoreConnectorMatch(tokens, entry);
     if (score <= 0) continue;
     matches.push({

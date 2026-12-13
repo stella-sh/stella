@@ -477,12 +477,10 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         appPartition: config.sessionPartition,
     });
     const nativeIntegrationApi = createNativeIntegrationApi({
-        requestExternalOAuthApproval: (payload) => services.connectorOAuthService.requestExternalOAuthApproval(payload),
         requestPreregisteredOAuth: (payload) => services.connectorCredentialService.requestPreregisteredOAuth({
             ...payload,
             presentation: "headless",
         }),
-        requestDeviceOAuth: (payload) => services.connectorCredentialService.requestDeviceOAuth(payload),
         getAuthToken: () => services.authService.getAuthToken(),
         getBackendUrl: () => services.authService.getBackendUrl(),
     });

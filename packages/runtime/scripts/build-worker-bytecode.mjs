@@ -468,7 +468,7 @@ const runtimeBytecodePlugin = {
     build.onLoad(
       {
         filter:
-          /packages[/\\]runtime[/\\](?:kernel[/\\]model-config|worker[/\\]backend-connector-action-broker)\.ts$/,
+          /packages[/\\]runtime[/\\]kernel[/\\]model-config\.ts$/,
       },
       (args) => {
         let source = readFileSync(args.path, "utf8").replace(

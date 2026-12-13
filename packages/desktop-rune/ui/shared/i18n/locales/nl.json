@@ -4422,13 +4422,6 @@
       "confirmRemoveDeviceTitle": "{name} verwijderen?",
       "confirmRemoveDeviceBody": "Het ontvangt je opgeslagen waarden niet meer."
     },
-    "googleComposio": {
-      "title": "Composio gebruiken voor Google",
-      "description": "Google maakt verbinding via Stella. Zet dit aan om nieuwe Google-accounts via Composio te verbinden. Accounts die je al hebt verbonden, blijven werken.",
-      "loadError": "Deze instelling kon niet worden geladen.",
-      "saveError": "Opslaan mislukt. Probeer het opnieuw.",
-      "retry": "Opnieuw proberen"
-    },
     "anonymousCounts": {
       "title": "Anonieme gebruikstellingen versturen",
       "description": "Telt installaties en dagelijks gebruik met een willekeurige ID. Nooit je berichten of bestanden.",

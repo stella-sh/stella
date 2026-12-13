@@ -337,25 +337,16 @@ export type NativeIntegration = {
   auth: readonly string[];
   catalogToolCount: number;
   availability: "ready";
-  provider: "google-workspace" | "oauth-catalog" | "backend-composio";
-  localExecution?: "production-ready" | "incomplete";
+  provider: "google-workspace";
+  localExecution: "production-ready";
   toolPrefix?: string;
   sourceUrl?: string;
   iconUrl?: string;
   description: string;
   connectable: boolean;
-  oauthSetupStatus:
-    | "ready"
-    | "local_implementation_incomplete"
-    | "missing_oauth_app"
-    | "missing_backend_exchange"
-    | "missing_callback_bridge";
+  needsReconnect: boolean;
+  oauthSetupStatus: "ready";
   oauthSetupMessage: string;
-  oauthSetupGroup?: {
-    id: string;
-    name: string;
-  };
-  oauthProviderTemplate?: boolean;
   enabled: boolean;
   enabledAt?: number;
   toolCount: number;

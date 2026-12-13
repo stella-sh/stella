@@ -153,7 +153,7 @@ export const readCloudConnectorCatalogEntry = (
 ): CloudConnectorCatalogEntry | null => {
   if (!isRecord(value)) return null;
   const connector = isRecord(value.connector) ? value.connector : null;
-  if (connector?.type !== "composio" && connector?.type !== "stella") return null;
+  if (connector?.type !== "stella") return null;
   const id = typeof value.id === "string" ? value.id.trim().toLowerCase() : "";
   const name = typeof value.name === "string" ? value.name.trim() : "";
   const description =
@@ -344,7 +344,7 @@ export class CloudConnectorDirectory {
     } catch (error) {
       if (error instanceof RpcError && error.reason === "not_connected") {
         throw new Error(
-          `${id} is not connected for this account. Offer the inline connect card with tools.connector_status({ connector: "${id}" }) (or the Store), then retry.`,
+          `${id} is not connected for this account. Offer the inline connect card with tools.connector_status({ connector: "${id}" }), then retry.`,
         );
       }
       throw new Error(sourceErrorMessage(error, "Integration action failed."));
@@ -358,7 +358,7 @@ const nextHint = (
 ): string =>
   connected
     ? `Ready. Its actions are tools: await tools.$search({ query: "${entry.name}" }).`
-    : `Not connected. Connect offers are handled by the orchestrator's connector_status tool (inline connect card) or the Store — do not initiate one from here unless the user explicitly asked this turn. Proceed via the browser/computer fallback meanwhile.`;
+    : `Not connected. Connect offers are handled by the orchestrator's connector_status tool (inline connect card) — do not initiate one from here unless the user explicitly asked this turn. Proceed via the browser/computer fallback meanwhile.`;
 
 type McpListing = Awaited<ReturnType<CloudMcpSource["list"]>>;
 
@@ -545,7 +545,7 @@ export const createCloudConnectClient = (
           description: collapseLine(entry.description),
           enabled: connection !== undefined,
           connected,
-          provider: "backend-composio" as const,
+          provider: "stella" as const,
           toolCount: entry.catalogToolCount,
           executable: connected,
           next: nextHint(entry, connected),
@@ -687,7 +687,7 @@ export const createCloudConnectClient = (
       const catalog = await directory.catalog().catch(() => []);
       if (catalog.some((entry) => entry.id === trimmed)) {
         throw new Error(
-          `${trimmed} is a Store integration. Disconnect it from the Store instead of connect.remove.`,
+          `${trimmed} uses Google sign-in. To revoke access, open https://myaccount.google.com/permissions.`,
         );
       }
       const result = await source.remove(trimmed).catch((error: unknown) => {

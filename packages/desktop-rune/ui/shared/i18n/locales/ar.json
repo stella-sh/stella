@@ -4514,13 +4514,6 @@
       "confirmRemoveDeviceTitle": "إزالة {name}؟",
       "confirmRemoveDeviceBody": "سيتوقف عن تلقي قيمك المحفوظة."
     },
-    "googleComposio": {
-      "title": "استخدام Composio مع Google",
-      "description": "يتصل Google عبر Stella. فعّل هذا الخيار لربط حسابات Google الجديدة عبر Composio بدلاً من ذلك. تظل الحسابات المتصلة سابقاً تعمل.",
-      "loadError": "تعذّر تحميل هذا الإعداد.",
-      "saveError": "تعذّر الحفظ. حاول مرة أخرى.",
-      "retry": "حاول مرة أخرى"
-    },
     "anonymousCounts": {
       "title": "إرسال أعداد استخدام مجهولة الهوية",
       "description": "تحصي عمليات التثبيت والاستخدام اليومي بمعرّف عشوائي. لا تشمل رسائلك أو ملفاتك أبدًا.",

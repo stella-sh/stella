@@ -267,7 +267,7 @@ export const loadGoogleWorkspaceTools = async (options: {
       options.onAuthStateChanged?.(false);
       return {
         error:
-          "Google Workspace is not connected. Enable Gmail / Calendar / Docs / Drive in the Store first.",
+          "Google Workspace is not connected. Enable Gmail / Calendar / Docs / Drive through connector_status first.",
       };
     }
     let account;
@@ -290,7 +290,7 @@ export const loadGoogleWorkspaceTools = async (options: {
           account.id,
         );
         return {
-          result: `Disconnected ${accountLabel}. Connect it again from the Store to use it.`,
+          result: `Disconnected ${accountLabel}. Connect it again through connector_status to use it.`,
         };
       }
       const { handlers, authManager } = handlersForAccount(account.tokenKey);

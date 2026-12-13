@@ -4434,13 +4434,6 @@
       "confirmRemoveDeviceTitle": "Remover {name}?",
       "confirmRemoveDeviceBody": "Ele deixa de receber seus valores salvos."
     },
-    "googleComposio": {
-      "title": "Usar Composio para o Google",
-      "description": "O Google se conecta pela Stella. Ative para conectar novas contas Google pelo Composio. As contas já conectadas continuam funcionando.",
-      "loadError": "Não foi possível carregar esta configuração.",
-      "saveError": "Não foi possível salvar. Tente novamente.",
-      "retry": "Tentar novamente"
-    },
     "anonymousCounts": {
       "title": "Enviar contagens de uso anônimas",
       "description": "Conta instalações e uso diário com um ID aleatório. Nunca suas mensagens ou arquivos.",

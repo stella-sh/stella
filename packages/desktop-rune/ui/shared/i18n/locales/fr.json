@@ -4438,13 +4438,6 @@
       "confirmRemoveDeviceTitle": "Retirer {name} ?",
       "confirmRemoveDeviceBody": "Il ne recevra plus vos valeurs enregistrées."
     },
-    "googleComposio": {
-      "title": "Utiliser Composio pour Google",
-      "description": "Google se connecte via Stella. Activez cette option pour connecter les nouveaux comptes Google via Composio. Les comptes déjà connectés continuent de fonctionner.",
-      "loadError": "Impossible de charger ce réglage.",
-      "saveError": "Échec de l'enregistrement. Réessayez.",
-      "retry": "Réessayer"
-    },
     "anonymousCounts": {
       "title": "Envoyer des comptages d’utilisation anonymes",
       "description": "Compte les installations et l’utilisation quotidienne avec un identifiant aléatoire. Jamais vos messages ni vos fichiers.",

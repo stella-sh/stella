@@ -1,12 +1,7 @@
-import { steadyNow } from "@stella/contracts/server-clock";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
-import {
-  resolveNativeConnectorCatalog,
-  type NativeCatalogSource,
-} from "../../connectors/catalog-cache.js";
 import { getNativeConnectorReadiness } from "../../connectors/connection-status.js";
 import { scoreConnectorMatch } from "../../connectors/discovery.js";
-import type { NativeConnectorCatalogEntry } from "../../connectors/native-integrations.js";
+import { buildNativeConnectorCatalog, type NativeConnectorCatalogEntry } from "../../connectors/native-integrations.js";
 import type { ToolDefinition } from "../types.js";
 import {
   CONNECTOR_STATUS_SEARCH_TERMS,
@@ -23,9 +18,8 @@ import {
   type ConnectorStatusAccount,
 } from "./connector-status-def.js";
 import { listConnectorAccounts } from "../../connectors/accounts.js";
-import { fetchBackendConnections, finishBackendConnect } from "../../connectors/backend-accounts.js";
+import { finishBackendConnect } from "../../connectors/backend-accounts.js";
 import { GOOGLE_WORKSPACE_ACCOUNTS } from "../../google-workspace/accounts.js";
-import { integrationSupportsMultipleAccounts } from "@stella/contracts/backend/integrations";
 
 export { CONNECTOR_STATUS_TOOL_NAME };
 
@@ -53,50 +47,6 @@ export type ConnectorStatusToolOptions = {
   stellaDataDir: string;
   getCloudBackendAuth?: () => { baseUrl: string; authToken: string } | null;
   requestConnectorConnection?: ConnectorConnectionRequester;
-};
-
-const SERVER_CATALOG_TTL_MS = 5 * 60 * 1000;
-
-type CatalogMemo = {
-  stellaDataDir: string;
-  loadedAt: number;
-  entries: NativeConnectorCatalogEntry[];
-  source: NativeCatalogSource;
-  sources: Record<string, NativeCatalogSource>;
-};
-
-let catalogMemo: CatalogMemo | null = null;
-
-const loadCatalog = async (
-  options: ConnectorStatusToolOptions,
-): Promise<{
-  entries: NativeConnectorCatalogEntry[];
-  source: NativeCatalogSource;
-  sources: Record<string, NativeCatalogSource>;
-}> => {
-  if (
-    catalogMemo &&
-    catalogMemo.stellaDataDir === options.stellaDataDir &&
-    steadyNow() - catalogMemo.loadedAt < SERVER_CATALOG_TTL_MS
-  ) {
-    return {
-      entries: catalogMemo.entries,
-      source: catalogMemo.source,
-      sources: catalogMemo.sources,
-    };
-  }
-  const resolved = await resolveNativeConnectorCatalog({
-    stellaDataDir: options.stellaDataDir,
-    ...(options.getCloudBackendAuth ? { getBackendAuth: options.getCloudBackendAuth } : {}),
-  });
-  catalogMemo = {
-    stellaDataDir: options.stellaDataDir,
-    loadedAt: steadyNow(),
-    entries: resolved.entries,
-    source: resolved.source,
-    sources: resolved.sources,
-  };
-  return resolved;
 };
 
 const tokenize = (value: string): string[] => [
@@ -147,21 +97,7 @@ const connectorAccounts = async (
     ).catch(() => []);
     return { multiAccount: true, accounts };
   }
-  if (
-    entry.provider !== "backend-composio" ||
-    !integrationSupportsMultipleAccounts(entry.id)
-  ) {
-    return { multiAccount: false, accounts: [] };
-  }
-  const auth = options.getCloudBackendAuth?.();
-  if (!auth) return { multiAccount: true, accounts: [] };
-  const connections = await fetchBackendConnections(auth, { fresh: true }).catch(
-    () => [],
-  );
-  return {
-    multiAccount: true,
-    accounts: connections.find((row) => row.id === entry.id)?.accounts ?? [],
-  };
+  return { multiAccount: false, accounts: [] };
 };
 
 export const createConnectorStatusTool = (
@@ -207,8 +143,7 @@ export const createConnectorStatusTool = (
         ? args.account.trim()
         : undefined;
 
-    const catalog = await loadCatalog(options);
-    const { entry, suggestions } = resolveEntry(catalog.entries, query);
+    const { entry, suggestions } = resolveEntry(buildNativeConnectorCatalog(), query);
     if (!entry) {
       const hint =
         suggestions.length > 0
@@ -217,7 +152,7 @@ export const createConnectorStatusTool = (
               .join(", ")}.`
           : "";
       return {
-        error: `No Store connector matched "${query}".${hint} If no connector fits, proceed via the browser/computer fallback.`,
+        error: `No native connector matched "${query}".${hint} If no connector fits, proceed via the browser/computer fallback.`,
       };
     }
 
@@ -231,7 +166,7 @@ export const createConnectorStatusTool = (
     const addAccount = args.add_account === true && multiAccount;
     const diagnostics = {
       id: entry.id,
-      catalogSource: catalog.sources[entry.id] ?? catalog.source,
+      catalogSource: "bundled",
       provider: entry.provider,
       enabled: state.enabled,
       providerStatus: state.authStatus,
@@ -250,22 +185,14 @@ export const createConnectorStatusTool = (
     }
     if (executable && !addAccount) {
       return {
-        result: `${connectorConnectedText(entry.name, entry.id)}${connectorAccountsText(accounts)}${state.accountVerified || accounts.length > 0 ? "" : " Its account link is managed by the backend and was not verified here."}`,
+        result: `${connectorConnectedText(entry.name, entry.id)}${connectorAccountsText(accounts)}`,
         details: { ...diagnostics, status: "executable" },
       };
     }
 
     if (toolCount === 0) {
-      const incompleteLocal =
-        entry.provider === "oauth-catalog" &&
-        entry.localExecution !== "production-ready";
       return {
-        result: connectorNotConnectedText(
-          entry.name,
-          incompleteLocal
-            ? "its Store catalog is unavailable and the bundled version can't run"
-            : "it has no tools it can run",
-        ),
+        result: connectorNotConnectedText(entry.name, "it has no tools it can run"),
         details: { ...diagnostics, status: "not_executable" },
       };
     }

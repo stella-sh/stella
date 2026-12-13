@@ -113,7 +113,10 @@ export const connectorAccountToolHint = (
   accounts: readonly ConnectorToolAccount[],
 ): string => {
   if (accounts.length === 0) return "";
-  const primary = accounts.find((account) => account.primary) ?? accounts[0]!;
+  const primary = accounts.find((account) => account.primary);
+  if (!primary) {
+    return `The primary account needs reconnecting. Pass the account email explicitly (${accounts.map(accountName).join(", ")}). Never substitute another sender; ask which account to use before making changes.`;
+  }
   if (accounts.length === 1) {
     return `Uses the connected account ${accountName(primary)}; pass \`${CONNECTOR_ACCOUNT_ARG}\` (an email) only after another account is connected.`;
   }
@@ -130,14 +133,16 @@ export const withConnectorAccountParameter = (
   const properties = isRecord(schema.properties) ? schema.properties : {};
   if (CONNECTOR_ACCOUNT_ARG in properties) return schema;
   const names = accounts.map(accountName);
+  const needsAccount = accounts.length > 0 && !accounts.some((account) => account.primary);
   return {
     ...schema,
+    ...(needsAccount ? { required: [...(Array.isArray(schema.required) ? schema.required : []), CONNECTOR_ACCOUNT_ARG] } : {}),
     type: "object",
     properties: {
       ...properties,
       [CONNECTOR_ACCOUNT_ARG]: {
         type: "string",
-        description: `Email of the connected account to use${names.length ? ` (${names.join(", ")})` : ""}. Defaults to the primary account.`,
+        description: `Email of the connected account to use${names.length ? ` (${names.join(", ")})` : ""}. ${needsAccount ? "The primary needs reconnecting." : "Defaults to the primary account."}`,
       },
     },
   };

@@ -4445,13 +4445,6 @@
       "confirmRemoveDeviceTitle": "להסיר את {name}?",
       "confirmRemoveDeviceBody": "הוא יפסיק לקבל את הערכים השמורים שלך."
     },
-    "googleComposio": {
-      "title": "שימוש ב-Composio עבור Google",
-      "description": "Google מתחבר דרך Stella. הפעילו כדי לחבר חשבונות Google חדשים דרך Composio. חשבונות שכבר חיברתם ממשיכים לעבוד.",
-      "loadError": "לא ניתן לטעון את ההגדרה.",
-      "saveError": "השמירה נכשלה. נסו שוב.",
-      "retry": "נסו שוב"
-    },
     "anonymousCounts": {
       "title": "שליחת ספירות שימוש אנונימיות",
       "description": "סופר התקנות ושימוש יומי עם מזהה אקראי. אף פעם לא ההודעות או הקבצים שלך.",

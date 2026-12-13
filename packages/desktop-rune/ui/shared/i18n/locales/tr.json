@@ -4422,13 +4422,6 @@
       "confirmRemoveDeviceTitle": "{name} kaldırılsın mı?",
       "confirmRemoveDeviceBody": "Artık kayıtlı değerlerini almayacak."
     },
-    "googleComposio": {
-      "title": "Google için Composio kullan",
-      "description": "Google, Stella üzerinden bağlanır. Yeni Google hesaplarını Composio üzerinden bağlamak için bunu açın. Zaten bağladığınız hesaplar çalışmaya devam eder.",
-      "loadError": "Bu ayar yüklenemedi.",
-      "saveError": "Kaydedilemedi. Tekrar deneyin.",
-      "retry": "Tekrar dene"
-    },
     "anonymousCounts": {
       "title": "Anonim kullanım sayıları gönder",
       "description": "Kurulumları ve günlük kullanımı rastgele bir kimlikle sayar. Mesajlarınız veya dosyalarınız asla dahil değildir.",

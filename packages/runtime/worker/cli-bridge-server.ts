@@ -12,8 +12,6 @@ import {
 import type {
   AutomationDaemonSpawnParams,
   AutomationDaemonSpawnResult,
-  BackendConnectorActionResult,
-  BackendConnectorActionsResult,
 } from "../kernel/connectors/cli-broker-client.js";
 import type {
   MediaHttpResult,
@@ -83,25 +81,6 @@ export type CliBridgeHandlers = {
     | { ok: true }
     | { ok: false; reason: "cancelled" | "timeout" | "unsupported" | string }
   >;
-  runBackendConnectorAction?: (params: {
-    connectorId: string;
-    action: string;
-    input: Record<string, unknown>;
-    requestId?: string;
-    account?: string;
-    signal?: AbortSignal;
-  }) => Promise<BackendConnectorActionResult>;
-  listBackendConnections?: (params: {
-    signal?: AbortSignal;
-  }) => Promise<{ ok: true; connections: unknown[] } | { ok: false; reason: string }>;
-  listBackendConnectorActions?: (params: {
-    connectorId: string;
-    action?: string;
-    query?: string;
-    cursor?: string;
-    limit?: number;
-    signal?: AbortSignal;
-  }) => Promise<BackendConnectorActionsResult>;
   cancelConnectorCredential?: (params: {
     conversationId?: string;
     toolCallId: string;
@@ -171,97 +150,6 @@ const parseOptionalTrimmedString = (
   if (value === undefined) return { ok: true, value: undefined };
   const parsed = parseTrimmedString(value, options);
   return parsed === null ? { ok: false } : { ok: true, value: parsed };
-};
-
-const RUN_BACKEND_ACTION_KEYS = new Set([
-  "connectorId",
-  "action",
-  "input",
-  "requestId",
-  "account",
-]);
-
-const parseRunBackendActionParams = (
-  params: unknown,
-):
-  | {
-      ok: true;
-      data: {
-        connectorId: string;
-        action: string;
-        input: Record<string, unknown>;
-        requestId?: string;
-        account?: string;
-      };
-    }
-  | { ok: false; unrecognizedKeys?: boolean } => {
-  if (!isPlainRecord(params)) return { ok: false };
-  if (hasUnrecognizedKeys(params, RUN_BACKEND_ACTION_KEYS)) {
-    return { ok: false, unrecognizedKeys: true };
-  }
-  const connectorId = parseTrimmedString(params.connectorId, { min: 1, lower: true });
-  const action = parseTrimmedString(params.action, { min: 1 });
-  if (!connectorId || !action || !isPlainRecord(params.input)) return { ok: false };
-  const account = parseOptionalTrimmedString(params.account, { min: 1, max: 320 });
-  if (!account.ok) return { ok: false };
-  const requestId = parseTrimmedString(params.requestId, { min: 1 }) ?? undefined;
-  return {
-    ok: true,
-    data: {
-      connectorId,
-      action,
-      input: params.input,
-      ...(requestId !== undefined ? { requestId } : {}),
-      ...(account.value !== undefined ? { account: account.value } : {}),
-    },
-  };
-};
-
-const LIST_BACKEND_ACTIONS_KEYS = new Set([
-  "connectorId",
-  "action",
-  "query",
-  "cursor",
-  "limit",
-]);
-
-const parseListBackendActionsParams = (
-  params: unknown,
-): {
-  connectorId: string;
-  action?: string;
-  query?: string;
-  cursor?: string;
-  limit?: number;
-} | null => {
-  if (!isPlainRecord(params) || hasUnrecognizedKeys(params, LIST_BACKEND_ACTIONS_KEYS)) {
-    return null;
-  }
-  const connectorId = parseTrimmedString(params.connectorId, { min: 1, lower: true });
-  if (!connectorId) return null;
-  const action = parseOptionalTrimmedString(params.action, { min: 1 });
-  const query = parseOptionalTrimmedString(params.query, { min: 1 });
-  const cursor = parseOptionalTrimmedString(params.cursor, { min: 1, max: 256 });
-  if (!action.ok || !query.ok || !cursor.ok) return null;
-  let limit: number | undefined;
-  if (params.limit !== undefined) {
-    if (
-      typeof params.limit !== "number" ||
-      !Number.isInteger(params.limit) ||
-      params.limit < 1 ||
-      params.limit > 100
-    ) {
-      return null;
-    }
-    limit = params.limit;
-  }
-  return {
-    connectorId,
-    ...(action.value !== undefined ? { action: action.value } : {}),
-    ...(query.value !== undefined ? { query: query.value } : {}),
-    ...(cursor.value !== undefined ? { cursor: cursor.value } : {}),
-    ...(limit !== undefined ? { limit } : {}),
-  };
 };
 
 const parseRequestPermissionParams = (
@@ -516,57 +404,6 @@ const dispatch = async (
   signal?: AbortSignal,
 ): Promise<unknown> => {
   switch (method) {
-    case "connector.runBackendAction": {
-      if (!handlers.runBackendConnectorAction) {
-        return { ok: false, reason: "unsupported" };
-      }
-      const parsed = parseRunBackendActionParams(params);
-      if (!parsed.ok) {
-        if (parsed.unrecognizedKeys) {
-          throw new Error(
-            "connector.runBackendAction: arbitrary transport fields are not allowed",
-          );
-        }
-        throw new Error(
-          "connector.runBackendAction: connectorId, action, and object input are required",
-        );
-      }
-      const { connectorId, action, input, requestId, account } = parsed.data;
-      return await handlers.runBackendConnectorAction({
-        connectorId,
-        action,
-        input,
-        ...(requestId ? { requestId } : {}),
-        ...(account ? { account } : {}),
-        ...(signal ? { signal } : {}),
-      });
-    }
-    case "connector.listBackendConnections": {
-      if (!handlers.listBackendConnections) {
-        return { ok: false, reason: "unsupported" };
-      }
-      return await handlers.listBackendConnections(signal ? { signal } : {});
-    }
-    case "connector.listBackendActions": {
-      if (!handlers.listBackendConnectorActions) {
-        return { ok: false, reason: "unsupported" };
-      }
-      const parsed = parseListBackendActionsParams(params);
-      if (!parsed) {
-        throw new Error(
-          "connector.listBackendActions: connectorId and valid optional filters are required",
-        );
-      }
-      const { connectorId, action, query, cursor, limit } = parsed;
-      return await handlers.listBackendConnectorActions({
-        connectorId,
-        ...(action ? { action } : {}),
-        ...(query ? { query } : {}),
-        ...(cursor ? { cursor } : {}),
-        ...(limit ? { limit } : {}),
-        ...(signal ? { signal } : {}),
-      });
-    }
     case "system.requestPermission": {
       if (!handlers.requestDesktopPermission) {
         return { ok: false, reason: "unsupported" };

@@ -4399,13 +4399,6 @@
       "confirmRemoveDeviceTitle": "นำ {name} ออกไหม",
       "confirmRemoveDeviceBody": "อุปกรณ์จะหยุดรับค่าที่บันทึกไว้ของคุณ"
     },
-    "googleComposio": {
-      "title": "ใช้ Composio สำหรับ Google",
-      "description": "Google เชื่อมต่อผ่าน Stella เปิดตัวเลือกนี้เพื่อเชื่อมต่อบัญชี Google ใหม่ผ่าน Composio แทน บัญชีที่เชื่อมต่อแล้วยังใช้งานได้ตามเดิม",
-      "loadError": "โหลดการตั้งค่านี้ไม่ได้",
-      "saveError": "บันทึกไม่สำเร็จ ลองอีกครั้ง",
-      "retry": "ลองอีกครั้ง"
-    },
     "anonymousCounts": {
       "title": "ส่งจำนวนการใช้งานแบบไม่ระบุตัวตน",
       "description": "นับการติดตั้งและการใช้งานรายวันด้วย ID แบบสุ่ม ไม่รวมข้อความหรือไฟล์ของคุณ",

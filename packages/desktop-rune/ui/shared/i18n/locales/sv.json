@@ -4422,13 +4422,6 @@
       "confirmRemoveDeviceTitle": "Ta bort {name}?",
       "confirmRemoveDeviceBody": "Den slutar få dina sparade värden."
     },
-    "googleComposio": {
-      "title": "Använd Composio för Google",
-      "description": "Google ansluts via Stella. Slå på för att ansluta nya Google-konton via Composio i stället. Konton du redan har anslutit fortsätter att fungera.",
-      "loadError": "Inställningen kunde inte läsas in.",
-      "saveError": "Det gick inte att spara. Försök igen.",
-      "retry": "Försök igen"
-    },
     "anonymousCounts": {
       "title": "Skicka anonyma användningssiffror",
       "description": "Räknar installationer och daglig användning med ett slumpmässigt ID. Aldrig dina meddelanden eller filer.",

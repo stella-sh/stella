@@ -4468,13 +4468,6 @@
       "confirmRemoveDeviceTitle": "Odebrat {name}?",
       "confirmRemoveDeviceBody": "Přestane dostávat vaše uložené hodnoty."
     },
-    "googleComposio": {
-      "title": "Používat Composio pro Google",
-      "description": "Google se připojuje přes Stellu. Zapněte, chcete-li nové účty Google připojovat přes Composio. Již připojené účty fungují dál.",
-      "loadError": "Nastavení se nepodařilo načíst.",
-      "saveError": "Uložení se nezdařilo. Zkuste to znovu.",
-      "retry": "Zkusit znovu"
-    },
     "anonymousCounts": {
       "title": "Odesílat anonymní počty používání",
       "description": "Počítá instalace a denní používání pomocí náhodného ID. Nikdy vaše zprávy ani soubory.",

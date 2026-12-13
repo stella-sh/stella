@@ -4399,13 +4399,6 @@
       "confirmRemoveDeviceTitle": "Xóa {name}?",
       "confirmRemoveDeviceBody": "Thiết bị sẽ không nhận giá trị đã lưu của bạn nữa."
     },
-    "googleComposio": {
-      "title": "Dùng Composio cho Google",
-      "description": "Google kết nối qua Stella. Bật tùy chọn này để kết nối tài khoản Google mới qua Composio. Các tài khoản đã kết nối vẫn hoạt động.",
-      "loadError": "Không tải được cài đặt này.",
-      "saveError": "Không lưu được. Hãy thử lại.",
-      "retry": "Thử lại"
-    },
     "anonymousCounts": {
       "title": "Gửi số liệu sử dụng ẩn danh",
       "description": "Đếm lượt cài đặt và sử dụng hằng ngày bằng một ID ngẫu nhiên. Không bao giờ gồm tin nhắn hay tệp của bạn.",

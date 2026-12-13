@@ -5,11 +5,6 @@ import * as Effect from "effect/Effect";
 
 import { callApiConnector } from "./api-client.js";
 import { runConnectorEffect, tryConnectorOp } from "./effect-runtime.js";
-import {
-  resolveNativeConnectorCatalog,
-  type NativeCatalogSource,
-  type ResolvedNativeCatalog,
-} from "./catalog-cache.js";
 import { getNativeConnectorReadiness } from "./connection-status.js";
 import {
   isLocalMcpUrl,
@@ -19,12 +14,8 @@ import {
 } from "@stella/contracts/backend/mcp-servers";
 import {
   requestAccountMcpFromBridge,
-  requestBackendConnectorActionFromBridge,
-  requestBackendConnectionsFromBridge,
-  requestBackendConnectorActionsFromBridge,
   cancelConnectorCredentialFromBridge,
   requestConnectorCredentialFromBridge,
-  type BackendConnectorActionResult,
   type ConnectorCredentialResult,
 } from "./cli-broker-client.js";
 import { discoverConnectors } from "./discovery.js";
@@ -44,22 +35,13 @@ import {
 import {
   claimConnectorTokenReference,
   removeConnectorWithCredentials,
-  ConnectorRefreshRejectedError,
   hasConnectorAccessToken,
-  loadConnectorTokenPayload,
 } from "./oauth.js";
 import {
-  getNativeOAuthProviderConfig,
-  type NativeOAuthProviderConfig,
-} from "./native-oauth-provider-config.js";
-import {
-  backendIntegrationRunToolName,
   getNativeConnectorCatalogEntry,
   getNativeConnectorTools,
   isNativeConnectorEnabled,
-  listEnabledNativeConnectorIds,
   listNativeConnectors,
-  nativeOAuthApiRequestToolName,
   type NativeConnectorCatalogEntry,
 } from "./native-integrations.js";
 import type {
@@ -75,7 +57,6 @@ import {
   requireConnectorTool,
   splitConnectorAccountArg,
   validateConnectorToolArgs,
-  type ConnectorActionSource,
   type ConnectorToolEntry,
   type ConnectorToolSource,
 } from "./connector-tools.js";
@@ -86,7 +67,6 @@ import {
 import { loadGoogleWorkspaceTools } from "../google-workspace/load-google-workspace-tools.js";
 import { GOOGLE_WORKSPACE_ACCOUNTS } from "../google-workspace/accounts.js";
 import { listConnectorAccounts } from "./accounts.js";
-import { integrationSupportsMultipleAccounts } from "@stella/contracts/backend/integrations";
 
 export type ConnectorCaller = {
   conversationId?: string;
@@ -104,94 +84,12 @@ export type ConnectClientOptions = {
   deviceId?: string;
 };
 
-export class ConnectorBrokerActionError extends Error {
-  constructor(
-    message: string,
-    readonly reason: string,
-    readonly status?: number,
-    readonly requestId?: string,
-  ) {
-    super(message);
-    this.name = "ConnectorBrokerActionError";
-  }
-}
-
 export type ConnectorAuthHints = {
   authType: "api_key" | "oauth" | undefined;
   resourceUrl?: string;
   oauthClientId?: string;
   oauthResource?: string;
   scopes?: string[];
-  preregisteredOAuth?: {
-    clientId: string;
-    authorizationEndpoint: string;
-    tokenEndpoint?: string;
-    responseType?: "code" | "token";
-    resourceUrl?: string;
-    oauthResource?: string | null;
-    callbackUrl?: string;
-    callbackId?: string;
-    callbackMode?: "local" | "external";
-    scopeSeparator?: string;
-    usesPkce?: boolean;
-    authorizationClientIdParam?: string;
-    authorizationRedirectParam?: string;
-    authorizationParams?: Record<string, string>;
-    tokenRedirectParam?: string;
-    tokenAuth?: "body" | "basic";
-    tokenExchange?: {
-      type: "backend";
-      provider: string;
-    };
-  };
-};
-
-export const nativeOAuthAuthHints = (
-  id: string,
-  config: NativeOAuthProviderConfig | null,
-): ConnectorAuthHints | undefined => {
-  if (!config) return undefined;
-  if (config.flow !== "authorization_code") {
-    return {
-      authType: "oauth",
-      resourceUrl: config.resourceUrl,
-      oauthClientId: config.clientId,
-      oauthResource: config.oauthResource ?? undefined,
-      scopes: config.scopes,
-    };
-  }
-  return {
-    authType: "oauth",
-    resourceUrl: config.resourceUrl ?? config.authorizationEndpoint,
-    oauthClientId: config.clientId,
-    oauthResource: config.oauthResource ?? undefined,
-    scopes: config.scopes,
-    preregisteredOAuth: {
-      clientId: config.clientId,
-      authorizationEndpoint: config.authorizationEndpoint,
-      tokenEndpoint: config.tokenEndpoint,
-      responseType: config.responseType,
-      resourceUrl: config.resourceUrl,
-      oauthResource: config.oauthResource,
-      callbackUrl: config.callbackUrl,
-      callbackId: config.callbackId,
-      callbackMode: config.callbackMode,
-      scopeSeparator: config.scopeSeparator,
-      usesPkce: config.usesPkce,
-      authorizationClientIdParam: config.authorizationClientIdParam,
-      authorizationRedirectParam: config.authorizationRedirectParam,
-      authorizationParams: config.authorizationParams,
-      tokenRedirectParam: config.tokenRedirectParam,
-      tokenAuth: config.tokenAuth,
-      tokenExchange:
-        config.tokenExchange?.type === "backend"
-          ? {
-              type: "backend",
-              provider: config.tokenExchange.provider ?? id,
-            }
-          : undefined,
-    },
-  };
 };
 
 export const resolveConnectorAuthHints = async (
@@ -258,7 +156,6 @@ export const withAuthRetry = async <T>(
         oauthClientId: hints.oauthClientId,
         oauthResource: hints.oauthResource,
         scopes: hints.scopes,
-        preregisteredOAuth: hints.preregisteredOAuth,
         ...(options.caller ? { caller: options.caller } : {}),
       });
       const caller = options.caller;
@@ -323,73 +220,24 @@ export const connectorAuthStatus = async (
 
 export const nativeCatalogDiagnostics = (
   entry: NativeConnectorCatalogEntry,
-  catalogSource: NativeCatalogSource,
 ) => {
   const toolCount = getNativeConnectorTools(entry).length;
   return {
-    catalogSource,
+    catalogSource: "bundled" as const,
     provider: entry.provider,
     toolCount,
   };
 };
 
-export const loadConnectCatalog = async (
-  stellaAppDir: string,
-): Promise<ResolvedNativeCatalog> =>
-  resolveNativeConnectorCatalog({ stellaDataDir: stellaAppDir });
-
-export const callBackendNativeIntegration = async (
-  options: ConnectClientOptions,
-  id: string,
-  action: string,
-  input: Record<string, unknown>,
-  account?: string,
-): Promise<unknown> => {
-  const socketPath = options.cliBridgeSocketPath?.trim();
-  if (!socketPath) {
-    throw new Error("The Stella connector action broker is unavailable.");
-  }
-  const result: BackendConnectorActionResult =
-    await requestBackendConnectorActionFromBridge({
-      socketPath,
-      connectorId: id,
-      action,
-      input,
-      ...(account ? { account } : {}),
-    }).catch(() => ({
-      ok: false as const,
-      reason: "bridge_unavailable",
-      message: "The Stella connector broker is unavailable.",
-    }));
-  if (result.ok) return result.result;
-  const diagnosticSuffix = result.status
-    ? ` (status ${result.status}${result.requestId ? `, request ${result.requestId}` : ""})`
-    : "";
-  throw new ConnectorBrokerActionError(
-    `${
-      result.message ??
-      (result.reason === "not_signed_in"
-        ? "Sign in to Stella before using this integration."
-        : result.reason === "auth_expired"
-          ? "Stella sign-in expired. Sign in again before using this integration."
-          : "The Stella connector broker could not run this action.")
-    }${diagnosticSuffix}`,
-    result.reason,
-    result.status,
-    result.requestId,
-  );
-};
-
 export const ensureNativeEnabled = async (
   options: ConnectClientOptions,
   id: string,
-  catalogEntries: readonly NativeConnectorCatalogEntry[],
 ): Promise<NativeConnectorCatalogEntry | null> => {
-  const entry = getNativeConnectorCatalogEntry(id, catalogEntries);
+  const entry = getNativeConnectorCatalogEntry(id);
   if (!entry) return null;
   if (!(await isNativeConnectorEnabled(options.stellaAppDir, id))) {
     throw new Error(
-      `${entry.name} is disabled. Enable it in the Store before calling it.`,
+      `${entry.name} is disabled. Enable it in Connectors before calling it.`,
     );
   }
   return entry;
@@ -398,9 +246,6 @@ export const ensureNativeEnabled = async (
 export type NativeConnectorCallArgs = {
   body: Record<string, unknown>;
   account?: string;
-  method?: string;
-  query?: Record<string, string | number | boolean>;
-  headers?: Record<string, string>;
 };
 
 export const callNativeConnector = async (
@@ -408,251 +253,16 @@ export const callNativeConnector = async (
   id: string,
   action: string,
   args: NativeConnectorCallArgs,
-  catalogEntries: readonly NativeConnectorCatalogEntry[],
 ): Promise<unknown> => {
   const { stellaAppDir } = options;
-  const locallyEnabled = await isNativeConnectorEnabled(stellaAppDir, id);
-  const locallyResolved = getNativeConnectorCatalogEntry(id, catalogEntries);
-  if (
-    locallyEnabled &&
-    options.cliBridgeSocketPath?.trim() &&
-    (!locallyResolved ||
-      (locallyResolved.provider !== "backend-composio" &&
-        locallyResolved.localExecution !== "production-ready"))
-  ) {
-    const runAction = backendIntegrationRunToolName(id);
-    if (action === runAction) {
-      const nestedAction = args.body.action;
-      if (typeof nestedAction !== "string" || !nestedAction.trim()) {
-        throw new Error(`${runAction} requires an action string.`);
-      }
-      const nestedArgs = args.body.arguments;
-      return await callBackendNativeIntegration(
-        options,
-        id,
-        nestedAction.trim(),
-        nestedArgs &&
-          typeof nestedArgs === "object" &&
-          !Array.isArray(nestedArgs)
-          ? (nestedArgs as Record<string, unknown>)
-          : {},
-        args.account,
-      );
-    }
-    return await callBackendNativeIntegration(options, id, action, args.body, args.account);
-  }
-  const entry = await ensureNativeEnabled(options, id, catalogEntries);
-  if (!entry) return null;
-  if (
-    entry.provider !== "backend-composio" &&
-    entry.localExecution !== "production-ready"
-  ) {
-    throw new Error(
-      `${entry.name} local execution is incomplete. A live or cached authoritative Store catalog entry is required.`,
-    );
-  }
-  if (entry.provider === "backend-composio") {
-    const runAction = backendIntegrationRunToolName(id);
-    if (action === runAction) {
-      const nestedAction = args.body.action;
-      if (typeof nestedAction !== "string" || !nestedAction.trim()) {
-        throw new Error(`${runAction} requires an action string.`);
-      }
-      const nestedArgs = args.body.arguments;
-      return await callBackendNativeIntegration(
-        options,
-        id,
-        nestedAction.trim(),
-        nestedArgs &&
-          typeof nestedArgs === "object" &&
-          !Array.isArray(nestedArgs)
-          ? (nestedArgs as Record<string, unknown>)
-          : {},
-        args.account,
-      );
-    }
-    return await callBackendNativeIntegration(options, id, action, args.body, args.account);
-  }
+  const entry = await ensureNativeEnabled(options, id);
+  if (!entry) throw new Error(`Unknown native integration: ${id}`);
   const allowedTools = new Set(
     getNativeConnectorTools(entry).map((tool) => tool.name),
   );
-  if (
-    entry.provider === "oauth-catalog" &&
-    id === "linear" &&
-    action === "LINEAR_RUN_QUERY_OR_MUTATION"
-  ) {
-    if (typeof args.body.query !== "string" || !args.body.query.trim()) {
-      throw new Error(
-        "LINEAR_RUN_QUERY_OR_MUTATION requires a GraphQL `query` string.",
-      );
-    }
-    const config = getNativeOAuthProviderConfig(id);
-    const tokenPayload = config?.tokenKey
-      ? await loadConnectorTokenPayload(stellaAppDir, config.tokenKey).catch(
-          (error: unknown) => {
-            if (error instanceof ConnectorRefreshRejectedError) return null;
-            throw error;
-          },
-        )
-      : null;
-    const baseUrl = tokenPayload?.resourceUrl ?? config?.resourceUrl;
-    const tokenKey = config?.tokenKey;
-    if (!baseUrl || !tokenKey) {
-      throw new Error(
-        `${entry.name} does not expose a native GraphQL endpoint yet.`,
-      );
-    }
-    return await withAuthRetry(
-      options,
-      () =>
-        callApiConnector(
-          stellaAppDir,
-          {
-            id,
-            displayName: entry.name,
-            baseUrl,
-            auth: {
-              type: "oauth",
-              tokenKey,
-              scheme: "bearer",
-              headerName: "Authorization",
-            },
-          },
-          {
-            method: "POST",
-            path: "/graphql",
-            body: args.body,
-          },
-        ),
-      nativeOAuthAuthHints(id, config),
-    );
-  }
-  const callNativeOAuthApiPath = async (
-    path: string,
-    pathOptions: {
-      method?: string;
-      query?: Record<string, string | number | boolean>;
-      body?: Record<string, unknown>;
-      headers?: Record<string, string>;
-    },
-  ) => {
-    const config = getNativeOAuthProviderConfig(id);
-    const tokenKey = config?.tokenKey;
-    if (!tokenKey) {
-      throw new Error(
-        `${entry.name} does not expose a native REST endpoint yet.`,
-      );
-    }
-    const tokenInQuery = config?.apiAuthPlacement === "access_token_query";
-    const attempt = async () => {
-      const tokenPayload = await loadConnectorTokenPayload(
-        stellaAppDir,
-        tokenKey,
-        { displayName: entry.name },
-      );
-      const baseUrl = tokenPayload?.resourceUrl ?? config?.resourceUrl;
-      if (!baseUrl) {
-        throw new Error(
-          `${entry.name} does not expose a native REST endpoint yet.`,
-        );
-      }
-      if (tokenInQuery && !tokenPayload?.accessToken) {
-        throw new ConnectorAuthError(
-          0,
-          entry.name,
-          tokenKey,
-          `${entry.name} is not connected yet.`,
-        );
-      }
-      const queryAccessToken =
-        tokenInQuery && tokenPayload?.accessToken
-          ? tokenPayload.accessToken
-          : null;
-      return await callApiConnector(
-        stellaAppDir,
-        {
-          id,
-          displayName: entry.name,
-          baseUrl,
-          auth: tokenInQuery
-            ? { type: "none" }
-            : {
-                type: "oauth",
-                tokenKey,
-                scheme: config?.apiAuthScheme ?? "bearer",
-                headerName: "Authorization",
-              },
-        },
-        {
-          method: pathOptions.method,
-          path,
-          query: {
-            ...(config?.apiQueryParams ?? {}),
-            ...(queryAccessToken ? { access_token: queryAccessToken } : {}),
-            ...(pathOptions.query ?? {}),
-          },
-          body:
-            pathOptions.body && Object.keys(pathOptions.body).length
-              ? pathOptions.body
-              : undefined,
-          headers: pathOptions.headers,
-        },
-      );
-    };
-    return await withAuthRetry(
-      options,
-      attempt,
-      nativeOAuthAuthHints(id, config),
-    );
-  };
-  if (entry.provider === "oauth-catalog" && action.startsWith("/")) {
-    return await callNativeOAuthApiPath(action, {
-      method: args.method,
-      query: args.query,
-      body: args.body,
-      headers: args.headers,
-    });
-  }
-  if (
-    entry.provider === "oauth-catalog" &&
-    action === nativeOAuthApiRequestToolName(id)
-  ) {
-    const path = args.body.path;
-    if (typeof path !== "string" || !path.startsWith("/")) {
-      throw new Error(`${action} requires a \`path\` string beginning with /.`);
-    }
-    const method = args.body.method;
-    const query = args.body.query;
-    const body = args.body.body;
-    const headers = args.body.headers;
-    return await callNativeOAuthApiPath(path, {
-      method: typeof method === "string" ? method : args.method,
-      query:
-        query && typeof query === "object" && !Array.isArray(query)
-          ? (query as Record<string, string | number | boolean>)
-          : args.query,
-      body:
-        body && typeof body === "object" && !Array.isArray(body)
-          ? (body as Record<string, unknown>)
-          : {},
-      headers:
-        headers && typeof headers === "object" && !Array.isArray(headers)
-          ? Object.fromEntries(
-              Object.entries(headers).flatMap(([key, value]) =>
-                typeof value === "string" ? [[key, value]] : [],
-              ),
-            )
-          : args.headers,
-    });
-  }
   if (!allowedTools.has(action)) {
     throw new Error(
       `${entry.name} does not expose ${action}. Find its tools with tools.$search({ query: "${entry.name}" }).`,
-    );
-  }
-  if (entry.provider !== "google-workspace") {
-    throw new Error(
-      `${entry.name} is connected for OAuth catalog metadata, but Stella does not have a native tool dispatcher for it yet.`,
     );
   }
   const { callTool, disconnect } = await loadGoogleWorkspaceTools({
@@ -862,13 +472,12 @@ export const addMcpConnector = async (
 export const removeMcpConnector = async (
   options: ConnectClientOptions,
   rawId: string,
-  resolved: ResolvedNativeCatalog,
 ): Promise<RemoveConnectorResult> => {
   const { stellaAppDir } = options;
   const id = validateMcpConnectorId(rawId);
-  if (getNativeConnectorCatalogEntry(id, resolved.entries)) {
+  if (getNativeConnectorCatalogEntry(id)) {
     throw new Error(
-      `${id} is a native Store integration. Disable it in the Store instead of connect.remove.`,
+      `${id} is a native integration. Disable it in Connectors instead of connect.remove.`,
     );
   }
   const [command, api, listing] = await Promise.all([
@@ -1434,7 +1043,7 @@ export type DetailedDiscoveryMatch = {
   enabled: boolean;
   connected: boolean;
   next: string;
-  catalogSource?: NativeCatalogSource;
+  catalogSource?: "bundled";
   provider?: NativeConnectorCatalogEntry["provider"];
   toolCount?: number;
   providerStatus?: string;
@@ -1445,16 +1054,14 @@ export type DetailedDiscoveryMatch = {
 export const discoverConnectorsDetailed = async (
   options: ConnectClientOptions,
   query: string,
-  resolved: ResolvedNativeCatalog,
 ): Promise<DetailedDiscoveryMatch[]> => {
   const { stellaAppDir } = options;
   await reconcileAccountMcp(options);
-  const native = await listNativeConnectors(stellaAppDir, {}, resolved.entries);
+  const native = await listNativeConnectors(stellaAppDir);
   const enabledNativeIds = new Set(
     native.filter((entry) => entry.enabled).map((entry) => entry.id),
   );
   const matches = await discoverConnectors(stellaAppDir, query, {
-    catalogOverride: resolved.entries,
     enabledNativeIds,
   });
   return await Promise.all(
@@ -1465,10 +1072,7 @@ export const discoverConnectorsDetailed = async (
         | Awaited<ReturnType<typeof getNativeConnectorReadiness>>
         | undefined;
       if (match.kind === "native") {
-        nativeEntry = getNativeConnectorCatalogEntry(
-          match.id,
-          resolved.entries,
-        );
+        nativeEntry = getNativeConnectorCatalogEntry(match.id);
         nativeReadiness = nativeEntry
           ? await getNativeConnectorReadiness(stellaAppDir, nativeEntry)
           : undefined;
@@ -1487,9 +1091,9 @@ export const discoverConnectorsDetailed = async (
       const next = connected
         ? match.enabled
           ? `Ready. Its actions are tools: await tools.$search({ query: "${match.name}" }).`
-          : `Connected but not enabled here. Enable it in the Store to get its tools.`
+          : `Connected but not enabled here. Enable it in Connectors to get its tools.`
         : match.kind === "native"
-          ? `Not connected. Connect offers are handled by the orchestrator's connector_status tool (inline connect card) or the Store — do not initiate one from here unless the user explicitly asked this turn. Proceed via the browser/computer fallback meanwhile.`
+          ? `Not connected. Connect offers are handled by the orchestrator's connector_status tool (inline connect card) or Connectors — do not initiate one from here unless the user explicitly asked this turn. Proceed via the browser/computer fallback meanwhile.`
           : `Configured but not authorized. Its tools are in tools.$search once it is authorized; calling one asks the user for the credential.`;
       return {
         id: match.id,
@@ -1501,10 +1105,7 @@ export const discoverConnectorsDetailed = async (
         connected,
         ...(match.kind === "native" && nativeEntry
           ? {
-              ...nativeCatalogDiagnostics(
-                nativeEntry,
-                resolved.sources[nativeEntry.id] ?? resolved.source,
-              ),
+              ...nativeCatalogDiagnostics(nativeEntry),
               providerStatus: nativeReadiness?.authStatus,
               accountVerified: nativeReadiness?.accountVerified ?? false,
               executable: nativeReadiness?.executable ?? false,
@@ -1536,53 +1137,28 @@ export type ConnectorSummary = {
 
 export const listEnabledConnectorSummaries = async (
   options: ConnectClientOptions,
-  resolved: ResolvedNativeCatalog,
 ): Promise<ConnectorSummary[]> => {
   const { stellaAppDir } = options;
   const elsewhere = await reconcileAccountMcp(options);
   const [native, commands, apis] = await Promise.all([
-    listNativeConnectors(stellaAppDir, {}, resolved.entries),
+    listNativeConnectors(stellaAppDir),
     listConfiguredConnectorCommands(stellaAppDir).catch(() => []),
     listConfiguredApiConnectors(stellaAppDir).catch(() => []),
   ]);
   const enabledNative = native.filter((entry) => entry.enabled);
-  const socketPath = options.cliBridgeSocketPath?.trim();
-  const [googleAccounts, backendConnections] = await Promise.all([
-    enabledNative.some((entry) => entry.provider === "google-workspace")
-      ? listConnectorAccounts(stellaAppDir, GOOGLE_WORKSPACE_ACCOUNTS).catch(() => [])
-      : Promise.resolve([]),
-    socketPath &&
-    enabledNative.some(
-      (entry) =>
-        entry.provider === "backend-composio" &&
-        integrationSupportsMultipleAccounts(entry.id),
-    )
-      ? requestBackendConnectionsFromBridge({ socketPath }).catch(() => null)
-      : Promise.resolve(null),
-  ]);
-  const accountsFor = (entry: NativeConnectorCatalogEntry) => {
-    if (entry.provider === "google-workspace") {
-      return googleAccounts.map((account) => ({
-        email: account.email ?? account.label,
-        primary: account.primary,
-      }));
-    }
-    const connection = backendConnections?.find((row) => row.id === entry.id);
-    return connection?.multiAccount
-      ? (connection.accounts ?? []).map((account) => ({
-          email: account.email ?? account.label,
-          primary: account.primary,
-          connected: account.connected,
-        }))
-      : [];
-  };
+  const googleAccounts = enabledNative.length
+    ? await listConnectorAccounts(stellaAppDir, GOOGLE_WORKSPACE_ACCOUNTS).catch(() => [])
+    : [];
+  const accounts = googleAccounts.map((account) => ({
+    email: account.email ?? account.label,
+    primary: account.primary,
+  }));
   const summaries: ConnectorSummary[] = await Promise.all(
     enabledNative.map(async (entry) => {
       const readiness = await getNativeConnectorReadiness(
         stellaAppDir,
         entry,
       );
-      const accounts = accountsFor(entry);
       return {
         id: entry.id,
         name: entry.name,
@@ -1631,59 +1207,8 @@ export const listEnabledConnectorSummaries = async (
   return summaries;
 };
 
-const BACKEND_ACTIONS_TTL_MS = 10 * 60_000;
-const BACKEND_ACTIONS_MAX_PAGES = 50;
-const backendActionsCache = new Map<
-  string,
-  { at: number; actions: Promise<ConnectorActionSource[]> }
->();
 const mcpProbeFailures = new Map<string, { at: number; needsAuth: boolean }>();
 const mcpProbeKey = (stellaAppDir: string, id: string) => `${stellaAppDir}\0${id}`;
-
-const fetchBackendActions = async (
-  socketPath: string,
-  connectorId: string,
-): Promise<ConnectorActionSource[]> => {
-  const actions: ConnectorActionSource[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < BACKEND_ACTIONS_MAX_PAGES; page += 1) {
-    const result = await requestBackendConnectorActionsFromBridge({
-      socketPath,
-      connectorId,
-      limit: 100,
-      timeoutMs: 20_000,
-      ...(cursor ? { cursor } : {}),
-    });
-    if (!result.ok) {
-      throw new Error(
-        result.message ?? `The ${connectorId} action catalog is unavailable.`,
-      );
-    }
-    actions.push(...result.actions);
-    if (!result.nextCursor || result.actions.length === 0) break;
-    cursor = result.nextCursor;
-  }
-  return actions;
-};
-
-const backendActions = (
-  socketPath: string,
-  connectorId: string,
-): Promise<ConnectorActionSource[]> => {
-  const key = `${socketPath}\0${connectorId}`;
-  const cached = backendActionsCache.get(key);
-  if (cached && steadyNow() - cached.at < BACKEND_ACTIONS_TTL_MS) {
-    return cached.actions;
-  }
-  const actions = fetchBackendActions(socketPath, connectorId);
-  backendActionsCache.set(key, { at: steadyNow(), actions });
-  actions.catch(() => {
-    if (backendActionsCache.get(key)?.actions === actions) {
-      backendActionsCache.delete(key);
-    }
-  });
-  return actions;
-};
 
 const withTimeout = <T>(task: Promise<T>, timeoutMs: number): Promise<T> =>
   runConnectorEffect(
@@ -1740,93 +1265,29 @@ const mcpToolsFor = async (
   }
 };
 
-const isExecutableNativeTool = (
-  entry: NativeConnectorCatalogEntry,
-  tool: ConnectorToolInfo,
-) => tool.name !== backendIntegrationRunToolName(entry.id);
-
 export const listConnectorToolSources = async (
   options: ConnectClientOptions,
-  resolved: ResolvedNativeCatalog,
 ): Promise<ConnectorToolSource[]> => {
   const { stellaAppDir } = options;
-  const socketPath = options.cliBridgeSocketPath?.trim();
   const elsewhere = await reconcileAccountMcp(options);
-  const [native, enabledIds, commands, apis, mcpCache] = await Promise.all([
-    listNativeConnectors(stellaAppDir, {}, resolved.entries),
-    listEnabledNativeConnectorIds(stellaAppDir),
+  const [native, commands, apis, mcpCache] = await Promise.all([
+    listNativeConnectors(stellaAppDir),
     listConfiguredConnectorCommands(stellaAppDir).catch(() => []),
     listConfiguredApiConnectors(stellaAppDir).catch(() => []),
     readMcpToolsCache(stellaAppDir),
   ]);
-  const nativeById = new Map(native.map((entry) => [entry.id, entry]));
-  const needsBackendAccounts = enabledIds.some((id) => {
-    const entry = nativeById.get(id);
-    return (!entry || entry.provider === "backend-composio") &&
-      integrationSupportsMultipleAccounts(id);
-  });
-  const needsGoogleAccounts = enabledIds.some(
-    (id) => nativeById.get(id)?.provider === "google-workspace",
-  );
-  const [backendConnections, googleAccounts] = await Promise.all([
-    needsBackendAccounts && socketPath
-      ? requestBackendConnectionsFromBridge({ socketPath }).catch(() => null)
-      : Promise.resolve(null),
-    needsGoogleAccounts
-      ? listConnectorAccounts(stellaAppDir, GOOGLE_WORKSPACE_ACCOUNTS).catch(() => [])
-      : Promise.resolve([]),
-  ]);
-  const backendAccountsFor = (id: string) => {
-    const connection = backendConnections?.find((row) => row.id === id);
-    const accounts = (connection?.accounts ?? []).filter((account) => account.connected);
-    return accounts.length > 0
-      ? {
-          accounts: accounts.map((account) => ({
-            label: account.label,
-            ...(account.email ? { email: account.email } : {}),
-            primary: account.primary,
-          })),
-        }
-      : {};
-  };
-  const nativeSources = await Promise.all(
-    enabledIds.map(async (id): Promise<ConnectorToolSource | null> => {
-      const entry = nativeById.get(id);
-      if (!entry || entry.provider === "backend-composio") {
-        if (entry?.actions?.length) {
-          return {
-            id,
-            name: entry.name,
-            kind: "native",
-            actions: entry.actions,
-            ...backendAccountsFor(id),
-          };
-        }
-        if (!socketPath) return null;
-        const actions = await backendActions(socketPath, id).catch(() => null);
-        return actions
-          ? { id, name: entry?.name ?? id, kind: "native", actions, ...backendAccountsFor(id) }
-          : null;
-      }
-      if (entry.localExecution !== "production-ready") return null;
-      const tools = getNativeConnectorTools(entry).filter((tool) =>
-        isExecutableNativeTool(entry, tool),
-      );
-      if (tools.length === 0) return null;
-      return {
-        id,
-        name: entry.name,
-        kind: "native",
-        actions: tools,
-        ...(entry.toolPrefix
-          ? { stripPrefixes: [entry.toolPrefix.replace(/\.+$/u, "")] }
-          : {}),
-        ...(entry.provider === "google-workspace" && googleAccounts.length > 0
-          ? { accounts: googleAccounts }
-          : {}),
-      };
-    }),
-  );
+  const enabled = native.filter((entry) => entry.enabled);
+  const googleAccounts = enabled.length
+    ? await listConnectorAccounts(stellaAppDir, GOOGLE_WORKSPACE_ACCOUNTS).catch(() => [])
+    : [];
+  const nativeSources: ConnectorToolSource[] = enabled.map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    kind: "native",
+    actions: getNativeConnectorTools(entry),
+    stripPrefixes: [entry.toolPrefix.replace(/\.+$/u, "")],
+    ...(googleAccounts.length ? { accounts: googleAccounts } : {}),
+  }));
   const mcpSources = await Promise.all(
     commands.map(async (command): Promise<ConnectorToolSource | null> => {
       const listing = await mcpToolsFor(options, command, mcpCache);
@@ -1911,7 +1372,6 @@ export const callConnectorAction = async (
   id: string,
   target: string,
   args: Record<string, unknown>,
-  resolved: ResolvedNativeCatalog,
   account?: string,
 ): Promise<unknown> => {
   const pathArgs = () => {
@@ -1923,28 +1383,12 @@ export const callConnectorAction = async (
       headers: toStringRecord(headers),
     };
   };
-  const isKnownNative =
-    getNativeConnectorCatalogEntry(id, resolved.entries) !== undefined;
-  const brokerEligible =
-    !isKnownNative &&
-    options.cliBridgeSocketPath?.trim() &&
-    (await isNativeConnectorEnabled(options.stellaAppDir, id));
-  if (isKnownNative || brokerEligible) {
-    if (target.startsWith("/")) {
-      return await callNativeConnector(
-        options,
-        id,
-        target,
-        { ...pathArgs(), ...(account ? { account } : {}) },
-        resolved.entries,
-      );
-    }
+  if (getNativeConnectorCatalogEntry(id)) {
     return await callNativeConnector(
       options,
       id,
       target,
       { body: args, ...(account ? { account } : {}) },
-      resolved.entries,
     );
   }
   if (target.startsWith("/")) {
@@ -1994,11 +1438,10 @@ export type ReplConnectClientOptions = ConnectClientOptions & {
 export const createReplConnectClient = (
   options: ReplConnectClientOptions,
 ): ReplConnectClient => {
-  const catalog = () => loadConnectCatalog(options.stellaAppDir);
   const reserved = () => options.reservedToolNames?.() ?? new Set<string>();
   const tools = async () =>
     buildConnectorToolEntries(
-      await listConnectorToolSources(options, await catalog()),
+      await listConnectorToolSources(options),
       reserved(),
     );
   return {
@@ -2012,12 +1455,11 @@ export const createReplConnectClient = (
       const matches = await discoverConnectorsDetailed(
         options,
         trimmed,
-        await catalog(),
       );
       return { query: trimmed, matches };
     },
     connectors: async () =>
-      await listEnabledConnectorSummaries(options, await catalog()),
+      await listEnabledConnectorSummaries(options),
     tools,
     callTool: async (name, args) => {
       const entry = requireConnectorTool(await tools(), name);
@@ -2077,7 +1519,6 @@ export const createReplConnectClient = (
           entry.connector,
           apiPath,
           rest,
-          await catalog(),
         );
       }
       if (entry.accountAware) {
@@ -2087,7 +1528,6 @@ export const createReplConnectClient = (
           entry.connector,
           entry.action,
           rest,
-          await catalog(),
           account,
         );
       }
@@ -2096,7 +1536,6 @@ export const createReplConnectClient = (
         entry.connector,
         entry.action,
         args,
-        await catalog(),
       );
     },
     addMcp: async (addOptions) => {
@@ -2109,7 +1548,7 @@ export const createReplConnectClient = (
       if (typeof id !== "string" || !id.trim()) {
         throw new Error("connect.remove requires a connector id.");
       }
-      return await removeMcpConnector(options, id.trim(), await catalog());
+      return await removeMcpConnector(options, id.trim());
     },
   };
 };

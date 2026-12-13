@@ -12,7 +12,6 @@ import { createComposerAttachmentsStore } from "../services/composer-attachments
 import { MouseHookManager } from "../input/mouse-hook.js";
 import { UserAskService } from "../services/user-ask-service.js";
 import { ConnectorCredentialService } from "../services/connector-credential-service.js";
-import { ConnectorOAuthService } from "../services/connector-oauth-service.js";
 import { ConnectorConnectService } from "../services/connector-connect-service.js";
 import { EngineAccountAccess } from "../services/engine-account-access.js";
 import { MemorySyncService } from "../services/memory-sync/memory-sync-service.js";
@@ -327,7 +326,6 @@ export const createBootstrapServices = (options) => {
             memorySync.noteWindowFocus();
         });
     });
-    const connectorOAuthService = new ConnectorOAuthService();
     connectorCredentialService = new ConnectorCredentialService({
         getUserAskService: () => userAskService,
         getActiveConversationId: () => uiStateService.state.conversationId?.trim() || null,
@@ -370,7 +368,6 @@ export const createBootstrapServices = (options) => {
         globalInputHook,
         userAskService,
         connectorCredentialService,
-        connectorOAuthService,
         connectorConnectService,
         engineAccountAccess,
         claudeLocalAccounts,

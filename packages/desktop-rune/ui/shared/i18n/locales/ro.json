@@ -4445,13 +4445,6 @@
       "confirmRemoveDeviceTitle": "Elimini {name}?",
       "confirmRemoveDeviceBody": "Nu va mai primi valorile tale salvate."
     },
-    "googleComposio": {
-      "title": "Folosește Composio pentru Google",
-      "description": "Google se conectează prin Stella. Activează pentru a conecta conturile Google noi prin Composio. Conturile deja conectate continuă să funcționeze.",
-      "loadError": "Setarea nu a putut fi încărcată.",
-      "saveError": "Salvarea a eșuat. Încearcă din nou.",
-      "retry": "Încearcă din nou"
-    },
     "anonymousCounts": {
       "title": "Trimite numărători anonime de utilizare",
       "description": "Numără instalările și utilizarea zilnică cu un ID aleatoriu. Niciodată mesajele sau fișierele tale.",
