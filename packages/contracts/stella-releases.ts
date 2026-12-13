@@ -217,6 +217,319 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-12",
+    release: 108,
+    title: "3D games on Windows and Linux",
+    summary: "3D games and scenes now run on your computer's own graphics chip on Windows and Linux too, not just on Mac.",
+    tags: ["New", "Improvements"],
+    highlights: [
+      { title: "3D games on Mac, Windows and Linux", text: "3D games, scenes and existing 3D web pages now run right inside Stella on Windows and Linux too, drawn straight on your computer's graphics chip, just like on Mac." },
+    ],
+    more: [
+      "Games play their sound effects and music on Windows and Linux too.",
+      "More existing 3D web pages run as they are.",
+    ],
+    translations: {
+      es: {
+        title: "Juegos 3D en Windows y Linux",
+        summary: "Los juegos y escenas 3D ahora funcionan con el chip gráfico de tu ordenador también en Windows y Linux, no solo en Mac.",
+        highlights: [
+          { title: "Juegos 3D en Mac, Windows y Linux", text: "Los juegos y escenas 3D, y las páginas web 3D que ya existen, ahora funcionan directamente dentro de Stella también en Windows y Linux, dibujados directamente con el chip gráfico de tu ordenador, igual que en Mac." },
+        ],
+        more: [
+          "Los juegos reproducen sus efectos de sonido y su música también en Windows y Linux.",
+          "Más páginas web 3D que ya existen funcionan tal cual.",
+        ],
+      },
+      fr: {
+        title: "Des jeux 3D sous Windows et Linux",
+        summary: "Les jeux et scènes 3D tournent désormais sur la puce graphique de votre ordinateur sous Windows et Linux aussi, pas seulement sur Mac.",
+        highlights: [
+          { title: "Des jeux 3D sur Mac, Windows et Linux", text: "Les jeux et scènes 3D, ainsi que les pages web 3D existantes, tournent désormais directement dans Stella sous Windows et Linux aussi, dessinés directement par la puce graphique de votre ordinateur, comme sur Mac." },
+        ],
+        more: [
+          "Les jeux jouent leurs effets sonores et leur musique sous Windows et Linux aussi.",
+          "Davantage de pages web 3D existantes fonctionnent telles quelles.",
+        ],
+      },
+      de: {
+        title: "3D-Spiele unter Windows und Linux",
+        summary: "3D-Spiele und -Szenen laufen jetzt auch unter Windows und Linux auf dem Grafikchip deines Computers, nicht nur auf dem Mac.",
+        highlights: [
+          { title: "3D-Spiele auf Mac, Windows und Linux", text: "3D-Spiele, -Szenen und bestehende 3D-Webseiten laufen jetzt auch unter Windows und Linux direkt in Stella, direkt vom Grafikchip deines Computers gezeichnet, genau wie auf dem Mac." },
+        ],
+        more: [
+          "Spiele spielen ihre Soundeffekte und Musik jetzt auch unter Windows und Linux ab.",
+          "Mehr bestehende 3D-Webseiten laufen unverändert.",
+        ],
+      },
+      it: {
+        title: "Giochi 3D su Windows e Linux",
+        summary: "Giochi e scene 3D ora girano sul chip grafico del tuo computer anche su Windows e Linux, non solo su Mac.",
+        highlights: [
+          { title: "Giochi 3D su Mac, Windows e Linux", text: "Giochi e scene 3D, e anche le pagine web 3D esistenti, ora girano direttamente in Stella anche su Windows e Linux, disegnati direttamente dal chip grafico del tuo computer, proprio come su Mac." },
+        ],
+        more: [
+          "I giochi riproducono effetti sonori e musica anche su Windows e Linux.",
+          "Più pagine web 3D esistenti funzionano così come sono.",
+        ],
+      },
+      pt: {
+        title: "Jogos 3D no Windows e no Linux",
+        summary: "Jogos e cenas 3D agora rodam no chip gráfico do seu computador também no Windows e no Linux, não só no Mac.",
+        highlights: [
+          { title: "Jogos 3D no Mac, Windows e Linux", text: "Jogos e cenas 3D, e também páginas web 3D que já existem, agora rodam direto dentro da Stella também no Windows e no Linux, desenhados direto pelo chip gráfico do seu computador, como no Mac." },
+        ],
+        more: [
+          "Os jogos tocam seus efeitos sonoros e músicas também no Windows e no Linux.",
+          "Mais páginas web 3D que já existem funcionam do jeito que estão.",
+        ],
+      },
+      nl: {
+        title: "3D-games op Windows en Linux",
+        summary: "3D-games en -scènes draaien nu ook op Windows en Linux op de grafische chip van je computer, niet alleen op de Mac.",
+        highlights: [
+          { title: "3D-games op Mac, Windows en Linux", text: "3D-games, -scènes en bestaande 3D-webpagina's draaien nu ook op Windows en Linux gewoon in Stella, rechtstreeks getekend door de grafische chip van je computer, net als op de Mac." },
+        ],
+        more: [
+          "Games spelen hun geluidseffecten en muziek nu ook af op Windows en Linux.",
+          "Meer bestaande 3D-webpagina's werken ongewijzigd.",
+        ],
+      },
+      ru: {
+        title: "3D-игры в Windows и Linux",
+        summary: "3D-игры и сцены теперь работают на графическом чипе вашего компьютера и в Windows и Linux, а не только на Mac.",
+        highlights: [
+          { title: "3D-игры на Mac, в Windows и Linux", text: "3D-игры, сцены и готовые 3D-страницы теперь работают прямо в Stella и в Windows и Linux — их сразу рисует графический чип вашего компьютера, как и на Mac." },
+        ],
+        more: [
+          "Игры воспроизводят звуковые эффекты и музыку и в Windows и Linux.",
+          "Больше готовых 3D-страниц работают без изменений.",
+        ],
+      },
+      ja: {
+        title: "Windows と Linux で動く 3D ゲーム",
+        summary: "3D ゲームやシーンが、Mac だけでなく Windows と Linux でもパソコンのグラフィックスチップで動くようになりました。",
+        highlights: [
+          { title: "Mac、Windows、Linux で動く 3D ゲーム", text: "3D ゲームやシーン、既存の 3D ウェブページが、Windows と Linux でも Stella の中でそのまま動くようになりました。Mac と同じく、パソコンのグラフィックスチップで直接描きます。" },
+        ],
+        more: [
+          "ゲームの効果音や音楽が Windows と Linux でも鳴るようになりました。",
+          "より多くの既存の 3D ウェブページが手を加えずに動きます。",
+        ],
+      },
+      "zh-Hans": {
+        title: "在 Windows 和 Linux 上玩 3D 游戏",
+        summary: "3D 游戏和场景现在在 Windows 和 Linux 上也由电脑自己的显卡芯片运行，不只是 Mac。",
+        highlights: [
+          { title: "在 Mac、Windows 和 Linux 上运行 3D 游戏", text: "3D 游戏、场景和现有的 3D 网页，现在在 Windows 和 Linux 上也能直接在 Stella 里运行，和 Mac 一样直接由电脑的显卡芯片绘制。" },
+        ],
+        more: [
+          "游戏的音效和音乐在 Windows 和 Linux 上也能播放。",
+          "更多现有的 3D 网页能原样运行。",
+        ],
+      },
+      "zh-Hant": {
+        title: "在 Windows 和 Linux 上玩 3D 遊戲",
+        summary: "3D 遊戲和場景現在在 Windows 和 Linux 上也由電腦自己的顯示晶片執行，不只是 Mac。",
+        highlights: [
+          { title: "在 Mac、Windows 和 Linux 上執行 3D 遊戲", text: "3D 遊戲、場景和現有的 3D 網頁，現在在 Windows 和 Linux 上也能直接在 Stella 裡執行，和 Mac 一樣直接由電腦的顯示晶片繪製。" },
+        ],
+        more: [
+          "遊戲的音效和音樂在 Windows 和 Linux 上也能播放。",
+          "更多現有的 3D 網頁能原封不動地執行。",
+        ],
+      },
+      ko: {
+        title: "Windows와 Linux에서 즐기는 3D 게임",
+        summary: "이제 3D 게임과 장면이 Mac뿐 아니라 Windows와 Linux에서도 컴퓨터의 그래픽 칩으로 실행됩니다.",
+        highlights: [
+          { title: "Mac, Windows, Linux에서 실행되는 3D 게임", text: "3D 게임과 장면, 기존 3D 웹 페이지가 이제 Windows와 Linux에서도 Stella 안에서 바로 실행됩니다. Mac처럼 컴퓨터의 그래픽 칩이 바로 그립니다." },
+        ],
+        more: [
+          "게임의 효과음과 음악이 Windows와 Linux에서도 재생됩니다.",
+          "더 많은 기존 3D 웹 페이지가 그대로 실행됩니다.",
+        ],
+      },
+      pl: {
+        title: "Gry 3D na Windowsie i Linuksie",
+        summary: "Gry i sceny 3D działają teraz na układzie graficznym twojego komputera także na Windowsie i Linuksie, nie tylko na Macu.",
+        highlights: [
+          { title: "Gry 3D na Macu, Windowsie i Linuksie", text: "Gry i sceny 3D oraz istniejące strony 3D działają teraz prosto w Stelli także na Windowsie i Linuksie, rysowane bezpośrednio przez układ graficzny twojego komputera, tak jak na Macu." },
+        ],
+        more: [
+          "Gry odtwarzają efekty dźwiękowe i muzykę także na Windowsie i Linuksie.",
+          "Więcej istniejących stron 3D działa bez zmian.",
+        ],
+      },
+      sv: {
+        title: "3D-spel på Windows och Linux",
+        summary: "3D-spel och -scener körs nu på datorns egen grafikkrets även på Windows och Linux, inte bara på Mac.",
+        highlights: [
+          { title: "3D-spel på Mac, Windows och Linux", text: "3D-spel, -scener och befintliga 3D-webbsidor körs nu direkt i Stella även på Windows och Linux, ritade direkt av datorns grafikkrets, precis som på Mac." },
+        ],
+        more: [
+          "Spel spelar upp sina ljudeffekter och sin musik även på Windows och Linux.",
+          "Fler befintliga 3D-webbsidor fungerar som de är.",
+        ],
+      },
+      nb: {
+        title: "3D-spill på Windows og Linux",
+        summary: "3D-spill og -scener kjører nå på datamaskinens egen grafikkbrikke også på Windows og Linux, ikke bare på Mac.",
+        highlights: [
+          { title: "3D-spill på Mac, Windows og Linux", text: "3D-spill, -scener og eksisterende 3D-nettsider kjører nå rett i Stella også på Windows og Linux, tegnet direkte av datamaskinens grafikkbrikke, akkurat som på Mac." },
+        ],
+        more: [
+          "Spill spiller av lydeffekter og musikk også på Windows og Linux.",
+          "Flere eksisterende 3D-nettsider fungerer som de er.",
+        ],
+      },
+      da: {
+        title: "3D-spil på Windows og Linux",
+        summary: "3D-spil og -scener kører nu på din computers egen grafikchip også på Windows og Linux, ikke kun på Mac.",
+        highlights: [
+          { title: "3D-spil på Mac, Windows og Linux", text: "3D-spil, -scener og eksisterende 3D-websider kører nu direkte i Stella også på Windows og Linux, tegnet direkte af din computers grafikchip, ligesom på Mac." },
+        ],
+        more: [
+          "Spil afspiller deres lydeffekter og musik også på Windows og Linux.",
+          "Flere eksisterende 3D-websider virker, som de er.",
+        ],
+      },
+      fi: {
+        title: "3D-pelit Windowsilla ja Linuxilla",
+        summary: "3D-pelit ja -kohtaukset toimivat nyt tietokoneesi omalla grafiikkapiirillä myös Windowsilla ja Linuxilla, eivät vain Macilla.",
+        highlights: [
+          { title: "3D-pelit Macilla, Windowsilla ja Linuxilla", text: "3D-pelit, -kohtaukset ja valmiit 3D-verkkosivut toimivat nyt suoraan Stellassa myös Windowsilla ja Linuxilla, ja tietokoneesi grafiikkapiiri piirtää ne suoraan, aivan kuten Macilla." },
+        ],
+        more: [
+          "Pelien äänitehosteet ja musiikki soivat nyt myös Windowsilla ja Linuxilla.",
+          "Yhä useampi valmis 3D-verkkosivu toimii sellaisenaan.",
+        ],
+      },
+      cs: {
+        title: "3D hry na Windows a Linuxu",
+        summary: "3D hry a scény teď běží na grafickém čipu vašeho počítače i na Windows a Linuxu, ne jen na Macu.",
+        highlights: [
+          { title: "3D hry na Macu, Windows a Linuxu", text: "3D hry, scény i existující 3D webové stránky teď běží přímo ve Stelle i na Windows a Linuxu, kreslené přímo grafickým čipem vašeho počítače, stejně jako na Macu." },
+        ],
+        more: [
+          "Hry přehrávají zvukové efekty a hudbu i na Windows a Linuxu.",
+          "Více existujících 3D webových stránek funguje beze změn.",
+        ],
+      },
+      el: {
+        title: "Παιχνίδια 3D σε Windows και Linux",
+        summary: "Τα παιχνίδια και οι σκηνές 3D τρέχουν πλέον στο τσιπ γραφικών του υπολογιστή σας και σε Windows και Linux, όχι μόνο σε Mac.",
+        highlights: [
+          { title: "Παιχνίδια 3D σε Mac, Windows και Linux", text: "Τα παιχνίδια και οι σκηνές 3D, καθώς και οι υπάρχουσες ιστοσελίδες 3D, τρέχουν πλέον κατευθείαν μέσα στη Stella και σε Windows και Linux, σχεδιασμένα απευθείας από το τσιπ γραφικών του υπολογιστή σας, όπως και σε Mac." },
+        ],
+        more: [
+          "Τα παιχνίδια παίζουν τα ηχητικά εφέ και τη μουσική τους και σε Windows και Linux.",
+          "Περισσότερες υπάρχουσες ιστοσελίδες 3D τρέχουν όπως είναι.",
+        ],
+      },
+      tr: {
+        title: "Windows ve Linux'ta 3D oyunlar",
+        summary: "3D oyunlar ve sahneler artık yalnızca Mac'te değil, Windows ve Linux'ta da bilgisayarınızın kendi grafik çipinde çalışıyor.",
+        highlights: [
+          { title: "Mac, Windows ve Linux'ta 3D oyunlar", text: "3D oyunlar, sahneler ve mevcut 3D web sayfaları artık Windows ve Linux'ta da doğrudan Stella'da çalışıyor; tıpkı Mac'teki gibi doğrudan bilgisayarınızın grafik çipi tarafından çiziliyor." },
+        ],
+        more: [
+          "Oyunlar ses efektlerini ve müziklerini Windows ve Linux'ta da çalıyor.",
+          "Daha fazla mevcut 3D web sayfası olduğu gibi çalışıyor.",
+        ],
+      },
+      ro: {
+        title: "Jocuri 3D pe Windows și Linux",
+        summary: "Jocurile și scenele 3D rulează acum pe cipul grafic al computerului tău și pe Windows și Linux, nu doar pe Mac.",
+        highlights: [
+          { title: "Jocuri 3D pe Mac, Windows și Linux", text: "Jocurile și scenele 3D, precum și paginile web 3D existente, rulează acum direct în Stella și pe Windows și Linux, desenate direct de cipul grafic al computerului tău, la fel ca pe Mac." },
+        ],
+        more: [
+          "Jocurile își redau efectele sonore și muzica și pe Windows și Linux.",
+          "Mai multe pagini web 3D existente merg așa cum sunt.",
+        ],
+      },
+      hu: {
+        title: "3D-s játékok Windowson és Linuxon",
+        summary: "A 3D-s játékok és jelenetek mostantól Windowson és Linuxon is a számítógéped grafikus chipjén futnak, nem csak Macen.",
+        highlights: [
+          { title: "3D-s játékok Macen, Windowson és Linuxon", text: "A 3D-s játékok, jelenetek és a meglévő 3D-s weboldalak mostantól Windowson és Linuxon is közvetlenül Stellában futnak, és a számítógéped grafikus chipje rajzolja őket közvetlenül, akárcsak Macen." },
+        ],
+        more: [
+          "A játékok hangeffektjei és zenéje Windowson és Linuxon is szól.",
+          "Több meglévő 3D-s weboldal fut változatlanul.",
+        ],
+      },
+      ar: {
+        title: "ألعاب ثلاثية الأبعاد على Windows وLinux",
+        summary: "صارت الألعاب والمشاهد ثلاثية الأبعاد تعمل على شريحة الرسوميات في حاسوبك على Windows وLinux أيضًا، لا على Mac فقط.",
+        highlights: [
+          { title: "ألعاب ثلاثية الأبعاد على Mac وWindows وLinux", text: "صارت الألعاب والمشاهد ثلاثية الأبعاد وصفحات الويب ثلاثية الأبعاد الموجودة تعمل داخل Stella مباشرة على Windows وLinux أيضًا، وتُرسم مباشرة بشريحة الرسوميات في حاسوبك، تمامًا كما على Mac." },
+        ],
+        more: [
+          "تشغّل الألعاب مؤثراتها الصوتية وموسيقاها على Windows وLinux أيضًا.",
+          "صار عدد أكبر من صفحات الويب ثلاثية الأبعاد الموجودة يعمل كما هو.",
+        ],
+      },
+      hi: {
+        title: "Windows और Linux पर 3D गेम",
+        summary: "3D गेम और सीन अब सिर्फ़ Mac पर नहीं, Windows और Linux पर भी आपके कंप्यूटर की अपनी ग्राफ़िक्स चिप पर चलते हैं।",
+        highlights: [
+          { title: "Mac, Windows और Linux पर 3D गेम", text: "3D गेम, सीन और पहले से बने 3D वेब पेज अब Windows और Linux पर भी सीधे Stella में चलते हैं, और Mac की तरह सीधे आपके कंप्यूटर की ग्राफ़िक्स चिप पर बनते हैं।" },
+        ],
+        more: [
+          "गेम के साउंड इफ़ेक्ट और संगीत अब Windows और Linux पर भी बजते हैं।",
+          "पहले से बने और ज़्यादा 3D वेब पेज जैसे हैं वैसे ही चलते हैं।",
+        ],
+      },
+      id: {
+        title: "Game 3D di Windows dan Linux",
+        summary: "Game dan adegan 3D kini berjalan di chip grafis komputer Anda sendiri juga di Windows dan Linux, bukan hanya di Mac.",
+        highlights: [
+          { title: "Game 3D di Mac, Windows, dan Linux", text: "Game dan adegan 3D, juga halaman web 3D yang sudah ada, kini berjalan langsung di dalam Stella juga di Windows dan Linux, digambar langsung oleh chip grafis komputer Anda, sama seperti di Mac." },
+        ],
+        more: [
+          "Game memutar efek suara dan musiknya juga di Windows dan Linux.",
+          "Lebih banyak halaman web 3D yang sudah ada berjalan apa adanya.",
+        ],
+      },
+      vi: {
+        title: "Game 3D trên Windows và Linux",
+        summary: "Game và cảnh 3D giờ chạy bằng chip đồ họa của chính máy tính bạn trên cả Windows và Linux, không chỉ trên Mac.",
+        highlights: [
+          { title: "Game 3D trên Mac, Windows và Linux", text: "Game, cảnh 3D và cả những trang web 3D có sẵn giờ chạy ngay trong Stella trên cả Windows và Linux, được vẽ thẳng bằng chip đồ họa của máy tính bạn, giống như trên Mac." },
+        ],
+        more: [
+          "Game phát hiệu ứng âm thanh và nhạc trên cả Windows và Linux.",
+          "Nhiều trang web 3D có sẵn hơn chạy nguyên trạng.",
+        ],
+      },
+      th: {
+        title: "เกม 3D บน Windows และ Linux",
+        summary: "ตอนนี้เกมและฉาก 3D รันบนชิปกราฟิกของคอมพิวเตอร์คุณเองบน Windows และ Linux ด้วย ไม่ใช่แค่บน Mac",
+        highlights: [
+          { title: "เกม 3D บน Mac, Windows และ Linux", text: "ตอนนี้เกม ฉาก 3D และหน้าเว็บ 3D ที่มีอยู่แล้วรันใน Stella ได้เลยบน Windows และ Linux ด้วย โดยชิปกราฟิกของคอมพิวเตอร์คุณวาดโดยตรง เหมือนบน Mac" },
+        ],
+        more: [
+          "เกมเล่นเสียงเอฟเฟกต์และเพลงบน Windows และ Linux ได้ด้วย",
+          "หน้าเว็บ 3D ที่มีอยู่แล้วรันได้ตามเดิมมากขึ้น",
+        ],
+      },
+      he: {
+        title: "משחקי תלת-ממד ב-Windows וב-Linux",
+        summary: "משחקים וסצנות בתלת-ממד רצים עכשיו על השבב הגרפי של המחשב שלך גם ב-Windows וב-Linux, לא רק ב-Mac.",
+        highlights: [
+          { title: "משחקי תלת-ממד ב-Mac, ב-Windows וב-Linux", text: "משחקים וסצנות בתלת-ממד, וגם דפי אינטרנט קיימים בתלת-ממד, רצים עכשיו ישר בתוך Stella גם ב-Windows וב-Linux, ומצוירים ישירות בשבב הגרפי של המחשב שלך, בדיוק כמו ב-Mac." },
+        ],
+        more: [
+          "משחקים משמיעים את האפקטים הקוליים והמוזיקה שלהם גם ב-Windows וב-Linux.",
+          "יותר דפי אינטרנט קיימים בתלת-ממד רצים כמו שהם.",
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-12",
     release: 107,
     at: "2026-12-12T22:36:57.017Z",
     title: "Fast mode for Claude and ChatGPT, and 3D games in Stella",
