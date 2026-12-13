@@ -61,7 +61,9 @@ function useMessageArrivals(
     let changed = false;
     const prevRowIds = prevRowIdsRef.current;
     const prevHasNewer = prevHasNewerRef.current;
-    if (seededConversationRef.current !== conversationId) {
+    // A new host knows the selected chat before its history arrives. The empty shell isn't
+    // the first page: replaying the last reply's entrance would make an unchanged window morph.
+    if (seededConversationRef.current !== conversationId || prevRowIds.size === 0) {
       seededConversationRef.current = conversationId;
       if (tailAssistantId) recordPresentMessage(tailAssistantId);
     } else if (tailAssistantId) {
