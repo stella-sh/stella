@@ -150,6 +150,9 @@ impl Surface {
                     r.width() as f32 / scale,
                     r.height() as f32 / scale,
                 );
+                // A press can itself dirty the page and add tiles before this hit area. Keep
+                // its drag capture tied to the DOM node, not its changing sibling index.
+                let area = area.key(format!("html-gesture-{n}-{}", region.node));
                 overlays.push(exception(area, offset));
             }
         }

@@ -46,6 +46,7 @@ pub struct ScrollLayer {
 /// Route gestures in this rectangle through the DOM, not directly to the viewport.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScrollException {
+    pub node: u64,
     pub motion: ScrollMotion,
     pub rect: Rect,
 }
@@ -176,6 +177,7 @@ impl<S: PaintScene> Recording<S> {
         }
         if doc.needs_scroll_dispatch(node) && !bounds.is_zero_area() {
             self.output.exceptions.push(ScrollException {
+                node: node.id.as_u64(),
                 motion: self.motion,
                 rect: bounds,
             });

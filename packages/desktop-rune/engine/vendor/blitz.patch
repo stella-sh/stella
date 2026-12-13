@@ -2561,7 +2561,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
 diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
 --- a/blitz-paint/src/scroll.rs
 +++ b/blitz-paint/src/scroll.rs
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,245 @@
 +//! Record the painter's actual stacking order, splitting only where motion changes.
 +//! A split is legal only between balanced, independently compositable command lists.
 +
@@ -2610,6 +2610,7 @@ diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
 +/// Route gestures in this rectangle through the DOM, not directly to the viewport.
 +#[derive(Clone, Copy, Debug, PartialEq)]
 +pub struct ScrollException {
++    pub node: u64,
 +    pub motion: ScrollMotion,
 +    pub rect: Rect,
 +}
@@ -2740,6 +2741,7 @@ diff -ruN a/blitz-paint/src/scroll.rs b/blitz-paint/src/scroll.rs
 +        }
 +        if doc.needs_scroll_dispatch(node) && !bounds.is_zero_area() {
 +            self.output.exceptions.push(ScrollException {
++                node: node.id.as_u64(),
 +                motion: self.motion,
 +                rect: bounds,
 +            });
