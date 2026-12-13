@@ -1887,7 +1887,9 @@ impl BaseDocument {
             return None;
         }
 
-        let Some(hit) = self.hit(x, y) else {
+        // CSSOM takes client coordinates, while hit testing takes page coordinates.
+        let scroll = self.viewport_scroll();
+        let Some(hit) = self.hit(x + scroll.x as f32, y + scroll.y as f32) else {
             // The point is within the viewport but over no box: the root element
             // (which covers the viewport in an HTML document) is the hit target
             return self.try_root_element().map(|root| root.id);
@@ -2743,9 +2745,9 @@ impl BaseDocument {
         let mut current = Some(node_id);
         while let Some(id) = current {
             let node = &self.nodes[id];
-            let sticky = node.sticky_offset();
-            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
-            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
+            let offset = node.positioned_offset();
+            pos.x += node.unrounded_layout().location.x + offset.x - node.scroll_offset().x as f32;
+            pos.y += node.unrounded_layout().location.y + offset.y - node.scroll_offset().y as f32;
             current = node.containing_block();
         }
         (pos, *self.nodes[node_id].unrounded_layout())

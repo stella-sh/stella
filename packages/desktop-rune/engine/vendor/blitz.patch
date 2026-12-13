@@ -94,15 +94,26 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              scroll_animation: ScrollAnimationState::None,
              pending_events: EventQueue::default(),
              resize_observers: HashMap::new(),
-@@ -2728,14 +2743,31 @@
+@@ -1872,7 +1887,9 @@
+             return None;
+         }
+
+-        let Some(hit) = self.hit(x, y) else {
++        // CSSOM takes client coordinates, while hit testing takes page coordinates.
++        let scroll = self.viewport_scroll();
++        let Some(hit) = self.hit(x + scroll.x as f32, y + scroll.y as f32) else {
+             // The point is within the viewport but over no box: the root element
+             // (which covers the viewport in an HTML document) is the hit target
+             return self.try_root_element().map(|root| root.id);
+@@ -2728,14 +2745,31 @@
          let mut current = Some(node_id);
          while let Some(id) = current {
              let node = &self.nodes[id];
 -            pos.x += node.unrounded_layout().location.x - node.scroll_offset().x as f32;
 -            pos.y += node.unrounded_layout().location.y - node.scroll_offset().y as f32;
-+            let sticky = node.sticky_offset();
-+            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
-+            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
++            let offset = node.positioned_offset();
++            pos.x += node.unrounded_layout().location.x + offset.x - node.scroll_offset().x as f32;
++            pos.y += node.unrounded_layout().location.y + offset.y - node.scroll_offset().y as f32;
              current = node.containing_block();
          }
          (pos, *self.nodes[node_id].unrounded_layout())
@@ -677,6 +688,33 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
          self.clamp_node_scroll_offset(dom_node_id(node_id));
      }
 
+diff -ruN a/blitz-dom/src/layout/paint_tree.rs b/blitz-dom/src/layout/paint_tree.rs
+--- a/blitz-dom/src/layout/paint_tree.rs
++++ b/blitz-dom/src/layout/paint_tree.rs
+@@ -33,22 +33,8 @@
+ /// child by `resolve_layout_children`, anonymous blocks included).
+ pub fn hoisted_child_position(tree: &NodeTree, sc_root_id: NodeId, child_id: NodeId) -> Point<f32> {
+     let child = &tree[child_id];
+-    let mut position = Point::ZERO;
++    let mut position = child.viewport_fixed_offset();
+     let mut current = child.containing_block();
+-
+-    // A fixed-position box whose containing block is the root element is
+-    // positioned against the viewport and does not scroll with it: cancel the
+-    // scroll the walk below (or the stacking-context root itself) applies.
+-    // A fixed box contained by a transformed ancestor scrolls with it.
+-    if child.taffy_position() == taffy::Position::Fixed
+-        && let Some(cb) = current.and_then(|id| tree.get(id))
+-        && cb.containing_block().is_none()
+-    {
+-        let scroll_offset = *cb.scroll_offset();
+-        let viewport_scroll = tree.viewport_scroll();
+-        position.x += scroll_offset.x as f32 + viewport_scroll.x as f32;
+-        position.y += scroll_offset.y as f32 + viewport_scroll.y as f32;
+-    }
+
+     while let Some(id) = current {
+         if id == sc_root_id {
 diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
 --- a/blitz-dom/src/layout/sticky.rs
 +++ b/blitz-dom/src/layout/sticky.rs
@@ -997,9 +1035,9 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
              let node = &self.nodes[id];
 -            pos.x += node.unrounded_layout().location.x - node.scroll_offset().x as f32;
 -            pos.y += node.unrounded_layout().location.y - node.scroll_offset().y as f32;
-+            let sticky = node.sticky_offset();
-+            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
-+            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
++            let offset = node.positioned_offset();
++            pos.x += node.unrounded_layout().location.x + offset.x - node.scroll_offset().x as f32;
++            pos.y += node.unrounded_layout().location.y + offset.y - node.scroll_offset().y as f32;
              has_vertical |= node.layout_data().writing_mode.is_vertical();
              current = node.containing_block();
          }
@@ -1009,9 +1047,9 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
          );
 -        pos.x += layout.location.x - node.scroll_offset().x as f32;
 -        pos.y += layout.location.y - node.scroll_offset().y as f32;
-+        let sticky = node.sticky_offset();
-+        pos.x += layout.location.x + sticky.x - node.scroll_offset().x as f32;
-+        pos.y += layout.location.y + sticky.y - node.scroll_offset().y as f32;
++        let offset = node.positioned_offset();
++        pos.x += layout.location.x + offset.x - node.scroll_offset().x as f32;
++        pos.y += layout.location.y + offset.y - node.scroll_offset().y as f32;
          (pos, layout)
      }
 
@@ -1021,9 +1059,9 @@ diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_
          };
 -        pos.x += location.x - placer.scroll_offset().x as f32;
 -        pos.y += location.y - placer.scroll_offset().y as f32;
-+        let sticky = placer.sticky_offset();
-+        pos.x += location.x + sticky.x - placer.scroll_offset().x as f32;
-+        pos.y += location.y + sticky.y - placer.scroll_offset().y as f32;
++        let offset = placer.positioned_offset();
++        pos.x += location.x + offset.x - placer.scroll_offset().x as f32;
++        pos.y += location.y + offset.y - placer.scroll_offset().y as f32;
          (pos, placer.layout_data().writing_mode, size)
      }
  }
@@ -1185,7 +1223,68 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
          let display = self.primary_styles().as_ref()?.clone_display();
          Some(
              if self.element_data().is_some_and(|el| el.is_button_input()) {
-@@ -1917,7 +1925,9 @@
+@@ -1620,16 +1628,10 @@
+             let mut child_x = x;
+             let mut child_y = y;
+             if child_position.is_out_of_flow() {
+-                // Fixed-position children of the root element are positioned
+-                // against the viewport and do not scroll with it. (A fixed box
+-                // whose containing block is a transformed ancestor scrolls with
+-                // that ancestor like any other out-of-flow box.)
+-                if child_position == taffy::Position::Fixed && self.containing_block().is_none() {
+-                    child_x -= self.scroll_offset().x as f32;
+-                    child_y -= self.scroll_offset().y as f32;
+-                    let viewport_scroll = self.tree().viewport_scroll();
+-                    child_x -= viewport_scroll.x as f32;
+-                    child_y -= viewport_scroll.y as f32;
++                if child_position == taffy::Position::Fixed {
++                    let offset = child.viewport_fixed_offset();
++                    child_x -= offset.x;
++                    child_y -= offset.y;
+                 }
+             } else if let Some(offset) = child.lifted_paint_offset(self.id) {
+                 child_x -= offset.x;
+@@ -1791,10 +1793,37 @@
+             .or_else(|| self.layout_parent.get())
+     }
+
++    /// A viewport-fixed box cancels the scroll applied to its containing block.
++    /// The root element has a layout parent (the Document node), so a missing
++    /// containing block is *not* a root test. A transformed ancestor containing
++    /// a fixed box is not the root and must continue scrolling with the page.
++    pub(crate) fn viewport_fixed_offset(&self) -> taffy::Point<f32> {
++        if self.taffy_position() == taffy::Position::Fixed
++            && let Some(cb) = self.containing_block().and_then(|id| self.tree().get(id))
++            && let Some(parent) = cb.parent.and_then(|id| self.tree().get(id))
++            && matches!(parent.data, NodeData::Document(_))
++        {
++            let scroll = self.tree().viewport_scroll();
++            return taffy::Point {
++                x: (scroll.x + cb.scroll_offset().x) as f32,
++                y: (scroll.y + cb.scroll_offset().y) as f32,
++            };
++        }
++        taffy::Point::ZERO
++    }
++
++    /// CSSOM geometry uses unrounded layout, before sticky and fixed offsets.
++    pub(crate) fn positioned_offset(&self) -> taffy::Point<f32> {
++        let fixed = self.viewport_fixed_offset();
++        let sticky = self.sticky_offset();
++        taffy::Point { x: fixed.x + sticky.x, y: fixed.y + sticky.y }
++    }
++
+     /// Computes the Document-relative coordinates of the `Node`
+     pub fn absolute_position(&self, x: f32, y: f32) -> crate::util::Point<f32> {
+-        let x = x + self.final_layout().location.x - self.scroll_offset().x as f32;
+-        let y = y + self.final_layout().location.y - self.scroll_offset().y as f32;
++        let fixed = self.viewport_fixed_offset();
++        let x = x + self.final_layout().location.x + fixed.x - self.scroll_offset().x as f32;
++        let y = y + self.final_layout().location.y + fixed.y - self.scroll_offset().y as f32;
+
+         // Recurse up the positioning hierarchy
+         self.containing_block()
+@@ -1917,7 +1946,9 @@
                          union(&mut line_rect, x0, y0, x1, y1);
                      }
                      PositionedLayoutItem::InlineBox(inline_box) => {

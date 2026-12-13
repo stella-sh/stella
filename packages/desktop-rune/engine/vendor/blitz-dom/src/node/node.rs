@@ -1628,16 +1628,10 @@ impl Node {
             let mut child_x = x;
             let mut child_y = y;
             if child_position.is_out_of_flow() {
-                // Fixed-position children of the root element are positioned
-                // against the viewport and do not scroll with it. (A fixed box
-                // whose containing block is a transformed ancestor scrolls with
-                // that ancestor like any other out-of-flow box.)
-                if child_position == taffy::Position::Fixed && self.containing_block().is_none() {
-                    child_x -= self.scroll_offset().x as f32;
-                    child_y -= self.scroll_offset().y as f32;
-                    let viewport_scroll = self.tree().viewport_scroll();
-                    child_x -= viewport_scroll.x as f32;
-                    child_y -= viewport_scroll.y as f32;
+                if child_position == taffy::Position::Fixed {
+                    let offset = child.viewport_fixed_offset();
+                    child_x -= offset.x;
+                    child_y -= offset.y;
                 }
             } else if let Some(offset) = child.lifted_paint_offset(self.id) {
                 child_x -= offset.x;
@@ -1799,10 +1793,37 @@ impl Node {
             .or_else(|| self.layout_parent.get())
     }
 
+    /// A viewport-fixed box cancels the scroll applied to its containing block.
+    /// The root element has a layout parent (the Document node), so a missing
+    /// containing block is *not* a root test. A transformed ancestor containing
+    /// a fixed box is not the root and must continue scrolling with the page.
+    pub(crate) fn viewport_fixed_offset(&self) -> taffy::Point<f32> {
+        if self.taffy_position() == taffy::Position::Fixed
+            && let Some(cb) = self.containing_block().and_then(|id| self.tree().get(id))
+            && let Some(parent) = cb.parent.and_then(|id| self.tree().get(id))
+            && matches!(parent.data, NodeData::Document(_))
+        {
+            let scroll = self.tree().viewport_scroll();
+            return taffy::Point {
+                x: (scroll.x + cb.scroll_offset().x) as f32,
+                y: (scroll.y + cb.scroll_offset().y) as f32,
+            };
+        }
+        taffy::Point::ZERO
+    }
+
+    /// CSSOM geometry uses unrounded layout, before sticky and fixed offsets.
+    pub(crate) fn positioned_offset(&self) -> taffy::Point<f32> {
+        let fixed = self.viewport_fixed_offset();
+        let sticky = self.sticky_offset();
+        taffy::Point { x: fixed.x + sticky.x, y: fixed.y + sticky.y }
+    }
+
     /// Computes the Document-relative coordinates of the `Node`
     pub fn absolute_position(&self, x: f32, y: f32) -> crate::util::Point<f32> {
-        let x = x + self.final_layout().location.x - self.scroll_offset().x as f32;
-        let y = y + self.final_layout().location.y - self.scroll_offset().y as f32;
+        let fixed = self.viewport_fixed_offset();
+        let x = x + self.final_layout().location.x + fixed.x - self.scroll_offset().x as f32;
+        let y = y + self.final_layout().location.y + fixed.y - self.scroll_offset().y as f32;
 
         // Recurse up the positioning hierarchy
         self.containing_block()
